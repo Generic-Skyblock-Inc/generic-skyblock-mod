@@ -1,0 +1,73 @@
+package dev.gsm.util
+
+import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundEvent
+
+object ClientFeedback {
+    fun sendTitle(title: String, subtitle: String = "", fadeIn: Int = 5, stay: Int = 40, fadeOut: Int = 10) = onClient {
+        gui.hud.setTimes(fadeIn, stay, fadeOut)
+        gui.hud.setSubtitle(Component.literal(subtitle))
+        gui.hud.setTitle(Component.literal(title))
+    }
+
+    fun sendActionbar(text: String) = onClient {
+        gui.hud.setOverlayMessage(Component.literal(text), false)
+    }
+
+    fun sendClientMessage(text: String) = onClient {
+        player?.sendSystemMessage(
+            Component.literal("GSM · ").withStyle(ChatFormatting.GRAY).append(Component.literal(text)),
+        )
+    }
+
+    fun sendPartyChat(message: String) {
+        val plain = stripFormatting(message).trim()
+        if (plain.any(Char::isISOControl) || message.any(::isLineBreak)) return
+        val clean = sanitizeOutgoing(message)
+        if (clean.isNotEmpty()) sendServerCommand("pc $clean")
+    }
+
+    fun sanitizeOutgoing(message: String, maxLen: Int = 252): String {
+        val clean = stripFormatting(message).filterNot { it == '§' || it.isISOControl() || isLineBreak(it) }.trim()
+        val end = maxLen.coerceIn(0, clean.length)
+        if (end == clean.length) return clean
+        val safeEnd = if (end > 0 && clean[end - 1].isHighSurrogate() && clean[end].isLowSurrogate()) end - 1 else end
+        return clean.substring(0, safeEnd)
+    }
+
+    fun sendServerCommand(command: String) {
+        if (command.any(::isLineBreak)) return
+        val clean = sanitizeOutgoing(command, Int.MAX_VALUE).trimStart { it == '/' || it.isWhitespace() }
+        if (clean.isEmpty() || clean.length > MAX_COMMAND_LENGTH) return
+        onClient { connection?.sendCommand(clean) }
+    }
+
+    fun formatCoords(x: Int, y: Int, z: Int, label: String? = null): String {
+        val coords = "x: $x, y: $y, z: $z"
+        val suffix = label?.trim().orEmpty()
+        return if (suffix.isEmpty()) coords else "$coords $suffix"
+    }
+
+    fun playSound(sound: SoundEvent, volume: Float = 0.8f, pitch: Float = 1.2f) = onClient {
+        soundManager.play(SimpleSoundInstance.forUI(sound, pitch, volume))
+    }
+
+    fun prefillChat(text: String, command: String) = onClient {
+        player?.sendSystemMessage(
+            Component.literal(text).withStyle { it.withClickEvent(ClickEvent.SuggestCommand(command)) },
+        )
+    }
+
+    private fun onClient(action: Minecraft.() -> Unit) {
+        val client = Minecraft.getInstance()
+        client.execute { client.action() }
+    }
+
+    private fun isLineBreak(char: Char): Boolean = char in "\r\n\u000B\u000C\u0085\u2028\u2029"
+
+    private const val MAX_COMMAND_LENGTH = 255
+}

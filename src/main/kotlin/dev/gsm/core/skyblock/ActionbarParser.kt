@@ -1,0 +1,46 @@
+package dev.gsm.core.skyblock
+
+object ActionbarParser {
+    data class Stats(
+        val health: Int? = null,
+        val maxHealth: Int? = null,
+        val defense: Int? = null,
+        val mana: Int? = null,
+        val maxMana: Int? = null,
+        val overflowMana: Int? = null,
+        val secrets: Secrets? = null,
+    )
+
+    data class Secrets(val found: Int, val total: Int)
+
+    private const val NUMBER = """(\d+(?:,\d{3})*)"""
+    private const val START = """(?<![\d,.])"""
+    private const val RATIO = """$START$NUMBER\s*/\s*$NUMBER"""
+    private val formatting = Regex("""§[0-9a-z]""", RegexOption.IGNORE_CASE)
+    private val health = Regex("""$RATIO\s*[❤♥\uE010]""")
+    private val defense = Regex("""$START$NUMBER\s*[❈\uE008]""")
+    private val mana = Regex("""$RATIO\s*[✎\uE003]""")
+    private val overflow = Regex("""$START$NUMBER\s*[ʬ\uE017]""")
+    private val secrets = Regex("""$RATIO\s+Secrets\b""", RegexOption.IGNORE_CASE)
+
+    fun parse(text: String): Stats {
+        val plain = if ('§' in text) formatting.replace(text, "") else text
+        val hp = health.find(plain)
+        val mp = mana.find(plain)
+        val secretMatch = secrets.find(plain)
+        val found = secretMatch.number()
+        val total = secretMatch.number(2)
+        return Stats(
+            health = hp.number(),
+            maxHealth = hp.number(2),
+            defense = defense.find(plain).number(),
+            mana = mp.number(),
+            maxMana = mp.number(2),
+            overflowMana = overflow.find(plain).number(),
+            secrets = if (found != null && total != null && found <= total) Secrets(found, total) else null,
+        )
+    }
+
+    private fun MatchResult?.number(group: Int = 1): Int? =
+        this?.groupValues?.get(group)?.replace(",", "")?.toIntOrNull()
+}

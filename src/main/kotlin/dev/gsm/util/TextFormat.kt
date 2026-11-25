@@ -1,0 +1,33 @@
+package dev.gsm.util
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.abs
+
+private val formatting = Regex("§.")
+
+fun formatCoins(amount: Double): String {
+    if (!amount.isFinite()) return amount.toString()
+    val magnitude = abs(amount)
+    val (divisor, suffix, scale) = when {
+        magnitude >= 999_950_000 -> Triple(1_000_000_000.0, "B", 2)
+        magnitude >= 999_950 -> Triple(1_000_000.0, "M", 1)
+        magnitude >= 10_000 -> Triple(1_000.0, "K", 1)
+        else -> return NumberFormat.getIntegerInstance(Locale.US).apply {
+            roundingMode = RoundingMode.HALF_UP
+        }.format(amount)
+    }
+    return BigDecimal.valueOf(amount / divisor).setScale(scale, RoundingMode.HALF_UP)
+        .stripTrailingZeros().toPlainString() + suffix
+}
+
+fun stripFormatting(text: String): String = formatting.replace(text, "")
+
+fun formatDuration(millis: Long): String {
+    val totalSeconds = millis.coerceAtLeast(0) / 1000
+    val minutes = (totalSeconds / 60).toString().padStart(2, '0')
+    val seconds = (totalSeconds % 60).toString().padStart(2, '0')
+    return "$minutes:$seconds"
+}
