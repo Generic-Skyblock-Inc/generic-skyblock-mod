@@ -1,0 +1,97 @@
+package dev.gsm
+
+import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.command.GsmCommands
+import dev.gsm.core.config.ConfigManager
+import dev.gsm.core.data.PriceService
+import dev.gsm.core.event.ClientEvents
+import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.EventBus
+import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.core.repo.SkyHanniRepo
+import dev.gsm.core.skyblock.SkyBlockState
+import dev.gsm.features.GsmFeatures
+import dev.gsm.ui.GsmUiBridge
+import dev.gsm.ui.GsmUiInit
+import dev.gsm.ui.popup.PopupManager
+import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.client.KeyMapping
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.input.KeyEvent
+import net.minecraft.resources.Identifier
+import org.slf4j.LoggerFactory
+import java.io.IOException
+
+class GsmMod : ClientModInitializer {
+    override fun onInitializeClient() {
+        GsmFeatures.registerAll()
+        loadConfig()
+        GsmUiInit.register()
+        PopupManager.register()
+        features.start()
+        ClientEvents(events, skyBlock).register()
+        ClientLifecycleEvents.CLIENT_STOPPING.register {
+            PopupManager.close()
+            prices.close()
+            SkyHanniRepo.data.close()
+        }
+
+        val controls = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("gsm", "controls"))
+        val menuKey = KeyMappingHelper.registerKeyMapping(KeyMapping("key.gsm.menu", InputConstants.KEY_RSHIFT, controls))
+        ClientTickEvents.END_CLIENT_TICK.register { client ->
+            if (skyBlock.inSkyBlock) prices.refreshIfDue()
+            while (menuKey.consumeClick()) {
+                if (client.gui.screen() == null) GsmUiBridge.openMain()
+            }
+        }
+
+        GsmCommands.register(::loadConfig)
+    }
+
+    private fun loadConfig(): Exception? = try {
+        config.load()
+        null
+    } catch (error: Exception) {
+        if (error !is IOException && error !is IllegalArgumentException) throw error
+        logger.warn("Could not load GSM config. Saving is paused until the config loads successfully.", error)
+        error
+    }
+
+    companion object {
+        private val logger = LoggerFactory.getLogger(GsmMod::class.java)
+        val skyBlock = SkyBlockState()
+        val events = EventBus { skyBlock.island.takeIf { skyBlock.inSkyBlock } }
+        val features = FeatureRegistry()
+        val config by lazy { ConfigManager(features, FabricLoader.getInstance().configDir.resolve("gsm/config.json")) }
+        val prices = PriceService()
+
+        @JvmStatic
+        fun beforeContainerSlots(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, x: Int, y: Int) {
+            if (!events.hasSubscribers<ContainerRenderEvent.BeforeSlots>()) return
+            val delta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
+            events.post(ContainerRenderEvent.BeforeSlots(screen, graphics, x, y, delta))
+        }
+
+        @JvmStatic
+        fun afterContainerContents(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, x: Int, y: Int, delta: Float) {
+            if (!events.hasSubscribers<ContainerRenderEvent>()) return
+            graphics.nextStratum()
+            events.post(ContainerRenderEvent(screen, graphics, x, y, delta))
+        }
+
+        @JvmStatic
+        fun onKeyPress(key: KeyEvent): Boolean {
+            if (!events.hasSubscribers<KeyPressEvent>()) return false
+            val event = KeyPressEvent(key)
+            events.post(event)
+            return event.consumed
+        }
+    }
+}

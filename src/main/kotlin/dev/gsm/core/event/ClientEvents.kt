@@ -1,0 +1,161 @@
+package dev.gsm.core.event
+
+import dev.gsm.core.skyblock.SkyBlockState
+import dev.gsm.mixin.PlayerTabOverlayAccess
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.multiplayer.resolver.ServerAddress
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.Identifier
+import net.minecraft.world.scores.DisplaySlot
+import net.minecraft.world.scores.PlayerScoreEntry
+import net.minecraft.world.scores.PlayerTeam
+
+internal class ClientEvents(private val events: EventBus, private val skyBlock: SkyBlockState) {
+    private var previousLevel: ClientLevel? = null
+    private var ticksUntilRead = 0
+    private var previousSidebar = ScoreboardUpdateEvent("", emptyList())
+    private var previousTab = TabListUpdateEvent(emptyList())
+    private val sidebarOrder = compareByDescending(PlayerScoreEntry::value).thenBy(String.CASE_INSENSITIVE_ORDER, PlayerScoreEntry::owner)
+
+    fun register() {
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register { client, level -> changeLevel(client, level) }
+        ClientPlayConnectionEvents.JOIN.register { _, _, client ->
+            val hypixel = onHypixel(client)
+            if (skyBlock.onHypixel != hypixel) reset(hypixel)
+        }
+        ClientPlayConnectionEvents.DISCONNECT.register { _, client ->
+            changeLevel(client, null)
+            events.post(ServerDisconnectEvent)
+        }
+        ClientTickEvents.END_CLIENT_TICK.register { client ->
+            if (previousLevel !== client.level) changeLevel(client, client.level)
+            if (skyBlock.onHypixel && client.player != null && ticksUntilRead-- <= 0) {
+                readText(client)
+                ticksUntilRead = 4
+            }
+            if (skyBlock.inSkyBlock) skyBlock.expireActionbarStats()
+            if (events.hasSubscribers<ClientTickEvent>()) events.post(ClientTickEvent(client))
+        }
+        registerChat()
+
+        HudElementRegistry.attachElementBefore(
+            VanillaHudElements.SUBTITLES, Identifier.fromNamespaceAndPath("gsm", "hud"),
+        ) { graphics, delta ->
+            if (events.hasSubscribers<HudRenderEvent>()) events.post(HudRenderEvent(graphics, delta.getGameTimeDeltaPartialTick(false)))
+        }
+        ItemTooltipCallback.EVENT.register { stack, context, flags, lines ->
+            if (!Minecraft.getInstance().isSameThread) return@register
+            if (events.hasSubscribers<TooltipEvent>()) events.post(TooltipEvent(stack, context, flags, lines))
+        }
+        LevelRenderEvents.BEFORE_GIZMOS.register { context ->
+            if (events.hasSubscribers<WorldRenderEvent>()) {
+                val delta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
+                events.post(WorldRenderEvent(context, delta))
+            }
+        }
+        ClientLifecycleEvents.CLIENT_STARTED.register { client ->
+            client.soundManager.addListener { sound, soundEvent, range ->
+                if (events.hasSubscribers<SoundEvent>()) {
+                    client.execute { events.post(SoundEvent(sound, soundEvent, range)) }
+                }
+            }
+        }
+    }
+
+    internal fun registerChat() {
+        ClientReceiveMessageEvents.ALLOW_GAME.register(::allowChat)
+        ClientReceiveMessageEvents.ALLOW_CHAT.register { message, _, _, _, _ -> allowChat(message, false) }
+        ClientReceiveMessageEvents.GAME.register(::publishChat)
+        ClientReceiveMessageEvents.GAME_CANCELED.register(::publishChat)
+        ClientReceiveMessageEvents.CHAT.register { message, _, _, _, _ -> publishChat(message, false) }
+        ClientReceiveMessageEvents.CHAT_CANCELED.register { message, _, _, _, _ -> publishChat(message, false) }
+    }
+
+    private fun changeLevel(client: Minecraft, level: ClientLevel?) {
+        val previous = previousLevel
+        if (previous === level && (level != null || !skyBlock.onHypixel)) return
+        previousLevel = level
+        reset(level != null && onHypixel(client))
+        if (previous !== level) events.post(WorldChangeEvent(previous, level))
+    }
+
+    private fun onHypixel(client: Minecraft): Boolean {
+        val ip = client.currentServer?.ip ?: return false
+        val host = ServerAddress.parseString(ip).host.trimEnd('.').lowercase()
+        return host == "hypixel.net" || host.endsWith(".hypixel.net")
+    }
+
+    private fun reset(hypixel: Boolean) {
+        skyBlock.reset(hypixel)
+        previousSidebar = ScoreboardUpdateEvent("", emptyList())
+        previousTab = TabListUpdateEvent(emptyList())
+        ticksUntilRead = 0
+    }
+
+    private fun allowChat(message: Component, actionbar: Boolean): Boolean {
+        if (actionbar || !skyBlock.inSkyBlock || !events.hasSubscribers<ChatReceiveCheck>()) return true
+        val check = ChatReceiveCheck(ChatMessageEvent(message.string, message, actionbar))
+        events.post(check)
+        return !check.hidden
+    }
+
+    private fun publishChat(message: Component, actionbar: Boolean) {
+        if (!skyBlock.inSkyBlock && !events.hasSubscribers<ChatMessageEvent>()) return
+        val event = ChatMessageEvent(message.string, message, actionbar)
+        skyBlock.onChat(event)
+        events.post(event)
+    }
+
+    private fun readText(client: Minecraft) {
+        val level = client.level ?: return
+        val player = client.player ?: return
+        val scoreboard = level.scoreboard
+        val color = scoreboard.getPlayersTeam(player.scoreboardName)?.color?.orElse(null)
+        val objective = color?.let { scoreboard.getDisplayObjective(it.displaySlot()) }
+            ?: scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR)
+        val sidebar = if (objective == null) ScoreboardUpdateEvent("", emptyList()) else {
+            val lines = scoreboard.listPlayerScores(objective).asSequence()
+                .filterNot { it.isHidden }
+                .sortedWith(sidebarOrder)
+                .take(15)
+                .map { PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(it.owner()), it.ownerName()).string }
+                .toList()
+            ScoreboardUpdateEvent(objective.displayName.string, lines)
+        }
+
+        val overlay = client.gui.hud.tabList
+        val access = overlay as PlayerTabOverlayAccess
+        val tab = TabListUpdateEvent(buildList {
+            access.`gsm$getHeader`()?.string?.lineSequence()?.forEach(::add)
+            for (info in access.`gsm$getOrderedPlayers`()) {
+                overlay.getNameForDisplay(info).string.lineSequence().forEach(::add)
+            }
+            access.`gsm$getFooter`()?.string?.lineSequence()?.forEach(::add)
+        })
+
+        val sidebarChanged = sidebar != previousSidebar
+        val tabChanged = tab != previousTab
+        if (sidebarChanged || tabChanged) {
+            skyBlock.onText(sidebar, tab)
+            events.post(SkyBlockTextUpdateEvent(sidebarChanged, tabChanged))
+        }
+        if (sidebarChanged) {
+            previousSidebar = sidebar
+            events.post(sidebar)
+        }
+        if (tabChanged) {
+            previousTab = tab
+            events.post(tab)
+        }
+    }
+}

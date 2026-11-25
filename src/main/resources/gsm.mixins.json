@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.gsm.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["KeyboardHandlerMixin", "PlayerTabOverlayAccess", "AbstractContainerScreenAccess", "AbstractContainerScreenMixin", "MinecraftMixin", "MultiPlayerGameModeMixin", "StorageOverlayScreenMixin", "StorageOverlayBackgroundMixin", "EntityRendererMixin", "CameraMixin", "ClientPacketListenerMixin", "AbstractSignEditScreenAccess", "AbstractSignEditScreenMixin", "SoundEngineMixin", "ParticleEngineMixin"],
+  "injectors": {"defaultRequire": 1}
+}

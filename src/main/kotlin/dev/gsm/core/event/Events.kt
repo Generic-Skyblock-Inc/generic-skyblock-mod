@@ -1,0 +1,101 @@
+package dev.gsm.core.event
+
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.client.resources.sounds.SoundInstance
+import net.minecraft.client.sounds.WeighedSoundEvents
+import net.minecraft.network.chat.Component
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.TooltipFlag
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.EntityHitResult
+
+interface GsmEvent
+
+data class ClientTickEvent(val client: Minecraft) : GsmEvent
+
+data class ChatMessageEvent(val plain: String, val formatted: Component, val actionbar: Boolean) : GsmEvent
+
+class ChatReceiveCheck(val message: ChatMessageEvent) : GsmEvent {
+    var hidden = false
+        private set
+
+    fun hide() {
+        hidden = true
+    }
+}
+
+data class ScoreboardUpdateEvent(val title: String, val lines: List<String>) : GsmEvent
+
+data class TabListUpdateEvent(val lines: List<String>) : GsmEvent
+
+internal data class SkyBlockTextUpdateEvent(val sidebarChanged: Boolean, val tabChanged: Boolean) : GsmEvent
+
+data class WorldChangeEvent(val previous: ClientLevel?, val current: ClientLevel?) : GsmEvent
+
+data object ServerDisconnectEvent : GsmEvent
+
+data class HudRenderEvent(val graphics: GuiGraphicsExtractor, val tickDelta: Float) : GsmEvent
+
+data class ContainerRenderEvent(
+    val screen: AbstractContainerScreen<*>,
+    val graphics: GuiGraphicsExtractor,
+    val mouseX: Int,
+    val mouseY: Int,
+    val tickDelta: Float,
+) : GsmEvent {
+    data class BeforeSlots(
+        val screen: AbstractContainerScreen<*>,
+        val graphics: GuiGraphicsExtractor,
+        val mouseX: Int,
+        val mouseY: Int,
+        val tickDelta: Float,
+    ) : GsmEvent
+}
+
+data class TooltipEvent(
+    val stack: ItemStack,
+    val context: Item.TooltipContext,
+    val flags: TooltipFlag,
+    val lines: MutableList<Component>,
+) : GsmEvent
+
+data class WorldRenderEvent(val context: LevelRenderContext, val tickDelta: Float) : GsmEvent
+
+data class SoundEvent(val sound: SoundInstance, val event: WeighedSoundEvents, val range: Float) : GsmEvent
+
+data class KeyPressEvent(val key: KeyEvent) : GsmEvent {
+    var consumed = false
+        private set
+
+    fun consume() {
+        consumed = true
+    }
+}
+
+class BlockInteractEvent(val player: LocalPlayer, val hand: InteractionHand, val hit: BlockHitResult) : GsmEvent {
+    var cancelled = false
+        private set
+
+    fun cancel() {
+        cancelled = true
+    }
+}
+
+class EntityInteractEvent(val player: Player, val entity: Entity, val hit: EntityHitResult, val hand: InteractionHand) : GsmEvent {
+    var cancelled = false
+        private set
+
+    fun cancel() {
+        cancelled = true
+    }
+}
