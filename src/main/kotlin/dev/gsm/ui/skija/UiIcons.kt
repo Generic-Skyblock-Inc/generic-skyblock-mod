@@ -1,0 +1,116 @@
+package dev.gsm.ui.skija
+
+import dev.gsm.core.feature.Category
+import io.github.humbleui.skija.PaintMode
+import io.github.humbleui.skija.Path
+
+internal enum class UiIcon(val pathData: String, val paintMode: PaintMode = PaintMode.STROKE) {
+    GENERAL(
+        "M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 " +
+        "M4 6l8 0 " +
+        "M16 6l4 0 " +
+        "M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 " +
+        "M4 12l2 0 " +
+        "M10 12l10 0 " +
+        "M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 " +
+        "M4 18l11 0 " +
+        "M19 18l1 0",
+    ),
+    DUNGEONS(
+        "M5 14.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7.5l-3 1.5v3a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-3z M9 10h.75 M14.25 10H15 M12 16.75h.05",
+    ),
+    FISHING(
+        "M16.69 7.44a6.973 6.973 0 0 0 -1.69 4.56c0 1.747 .64 3.345 1.699 4.571 " +
+        "M2 9.504c7.715 8.647 14.75 10.265 20 2.498c-5.25 -7.761 -12.285 -6.142 -20 2.504 " +
+        "M18 11v.01 " +
+        "M11.5 10.5c-.667 1 -.667 2 0 3",
+    ),
+    MINING(
+        "M3 6.75C7.25 2.75 12.25 3 16 5.5c3 2 4.75 5.25 4 9.5l-2.5-2.5c-.45-1.5-1.4-2.75-2.85-3.7 " +
+        "l-7.4 11.4a1.5 1.5 0 0 1-2.5-1.65L12.1 7.25c-2-1-4.25-1.1-6.35-.9z",
+        PaintMode.FILL,
+    ),
+    FARMING(
+        "M12 2.25c3.4 2.15 3.1 4.75 0 6.65-3.1-1.9-3.4-4.5 0-6.65z " +
+        "M10.9 8.5h2.2v12a1.1 1.1 0 0 1-2.2 0z " +
+        "M5.4 7.25c3.35.25 5.65 2.1 6.6 5.4-3.9 0-6.6-2.15-6.6-5.4z " +
+        "M18.6 7.25c0 3.25-2.7 5.4-6.6 5.4.95-3.3 3.25-5.15 6.6-5.4z " +
+        "M5.4 12.75c3.35.25 5.65 2.1 6.6 5.4-3.9 0-6.6-2.15-6.6-5.4z " +
+        "M18.6 12.75c0 3.25-2.7 5.4-6.6 5.4.95-3.3 3.25-5.15 6.6-5.4z",
+        PaintMode.FILL,
+    ),
+    SLAYERS(
+        "M4.5 17.25 9 7.5 M9 19.75 14.5 4.5 M15.25 17.25 19.5 7.75",
+    ),
+    ECONOMY(
+        "M9 14c0 1.657 2.686 3 6 3s6 -1.343 6 -3s-2.686 -3 -6 -3s-6 1.343 -6 3 " +
+        "M9 14v4c0 1.656 2.686 3 6 3s6 -1.344 6 -3v-4 " +
+        "M3 6c0 1.072 1.144 2.062 3 2.598s4.144 .536 6 0c1.856 -.536 3 -1.526 3 -2.598c0 -1.072 -1.144 -2.062 -3 -2.598s-4.144 -.536 -6 0c-1.856 .536 -3 1.526 -3 2.598 " +
+        "M3 6v10c0 .888 .772 1.45 2 2 " +
+        "M3 11c0 .888 .772 1.45 2 2",
+    ),
+    RENDER(
+        "M12 3.375 21 8.625 12 13.875 3 8.625z M3 12l9 5.25L21 12v2.625l-9 5.25-9-5.25z",
+        PaintMode.FILL,
+    ),
+    CHAT(
+        "M8 9h8 " +
+        "M8 13h6 " +
+        "M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12",
+    ),
+    CRIMSON(
+        "M12 10.941c2.333 -3.308 .167 -7.823 -1 -8.941c0 3.395 -2.235 5.299 -3.667 6.706c-1.43 1.408 -2.333 3.294 -2.333 5.588c0 3.704 3.134 6.706 7 6.706c3.866 0 7 -3.002 7 -6.706c0 -1.712 -1.232 -4.403 -2.333 -5.588c-2.084 3.353 -3.257 3.353 -4.667 2.235",
+    ),
+    EVENTS(
+        "M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12 " +
+        "M16 3l0 4 " +
+        "M8 3l0 4 " +
+        "M4 11l16 0 " +
+        "M8 15h2v2h-2l0 -2",
+    ),
+    HUD(
+        "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12 " +
+        "M4 9h8 " +
+        "M12 15h8 " +
+        "M12 4v16",
+    ),
+    SETTINGS(
+        "M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 " +
+        "1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 " +
+        "2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 " +
+        "-3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 " +
+        "-2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065 " +
+        "M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0",
+    );
+}
+
+internal val Category.icon
+    get() = when (this) {
+        Category.GENERAL -> UiIcon.GENERAL
+        Category.DUNGEONS -> UiIcon.DUNGEONS
+        Category.FISHING -> UiIcon.FISHING
+        Category.MINING -> UiIcon.MINING
+        Category.FARMING -> UiIcon.FARMING
+        Category.SLAYERS -> UiIcon.SLAYERS
+        Category.ECONOMY -> UiIcon.ECONOMY
+        Category.RENDER -> UiIcon.RENDER
+        Category.CHAT -> UiIcon.CHAT
+        Category.CRIMSON -> UiIcon.CRIMSON
+        Category.EVENTS -> UiIcon.EVENTS
+    }
+
+internal object UiIcons {
+    const val SIZE = 16f
+    const val GRID = 24f
+    const val STROKE_WIDTH = 2.25f
+    private val paths = mutableMapOf<UiIcon, Path>()
+
+    fun path(icon: UiIcon): Path = paths.getOrPut(icon) {
+        checkNotNull(Path.makeFromSVGString(icon.pathData)) { "Invalid path for $icon" }
+    }
+
+    fun close() {
+        paths.values.forEach(Path::close)
+        paths.clear()
+    }
+}

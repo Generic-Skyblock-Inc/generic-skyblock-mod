@@ -1,0 +1,197 @@
+package dev.gsm.ui.skija.gpu
+
+import io.github.humbleui.skija.BackendRenderTarget
+import io.github.humbleui.skija.Canvas
+import io.github.humbleui.skija.ColorType
+import io.github.humbleui.skija.DirectContext
+import io.github.humbleui.skija.Surface
+import io.github.humbleui.skija.SurfaceOrigin
+import org.lwjgl.system.MemoryStack
+import org.lwjgl.vulkan.VK
+import org.lwjgl.vulkan.VK10
+import org.lwjgl.vulkan.VkCommandBuffer
+import org.lwjgl.vulkan.VkCommandBufferAllocateInfo
+import org.lwjgl.vulkan.VkCommandBufferBeginInfo
+import org.lwjgl.vulkan.VkCommandPoolCreateInfo
+import org.lwjgl.vulkan.VkDevice
+import org.lwjgl.vulkan.VkFenceCreateInfo
+import org.lwjgl.vulkan.VkImageMemoryBarrier
+import org.lwjgl.vulkan.VkInstance
+import org.lwjgl.vulkan.VkQueue
+import org.lwjgl.vulkan.VkSubmitInfo
+
+internal data class VulkanHandles(
+    val instance: VkInstance,
+    val device: VkDevice,
+    val queue: VkQueue,
+    val queueFamilyIndex: Int,
+    val apiVersion: Int,
+)
+
+internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoCloseable {
+    private var context: DirectContext? = null
+    private var commandPool = VK10.VK_NULL_HANDLE
+    private val slots = mutableListOf<Slot>()
+    private var nextSlot = 0
+
+    fun render(image: Long, width: Int, height: Int, draw: (Canvas) -> Unit) {
+        require(width > 0 && height > 0) { "Render target must not be empty: ${width}x$height" }
+        val skia = context ?: createContext().also { context = it }
+        val slot = acquireSlot()
+        submitBarrier(slot.before, image, Transition.BEFORE_SKIA, VK10.VK_NULL_HANDLE)
+        BackendRenderTarget.makeVulkan(
+            width, height, image, VK10.VK_IMAGE_TILING_OPTIMAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            VK10.VK_FORMAT_R8G8B8A8_UNORM, IMAGE_USAGE, 1, 1,
+        ).use { renderTarget ->
+            val surface = checkNotNull(Surface.wrapBackendRenderTarget(skia, renderTarget, SurfaceOrigin.TOP_LEFT, ColorType.RGBA_8888, null)) {
+                "Skija cannot wrap Vulkan image $image"
+            }
+            surface.use {
+                val canvas = it.canvas
+                canvas.clear(0)
+                canvas.save()
+                try {
+                    draw(canvas)
+                } finally {
+                    canvas.restore()
+                }
+                skia.flushAndSubmit(it, false)
+            }
+        }
+        submitBarrier(slot.after, image, Transition.AFTER_SKIA, slot.fence)
+    }
+
+    private fun createContext(): DirectContext {
+        val instanceProcAddr = VK.getFunctionProvider().getFunctionAddress("vkGetInstanceProcAddr")
+        val deviceProcAddr = VK.getFunctionProvider().getFunctionAddress("vkGetDeviceProcAddr")
+        check(instanceProcAddr != 0L && deviceProcAddr != 0L) { "Vulkan loader entry points are unavailable" }
+        return DirectContext.makeVulkan(
+            handles.instance.address(), handles.device.physicalDevice.address(), handles.device.address(),
+            handles.queue.address(), handles.queueFamilyIndex, instanceProcAddr, deviceProcAddr, handles.apiVersion,
+        )
+    }
+
+    private fun acquireSlot(): Slot {
+        if (commandPool == VK10.VK_NULL_HANDLE) createSlots()
+        val slot = slots[nextSlot]
+        nextSlot = (nextSlot + 1) % slots.size
+        val device = handles.device
+        val waited = VK10.vkWaitForFences(device, slot.fence, true, FENCE_TIMEOUT_NANOS)
+        check(waited == VK10.VK_SUCCESS) { "Timed out waiting for a Skija command buffer (VkResult $waited)" }
+        return slot
+    }
+
+    private fun createSlots() {
+        val device = handles.device
+        MemoryStack.stackPush().use { stack ->
+            val poolInfo = VkCommandPoolCreateInfo.calloc(stack)
+                .`sType$Default`()
+                .flags(VK10.VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT or VK10.VK_COMMAND_POOL_CREATE_TRANSIENT_BIT)
+                .queueFamilyIndex(handles.queueFamilyIndex)
+            val pool = stack.mallocLong(1)
+            vkCheck(VK10.vkCreateCommandPool(device, poolInfo, null, pool), "vkCreateCommandPool")
+            commandPool = pool.get(0)
+
+            val allocateInfo = VkCommandBufferAllocateInfo.calloc(stack)
+                .`sType$Default`()
+                .commandPool(commandPool)
+                .level(VK10.VK_COMMAND_BUFFER_LEVEL_PRIMARY)
+                .commandBufferCount(SLOT_COUNT * 2)
+            val buffers = stack.mallocPointer(SLOT_COUNT * 2)
+            vkCheck(VK10.vkAllocateCommandBuffers(device, allocateInfo, buffers), "vkAllocateCommandBuffers")
+
+            val fenceInfo = VkFenceCreateInfo.calloc(stack).`sType$Default`().flags(VK10.VK_FENCE_CREATE_SIGNALED_BIT)
+            val fence = stack.mallocLong(1)
+            for (index in 0 until SLOT_COUNT) {
+                vkCheck(VK10.vkCreateFence(device, fenceInfo, null, fence), "vkCreateFence")
+                slots += Slot(
+                    VkCommandBuffer(buffers.get(index * 2), device),
+                    VkCommandBuffer(buffers.get(index * 2 + 1), device),
+                    fence.get(0),
+                )
+            }
+        }
+    }
+
+    private fun submitBarrier(commandBuffer: VkCommandBuffer, image: Long, transition: Transition, fence: Long) {
+        MemoryStack.stackPush().use { stack ->
+            vkCheck(VK10.vkResetCommandBuffer(commandBuffer, 0), "vkResetCommandBuffer")
+            val begin = VkCommandBufferBeginInfo.calloc(stack)
+                .`sType$Default`()
+                .flags(VK10.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)
+            vkCheck(VK10.vkBeginCommandBuffer(commandBuffer, begin), "vkBeginCommandBuffer")
+            val barrier = VkImageMemoryBarrier.calloc(1, stack)
+                .`sType$Default`()
+                .srcAccessMask(transition.srcAccess)
+                .dstAccessMask(transition.dstAccess)
+                .oldLayout(transition.oldLayout)
+                .newLayout(transition.newLayout)
+                .srcQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
+                .dstQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
+                .image(image)
+            barrier.subresourceRange()
+                .aspectMask(VK10.VK_IMAGE_ASPECT_COLOR_BIT)
+                .baseMipLevel(0)
+                .levelCount(1)
+                .baseArrayLayer(0)
+                .layerCount(1)
+            VK10.vkCmdPipelineBarrier(commandBuffer, transition.srcStage, transition.dstStage, 0, null, null, barrier)
+            vkCheck(VK10.vkEndCommandBuffer(commandBuffer), "vkEndCommandBuffer")
+            val submit = VkSubmitInfo.calloc(stack)
+                .`sType$Default`()
+                .pCommandBuffers(stack.pointers(commandBuffer))
+            if (fence != VK10.VK_NULL_HANDLE) vkCheck(VK10.vkResetFences(handles.device, fence), "vkResetFences")
+            vkCheck(VK10.vkQueueSubmit(handles.queue, submit, fence), "vkQueueSubmit")
+        }
+    }
+
+    override fun close() {
+        val device = handles.device
+        if (context != null || commandPool != VK10.VK_NULL_HANDLE) {
+            vkCheck(VK10.vkQueueWaitIdle(handles.queue), "vkQueueWaitIdle")
+        }
+        context?.close()
+        context = null
+        for (slot in slots) VK10.vkDestroyFence(device, slot.fence, null)
+        slots.clear()
+        nextSlot = 0
+        if (commandPool != VK10.VK_NULL_HANDLE) {
+            VK10.vkDestroyCommandPool(device, commandPool, null)
+            commandPool = VK10.VK_NULL_HANDLE
+        }
+    }
+
+    private class Slot(val before: VkCommandBuffer, val after: VkCommandBuffer, val fence: Long)
+
+    private enum class Transition(
+        val oldLayout: Int,
+        val newLayout: Int,
+        val srcStage: Int,
+        val srcAccess: Int,
+        val dstStage: Int,
+        val dstAccess: Int,
+    ) {
+        BEFORE_SKIA(
+            VK10.VK_IMAGE_LAYOUT_GENERAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            VK10.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK10.VK_ACCESS_MEMORY_WRITE_BIT,
+            VK10.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK10.VK_ACCESS_COLOR_ATTACHMENT_READ_BIT or VK10.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+        ),
+        AFTER_SKIA(
+            VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK10.VK_IMAGE_LAYOUT_GENERAL,
+            VK10.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK10.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            VK10.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK10.VK_ACCESS_MEMORY_READ_BIT or VK10.VK_ACCESS_MEMORY_WRITE_BIT,
+        ),
+    }
+
+    private companion object {
+        const val SLOT_COUNT = 3
+        const val FENCE_TIMEOUT_NANOS = 5_000_000_000L
+        const val IMAGE_USAGE = VK10.VK_IMAGE_USAGE_TRANSFER_SRC_BIT or VK10.VK_IMAGE_USAGE_TRANSFER_DST_BIT or
+            VK10.VK_IMAGE_USAGE_SAMPLED_BIT or VK10.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+
+        fun vkCheck(result: Int, call: String) {
+            check(result == VK10.VK_SUCCESS) { "$call failed with VkResult $result" }
+        }
+    }
+}

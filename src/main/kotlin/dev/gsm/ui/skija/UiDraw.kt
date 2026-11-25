@@ -1,0 +1,398 @@
+package dev.gsm.ui.skija
+
+import io.github.humbleui.skija.Canvas
+import io.github.humbleui.skija.FilterBlurMode
+import io.github.humbleui.skija.MaskFilter
+import io.github.humbleui.skija.Paint
+import io.github.humbleui.skija.PaintMode
+import io.github.humbleui.skija.PaintStrokeCap
+import io.github.humbleui.skija.PaintStrokeJoin
+import io.github.humbleui.skija.Shader
+import io.github.humbleui.types.Rect
+import io.github.humbleui.types.RRect
+import net.minecraft.util.ARGB
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.round
+
+internal data class UiRect(val x: Float, val y: Float, val w: Float, val h: Float) {
+    val right get() = x + w
+    val bottom get() = y + h
+    val cx get() = x + w / 2
+    val cy get() = y + h / 2
+    val rect get() = Rect.makeXYWH(x, y, w, h)
+    fun contains(px: Float, py: Float) = px >= x && px < right && py >= y && py < bottom
+    fun intersects(other: UiRect) = right > other.x && other.right > x && bottom > other.y && other.bottom > y
+    fun scaled(factor: Float) = UiRect(x * factor, y * factor, w * factor, h * factor)
+    fun inset(amount: Float) = UiRect(x + amount, y + amount, (w - amount * 2).coerceAtLeast(0f), (h - amount * 2).coerceAtLeast(0f))
+}
+
+internal data class UiHint(val input: String, val effect: String)
+
+internal class HoverSuppression {
+    var suppressed = false
+        private set
+
+    fun <T> during(suppress: Boolean, block: () -> T): T {
+        val previous = suppressed
+        suppressed = previous || suppress
+        try {
+            return block()
+        } finally {
+            suppressed = previous
+        }
+    }
+}
+
+internal class UiDraw(
+    val canvas: Canvas,
+    val mouseX: Float,
+    val mouseY: Float,
+    val pressed: Boolean = false,
+    private val pixelsPerUnit: Float = 1f,
+    private val hover: HoverSuppression = HoverSuppression(),
+    private val bounds: PaintBounds? = null,
+) {
+    private val paint = sharedPaint ?: Paint().setAntiAlias(true).also { sharedPaint = it }
+    private val hairline = floor(pixelsPerUnit).coerceAtLeast(1f) / pixelsPerUnit
+
+    val hoverSuppressed get() = hover.suppressed
+
+    fun hovered(box: UiRect) = !hover.suppressed && box.contains(mouseX, mouseY)
+
+    fun <T> withHoverSuppressed(suppressed: Boolean, block: () -> T): T = hover.during(suppressed, block)
+
+    fun scaled(factor: Float) = UiDraw(canvas, mouseX / factor, mouseY / factor, pressed, pixelsPerUnit * factor, hover, bounds)
+
+    private fun painted(left: Float, top: Float, right: Float, bottom: Float, outset: Float = 0f) {
+        bounds?.add(canvas, left - outset, top - outset, right + outset, bottom + outset)
+    }
+
+    private fun painted(box: UiRect, outset: Float = 0f) = painted(box.x, box.y, box.right, box.bottom, outset)
+
+    private fun snap(value: Float) = round(value * pixelsPerUnit) / pixelsPerUnit
+
+    private fun snap(box: UiRect): UiRect {
+        val x = snap(box.x)
+        val y = snap(box.y)
+        return UiRect(x, y, snap(box.right) - x, snap(box.bottom) - y)
+    }
+
+    fun fill(box: UiRect, color: Int, radius: Float = 0f) {
+        paint.color = color
+        val edges = snap(box)
+        painted(edges)
+        if (radius > 0) canvas.drawRRect(RRect.makeXYWH(edges.x, edges.y, edges.w, edges.h, radius), paint)
+        else canvas.drawRect(edges.rect, paint)
+    }
+
+    fun border(box: UiRect, color: Int, radius: Float = UiTheme.controlRadius) {
+        val edges = snap(box).inset(hairline / 2)
+        painted(edges, hairline)
+        paint.color = color
+        paint.mode = PaintMode.STROKE
+        paint.strokeWidth = hairline
+        try {
+            canvas.drawRRect(RRect.makeXYWH(edges.x, edges.y, edges.w, edges.h, (radius - hairline / 2).coerceAtLeast(0f)), paint)
+        } finally {
+            paint.mode = PaintMode.FILL
+        }
+    }
+
+    fun shadow(box: UiRect, radius: Float = UiTheme.panelRadius) {
+        val blur = shadowBlur ?: MaskFilter.makeBlur(FilterBlurMode.NORMAL, SHADOW_SIGMA).also { shadowBlur = it }
+        painted(box.x, box.y + SHADOW_OFFSET, box.right, box.bottom + SHADOW_OFFSET, SHADOW_SIGMA * 3)
+        paint.color = SHADOW_COLOR
+        paint.maskFilter = blur
+        try {
+            canvas.drawRRect(RRect.makeXYWH(box.x, box.y + SHADOW_OFFSET, box.w, box.h, radius), paint)
+        } finally {
+            paint.maskFilter = null
+        }
+    }
+
+    fun panel(box: UiRect, color: Int = UiTheme.popup, radius: Float = UiTheme.panelRadius) {
+        fill(box, color, radius)
+        border(box, UiTheme.outline, radius)
+    }
+
+    fun card(box: UiRect, color: Int = UiTheme.raised) {
+        fill(box, color, UiTheme.cardRadius)
+        border(box, UiTheme.divider, UiTheme.cardRadius)
+    }
+
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float = 1f, cap: PaintStrokeCap = PaintStrokeCap.BUTT) {
+        painted(minOf(x1, x2), minOf(y1, y2), maxOf(x1, x2), maxOf(y1, y2), width)
+        paint.color = color
+        paint.strokeWidth = width
+        paint.strokeCap = cap
+        try {
+            canvas.drawLine(x1, y1, x2, y2, paint)
+        } finally {
+            paint.strokeCap = PaintStrokeCap.BUTT
+        }
+    }
+
+    fun divider(x1: Float, x2: Float, y: Float, color: Int = UiTheme.divider) {
+        val edges = Rect.makeLTRB(snap(x1), snap(y), maxOf(snap(x1), snap(x2)), snap(y) + hairline)
+        painted(edges.left, edges.top, edges.right, edges.bottom)
+        paint.color = color
+        canvas.drawRect(edges, paint)
+    }
+
+    fun rule(x: Float, y1: Float, y2: Float, color: Int = UiTheme.divider) {
+        val edges = Rect.makeLTRB(snap(x), snap(y1), snap(x) + hairline, maxOf(snap(y1), snap(y2)))
+        painted(edges.left, edges.top, edges.right, edges.bottom)
+        paint.color = color
+        canvas.drawRect(edges, paint)
+    }
+
+    fun circle(x: Float, y: Float, radius: Float, color: Int) {
+        painted(x - radius, y - radius, x + radius, y + radius)
+        paint.color = color
+        canvas.drawCircle(x, y, radius, paint)
+    }
+
+    fun text(
+        value: String,
+        x: Float,
+        cy: Float,
+        color: Int = UiTheme.text,
+        size: Float = UiTheme.bodySize,
+        maxWidth: Float = Float.POSITIVE_INFINITY,
+        mono: Boolean = false,
+        strong: Boolean = false,
+    ) {
+        val shown = if (maxWidth.isFinite()) SkijaFonts.truncate(value, maxWidth, size, mono, strong) else value
+        paint.color = color
+        val (font, metrics) = SkijaFonts.entry(size, mono, strong)
+        val baseline = cy - (metrics.ascent + metrics.descent + metrics.leading) / 2
+        painted(x, cy - size, x + SkijaFonts.measureWidth(shown, size, mono, strong), cy + size, size / 4)
+        canvas.drawString(shown, x, baseline, font, paint)
+    }
+
+    fun textRight(value: String, right: Float, cy: Float, color: Int, size: Float = UiTheme.bodySize, mono: Boolean = false): Float {
+        val x = right - SkijaFonts.measureWidth(value, size, mono)
+        text(value, x, cy, color, size, mono = mono)
+        return x
+    }
+
+    fun title(value: String, x: Float, cy: Float, maxWidth: Float, size: Float = UiTheme.titleSize) {
+        val width = SkijaFonts.measureWidth(value, size, strong = true)
+        val fitted = if (width > maxWidth) (floor(size * maxWidth / width * 2) / 2).coerceAtLeast(10f) else size
+        text(value, x, cy, size = fitted, maxWidth = maxWidth, strong = true)
+    }
+
+    fun centered(
+        value: String, box: UiRect, color: Int = UiTheme.text, size: Float = UiTheme.bodySize,
+        mono: Boolean = false, strong: Boolean = false,
+    ) {
+        val shown = SkijaFonts.truncate(value, box.w - 8, size, mono, strong)
+        text(shown, box.cx - SkijaFonts.measureWidth(shown, size, mono, strong) / 2, box.cy, color, size, mono = mono, strong = strong)
+    }
+
+    fun hints(hints: List<UiHint>, cx: Float, cy: Float, maxWidth: Float) {
+        val size = UiTheme.smallSize
+        val inner = 5f
+        val outer = 18f
+        val padding = 12f
+        fun width(hint: UiHint) = SkijaFonts.measureWidth(hint.input, size) + inner + SkijaFonts.measureWidth(hint.effect, size)
+        fun width(shown: List<UiHint>) = shown.sumOf { width(it).toDouble() }.toFloat() + outer * (shown.size - 1)
+
+        var shown = hints
+        while (shown.isNotEmpty() && width(shown) + padding * 2 > maxWidth) shown = shown.dropLast(1)
+        if (shown.isEmpty()) return
+        val strip = UiRect(cx - width(shown) / 2 - padding, cy - HINT_HEIGHT / 2, width(shown) + padding * 2, HINT_HEIGHT)
+        fill(strip, UiTheme.frame, strip.h / 2)
+        border(strip, UiTheme.outline, strip.h / 2)
+        var x = strip.x + padding
+        for (hint in shown) {
+            text(hint.input, x, cy, UiTheme.secondary, size)
+            text(hint.effect, x + SkijaFonts.measureWidth(hint.input, size) + inner, cy, UiTheme.muted, size)
+            x += width(hint) + outer
+        }
+    }
+
+    fun clipped(box: UiRect, radius: Float = 0f, block: () -> Unit) {
+        canvas.save()
+        try {
+            if (radius > 0) canvas.clipRRect(RRect.makeXYWH(box.x, box.y, box.w, box.h, radius), true)
+            else canvas.clipRect(box.rect)
+            val drawInside = { withHoverSuppressed(!box.contains(mouseX, mouseY), block) }
+            if (bounds == null) drawInside() else bounds.clipped(canvas, box.x, box.y, box.right, box.bottom, drawInside)
+        } finally {
+            canvas.restore()
+        }
+    }
+
+    fun face(box: UiRect, active: Boolean = false) {
+        val over = hovered(box)
+        fill(box, if (over && pressed) UiTheme.pressed else if (over) UiTheme.hover else UiTheme.input, UiTheme.controlRadius)
+        border(box, if (active) UiTheme.accent else if (over) UiTheme.edge else UiTheme.outline)
+    }
+
+    fun button(box: UiRect, label: String, mono: Boolean = false, active: Boolean = false) {
+        val over = hovered(box)
+        fill(box, if (over && pressed) UiTheme.pressed else if (over) UiTheme.selected else UiTheme.hover, UiTheme.controlRadius)
+        border(box, if (active) UiTheme.accent else if (over) UiTheme.edge else UiTheme.outline)
+        centered(label, box, if (over || active) UiTheme.text else UiTheme.secondary, if (mono) UiTheme.smallSize else UiTheme.bodySize, mono)
+    }
+
+    fun primaryButton(box: UiRect, label: String) {
+        fill(box, UiTheme.accent, UiTheme.controlRadius)
+        if (hovered(box)) fill(box, if (pressed) 0x30000000 else 0x20FFFFFF, UiTheme.controlRadius)
+        centered(label, box, UiTheme.onAccent, strong = true)
+    }
+
+    fun field(box: UiRect, focused: Boolean) {
+        fill(box, UiTheme.input, UiTheme.controlRadius)
+        border(box, if (focused) UiTheme.accent else if (hovered(box)) UiTheme.edge else UiTheme.outline)
+    }
+
+    fun rowHover(box: UiRect, highlighted: Boolean = false, radius: Float = UiTheme.controlRadius) {
+        val over = hovered(box)
+        if (over || highlighted) fill(box, if (over && pressed) UiTheme.pressed else UiTheme.hover, radius)
+        if (highlighted) border(box, UiTheme.accent, radius)
+    }
+
+    fun icon(icon: UiIcon, cx: Float, cy: Float, color: Int, size: Float = UiIcons.SIZE) {
+        val scale = size / UiIcons.GRID
+        painted(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2, UiIcons.STROKE_WIDTH * scale)
+        paint.color = color
+        paint.mode = icon.paintMode
+        paint.strokeWidth = UiIcons.STROKE_WIDTH
+        paint.strokeCap = PaintStrokeCap.ROUND
+        paint.strokeJoin = PaintStrokeJoin.ROUND
+        canvas.save()
+        try {
+            canvas.translate(cx - size / 2, cy - size / 2)
+            canvas.scale(scale, scale)
+            canvas.drawPath(UiIcons.path(icon), paint)
+        } finally {
+            canvas.restore()
+            paint.mode = PaintMode.FILL
+            paint.strokeCap = PaintStrokeCap.BUTT
+            paint.strokeJoin = PaintStrokeJoin.MITER
+        }
+    }
+
+    fun close(box: UiRect) {
+        val over = hovered(box)
+        if (over) fill(box, if (pressed) UiTheme.pressed else UiTheme.selected, UiTheme.controlRadius)
+        val color = if (over) UiTheme.text else UiTheme.secondary
+        line(box.cx - 4f, box.cy - 4f, box.cx + 4f, box.cy + 4f, color, 1.4f, PaintStrokeCap.ROUND)
+        line(box.cx + 4f, box.cy - 4f, box.cx - 4f, box.cy + 4f, color, 1.4f, PaintStrokeCap.ROUND)
+    }
+
+    fun chevron(x: Float, y: Float, direction: Direction, color: Int = UiTheme.secondary) {
+        val (dx, dy) = when (direction) {
+            Direction.UP -> 0f to -1.75f
+            Direction.DOWN -> 0f to 1.75f
+            Direction.LEFT -> -1.75f to 0f
+            Direction.RIGHT -> 1.75f to 0f
+        }
+        val (sx, sy) = if (dx == 0f) 3.5f to 0f else 0f to 3.5f
+        line(x - dx - sx, y - dy - sy, x + dx, y + dy, color, 1.4f, PaintStrokeCap.ROUND)
+        line(x + dx, y + dy, x - dx + sx, y - dy + sy, color, 1.4f, PaintStrokeCap.ROUND)
+    }
+
+    fun check(x: Float, y: Float, color: Int) {
+        line(x - 3.5f, y + .2f, x - 1.1f, y + 2.6f, color, 1.6f, PaintStrokeCap.ROUND)
+        line(x - 1.1f, y + 2.6f, x + 3.6f, y - 2.6f, color, 1.6f, PaintStrokeCap.ROUND)
+    }
+
+    fun checkbox(box: UiRect, checked: Boolean) {
+        if (checked) {
+            fill(box, UiTheme.accent, UiTheme.markRadius)
+            check(box.cx, box.cy, UiTheme.onAccent)
+        } else {
+            fill(box, UiTheme.input, UiTheme.markRadius)
+            border(box, if (hovered(box)) UiTheme.secondary else UiTheme.edge, UiTheme.markRadius)
+        }
+    }
+
+    fun search(x: Float, y: Float, color: Int = UiTheme.secondary) {
+        paint.color = color
+        paint.mode = PaintMode.STROKE
+        paint.strokeWidth = 1.2f
+        painted(x - 4.6f, y - 4.6f, x + 2.6f, y + 2.6f, 1.2f)
+        canvas.drawCircle(x - 1, y - 1, 3.6f, paint)
+        paint.mode = PaintMode.FILL
+        line(x + 1.7f, y + 1.7f, x + 4.8f, y + 4.8f, color, 1.2f, PaintStrokeCap.ROUND)
+    }
+
+    fun toggle(box: UiRect, position: Float) {
+        fun blend(from: Int, to: Int): Int = ARGB.color(
+            (ARGB.red(from) + (ARGB.red(to) - ARGB.red(from)) * position).toInt(),
+            (ARGB.green(from) + (ARGB.green(to) - ARGB.green(from)) * position).toInt(),
+            (ARGB.blue(from) + (ARGB.blue(to) - ARGB.blue(from)) * position).toInt(),
+        )
+
+        fill(box, blend(UiTheme.outline, UiTheme.accent), box.h / 2)
+        val knob = box.h / 2 - 3
+        val travel = box.w - box.h
+        circle(box.x + box.h / 2 + travel * position, box.cy, knob, blend(UiTheme.secondary, UiTheme.onAccent))
+    }
+
+    fun slider(box: UiRect, position: Float, active: Boolean = false) {
+        val track = UiRect(box.x + SLIDER_INSET, box.cy - 2f, (box.w - SLIDER_INSET * 2).coerceAtLeast(0f), 4f)
+        fill(track, UiTheme.outline, 2f)
+        fill(track.copy(w = track.w * position), UiTheme.accent, 2f)
+        val x = track.x + track.w * position
+        circle(x, box.cy, if (active) 7.5f else 6.5f, UiTheme.panel)
+        circle(x, box.cy, if (active) 6f else 5f, UiTheme.text)
+    }
+
+    fun swatch(box: UiRect, argb: Int, radius: Float = UiTheme.markRadius) {
+        clipped(box, radius) {
+            fill(box, UiTheme.secondary)
+            fill(UiRect(box.x, box.y, box.w / 2, box.h), UiTheme.muted)
+            fill(box, argb)
+        }
+        border(box, UiTheme.outline, radius)
+    }
+
+    fun gradient(box: UiRect, colors: IntArray, vertical: Boolean = false, radius: Float = UiTheme.markRadius) {
+        if (box.w <= 0 || box.h <= 0) return
+        val endX = if (vertical) box.x else box.right
+        val endY = if (vertical) box.bottom else box.y
+        painted(box)
+        Shader.makeLinearGradient(box.x, box.y, endX, endY, colors).use {
+            paint.color = -1
+            paint.shader = it
+            try {
+                canvas.drawRRect(RRect.makeXYWH(box.x, box.y, box.w, box.h, radius), paint)
+            } finally {
+                paint.shader = null
+            }
+        }
+    }
+
+    companion object {
+        const val SLIDER_INSET = 7f
+        const val HINT_HEIGHT = 22f
+        private const val SHADOW_SIGMA = 8f
+        private const val SHADOW_OFFSET = 6f
+        private const val SHADOW_COLOR = 0x66000000
+        private var sharedPaint: Paint? = null
+        private var shadowBlur: MaskFilter? = null
+
+        fun closePaint() {
+            sharedPaint?.close()
+            sharedPaint = null
+            shadowBlur?.close()
+            shadowBlur = null
+        }
+    }
+}
+
+internal enum class Direction { UP, DOWN, LEFT, RIGHT }
+
+internal object UiAnim {
+    fun seconds(previous: Long, now: Long) =
+        if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceAtLeast(0f)
+
+    fun approach(value: Float, target: Float, seconds: Float, rate: Float = 18f): Float =
+        if (abs(value - target) < .05f) target else target + (value - target) * exp(-rate * seconds)
+}
