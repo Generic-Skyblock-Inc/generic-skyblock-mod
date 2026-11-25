@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+plugins {
+    id 'dev.kikugie.stonecutter' version '0.9.8'
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'GenericSkyblockMod'
+
+stonecutter {
+    create(rootProject) {
+        versions '26.2', '26.3'
+        vcsVersion = '26.2'
+    }
+}

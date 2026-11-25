@@ -1,0 +1,109 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    id 'net.fabricmc.fabric-loom'
+    id 'org.jetbrains.kotlin.jvm'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+version = mod_version
+group = maven_group
+base.archivesName = "${archives_base_name}-${minecraft_version}"
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+def renderPearl = stonecutter.eval(stonecutter.current.version, '>=26.3')
+stonecutter.replacements {
+    string(renderPearl) {
+        replace 'com.mojang.blaze3d.vulkan.', 'com.mojang.renderpearl.backend.vulkan.'
+    }
+    string(renderPearl) {
+        replace 'com.mojang.authlib.yggdrasil.', 'com.mojang.authlib.services.'
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+    implementation "net.fabricmc:fabric-language-kotlin:${fabric_kotlin_version}"
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2'
+
+    for (artifact in ['shared', 'linux-x64', 'linux-arm64', 'windows-x64', 'windows-arm64', 'macos-x64', 'macos-arm64']) {
+        def skija = "io.github.humbleui:skija-${artifact}:0.143.17"
+        if (artifact == 'shared') {
+            implementation skija
+        } else {
+            runtimeOnly skija
+        }
+        include skija
+    }
+    implementation 'io.github.humbleui:types:0.2.0'
+    include 'io.github.humbleui:types:0.2.0'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.3'
+    testImplementation 'org.jetbrains.kotlin:kotlin-test:2.3.20'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'gsm-gametest'
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
+loom {
+    runs.configureEach {
+        if (environment == 'client') {
+            def vulkanPackage = renderPearl ? 'com.mojang.renderpearl.backend.vulkan' : 'com.mojang.blaze3d.vulkan'
+            vmArg "-XX:CompileCommand=exclude,${vulkanPackage}.VulkanGpuSurface::*"
+        }
+        if (name == 'clientGameTest' && project.hasProperty('gsm.graphicsBackend')) {
+            programArgs '--graphicsBackend', project.property('gsm.graphicsBackend').toString()
+        }
+    }
+}
+
+kotlin.target.compilations.named('gametest') {
+    associateWith(kotlin.target.compilations.main)
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+}
+
+kotlin {
+    compilerOptions.jvmTarget = JvmTarget.JVM_21
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+processResources {
+    def metadata = [version: project.version, minecraft_range: minecraft_range,
+                    loader_version: loader_version, fabric_version: fabric_version,
+                    fabric_kotlin_version: fabric_kotlin_version]
+    inputs.properties metadata
+    filesMatching('fabric.mod.json') {
+        expand metadata
+    }
+}
+
+tasks.named('jar') {
+    from(rootProject.file('LICENSE'))
+}
