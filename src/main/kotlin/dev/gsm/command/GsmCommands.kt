@@ -1,0 +1,280 @@
+package dev.gsm.command
+
+import com.mojang.brigadier.arguments.IntegerArgumentType
+import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import com.mojang.brigadier.context.CommandContext
+import dev.gsm.GsmMod
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.dungeons.DungeonWaypoints
+import dev.gsm.features.general.Shortcuts
+import dev.gsm.features.render.Waypoints
+import dev.gsm.features.render.WaypointParser
+import dev.gsm.ui.GsmUiBridge
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.SkyBlockCalculator
+import dev.gsm.util.stripFormatting
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.network.chat.Component
+import org.slf4j.LoggerFactory
+import java.io.IOException
+
+object GsmCommands {
+    private val logger = LoggerFactory.getLogger(GsmCommands::class.java)
+    private val shortcuts by lazy { ShortcutRegistry(FabricLoader.getInstance().configDir.resolve("gsm/shortcuts.json")) }
+    private val playerName = Regex("[A-Za-z0-9_]{1,16}")
+    private val priceSeparators = Regex("[^a-z0-9]+")
+
+    fun register(reloadConfig: () -> Exception?) {
+        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
+            dispatcher.register(
+                literal("gsm")
+                    .executes { context ->
+                        context.source.client.schedule(GsmUiBridge::openMain)
+                        1
+                    }
+                    .then(literal("clickgui").executes { context ->
+                        context.source.client.schedule(GsmUiBridge::openClickGui)
+                        1
+                    })
+                    .then(literal("hud").executes { context ->
+                        context.source.client.schedule(GsmUiBridge::openHud)
+                        1
+                    })
+                    .then(literal("status").executes { context ->
+                        val skyBlock = GsmMod.skyBlock
+                        val status = when {
+                            skyBlock.inSkyBlock -> "SkyBlock · ${skyBlock.island.displayName}"
+                            skyBlock.onHypixel -> "Hypixel"
+                            else -> "Outside Hypixel"
+                        }
+                        context.source.sendFeedback(Component.literal("GSM · $status"))
+                        1
+                    })
+                    .then(waypointCommands())
+                    .then(DungeonWaypoints.command())
+                    .then(calculatorCommand())
+                    .then(priceCommand())
+                    .then(aliasCommands())
+                    .then(literal("coords").executes { context ->
+                        if (Shortcuts.sendCoordinates(context.source.client)) 1
+                        else commandError(context, "No player coordinates available")
+                    })
+                    .then(literal("reload").executes { context ->
+                        val error = reloadConfig()
+                        if (error == null) {
+                            context.source.sendFeedback(Component.literal("GSM config reloaded"))
+                            1
+                        } else {
+                            context.source.sendError(Component.literal("Could not reload GSM config"))
+                            0
+                        }
+                    }),
+            )
+            dispatcher.register(calculatorCommand())
+            dispatcher.register(priceCommand())
+            for ((name, shortcut) in ShortcutRegistry.builtIns) {
+                if (name != shortcut.command) dispatcher.register(shortcutCommand(name, shortcut))
+            }
+        }
+    }
+
+    private fun calculatorCommand() = literal("calc")
+        .then(argument("expr", StringArgumentType.greedyString()).executes { context ->
+            SkyBlockCalculator.evaluate(StringArgumentType.getString(context, "expr")).fold(
+                onSuccess = {
+                    context.source.sendFeedback(Component.literal(SkyBlockCalculator.formatResult(it)))
+                    1
+                },
+                onFailure = { commandError(context, it.message ?: "Could not calculate expression") },
+            )
+        })
+
+    private fun priceCommand() = literal("price")
+        .then(argument("query", StringArgumentType.greedyString()).executes { context ->
+            showPrice(context, StringArgumentType.getString(context, "query"))
+        })
+
+    private fun showPrice(context: CommandContext<FabricClientCommandSource>, query: String): Int {
+        val prices = GsmMod.prices
+        val snapshot = prices.snapshot
+        val ids = snapshot.bazaar.keys + snapshot.lowestBin.keys
+        if (ids.isEmpty()) {
+            prices.refreshIfDue()
+            return commandError(context, "Market prices are unavailable. Try again shortly.")
+        }
+        val inventory = context.source.player.inventory
+        val displayNames = buildMap {
+            for (index in 0 until inventory.containerSize) {
+                val item = SkyBlockItemUtil.metadata(inventory.getItem(index))
+                val id = item.marketId ?: continue
+                if (id in ids) putIfAbsent(id, item.displayName)
+            }
+        }
+        val matches = matchingPriceIds(query, ids, displayNames)
+        if (matches.isEmpty()) return commandError(context, "No market price found for $query")
+        if (matches.size > 1) {
+            val choices = matches.take(5).joinToString(", ")
+            return commandError(context, "Multiple items match. Use an item ID: $choices")
+        }
+        val id = matches.single()
+        val quotes = buildList {
+            snapshot.bazaar[id]?.let {
+                add("Bazaar buy ${SkyBlockCalculator.formatResult(it.buyPrice)}")
+                add("Bazaar sell ${SkyBlockCalculator.formatResult(it.sellPrice)}")
+            }
+            snapshot.lowestBin[id]?.let { add("Lowest BIN ${SkyBlockCalculator.formatResult(it)}") }
+        }
+        val itemName = displayNames[id]?.let { "${stripFormatting(it)} ($id)" } ?: id
+        ClientFeedback.sendClientMessage("$itemName · ${quotes.joinToString(" · ")}")
+        return 1
+    }
+
+    internal fun matchingPriceIds(query: String, ids: Set<String>, displayNames: Map<String, String>): List<String> {
+        val raw = query.trim()
+        if (raw in ids) return listOf(raw)
+        val uppercase = raw.uppercase()
+        if (uppercase in ids) return listOf(uppercase)
+        val normalized = normalizePriceName(raw)
+        if (normalized.isEmpty()) return emptyList()
+        val terms = normalized.split(' ')
+        val compact = normalized.replace(" ", "")
+
+        fun score(name: String): Int? {
+            val candidate = normalizePriceName(name)
+            return when {
+                candidate == normalized -> 0
+                candidate.replace(" ", "") == compact -> 1
+                candidate.startsWith(normalized) -> 2
+                normalized in candidate -> 3
+                terms.all { term -> candidate.split(' ').any { it.startsWith(term) } } -> 4
+                else -> null
+            }
+        }
+
+        var best = Int.MAX_VALUE
+        val matches = mutableListOf<String>()
+        for (id in ids) {
+            val rank = listOfNotNull(score(id), displayNames[id]?.let(::score)).minOrNull() ?: continue
+            if (rank > best) continue
+            if (rank < best) {
+                best = rank
+                matches.clear()
+            }
+            matches.add(id)
+        }
+        return matches.sorted()
+    }
+
+    private fun normalizePriceName(name: String): String =
+        priceSeparators.replace(stripFormatting(name).lowercase(), " ").trim()
+
+    private fun aliasCommands() = literal("alias")
+        .then(literal("add").then(argument("name", StringArgumentType.word())
+            .then(argument("command", StringArgumentType.greedyString()).executes { context ->
+                withAliases(context) {
+                    val name = StringArgumentType.getString(context, "name")
+                    shortcuts.addAlias(name, StringArgumentType.getString(context, "command"))
+                    context.source.sendFeedback(Component.literal("Saved alias ${name.lowercase()}"))
+                    1
+                }
+            })))
+        .then(literal("remove").then(argument("name", StringArgumentType.word()).executes { context ->
+            withAliases(context) {
+                val name = StringArgumentType.getString(context, "name")
+                if (!shortcuts.removeAlias(name)) return@withAliases commandError(context, "Unknown alias $name")
+                context.source.sendFeedback(Component.literal("Removed alias ${name.lowercase()}"))
+                1
+            }
+        }))
+        .then(literal("list").executes { context ->
+            withAliases(context) {
+                val aliases = shortcuts.listAliases()
+                if (aliases.isEmpty()) context.source.sendFeedback(Component.literal("No aliases"))
+                aliases.forEach { (name, command) -> context.source.sendFeedback(Component.literal("$name · /$command")) }
+                aliases.size
+            }
+        })
+        .then(literal("run").then(argument("name", StringArgumentType.word()).executes { context ->
+            withAliases(context) {
+                val name = StringArgumentType.getString(context, "name")
+                val command = shortcuts.resolveAlias(name)
+                    ?: return@withAliases commandError(context, "Unknown alias $name")
+                sendShortcut(context, command)
+            }
+        }))
+
+    private inline fun withAliases(context: CommandContext<FabricClientCommandSource>, execute: () -> Int): Int = try {
+        execute()
+    } catch (error: IOException) {
+        logger.warn("Could not access shortcut aliases", error)
+        commandError(context, "Could not read or save shortcut aliases")
+    } catch (error: kotlinx.serialization.SerializationException) {
+        logger.warn("Could not read shortcut aliases", error)
+        commandError(context, "Shortcut aliases file contains invalid JSON")
+    } catch (error: IllegalArgumentException) {
+        commandError(context, error.message ?: "Invalid shortcut alias")
+    }
+
+    private fun shortcutCommand(name: String, shortcut: ShortcutRegistry.Shortcut): LiteralArgumentBuilder<FabricClientCommandSource> {
+        val command = literal(name).requires { GsmMod.skyBlock.onHypixel && Shortcuts.allows(shortcut.group) }
+        if (name != "pt") return command.executes { context -> sendShortcut(context, shortcut.command) }
+        return command.then(argument("player", StringArgumentType.word()).executes { context ->
+            val player = StringArgumentType.getString(context, "player")
+            if (player.matches(playerName)) sendShortcut(context, "${shortcut.command} $player")
+            else commandError(context, "Enter a valid player name")
+        })
+    }
+
+    private fun sendShortcut(context: CommandContext<FabricClientCommandSource>, command: String): Int =
+        if (ShortcutRegistry.sendServerCommand(command)) 1 else commandError(context, "Could not run shortcut")
+
+    private fun commandError(context: CommandContext<FabricClientCommandSource>, message: String): Int {
+        context.source.sendError(Component.literal(message))
+        return 0
+    }
+
+    private fun waypointCommands() = literal("wp")
+        .then(addWaypointCommand())
+        .then(literal("clear").executes { context ->
+            Waypoints.clear()
+            context.source.sendFeedback(Component.literal("Waypoints cleared"))
+            1
+        })
+        .then(literal("list").executes { context ->
+            val waypoints = Waypoints.active()
+            if (waypoints.isEmpty()) context.source.sendFeedback(Component.literal("No waypoints"))
+            waypoints.forEach { context.source.sendFeedback(Component.literal("${it.name} · ${it.position}")) }
+            waypoints.size
+        })
+
+    private fun addWaypointCommand(): LiteralArgumentBuilder<FabricClientCommandSource> {
+        val x = argument("x", IntegerArgumentType.integer(WaypointParser.MIN_XZ, WaypointParser.MAX_XZ))
+        val y = argument("y", IntegerArgumentType.integer(WaypointParser.MIN_Y, WaypointParser.MAX_Y))
+        val z = argument("z", IntegerArgumentType.integer(WaypointParser.MIN_XZ, WaypointParser.MAX_XZ))
+        val label = argument("label", StringArgumentType.greedyString())
+        label.executes { addWaypoint(it, StringArgumentType.getString(it, "label")) }
+        z.executes { addWaypoint(it, null) }.then(label)
+        return literal("add").then(x.then(y.then(z)))
+    }
+
+    private fun addWaypoint(context: CommandContext<FabricClientCommandSource>, label: String?): Int {
+        if (!GsmMod.skyBlock.inSkyBlock) {
+            context.source.sendError(Component.literal("Join SkyBlock to add a waypoint"))
+            return 0
+        }
+        val position = WaypointParser.Position(
+            IntegerArgumentType.getInteger(context, "x"),
+            IntegerArgumentType.getInteger(context, "y"),
+            IntegerArgumentType.getInteger(context, "z"),
+        )
+        val marker = Waypoints.addManual(position, label)
+        val message = if (Waypoints.enabled) "Waypoint added" else "Waypoint added · enable Waypoints to display it"
+        context.source.sendFeedback(Component.literal("$message · ${marker.name} · ${marker.position}"))
+        return 1
+    }
+}
