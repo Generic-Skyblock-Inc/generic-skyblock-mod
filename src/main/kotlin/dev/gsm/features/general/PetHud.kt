@@ -1,0 +1,85 @@
+package dev.gsm.features.general
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ScoreboardUpdateEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
+import dev.gsm.util.stripFormatting
+import net.minecraft.network.chat.Component
+
+internal object PetHud : Feature(
+    "pet_hud", "Pet Display", "shows your equipped pet", Category.GENERAL, defaultEnabled = true,
+) {
+    private val display = hud("hud", "Pet Display", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
+        listOf("Pet: [Lvl 100] Golden Dragon"))
+    private val showLevel = group("Display") { toggle("show_level", "Show level", true) }
+    private val showAutopetTag = group("Display") { toggle("show_autopet_tag", "Show Autopet tag", true) }
+    private val warnNoPet = group("Display") { toggle("warn_no_pet", "Warn when no pet is equipped", true) }
+    private val tracker = PetTracker()
+
+    init {
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (GsmMod.skyBlock.inSkyBlock && !event.actionbar) {
+                tracker.updateChat(event.plain) { event.formatted.colorAt(it) }
+            }
+        }
+        listen<TabListUpdateEvent>(GsmMod.events) {
+            if (GsmMod.skyBlock.inSkyBlock) tracker.updateTab(it.lines)
+        }
+        listen<ScoreboardUpdateEvent>(GsmMod.events) {
+            if (!GsmMod.skyBlock.inSkyBlock) tracker.reset()
+            else if (tracker.status == null) tracker.updateTab(GsmMod.skyBlock.tabLines)
+        }
+        listen<WorldChangeEvent>(GsmMod.events) { tracker.reset() }
+
+        HudManager.registerCustomHud(this, display) { preview ->
+            if (preview) return@registerCustomHud render(previewStatus)
+            if (!GsmMod.skyBlock.inSkyBlock) return@registerCustomHud null
+            tracker.status?.let(::render)
+        }
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) tracker.updateTab(GsmMod.skyBlock.tabLines)
+    }
+
+    override fun onDisable() = tracker.reset()
+
+    private fun render(status: PetTracker.Status): HudContent? {
+        val pet = status.pet ?: return if (warnNoPet.value) {
+            HudText.row(listOf(HudSpan("No Pet Equipped", HudText.RED)))
+        } else null
+        val spans = buildList {
+            add(HudSpan("Pet: ", HudText.GRAY))
+            if (showLevel.value && pet.level != null) add(HudSpan("[Lvl ${pet.level}] ", HudText.GRAY))
+            add(HudSpan(pet.name, pet.color ?: HudText.WHITE))
+            if (showAutopetTag.value && status.source == PetTracker.SwapSource.AUTOPET) {
+                add(HudSpan(" (Autopet)", HudText.AQUA))
+            }
+        }
+        return HudContent(listOf(HudLine(spans)))
+    }
+
+    private fun Component.colorAt(index: Int): Int? {
+        var offset = 0
+        for (part in toFlatList()) {
+            offset += stripFormatting(part.string).length
+            if (index < offset) return part.style.color?.value?.or(0xFF shl 24)
+        }
+        return null
+    }
+
+    private val previewStatus = PetTracker.Status(
+        PetTracker.Pet("Golden Dragon", 100, 0xFFFFAA00.toInt()), PetTracker.SwapSource.TAB,
+    )
+}
