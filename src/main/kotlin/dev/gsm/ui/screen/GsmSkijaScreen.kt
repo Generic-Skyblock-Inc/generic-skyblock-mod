@@ -1,0 +1,87 @@
+package dev.gsm.ui.screen
+
+import dev.gsm.GsmMod
+import dev.gsm.features.general.GsmSettings
+import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.SkijaSurface
+import dev.gsm.ui.skija.UiAnim
+import dev.gsm.ui.skija.UiDraw
+import dev.gsm.ui.skija.UiScale
+import dev.gsm.ui.skija.UiTheme
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import org.slf4j.LoggerFactory
+import java.io.IOException
+
+abstract class GsmSkijaScreen internal constructor(title: String, protected val parent: Screen?) : Screen(Component.literal(title)) {
+    private var previousFrame = 0L
+
+    final override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+        val now = System.nanoTime()
+        val seconds = UiAnim.seconds(previousFrame, now)
+        previousFrame = now
+        graphics.fill(0, 0, width, height, UiTheme.scrim)
+        SkijaFonts.select(GsmSettings.menuFont)
+        UiTheme.accent = GsmSettings.accent.value
+        extractUnderUi(graphics)
+        val window = minecraft.window
+        val cursorX = toUi(minecraft.mouseHandler.getScaledXPos(window))
+        val cursorY = toUi(minecraft.mouseHandler.getScaledYPos(window))
+        surface.render(graphics, uiScale()) { canvas, bounds ->
+            draw(UiDraw(canvas, cursorX, cursorY, minecraft.mouseHandler.isLeftPressed, uiScale(), bounds = bounds), seconds)
+        }
+    }
+
+    protected open fun uiScale(): Float = menuScale()
+
+    protected fun menuScale(): Float =
+        UiScale.forWindow(minecraft.window.width, minecraft.window.height) * GsmSettings.menuScale.value.toFloat()
+
+    protected val uiWidth get() = minecraft.window.width / uiScale()
+    protected val uiHeight get() = minecraft.window.height / uiScale()
+
+    protected fun toUi(guiCoordinate: Double) = (guiCoordinate * minecraft.window.guiScale / uiScale()).toFloat()
+
+    final override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) = Unit
+    final override fun isPauseScreen() = false
+
+    protected open fun extractUnderUi(graphics: GuiGraphicsExtractor) = Unit
+
+    internal abstract fun draw(draw: UiDraw, seconds: Float)
+
+    override fun onClose() {
+        minecraft.gui.setScreen(parent)
+    }
+
+    protected fun applyUiMode() {
+        if (GsmSettings.usesClickGui != (this is GsmClickGuiScreen)) {
+            minecraft.gui.setScreen(menuScreen(parent))
+        }
+    }
+
+    override fun removed() {
+        previousFrame = 0
+        minecraft.schedule {
+            if (minecraft.gui.screen() !is GsmSkijaScreen) closeSurface()
+        }
+        super.removed()
+    }
+
+    companion object {
+        private val surface = SkijaSurface("screen")
+        private val logger = LoggerFactory.getLogger(GsmSkijaScreen::class.java)
+
+        internal fun closeSurface() = surface.close()
+
+        internal fun menuScreen(parent: Screen?): GsmSkijaScreen =
+            if (GsmSettings.usesClickGui) GsmClickGuiScreen(parent) else GsmConfigScreen(parent)
+
+        internal fun saveConfig(): Boolean = try {
+            GsmMod.config.save()
+        } catch (error: IOException) {
+            logger.warn("Could not save GSM config", error)
+            false
+        }
+    }
+}
