@@ -1,0 +1,196 @@
+package dev.gsm.features.general
+
+import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.features.overlay.StorageOverlay
+import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.Identifier
+import net.minecraft.world.inventory.ChestMenu
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import kotlin.math.floor
+
+internal object QuickNav : Feature(
+    "quick_nav", "Quick Nav", "row of command buttons above and below menus", Category.GENERAL,
+    defaultEnabled = true,
+) {
+    private val buttons = List(QuickNavLogic.MAX_BUTTONS) { index ->
+        val row = if (index < QuickNavLogic.PER_ROW) "Top row" else "Bottom row"
+        group(row) { text("button_${index + 1}", "Button ${index + 1}", QuickNavLogic.defaults.getOrElse(index) { "" }) }
+            .describedAs("item id then command, like ender_chest /storage")
+    }
+    private val icons = HashMap<String, ItemStack>()
+    private var lastCommandAt = Long.MIN_VALUE
+
+    init {
+        listen<ContainerRenderEvent>(GsmMod.events, priority = -120, handler = ::render)
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
+            if (screen !is AbstractContainerScreen<*> || screen is CreativeModeInventoryScreen) return@register
+            ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
+                if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return@register true
+                val entry = hitTab(screen, floor(event.x()).toInt(), floor(event.y()).toInt()) ?: return@register true
+                run(screen, entry)
+                false
+            }
+        }
+    }
+
+    private fun shown(screen: AbstractContainerScreen<*>): Boolean =
+        enabled && GsmMod.skyBlock.inSkyBlock && screen !is CreativeModeInventoryScreen && !StorageOverlay.hidesBackground(screen) &&
+            Minecraft.getInstance().gui.screen() === screen
+
+    private fun entries(): List<QuickNavLogic.Entry?> = buttons.map { QuickNavLogic.parse(it.value) }
+
+    private fun frame(screen: AbstractContainerScreen<*>): QuickNavLogic.Frame {
+        val access = screen as AbstractContainerScreenAccess
+        val menu = screen.menu
+        val chestRows = (menu as? ChestMenu)?.rowCount
+        val height = QuickNavLogic.imageHeight(chestRows, menu.slots.maxOfOrNull { it.y })
+        return QuickNavLogic.Frame(access.`gsm$getLeftPos`(), access.`gsm$getTopPos`(), access.`gsm$getImageWidth`(), height, screen.height)
+    }
+
+    private fun hitTab(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): QuickNavLogic.Entry? {
+        if (!shown(screen)) return null
+        val frame = frame(screen)
+        val entries = entries()
+        for (index in entries.indices) {
+            val entry = entries[index] ?: continue
+            val tab = QuickNavLogic.tab(index, frame) ?: continue
+            if (tab.contains(mouseX, mouseY)) return entry
+        }
+        return null
+    }
+
+    private fun run(screen: AbstractContainerScreen<*>, entry: QuickNavLogic.Entry) {
+        if (QuickNavLogic.isCurrent(entry.command, stripFormatting(screen.title.string).trim())) return
+        val now = nowMs()
+        if (now - lastCommandAt < COMMAND_COOLDOWN_MS) return
+        lastCommandAt = now
+        ClientFeedback.sendServerCommand(entry.command)
+    }
+
+    private fun render(event: ContainerRenderEvent) {
+        val screen = event.screen
+        if (!shown(screen)) return
+        val frame = frame(screen)
+        val title = stripFormatting(screen.title.string).trim()
+        val graphics = event.graphics
+        val font = Minecraft.getInstance().font
+        val entries = entries()
+        var hovered: QuickNavLogic.Entry? = null
+        for (index in entries.indices) {
+            val entry = entries[index] ?: continue
+            val tab = QuickNavLogic.tab(index, frame) ?: continue
+            val current = QuickNavLogic.isCurrent(entry.command, title)
+            val hover = tab.contains(event.mouseX, event.mouseY)
+            if (hover) hovered = entry
+            graphics.fill(tab.x, tab.y, tab.x + tab.size, tab.y + tab.size, if (hover) UiTheme.hover else UiTheme.raised)
+            graphics.outline(tab.x, tab.y, tab.size, tab.size, if (current) UiTheme.accent else UiTheme.outline)
+            val inset = (tab.size - 16) / 2
+            graphics.item(icon(entry.itemId), tab.x + inset, tab.y + inset)
+        }
+        hovered?.let { graphics.setTooltipForNextFrame(font, Component.literal("/${it.command}"), event.mouseX, event.mouseY) }
+    }
+
+    private fun icon(itemId: String): ItemStack = icons.getOrPut(itemId) {
+        val item = Identifier.tryParse(itemId)?.let { BuiltInRegistries.ITEM.getOptional(it).orElse(null) }
+        ItemStack(item?.takeUnless { it == Items.AIR } ?: Items.BARRIER)
+    }
+
+    private const val COMMAND_COOLDOWN_MS = 400L
+}
+
+internal object QuickNavLogic {
+    const val PER_ROW = 7
+    const val MAX_BUTTONS = PER_ROW * 2
+    const val TAB_SIZE = 22
+    private const val TAB_PITCH = 25
+    private const val TAB_GAP = 2
+    private const val CHEST_FRAME_HEIGHT = 114
+    private const val SLOT_ROW = 18
+    private const val BELOW_LAST_SLOT = 24
+
+    val defaults = listOf(
+        "nether_star /sbmenu",
+        "diamond_sword /skills",
+        "painting /collection",
+        "bone /pets",
+        "leather_chestplate /wardrobe",
+        "armor_stand /eq",
+        "ender_chest /storage",
+        "gold_block /ah",
+        "emerald /bz",
+        "crafting_table /craft",
+        "bundle /sacks",
+    )
+
+    data class Entry(val itemId: String, val command: String)
+
+    data class Frame(val left: Int, val top: Int, val width: Int, val height: Int, val screenHeight: Int)
+
+    data class Tab(val x: Int, val y: Int, val size: Int) {
+        fun contains(px: Int, py: Int): Boolean = px in x until x + size && py in y until y + size
+    }
+
+    private val auctionTitle = "Auctions Browser|Co-op Auction House|Auction House|Manage Auctions|Your Bids|BIN Auction View|Auction View|Auctions:.*"
+    private val menuTitles = mapOf(
+        "sbmenu" to "SkyBlock Menu",
+        "skills" to "Your Skills",
+        "collection" to "Collections",
+        "pets" to """(?:\(\d+/\d+\) )?Pets""",
+        "wardrobe" to """(?:\(\d+/\d+\) )?Armor Sets""",
+        "armor" to """(?:\(\d+/\d+\) )?Armor Sets""",
+        "eq" to """(?:\(\d+/\d+\) )?Equipment Sets""",
+        "equipment" to """(?:\(\d+/\d+\) )?Equipment Sets""",
+        "storage" to """(?:Rift )?Storage(?: \(\d+/\d+\))?""",
+        "sacks" to "Sack of Sacks",
+        "accessories" to """Accessory Bag(?: \(\d+/\d+\))?""",
+        "ah" to auctionTitle,
+        "bz" to "(?:Co-op )?Bazaar .*",
+        "craft" to "Craft Item",
+    ).mapValues { Regex(it.value) }
+
+    fun parse(text: String): Entry? {
+        val trimmed = text.trim()
+        val split = trimmed.indexOfFirst(Char::isWhitespace)
+        if (split <= 0) return null
+        val itemId = trimmed.substring(0, split).lowercase()
+        val command = trimmed.substring(split).trim().trimStart('/').trim()
+        if (command.isEmpty() || Identifier.tryParse(itemId) == null) return null
+        return Entry(itemId, command)
+    }
+
+    fun isCurrent(command: String, title: String): Boolean {
+        return menuTitles[command.lowercase()]?.matches(title) == true
+    }
+
+    fun imageHeight(chestRows: Int?, lowestSlotY: Int?): Int = when {
+        chestRows != null -> CHEST_FRAME_HEIGHT + chestRows * SLOT_ROW
+        lowestSlotY != null -> lowestSlotY + BELOW_LAST_SLOT
+        else -> 0
+    }
+
+    fun tab(index: Int, frame: Frame): Tab? {
+        if (index !in 0 until MAX_BUTTONS) return null
+        val column = index % PER_ROW
+        val rowWidth = PER_ROW * TAB_PITCH - (TAB_PITCH - TAB_SIZE)
+        val x = frame.left + (frame.width - rowWidth) / 2 + column * TAB_PITCH
+        val y = if (index < PER_ROW) frame.top - TAB_SIZE - TAB_GAP else frame.top + frame.height + TAB_GAP
+        if (y < 0 || y + TAB_SIZE > frame.screenHeight) return null
+        return Tab(x, y, TAB_SIZE)
+    }
+}
