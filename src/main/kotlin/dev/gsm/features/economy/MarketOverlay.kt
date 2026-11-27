@@ -1,0 +1,100 @@
+package dev.gsm.features.economy
+
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.TooltipEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.economy.MarketOverlayLogic.Menu
+import dev.gsm.util.chestSlots
+import dev.gsm.util.drawFittedSlotBadge
+import dev.gsm.util.highlightSlot
+import dev.gsm.util.slotScreenX
+import dev.gsm.util.slotScreenY
+import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.network.chat.Component
+import net.minecraft.world.inventory.ChestMenu
+import net.minecraft.world.inventory.Slot
+import java.lang.ref.WeakReference
+
+internal object MarketOverlay : Feature(
+    "market_overlay", "AH & Bazaar Overlays", "highlights auctions and orders with market values", Category.ECONOMY,
+    defaultEnabled = true,
+) {
+    private val highlightAhDeals = group("Auctions") { toggle("highlight_ah_deals", "Highlight auction deals", true) }
+    private val underpricedThresholdPct = group("Auctions") {
+        slider("underpriced_threshold_pct", "Underpriced threshold (%)", 10.0, 5.0..50.0)
+    }
+    private val overpricedThresholdPct = group("Auctions") {
+        slider("overpriced_threshold_pct", "Overpriced threshold (%)", 20.0, 10.0..100.0)
+    }
+    private val highlightOrders = toggle("highlight_orders", "Highlight order status", true)
+    private val showFlipMarginTooltip = group("Tooltips") { toggle("show_flip_margin_tooltip", "Show flip margin", true) }
+    private val showStackValuesTooltip = group("Tooltips") { toggle("show_stack_values_tooltip", "Show stack values", true) }
+    private val cache = MarketOverlayLogic.Cache()
+    private var currentScreen = WeakReference<AbstractContainerScreen<*>>(null)
+    private val screenTitle = { checkNotNull(currentScreen.get()).title.string }
+    private var overlaySettings: MarketOverlayLogic.Settings? = null
+
+    init {
+        listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
+        listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
+    }
+
+    private fun prepare(screen: AbstractContainerScreen<*>): Menu? {
+        if (currentScreen.get() !== screen) currentScreen = WeakReference(screen)
+        val showDeals = highlightAhDeals.value
+        val underpriced = underpricedThresholdPct.value
+        val overpriced = overpricedThresholdPct.value
+        val showOrders = highlightOrders.value
+        val showSpread = showFlipMarginTooltip.value
+        val showStackValues = showStackValuesTooltip.value
+        val previous = overlaySettings
+        val current = if (previous == null || previous.highlightDeals != showDeals || previous.underpricedPct != underpriced ||
+            previous.overpricedPct != overpriced || previous.highlightOrders != showOrders ||
+            previous.showSpread != showSpread || previous.showStackValues != showStackValues
+        ) {
+            MarketOverlayLogic.Settings(showDeals, underpriced, overpriced, showOrders, showSpread, showStackValues)
+                .also { overlaySettings = it }
+        } else previous
+        return cache.prepare(screen, GsmMod.prices.currentSnapshot(), current, screenTitle)
+    }
+
+    private fun render(event: ContainerRenderEvent) {
+        val menu = prepare(event.screen) ?: return
+        when (menu) {
+            Menu.AUCTION -> if (!highlightAhDeals.value) return
+            Menu.MANAGE_AUCTIONS, Menu.BAZAAR -> if (!highlightOrders.value) return
+        }
+        val chest = event.screen.menu as? ChestMenu ?: return
+        for (index in 0 until chest.rowCount * 9) {
+            val slot = chest.slots[index]
+            if (!slot.isActive || !slot.hasItem()) continue
+            val highlight = analysis(slot).highlight ?: continue
+            event.highlightSlot(slot, highlight.color)
+            val label = highlight.label ?: continue
+            val stacked = slot.item.count > 1
+            val x = slotScreenX(event.screen, slot)
+            val y = slotScreenY(event.screen, slot) + if (stacked) 3 else 8
+            drawFittedSlotBadge(event.graphics, x, y, label, -1, if (stacked) 0.55f else 0.65f)
+        }
+    }
+
+    private fun tooltip(event: TooltipEvent) {
+        if (!showFlipMarginTooltip.value && !showStackValuesTooltip.value) return
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
+        if (prepare(screen) == null) return
+        val slot = screen.chestSlots().firstOrNull { it.isActive && it.item === event.stack } ?: return
+        for (line in analysis(slot).tooltip) {
+            event.lines.add(Component.literal(line).withStyle(ChatFormatting.GRAY))
+        }
+    }
+
+    private fun analysis(slot: Slot): MarketOverlayLogic.SlotAnalysis {
+        val stack = slot.item
+        return cache.analysis(slot.index, SkyBlockItemUtil.metadata(stack), stack.count, stack.maxStackSize)
+    }
+}

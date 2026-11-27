@@ -1,0 +1,185 @@
+package dev.gsm.features.economy
+
+import dev.gsm.util.JsonFiles
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.stripFormatting
+import java.io.IOException
+import java.nio.file.Path
+
+internal enum class SearchLocation(val key: String, val label: String) {
+    AUCTION("auction", "Auction House"),
+    BAZAAR("bazaar", "Bazaar"),
+}
+
+internal data class SearchSign(val inputLines: Int, val currentQuery: String)
+
+internal object SearchOverlayLogic {
+    const val SIGN_LINE_LIMIT = 15
+    private const val QUERY_PROMPT = "enter query"
+    private const val MIN_MARKER = 6
+    private val tieredSuffix = Regex(""";\d+$""")
+    private val trailingLevel = Regex("""_(\d{1,2})$""")
+    private val whitespace = Regex("""\s+""")
+    private val lowercaseWords = setOf("of", "the", "and", "a", "an", "in", "on", "to", "for")
+
+    fun searchSign(lines: List<String>): SearchSign? {
+        val clean = lines.map { stripFormatting(it).trim() }
+        val prompt = clean.indexOfFirst { it.equals(QUERY_PROMPT, ignoreCase = true) }
+        if (prompt < 1) return null
+        val marker = clean.indexOfFirst { it.length >= MIN_MARKER && it.all { char -> char == '^' } }
+        val inputLines = if (marker in 1 until prompt) marker else prompt
+        val query = clean.take(inputLines).filter(String::isNotEmpty).joinToString(" ")
+        return SearchSign(inputLines, query)
+    }
+
+    fun location(containerTitle: String?): SearchLocation? {
+        val title = containerTitle?.let(::stripFormatting) ?: return null
+        return when {
+            title.contains("Auction", ignoreCase = true) -> SearchLocation.AUCTION
+            title.contains("Bazaar", ignoreCase = true) -> SearchLocation.BAZAAR
+            else -> null
+        }
+    }
+
+    fun maxQueryLength(inputLines: Int): Int = inputLines.coerceAtLeast(1) * SIGN_LINE_LIMIT
+
+    fun signLines(query: String, inputLines: Int): List<String> {
+        val lineCount = inputLines.coerceAtLeast(1)
+        val text = normalizeQuery(query).let { if (it.startsWith("null", ignoreCase = true)) "\"$it\"" else it }
+            .take(maxQueryLength(lineCount))
+        val lines = wrap(text, lineCount)
+        return lines + List(lineCount - lines.size) { "" }
+    }
+
+    private fun wrap(text: String, lineCount: Int): List<String> {
+        val lines = mutableListOf<String>()
+        var rest = text
+        while (rest.isNotEmpty() && lines.size < lineCount) {
+            if (rest.length <= SIGN_LINE_LIMIT) {
+                lines += rest
+                break
+            }
+            val linesAfter = lineCount - lines.size - 1
+            val wordBreak = rest.lastIndexOf(' ', SIGN_LINE_LIMIT)
+                .takeIf { it > 0 && rest.substring(it).trim().length <= linesAfter * SIGN_LINE_LIMIT }
+            val breakAt = wordBreak ?: SIGN_LINE_LIMIT
+            lines += rest.substring(0, breakAt).trimEnd()
+            rest = rest.substring(breakAt).trim()
+        }
+        return lines
+    }
+
+    fun normalizeQuery(query: String): String = whitespace.replace(query.trim(), " ")
+
+    fun nameForId(id: String, location: SearchLocation): String? {
+        if (':' in id || id.isBlank()) return null
+        val base = id.replace(tieredSuffix, "")
+        return when {
+            base.startsWith("ENCHANTMENT_") -> enchantmentName(base.removePrefix("ENCHANTMENT_"), location)
+            base.startsWith("ESSENCE_") -> "${words(base.removePrefix("ESSENCE_"))} Essence"
+            base.startsWith("SHARD_") -> "${words(base.removePrefix("SHARD_"))} Shard"
+            else -> words(base)
+        }?.takeIf(String::isNotEmpty)
+    }
+
+    fun itemNames(ids: Collection<String>, location: SearchLocation): List<String> =
+        ids.mapNotNullTo(HashSet()) { nameForId(it, location) }.sorted()
+
+    fun suggestions(query: String, names: Collection<String>, limit: Int): List<String> {
+        val needle = normalizeQuery(query).lowercase()
+        if (needle.isEmpty() || limit <= 0) return emptyList()
+        val terms = needle.split(' ')
+        return names.mapNotNull { name -> rank(name.lowercase(), needle, terms)?.let { name to it } }
+            .sortedWith(compareBy<Pair<String, Int>> { it.second }.thenBy { it.first.length }.thenBy { it.first })
+            .map { it.first }
+            .distinct()
+            .take(limit)
+    }
+
+    private fun rank(name: String, needle: String, terms: List<String>): Int? {
+        val words = name.split(' ', '-', '\'')
+        return when {
+            name == needle -> 0
+            name.startsWith(needle) -> 1
+            words.any { it.startsWith(needle) } -> 2
+            terms.all { term -> words.any { it.startsWith(term) } } -> 3
+            needle in name -> 4
+            else -> null
+        }
+    }
+
+    private fun enchantmentName(rest: String, location: SearchLocation): String? {
+        val level = trailingLevel.find(rest) ?: return words(rest)
+        val name = words(rest.removeRange(level.range)) ?: return null
+        if (location == SearchLocation.AUCTION) return name
+        val number = level.groupValues[1].toInt()
+        return if (number in 1..10) "$name ${SkyBlockNumbers.toRomanNumeral(number)}" else "$name $number"
+    }
+
+    private fun words(id: String): String? {
+        val parts = id.split('_').filter(String::isNotEmpty)
+        if (parts.isEmpty()) return null
+        return parts.mapIndexed { index, part ->
+            val lower = part.lowercase()
+            if (index > 0 && lower in lowercaseWords) lower else lower.replaceFirstChar(Char::uppercaseChar)
+        }.joinToString(" ")
+    }
+}
+
+internal class SearchHistory(private val capacity: Int) {
+    private val entries = LinkedHashMap<SearchLocation, MutableList<String>>()
+
+    fun recent(location: SearchLocation): List<String> = entries[location].orEmpty().toList()
+
+    fun record(location: SearchLocation, query: String): Boolean {
+        val text = SearchOverlayLogic.normalizeQuery(query)
+        if (text.isEmpty()) return false
+        val list = entries.getOrPut(location) { mutableListOf() }
+        if (list.firstOrNull() == text) return false
+        list.removeAll { it.equals(text, ignoreCase = true) }
+        list.add(0, text)
+        while (list.size > capacity) list.removeAt(list.lastIndex)
+        return true
+    }
+
+    fun remove(location: SearchLocation, query: String): Boolean = entries[location]?.remove(query) == true
+
+    fun encode(): Map<String, List<String>> = entries.filterValues(List<String>::isNotEmpty).mapKeys { it.key.key }
+
+    fun replaceWith(stored: Map<String, List<String>>) {
+        entries.clear()
+        for (location in SearchLocation.entries) {
+            val saved = stored[location.key] ?: continue
+            for (query in saved.asReversed()) record(location, query)
+        }
+    }
+}
+
+internal class SearchHistoryStore(private val path: Path, capacity: Int) {
+    val history = SearchHistory(capacity)
+    var readable = false
+        private set
+
+    fun load(): Exception? {
+        if (readable) return null
+        val stored = try {
+            JsonFiles.readRecoverable(path) { content, _ ->
+                JsonFiles.prettyJson.decodeFromString<Map<String, List<String>>>(content)
+            }.orEmpty()
+        } catch (unreadable: IOException) {
+            return unreadable
+        } catch (corrupt: IllegalArgumentException) {
+            readable = true
+            return corrupt
+        }
+        history.replaceWith(stored)
+        readable = true
+        return null
+    }
+
+    fun save(): Boolean {
+        if (!readable) return false
+        JsonFiles.writeAtomic(path, "gsm-search-history-", JsonFiles.prettyJson.encodeToString(history.encode()))
+        return true
+    }
+}

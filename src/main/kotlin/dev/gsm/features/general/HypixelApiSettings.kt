@@ -1,0 +1,23 @@
+package dev.gsm.features.general
+
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.net.HypixelApi
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.minecraft.client.Minecraft
+
+internal object HypixelApiSettings : Feature(
+    "hypixel_api", "Hypixel API", "your hypixel api key for museum and secrets", Category.GENERAL,
+    defaultEnabled = true, toggleable = false,
+) {
+    const val MISSING_KEY_HINT = "set a Hypixel API key in GSM settings"
+
+    private val key = text("api_key", "API key")
+        .describedAs("from developer.hypixel.net, only sent to api.hypixel.net")
+
+    val api: HypixelApi by lazy {
+        HypixelApi.create(apiKey = { key.value }, deliver = { Minecraft.getInstance().execute(it) }).also { api ->
+            ClientLifecycleEvents.CLIENT_STOPPING.register { api.close() }
+        }
+    }
+}
