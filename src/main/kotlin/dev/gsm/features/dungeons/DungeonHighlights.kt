@@ -1,0 +1,230 @@
+package dev.gsm.features.dungeons
+
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ColorUtil
+import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.interpolatedBox
+import dev.gsm.util.stripFormatting
+import net.minecraft.network.chat.Component
+import net.minecraft.util.ARGB
+import net.minecraft.util.Mth
+import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.ambient.Bat
+import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.phys.AABB
+import java.util.UUID
+
+internal enum class DungeonHighlightKind(val priority: Int) {
+    STARRED(0), FEL(1), MINIBOSS(2), BAT(3), WITHER_KEY(4), BLOOD_KEY(4);
+
+    companion object {
+        private val miniboss = Regex(
+            """\b(?:Shadow Assassin|Lost Adventurer|Angry Archaeologist|Frozen Adventurer|King Midas)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val fel = Regex("""\bFel\b""", RegexOption.IGNORE_CASE)
+
+        fun fromName(displayName: String): DungeonHighlightKind? {
+            val name = stripFormatting(displayName).trim()
+            return when {
+                name.equals("Wither Key", ignoreCase = true) -> WITHER_KEY
+                name.equals("Blood Key", ignoreCase = true) -> BLOOD_KEY
+                miniboss.containsMatchIn(name) -> MINIBOSS
+                fel.containsMatchIn(name) -> FEL
+                '✯' in name -> STARRED
+                else -> null
+            }
+        }
+    }
+}
+
+internal object DungeonHighlights : Feature(
+    "dungeon_highlights", "Dungeon Highlights", "marks dungeon mobs and keys", Category.DUNGEONS,
+    islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
+) {
+    private val highlightStarred = toggle("highlight_starred", "Starred mobs and Fels", true)
+    private val highlightMinibosses = toggle("highlight_minibosses", "Minibosses", true)
+    private val highlightKeys = toggle("highlight_keys", "Dropped keys", true)
+    private val highlightBats = toggle("highlight_bats", "Secret bats", true)
+    private val starredColor = color("starred_color", "Starred mob color", 0xFFFFD36C.toInt())
+    private val minibossColor = color("miniboss_color", "Miniboss color", 0xFFDC85FF.toInt())
+    private val keyColor = color("key_color", "Wither Key color", 0xFF58DDEB.toInt())
+    private val batColor = color("bat_color", "Bat color", 0xFFC9FF59.toInt())
+
+    @Volatile
+    private var highlights = emptyMap<LivingEntity, DungeonHighlightKind>()
+    private val announcedKeys = mutableSetOf<UUID>()
+    private val names = mutableMapOf<LivingEntity, ClassifiedName>()
+    private var ticksUntilScan = 0
+    private var run = -1
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events, handler = ::scan)
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+    }
+
+    override fun onDisable() = clear()
+
+    private fun clear() {
+        highlights = emptyMap()
+        names.clear()
+        announcedKeys.clear()
+        ticksUntilScan = 0
+    }
+
+    private fun scan(event: ClientTickEvent) {
+        if (run != DungeonState.run) {
+            run = DungeonState.run
+            clear()
+        }
+        if (!highlightStarred.value && !highlightMinibosses.value && !highlightKeys.value && !highlightBats.value) {
+            highlights = emptyMap()
+            return
+        }
+        if (ticksUntilScan-- > 0) return
+        ticksUntilScan = SCAN_INTERVAL - 1
+        val level = event.client.level ?: return
+        val player = event.client.player ?: return
+        val listedPlayers = event.client.connection?.listedOnlinePlayers.orEmpty().toHashSet()
+        val bounds = AABB.ofSize(player.position(), 2 * RANGE, 2 * RANGE, 2 * RANGE)
+        val nearby = level.getEntitiesOfClass(LivingEntity::class.java, bounds) { entity ->
+            entity !== player && entity.isAlive && entity.distanceToSqr(player) <= RANGE * RANGE &&
+                (entity !is Player || event.client.connection?.getPlayerInfo(entity.uuid) !in listedPlayers)
+        }
+        val nearbyEntities = nearby.toHashSet()
+        names.keys.retainAll(nearbyEntities)
+        val mobs = nearby.filterNot { it is ArmorStand }
+        val columns = mobs.filterNot { it is Bat }.groupBy { MobColumn(column(it.x), column(it.z)) }
+        val found = mutableMapOf<LivingEntity, DungeonHighlightKind>()
+        for (mob in mobs) {
+            val kind = when {
+                mob is Bat -> DungeonHighlightKind.BAT
+                mob.type === EntityTypes.ENDERMAN -> DungeonHighlightKind.FEL
+                highlightMinibosses.value && classify(mob, mob.displayName) == DungeonHighlightKind.MINIBOSS -> DungeonHighlightKind.MINIBOSS
+                else -> continue
+            }
+            if (isShown(kind)) found[mob] = kind
+        }
+        for (stand in nearby.filterIsInstance<ArmorStand>()) {
+            val name = stand.customName ?: continue
+            val kind = classify(stand, name) ?: continue
+            if (!isShown(kind)) continue
+            val target = when (kind) {
+                DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> {
+                    announceKey(stand, kind)
+                    stand
+                }
+                else -> findMob(stand, kind, nearbyEntities, columns) ?: stand
+            }
+            val previous = found[target]
+            if (previous == null || kind.priority > previous.priority) found[target] = kind
+        }
+        highlights = found
+    }
+
+    private fun classify(entity: LivingEntity, name: Component): DungeonHighlightKind? {
+        val cached = names[entity]
+        if (cached?.name == name) return cached.kind
+        return DungeonHighlightKind.fromName(name.string).also { names[entity] = ClassifiedName(name, it) }
+    }
+
+    private fun findMob(
+        stand: ArmorStand,
+        kind: DungeonHighlightKind,
+        nearby: Set<LivingEntity>,
+        columns: Map<MobColumn, List<LivingEntity>>,
+    ): LivingEntity? {
+        fun matchesKind(mob: LivingEntity) = kind != DungeonHighlightKind.FEL || mob.type === EntityTypes.ENDERMAN
+
+        val vehicle = stand.vehicle as? LivingEntity
+        if (vehicle != null && vehicle in nearby && vehicle !is ArmorStand && vehicle !is Bat && matchesKind(vehicle)) return vehicle
+
+        var closest: LivingEntity? = null
+        var bestDistance = Double.POSITIVE_INFINITY
+        for (x in column(stand.x - TAG_RANGE)..column(stand.x + TAG_RANGE)) {
+            for (z in column(stand.z - TAG_RANGE)..column(stand.z + TAG_RANGE)) {
+                for (mob in columns[MobColumn(x, z)].orEmpty()) {
+                    if (!matchesKind(mob)) continue
+                    val dx = stand.x - mob.x
+                    val dz = stand.z - mob.z
+                    val horizontalDistance = dx * dx + dz * dz
+                    val box = mob.boundingBox
+                    if (horizontalDistance > TAG_RANGE * TAG_RANGE || stand.y < box.minY || stand.y > box.maxY + 1.5) continue
+                    val above = (stand.y - box.maxY).coerceAtLeast(0.0)
+                    val distance = horizontalDistance + above * above
+                    if (distance < bestDistance) {
+                        bestDistance = distance
+                        closest = mob
+                    }
+                }
+            }
+        }
+        return closest
+    }
+
+    private fun column(coordinate: Double): Int = Mth.floor(coordinate) shr 2
+
+    private fun isShown(kind: DungeonHighlightKind): Boolean = when (kind) {
+        DungeonHighlightKind.STARRED, DungeonHighlightKind.FEL -> highlightStarred.value
+        DungeonHighlightKind.MINIBOSS -> highlightMinibosses.value
+        DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> highlightKeys.value
+        DungeonHighlightKind.BAT -> highlightBats.value
+    }
+
+    private fun tint(kind: DungeonHighlightKind): Int = ARGB.opaque(when (kind) {
+        DungeonHighlightKind.STARRED, DungeonHighlightKind.FEL -> starredColor.value
+        DungeonHighlightKind.MINIBOSS -> minibossColor.value
+        DungeonHighlightKind.WITHER_KEY -> keyColor.value
+        DungeonHighlightKind.BLOOD_KEY -> 0xF45762
+        DungeonHighlightKind.BAT -> batColor.value
+    })
+
+    private fun announceKey(stand: ArmorStand, kind: DungeonHighlightKind) {
+        if (!announcedKeys.add(stand.uuid)) return
+        val name = if (kind == DungeonHighlightKind.WITHER_KEY) "Wither Key" else "Blood Key"
+        PopupManager.toast("$name dropped", accentColor = tint(kind))
+    }
+
+    private fun render(event: WorldRenderEvent) {
+        val targets = highlights
+        if (targets.isEmpty() || run != DungeonState.run) return
+        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+            for ((entity, kind) in targets) {
+                if (!entity.isAlive || !isShown(kind)) continue
+                val color = tint(kind)
+                when (kind) {
+                    DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> {
+                        val center = entity.getPosition(event.tickDelta).add(0.0, 1.6, 0.0)
+                        val isWitherKey = kind == DungeonHighlightKind.WITHER_KEY
+                        val fill = if (isWitherKey) 0x48000000 else ColorUtil.withAlpha(color, 0x24)
+                        WorldRenderUtil.emitBox(this, AABB.ofSize(center, 0.8, 0.8, 0.8), color, fill)
+                        if (isWitherKey) {
+                            WorldRenderUtil.emitBeacon(this, center.x, center.y, center.z, color, height = 48.0, lineWidth = 1.5f)
+                        }
+                    }
+                    else -> {
+                        val bounds = entity.interpolatedBox(event.tickDelta, inflate = 0.06)
+                        WorldRenderUtil.emitBox(this, bounds, color, ColorUtil.withAlpha(color, 0x24))
+                    }
+                }
+            }
+        }
+    }
+
+    private data class ClassifiedName(val name: Component, val kind: DungeonHighlightKind?)
+    private data class MobColumn(val x: Int, val z: Int)
+
+    private const val SCAN_INTERVAL = 4
+    private const val RANGE = 64.0
+    private const val TAG_RANGE = 0.7
+}

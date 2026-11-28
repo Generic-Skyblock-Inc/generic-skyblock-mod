@@ -1,0 +1,43 @@
+package dev.gsm.features.dungeons
+
+import dev.gsm.core.skyblock.SkyBlockItemUtil.Metadata
+import dev.gsm.util.stripFormatting
+import net.minecraft.nbt.CompoundTag
+
+internal object DungeonItemHelpersLogic {
+    private const val SALVAGE_TITLE_PREFIX = "Salvage Items"
+    private val sellScreenTitles = setOf("Ophelia", "Booster Cookie")
+    private val dungeonRarityLine = Regex("""^[A-Z ]*\bDUNGEON\b(?! ITEM\b)[A-Z ]*$""")
+    private val sellableIds = setOf("DEFUSE_KIT", "TRAINING_WEIGHTS", "DUNGEON_LORE_PAPER", "REVIVE_STONE")
+    private const val SELLABLE_POTION_ID = "POTION"
+    private const val SELLABLE_POTION_NAME = "Healing VIII Splash Potion"
+    private const val KEEP_QUALITY_ABOVE_PERCENT = 10
+
+    fun isSalvageScreen(title: String): Boolean = title.startsWith(SALVAGE_TITLE_PREFIX)
+
+    fun isSellScreen(title: String): Boolean = title in sellScreenTitles
+
+    fun isDungeonItem(item: Metadata): Boolean =
+        item.id != null && item.lore.any { dungeonRarityLine.matches(stripFormatting(it).trim()) }
+
+    fun shouldSalvage(item: Metadata, customData: CompoundTag?, price: Double?, maxPrice: Double): Boolean {
+        if (!isDungeonItem(item) || item.stars > 0 || item.isUpgraded || hasKeptModifiers(customData)) return false
+        return price != null && price > 0.0 && price < maxPrice
+    }
+
+    private fun hasKeptModifiers(customData: CompoundTag?): Boolean {
+        val data = customData ?: return false
+        return data.getCompound("enchantments").map { !it.isEmpty }.orElse(false) ||
+            data.getCompound("gems").map { !it.isEmpty }.orElse(false) ||
+            data.getInt("baseStatBoostPercentage").orElse(0) > KEEP_QUALITY_ABOVE_PERCENT ||
+            data.getString("dye_item").map(String::isNotBlank).orElse(false) ||
+            data.getString("skin").map(String::isNotBlank).orElse(false) ||
+            data.getBoolean("is_shiny").orElse(false)
+    }
+
+    fun isSellable(item: Metadata): Boolean {
+        val id = item.id ?: return false
+        if (id in sellableIds) return true
+        return id == SELLABLE_POTION_ID && SELLABLE_POTION_NAME in stripFormatting(item.displayName)
+    }
+}

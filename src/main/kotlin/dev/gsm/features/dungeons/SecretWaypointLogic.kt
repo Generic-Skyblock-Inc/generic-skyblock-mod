@@ -1,0 +1,81 @@
+package dev.gsm.features.dungeons
+
+import dev.gsm.util.stripFormatting
+
+internal object SecretWaypointLogic {
+    enum class SecretType(val label: String) {
+        CHEST("Chest"),
+        ITEM("Item"),
+        BAT("Bat"),
+        LEVER("Lever"),
+        ESSENCE("Wither Essence"),
+        REDSTONE_KEY("Redstone Key"),
+    }
+
+    const val ALREADY_SEARCHED = "This chest has already been searched!"
+    private const val WITHER_ESSENCE_OWNER = "2865274b-3097-394e-8149-ec629c72d850"
+    private const val REDSTONE_KEY_OWNER = "fed95410-aba1-39df-9b95-1d4f361eb66e"
+    private val secretItems = listOf(
+        "Decoy", "Inflatable Jerry", "Spirit Leap", "Trap", "Training Weights", "Defuse Kit", "Dungeon Chest Key",
+        "Treasure Talisman", "Revive Stone", "Architect's First Draft", "Secret Dye", "Candycomb",
+    )
+    private val healingPotion = Regex("""\bHeal(?:ing|th)(?: Potion)? (?:VIII|8)\b""", RegexOption.IGNORE_CASE)
+
+    data class SecretRoom(val tiles: Set<RoomTile>, val type: RoomType?) {
+        val minX get() = tiles.minOf(RoomTile::minX)
+        val minZ get() = tiles.minOf(RoomTile::minZ)
+        val maxX get() = tiles.maxOf(RoomTile::maxX)
+        val maxZ get() = tiles.maxOf(RoomTile::maxZ)
+        val hasSecrets get() = type != RoomType.PUZZLE
+
+        fun includes(blockX: Int, blockZ: Int) = RoomTile.at(blockX, blockZ) in tiles
+    }
+
+    fun currentRoom(tile: RoomTile, mapRooms: List<DungeonMapRoom>): SecretRoom {
+        val mapped = mapRooms.firstOrNull { DungeonMapCell(tile.x, tile.z) in it.cells }
+            ?.takeIf { it.type != RoomType.EMPTY && it.type != RoomType.UNEXPLORED }
+            ?: return SecretRoom(setOf(tile), null)
+        return SecretRoom(mapped.cells.mapTo(mutableSetOf()) { RoomTile(it.x, it.y) }, mapped.type)
+    }
+
+    fun skullType(ownerId: String?): SecretType? = when (ownerId) {
+        WITHER_ESSENCE_OWNER -> SecretType.ESSENCE
+        REDSTONE_KEY_OWNER -> SecretType.REDSTONE_KEY
+        else -> null
+    }
+
+    fun isSecretItem(displayName: String): Boolean {
+        val name = stripFormatting(displayName).trim()
+        return secretItems.any { name.contains(it, ignoreCase = true) } || healingPotion.containsMatchIn(name)
+    }
+
+    class CollectedSecrets(private val searchedWindowTicks: Long = 20) {
+        private val collected = mutableSetOf<Long>()
+        private var lastChest: Long? = null
+        private var lastChestTick = 0L
+
+        operator fun contains(position: Long) = position in collected
+
+        fun collect(position: Long) {
+            collected.add(position)
+        }
+
+        fun chestUsed(position: Long, tick: Long) {
+            lastChest = position
+            lastChestTick = tick
+        }
+
+        fun onChat(message: String, tick: Long): Boolean {
+            val chest = lastChest ?: return false
+            if (message != ALREADY_SEARCHED || tick - lastChestTick !in 0..searchedWindowTicks) return false
+            lastChest = null
+            return collected.add(chest)
+        }
+
+        fun clear() {
+            collected.clear()
+            lastChest = null
+            lastChestTick = 0
+        }
+    }
+}

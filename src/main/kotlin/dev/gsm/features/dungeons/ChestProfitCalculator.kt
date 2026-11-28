@@ -1,0 +1,65 @@
+package dev.gsm.features.dungeons
+
+import dev.gsm.util.stripFormatting
+import java.util.Locale
+
+internal object ChestProfitCalculator {
+    data class Reward(val name: String, val marketId: String?, val count: Int, val lore: List<String> = emptyList())
+    data class Cost(val coins: Long, val keys: Int)
+    data class Profit(val gross: Double, val cost: Double, val estimated: Boolean) {
+        val net: Double get() = gross - cost
+    }
+
+    private const val chestKey = "DUNGEON_CHEST_KEY"
+    private val coinCost = Regex("""([\d,]+) Coins""")
+    private val keyCost = Regex("""(?:Requires a )?Dungeon Chest Key(?: x([\d,]+))?""")
+    private val essence = Regex("""([A-Za-z]+) Essence(?: x([\d,]+))?""")
+
+    fun openCost(lore: List<String>, freeChest: Boolean): Cost? {
+        var coins: Long? = null
+        var keys = 0
+        for (raw in lore) {
+            val row = stripFormatting(raw).trim()
+            coinCost.matchEntire(row)?.let {
+                coins = it.groupValues[1].replace(",", "").toLongOrNull() ?: return null
+            }
+            if (row.equals("Free", true)) coins = 0
+            keyCost.matchEntire(row)?.let {
+                val count = it.groupValues[1].ifEmpty { "1" }.replace(",", "").toIntOrNull() ?: return null
+                keys = maxOf(keys, count)
+            }
+        }
+        if (coins == null && !freeChest && keys == 0) return null
+        return Cost(coins ?: 0, keys)
+    }
+
+    fun calculate(rewards: Iterable<Reward>, cost: Cost, price: (String) -> Double?): Profit {
+        var gross = 0.0
+        var estimated = false
+        for (reward in rewards) {
+            val essence = findEssence(reward)
+            val id = essence?.first ?: reward.marketId
+            val quote = id?.let(price)
+            if (quote == null) estimated = true
+            else gross += quote * (essence?.second ?: reward.count)
+        }
+        val keyQuote = if (cost.keys == 0) 0.0 else price(chestKey)
+        if (keyQuote == null) estimated = true
+        return Profit(gross, cost.coins + cost.keys * (keyQuote ?: 0.0), estimated)
+    }
+
+    private fun findEssence(reward: Reward): Pair<String, Int>? {
+        val name = essence.matchEntire(stripFormatting(reward.name).trim())
+        val lore = if (reward.marketId == null || reward.marketId.startsWith("ESSENCE_")) {
+            reward.lore.firstNotNullOfOrNull { essence.matchEntire(stripFormatting(it).trim()) }
+        } else null
+        val match = when {
+            name?.groups?.get(2) != null -> name
+            lore?.groups?.get(2) != null -> lore
+            else -> name ?: lore ?: return null
+        }
+        val type = match.groupValues[1].uppercase(Locale.ROOT)
+        val count = match.groups[2]?.value?.replace(",", "")?.toIntOrNull() ?: reward.count
+        return "ESSENCE_$type" to count
+    }
+}

@@ -1,0 +1,276 @@
+package dev.gsm.features.dungeons
+
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.SecretWaypointLogic.CollectedSecrets
+import dev.gsm.features.dungeons.SecretWaypointLogic.SecretRoom
+import dev.gsm.features.dungeons.SecretWaypointLogic.SecretType
+import dev.gsm.util.ColorUtil
+import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.interpolatedBox
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents
+import net.fabricmc.fabric.api.event.player.UseBlockCallback
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
+import net.minecraft.core.component.DataComponents
+import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.ambient.Bat
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.ChestBlock
+import net.minecraft.world.level.block.LeverBlock
+import net.minecraft.world.level.block.entity.ChestBlockEntity
+import net.minecraft.world.level.block.entity.SkullBlockEntity
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.minecraft.world.level.block.state.properties.ChestType
+import net.minecraft.world.level.chunk.LevelChunk
+import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.world.level.saveddata.maps.MapId
+import net.minecraft.world.phys.AABB
+
+internal object SecretWaypoints : Feature(
+    "secret_waypoints", "Secret Waypoints", "marks secrets in your room until you get them",
+    Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
+) {
+    private val shown = group("Secrets") {
+        mapOf(
+            SecretType.CHEST to toggle("chests", "Chests", true),
+            SecretType.ITEM to toggle("items", "Items", true),
+            SecretType.BAT to toggle("bats", "Bats", true),
+            SecretType.LEVER to toggle("levers", "Levers", true),
+            SecretType.ESSENCE to toggle("essence", "Wither Essence", true),
+            SecretType.REDSTONE_KEY to toggle("redstone_keys", "Redstone Keys", true),
+        )
+    }
+    private val colors = group("Colors") {
+        mapOf(
+            SecretType.CHEST to color("chest_color", "Chest", 0xFFB040),
+            SecretType.ITEM to color("item_color", "Item", 0x4F8CFF),
+            SecretType.BAT to color("bat_color", "Bat", 0x9CFF57),
+            SecretType.LEVER to color("lever_color", "Lever", 0xF5E050),
+            SecretType.ESSENCE to color("essence_color", "Wither Essence", 0xB070FF),
+            SecretType.REDSTONE_KEY to color("redstone_key_color", "Redstone Key", 0xFF4F4F),
+        )
+    }
+    private val labels = group("Rendering") { toggle("labels", "Labels", true) }
+    private val filled = group("Rendering") { toggle("filled", "Filled boxes", true) }
+    private const val SCAN_INTERVAL = 5L
+    private const val MAP_SLOT = 8
+    private const val FILL_ALPHA = 0x30
+
+    private class Marker(val type: SecretType, val box: AABB, val entity: Entity? = null, val position: Long? = null)
+    private class CachedMap(val id: MapId, val colors: ByteArray, val rooms: List<DungeonMapRoom>)
+    private class LeverCache(val room: SecretRoom, val chunks: MutableMap<Long, List<BlockPos>> = mutableMapOf())
+
+    private val collected = CollectedSecrets()
+    private var tick = 0L
+    private var run = -1
+    private var cachedMap: CachedMap? = null
+    private var leverCache: LeverCache? = null
+
+    @Volatile
+    private var markers = emptyList<Marker>()
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events) { event ->
+            val player = event.client.player ?: return@listen
+            val level = event.client.level ?: return@listen
+            if (run != DungeonState.run) {
+                clear()
+                run = DungeonState.run
+            }
+            tick++
+            if (tick % SCAN_INTERVAL == 0L) scan(level, player)
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar && collected.onChat(event.plain.trim(), tick)) removeCollected()
+        }
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        ClientChunkEvents.CHUNK_LOAD.register { _, chunk -> leverCache?.chunks?.remove(chunk.pos.pack()) }
+        UseBlockCallback.EVENT.register { player, level, _, hit ->
+            if (level is ClientLevel && player is LocalPlayer && active()) onUse(level, hit.blockPos)
+            InteractionResult.PASS
+        }
+    }
+
+    override fun onDisable() = clear()
+
+    private fun active() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS
+
+    private fun clear() {
+        collected.clear()
+        tick = 0
+        cachedMap = null
+        leverCache = null
+        markers = emptyList()
+    }
+
+    private fun onUse(level: ClientLevel, position: BlockPos) {
+        val state = level.getBlockState(position)
+        when {
+            state.block is ChestBlock -> collected.chestUsed(chestAnchor(position, state).asLong(), tick)
+            state.`is`(Blocks.LEVER) -> collected.collect(position.asLong())
+            skullType(level, position) != null -> collected.collect(position.asLong())
+            else -> return
+        }
+        removeCollected()
+    }
+
+    private fun removeCollected() {
+        markers = markers.filter { marker -> marker.position?.let { it !in collected } ?: true }
+    }
+
+    private fun scan(level: ClientLevel, player: LocalPlayer) {
+        if (DungeonState.progress?.bossEntered == true) {
+            markers = emptyList()
+            return
+        }
+        val room = SecretWaypointLogic.currentRoom(RoomTile.at(player.blockX, player.blockZ), mapRooms(level, player))
+        markers = if (room.hasSecrets) buildList {
+            scanBlocks(level, room, this)
+            scanEntities(level, room, this)
+        } else {
+            emptyList()
+        }
+    }
+
+    private fun mapRooms(level: ClientLevel, player: LocalPlayer): List<DungeonMapRoom> {
+        val stack = player.inventory.getItem(MAP_SLOT)
+        val id = if (stack.`is`(Items.FILLED_MAP)) stack.get(DataComponents.MAP_ID) else null
+        val map = id?.let(level::getMapData)
+        if (id == null || map == null) return cachedMap?.rooms.orEmpty()
+        val previous = cachedMap
+        if (previous == null || previous.id != id || !previous.colors.contentEquals(map.colors)) {
+            val colors = map.colors.copyOf()
+            cachedMap = CachedMap(id, colors, DungeonMapParser.parse(colors)?.rooms.orEmpty())
+        }
+        return cachedMap?.rooms.orEmpty()
+    }
+
+    private fun scanBlocks(level: ClientLevel, room: SecretRoom, into: MutableList<Marker>) {
+        val levers = if (isShown(SecretType.LEVER)) leverCacheFor(room) else null
+        for (chunkX in (room.minX shr 4)..(room.maxX shr 4)) for (chunkZ in (room.minZ shr 4)..(room.maxZ shr 4)) {
+            val chunk = level.chunkSource.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) ?: continue
+            for ((position, entity) in chunk.blockEntities) {
+                if (!room.includes(position.x, position.z)) continue
+                when (entity) {
+                    is ChestBlockEntity -> chestMarker(position, entity)?.let(into::add)
+                    is SkullBlockEntity -> skullMarker(level, position)?.let(into::add)
+                }
+            }
+            if (levers != null) addLevers(chunk, levers.chunks.getOrPut(chunk.pos.pack()) { leverPositions(chunk, room) }, into)
+        }
+    }
+
+    private fun leverCacheFor(room: SecretRoom): LeverCache =
+        leverCache?.takeIf { it.room == room } ?: LeverCache(room).also { leverCache = it }
+
+    private fun chestMarker(position: BlockPos, entity: ChestBlockEntity): Marker? {
+        val state = entity.blockState
+        if (state.block !is ChestBlock) return null
+        val anchor = chestAnchor(position, state)
+        if (entity.getOpenNess(1f) > 0f) collected.collect(anchor.asLong())
+        if (!isShown(SecretType.CHEST) || anchor != position || anchor.asLong() in collected) return null
+        val box = if (state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.SINGLE) {
+            AABB(position)
+        } else {
+            AABB(position).minmax(AABB(position.relative(ChestBlock.getConnectedDirection(state))))
+        }
+        return Marker(SecretType.CHEST, box, position = anchor.asLong())
+    }
+
+    private fun chestAnchor(position: BlockPos, state: BlockState): BlockPos =
+        if (state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.RIGHT) {
+            position.relative(ChestBlock.getConnectedDirection(state))
+        } else {
+            position
+        }
+
+    private fun skullMarker(level: ClientLevel, position: BlockPos): Marker? {
+        val type = skullType(level, position) ?: return null
+        if (!isShown(type) || position.asLong() in collected) return null
+        return Marker(type, AABB(position), position = position.asLong())
+    }
+
+    private fun skullType(level: ClientLevel, position: BlockPos): SecretType? {
+        val skull = level.getBlockEntity(position) as? SkullBlockEntity ?: return null
+        return SecretWaypointLogic.skullType(skull.ownerProfile?.partialProfile()?.id?.toString())
+    }
+
+    private fun leverPositions(chunk: LevelChunk, room: SecretRoom): List<BlockPos> {
+        val originX = chunk.pos.minBlockX
+        val originZ = chunk.pos.minBlockZ
+        val positions = mutableListOf<BlockPos>()
+        for ((index, section) in chunk.sections.withIndex()) {
+            if (section.hasOnlyAir() || !section.maybeHas { it.`is`(Blocks.LEVER) }) continue
+            val originY = SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(index))
+            for (y in 0 until 16) for (z in 0 until 16) for (x in 0 until 16) {
+                if (section.getBlockState(x, y, z).`is`(Blocks.LEVER) && room.includes(originX + x, originZ + z)) {
+                    positions.add(BlockPos(originX + x, originY + y, originZ + z))
+                }
+            }
+        }
+        return positions
+    }
+
+    private fun addLevers(chunk: LevelChunk, positions: List<BlockPos>, into: MutableList<Marker>) {
+        for (position in positions) {
+            val state = chunk.getBlockState(position)
+            if (!state.`is`(Blocks.LEVER)) continue
+            if (state.getValue(LeverBlock.POWERED)) collected.collect(position.asLong())
+            if (position.asLong() !in collected) into.add(Marker(SecretType.LEVER, AABB(position), position = position.asLong()))
+        }
+    }
+
+    private fun scanEntities(level: ClientLevel, room: SecretRoom, into: MutableList<Marker>) {
+        val area = AABB(
+            room.minX.toDouble(), level.minY.toDouble(), room.minZ.toDouble(),
+            room.maxX + 1.0, level.maxY + 1.0, room.maxZ + 1.0,
+        )
+        if (isShown(SecretType.BAT)) {
+            level.getEntitiesOfClass(Bat::class.java, area) { it.isAlive && room.includes(it.blockX, it.blockZ) }
+                .mapTo(into) { Marker(SecretType.BAT, it.boundingBox, it) }
+        }
+        if (isShown(SecretType.ITEM)) {
+            level.getEntitiesOfClass(ItemEntity::class.java, area) {
+                it.isAlive && room.includes(it.blockX, it.blockZ) && SecretWaypointLogic.isSecretItem(it.item.hoverName.string)
+            }.mapTo(into) { Marker(SecretType.ITEM, it.boundingBox, it) }
+        }
+    }
+
+    private fun isShown(type: SecretType) = shown.getValue(type).value
+
+    private fun render(event: WorldRenderEvent) {
+        val visible = markers
+        if (visible.isEmpty()) return
+        val camera = WorldRenderUtil.cameraPos(event.context)
+        val showLabels = labels.value
+        val fill = filled.value
+        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+            for (marker in visible) {
+                val entity = marker.entity
+                if (entity != null && !entity.isAlive) continue
+                val box = entity?.interpolatedBox(event.tickDelta, 0.1) ?: marker.box
+                val color = ARGB.opaque(colors.getValue(marker.type).value)
+                WorldRenderUtil.emitBox(this, box, color, if (fill) ColorUtil.withAlpha(color, FILL_ALPHA) else 0)
+                if (showLabels) {
+                    val center = box.center
+                    WorldRenderUtil.emitDistanceText(this, camera, center.x, box.maxY + 0.5, center.z, marker.type.label, color)
+                }
+            }
+        }
+    }
+}
