@@ -1,0 +1,233 @@
+package dev.gsm.features.crimson
+
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.EntityGlowCheck
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.crimson.KuudraTracker.Phase
+import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ColorUtil
+import dev.gsm.util.HighlightStyle
+import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.interpolatedBox
+import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
+import net.minecraft.core.BlockPos
+import net.minecraft.gizmos.GizmoPrimitives
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.util.ARGB
+import net.minecraft.world.entity.monster.cubemob.MagmaCube
+import net.minecraft.world.item.DyeColor
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
+import kotlin.math.roundToInt
+
+internal object KuudraHelpers : Feature(
+    "kuudra_helpers", "Kuudra Helpers", "small kuudra helpers", Category.CRIMSON,
+    islands = setOf(SkyBlockIsland.KUUDRA), defaultEnabled = true,
+) {
+    private const val KUUDRA_SIZE = 30
+    private const val KUUDRA_SCAN_RANGE = 200.0
+    private const val KUUDRA_SCAN_INTERVAL = 10
+    private const val DANGER_SCAN_INTERVAL = 5
+    private const val DANGER_DEPTH = 5
+    private const val LOW_HEALTH_REARM_PERCENT = 5.0
+    private const val SPOT_LABEL_RANGE_SQ = 48.0 * 48.0
+    private const val AIM_MARKER_SIZE = 0.12
+
+    private val pearlWaypoints = group("Pearls") { toggle("pearl_waypoints", "Pearl lineups", true) }
+    private val hideFarPearls = group("Pearls") {
+        toggle("hide_far_pearls", "Only closest lineup", true).describedAs("only shows targets for the pre spot youre nearest to")
+    }
+    private val dynamicPearls = group("Pearls") {
+        toggle("dynamic_pearls", "Dynamic pearl aim", false).describedAs("aim markers that land on the drop off")
+    }
+    private val safeSpots = group("Waypoints") { toggle("safe_spots", "Safe and pearl spots", false) }
+    private val kuudraHighlight = group("Highlight") { toggle("kuudra_highlight", "Kuudra hitbox", true) }
+    private val kuudraColor = group("Highlight") { color("kuudra_color", "Kuudra color", 0xFFF7510F.toInt()) }
+    private val kuudraStyle = group("Highlight") {
+        dropdown("kuudra_style", "Kuudra style", HighlightStyle.labels, HighlightStyle.BOX.label)
+    }
+    private val arrowPoisonWarning = group("Alerts") {
+        toggle("arrow_poison_warning", "Arrow poison warning", true).describedAs("checks for toxic arrow poison at run start and before dps")
+    }
+    private val arrowPoisonMinimum = group("Alerts") { slider("arrow_poison_minimum", "Low arrow poison below", 32.0, 1.0..256.0) }
+    private val dangerWarning = group("Alerts") {
+        toggle("danger_warning", "Danger warning", true).describedAs("warns when standing over a tentacle slam")
+    }
+    private val lowHealthWarning = group("Alerts") { toggle("low_health_warning", "Low health warning", true) }
+    private val lowHealthPercent = group("Alerts") { slider("low_health_percent", "Low health below %", 30.0, 5.0..90.0) }
+
+    private val tracker = KuudraTracker()
+    private val terracottaColors: Map<Block, DyeColor> = DyeColor.entries.associateBy { Blocks.DYED_TERRACOTTA.pick(it) }
+    private var missing: PearlLineup? = null
+    private var kuudraScanDelay = 0
+    private var dangerScanDelay = 0
+    private var dangerShown = false
+    private var lowHealthArmed = true
+
+    @Volatile
+    private var kuudra: MagmaCube? = null
+
+    init {
+        listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
+        listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        listen<EntityGlowCheck>(GsmMod.events, handler = ::glow)
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+    }
+
+    override fun onDisable() = clear()
+
+    private fun clear() {
+        tracker.reset()
+        missing = null
+        kuudra = null
+        kuudraScanDelay = 0
+        dangerScanDelay = 0
+        dangerShown = false
+        lowHealthArmed = true
+    }
+
+    private fun onChat(event: ChatMessageEvent) {
+        if (event.actionbar) return
+        PearlLineup.missingFromPartyChat(event.plain)?.let { missing = it }
+        val update = tracker.onChat(event.plain, nowMs(), Minecraft.getInstance().player?.gameProfile?.name) ?: return
+        when (update.entered) {
+            Phase.SUPPLIES -> {
+                missing = null
+                checkArrowPoison()
+            }
+            Phase.EATEN -> checkArrowPoison()
+            else -> Unit
+        }
+    }
+
+    private fun checkArrowPoison() {
+        if (!arrowPoisonWarning.value) return
+        val player = Minecraft.getInstance().player ?: return
+        val count = player.inventory.nonEquipmentItems.sumOf { stack ->
+            if (!stack.isEmpty && SkyBlockItemUtil.metadata(stack).id == KuudraWarnings.TOXIC_ARROW_POISON) stack.count else 0
+        }
+        val title = when (KuudraWarnings.arrowPoison(count, arrowPoisonMinimum.value.roundToInt())) {
+            ArrowPoisonStatus.NONE -> "No Arrow Poison!"
+            ArrowPoisonStatus.LOW -> "Low on Arrow Poison!"
+            ArrowPoisonStatus.ENOUGH -> return
+        }
+        PopupManager.banner(title, "$count Toxic Arrow Poison", HudText.GREEN, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
+            tag = "kuudra_arrow_poison")
+    }
+
+    private fun onTick(event: ClientTickEvent) {
+        val client = event.client
+        val level = client.level ?: return
+        val player = client.player ?: return
+        if (kuudraScanDelay-- <= 0) {
+            kuudraScanDelay = KUUDRA_SCAN_INTERVAL - 1
+            kuudra = if (kuudraHighlight.value) {
+                val area = AABB.ofSize(player.position(), 2 * KUUDRA_SCAN_RANGE, 2 * KUUDRA_SCAN_RANGE, 2 * KUUDRA_SCAN_RANGE)
+                level.getEntitiesOfClass(MagmaCube::class.java, area) { it.isAlive && it.size == KUUDRA_SIZE }
+                    .minByOrNull { it.distanceToSqr(player) }
+            } else null
+        }
+        if (dangerScanDelay-- <= 0) {
+            dangerScanDelay = DANGER_SCAN_INTERVAL - 1
+            val color = if (dangerWarning.value && tracker.phase != Phase.NONE) dangerBelow(player.blockPosition()) { level.getBlockState(it).block } else null
+            if (color != null && !dangerShown) {
+                PopupManager.banner("DANGER!", "Move off the slam", ARGB.opaque(color.textColor),
+                    durationMs = 1_500L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_danger")
+            }
+            dangerShown = color != null
+        }
+        updateLowHealth()
+    }
+
+    private fun dangerBelow(feet: BlockPos, blockAt: (BlockPos) -> Block): DyeColor? {
+        for (depth in 1..DANGER_DEPTH) {
+            val color = terracottaColors[blockAt(feet.below(depth))] ?: continue
+            if (KuudraWarnings.isDangerColor(color)) return color
+        }
+        return null
+    }
+
+    private fun updateLowHealth() {
+        if (!lowHealthWarning.value || tracker.phase == Phase.NONE || tracker.phase == Phase.COMPLETE) {
+            lowHealthArmed = true
+            return
+        }
+        val state = GsmMod.skyBlock
+        val threshold = lowHealthPercent.value
+        if (KuudraWarnings.isLowHealth(state.health, state.maxHealth, threshold)) {
+            if (lowHealthArmed) {
+                PopupManager.banner("Low health", "${state.health}/${state.maxHealth}", HudText.RED,
+                    durationMs = 2_000L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_low_health")
+            }
+            lowHealthArmed = false
+        } else if (!KuudraWarnings.isLowHealth(state.health, state.maxHealth, threshold + LOW_HEALTH_REARM_PERCENT)) {
+            lowHealthArmed = true
+        }
+    }
+
+    private fun render(event: WorldRenderEvent) {
+        val player = Minecraft.getInstance().player ?: return
+        val camera = WorldRenderUtil.cameraPos(event.context)
+        val showPearls = pearlWaypoints.value && tracker.phase == Phase.SUPPLIES
+        val showSpots = safeSpots.value && tracker.phase != Phase.NONE && tracker.phase != Phase.COMPLETE
+        val boss = kuudra?.takeIf {
+            kuudraHighlight.value && it.isAlive && HighlightStyle.fromLabel(kuudraStyle.value).drawsBox(canGlow = true)
+        }
+        if (!showPearls && !showSpots && boss == null) return
+        val eye = player.getEyePosition(event.tickDelta)
+        val lineups = if (showPearls) PearlLineup.visible(player.blockPosition(), missing, hideFarPearls.value) else emptyList()
+        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+            for (visible in lineups) renderLineup(this, camera, eye, visible)
+            if (showSpots) {
+                for (spot in KuudraSpots.all) {
+                    val pos = spot.position
+                    WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, spot.kind.color, ColorUtil.withAlpha(spot.kind.color, 0x30))
+                    WorldRenderUtil.emitDistanceText(this, camera, pos.x + 0.5, pos.y + 1.5, pos.z + 0.5, spot.kind.label,
+                        spot.kind.color, maxDistanceSq = SPOT_LABEL_RANGE_SQ)
+                }
+            }
+            if (boss != null) {
+                val color = ARGB.opaque(kuudraColor.value)
+                WorldRenderUtil.emitBox(this, boss.interpolatedBox(event.tickDelta), color, ColorUtil.withAlpha(color, 0x1C), lineWidth = 3f)
+            }
+        }
+    }
+
+    private fun glow(check: EntityGlowCheck) {
+        if (!kuudraHighlight.value || check.entity !== kuudra) return
+        HighlightStyle.fromLabel(kuudraStyle.value).glowColor(kuudraColor.value, canGlow = true)?.let(check::glow)
+    }
+
+    private fun renderLineup(primitives: GizmoPrimitives, camera: Vec3, eye: Vec3, visible: VisibleLineup) {
+        val color = visible.lineup.color
+        for (start in visible.lineup.starts) {
+            WorldRenderUtil.emitBlockBox(primitives, start.x, start.y, start.z, color)
+            WorldRenderUtil.emitDistanceText(primitives, camera, start.x + 0.5, start.y + 1.5, start.z + 0.5,
+                visible.lineup.label, color, maxDistanceSq = SPOT_LABEL_RANGE_SQ)
+        }
+        for (target in visible.targets) {
+            WorldRenderUtil.emitBlockBox(primitives, target.x, target.y, target.z, color, ColorUtil.withAlpha(color, 0x60))
+        }
+        if (!dynamicPearls.value) return
+        val pile = visible.dropOff ?: return
+        val dropOff = PearlAim.dropOffTarget(pile)
+        WorldRenderUtil.emitBox(primitives, AABB.ofSize(dropOff.add(0.0, 0.5, 0.0), 1.0, 1.0, 1.0), color)
+        for (aim in PearlAim.solve(eye, dropOff)) {
+            WorldRenderUtil.emitBox(primitives, AABB.ofSize(aim.marker, AIM_MARKER_SIZE, AIM_MARKER_SIZE, AIM_MARKER_SIZE), color, color)
+        }
+    }
+}

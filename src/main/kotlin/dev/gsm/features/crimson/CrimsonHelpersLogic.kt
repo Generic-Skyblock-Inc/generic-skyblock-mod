@@ -1,0 +1,172 @@
+package dev.gsm.features.crimson
+
+import dev.gsm.util.stripFormatting
+import java.util.Locale
+
+internal object MatriarchPearls {
+    const val AREA = "Belly of the Beast"
+    const val MAX_PEARLS = 3
+    const val PEARL_HEIGHT = 1.2
+
+    fun <T> route(pearls: Collection<T>, height: (T) -> Double): List<T> = pearls.sortedBy(height).take(MAX_PEARLS)
+}
+
+internal class AshfangTimers {
+    private var frozenUntilMs: Long? = null
+    private var lastSpawnMs: Long? = null
+
+    fun onChat(raw: String, nowMs: Long): Boolean {
+        if (!cryogenicBlast.matches(stripFormatting(raw).trim())) return false
+        frozenUntilMs = nowMs + FREEZE_MS
+        return true
+    }
+
+    fun onFollowerSeen(nowMs: Long) {
+        val last = lastSpawnMs
+        if (last == null || nowMs - last >= SPAWN_DEBOUNCE_MS) lastSpawnMs = nowMs
+    }
+
+    fun onAshfangGone() {
+        lastSpawnMs = null
+    }
+
+    fun freezeRemainingMs(nowMs: Long): Long = frozenUntilMs?.let { (it - nowMs).coerceAtLeast(0) } ?: 0
+
+    fun resetRemainingMs(nowMs: Long): Long? = lastSpawnMs?.let { (it + RESET_MS - nowMs).coerceAtLeast(0) }
+
+    fun hudLines(nowMs: Long, showFreeze: Boolean, showReset: Boolean): List<String> = buildList {
+        val freeze = freezeRemainingMs(nowMs)
+        if (showFreeze && freeze > 0) add("Ashfang freeze: ${seconds(freeze)}s")
+        val reset = resetRemainingMs(nowMs)
+        if (showReset && reset != null) add(if (reset > 0) "Ashfang reset: ${seconds(reset)}s" else "Ashfang reset: now")
+    }
+
+    fun clear() {
+        frozenUntilMs = null
+        lastSpawnMs = null
+    }
+
+    private fun seconds(ms: Long): String = String.format(Locale.ROOT, "%.1f", ms / 1000.0)
+
+    companion object {
+        const val FREEZE_MS = 3_000L
+        const val RESET_MS = 46_100L
+        const val SPAWN_DEBOUNCE_MS = 10_000L
+        private val cryogenicBlast = Regex("""Ashfang Follower's Cryogenic Blast hit you for [\d,.]+ damage!""")
+
+        fun isAshfangMob(name: String): Boolean = "Ashfang " in stripFormatting(name)
+    }
+}
+
+internal class ReputationTracker {
+    enum class Faction(val label: String) { BARBARIAN("Barbarian"), MAGE("Mage") }
+
+    enum class Status(val label: String) { ACCEPTED("todo"), READY("ready") }
+
+    enum class Category { DOJO, RESCUE, OTHER }
+
+    data class Quest(val name: String, val amount: Int, val status: Status) {
+        val category: Category
+            get() = when {
+                " Rank " in name -> Category.DOJO
+                name.equals("Rescue Mission", ignoreCase = true) -> Category.RESCUE
+                else -> Category.OTHER
+            }
+    }
+
+    var faction: Faction? = null
+        private set
+    var reputation: String? = null
+        private set
+    var quests: List<Quest> = emptyList()
+        private set
+    var questWidgetFound = false
+        private set
+
+    private val completedByChat = mutableSetOf<Category>()
+
+    fun updateTab(lines: List<String>) {
+        var expectReputation = false
+        var inQuests = false
+        val found = mutableListOf<Quest>()
+        var widget = false
+        for (raw in lines) {
+            val line = stripFormatting(raw).trim()
+            if (expectReputation) {
+                expectReputation = false
+                reputationValue.matchEntire(line)?.let { reputation = it.groupValues[1] }
+            }
+            val header = reputationHeader.matchEntire(line)
+            when {
+                header != null -> {
+                    faction = Faction.valueOf(header.groupValues[1].uppercase())
+                    expectReputation = true
+                    inQuests = false
+                }
+                factionQuests.matches(line) -> {
+                    widget = true
+                    inQuests = true
+                }
+                inQuests -> {
+                    val match = questLine.matchEntire(line)
+                    if (match == null) {
+                        inQuests = false
+                    } else {
+                        val (mark, name, amount) = match.destructured
+                        val status = if (mark == "✔") Status.READY else Status.ACCEPTED
+                        found += Quest(name.trim(), amount.toIntOrNull() ?: 1, status)
+                    }
+                }
+            }
+        }
+        questWidgetFound = widget
+        if (widget) completedByChat.retainAll(found.mapTo(mutableSetOf(), Quest::category))
+        quests = found.map { quest ->
+            if (quest.status == Status.ACCEPTED && quest.category in completedByChat) quest.copy(status = Status.READY) else quest
+        }
+    }
+
+    fun onChat(raw: String): Boolean {
+        val type = questCompleted.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)?.lowercase() ?: return false
+        val category = when (type) {
+            "dojo" -> Category.DOJO
+            "rescue" -> Category.RESCUE
+            else -> return false
+        }
+        completedByChat += category
+        quests = quests.map { if (it.category == category) it.copy(status = Status.READY) else it }
+        return true
+    }
+
+    fun hudLines(): List<String> = buildList {
+        val current = faction
+        val rep = reputation
+        if (current != null && rep != null) add("${current.label} Reputation: $rep")
+        if (!questWidgetFound) {
+            if (current != null) add("Enable the Faction Quests tab widget")
+            return@buildList
+        }
+        add("Quests ready: ${quests.count { it.status == Status.READY }}/$DAILY_QUESTS")
+        for (quest in quests) {
+            val name = if (quest.amount > 1) "${quest.name} x${quest.amount}" else quest.name
+            add("$name: ${quest.status.label}")
+        }
+    }
+
+    fun reset() {
+        faction = null
+        reputation = null
+        quests = emptyList()
+        questWidgetFound = false
+        completedByChat.clear()
+    }
+
+    private companion object {
+        const val DAILY_QUESTS = 5
+        val reputationHeader = Regex("""(Barbarian|Mage) Reputation:""")
+        val reputationValue = Regex("""(\d[\d,]*)""")
+        val factionQuests = Regex("""Faction Quests:.*""", RegexOption.IGNORE_CASE)
+        val questLine = Regex("""([✖✔])\s+(.+?)(?:\s+x(\d+))?""")
+        val questCompleted = Regex("""You completed your (\w+) quest! Visit the Town Board to claim the rewards.*""")
+    }
+}
