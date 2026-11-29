@@ -1,0 +1,161 @@
+package dev.gsm.features.overlay
+
+import dev.gsm.util.JsonFiles
+import dev.gsm.util.stripFormatting
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+
+internal data class StoragePage(val kind: Kind, val number: Int) {
+    enum class Kind(val label: String, val fileKey: String, val pages: Int, val firstMenuSlot: Int) {
+        ENDER_CHEST("Ender Chest", "ender_chest", 9, 9),
+        BACKPACK("Backpack", "backpack", 18, 27),
+    }
+
+    init {
+        require(number in 1..kind.pages) { "Invalid ${kind.label} page $number" }
+    }
+
+    val label: String get() = "${kind.label} $number"
+    val fileName: String get() = "${kind.fileKey}_$number.json"
+    val menuSlot: Int get() = kind.firstMenuSlot + number - 1
+
+    fun availableIn(menuItemName: String): Boolean {
+        val name = stripFormatting(menuItemName).trim()
+        if (name.isEmpty()) return false
+        return when (kind) {
+            Kind.ENDER_CHEST -> !name.startsWith("Locked", ignoreCase = true)
+            Kind.BACKPACK -> !name.startsWith("Empty", ignoreCase = true) && !name.startsWith("Locked", ignoreCase = true)
+        }
+    }
+
+    companion object {
+        const val STORAGE_TITLE = "Storage"
+        const val NAVIGATION_SLOTS = 9
+        private val enderChestTitle = Regex("""^Ender Chest.*\((\d+)/\d+\)$""", RegexOption.IGNORE_CASE)
+        private val backpackTitle = Regex("""^.*Backpack.*\(Slot #(\d+)\)$""", RegexOption.IGNORE_CASE)
+
+        val all: List<StoragePage> = Kind.entries.flatMap { kind -> (1..kind.pages).map { StoragePage(kind, it) } }
+
+        fun fromTitle(title: String): StoragePage? {
+            val clean = stripFormatting(title).trim()
+            enderChestTitle.matchEntire(clean)?.let { return page(Kind.ENDER_CHEST, it) }
+            backpackTitle.matchEntire(clean)?.let { return page(Kind.BACKPACK, it) }
+            return null
+        }
+
+        fun isStorageMenu(title: String): Boolean = stripFormatting(title).trim() == STORAGE_TITLE
+
+        private fun page(kind: Kind, match: MatchResult): StoragePage? =
+            match.groupValues[1].toIntOrNull()?.takeIf { it in 1..kind.pages }?.let { StoragePage(kind, it) }
+    }
+}
+
+@Serializable
+internal data class StoredStoragePage(val title: String, val size: Int, val items: Map<Int, JsonElement>) {
+    init {
+        require(size in 1..MAX_SIZE && size % 9 == 0) { "Invalid storage page size $size" }
+        require(items.keys.all { it in 0 until size }) { "Storage item slot out of range" }
+    }
+
+    val rows: Int get() = size / 9
+
+    companion object {
+        const val MAX_SIZE = 45
+    }
+}
+
+internal object StorageProfile {
+    private val chatProfile = Regex("""^(?:You are playing on profile|Your profile was changed to): ([A-Za-z]+)""")
+    private val tabProfile = Regex("""^\s*Profile:\s*([A-Za-z]+)""")
+
+    fun fromChat(line: String): String? = chatProfile.find(stripFormatting(line).trim())?.groupValues?.get(1)
+
+    fun fromTab(lines: List<String>): String? =
+        lines.firstNotNullOfOrNull { tabProfile.find(stripFormatting(it))?.groupValues?.get(1) }
+}
+
+internal class StorageProfileSelector {
+    private var chatProfile: String? = null
+
+    fun chat(line: String): String? = StorageProfile.fromChat(line)?.also { chatProfile = it }
+
+    fun tab(lines: List<String>): String? {
+        val name = StorageProfile.fromTab(lines) ?: return null
+        val pinned = chatProfile ?: return name
+        if (pinned != name) return null
+        chatProfile = null
+        return name
+    }
+
+    fun worldChanged() {
+        chatProfile = null
+    }
+}
+
+internal class StorageStore(private val directory: Path) {
+    fun load(onError: (StoragePage, Exception) -> Unit): Map<StoragePage, StoredStoragePage> = buildMap {
+        for (page in StoragePage.all) {
+            val stored = try {
+                JsonFiles.readRecoverable(directory.resolve(page.fileName)) { content, _ ->
+                    JsonFiles.prettyJson.decodeFromString<StoredStoragePage>(content)
+                }
+            } catch (error: Exception) {
+                if (error !is IOException && error !is IllegalArgumentException) throw error
+                onError(page, error)
+                null
+            }
+            if (stored != null) put(page, stored)
+        }
+    }
+
+    fun save(page: StoragePage, stored: StoredStoragePage) {
+        JsonFiles.writeAtomic(directory.resolve(page.fileName), "gsm-storage-", JsonFiles.prettyJson.encodeToString(stored))
+    }
+
+    fun clear() {
+        for (page in StoragePage.all) Files.deleteIfExists(directory.resolve(page.fileName))
+    }
+}
+
+internal object StorageLayout {
+    const val CELL = 18
+    const val PADDING = 4
+    const val HEADER = 12
+    const val GAP = 6
+    const val PANEL_WIDTH = 9 * CELL + 2 * PADDING
+
+    data class Panel(val page: StoragePage, val x: Int, val y: Int, val rows: Int) {
+        val height: Int get() = HEADER + rows * CELL + PADDING
+        val gridX: Int get() = x + PADDING
+        val gridY: Int get() = y + HEADER
+
+        fun contains(px: Int, py: Int): Boolean = px >= x && px < x + PANEL_WIDTH && py >= y && py < y + height
+
+        fun slotAt(px: Int, py: Int): Int? {
+            if (px < gridX || py < gridY) return null
+            val column = (px - gridX) / CELL
+            val row = (py - gridY) / CELL
+            return if (column in 0 until 9 && row in 0 until rows) row * 9 + column else null
+        }
+    }
+
+    data class Layout(val panels: List<Panel>, val contentHeight: Int)
+
+    fun columns(availableWidth: Int, maxColumns: Int): Int =
+        ((availableWidth + GAP) / (PANEL_WIDTH + GAP)).coerceIn(1, maxColumns.coerceAtLeast(1))
+
+    fun layout(pages: List<Pair<StoragePage, Int>>, left: Int, top: Int, columns: Int): Layout {
+        require(columns > 0)
+        val heights = IntArray(columns)
+        val panels = pages.map { (page, rows) ->
+            val column = heights.indices.minBy { heights[it] }
+            val panel = Panel(page, left + column * (PANEL_WIDTH + GAP), top + heights[column], rows)
+            heights[column] += panel.height + GAP
+            panel
+        }
+        return Layout(panels, (heights.max() - GAP).coerceAtLeast(0))
+    }
+}
