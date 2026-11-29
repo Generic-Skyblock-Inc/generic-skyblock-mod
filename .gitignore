@@ -1,16 +1,56 @@
+# gradle
 .gradle/
-.stonecutter/
 build/
-run/
-.idea/
-*.iml
-.DS_Store
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# stonecutter
+.stonecutter/
+
+# kotlin
 .kotlin/
+
+# fabric
+run/
+remappedSrc/
 logs/
 
+# intellij
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# eclipse
+bin/
+.classpath
+.project
+.settings/
+
+# vscode
+.vscode/
+
+# os
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# java
+*.class
+*.log
+hs_err_pid*
+*.hprof
+
+# secrets
+.env
+.env.*
+local.properties
+
+# tests
 src/test/
 src/gametest/
 
+# agents
 CLAUDE.md
 **/CLAUDE.md
 CLAUDE.local.md
