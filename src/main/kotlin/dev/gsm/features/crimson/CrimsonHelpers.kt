@@ -1,6 +1,7 @@
 package dev.gsm.features.crimson
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
@@ -32,7 +33,6 @@ import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -102,6 +102,10 @@ internal object CrimsonHelpers : Feature(
         toggle("vesuvius_solver", "Vesuvius chest profit", true).describedAs("marks unopened runs and the best kuudra chest")
     }
     private val keyPriceTooltip = group("Vesuvius") { toggle("key_price_tooltip", "Kuudra key cost tooltip", true) }
+    private val kuudraPetBonus = group("Vesuvius") { slider("kuudra_pet_bonus", "kuudra pet essence bonus %", 0.0, 0.0..20.0) }
+    private val lavaLeechBonus = group("Vesuvius") { slider("lava_leech_bonus", "lava leech essence bonus %", 0.0, 0.0..13.0) }
+    internal val kuudraEssenceMultiplier: Double
+        get() = KuudraChestProfit.essenceMultiplier(kuudraPetBonus.value, lavaLeechBonus.value)
     private val sulphurSkitterBox = group("Fishing") {
         toggle("sulphur_skitter_box", "Sulphur skitter box", false).describedAs("shows the fishing area around the nearest sponge")
     }
@@ -147,8 +151,6 @@ internal object CrimsonHelpers : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             clearWorld()
-            reputation.reset()
-            rescue.reset()
             CrimsonDailies.forget()
         }
         HudManager.registerTextHud(this, ashfangHud) { ashfang.hudLines(nowMs(), ashfangFreeze.value, ashfangReset.value) }
@@ -164,7 +166,6 @@ internal object CrimsonHelpers : Feature(
 
     override fun onDisable() {
         clearWorld()
-        reputation.reset()
     }
 
     private fun updateTab(lines: List<String>) {
@@ -174,6 +175,9 @@ internal object CrimsonHelpers : Feature(
 
     private fun clearWorld() {
         ashfang.clear()
+        reputation.reset()
+        rescue.reset()
+        npcHintAt.clear()
         seenAshfangMobs.clear()
         entityScanDelay = 0
         pearls = emptyList()
@@ -314,7 +318,7 @@ internal object CrimsonHelpers : Feature(
             val chest = VesuviusMenu.chest(metadata.displayName) ?: return@mapNotNull null
             val cost = KuudraChestProfit.openCost(chest, metadata.lore) ?: return@mapNotNull null
             val rewards = KuudraChestProfit.rewardsFromLore(metadata.lore).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val profit = KuudraChestProfit.calculate(rewards, cost, prices::unitPrice) { id ->
+            val profit = KuudraChestProfit.calculate(rewards, cost, prices::unitPrice, kuudraEssenceMultiplier) { id ->
                 prices.bazaar[id]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.unitPrice(id)
             }
             slot to profit
@@ -327,14 +331,17 @@ internal object CrimsonHelpers : Feature(
                 profit.net >= 0 -> UNOPENED_COLOR
                 else -> OPENED_COLOR
             }
-            VesuviusSlot(slot, color, signedCoins(profit.net))
+            VesuviusSlot(slot, color, estimatedProfit(profit))
         }
-        val header = Component.literal("best: ${signedCoins(best.second.net)} · cost ${formatCoins(best.second.cost)}")
+        val header = Component.literal("best: ${estimatedProfit(best.second)}, cost ${formatCoins(best.second.cost)}")
             .withColor(ColorUtil.rgb(if (best.second.net >= 0) BEST_COLOR else OPENED_COLOR))
         return VesuviusOverlay(screen, slots, header)
     }
 
     private fun signedCoins(amount: Double): String = (if (amount > 0) "+" else "") + formatCoins(amount)
+
+    private fun estimatedProfit(profit: KuudraChestProfit.Profit): String =
+        signedCoins(profit.net) + if (profit.estimated) " est" else ""
 
     private fun highlightVesuvius(event: ContainerRenderEvent.BeforeSlots) {
         val overlay = vesuvius?.takeIf { it.screen === event.screen } ?: return
@@ -466,6 +473,7 @@ internal object CrimsonHelpers : Feature(
 
 internal object CrimsonDailies {
     private val logger = LoggerFactory.getLogger("GSM Crimson")
+    private val dailiesDir by lazy { GsmPaths.default.run { resolveDir(crimsonDailiesDir) } }
     private var owner: UUID? = null
     private var store: DailyBossesStore? = null
     private var bosses: DailyBosses? = null
@@ -500,14 +508,15 @@ internal object CrimsonDailies {
         if (owner == uuid) return bosses
         forget()
         owner = uuid
-        val next = DailyBossesStore(FabricLoader.getInstance().configDir.resolve("gsm/crimson-dailies/$uuid.json"))
         bosses = try {
-            DailyBosses(next.load()).also { store = next }
+            val next = DailyBossesStore(dailiesDir.resolve("$uuid.json")).also { store = it }
+            DailyBosses(next.load())
         } catch (corrupt: IllegalArgumentException) {
             logger.warn("Crimson dailies were corrupt, starting fresh", corrupt)
-            DailyBosses().also { store = next }
+            DailyBosses()
         } catch (unreadable: IOException) {
             logger.warn("Could not read crimson dailies, tracking this session only", unreadable)
+            store = null
             DailyBosses()
         }
         return bosses

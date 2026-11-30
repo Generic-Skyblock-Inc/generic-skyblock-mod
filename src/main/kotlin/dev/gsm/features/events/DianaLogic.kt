@@ -49,6 +49,7 @@ internal object DianaLogic {
 
     sealed interface Message {
         data class Burrow(val current: Int, val total: Int, val finished: Boolean) : Message
+        data object BurrowDug : Message
         data class Spawn(val creature: Creature) : Message
         data class Treasure(val drop: Drop?) : Message
         data class Coins(val amount: Long) : Message
@@ -110,6 +111,7 @@ internal object DianaLogic {
 
     fun parse(raw: String): Message? {
         val line = stripFormatting(raw).trim()
+        if (line == "You dug out a Griffin Burrow!") return Message.BurrowDug
         progress.matchEntire(line)?.let { match ->
             val (action, currentText, totalText) = match.destructured
             val current = currentText.toIntOrNull() ?: return null
@@ -178,6 +180,7 @@ internal object DianaLogic {
 
         fun record(message: Message): Session = when (message) {
             is Message.Burrow -> copy(chain = message, burrows = burrows + 1)
+            Message.BurrowDug -> copy(chain = null, burrows = burrows + 1)
             is Message.Spawn -> spawned(message.creature)
             is Message.Treasure -> message.drop?.let(::looted) ?: this
             is Message.MobDrop -> looted(message.drop)

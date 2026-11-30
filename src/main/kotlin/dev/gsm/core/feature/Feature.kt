@@ -14,6 +14,8 @@ import dev.gsm.core.event.GsmEvent
 import dev.gsm.core.skyblock.SkyBlockIsland
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
 
 enum class Category(val uiName: String) {
     GENERAL("General"),
@@ -27,6 +29,8 @@ enum class Category(val uiName: String) {
     CHAT("Chat"),
     CRIMSON("Crimson"),
     EVENTS("Events"),
+    FORAGING("Foraging"),
+    HUNTING("Hunting"),
 }
 
 abstract class Feature(
@@ -45,14 +49,19 @@ abstract class Feature(
 
     val islands = islands.toSet()
     private val entries = linkedMapOf<String, SettingEntry>()
-    val settings: Collection<SettingEntry> = java.util.Collections.unmodifiableCollection(entries.values)
+    val settings: Collection<SettingEntry> = Collections.unmodifiableCollection(entries.values)
     private var settingGroup: String? = null
     private var started = false
+    private val revision = AtomicLong()
+    internal val configRevision: Long get() = revision.get()
 
+    @Volatile
+    @set:Synchronized
     var enabled: Boolean = defaultEnabled
         set(value) {
             if (!toggleable || field == value) return
             field = value
+            revision.incrementAndGet()
             if (started) {
                 if (value) onEnable() else onDisable()
             }
@@ -61,6 +70,7 @@ abstract class Feature(
     protected open fun onEnable() {}
     protected open fun onDisable() {}
 
+    @Synchronized
     internal fun start() {
         if (started) return
         started = true
@@ -71,45 +81,54 @@ abstract class Feature(
         bus: EventBus, priority: Int = 0, noinline handler: (T) -> Unit,
     ): AutoCloseable = bus.subscribe(priority, islands, { enabled }, handler)
 
-    protected fun toggle(id: String, name: String, default: Boolean = false) =
-        add(Setting(id, name, settingGroup, SettingKind.TOGGLE, default, Boolean.serializer()))
+    protected fun toggle(id: String, name: String, default: Boolean = false, visibleWhen: () -> Boolean = { true }) =
+        add(Setting(id, name, settingGroup, SettingKind.TOGGLE, default, Boolean.serializer(), visibleWhen = visibleWhen))
 
-    protected fun slider(id: String, name: String, default: Double, range: ClosedFloatingPointRange<Double>) =
-        add(SliderSetting(id, name, settingGroup, default, range, Double.serializer()))
+    protected fun slider(
+        id: String, name: String, default: Double, range: ClosedFloatingPointRange<Double>, visibleWhen: () -> Boolean = { true },
+    ) = add(SliderSetting(id, name, settingGroup, default, range, Double.serializer(), visibleWhen))
 
-    protected fun dropdown(id: String, name: String, options: List<String>, default: String): ChoiceSetting<String> {
+    protected fun dropdown(
+        id: String, name: String, options: List<String>, default: String, visibleWhen: () -> Boolean = { true },
+    ): ChoiceSetting<String> {
         val choices = options.distinct()
         require(default in choices)
-        return add(ChoiceSetting(id, name, settingGroup, SettingKind.DROPDOWN, default, String.serializer(), choices) {
+        return add(ChoiceSetting(id, name, settingGroup, SettingKind.DROPDOWN, default, String.serializer(), choices, visibleWhen) {
             require(it in choices)
             it
         })
     }
 
-    protected fun color(id: String, name: String, default: Int) =
-        add(Setting(id, name, settingGroup, SettingKind.COLOR, default, Int.serializer()))
+    protected fun color(id: String, name: String, default: Int, visibleWhen: () -> Boolean = { true }) =
+        add(Setting(id, name, settingGroup, SettingKind.COLOR, default, Int.serializer(), visibleWhen = visibleWhen))
 
-    protected fun keybind(id: String, name: String, default: String = "") =
-        add(KeybindSetting(id, name, settingGroup, default))
+    protected fun keybind(id: String, name: String, default: String = "", visibleWhen: () -> Boolean = { true }) =
+        add(KeybindSetting(id, name, settingGroup, default, visibleWhen))
 
-    protected fun text(id: String, name: String, default: String = "") =
-        add(Setting(id, name, settingGroup, SettingKind.TEXT, default, String.serializer()))
+    protected fun text(id: String, name: String, default: String = "", visibleWhen: () -> Boolean = { true }) =
+        add(Setting(id, name, settingGroup, SettingKind.TEXT, default, String.serializer(), visibleWhen = visibleWhen))
 
     protected fun multiSelect(
         id: String, name: String, options: List<String>, default: Set<String> = emptySet(),
+        visibleWhen: () -> Boolean = { true },
     ): ChoiceSetting<Set<String>> {
         val choices = options.distinct()
         val allowed = choices.toSet()
         require(allowed.containsAll(default))
         return add(ChoiceSetting(id, name, settingGroup, SettingKind.MULTI_SELECT, default,
-            SetSerializer(String.serializer()), choices) { selected -> selected.intersect(allowed) })
+            SetSerializer(String.serializer()), choices, visibleWhen) { selected -> Collections.unmodifiableSet(selected.intersect(allowed)) })
     }
 
-    protected fun hud(id: String, name: String, default: HudBounds = HudBounds(), previewLines: List<String> = emptyList()) =
-        add(HudElementSetting(id, name, settingGroup, default, previewLines))
+    protected fun hud(
+        id: String, name: String, default: HudBounds = HudBounds(), previewLines: List<String> = emptyList(),
+        visibleWhen: () -> Boolean = { true },
+    ) = add(HudElementSetting(id, name, settingGroup, default, previewLines, visibleWhen))
 
     protected fun action(id: String, name: String, callback: () -> Unit) =
         add(ActionSetting(id, name, settingGroup, callback))
+
+    protected fun action(id: String, name: String, visibleWhen: () -> Boolean, callback: () -> Unit) =
+        add(ActionSetting(id, name, settingGroup, callback, visibleWhen))
 
     protected fun <T : SettingEntry> T.describedAs(text: String): T = apply { description = text }
 
@@ -126,6 +145,7 @@ abstract class Feature(
 
     private fun <T : SettingEntry> add(setting: T): T {
         check(entries.putIfAbsent(setting.id, setting) == null) { "Duplicate setting $id.${setting.id}" }
+        if (setting is Setting<*>) setting.configRevision = revision
         return setting
     }
 }

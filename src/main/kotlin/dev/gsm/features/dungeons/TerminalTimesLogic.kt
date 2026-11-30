@@ -1,7 +1,8 @@
 package dev.gsm.features.dungeons
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.builtins.serializer
 import java.io.IOException
 import java.nio.file.Path
 
@@ -17,29 +18,30 @@ internal enum class TerminalType(val label: String) {
         private val startsWith = Regex("""What starts with: '[A-Za-z]'\?""")
         private val select = Regex("""Select all the [A-Za-z ]+ items!""")
 
-        fun fromTitle(title: String): TerminalType? = when {
-            title == "Correct all the panes!" -> PANES
-            title == "Change all to same color!" -> RUBIX
-            title == "Click in order!" -> NUMBERS
-            title == "Click the button on time!" -> MELODY
-            startsWith.matches(title) -> STARTS_WITH
-            select.matches(title) -> SELECT
-            else -> null
+        fun fromTitle(title: String): TerminalType? {
+            val plain = stripFormatting(title).trim()
+            return when {
+                plain == "Correct all the panes!" -> PANES
+                plain == "Change all to same color!" -> RUBIX
+                plain == "Click in order!" -> NUMBERS
+                plain == "Click the button on time!" -> MELODY
+                startsWith.matches(plain) -> STARTS_WITH
+                select.matches(plain) -> SELECT
+                else -> null
+            }
         }
     }
 }
 
 internal object TerminalChat {
-    private val terminalActivated = Regex("""(\w{1,16}) activated a terminal! \(\d/\d\)""")
-
     fun terminalSolver(raw: String): String? =
-        terminalActivated.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)
+        GoldorTaskChat.parse(raw)?.takeIf { it.kind == GoldorTaskKind.TERMINAL }?.player
 }
 
 internal data class TerminalSolve(val type: TerminalType, val millis: Long)
 
 internal class TerminalTimer {
-    private data class OpenTerminal(val type: TerminalType, val openedAt: Long)
+    private data class OpenTerminal(val type: TerminalType, val openedAt: Long, val closedAt: Long? = null)
 
     private var lastOpened: OpenTerminal? = null
 
@@ -47,14 +49,25 @@ internal class TerminalTimer {
         lastOpened = OpenTerminal(type, now)
     }
 
+    fun closed(now: Long) {
+        val terminal = lastOpened ?: return
+        if (terminal.closedAt == null) lastOpened = terminal.copy(closedAt = now)
+    }
+
     fun solved(now: Long): TerminalSolve? {
         val terminal = lastOpened ?: return null
         lastOpened = null
-        return TerminalSolve(terminal.type, (now - terminal.openedAt).coerceAtLeast(0))
+        val closed = terminal.closedAt
+        if (closed != null && now - closed > CLOSE_CHAT_GRACE_MS) return null
+        return TerminalSolve(terminal.type, ((closed ?: now) - terminal.openedAt).coerceAtLeast(0))
     }
 
     fun clear() {
         lastOpened = null
+    }
+
+    private companion object {
+        const val CLOSE_CHAT_GRACE_MS = 2_000L
     }
 }
 
@@ -109,7 +122,12 @@ internal class TerminalBests(initial: Map<TerminalType, Long> = emptyMap()) {
     }
 }
 
-internal class TerminalBestsStore(private val path: Path) {
+internal class TerminalBestsStore(resolvePath: () -> Path) {
+    constructor(path: Path) : this({ path })
+
+    private val data by lazy {
+        SortedMapStore(resolvePath(), "gsm-terminal-pbs-", Long.serializer(), Map<String, Long>::isEmpty)
+    }
     private val bests = TerminalBests()
     var readable = false
         private set
@@ -119,9 +137,7 @@ internal class TerminalBestsStore(private val path: Path) {
     fun load(): Exception? {
         if (readable) return null
         val stored = try {
-            JsonFiles.readRecoverable(path) { content, _ ->
-                TerminalBests.decode(JsonFiles.prettyJson.decodeFromString<Map<String, Long>>(content))
-            }.orEmpty()
+            TerminalBests.decode(data.load())
         } catch (unreadable: IOException) {
             return unreadable
         } catch (corrupt: IllegalArgumentException) {
@@ -139,8 +155,7 @@ internal class TerminalBestsStore(private val path: Path) {
 
     fun save(): Boolean {
         if (!readable) return false
-        val content = JsonFiles.prettyJson.encodeToString<Map<String, Long>>(TerminalBests.encode(bests.snapshot()))
-        JsonFiles.writeAtomic(path, "gsm-terminal-pbs-", content)
+        data.save(TerminalBests.encode(bests.snapshot()))
         return true
     }
 }
@@ -160,8 +175,8 @@ internal class GoldorSections {
     private var sectionStartedAt = 0L
     private var endedAt: Long? = null
     private var completed = 0
-    private var total = FIRST_SECTION_TOTAL
     private var gateBlown = false
+    private var lastProgress: Pair<Int, Int>? = null
 
     fun start(now: Long) {
         clear()
@@ -171,20 +186,25 @@ internal class GoldorSections {
     }
 
     fun terminal(current: Int, size: Int, now: Long): GoldorSectionEvent.SectionDone? {
-        if (!active) return null
-        if (current < completed) {
+        val total = sectionTotals.getOrNull(finished.size) ?: return null
+        if (!active || current !in 1..size || lastProgress == (current to size)) return null
+        if (size != total || current < completed) {
+            val nextTotal = sectionTotals.getOrNull(finished.size + 1) ?: return null
+            if (size != nextTotal || current >= completed) return null
+            if (size == total && (current != 1 || completed != total && !gateBlown)) return null
             val done = finishSection(now)
             completed = current
-            total = size
+            lastProgress = current to size
             return done
         }
         completed = current
-        total = size
+        lastProgress = current to size
         return if (completed == total && gateBlown) finishSection(now) else null
     }
 
     fun gateDestroyed(now: Long): GoldorSectionEvent.SectionDone? {
-        if (!active) return null
+        if (!active || finished.size >= sectionTotals.lastIndex) return null
+        val total = sectionTotals[finished.size]
         if (completed == total) return finishSection(now)
         gateBlown = true
         return null
@@ -192,7 +212,7 @@ internal class GoldorSections {
 
     fun coreOpened(now: Long): GoldorSectionEvent.PhaseDone? {
         if (!active) return null
-        finishSection(now)
+        if (finished.size < sectionTotals.size) finishSection(now)
         active = false
         endedAt = now
         return GoldorSectionEvent.PhaseDone(sections, now - phaseStartedAt)
@@ -211,6 +231,7 @@ internal class GoldorSections {
         phaseStartedAt = 0
         sectionStartedAt = 0
         endedAt = null
+        lastProgress = null
         resetSection()
     }
 
@@ -224,12 +245,11 @@ internal class GoldorSections {
 
     private fun resetSection() {
         completed = 0
-        total = FIRST_SECTION_TOTAL
         gateBlown = false
     }
 
     private companion object {
-        const val FIRST_SECTION_TOTAL = 7
+        val sectionTotals = listOf(7, 8, 7, 7)
     }
 }
 

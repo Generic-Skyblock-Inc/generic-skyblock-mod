@@ -10,7 +10,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MouseHandler.class)
 abstract class ClickRateMixin {
-    @Inject(method = "onButton", at = @At("HEAD"))
+    @Inject(
+        method = "onButton(JLnet/minecraft/client/input/MouseButtonInfo;I)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/platform/FramerateLimitTracker;onInputReceived()V",
+            shift = At.Shift.AFTER
+        )
+    )
     private void gsm$countClick(long window, MouseButtonInfo info, int action, CallbackInfo callback) {
         StatusHud.onMouseButton(info.button(), action);
     }

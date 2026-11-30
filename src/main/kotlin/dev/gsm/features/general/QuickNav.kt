@@ -29,12 +29,12 @@ internal object QuickNav : Feature(
     defaultEnabled = true,
 ) {
     private val buttons = List(QuickNavLogic.MAX_BUTTONS) { index ->
-        val row = if (index < QuickNavLogic.PER_ROW) "Top row" else "Bottom row"
-        group(row) { text("button_${index + 1}", "Button ${index + 1}", QuickNavLogic.defaults.getOrElse(index) { "" }) }
+        val row = if (index < QuickNavLogic.PER_ROW) "top row" else "bottom row"
+        group(row) { text("button_${index + 1}", "button ${index + 1}", QuickNavLogic.defaults.getOrElse(index) { "" }) }
             .describedAs("item id then command, like ender_chest /storage")
     }
     private val icons = HashMap<String, ItemStack>()
-    private var lastCommandAt = Long.MIN_VALUE
+    private var lastCommandAt: Long? = null
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events, priority = -120, handler = ::render)
@@ -78,7 +78,7 @@ internal object QuickNav : Feature(
     private fun run(screen: AbstractContainerScreen<*>, entry: QuickNavLogic.Entry) {
         if (QuickNavLogic.isCurrent(entry.command, stripFormatting(screen.title.string).trim())) return
         val now = nowMs()
-        if (now - lastCommandAt < COMMAND_COOLDOWN_MS) return
+        if (lastCommandAt?.let { now - it < COMMAND_COOLDOWN_MS } == true) return
         lastCommandAt = now
         ClientFeedback.sendServerCommand(entry.command)
     }
@@ -136,6 +136,7 @@ internal object QuickNavLogic {
         "emerald /bz",
         "crafting_table /craft",
         "bundle /sacks",
+        "player_head /loadout",
     )
 
     data class Entry(val itemId: String, val command: String)
@@ -152,10 +153,6 @@ internal object QuickNavLogic {
         "skills" to "Your Skills",
         "collection" to "Collections",
         "pets" to PetExtrasLogic.PETS_MENU_TITLE,
-        "wardrobe" to """(?:\(\d+/\d+\) )?Armor Sets""",
-        "armor" to """(?:\(\d+/\d+\) )?Armor Sets""",
-        "eq" to """(?:\(\d+/\d+\) )?Equipment Sets""",
-        "equipment" to """(?:\(\d+/\d+\) )?Equipment Sets""",
         "storage" to """(?:Rift )?Storage(?: \(\d+/\d+\))?""",
         "sacks" to "Sack of Sacks",
         "accessories" to """Accessory Bag(?: \(\d+/\d+\))?""",
@@ -175,7 +172,12 @@ internal object QuickNavLogic {
     }
 
     fun isCurrent(command: String, title: String): Boolean {
-        return menuTitles[command.lowercase()]?.matches(title) == true
+        return when (val name = command.lowercase()) {
+            "wardrobe", "armor" -> WardrobeLogic.menu(title) == WardrobeMenu.ARMOR
+            "eq", "equipment" -> WardrobeLogic.menu(title) == WardrobeMenu.EQUIPMENT
+            "loadout", "loadouts" -> WardrobeLogic.menu(title) == WardrobeMenu.LOADOUTS
+            else -> menuTitles[name]?.matches(title) == true
+        }
     }
 
     fun imageHeight(chestRows: Int?, lowestSlotY: Int?): Int = when {

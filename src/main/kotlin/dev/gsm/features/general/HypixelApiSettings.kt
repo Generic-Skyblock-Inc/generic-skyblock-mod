@@ -10,9 +10,10 @@ internal object HypixelApiSettings : Feature(
     "hypixel_api", "Hypixel API", "your hypixel api key for museum and secrets", Category.GENERAL,
     defaultEnabled = true, toggleable = false,
 ) {
-    const val MISSING_KEY_HINT = "set a Hypixel API key in GSM settings"
+    const val MISSING_KEY_HINT = "set a hypixel api key in gsm settings"
 
     private val key = text("api_key", "API key")
+        .storedLocally()
         .describedAs("from developer.hypixel.net, only sent to api.hypixel.net")
 
     val api: HypixelApi by lazy {

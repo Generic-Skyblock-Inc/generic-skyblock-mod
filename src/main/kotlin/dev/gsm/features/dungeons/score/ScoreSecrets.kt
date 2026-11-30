@@ -2,7 +2,6 @@ package dev.gsm.features.dungeons.score
 
 import dev.gsm.features.dungeons.DungeonProgress
 import dev.gsm.features.dungeons.DungeonScoreCalculator
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal data class SecretsNeeded(val forMaxSecretScore: Int, val forSPlus: Int?)
@@ -10,17 +9,30 @@ internal data class SecretsNeeded(val forMaxSecretScore: Int, val forSPlus: Int?
 internal object ScoreSecrets {
     private const val S_PLUS = 300
 
-    fun totalSecrets(found: Int, percent: Double): Int? =
-        if (found > 0 && percent > 0.0) (found * 100 / percent).roundToInt() else null
+    fun totalSecrets(found: Int, percent: Double): Int? {
+        if (found <= 0 || percent <= 0.0 || percent > 100.0 || !percent.isFinite()) return null
+        val total = found * 100.0 / percent
+        return total.takeIf { it <= Int.MAX_VALUE }?.roundToInt()
+    }
 
     fun needed(progress: DungeonProgress, found: Int, paul: Boolean, spiritPet: Boolean): SecretsNeeded? {
+        if (progress.abandoned) return null
         val total = totalSecrets(found, progress.secretsPercent) ?: return null
-        val forMax = (ceil(total * progress.floor.secretRequirement / 100.0).toInt() - found).coerceAtLeast(0)
+        val forMax = (((total.toLong() * progress.floor.secretRequirement + 99) / 100).toInt() - found).coerceAtLeast(0)
         val cleared = progress.copy(clearedPercent = 100.0, completedPercent = 100.0, completedRooms = null, pendingPuzzles = 0)
-        val forSPlus = (found..maxOf(found, total)).firstOrNull { secrets ->
-            val score = DungeonScoreCalculator.calculate(cleared.copy(secretsPercent = secrets * 100.0 / total), paul, spiritPet)
-            score.total >= S_PLUS
-        }?.let { it - found }
+        fun scoreAt(secrets: Int): Int {
+            val projected = cleared.copy(secretsPercent = secrets * 100.0 / total)
+            return DungeonScoreCalculator.calculate(projected, paul, spiritPet).total
+        }
+        val forSPlus = if (scoreAt(total) < S_PLUS) null else {
+            var low = found
+            var high = total
+            while (low < high) {
+                val middle = low + (high - low) / 2
+                if (scoreAt(middle) >= S_PLUS) high = middle else low = middle + 1
+            }
+            low - found
+        }
         return SecretsNeeded(forMax, forSPlus)
     }
 }

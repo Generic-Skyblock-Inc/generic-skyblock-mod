@@ -1,6 +1,8 @@
 package dev.gsm.features.farming
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -31,20 +33,20 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object GardenVisitors : Feature(
-    "garden_visitors", "Visitor Helpers", "visitor stats, rare visitor alerts and compact rewards",
+    "garden_visitors", "visitor helpers", "visitor stats and alerts",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val statsHud = hud("visitor_stats", "Visitor stats", HudBounds(x = 8f, y = 134f), listOf(
-        "Accepted: 120 · denied: 4", "Copper: 12,345", "Farming XP: 1.2M", "Rarity: 60 uncommon · 40 rare · 12 legendary",
+    private val statsHud = hud("visitor_stats", "visitor stats", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf(
+        "Accepted: 120, denied: 4", "Copper: 12,345", "Farming XP: 1.2M", "Rarity: 60 uncommon, 40 rare, 12 legendary",
         "Overgrown Grass: 3", "Charmed here: Jerry",
     ))
-    private val dropLines = slider("drop_lines", "Drops shown", 6.0, 0.0..20.0)
-    private val compactChat = toggle("compact_chat", "Compact reward chat")
+    private val dropLines = slider("drop_lines", "drops shown", 6.0, 0.0..20.0)
+    private val compactChat = toggle("compact_chat", "compact reward chat")
     private val rarityAlert = multiSelect(
-        "alert_rarities", "Visitor arrival alert", VisitorRarity.entries.map { it.label },
+        "alert_rarities", "arrival alerts", VisitorRarity.entries.map { it.label },
         setOf(VisitorRarity.LEGENDARY.label, VisitorRarity.MYTHIC.label, VisitorRarity.SPECIAL.label),
     )
-    private val charmedAlert = toggle("charmed_alert", "Charmed visitor alert", true)
+    private val charmedAlert = toggle("charmed_alert", "charmed visitor alert", true)
     private val hideDialogue = toggle("hide_dialogue", "hide visitor chat")
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
@@ -55,7 +57,7 @@ internal object GardenVisitors : Feature(
     private val charmed = linkedSetOf<String>()
 
     init {
-        action("reset_stats", "Reset visitor stats") { GardenProfileStore.update { it.copy(visitors = VisitorStats()) } }
+        action("reset_stats", "reset visitor stats") { GardenProfileStore.update { it.copy(visitors = VisitorStats()) } }
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
             if (check.message.actionbar) return@listen
             val plain = check.message.plain
@@ -70,8 +72,8 @@ internal object GardenVisitors : Feature(
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
-            GardenProfileStore.observeChat(event.plain)
             onChat(event.plain)
+            GardenProfileStore.observeChat(event.plain)
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             GardenProfileStore.observeTab(event.lines)
@@ -82,18 +84,21 @@ internal object GardenVisitors : Feature(
             finishSession()
             GardenProfileStore.worldChanged()
             present = null
+            charmed.clear()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*>) return@register
-            ScreenMouseEvents.allowMouseClick(screen).register { _, _ ->
-                if (enabled && GsmMod.skyBlock.island == SkyBlockIsland.GARDEN && refuseHovered(screen)) {
+            ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
+                if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && enabled &&
+                    GsmMod.skyBlock.island == SkyBlockIsland.GARDEN && refuseHovered(screen)
+                ) {
                     GardenProfileStore.update { it.copy(visitors = it.visitors.copy(denied = it.visitors.denied + 1)) }
                 }
                 true
             }
         }
-        HudManager.registerTextHud(this, statsHud, "Visitors", ::statsLines)
+        HudManager.registerTextHud(this, statsHud, ::statsLines)
     }
 
     override fun onDisable() = clear()
@@ -126,7 +131,7 @@ internal object GardenVisitors : Feature(
         val marker = screen.chestSlots().getOrNull(GardenVisitorsLogic.CHARMED_SLOT)?.item ?: return
         if (marker.isEmpty || !GardenVisitorsLogic.isCharmed(marker.hoverName.string)) return
         if (charmed.add(visitor.lowercase()) && charmedAlert.value) {
-            PopupManager.toast("Charmed visitor", visitor, sound = SoundEvents.NOTE_BLOCK_PLING.value())
+            PopupManager.toast("charmed visitor", visitor, sound = SoundEvents.NOTE_BLOCK_PLING.value())
         }
     }
 
@@ -145,7 +150,7 @@ internal object GardenVisitors : Feature(
         for (name in GardenVisitorsLogic.newVisitors(present, current)) {
             val rarity = rarities?.get(name.lowercase()) ?: continue
             if (rarity.label !in rarityAlert.value) continue
-            PopupManager.toast("${rarity.label.replaceFirstChar(Char::uppercaseChar)} visitor", name, rarity.color,
+            PopupManager.toast("${rarity.label} visitor", name, rarity.color,
                 sound = SoundEvents.NOTE_BLOCK_PLING.value())
         }
         present = current.mapTo(HashSet()) { it.lowercase() }
@@ -177,7 +182,7 @@ internal object GardenVisitors : Feature(
         val stats = GardenProfileStore.current()?.visitors ?: return emptyList()
         if (stats.accepted == 0 && stats.denied == 0) return emptyList()
         return buildList {
-            add("Accepted: ${numbers.format(stats.accepted)} · denied: ${numbers.format(stats.denied)}")
+            add("Accepted: ${numbers.format(stats.accepted)}, denied: ${numbers.format(stats.denied)}")
             add("Copper: ${numbers.format(stats.copper)}")
             if (stats.farmingXp > 0) add("Farming XP: ${formatCoins(stats.farmingXp)}")
             if (stats.gardenXp > 0) add("Garden XP: ${numbers.format(stats.gardenXp)}")
@@ -187,7 +192,7 @@ internal object GardenVisitors : Feature(
             val rarities = VisitorRarity.entries.mapNotNull { rarity ->
                 stats.rarities[rarity.label]?.let { "$it ${rarity.label}" }
             }
-            if (rarities.isNotEmpty()) add("Rarity: ${rarities.joinToString(" · ")}")
+            if (rarities.isNotEmpty()) add("Rarity: ${rarities.joinToString(", ")}")
             stats.drops.entries.sortedByDescending { it.value }.take(dropLines.value.toInt()).forEach { (name, count) ->
                 add("$name: ${numbers.format(count)}")
             }

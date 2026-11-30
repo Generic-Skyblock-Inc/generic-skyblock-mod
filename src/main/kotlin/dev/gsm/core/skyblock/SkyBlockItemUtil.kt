@@ -7,6 +7,7 @@ import net.minecraft.core.component.DataComponentMap
 import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.world.item.ItemStack
+import java.util.Collections
 import java.util.WeakHashMap
 
 object SkyBlockItemUtil {
@@ -25,7 +26,7 @@ object SkyBlockItemUtil {
 
     private data class Cached(val components: DataComponentMap, val metadata: Metadata)
 
-    private val cache = WeakHashMap<ItemStack, Cached>()
+    private val cache = Collections.synchronizedMap(WeakHashMap<ItemStack, Cached>())
     private val empty = Metadata(null, null, "", emptyList(), null, 0, null, null, false)
     private val rarity = Regex("""^(?:Rarity: )?(?:a )?(?:SHINY )?(VERY SPECIAL|UNOBTAINABLE|COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|ULTIMATE|ADMIN)(?:\s+[A-Z0-9][A-Z0-9 _’'/-]*?)?(?: a)?(?:\s+\(ID [A-Z]\d+\))?$""")
     private val notRarity = Regex("""^RARE CROPS?$""")
@@ -56,7 +57,7 @@ object SkyBlockItemUtil {
         val dungeonLevel = custom?.getInt("dungeon_item_level")?.orElse(null)
         val masterIndex = masterStars.indexOfLast { it in name }
         val displayStars = if (masterIndex >= 0) masterIndex + 6 else name.count { it == '✪' }
-        val id = custom?.getString("id")?.orElse(null)
+        val id = custom?.getString("id")?.orElse(null)?.takeIf(String::isNotBlank)
         val pet = if (id == "PET") custom.getString("petInfo").orElse(null)?.let(::readPet) else null
         val stars = upgrade ?: dungeonLevel ?: displayStars
         val metadata = Metadata(
@@ -65,7 +66,7 @@ object SkyBlockItemUtil {
                 "ENCHANTED_BOOK" -> custom.singleLevel("enchantments")?.let { (name, level) -> "ENCHANTMENT_${name}_$level" }
                 "ATTRIBUTE_SHARD" -> custom.singleLevel("attributes")?.let { (name, level) -> "ATTRIBUTE_SHARD_${name};$level" }
                 "PET" -> pet?.let { petMarketId(it.type, it.tier) }
-                else -> id?.takeIf(String::isNotBlank)
+                else -> id
             },
             displayName = name,
             lore = lore,
@@ -75,7 +76,7 @@ object SkyBlockItemUtil {
             dungeonItemLevel = dungeonLevel,
             isUpgraded = stars > 0 || (custom?.getInt("rarity_upgrades")?.orElse(0) ?: 0) > 0 ||
                 (custom?.getInt("hot_potato_count")?.orElse(0) ?: 0) > 0 || !pet?.heldItem.isNullOrBlank(),
-            uuid = custom?.getString("uuid")?.orElse(null),
+            uuid = custom?.getString("uuid")?.orElse(null)?.takeIf(String::isNotBlank),
         )
         cache[stack] = Cached(stack.immutableComponents(), metadata)
         return metadata

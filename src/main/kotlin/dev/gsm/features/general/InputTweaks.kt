@@ -24,10 +24,10 @@ import net.minecraft.world.item.ItemStack
 internal object InputTweaks : Feature(
     "input_tweaks", "Input Tweaks", "small menu input fixes", Category.GENERAL,
 ) {
-    private val saveCursor = toggle("save_cursor", "Keep cursor between menus", true)
-    private val cursorWindow = slider("cursor_window", "Cursor memory (ms)", 500.0, 100.0..3000.0)
-    private val middleClick = toggle("middle_click_fix", "Middle click fix", true).describedAs("lets middle click reach skyblock menus")
-    private val scrollTooltips = toggle("scroll_tooltips", "Scrollable tooltips", true)
+    private val saveCursor = toggle("save_cursor", "keep cursor between menus", true)
+    private val cursorWindow = slider("cursor_window", "cursor memory (ms)", 500.0, 100.0..3000.0)
+    private val middleClick = toggle("middle_click_fix", "middle click in skyblock menus", true)
+    private val scrollTooltips = toggle("scroll_tooltips", "scrollable tooltips", true)
     private val tooltipScale = slider("tooltip_scale", "tooltip scale", 1.0, 0.5..1.5)
     private val pageScroll = toggle("page_scroll", "scroll to change page").describedAs("in skyblock menus")
     private val invertPageScroll = toggle("invert_page_scroll", "invert page scroll")
@@ -45,6 +45,7 @@ internal object InputTweaks : Feature(
         }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*>) return@register
+            tooltip.reset()
             ScreenMouseEvents.allowMouseScroll(screen).register { _, _, _, _, vertical ->
                 !(enabled && scrollTooltips.value && tooltip.scroll(vertical, nowMs()))
             }
@@ -63,7 +64,7 @@ internal object InputTweaks : Feature(
         val menu = screen.menu
         if (menu !== player.containerMenu || !menu.carried.isEmpty) return false
         val button = menu.slots.firstOrNull {
-            it.container !== player.inventory && it.hasItem() && isPageButton(it.item, direction)
+            it.isActive && it.container !== player.inventory && it.hasItem() && isPageButton(it.item, direction)
         } ?: return false
         if (pageGate.claim(menu.containerId, nowMs())) {
             gameMode.handleContainerInput(menu.containerId, button.index, 0, ContainerInput.PICKUP, player)
@@ -88,6 +89,11 @@ internal object InputTweaks : Feature(
     @JvmStatic
     fun onScreenChangeEnd() {
         closingContainer = false
+    }
+
+    override fun onDisable() {
+        cursor.forget()
+        tooltip.reset()
     }
 
     @JvmStatic

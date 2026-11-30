@@ -107,6 +107,7 @@ internal object TunnelMapsLogic {
         var path: Path? = null
             private set
         private var lastStart: Int? = null
+        private var nextCooldownEndsAt: Long? = null
 
         fun update(targetName: String?, x: Double, y: Double, z: Double, now: Long): Path? {
             if (targetName != target) {
@@ -127,9 +128,10 @@ internal object TunnelMapsLogic {
                 }
             }
             val start = graph.nearest(x, y, z) ?: return null
-            if (path != null && start.id == lastStart) return path
+            if (path != null && start.id == lastStart && nextCooldownEndsAt?.let { now >= it } != true) return path
             lastStart = start.id
             cooldowns.values.removeAll { it <= now }
+            nextCooldownEndsAt = cooldowns.values.minOrNull()
             val ready = candidates.filter { it.id !in cooldowns }
             val goals = ready.ifEmpty { listOfNotNull(candidates.minByOrNull { cooldowns[it.id] ?: 0L }) }
             path = shortestPath(graph, start, goals)
@@ -145,6 +147,7 @@ internal object TunnelMapsLogic {
 
         fun reset() {
             cooldowns.clear()
+            nextCooldownEndsAt = null
             target = null
             path = null
             lastStart = null

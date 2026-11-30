@@ -105,14 +105,15 @@ internal object KuudraHelpers : Feature(
             missing = lineup
             announceCrate(lineup)
         }
-        val update = tracker.onChat(event.plain, nowMs(), Minecraft.getInstance().player?.gameProfile?.name) ?: return
+        val player = Minecraft.getInstance().player?.gameProfile?.name
+        val update = tracker.onChat(event.plain, nowMs(), player, KuudraTiers.fromArea(GsmMod.skyBlock.area)) ?: return
         when (update.entered) {
             Phase.SUPPLIES -> {
                 missing = null
                 preSpot = null
                 checkArrowPoison()
             }
-            Phase.EATEN -> checkArrowPoison()
+            Phase.CANNONS, Phase.EATEN -> checkArrowPoison()
             else -> Unit
         }
     }
@@ -143,7 +144,10 @@ internal object KuudraHelpers : Feature(
         val client = event.client
         val level = client.level ?: return
         val player = client.player ?: return
-        if (preSpot == null && tracker.phase == Phase.SUPPLIES) preSpot = PreSpot.at(player.x, player.y, player.z)
+        if (preSpot == null && tracker.phase == Phase.SUPPLIES) {
+            preSpot = PreSpot.at(player.x, player.y, player.z)
+            if (preSpot != null) missing?.let(::announceCrate)
+        }
         if (kuudraScanDelay-- <= 0) {
             kuudraScanDelay = KUUDRA_SCAN_INTERVAL - 1
             kuudra = if (kuudraHighlight.value) {

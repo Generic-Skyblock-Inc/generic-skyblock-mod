@@ -147,8 +147,8 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         tooltip = null
 
         drawHeader(draw, layout.header)
-        drawLeftPane(draw, layout.leftPane, seconds)
-        drawRightPane(draw, layout.rightPane, overridden, seconds)
+        draw.clipped(layout.leftPane) { drawLeftPane(draw, layout.leftPane, seconds) }
+        draw.clipped(layout.rightPane) { drawRightPane(draw, layout.rightPane, overridden, seconds) }
         tooltip?.let { draw.tooltip(it, screen) }
     }
 
@@ -166,7 +166,7 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         val contentWidth = (contentRight - contentLeft).coerceAtLeast(0f)
 
         val headBox = UiRect(contentLeft, pane.y + PANE_TOP_PAD, contentWidth, PANE_HEAD_HEIGHT)
-        drawPaneHeader(draw, headBox, "your aliases", "aliases on", CommandAliases.enabled, "feature:aliases", seconds) {
+        drawPaneHeader(draw, headBox, "your aliases", CommandAliases.enabled, "feature:aliases", seconds) {
             CommandAliases.enabled = !CommandAliases.enabled
             saveConfig()
         }
@@ -174,8 +174,9 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         val nameW = nameFieldWidth(contentWidth)
         val cmdX = contentLeft + nameW + ARROW_WIDTH
         val colHeadY = headBox.bottom + 6f
-        draw.text("alias", contentLeft + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE)
-        draw.text("runs command", cmdX + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE)
+        draw.text("alias", contentLeft + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, nameW - 4f)
+        val commandWidth = contentRight - cmdX - DELETE_SIZE - DELETE_GAP
+        draw.text("command", cmdX + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, commandWidth - 4f)
 
         val listTop = colHeadY + COL_HEAD_HEIGHT + 4f
         leftViewport = UiRect(pane.x, listTop, pane.w, (pane.bottom - 10f - listTop).coerceAtLeast(0f))
@@ -194,7 +195,9 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
                     leftScroll.reveal(top - ROW_GAP, top + blockHeight + ROW_GAP)
                     reveal = null
                 }
-                drawAliasRow(draw, draft, contentLeft, y, contentWidth, nameW, isTrailing, problem)
+                if (leftViewport.intersects(UiRect(contentLeft, y, contentWidth, blockHeight))) {
+                    drawAliasRow(draw, draft, contentLeft, y, contentWidth, nameW, isTrailing, problem)
+                }
                 y += blockHeight + ROW_GAP
             }
         }
@@ -234,7 +237,7 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         fields.command.draw(
             draw,
             cmdBox,
-            if (isTrailing) "command to run" else "command",
+            "command",
             mono = true,
             size = FIELD_FONT_SIZE,
             quiet = cmdQuiet,
@@ -281,7 +284,7 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         val headWidth = (pane.w - pad * 2).coerceAtLeast(0f)
 
         val headBox = UiRect(innerLeft, pane.y + PANE_TOP_PAD, headWidth, PANE_HEAD_HEIGHT)
-        drawPaneHeader(draw, headBox, "defaults", "defaults on", Shortcuts.enabled, "feature:shortcuts", seconds) {
+        drawPaneHeader(draw, headBox, "defaults", Shortcuts.enabled, "feature:shortcuts", seconds) {
             Shortcuts.enabled = !Shortcuts.enabled
             saveConfig()
         }
@@ -346,7 +349,8 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
 
         val name = defaultGroupName(group)
         val nameX = head.x + 24f
-        draw.text(name, nameX, head.cy, if (expanded) UiTheme.text else UiTheme.secondary, UiTheme.smallSize, strong = true)
+        draw.text(name, nameX, head.cy, if (expanded) UiTheme.text else UiTheme.secondary, UiTheme.smallSize,
+            maxWidth = toggleHit.x - nameX - 4f, strong = true)
         val countX = nameX + SkijaFonts.measureWidth(name, UiTheme.smallSize, strong = true) + 7f
         val activeCount = entries.count { (alias, _) -> Shortcuts.isDefaultOn(alias) && alias !in overridden }
         val countMax = (toggleHit.x - countX - 4f).coerceAtLeast(0f)
@@ -365,6 +369,7 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
             rightHit(expandHit) {
                 blurAll()
                 if (!expandedGroups.add(group)) expandedGroups.remove(group)
+                rightHits.clear()
             }
         }
 
@@ -446,18 +451,16 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         draw: UiDraw,
         box: UiRect,
         label: String,
-        toggleLabel: String,
         on: Boolean,
         key: String,
         seconds: Float,
         toggle: () -> Unit,
     ) {
-        draw.text(label, box.x, box.cy, UiTheme.secondary, UiTheme.smallSize, box.w * 0.5f, strong = true)
         val toggleBox = UiRect(box.right - PANE_TOGGLE_W, box.cy - PANE_TOGGLE_H / 2, PANE_TOGGLE_W, PANE_TOGGLE_H)
+        draw.rowHover(box)
+        draw.text(label, box.x + 4f, box.cy, UiTheme.secondary, UiTheme.smallSize, toggleBox.x - box.x - 12f, strong = true)
         draw.toggle(toggleBox, animate(key, on, seconds))
-        draw.textRight(toggleLabel, toggleBox.x - 8f, box.cy, UiTheme.muted, 11.5f)
-        val hitBox = UiRect(toggleBox.x - 8f, box.y - 3f, PANE_TOGGLE_W + 14f, box.h + 6f)
-        pinnedHits += Hit(hitBox) {
+        pinnedHits += Hit(box) {
             blurAll()
             toggle()
         }
@@ -498,8 +501,10 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         return GROUP_HEADER_HEIGHT + 1f + rows * DEFAULT_CARD_H + (rows - 1) * DEFAULT_GRID_GAP + GROUP_INNER_PAD
     }
 
-    private fun nameFieldWidth(rowWidth: Float): Float =
-        (rowWidth * 0.285f).coerceIn(92f, 136f)
+    private fun nameFieldWidth(rowWidth: Float): Float {
+        val fieldsWidth = (rowWidth - ARROW_WIDTH - DELETE_SIZE - DELETE_GAP).coerceAtLeast(0f)
+        return (rowWidth * 0.285f).coerceIn(minOf(92f, fieldsWidth * 0.45f), minOf(136f, fieldsWidth * 0.55f))
+    }
 
     private fun animate(key: String, on: Boolean, seconds: Float): Float {
         val target = if (on) 1f else 0f
@@ -601,11 +606,13 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         }
     }
 
-    private fun nextField(current: Focus): Pair<AliasDraft, Field>? {
-        if (current.field == Field.NAME) return current.draft to Field.COMMAND
+    private fun nextField(current: Focus, backward: Boolean): Pair<AliasDraft, Field>? {
+        if (backward && current.field == Field.COMMAND) return current.draft to Field.NAME
+        if (!backward && current.field == Field.NAME) return current.draft to Field.COMMAND
         val rows = drafts.drafts
-        val next = rows.getOrNull(rows.indexOf(current.draft) + 1) ?: return null
-        return next to Field.NAME
+        val step = if (backward) -1 else 1
+        val next = rows.getOrNull(rows.indexOf(current.draft) + step) ?: return null
+        return next to if (backward) Field.COMMAND else Field.NAME
     }
 
     private fun reason(problem: DraftProblem): String = when (problem) {
@@ -635,7 +642,10 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
             onClose()
             return true
         }
-        if (leftScroll.click(x, y) || rightScroll.click(x, y)) return true
+        if (leftScroll.click(x, y) || rightScroll.click(x, y)) {
+            blurAll()
+            return true
+        }
         val hit = pinnedHits.lastOrNull { it.bounds.contains(x, y) }
             ?: (if (leftViewport.contains(x, y)) leftHits.lastOrNull { it.bounds.contains(x, y) } else null)
             ?: (if (rightViewport.contains(x, y)) rightHits.lastOrNull { it.bounds.contains(x, y) } else null)
@@ -659,26 +669,33 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         return leftScroll.drag(y) || rightScroll.drag(y)
     }
 
-    override fun mouseReleased(event: MouseButtonEvent): Boolean =
-        event.button() == InputConstants.MOUSE_BUTTON_LEFT && (leftScroll.release() || rightScroll.release())
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        val left = leftScroll.release()
+        val right = rightScroll.release()
+        return left || right
+    }
 
     override fun keyPressed(event: KeyEvent): Boolean {
         if (filterInput.active) {
             if (event.isEscape) {
                 if (filterInput.value.isNotEmpty()) {
                     filterInput.replace("")
-                    rightScroll.reset()
+                    filterChanged()
                 } else {
                     filterInput.active = false
                 }
                 return true
             }
-            val before = filterInput.value
-            if (filterInput.key(event)) {
-                if (before != filterInput.value) rightScroll.reset()
+            if (event.isConfirmation || event.key() == InputConstants.KEY_TAB) {
+                filterInput.active = false
                 return true
             }
-            return super.keyPressed(event)
+            val before = filterInput.value
+            if (filterInput.key(event)) {
+                if (before != filterInput.value) filterChanged()
+            }
+            return true
         }
         val current = focus ?: return super.keyPressed(event)
         val input = inputsFor(current.draft).of(current.field)
@@ -691,30 +708,33 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
             }
             event.isConfirmation -> blurDraft()
             event.key() == InputConstants.KEY_TAB -> {
-                val next = nextField(current)
+                val next = nextField(current, event.hasShiftDown())
                 blurDraft()
                 if (next != null && next.first in drafts.drafts) focusStart(next.first, next.second)
             }
             input.key(event) -> sync(current.draft)
-            else -> return super.keyPressed(event)
         }
         return true
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
         if (filterInput.active) {
-            if (!filterInput.type(event)) return false
-            rightScroll.reset()
+            if (filterInput.type(event)) filterChanged()
             return true
         }
         val current = focus ?: return false
-        if (!inputsFor(current.draft).of(current.field).type(event)) return false
-        sync(current.draft)
+        if (inputsFor(current.draft).of(current.field).type(event)) sync(current.draft)
         return true
+    }
+
+    private fun filterChanged() {
+        rightHits.clear()
+        rightScroll.reset()
     }
 
     override fun removed() {
         blurAll()
+        reveal = null
         leftScroll.release()
         rightScroll.release()
         super.removed()

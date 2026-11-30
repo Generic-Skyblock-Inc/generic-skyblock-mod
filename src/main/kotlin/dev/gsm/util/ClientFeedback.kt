@@ -3,8 +3,11 @@ package dev.gsm.util
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
+import dev.gsm.ui.skija.UiTheme
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
+import net.minecraft.network.chat.MutableComponent
 import net.minecraft.sounds.SoundEvent
 
 object ClientFeedback {
@@ -18,11 +21,38 @@ object ClientFeedback {
         gui.hud.setOverlayMessage(Component.literal(text), false)
     }
 
+    const val CHAT_PREFIX = "[gsm] "
+
     fun sendClientMessage(text: String) = onClient {
-        player?.sendSystemMessage(
-            Component.literal("GSM · ").withStyle(ChatFormatting.GRAY).append(Component.literal(text)),
-        )
+        player?.sendSystemMessage(chatMessage(text))
     }
+
+    fun sendClickable(text: String, command: String) = onClient {
+        player?.sendSystemMessage(chatMessage(text, ClickEvent.RunCommand(command), command))
+    }
+
+    fun prefillChat(text: String, command: String) = onClient {
+        player?.sendSystemMessage(chatMessage(text, ClickEvent.SuggestCommand(command), command))
+    }
+
+    fun chatMessage(text: String, click: ClickEvent? = null, hover: String? = null): MutableComponent {
+        val body = Component.empty()
+        for (span in ChatMessageFormat.spans(text)) {
+            body.append(Component.literal(span.text).withStyle(span.kind.color))
+        }
+        if (click != null) {
+            body.withStyle { style ->
+                val clickable = style.withClickEvent(click)
+                if (hover == null) clickable else clickable.withHoverEvent(HoverEvent.ShowText(Component.literal(hover)))
+            }
+        }
+        return chatPrefix().append(body)
+    }
+
+    private fun chatPrefix(): MutableComponent =
+        Component.literal("[").withStyle(ChatFormatting.DARK_GRAY)
+            .append(Component.literal("gsm").withColor(UiTheme.accent and 0xFFFFFF))
+            .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY))
 
     fun sendPartyChat(message: String) {
         val plain = stripFormatting(message).trim()
@@ -54,12 +84,6 @@ object ClientFeedback {
 
     fun playSound(sound: SoundEvent, volume: Float = 0.8f, pitch: Float = 1.2f) = onClient {
         soundManager.play(SimpleSoundInstance.forUI(sound, pitch, volume))
-    }
-
-    fun prefillChat(text: String, command: String) = onClient {
-        player?.sendSystemMessage(
-            Component.literal(text).withStyle { it.withClickEvent(ClickEvent.SuggestCommand(command)) },
-        )
     }
 
     private fun onClient(action: Minecraft.() -> Unit) {

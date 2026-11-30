@@ -1,6 +1,7 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -17,7 +18,6 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.network.chat.HoverEvent
@@ -39,7 +39,7 @@ internal object SlayerProfit : Feature(
 
     private val display = hud("profit", "Slayer profit", HudBounds(x = 8f, y = 86f),
         listOf("Voidgloom Seraph IV (Session)", "Bosses: 12", "Null Sphere x412: 1.1M", "Summoning Eye x1: 1.9M",
-            "Profit: 3.0M", "Per boss: 250k"))
+            "drop value: 3.0M", "per boss: 250k"))
     private val mode = dropdown("mode", "Show", listOf(SESSION, TOTAL), SESSION)
     private val groundLabels = group("Items on ground") { toggle("ground_labels", "Label valuable drops", true) }
     private val minimumLabelValue = group("Items on ground") { slider("minimum_value", "Minimum value", 50_000.0, 0.0..5_000_000.0) }
@@ -47,7 +47,7 @@ internal object SlayerProfit : Feature(
     private data class GroundLabel(val item: ItemEntity, val text: String)
 
     private val logger = LoggerFactory.getLogger(SlayerProfit::class.java)
-    private val store by lazy { SlayerProfitStore(FabricLoader.getInstance().configDir.resolve("gsm/slayer-profit.json")) }
+    private val store by lazy { SlayerProfitStore(with(GsmPaths.default) { resolveFile(slayerProfitFile) }) }
     private var totalsLoaded = false
     private var totalsDirty = false
     private var lastSaveAttemptMs = 0L
@@ -233,15 +233,16 @@ internal object SlayerProfit : Feature(
             }
             if (valuation.lines.size > HUD_ITEM_LINES) add("+${valuation.lines.size - HUD_ITEM_LINES} more")
             val unpriced = if (valuation.unpriced > 0) " (${valuation.unpriced} unpriced)" else ""
-            add("Profit: ${formatCoins(valuation.total)}$unpriced")
-            valuation.perBoss(tally.bosses)?.let { add("Per boss: ${formatCoins(it)}") }
+            add("drop value: ${formatCoins(valuation.total)}$unpriced")
+            valuation.perBoss(tally.bosses)?.let { add("per boss: ${formatCoins(it)}") }
         }
     }
 
     private fun leaveWorld() {
         recordGains(inventory.flush())
         saveTotals()
-        inventory.invalidate()
+        inventory.reset()
+        attribution.clearActiveQuest()
         fight.clearQuest()
         sampleDelay = 0
         labels = emptyList()

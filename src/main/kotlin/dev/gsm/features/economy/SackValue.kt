@@ -8,13 +8,11 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.general.SackParser
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
-import net.minecraft.network.chat.HoverEvent
 
 internal object SackValue : Feature(
     "sack_value", "Sack Value", "coin value of sack changes in chat", Category.ECONOMY,
 ) {
-    private val minimumValue = slider("minimum_value", "Minimum value", 0.0, 0.0..1_000_000.0)
-        .describedAs("hides smaller changes")
+    private val minimumValue = slider("minimum_value", "hide below (coins)", 0.0, 0.0..1_000_000.0)
 
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
@@ -22,10 +20,7 @@ internal object SackValue : Feature(
 
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar || !SackParser.isSackMessage(event.plain)) return
-        val changes = event.formatted.toFlatList().flatMap { part ->
-            val hover = part.style.hoverEvent as? HoverEvent.ShowText ?: return@flatMap emptyList()
-            SackParser.changes(hover.value().string)
-        }
+        val changes = SackParser.chatChanges(event.formatted)
         if (changes.isEmpty()) return
         val snapshot = GsmMod.prices.currentSnapshot()
         val index = NeuRepo.index
@@ -35,7 +30,8 @@ internal object SackValue : Feature(
                 .firstNotNullOfOrNull { id -> EconomyPrices.sellValue(snapshot, id, npc?.price(id)) }
         }
         val line = SackValueLogic.message(totals, minimumValue.value) ?: return
-        ClientFeedback.sendClientMessage(line)
+        val incomplete = if (totals.unpriced > 0) " §8(${totals.unpriced} unpriced)" else ""
+        ClientFeedback.sendClientMessage(line + incomplete)
     }
 }
 
@@ -49,18 +45,23 @@ internal object SackValueLogic {
         var removed = 0.0
         var unpriced = 0
         for (change in changes) {
-            val price = unitPrice(change.name)
-            if (price == null) {
+            if (change.delta == 0L) continue
+            val price = unitPrice(change.name)?.let(EconomyPrices::positivePrice)
+            val amount = kotlin.math.abs(change.delta.toDouble())
+            val current = if (change.delta > 0) added else removed
+            val next = price?.let { current + it * amount }?.takeIf(Double::isFinite)
+            if (next == null) {
                 unpriced++
                 continue
             }
-            if (change.delta > 0) added += price * change.delta else removed += price * -change.delta
+            if (change.delta > 0) added = next else removed = next
         }
         return Totals(added, removed, unpriced)
     }
 
     fun message(totals: Totals, minimum: Double): String? {
-        if (totals.added + totals.removed <= 0.0 || maxOf(totals.added, totals.removed) < minimum) return null
+        val greatest = maxOf(totals.added, totals.removed)
+        if (greatest <= 0.0 || greatest < minimum) return null
         val parts = buildList {
             if (totals.added > 0.0) add("§a+${formatCoins(totals.added)}")
             if (totals.removed > 0.0) add("§c-${formatCoins(totals.removed)}")

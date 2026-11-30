@@ -2,13 +2,13 @@ package dev.gsm.features.general
 
 import dev.gsm.command.ShortcutRegistry
 import dev.gsm.core.config.ConfigManager
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.nowMs
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
 import org.slf4j.LoggerFactory
@@ -18,7 +18,7 @@ internal object CommandAliases : Feature(
     "command_aliases", "Command Aliases", "short commands you type that run a longer one", Category.CHAT,
 ) {
     private val logger = LoggerFactory.getLogger(CommandAliases::class.java)
-    val aliases by lazy { ShortcutRegistry(FabricLoader.getInstance().configDir.resolve("gsm/shortcuts.json")) }
+    val aliases by lazy { ShortcutRegistry(GsmPaths.default.let { paths -> paths.resolveFile(paths.shortcutsFile) }) }
 
     init {
         action("edit", "edit aliases") { Minecraft.getInstance().schedule(GsmUiBridge::openAliases) }

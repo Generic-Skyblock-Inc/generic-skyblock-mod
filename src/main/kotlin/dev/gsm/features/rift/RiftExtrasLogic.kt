@@ -34,16 +34,20 @@ internal class RiftTimer {
         private set
     var maxMs = 0L
         private set
+    private var lastChangedAtMs: Long? = null
     private val changes = ArrayDeque<Change>()
 
     fun onActionbar(raw: String, now: Long): Boolean {
         val time = actionbarTime.find(stripFormatting(raw))?.groupValues?.get(1)?.let(RiftDurations::parse) ?: return false
         val previous = currentMs
         if (previous == time) return false
+        val lastChange = lastChangedAtMs
+        lastChangedAtMs = now
         currentMs = time
         if (time > maxMs) maxMs = time
-        if (previous != null && time != maxMs) {
-            val delta = time - previous + TICK_MS
+        if (previous != null && lastChange != null) {
+            val elapsed = ((now - lastChange).coerceAtLeast(0) + TICK_MS / 2) / TICK_MS * TICK_MS
+            val delta = time - previous + elapsed
             if (abs(delta) >= MIN_CHANGE_MS) changes.addLast(Change(delta, now))
         }
         return true
@@ -65,6 +69,7 @@ internal class RiftTimer {
     fun reset() {
         currentMs = null
         maxMs = 0
+        lastChangedAtMs = null
         changes.clear()
     }
 
@@ -84,9 +89,8 @@ internal class MotesSession {
     private var startedAtMs: Long? = null
 
     fun onScoreboard(lines: List<String>) {
-        lines.firstNotNullOfOrNull { sidebarMotes.matchEntire(stripFormatting(it).trim()) }?.let {
-            motes = SkyBlockNumbers.parseGroupedLong(it.groupValues[1])
-        }
+        motes = lines.firstNotNullOfOrNull { sidebarMotes.matchEntire(stripFormatting(it).trim()) }
+            ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)
     }
 
     fun onTab(lines: List<String>, now: Long) {
@@ -202,7 +206,8 @@ internal object UbikCube {
 @Serializable
 internal data class RiftReminders(val ubikReadyAtEpochMs: Long? = null)
 
-internal class RiftRemindersStore(path: Path) : JsonStore<RiftReminders>(path, "gsm-rift-", RiftReminders.serializer(), RiftReminders())
+internal class RiftRemindersStore(path: Path) :
+    JsonStore<RiftReminders>(path, "gsm-rift-", RiftReminders.serializer(), RiftReminders(), { it == RiftReminders() })
 
 internal class TimiteTimer {
     private var holdStartMs: Long? = null
@@ -315,7 +320,7 @@ internal class VerminCounter {
     fun lines(): List<String> {
         if (total == 0) return emptyList()
         val parts = Vermin.entries.mapNotNull { vermin -> counts[vermin]?.let { "${vermin.label} $it" } }
-        return listOf("Vermin: $total · ${parts.joinToString(" · ")}")
+        return listOf("Vermin: $total, ${parts.joinToString(", ")}")
     }
 
     fun reset() = counts.clear()

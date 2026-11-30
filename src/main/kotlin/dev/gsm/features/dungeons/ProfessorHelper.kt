@@ -19,10 +19,10 @@ internal object ProfessorHelper : Feature(
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private val fireFreezeHud = hud(
-        "fire_freeze_hud", "Fire Freeze timer", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.CENTER),
-        listOf("Fire Freeze in 3.45s"),
+        "fire_freeze_hud", "fire freeze timer", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.CENTER),
+        listOf("fire freeze in 3.45s"),
     )
-    private val fireFreezeAlert = toggle("fire_freeze_alert", "Alert when it is time", true)
+    private val fireFreezeAlert = toggle("fire_freeze_alert", "fire freeze alert", true)
     private val timer = FireFreezeTimer()
     private var run = -1
 
@@ -34,8 +34,12 @@ internal object ProfessorHelper : Feature(
         }
         listen<ClientTickEvent>(GsmMod.events) {
             syncRun()
+            if (DungeonState.runFinished) {
+                timer.clear()
+                return@listen
+            }
             if (timer.tick() && fireFreezeAlert.value) {
-                PopupManager.banner("Fire Freeze now", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "fire_freeze")
+                PopupManager.banner("fire freeze now", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "fire_freeze")
             }
         }
         GsmMod.events.subscribe<WorldChangeEvent> { timer.clear() }
@@ -53,6 +57,6 @@ internal object ProfessorHelper : Feature(
 
     private fun onProfessorFloor(): Boolean {
         val floor = DungeonState.progress?.floor
-        return floor == DungeonFloor.F3 || floor == DungeonFloor.M3
+        return !DungeonState.runFinished && (floor == DungeonFloor.F3 || floor == DungeonFloor.M3)
     }
 }

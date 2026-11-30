@@ -1,7 +1,8 @@
 package dev.gsm.features.dungeons
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.builtins.serializer
 import java.io.IOException
 import java.nio.file.Path
 
@@ -104,7 +105,12 @@ internal data class PuzzleBestResult(val solve: PuzzleSolve, val previousBest: L
     val newBest: Boolean get() = previousBest == null || solve.millis < previousBest
 }
 
-internal class PuzzleBestsStore(private val path: Path) {
+internal class PuzzleBestsStore(resolvePath: () -> Path) {
+    constructor(path: Path) : this({ path })
+
+    private val data by lazy {
+        SortedMapStore(resolvePath(), "gsm-puzzle-pbs-", Long.serializer(), Map<String, Long>::isEmpty)
+    }
     private val bests = mutableMapOf<String, Long>()
     var readable = false
         private set
@@ -114,9 +120,7 @@ internal class PuzzleBestsStore(private val path: Path) {
     fun load(): Exception? {
         if (readable) return null
         val stored = try {
-            JsonFiles.readRecoverable(path) { content, _ ->
-                JsonFiles.prettyJson.decodeFromString<Map<String, Long>>(content).filterValues { it > 0 }
-            }.orEmpty()
+            data.load().filterValues { it > 0 }
         } catch (unreadable: IOException) {
             return unreadable
         } catch (corrupt: IllegalArgumentException) {
@@ -138,8 +142,7 @@ internal class PuzzleBestsStore(private val path: Path) {
 
     fun save(): Boolean {
         if (!readable) return false
-        val content = JsonFiles.prettyJson.encodeToString<Map<String, Long>>(bests.toSortedMap())
-        JsonFiles.writeAtomic(path, "gsm-puzzle-pbs-", content)
+        data.save(bests)
         return true
     }
 }

@@ -1,6 +1,7 @@
 package dev.gsm.features.rift
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.BlockInteractEvent
@@ -35,16 +36,17 @@ import dev.gsm.util.highlightSlot
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Style
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
@@ -53,7 +55,6 @@ import net.minecraft.world.entity.monster.cubemob.Slime
 import net.minecraft.world.entity.monster.spider.CaveSpider
 import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.item.ItemStack
-import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
@@ -72,9 +73,7 @@ internal object RiftHelpers : Feature(
     private val showFound = group(SOULS) { toggle("show_found", "Show found souls") }
     private val missingColor = group(SOULS) { color("missing_color", "Missing color", 0xFF55FF55.toInt()) }
     private val foundColor = group(SOULS) { color("found_color", "Found color", 0xFFFF5555.toInt()) }
-    private val soulMenu = group(SOULS) {
-        toggle("soul_menu", "Mark souls from Rift Guide", true).describedAs("syncs found souls when you open the enigma soul menu")
-    }
+    private val soulMenu = group(SOULS) { toggle("soul_menu", "sync souls from rift guide", true) }
     private val mirrorverse = group(MIRRORVERSE) {
         toggle("mirrorverse_waypoints", "Parkour routes", true).describedAs("marks the lava maze, upside down and turbulator blocks")
     }
@@ -95,11 +94,9 @@ internal object RiftHelpers : Feature(
     private val maniaHud = group(CHATEAU) { hud("mania_hud", "Mania floor", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Mania: on green")) }
     private val blobbercyst = group(COLOSSEUM) { toggle("blobbercyst", "Highlight Blobbercyst", true) }
     private val riftTimer = group(INFO) { toggle("rift_timer", "Rift timer", true) }
-    private val riftTimerMax = group(INFO) { toggle("rift_timer_max", "Show max time", true) }
+    private val riftTimerMax = group(INFO) { toggle("rift_timer_max", "show highest time seen", true) }
     private val motes = group(INFO) { toggle("motes_display", "Motes and session gain", true) }
-    private val ubikReminder = group(INFO) {
-        toggle("ubik_reminder", "Ubik cube reminder", true).describedAs("tells you when split or steal is ready again")
-    }
+    private val ubikReminder = group(INFO) { toggle("ubik_reminder", "ubiks cube reminder", true) }
     private val riftHud = group(INFO) {
         hud("rift_hud", "Rift info", HudBounds(x = 8f, y = 8f), listOf(
             "Rift time: 6m 59s / 8m 0s (87%)", "+30s", "Motes: 137,242", "Session: +12,450 (31,125/h)", "Ubik: 1h 12m",
@@ -130,12 +127,13 @@ internal object RiftHelpers : Feature(
     private val soulCatalog = SkyHanniRepo.constant("EnigmaSouls", EnigmaSoulCatalog::parse)
     private val danceProgress = DanceRoomProgress()
     private val raceRoute = SkyHanniRepo.constant("rift/RiftRace", RiftRace::parse)
-    private val timer = RiftTimer()
+    private val timer = RiftTimerInput()
     private val motesSession = MotesSession()
     private val timiteTimer = TimiteTimer()
     private val agaricus = AgaricusCap()
     private val vermin = VerminCounter()
-    private val remindersStore by lazy { RiftRemindersStore(FabricLoader.getInstance().configDir.resolve("gsm/rift-reminders.json")) }
+    private val remindersStore = lazy { RiftRemindersStore(GsmPaths.default.run { resolveFile(riftRemindersFile) }) }
+    private val soulsDir by lazy { GsmPaths.default.run { resolveDir(enigmaSoulsDir) } }
     private var reminders: RiftReminders? = null
     private var race: ParkourRoute? = null
     private var livingMetalClick: BlockPos? = null
@@ -210,7 +208,10 @@ internal object RiftHelpers : Feature(
                 event.highlightSlot(slot, color, fillAlpha = 0x50, borderAlpha = 0xB0)
             }
         }
-        AttackBlockCallback.EVENT.register { _, level, _, pos, _ -> onAttackBlock(level, pos) }
+        AttackBlockCallback.EVENT.register { player, level, hand, pos, _ ->
+            if (player is LocalPlayer && level is ClientLevel && hand == InteractionHand.MAIN_HAND) onAttackBlock(level, pos)
+            else InteractionResult.PASS
+        }
         GsmMod.events.subscribe<ClientTickEvent> { remindUbik() }
         HudManager.registerTextHud(this, riftHud, ::riftHudLines)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -242,9 +243,6 @@ internal object RiftHelpers : Feature(
             profile = null
             forgetSoulProfile()
             clearWorld()
-            timer.reset()
-            motesSession.reset()
-            vermin.reset()
         }
         HudManager.registerTextHud(this, danceHud) {
             val instructions = danceInstructions.value?.takeIf { inDanceRoom } ?: return@registerTextHud emptyList()
@@ -259,11 +257,18 @@ internal object RiftHelpers : Feature(
         }
     }
 
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island != SkyBlockIsland.RIFT) return
+        motesSession.onScoreboard(GsmMod.skyBlock.scoreboardLines)
+        motesSession.onTab(GsmMod.skyBlock.tabLines, nowMs())
+    }
+
     override fun onDisable() = clearWorld()
 
     private fun area(): Area? = Area.of(GsmMod.skyBlock.area)
 
     private fun clearWorld() {
+        soulMarks = emptyList()
         effigyMarks = emptyList()
         mirroredMobs = emptyList()
         blobbercysts = emptyList()
@@ -282,14 +287,15 @@ internal object RiftHelpers : Feature(
         inSplitOrSteal = false
         timiteTimer.reset()
         agaricus.reset()
-        if (GsmMod.skyBlock.island != SkyBlockIsland.RIFT) {
-            timer.reset()
-            motesSession.reset()
-        }
+        timer.reset()
+        motesSession.reset()
+        vermin.reset()
     }
 
     private fun onRiftChat(message: String) {
-        when (RiftRace.event(message)) {
+        val raceEvent = RiftRace.event(message)
+        timer.onRaceEvent(raceEvent)
+        when (raceEvent) {
             RiftRace.Event.START -> race = raceRoute.value?.takeIf { guntherRace.value }?.let {
                 ParkourRoute(it, RACE_DETECTION_RANGE, inOrder = true)
             }
@@ -316,7 +322,7 @@ internal object RiftHelpers : Feature(
     private fun loadedReminders(): RiftReminders? {
         reminders?.let { return it }
         return try {
-            remindersStore.load().also { reminders = it }
+            remindersStore.value.load().also { reminders = it }
         } catch (error: Exception) {
             if (error !is IOException && error !is IllegalArgumentException) throw error
             logger.warn("Could not read rift reminders", error)
@@ -326,8 +332,9 @@ internal object RiftHelpers : Feature(
 
     private fun saveReminders(next: RiftReminders) {
         reminders = next
+        if (!remindersStore.isInitialized()) return
         try {
-            remindersStore.save(next)
+            remindersStore.value.save(next)
         } catch (error: IOException) {
             logger.warn("Could not save rift reminders", error)
         }
@@ -358,10 +365,10 @@ internal object RiftHelpers : Feature(
         timiteTimer.onShot(Position(pos.x, pos.y, pos.z), nowMs())
     }
 
-    private fun onAttackBlock(level: Level, pos: BlockPos): InteractionResult {
+    private fun onAttackBlock(level: ClientLevel, pos: BlockPos): InteractionResult {
+        val area = area()
         if (enabled && livingMetal.value && GsmMod.skyBlock.island == SkyBlockIsland.RIFT &&
-            level.getBlockState(pos).`is`(Blocks.LAPIS_ORE)
-        ) {
+            (area == Area.LIVING_CAVE || area == Area.LIVING_STILLNESS) && level.getBlockState(pos).`is`(Blocks.LAPIS_ORE)) {
             livingMetalClick = pos.immutable()
             livingMetalClickMs = nowMs()
         }
@@ -373,6 +380,7 @@ internal object RiftHelpers : Feature(
         val player = client.player ?: return
         loadedSouls()
         if (ticks++ % SCAN_INTERVAL != 0) return
+        timer.onExperienceLevel(player.experienceLevel, nowMs())
         refreshSoulMarks()
         val area = area()
         if (area != Area.STILLGORE_CHATEAU) effigyMarks = emptyList()
@@ -568,8 +576,8 @@ internal object RiftHelpers : Feature(
         val uuid = Minecraft.getInstance().player?.uuid ?: return null
         val key = "$uuid/$name"
         if (soulProfileKey != key) {
-            val path = FabricLoader.getInstance().configDir.resolve("gsm/enigma-souls").resolve(uuid.toString()).resolve("$name.json")
-            val next = EnigmaSoulProfile(EnigmaSoulStore(path), RiftLocations.enigmaSouls)
+            val store = EnigmaSoulStore { soulsDir.resolve(uuid.toString()).resolve("$name.json") }
+            val next = EnigmaSoulProfile(store, RiftLocations.enigmaSouls)
             val error = next.load()
             if (error != null) {
                 if (next.readable) logger.warn("Found enigma souls were corrupt, starting fresh", error)
@@ -597,7 +605,7 @@ internal object RiftHelpers : Feature(
         val tracker = loadedSouls() ?: return soulsUnavailable()
         val soul = tracker.closest(player.x, player.y, player.z, wantFound = !asFound)
         if (soul == null) {
-            ClientFeedback.sendClientMessage("No ${if (asFound) "missing" else "found"} enigma soul within 4 blocks")
+            ClientFeedback.sendClientMessage("no ${if (asFound) "missing" else "found"} enigma soul within 4 blocks")
             return
         }
         if (tracker.mark(soul, asFound)) saveSouls()
@@ -606,11 +614,11 @@ internal object RiftHelpers : Feature(
     private fun markAll(asFound: Boolean) {
         val tracker = loadedSouls() ?: return soulsUnavailable()
         if (tracker.markAll(asFound)) saveSouls()
-        ClientFeedback.sendClientMessage("Marked all enigma souls ${if (asFound) "found" else "missing"}")
+        ClientFeedback.sendClientMessage("marked all enigma souls ${if (asFound) "found" else "missing"}")
     }
 
     private fun soulsUnavailable() {
-        ClientFeedback.sendClientMessage("Enigma souls for this profile are not loaded yet")
+        ClientFeedback.sendClientMessage("enigma souls for this profile arent loaded yet")
     }
 
     private fun saveSouls() {
@@ -713,4 +721,28 @@ internal object RiftHelpers : Feature(
     private const val SHY_COLOR = 0xFFFFFF55.toInt()
     private const val MIRROR_COLOR = 0xFF55FFFF.toInt()
     private const val BLOBBERCYST_COLOR = 0xFF55FF55.toInt()
+}
+
+internal class RiftTimerInput {
+    private val timer = RiftTimer()
+    private var raceActive = false
+
+    fun onActionbar(text: String, now: Long) {
+        if (!raceActive) timer.onActionbar(text, now)
+    }
+
+    fun onExperienceLevel(level: Int, now: Long) {
+        if (raceActive && level >= 0) timer.onActionbar("${level}sф Left", now)
+    }
+
+    fun onRaceEvent(event: RiftRace.Event?) {
+        if (event != null) raceActive = event == RiftRace.Event.START
+    }
+
+    fun lines(now: Long, showMax: Boolean): List<String> = timer.lines(now, showMax)
+
+    fun reset() {
+        raceActive = false
+        timer.reset()
+    }
 }

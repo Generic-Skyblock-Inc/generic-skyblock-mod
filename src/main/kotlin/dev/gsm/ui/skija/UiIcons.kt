@@ -39,6 +39,8 @@ internal enum class UiIcon(val pathData: String, val paintMode: PaintMode = Pain
         "M18.6 12.75c0 3.25-2.7 5.4-6.6 5.4.95-3.3 3.25-5.15 6.6-5.4z",
         PaintMode.FILL,
     ),
+    FORAGING("M12 21v-5 M6 17h12l-4-5h3l-5-8-5 8h3z"),
+    HUNTING("M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M12 3v4 M12 17v4 M3 12h4 M17 12h4"),
     SLAYERS(
         "M4.5 17.25 9 7.5 M9 19.75 14.5 4.5 M15.25 17.25 19.5 7.75",
     ),
@@ -91,6 +93,8 @@ internal val Category.icon
         Category.FISHING -> UiIcon.FISHING
         Category.MINING -> UiIcon.MINING
         Category.FARMING -> UiIcon.FARMING
+        Category.FORAGING -> UiIcon.FORAGING
+        Category.HUNTING -> UiIcon.HUNTING
         Category.SLAYERS -> UiIcon.SLAYERS
         Category.ECONOMY -> UiIcon.ECONOMY
         Category.RENDER -> UiIcon.RENDER

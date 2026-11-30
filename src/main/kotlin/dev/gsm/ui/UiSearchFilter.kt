@@ -32,7 +32,8 @@ internal object UiSearchFilter {
 
     private fun terms(query: String) = query.trim().lowercase().split(whitespace).filter(String::isNotEmpty)
 
-    private fun featureFields(feature: Feature) = listOf(feature.name.lowercase(), feature.description.lowercase())
+    private fun featureFields(feature: Feature) =
+        listOf(feature.name.lowercase(), feature.description.lowercase(), feature.category.uiName.lowercase())
 
     private fun settingFields(setting: SettingEntry) =
         listOf(setting.name.lowercase(), setting.description.lowercase(), setting.group.orEmpty().lowercase())

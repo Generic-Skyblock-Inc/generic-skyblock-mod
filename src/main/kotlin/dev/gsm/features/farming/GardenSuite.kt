@@ -2,6 +2,7 @@ package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
@@ -19,6 +20,7 @@ import dev.gsm.features.farming.GardenSuiteLogic.Recommendation
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorOffer
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorPricing
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorValue
+import dev.gsm.features.general.SackParser
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
@@ -38,26 +40,26 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object GardenSuite : Feature(
-    "garden_suite", "Garden & Farming Suite", "visitor prices and farming stats",
+    "garden_suite", "garden stats", "visitor prices and farming stats",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val gardenHud = group("Display") {
-        hud("garden_hud", "Garden and Jacob HUD", HudBounds(x = 8f, y = 8f), listOf(
-            "Visitors: 4/5", "Next visitor: 01:20", "Composter: 03:50 left", "Jacob: Carrot · 15:14",
-            "Medal: Gold · 18,000 target", "Farming Fortune: 810", "Crops/hr: 580,000", "Coins/hr: 5.3M",
+        hud("garden_hud", "garden and jacob", HudBounds(x = 8f, y = 8f), listOf(
+            "Visitors: 4/5", "Next visitor: 01:20", "Composter: 03:50 left", "Jacob: Carrot, 15:14",
+            "Medal: Gold, 18,000 target", "Farming Fortune: 810", "Crops/hr: 580,000", "Coins/hr: 5.3M",
         ))
     }
-    private val visitorProfitOverlay = group("Visitor Offers") { toggle("visitor_profit_overlay", "Visitor profit overlay", true) }
+    private val visitorProfitOverlay = group("Visitor Offers") { toggle("visitor_profit_overlay", "visitor prices", true) }
     private val maxCoinsPerCopper = group("Visitor Offers") {
-        slider("max_coins_per_copper", "Maximum coins per copper", GardenSuiteLogic.DEFAULT_MAX_COINS_PER_COPPER, 1_000.0..25_000.0)
+        slider("max_coins_per_copper", "max coins per copper", GardenSuiteLogic.DEFAULT_MAX_COINS_PER_COPPER, 1_000.0..25_000.0)
     }
     private val copperValueCoins = group("Visitor Offers") {
-        slider("copper_value_coins", "Copper value in coins", GardenSuiteLogic.DEFAULT_COPPER_VALUE, 1_000.0..15_000.0)
+        slider("copper_value_coins", "coins per copper", GardenSuiteLogic.DEFAULT_COPPER_VALUE, 1_000.0..15_000.0)
     }
     private val rareRewardWarning = group("Visitor Offers") { toggle("rare_reward_warning", "rare reward warning", true) }
-    private val visitorFullAlert = group("Alerts") { toggle("visitor_full_alert", "Full visitor queue alert", true) }
-    private val jacobAlerts = group("Alerts") { toggle("jacob_alerts", "Jacob contest alert", true) }
-    private val composterAlerts = group("Alerts") { toggle("composter_alerts", "Composter empty alert", true) }
+    private val visitorFullAlert = group("Alerts") { toggle("visitor_full_alert", "full visitor queue alert", true) }
+    private val jacobAlerts = group("Alerts") { toggle("jacob_alerts", "jacob contest alert", true) }
+    private val composterAlerts = group("Alerts") { toggle("composter_alerts", "composter empty alert", true) }
 
     private data class OfferOverlay(
         val recommendation: Recommendation?,
@@ -69,6 +71,8 @@ internal object GardenSuite : Feature(
 
     private val amounts = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }
     private val farming = GardenSuiteLogic.FarmingSession()
+    private val sackCrops = GardenSackCrops()
+    private var pendingSackHarvest = false
     private var gardenActive = false
     private var tab: GardenSuiteLogic.GardenTab? = null
     private var lastVisitorCount: Int? = null
@@ -83,6 +87,11 @@ internal object GardenSuite : Feature(
         listen<TooltipEvent>(GsmMod.events, handler = ::offerTooltip)
         listen<ScoreboardUpdateEvent>(GsmMod.events) { observeSidebar(it.lines) }
         listen<TabListUpdateEvent>(GsmMod.events) { observeTab(it.lines) }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar && SackParser.isSackMessage(event.plain)) {
+                if (sackCrops.observe(SackParser.chatChanges(event.formatted))) pendingSackHarvest = true
+            }
+        }
         GsmMod.events.subscribe<ClientTickEvent> { tick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
@@ -105,6 +114,8 @@ internal object GardenSuite : Feature(
         val screen = client.gui.screen() as? AbstractContainerScreen<*>
         updateOffer(screen)
         val now = nowMs()
+        val sackReport = pendingSackHarvest
+        pendingSackHarvest = false
         if (player == null || screen != null) {
             farming.observeInventory(null, now)
             return
@@ -117,7 +128,7 @@ internal object GardenSuite : Feature(
                 put(product.crop, (get(product.crop) ?: 0) + stack.count.toLong() * product.units)
             }
         }
-        farming.observeInventory(counts, now)
+        farming.observeInventory(sackCrops.combinedWith(counts), now, sackReport)
     }
 
     private fun observeTab(lines: List<String>) {
@@ -160,34 +171,34 @@ internal object GardenSuite : Feature(
         val lines = buildList {
             currentTab?.visitors?.let { add(HudText.labelled("Visitors: $it/${GardenSuiteLogic.VISITOR_CAPACITY}")) }
             currentTab?.nextVisitor?.let { add(HudText.labelled("Next visitor: $it")) }
-            currentTab?.composter?.let { composter ->
+            currentTab?.composter?.takeUnless { Composter.enabled }?.let { composter ->
                 val shortage = composter.shortage
                 val timeLeft = composter.timeLeft?.let { if (it.any(Char::isDigit)) "$it left" else it }
                 val status = shortage ?: timeLeft ?: composter.status ?: "Unknown"
                 addAll(HudText.value("Composter", status, if (shortage == null) HudText.YELLOW else HudText.RED).lines)
             }
-            currentTab?.spray?.let { add(HudText.labelled("Spray: ${it.name} · ${formatDuration(it.timeLeftMillis)}")) }
+            currentTab?.spray?.takeUnless { PestTracker.enabled }?.let { add(HudText.labelled("Spray: ${it.name}, ${formatDuration(it.timeLeftMillis)}")) }
             contest?.let { current ->
-                val time = current.timeLeftMillis?.let { " · ${formatDuration(it)}" }.orEmpty()
+                val time = current.timeLeftMillis?.let { ", ${formatDuration(it)}" }.orEmpty()
                 add(HudText.labelled("Jacob: ${current.crop.displayName}$time"))
                 current.collected?.let { add(HudText.labelled("Collected: ${amounts.format(it)}")) }
                 current.medal?.let { medal ->
                     val value = buildString {
                         append(medal.name)
-                        medal.percentile?.let { append(" · top ${amounts.format(it)}%") }
-                        medal.target?.let { append(" · ${amounts.format(it)} target") }
-                        medal.delta?.let { append(" · ${if (it > 0) "+" else ""}${amounts.format(it)}") }
+                        medal.percentile?.let { append(", top ${amounts.format(it)}%") }
+                        medal.target?.let { append(", ${amounts.format(it)} target") }
+                        medal.delta?.let { append(", ${if (it > 0) "+" else ""}${amounts.format(it)}") }
                     }
                     add(HudText.labelled("Medal: $value"))
                 }
             }
-            (currentTab?.farmingFortune ?: sidebarFortune)?.let {
+            (currentTab?.farmingFortune ?: sidebarFortune)?.takeUnless { FarmingStats.enabled }?.let {
                 add(HudText.labelled("Farming Fortune: ${amounts.format(it)}"))
             }
             val bazaar = GsmMod.prices.currentSnapshot().bazaar
             farming.rates { bazaar[it]?.sellPrice }?.let {
                 add(HudText.labelled("Crops/hr: ${amounts.format(it.cropsPerHour)}"))
-                add(HudText.labelled("Coins/hr: ${it.coinsPerHour?.let(::formatCoins) ?: "Price unavailable"}"))
+                it.coinsPerHour?.let { coins -> add(HudText.labelled("coins/h: ${formatCoins(coins)}")) }
             }
         }
         return lines.takeIf { it.isNotEmpty() }?.let(::HudContent)
@@ -202,7 +213,7 @@ internal object GardenSuite : Feature(
         val head = slots.getOrNull(GardenSuiteLogic.VISITOR_HEAD_SLOT)?.item ?: ItemStack.EMPTY
         val accept = slots.getOrNull(GardenSuiteLogic.ACCEPT_OFFER_SLOT)?.takeIf { it.isActive }?.item ?: ItemStack.EMPTY
         val pricing = VisitorPricing(copperValueCoins.value, maxCoinsPerCopper.value)
-        offers.update(screen, head, accept, GsmMod.prices.currentSnapshot(), pricing)
+        offers.update(screen, head, accept, GsmMod.prices.currentSnapshot(), pricing, warnRareRewards = rareRewardWarning.value)
     }
 
     private fun renderOffer(event: ContainerRenderEvent) {
@@ -280,7 +291,7 @@ internal object GardenSuite : Feature(
         }
         add(OfferRow("Total cost: ${coins(value.totalCost)}", HudText.WHITE))
         add(OfferRow("Copper: ${amounts.format(offer.rewards.copper)} (${coins(value.copperValue)})", HudText.YELLOW))
-        add(OfferRow("Coins/copper: ${value.coinsPerCopper?.let(::formatCoins) ?: "—"}", HudText.WHITE))
+        add(OfferRow("Coins/copper: ${value.coinsPerCopper?.let(::formatCoins) ?: "-"}", HudText.WHITE))
         if (value.bonusValue > 0) add(OfferRow("Bonus value: ${coins(value.bonusValue)}", HudText.WHITE))
         if (value.unpricedRewards.isNotEmpty()) {
             add(OfferRow("Unpriced rewards: ${value.unpricedRewards.size}", HudText.YELLOW))
@@ -293,7 +304,7 @@ internal object GardenSuite : Feature(
         }
         when (value.recommendation) {
             GardenSuiteLogic.Recommendation.ACCEPT -> {
-                val reason = if (net != null && net < 0) " · copper target met" else ""
+                val reason = if (net != null && net < 0) ", copper target met" else ""
                 add(OfferRow("ACCEPT$reason", HudText.GREEN))
             }
             GardenSuiteLogic.Recommendation.DECLINE -> add(OfferRow("DECLINE", HudText.RED))
@@ -301,7 +312,7 @@ internal object GardenSuite : Feature(
         }
     }
 
-    private fun coins(amount: Double?): String = amount?.let { "${formatCoins(it)} coins" } ?: "—"
+    private fun coins(amount: Double?): String = amount?.let { "${formatCoins(it)} coins" } ?: "-"
 
     private fun clear() {
         gardenActive = false
@@ -312,6 +323,8 @@ internal object GardenSuite : Feature(
         contest = null
         sidebarFortune = null
         farming.reset()
+        sackCrops.clear()
+        pendingSackHarvest = false
         offers.clear()
     }
 
@@ -322,4 +335,36 @@ internal object GardenSuite : Feature(
     private const val MIN_SIDE_WIDTH = 90
     private const val PANEL_BORDER = 0xFF475761.toInt()
     private const val RARE_REWARD_COLOR = 0xFFFFAA00.toInt()
+}
+
+internal class GardenSackCrops {
+    private val cropChanges = mutableMapOf<Crop, Long>()
+
+    fun observe(changes: List<SackParser.Change>): Boolean {
+        var hasCropGain = false
+        for ((name, delta) in changes) {
+            val product = GardenSuiteLogic.cropProduct(GardenSuiteLogic.bazaarId(name)) ?: continue
+            val units = product.units.toLong()
+            if (delta < Long.MIN_VALUE / units || delta > Long.MAX_VALUE / units) continue
+            val change = delta * units
+            val previous = cropChanges[product.crop] ?: 0L
+            if (change > 0 && previous > Long.MAX_VALUE - change) continue
+            if (change < 0 && previous < Long.MIN_VALUE - change) continue
+            cropChanges[product.crop] = previous + change
+            if (change > 0) hasCropGain = true
+        }
+        return hasCropGain
+    }
+
+    fun combinedWith(inventory: Map<Crop, Long>): Map<Crop, Long> {
+        if (cropChanges.isEmpty()) return inventory
+        return inventory.toMutableMap().apply {
+            for ((crop, change) in cropChanges) {
+                val count = get(crop) ?: 0L
+                put(crop, change.coerceAtMost(Long.MAX_VALUE - count) + count)
+            }
+        }
+    }
+
+    fun clear() = cropChanges.clear()
 }

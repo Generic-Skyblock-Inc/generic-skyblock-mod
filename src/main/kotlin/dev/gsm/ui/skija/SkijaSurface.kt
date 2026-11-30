@@ -2,6 +2,7 @@ package dev.gsm.ui.skija
 
 import dev.gsm.ui.skija.gpu.GpuUiTexture
 import dev.gsm.ui.skija.gpu.SkijaGpu
+import dev.gsm.ui.skija.gpu.UiTextureMode
 import io.github.humbleui.skija.Canvas
 import io.github.humbleui.skija.ColorAlphaType
 import io.github.humbleui.skija.ColorType
@@ -10,14 +11,11 @@ import io.github.humbleui.skija.Surface
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.texture.AbstractTexture
-import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.resources.Identifier
 
 internal class SkijaSurface(name: String) : AutoCloseable {
     private val id = Identifier.fromNamespaceAndPath("gsm", "skija/$name")
-    private var target: Target? = null
-    private var shown: PixelRegion? = null
+    private var target: GpuUiTexture? = null
 
     fun render(graphics: GuiGraphicsExtractor, scale: Float, draw: (Canvas, PaintBounds) -> Unit) {
         val window = Minecraft.getInstance().window
@@ -26,12 +24,13 @@ internal class SkijaSurface(name: String) : AutoCloseable {
         val guiScale = window.guiScale
         if (pixelW <= 0 || pixelH <= 0 || guiScale <= 0) return
 
-        val bounds = PaintBounds()
+        var shown: PixelRegion? = null
         paint(pixelW, pixelH) { canvas ->
+            val bounds = PaintBounds()
             canvas.scale(scale, scale)
             draw(canvas, bounds)
+            shown = bounds.region(pixelW, pixelH)
         }
-        shown = bounds.region(pixelW, pixelH)
         val current = target ?: return
         shown?.let { blit(graphics, current, it, 0f, 0f, guiScale) }
     }
@@ -44,18 +43,26 @@ internal class SkijaSurface(name: String) : AutoCloseable {
     }
 
     private fun paint(pixelW: Int, pixelH: Int, draw: (Canvas) -> Unit) {
+        require(pixelW > 0 && pixelH > 0)
         val gpu = SkijaGpu.backend()
         if (gpu != null) {
+            var drawFailed = false
             try {
-                gpu.render(gpuTarget(pixelW, pixelH).texture, draw)
+                gpu.render(targetFor(pixelW, pixelH, UiTextureMode.RENDER_TARGET)) { canvas ->
+                    try {
+                        draw(canvas)
+                    } catch (failure: Throwable) {
+                        drawFailed = true
+                        throw failure
+                    }
+                }
                 return
-            } catch (failure: RuntimeException) {
-                fallBackToCpu(failure)
-            } catch (failure: LinkageError) {
+            } catch (failure: Throwable) {
+                if (drawFailed || (failure !is RuntimeException && failure !is LinkageError)) throw failure
                 fallBackToCpu(failure)
             }
         }
-        cpuTarget(pixelW, pixelH).paint(draw)
+        paintRaster(targetFor(pixelW, pixelH, UiTextureMode.RASTER_UPLOAD), draw)
     }
 
     private fun fallBackToCpu(failure: Throwable) {
@@ -63,7 +70,7 @@ internal class SkijaSurface(name: String) : AutoCloseable {
         close()
     }
 
-    private fun blit(graphics: GuiGraphicsExtractor, current: Target, region: PixelRegion, x: Float, y: Float, guiScale: Int) {
+    private fun blit(graphics: GuiGraphicsExtractor, current: GpuUiTexture, region: PixelRegion, x: Float, y: Float, guiScale: Int) {
         val pose = graphics.pose()
         pose.pushMatrix()
         try {
@@ -76,54 +83,45 @@ internal class SkijaSurface(name: String) : AutoCloseable {
         }
     }
 
-    private fun cpuTarget(pixelW: Int, pixelH: Int): CpuTarget =
-        (target as? CpuTarget)?.takeIf { it.width == pixelW && it.height == pixelH } ?: register(CpuTarget(pixelW, pixelH, id))
+    private fun targetFor(width: Int, height: Int, mode: UiTextureMode): GpuUiTexture =
+        target?.takeIf { it.width == width && it.height == height && it.mode == mode }
+            ?: register(GpuUiTexture(id.toString(), width, height, mode))
 
-    private fun gpuTarget(pixelW: Int, pixelH: Int): GpuTarget =
-        (target as? GpuTarget)?.takeIf { it.width == pixelW && it.height == pixelH } ?: register(GpuTarget(GpuUiTexture(id.toString(), pixelW, pixelH)))
-
-    private fun <T : Target> register(created: T): T {
-        close()
-        Minecraft.getInstance().textureManager.register(id, created.texture)
+    private fun register(created: GpuUiTexture): GpuUiTexture {
+        try {
+            Minecraft.getInstance().textureManager.register(id, created)
+        } catch (failure: Throwable) {
+            try {
+                created.close()
+            } catch (cleanup: Throwable) {
+                failure.addSuppressed(cleanup)
+            }
+            throw failure
+        }
         target = created
         return created
     }
 
     override fun close() {
-        shown = null
         target ?: return
         target = null
         Minecraft.getInstance().textureManager.release(id)
     }
 
-    private sealed interface Target {
-        val texture: AbstractTexture
-        val width: Int
-        val height: Int
-    }
-
-    private class GpuTarget(override val texture: GpuUiTexture) : Target {
-        override val width get() = texture.width
-        override val height get() = texture.height
-    }
-
-    private class CpuTarget(override val width: Int, override val height: Int, id: Identifier) : Target {
-        override val texture = DynamicTexture(id.toString(), width, height, false)
-
-        fun paint(draw: (Canvas) -> Unit) {
-            val info = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL)
-            val pixels = checkNotNull(texture.pixels).pointer
-            checkNotNull(Surface.makeRasterDirect(info, pixels, width * 4L)) { "Cannot wrap texture pixels for Skija" }.use { surface ->
-                val canvas = surface.canvas
-                canvas.clear(0)
-                canvas.save()
-                try {
-                    draw(canvas)
-                } finally {
-                    canvas.restore()
-                }
+    private fun paintRaster(texture: GpuUiTexture, draw: (Canvas) -> Unit) {
+        val info = ImageInfo(texture.width, texture.height, ColorType.RGBA_8888, ColorAlphaType.PREMUL)
+        val pixels = checkNotNull(texture.rasterPixels).pointer
+        checkNotNull(Surface.wrapPixels(info, pixels, texture.width * 4L)) { "Cannot wrap texture pixels for Skija" }.use { surface ->
+            val canvas = surface.canvas
+            canvas.clear(0)
+            val saveCount = canvas.saveCount
+            canvas.save()
+            try {
+                draw(canvas)
+            } finally {
+                canvas.restoreToCount(saveCount)
             }
-            texture.upload()
         }
+        texture.uploadRaster()
     }
 }

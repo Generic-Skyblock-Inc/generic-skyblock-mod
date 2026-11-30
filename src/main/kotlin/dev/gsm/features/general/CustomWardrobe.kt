@@ -58,7 +58,7 @@ internal object CustomWardrobe : Feature(
         if (!enabled || !GsmMod.skyBlock.inSkyBlock) return
         target.bind(screen)
         ContainerOverlays.captureInput(screen, this, { click(screen, it) }) { vertical ->
-            turnPage(screen, if (vertical > 0) Nav.PREVIOUS else Nav.NEXT)
+            if (vertical != 0.0) turnPage(screen, if (vertical > 0) Nav.PREVIOUS else Nav.NEXT)
         }
     }
 

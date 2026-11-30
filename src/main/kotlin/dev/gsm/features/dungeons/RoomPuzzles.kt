@@ -1,7 +1,6 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
-import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -43,9 +42,6 @@ internal object RoomPuzzles : Feature(
     private val waterPath = group("water board") { toggle("water_path", "water path", true) }
     private val waterPreview = group("water board") { toggle("water_preview", "path after next lever", true) }
     private val waterPathColor = group("water board") { color("water_path_color", "water path color", 0x55AAFF) }
-    private val waterBlockWrong = group("water board") {
-        toggle("water_block_wrong", "block levers not in the solution").describedAs("sneak to flip anyway")
-    }
     private val maze = group("teleport maze") { toggle("tp_maze", "teleport maze solver", true) }
     private val mazeTracer = group("teleport maze") { toggle("tp_maze_tracer", "best pad tracer", true) }
     private val mazeFilled = group("teleport maze") { toggle("tp_maze_filled", "filled pads", true) }
@@ -93,6 +89,7 @@ internal object RoomPuzzles : Feature(
     private class IceFill(val room: PuzzleRoom, val route: List<Vec3>)
 
     private var tick = 0L
+    private var run = DungeonState.run
     private val rooms = mutableMapOf<RoomTile, PuzzleRoom?>()
     private var nextIdentifyAt = 0L
     private var currentTile: RoomTile? = null
@@ -107,6 +104,11 @@ internal object RoomPuzzles : Feature(
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
+            if (run != DungeonState.run) clear()
+            if (!inPuzzleArea()) {
+                if (currentTile != null) clear()
+                return@listen
+            }
             val player = event.client.player ?: return@listen
             val level = event.client.level ?: return@listen
             tick++
@@ -120,27 +122,23 @@ internal object RoomPuzzles : Feature(
         }
         UseBlockCallback.EVENT.register { player, level, hand, hit ->
             if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && active() && boulder.value) {
-                clickBoulder(hit.blockPos)
+                if (currentTile == RoomTile.at(player.blockX, player.blockZ)) clickBoulder(hit.blockPos)
             }
             InteractionResult.PASS
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        listen<BlockInteractEvent>(GsmMod.events, handler = ::onBlockInteract)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-    }
-
-    private fun onBlockInteract(event: BlockInteractEvent) {
-        if (!water.value || !DeviceSolverLogic.blocksWrongClicks(waterBlockWrong.value, sneakBypass = true, event.player.isShiftKeyDown)) return
-        val board = waterBoard?.takeIf { it.room == current } ?: return
-        val lever = board.levers.entries.firstOrNull { it.value == event.hit.blockPos }?.key ?: return
-        if (!board.run.hasFlipsLeft(lever)) event.cancel()
     }
 
     override fun onDisable() = clear()
 
-    private fun active() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS
+    private fun active() = enabled && run == DungeonState.run &&
+        GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && inPuzzleArea()
+
+    private fun inPuzzleArea() = !DungeonState.runFinished && DungeonState.progress?.bossEntered != true
 
     private fun clear() {
+        run = DungeonState.run
         tick = 0
         rooms.clear()
         nextIdentifyAt = 0
@@ -161,6 +159,9 @@ internal object RoomPuzzles : Feature(
             currentTile = tile
             current = null
             nextIdentifyAt = tick
+            beamPairs = emptyList()
+            lastPosition = null
+            lastBox = null
         }
         if (current == null && tile !in rooms && tick >= nextIdentifyAt) {
             nextIdentifyAt = tick + IDENTIFY_INTERVAL
@@ -178,6 +179,7 @@ internal object RoomPuzzles : Feature(
     private fun identify(level: ClientLevel, tile: RoomTile) {
         val centerX = tile.minX + 15
         val centerZ = tile.minZ + 15
+        if (!level.hasChunk(centerX shr 4, centerZ shr 4)) return
         val core = RoomIdentity.roomCore { y -> blockId(level, BlockPos(centerX, y, centerZ)) }
         val roofY = core.highestY ?: return
         val puzzle = RoomPuzzleLogic.puzzleForCore(core.hash)
@@ -196,15 +198,7 @@ internal object RoomPuzzles : Feature(
             RoomPuzzle.TELEPORT_MAZE -> if (mazeRun?.room != room) {
                 mazeRun = Maze(room, TeleportMaze(RoomPuzzleLogic.mazePads.map(room.frame::real)))
             }
-            RoomPuzzle.BOULDER -> {
-                val steps = RoomPuzzleLogic.boulderSteps(RoomPuzzleLogic.boulderLayout(relativeBlocks(level, room)))
-                if (steps != null) boulderRun = Boulder(room, steps.toMutableList())
-            }
-            RoomPuzzle.ICE_FILL -> if (iceFillRun?.room != room) {
-                val route = RoomPuzzleLogic.iceFillRoute(iceFillOptimized.value, relativeBlocks(level, room))
-                if (route.isNotEmpty()) iceFillRun = IceFill(room, route.map { Vec3.atBottomCenterOf(room.real(it)).add(0.0, 0.1, 0.0) })
-            }
-            RoomPuzzle.CREEPER_BEAMS, RoomPuzzle.WATER_BOARD -> scan(level)
+            else -> scan(level)
         }
     }
 
@@ -219,6 +213,14 @@ internal object RoomPuzzles : Feature(
                 beamPairs = RoomPuzzleLogic.activeBeams { level.getBlockState(room.real(it)).`is`(Blocks.SEA_LANTERN) }.map {
                     Beam(room.real(it.first), room.real(it.second), beamColors[it.index % beamColors.size])
                 }
+            }
+            RoomPuzzle.BOULDER -> if (boulder.value && boulderRun?.room != room) {
+                val steps = RoomPuzzleLogic.boulderSteps(RoomPuzzleLogic.boulderLayout(relativeBlocks(level, room)))
+                if (steps != null) boulderRun = Boulder(room, steps.toMutableList())
+            }
+            RoomPuzzle.ICE_FILL -> if (iceFill.value && iceFillRun?.room != room) {
+                val route = RoomPuzzleLogic.iceFillRoute(iceFillOptimized.value, relativeBlocks(level, room))
+                if (route.isNotEmpty()) iceFillRun = IceFill(room, route.map { Vec3.atBottomCenterOf(room.real(it)).add(0.0, 0.1, 0.0) })
             }
             else -> Unit
         }
@@ -279,9 +281,8 @@ internal object RoomPuzzles : Feature(
     }
 
     private fun clickBoulder(pos: BlockPos) {
-        val run = boulderRun ?: return
-        val index = run.steps.indexOfFirst { run.room.real(it.click) == pos }
-        if (index >= 0) run.steps.removeAt(index)
+        val run = boulderRun?.takeIf { it.room == current } ?: return
+        if (run.steps.firstOrNull()?.let { run.room.real(it.click) } == pos) run.steps.removeAt(0)
     }
 
     private fun relativeBlocks(level: ClientLevel, room: PuzzleRoom): (RoomPos) -> String =
@@ -291,6 +292,7 @@ internal object RoomPuzzles : Feature(
         BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).block).toString()
 
     private fun render(event: WorldRenderEvent) {
+        if (!active()) return
         val room = current ?: return
         val player = Minecraft.getInstance().player ?: return
         val eye = WorldRenderUtil.cameraPos(event.context).add(player.getViewVector(event.tickDelta))

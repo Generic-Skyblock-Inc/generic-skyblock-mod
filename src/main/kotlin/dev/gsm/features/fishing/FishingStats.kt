@@ -6,6 +6,7 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -61,12 +62,13 @@ internal object FishingStats : Feature(
         listen<FishingCatch>(GsmMod.events, handler = ::caught)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) chat(event.plain) }
         GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { resetSession() }
         HudManager.registerTextHud(this, efficiencyHud, "efficiency", ::efficiencyLines)
         HudManager.registerTextHud(this, festivalHud, ::festivalLines)
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ -> dispatcher.register(literal("gsm").then(command())) }
     }
 
-    override fun onDisable() = leaveWorld()
+    override fun onDisable() = resetSession()
 
     private fun tick(client: Minecraft) {
         val player = client.player ?: return
@@ -99,6 +101,7 @@ internal object FishingStats : Feature(
     private fun chat(plain: String) {
         FishingTrackerParsers.treasureTier(plain)?.let { classifier.treasure(it, nowMs()) }
         if (!FestivalSharks.ended(plain)) return
+        sharks.expire(nowMs())
         val total = sharks.total
         if (total > 0 && festival.value && festivalSummary.value) {
             ClientFeedback.sendTitle("festival ended", "$total sharks")
@@ -123,7 +126,7 @@ internal object FishingStats : Feature(
 
     private fun efficiencyLines(): List<String> {
         val now = nowMs()
-        if (!efficiency.value || !fishedRecently(now) || counts.catches == 0 && counts.seaCreatures == 0) return emptyList()
+        if (!GsmMod.skyBlock.inSkyBlock || !efficiency.value || !fishedRecently(now) || counts.catches == 0 && counts.seaCreatures == 0) return emptyList()
         val elapsed = clock.elapsed
         fun rate(amount: Int) = perHour(amount, elapsed)?.let { "${numbers.format(it)}/h " }.orEmpty()
         return buildList {
@@ -135,7 +138,7 @@ internal object FishingStats : Feature(
     }
 
     private fun festivalLines(): List<String> {
-        if (!festival.value || !fishedRecently(nowMs())) return emptyList()
+        if (!GsmMod.skyBlock.inSkyBlock || !festival.value || !fishedRecently(nowMs())) return emptyList()
         sharks.expire(nowMs())
         val total = sharks.total
         if (total == 0) return emptyList()
@@ -166,7 +169,14 @@ internal object FishingStats : Feature(
         clock.reset()
     }
 
+    private fun resetSession() {
+        leaveWorld()
+        resetEfficiency()
+        sharks.reset()
+    }
+
     private fun leaveWorld() {
+        fishedAt = null
         clock.pause()
         reels.clear()
         classifier.clear()

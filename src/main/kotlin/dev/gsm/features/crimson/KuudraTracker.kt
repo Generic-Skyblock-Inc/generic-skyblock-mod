@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 internal class KuudraTracker {
     enum class Phase(val label: String) {
         NONE("Waiting"), SUPPLIES("Supplies"), BUILD("Build"), EATEN("Ballista ready"), STUN("Stun"),
-        DPS("DPS"), SKIP("Phase clear"), KUUDRA_LAIR("Kuudra's lair"), COMPLETE("Complete"),
+        DPS("DPS"), CANNONS("cannons"), SKIP("Phase clear"), KUUDRA_LAIR("Kuudra's lair"), COMPLETE("Complete"),
     }
 
     enum class SupplyPile(val label: String, val x: Int, val y: Int, val z: Int) {
@@ -67,17 +67,18 @@ internal class KuudraTracker {
         return ((health / maximum).coerceAtMost(1f) * 100).roundToInt()
     }
 
-    fun onChat(raw: String, now: Long, localPlayer: String? = null): Update? {
+    fun onChat(raw: String, now: Long, localPlayer: String? = null, tier: KuudraChestProfit.Key? = null): Update? {
         val message = stripFormatting(raw).trim()
+        val hasStunPhase = tier == null || tier == KuudraChestProfit.Key.INFERNAL
         val next = when {
             message == START || message == START_WITH_LAVA || message == SUPPLIES_DROPPED -> Phase.SUPPLIES
             message == BUILD -> Phase.BUILD
-            message == BALLISTA_READY -> Phase.EATEN
-            message == LAIR -> Phase.KUUDRA_LAIR
+            message == BALLISTA_READY -> if (hasStunPhase) Phase.EATEN else Phase.CANNONS
+            hasStunPhase && message == LAIR -> Phase.KUUDRA_LAIR
             message == "KUUDRA DOWN!" || message.startsWith(FINISHED) -> Phase.COMPLETE
-            message == POW -> if (phase == Phase.DPS) Phase.SKIP else Phase.STUN
-            eaten.matches(message) -> Phase.STUN
-            podDestroyed.matches(message) -> Phase.DPS
+            message == POW -> Phase.SKIP
+            hasStunPhase && eaten.matches(message) -> Phase.STUN
+            hasStunPhase && podDestroyed.matches(message) -> Phase.DPS
             else -> null
         }
         if (next != null) return enter(next, now)
@@ -110,8 +111,8 @@ internal class KuudraTracker {
     fun observeBuildProgress(text: String) {
         if (phase != Phase.BUILD) return
         val match = buildProgress.find(stripFormatting(text)) ?: return
-        val percent = match.groupValues[1].toIntOrNull() ?: return
-        if (percent in 0..100) buildPercent = maxOf(buildPercent, percent)
+        val percent = match.groupValues[1].toIntOrNull()?.takeIf { it in 0..100 } ?: return
+        buildPercent = percent
         match.groups[2]?.value?.toIntOrNull()?.let { builders = it }
     }
 
@@ -266,12 +267,16 @@ internal object KuudraChestProfit {
         return essenceAmount(reward) != null || shard.matches(name) || book.matches(name) || name == "Enchanted Book"
     }
 
+    fun essenceMultiplier(kuudraPetPercent: Double, lavaLeechPercent: Double): Double =
+        (1 + kuudraPetPercent / 100) * (1 + lavaLeechPercent / 100)
+
     fun calculate(
-        rewards: List<Reward>, cost: Cost, price: (String) -> Double?, replacementPrice: (String) -> Double? = price,
+        rewards: List<Reward>, cost: Cost, price: (String) -> Double?, essenceMultiplier: Double = 1.0,
+        replacementPrice: (String) -> Double? = price,
     ): Profit {
         val values = rewards.map { reward ->
             val amount = essenceAmount(reward)
-            if (amount != null) price("ESSENCE_CRIMSON")?.times(amount)
+            if (amount != null) price("ESSENCE_CRIMSON")?.times(amount * essenceMultiplier)
             else {
                 val (name, count) = rewardNameAndCount(reward)
                 rewardPrice(reward, name, price)?.times(count)
@@ -283,7 +288,7 @@ internal object KuudraChestProfit {
     }
 
     fun keyPrice(key: Key, price: (String) -> Double?, replacementPrice: (String) -> Double? = price): KeyPrice {
-        price(key.id)?.let { return KeyPrice(it, crafted = false) }
+        (replacementPrice(key.id) ?: price(key.id))?.let { return KeyPrice(it, crafted = false) }
         val material = listOfNotNull(replacementPrice("ENCHANTED_MYCELIUM"), replacementPrice("ENCHANTED_RED_SAND")).minOrNull()
         val star = replacementPrice("CORRUPTED_NETHER_STAR")
         return KeyPrice(key.baseCoins + key.materials * (material ?: 0.0) + 2 * (star ?: 0.0), crafted = true)

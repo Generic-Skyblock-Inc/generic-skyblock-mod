@@ -149,18 +149,23 @@ internal object MarketOverlayLogic {
 
     private fun readBazaarOrderStatus(name: String, lore: List<String>): OrderStatus? {
         if (!orderName.matches(name)) return null
+        var partial = false
         for (line in lore) {
             if (filled.matches(line)) return OrderStatus.FILLED
-            if (partiallyFilled.matches(line)) return OrderStatus.PARTIALLY_FILLED
+            if (partiallyFilled.matches(line)) partial = true
             val progress = orderFill.matchEntire(line) ?: continue
             val percent = progress.groups[3]?.value?.toDoubleOrNull()
             if (percent != null && percent !in 0.0..100.0) continue
             val quantity = SkyBlockNumbers.parseCompactNumber(progress.groupValues[1]) ?: continue
             val total = SkyBlockNumbers.parseCompactNumber(progress.groupValues[2])?.takeIf { it > 0.0 } ?: continue
             if (percent == 100.0 || (percent == null && quantity == total)) return OrderStatus.FILLED
-            if ((percent != null && percent > 0.0) || quantity > 0.0) return OrderStatus.PARTIALLY_FILLED
+            if ((percent != null && percent > 0.0) || quantity > 0.0) partial = true
         }
-        return OrderStatus.OUTDATED.takeIf { lore.any(outdated::matches) }
+        return when {
+            lore.any(outdated::matches) -> OrderStatus.OUTDATED
+            partial -> OrderStatus.PARTIALLY_FILLED
+            else -> null
+        }
     }
 
     private fun analyze(menu: Menu, item: Metadata, count: Int, maxStackSize: Int, prices: Snapshot, settings: Settings): SlotAnalysis {
@@ -195,9 +200,9 @@ internal object MarketOverlayLogic {
             } else null
         }
         if (!settings.showSpread && !settings.showStackValues && !settings.showUnitPrice) return SlotAnalysis(highlight, emptyList())
-        var quote = item.marketId?.let(prices.bazaar::get)
+        var quote = item.marketId?.let { EconomyPrices.bazaarQuote(prices, it) }
         if (quote == null && menu == Menu.BAZAAR) {
-            quote = SkyBlockNumbers.candidateMarketIds(item.displayName).firstNotNullOfOrNull(prices.bazaar::get)
+            quote = SkyBlockNumbers.candidateMarketIds(item.displayName).firstNotNullOfOrNull { EconomyPrices.bazaarQuote(prices, it) }
         }
         val tooltip = buildList {
             if (settings.showUnitPrice && listing != null && count > 1) {
@@ -220,8 +225,10 @@ internal object MarketOverlayLogic {
                     else -> null
                 }
                 if (unitPrice != null) {
-                    add("x64 at listed price: ${formatAmount(unitPrice * 64)} coins")
-                    if (isEnchanted(item)) add("x160 at listed price: ${formatAmount(unitPrice * 160)} coins")
+                    EconomyPrices.positivePrice(unitPrice * 64)?.let { add("x64 at listed price: ${formatAmount(it)} coins") }
+                    if (isEnchanted(item)) {
+                        EconomyPrices.positivePrice(unitPrice * 160)?.let { add("x160 at listed price: ${formatAmount(it)} coins") }
+                    }
                 }
             }
             if (settings.showSpread && listing != null && percent != null) {
@@ -241,7 +248,9 @@ internal object MarketOverlayLogic {
         item.id?.startsWith("ENCHANTED_") == true || bazaarProductName(item.displayName).startsWith("Enchanted ")
 
     private fun formatBazaarStack(amount: Int, quote: BazaarPrice): String =
-        "Bazaar x$amount: ${formatAmount(quote.sellPrice * amount)} sell / ${formatAmount(quote.buyPrice * amount)} buy"
+        "Bazaar x$amount: ${formatQuote(quote.sellPrice * amount)} sell / ${formatQuote(quote.buyPrice * amount)} buy"
+
+    private fun formatQuote(total: Double): String = EconomyPrices.positivePrice(total)?.let(::formatAmount) ?: "no price"
 
     private fun formatAmount(amount: Double): String = if (amount >= 10_000.0 || amount <= -10_000.0) {
         formatCoins(amount)

@@ -9,8 +9,11 @@ internal class FoundRelicsFile(private val path: Path) {
     }.orEmpty()
 
     fun save(found: Map<String, Set<RelicSpot>>) {
-        val sorted = found.mapValues { (_, spots) -> spots.sortedWith(compareBy(RelicSpot::x, RelicSpot::y, RelicSpot::z)).toSet() }
-        JsonFiles.writeAtomic(path, "gsm-spiders-den-relics-", JsonFiles.prettyJson.encodeToString<Map<String, Set<RelicSpot>>>(sorted.toSortedMap()))
+        val sorted = found.filterValues { it.isNotEmpty() }.toSortedMap().mapValues { (_, spots) ->
+            spots.sortedWith(compareBy(RelicSpot::x, RelicSpot::y, RelicSpot::z)).toSet()
+        }
+        val content = sorted.takeIf { it.isNotEmpty() }?.let { JsonFiles.prettyJson.encodeToString(it) }
+        JsonFiles.writeOrDelete(path, "gsm-spiders-den-relics-", content)
     }
 }
 

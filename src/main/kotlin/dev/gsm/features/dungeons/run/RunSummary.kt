@@ -29,7 +29,7 @@ internal class RunSummary {
         allyHealing.matchEntire(line)?.let { healing = "${compact(it.groupValues[1])} healing" }
         deathCount.matchEntire(line)?.let { deaths = "${it.groupValues[1]} deaths" }
         val secrets = secretsFound.matchEntire(line)?.groupValues?.get(1) ?: return null
-        val combat = listOfNotNull(damage, kills, healing, "$secrets secrets", deaths).joinToString(" · ")
+        val combat = listOfNotNull(damage, kills, healing, "$secrets secrets", deaths).joinToString(", ")
         damage = null
         kills = null
         healing = null
@@ -54,7 +54,7 @@ internal class RunSummary {
         time = null
         experience.clear()
         bits = null
-        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
     }
 
     private fun compact(number: String): String {

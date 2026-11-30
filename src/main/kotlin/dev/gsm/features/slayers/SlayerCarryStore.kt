@@ -1,14 +1,15 @@
 package dev.gsm.features.slayers
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
+import kotlinx.serialization.builtins.ListSerializer
 import java.nio.file.Path
 
-internal class SlayerCarryStore(private val path: Path) {
-    fun load(): List<CarryClient> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<List<CarryClient>>(content)
-    }.orEmpty().filter { it.name.isNotBlank() && it.requested > 0 }
+internal class SlayerCarryStore(path: Path) {
+    private val data = JsonStore<List<CarryClient>>(
+        path, "gsm-slayer-carries-", ListSerializer(CarryClient.serializer()), emptyList(), List<CarryClient>::isEmpty,
+    )
 
-    fun save(clients: List<CarryClient>) {
-        JsonFiles.writeAtomic(path, "gsm-slayer-carries-", JsonFiles.prettyJson.encodeToString<List<CarryClient>>(clients))
-    }
+    fun load(): List<CarryClient> = data.load().filter { it.name.isNotBlank() && it.requested > 0 }
+
+    fun save(clients: List<CarryClient>) = data.save(clients)
 }

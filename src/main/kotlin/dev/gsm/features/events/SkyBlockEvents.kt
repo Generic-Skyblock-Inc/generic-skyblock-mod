@@ -21,7 +21,7 @@ internal object SkyBlockEvents : Feature(
 ) {
     private val eventsHud = group("Display") {
         hud("events_hud", "SkyBlock events", HudBounds(x = -8f, y = 132f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("Year 1 · Early Spring 1 · 00:00", "Dark Auction: 01:45", "Jacob's Farming Contest: 21:45"))
+            listOf("Year 1, Early Spring 1, 00:00", "Dark Auction: 01:45", "Jacob's Farming Contest: 21:45"))
     }
     private val darkAuctionAlert = group("Event Alerts") { toggle("dark_auction_alert", "Dark Auction popup", true) }
     private val jacobCountdownAlert = group("Event Alerts") { toggle("jacob_countdown_alert", "Farming contest popup") }
@@ -83,9 +83,9 @@ internal object SkyBlockEvents : Feature(
         val date = SkyBlockCalendar.dateAt(now)
         val time = "${date.hour.toString().padStart(2, '0')}:${date.minute.toString().padStart(2, '0')}"
         return buildList {
-            add("Year ${date.year} · ${date.month.displayName} ${date.day} · $time")
+            add("Year ${date.year}, ${date.month.displayName} ${date.day}, $time")
             for (occurrence in SkyBlockCalendar.upcoming(now).filter { it.event.displayName in hudEvents.value }) {
-                val value = if (occurrence.active(now)) "Active · ${countdown(requireNotNull(occurrence.endsAtMs) - now)}"
+                val value = if (occurrence.active(now)) "Active, ${countdown(requireNotNull(occurrence.endsAtMs) - now)}"
                 else countdown(occurrence.startsInMs(now))
                 add("${occurrence.event.displayName}: $value")
             }

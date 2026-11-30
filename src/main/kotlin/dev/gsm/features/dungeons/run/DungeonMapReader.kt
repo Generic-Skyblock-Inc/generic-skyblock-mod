@@ -16,10 +16,11 @@ internal class DungeonMapReader {
     fun rooms(level: ClientLevel, player: LocalPlayer): List<DungeonMapRoom> {
         val stack = player.inventory.getItem(MAP_SLOT)
         val id = if (stack.`is`(Items.FILLED_MAP)) stack.get(DataComponents.MAP_ID) else null
-        val map = id?.let(level::getMapData)
-        if (id == null || map == null) return cached?.rooms.orEmpty()
+        if (id == null) return cached?.rooms.orEmpty()
+        if (cached?.id != id) cached = null
+        val map = level.getMapData(id) ?: return cached?.rooms.orEmpty()
         val previous = cached
-        if (previous == null || previous.id != id || !previous.colors.contentEquals(map.colors)) {
+        if (previous == null || !previous.colors.contentEquals(map.colors)) {
             val colors = map.colors.copyOf()
             cached = Cached(id, colors, DungeonMapParser.parse(colors)?.rooms.orEmpty())
         }

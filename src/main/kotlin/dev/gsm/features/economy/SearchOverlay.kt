@@ -2,6 +2,7 @@ package dev.gsm.features.economy
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -16,7 +17,6 @@ import dev.gsm.util.InputUtil
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -72,7 +72,7 @@ internal object SearchOverlay : Feature(
         }
     }
     private val store by lazy {
-        SearchHistoryStore(FabricLoader.getInstance().configDir.resolve("gsm/search-history.json"), HISTORY_CAPACITY)
+        SearchHistoryStore({ with(GsmPaths.default) { resolveFile(searchHistoryFile) } }, HISTORY_CAPACITY)
     }
     private var session: Session? = null
     private var lastContainer: ClosedContainer? = null

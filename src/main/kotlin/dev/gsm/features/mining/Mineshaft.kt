@@ -1,6 +1,8 @@
 package dev.gsm.features.mining
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -19,11 +21,12 @@ import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ChatMessageFormat
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
@@ -34,10 +37,10 @@ import java.io.IOException
 
 internal object Mineshaft : Feature(
     "mineshaft", "Glacite Mineshaft", "shaft type and corpse finder", Category.MINING,
-    setOf(SkyBlockIsland.MINESHAFT),
+    setOf(SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT),
 ) {
     private val hud = group(DISPLAY) {
-        hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 56f), listOf(
+        hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 8f), listOf(
             "shaft: vanguard",
             "time: 00:41",
             "cave-in: 00:19",
@@ -50,7 +53,7 @@ internal object Mineshaft : Feature(
         ))
     }
     private val profitHud = group(CORPSES) {
-        hud("corpse_profit", "Corpse profit", HudBounds(x = 8f, y = 164f), listOf(
+        hud("corpse_profit", "Corpse profit", HudBounds(x = -8f, y = 148f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "corpses: 6 (3 lapis, 2 umber, 1 vanguard)",
             "loot: 4.2M",
             "keys: -1.1M (3 used)",
@@ -70,11 +73,12 @@ internal object Mineshaft : Feature(
         toggle("corpse_waypoints", "Corpse waypoints", true).describedAs("marks corpses once youve seen them")
     }
     private val corpseChat = group(CORPSES) {
-        toggle("corpse_chat", "Say found corpses in chat", true).describedAs("click the message to share coords in party chat")
+        toggle("corpse_chat", "corpse share links", true).describedAs("prefills party chat with the coords")
     }
     private val beacon = group(CORPSES) { toggle("beacon", "Beacon line") }
 
     private val logger = LoggerFactory.getLogger(Mineshaft::class.java)
+    private val shaftStatsDir by lazy { GsmPaths.default.run { resolveDir(mineshaftDir) } }
     private val locator = MineshaftLogic.CorpseLocator()
     private val corpseProfit = MineshaftLogic.CorpseProfit()
     private val profiles = StorageProfileSelector()
@@ -83,7 +87,7 @@ internal object Mineshaft : Feature(
     private var stats: ShaftStatsStore? = null
     private var counted = false
     private var shaft: ShaftType? = null
-    private var enteredAt: Long? = null
+    private val entrance = MineshaftEntranceTimer()
     private var ticks = 0
 
     @Volatile
@@ -98,30 +102,41 @@ internal object Mineshaft : Feature(
         GsmMod.events.subscribe<TabListUpdateEvent>(enabledCheck = { enabled }) { event ->
             profiles.tab(event.lines)?.let(::changeProfile)
         }
-        listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
-            if (corpseWaypoints.value) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon.value)
+            if (GsmMod.skyBlock.island == SkyBlockIsland.MINESHAFT && corpseWaypoints.value) {
+                MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon.value)
+            }
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
             profiles.worldChanged()
+            entrance.worldChanged()
             clear()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             changeProfile(null)
+            entrance.reset()
             clear()
+            corpseProfit.reset()
         }
         HudManager.registerTextHud(this, hud, "Mineshaft", ::hudLines)
         HudManager.registerTextHud(this, profitHud, "Corpse profit", ::profitLines)
     }
 
     override fun onDisable() {
+        entrance.reset()
         clear()
         corpseProfit.reset()
     }
 
     private fun onTick(event: ClientTickEvent) {
-        if (enteredAt == null) enteredAt = nowMs()
+        val island = GsmMod.skyBlock.island
+        if (island != SkyBlockIsland.MINESHAFT) {
+            if (island != SkyBlockIsland.GLACITE_TUNNELS && island != SkyBlockIsland.UNKNOWN) entrance.reset()
+            return
+        }
+        entrance.enter(nowMs())
         if (shaft == null) MineshaftLogic.shaftType(GsmMod.skyBlock.scoreboardLines)?.let(::detected)
         if (!counted) countShaft()
         val player = event.client.player ?: return
@@ -131,7 +146,7 @@ internal object Mineshaft : Feature(
 
     private fun detected(type: ShaftType) {
         shaft = type
-        if (announceType.value) ClientFeedback.sendClientMessage("Mineshaft: ${type.label}")
+        if (announceType.value) ClientFeedback.sendClientMessage("mineshaft: ${type.label.lowercase()}")
         if (type.label in titleTypes.value) {
             ClientFeedback.sendTitle(type.label, "Mineshaft")
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
@@ -159,7 +174,7 @@ internal object Mineshaft : Feature(
         val key = "$uuid/$name"
         if (statsKey != key) {
             statsKey = key
-            stats = ShaftStatsStore(FabricLoader.getInstance().configDir.resolve("gsm/mineshaft").resolve(uuid.toString()).resolve("$name.json"))
+            stats = ShaftStatsStore { shaftStatsDir.resolve(uuid.toString()).resolve("$name.json") }
         }
         return stats
     }
@@ -184,12 +199,12 @@ internal object Mineshaft : Feature(
     private fun resetStats() {
         val store = profileStats()
         if (store == null || !loadStats(store)) {
-            ClientFeedback.sendClientMessage("Mineshaft stats not loaded yet, nothing reset")
+            ClientFeedback.sendClientMessage("mineshaft stats not loaded yet, nothing reset")
             return
         }
         store.stats.clear()
         saveStats(store)
-        ClientFeedback.sendClientMessage("Mineshaft stats reset for $profile")
+        ClientFeedback.sendClientMessage("mineshaft stats reset for $profile")
     }
 
     private fun scanCorpses(client: Minecraft, player: LocalPlayer) {
@@ -221,12 +236,14 @@ internal object Mineshaft : Feature(
     private fun shareButton(corpse: MineshaftLogic.Corpse) {
         val (x, y, z) = corpse.position
         ClientFeedback.prefillChat(
-            "GSM · ${corpse.type.label.lowercase()} corpse at $x, $y, $z · click to share",
+            "${corpse.type.label.lowercase()} corpse at ${ChatMessageFormat.coords(x, y, z)}, click to share",
             MineshaftLogic.shareCommand(corpse.type, corpse.position),
         )
     }
 
     private fun onChat(raw: String) {
+        entrance.chat(raw, nowMs())
+        if (GsmMod.skyBlock.island != SkyBlockIsland.MINESHAFT) return
         corpseProfit.chat(raw)
         val type = MineshaftLogic.lootedCorpse(raw) ?: return
         val block = Minecraft.getInstance().player?.blockPosition() ?: return
@@ -238,14 +255,17 @@ internal object Mineshaft : Feature(
     }
 
     private fun hudLines(): List<String> {
-        val started = enteredAt ?: return emptyList()
-        val corpses = MineshaftLogic.frozenCorpses(GsmMod.skyBlock.tabLines)
         val now = nowMs()
+        val caveIn = entrance.remaining(now)
+        if (GsmMod.skyBlock.island == SkyBlockIsland.GLACITE_TUNNELS) {
+            return if (caveIn != null && caveIn > 0) listOf(caveInLine(caveIn)) else emptyList()
+        }
+        val started = entrance.enteredAt ?: return emptyList()
+        val corpses = MineshaftLogic.frozenCorpses(GsmMod.skyBlock.tabLines)
         return buildList {
             add("shaft: ${shaft?.label?.lowercase() ?: "unknown"}")
             add("time: ${formatDuration(now - started)}")
-            val caveIn = MineshaftLogic.caveInLeft(started, now)
-            add(if (caveIn > 0) "cave-in: ${formatDuration(caveIn + 999)}" else "cave-in: caved in")
+            caveIn?.let { add(caveInLine(it)) }
             for ((type, statuses) in corpses.groupBy { it.type }) {
                 add("${type.label.lowercase()}: ${statuses.count { it.looted }}/${statuses.size} looted")
             }
@@ -263,8 +283,11 @@ internal object Mineshaft : Feature(
         }
     }
 
+    private fun caveInLine(remaining: Long): String =
+        if (remaining > 0) "cave-in: ${formatDuration(remaining + 999)}" else "cave-in: caved in"
+
     private fun profitLines(): List<String> {
-        if (corpseProfit.corpses == 0L) return emptyList()
+        if (GsmMod.skyBlock.island != SkyBlockIsland.MINESHAFT || corpseProfit.corpses == 0L) return emptyList()
         val loot = corpseProfit.loot.value(MiningLoot::unitPrice)
         val keys = corpseProfit.keyCost(MiningLoot::costPrice)
         val used = CorpseType.entries.sumOf(corpseProfit::keysUsed)
@@ -296,7 +319,6 @@ internal object Mineshaft : Feature(
         corpseProfit.leaveWorld()
         shaft = null
         counted = false
-        enteredAt = null
         ticks = 0
         marks = emptyList()
     }
@@ -307,4 +329,39 @@ internal object Mineshaft : Feature(
     private const val STATS = "Stats"
     private const val SCAN_INTERVAL = 10
     private const val SCAN_RADIUS = 96.0
+}
+
+internal class MineshaftEntranceTimer {
+    private var portalOpenedAt: Long? = null
+    private var closed = false
+    var enteredAt: Long? = null
+        private set
+
+    fun chat(raw: String, now: Long) {
+        val line = cleanText(raw)
+        when {
+            line == "WOW! You found a Glacite Mineshaft portal!" -> {
+                portalOpenedAt = now
+                closed = false
+            }
+            line.startsWith("The mineshaft entrance has caved in...") -> closed = true
+        }
+    }
+
+    fun enter(now: Long) {
+        if (enteredAt == null) enteredAt = now
+    }
+
+    fun remaining(now: Long): Long? =
+        if (closed) 0 else (portalOpenedAt ?: enteredAt)?.let { MineshaftLogic.caveInLeft(it, now) }
+
+    fun worldChanged() {
+        if (enteredAt != null) reset()
+    }
+
+    fun reset() {
+        portalOpenedAt = null
+        enteredAt = null
+        closed = false
+    }
 }

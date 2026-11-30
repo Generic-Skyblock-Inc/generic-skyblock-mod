@@ -83,7 +83,10 @@ internal object FishingAlerts : Feature("fishing_alerts", "fishing alerts", "fis
             ClientFeedback.sendClientMessage("no price for maxed ${maxed.pet.lowercase()}")
             return
         }
-        val gain = prices.lowestBinQuote(levelOne)?.let { " (+${formatCoins(maxPrice - it)} from level 1)" }.orEmpty()
+        val gain = prices.lowestBinQuote(levelOne)?.let {
+            val change = maxPrice - it
+            " (${if (change > 0) "+" else ""}${formatCoins(change)} from level 1)"
+        }.orEmpty()
         ClientFeedback.sendClientMessage("maxed ${maxed.pet.lowercase()} sells for ${formatCoins(maxPrice)}$gain")
     }
 
@@ -148,7 +151,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "fishing alerts", "fis
 
     private fun checkChumBuckets(level: ClientLevel, player: LocalPlayer) {
         val stands = level.getEntitiesOfClass(ArmorStand::class.java, AABB.ofSize(player.position(), SCAN_SIZE, SCAN_SIZE, SCAN_SIZE)) {
-            it.hasCustomName() && player.hasLineOfSight(it)
+            it.isAlive && it.hasCustomName() && player.hasLineOfSight(it)
         }.map { ChumBucketState.Stand(it.id, it.customName?.string, it.x, it.z) }
         val full = ChumBucketState.fullOwnBuckets(stands, player.gameProfile.name())
         if ((full - fullBuckets).isNotEmpty()) alert("chum bucket full")
@@ -156,16 +159,17 @@ internal object FishingAlerts : Feature("fishing_alerts", "fishing alerts", "fis
     }
 
     private fun watchNessie(level: ClientLevel, player: LocalPlayer, now: Long) {
+        nessieWatch.expire(now)
         val area = AABB.ofSize(player.position(), SCAN_SIZE, SCAN_SIZE, SCAN_SIZE)
         level.getEntitiesOfClass(ArmorStand::class.java, area) { stand ->
-            stand.hasCustomName() && stand.customName?.string?.let { FishingParsers.creatureName(it, requireHealth = true) } == NESSIE &&
+            stand.isAlive && stand.hasCustomName() && stand.customName?.string?.let { FishingParsers.creatureName(it, requireHealth = true) } == NESSIE &&
                 player.hasLineOfSight(stand)
         }.forEach { stand ->
             level.getEntitiesOfClass(Sniffer::class.java, stand.boundingBox.inflate(NAMEPLATE_RANGE)).forEach { nessieWatch.seen(it.id, now) }
         }
         for (id in nessieWatch.ids.toList()) {
             val sniffer = level.getEntity(id) as? Sniffer ?: continue
-            if (!player.hasLineOfSight(sniffer)) continue
+            if (!sniffer.isAlive || !player.hasLineOfSight(sniffer)) continue
             val destination = NessieRoutes.destination(sniffer.x, sniffer.y, sniffer.z)
             if (nessieWatch.arrived(id, destination, now)) {
                 ClientFeedback.sendTitle("", "nessie is going to $destination")

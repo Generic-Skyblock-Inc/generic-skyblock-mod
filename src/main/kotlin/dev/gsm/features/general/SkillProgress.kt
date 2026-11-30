@@ -33,7 +33,7 @@ internal object SkillProgress : Feature("skill_progress", "skill progress", "ski
             val now = nowMs()
             SkillXpParser.parse(event.plain)?.let { tracker.record(it, now) }
             if (skyBlockXpInChat.value) {
-                skyBlockXp.next(event.plain, now)?.let { ClientFeedback.sendClientMessage("+${it.amount} skyblock xp · ${it.reason}") }
+                skyBlockXp.next(event.plain, now)?.let { ClientFeedback.sendClientMessage("+${it.amount} skyblock xp, ${it.reason}") }
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }

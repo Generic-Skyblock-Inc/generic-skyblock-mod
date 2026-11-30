@@ -47,25 +47,25 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 internal object FishingHelpers : Feature(
-    "fishing_helpers", "Fishing Helpers", "small fishing helpers", Category.FISHING,
+    "fishing_helpers", "fishing helpers", "bobber, bait, totem and lava fishing helpers", Category.FISHING,
 ) {
     private val geyserBox = group("Geyser") {
-        toggle("geyser_box", "Geyser box", true).describedAs("marks the geyser on crimson isle")
+        toggle("geyser_box", "geyser box", true)
     }
-    private val geyserOnlyFishing = group("Geyser") { toggle("geyser_only_fishing", "Only while fishing") }
-    private val geyserColor = group("Geyser") { color("geyser_color", "Geyser box color", 0x60FF5500) }
+    private val geyserOnlyFishing = group("Geyser") { toggle("geyser_only_fishing", "only while fishing") }
+    private val geyserColor = group("Geyser") { color("geyser_color", "geyser color", 0x60FF5500) }
     private val hideGeyserParticles = group("Geyser") {
-        toggle("hide_geyser_particles", "Hide geyser particles").describedAs("hides the clouds while your bobber is in the geyser")
+        toggle("hide_geyser_particles", "hide geyser clouds").describedAs("while your bobber is in the geyser")
     }
 
     private val goldenFishTimer = group("Golden Fish") { toggle("golden_fish_timer", "Golden Fish timer", true) }
     private val goldenFishHighlight = group("Golden Fish") {
-        toggle("golden_fish_highlight", "Highlight Golden Fish", true).describedAs("boxes the fish with its catch progress")
+        toggle("golden_fish_highlight", "highlight golden fish", true)
     }
-    private val goldfinLevel = group("Golden Fish") { slider("goldfin_level", "Goldfin attribute level", 0.0, 0.0..10.0) }
+    private val goldfinLevel = group("Golden Fish") { slider("goldfin_level", "goldfin level", 0.0, 0.0..10.0) }
     private val goldenFishSpawnAlert = group("Golden Fish") { toggle("golden_fish_spawn_alert", "spawn alert", true) }
-    private val throwWarning = group("Golden Fish") { toggle("throw_warning", "Throw rod warning", true) }
-    private val throwWarningSeconds = group("Golden Fish") { slider("throw_warning_seconds", "Warn before timeout (s)", 20.0, 0.0..60.0) }
+    private val throwWarning = group("Golden Fish") { toggle("throw_warning", "recast warning", true) }
+    private val throwWarningSeconds = group("Golden Fish") { slider("throw_warning_seconds", "recast warning (s)", 20.0, 0.0..60.0) }
     private val goldenFishHud = group("Golden Fish") {
         hud("golden_fish_hud", "Golden Fish timer", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "Can spawn in: 03:20", "Last throw: 00:40 (02:20 left)", "Last Golden Fish: 09:12 ago",
@@ -73,14 +73,14 @@ internal object FishingHelpers : Feature(
     }
 
     private val totemOverlay = group("Totem of Corruption") { toggle("totem_overlay", "Totem overlay", true) }
-    private val totemOwnOnly = group("Totem of Corruption") { toggle("totem_own_only", "Only own totems") }
+    private val totemOwnOnly = group("Totem of Corruption") { toggle("totem_own_only", "only your totems") }
     private val totemMaxDistance = group("Totem of Corruption") { slider("totem_max_distance", "Overlay distance", 16.0, 1.0..100.0) }
     private val totemRange = group("Totem of Corruption") { toggle("totem_range", "Show totem range", true) }
     private val totemColor = group("Totem of Corruption") { color("totem_color", "Totem range color", 0xC0AA00AA.toInt()) }
-    private val totemWarningSeconds = group("Totem of Corruption") { slider("totem_warning_seconds", "Expiry warning (s)", 10.0, 0.0..60.0) }
+    private val totemWarningSeconds = group("Totem of Corruption") { slider("totem_warning_seconds", "expiry warning (s)", 10.0, 0.0..60.0) }
     private val hideTotemParticles = group("Totem of Corruption") { toggle("totem_hide_particles", "hide totem particles") }
     private val totemHud = group("Totem of Corruption") {
-        hud("totem_hud", "Totem of Corruption", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf("Remaining: 02:30", "Owner: Steve"))
+        hud("totem_hud", "Totem of Corruption", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf("totem: 02:30, Steve"))
     }
 
     private val bobberTimer = group("Bobber") { toggle("bobber_timer", "bobber timer", true) }
@@ -120,7 +120,11 @@ internal object FishingHelpers : Feature(
     private val bait = BaitWatch()
     private var chumStands = emptySet<Int>()
 
-    private data class TotemSighting(val totem: Totem, val center: Vec3)
+    private data class TotemSighting(val totem: Totem, val stand: ArmorStand, val expiresAt: Long) {
+        val center: Vec3 get() = stand.position().add(0.0, 1.0, 0.0)
+
+        fun active(now: Long): Boolean = stand.isAlive && expiresAt > now
+    }
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
@@ -140,7 +144,7 @@ internal object FishingHelpers : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerTextHud(this, goldenFishHud, "Golden Fish", ::goldenFishLines)
-        HudManager.registerTextHud(this, totemHud, "Totem of Corruption", ::totemLines)
+        HudManager.registerTextHud(this, totemHud, ::totemLines)
         HudManager.registerTextHud(this, bobberHud, ::bobberLines)
         HudManager.registerTextHud(this, baitHud, ::baitLines)
     }
@@ -154,8 +158,9 @@ internal object FishingHelpers : Feature(
         val player = client.player ?: return
         val now = nowMs()
         if ((geyserBox.value || hideGeyserParticles.value) && onCrimsonIsle()) startParticleTap(client, level) else stopParticleTap()
-        if (goldenFishTimer.value && onCrimsonIsle()) {
-            val hook = player.fishing
+        if (onCrimsonIsle() && (goldenFishTimer.value || goldenFishHighlight.value || throwWarning.value)) {
+            val hook = player.fishing?.takeIf { it.isAlive }
+            if (hook == null) lavaHookId = null
             if (hook != null && hook.isInLava && hook.id != lavaHookId) {
                 lavaHookId = hook.id
                 goldenFish.rodInLava(now)
@@ -163,11 +168,11 @@ internal object FishingHelpers : Feature(
             goldenFish.tick(now)
             if (ticks % GOLDEN_FISH_SCAN_TICKS == 0) trackGoldenFish(level, player.position(), now)
             if (throwWarning.value && goldenFish.throwWarningDue(now, (throwWarningSeconds.value * 1_000).toLong())) {
-                ClientFeedback.sendTitle("Throw your rod!")
+                ClientFeedback.sendTitle("cast your rod again")
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
-        if (++ticks % TOTEM_SCAN_TICKS == 0) scanTotems(level, player.position(), player.gameProfile.name())
+        if (++ticks % TOTEM_SCAN_TICKS == 0) scanTotems(level, player.position(), player.gameProfile.name(), now)
         if (ticks % BAIT_SCAN_TICKS == 0) readBait(player, now)
         if (ticks % CHUM_SCAN_TICKS == 0) scanChumBuckets(level, player)
         watchBobber(level, player, now)
@@ -177,13 +182,13 @@ internal object FishingHelpers : Feature(
         val hook = player.fishing?.takeIf { it.isAlive }
         val cue = hook?.let { OwnBobber.cue(level, player, it) }
         val update = bobber.update(hook?.id, cue, now)
-        if (hook != null && (hook.isInWater || hook.isInLava)) bobber.landed(now)
+        if (OwnBobber.inLiquid(hook)) bobber.landed(now)
         if (update.cast && noBaitWarning.value && GsmMod.skyBlock.inSkyBlock && bait.cast(now) != null) {
             ClientFeedback.sendTitle("no bait")
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
             ClientFeedback.sendClientMessage("youre not using any bait")
         }
-        if (!update.bite || !bobberTimer.value) return
+        if (!update.bite) return
         if (biteTitle.value) ClientFeedback.sendTitle("!!!", stay = 15)
         if (biteSound.value) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 2f)
     }
@@ -208,7 +213,7 @@ internal object FishingHelpers : Feature(
             add("bobber: ${elapsed}s")
             when (val cue = state.cue) {
                 BobberCue.Waiting -> Unit
-                is BobberCue.Approaching -> add("fish: ${cue.seconds}")
+                is BobberCue.Approaching -> add("fish: ${cue.seconds}s")
                 BobberCue.Bite -> add("fish: !!!")
             }
         }
@@ -236,21 +241,25 @@ internal object FishingHelpers : Feature(
         goldenFishEntity = candidates.firstOrNull { it.id == id }
     }
 
-    private fun scanTotems(level: ClientLevel, position: Vec3, playerName: String) {
+    private fun scanTotems(level: ClientLevel, position: Vec3, playerName: String, now: Long) {
         if (!totemOverlay.value && !totemRange.value && !hideTotemParticles.value) {
             totems = emptyList()
+            totemWarnings.clear()
             return
         }
         val stands = level.getEntitiesOfClass(ArmorStand::class.java,
-            AABB.ofSize(position, SCAN_SIZE, SCAN_SIZE, SCAN_SIZE))
+            AABB.ofSize(position, SCAN_SIZE, SCAN_SIZE, SCAN_SIZE)) { it.isAlive && it.hasCustomName() }
         val labels = stands.mapNotNull { stand -> stand.customName?.string?.let { stand to it } }
+        val previous = totems.associateBy { it.totem.id }
         val sightings = labels.filter { (_, name) -> FishingHelpersLogic.isTotem(name) }.mapNotNull { (stand, _) ->
             val nearby = labels.filter { (other, _) -> other.distanceTo(stand) <= FishingHelpersLogic.TOTEM_LABEL_RANGE }
             val remaining = nearby.firstNotNullOfOrNull { FishingHelpersLogic.totemRemainingMillis(it.second) } ?: return@mapNotNull null
             val owner = nearby.firstNotNullOfOrNull { FishingHelpersLogic.totemOwner(it.second) } ?: return@mapNotNull null
             val distance = stand.position().distanceTo(position)
             if (distance > FishingHelpersLogic.TOTEM_SCAN_RANGE) return@mapNotNull null
-            TotemSighting(Totem(stand.uuid, distance, remaining, owner), stand.position().add(0.0, 1.0, 0.0))
+            val unchanged = previous[stand.uuid]?.takeIf { it.totem.remainingMillis == remaining }
+            val expiresAt = unchanged?.expiresAt ?: (now + remaining)
+            TotemSighting(Totem(stand.uuid, distance, remaining, owner), stand, expiresAt)
         }.filter { !totemOwnOnly.value || it.totem.owner.equals(playerName, true) }
         totems = sightings
         val warnMillis = (totemWarningSeconds.value * 1_000).toLong()
@@ -275,7 +284,7 @@ internal object FishingHelpers : Feature(
                     add("Chance: ${(status.chance * 100).roundToInt()}%")
                 }
                 is GoldenFishStatus.Spawned -> {
-                    val pull = if (status.interactions >= FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS) " · PULL" else ""
+                    val pull = if (status.interactions >= FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS) ", PULL" else ""
                     add("Spawned: ${status.interactions}/${FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS}$pull")
                     add("Despawns in: ${formatDuration(status.despawnMillis + 999)}")
                 }
@@ -292,15 +301,17 @@ internal object FishingHelpers : Feature(
     private fun totemLines(): List<String> {
         if (!totemOverlay.value) return emptyList()
         val playerName = Minecraft.getInstance().player?.gameProfile?.name()
-        val totem = FishingHelpersLogic.shownTotem(totems.map(TotemSighting::totem), playerName, totemMaxDistance.value)
-            ?: return emptyList()
-        return listOf("Remaining: ${formatDuration(totem.remainingMillis)}", "Owner: ${totem.owner}")
+        val now = nowMs()
+        val active = totems.filter { it.active(now) }.map { it.totem.copy(remainingMillis = it.expiresAt - now) }
+        val totem = FishingHelpersLogic.shownTotem(active, playerName, totemMaxDistance.value) ?: return emptyList()
+        return listOf("totem: ${formatDuration(totem.remainingMillis + 999)}, ${totem.owner}")
     }
 
     private fun render(event: WorldRenderEvent) {
         val camera = WorldRenderUtil.cameraPos(event.context)
         val geyserCenter = geyser?.takeIf { geyserBox.value && onCrimsonIsle() && showGeyser(camera) }
-        val ranges = if (totemRange.value) totems else emptyList()
+        val now = nowMs()
+        val ranges = if (totemRange.value) totems.filter { it.active(now) } else emptyList()
         renderGoldenFish(event, camera)
         if (geyserCenter == null && ranges.isEmpty()) return
         WorldRenderUtil.drawGizmos(event.context) {
@@ -330,7 +341,7 @@ internal object FishingHelpers : Feature(
         val pull = status.interactions >= FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS
         val color = if (pull) GOLDEN_FISH_PULL_COLOR else GOLDEN_FISH_COLOR
         val label = "Golden Fish ${status.interactions}/${FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS}" +
-            (if (pull) " PULL" else "") + " · ${formatDuration(status.despawnMillis + 999)}"
+            (if (pull) " PULL" else "") + ", ${formatDuration(status.despawnMillis + 999)}"
         WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitBox(this, box, color, ColorUtil.withAlpha(color, 0x40))
             WorldRenderUtil.emitDistanceText(this, camera, (box.minX + box.maxX) / 2, box.maxY + 0.5, (box.minZ + box.maxZ) / 2,
@@ -385,7 +396,8 @@ internal object FishingHelpers : Feature(
     private fun hideParticle(check: ParticleSpawnCheck) {
         if (hideTotemParticles.value && check.particle.type == ParticleTypes.WITCH && totems.isNotEmpty()) {
             val position = Vec3(check.x, check.y, check.z)
-            if (totems.any { it.center.closerThan(position, TOTEM_PARTICLE_RANGE) }) check.cancel()
+            val now = nowMs()
+            if (totems.any { it.active(now) && it.center.closerThan(position, TOTEM_PARTICLE_RANGE) }) check.cancel()
             return
         }
         if (!hideGeyserParticles.value || check.particle.type != ParticleTypes.CLOUD) return

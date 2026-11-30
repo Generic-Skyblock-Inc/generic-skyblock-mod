@@ -13,15 +13,18 @@ import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
 internal object ChocolateShopPrice : Feature(
     "chocolate_shop_price", "Chocolate Shop Price", "coins per million chocolate in the chocolate shop", Category.EVENTS,
     defaultEnabled = true,
 ) {
-    private val rowsShown = slider("rows_shown", "rows shown", 10.0, 3.0..30.0)
+    private val rowsShown = slider("rows_shown", "rows shown", 10.0, 1.0..30.0)
 
-    private data class PanelCache(val stateId: Int, val priceVersion: Long, val rows: Int, val lines: List<Component>)
+    private data class PanelCache(
+        val screen: AbstractContainerScreen<*>, val stateId: Int, val priceVersion: Long, val rows: Int, val lines: List<Component>,
+    )
 
     private var cache: PanelCache? = null
 
@@ -34,13 +37,18 @@ internal object ChocolateShopPrice : Feature(
     }
 
     private fun render(event: ContainerRenderEvent) {
-        if (stripFormatting(event.screen.title.string).trim() != ChocolateShopLogic.TITLE) return
+        if (!GsmMod.skyBlock.inSkyBlock || stripFormatting(event.screen.title.string).trim() != ChocolateShopLogic.TITLE) {
+            cache = null
+            return
+        }
         val prices = GsmMod.prices.currentSnapshot()
         val stateId = event.screen.menu.stateId
         val rows = rowsShown.value.toInt()
-        val cached = cache?.takeIf { it.stateId == stateId && it.priceVersion == prices.snapshotVersion && it.rows == rows }
+        val cached = cache?.takeIf {
+            it.screen === event.screen && it.stateId == stateId && it.priceVersion == prices.snapshotVersion && it.rows == rows
+        }
         val lines = cached?.lines ?: panelLines(event, prices, rows).also {
-            cache = PanelCache(stateId, prices.snapshotVersion, rows, it)
+            cache = PanelCache(event.screen, stateId, prices.snapshotVersion, rows, it)
         }
         event.drawSidePanel(lines)
     }

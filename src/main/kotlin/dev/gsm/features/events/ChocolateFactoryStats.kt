@@ -46,6 +46,7 @@ internal object ChocolateFactoryStats : Feature(
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
+            if (!GsmMod.skyBlock.inSkyBlock) return@listen
             if (++ticks % SCAN_INTERVAL_TICKS != 0) return@listen
             val screen = (event.client.gui.screen() as? AbstractContainerScreen<*>)
                 ?.takeIf { stripFormatting(it.title.string).trim() == ChocolateFactory.TITLE }
@@ -57,18 +58,22 @@ internal object ChocolateFactoryStats : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
-            snapshot = null
+            clearSnapshot()
             profile = null
         }
         HudManager.registerTextHud(this, statsHud, title = "Chocolate Factory", linesProvider = ::hudLines)
     }
 
-    override fun onDisable() {
+    override fun onDisable() = clearSnapshot()
+
+    private fun clearSnapshot() {
         snapshot = null
+        warnedBarn = null
+        alertedUpgradeCost = null
     }
 
     private fun observeProfile(name: String) {
-        if (profile != null && profile != name) snapshot = null
+        if (profile != null && profile != name) clearSnapshot()
         profile = name
     }
 
@@ -82,7 +87,7 @@ internal object ChocolateFactoryStats : Feature(
         if (stats.chocolate != null || stats.perSecond != null) {
             val captured = ChocolateFactoryStatsLogic.Snapshot(stats, System.currentTimeMillis())
             snapshot = captured
-            ChocolateFactoryStatsLogic.affordableUpgrade(captured, captured.capturedAt)?.let { alertedUpgradeCost = it }
+            alertedUpgradeCost = ChocolateFactoryStatsLogic.affordableUpgrade(captured, captured.capturedAt)
         }
         checkBarn(stats.barn)
     }
@@ -204,7 +209,8 @@ internal object ChocolateFactoryStatsLogic {
         val missing = target - current
         if (missing.signum() <= 0) return 0
         if (perSecond == null || perSecond.signum() <= 0) return null
-        return missing.multiply(BigDecimal(1000)).divide(perSecond, 0, RoundingMode.CEILING).toLong()
+        val millis = missing.multiply(BigDecimal(1000)).divide(perSecond, 0, RoundingMode.CEILING)
+        return millis.takeIf { it <= BigDecimal(Long.MAX_VALUE) }?.toLong()
     }
 
     fun barnNearlyFull(barn: Ratio, freeSpaceWarning: Int): Boolean = barn.max - barn.current <= freeSpaceWarning

@@ -22,18 +22,18 @@ internal object ChatRules : Feature(
     private const val CUSTOM_RULES = 3
     private const val NOTIFICATIONS = 3
 
-    private val builtIn = multiSelect("built_in", "Built-in filters", ChatRulesLogic.BuiltIn.entries.map { it.label },
+    private val builtIn = multiSelect("built_in", "built-in filters", ChatRulesLogic.BuiltIn.entries.map { it.label },
         ChatRulesLogic.BuiltIn.entries.mapTo(mutableSetOf()) { it.label })
         .describedAs("public player chat only")
-    private val builtInHubOnly = toggle("built_in_hub_only", "Built-in filters only in the Hub", true)
+    private val builtInHubOnly = toggle("built_in_hub_only", "built-in filters only in the hub", true)
     private val customRules = (1..CUSTOM_RULES).map { number ->
-        group("Rule $number") {
-            text("rule_${number}_pattern", "Pattern (regex)") to
-                text("rule_${number}_replacement", "Replacement").describedAs("blank hides the message, & for colors")
+        group("rule $number") {
+            text("rule_${number}_pattern", "regex pattern") to
+                text("rule_${number}_replacement", "replacement").describedAs("blank hides the message, & for colors")
         }
     }
     private val notificationSlots = (1..NOTIFICATIONS).map { number ->
-        group("Notification $number") {
+        group("notification $number") {
             NotificationSlot(
                 text("notify_${number}_pattern", "match text"),
                 toggle("notify_${number}_regex", "regex"),
@@ -97,7 +97,7 @@ internal object ChatRules : Feature(
             try {
                 ChatRulesLogic.compile(pattern, replacement)
             } catch (error: PatternSyntaxException) {
-                ClientFeedback.sendClientMessage("Chat rule ${index + 1} has an invalid pattern: ${error.description}")
+                ClientFeedback.sendClientMessage("invalid pattern in chat rule ${index + 1}: ${error.description}")
                 null
             }
         }
@@ -123,7 +123,7 @@ internal object ChatRules : Feature(
         if (slow.isEmpty()) return
         notifications = notifications - slow.toSet()
         for (notification in slow) {
-            ClientFeedback.sendClientMessage("notification /${notification.pattern.pattern}/ took too long to match and was turned off")
+            ClientFeedback.sendClientMessage("paused notification /${notification.pattern.pattern}/ until edited")
         }
     }
 
@@ -131,7 +131,7 @@ internal object ChatRules : Feature(
         if (slow.isEmpty()) return
         compiled = compiled - slow.toSet()
         for (rule in slow) {
-            ClientFeedback.sendClientMessage("Chat rule /${rule.pattern.pattern}/ took too long to match and was turned off")
+            ClientFeedback.sendClientMessage("paused chat rule /${rule.pattern.pattern}/ until edited")
         }
     }
 
@@ -196,7 +196,7 @@ internal object ChatRulesLogic {
         val clean = stripFormatting(line).trim().take(MAX_MATCH_LENGTH)
         val timedOut = mutableListOf<Rule>()
         for (rule in rules) {
-            when (DeadlineRegex.containsMatchIn(rule.pattern, clean, MATCH_TIMEOUT_NANOS)) {
+            when (match(rule.pattern, clean)) {
                 TimedMatch.MATCHED -> return Outcome(rule.replacement?.let(Action::Replace) ?: Action.Hide, timedOut)
                 TimedMatch.NOT_MATCHED -> Unit
                 TimedMatch.TIMED_OUT -> timedOut += rule
@@ -219,12 +219,18 @@ internal object ChatRulesLogic {
         val matched = mutableListOf<Notification>()
         val timedOut = mutableListOf<Notification>()
         for (notification in notifications) {
-            when (DeadlineRegex.containsMatchIn(notification.pattern, clean, MATCH_TIMEOUT_NANOS)) {
+            when (match(notification.pattern, clean)) {
                 TimedMatch.MATCHED -> matched += notification
                 TimedMatch.NOT_MATCHED -> Unit
                 TimedMatch.TIMED_OUT -> timedOut += notification
             }
         }
         return NotificationOutcome(matched, timedOut)
+    }
+
+    private fun match(pattern: Regex, text: String): TimedMatch = try {
+        DeadlineRegex.containsMatchIn(pattern, text, MATCH_TIMEOUT_NANOS)
+    } catch (_: StackOverflowError) {
+        TimedMatch.TIMED_OUT
     }
 }

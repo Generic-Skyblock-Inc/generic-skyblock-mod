@@ -12,6 +12,7 @@ import dev.gsm.features.general.IslandHelpers
 import dev.gsm.features.general.SpidersDen
 import dev.gsm.features.dungeons.pathfinding.SecretPathfinding
 import dev.gsm.features.general.ChatImagePreview
+import dev.gsm.features.general.Launcher
 import dev.gsm.features.general.PetWheel
 import dev.gsm.features.dungeons.routes.SecretRoutes
 import dev.gsm.features.mining.MiningBlockInfo
@@ -459,6 +460,7 @@ object GsmFeatures {
         features.register(MiningBlockInfo)
 
         features.register(PetWheel)
+        features.register(Launcher)
         features.register(SecretPathfinding)
         features.register(ChatImagePreview)
 

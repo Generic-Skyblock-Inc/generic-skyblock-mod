@@ -5,14 +5,24 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.intOrNull
+import java.util.concurrent.atomic.AtomicLong
 
 enum class SettingKind { TOGGLE, SLIDER, DROPDOWN, COLOR, KEYBIND, TEXT, MULTI_SELECT, HUD, ACTION }
 
-sealed class SettingEntry(val id: String, val name: String, val group: String?, val kind: SettingKind) {
+sealed class SettingEntry(
+    val id: String,
+    val name: String,
+    val group: String?,
+    val kind: SettingKind,
+    val visibleWhen: () -> Boolean = { true },
+) {
     var description: String = ""
         internal set
 
@@ -30,11 +40,20 @@ open class Setting<T> internal constructor(
     default: T,
     private val serializer: KSerializer<T>,
     private val normalize: (T) -> T = { it },
-) : SettingEntry(id, name, group, kind) {
+    visibleWhen: () -> Boolean = { true },
+) : SettingEntry(id, name, group, kind, visibleWhen) {
     val defaultValue: T = normalize(default)
+    internal var configRevision: AtomicLong? = null
+    internal var localOnly: Boolean = false
+        private set
+
+    @Volatile
     var value: T = defaultValue
         set(value) {
-            field = normalize(value)
+            val next = normalize(value)
+            if (next == field) return
+            field = next
+            configRevision?.incrementAndGet()
         }
 
     fun reset() {
@@ -43,17 +62,57 @@ open class Setting<T> internal constructor(
 
     internal fun encode(json: Json): JsonElement = json.encodeToJsonElement(serializer, value)
 
-    internal fun restore(json: Json, element: JsonElement?) {
-        value = if (element == null) defaultValue else try {
+    internal fun encodeDefault(json: Json): JsonElement = json.encodeToJsonElement(serializer, defaultValue)
+
+    internal fun encodeOverride(json: Json): JsonElement? {
+        val current = value
+        if (current == defaultValue) return null
+        return json.encodeToJsonElement(serializer, current).takeUnless { it == encodeDefault(json) }
+    }
+
+    internal fun storedLocally(): Setting<T> = apply { localOnly = true }
+
+    internal fun canRestore(json: Json, element: JsonElement): Boolean {
+        if (!accepts(element)) return false
+        return try {
             normalize(json.decodeFromJsonElement(serializer, element))
+            true
         } catch (_: IllegalArgumentException) {
-            defaultValue
+            false
         }
+    }
+
+    internal fun restore(json: Json, element: JsonElement?) {
+        if (element == null || !accepts(element)) {
+            reset()
+            return
+        }
+        try {
+            value = json.decodeFromJsonElement(serializer, element)
+        } catch (_: IllegalArgumentException) {
+            reset()
+        }
+    }
+
+    private fun accepts(element: JsonElement): Boolean = when (kind) {
+        SettingKind.TOGGLE, SettingKind.SLIDER, SettingKind.COLOR ->
+            element is JsonPrimitive && element !is JsonNull && !element.isString
+        SettingKind.DROPDOWN, SettingKind.TEXT -> element is JsonPrimitive && element.isString
+        SettingKind.KEYBIND -> element is JsonPrimitive && (element.isString || element.intOrNull != null)
+        SettingKind.MULTI_SELECT -> element is JsonArray && element.all { it is JsonPrimitive && it.isString }
+        SettingKind.HUD -> element is JsonObject
+        SettingKind.ACTION -> false
     }
 }
 
-class KeybindSetting internal constructor(id: String, name: String, group: String?, default: String) :
-    Setting<String>(id, name, group, SettingKind.KEYBIND, default, KeybindSerializer, InputUtil::canonicalName)
+class KeybindSetting internal constructor(
+    id: String, name: String, group: String?, default: String, visibleWhen: () -> Boolean = { true },
+) : Setting<String>(id, name, group, SettingKind.KEYBIND, default, KeybindSerializer, ::normalizeKeybind, visibleWhen)
+
+private fun normalizeKeybind(name: String): String {
+    if (!name.startsWith("key.keyboard.") && !name.startsWith("key.mouse.") && !name.startsWith("scancode.")) return ""
+    return InputUtil.canonicalName(name)
+}
 
 private object KeybindSerializer : JsonTransformingSerializer<String>(String.serializer()) {
     override fun transformDeserialize(element: JsonElement): JsonElement =
@@ -62,11 +121,11 @@ private object KeybindSerializer : JsonTransformingSerializer<String>(String.ser
 
 class SliderSetting internal constructor(
     id: String, name: String, group: String?, default: Double, val range: ClosedFloatingPointRange<Double>,
-    serializer: KSerializer<Double>,
+    serializer: KSerializer<Double>, visibleWhen: () -> Boolean = { true },
 ) : Setting<Double>(id, name, group, SettingKind.SLIDER, default, serializer, {
     require(it.isFinite())
     it.coerceIn(range)
-}) {
+}, visibleWhen) {
     init {
         require(range.start.isFinite() && range.endInclusive.isFinite() && !range.isEmpty())
     }
@@ -74,8 +133,10 @@ class SliderSetting internal constructor(
 
 class ChoiceSetting<T> internal constructor(
     id: String, name: String, group: String?, kind: SettingKind, default: T,
-    serializer: KSerializer<T>, val options: List<String>, normalize: (T) -> T,
-) : Setting<T>(id, name, group, kind, default, serializer, normalize)
+    serializer: KSerializer<T>, options: List<String>, visibleWhen: () -> Boolean = { true }, normalize: (T) -> T,
+) : Setting<T>(id, name, group, kind, default, serializer, normalize, visibleWhen) {
+    val options: List<String> = java.util.Collections.unmodifiableList(options.toList())
+}
 
 @Serializable
 enum class HudAnchor { TOP_LEFT, TOP_CENTER, TOP_RIGHT, CENTER_LEFT, CENTER, CENTER_RIGHT, BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT }
@@ -96,8 +157,8 @@ data class HudBounds(
 }
 
 class HudElementSetting internal constructor(
-    id: String, name: String, group: String?, default: HudBounds, previewLines: List<String>,
-) : Setting<HudBounds>(id, name, group, SettingKind.HUD, default, HudBounds.serializer()) {
+    id: String, name: String, group: String?, default: HudBounds, previewLines: List<String>, visibleWhen: () -> Boolean = { true },
+) : Setting<HudBounds>(id, name, group, SettingKind.HUD, default, HudBounds.serializer(), visibleWhen = visibleWhen) {
     val previewLines = previewLines.toList()
     var bounds: HudBounds
         get() = value
@@ -105,7 +166,7 @@ class HudElementSetting internal constructor(
 }
 
 class ActionSetting internal constructor(
-    id: String, name: String, group: String?, private val callback: () -> Unit,
-) : SettingEntry(id, name, group, SettingKind.ACTION) {
+    id: String, name: String, group: String?, private val callback: () -> Unit, visibleWhen: () -> Boolean = { true },
+) : SettingEntry(id, name, group, SettingKind.ACTION, visibleWhen) {
     fun run() = callback()
 }

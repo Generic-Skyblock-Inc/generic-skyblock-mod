@@ -2,6 +2,7 @@ package dev.gsm.features.general
 
 import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
+import dev.gsm.GsmMod
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.repo.NeuRepo
@@ -21,7 +22,7 @@ internal object CommandCompletions : Feature(
 
     @JvmStatic
     fun withExtras(server: CompletableFuture<Suggestions>, input: String, cursor: Int): CompletableFuture<Suggestions> {
-        if (!enabled || cursor !in 0..input.length) return server
+        if (!enabled || !GsmMod.skyBlock.onHypixel || cursor !in 0..input.length) return server
         val typed = input.substring(0, cursor)
         val request = CommandCompletionsLogic.request(typed) ?: return server
         val candidates = CommandCompletionsLogic.matching(candidates(request.source), request.partial)

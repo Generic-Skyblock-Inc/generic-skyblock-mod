@@ -1,6 +1,7 @@
 package dev.gsm.ui.hud
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.feature.Feature
@@ -72,8 +73,11 @@ object HudManager {
     internal val registeredWidgets: Collection<HudWidget> get() = widgets.values.toList()
     private var subscription: AutoCloseable? = null
     private var vanillaSidebarThisFrame: HudRect? = null
+    private var reservedViewport: HudSize? = null
     private var reservedSidebar: HudRect? = null
-    private val reservedRects = mutableMapOf<HudWidget, HudRect>()
+    private val reservedRects = mutableMapOf<HudWidget, ReservedPlacement>()
+
+    private data class ReservedPlacement(val bounds: HudBounds, val rect: HudRect)
 
     fun registerTextHud(feature: Feature, setting: HudElementSetting, linesProvider: () -> List<String>): HudWidget =
         registerTextHud(feature, setting, title = null, linesProvider = linesProvider)
@@ -102,7 +106,7 @@ object HudManager {
     private fun add(widget: HudWidget): HudWidget {
         val feature = widget.feature
         val setting = widget.setting
-        require(setting in feature.settings) { "HUD setting ${setting.id} does not belong to ${feature.id}" }
+        require(feature.settings.any { it === setting }) { "HUD setting ${setting.id} does not belong to ${feature.id}" }
         require(widgets.putIfAbsent(widget.id, widget) == null) { "HUD already registered for ${widget.id}" }
         return widget
     }
@@ -117,6 +121,7 @@ object HudManager {
         subscription = null
         textMeasurements.clear()
         reservedRects.clear()
+        reservedViewport = null
         reservedSidebar = null
         vanillaSidebarThisFrame = null
     }
@@ -128,19 +133,55 @@ object HudManager {
     }
 
     internal fun arrange(placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?): List<Placement> {
+        if (reservedViewport != viewport) {
+            reservedViewport = viewport
+            reservedSidebar = null
+            reservedRects.clear()
+        }
         reservedSidebar = vanillaSidebar?.let { HudLayoutMath.reserve(reservedSidebar, it) }
-        val reserved = placements.associate { it.widget to HudLayoutMath.reserve(reservedRects[it.widget], it.rect) }
+        val reserved = placements.associate { placement ->
+            val previous = reservedRects[placement.widget]?.takeIf { it.bounds == placement.bounds }
+            placement.widget to ReservedPlacement(placement.bounds, HudLayoutMath.reserve(previous?.rect, placement.rect))
+        }
         reservedRects.clear()
         reservedRects.putAll(reserved)
-        val (sidebars, flowing) = placements.partition { it.widget.layoutRole == HudLayoutRole.SIDEBAR }
-        val obstacles = listOfNotNull(reservedSidebar) + sidebars.map { reserved.getValue(it.widget) }
-        val slots = flowing.map { HudLayoutSlot(reserved.getValue(it.widget), HudPush.awayFrom(it.widget.setting.bounds.anchor)) }
-        val shifts = flowing.zip(HudLayoutMath.arrange(slots, obstacles, viewport)).associate { (placement, arranged) ->
-            placement.widget to arranged.y - reserved.getValue(placement.widget).y
+        return arrange(placements, viewport, reservedSidebar, pinned = null) { reserved.getValue(it.widget).rect }
+    }
+
+    internal fun arrangePreview(placements: List<Placement>, viewport: HudSize, pinned: HudElementSetting?): List<Placement> =
+        arrange(placements, viewport, vanillaSidebar = null, pinned = pinned) { it.rect }
+
+    private fun arrange(
+        placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?, pinned: HudElementSetting?,
+        reserved: (Placement) -> HudRect,
+    ): List<Placement> {
+        val (fixed, flowing) = placements.partition {
+            it.widget.setting === pinned || (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.feature.enabled)
+        }
+        val obstacles = listOfNotNull(vanillaSidebar) + fixed.map(reserved)
+        val slots = flowing.map { HudLayoutSlot(reserved(it), HudPush.awayFrom(it.bounds.anchor)) }
+        val arranged = HudLayoutMath.arrange(slots, obstacles, viewport, HudLayoutMath.WIDGET_GAP,
+            priority = { index ->
+                val placement = flowing[index]
+                when {
+                    !placement.widget.feature.enabled -> 2
+                    placement.bounds == placement.widget.setting.defaultValue -> 1
+                    else -> 0
+                }
+            },
+            mayShiftColumns = { index -> flowing[index].bounds == flowing[index].widget.setting.defaultValue },
+        )
+        val shifted = flowing.indices.associate { index ->
+            val placement = flowing[index]
+            val start = slots[index].rect
+            val end = arranged[index]
+            placement.widget to HudLayoutMath.clamp(placement.rect.copy(
+                x = placement.rect.x + (end.x - start.x), y = placement.rect.y + (end.y - start.y),
+            ), viewport)
         }
         return placements.map { placement ->
-            val shift = shifts[placement.widget] ?: 0f
-            if (shift == 0f) placement else placement.copy(rect = placement.rect.copy(y = placement.rect.y + shift))
+            val rect = shifted[placement.widget]
+            if (rect == null || rect == placement.rect) placement else placement.copy(rect = rect)
         }
     }
 
@@ -151,7 +192,11 @@ object HudManager {
         val rect: HudRect,
         val scale: Float,
         private val measurement: HudTextMeasurement?,
+        val bounds: HudBounds = widget.setting.bounds,
     ) {
+        fun layoutBounds(bounds: HudBounds): HudBounds =
+            if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height)
+
         fun draw(graphics: GuiGraphicsExtractor, font: Font, style: HudStyle, dimmed: Boolean = false) {
             content.drawCustom?.let { draw ->
                 draw(graphics, rect, scale, dimmed)
@@ -163,10 +208,10 @@ object HudManager {
                 pose.translate(rect.x, rect.y)
                 pose.scale(scale, scale)
                 if (ARGB.alpha(style.background) > 0 && !dimmed) {
-                    graphics.fill(0, 0, ceil(size.width).toInt(), ceil(size.height).toInt(), style.background)
+                    graphics.fill(0, 0, ceil(rect.width / scale).toInt(), ceil(rect.height / scale).toInt(), style.background)
                 }
                 for (span in checkNotNull(measurement).spans) {
-                    val color = if (dimmed) ARGB.color(DIMMED_ALPHA, span.color) else span.color
+                    val color = if (dimmed) ARGB.color(ARGB.alpha(span.color) * DIMMED_ALPHA / 255, span.color) else span.color
                     graphics.text(font, span.text, span.x, span.y, color, style.shadow)
                 }
             } finally {
@@ -181,12 +226,13 @@ object HudManager {
         background = ARGB.color((GsmSettings.hudOpacity.value * 255).roundToInt(), 0),
     )
 
-    internal fun placements(viewport: HudSize, preview: Boolean, style: HudStyle): List<Placement> {
+    internal fun placements(viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false): List<Placement> {
         val font = Minecraft.getInstance().font
         val language = Language.getInstance()
         val island = GsmMod.skyBlock.island.takeIf { GsmMod.skyBlock.inSkyBlock }
         return widgets.values.mapNotNull { widget ->
             val feature = widget.feature
+            if (enabledOnly && !feature.enabled) return@mapNotNull null
             if (!preview && (!feature.enabled || (feature.islands.isNotEmpty() && island !in feature.islands))) {
                 return@mapNotNull null
             }
@@ -200,7 +246,7 @@ object HudManager {
             } else null
             val size = content.customSize ?: checkNotNull(measurement).size
             val layoutBounds = if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height)
-            Placement(widget, content, size, HudLayoutMath.resolve(layoutBounds, size, viewport), bounds.scale, measurement)
+            Placement(widget, content, size, HudLayoutMath.resolve(layoutBounds, size, viewport), bounds.scale, measurement, bounds)
         }
     }
 

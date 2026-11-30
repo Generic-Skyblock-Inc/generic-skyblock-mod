@@ -19,6 +19,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerHelpersLogic.Shield
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
@@ -27,11 +28,7 @@ import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
 import net.fabricmc.fabric.api.event.player.UseItemCallback
-import net.minecraft.ChatFormatting
-import net.minecraft.client.Minecraft
-import net.minecraft.network.chat.ClickEvent
 import net.minecraft.client.player.LocalPlayer
-import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.Entity
@@ -169,10 +166,10 @@ internal object SlayerHelpers : Feature(
         if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return
         fight.chat(event.plain, nowMs())
         if (maddoxOnFail.value && SlayerHelpersLogic.isQuestFailure(event.plain) && GsmMod.skyBlock.island != SkyBlockIsland.RIFT) {
-            sendMaddoxPrompt("quest failed, click to call maddox")
+            ClientFeedback.sendClickable("quest failed, click to call maddox", SlayerHelpersLogic.MADDOX_COMMAND)
         }
         if (maddoxOnKill.value && SlayerHelpersLogic.isQuestComplete(event.plain) && GsmMod.skyBlock.island != SkyBlockIsland.RIFT) {
-            sendMaddoxPrompt("quest complete, click to call maddox")
+            ClientFeedback.sendClickable("quest complete, click to call maddox", SlayerHelpersLogic.MADDOX_COMMAND)
         }
     }
 
@@ -198,18 +195,6 @@ internal object SlayerHelpers : Feature(
         val family = SlayerHelpersLogic.soundFamily(check.sound.identifier.path) ?: return
         if (mutedSounds[family]?.value != true) return
         if (SlayerHelpersLogic.mutesOn(family, GsmMod.skyBlock.island, fight.quest?.mob?.family)) check.cancel()
-    }
-
-    private fun sendMaddoxPrompt(text: String) {
-        val client = Minecraft.getInstance()
-        client.execute {
-            val message = Component.literal("GSM · ").withStyle(ChatFormatting.GRAY).append(
-                Component.literal(text).withStyle {
-                    it.withColor(ChatFormatting.AQUA).withClickEvent(ClickEvent.RunCommand(SlayerHelpersLogic.MADDOX_COMMAND))
-                },
-            )
-            client.player?.sendSystemMessage(message)
-        }
     }
 
     private fun scan(event: ClientTickEvent) {

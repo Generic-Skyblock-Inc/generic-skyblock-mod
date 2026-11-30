@@ -18,14 +18,14 @@ import net.minecraft.world.phys.AABB
 import java.util.UUID
 
 internal object BarnTimer : Feature(
-    "barn_timer", "Barn Timer", "times nearby sea creatures", Category.FISHING,
+    "barn_timer", "barn timer", "sea creature despawn timer and caps", Category.FISHING,
 ) {
-    private val warning = slider("warning_seconds", "Despawn warning (s)", 10.0, 0.0..60.0)
+    private val warning = slider("warning_seconds", "despawn warning (s)", 10.0, 0.0..60.0).describedAs("0 turns off the warning")
     private val personalCapAlert = toggle("personal_cap_alert", "personal cap alert")
-        .describedAs("when you have ${SeaCreatureCapWatch.PERSONAL_CAP} sea creatures alive")
+        .describedAs("${SeaCreatureCapWatch.PERSONAL_CAP} of your sea creatures nearby")
     private val globalCapAlert = toggle("global_cap_alert", "global cap alert")
-        .describedAs("when ${SeaCreatureCapWatch.GLOBAL_CAP} sea creatures are nearby")
-    private val display = hud("timer", "Barn timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Time left: 04:32", "Caught: 10", "Nearby: 2"))
+        .describedAs("${SeaCreatureCapWatch.GLOBAL_CAP} sea creatures nearby")
+    private val display = hud("timer", "barn timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("despawn in: 04:32", "yours: 10, others nearby: 2"))
     private data class Catch(val name: String, val at: Long)
     private data class Seen(var first: Long, var last: Long, var confirmed: Boolean, var warned: Boolean = false)
 
@@ -43,19 +43,19 @@ internal object BarnTimer : Feature(
         listen<ClientTickEvent>(GsmMod.events, handler = ::scan)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         HudManager.registerTextHud(this, display) {
-            val confirmed = nearby.count(Seen::confirmed) + pending.size
-            val observed = nearby.size - nearby.count(Seen::confirmed)
+            val confirmed = nearby.count(Seen::confirmed)
+            val observed = nearby.size - confirmed
             val oldestCaught = listOfNotNull(
                 nearby.asSequence().filter(Seen::confirmed).minOfOrNull(Seen::first),
                 pending.minOfOrNull(Catch::at),
             ).minOrNull()
             val time = if (oldestCaught != null) {
-                "Time left: ${formatDuration(oldestCaught + lifetime - nowMs() + 999)}"
+                "despawn in: ${formatDuration((oldestCaught + lifetime - nowMs()).coerceAtLeast(0) + 999)}"
             } else {
                 val firstSeen = nearby.minOfOrNull(Seen::first) ?: return@registerTextHud emptyList()
-                "Seen for: ${formatDuration(nowMs() - firstSeen)}"
+                "seen for: ${formatDuration(nowMs() - firstSeen)}"
             }
-            listOf(time, "Caught: $confirmed", "Nearby: $observed")
+            listOf(time, "yours: ${confirmed + pending.size}, others nearby: $observed")
         }
     }
 
@@ -93,14 +93,15 @@ internal object BarnTimer : Feature(
             entry
         }
         nearby = visible
-        val own = visible.count(Seen::confirmed) + pending.size
-        val reached = caps.update(own, visible.size + pending.size)
+        val reached = caps.update(visible.count(Seen::confirmed), visible.size)
         if (personalCapAlert.value && SeaCreatureCapWatch.Cap.PERSONAL in reached) capAlert("personal cap reached")
         else if (globalCapAlert.value && SeaCreatureCapWatch.Cap.GLOBAL in reached) capAlert("global cap reached")
-        val due = visible.filter { it.confirmed && !it.warned && it.first + lifetime - now <= warning.value * 1000 }
+        val warningMs = (warning.value * 1_000).toLong()
+        if (warningMs <= 0) return
+        val due = visible.filter { it.confirmed && !it.warned && it.first + lifetime - now in 1..warningMs }
         if (due.isNotEmpty()) {
             due.forEach { it.warned = true }
-            ClientFeedback.sendTitle("Sea creatures despawning")
+            ClientFeedback.sendTitle("sea creatures despawning")
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }

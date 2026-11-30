@@ -1,5 +1,7 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.util.stripFormatting
+
 internal enum class LeapStatus { READY, DEAD, UNAVAILABLE }
 
 internal enum class LeapSort(val label: String) {
@@ -49,9 +51,9 @@ internal object SpiritLeapLogic {
     private val orderSeparators = Regex("""[\s,]+""")
     private val witherDoorOpened = Regex("""^(?:\[[^\]]+] )?(\w{1,16}) opened a WITHER door!$""")
 
-    fun isLeapMenu(title: String): Boolean = title in menuTitles
+    fun isLeapMenu(title: String): Boolean = stripFormatting(title).trim() in menuTitles
 
-    fun doorOpener(line: String): String? = witherDoorOpened.matchEntire(line.trim())?.groupValues?.get(1)
+    fun doorOpener(line: String): String? = witherDoorOpened.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)
 
     fun classLetter(dungeonClass: DungeonClass?): String = dungeonClass?.name?.first()?.toString() ?: "?"
 
@@ -67,7 +69,10 @@ internal object SpiritLeapLogic {
 
     fun targets(headsBySlot: Map<Int, LeapHead>, classes: Map<String, DungeonClass>, self: String?): List<LeapTarget> {
         if (headsBySlot.isEmpty()) return emptyList()
-        val shown = headsBySlot.map { (slot, head) -> LeapTarget(head.name, classes[head.name.lowercase()], slot, head.status) }
+        val shown = headsBySlot.mapNotNull { (slot, head) ->
+            if (head.name.equals(self, ignoreCase = true)) null
+            else LeapTarget(head.name, classes[head.name.lowercase()], slot, head.status)
+        }
         val listed = headsBySlot.values.mapTo(mutableSetOf()) { it.name.lowercase() }
         val selfName = self?.lowercase()
         val missing = classes.filterKeys { it !in listed && it != selfName }
@@ -108,9 +113,10 @@ internal object SpiritLeapLogic {
         if (count <= 0) return emptyList()
         val columns = if (mode == LeapLayout.GRID) minOf(GRID_COLUMNS, count) else 1
         val rows = (count + columns - 1) / columns
-        val width = if (mode == LeapLayout.GRID) GRID_TILE_WIDTH else LIST_TILE_WIDTH
+        val preferredWidth = if (mode == LeapLayout.GRID) GRID_TILE_WIDTH else LIST_TILE_WIDTH
         val height = if (mode == LeapLayout.GRID) GRID_TILE_HEIGHT else LIST_TILE_HEIGHT
         val gap = if (mode == LeapLayout.GRID) GRID_GAP else LIST_GAP
+        val width = minOf(preferredWidth, ((area.width - (columns - 1) * gap) / columns).coerceAtLeast(1))
         val totalWidth = columns * width + (columns - 1) * gap
         val totalHeight = rows * height + (rows - 1) * gap
         val left = area.x + (area.width - totalWidth) / 2

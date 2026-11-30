@@ -37,11 +37,12 @@ internal class GlSkijaRenderer : AutoCloseable {
             val current = targetFor(skia, textureId, width, height)
             val canvas = current.surface.canvas
             canvas.clear(0)
+            val saveCount = canvas.saveCount
             canvas.save()
             try {
                 draw(canvas)
             } finally {
-                canvas.restore()
+                canvas.restoreToCount(saveCount)
             }
             skia.flushAndSubmit(current.surface, false)
         } finally {
@@ -51,19 +52,28 @@ internal class GlSkijaRenderer : AutoCloseable {
 
     private fun targetFor(skia: DirectContext, textureId: Int, width: Int, height: Int): GlTarget =
         target?.takeIf { it.textureId == textureId && it.width == width && it.height == height } ?: run {
-            target?.close()
-            target = null
+            detachTarget()?.close()
             GlTarget.create(skia, textureId, width, height).also { target = it }
         }
+
+    fun releaseTarget(textureId: Int) {
+        if (target?.textureId != textureId) return
+        val saved = GlStateSnapshot.capture()
+        try {
+            detachTarget()?.close()
+        } finally {
+            saved.restore()
+        }
+    }
+
+    private fun detachTarget(): GlTarget? = target.also { target = null }
 
     override fun close() {
         val skia = context
         val saved = if (skia != null || target != null) GlStateSnapshot.capture() else null
+        context = null
         try {
-            target?.close()
-            target = null
-            skia?.close()
-            context = null
+            skia.use { detachTarget()?.close() }
         } finally {
             saved?.restore()
         }
@@ -79,17 +89,20 @@ internal class GlSkijaRenderer : AutoCloseable {
         val surface: Surface,
     ) : AutoCloseable {
         override fun close() {
-            surface.close()
-            renderTarget.close()
-            GL30C.glDeleteFramebuffers(framebuffer)
-            GL30C.glDeleteRenderbuffers(stencil)
+            try {
+                renderTarget.use { surface.close() }
+            } finally {
+                deleteAttachments(framebuffer, stencil)
+            }
         }
 
         companion object {
             fun create(skia: DirectContext, textureId: Int, width: Int, height: Int): GlTarget {
                 val framebuffer = GL30C.glGenFramebuffers()
-                val stencil = GL30C.glGenRenderbuffers()
+                var stencil = 0
+                var ready = false
                 try {
+                    stencil = GL30C.glGenRenderbuffers()
                     GL30C.glBindRenderbuffer(GL30C.GL_RENDERBUFFER, stencil)
                     GL30C.glRenderbufferStorage(GL30C.GL_RENDERBUFFER, GL30C.GL_STENCIL_INDEX8, width, height)
                     GL30C.glBindFramebuffer(GL30C.GL_FRAMEBUFFER, framebuffer)
@@ -102,15 +115,25 @@ internal class GlSkijaRenderer : AutoCloseable {
                         checkNotNull(Surface.wrapBackendRenderTarget(skia, renderTarget, SurfaceOrigin.TOP_LEFT, ColorType.RGBA_8888, null)) {
                             "Skija cannot wrap GL texture $textureId"
                         }
-                    } catch (failure: RuntimeException) {
-                        renderTarget.close()
+                    } catch (failure: Throwable) {
+                        try {
+                            renderTarget.close()
+                        } catch (cleanup: Throwable) {
+                            failure.addSuppressed(cleanup)
+                        }
                         throw failure
                     }
-                    return GlTarget(textureId, width, height, framebuffer, stencil, renderTarget, surface)
-                } catch (failure: RuntimeException) {
+                    return GlTarget(textureId, width, height, framebuffer, stencil, renderTarget, surface).also { ready = true }
+                } finally {
+                    if (!ready) deleteAttachments(framebuffer, stencil)
+                }
+            }
+
+            private fun deleteAttachments(framebuffer: Int, stencil: Int) {
+                try {
                     GL30C.glDeleteFramebuffers(framebuffer)
-                    GL30C.glDeleteRenderbuffers(stencil)
-                    throw failure
+                } finally {
+                    if (stencil != 0) GL30C.glDeleteRenderbuffers(stencil)
                 }
             }
 
@@ -226,7 +249,7 @@ private class BoundObjects(
         GL30C.glBindRenderbuffer(GL30C.GL_RENDERBUFFER, renderbuffer)
         GL20C.glUseProgram(program)
         GL30C.glBindVertexArray(vertexArray)
-        GL15C.glBindBuffer(GL15C.GL_ELEMENT_ARRAY_BUFFER, elementBuffer)
+        if (vertexArray != 0) GL15C.glBindBuffer(GL15C.GL_ELEMENT_ARRAY_BUFFER, elementBuffer)
         buffers.forEach { (target, buffer) -> GL15C.glBindBuffer(target.target, buffer) }
     }
 
@@ -274,9 +297,11 @@ private class TextureBindings(val activeTexture: Int, val units: List<TextureUni
         fun read(): TextureBindings {
             val activeTexture = GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE)
             val unitCount = minOf(GL11C.glGetInteger(GL20C.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS), MAX_TRACKED_UNITS)
-            val units = List(unitCount, TextureUnitBinding::read)
-            GL13C.glActiveTexture(activeTexture)
-            return TextureBindings(activeTexture, units)
+            return try {
+                TextureBindings(activeTexture, List(unitCount, TextureUnitBinding::read))
+            } finally {
+                GL13C.glActiveTexture(activeTexture)
+            }
         }
     }
 }

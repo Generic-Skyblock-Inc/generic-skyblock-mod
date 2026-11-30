@@ -157,6 +157,9 @@ internal object SlayerProfitLogic {
         private var boss: String? = null
         private var endedAtMs: Long? = null
 
+        var last: String? = null
+            private set
+
         var questNumber = 0
             private set
 
@@ -164,6 +167,7 @@ internal object SlayerProfitLogic {
             if (title != null) {
                 if (title != boss || endedAtMs != null) questNumber++
                 boss = title
+                last = title
                 endedAtMs = null
             } else if (boss != null && endedAtMs == null) {
                 endedAtMs = nowMs
@@ -175,11 +179,14 @@ internal object SlayerProfitLogic {
             return boss.takeIf { nowMs - ended <= graceMs }
         }
 
-        val last: String? get() = boss
-
-        fun reset() {
+        fun clearActiveQuest() {
             boss = null
             endedAtMs = null
+        }
+
+        fun reset() {
+            clearActiveQuest()
+            last = null
         }
     }
 

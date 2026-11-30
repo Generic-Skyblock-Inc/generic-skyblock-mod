@@ -77,6 +77,7 @@ internal class InventoryButtonStore(private val path: Path) {
     }.orEmpty()
 
     fun save(buttons: List<InventoryButton>) {
-        JsonFiles.writeAtomic(path, "gsm-inventory-buttons-", JsonFiles.prettyJson.encodeToString(InventoryButtonFile(buttons)))
+        val content = buttons.takeIf { it.isNotEmpty() }?.let { JsonFiles.prettyJson.encodeToString(InventoryButtonFile(it)) }
+        JsonFiles.writeOrDelete(path, "gsm-inventory-buttons-", content)
     }
 }

@@ -5,6 +5,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.screen.AliasEditorScreen
 import dev.gsm.ui.screen.GsmClickGuiScreen
 import dev.gsm.ui.screen.GsmSkijaScreen
+import dev.gsm.ui.screen.LauncherScreen
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.UiDraw
@@ -27,6 +28,12 @@ internal object GsmUiInit {
         }
         GsmUiBridge.aliasEditor = {
             openWhenSkijaReady { it.gui.setScreen(AliasEditorScreen(it.gui.screen())) }
+        }
+        GsmUiBridge.launcher = {
+            openWhenSkijaReady { it.gui.setScreen(LauncherScreen()) }
+        }
+        GsmUiBridge.feature = { feature ->
+            openWhenSkijaReady { it.gui.setScreen(GsmSkijaScreen.menuScreen(it.gui.screen(), feature)) }
         }
         HudManager.register()
         ClientLifecycleEvents.CLIENT_STOPPING.register {

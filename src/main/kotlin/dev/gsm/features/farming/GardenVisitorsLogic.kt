@@ -31,10 +31,13 @@ internal object GardenVisitorsLogic {
 
     fun accepted(raw: String): Accepted? {
         val match = accepted.matchEntire(stripFormatting(raw).trim()) ?: return null
-        return Accepted(VisitorShoppingParsers.visitorName(match.groupValues[1]), VisitorRarity.of(match.groupValues[2]))
+        val name = VisitorShoppingParsers.visitorName(match.groupValues[1]).takeIf(String::isNotEmpty) ?: return null
+        return Accepted(name, VisitorRarity.of(match.groupValues[2]))
     }
 
-    fun npcSpeaker(raw: String): String? = npcLine.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)
+    fun npcSpeaker(raw: String): String? =
+        npcLine.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)
+            ?.let(VisitorShoppingParsers::visitorName)?.takeIf(String::isNotEmpty)
 
     fun isRewardsHeader(raw: String): Boolean {
         val text = stripFormatting(raw)
@@ -89,7 +92,7 @@ internal object GardenVisitorsLogic {
             }
         }
         val rarity = visitor.rarity?.let { " (${it.label})" }.orEmpty()
-        return if (parts.isEmpty()) "accepted ${visitor.name}$rarity" else "accepted ${visitor.name}$rarity · ${parts.joinToString(", ")}"
+        return if (parts.isEmpty()) "accepted ${visitor.name}$rarity" else "accepted ${visitor.name}$rarity: ${parts.joinToString(", ")}"
     }
 
     fun isCharmed(itemName: String): Boolean = stripFormatting(itemName).trim().startsWith(CHARMED)

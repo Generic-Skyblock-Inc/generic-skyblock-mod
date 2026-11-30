@@ -65,7 +65,9 @@ internal object FancyAuctionHouseLogic {
             }
             startingBid.find(line)?.let { if (price == null) price = SkyBlockNumbers.parseGroupedLong(it.groupValues[1]) }
             topBid.find(line)?.let { price = SkyBlockNumbers.parseGroupedLong(it.groupValues[1]) }
-            bidCount.find(line)?.let { bids = SkyBlockNumbers.parseGroupedLong(it.groupValues[1])?.toInt() ?: 0 }
+            bidCount.find(line)?.let {
+                bids = SkyBlockNumbers.parseGroupedLong(it.groupValues[1])?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: 0
+            }
             endsIn.find(line)?.let { time = AuctionTime.Remaining(it.groupValues[1].trim()) }
             if (line.equals("Ending Soon", ignoreCase = true)) time = AuctionTime.EndingSoon
             if (line.endsWith("Ended!", ignoreCase = true)) time = AuctionTime.Ended

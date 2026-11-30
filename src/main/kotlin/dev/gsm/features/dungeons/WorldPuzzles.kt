@@ -1,7 +1,6 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
-import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -46,9 +45,6 @@ internal object WorldPuzzles : Feature(
     private val blazeLabel = group("blaze") { toggle("blaze_label", "next label", true) }
     private val blazeDoneParty = group("blaze") { toggle("blaze_done_party", "say blaze done in party chat") }
     private val ticTacToe = group("tic tac toe") { toggle("tic_tac_toe", "tic tac toe solver", true) }
-    private val ticTacToeBlockWrong = group("tic tac toe") {
-        toggle("tic_tac_toe_block_wrong", "block wrong moves").describedAs("sneak to click anyway")
-    }
     private val icePath = group("ice path") { toggle("ice_path", "ice path solver", true) }
     private val nextColor = group("colors") { color("next_color", "next blaze", 0x55FF55) }
     private val secondColor = group("colors") { color("second_color", "second blaze and line", 0xFFFF55) }
@@ -101,6 +97,8 @@ internal object WorldPuzzles : Feature(
     }
 
     private var tick = 0L
+    private var run = DungeonState.run
+    private var currentTile: Tile? = null
     private var blazeRoom: BlazeRoom? = null
     private var blazeTargets: BlazeTargets? = null
     private var board: Board? = null
@@ -113,30 +111,35 @@ internal object WorldPuzzles : Feature(
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
+            if (run != DungeonState.run) clear()
+            if (!inPuzzleArea()) {
+                if (currentTile != null) clear()
+                return@listen
+            }
             val player = event.client.player ?: return@listen
             val level = event.client.level ?: return@listen
             val position = player.position()
+            val tile = Tile.at(player.blockPosition())
+            if (currentTile != tile) {
+                clear()
+                currentTile = tile
+            }
             tick++
             if (blaze.value && tick % 3 == 0L) scanBlazes(level, position)
             if (ticTacToe.value && tick % 4 == 0L) scanBoard(level, position)
             if (icePath.value && tick % 5 == 0L) scanIcePath(level, position)
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        listen<BlockInteractEvent>(GsmMod.events, handler = ::onBlockInteract)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-    }
-
-    private fun onBlockInteract(event: BlockInteractEvent) {
-        if (!ticTacToe.value) return
-        if (!DeviceSolverLogic.blocksWrongClicks(ticTacToeBlockWrong.value, sneakBypass = true, event.player.isShiftKeyDown)) return
-        val current = board ?: return
-        val index = current.cells.indexOf(event.hit.blockPos)
-        if (index >= 0 && WorldPuzzleLogic.ticTacToeClickBlocked(current.marks, ticTacToeSolution, index)) event.cancel()
     }
 
     override fun onDisable() = clear()
 
+    private fun inPuzzleArea() = !DungeonState.runFinished && DungeonState.progress?.bossEntered != true
+
     private fun clear() {
+        run = DungeonState.run
+        currentTile = null
         tick = 0
         blazeRoom = null
         blazeTargets = null
@@ -153,7 +156,7 @@ internal object WorldPuzzles : Feature(
         }.mapNotNull { stand ->
             val hp = WorldPuzzleLogic.parseBlazeMaxHealth(stand.name.string) ?: return@mapNotNull null
             BlazeTag(stand, hp)
-        }.groupBy { Tile.at(it.stand.blockPosition()) }
+        }.filter { Tile.at(it.stand.blockPosition()) == currentTile }.groupBy { Tile.at(it.stand.blockPosition()) }
         val room = tags.entries
             .filter { (tile, group) ->
                 tile == blazeRoom?.tile || isBlazeColumn(group) || blazeOrderFromRoof(level, tile) != null
@@ -226,7 +229,7 @@ internal object WorldPuzzles : Feature(
 
     private fun scanBoard(level: ClientLevel, origin: Vec3) {
         val frames = level.getEntitiesOfClass(ItemFrame::class.java, scanArea(origin, 20.0)) {
-            it.direction.axis.isHorizontal && it.item.`is`(Items.FILLED_MAP) &&
+            Tile.at(it.blockPosition()) == currentTile && it.direction.axis.isHorizontal && it.item.`is`(Items.FILLED_MAP) &&
                 it.position().distanceToSqr(origin) <= 20.0 * 20.0
         }
         val framesByPos = frames.associateBy { it.blockPosition() }
@@ -278,7 +281,7 @@ internal object WorldPuzzles : Feature(
 
     private fun scanIcePath(level: ClientLevel, origin: Vec3) {
         val fish = level.getEntitiesOfClass(Silverfish::class.java, scanArea(origin, 24.0)) {
-            it.isAlive && it.blockY == ICE_PATH_Y && it.position().distanceToSqr(origin) <= 24.0 * 24.0 &&
+            Tile.at(it.blockPosition()) == currentTile && it.isAlive && it.blockY == ICE_PATH_Y && it.position().distanceToSqr(origin) <= 24.0 * 24.0 &&
                 level.getBlockState(it.blockPosition().below()).`is`(Blocks.PACKED_ICE)
         }.minByOrNull { it.position().distanceToSqr(origin) }
         if (fish == null) {
@@ -345,6 +348,7 @@ internal object WorldPuzzles : Feature(
     private fun scanArea(center: Vec3, radius: Double) = AABB.ofSize(center, radius * 2, radius * 2, radius * 2)
 
     private fun render(event: WorldRenderEvent) {
+        if (!inPuzzleArea() || run != DungeonState.run) return
         val targets = blazeTargets.takeIf { blaze.value }
         val buttons = buttonBoxes.takeIf { ticTacToe.value }.orEmpty()
         val route = iceRoute.takeIf { icePath.value }.orEmpty()

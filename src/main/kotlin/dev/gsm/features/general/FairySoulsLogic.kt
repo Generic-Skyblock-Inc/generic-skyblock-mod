@@ -52,9 +52,10 @@ internal class FairySoulStore(private val path: Path) {
     }.orEmpty()
 
     fun save(found: Map<String, Set<NeuCoordinate>>) {
-        val sorted = found.toSortedMap().mapValues { (_, souls) ->
+        val sorted = found.filterValues { it.isNotEmpty() }.toSortedMap().mapValues { (_, souls) ->
             souls.sortedWith(compareBy(NeuCoordinate::x, NeuCoordinate::y, NeuCoordinate::z)).map { listOf(it.x, it.y, it.z) }
         }
-        JsonFiles.writeAtomic(path, "gsm-fairy-souls-", JsonFiles.prettyJson.encodeToString(sorted))
+        val content = sorted.takeIf { it.isNotEmpty() }?.let { JsonFiles.prettyJson.encodeToString(it) }
+        JsonFiles.writeOrDelete(path, "gsm-fairy-souls-", content)
     }
 }

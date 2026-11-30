@@ -1,6 +1,8 @@
 package dev.gsm.features.rift
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -29,7 +31,6 @@ import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -68,7 +69,7 @@ internal object RiftAreaHelpers : Feature(
     private val killZone = group(COLOSSEUM) { toggle("kill_zone", "kill zone warning", true) }
     private val tentacles = group(COLOSSEUM) { toggle("tentacle_hits", "tentacle hits", true) }
     private val kloonWaypoints = group(WEST_VILLAGE) {
-        toggle("kloon_waypoints", "kloon terminal waypoints", true).describedAs("shows unfinished terminals while wearing the visor")
+        toggle("kloon_waypoints", "kloon terminal waypoints", true).describedAs("wear the visor to see unfinished terminals")
     }
     private val motesOrbs = group(INFO) { toggle("motes_orbs", "motes orbs", true) }
     private val punchcard = group(INFO) { toggle("punchcard", "punchcard tracker", true) }
@@ -80,8 +81,8 @@ internal object RiftAreaHelpers : Feature(
         ))
     }
     private val progressHud = group(INFO) {
-        hud("rift_progress_hud", "rift progress", HudBounds(x = 8f, y = 134f), listOf(
-            "crux: 3/7 maxed · shy 12 kills to go", "shy 3 · 88/100", "living metal suit 62%", "helmet 80%",
+        hud("rift_progress_hud", "rift progress", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT), listOf(
+            "crux: 3/7 maxed, shy 12 kills to go", "shy 3, 88/100", "living metal suit 62%", "helmet 80%",
         ))
     }
 
@@ -90,7 +91,7 @@ internal object RiftAreaHelpers : Feature(
 
     private val logger = LoggerFactory.getLogger("GSM Rift Areas")
     private val particleTap = ParticlePacketTap(logger, "rift area")
-    private val progressStore by lazy { RiftProgressStore(FabricLoader.getInstance().configDir.resolve("gsm/rift-progress.json")) }
+    private val progressStore by lazy { RiftProgressStore(GsmPaths.default.run { resolveFile(riftProgressFile) }) }
     private val profiles = StorageProfileSelector()
     private val berberisTracker = BerberisTracker()
     private val orbTracker = MotesOrbTracker()
@@ -153,18 +154,17 @@ internal object RiftAreaHelpers : Feature(
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             profile = null
-            punchcards.reset()
             clearWorld()
         }
         HudManager.registerTextHud(this, areaHud, ::areaLines)
         HudManager.registerTextHud(this, progressHud) { if (area() == Area.MIRRORVERSE) emptyList() else cruxLines + livingMetalLines }
     }
 
-    override fun onDisable() {
-        clearWorld()
-        cruxLines = emptyList()
-        livingMetalLines = emptyList()
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island == SkyBlockIsland.RIFT) punchcards.onScoreboard(GsmMod.skyBlock.scoreboardLines)
     }
+
+    override fun onDisable() = clearWorld()
 
     private fun area(): Area? = Area.of(GsmMod.skyBlock.area)
 
@@ -176,14 +176,18 @@ internal object RiftAreaHelpers : Feature(
         gecko.reset()
         tentacleHits.reset()
         voltCharges.reset()
+        punchcards.reset()
         berberisSpots = emptyList()
         visibleOrbs = emptyList()
         volts = emptyList()
         tentacleViews = emptyList()
         kloonMarks = emptyList()
+        cruxLines = emptyList()
+        livingMetalLines = emptyList()
         nearestTerminal = null
         bactePhase = null
         killDeadlineMs = null
+        hasComboMania = false
         inTimeChamber = false
         holdingWand = false
         ticks = 0
@@ -218,7 +222,8 @@ internal object RiftAreaHelpers : Feature(
         val now = nowMs()
         return buildList {
             if (sunGecko.value && inTimeChamber) addAll(gecko.lines(now, hasComboMania))
-            killDeadlineMs?.takeIf { it > now }?.let { add(String.format(Locale.ROOT, "back to the arena %.1fs", (it - now) / 1000.0)) }
+            killDeadlineMs?.takeIf { killZone.value && it > now }
+                ?.let { add(String.format(Locale.ROOT, "back to the arena %.1fs", (it - now) / 1000.0)) }
             if (punchcard.value) addAll(punchcards.lines())
         }
     }
@@ -238,7 +243,7 @@ internal object RiftAreaHelpers : Feature(
         volts = if ((voltMood.value || voltLightning.value) && area == Area.DREADFARM) scanVolts(level, player, now) else emptyList()
         tentacleViews = if (tentacles.value && area == Area.COLOSSEUM) scanTentacles(level, player) else emptyList()
         updateSunGecko(level, player)
-        updateKloon(player)
+        updateKloon(player, area)
         if (ticks % SLOW_SCAN_INTERVAL == 1) {
             cruxLines = if (cruxDisplay.value) CruxTalisman.lines(inventoryCruxes(player)) else emptyList()
             livingMetalLines = if (livingMetalSuit.value) LivingMetalSuit.lines(armorPieces(player)) else emptyList()
@@ -252,7 +257,7 @@ internal object RiftAreaHelpers : Feature(
             val point = ParticlePoint(packet.x, packet.y, packet.z)
             val splatter = type == ParticleTypes.HEART && packet.count == SplatterHearts.PARTICLE_COUNT && stillParticle(packet)
             client.execute {
-                if (client.level !== level || !isCurrent()) return@execute
+                if (client.level !== level || !isCurrent() || !enabled || GsmMod.skyBlock.island != SkyBlockIsland.RIFT) return@execute
                 onParticle(type, point, splatter)
             }
         }
@@ -321,13 +326,14 @@ internal object RiftAreaHelpers : Feature(
             ?.let { (_, health) -> gecko.onBossHealth(health) }
     }
 
-    private fun updateKloon(player: LocalPlayer) {
-        nearestTerminal = KloonTerminal.nearest(player.x, player.y, player.z)
+    private fun updateKloon(player: LocalPlayer, area: Area?) {
         val wearingVisor = SkyBlockItemUtil.metadata(player.getItemBySlot(EquipmentSlot.HEAD)).id == KloonCompletion.VISOR
-        if (!kloonWaypoints.value || !wearingVisor) {
+        if (!kloonWaypoints.value || !wearingVisor || area != Area.WEST_VILLAGE) {
+            nearestTerminal = null
             kloonMarks = emptyList()
             return
         }
+        nearestTerminal = KloonTerminal.nearest(player.x, player.y, player.z)
         val done = activeProgress()?.kloonTerminals ?: run {
             kloonMarks = emptyList()
             return
@@ -396,7 +402,7 @@ internal object RiftAreaHelpers : Feature(
     private fun resetKloon() {
         val key = profileKey() ?: return ClientFeedback.sendClientMessage("join skyblock first")
         val all = loadedProgress() ?: return
-        all[key] = (all[key] ?: RiftProgress()).copy(kloonTerminals = emptySet())
+        all.remove(key)
         saveProgress(all)
         ClientFeedback.sendClientMessage("kloon terminals reset")
     }

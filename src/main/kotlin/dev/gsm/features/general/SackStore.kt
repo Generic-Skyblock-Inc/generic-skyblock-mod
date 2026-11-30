@@ -2,6 +2,7 @@ package dev.gsm.features.general
 
 import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
+import java.io.IOException
 import java.nio.file.Path
 
 @Serializable
@@ -13,13 +14,22 @@ internal data class SackItem(val amount: Long, val id: String? = null) {
 }
 
 internal class SackStore(private val path: Path) {
-    fun load(): Map<String, SackItem> = JsonFiles.readRecoverable(path) { content, _ ->
-        val items = JsonFiles.prettyJson.decodeFromString<Map<String, SackItem>>(content)
-        require(items.keys.none(String::isBlank)) { "Blank sack item name" }
-        items
-    }.orEmpty()
+    private var writable = true
+
+    fun load(): Map<String, SackItem> {
+        writable = false
+        val items = JsonFiles.readRecoverable(path) { content, _ ->
+            val stored = JsonFiles.prettyJson.decodeFromString<Map<String, SackItem>>(content)
+            require(stored.keys.none(String::isBlank)) { "Blank sack item name" }
+            stored
+        }.orEmpty()
+        writable = true
+        return items
+    }
 
     fun save(items: Map<String, SackItem>) {
-        JsonFiles.writeAtomic(path, "gsm-sacks-", JsonFiles.prettyJson.encodeToString<Map<String, SackItem>>(items.toSortedMap()))
+        if (!writable) throw IOException("reload sacks before saving")
+        val content = if (items.isEmpty()) null else JsonFiles.prettyJson.encodeToString<Map<String, SackItem>>(items.toSortedMap())
+        JsonFiles.writeOrDelete(path, "gsm-sacks-", content)
     }
 }

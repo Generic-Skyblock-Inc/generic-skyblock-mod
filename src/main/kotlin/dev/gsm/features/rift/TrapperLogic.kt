@@ -1,6 +1,7 @@
 package dev.gsm.features.rift
 
 import dev.gsm.util.SortedMapStore
+import dev.gsm.util.cleanText
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import java.util.Locale
@@ -55,17 +56,17 @@ internal object TrapperLogic {
     private val compass = listOf("S", "SW", "W", "NW", "N", "NE", "E", "SE")
 
     fun chat(message: String): ChatEvent? {
-        val text = message.trim()
+        val text = cleanText(message)
         questStarted.matchEntire(text)?.let { match ->
             val (rarity, areaName) = match.destructured
             return ChatEvent.QuestStarted(rarity, MobArea.of(areaName), areaName)
         }
         height.matchEntire(text)?.let { match ->
-            val blocks = match.groupValues[1].toInt()
+            val blocks = match.groupValues[1].toIntOrNull() ?: return null
             return ChatEvent.Height(if (match.groupValues[2] == "above") blocks else -blocks)
         }
-        killPelts.matchEntire(text)?.let { return ChatEvent.Pelts(it.groupValues[1].toInt(), selfKill = false) }
-        selfKillPelts.matchEntire(text)?.let { return ChatEvent.Pelts(it.groupValues[1].toInt(), selfKill = true) }
+        killPelts.matchEntire(text)?.let { return it.groupValues[1].toIntOrNull()?.let { amount -> ChatEvent.Pelts(amount, selfKill = false) } }
+        selfKillPelts.matchEntire(text)?.let { return it.groupValues[1].toIntOrNull()?.let { amount -> ChatEvent.Pelts(amount, selfKill = true) } }
         return when (text) {
             "Return to the Trapper soon to get a new animal to hunt!" -> ChatEvent.AnimalDied
             "You ran out of time and the animal disappeared!" -> ChatEvent.OutOfTime
@@ -103,7 +104,7 @@ internal class TrapperQuest {
     var targetY: Int? = null
         private set
     private var active = false
-    private var readyAtMs = Long.MIN_VALUE
+    private var readyAtMs: Long? = null
 
     val isActive: Boolean get() = active
 
@@ -117,24 +118,23 @@ internal class TrapperQuest {
                 targetY = null
                 readyAtMs = now + TrapperLogic.COOLDOWN_MS
             }
-            TrapperLogic.ChatEvent.AnimalDied, TrapperLogic.ChatEvent.OutOfTime -> finish()
+            TrapperLogic.ChatEvent.AnimalDied, TrapperLogic.ChatEvent.OutOfTime, is TrapperLogic.ChatEvent.Pelts -> finish()
             is TrapperLogic.ChatEvent.Height -> if (active) targetY = playerY + event.offset
             TrapperLogic.ChatEvent.ExactHeight -> if (active) targetY = playerY
-            is TrapperLogic.ChatEvent.Pelts -> Unit
         }
     }
 
     fun status(now: Long): Status = when {
         active -> Status.ACTIVE
-        now < readyAtMs -> Status.WAITING
+        cooldownLeftMs(now) > 0L -> Status.WAITING
         else -> Status.READY
     }
 
-    fun cooldownLeftMs(now: Long): Long = (readyAtMs - now).coerceAtLeast(0L)
+    fun cooldownLeftMs(now: Long): Long = readyAtMs?.let { (it - now).coerceAtLeast(0L) } ?: 0L
 
     fun reset() {
         finish()
-        readyAtMs = Long.MIN_VALUE
+        readyAtMs = null
     }
 
     private fun finish() {
@@ -183,7 +183,7 @@ internal class TrapperSession {
         val rate = peltsPerHour(now)?.let { String.format(Locale.ROOT, " (%,d/h)", it) }.orEmpty()
         return listOf(
             String.format(Locale.ROOT, "Pelts: %,d%s", pelts, rate),
-            "Quests: $quests · kills $kills · died $selfKills",
+            "Quests: $quests, kills $kills, died $selfKills",
         )
     }
 
@@ -217,7 +217,7 @@ internal class TrapperTracker {
 
     fun restore(saved: TrapperTotals) {
         totals = saved
-        questRarity = null
+        clearQuest()
     }
 
     fun apply(event: TrapperLogic.ChatEvent): Boolean {
@@ -236,9 +236,17 @@ internal class TrapperTracker {
                     animals = if (rarity == null) totals.animals else totals.animals + (rarity to (totals.animals[rarity] ?: 0) + 1),
                 )
             }
+            TrapperLogic.ChatEvent.OutOfTime -> {
+                clearQuest()
+                return false
+            }
             else -> return false
         }
         return true
+    }
+
+    fun clearQuest() {
+        questRarity = null
     }
 
     fun lines(): List<String> {
@@ -246,8 +254,8 @@ internal class TrapperTracker {
         val ordered = totals.animals.entries.sortedBy { (rarity, _) -> RARITIES.indexOf(rarity).let { if (it < 0) RARITIES.size else it } }
         return buildList {
             add(String.format(Locale.ROOT, "total pelts: %,d", totals.pelts))
-            add("total quests: ${totals.quests} · kills ${totals.kills} · died ${totals.selfKills}")
-            if (ordered.isNotEmpty()) add(ordered.joinToString(" · ") { (rarity, amount) -> "${rarity.lowercase(Locale.ROOT)} $amount" })
+            add("total quests: ${totals.quests}, kills ${totals.kills}, died ${totals.selfKills}")
+            if (ordered.isNotEmpty()) add(ordered.joinToString(", ") { (rarity, amount) -> "${rarity.lowercase(Locale.ROOT)} $amount" })
         }
     }
 
@@ -256,4 +264,5 @@ internal class TrapperTracker {
     }
 }
 
-internal class TrapperTotalsStore(path: Path) : SortedMapStore<TrapperTotals>(path, "gsm-trapper-", TrapperTotals.serializer())
+internal class TrapperTotalsStore(path: Path) :
+    SortedMapStore<TrapperTotals>(path, "gsm-trapper-", TrapperTotals.serializer(), Map<*, *>::isEmpty)

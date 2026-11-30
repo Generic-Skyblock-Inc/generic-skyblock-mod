@@ -54,11 +54,11 @@ internal object FishingProfit : Feature(
             for ((id, amount) in drops) {
                 if (id == "COINS") continue
                 count += amount
-                val price = if (id == null) null else prices.unitPrice(id)
+                val price = if (id == null) null else prices.unitPrice(id) ?: FishingParsers.npcSellPrice(id)
                 if (price == null) unpriced += amount else total += price * amount
             }
             val dropStatus = if (unpriced > 0) "$count ($unpriced unpriced)" else "$count"
-            val hourlyRate = if (elapsed >= 1_000) formatCoins(total * 3_600_000 / elapsed) else "—"
+            val hourlyRate = if (elapsed >= 1_000) formatCoins(total * 3_600_000 / elapsed) else "-"
             listOf(
                 "Session: ${formatDuration(elapsed)}",
                 "Drops: $dropStatus",

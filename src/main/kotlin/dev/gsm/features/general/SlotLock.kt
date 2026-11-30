@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -12,12 +13,12 @@ import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.highlightSlotAt
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
@@ -50,13 +51,12 @@ internal enum class LockStyle(val label: String) { PADLOCK("padlock"), TINT("tin
 internal object SlotLock : Feature(
     "slot_lock", "Slot Lock", "protects locked inventory slots", Category.GENERAL,
 ) {
-    private val key = keybind("lock_key", "Lock slot key", "key.keyboard.l")
+    private val key = keybind("lock_key", "lock slot key", "key.keyboard.l")
     private val style = dropdown("lock_style", "lock style", LockStyle.entries.map(LockStyle::label), LockStyle.PADLOCK.label)
     private val lockColor = color("lock_color", "lock color", 0xFFEBB673.toInt())
-    private val locks by lazy { SlotLockStore(FabricLoader.getInstance().configDir.resolve("gsm/locked-slots.json")) }
+    private val locks by lazy { SlotLockStore(with(GsmPaths.default) { resolveFile(lockedSlotsFile) }) }
     private val logger = LoggerFactory.getLogger(SlotLock::class.java)
     private var loaded = false
-    private var lastClickBlocked = false
     private const val OPAQUE = 0xFF000000.toInt()
     private const val PADLOCK_SHACKLE = 0xFF6D4B31.toInt()
     private const val TINT_ALPHA = 0x50
@@ -107,15 +107,15 @@ internal object SlotLock : Feature(
         val inventory = client.player?.inventory ?: return false
         val index = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.inventoryIndex(inventory) ?: return false
         if (!loaded) {
-            ClientFeedback.sendActionbar("Could not read locked slots")
+            ClientFeedback.sendActionbar("couldnt read locked slots")
             return true
         }
         try {
             val locked = locks.toggle(index)
-            ClientFeedback.sendActionbar(if (locked) "Slot locked" else "Slot unlocked")
+            ClientFeedback.sendActionbar(if (locked) "slot locked" else "slot unlocked")
         } catch (error: IOException) {
             logger.warn("Could not save locked slots", error)
-            ClientFeedback.sendActionbar("Could not save locked slots")
+            ClientFeedback.sendActionbar("couldnt save locked slots")
         }
         return true
     }
@@ -133,16 +133,9 @@ internal object SlotLock : Feature(
 
     @JvmStatic
     fun blockContainerClick(containerId: Int, slotNumber: Int, button: Int, input: ContainerInput, player: Player): Boolean {
-        if (ItemProtection.blockContainerClick(containerId, slotNumber, button, input, player)) {
-            lastClickBlocked = true
-            return true
-        }
-        lastClickBlocked = shouldBlockContainerClick(containerId, slotNumber, button, input, player)
-        return feedbackIfBlocked(lastClickBlocked)
+        if (ItemProtection.blockContainerClick(containerId, slotNumber, button, input, player)) return true
+        return feedbackIfBlocked(shouldBlockContainerClick(containerId, slotNumber, button, input, player))
     }
-
-    @JvmStatic
-    fun wasLastClickBlocked(): Boolean = lastClickBlocked
 
     private fun shouldBlockContainerClick(containerId: Int, slotNumber: Int, button: Int, input: ContainerInput, player: Player): Boolean {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock || locks.isEmpty) return false
@@ -151,16 +144,17 @@ internal object SlotLock : Feature(
         val inventory = player.inventory
         val slot = menu.slots.getOrNull(slotNumber)
         val target = slot?.inventoryIndex(inventory)
+        if (input == ContainerInput.PICKUP_ALL && slot != null && (!slot.hasItem() || !slot.mayPickup(player))) {
+            return pickupAllTouchesLock(menu, player, button != 0)
+        }
         val swap = button.takeIf { input == ContainerInput.SWAP && (it in 0..8 || it == Inventory.SLOT_OFFHAND) }
         if (locks.protectsClick(target, swap)) return true
-        if (input == ContainerInput.PICKUP_ALL && !menu.carried.isEmpty) {
-            val carried = menu.carried
-            if (menu.slots.any {
-                    locks.protects(it.inventoryIndex(inventory)) && ItemStack.isSameItemSameComponents(it.item, carried)
-                }
-            ) return true
+        if (slot == null || slot.item.isEmpty) return false
+        if (input == ContainerInput.QUICK_MOVE && button in 0..1 && menu is InventoryMenu && slot.mayPickup(player)) {
+            val destinations = inventoryMoveSlots(menu, slotNumber, player, slot.item)
+            return SlotLockGuard.wouldQuickMoveAffectLockedSlot(slot.item.count, moveDestinations(destinations, inventory, slot.item))
         }
-        if (slot == null || slot.item.isEmpty || target != null) return false
+        if (target != null) return false
         if (input == ContainerInput.QUICK_MOVE && button in 0..1 && slot.container !== inventory &&
             slot.mayPickup(player) && quickMoveTouchesLock(menu, inventory, slotNumber, slot.item)
         ) return true
@@ -180,11 +174,31 @@ internal object SlotLock : Feature(
         }
     }
 
+    private fun pickupAllTouchesLock(menu: AbstractContainerMenu, player: Player, reverse: Boolean): Boolean {
+        val carried = menu.carried
+        if (carried.isEmpty) return false
+        var space = carried.maxStackSize - carried.count
+        val slots = if (reverse) menu.slots.asReversed() else menu.slots
+        for (fullStacks in listOf(false, true)) {
+            for (slot in slots) {
+                if (space <= 0) return false
+                val item = slot.item
+                if (item.isEmpty || (item.count == item.maxStackSize) != fullStacks ||
+                    !ItemStack.isSameItemSameComponents(item, carried) || !slot.mayPickup(player) ||
+                    !menu.canTakeItemForPickAll(carried, slot)
+                ) continue
+                if (locks.protects(slot.inventoryIndex(player.inventory))) return true
+                space -= item.count
+            }
+        }
+        return false
+    }
+
     private fun quickMoveTouchesLock(menu: AbstractContainerMenu, inventory: Inventory, sourceIndex: Int, source: ItemStack): Boolean {
         val reverse = when (menu) {
             is AbstractMountInventoryMenu, is BeaconMenu, is BrewingStandMenu, is ChestMenu, is CrafterMenu,
             is DispenserMenu, is EnchantmentMenu, is HopperMenu, is ShulkerBoxMenu -> true
-            is CraftingMenu, is InventoryMenu -> sourceIndex == 0
+            is CraftingMenu -> sourceIndex == 0
             is AbstractFurnaceMenu, is CartographyTableMenu, is GrindstoneMenu, is MerchantMenu -> sourceIndex == 2
             is ItemCombinerMenu -> sourceIndex == menu.resultSlot
             is LoomMenu -> sourceIndex == 3
@@ -192,9 +206,39 @@ internal object SlotLock : Feature(
             else -> return false
         }
         val slots = if (reverse) menu.slots.asReversed() else menu.slots
-        val destinations = slots.mapNotNull { slot ->
+        val inventorySlots = slots.filter { slot -> slot.inventoryIndex(inventory)?.let { it < Inventory.INVENTORY_SIZE } == true }
+        val destinations = moveDestinations(inventorySlots, inventory, source)
+        val repeatsWithRemainder = !(menu is CraftingMenu && sourceIndex == 0 || menu is StonecutterMenu && sourceIndex == 1)
+        return SlotLockGuard.wouldQuickMoveAffectLockedSlot(source.count, destinations, repeatsWithRemainder)
+    }
+
+    private fun inventoryMoveSlots(menu: InventoryMenu, sourceIndex: Int, player: Player, stack: ItemStack): List<Slot> {
+        val slots = menu.slots
+        val inventory = slots.subList(InventoryMenu.INV_SLOT_START, InventoryMenu.USE_ROW_SLOT_END)
+        if (sourceIndex == InventoryMenu.RESULT_SLOT) return inventory.asReversed()
+        if (sourceIndex < InventoryMenu.INV_SLOT_START) return inventory
+
+        val equipment = player.getEquipmentSlotForItem(stack)
+        val equipmentIndex = when {
+            equipment.type == EquipmentSlot.Type.HUMANOID_ARMOR -> InventoryMenu.ARMOR_SLOT_END - 1 - equipment.index
+            equipment == EquipmentSlot.OFFHAND -> InventoryMenu.SHIELD_SLOT
+            else -> null
+        }
+        val vacantEquipment = equipmentIndex?.takeIf { it != sourceIndex }?.let(slots::get)?.takeUnless(Slot::hasItem)
+        if (vacantEquipment != null) return listOf(vacantEquipment)
+
+        return when (sourceIndex) {
+            in InventoryMenu.INV_SLOT_START until InventoryMenu.INV_SLOT_END ->
+                slots.subList(InventoryMenu.USE_ROW_SLOT_START, InventoryMenu.USE_ROW_SLOT_END)
+            in InventoryMenu.USE_ROW_SLOT_START until InventoryMenu.USE_ROW_SLOT_END ->
+                slots.subList(InventoryMenu.INV_SLOT_START, InventoryMenu.INV_SLOT_END)
+            else -> inventory
+        }
+    }
+
+    private fun moveDestinations(slots: List<Slot>, inventory: Inventory, source: ItemStack): List<SlotLockGuard.Destination> =
+        slots.mapNotNull { slot ->
             val index = slot.inventoryIndex(inventory) ?: return@mapNotNull null
-            if (index !in 0 until Inventory.INVENTORY_SIZE) return@mapNotNull null
             val item = slot.item
             val locked = locks.protects(index)
             when {
@@ -205,13 +249,10 @@ internal object SlotLock : Feature(
                 else -> null
             }
         }
-        val repeatsWithRemainder = !(menu is CraftingMenu && sourceIndex == 0 || menu is StonecutterMenu && sourceIndex == 1)
-        return SlotLockGuard.wouldQuickMoveAffectLockedSlot(source.count, destinations, repeatsWithRemainder)
-    }
 
     private fun feedbackIfBlocked(blocked: Boolean): Boolean {
         if (blocked) {
-            ClientFeedback.sendActionbar("Slot locked")
+            ClientFeedback.sendActionbar("slot locked")
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), volume = 0.35f, pitch = 1.1f)
         }
         return blocked

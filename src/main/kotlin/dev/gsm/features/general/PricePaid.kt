@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.TooltipEvent
@@ -14,7 +15,6 @@ import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -48,7 +48,7 @@ internal object PricePaid : Feature(
     "price_paid", "Price Paid", "remembers what you paid for auction items and shows it in the tooltip", Category.ECONOMY,
     defaultEnabled = true,
 ) {
-    private val store by lazy { PricePaidStore(FabricLoader.getInstance().configDir.resolve("gsm/price-paid.json")) }
+    private val store by lazy { PricePaidStore(with(GsmPaths.default) { resolveFile(pricePaidFile) }) }
     private val logger = LoggerFactory.getLogger(PricePaid::class.java)
     private var ready = false
     private var pending: PricePaidLogic.Viewed? = null

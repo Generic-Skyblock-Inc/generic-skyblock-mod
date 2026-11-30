@@ -1,6 +1,7 @@
 package dev.gsm.features.events
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -24,7 +25,6 @@ import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.event.player.UseItemCallback
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
@@ -50,10 +50,10 @@ internal object Hoppity : Feature(
     }
     private val eggSpawnAlerts = group("Egg Hunt") { toggle("egg_spawn_alerts", "Egg spawn popups", true) }
     private val eggLocator = group("Egg Hunt") {
-        toggle("egg_locator", "egg locator waypoint", true).describedAs("guesses the egg from the egglocator trail")
+        toggle("egg_locator", "egg locator waypoint", true)
     }
     private val eggFinder = group("Egg Hunt") {
-        toggle("egg_finder", "visible egg waypoints", true).describedAs("marks eggs you can see")
+        toggle("egg_finder", "visible egg waypoints", true)
     }
     private val compactChat = group("Chat") { toggle("compact_chat", "compact hoppity chat") }
     private val callWarning = group("Chat") { toggle("call_warning", "hoppity call warning", true) }
@@ -71,7 +71,7 @@ internal object Hoppity : Feature(
     private val factory = ChocolateFactory.SnapshotCache()
     private val compact = HoppityChat.CompactChat()
     private val summary = HoppityChat.SummaryTracker()
-    private val summaryStore by lazy { HoppitySummaryStore(FabricLoader.getInstance().configDir.resolve("gsm/hoppity-summary.json")) }
+    private val summaryStore by lazy { HoppitySummaryStore(GsmPaths.default.run { resolveFile(hoppitySummaryFile) }) }
     private val trail = EggLocatorTrail()
     private var summaryLoaded = false
     private var summaryLoadTried = false
@@ -91,7 +91,9 @@ internal object Hoppity : Feature(
         listen<ChatReceiveCheck>(GsmMod.events, handler = ::filterChat)
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderFactory)
-        listen<WorldRenderEvent>(GsmMod.events) { event -> MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, false) }
+        listen<WorldRenderEvent>(GsmMod.events) { event ->
+            if (GsmMod.skyBlock.inSkyBlock) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, false)
+        }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         UseItemCallback.EVENT.register { player, level, hand ->
             if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && locatorActive() &&
@@ -117,12 +119,8 @@ internal object Hoppity : Feature(
     private fun clearWorld() {
         clearFactory()
         particleTap.detach()
-        trail.reset()
-        locatorGuess = null
-        eggStands.clear()
-        collectedStands.clear()
+        clearEggMarks()
         callEndsAt = null
-        refreshMarks()
     }
 
     private fun clearFactory() {
@@ -167,9 +165,11 @@ internal object Hoppity : Feature(
         trail.reset()
         val player = Minecraft.getInstance().player
         if (player != null) {
-            val nearby = eggStands.filterValues { it.distToCenterSqr(player.position()) <= COLLECT_RANGE_SQ }.keys
-            collectedStands += nearby
-            eggStands.keys.removeAll(nearby)
+            val nearby = eggStands.entries.minByOrNull { it.value.distToCenterSqr(player.position()) }
+            if (nearby != null && nearby.value.distToCenterSqr(player.position()) <= COLLECT_RANGE_SQ) {
+                collectedStands += nearby.key
+                eggStands.remove(nearby.key)
+            }
         }
         refreshMarks()
     }
@@ -185,12 +185,17 @@ internal object Hoppity : Feature(
         val client = event.client
         val now = nowMs()
         val wallNow = System.currentTimeMillis()
-        eggs.updateHunt(wallNow)
+        val inHunt = eggs.updateHunt(wallNow)
         updateFactory(client.gui.screen() as? AbstractContainerScreen<*>)
         compact.expire(now)?.let(ClientFeedback::sendClientMessage)
         tickCall(now)
         tickTimeTower(now)
-        if (!GsmMod.skyBlock.inSkyBlock) return
+        if (!GsmMod.skyBlock.inSkyBlock || !inHunt) {
+            particleTap.detach()
+            if (GsmMod.skyBlock.inSkyBlock) reportSummary(wallNow)
+            clearEggMarks()
+            return
+        }
         reportSummary(wallNow)
         val level = client.level ?: return
         val player = client.player ?: return
@@ -211,6 +216,14 @@ internal object Hoppity : Feature(
         if (now < nextCallSoundAt) return
         nextCallSoundAt = now + CALL_SOUND_INTERVAL_MS
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 1f)
+    }
+
+    private fun clearEggMarks() {
+        trail.reset()
+        locatorGuess = null
+        eggStands.clear()
+        collectedStands.clear()
+        marks = emptyList()
     }
 
     private fun tickTimeTower(now: Long) {
@@ -327,8 +340,11 @@ internal object Hoppity : Feature(
         val available = meals[HoppityLogic.EggStatus.AVAILABLE].orEmpty()
         val collected = meals[HoppityLogic.EggStatus.COLLECTED].orEmpty()
         if (available.isEmpty() && collected.isEmpty()) return emptyList()
-        fun labels(group: List<HoppityLogic.Meal>) = group.joinToString(", ") { it.displayName }.ifEmpty { "—" }
-        return listOf("Uncollected: ${labels(available)}", "Collected: ${labels(collected)}")
+        fun labels(group: List<HoppityLogic.Meal>) = group.joinToString(", ") { it.displayName }.ifEmpty { "-" }
+        return buildList {
+            if (available.isNotEmpty()) add("uncollected: ${labels(available)}")
+            if (collected.isNotEmpty()) add("collected: ${labels(collected)}")
+        }
     }
 
     private fun updateFactory(screen: AbstractContainerScreen<*>?) {

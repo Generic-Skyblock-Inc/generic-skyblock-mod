@@ -86,7 +86,7 @@ internal fun parseRelicPickup(line: String): RelicPickup? {
 internal fun arrowCount(hits: Int): String = if (hits == 1) "1 arrow" else "$hits arrows"
 
 internal fun dragonKillMessage(dragon: WitherDragon, aliveTicks: Int, arrowHits: Int?): String {
-    val arrows = arrowHits?.let { " · ${arrowCount(it)}" }.orEmpty()
+    val arrows = arrowHits?.let { ", ${arrowCount(it)}" }.orEmpty()
     return "${dragon.label} dragon killed in ${tickSeconds(aliveTicks)}$arrows"
 }
 

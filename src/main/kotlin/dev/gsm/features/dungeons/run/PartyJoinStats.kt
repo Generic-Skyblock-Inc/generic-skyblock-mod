@@ -47,7 +47,7 @@ internal object PartyJoinStats {
         "${join.className.lowercase()} ${join.level}",
         profile.secrets?.let { "${formatCoins(it.toDouble()).lowercase()} secrets" },
         profile.bestPb?.let { "${it.label} s+ ${formatDuration(it.millis)}" },
-    ).joinToString(" · ")
+    ).joinToString(", ")
 
     fun shortfalls(profile: JoinerProfile, requirements: JoinerRequirements): List<String> = buildList {
         val level = profile.catacombsLevel

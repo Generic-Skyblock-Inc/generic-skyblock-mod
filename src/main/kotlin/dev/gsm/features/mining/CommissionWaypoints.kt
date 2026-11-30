@@ -29,7 +29,7 @@ internal object CommissionWaypoints : Feature(
     private val dwarven = group(SHOW) { toggle("dwarven", "Dwarven Mines", true) }
     private val glacite = group(SHOW) { toggle("glacite", "Glacite Tunnels", true) }
     private val emissaries = group(SHOW) {
-        toggle("emissaries", "Emissaries", true).describedAs("shows emissaries once a commission is done")
+        toggle("emissaries", "emissaries after completing a commission", true)
     }
     private val hideEmissariesWithPigeon = group(SHOW) {
         toggle("hide_emissaries_with_pigeon", "Hide emissaries with royal pigeon", true)
@@ -37,7 +37,7 @@ internal object CommissionWaypoints : Feature(
     private val baseCamp = group(SHOW) { toggle("base_camp", "Base camp", true) }
     private val beacon = group(LOOK) { toggle("beacon", "Beacon line", true) }
     private val highlightMobs = group(MOBS) {
-        toggle("highlight_mobs", "Highlight commission mobs").describedAs("boxes mobs your commissions need")
+        toggle("highlight_mobs", "highlight commission mobs")
     }
     private val mobColor = group(MOBS) { color("mob_color", "Mob color", 0xFFFFFF55.toInt()) }
     private val highlightDone = group(MENU) { toggle("highlight_done", "Highlight done commissions", true) }
@@ -71,7 +71,11 @@ internal object CommissionWaypoints : Feature(
 
     private fun tick(client: Minecraft) {
         val player = client.player
-        if (ticks++ % SCAN_INTERVAL == 0 && player != null) {
+        if (player == null) {
+            clear()
+            return
+        }
+        if (ticks++ % SCAN_INTERVAL == 0) {
             hasPigeon = player.inventory.nonEquipmentItems.any { SkyBlockItemUtil.metadata(it).id == ROYAL_PIGEON }
             mobs = if (highlightMobs.value) scanMobs(player) else emptyList()
         }

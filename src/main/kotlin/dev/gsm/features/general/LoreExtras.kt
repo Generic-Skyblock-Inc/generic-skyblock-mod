@@ -5,12 +5,12 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.repo.RepoData
+import dev.gsm.core.repo.repoCacheDir
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.util.ColorUtil
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
@@ -36,7 +36,7 @@ internal object LoreExtras : Feature("lore_extras", "lore extras", "extra info o
     private val missingOnShift = group("missing enchants") { toggle("missing_on_shift", "only while holding shift", true) }
 
     private val enchantCatalog = SkyHanniRepo.constant("Enchants", EnchantCatalog::parse)
-    private val neuConstants = RepoData(NEU_RAW_URL) { FabricLoader.getInstance().configDir.resolve("gsm/repo/neu-constants") }
+    private val neuConstants = RepoData(NEU_RAW_URL) { repoCacheDir.resolve("neu-constants") }
     private val enchantPools = neuConstants.file("constants/enchants.json", EnchantPools::parse)
 
     init {

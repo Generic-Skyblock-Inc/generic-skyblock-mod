@@ -41,7 +41,8 @@ internal object MetalDetectorLogic {
         return keeperBlock + offset
     }
 
-    fun isTreasureFound(raw: String): Boolean = stripFormatting(raw).trim().startsWith("You found ")
+    fun isTreasureFound(raw: String): Boolean =
+        stripFormatting(raw).trim().startsWith("You found a treasure chest!", ignoreCase = true)
 
     fun chestSpots(center: Position): List<Position> = chestOffsets.map { center + it }
 
@@ -52,6 +53,7 @@ internal object MetalDetectorLogic {
     }
 
     class Solver {
+        private var lastCenter: Position? = null
         private var lastReading: Pair<Double, Point>? = null
         private var failedAt: Pair<Point, Position>? = null
 
@@ -59,6 +61,11 @@ internal object MetalDetectorLogic {
             private set
 
         fun read(distance: Double, player: Point, center: Position): Outcome {
+            if (!distance.isFinite() || distance < 0.0) return Outcome.Waiting
+            if (lastCenter != center) {
+                reset()
+                lastCenter = center
+            }
             if (failedAt == player to center) return Outcome.Waiting
             failedAt = null
             val previous = lastReading
@@ -78,6 +85,7 @@ internal object MetalDetectorLogic {
         }
 
         fun reset() {
+            lastCenter = null
             lastReading = null
             failedAt = null
             candidates = null

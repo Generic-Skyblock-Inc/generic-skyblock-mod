@@ -12,7 +12,10 @@ class NeuRepoIndex internal constructor(
     val petLeveling: NeuPetLeveling = NeuPetLeveling(),
     val fairySouls: Map<String, List<NeuCoordinate>> = emptyMap(),
     val miningBlocks: List<NeuMiningBlock> = emptyList(),
+    internal val itemOverlays: Map<String, NeuItemOverlay> = emptyMap(),
 ) {
+    internal val browserRecipes by lazy { NeuBrowserRecipes(this) }
+
     private val recipesByOutput: Map<String, List<NeuRecipe>> = indexRecipes { it.outputs }
     private val recipesByInput: Map<String, List<NeuRecipe>> = indexRecipes { it.inputs }
     private val itemsByName: Map<String, List<NeuItem>> = items.values.groupBy { it.plainName.lowercase() }
@@ -35,7 +38,7 @@ class NeuRepoIndex internal constructor(
 
     fun usagesOf(id: String): List<NeuRecipe> = recipesByInput[resolve(id)].orEmpty()
 
-    private fun resolve(id: String): String = if (id in items) id else NeuItemIds.fromMarketId(id)
+    internal fun resolve(id: String): String = if (id in items) id else NeuItemIds.fromMarketId(id)
 
     private fun indexRecipes(ingredients: (NeuRecipe) -> List<NeuIngredient>): Map<String, List<NeuRecipe>> {
         val index = HashMap<String, MutableList<NeuRecipe>>()

@@ -16,7 +16,7 @@ object ActionbarParser {
     data class Secrets(val found: Int, val total: Int)
 
     private const val NUMBER = """(\d+(?:,\d{3})*)"""
-    private const val START = """(?<![\d,.])"""
+    private const val START = """(?<![-\d,.])"""
     private const val RATIO = """$START$NUMBER\s*/\s*$NUMBER"""
     private val formatting = Regex("""§[0-9a-z]""", RegexOption.IGNORE_CASE)
     private val health = Regex("""$RATIO\s*[❤♥\uE010]""")

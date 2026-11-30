@@ -31,12 +31,15 @@ internal object Shortcuts : Feature(
     private val keyBazaar = group("Quick Keybinds") { keybind("key_bazaar", "Bazaar") }
     private val keyAuctionHouse = group("Quick Keybinds") { keybind("key_auction_house", "Auction House") }
     private val keySendCoords = group("Quick Keybinds") { keybind("key_send_coords", "Send coordinates") }
+    private val keyEquipment = group("Quick Keybinds") { keybind("key_equipment", "open equipment") }
+    private val keyLoadouts = group("Quick Keybinds") { keybind("key_loadouts", "open loadouts") }
 
     private val customCommands = (1..CUSTOM_KEYS).map(::customShortcut)
 
     private val quickCommands = listOf(
         keyWardrobe to "wardrobe", keyPets to "pets", keyStorage to "storage",
         keyEnderchest to "enderchest", keyBazaar to "bz", keyAuctionHouse to "ah",
+        keyEquipment to "eq", keyLoadouts to "loadout",
     )
 
     init {
@@ -51,7 +54,7 @@ internal object Shortcuts : Feature(
                 ?: customCommands.firstOrNull { it.matches(event.key, GsmMod.skyBlock.island) }?.command?.value
                 ?: return@listen
             if (client.connection == null) {
-                ClientFeedback.sendClientMessage("Could not run shortcut")
+                ClientFeedback.sendClientMessage("couldnt run shortcut")
                 return@listen
             }
             ClientFeedback.sendServerCommand(command)

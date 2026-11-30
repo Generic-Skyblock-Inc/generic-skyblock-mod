@@ -26,14 +26,13 @@ import net.minecraft.network.chat.Component
 import kotlin.math.roundToInt
 
 internal object FossilSolver : Feature(
-    "fossil_solver", "Fossil Excavator Solver", "shows where the fossil most likely is", Category.MINING,
+    "fossil_solver", "Fossil Excavator Solver", "highlights likely fossil tiles", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS),
 ) {
-    private val showChances = toggle("show_chances", "Shade other tiles", true)
-        .describedAs("shades tiles by fossil chance")
+    private val showChances = toggle("show_chances", "shade tiles by fossil chance", true)
     private val showPanel = toggle("show_panel", "Info panel", true)
     private val hideDirtTooltips = toggle("hide_dirt_tooltips", "Hide dirt tooltips")
-    private val profitHud = hud("excavator_profit", "Excavator profit", HudBounds(x = 8f, y = 144f), listOf(
+    private val profitHud = hud("excavator_profit", "excavator profit", HudBounds(x = 8f, y = 160f), listOf(
         "excavations: 8",
         "loot: 2.1M",
         "scrap: -480K",

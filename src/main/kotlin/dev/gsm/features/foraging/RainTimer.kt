@@ -15,7 +15,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
 
 internal object RainTimer : Feature(
-    "rain_timer", "Rain Timer", "time left on park rain", Category.FARMING, setOf(SkyBlockIsland.THE_PARK),
+    "rain_timer", "Rain Timer", "time left on park rain", Category.FORAGING, setOf(SkyBlockIsland.THE_PARK),
 ) {
     private val hud = hud("rain_hud", "Rain", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("rain: 2m 30s"))
 

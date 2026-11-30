@@ -29,7 +29,7 @@ import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 
 internal object PestHighlighter : Feature(
-    "pest_highlighter", "Pest Highlighter", "outlines pests, colored by contest crop or vinyl",
+    "pest_highlighter", "pest highlighter", "outlines garden pests",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val pestColor = color("pest_color", "Pest color", 0xB62F00)
@@ -39,7 +39,7 @@ internal object PestHighlighter : Feature(
         .describedAs("marks vinyls for the jacob crop")
 
     private data class Tracked(val stand: ArmorStand, val pest: Pest)
-    private data class StereoCache(val stateId: Int, val marks: Map<Int, StereoMark>)
+    private data class StereoCache(val screen: AbstractContainerScreen<*>, val stateId: Int, val crop: Crop?, val marks: Map<Int, StereoMark>)
 
     @Volatile
     private var tracked = emptyList<Tracked>()
@@ -110,12 +110,14 @@ internal object PestHighlighter : Feature(
         if (!stereoHelper.value || event.screen.title.string != PestHighlighterLogic.STEREO_TITLE) return
         val slots = event.screen.chestSlots()
         val stateId = event.screen.menu.stateId
-        val cache = stereo?.takeIf { it.stateId == stateId } ?: StereoCache(stateId, buildMap {
-            for ((index, slot) in slots.withIndex()) {
-                if (slot.item.isEmpty) continue
-                PestHighlighterLogic.stereoMark(SkyBlockItemUtil.metadata(slot.item).lore, contestCrop)?.let { put(index, it) }
-            }
-        }).also { stereo = it }
+        val crop = contestCrop
+        val cache = stereo?.takeIf { it.screen === event.screen && it.stateId == stateId && it.crop == crop }
+            ?: StereoCache(event.screen, stateId, crop, buildMap {
+                for ((index, slot) in slots.withIndex()) {
+                    if (slot.item.isEmpty) continue
+                    PestHighlighterLogic.stereoMark(SkyBlockItemUtil.metadata(slot.item).lore, crop)?.let { put(index, it) }
+                }
+            }).also { stereo = it }
         for ((index, mark) in cache.marks) {
             val slot = slots.getOrNull(index) ?: continue
             event.highlightSlot(slot, if (mark == StereoMark.CONTEST_VINYL_PLAYING) PLAYING_COLOR else CONTEST_COLOR)
@@ -123,7 +125,7 @@ internal object PestHighlighter : Feature(
     }
 
     private fun captureVinyl(screen: AbstractContainerScreen<*>) {
-        if (!GsmMod.skyBlock.inSkyBlock) return
+        if (!enabled || GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
         val items = screen.chestSlots().filterNot { it.item.isEmpty }.map {
             val metadata = SkyBlockItemUtil.metadata(it.item)
             VinylItem(metadata.id, metadata.lore)

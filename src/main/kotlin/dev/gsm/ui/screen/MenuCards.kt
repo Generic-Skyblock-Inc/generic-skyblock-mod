@@ -22,9 +22,18 @@ internal object MenuCards {
     fun closeBox(header: UiRect): UiRect = UiRect(header.right - FeaturePane.PADDING - 22, header.cy - 14, 28f, 28f)
 
     fun title(draw: UiDraw, label: String, summary: String, left: Float, cy: Float, right: Float) {
-        draw.title(label, left, cy, right - left)
-        val summaryX = left + SkijaFonts.measureWidth(label, UiTheme.titleSize, strong = true) + 12
-        draw.text(summary, summaryX, cy + 2.5f, UiTheme.muted, UiTheme.smallSize, right - summaryX)
+        val width = right - left
+        val labelWidth = SkijaFonts.measureWidth(label, UiTheme.titleSize, strong = true)
+        val summaryWidth = SkijaFonts.measureWidth(summary, UiTheme.smallSize)
+        val gap = 12f
+        if (summary.isNotEmpty() && width - summaryWidth - gap >= minOf(labelWidth, 64f)) {
+            val reservedLabelWidth = minOf(labelWidth, width - summaryWidth - gap)
+            val summaryX = left + reservedLabelWidth + gap
+            draw.title(label, left, cy, reservedLabelWidth)
+            draw.text(summary, summaryX, cy + 2.5f, UiTheme.muted, UiTheme.smallSize, right - summaryX)
+        } else {
+            draw.title(label, left, cy, width)
+        }
     }
 
     fun columns(width: Float): Int = if (width >= TWO_COLUMN_WIDTH) 2 else 1

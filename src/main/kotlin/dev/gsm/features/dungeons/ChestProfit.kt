@@ -1,5 +1,6 @@
 package dev.gsm.features.dungeons
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.data.AvgBinWindow
 import dev.gsm.core.data.PriceService
@@ -65,7 +66,9 @@ internal object ChestProfit : Feature(
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
             val screen = event.client.gui.screen() as? AbstractContainerScreen<*>
-            if (screen != null && CroesusOverlay.handles(screen.title.string)) {
+            if (screen != null && (croesusRunStates.value || croesusProfit.value || croesusSummary.value) &&
+                CroesusOverlay.handles(screen.title.string)
+            ) {
                 CroesusOverlay.update(screen, pricingSnapshot(), croesusOptions())
             } else CroesusOverlay.close()
             if (screen == null) {
@@ -92,7 +95,11 @@ internal object ChestProfit : Feature(
         }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*>) {
-                ScreenMouseEvents.beforeMouseClick(screen).register { _, _ -> if (enabled) CroesusOverlay.recordClick(screen) }
+                ScreenMouseEvents.beforeMouseClick(screen).register { _, click ->
+                    if (enabled && (click.button() == InputConstants.MOUSE_BUTTON_LEFT ||
+                            click.button() == InputConstants.MOUSE_BUTTON_RIGHT)
+                    ) CroesusOverlay.recordClick(screen)
+                }
             }
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
@@ -189,10 +196,10 @@ internal object ChestProfit : Feature(
         if (!rerollHelper.value) return null
         if (rerollSlot?.second == ChestProfitCalculator.Reroll.USED) return Component.literal("rerolled").withColor(ColorUtil.rgb(CroesusOverlay.INFO_COLOR))
         val advice = reroll ?: return null
-        val price = advice.kismetPrice ?: return Component.literal("reroll · no kismet price").withColor(ColorUtil.rgb(CroesusOverlay.INFO_COLOR))
+        val price = advice.kismetPrice ?: return Component.literal("reroll, no kismet price").withColor(ColorUtil.rgb(CroesusOverlay.INFO_COLOR))
         val verdict = if (advice.worthIt) "worth it" else "keep"
         val tint = if (advice.worthIt) CroesusOverlay.PROFIT_COLOR else CroesusOverlay.INFO_COLOR
-        return Component.literal("reroll ${formatCoins(price)} · $verdict").withColor(ColorUtil.rgb(tint))
+        return Component.literal("reroll ${formatCoins(price)}, $verdict").withColor(ColorUtil.rgb(tint))
     }
 
     private fun clear() {

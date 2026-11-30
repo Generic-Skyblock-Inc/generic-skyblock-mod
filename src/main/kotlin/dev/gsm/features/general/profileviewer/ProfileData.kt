@@ -120,9 +120,9 @@ internal object ProfileParser {
             .sortedByDescending { it.selected }
     }
 
-    fun gameModeLabel(mode: String): String? = when (mode) {
+    fun gameModeLabel(mode: String): String? = when (mode.lowercase()) {
         "ironman" -> "ironman"
-        "island" -> "stranded"
+        "island", "stranded" -> "stranded"
         "bingo" -> "bingo"
         else -> null
     }
@@ -183,7 +183,8 @@ internal object ProfileParser {
         val fastest = type.obj("fastest_time")
         val fastestS = type.obj("fastest_time_s")
         val fastestSPlus = type.obj("fastest_time_s_plus")
-        val floors = listOfNotNull(completions, fastest).flatMap { it.keys }.mapNotNull(String::toIntOrNull).toSortedSet()
+        val floors = listOfNotNull(completions, fastest, fastestS, fastestSPlus)
+            .flatMap { it.keys }.mapNotNull(String::toIntOrNull).toSortedSet()
         return floors.filter { !master || it > 0 }.map { floor ->
             val key = floor.toString()
             FloorStats(
@@ -230,7 +231,8 @@ internal object ProfileParser {
         skin = pet.text("skin"),
     )
 
-    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+    private fun JsonObject.text(key: String): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf(String::isNotBlank)
 
     private fun JsonObject.number(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
 

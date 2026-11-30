@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
@@ -17,15 +18,9 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
-import net.minecraft.network.chat.ClickEvent
-import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.HoverEvent
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import java.nio.file.Path
 
 internal object PuzzleTimers : Feature(
     "puzzle_timers", "Puzzle Timers", "times puzzles and tracks pbs", Category.DUNGEONS,
@@ -40,18 +35,17 @@ internal object PuzzleTimers : Feature(
     init {
         action("reset_bests", "reset puzzle pbs") {
             if (!loadBests()) {
-                ClientFeedback.sendClientMessage("Could not read puzzle PBs, nothing reset")
+                ClientFeedback.sendClientMessage("couldnt read puzzle pbs, nothing reset")
                 return@action
             }
             bests.clear()
-            saveBests()
-            ClientFeedback.sendClientMessage("Puzzle PBs reset")
+            val saved = saveBests()
+            ClientFeedback.sendClientMessage(if (saved) "puzzle pbs reset" else "couldnt save puzzle pbs")
         }
     }
 
     private val logger = LoggerFactory.getLogger(PuzzleTimers::class.java)
-    private val bestsPath: Path by lazy { FabricLoader.getInstance().configDir.resolve("gsm/puzzle-pbs.json") }
-    private val bests by lazy { PuzzleBestsStore(bestsPath) }
+    private val bests = PuzzleBestsStore { with(GsmPaths.default) { resolveFile(puzzlePbsFile) } }
     private val timer = PuzzleTimer()
     private var rows = emptyList<PuzzleRow>()
     private var expectedPuzzles: Int? = null
@@ -139,25 +133,15 @@ internal object PuzzleTimers : Feature(
         val time = formatTerminalSeconds(solve.millis)
         val previous = result.previousBest
         val suffix = when {
-            previous == null -> "(first PB)"
-            result.newBest -> "(new PB, was ${formatTerminalSeconds(previous)})"
-            else -> "(PB ${formatTerminalSeconds(previous)})"
+            previous == null -> ", first pb"
+            result.newBest -> ", new pb, was ${formatTerminalSeconds(previous)}"
+            else -> ", pb ${formatTerminalSeconds(previous)}"
         }
-        ClientFeedback.sendClientMessage("${solve.name} solved in $time $suffix")
+        ClientFeedback.sendClientMessage("${solve.name.lowercase()} solved in $time$suffix")
     }
 
     private fun sendDraftPrompt() {
-        val client = Minecraft.getInstance()
-        client.execute {
-            val message = Component.literal("GSM · ").withStyle(ChatFormatting.GRAY).append(
-                Component.literal("Puzzle failed, click to get an Architect's First Draft").withStyle {
-                    it.withColor(ChatFormatting.YELLOW)
-                        .withClickEvent(ClickEvent.RunCommand(PuzzleFailChat.DRAFT_COMMAND))
-                        .withHoverEvent(HoverEvent.ShowText(Component.literal(PuzzleFailChat.DRAFT_COMMAND)))
-                },
-            )
-            client.player?.sendSystemMessage(message)
-        }
+        ClientFeedback.sendClickable("puzzle failed, click to get an architects first draft", PuzzleFailChat.DRAFT_COMMAND)
     }
 
     private fun loadBests(): Boolean {
@@ -169,11 +153,10 @@ internal object PuzzleTimers : Feature(
         return bests.readable
     }
 
-    private fun saveBests() {
-        try {
-            bests.save()
-        } catch (error: IOException) {
-            logger.warn("Could not save puzzle PBs", error)
-        }
+    private fun saveBests(): Boolean = try {
+        bests.save()
+    } catch (error: IOException) {
+        logger.warn("could not save puzzle pbs", error)
+        false
     }
 }

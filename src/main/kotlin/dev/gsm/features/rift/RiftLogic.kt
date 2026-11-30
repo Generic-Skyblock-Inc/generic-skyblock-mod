@@ -265,8 +265,12 @@ internal class EnigmaSoulTracker(private val souls: List<Position>) {
     }
 }
 
-internal class EnigmaSoulStore(private val path: Path) {
-    fun load(): Set<Position> = JsonFiles.readRecoverable(path) { content, markCorrupt ->
+internal class EnigmaSoulStore(path: () -> Path) {
+    constructor(path: Path) : this({ path })
+
+    private val file by lazy(path)
+
+    fun load(): Set<Position> = JsonFiles.readRecoverable(file) { content, markCorrupt ->
         JsonFiles.prettyJson.decodeFromString<List<List<Int>>>(content).mapNotNull { coordinates ->
             if (coordinates.size == 3) Position(coordinates[0], coordinates[1], coordinates[2]) else null.also { markCorrupt() }
         }.toSet()
@@ -274,7 +278,8 @@ internal class EnigmaSoulStore(private val path: Path) {
 
     fun save(found: Set<Position>) {
         val sorted = found.sortedWith(compareBy(Position::x, Position::y, Position::z)).map { listOf(it.x, it.y, it.z) }
-        JsonFiles.writeAtomic(path, "gsm-enigma-souls-", JsonFiles.prettyJson.encodeToString<List<List<Int>>>(sorted))
+        val content = sorted.takeIf { it.isNotEmpty() }?.let { JsonFiles.prettyJson.encodeToString(it) }
+        JsonFiles.writeOrDelete(file, "gsm-enigma-souls-", content)
     }
 }
 

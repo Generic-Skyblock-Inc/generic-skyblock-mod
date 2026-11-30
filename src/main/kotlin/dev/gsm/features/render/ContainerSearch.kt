@@ -10,6 +10,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.overlay.OverlayPresses
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.StoragePage
 import dev.gsm.ui.hud.HudContent
@@ -58,7 +59,7 @@ internal object StorageSearchCarry {
 }
 
 internal object ContainerSearch : Feature(
-    "container_search", "Container Search", "highlights items that match a search", Category.RENDER,
+    "container_search", "container search", "highlight matching items", Category.RENDER,
     defaultEnabled = true,
 ) {
     private const val UNITS_PER_GUI = UiTheme.controlHeight / ContainerSearchBar.HEIGHT
@@ -71,7 +72,7 @@ internal object ContainerSearch : Feature(
     private val keepQueryAcrossScreens = toggle("keep_query_across_screens", "keep search between screens")
     private val matchColor = color("match_color", "match color", 0xFF72DDB3.toInt())
     private val dimAlpha = slider("dim_alpha", "dim opacity", 0.62, 0.2..0.85)
-    private val focusKey = keybind("focus_key", "search key (with ctrl)", "key.keyboard.f")
+    private val focusKey = keybind("focus_key", "search key", "key.keyboard.f").describedAs("hold ctrl")
     private val bar = hud("bar", "search bar", ContainerSearchBar.defaultBounds)
     private val state = ContainerSearchState(SearchFocus.containers) { listener, focused ->
         Minecraft.getInstance().onTextInputFocusChange(listener, focused)
@@ -80,7 +81,6 @@ internal object ContainerSearch : Feature(
     private var raster: BarRaster? = null
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var shownBar: HudRect? = null
-    private var pressedBar = false
     private var leftStorage = false
 
     private data class BarLook(val query: String, val active: Boolean, val badge: String)
@@ -94,7 +94,8 @@ internal object ContainerSearch : Feature(
         GsmMod.events.subscribe<ContainerRenderEvent>(priority = -110, enabledCheck = { enabled }, handler = ::render)
         GsmMod.events.subscribe<KeyPressEvent>(priority = 100, enabledCheck = { enabled }) { event ->
             val screen = currentScreen ?: return@subscribe
-            if (Minecraft.getInstance().gui.screen() === screen && SkijaNatives.isReady) state.handleKey(event, focusKey.value)
+            if (Minecraft.getInstance().gui.screen() !== screen || shownBar == null || InputUtil.hasFocusedTextField(screen)) return@subscribe
+            state.handleKey(event, focusKey.value)
         }
         GsmMod.events.subscribe<ClientTickEvent> { event -> if (leftStorage) dropStorageQueryAfterClose(event.client) }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
@@ -116,14 +117,13 @@ internal object ContainerSearch : Feature(
     override fun onDisable() {
         state.reset(keepQuery = false)
         shownBar = null
-        pressedBar = false
         leftStorage = false
         raster = null
         surface.close()
     }
 
     @JvmStatic
-    fun capturesInput(): Boolean = enabled && state.active && Minecraft.getInstance().gui.screen() === currentScreen
+    fun capturesInput(): Boolean = enabled && state.active && shownBar != null && Minecraft.getInstance().gui.screen() === currentScreen
 
     fun screenTakesText(): Boolean = capturesInput() || InputUtil.hasFocusedTextField(Minecraft.getInstance().gui.screen())
 
@@ -142,8 +142,8 @@ internal object ContainerSearch : Feature(
     internal fun claimClick(screen: AbstractContainerScreen<*>, x: Double, y: Double): Boolean {
         if (!enabled || screen !== currentScreen) return false
         val onBar = shownBar?.contains(x.toFloat(), y.toFloat()) == true
-        pressedBar = onBar
         state.setFocused(onBar)
+        if (onBar && InputUtil.hasFocusedTextField(screen)) screen.setFocused(null)
         return onBar
     }
 
@@ -163,16 +163,18 @@ internal object ContainerSearch : Feature(
                 state.reset(keepQueryAcrossScreens.value || leftStorage)
                 currentScreen = null
                 shownBar = null
-                pressedBar = false
             }
         }
         ScreenEvents.beforeExtract(screen).register { _, _, _, _, _ -> if (screen === currentScreen) shownBar = null }
+        val presses = OverlayPresses()
         ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
-            StorageOverlay.showsStorage(screen) || !claimClick(screen, event.x(), event.y())
+            if (StorageOverlay.showsStorage(screen)) return@register true
+            !presses.press(event.button(), claimClick(screen, event.x(), event.y()))
         }
-        ScreenMouseEvents.allowMouseRelease(screen).register { _, _ -> !(screen === currentScreen && pressedBar) }
+        ScreenMouseEvents.allowMouseRelease(screen).register { _, event -> !presses.release(event.button()) }
+        ScreenMouseEvents.allowMouseDrag(screen).register { _, event, _, _ -> !presses.owns(event.button()) }
         ScreenKeyboardEvents.allowCharType(screen).register { _, event ->
-            if (!capturesInput()) return@register true
+            if (!capturesInput() || InputUtil.hasFocusedTextField(screen)) return@register true
             if (event.isAllowedChatCharacter) state.appendText(event.codepointAsString())
             false
         }
@@ -185,7 +187,7 @@ internal object ContainerSearch : Feature(
     }
 
     private fun render(event: ContainerRenderEvent) {
-        if (StorageOverlay.showsStorage(event.screen)) return
+        if (StorageOverlay.hidesBackground(event.screen)) return
         val matchCount = if (state.query.isBlank()) null else renderMatches(event)
         drawBar(event.screen, event.graphics, matchCount)
     }
@@ -228,6 +230,7 @@ internal object ContainerSearch : Feature(
             else -> keyHint()
         }
         if (drawBar(graphics, rect, bounds.scale, BarLook(state.query, state.active, badge))) shownBar = rect
+        else if (state.active) state.setFocused(false)
     }
 
     private fun keyHint(): String =

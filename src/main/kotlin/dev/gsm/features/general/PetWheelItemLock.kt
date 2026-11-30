@@ -15,27 +15,26 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.player.Player
 
 internal object PetItemLock : Feature(
-    "pet_item_lock", "Pet Item Lock", "sneak to use pet items so you dont swap one onto a pet by accident", Category.GENERAL,
+    "pet_item_lock", "pet item warning", "shows a warning when using a pet item", Category.GENERAL,
 ) {
     private var lastFeedbackAt: Long? = null
 
     init {
-        listen<BlockInteractEvent>(GsmMod.events) { event -> if (blocks(event.player, event.hand)) event.cancel() }
-        listen<EntityInteractEvent>(GsmMod.events) { event -> if (blocks(event.player, event.hand)) event.cancel() }
-        listen<ItemUseEvent>(GsmMod.events) { event -> if (blocks(event.player, event.hand)) event.cancel() }
+        listen<BlockInteractEvent>(GsmMod.events) { event -> warnOnUse(event.player, event.hand) }
+        listen<EntityInteractEvent>(GsmMod.events) { event -> warnOnUse(event.player, event.hand) }
+        listen<ItemUseEvent>(GsmMod.events) { event -> warnOnUse(event.player, event.hand) }
     }
 
-    private fun blocks(player: Player, hand: InteractionHand): Boolean {
-        if (!GsmMod.skyBlock.inSkyBlock || player.isShiftKeyDown) return false
+    private fun warnOnUse(player: Player, hand: InteractionHand) {
+        if (!GsmMod.skyBlock.inSkyBlock || player.isShiftKeyDown) return
         val metadata = SkyBlockItemUtil.metadata(player.getItemInHand(hand))
-        if (!PetItemLockLogic.isPetItem(metadata.id, metadata.lore)) return false
+        if (!PetItemLockLogic.isPetItem(metadata.id, metadata.lore)) return
         val now = nowMs()
         if (lastFeedbackAt.let { it == null || now - it >= FEEDBACK_INTERVAL_MS }) {
             lastFeedbackAt = now
-            ClientFeedback.sendActionbar("pet item locked, sneak to use it")
+            ClientFeedback.sendActionbar("using a pet item")
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), volume = 0.35f, pitch = 0.9f)
         }
-        return true
     }
 
     private const val FEEDBACK_INTERVAL_MS = 1_000L

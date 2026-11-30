@@ -36,13 +36,16 @@ internal class OwnSeaCreatures {
 
     fun awaiting(creature: String): Boolean = pending.any { it.creature == creature }
 
-    fun observe(sightings: List<Sighting>, player: Vec3, now: Long): List<Kill> = buildList {
+    fun observe(sightings: List<Sighting>, player: Vec3, now: Long): List<Kill> =
+        observe(sightings, player, now) { true }
+
+    fun observe(sightings: List<Sighting>, player: Vec3, now: Long, chunkLoaded: (Vec3) -> Boolean): List<Kill> = buildList {
         pending.removeAll { now - it.at > BIND_WINDOW_MILLIS }
         val present = sightings.associateBy(Sighting::id)
         firstSeen.keys.retainAll(present.keys)
         for (sighting in sightings) firstSeen.putIfAbsent(sighting.id, now)
         for (sighting in sightings) {
-            if (sighting.id in tracked || !sighting.visible) continue
+            if (sighting.id in tracked || !sighting.visible || sighting.health == 0.0) continue
             val seenAt = firstSeen.getValue(sighting.id)
             val catch = pending.firstOrNull { it.creature == sighting.creature && seenAt >= it.at - SPAWN_LEAD_MILLIS } ?: continue
             pending.remove(catch)
@@ -55,7 +58,8 @@ internal class OwnSeaCreatures {
             if (sighting == null) {
                 iterator.remove()
                 val nearby = creature.position.closerThan(player, KILL_RANGE)
-                if (nearby && now - creature.spawnedAt < BarnTimer.lifetime) add(Kill(creature.creature, now - creature.spawnedAt))
+                val age = now - creature.spawnedAt
+                if (nearby && age in 0 until BarnTimer.lifetime && chunkLoaded(creature.position)) add(Kill(creature.creature, age))
                 continue
             }
             creature.position = sighting.position
@@ -99,7 +103,7 @@ internal class OtherRareCreatures {
         firstSeen.keys.retainAll(present)
         settled.retainAll(present)
         for (sighting in sightings) {
-            if (sighting.id in settled || !FishingParsers.isRareCreature(sighting.creature)) continue
+            if (sighting.id in settled || sighting.health == 0.0 || !FishingParsers.isRareCreature(sighting.creature)) continue
             if (own.owns(sighting.id)) {
                 settled += sighting.id
                 continue

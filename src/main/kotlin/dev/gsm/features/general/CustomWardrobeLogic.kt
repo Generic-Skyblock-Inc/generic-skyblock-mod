@@ -20,7 +20,7 @@ internal object CustomWardrobeLogic {
     const val CARD_HEIGHT = CARD_HEADER + PIECES * PIECE_SIZE + 4
     private val pagePattern = Regex("""^\((\d+)/(\d+)\) """)
 
-    fun buttonSlot(index: Int): Int = WardrobeLogic.equipSlots.first + index
+    fun buttonSlot(index: Int): Int = WardrobeMenu.ARMOR.equipSlots[index]
 
     fun pieceSlots(index: Int): List<Int> = (0 until PIECES).map { piece -> piece * SLOTS_PER_PAGE + index }
 

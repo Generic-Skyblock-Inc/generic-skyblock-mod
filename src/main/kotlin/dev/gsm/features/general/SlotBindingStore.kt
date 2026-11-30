@@ -1,13 +1,16 @@
 package dev.gsm.features.general
 
 import dev.gsm.util.JsonFiles
+import java.io.IOException
 import java.nio.file.Path
 
 internal class SlotBindingStore(private val path: Path) {
+    private var writable = true
     var bindings = emptyMap<Int, Int>()
         private set
 
     fun load() {
+        writable = false
         bindings = JsonFiles.readRecoverable(path) { content, _ ->
             val stored = JsonFiles.prettyJson.decodeFromString<Map<Int, Int>>(content)
             require(stored.all { (inventory, hotbar) -> SlotBindingLogic.isInventory(inventory) && SlotBindingLogic.isHotbar(hotbar) }) {
@@ -15,6 +18,7 @@ internal class SlotBindingStore(private val path: Path) {
             }
             stored
         }.orEmpty()
+        writable = true
     }
 
     fun bind(inventory: Int, hotbar: Int) {
@@ -25,7 +29,9 @@ internal class SlotBindingStore(private val path: Path) {
     fun unbind(inventory: Int) = save(bindings - inventory)
 
     private fun save(next: Map<Int, Int>) {
-        JsonFiles.writeAtomic(path, "gsm-slot-binding-", JsonFiles.prettyJson.encodeToString(next.entries.sortedBy { it.key }.associate { it.key to it.value }))
+        if (!writable) throw IOException("reload slot bindings before saving")
+        val content = if (next.isEmpty()) null else JsonFiles.prettyJson.encodeToString<Map<Int, Int>>(next.toSortedMap())
+        JsonFiles.writeOrDelete(path, "gsm-slot-binding-", content)
         bindings = next
     }
 }

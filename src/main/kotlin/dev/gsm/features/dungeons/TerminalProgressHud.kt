@@ -31,7 +31,7 @@ internal object TerminalProgressHud : Feature(
     private val waypointKindLabels = GoldorTaskKind.entries.map { it.label.lowercase() }
     private val progressHud = hud(
         "terminal_progress", "Terminal progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("Section 2/4 · 4/8", "Terminals 3/5: Alice, Bob", "Device 0/1", "Levers 1/2: Carl", "Gate: closed"),
+        listOf("Section 2/4, 4/8", "Terminals 3/5: Alice, Bob", "Device 0/1", "Levers 1/2: Carl", "Gate: closed"),
     )
     private val customTitles = group("titles") { toggle("custom_titles", "custom terminal titles") }
     private val ownTitlesOnly = group("titles") { toggle("own_titles_only", "only my titles") }
@@ -61,6 +61,10 @@ internal object TerminalProgressHud : Feature(
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
             syncRun()
+            if (DungeonState.runFinished) {
+                if (tracker.active) clear()
+                return@listen
+            }
             val level = event.client.level
             if (inactiveWaypoints.value && level != null && ++ticks % LABEL_SCAN_TICKS == 0L) scanLabels(level)
         }
@@ -83,6 +87,7 @@ internal object TerminalProgressHud : Feature(
     private fun clear() {
         tracker.clear()
         waypoints.clear()
+        ticks = 0
     }
 
     fun replaceTitle(text: Component): Component? {
@@ -132,8 +137,7 @@ internal object TerminalProgressHud : Feature(
         }
     }
 
-    private fun recordWaypoint(task: GoldorTask) {
-        val section = tracker.current?.number ?: return
+    private fun recordWaypoint(section: Int, task: GoldorTask) {
         val completer = Minecraft.getInstance().level?.players()?.firstOrNull { it.gameProfile.name() == task.player }
         waypoints.completed(section, task.kind, completer?.x, completer?.y, completer?.z)
     }
@@ -152,17 +156,24 @@ internal object TerminalProgressHud : Feature(
     }
 
     private fun onChat(raw: String) {
+        if (DungeonState.runFinished || DungeonBossParser.isDefeat(raw)) {
+            clear()
+            return
+        }
         if (stripFormatting(raw).trim() == GoldorTaskChat.STORM_DEFEATED) {
             tracker.start()
             return
         }
         GoldorTaskChat.parse(raw)?.let {
-            recordWaypoint(it)
-            tracker.observe(it)
+            tracker.observeCompletion(it)?.let { section -> recordWaypoint(section, it) }
             return
         }
         when (val message = DungeonBossParser.parse(raw)) {
-            is DungeonBossMessage.PhaseStarted -> if (message.phase == DungeonBossPhase.GOLDOR) tracker.start()
+            is DungeonBossMessage.PhaseStarted -> when {
+                message.phase == DungeonBossPhase.GOLDOR -> tracker.start()
+                message.phase > DungeonBossPhase.GOLDOR -> tracker.coreOpened()
+                else -> Unit
+            }
             DungeonBossMessage.GateDestroyed -> tracker.gateDestroyed()
             DungeonBossMessage.CoreOpening -> tracker.coreOpened()
             else -> Unit

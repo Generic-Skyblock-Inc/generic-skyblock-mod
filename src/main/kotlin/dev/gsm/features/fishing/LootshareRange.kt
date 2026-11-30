@@ -43,7 +43,7 @@ internal object LootshareRange : Feature(
         }
         val sightings = stands.mapNotNull { stand ->
             val plate = stand.customName?.string?.let(FishingParsers::nameplate) ?: return@mapNotNull null
-            if (!FishingParsers.isRareCreature(plate.creature)) return@mapNotNull null
+            if (plate.health == null || plate.health <= 0 || !FishingParsers.isRareCreature(plate.creature)) return@mapNotNull null
             LootshareCircles.Sighting(stand.id, stand.position(), player.hasLineOfSight(stand))
         }
         circles = tracker.observe(sightings, player.position(), nowMs())

@@ -88,9 +88,9 @@ internal object SlayerQuestLogic {
             if (questMs != null) append(if (killMs != null) ", quest ${formatDuration(questMs)}" else " quest took ${formatDuration(questMs)}")
             when {
                 record == null -> Unit
-                record.previousBestMs == null -> append(" · first pb")
-                record.newBest -> append(" · new pb, was ${seconds(record.previousBestMs)}")
-                else -> append(" · pb ${seconds(record.previousBestMs)}")
+                record.previousBestMs == null -> append(", first pb")
+                record.newBest -> append(", new pb, was ${seconds(record.previousBestMs)}")
+                else -> append(", pb ${seconds(record.previousBestMs)}")
             }
         }
     }

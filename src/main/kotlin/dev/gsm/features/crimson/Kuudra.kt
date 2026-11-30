@@ -1,7 +1,6 @@
 package dev.gsm.features.crimson
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.ChatMessageEvent
@@ -64,8 +63,8 @@ internal object Kuudra : Feature(
 
     private val splitsHud = group("HUD") { toggle("splits_hud", "Splits HUD", true) }
     private val hudPosition = group("HUD") {
-        hud("splits_position", "Kuudra HUD position", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("Phase: Build · 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72% · 3 building", "FRESH 8.2s · 2 active"))
+        hud("splits_position", "kuudra splits", HudBounds(x = 8f, y = 8f),
+            listOf("Phase: Build, 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72%, 3 building", "FRESH 8.2s, 2 active"))
     }
     private val chestProfitOverlay = group("HUD") { toggle("chest_profit_overlay", "Chest profit overlay", true) }
     private val phaseAlerts = group("Alerts") { toggle("phase_alerts", "Phase alerts", true) }
@@ -75,8 +74,8 @@ internal object Kuudra : Feature(
     private val buildPiles = group("World Highlights") { toggle("build_piles", "Build pile progress", true) }
     private val pileColor = group("World Highlights") { color("pile_color", "Build pile color", 0xFFFF5555.toInt()) }
     private val supplyTimes = group("Alerts") { toggle("supply_times", "supply pickup times in chat", true) }
-    private val announceFresh = group("Party") { toggle("announce_fresh", "Announce Fresh Tools in party chat") }
-    private val announceSupplyTime = group("Party") { toggle("announce_supply_time", "announce your supply time in party chat") }
+    private val announceFresh = group("Party") { toggle("announce_fresh", "share fresh tools in party") }
+    private val announceSupplyTime = group("Party") { toggle("announce_supply_time", "share your supply time in party") }
 
     private data class Marker(val position: BlockPos, val label: String)
     private data class RewardSlot(val slot: Slot, val reward: KuudraChestProfit.Reward)
@@ -89,6 +88,7 @@ internal object Kuudra : Feature(
     private var chestScreen: AbstractContainerScreen<*>? = null
     private var chestItems = emptyList<ItemStack>()
     private var chestPrices: PriceService.Snapshot? = null
+    private var chestEssenceMultiplier = 1.0
     private var chestOverlay: ChestOverlay? = null
 
     @Volatile
@@ -123,7 +123,7 @@ internal object Kuudra : Feature(
         if (event.actionbar) return
         val now = nowMs()
         val player = Minecraft.getInstance().player?.gameProfile?.name
-        val update = tracker.onChat(event.plain, now, player) ?: return
+        val update = tracker.onChat(event.plain, now, player, KuudraTiers.fromArea(GsmMod.skyBlock.area)) ?: return
         val phase = update.entered
         if (phase != null) {
             scanDelay = 0
@@ -134,11 +134,11 @@ internal object Kuudra : Feature(
             if (phaseAlerts.value) {
                 val title = when (phase) {
                     Phase.STUN -> "Kuudra stun"
-                    Phase.DPS -> "Kuudra stunned · DPS ready"
+                    Phase.DPS -> "Kuudra stunned, DPS ready"
                     Phase.COMPLETE -> "Kuudra down"
                     else -> phase.label
                 }
-                val detail = update.previousSplit?.let { "${it.phase.label} · ${splitTime(it.durationMs)}" }.orEmpty()
+                val detail = update.previousSplit?.let { "${it.phase.label}, ${splitTime(it.durationMs)}" }.orEmpty()
                 PopupManager.banner(title, detail, tag = "kuudra_phase_${phase.name.lowercase()}")
             }
         }
@@ -161,19 +161,19 @@ internal object Kuudra : Feature(
         return buildList {
             val phase = tracker.phase.label
             val split = tracker.phaseElapsedMs(now)
-            add(if (split == null) "Phase: $phase" else "Phase: $phase · ${splitTime(split)}")
+            add(if (split == null) "Phase: $phase" else "Phase: $phase, ${splitTime(split)}")
             tracker.elapsedMs(now)?.let { add("Elapsed: ${splitTime(it)}") }
             if (tracker.phase in Phase.SUPPLIES..Phase.BUILD) {
                 add("Supplies: ${tracker.suppliesRecovered}/${SupplyPile.entries.size}")
             }
             if (tracker.phase == Phase.BUILD) {
                 val builders = tracker.builders
-                add(if (builders > 0) "Build: ${tracker.buildPercent}% · $builders building" else "Build: ${tracker.buildPercent}%")
+                add(if (builders > 0) "Build: ${tracker.buildPercent}%, $builders building" else "Build: ${tracker.buildPercent}%")
             }
             if (freshTimer.value) {
                 val remaining = tracker.freshRemainingMs(now)
                 val freshers = tracker.activeFreshCount(now)
-                if (remaining > 0) add("FRESH ${seconds(remaining)}s · $freshers active")
+                if (remaining > 0) add("FRESH ${seconds(remaining)}s, $freshers active")
                 else if (freshers > 0) add("Fresh Tools: $freshers active")
             }
             bossHealth?.let {
@@ -195,7 +195,7 @@ internal object Kuudra : Feature(
             }
             Phase.BUILD -> {
                 val stands = level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive && it.hasCustomName() }
-                if (splitsHud.value && tracker.buildPercent < 100) {
+                if (splitsHud.value) {
                     for (stand in stands) stand.customName?.string?.let(tracker::observeBuildProgress)
                 }
                 pileMarkers = if (buildPiles.value) stands.mapNotNull { stand ->
@@ -239,7 +239,7 @@ internal object Kuudra : Feature(
         return buildList {
             addAll(drops)
             for (pile in tracker.missingSupplyPiles) {
-                add(Marker(BlockPos(pile.x, pile.y, pile.z), "Place supply · ${pile.label}"))
+                add(Marker(BlockPos(pile.x, pile.y, pile.z), "Place supply, ${pile.label}"))
             }
         }
     }
@@ -276,15 +276,19 @@ internal object Kuudra : Feature(
         }
         val slots = screen.chestSlots()
         val prices = GsmMod.prices.currentSnapshot()
+        val essenceMultiplier = CrimsonHelpers.kuudraEssenceMultiplier
         val sameItems = slots.size == chestItems.size && slots.indices.all { ItemStack.matches(slots[it].item, chestItems[it]) }
-        if (screen === chestScreen && sameItems && prices === chestPrices) return
+        if (screen === chestScreen && sameItems && prices === chestPrices && chestEssenceMultiplier == essenceMultiplier) return
         if (screen !== chestScreen || !sameItems) chestItems = slots.map { it.item.copy() }
         chestScreen = screen
         chestPrices = prices
-        chestOverlay = buildChestOverlay(chest, slots, prices)
+        chestEssenceMultiplier = essenceMultiplier
+        chestOverlay = buildChestOverlay(chest, slots, prices, essenceMultiplier)
     }
 
-    private fun buildChestOverlay(chest: KuudraChestProfit.Chest, slots: List<Slot>, prices: PriceService.Snapshot): ChestOverlay? {
+    private fun buildChestOverlay(
+        chest: KuudraChestProfit.Chest, slots: List<Slot>, prices: PriceService.Snapshot, essenceMultiplier: Double,
+    ): ChestOverlay? {
         val open = slots.getOrNull(OPEN_CHEST_SLOT)?.takeIf { !it.item.isEmpty } ?: return null
         val openData = SkyBlockItemUtil.metadata(open.item)
         if (openData.displayName !in setOf("Open Reward Chest", "Free Chest", "Paid Chest")) return null
@@ -298,12 +302,12 @@ internal object Kuudra : Feature(
         }
         val rewards = if (rewardSlots.isEmpty()) KuudraChestProfit.rewardsFromLore(openData.lore) else rewardSlots.map(RewardSlot::reward)
         if (rewards.isEmpty()) return null
-        val profit = KuudraChestProfit.calculate(rewards, cost, prices::unitPrice) { id ->
+        val profit = KuudraChestProfit.calculate(rewards, cost, prices::unitPrice, essenceMultiplier) { id ->
             prices.bazaar[id]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.unitPrice(id)
         }
         val sign = if (profit.net > 0) "+" else ""
-        val estimate = if (profit.estimated) " est." else ""
-        val label = "Profit: $sign${formatCoins(profit.net)}$estimate · Cost: ${formatCoins(profit.cost)}"
+        val estimate = if (profit.estimated) " est" else ""
+        val label = "profit: $sign${formatCoins(profit.net)}$estimate, cost: ${formatCoins(profit.cost)}"
         val values = rewardSlots.zip(profit.rewardValues) { reward, value ->
             SlotValue(reward.slot, value?.let(::formatCoins) ?: "?", if (value == null) LOSS_COLOR else PROFIT_COLOR)
         }

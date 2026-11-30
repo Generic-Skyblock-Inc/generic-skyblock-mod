@@ -30,7 +30,7 @@ internal object AnvilHelperLogic {
                     result[name] = level
                     changed = true
                 }
-                current == level -> {
+                current == level && level < Int.MAX_VALUE -> {
                     result[name] = level + 1
                     upgraded = true
                 }
@@ -49,8 +49,8 @@ internal object AnvilHelperLogic {
     fun bookValue(enchantments: Map<String, Int>, price: (String) -> Double?): Double? {
         if (enchantments.isEmpty()) return null
         var total = 0.0
-        for ((name, level) in enchantments) total += price(bookId(name, level)) ?: return null
-        return total
+        for ((name, level) in enchantments) total += price(bookId(name, level))?.let(EconomyPrices::positivePrice) ?: return null
+        return total.takeIf(Double::isFinite)
     }
 
     fun worth(left: Map<String, Int>, right: Map<String, Int>, price: (String) -> Double?): Worth? {
@@ -58,7 +58,7 @@ internal object AnvilHelperLogic {
         if (combination.outcome == Outcome.NO_CHANGE) return null
         val inputs = (bookValue(left, price) ?: return null) + (bookValue(right, price) ?: return null)
         val result = bookValue(combination.result, price) ?: return null
-        return Worth(inputs, result)
+        return Worth(inputs, result).takeIf { inputs.isFinite() }
     }
 
     fun singleBook(enchantments: Map<String, Int>): Book? =

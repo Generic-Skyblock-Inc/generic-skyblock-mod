@@ -4,11 +4,20 @@ import dev.gsm.util.JsonFiles
 import java.io.IOException
 import java.nio.file.Path
 
-internal class DungeonWaypointStore(private val path: Path) {
+internal class DungeonWaypointStore(resolvePath: () -> Path) {
+    constructor(path: Path) : this({ path })
+
+    private val path by lazy(resolvePath)
+
     var pack = DungeonWaypointPack()
         private set
     var readable = false
         private set
+
+    fun invalidate() {
+        pack = DungeonWaypointPack()
+        readable = false
+    }
 
     fun load(): Exception? {
         if (readable) return null
@@ -28,7 +37,8 @@ internal class DungeonWaypointStore(private val path: Path) {
     fun update(change: (DungeonWaypointPack) -> DungeonWaypointPack): Boolean {
         if (!readable) return false
         val changed = change(pack)
-        JsonFiles.writeAtomic(path, "gsm-dungeon-waypoints-", DungeonWaypointCodec.encodeJson(changed, prettyPrint = true))
+        val content = changed.takeIf { it.size != 0 }?.let { DungeonWaypointCodec.encodeJson(it, prettyPrint = true) }
+        JsonFiles.writeOrDelete(path, "gsm-dungeon-waypoints-", content)
         pack = changed
         return true
     }

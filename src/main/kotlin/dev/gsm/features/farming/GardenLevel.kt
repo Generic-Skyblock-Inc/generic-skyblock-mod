@@ -26,7 +26,7 @@ internal object GardenLevel : Feature(
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val percent = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 1 }
     private val menuSlots = mapOf("Desk" to 4, "SkyBlock Menu" to 10)
-    private var readMenuState: Int? = null
+    private var readMenuState: Pair<AbstractContainerScreen<*>, Int>? = null
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { GardenProfileStore.observeTab(it.lines) }
@@ -44,6 +44,10 @@ internal object GardenLevel : Feature(
         HudManager.registerTextHud(this, display, ::lines)
     }
 
+    override fun onDisable() {
+        readMenuState = null
+    }
+
     private fun readMenu(client: Minecraft) {
         val screen = client.gui.screen() as? AbstractContainerScreen<*>
         val slot = screen?.let { menuSlots[it.title.string] }
@@ -51,14 +55,15 @@ internal object GardenLevel : Feature(
             readMenuState = null
             return
         }
-        val state = screen.menu.stateId
+        val state = screen to screen.menu.stateId
         if (state == readMenuState) return
-        readMenuState = state
         val stack = screen.chestSlots().getOrNull(slot)?.item?.takeUnless { it.isEmpty } ?: return
         val tiers = GardenRepo.data?.gardenExp ?: return
         val metadata = SkyBlockItemUtil.metadata(stack)
         val exp = GardenLevelLogic.menuExp(tiers, metadata.displayName, metadata.lore) ?: return
+        if (GardenProfileStore.current() == null) return
         GardenProfileStore.update { it.copy(gardenExperience = exp) }
+        readMenuState = state
     }
 
     private fun lines(): List<String> {

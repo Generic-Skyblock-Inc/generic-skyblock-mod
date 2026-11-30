@@ -117,7 +117,7 @@ internal object FishingParsers {
     private val book = Regex("""Enchanted Book \((Flash|Charm) (I|1)\)""", RegexOption.IGNORE_CASE)
     private val essence = Regex("""(.+) Essence""")
     private val shard = Regex("""(.+) Shard""")
-    private val catchDrop = Regex("""(?:[⛃\p{Co}]\s*)?(?:GOOD|GREAT|OUTSTANDING) CATCH! You caught (?:an? )?(.+)!""")
+    private val catchDrop = Regex("""You caught (?:an? )?(.+)!""")
     private val quantitySuffix = Regex("""(.+?)\s+x([\d,]+)""")
     private val quantityPrefix = Regex("""([\d,]+)x\s+(.+)""")
     private val coins = Regex("""([\d,]+) Coins""")
@@ -134,7 +134,14 @@ internal object FishingParsers {
         "Raw Cod" to "RAW_FISH", "Raw Salmon" to "RAW_FISH:1", "Tropical Fish" to "RAW_FISH:2",
         "Pufferfish" to "RAW_FISH:3", "Enchanted Raw Cod" to "ENCHANTED_RAW_FISH",
         "Enchanted Tropical Fish" to "ENCHANTED_CLOWNFISH", "Clay" to "CLAY_BALL",
+        "Rusty Coin" to "RUSTY_COIN",
     )
+    private val musicDiscIds = mapOf(
+        "13" to "GOLD_RECORD", "Cat" to "GREEN_RECORD", "Blocks" to "RECORD_3", "Chirp" to "RECORD_4",
+        "Far" to "RECORD_5", "Mall" to "RECORD_6", "Mellohi" to "RECORD_7", "Stal" to "RECORD_8",
+        "Strad" to "RECORD_9", "Ward" to "RECORD_10", "11" to "RECORD_11", "Wait" to "RECORD_12",
+    )
+    private val musicDiscs = musicDiscIds.values.toSet()
     private val fishingPet = """Baby Yeti|Squid|Flying Fish|Megalodon"""
     private val petDrop = Regex("""PET DROP! (?:(COMMON|UNCOMMON|RARE|EPIC|LEGENDARY) )?($fishingPet)(?: \(\+[\d,.]+[^)]*\))?""")
     private val petCatch = Regex("""\[Lvl 1] ($fishingPet)""")
@@ -190,12 +197,12 @@ internal object FishingParsers {
         return catchMessages[text] ?: commonCatch.matchEntire(text)?.groupValues?.get(1)?.let { creatureNames[it.lowercase()] }
     }
 
-    fun isTreasureCatch(raw: String): Boolean = catchDrop.matches(cleanFishingText(raw))
+    fun isTreasureCatch(raw: String): Boolean = FishingTrackerParsers.treasureTier(raw) != null
 
     fun petName(raw: String): String? {
         val text = cleanFishingText(raw)
         return petDrop.matchEntire(text)?.groupValues?.get(2)
-            ?: catchDrop.matchEntire(text)?.groupValues?.get(1)?.let(petCatch::matchEntire)?.groupValues?.get(1)
+            ?: treasureDrop(text)?.let(petCatch::matchEntire)?.groupValues?.get(1)
     }
 
     data class Nameplate(val creature: String, val health: Double?, val maxHealth: Double?)
@@ -236,16 +243,26 @@ internal object FishingParsers {
             }
             return id?.let { Drop(it, count) }
         }
-        val caught = catchDrop.matchEntire(text)?.groupValues?.get(1) ?: return null
+        val caught = treasureDrop(text) ?: return null
         coins.matchEntire(caught)?.groupValues?.get(1)?.let { return count(it)?.let { amount -> Drop("COINS", amount) } }
         petCatch.matchEntire(caught)?.let { return pet(it.groupValues[1], petRarity.orEmpty()) }
         val (name, amount) = itemCount(caught)
         val id = rareItemIds[name] ?: treasureItemIds[name]
+            ?: name.takeIf { it.startsWith("Music Disc - ") }?.removePrefix("Music Disc - ")?.let(musicDiscIds::get)
             ?: essence.matchEntire(name)?.let { "ESSENCE_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}" }
             ?: shard.matchEntire(name)?.let { "SHARD_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}" }
             ?: SkyBlockNumbers.normalizeItemId(name)
         return id.takeIf(String::isNotEmpty)?.let { Drop(it, amount) }
     }
+
+    fun npcSellPrice(id: String): Double? = when {
+        id == "RUSTY_COIN" -> 1_000.0
+        id in musicDiscs -> 20.0
+        else -> null
+    }
+
+    private fun treasureDrop(text: String): String? =
+        FishingTrackerParsers.treasureBody(text)?.let(catchDrop::matchEntire)?.groupValues?.get(1)
 
     private fun pet(name: String, rarity: String): Drop {
         val type = SkyBlockNumbers.normalizeItemId(name)

@@ -19,15 +19,15 @@ import net.minecraft.world.phys.Vec3
 import kotlin.math.floor
 
 internal object TunnelMaps : Feature(
-    "tunnel_maps", "Tunnel Maps", "draws a path to a tunnels spot", Category.MINING,
+    "tunnel_maps", "Tunnel Maps", "routes to glacite tunnels spots", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS),
 ) {
-    private val target = dropdown("target", "Target", TunnelMapsLogic.targets, TunnelMapsLogic.COMMISSION)
-        .describedAs("commission follows your first unfinished collector commission")
-    private val nextSpot = keybind("next_spot", "Next spot key")
-    private val gemstoneColors = toggle("gemstone_colors", "Gemstone path colors", true).describedAs("colors the path by the target gemstone")
-    private val pathColor = color("path_color", "Path color", ARGB.opaque(DEFAULT_COLOR))
-    private val pathWidth = slider("path_width", "Path width", 3.0, 1.0..8.0)
+    private val target = dropdown("target", "target", TunnelMapsLogic.targets, TunnelMapsLogic.COMMISSION)
+        .describedAs("uses your first unfinished gemstone commission")
+    private val nextSpot = keybind("next_spot", "next spot key")
+    private val gemstoneColors = toggle("gemstone_colors", "gemstone path colors", true)
+    private val pathColor = color("path_color", "path color", ARGB.opaque(DEFAULT_COLOR))
+    private val pathWidth = slider("path_width", "path width", 3.0, 1.0..8.0)
 
     private val graph by lazy {
         val text = checkNotNull(TunnelMaps::class.java.getResourceAsStream(GRAPH_RESOURCE)) { "Missing $GRAPH_RESOURCE" }
@@ -39,20 +39,18 @@ internal object TunnelMaps : Feature(
 
     @Volatile
     private var shown: Shown? = null
-    private var shownName: String? = null
+    private var wasInTunnels = false
     private var ticks = 0
-    private var lastBlock: Long? = null
 
     private data class Shown(val points: List<Vec3>, val goal: Mark, val color: Int)
 
     init {
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { tick(it.client) }
         listen<KeyPressEvent>(GsmMod.events) { event ->
             if (event.consumed || Minecraft.getInstance().gui.screen() != null) return@listen
             if (!InputUtil.matchesKey(nextSpot.value, event.key)) return@listen
             if (shown == null) return@listen
             route.skip(nowMs())
-            lastBlock = null
             event.consume()
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -64,19 +62,16 @@ internal object TunnelMaps : Feature(
     private fun tick(client: Minecraft) {
         val player = client.player
         val state = GsmMod.skyBlock
-        if (player == null || CommissionWaypointsLogic.region(state.island, state.area) != CommissionWaypointsLogic.Region.GLACITE) {
-            if (shown != null) clear()
+        if (player == null || !state.inSkyBlock || CommissionWaypointsLogic.region(state.island, state.area) != CommissionWaypointsLogic.Region.GLACITE) {
+            if (wasInTunnels) clear()
             return
         }
+        wasInTunnels = true
         if (ticks++ % UPDATE_TICKS != 0) return
-        val block = packBlock(player.x, player.y, player.z)
         val name = when (val selected = target.value) {
             TunnelMapsLogic.COMMISSION -> TunnelMapsLogic.commissionTarget(state.commissions, graph.locations.keys)
             else -> selected
         }
-        if (block == lastBlock && name == shownName) return
-        lastBlock = block
-        shownName = name
         val path = route.update(name, player.x, player.y, player.z, nowMs())
         shown = path?.let { found ->
             val goal = found.goal
@@ -94,13 +89,9 @@ internal object TunnelMaps : Feature(
         MiningWaypointRender.render(event, listOf(current.goal), MiningWaypointRender.Style.BOX, beacon = true)
     }
 
-    private fun packBlock(x: Double, y: Double, z: Double): Long =
-        (floor(x).toLong() and 0x3FFFFF) or ((floor(z).toLong() and 0x3FFFFF) shl 22) or ((floor(y).toLong() and 0xFFFFF) shl 44)
-
     private fun clear() {
         shown = null
-        shownName = null
-        lastBlock = null
+        wasInTunnels = false
         ticks = 0
         if (routeHolder.isInitialized()) route.reset()
     }

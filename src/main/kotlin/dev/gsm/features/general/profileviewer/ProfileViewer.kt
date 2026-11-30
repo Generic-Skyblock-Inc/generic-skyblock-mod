@@ -4,14 +4,18 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
+import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.HypixelApi
+import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.net.then
 import dev.gsm.core.repo.NeuRepo
+import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.features.economy.ItemValueRules
 import dev.gsm.features.economy.ItemValueTooltip
 import dev.gsm.features.economy.MarketPrices
 import dev.gsm.features.general.HypixelApiSettings
@@ -22,13 +26,14 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Player
 
 internal object ProfileViewer : Feature(
-    "profile_viewer", "Profile Viewer", "/gsm pv [name] shows a players skyblock profile", Category.GENERAL,
+    "profile_viewer", "profile viewer", "view profiles with /gsm pv [name]", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val lookKey = keybind("look_key", "open for looked at player")
@@ -52,6 +57,9 @@ internal object ProfileViewer : Feature(
     override fun onDisable() {
         pending?.cancel()
         pending = null
+        val screen = Minecraft.getInstance().gui.screen() as? ProfileViewerScreen ?: return
+        val loading = screen.load as? ProfileLoad.Loading ?: return
+        screen.load = ProfileLoad.Failed(loading.name, "profile viewer is off")
     }
 
     private fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("pv")
@@ -77,37 +85,74 @@ internal object ProfileViewer : Feature(
         Minecraft.getInstance().connection?.onlinePlayers?.map { it.profile.name() }?.filter(ProfileNames::valid).orEmpty()
 
     private fun open(name: String) {
+        if (!enabled || !ProfileNames.valid(name)) return
         val client = Minecraft.getInstance()
         pending?.cancel()
+        pending = null
         val cached = cache.get(name, nowMs())
-        val screen = ProfileViewerScreen(cached?.let(ProfileLoad::Ready) ?: ProfileLoad.Loading(name), ::buildView) { NeuRepo.index?.leveling }
+        val api = HypixelApiSettings.api
+        val initial = cached?.let(ProfileLoad::Ready) ?: when (api.keyState()) {
+            HypixelKey.State.Missing -> ProfileLoad.Failed(name, MISSING_KEY)
+            HypixelKey.State.Malformed -> ProfileLoad.Failed(name, "check your key in hypixel api settings")
+            is HypixelKey.State.Present -> ProfileLoad.Loading(name)
+        }
+        val screen = ProfileViewerScreen(initial, GsmMod.prices::currentSnapshot, NeuRepo::index, ItemValueTooltip::currentRules)
         client.gui.setScreen(screen)
-        if (cached != null) return
-        pending = HypixelApiSettings.api.fetch({ loadPlayer(name) }) { result ->
-            val load = when (result) {
+        if (initial !is ProfileLoad.Loading) return
+        val request = api.fetch({ loadPlayer(name) }) { result ->
+            if (!enabled || client.gui.screen() !== screen) return@fetch
+            pending = null
+            screen.load = when (result) {
                 is ApiResult.Ok -> ProfileLoad.Ready(result.value).also { cache.put(name, result.value, nowMs()) }
-                ApiResult.NoKey -> ProfileLoad.Failed(name, "no hypixel api key, set one in gsm settings")
+                ApiResult.NoKey -> ProfileLoad.Failed(name, MISSING_KEY)
                 is ApiResult.Failed -> ProfileLoad.Failed(name, ProfileNames.failureText(result))
             }
-            if (client.gui.screen() === screen) screen.load = load
+        }
+        if (request == null) {
+            screen.load = ProfileLoad.Failed(name, "hypixel api unavailable")
+            return
+        }
+        pending = request
+        ScreenEvents.remove(screen).register {
+            if (pending === request) {
+                pending = null
+                request.cancel()
+            }
         }
     }
 
     private suspend fun HypixelApi.loadPlayer(name: String): ApiResult<LoadedPlayer> =
         mojangProfile(name).then { player ->
             profiles(player.uuid).then { root ->
-                val collections = (skyBlockCollections() as? ApiResult.Ok)?.value?.let(ProfileCollections::definitions).orEmpty()
-                ApiResult.Ok(LoadedPlayer(player, ProfileParser.profiles(root, player.uuid), collections))
+                val profiles = ProfileParser.profiles(root, player.uuid)
+                val collections = if (profiles.any { it.collections != null }) {
+                    (skyBlockCollections() as? ApiResult.Ok)?.value?.let(ProfileCollections::definitions).orEmpty()
+                } else emptyList()
+                ApiResult.Ok(LoadedPlayer(player, profiles, collections))
             }
         }
 
-    private fun buildView(data: ProfileData, collections: List<CollectionDefinition>): ProfileView {
-        val repo = NeuRepo.index
-        val networth = ProfileNetworth(MarketPrices(GsmMod.prices.currentSnapshot()), repo, ItemValueTooltip.currentRules())
-        return ProfileViews.build(data, collections, repo, networth)
-    }
-
     private const val MAX_CACHED_PLAYERS = 8
+    private const val MISSING_KEY = "set a key in hypixel api settings"
+}
+
+internal class ProfileViewCache(private val rules: () -> ItemValueRules) {
+    private val views = HashMap<String, ProfileView>()
+    private var priceSnapshot: PriceService.Snapshot? = null
+    private var repository: NeuRepoIndex? = null
+
+    fun clear() = views.clear()
+
+    fun get(data: ProfileData, collections: List<CollectionDefinition>, prices: PriceService.Snapshot, repo: NeuRepoIndex?): ProfileView {
+        if (prices !== priceSnapshot || repo !== repository) {
+            priceSnapshot = prices
+            repository = repo
+            clear()
+        }
+        return views.getOrPut(data.profileId) {
+            ProfileViews.build(data, collections, repo, ProfileNetworth(MarketPrices(prices), repo, rules()))
+        }
+    }
 }
 
 internal object ProfileNames {

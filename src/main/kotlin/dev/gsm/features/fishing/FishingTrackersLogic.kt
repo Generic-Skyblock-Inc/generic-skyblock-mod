@@ -4,7 +4,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.formatShortDuration
 
-internal enum class TreasureTier { GOOD, GREAT, OUTSTANDING }
+internal enum class TreasureTier { GOOD, GREAT, OUTSTANDING, MUSICAL }
 
 internal enum class CatchScope { ANYWHERE, HOTSPOT, PLHLEGBLAST_POOL }
 
@@ -89,7 +89,7 @@ internal object AreaTracking {
 }
 
 internal object FishingTrackerParsers {
-    private val treasure = Regex("""(?:[⛃\p{Co}]\s*)?(GOOD|GREAT|OUTSTANDING)(?: JUNK)? CATCH!.*""")
+    private val treasure = Regex("""(?:[⛃♪\p{Co}]\s*)?(GOOD|GREAT|OUTSTANDING|MUSICAL)(?: JUNK)? CATCH!\s*(.*)""")
     private val rareDrop = Regex("""(?:VERY |CRAZY )?RARE DROP!\s+(.+?)(?:\s+x[\d,]+)?(?:\s+\(\+[\d,.]+%? .*?Magic Find\))?""")
     private val dye = Regex("""(?:SUPER )?WOW! (.+?) (?:found|lootshared)(?: an?)? (.+? Dye)(?: #[\d,]+)?!.*""")
     private val rank = Regex("""^\[[^]]+]\s*""")
@@ -100,6 +100,8 @@ internal object FishingTrackerParsers {
     fun treasureTier(raw: String): TreasureTier? =
         treasure.matchEntire(cleanFishingText(raw))?.groupValues?.get(1)?.let(TreasureTier::valueOf)
 
+    fun treasureBody(raw: String): String? = treasure.matchEntire(cleanFishingText(raw))?.groupValues?.get(2)
+
     fun rareDropItem(raw: String): String? = rareDrop.matchEntire(cleanFishingText(raw))?.groupValues?.get(1)?.trim()
 
     fun ownDye(raw: String, playerName: String): String? {
@@ -108,4 +110,6 @@ internal object FishingTrackerParsers {
         return match.groupValues[2].takeIf { finder.equals(playerName, ignoreCase = true) }
     }
 }
-internal fun formatAgo(millis: Long): String = formatShortDuration(millis.coerceAtLeast(0) / 1000, smallest = ShortTimeUnit.MINUTES)
+internal fun formatAgo(millis: Long): String = formatShortDuration(
+    millis.coerceAtLeast(0) / 1000, smallest = if (millis < 3_600_000) ShortTimeUnit.SECONDS else ShortTimeUnit.MINUTES,
+)

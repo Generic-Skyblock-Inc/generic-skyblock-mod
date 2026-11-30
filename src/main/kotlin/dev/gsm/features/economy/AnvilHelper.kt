@@ -94,6 +94,7 @@ internal object AnvilHelper : Feature(
             .append(Component.literal(" -> ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(formatCoins(worth.result)).withStyle(ChatFormatting.GOLD))
             .append(Component.literal(" $sign${formatCoins(worth.profit)}").withStyle(profitColor))
+            .append(Component.literal(" before fees").withStyle(ChatFormatting.GRAY))
     }
 
     private fun render(event: ContainerRenderEvent) {

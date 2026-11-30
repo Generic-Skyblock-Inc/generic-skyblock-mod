@@ -45,11 +45,7 @@ internal object DeviceSolvers : Feature(
     private val simonSecondColor = group("Simon Says") { color("simon_second_color", "Second button", 0x7FFFAA00) }
     private val simonLaterColor = group("Simon Says") { color("simon_later_color", "Later buttons", 0x7FFF5555) }
     private val simonAnnounce = group("Simon Says") { toggle("simon_announce", "Announce progress in party chat") }
-    private val simonBlockWrong = group("Simon Says") { toggle("simon_block_wrong", "Block wrong clicks") }
-    private val simonSneakBypass = group("Simon Says") { toggle("simon_sneak_bypass", "Sneak to allow wrong clicks", true) }
     private val arrowAlign = group("Arrow Align") { toggle("arrow_align", "Arrow Align solver", true) }
-    private val arrowAlignBlockWrong = group("Arrow Align") { toggle("arrow_align_block_wrong", "Block wrong clicks") }
-    private val arrowAlignSneakBypass = group("Arrow Align") { toggle("arrow_align_sneak_bypass", "Sneak to allow wrong clicks", true) }
     private val arrowsDevice = group("Arrows Device") { toggle("arrows_device", "Arrows Device solver", true) }
     private val arrowsCompleteAlert = group("Arrows Device") { toggle("arrows_complete_alert", "Device complete alert", true) }
     private val arrowsMarkedColor = group("Arrows Device") { color("arrows_marked_color", "Hit blocks", 0x7F55FFFF) }
@@ -85,6 +81,7 @@ internal object DeviceSolvers : Feature(
     private var simonRemaining = emptyList<BlockPos>()
     private var unlitLevers = emptyList<AABB>()
     private var tick = 0L
+    private var run = DungeonState.run
 
     init {
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
@@ -99,6 +96,7 @@ internal object DeviceSolvers : Feature(
     override fun onDisable() = clear()
 
     private fun clear() {
+        run = DungeonState.run
         simon.clear()
         arrows.clear()
         align.clear()
@@ -110,10 +108,12 @@ internal object DeviceSolvers : Feature(
 
     private fun inGoldorPhase(player: Player): Boolean {
         val progress = DungeonState.progress ?: return false
-        return !progress.abandoned && DeviceSolverLogic.inGoldorPhase(progress.floor, progress.bossEntered, player.y)
+        return run == DungeonState.run && !DungeonState.runFinished && !progress.abandoned &&
+            DeviceSolverLogic.inGoldorPhase(progress.floor, progress.bossEntered, player.y)
     }
 
     private fun onTick(event: ClientTickEvent) {
+        if (run != DungeonState.run) clear()
         val level = event.client.level ?: return
         val player = event.client.player ?: return
         tick++
@@ -121,9 +121,13 @@ internal object DeviceSolvers : Feature(
             simonRemaining = emptyList()
             unlitLevers = emptyList()
             align.clear()
+            targetPracticePlate.clear()
             return
         }
-        if (simonSays.value) updateSimon(level)
+        if (simonSays.value) updateSimon(level) else {
+            simon.clear()
+            simonRemaining = emptyList()
+        }
         if (arrowAlign.value) updateArrowAlign(level, player) else align.clear()
         if (arrowsDevice.value) updateArrows(level, player)
         unlitLevers = if (lightsOn.value) findUnlitLevers(level) else emptyList()
@@ -150,14 +154,8 @@ internal object DeviceSolvers : Feature(
         if (event.hand != InteractionHand.MAIN_HAND || !simonSays.value || !inGoldorPhase(event.player)) return
         val slot = event.hit.blockPos.east()
         if (slot !in simonSlots) return
-        val blockWrong = DeviceSolverLogic.blocksWrongClicks(simonBlockWrong.value, simonSneakBypass.value, event.player.isShiftKeyDown)
-        when (val click = simon.click(slot, blockWrong)) {
-            SimonClick.Blocked -> event.cancel()
-            is SimonClick.Allowed -> {
-                val round = click.completedRound
-                if (round != null && simonAnnounce.value) ClientFeedback.sendPartyChat("SS $round/5")
-            }
-        }
+        val round = simon.click(slot)
+        if (round != null && simonAnnounce.value) ClientFeedback.sendPartyChat("SS $round/5")
         simonRemaining = simon.remaining
     }
 
@@ -166,10 +164,7 @@ internal object DeviceSolvers : Feature(
         val frame = event.entity as? ItemFrame ?: return
         if (!frame.item.`is`(Items.ARROW)) return
         val index = ArrowAlignLogic.frameIndex(frame.blockPosition()) ?: return
-        val blockWrong = DeviceSolverLogic.blocksWrongClicks(
-            arrowAlignBlockWrong.value, arrowAlignSneakBypass.value, event.player.isShiftKeyDown,
-        )
-        if (align.click(index, blockWrong, tick) == ClickVerdict.BLOCK) event.cancel()
+        align.click(index, tick)
     }
 
     private fun simonButton(state: BlockState): SimonButton = when {
@@ -213,8 +208,9 @@ internal object DeviceSolvers : Feature(
 
     private fun updateArrows(level: ClientLevel, player: LocalPlayer) {
         val anchor = ArrowsDeviceLogic.targets.first()
-        if (arrows.completed || !level.hasChunk(anchor.x shr 4, anchor.z shr 4)) return
+        if (!level.hasChunk(anchor.x shr 4, anchor.z shr 4)) return
         if (plateReleased(level)) arrows.clear()
+        if (arrows.completed) return
         arrows.observe(ArrowsDeviceLogic.targets.associateWith { pos ->
             val state = level.getBlockState(pos)
             when {

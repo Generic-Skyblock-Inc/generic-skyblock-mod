@@ -44,21 +44,21 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
 internal object CrystalHollows : Feature(
-    "crystal_hollows", "Crystal Hollows Waypoints", "marks hollows spots and solves the wishing compass",
+    "crystal_hollows", "Crystal Hollows Waypoints", "hollows waypoints and compass solver",
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
     private val markAreas = group(WAYPOINTS) {
-        toggle("mark_areas", "Mark visited areas", true).describedAs("marks structures and npcs as you find them")
+        toggle("mark_areas", "mark visited areas and npcs", true)
     }
     private val readChat = group(WAYPOINTS) {
-        toggle("read_chat", "Shared coords", true).describedAs("marks spots people send in chat")
+        toggle("read_chat", "mark coords from chat", true)
     }
     private val beacon = group(WAYPOINTS) { toggle("beacon", "Beacon line") }
     private val deathWaypoint = group(WAYPOINTS) {
-        toggle("death_waypoint", "death waypoint", true).describedAs("marks where you died")
+        toggle("death_waypoint", "death waypoint", true)
     }
     private val compassSolver = group(COMPASS) { toggle("wishing_compass", "Wishing compass solver", true) }
-    private val areaWalls = group(AREAS) { toggle("area_walls", "Area walls").describedAs("outlines the zone youre in") }
+    private val areaWalls = group(AREAS) { toggle("area_walls", "outline the current zone") }
     private val nucleusBarriers = group(AREAS) { toggle("nucleus_barriers", "Nucleus barriers") }
     private val mapHud = group(MAP) { hud("crystals_map", "Crystals map", HudBounds(x = 8f, y = 40f, anchor = HudAnchor.CENTER_LEFT)) }
 
@@ -97,12 +97,16 @@ internal object CrystalHollows : Feature(
 
     override fun onDisable() = clear()
 
-    private fun inHollows() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CRYSTAL_HOLLOWS
+    private fun inHollows() = enabled && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island == SkyBlockIsland.CRYSTAL_HOLLOWS
 
     private fun onTick(event: ClientTickEvent) {
         val player = event.client.player ?: return
         val level = event.client.level ?: return
-        if (compassSolver.value) startPacketTap(event.client, level) else stopPacketTap()
+        if (compassSolver.value) startPacketTap(event.client, level)
+        else {
+            stopPacketTap()
+            solver.reset()
+        }
         deaths.tick(position(player.blockPosition()))
         if (!markAreas.value) return
         val location = CrystalHollowsLogic.locationForArea(GsmMod.skyBlock.area) ?: return
@@ -141,24 +145,24 @@ internal object CrystalHollows : Feature(
 
     private fun useMessage(outcome: UseOutcome): String? = when (outcome) {
         UseOutcome.FIRST_STARTED, UseOutcome.SECOND_STARTED -> null
-        UseOutcome.IN_NUCLEUS -> "Wishing compass: use it outside the Crystal Nucleus."
-        UseOutcome.TOO_CLOSE -> "Wishing compass: move further away from the first use."
-        UseOutcome.STILL_READING -> "Wishing compass: still reading the last trail."
-        UseOutcome.RESTARTED -> "Wishing compass: lost the last trail, starting again."
-        UseOutcome.ZONE_CHANGED -> "Wishing compass: changed zone, starting again."
+        UseOutcome.IN_NUCLEUS -> "wishing compass: leave the crystal nucleus first"
+        UseOutcome.TOO_CLOSE -> "wishing compass: move further from the first spot"
+        UseOutcome.STILL_READING -> "wishing compass: still reading the trail"
+        UseOutcome.RESTARTED -> "wishing compass: lost the trail, starting again"
+        UseOutcome.ZONE_CHANGED -> "wishing compass: zone changed, starting again"
     }
 
     private fun onParticle(position: Vec3) {
         if (!inHollows() || !compassSolver.value) return
         when (val outcome = solver.particle(position, nowMs())) {
-            TrailOutcome.FirstRead -> ClientFeedback.sendClientMessage("Wishing compass: now use it again somewhere else.")
+            TrailOutcome.FirstRead -> ClientFeedback.sendClientMessage("wishing compass: use it again from another spot")
             is TrailOutcome.Solved -> solved(outcome)
             null -> Unit
         }
     }
 
     private fun solved(outcome: TrailOutcome.Solved) {
-        val raw = outcome.target ?: return ClientFeedback.sendClientMessage("Wishing compass: trails did not cross, try again.")
+        val raw = outcome.target ?: return ClientFeedback.sendClientMessage("wishing compass: trails didnt cross")
         val zone = Zone.of(outcome.firstStart)
         val tab = GsmMod.skyBlock.tabLines
         val context = CompassContext(
@@ -171,7 +175,7 @@ internal object CrystalHollows : Feature(
         val target = if (location == HollowsLocation.JUNGLE_TEMPLE) raw.add(CrystalHollowsLogic.jungleTempleDoorOffset) else raw
         val position = position(BlockPos.containing(target))
         record(store.mark(location, position, MarkerSource.COMPASS))
-        ClientFeedback.sendClientMessage("Wishing compass: ${location.label} at $position")
+        ClientFeedback.sendClientMessage("wishing compass: ${location.label.lowercase()} at $position")
     }
 
     private fun hasJungleKey(): Boolean {

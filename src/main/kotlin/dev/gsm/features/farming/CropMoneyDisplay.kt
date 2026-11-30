@@ -32,13 +32,14 @@ internal object CropMoneyDisplay : Feature(
     private val speeds = FarmingStatsLogic.CropSpeeds()
     private val rareDrops = EnumMap<Crop, MutableMap<String, Long>>(Crop::class.java)
     private var heldCrop: Crop? = null
-    private var lastSavedAt = 0L
+    private var lastSavedAt = nowMs()
     private var ticks = 0
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { GardenProfileStore.observeTab(it.lines) }
         GsmMod.events.subscribe<WorldChangeEvent> {
             saveSpeeds()
+            clear()
             GardenProfileStore.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
@@ -90,7 +91,7 @@ internal object CropMoneyDisplay : Feature(
         val tab = GsmMod.skyBlock.tabLines
         val fortune = GardenSuiteLogic.farmingFortune(tab)?.let { base -> base + (FarmingStatsLogic.cropFortune(tab, Crop.WHEAT) ?: 0.0) }
         val entries = Crop.entries.mapNotNull { crop ->
-            val perHour = measured[crop] ?: stored[crop.name] ?: return@mapNotNull null
+            val perHour = (measured[crop] ?: stored[crop.name])?.takeIf { it.isFinite() && it > 0 } ?: return@mapNotNull null
             CropMoneyLogic.money(crop, perHour, prices, fortune, rarePerHour(crop)) { prices.of(GardenSuiteLogic.bazaarId(it)) }
         }
         val ranked = CropMoneyLogic.rank(entries)

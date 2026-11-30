@@ -27,7 +27,7 @@ internal object RareDropPopups : Feature(
             val drop = RareDropParser.parse(event.plain, event.formatted.string) ?: return@listen
             val value = estimateValue(drop, event)
             val price = value?.let { "${formatCoins(it)} coins" }
-            val subtitle = listOfNotNull(drop.magicFind?.let { "+$it Magic Find" }, price?.let { "Est. $it" }).joinToString(" · ")
+            val subtitle = listOfNotNull(drop.magicFind?.let { "+$it Magic Find" }, price?.let { "Est. $it" }).joinToString(", ")
             PopupManager.banner("${drop.tier.label}! ${drop.displayItem}", subtitle, accentColor = drop.tier.accent,
                 sound = if (drop.tier.announceByRarity) SoundEvents.PLAYER_LEVELUP else SoundEvents.EXPERIENCE_ORB_PICKUP)
             if (price != null && showChatValue.value) ClientFeedback.sendClientMessage("${drop.displayItem}: est. $price")

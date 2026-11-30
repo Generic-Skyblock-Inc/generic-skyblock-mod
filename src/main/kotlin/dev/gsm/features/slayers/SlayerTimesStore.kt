@@ -1,15 +1,16 @@
 package dev.gsm.features.slayers
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import java.nio.file.Path
 
-internal class SlayerTimesStore(private val path: Path) {
-    fun load(): Map<String, Map<String, Long>> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, Map<String, Long>>>(content)
-    }.orEmpty().mapValues { (_, times) -> times.filterValues { it > 0 } }
+internal class SlayerTimesStore(path: Path) {
+    private val data = SortedMapStore(
+        path, "gsm-slayer-times-", MapSerializer(String.serializer(), Long.serializer()), Map<String, Map<String, Long>>::isEmpty,
+    )
 
-    fun save(bests: Map<String, Map<String, Long>>) {
-        val sorted = bests.mapValues { (_, times) -> times.toSortedMap() }.toSortedMap()
-        JsonFiles.writeAtomic(path, "gsm-slayer-times-", JsonFiles.prettyJson.encodeToString<Map<String, Map<String, Long>>>(sorted))
-    }
+    fun load(): Map<String, Map<String, Long>> = data.load().mapValues { (_, times) -> times.filterValues { it > 0 } }
+
+    fun save(bests: Map<String, Map<String, Long>>) = data.save(bests.mapValues { (_, times) -> times.toSortedMap() })
 }

@@ -25,7 +25,7 @@ internal object BestiaryTracker : Feature("bestiary_tracker", "bestiary tracker"
     private val menuBadges = toggle("menu_badges", "kills left in bestiary menu", true)
     private val maxRows = slider("max_rows", "max mobs shown", 3.0, 1.0..8.0)
     private val display = hud("hud", "bestiary tracker", HudBounds(x = 8f, y = 146f),
-        listOf("Ghost 15: 18,000/20,000 · 2.7K/h · 45m"))
+        listOf("Ghost 15: 18,000/20,000, 2.7K/h, 45m"))
     private val tracker = BestiaryProgressTracker()
     private val menuCache = WeakHashMap<ItemStack, MenuBadge>()
 
@@ -60,9 +60,9 @@ internal object BestiaryTracker : Feature("bestiary_tracker", "bestiary tracker"
         val rate = mob.killsPerHour(now)
         val stats = if (rate == null) "..." else {
             val eta = mob.millisToNextTier(now)?.let(ReminderParsers::formatRemaining) ?: "--"
-            "${formatCoins(rate)}/h · $eta"
+            "${formatCoins(rate)}/h, $eta"
         }
-        "${entry.mob} ${entry.tier}: ${formatCoins(entry.current.toDouble())}/${formatCoins(entry.max.toDouble())} · $stats"
+        "${entry.mob} ${entry.tier}: ${formatCoins(entry.current.toDouble())}/${formatCoins(entry.max.toDouble())}, $stats"
     }
 
     private fun menuBadge(stack: ItemStack): String? {

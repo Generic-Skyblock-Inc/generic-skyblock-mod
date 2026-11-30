@@ -185,10 +185,15 @@ internal object FarmingStatsLogic {
 
         fun activeHours(crop: Crop): Double? = rates[crop]?.clock?.elapsed?.takeIf { it >= MIN_ACTIVE_MILLIS }?.div(3_600_000.0)
 
-        fun reset() {
-            rates.clear()
+        fun pause() {
+            rates.values.forEach { it.clock.pause() }
             tool = null
             counter = null
+        }
+
+        fun reset() {
+            pause()
+            rates.clear()
         }
     }
 

@@ -5,10 +5,13 @@ import com.mojang.authlib.GameProfile
 import com.mojang.authlib.properties.Property
 import com.mojang.authlib.properties.PropertyMap
 import dev.gsm.GsmMod
+import dev.gsm.core.data.PriceService
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuItem
+import dev.gsm.core.repo.NeuItemOverlay
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.repo.NpcSellPrices
 import dev.gsm.util.formatCoins
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
@@ -35,7 +38,7 @@ internal object RepoItemStacks {
         return stacks.getOrPut(id) {
             when {
                 id == NeuIngredient.COINS -> ItemStack(Items.GOLD_NUGGET)
-                else -> index.item(id)?.let(::build) ?: ItemStack(Items.BARRIER)
+                else -> index.item(id)?.let { build(it, index.itemOverlays[it.id]) } ?: ItemStack(Items.BARRIER)
             }
         }
     }
@@ -45,33 +48,52 @@ internal object RepoItemStacks {
         else -> index.item(id)?.plainName?.let(ItemListLogic::cleanName)?.ifEmpty { null } ?: id
     }
 
-    fun tooltip(index: NeuRepoIndex, id: String, count: Double = 1.0, note: String? = null): List<Component> = buildList {
-        val item = index.item(id)
-        when {
-            id == NeuIngredient.COINS -> add(Component.literal("coins").withStyle(ChatFormatting.GOLD))
-            item == null -> add(Component.literal(id).withStyle(ChatFormatting.RED))
-            else -> {
-                add(Component.literal(ItemListLogic.cleanName(item.displayName).ifEmpty { item.id }))
-                item.lore.forEach { add(Component.literal(it)) }
-            }
+    private class Tooltip(
+        val index: NeuRepoIndex, val id: String, val count: Double, val note: String?,
+        val prices: PriceService.Snapshot, val sellPrices: NpcSellPrices?, val advanced: Boolean, val lines: List<Component>,
+    )
+
+    private var lastTooltip: Tooltip? = null
+
+    fun tooltip(index: NeuRepoIndex, id: String, count: Double = 1.0, note: String? = null): List<Component> {
+        val advanced = Minecraft.getInstance().options.advancedItemTooltips
+        val prices = GsmMod.prices.currentSnapshot()
+        val sellPrices = if (id == NeuIngredient.COINS) null else NeuRepo.npcSellPrices.value
+        lastTooltip?.let {
+            if (it.index === index && it.id == id && it.count == count && it.note == note && it.prices === prices &&
+                it.sellPrices === sellPrices && it.advanced == advanced) return it.lines
         }
-        RecipeLayouts.countLabel(count)?.let { add(label("amount", it, ChatFormatting.WHITE)) }
-        note?.let { add(Component.literal(it).withStyle(ChatFormatting.GRAY)) }
-        if (id != NeuIngredient.COINS) {
-            val npcSell = NeuRepo.npcSellPrices.value?.price(item?.id ?: id)
-            ItemListLogic.priceLines(item?.id ?: id, count, GsmMod.prices.currentSnapshot(), npcSell).forEach {
-                add(label(it.label, formatCoins(it.coins), ChatFormatting.GOLD))
+        val lines = buildList {
+            val item = index.item(id)
+            when {
+                id == NeuIngredient.COINS -> add(Component.literal("coins").withStyle(ChatFormatting.GOLD))
+                item == null -> add(Component.literal(id).withStyle(ChatFormatting.RED))
+                else -> {
+                    add(Component.literal(ItemListLogic.cleanName(item.displayName).ifEmpty { item.id }))
+                    item.lore.forEach { add(Component.literal(it)) }
+                }
             }
+            RecipeLayouts.countLabel(count)?.let { add(label("amount", it, ChatFormatting.WHITE)) }
+            note?.let { add(Component.literal(it).withStyle(ChatFormatting.GRAY)) }
+            if (id != NeuIngredient.COINS) {
+                val npcSell = sellPrices?.price(item?.id ?: id)
+                ItemListLogic.priceLines(item?.id ?: id, count, prices, npcSell).forEach {
+                    add(label(it.label, formatCoins(it.coins), ChatFormatting.GOLD))
+                }
+            }
+            if (advanced) add(Component.literal(id).withStyle(ChatFormatting.DARK_GRAY))
         }
-        if (Minecraft.getInstance().options.advancedItemTooltips) add(Component.literal(id).withStyle(ChatFormatting.DARK_GRAY))
+        lastTooltip = Tooltip(index, id, count, note, prices, sellPrices, advanced, lines)
+        return lines
     }
 
     private fun label(label: String, value: String, color: ChatFormatting): Component =
         Component.literal("$label: ").withStyle(ChatFormatting.GRAY).append(Component.literal(value).withStyle(color))
 
-    private fun build(item: NeuItem): ItemStack {
-        val type = itemType(LegacyItemIds.modernPath(item.minecraftId, item.damage))
+    private fun build(item: NeuItem, overlay: NeuItemOverlay?): ItemStack {
+        val type = itemType(overlay?.minecraftId ?: LegacyItemIds.modernPath(item.minecraftId, item.damage))
         val stack = ItemStack(type)
+        overlay?.itemModel?.let { stack.set(DataComponents.ITEM_MODEL, it) }
         val texture = item.skullTexture
         if (texture != null && type == Items.PLAYER_HEAD) stack.set(DataComponents.PROFILE, profile(texture))
         if (item.glint) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)

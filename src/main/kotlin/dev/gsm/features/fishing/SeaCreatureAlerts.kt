@@ -18,30 +18,30 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
+import net.minecraft.core.BlockPos
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 
 internal object SeaCreatureAlerts : Feature(
-    "sea_creature_alert", "Sea Creature Alerts", "alerts for chosen catches and double hooks", Category.FISHING,
+    "sea_creature_alert", "sea creature alerts", "alerts for chosen catches and double hooks", Category.FISHING,
 ) {
     val defaultAlertCreatures = FishingParsers.rareCreatures + "Bloated Mithril Grubber"
     private val rare = toggle("rare", "creature alerts", true)
     private val creatures = multiSelect("creatures", "alert for", FishingParsers.seaCreatures, defaultAlertCreatures)
-    private val double = toggle("double_hook", "Double hooks", true)
-    private val party = toggle("party_chat", "Party chat share")
+    private val double = toggle("double_hook", "double hook alerts", true)
+    private val party = toggle("party_chat", "prefill party message")
     private val sound = toggle("sound", "alert sound", true)
-    private val othersRare = toggle("others_rare", "rare creatures from others")
-        .describedAs("nearby rare sea creatures you didnt catch")
+    private val othersRare = toggle("others_rare", "nearby rare creatures from others")
     private val catchChat = group("Chat") {
         dropdown("catch_chat", "catch message", CatchChat.entries.map { it.label }, CatchChat.NORMAL.label)
     }
 
-    private val vanquisher = toggle("vanquisher", "Crimson Isle Vanquisher")
+    private val vanquisher = toggle("vanquisher", "vanquisher alert")
 
     private val killTime = group("Own rare creatures") { toggle("kill_time", "kill time in chat", true) }
     private val healthHud = group("Own rare creatures") {
-        hud("own_health", "own sea creature hp", HudBounds(x = 0f, y = 42f, anchor = HudAnchor.TOP_CENTER), listOf("Lord Jawbus: 69M/100M · 00:42"))
+        hud("own_health", "own sea creature hp", HudBounds(x = 0f, y = 42f, anchor = HudAnchor.TOP_CENTER), listOf("Lord Jawbus: 69M/100M, 00:42"))
     }
     private val healthRows = group("Own rare creatures") { slider("health_rows", "creatures shown", 5.0, 1.0..20.0) }
 
@@ -67,13 +67,13 @@ internal object SeaCreatureAlerts : Feature(
             if (catchChatMode() == CatchChat.SHORT) ClientFeedback.sendClientMessage(FishingParsers.shortCatch(catch.creature, catch.quantity))
             if (!alertsFor(catch)) return@listen
             val doubled = catch.quantity > 1 && double.value
-            ClientFeedback.sendTitle(catch.creature, if (doubled) "Double Hook!" else "")
+            ClientFeedback.sendTitle(catch.creature, if (doubled) "double hook" else "")
             if (sound.value) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             if (wantsAlert(catch.creature) && party.value) {
                 val player = Minecraft.getInstance().player ?: return@listen
                 val pos = player.blockPosition()
-                val coords = "[GSM] ${catch.creature} at ${ClientFeedback.formatCoords(pos.x, pos.y, pos.z)}"
-                ClientFeedback.prefillChat(coords, "/pc $coords")
+                val share = "[GSM] ${catch.creature} at ${ClientFeedback.formatCoords(pos.x, pos.y, pos.z)}"
+                ClientFeedback.prefillChat("${catch.creature.lowercase()}, click to share coords", "/pc $share")
             }
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -112,7 +112,11 @@ internal object SeaCreatureAlerts : Feature(
                 player.hasLineOfSight(stand))
         }
         val now = nowMs()
-        for (kill in own.observe(sightings, player.position(), now)) {
+        val kills = own.observe(sightings, player.position(), now) { position ->
+            val pos = BlockPos.containing(position)
+            level.hasChunk(pos.x shr 4, pos.z shr 4)
+        }
+        for (kill in kills) {
             if (killTime.value) ClientFeedback.sendClientMessage("${kill.creature} died in ${OwnSeaCreatures.formatKillTime(kill.millis)}")
         }
         val spotted = others.observe(sightings, own, now)
@@ -128,7 +132,7 @@ internal object SeaCreatureAlerts : Feature(
         return own.visible.take(healthRows.value.toInt()).map { creature ->
             val health = creature.health?.let(::formatCoins) ?: "?"
             val max = creature.maxHealth?.let { "/${formatCoins(it)}" }.orEmpty()
-            "${creature.creature}: $health$max · ${formatDuration(now - creature.spawnedAt)}"
+            "${creature.creature}: $health$max, ${formatDuration(now - creature.spawnedAt)}"
         }
     }
 

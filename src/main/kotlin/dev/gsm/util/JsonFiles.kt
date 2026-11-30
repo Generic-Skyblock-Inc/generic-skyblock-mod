@@ -6,13 +6,13 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileAlreadyExistsException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.nio.file.StandardOpenOption.CREATE_NEW
-import java.nio.file.StandardOpenOption.WRITE
 import java.security.MessageDigest
 import java.util.HexFormat
 
@@ -36,7 +36,8 @@ object JsonFiles {
             if (error is CharacterCodingException || error is IllegalArgumentException) {
                 try {
                     backupCorrupt(path, bytes)
-                } catch (backupError: IOException) {
+                } catch (backupError: Exception) {
+                    if (backupError !is IOException && backupError !is SecurityException) throw backupError
                     backupError.addSuppressed(error)
                     throw backupError
                 }
@@ -45,6 +46,15 @@ object JsonFiles {
         }
         if (corrupt) backupCorrupt(path, bytes)
         return decoded
+    }
+
+    fun writeOrDelete(path: Path, tempPrefix: String, content: String?) {
+        if (content != null) {
+            writeAtomic(path, tempPrefix, content)
+            return
+        }
+        if (Files.isDirectory(path, NOFOLLOW_LINKS)) throw FileSystemException(path.toString(), null, "expected a file")
+        Files.deleteIfExists(path)
     }
 
     fun writeAtomic(path: Path, tempPrefix: String, content: String) {
@@ -63,6 +73,25 @@ object JsonFiles {
         }
     }
 
+    internal fun publishNewFile(temp: Path, path: Path): Boolean {
+        try {
+            Files.createLink(path, temp)
+        } catch (error: Exception) {
+            if (error is FileAlreadyExistsException) return false
+            if (error !is IOException && error !is UnsupportedOperationException) throw error
+            try {
+                Files.move(temp, path)
+            } catch (_: FileAlreadyExistsException) {
+                return false
+            } catch (moveError: IOException) {
+                moveError.addSuppressed(error)
+                throw moveError
+            }
+        }
+        return true
+    }
+
+    @Synchronized
     private fun backupCorrupt(path: Path, bytes: ByteArray) {
         val backup = path.resolveSibling("${path.fileName}.corrupt.bak")
         if (writeNewBackup(backup, bytes)) return
@@ -72,21 +101,20 @@ object JsonFiles {
     }
 
     private fun writeNewBackup(path: Path, bytes: ByteArray): Boolean {
-        val stream = try {
-            Files.newOutputStream(path, CREATE_NEW, WRITE)
-        } catch (_: FileAlreadyExistsException) {
-            return Files.readAllBytes(path).contentEquals(bytes)
-        }
+        if (Files.exists(path, NOFOLLOW_LINKS)) return matchesBackup(path, bytes)
+        val temp = Files.createTempFile(path.toAbsolutePath().parent, "gsm-corrupt-", ".tmp")
         try {
-            stream.use { it.write(bytes) }
-        } catch (error: IOException) {
-            try {
-                Files.deleteIfExists(path)
-            } catch (cleanupError: IOException) {
-                error.addSuppressed(cleanupError)
-            }
-            throw error
+            Files.write(temp, bytes)
+            return publishNewFile(temp, path) || matchesBackup(path, bytes)
+        } finally {
+            Files.deleteIfExists(temp)
         }
-        return true
+    }
+
+    private fun matchesBackup(path: Path, bytes: ByteArray): Boolean {
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) {
+            throw FileSystemException(path.toString(), null, "recovery backup must be a regular file")
+        }
+        return Files.readAllBytes(path).contentEquals(bytes)
     }
 }

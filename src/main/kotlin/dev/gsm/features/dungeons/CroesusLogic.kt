@@ -25,7 +25,7 @@ internal object CroesusLogic {
     data class Summary(val unclaimed: Double, val estimated: Boolean, val unviewed: Int)
 
     private val chestTypes = setOf("Wood", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock")
-    private val croesusTitle = Regex("""^(?:\((\d+)/\d+\) )?Croesus$""")
+    private val croesusTitle = Regex("""^(?:\((\d+)/(\d+)\)\s+)?Croesus$""")
     private val runViewTitle = Regex("""^(Master )?Catacombs - (.*)$""")
     private val floorText = Regex("""Floor ([IVX]+)""")
     private val quantity = Regex("""^(.+?) x([\d,]+)$""")
@@ -64,7 +64,10 @@ internal object CroesusLogic {
 
     fun croesusPage(title: String): Int? {
         val match = croesusTitle.matchEntire(stripFormatting(title).trim()) ?: return null
-        return match.groupValues[1].toIntOrNull() ?: 1
+        if (match.groups[1] == null) return 1
+        val page = match.groupValues[1].toIntOrNull() ?: return null
+        val pages = match.groupValues[2].toIntOrNull() ?: return null
+        return page.takeIf { it in 1..pages }
     }
 
     fun runViewIdentity(title: String): RunIdentity? {
@@ -104,7 +107,10 @@ internal object CroesusLogic {
         val lines = lore.map { stripFormatting(it).trim() }
         val contentStart = lines.indexOfFirst { it.startsWith("Contents") }
         if (contentStart < 0) return null
-        val contents = lore.subList(contentStart + 1, lore.size).takeWhile { stripFormatting(it).isNotBlank() }
+        val contents = lore.drop(contentStart + 1).takeWhile {
+            val line = stripFormatting(it).trim()
+            line.isNotEmpty() && line != "Cost" && line != "Already opened!"
+        }
         val opened = lines.any { it == "Already opened!" }
         val costStart = lines.indexOfFirst { it == "Cost" }
         val costLines = if (costStart < 0) emptyList() else lines.drop(costStart + 1).takeWhile(String::isNotEmpty)
@@ -116,7 +122,8 @@ internal object CroesusLogic {
         val plain = stripFormatting(line).trim()
         val counted = quantity.matchEntire(plain)
         val name = counted?.groupValues?.get(1) ?: plain
-        val count = counted?.groupValues?.get(2)?.let(SkyBlockNumbers::parseGroupedLong) ?: 1L
+        val count = if (counted == null) 1L else
+            counted.groupValues[2].let(SkyBlockNumbers::parseGroupedLong)?.takeIf { it > 0 } ?: return null
         val unit = contentIds(name, line).firstNotNullOfOrNull(price) ?: return null
         return unit * count
     }

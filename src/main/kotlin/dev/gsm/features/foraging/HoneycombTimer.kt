@@ -1,8 +1,10 @@
 package dev.gsm.features.foraging
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -11,7 +13,6 @@ import dev.gsm.features.foraging.HoneycombTimerLogic.Honeycomb
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -22,12 +23,12 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object HoneycombTimer : Feature(
-    "honeycomb_timer", "Honeycomb Timer", "remembers critter honeycomb timers", Category.FARMING,
+    "honeycomb_timer", "Honeycomb Timer", "remembers critter honeycomb timers", Category.HUNTING,
 ) {
-    private val color = color("honeycomb_color", "Marker color", 0xFF55FF55.toInt())
+    private val color = color("honeycomb_color", "marker color", 0xFF55FF55.toInt())
 
     private val logger = LoggerFactory.getLogger("GSM Honeycomb Timer")
-    private val store by lazy { HoneycombStore(FabricLoader.getInstance().configDir.resolve("gsm/honeycombs.json")) }
+    private val store by lazy { HoneycombStore(GsmPaths.default.run { resolveFile(honeycombsFile) }) }
     private var honeycombs: List<Honeycomb>? = null
     private var ticks = 0
 
@@ -37,6 +38,7 @@ internal object HoneycombTimer : Feature(
     init {
         listen<ClientTickEvent>(GsmMod.events) { if (++ticks % SCAN_TICKS == 0) tick(it.client) }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        GsmMod.events.subscribe<WorldChangeEvent> { shown = emptyList() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { shown = emptyList() }
     }
 
@@ -47,11 +49,11 @@ internal object HoneycombTimer : Feature(
     private fun tick(client: Minecraft) {
         val level = client.level
         val player = client.player
-        val known = loaded()
-        if (level == null || player == null || known == null || !GsmMod.skyBlock.inSkyBlock) {
+        if (level == null || player == null || !GsmMod.skyBlock.inSkyBlock) {
             shown = emptyList()
             return
         }
+        val known = loaded() ?: return
         val now = System.currentTimeMillis()
         val island = GsmMod.skyBlock.island
         var updated = known
@@ -95,7 +97,7 @@ internal object HoneycombTimer : Feature(
         } catch (error: Exception) {
             if (error !is IOException && error !is IllegalArgumentException) throw error
             logger.warn("Could not read honeycomb timers", error)
-            emptyList<Honeycomb>().also { honeycombs = it }
+            null
         }
     }
 
@@ -109,8 +111,9 @@ internal object HoneycombTimer : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in ForagingLogic.skyBlockIslands) return
         val combs = shown
-        if (combs.isEmpty()) return
+        if (combs.firstOrNull()?.second?.island != GsmMod.skyBlock.island.name) return
         val now = System.currentTimeMillis()
         val camera = WorldRenderUtil.cameraPos(event.context)
         val argb = ARGB.opaque(color.value)

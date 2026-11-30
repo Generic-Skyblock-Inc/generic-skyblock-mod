@@ -5,6 +5,7 @@ import dev.gsm.features.mining.MiningSuiteLogic.CrystalStatus
 import dev.gsm.features.mining.MiningSuiteLogic.NucleusTracker
 import dev.gsm.features.render.WaypointParser
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import net.minecraft.world.phys.AABB
@@ -63,7 +64,6 @@ internal object CrystalHollowsLogic {
     private val crystalName = Regex("""([A-Za-z]+) Crystal""")
     private val bareTriple = Regex("""(?<![\d.-])(\d{3})(?:\h*,\h*|\h+)(\d{2,3})(?:\h*,\h*|\h+)(\d{3})(?![\d.])""")
     private val words = Regex("""[^\p{L}]+""")
-    private const val OWN_MESSAGE_PREFIX = "GSM · "
     private const val UNKNOWN_REPLACE_DISTANCE = 50
 
     fun inHollows(x: Double, y: Double, z: Double): Boolean =
@@ -86,7 +86,7 @@ internal object CrystalHollowsLogic {
 
     fun sharedLocation(raw: String, now: Long): SharedLocation? {
         val line = cleanText(raw)
-        if (line.startsWith(OWN_MESSAGE_PREFIX)) return null
+        if (line.startsWith(ClientFeedback.CHAT_PREFIX)) return null
         val separator = line.indexOf(": ")
         if (separator < 0) return null
         val body = line.substring(separator + 2)
@@ -309,7 +309,7 @@ internal object CrystalHollowsLogic {
                 Phase.READING_SECOND -> second
                 else -> null
             } ?: return null
-            if (position.distanceTo(lastParticle) > MAX_PARTICLE_GAP) return null
+            if (now - lastParticleAt >= PARTICLE_TIMEOUT_MS || position.distanceTo(lastParticle) > MAX_PARTICLE_GAP) return null
             follow(position, now)
             val heading = position.subtract(trail.start)
             if (heading.lengthSqr() < 1e-6) return null

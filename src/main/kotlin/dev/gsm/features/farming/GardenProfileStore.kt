@@ -1,9 +1,11 @@
 package dev.gsm.features.farming
 
+import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -44,16 +46,26 @@ internal data class GardenProfileData(
     val cropsPerHour: Map<String, Double> = emptyMap(),
 )
 
-internal class GardenProfileFile(path: Path) : SortedMapStore<GardenProfileData>(path, "gsm-garden-", GardenProfileData.serializer())
+internal class GardenProfileFile(path: Path) :
+    SortedMapStore<GardenProfileData>(path, "gsm-garden-", GardenProfileData.serializer(), Map<*, *>::isEmpty)
 
 internal object GardenProfileStore {
     private val logger = LoggerFactory.getLogger("GSM Garden Store")
-    private val file by lazy { GardenProfileFile(FabricLoader.getInstance().configDir.resolve("gsm/garden.json")) }
+    private val file by lazy { GardenProfileFile(GsmPaths.default.run { resolveFile(gardenFile) }) }
     private val selector = StorageProfileSelector()
     private var profile: String? = null
     private var profiles: MutableMap<String, GardenProfileData>? = null
+    private var loadFailed = false
 
     val profileName: String? get() = profile
+
+    init {
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            selector.worldChanged()
+            profile = null
+            loadFailed = false
+        }
+    }
 
     fun observeTab(lines: List<String>) {
         selector.tab(lines)?.let { profile = it }
@@ -67,7 +79,8 @@ internal object GardenProfileStore {
 
     fun current(): GardenProfileData? {
         val key = key() ?: return null
-        return loaded()?.get(key) ?: GardenProfileData()
+        val stored = loaded() ?: return null
+        return stored[key] ?: GardenProfileData()
     }
 
     fun update(change: (GardenProfileData) -> GardenProfileData) {
@@ -75,7 +88,7 @@ internal object GardenProfileStore {
         val stored = loaded() ?: return
         val next = change(stored[key] ?: GardenProfileData())
         if (stored[key] == next) return
-        stored[key] = next
+        if (next == GardenProfileData()) stored.remove(key) else stored[key] = next
         try {
             file.save(stored)
         } catch (error: IOException) {
@@ -84,17 +97,19 @@ internal object GardenProfileStore {
     }
 
     private fun key(): String? {
-        val name = profile ?: return null
+        val name = profile ?: selector.tab(GsmMod.skyBlock.tabLines)?.also { profile = it } ?: return null
         val player = Minecraft.getInstance().player ?: return null
         return "${player.uuid}/$name"
     }
 
     private fun loaded(): MutableMap<String, GardenProfileData>? {
         profiles?.let { return it }
+        if (loadFailed) return null
         return try {
             file.load().toMutableMap().also { profiles = it }
         } catch (error: Exception) {
             if (error !is IOException && error !is IllegalArgumentException) throw error
+            loadFailed = true
             logger.warn("Could not read garden data", error)
             null
         }

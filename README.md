@@ -11,13 +11,22 @@ drop the jar for your version in the mods folder
 ## use
 
 right shift or `/gsm` opens the menu
+right control opens the launcher, search features, warps and commands
 `/gsm hud` lets you move hud stuff around
 `/gsm pv [name]` shows someones skyblock profile
 `/gsm wp` waypoints, groups, import and export
-`/gsm config` copy, paste and presets for your config
+`/gsm config` opens config transfer
+`/gsm config export` and `/gsm config import` use `config/gsm/config-export.json`
+`/gsm config folder` opens the config folder
+`/gsm config undo` restores your setup from before the last import
 `/gsm remind 1h30m text` sets a reminder
 `/gsm routes` records and plays back dungeon secret routes
-r and u over an item show recipes and usages
+r and u over an item show recipes and usages, f favourites, o toggles the item list
+bind open equipment and open loadouts under shortcuts & commands
+1–9 equip slots in `/wardrobe`, `/eq` and `/loadout`
+0, - and = equip slots 10–12 on the current loadout page
+close the wardrobe or loadouts with escape after equipping
+pet wheel highlights your pick in /pets, click it to summon
 most features are off by default
 
 museum overlay, party secrets and the profile viewer need your own hypixel api key, set it in the menu

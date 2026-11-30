@@ -97,11 +97,10 @@ internal class SlayerTracker {
                 status = Status.STARTED
                 questStartedAt = now
             }
-            SlayerParsers.Message.SLAIN -> if (status != Status.ENDED) recordKill(now)
+            SlayerParsers.Message.SLAIN -> if (status in setOf(Status.STARTED, Status.GRIND, Status.BOSS)) recordKill(now)
             SlayerParsers.Message.COCOONED -> if (status == Status.BOSS) recordKill(now, Status.COCOONED)
             SlayerParsers.Message.ENDED -> {
                 clearQuest()
-                questStartedAt = null
                 status = Status.ENDED
             }
         }
@@ -129,6 +128,9 @@ internal class SlayerTracker {
         missingSince = null
         quest = null
         bossStarted = null
+        questStartedAt = null
+        lastSpawnTime = null
+        cocoonedAt = null
         status = Status.IDLE
     }
 
@@ -136,9 +138,6 @@ internal class SlayerTracker {
         clearQuest()
         lastKill = null
         lastQuestTime = null
-        lastSpawnTime = null
-        cocoonedAt = null
-        questStartedAt = null
         kills = 0
     }
 }

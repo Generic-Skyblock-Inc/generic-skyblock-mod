@@ -8,6 +8,7 @@ import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
@@ -29,25 +30,25 @@ import java.util.Locale
 import kotlin.math.abs
 
 internal object FarmingStats : Feature(
-    "farming_stats", "Farming Stats", "crop milestones, best crop, fortune and angles",
+    "farming_stats", "farming stats", "crop milestones, fortune and angles",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val milestoneHud = hud("crop_milestone", "Crop milestone", HudBounds(x = 8f, y = 134f), listOf(
         "Wheat 34: 45.2%", "Progress: 22,600/50,000", "Next in: 1h 12m", "Speed: 520,000/h",
     ))
-    private val bestCropsHud = hud("best_crops", "Best crop to farm", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
+    private val bestCropsHud = hud("best_crops", "next crop milestones", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "1. Wheat 34: 1h 12m", "2. Carrot 30: 2h 40m", "3. Potato 29: 5h 3m",
     ))
-    private val bestCropCount = slider("best_crop_count", "Best crops shown", 5.0, 1.0..13.0)
+    private val bestCropCount = slider("best_crop_count", "crops shown", 5.0, 1.0..13.0)
     private val fortuneHud = hud("farming_fortune", "Farming fortune", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "Farming Fortune: 1,250", "Wheat Fortune: 210", "Total: 1,460",
     ))
     private val anglesHud = hud("yaw_pitch", "Yaw and pitch", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf(
         "Yaw: 90.00", "Pitch: 0.00", "Wheat angle: 90 / 0",
     ))
-    private val angleHints = toggle("angle_hints", "Optimal angle hints", true)
+    private val angleHints = toggle("angle_hints", "crop angle hints", true)
     private val rareCropsHud = group("Rare crops") {
-        hud("rare_crops", "rare crops", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("Cropie: 12 · 380k", "Squash: 3 · 420k", "Total: 800k"))
+        hud("rare_crops", "rare crops", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("Cropie: 12, 380k", "Squash: 3, 420k", "Total: 800k"))
     }
     private val hideRareCropChat = group("Rare crops") { toggle("hide_rare_crop_chat", "hide rare crop chat") }
 
@@ -60,22 +61,34 @@ internal object FarmingStats : Feature(
     private val milestones = FarmingStatsLogic.MilestoneBook()
     private var heldCrop: Crop? = null
     private var lastCrop: Crop? = null
-    private var readMenuState: Int? = null
+    private var readMenuState: Pair<AbstractContainerScreen<*>, Int>? = null
+    private var profileName: String? = null
     private var ticks = 0
     private val rareCrops = linkedMapOf<String, Int>()
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        listen<TabListUpdateEvent>(GsmMod.events) { observeTab(it.lines) }
+        listen<TabListUpdateEvent>(GsmMod.events) {
+            GardenProfileStore.observeTab(it.lines)
+            observeProfile()
+            observeTab(it.lines)
+        }
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
             if (hideRareCropChat.value && !check.message.actionbar && FarmingStatsLogic.rareCrop(check.message.plain) != null) check.hide()
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
+            GardenProfileStore.observeChat(event.plain)
+            observeProfile()
             FarmingStatsLogic.rareCrop(event.plain)?.let { rareCrops[it] = (rareCrops[it] ?: 0) + 1 }
         }
         action("reset_rare_crops", "reset rare crops", rareCrops::clear)
         HudManager.registerTextHud(this, rareCropsHud, "Rare crops", ::rareCropLines)
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            speeds.pause()
+            clearTracking()
+            GardenProfileStore.worldChanged()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, milestoneHud) { preview -> if (preview) HudText.lines(milestoneHud.previewLines) else milestoneContent() }
         HudManager.registerCustomHud(this, bestCropsHud) { preview ->
@@ -83,6 +96,13 @@ internal object FarmingStats : Feature(
         }
         HudManager.registerCustomHud(this, fortuneHud) { preview -> if (preview) HudText.lines(fortuneHud.previewLines) else fortuneContent() }
         HudManager.registerCustomHud(this, anglesHud) { preview -> if (preview) HudText.lines(anglesHud.previewLines) else anglesContent() }
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
+        GardenProfileStore.observeTab(GsmMod.skyBlock.tabLines)
+        observeProfile()
+        observeTab(GsmMod.skyBlock.tabLines)
     }
 
     override fun onDisable() = clear()
@@ -93,7 +113,7 @@ internal object FarmingStats : Feature(
         if (ticks++ % SCAN_TICKS != 0) return
         val player = client.player ?: return
         val level = client.level ?: return
-        (client.gui.screen() as? AbstractContainerScreen<*>)?.let(::readMilestoneMenu)
+        readMilestoneMenu(client.gui.screen() as? AbstractContainerScreen<*>)
         val tool = FarmingTool.read(player.mainHandItem, level.overworldClockTime)
         val crop = tool.crop
         heldCrop = crop
@@ -102,18 +122,24 @@ internal object FarmingStats : Feature(
         if (crop != null && gain > 0) thresholds(crop)?.let { milestones.add(crop, gain, it) }
     }
 
+    private fun observeProfile() {
+        val profile = GardenProfileStore.profileName ?: return
+        if (profileName != null && profileName != profile) clear()
+        profileName = profile
+    }
+
     private fun observeTab(lines: List<String>) {
         for (entry in FarmingStatsLogic.tabMilestones(lines)) {
             thresholds(entry.crop)?.let { milestones.observeTab(entry, it) }
         }
     }
 
-    private fun readMilestoneMenu(screen: AbstractContainerScreen<*>) {
-        if (screen.title.string != MILESTONE_MENU) {
+    private fun readMilestoneMenu(screen: AbstractContainerScreen<*>?) {
+        if (screen == null || screen.title.string != MILESTONE_MENU) {
             readMenuState = null
             return
         }
-        val state = screen.menu.stateId
+        val state = screen to screen.menu.stateId
         if (state == readMenuState) return
         readMenuState = state
         for (slot in screen.chestSlots()) {
@@ -150,7 +176,7 @@ internal object FarmingStats : Feature(
             for ((name, count) in rareCrops.entries.sortedByDescending { it.value }) {
                 val value = prices.unitPrice(GardenSuiteLogic.bazaarId(name))?.times(count)
                 if (value != null) total += value
-                add("$name: ${numbers.format(count)}${value?.let { " · ${formatCoins(it)}" }.orEmpty()}")
+                add("$name: ${numbers.format(count)}${value?.let { ", ${formatCoins(it)}" }.orEmpty()}")
             }
             if (total > 0) add("Total: ${formatCoins(total)}")
         }
@@ -190,7 +216,7 @@ internal object FarmingStats : Feature(
             base?.let { add(HudText.labelled("Farming Fortune: ${numbers.format(it)}")) }
             if (crop != null && cropFortune != null) {
                 add(HudText.labelled("${crop.displayName} Fortune: ${numbers.format(cropFortune)}"))
-                add(HudText.labelled("Total: ${numbers.format((base ?: 0.0) + cropFortune)}"))
+                if (base != null) add(HudText.labelled("total: ${numbers.format(base + cropFortune)}"))
             }
         }
         return HudContent(lines)
@@ -229,13 +255,18 @@ internal object FarmingStats : Feature(
 
     private fun angle(value: Float): String = if (value % 1f == 0f) value.toInt().toString() else value.toString()
 
-    private fun clear() {
-        speeds.reset()
+    private fun clearTracking() {
         milestones.reset()
         heldCrop = null
         lastCrop = null
         readMenuState = null
         ticks = 0
+    }
+
+    private fun clear() {
+        clearTracking()
+        speeds.reset()
+        profileName = null
         rareCrops.clear()
     }
 

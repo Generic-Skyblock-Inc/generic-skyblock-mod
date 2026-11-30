@@ -62,4 +62,5 @@ internal object MaxwellParser {
     }
 }
 
-internal class MaxwellFile(path: Path) : SortedMapStore<MaxwellData>(path, "gsm-scoreboard-maxwell-", MaxwellData.serializer())
+internal class MaxwellFile(path: Path) :
+    SortedMapStore<MaxwellData>(path, "gsm-scoreboard-maxwell-", MaxwellData.serializer(), Map<String, MaxwellData>::isEmpty)

@@ -13,18 +13,18 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.minecraft.client.Minecraft
 
 internal object ChatUtils : Feature(
-    "chat_utils", "Chat Utilities", "small chat helpers", Category.CHAT, defaultEnabled = true,
+    "chat_utils", "chat utilities", "small chat helpers", Category.CHAT, defaultEnabled = true,
 ) {
-    private val autoGg = group("Party") { toggle("auto_gg", "Auto-GG") }
-    private val compactDuplicates = group("Chat filters") { toggle("compact_duplicates", "Compact duplicate messages") }
-    private val stackDuplicates = group("Chat filters") {
-        toggle("stack_duplicates", "stack repeats with a count").describedAs("needs compact duplicate messages")
+    private val autoGg = group("party") { toggle("auto_gg", "auto gg") }
+    private val compactDuplicates = group("chat filters") { toggle("compact_duplicates", "compact duplicate messages") }
+    private val stackDuplicates = group("chat filters") {
+        toggle("stack_duplicates", "stack repeats with a count") { compactDuplicates.value }
     }
-    private val hideEmptyLines = group("Chat filters") { toggle("hide_empty_lines", "Hide empty lines") }
-    private val hideJoinLeaveSpam = group("Chat filters") { toggle("hide_join_leave_spam", "Hide join and leave messages") }
-    private val hideWatchdog = group("Chat filters") { toggle("hide_watchdog", "Hide Watchdog messages") }
-    private val hideTips = group("Chat filters") { toggle("hide_tips", "Hide tip messages") }
-    private val emotes = group("Sending") {
+    private val hideJoinLeaveSpam = group("chat filters") { toggle("hide_join_leave_spam", "hide join and leave messages") }
+    private val hideEmptyLines = group("when chat filter is off") { toggle("hide_empty_lines", "hide empty lines") }
+    private val hideWatchdog = group("when chat filter is off") { toggle("hide_watchdog", "hide watchdog messages") }
+    private val hideTips = group("when chat filter is off") { toggle("hide_tips", "hide tip messages") }
+    private val emotes = group("sending") {
         toggle("emote_shortcuts", "emote shortcuts").describedAs(":yes: :star: :shrug: and the other mvp++ emotes")
     }
     private val ggCooldown = ChatCooldown()

@@ -34,9 +34,8 @@ internal sealed interface DungeonBossMessage {
 internal object DungeonBossParser {
     private val keyPickup = Regex("""RIGHT CLICK on (the BLOOD DOOR|a WITHER door) to open it\. This key can only be used to open 1 door!""")
     private val doorOpened = Regex("""(?:\[[^]\r\n]+]\s+)?(\w+) opened a (WITHER|Blood) door!""")
-    private val terminal = Regex("""(\w+) (?:activated|completed) a (?:terminal|lever|device)! \((\d)/([78])\)""")
-    private val leap = Regex("""You have teleported to (\w+)!""")
-    private val runCompleted = Regex("""Time Elapsed: (?:\d+h\s*)?(?:\d+m\s*)?\d+s""")
+    private val leap = Regex("""You have teleported to ([A-Za-z0-9_]{1,16})!""")
+    private val runCompleted = Regex("""Time Elapsed:\s*(?:\d+h\s*)?(?:\d+m\s*)?\d+s""")
     private val blessing = Regex("""\bBlessing of (Power|Life|Wisdom|Stone|Time) ([IVX]+)\b""")
     private val blessingsByName = DungeonBlessing.entries.associateBy(DungeonBlessing::label)
 
@@ -61,14 +60,14 @@ internal object DungeonBossParser {
             return DungeonBossMessage.KeyPickedUp(key)
         }
         parseDoor(line)?.let { return it }
-        terminal.matchEntire(line)?.let {
-            val (player, count, size) = it.destructured
-            val completed = count.toInt()
-            val total = size.toInt()
-            return DungeonBossMessage.Terminal(player, completed, total).takeIf { completed in 1..total }
-        }
+        GoldorTaskChat.parse(line)?.let { return DungeonBossMessage.Terminal(it.player, it.completed, it.total) }
         leap.matchEntire(line)?.let { return DungeonBossMessage.Leap(it.groupValues[1]) }
         return DungeonBossMessage.RunCompleted.takeIf { runCompleted.matches(line) }
+    }
+
+    fun isDefeat(raw: String): Boolean = when (stripFormatting(raw).trim()) {
+        "☠ Defeat ☠", "DEFEAT" -> true
+        else -> false
     }
 
     private fun parseDoor(line: String): DungeonBossMessage.DoorOpened? {

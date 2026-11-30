@@ -48,7 +48,7 @@ internal class ChatSearchScreen(private val parent: Screen?) : Screen(Component.
             val textX = MARGIN + 4 + font.width(stamp)
             font.split(entry.message, right - textX - 2).firstOrNull()?.let { graphics.text(font, it, textX, y + 1, TEXT, false) }
         }
-        val status = if (results.isEmpty()) "no matches" else "${results.size} of ${ChatTools.history.size} · right click copies"
+        val status = if (results.isEmpty()) "no matches" else "${results.size} of ${ChatTools.history.size}, right click copies"
         graphics.text(font, status, MARGIN, statusY, MUTED, false)
     }
 

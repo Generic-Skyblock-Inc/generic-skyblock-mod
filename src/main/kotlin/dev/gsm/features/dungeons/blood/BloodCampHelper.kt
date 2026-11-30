@@ -41,7 +41,7 @@ internal class BloodCampHelper {
         val camera = WorldRenderUtil.cameraPos(event.context)
         WorldRenderUtil.drawGizmos(event.context) {
             for ((id, landing) in pending) {
-                val entity = level.getEntity(id) ?: continue
+                val entity = level.getEntity(id)?.takeIf { it.isAlive } ?: continue
                 val half = entity.bbWidth / 2.0
                 val box = AABB(landing.x - half, landing.y, landing.z - half, landing.x + half, landing.y + entity.bbHeight, landing.z + half)
                 WorldRenderUtil.emitBox(this, box, stroke, ColorUtil.withAlpha(stroke, FILL_ALPHA))

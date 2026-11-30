@@ -8,6 +8,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.TabListUpdateEvent
@@ -25,7 +26,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
@@ -51,8 +51,10 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
         BuffWatch(ReminderParsers.Buff.BOOSTER_COOKIE, "booster cookie") { cookie.value },
         BuffWatch(ReminderParsers.Buff.GOD_POTION, "god potion") { godPotion.value },
     )
-    private val store by lazy { ReminderStore(FabricLoader.getInstance().configDir.resolve("gsm/reminders.json")) }
-    private var loaded = false
+    private val store by lazy { ReminderStore(with(GsmPaths.default) { resolveFile(remindersFile) }) }
+    private enum class LoadState { UNLOADED, LOADED, FAILED }
+
+    private var loadState = LoadState.UNLOADED
     private var ticks = 0
 
     init {
@@ -60,7 +62,7 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
             if (++ticks % CHECK_INTERVAL_TICKS == 0) fireDue(System.currentTimeMillis())
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            ensureLoaded()
+            if (!ensureLoaded()) return@listen
             val now = System.currentTimeMillis()
             var changed = false
             for (watch in buffs) {
@@ -72,10 +74,10 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             if (auctionSold.value) ReminderParsers.auctionSale(event.plain)?.let { sale ->
-                PopupManager.toast("auction sold", "${sale.item} · ${sale.price} coins", sound = SoundEvents.NOTE_BLOCK_PLING.value())
+                PopupManager.toast("auction sold", "${sale.item}, ${sale.price} coins", sound = SoundEvents.NOTE_BLOCK_PLING.value())
             }
             if (enchantedCloak.value) ReminderParsers.cloakReminder(event.plain, System.currentTimeMillis())?.let { reminder ->
-                ensureLoaded()
+                if (!ensureLoaded()) return@listen
                 if (book.schedule(reminder)) save()
             }
         }
@@ -89,7 +91,10 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
         }
     }
 
-    override fun onEnable() = ensureLoaded()
+    override fun onEnable() {
+        if (loadState == LoadState.FAILED) loadState = LoadState.UNLOADED
+        ensureLoaded()
+    }
 
     private fun leadMs(): Long = (buffLead.value * 60_000).toLong()
 
@@ -100,7 +105,7 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
             ReminderParsers.ContainerKind.AUCTIONS -> auctions.value
             ReminderParsers.ContainerKind.STONKS -> stonksAuction.value
         }
-        if (!allowed) return
+        if (!allowed || !ensureLoaded()) return
         val menu = screen.menu as ChestMenu
         val now = System.currentTimeMillis()
         val slots = (0 until menu.rowCount * 9).map { index ->
@@ -112,7 +117,7 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
     }
 
     private fun fireDue(now: Long) {
-        ensureLoaded()
+        if (!ensureLoaded()) return
         val due = book.takeDue(now)
         if (due.isEmpty()) return
         for (reminder in due) {
@@ -126,11 +131,7 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
     private fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("remind")
         .then(literal("list").executes(::listReminders))
         .then(literal("clear").executes { context ->
-            ensureLoaded()
-            book.clearCustom()
-            save()
-            context.source.sendFeedback(Component.literal("cleared your reminders"))
-            1
+            updateCustom(context, "cleared your reminders", book::clearCustom)
         })
         .then(argument("time", ReminderDurationArgument)
             .then(argument("text", StringArgumentType.greedyString()).executes { context ->
@@ -144,16 +145,38 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
                     context.source.sendError(Component.literal("turn on reminders first"))
                     return@executes 0
                 }
-                ensureLoaded()
                 val now = System.currentTimeMillis()
-                book.schedule(Reminder("${ReminderBook.CUSTOM_PREFIX}$now", text, now + millis))
-                save()
-                context.source.sendFeedback(Component.literal("reminding you in ${ReminderParsers.formatRemaining(millis)}"))
-                1
+                val dueAt = ReminderParsers.deadlineAfter(now, millis)
+                if (dueAt == null) {
+                    context.source.sendError(Component.literal("reminder time is too far away"))
+                    return@executes 0
+                }
+                updateCustom(context, "reminding you in ${ReminderParsers.formatRemaining(millis)}") {
+                    book.schedule(Reminder("${ReminderBook.CUSTOM_PREFIX}$now", text, dueAt))
+                }
             }))
 
+    private fun updateCustom(context: CommandContext<FabricClientCommandSource>, message: String, change: () -> Unit): Int {
+        if (!ensureLoaded()) {
+            context.source.sendError(Component.literal("couldnt read reminders"))
+            return 0
+        }
+        val previous = book.all()
+        change()
+        if (!save()) {
+            book.load(previous)
+            context.source.sendError(Component.literal("couldnt save reminders"))
+            return 0
+        }
+        context.source.sendFeedback(Component.literal(message))
+        return 1
+    }
+
     private fun listReminders(context: CommandContext<FabricClientCommandSource>): Int {
-        ensureLoaded()
+        if (!ensureLoaded()) {
+            context.source.sendError(Component.literal("couldnt read reminders"))
+            return 0
+        }
         val now = System.currentTimeMillis()
         val pending = book.all().sortedBy(Reminder::dueAt)
         if (pending.isEmpty()) {
@@ -161,28 +184,35 @@ internal object Reminders : Feature("reminders", "reminders", "timers for buffs,
             return 1
         }
         for (reminder in pending) {
-            context.source.sendFeedback(Component.literal("${ReminderParsers.formatRemaining(reminder.dueAt - now)} · ${reminder.label}"))
+            context.source.sendFeedback(Component.literal("${ReminderParsers.formatRemaining(reminder.dueAt - now)}, ${reminder.label}"))
         }
         return 1
     }
 
-    private fun ensureLoaded() {
-        if (loaded) return
-        loaded = true
+    private fun ensureLoaded(): Boolean {
+        if (loadState != LoadState.UNLOADED) return loadState == LoadState.LOADED
         try {
             book.load(store.load())
         } catch (error: Exception) {
-            if (error !is IOException && error !is IllegalArgumentException) throw error
+            if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error
+            loadState = LoadState.FAILED
             logger.warn("Could not read reminders", error)
+            return false
         }
+        loadState = LoadState.LOADED
+        return true
     }
 
-    private fun save() {
+    private fun save(): Boolean {
+        if (loadState != LoadState.LOADED) return false
         try {
             store.save(book.all())
-        } catch (error: IOException) {
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
             logger.warn("Could not save reminders", error)
+            return false
         }
+        return true
     }
 
     private const val CHECK_INTERVAL_TICKS = 20
@@ -209,7 +239,8 @@ internal object ReminderDurationArgument : ArgumentType<Long> {
 @Serializable
 internal data class Reminder(val id: String, val label: String, val dueAt: Long)
 
-internal class ReminderStore(path: Path) : JsonStore<List<Reminder>>(path, "gsm-reminders-", ListSerializer(Reminder.serializer()), emptyList())
+internal class ReminderStore(path: Path) :
+    JsonStore<List<Reminder>>(path, "gsm-reminders-", ListSerializer(Reminder.serializer()), emptyList(), List<Reminder>::isEmpty)
 
 internal class ReminderBook {
     private val pending = linkedMapOf<String, Reminder>()
@@ -260,9 +291,9 @@ internal class BuffWatch(val buff: ReminderParsers.Buff, private val name: Strin
         ReminderParsers.BuffState.Unknown -> false
         ReminderParsers.BuffState.Inactive -> book.get(id)?.let { book.schedule(it.copy(dueAt = now)) } ?: false
         is ReminderParsers.BuffState.Active -> {
-            val deadline = now + state.remainingMs
+            val deadline = ReminderParsers.deadlineAfter(now, state.remainingMs)
             val fired = firedDeadline
-            if (fired != null && deadline <= fired + RENEW_MARGIN_MS) {
+            if (deadline == null || fired != null && deadline - fired <= RENEW_MARGIN_MS) {
                 false
             } else {
                 firedDeadline = null
@@ -305,7 +336,7 @@ internal object ReminderParsers {
     private val durationToken = Regex(
         """(\d+)\s*(years?|y|days?|d|hours?|h|minutes?|m|seconds?|s)(?![a-z])""", RegexOption.IGNORE_CASE,
     )
-    private val commandDurationText = Regex("""(?:\d+[dhms])+""", RegexOption.IGNORE_CASE)
+    private val commandDurationText = Regex("""(?:\d+[dhms])++""", RegexOption.IGNORE_CASE)
     private val godPotion = Regex("""God Potion(?::| active!)\s*(.+)""")
     private val stonksEnds = Regex("""Auction ends in:?\s*(.+)""")
     private val timeWarp = Regex("""TIME WARP! You have successfully warped time for your (.+?)!""")
@@ -329,6 +360,9 @@ internal object ReminderParsers {
         if (!commandDurationText.matches(clean)) return null
         return duration(clean)?.takeIf { it > 0 }
     }
+
+    fun deadlineAfter(now: Long, millis: Long): Long? =
+        if (millis < 0 || now > Long.MAX_VALUE - millis) null else now + millis
 
     fun buffState(lines: List<String>, buff: Buff): BuffState {
         val clean = lines.map { stripFormatting(it).trim() }
@@ -358,23 +392,29 @@ internal object ReminderParsers {
     }
 
     fun containerReminders(kind: ContainerKind, slots: List<SlotText>, now: Long): List<Reminder> = when (kind) {
-        ContainerKind.FORGE -> timedSlots(slots, FORGE_REMAINING) { index, slot, remaining ->
-            Reminder("${kind.idPrefix}$index", "forge ready: ${slot.name}", now + remaining)
+        ContainerKind.FORGE -> timedSlots(slots, FORGE_REMAINING, now) { index, slot, dueAt ->
+            Reminder("${kind.idPrefix}$index", "forge ready: ${slot.name}", dueAt)
         }
-        ContainerKind.AUCTIONS -> timedSlots(slots, AUCTION_REMAINING) { _, slot, remaining ->
-            Reminder("${kind.idPrefix}${slot.name}", "auction ended: ${slot.name}", now + remaining)
+        ContainerKind.AUCTIONS -> {
+            val seen = mutableSetOf<String>()
+            timedSlots(slots, AUCTION_REMAINING, now) { index, slot, dueAt ->
+                val base = "${kind.idPrefix}${slot.name}"
+                val id = if (seen.add(base)) base else "${kind.idPrefix}$index:${slot.name}"
+                Reminder(id, "auction ended: ${slot.name}", dueAt)
+            }
         }
         ContainerKind.STONKS -> listOfNotNull(
             slots.getOrNull(STONKS_BID_SLOT)?.lore?.firstNotNullOfOrNull { stonksEnds.find(it)?.groupValues?.get(1) }
-                ?.let(::duration)?.let { Reminder(STONKS_ID, "stonks auction ended", now + it) },
+                ?.let(::duration)?.let { deadlineAfter(now, it) }?.let { Reminder(STONKS_ID, "stonks auction ended", it) },
         )
     }
 
-    private inline fun timedSlots(slots: List<SlotText>, marker: String, build: (Int, SlotText, Long) -> Reminder): List<Reminder> =
+    private inline fun timedSlots(slots: List<SlotText>, marker: String, now: Long, build: (Int, SlotText, Long) -> Reminder): List<Reminder> =
         slots.mapIndexedNotNull { index, slot ->
             val remaining = slot.lore.firstOrNull { it.startsWith(marker) }?.removePrefix(marker)?.let(::duration)
                 ?: return@mapIndexedNotNull null
-            build(index, slot, remaining)
+            val dueAt = deadlineAfter(now, remaining) ?: return@mapIndexedNotNull null
+            build(index, slot, dueAt)
         }
 
     fun cloakReminder(line: String, now: Long): Reminder? {
@@ -388,7 +428,8 @@ internal object ReminderParsers {
     }
 
     fun formatRemaining(millis: Long): String {
-        val totalMinutes = (millis.coerceAtLeast(0) + 59_999) / 60_000
+        val positive = millis.coerceAtLeast(0)
+        val totalMinutes = positive / 60_000 + if (positive % 60_000 == 0L) 0 else 1
         val days = totalMinutes / 1_440
         val hours = totalMinutes % 1_440 / 60
         val minutes = totalMinutes % 60

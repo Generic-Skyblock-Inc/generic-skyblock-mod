@@ -19,6 +19,15 @@ import net.minecraft.resources.Identifier
 import java.util.EnumMap
 import kotlin.math.roundToInt
 
+internal data class StatusBarTextPlacement(val x: Int, val scale: Float)
+
+internal fun fitStatusBarText(width: Int, left: Int, right: Int): StatusBarTextPlacement {
+    val shadowedWidth = width + 1
+    val available = right - left
+    if (shadowedWidth <= available) return StatusBarTextPlacement(left + (available - shadowedWidth) / 2, 1f)
+    return StatusBarTextPlacement(left, available.toFloat() / shadowedWidth)
+}
+
 internal object StatusBars : Feature(
     "status_bars", "Status Bars", "styled health, mana, defense, xp, speed and air bars", Category.GENERAL,
 ) {
@@ -119,12 +128,15 @@ internal object StatusBars : Feature(
             kind.overflow?.let { if (reading.overflowFill > 0f) drawFill(graphics, reading.overflowFill, it, ::tint) }
 
             val value = style.component(reading.value)
-            val overflow = reading.overflow?.let { style.component(" $it") }
-            val textWidth = font.width(value) + (overflow?.let(font::width) ?: 0)
-            val textX = ICON_WIDTH + (WIDTH - ICON_WIDTH - textWidth) / 2
-            graphics.text(font, value, textX, 1, tint(TEXT), true)
+            val overflow = reading.overflow?.takeIf { kind.overflow != null }?.let { style.component(" $it") }
+            val valueWidth = font.width(value)
+            val textWidth = valueWidth + (overflow?.let(font::width) ?: 0)
+            val text = fitStatusBarText(textWidth, ICON_WIDTH + 1, WIDTH - 1)
+            pose.translate(text.x.toFloat(), 0f)
+            pose.scale(text.scale, 1f)
+            graphics.text(font, value, 0, 1, tint(TEXT), true)
             if (overflow != null && kind.overflow != null) {
-                graphics.text(font, overflow, textX + font.width(value), 1, tint(kind.overflow), true)
+                graphics.text(font, overflow, valueWidth, 1, tint(kind.overflow), true)
             }
         } finally {
             pose.popMatrix()

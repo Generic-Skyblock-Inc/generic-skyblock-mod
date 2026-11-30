@@ -40,10 +40,6 @@ internal object ChatTools : Feature("chat_tools", "chat tools", "copy, peek, sea
     private val timestampSeconds = group("timestamps") { toggle("timestamp_seconds", "show seconds") }
     private val historyLines = group("history") { slider("history_lines", "chat history lines", VANILLA_HISTORY.toDouble(), 100.0..2000.0) }
     private val keepOnDisconnect = group("history") { toggle("keep_on_disconnect", "keep chat when you leave a server") }
-    private val skipCommandConfirm = group("clicks") {
-        toggle("skip_command_confirm", "skip command confirm").describedAs("clicked chat commands run without the vanilla prompt")
-    }
-
     internal val history = ChatHistory(HISTORY_SIZE)
     private val stacker = ChatStacker(STACK_WINDOW_MS)
     private val rawText = WeakHashMap<Component, String>()
@@ -148,9 +144,6 @@ internal object ChatTools : Feature("chat_tools", "chat tools", "copy, peek, sea
 
     @JvmStatic
     fun keepsChatOnDisconnect(): Boolean = enabled && keepOnDisconnect.value
-
-    @JvmStatic
-    fun skipsCommandConfirmation(): Boolean = enabled && skipCommandConfirm.value
 
     @JvmStatic
     fun afterAdd(chat: ChatComponentAccess) {

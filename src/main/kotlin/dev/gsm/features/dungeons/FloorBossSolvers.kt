@@ -112,7 +112,7 @@ internal object FloorBossSolvers : Feature(
     private var hudLines = emptyList<String>()
 
     init {
-        listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(it.plain.trim()) }
+        listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -187,8 +187,11 @@ internal object FloorBossSolvers : Feature(
             }
             DungeonFloor.F7, DungeonFloor.M7 -> when {
                 message is DungeonBossMessage.PhaseStarted -> {
+                    val previous = floorSeven.phase
                     floorSeven.enter(message.phase, now)
-                    if (message.phase == DungeonBossPhase.STORM) storm.stormStarted(now) else storm.stormEnded()
+                    if (floorSeven.phase != previous) {
+                        if (message.phase == DungeonBossPhase.STORM) storm.stormStarted(now) else storm.stormEnded()
+                    }
                 }
                 line == GoldorTaskChat.STORM_DEFEATED -> {
                     floorSeven.stormCrushed()
@@ -222,7 +225,14 @@ internal object FloorBossSolvers : Feature(
     private fun onTick(event: ClientTickEvent) {
         if (run != DungeonState.run) clear()
         val progress = DungeonState.progress ?: return
-        if (!progress.bossEntered || progress.abandoned || completed) return
+        if (DungeonState.runFinished || progress.abandoned) {
+            if (!completed) {
+                clear()
+                completed = true
+            }
+            return
+        }
+        if (!progress.bossEntered || completed) return
         val level = event.client.level ?: return
         val player = event.client.player ?: return
         now++

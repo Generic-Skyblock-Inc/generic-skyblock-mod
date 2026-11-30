@@ -19,10 +19,10 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
 internal object SmoothTeleport : Feature(
-    "smooth_teleport", "Smooth Teleport", "glides the camera when you teleport", Category.RENDER,
+    "smooth_teleport", "smooth teleport", "smooth the camera during teleports", Category.RENDER,
 ) {
     private val logger = LoggerFactory.getLogger(SmoothTeleport::class.java)
-    private val duration = slider("duration", "Glide time (ms)", 100.0, 25.0..300.0)
+    private val duration = slider("duration", "glide time (ms)", 100.0, 25.0..300.0)
     private val glide = CameraGlide()
     private val recentUse = TeleportUseWindow(USE_WINDOW_MS)
     private var pending: Vec3? = null
@@ -62,9 +62,10 @@ internal object SmoothTeleport : Feature(
 
     @JvmStatic
     fun afterServerTeleport() = guarded {
+        val client = Minecraft.getInstance()
+        if (!client.isSameThread || !enabled) return@guarded
         val before = pending ?: return@guarded
         pending = null
-        val client = Minecraft.getInstance()
         val player = client.player ?: return@guarded
         val level = client.level ?: return@guarded
         val after = player.eyePosition
@@ -77,7 +78,7 @@ internal object SmoothTeleport : Feature(
 
     @JvmStatic
     fun cameraOffset(position: Vec3): Vec3 {
-        if (!glide.active) return position
+        if (!enabled || !glide.active) return position
         return try {
             val remaining = glide.remaining(nowMs())
             if (remaining <= 0.0) position

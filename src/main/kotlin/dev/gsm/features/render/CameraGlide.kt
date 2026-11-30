@@ -13,7 +13,7 @@ internal class CameraGlide {
 
     fun start(dx: Double, dy: Double, dz: Double, now: Long, durationMs: Long, maxDistance: Double): Boolean {
         val distance = sqrt(dx * dx + dy * dy + dz * dz)
-        if (durationMs <= 0 || distance < MIN_DISTANCE || distance > maxDistance) {
+        if (durationMs <= 0 || !distance.isFinite() || distance < MIN_DISTANCE || distance > maxDistance) {
             stop()
             return false
         }

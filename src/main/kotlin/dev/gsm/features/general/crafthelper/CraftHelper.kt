@@ -1,6 +1,7 @@
 package dev.gsm.features.general.crafthelper
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
@@ -18,9 +19,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
-import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -29,21 +28,21 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal object CraftHelper : Feature(
-    "craft_helper", "Craft Helper", "tracks missing materials for an item from the recipe screen", Category.GENERAL,
+    "craft_helper", "craft helper", "track missing craft materials", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private const val REFRESH_TICKS = 10
     private const val BOLD = "§l"
 
-    private val display = hud("hud", "Craft Helper", HudBounds(x = 8f, y = 8f))
-    private val countSacks = toggle("count_sacks", "Count sacks", true).describedAs("needs sack display on")
-    private val countStorage = toggle("count_storage", "Count storage", true).describedAs("needs storage overlay on")
-    private val maxRows = slider("max_rows", "Max rows", 10.0, 1.0..30.0)
+    private val display = hud("hud", "craft helper", HudBounds(x = 8f, y = 8f))
+    private val countSacks = toggle("count_sacks", "count sacks", true).describedAs("requires sack display")
+    private val countStorage = toggle("count_storage", "count storage", true).describedAs("requires storage overlay")
+    private val maxRows = slider("max_rows", "max rows", 10.0, 1.0..30.0)
 
     private val logger = LoggerFactory.getLogger(CraftHelper::class.java)
     private val amounts = NumberFormat.getIntegerInstance(Locale.US)
     private val store by lazy {
-        CraftHelperStore(FabricLoader.getInstance().configDir.resolve("gsm/craft-helper.json")).also(::load)
+        CraftHelperStore { with(GsmPaths.default) { resolveFile(craftHelperFile) } }.also(::load)
     }
     private var storeWritable = true
     private var summary: CraftSummary? = null
@@ -52,19 +51,23 @@ internal object CraftHelper : Feature(
     val tracked: TrackedCraft? get() = store.tracked
 
     init {
-        action("untrack", "Stop tracking") { untrack() }
+        action("untrack", "stop tracking") { untrack() }
         listen<ClientTickEvent>(GsmMod.events) { refresh() }
         HudManager.registerCustomHud(this, display) { preview ->
             when {
                 preview -> previewContent()
                 !GsmMod.skyBlock.inSkyBlock -> null
-                else -> NeuRepo.index?.let { index -> summary?.let { hudContent(index, it) } }
+                else -> summary?.let { current -> NeuRepo.index?.let { index -> hudContent(index, current) } }
             }
         }
     }
 
     override fun onDisable() {
         summary = null
+    }
+
+    override fun onEnable() {
+        ticksSinceRefresh = REFRESH_TICKS
     }
 
     fun canTrack(index: NeuRepoIndex, itemId: String): Boolean = index.recipesFor(itemId).any(CraftRecipes::expands)
@@ -109,16 +112,18 @@ internal object CraftHelper : Feature(
     private fun refresh() {
         if (++ticksSinceRefresh < REFRESH_TICKS) return
         ticksSinceRefresh = 0
+        if (!GsmMod.skyBlock.inSkyBlock) {
+            summary = null
+            return
+        }
         val target = tracked
-        val index = NeuRepo.index
-        summary = if (target == null || index == null || !GsmMod.skyBlock.inSkyBlock) null
-        else summarize(index, target.itemId, target.amount)
+        summary = target?.let { craft -> NeuRepo.index?.let { index -> summarize(index, craft.itemId, craft.amount) } }
     }
 
     private fun owned(index: NeuRepoIndex): Map<String, Long> {
         val inventory = Minecraft.getInstance().player?.inventory
         val stacks = buildList {
-            if (inventory != null) for (slot in 0 until Inventory.INVENTORY_SIZE) add(inventory.getItem(slot))
+            if (inventory != null) for (slot in 0 until inventory.containerSize) add(inventory.getItem(slot))
             if (countStorage.value) addAll(StorageOverlay.cachedItems())
         }
         val stackEntries = stacks.asSequence().filterNot(ItemStack::isEmpty).mapNotNull { stack ->

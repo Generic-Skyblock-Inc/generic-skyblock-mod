@@ -9,12 +9,14 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.util.ChatMessageFormat
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -24,7 +26,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
 internal object FishingSpots : Feature(
-    "fishing_spots", "Fishing Spots", "hotspot radar and wormhole finder", Category.FISHING,
+    "fishing_spots", "fishing spots", "hotspot radar and wormhole finder", Category.FISHING,
     islands = setOf(
         SkyBlockIsland.HUB, SkyBlockIsland.SPIDERS_DEN, SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.THE_PARK,
         SkyBlockIsland.TORRHUS_CANYON, SkyBlockIsland.BACKWATER_BAYOU, SkyBlockIsland.LOTUS_ATOLL,
@@ -61,8 +63,16 @@ internal object FishingSpots : Feature(
             wormholes.clear()
         }
         shownWormholes = wormholes.visible(nowMs())
-        if (++ticks % SCAN_TICKS != 0 || !hasRodInHotbar(player)) return
-        for (change in hotspots.observe(scanHotspots(level, player), player.position())) announce(change)
+        if (!hasRodInHotbar(player) || !hotspotFound.value && !hotspotGone.value && !hotspotWaypoint.value) {
+            hotspots.clear()
+            return
+        }
+        if (++ticks % SCAN_TICKS != 0) return
+        val changes = hotspots.observe(scanHotspots(level, player), player.position()) { position ->
+            val pos = BlockPos.containing(position)
+            level.hasChunk(pos.x shr 4, pos.z shr 4)
+        }
+        for (change in changes) announce(change)
     }
 
     private fun scanHotspots(level: ClientLevel, player: LocalPlayer): List<HotspotTracker.Sighting> {
@@ -78,16 +88,19 @@ internal object FishingSpots : Feature(
     private fun announce(change: HotspotTracker.Change) {
         val hotspot = change.hotspot
         val block = hotspot.position
-        val coords = ClientFeedback.formatCoords(block.x.toInt(), block.y.toInt(), block.z.toInt())
+        val pos = BlockPos.containing(block)
         when (change) {
             is HotspotTracker.Change.Found -> if (hotspotFound.value) {
                 ClientFeedback.sendTitle("hotspot", hotspot.buff.stat)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
-                ClientFeedback.sendClientMessage("hotspot found: ${hotspot.buff} at $coords")
+                ClientFeedback.prefillChat(
+                    "hotspot: ${hotspot.buff.toString().lowercase()} at ${ChatMessageFormat.coords(pos.x, pos.y, pos.z)}, click to share",
+                    "/pc ${ClientFeedback.formatCoords(pos.x, pos.y, pos.z, "(${hotspot.buff} Hotspot)")}",
+                )
             }
             is HotspotTracker.Change.Gone -> if (hotspotGone.value) {
                 ClientFeedback.sendTitle("hotspot gone", stay = 20)
-                ClientFeedback.sendClientMessage("hotspot gone: ${hotspot.buff}")
+                ClientFeedback.sendClientMessage("hotspot gone: ${hotspot.buff.toString().lowercase()}")
             }
         }
     }
@@ -102,7 +115,7 @@ internal object FishingSpots : Feature(
                 WorldRenderUtil.emitBox(this, AABB(center.x - 0.5, center.y - 1.0, center.z - 0.5,
                     center.x + 0.5, center.y, center.z + 0.5), HOTSPOT_COLOR)
                 WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 1.0, center.z,
-                    "hotspot · ${hotspot.buff}", HOTSPOT_COLOR, maxDistanceSq = LABEL_RANGE * LABEL_RANGE)
+                    "hotspot: ${hotspot.buff}", HOTSPOT_COLOR, maxDistanceSq = LABEL_RANGE * LABEL_RANGE)
             }
             for (center in shownWormholes) {
                 WorldRenderUtil.emitBox(this, AABB.ofSize(center, 1.0, 1.0, 1.0), WORMHOLE_COLOR)

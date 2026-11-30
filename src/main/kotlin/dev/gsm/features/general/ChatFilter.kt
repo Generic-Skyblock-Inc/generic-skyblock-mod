@@ -7,16 +7,17 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.util.stripFormatting
 
 internal object ChatFilter : Feature(
-    "chat_filter", "Chat Filter", "hides selected skyblock messages", Category.CHAT,
+    "chat_filter", "chat filter", "hide selected skyblock messages", Category.CHAT,
 ) {
-    private val hide = multiSelect("hide", "Hide messages", ChatSpam.entries.map(ChatSpam::label),
+    private val hide = multiSelect("hide", "hide messages", ChatSpam.entries.map(ChatSpam::label),
         ChatSpam.entries.filter(ChatSpam::hiddenByDefault).mapTo(mutableSetOf(), ChatSpam::label))
 
     init {
         GsmMod.events.subscribe<ChatReceiveCheck>(enabledCheck = { enabled || ChatUtils.usesSpamFilter }) { event ->
             if (event.message.actionbar) return@subscribe
             val spam = classifyChatSpam(event.message.plain) ?: return@subscribe
-            if ((enabled && spam.label in hide.value) || ChatUtils.hidesSpam(spam)) event.hide()
+            val hidden = if (enabled) spam.label in hide.value else ChatUtils.hidesSpam(spam)
+            if (hidden) event.hide()
         }
     }
 }
@@ -46,7 +47,7 @@ private val profile = Regex("""You are playing on profile: .+|Profile ID: [0-9a-
 private val warping = Regex("""Sending to server \S+\.\.\.|Warping(?: you to your SkyBlock island)?\.\.\.|Request join for .+""")
 private val guildExp = Regex("""You earned [\d,]+ GEXP(?: \+ [\d,]+ Event EXP)? from playing SkyBlock!""")
 private const val STASH_PART = """(?:You have [\d,]+ (?:items?|materials?) stashed away!|\(This totals [\d,]+ types? of (?:items?|materials?) stashed!\)|>>> CLICK HERE to pick (?:it|them) up! <<<)"""
-private val stash = Regex("""$STASH_PART(?:\s+$STASH_PART)*""")
+private val stash = Regex("""$STASH_PART(?:\s+$STASH_PART)*+""")
 private val death = Regex("""☠ .+""")
 private val sacks = Regex("""\[Sacks] [+-][\d,]+ items?(?:, -[\d,]+ items?)?\. \(Last \d+s\.\)""")
 

@@ -101,8 +101,6 @@ internal object RoomPuzzleLogic {
             .sortedWith(compareBy({ it.second != 0.0 }, { if (it.second == 0.0) it.first.ordinal else Int.MAX_VALUE }, { it.second }))
             .map { it.first }
 
-        fun hasFlipsLeft(lever: Lever): Boolean = (solution[lever]?.size ?: 0) > flips(lever)
-
         private fun flips(lever: Lever) = flips[lever] ?: 0
     }
 
@@ -133,6 +131,8 @@ internal object RoomPuzzleLogic {
             if (to.x % 0.5 != 0.0 || to.y != MAZE_ARRIVAL_Y || to.z % 0.5 != 0.0) return
             val arrival = AABB.unitCubeFromLowerCorner(to).inflate(1.0, 0.0, 1.0)
             val departure = previousBox.inflate(1.0, 0.0, 1.0)
+            val current = pads.firstOrNull { it.box.intersects(arrival) } ?: return
+            if (current.box.intersects(departure)) return
             pads.filterTo(visitedPads) { it.box.intersects(arrival) || departure.intersects(it.box) }
             if (likely.isEmpty()) likely = pads
             likely = likely.filter {
@@ -141,7 +141,6 @@ internal object RoomPuzzleLogic {
                         .inflate(0.75, 0.0, 0.75), MAZE_SIGHT_RANGE, to, yaw, pitch) &&
                     !it.box.inflate(0.5, 0.0, 0.5).intersects(previousBox)
             }
-            val current = pads.firstOrNull { it.box.intersects(arrival) } ?: return
             val index = pads.indexOf(current)
             if (index in mazeEndPads) {
                 best = null

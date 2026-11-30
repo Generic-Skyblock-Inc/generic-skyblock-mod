@@ -58,7 +58,7 @@ internal object CommissionWaypointsLogic {
         MobRule("Golden Goblin Slayer") { it.name.contains("Golden Goblin") },
         MobRule("Star Sentry Puncher") { it.name == "Crystal Sentry" },
         MobRule("Glacite Walker Slayer") { it.name == "Ice Walker" },
-        MobRule("Treasure Hoarder Puncher") { it.name == "Treasuer Hunter" },
+        MobRule("Treasure Hoarder Puncher") { it.name in treasureHoarderNames },
         MobRule("Automaton Slayer") { it.type == "iron_golem" && it.maxHealth in automatonHealth },
         MobRule("Team Treasurite Member Slayer") { it.name == "Team Treasurite" },
         MobRule("Corleone Slayer") { it.name == "Team Treasurite" && it.maxHealth == CORLEONE_HEALTH },
@@ -68,7 +68,7 @@ internal object CommissionWaypointsLogic {
     )
 
     fun activeMobCommissions(commissions: Map<String, String>): Set<String> = mobRules.map { it.commission }
-        .filter { rule -> commissions.any { (name, progress) -> name.trim().startsWith(rule) && !isDone(progress) } }
+        .filter { rule -> commissions.any { (name, progress) -> name.trim().startsWith(rule, ignoreCase = true) && !isDone(progress) } }
         .toSet()
 
     fun isCommissionMob(mob: MobInfo, active: Set<String>): Boolean =
@@ -97,6 +97,7 @@ internal object CommissionWaypointsLogic {
             }
         }
 
+    private val treasureHoarderNames = setOf("Treasure Hoarder", "Treasure Hunter", "Treasuer Hunter")
     private val automatonHealth = setOf(15_000f, 20_000f)
     private val sludgeHealth = setOf(5_000f, 10_000f, 25_000f)
     private const val CORLEONE_HEALTH = 1_000_000f

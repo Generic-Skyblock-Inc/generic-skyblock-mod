@@ -81,6 +81,13 @@ jobs:
           git log "$range" --no-merges --format='- %s' > notes.md
           gh release create "$GITHUB_REF_NAME" jars/*/build/libs/*.jar --title "$GITHUB_REF_NAME" --notes-file notes.md
 
+      - if: vars.MODRINTH_PROJECT != ''
+        run: python3 .github/scripts/modrinth_release.py jars/*/build/libs/*.jar
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT: ${{ vars.MODRINTH_PROJECT }}
+          NOTES_FILE: notes.md
+
       - run: python3 .github/scripts/discord_release.py
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}

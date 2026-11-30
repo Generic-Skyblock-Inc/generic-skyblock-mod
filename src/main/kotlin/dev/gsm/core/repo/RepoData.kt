@@ -1,5 +1,6 @@
 package dev.gsm.core.repo
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.net.BoundedBody
 import dev.gsm.util.JsonFiles
 import kotlinx.coroutines.CancellationException
@@ -11,15 +12,20 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
+
+internal val repoCacheDir by lazy { GsmPaths.default.run { resolveDir(repoDir) } }
 
 class RepoData internal constructor(
     private val baseUrl: String,
@@ -43,15 +49,30 @@ class RepoData internal constructor(
     }
 
     fun <T : Any> file(path: String, parse: (String) -> T): RepoFile<T> {
-        require(path.isNotBlank() && !path.startsWith("/") && ".." !in path) { "Invalid repo path: $path" }
-        return RepoFile(path, parse)
+        requireValidPath(path)
+        return RepoFile(path, path, parse, { body, _ -> body }, parse)
     }
+
+    fun <T : Any> file(path: String, parse: (String) -> T, cache: CompactCache<T>): RepoFile<T> {
+        requireValidPath(path)
+        requireValidPath(cache.path)
+        require(cache.path != path) { "Compact cache must not replace the raw repo path: $path" }
+        return RepoFile(path, cache.path, parse, { _, parsed -> cache.encode(parsed) }, cache.decode)
+    }
+
+    private fun requireValidPath(path: String) = require(FILE_PATH.matches(path) && ".." !in path) { "Invalid repo path: $path" }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) scope.cancel()
     }
 
-    inner class RepoFile<T : Any> internal constructor(val path: String, private val parse: (String) -> T) {
+    inner class RepoFile<T : Any> internal constructor(
+        val path: String,
+        private val cacheFile: String,
+        private val parse: (String) -> T,
+        private val storedForm: (body: String, parsed: T) -> String,
+        private val readStored: (String) -> T,
+    ) {
         private val loading = AtomicBoolean()
 
         @Volatile
@@ -74,6 +95,10 @@ class RepoData internal constructor(
 
         fun refreshIfDue() {
             if (closed.get() || clock() < nextCheckAt || !loading.compareAndSet(false, true)) return
+            if (clock() < nextCheckAt) {
+                loading.set(false)
+                return
+            }
             scope.launch {
                 try {
                     load()
@@ -85,6 +110,7 @@ class RepoData internal constructor(
 
         private suspend fun load() {
             if (!cacheChecked) {
+                if (cacheFile != path) deleteRawCache()
                 readCache()
                 cacheChecked = true
             }
@@ -100,25 +126,31 @@ class RepoData internal constructor(
                 throw cancelled
             } catch (failure: Exception) {
                 if (!closed.get()) logger.warn("Could not refresh repo file {}: {}", path, failure.message)
-                RepoSchedule.nextCheckAfterFailure(now)
+                RepoSchedule.nextCheckAfterFailure(clock())
             }
         }
 
         private fun readCache() {
-            val cached = cachePath()
-            val content = try {
-                Files.readString(cached)
+            try {
+                val cached = cachePath()
+                val bytes = BoundedBody.readBytes(Files.newInputStream(cached), MAX_BODY_BYTES)
+                val content = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+                val modified = Files.getLastModifiedTime(cached).toMillis()
+                current = readStored(content)
+                fetchedAt = modified
             } catch (_: NoSuchFileException) {
                 return
             } catch (failure: Exception) {
-                logger.warn("Could not read cached repo file {}: {}", path, failure.message)
-                return
-            }
-            try {
-                current = parse(content)
-                fetchedAt = Files.getLastModifiedTime(cached).toMillis()
-            } catch (failure: Exception) {
                 logger.warn("Ignoring unusable cached repo file {}: {}", path, failure.message)
+            }
+        }
+
+        private fun deleteRawCache() {
+            try {
+                Files.deleteIfExists(cacheRoot.resolve(path))
+            } catch (failure: Exception) {
+                if (failure !is IOException && failure !is SecurityException) throw failure
+                logger.warn("Could not delete old cached repo file {}: {}", path, failure.message)
             }
         }
 
@@ -129,34 +161,44 @@ class RepoData internal constructor(
                 .GET()
                 .build()
             val body = runInterruptible {
-                val response = client.value.send(request, HttpResponse.BodyHandlers.ofInputStream())
-                if (response.statusCode() != 200) {
-                    response.body().close()
-                    error("HTTP ${response.statusCode()}")
-                }
-                BoundedBody.read(response.body(), MAX_BODY_BYTES)
+                val response = BoundedBody.send(client.value, request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8), MAX_BODY_BYTES)
+                check(response.statusCode() == 200) { "HTTP ${response.statusCode()}" }
+                response.body()
             }
             val parsed = parse(body)
             if (closed.get()) return
             current = parsed
             fetchedAt = now
             try {
-                JsonFiles.writeAtomic(cachePath(), "gsm-repo-", body)
+                storeCache(storedForm(body, parsed), now)
             } catch (failure: Exception) {
                 logger.warn("Could not cache repo file {}: {}", path, failure.message)
             }
         }
 
-        private fun cachePath(): Path = cacheRoot.resolve(path)
+        private fun storeCache(content: String, now: Long) {
+            val cached = cachePath()
+            val bytes = content.toByteArray(Charsets.UTF_8)
+            if (cacheHolds(cached, bytes)) Files.setLastModifiedTime(cached, FileTime.fromMillis(now))
+            else JsonFiles.writeAtomic(cached, "gsm-repo-", content)
+        }
+
+        private fun cacheHolds(cached: Path, bytes: ByteArray): Boolean =
+            Files.isRegularFile(cached) && Files.size(cached) == bytes.size.toLong() && Files.readAllBytes(cached).contentEquals(bytes)
+
+        private fun cachePath(): Path = cacheRoot.resolve(cacheFile)
     }
 
     private companion object {
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
         val REQUEST_TIMEOUT: Duration = Duration.ofSeconds(20)
+        val FILE_PATH = Regex("[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
         const val USER_AGENT = "GenericSkyblockMod"
         const val MAX_BODY_BYTES = 16 * 1024 * 1024
     }
 }
+
+class CompactCache<T : Any>(val path: String, val encode: (T) -> String, val decode: (String) -> T)
 
 internal object RepoSchedule {
     val MAX_AGE_MILLIS = Duration.ofDays(1).toMillis()

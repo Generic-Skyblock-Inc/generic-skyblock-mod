@@ -28,7 +28,7 @@ internal object MetalDetector : Feature(
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
     private val beacon = toggle("beacon", "Beacon line", true)
-    private val foundAlert = toggle("found_alert", "Found alert", true).describedAs("title once only one spot is left")
+    private val foundAlert = toggle("found_alert", "show title when treasure is located", true)
     private val timeTaken = toggle("time_taken", "Show time taken")
     private val muteDetector = toggle("mute_detector", "Mute metal detector")
 
@@ -45,6 +45,7 @@ internal object MetalDetector : Feature(
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events) { findCenter(it.client) }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
+            if (!inMines()) return@listen
             val shown = marks
             MiningWaypointRender.render(event, shown, MiningWaypointRender.Style.BOX, beacon.value && shown.size == 1)
         }
@@ -57,17 +58,15 @@ internal object MetalDetector : Feature(
 
     override fun onDisable() = clear()
 
-    private fun inMines() = GsmMod.skyBlock.area == MINES_OF_DIVAN
+    private fun inMines() = MINES_OF_DIVAN.equals(GsmMod.skyBlock.area, ignoreCase = true)
 
     private fun onChat(event: ChatMessageEvent) {
         if (!inMines()) return
         if (!event.actionbar) {
-            if (MetalDetectorLogic.isTreasureFound(event.plain)) {
-                val started = searchStartedAt
-                if (started != null && timeTaken.value) ClientFeedback.sendClientMessage("Metal detector: found in ${formatDuration(nowMs() - started)}")
-                searchStartedAt = null
-                solver.reset()
-                marks = emptyList()
+            val started = searchStartedAt
+            if (started != null && MetalDetectorLogic.isTreasureFound(event.plain)) {
+                if (timeTaken.value) ClientFeedback.sendClientMessage("metal detector: found in ${formatDuration(nowMs() - started)}")
+                clearSearch()
             }
             return
         }
@@ -75,7 +74,7 @@ internal object MetalDetector : Feature(
         val player = Minecraft.getInstance().player ?: return
         val minesCenter = center
         if (minesCenter == null) {
-            if (!centerHintShown) ClientFeedback.sendClientMessage("Metal detector: walk near a Keeper so the mines can be located.")
+            if (!centerHintShown) ClientFeedback.sendClientMessage("metal detector: walk near a keeper")
             centerHintShown = true
             return
         }
@@ -83,16 +82,16 @@ internal object MetalDetector : Feature(
         if (searchStartedAt == null) searchStartedAt = nowMs()
         when (val outcome = solver.read(distance, Point(position.x, position.y, position.z), minesCenter)) {
             Outcome.Waiting -> return
-            Outcome.Failed -> ClientFeedback.sendClientMessage("Metal detector: no spot matches, starting again.")
+            Outcome.Failed -> ClientFeedback.sendClientMessage("metal detector: no match, starting again")
             is Outcome.Narrowed ->
                 if (outcome.remaining == 1) treasureLocated()
-                else ClientFeedback.sendClientMessage("Metal detector: ${outcome.remaining} possible spots.")
+                else ClientFeedback.sendClientMessage("metal detector: ${outcome.remaining} possible spots")
         }
         refreshMarks()
     }
 
     private fun treasureLocated() {
-        ClientFeedback.sendClientMessage("Metal detector: treasure found, follow the waypoint.")
+        ClientFeedback.sendClientMessage("metal detector: follow the waypoint")
         if (!foundAlert.value) return
         ClientFeedback.sendTitle("treasure found")
         ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
@@ -111,7 +110,11 @@ internal object MetalDetector : Feature(
     }
 
     private fun findCenter(client: Minecraft) {
-        if (center != null || !inMines() || ++ticks % SCAN_INTERVAL != 0) return
+        if (!inMines()) {
+            if (searchStartedAt != null) clearSearch()
+            return
+        }
+        if (center != null || ++ticks % SCAN_INTERVAL != 0) return
         val player = client.player ?: return
         val level = client.level ?: return
         val stands = level.getEntitiesOfClass(ArmorStand::class.java, player.boundingBox.inflate(SCAN_RADIUS)) { it.hasCustomName() }
@@ -119,16 +122,20 @@ internal object MetalDetector : Feature(
             val block = stand.blockPosition()
             val found = MetalDetectorLogic.minesCenter(stand.name.string, Position(block.x, block.y, block.z)) ?: continue
             center = found
-            ClientFeedback.sendClientMessage("Metal detector: located the Mines of Divan.")
+            ClientFeedback.sendClientMessage("metal detector: located the mines of divan")
             return
         }
     }
 
     private fun clear() {
-        solver.reset()
+        clearSearch()
         center = null
         centerHintShown = false
         ticks = 0
+    }
+
+    private fun clearSearch() {
+        solver.reset()
         searchStartedAt = null
         marks = emptyList()
     }

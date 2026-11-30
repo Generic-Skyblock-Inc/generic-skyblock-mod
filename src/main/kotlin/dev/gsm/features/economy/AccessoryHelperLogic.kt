@@ -19,7 +19,7 @@ internal object AccessoryHelperLogic {
     private const val HEGEMONY = "HEGEMONY_ARTIFACT"
     private val powerByRarity = mapOf(
         "COMMON" to 3, "UNCOMMON" to 5, "RARE" to 8, "EPIC" to 12, "LEGENDARY" to 16, "MYTHIC" to 22,
-        "SPECIAL" to 3, "VERY SPECIAL" to 5,
+        "SPECIAL" to 0, "VERY SPECIAL" to 5,
     )
     private val bagTitle = Regex("Accessory Bag(?: \\((\\d+)/(\\d+)\\))?")
     private val rarityLine = Regex("(VERY SPECIAL|UNCOMMON|COMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL) (?:DUNGEON )?(?:ACCESSORY|HATCESSORY)")

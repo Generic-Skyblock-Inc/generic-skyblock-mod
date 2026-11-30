@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
@@ -15,7 +16,6 @@ import dev.gsm.features.render.IslandModes
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.util.ARGB
 import org.slf4j.LoggerFactory
@@ -29,6 +29,7 @@ internal object FairySouls : Feature(
     private val foundColor = color("found_color", "Found color", 0xFF55FF55.toInt())
     private val maxDistance = slider("max_distance", "Render distance", 160.0, 16.0..512.0)
     private val logger = LoggerFactory.getLogger(FairySouls::class.java)
+    private val soulsDir by lazy { GsmPaths.default.run { resolveDir(fairySoulsDir) } }
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
     private var loadedKey: String? = null
@@ -81,10 +82,10 @@ internal object FairySouls : Feature(
         val uuid = Minecraft.getInstance().player?.uuid ?: return null
         val key = "$uuid/$name"
         if (loadedKey == key) return book
-        val store = FairySoulStore(FabricLoader.getInstance().configDir.resolve("gsm/fairy-souls").resolve(uuid.toString()).resolve("$name.json"))
         loadedKey = key
-        loadedStore = store
+        loadedStore = null
         book = try {
+            val store = FairySoulStore(soulsDir.resolve(uuid.toString()).resolve("$name.json")).also { loadedStore = it }
             FairySoulBook(store.load())
         } catch (error: IOException) {
             logger.warn("Could not read found fairy souls, not saving them until they load", error)

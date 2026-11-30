@@ -52,19 +52,40 @@ object HudLayoutMath {
     const val WIDGET_GAP = 4f
     const val RESERVE_SLACK = 12f
 
-    fun arrange(slots: List<HudLayoutSlot>, obstacles: List<HudRect>, viewport: HudSize, gap: Float = WIDGET_GAP): List<HudRect> {
+    fun arrange(slots: List<HudLayoutSlot>, obstacles: List<HudRect>, viewport: HudSize, gap: Float = WIDGET_GAP): List<HudRect> =
+        arrange(slots, obstacles, viewport, gap, priority = { 0 }, mayShiftColumns = { false })
+
+    internal fun arrange(
+        slots: List<HudLayoutSlot>, obstacles: List<HudRect>, viewport: HudSize, gap: Float,
+        priority: (Int) -> Int, mayShiftColumns: (Int) -> Boolean,
+    ): List<HudRect> {
         val taken = obstacles.toMutableList()
         val arranged = arrayOfNulls<HudRect>(slots.size)
-        val order = slots.indices.sortedWith(compareBy({ edgeDistance(slots[it], viewport) }, { it }))
+        val order = slots.indices.sortedWith(compareBy(priority, { edgeDistance(slots[it], viewport) }, { it }))
         for (index in order) {
             val slot = slots[index]
-            val rect = freeSpot(slot.rect, slot.push, taken, viewport, gap)
-                ?: freeSpot(slot.rect, slot.push.opposite, taken, viewport, gap)
-                ?: slot.rect
+            val start = clamp(slot.rect, viewport)
+            val rect = freeSpot(start, slot.push, taken, viewport, gap)
+                ?: freeSpot(start, slot.push.opposite, taken, viewport, gap)
+                ?: (if (mayShiftColumns(index)) nextColumn(start, slot.push, taken, viewport, gap) else null)
+                ?: start
             arranged[index] = rect
             taken += rect
         }
         return arranged.map(::checkNotNull)
+    }
+
+    private fun nextColumn(start: HudRect, push: HudPush, taken: List<HudRect>, viewport: HudSize, gap: Float): HudRect? {
+        val limit = viewport.width - start.width
+        val columns = taken.flatMap { listOf(it.x - gap - start.width, it.right + gap) }
+            .filter { it in 0f..limit && it != start.x }.distinct().sortedBy { abs(it - start.x) }
+        for (x in columns) {
+            val candidate = start.copy(x = x)
+            val free = freeSpot(candidate, push, taken, viewport, gap)
+                ?: freeSpot(candidate, push.opposite, taken, viewport, gap)
+            if (free != null) return free
+        }
+        return null
     }
 
     fun reserve(previous: HudRect?, measured: HudRect, slack: Float = RESERVE_SLACK): HudRect =
@@ -86,7 +107,7 @@ object HudLayoutMath {
                 HudPush.DOWN -> blockers.minOf { it.bottom } + gap
                 HudPush.UP -> blockers.maxOf { it.y } - gap - rect.height
             }
-            if (y < 0f || y + rect.height > viewport.height) return null
+            if (y !in 0f..(viewport.height - rect.height) || y == rect.y) return null
             rect = rect.copy(y = y)
         }
     }
@@ -145,11 +166,12 @@ object HudLayoutMath {
         grid: Float? = null,
     ): HudSnap {
         val base = clamp(rect, viewport)
-        val x = alignment(base.x, base.width, viewport.width, others.map { it.x to it.right }, threshold, margin)
-        val y = alignment(base.y, base.height, viewport.height, others.map { it.y to it.bottom }, threshold, margin)
+        val x = if (rect.x == base.x) alignment(base.x, base.width, viewport.width, others.map { it.x to it.right }, threshold, margin) else null
+        val y = if (rect.y == base.y) alignment(base.y, base.height, viewport.height, others.map { it.y to it.bottom }, threshold, margin) else null
+        val step = grid?.takeIf { it.isFinite() && it > 0f }
         val snapped = base.copy(
-            x = x?.let { base.x + it.delta } ?: grid?.let { round(base.x / it) * it } ?: base.x,
-            y = y?.let { base.y + it.delta } ?: grid?.let { round(base.y / it) * it } ?: base.y,
+            x = x?.let { base.x + it.delta } ?: step?.takeIf { rect.x == base.x }?.let { round(base.x / it) * it } ?: base.x,
+            y = y?.let { base.y + it.delta } ?: step?.takeIf { rect.y == base.y }?.let { round(base.y / it) * it } ?: base.y,
         )
         return HudSnap(clamp(snapped, viewport), x?.guide, y?.guide)
     }

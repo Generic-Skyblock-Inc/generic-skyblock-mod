@@ -40,7 +40,7 @@ internal object PartyFinderParser {
     private val blocked = pattern("""Requires .+|You (?:do not|don't) meet the requirements?[.!]?|Complete previous floor first[.!]?""")
     private val classSelector = pattern("""View and select a dungeon class\.""")
     private val selectedClass = pattern("""Currently Selected:\s*(\w+)""")
-    private val groupJoin = pattern("""Party Finder > (\w{1,16}) joined the dungeon group! \((.+?) Level (\d+)\)""")
+    private val groupJoin = pattern("""Party Finder\s*>\s*(?:\[[^]]+]\s+)*(\w{1,16}) joined the dungeon group! \((Archer|Berserk(?:er)?|Mage|Healer|Tank) Level (\d+)\)""")
 
     fun isPartyFinder(title: String): Boolean = stripFormatting(title).contains("Party Finder", ignoreCase = true)
 

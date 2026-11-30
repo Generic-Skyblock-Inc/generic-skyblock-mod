@@ -49,7 +49,7 @@ internal class InventoryButtonsEditor(private val parent: Screen?) : Screen(Comp
             InventoryButtons.drawButton(graphics, button, box, box.contains(mouseX, mouseY), selected = index == selected)
         }
         val hint = if (buttons.size >= InventoryButtonsLogic.MAX_BUTTONS) "button limit reached"
-            else "click empty space to add · drag to move · right click removes"
+            else "click empty space to add, drag to move, right click removes"
         graphics.text(font, hint, MARGIN, height - MARGIN - font.lineHeight, MUTED, false)
     }
 

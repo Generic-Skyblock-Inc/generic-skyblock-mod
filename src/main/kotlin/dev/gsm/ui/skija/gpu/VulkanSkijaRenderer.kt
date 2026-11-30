@@ -39,26 +39,39 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
         val skia = context ?: createContext().also { context = it }
         val slot = acquireSlot()
         submitBarrier(slot.before, image, Transition.BEFORE_SKIA, VK10.VK_NULL_HANDLE)
-        BackendRenderTarget.makeVulkan(
-            width, height, image, VK10.VK_IMAGE_TILING_OPTIMAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            VK10.VK_FORMAT_R8G8B8A8_UNORM, IMAGE_USAGE, 1, 1,
-        ).use { renderTarget ->
-            val surface = checkNotNull(Surface.wrapBackendRenderTarget(skia, renderTarget, SurfaceOrigin.TOP_LEFT, ColorType.RGBA_8888, null)) {
-                "Skija cannot wrap Vulkan image $image"
-            }
-            surface.use {
-                val canvas = it.canvas
-                canvas.clear(0)
-                canvas.save()
-                try {
-                    draw(canvas)
-                } finally {
-                    canvas.restore()
+        var failure: Throwable? = null
+        try {
+            BackendRenderTarget.makeVulkan(
+                width, height, image, VK10.VK_IMAGE_TILING_OPTIMAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK10.VK_FORMAT_R8G8B8A8_UNORM, IMAGE_USAGE, 1, 1,
+            ).use { renderTarget ->
+                val surface = checkNotNull(Surface.wrapBackendRenderTarget(skia, renderTarget, SurfaceOrigin.TOP_LEFT, ColorType.RGBA_8888, null)) {
+                    "Skija cannot wrap Vulkan image $image"
                 }
-                skia.flushAndSubmit(it, false)
+                surface.use {
+                    val canvas = it.canvas
+                    canvas.clear(0)
+                    val saveCount = canvas.saveCount
+                    canvas.save()
+                    try {
+                        draw(canvas)
+                    } finally {
+                        canvas.restoreToCount(saveCount)
+                    }
+                    skia.flushAndSubmit(it, false)
+                }
+            }
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            try {
+                submitBarrier(slot.after, image, Transition.AFTER_SKIA, slot.fence)
+            } catch (cleanup: Throwable) {
+                if (failure == null) throw cleanup
+                failure.addSuppressed(cleanup)
             }
         }
-        submitBarrier(slot.after, image, Transition.AFTER_SKIA, slot.fence)
     }
 
     private fun createContext(): DirectContext {
@@ -90,25 +103,27 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
                 .queueFamilyIndex(handles.queueFamilyIndex)
             val pool = stack.mallocLong(1)
             vkCheck(VK10.vkCreateCommandPool(device, poolInfo, null, pool), "vkCreateCommandPool")
-            commandPool = pool.get(0)
+            val created = pool.get(0)
+            try {
+                val allocateInfo = VkCommandBufferAllocateInfo.calloc(stack)
+                    .`sType$Default`()
+                    .commandPool(created)
+                    .level(VK10.VK_COMMAND_BUFFER_LEVEL_PRIMARY)
+                    .commandBufferCount(SLOT_COUNT * 2)
+                val buffers = stack.mallocPointer(SLOT_COUNT * 2)
+                vkCheck(VK10.vkAllocateCommandBuffers(device, allocateInfo, buffers), "vkAllocateCommandBuffers")
 
-            val allocateInfo = VkCommandBufferAllocateInfo.calloc(stack)
-                .`sType$Default`()
-                .commandPool(commandPool)
-                .level(VK10.VK_COMMAND_BUFFER_LEVEL_PRIMARY)
-                .commandBufferCount(SLOT_COUNT * 2)
-            val buffers = stack.mallocPointer(SLOT_COUNT * 2)
-            vkCheck(VK10.vkAllocateCommandBuffers(device, allocateInfo, buffers), "vkAllocateCommandBuffers")
-
-            val fenceInfo = VkFenceCreateInfo.calloc(stack).`sType$Default`().flags(VK10.VK_FENCE_CREATE_SIGNALED_BIT)
-            val fence = stack.mallocLong(1)
-            for (index in 0 until SLOT_COUNT) {
-                vkCheck(VK10.vkCreateFence(device, fenceInfo, null, fence), "vkCreateFence")
-                slots += Slot(
-                    VkCommandBuffer(buffers.get(index * 2), device),
-                    VkCommandBuffer(buffers.get(index * 2 + 1), device),
-                    fence.get(0),
-                )
+                val fenceInfo = VkFenceCreateInfo.calloc(stack).`sType$Default`().flags(VK10.VK_FENCE_CREATE_SIGNALED_BIT)
+                val fence = stack.mallocLong(1)
+                for (index in 0 until SLOT_COUNT) {
+                    val before = VkCommandBuffer(buffers.get(index * 2), device)
+                    val after = VkCommandBuffer(buffers.get(index * 2 + 1), device)
+                    vkCheck(VK10.vkCreateFence(device, fenceInfo, null, fence), "vkCreateFence")
+                    slots += Slot(before, after, fence.get(0))
+                }
+                commandPool = created
+            } finally {
+                if (commandPool == VK10.VK_NULL_HANDLE) destroySlots(created)
             }
         }
     }
@@ -146,19 +161,26 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
     }
 
     override fun close() {
-        val device = handles.device
-        if (context != null || commandPool != VK10.VK_NULL_HANDLE) {
-            vkCheck(VK10.vkQueueWaitIdle(handles.queue), "vkQueueWaitIdle")
-        }
-        context?.close()
+        val skia = context
+        val pool = commandPool
+        if (skia == null && pool == VK10.VK_NULL_HANDLE) return
+        val waited = VK10.vkQueueWaitIdle(handles.queue)
+        if (waited != VK10.VK_ERROR_DEVICE_LOST) vkCheck(waited, "vkQueueWaitIdle")
         context = null
+        commandPool = VK10.VK_NULL_HANDLE
+        try {
+            skia.use { if (waited == VK10.VK_ERROR_DEVICE_LOST) it?.abandon() }
+        } finally {
+            destroySlots(pool)
+        }
+    }
+
+    private fun destroySlots(pool: Long) {
+        val device = handles.device
         for (slot in slots) VK10.vkDestroyFence(device, slot.fence, null)
         slots.clear()
         nextSlot = 0
-        if (commandPool != VK10.VK_NULL_HANDLE) {
-            VK10.vkDestroyCommandPool(device, commandPool, null)
-            commandPool = VK10.VK_NULL_HANDLE
-        }
+        if (pool != VK10.VK_NULL_HANDLE) VK10.vkDestroyCommandPool(device, pool, null)
     }
 
     private class Slot(val before: VkCommandBuffer, val after: VkCommandBuffer, val fence: Long)

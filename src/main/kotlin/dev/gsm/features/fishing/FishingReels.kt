@@ -9,7 +9,7 @@ internal object OwnBobber {
     private const val TAG_RANGE = 1.5
 
     fun cue(level: ClientLevel, player: LocalPlayer, hook: FishingHook): BobberCue? =
-        level.getEntitiesOfClass(ArmorStand::class.java, hook.boundingBox.inflate(TAG_RANGE)) { it.hasCustomName() }
+        level.getEntitiesOfClass(ArmorStand::class.java, hook.boundingBox.inflate(TAG_RANGE)) { it.isAlive && it.hasCustomName() }
             .mapNotNull { stand -> stand.customName?.string?.let(BobberCue::parse)?.let { stand to it } }
             .filter { (stand, _) -> player.hasLineOfSight(stand) }
             .minByOrNull { (stand, _) -> stand.distanceToSqr(hook) }?.second

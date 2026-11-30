@@ -1,6 +1,8 @@
 package dev.gsm.features.foraging
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -16,7 +18,7 @@ import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
+import dev.gsm.util.slotStack
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -26,26 +28,26 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object HuntingTracker : Feature(
-    "hunting_tracker", "Hunting Tracker", "shard tracker, safari checklist and attribute info", Category.FARMING,
+    "hunting_tracker", "Hunting Tracker", "shard tracker, safari checklist and attribute info", Category.HUNTING,
     defaultEnabled = true,
 ) {
-    private val shardTracker = group("Shard Tracker") { toggle("shard_tracker", "Shard tracker", true) }
-    private val shardRows = group("Shard Tracker") { slider("shard_rows", "Shown shards", 5.0, 1.0..20.0) }
+    private val shardTracker = group("Shard Tracker") { toggle("shard_tracker", "track shard drops", true) }
+    private val shardRows = group("Shard Tracker") { slider("shard_rows", "shard rows", 5.0, 0.0..20.0) }
     private val shardHud = group("Shard Tracker") {
-        hud("shard_hud", "shard tracker", HudBounds(x = 8f, y = 76f), listOf(
+        hud("shard_hud", "shard tracker", HudBounds(x = -8f, y = 12f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "Bluebird: 14 (42K)", "Parakeet: 6 (31K)", "shards: 20 (96/hr)", "profit: 73K (350K/hr)",
         ))
     }
-    private val safariChecklist = group("Safari") { toggle("safari_checklist", "Safari shard checklist", true) }
+    private val safariChecklist = group("Safari") { toggle("safari_checklist", "safari shard checklist", true) }
     private val safariHud = group("Safari") {
         hud("safari_hud", "safari shards", HudBounds(x = 8f, y = 134f), listOf(
             "Cavern: 7/9", "  Rockmite: 4/10 (18 to max)", "  Gemzie: ?", "Forest: 9/9",
         ))
     }
-    private val attributeTooltip = group("Tooltips") { toggle("attribute_tooltip", "Attribute info in tooltips", true) }
+    private val attributeTooltip = group("Tooltips") { toggle("attribute_tooltip", "attribute tooltips", true) }
 
     private val logger = LoggerFactory.getLogger("GSM Hunting Tracker")
-    private val store by lazy { ShardProgressStore(FabricLoader.getInstance().configDir.resolve("gsm/shard-progress.json")) }
+    private val store by lazy { ShardProgressStore(GsmPaths.default.run { resolveFile(shardProgressFile) }) }
     private val profiles = StorageProfileSelector()
     private val session = ShardSession()
     private val progress = mutableMapOf<String, ShardProgress>()
@@ -54,30 +56,38 @@ internal object HuntingTracker : Feature(
     private var activeKey: String? = null
     private var dirty = false
     private var ticks = 0
+    private var pendingFusion: ShardFusion? = null
 
     init {
-        group("Shard Tracker") { action("reset_shards", "Reset shard tracker") { session.reset() } }
+        group("Shard Tracker") { action("reset_shards", "reset shard tracker") { session.reset() } }
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
-            if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let { profile = it }
+            if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }
         GsmMod.events.subscribe<TabListUpdateEvent>(enabledCheck = { enabled }) { event ->
-            profiles.tab(event.lines)?.let { profile = it }
+            profiles.tab(event.lines)?.let(::changeProfile)
         }
-        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
-        listen<ClientTickEvent>(GsmMod.events) { if (++ticks % MENU_SCAN_TICKS == 0) tick(it.client) }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar && GsmMod.skyBlock.inSkyBlock) onChat(event.plain)
+        }
+        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
         GsmMod.events.subscribe<WorldChangeEvent> {
             flush()
             profiles.worldChanged()
+            session.pause(nowMs())
+            pendingFusion = null
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             flush()
+            profiles.worldChanged()
+            session.reset()
             profile = null
             activeKey = null
             progress.clear()
+            pendingFusion = null
         }
         HudManager.registerTextHud(this, shardHud, "shard tracker") {
-            if (shardTracker.value) session.hudLines(shardRows.value.toInt(), ::sellPrice) else emptyList()
+            if (shardTracker.value && GsmMod.skyBlock.inSkyBlock) session.hudLines(shardRows.value.toInt(), ::sellPrice) else emptyList()
         }
         HudManager.registerTextHud(this, safariHud, "safari shards") {
             if (safariChecklist.value && GsmMod.skyBlock.island == SkyBlockIsland.CRITTER_SAFARI) {
@@ -86,23 +96,21 @@ internal object HuntingTracker : Feature(
         }
     }
 
-    override fun onDisable() = flush()
+    override fun onDisable() {
+        session.pause(nowMs())
+        pendingFusion = null
+        flush()
+    }
 
     private fun onChat(line: String) {
         ShardChat.gain(line)?.let { gain ->
-            session.record(gain, nowMs())
-            if (gain.source.addsToBox) addOwned(gain.name, gain.amount)
+            if (shardTracker.value) session.record(gain, nowMs())
+            val fusion = pendingFusion.takeIf { gain.source == ShardSource.FUSION }
+            if (gain.source == ShardSource.FUSION) pendingFusion = null
+            if (gain.source.addsToBox && activeProgress()?.applyShardBoxGain(gain, fusion) == true) dirty = true
             return
         }
         ShardChat.syphon(line)?.let(::syphoned)
-    }
-
-    private fun addOwned(shard: String, amount: Int) {
-        val active = activeProgress() ?: return
-        val current = active[shard] ?: return
-        val owned = current.owned ?: return
-        active[shard] = current.copy(owned = owned + amount)
-        dirty = true
     }
 
     private fun syphoned(syphon: ShardSyphon) {
@@ -118,8 +126,27 @@ internal object HuntingTracker : Feature(
 
     private fun tick(client: Minecraft) {
         val screen = client.gui.screen() as? AbstractContainerScreen<*>
-        if (screen != null) readMenu(screen)
+        if (GsmMod.skyBlock.inSkyBlock && screen != null && screen.title.string == HuntingLogic.CONFIRM_FUSION_TITLE) {
+            pendingFusion = readFusion(screen)
+        }
+        if (++ticks % MENU_SCAN_TICKS != 0) return
+        if (GsmMod.skyBlock.inSkyBlock) {
+            if (shardTracker.value) session.tick(nowMs()) else session.pause(nowMs())
+            if (screen != null) readMenu(screen)
+        } else session.pause(nowMs())
         if (dirty && ticks % SAVE_TICKS == 0) flush()
+    }
+
+    private fun readFusion(screen: AbstractContainerScreen<*>): ShardFusion? {
+        val first = SkyBlockItemUtil.metadata(screen.slotStack(FUSION_FIRST_INPUT))
+        val second = SkyBlockItemUtil.metadata(screen.slotStack(FUSION_SECOND_INPUT))
+        val output = screen.slotStack(FUSION_OUTPUT)
+        if (output.isEmpty) return null
+        return ShardFusion(
+            ShardParser.shardNameOf(SkyBlockItemUtil.metadata(output).displayName) ?: return null,
+            ShardParser.fusionInput(first.displayName, first.lore) ?: return null,
+            ShardParser.fusionInput(second.displayName, second.lore) ?: return null,
+        )
     }
 
     private fun readMenu(screen: AbstractContainerScreen<*>) {
@@ -171,6 +198,15 @@ internal object HuntingTracker : Feature(
     private fun buyPrice(shard: String): Double? =
         GsmMod.prices.bazaarPrice(ShardMarket.bazaarId(shard))?.buyPrice?.takeIf { it > 0.0 && it.isFinite() }
 
+    private fun changeProfile(name: String) {
+        val previous = profile
+        if (name == previous) return
+        flush()
+        profile = name
+        pendingFusion = null
+        if (previous != null) session.reset()
+    }
+
     private fun activeProgress(): MutableMap<String, ShardProgress>? {
         val name = profile ?: return null
         val player = Minecraft.getInstance().player ?: return null
@@ -197,12 +233,13 @@ internal object HuntingTracker : Feature(
 
     private fun flush() {
         if (!dirty) return
-        val key = activeKey ?: return
         val profilesOnDisk = stored ?: return
-        profilesOnDisk[key] = progress.toMap()
-        dirty = false
+        activeKey?.let { key ->
+            if (progress.isEmpty()) profilesOnDisk.remove(key) else profilesOnDisk[key] = progress.toMap()
+        }
         try {
             store.save(profilesOnDisk)
+            dirty = false
         } catch (error: IOException) {
             logger.warn("Could not save shard progress", error)
         }
@@ -210,4 +247,7 @@ internal object HuntingTracker : Feature(
 
     private const val MENU_SCAN_TICKS = 10
     private const val SAVE_TICKS = 100
+    private const val FUSION_FIRST_INPUT = 12
+    private const val FUSION_SECOND_INPUT = 14
+    private const val FUSION_OUTPUT = 31
 }

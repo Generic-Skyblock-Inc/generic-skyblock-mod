@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -25,7 +26,7 @@ internal object FishingTrackers : Feature(
     private val view = dropdown("view", "treasure and magma core", listOf(SESSION, TOTAL), SESSION)
     private val catchMessages = toggle("catch_messages", "catch messages", true)
     private val display = hud("tracker", "fishing tracker", HudBounds(x = 8f, y = 66f), listOf(
-        "Titanoboa: 12 ago (avg 340)", "last 1h 30m ago", "Titanoboa Shed: 5", "last 223 Titanoboa ago",
+        "Titanoboa: 12 since last, avg 340", "Titanoboa Shed: 5, 223 Titanoboa since last",
     ))
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
@@ -33,6 +34,8 @@ internal object FishingTrackers : Feature(
     private val sessionMagma = MagmaCoreCounts()
     private val magmaClock = ActiveClock(PAUSE_AFTER_MS)
     private var totalMagmaSampled = 0L
+    private var unsavedMagma = false
+    private var sessionProfile: FishingProfileData? = null
     private var fishedAt: Long? = null
     private var hotspotAt: Long? = null
     private var ticks = 0
@@ -42,24 +45,44 @@ internal object FishingTrackers : Feature(
         listen<FishingCatch>(GsmMod.events, handler = ::caught)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) chat(event.plain) }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        GsmMod.events.subscribe<WorldChangeEvent> {
-            magmaClock.pause()
-            fishedAt = null
-            hotspotAt = null
+        GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            leaveWorld()
+            selectProfile(null)
         }
-        HudManager.registerTextHud(this, display, "fishing tracker") { lines(nowMs()) }
+        HudManager.registerTextHud(this, display) { lines(nowMs()) }
     }
 
-    override fun onDisable() {
+    override fun onDisable() = leaveWorld()
+
+    private fun profile(): FishingProfileData? =
+        FishingProfiles.current()?.also(::selectProfile)
+
+    private fun selectProfile(data: FishingProfileData?) {
+        if (data === sessionProfile) return
+        saveMagmaElapsed()
+        sessionProfile = data
+        hotspotAt = null
+        sessionTreasure.reset()
+        sessionMagma.reset()
+        magmaClock.reset()
+        totalMagmaSampled = 0
+    }
+
+    private fun leaveWorld() {
+        magmaClock.tick(nowMs())
+        saveMagmaElapsed()
         magmaClock.pause()
+        fishedAt = null
+        hotspotAt = null
     }
 
     private fun caught(catch: FishingCatch) {
-        val data = FishingProfiles.current() ?: return
+        val data = profile() ?: return
         val island = GsmMod.skyBlock.island
         FishingArea.of(island)?.let { area ->
             val counts = data.areas.getOrPut(area.name) { AreaCounts() }
-            val context = CatchContext(inHotspot = hotspotAt?.let { catch.time - it <= HOTSPOT_MEMORY_MS } == true, GsmMod.skyBlock.area)
+            val context = CatchContext(inHotspot = hotspotAt?.let { catch.time - it in 0..HOTSPOT_MEMORY_MS } == true, GsmMod.skyBlock.area)
             AreaTracking.caught(area, counts, catch.creature, catch.quantity, context, System.currentTimeMillis()).forEach(::announce)
         }
         if (island == SkyBlockIsland.CRYSTAL_HOLLOWS && catch.creature in FishingTrackerParsers.magmaFieldsCreatures) {
@@ -72,7 +95,7 @@ internal object FishingTrackers : Feature(
 
     private fun chat(plain: String) {
         FishingTrackerParsers.treasureTier(plain)?.let { tier ->
-            val data = FishingProfiles.current() ?: return
+            val data = profile() ?: return
             sessionTreasure.record(tier)
             data.treasure.record(tier)
             data.treasureDye.sourceCaught(1)
@@ -81,7 +104,7 @@ internal object FishingTrackers : Feature(
         }
         val player = Minecraft.getInstance().player ?: return
         if (FishingTrackerParsers.ownDye(plain, player.gameProfile.name()) == FishingTrackerParsers.TREASURE_DYE) {
-            val data = FishingProfiles.current() ?: return
+            val data = profile() ?: return
             val previous = data.treasureDye.lastAt
             val took = data.treasureDye.dropped(System.currentTimeMillis())
             announce(TrackerNote.Drop(FishingTrackerParsers.TREASURE_DYE, "treasure", took, data.treasureDye.count, previous))
@@ -89,7 +112,7 @@ internal object FishingTrackers : Feature(
             return
         }
         val item = FishingTrackerParsers.rareDropItem(plain) ?: return
-        val data = FishingProfiles.current() ?: return
+        val data = profile() ?: return
         if (item == FishingTrackerParsers.MAGMA_CORE && GsmMod.skyBlock.island == SkyBlockIsland.CRYSTAL_HOLLOWS) {
             sessionMagma.cores++
             data.magmaCore.cores++
@@ -108,14 +131,17 @@ internal object FishingTrackers : Feature(
         val now = nowMs()
         val hook = player.fishing
         if (OwnBobber.inLiquid(hook)) fishedAt = now
+        val wasRunning = magmaClock.running
         magmaClock.tick(now)
+        if (wasRunning && !magmaClock.running) saveMagmaElapsed()
         if (++ticks % SCAN_TICKS != 0) return
+        if (fishedAt != null) profile()
         syncMagmaElapsed()
         if (hook == null || GsmMod.skyBlock.island != SkyBlockIsland.CRIMSON_ISLE || !OwnBobber.inLiquid(hook)) return
         val inHotspot = level.getEntitiesOfClass(ArmorStand::class.java, hook.boundingBox.inflate(HOTSPOT_RANGE)) {
-            it.hasCustomName() && FishingSpotsLogic.isHotspotName(it.customName?.string.orEmpty())
+            it.isAlive && it.hasCustomName() && FishingSpotsLogic.isHotspotName(it.customName?.string.orEmpty())
         }.isNotEmpty()
-        if (inHotspot) hotspotAt = now
+        hotspotAt = now.takeIf { inHotspot }
     }
 
     private fun syncMagmaElapsed() {
@@ -123,8 +149,16 @@ internal object FishingTrackers : Feature(
         totalMagmaSampled = magmaClock.elapsed
         if (added <= 0) return
         sessionMagma.elapsedMs += added
-        val data = FishingProfiles.current() ?: return
-        data.magmaCore.elapsedMs += added
+        sessionProfile?.let {
+            it.magmaCore.elapsedMs += added
+            unsavedMagma = true
+        }
+    }
+
+    private fun saveMagmaElapsed() {
+        syncMagmaElapsed()
+        if (!unsavedMagma) return
+        unsavedMagma = !FishingProfiles.saveLoaded()
     }
 
     private fun announce(note: TrackerNote) {
@@ -156,7 +190,7 @@ internal object FishingTrackers : Feature(
 
     private fun lines(now: Long): List<String> {
         if (!GsmMod.skyBlock.inSkyBlock || fishedAt?.let { now - it <= VISIBLE_AFTER_FISHING_MS } != true) return emptyList()
-        val data = FishingProfiles.current() ?: return emptyList()
+        val data = sessionProfile ?: return emptyList()
         val wall = System.currentTimeMillis()
         return when (val choice = current()) {
             is TrackerChoice.Area -> areaLines(choice.area, data.areas[choice.area.name] ?: AreaCounts(), wall)
@@ -170,13 +204,13 @@ internal object FishingTrackers : Feature(
         for (creature in area.creatures) {
             val counter = counts.creatures[creature.name] ?: CatchCounter()
             val average = counter.average?.let(numbers::format) ?: "-"
-            add("${creature.name}: ${numbers.format(counter.since)} ago (avg $average)")
-            add("  last ${counter.lastAt?.let { formatAgo(now - it) + " ago" } ?: "-"}")
+            val last = counter.lastAt?.let { ", ${formatAgo(now - it)} ago" }.orEmpty()
+            add("${creature.name}: ${numbers.format(counter.since)} since last, avg $average$last")
         }
         for (drop in area.drops) {
             val counter = counts.drops[drop.item] ?: DropCounter()
-            add("${drop.item}: ${numbers.format(counter.count)}")
-            add("  last ${counter.lastAt?.let { formatAgo(now - it) + " ago" } ?: "-"}, ${numbers.format(counter.since)} ${drop.source} ago")
+            val last = counter.lastAt?.let { ", ${formatAgo(now - it)} ago" }.orEmpty()
+            add("${drop.item}: ${numbers.format(counter.count)}, ${numbers.format(counter.since)} ${drop.source} since last$last")
         }
     }
 
@@ -188,6 +222,7 @@ internal object FishingTrackers : Feature(
             add("good: ${numbers.format(counts.good)}${share(counts.good)}")
             add("great: ${numbers.format(counts.great)}${share(counts.great)}")
             add("outstanding: ${numbers.format(counts.outstanding)}${share(counts.outstanding)}")
+            add("musical: ${numbers.format(counts.musical)}${share(counts.musical)}")
             add("total: ${numbers.format(total)}")
             add("Treasure Dye: ${numbers.format(dye.count)}")
             add("  last ${dye.lastAt?.let { formatAgo(now - it) + " ago" } ?: "-"}, ${numbers.format(dye.since)} treasures ago")
@@ -207,7 +242,8 @@ internal object FishingTrackers : Feature(
     }
 
     private fun resetShown() {
-        val data = FishingProfiles.current()
+        val data = profile()
+        saveMagmaElapsed()
         when (val choice = current()) {
             is TrackerChoice.Area -> data?.areas?.remove(choice.area.name)
             TrackerChoice.Treasure -> {

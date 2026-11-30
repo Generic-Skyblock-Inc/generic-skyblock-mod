@@ -30,17 +30,22 @@ internal class TooltipScroll {
         private set
     private var minOffset = 0
     private var maxOffset = 0
-    private var renderedAt = Long.MIN_VALUE
+    private var renderedAt: Long? = null
     private var hovered: Any? = null
 
     fun hover(key: Any?) {
         if (key == hovered) return
         hovered = key
+        reset()
+    }
+
+    fun reset() {
         offset = 0
+        renderedAt = null
     }
 
     fun rendered(top: Int, height: Int, scale: Float, screenHeight: Int, now: Long): Int {
-        if (now - renderedAt > IDLE_RESET_MS) offset = 0
+        if (renderedAt?.let { now - it > IDLE_RESET_MS } != false) offset = 0
         renderedAt = now
         val frameTop = floor(top - FRAME_PADDING * scale).toInt()
         val frameBottom = ceil(top + (height + FRAME_PADDING) * scale).toInt()
@@ -51,7 +56,7 @@ internal class TooltipScroll {
     }
 
     fun scroll(amount: Double, now: Long): Boolean {
-        if (amount == 0.0 || now - renderedAt > IDLE_RESET_MS || minOffset == maxOffset) return false
+        if (amount == 0.0 || renderedAt?.let { now - it > IDLE_RESET_MS } != false || minOffset == maxOffset) return false
         offset = (offset + amount.sign.toInt() * STEP).coerceIn(minOffset, maxOffset)
         return true
     }

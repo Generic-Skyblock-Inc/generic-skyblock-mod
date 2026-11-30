@@ -47,9 +47,6 @@ internal object WorldPuzzleLogic {
         else -> null
     }
 
-    fun ticTacToeClickBlocked(marks: String, solution: List<Int>, clicked: Int): Boolean =
-        solution.isNotEmpty() && marks.getOrNull(clicked) == EMPTY && clicked !in solution
-
     class BlazeCompletion<Room> {
         private var room: Room? = null
         private var lastAlive = 0

@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -24,14 +25,14 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object VisitorShoppingList : Feature(
-    "visitor_shopping_list", "Visitor Shopping List", "lists the items your visitors want", Category.FARMING,
+    "visitor_shopping_list", "visitor shopping list", "visitor items you still need", Category.FARMING,
 ) {
-    private val showPrices = toggle("show_prices", "Show bazaar cost", true)
-    private val showInventory = toggle("show_inventory", "Show inventory count", true)
-    private val showNewVisitors = toggle("show_new_visitors", "List unopened visitors", true)
-    private val outsideGarden = toggle("outside_garden", "Show outside the Garden")
-    private val display = hud("shopping_list", "Visitor shopping list", HudBounds(x = 8f, y = 182f), listOf(
-        "Enchanted Potato: x320 · 96K", "Wheat: x2,048 · 6.1K (have 512)", "Total: 102K", "New visitors: Jerry",
+    private val showPrices = toggle("show_prices", "show bazaar cost", true)
+    private val showInventory = toggle("show_inventory", "subtract inventory", true)
+    private val showNewVisitors = toggle("show_new_visitors", "show unopened visitors", true)
+    private val outsideGarden = toggle("outside_garden", "show outside the garden")
+    private val display = hud("shopping_list", "visitor shopping list", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT), listOf(
+        "Enchanted Potato: x320, 96k", "Wheat: x1,536, 4.6k (have 512)", "total: 100.6k", "unopened: Jerry",
     ))
     private val book = VisitorShoppingBook()
     private val profiles = StorageProfileSelector()
@@ -50,10 +51,14 @@ internal object VisitorShoppingList : Feature(
             if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return@listen
             VisitorShoppingParsers.acceptedVisitor(event.plain)?.let(book::remove)
         }
-        GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            profiles.worldChanged()
+            inventory = emptyMap()
+            ticks = 0
+        }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, display, "Shopping List", ::lines)
+        HudManager.registerTextHud(this, display, ::lines)
     }
 
     override fun onDisable() = clear()
@@ -68,8 +73,8 @@ internal object VisitorShoppingList : Feature(
             for (stack in player.inventory.nonEquipmentItems) {
                 if (stack.isEmpty) continue
                 val metadata = SkyBlockItemUtil.metadata(stack)
-                val ids = setOfNotNull(metadata.id, GardenSuiteLogic.bazaarId(metadata.displayName))
-                for (id in ids) put(id, (get(id) ?: 0L) + stack.count)
+                val id = metadata.id ?: GardenSuiteLogic.bazaarId(metadata.displayName)
+                put(id, (get(id) ?: 0L) + stack.count)
             }
         } else emptyMap()
     }
@@ -95,19 +100,29 @@ internal object VisitorShoppingList : Feature(
         if (needs.isEmpty() && newVisitors.isEmpty()) return emptyList()
         return buildList {
             var total = 0.0
-            var unpriced = false
+            var priced = 0
+            var missing = 0
             for (need in needs) {
-                val line = StringBuilder("${need.name}: x${numbers.format(need.count)}")
+                val owned = inventory[need.id] ?: 0L
+                val required = need.count - owned
+                if (required <= 0) continue
+                missing++
+                val line = StringBuilder("${need.name}: x${numbers.format(required)}")
                 if (showPrices.value) {
-                    val cost = bazaar[need.id]?.buyPrice?.takeIf { it.isFinite() && it > 0 }?.times(need.count)
-                    if (cost == null) unpriced = true else total += cost
-                    line.append(" · ").append(cost?.let(::formatCoins) ?: "—")
+                    val cost = bazaar[need.id]?.buyPrice?.takeIf { it.isFinite() && it > 0 }
+                        ?.times(required)?.takeIf(Double::isFinite)
+                    if (cost != null) {
+                        total += cost
+                        priced++
+                    }
+                    line.append(", ").append(cost?.let(::formatCoins) ?: "-")
                 }
-                inventory[need.id]?.let { line.append(" (have ${numbers.format(it)})") }
+                if (owned > 0) line.append(" (have ${numbers.format(owned)})")
                 add(line.toString())
             }
-            if (showPrices.value && needs.isNotEmpty()) add("Total: ${formatCoins(total)}${if (unpriced) "+" else ""}")
-            if (newVisitors.isNotEmpty()) add("New visitors: ${newVisitors.joinToString()}")
+            if (showPrices.value && priced > 0) add("total: ${formatCoins(total)}${if (priced < missing) "+" else ""}")
+            if (needs.isNotEmpty() && missing == 0) add("all known items in inventory")
+            if (newVisitors.isNotEmpty()) add("unopened: ${newVisitors.joinToString()}")
         }
     }
 
@@ -122,7 +137,6 @@ internal object VisitorShoppingList : Feature(
 
 internal object VisitorShoppingParsers {
     private val visitorHeader = Regex("""Visitors:\s*\((\d+)\)""", RegexOption.IGNORE_CASE)
-    private val accepted = Regex("""OFFER ACCEPTED with (.+?) \(([A-Z ]+)\)""")
     private val trailingMarks = Regex("""[^\p{L}\p{N}.')]+$""")
 
     fun tabVisitors(raw: List<String>): List<String>? {
@@ -137,7 +151,7 @@ internal object VisitorShoppingParsers {
     }
 
     fun acceptedVisitor(raw: String): String? =
-        accepted.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)?.let(::visitorName)
+        GardenVisitorsLogic.accepted(raw)?.name
 
     fun visitorName(raw: String): String = stripFormatting(raw).trim().replace(trailingMarks, "").trim()
 }

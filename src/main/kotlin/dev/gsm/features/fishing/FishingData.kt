@@ -1,6 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
@@ -8,7 +9,6 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -68,8 +68,8 @@ internal class AreaCounts(
 )
 
 @Serializable
-internal class TreasureCounts(var good: Int = 0, var great: Int = 0, var outstanding: Int = 0) {
-    val total: Int get() = good + great + outstanding
+internal class TreasureCounts(var good: Int = 0, var great: Int = 0, var outstanding: Int = 0, var musical: Int = 0) {
+    val total: Int get() = good + great + outstanding + musical
     val rngMeterPercent: Double get() = (outstanding / 10_000.0 + great / 100_000.0 + good / 1_000_000.0) * 100
 
     fun record(tier: TreasureTier) {
@@ -77,6 +77,7 @@ internal class TreasureCounts(var good: Int = 0, var great: Int = 0, var outstan
             TreasureTier.GOOD -> good++
             TreasureTier.GREAT -> great++
             TreasureTier.OUTSTANDING -> outstanding++
+            TreasureTier.MUSICAL -> musical++
         }
     }
 
@@ -84,6 +85,7 @@ internal class TreasureCounts(var good: Int = 0, var great: Int = 0, var outstan
         good = 0
         great = 0
         outstanding = 0
+        musical = 0
     }
 }
 
@@ -128,11 +130,24 @@ internal class FishingProfileData(
     var baitSackEnabled: Boolean? = null,
 )
 
-internal class FishingDataStore(path: Path) : SortedMapStore<FishingProfileData>(path, "gsm-fishing-data-", FishingProfileData.serializer())
+internal class FishingDataStore(path: Path) :
+    SortedMapStore<FishingProfileData>(path, "gsm-fishing-data-", FishingProfileData.serializer(), Map<*, *>::isEmpty) {
+    override fun save(value: Map<String, FishingProfileData>) =
+        super.save(value.filterValues { !it.isEmpty() })
+
+    private fun FishingProfileData.isEmpty(): Boolean =
+        baitSackEnabled == null && records.isEmpty() && areas.values.all { it.creatures.isEmpty() && it.drops.isEmpty() } &&
+            treasure.run { good == 0 && great == 0 && outstanding == 0 && musical == 0 } &&
+            treasureDye.run { count == 0 && since == 0 && lastAt == null } &&
+            magmaCore.run { creatures == 0 && cores == 0 && elapsedMs == 0L } &&
+            dice.archfiend.isEmpty() && dice.highClass.isEmpty()
+
+    private fun DiceCounts.isEmpty(): Boolean = rolls == 0 && sixes == 0 && sevens == 0 && profit == 0.0
+}
 
 internal object FishingProfiles {
     private val logger = LoggerFactory.getLogger("GSM Fishing Data")
-    private val store by lazy { FishingDataStore(FabricLoader.getInstance().configDir.resolve("gsm/fishing-data.json")) }
+    private val store by lazy { FishingDataStore(GsmPaths.default.run { resolveFile(fishingDataFile) }) }
     private val selector = StorageProfileSelector()
     private var profile: String? = null
     private var stored: MutableMap<String, FishingProfileData>? = null
@@ -144,7 +159,11 @@ internal object FishingProfiles {
         }
         GsmMod.events.subscribe<TabListUpdateEvent> { event -> selector.tab(event.lines)?.let { profile = it } }
         GsmMod.events.subscribe<WorldChangeEvent> { selector.worldChanged() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { profile = null }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            selector.worldChanged()
+            profile = null
+            loadFailed = false
+        }
     }
 
     fun current(): FishingProfileData? {
@@ -155,11 +174,17 @@ internal object FishingProfiles {
     }
 
     fun save() {
-        val profiles = stored ?: return
-        try {
+        saveLoaded()
+    }
+
+    fun saveLoaded(): Boolean {
+        val profiles = stored ?: return false
+        return try {
             store.save(profiles)
+            true
         } catch (error: IOException) {
             logger.warn("Could not save fishing data", error)
+            false
         }
     }
 

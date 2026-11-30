@@ -54,7 +54,10 @@ internal object FarmingWeight : Feature(
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { GardenProfileStore.observeTab(it.lines) }
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) GardenProfileStore.observeChat(it.plain) }
-        GsmMod.events.subscribe<WorldChangeEvent> { GardenProfileStore.worldChanged() }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            clear()
+            GardenProfileStore.worldChanged()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         listen<ClientTickEvent>(GsmMod.events) { if (ticks++ % SCAN_TICKS == 0) tick(it.client) }
         action("refresh", "refresh weight") { load = null }
@@ -84,9 +87,10 @@ internal object FarmingWeight : Feature(
             else -> current.request != request || now - current.at > if (current is Load.Ready) REFRESH_MS else RETRY_MS
         }
         if (!due) return
-        load = Load.Loading(request, now)
+        val pending = Load.Loading(request, now)
+        load = pending
         api.fetch({ profiles(request.uuid) }) { result ->
-            if (load?.request != request) return@fetch
+            if (load !== pending) return@fetch
             load = when (result) {
                 is ApiResult.Ok -> when (val lookup = FarmingWeightLogic.lookup(result.value, request.uuid, request.profile)) {
                     is Lookup.Found -> {

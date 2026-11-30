@@ -1,6 +1,7 @@
 package dev.gsm.features.rift
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -24,8 +25,6 @@ import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
@@ -50,22 +49,22 @@ internal object TrapperHelpers : Feature(
     private val highlight = toggle("highlight_animal", "Highlight animal", true)
     private val animalColor = color("animal_color", "Animal color", 0xFF55FF55.toInt())
     private val rarityColors = toggle("rarity_colors", "color by rarity")
-    private val areaWaypoint = toggle("area_waypoint", "Area waypoint", true).describedAs("marks the area trevor names")
-    private val acceptPrompt = toggle("accept_prompt", "Accept prompt", true).describedAs("sends a clickable message to accept the quest")
-    private val callTrevor = toggle("call_trevor", "Call trevor prompt", true).describedAs("sends a clickable /call trevor after a kill")
-    private val readyAlert = toggle("ready_alert", "Ready alert", true).describedAs("when trevor has a new animal")
+    private val areaWaypoint = toggle("area_waypoint", "area waypoint", true)
+    private val acceptPrompt = toggle("accept_prompt", "click to accept quest", true)
+    private val callTrevor = toggle("call_trevor", "click to call trevor", true)
+    private val readyAlert = toggle("ready_alert", "new animal alert", true)
     private val animalDiedAlert = toggle("animal_died_alert", "Animal died alert", true)
     private val peltTracker = toggle("pelt_tracker", "Session pelts", true)
     private val totalTracker = toggle("total_tracker", "all time tracker", true)
     private val display = hud("trapper_hud", "Trapper", HudBounds(x = 8f, y = 8f), listOf(
         "Trapper: active", "Animal: TRACKABLE", "Area: Desert Mountain 85m NE", "Height: y 92",
-        "total pelts: 1,240", "total quests: 96 · kills 90 · died 6", "trackable 40 · untrackable 30 · elusive 2",
+        "total pelts: 1,240", "total quests: 96, kills 90, died 6", "trackable 40, untrackable 30, elusive 2",
     ))
 
     private data class Destination(val label: String, val x: Double, val z: Double)
 
     private val logger = LoggerFactory.getLogger("GSM Trapper")
-    private val totalsStore by lazy { TrapperTotalsStore(FabricLoader.getInstance().configDir.resolve("gsm/trapper-tracker.json")) }
+    private val totalsStore by lazy { TrapperTotalsStore(GsmPaths.default.run { resolveFile(trapperTrackerFile) }) }
     private val profiles = StorageProfileSelector()
     private val quest = TrapperQuest()
     private val session = TrapperSession()
@@ -90,7 +89,7 @@ internal object TrapperHelpers : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> {
             profiles.worldChanged()
-            target = null
+            clearQuest()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             profile = null
@@ -103,8 +102,13 @@ internal object TrapperHelpers : Feature(
     override fun onDisable() = clear()
 
     private fun clear() {
-        quest.reset()
         session.reset()
+        clearQuest()
+    }
+
+    private fun clearQuest() {
+        quest.reset()
+        tracker.clearQuest()
         lastStatus = Status.READY
         target = null
         ticks = 0
@@ -112,20 +116,21 @@ internal object TrapperHelpers : Feature(
 
     private fun onChat(event: ChatMessageEvent) {
         if (acceptPrompt.value && TrapperLogic.isAcceptPrompt(event.plain)) {
-            TrapperLogic.acceptCommand(clickCommands(event.formatted))?.let { sendClickable("Click to accept the trapper quest", it) }
+            TrapperLogic.acceptCommand(clickCommands(event.formatted))?.let { ClientFeedback.sendClickable("click to accept the trapper quest", it) }
             return
         }
         val parsed = TrapperLogic.chat(event.plain) ?: return
         val playerY = Minecraft.getInstance().player?.blockY ?: 0
-        quest.apply(parsed, nowMs(), playerY)
-        session.apply(parsed, nowMs())
+        val now = nowMs()
+        quest.apply(parsed, now, playerY)
+        session.apply(parsed, now)
         if (totalTracker.value) activeTracker()?.let { if (it.apply(parsed)) saveTotals() }
         if (!quest.isActive) target = null
         if (parsed == TrapperLogic.ChatEvent.AnimalDied) {
             if (animalDiedAlert.value) {
                 PopupManager.toast("Animal died", "return to trevor", accentColor = ARGB.opaque(animalColor.value), tag = "trapper_died")
             }
-            if (callTrevor.value) sendClickable("Click to call trevor", TrapperLogic.CALL_TREVOR_COMMAND)
+            if (callTrevor.value) ClientFeedback.sendClickable("click to call trevor", TrapperLogic.CALL_TREVOR_COMMAND)
         }
     }
 
@@ -135,16 +140,6 @@ internal object TrapperHelpers : Feature(
             node.siblings.forEach(::visit)
         }
         visit(component)
-    }
-
-    private fun sendClickable(text: String, command: String) {
-        val client = Minecraft.getInstance()
-        client.execute {
-            val message = Component.literal("GSM · ").withStyle(ChatFormatting.GRAY).append(
-                Component.literal(text).withStyle { it.withColor(ChatFormatting.AQUA).withClickEvent(ClickEvent.RunCommand(command)) },
-            )
-            client.player?.sendSystemMessage(message)
-        }
     }
 
     private fun tick(client: Minecraft) {
@@ -239,7 +234,8 @@ internal object TrapperHelpers : Feature(
     private fun saveTotals() {
         val key = trackerKey ?: return
         val all = storedTotals ?: return
-        all[key] = tracker.totals
+        val totals = tracker.totals
+        if (totals == TrapperTotals()) all.remove(key) else all[key] = totals
         try {
             totalsStore.save(all)
         } catch (error: IOException) {

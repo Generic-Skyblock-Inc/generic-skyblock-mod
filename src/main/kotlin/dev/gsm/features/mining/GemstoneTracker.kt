@@ -21,7 +21,7 @@ internal object GemstoneTracker : Feature(
         "made: 1.2M",
         "per hour: 3.4M",
         "uptime: 21:15",
-        "pristine: 640K (1.8M/h) · 37 procs",
+        "pristine: 640K (1.8M/h), 37 procs",
     ))
     private val sellAs = dropdown("sell_as", "Price as", Tier.entries.map(Tier::label), Tier.FINE.label)
 
@@ -51,7 +51,7 @@ internal object GemstoneTracker : Feature(
         val tier = Tier.entries.first { it.label == sellAs.value }
         val prices = GsmMod.prices.currentSnapshot()
         val value = session.value(tier, prices::unitPrice)
-        val rate = session.hourly(value)?.let(::formatCoins) ?: "—"
+        val rate = session.hourly(value)?.let(::formatCoins) ?: "-"
         val paused = if (session.idle(nowMs())) " (paused)" else ""
         return buildList {
             add("made: ${formatCoins(value)}")
@@ -60,7 +60,7 @@ internal object GemstoneTracker : Feature(
             if (session.pristineProcs > 0) {
                 val pristine = session.pristineValue(tier, prices::unitPrice)
                 val pristineRate = session.hourly(pristine)?.let { " (${formatCoins(it)}/h)" }.orEmpty()
-                add("pristine: ${formatCoins(pristine)}$pristineRate · ${session.pristineProcs} procs")
+                add("pristine: ${formatCoins(pristine)}$pristineRate, ${session.pristineProcs} procs")
             }
         }
     }

@@ -3,9 +3,10 @@ package dev.gsm.features.farming
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
-import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.features.farming.GardenSuiteLogic.JacobContest
 import dev.gsm.features.farming.GardenSuiteLogic.JacobMedal
@@ -19,19 +20,18 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object ContestSummary : Feature(
-    "jacob_contest_summary", "Jacob Contest Summary", "sums up your jacob contest when it ends", Category.FARMING,
+    "jacob_contest_summary", "jacob contest summary", "contest results and personal bests", Category.FARMING,
 ) {
-    private val chatSummary = toggle("chat_summary", "Chat summary", true)
-    private val popup = toggle("popup", "Popup", true)
-    private val personalBest = toggle("personal_best", "Personal best gain", true)
-        .describedAs("shows how much you beat your pb by and the fortune it gave")
+    private val chatSummary = toggle("chat_summary", "chat summary", true)
+    private val popup = toggle("popup", "popup", true)
+    private val personalBest = toggle("personal_best", "personal best gain", true)
     private val tracker = ContestSummaryTracker()
     private val personalBests = PersonalBestTracker()
     private val numbers = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }
 
     init {
         listen<ScoreboardUpdateEvent>(GsmMod.events) { event ->
-            if (!GsmMod.skyBlock.inSkyBlock) return@listen
+            if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return@listen
             tracker.observe(GardenSuiteLogic.jacobContest(event.lines), nowMs())?.let(::report)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -39,7 +39,7 @@ internal object ContestSummary : Feature(
             val gain = personalBests.observe(event.plain) ?: return@listen
             ClientFeedback.sendClientMessage(personalBestText(gain))
         }
-        GsmMod.events.subscribe<ServerDisconnectEvent> {
+        GsmMod.events.subscribe<WorldChangeEvent> {
             tracker.reset()
             personalBests.reset()
         }
@@ -52,24 +52,23 @@ internal object ContestSummary : Feature(
 
     private fun personalBestText(gain: PersonalBestTracker.Gain): String = buildString {
         append("new ${gain.crop.displayName.lowercase()} pb: +${numbers.format(gain.collected - gain.previous)} over ${numbers.format(gain.previous)}")
-        val increment = GardenRepo.data?.personalBestIncrements?.get(gain.crop) ?: return@buildString
+        val increment = GardenRepo.data?.personalBestIncrements?.get(gain.crop)?.takeIf { it > 0 } ?: return@buildString
         val previousFortune = gain.previous / (increment * 100.0)
         val fortuneGain = gain.fortune - previousFortune
-        if (fortuneGain > 0) append(" · +${numbers.format(fortuneGain)} ${gain.crop.displayName.lowercase()} fortune")
+        if (fortuneGain > 0) append(", +${numbers.format(fortuneGain)} ${gain.crop.displayName.lowercase()} fortune")
     }
 
     private fun report(summary: ContestSummaryTracker.Summary) {
         val medal = summary.medal?.let(::medalText) ?: "No medal"
         val collected = numbers.format(summary.collected)
         if (chatSummary.value) {
-            ClientFeedback.sendClientMessage("${summary.crop.displayName} contest ended")
-            ClientFeedback.sendClientMessage("Collected: $collected")
-            ClientFeedback.sendClientMessage("Medal: $medal")
-            ClientFeedback.sendClientMessage(
-                "Farmed for ${formatDuration(summary.farmedMillis)} · ${numbers.format(summary.perSecond)} crops/s",
-            )
+            val crop = summary.crop.displayName.lowercase()
+            ClientFeedback.sendClientMessage("$crop contest: $collected collected, ${medal.lowercase()}")
+            if (summary.farmedMillis >= 1_000) {
+                ClientFeedback.sendClientMessage("${formatDuration(summary.farmedMillis)} farmed, ${numbers.format(summary.perSecond)} crops/s")
+            }
         }
-        if (popup.value) PopupManager.toast("${summary.crop.displayName} Contest", "$collected collected · $medal")
+        if (popup.value) PopupManager.toast("${summary.crop.displayName} Contest", "$collected collected, $medal")
     }
 
     private fun medalText(medal: JacobMedal): String = buildString {
@@ -145,6 +144,7 @@ internal class PersonalBestTracker {
         val text = stripFormatting(raw).trim()
         newBest.matchEntire(text)?.let {
             collected = SkyBlockNumbers.parseGroupedLong(it.groupValues[1])
+            previous = null
             return null
         }
         oldBest.matchEntire(text)?.let {

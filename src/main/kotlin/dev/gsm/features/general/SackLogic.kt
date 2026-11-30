@@ -2,6 +2,8 @@ package dev.gsm.features.general
 
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
 
 internal object SackParser {
     data class Change(val name: String, val delta: Long)
@@ -17,17 +19,24 @@ internal object SackParser {
 
     fun isSackMessage(plain: String): Boolean = stripFormatting(plain).trim().startsWith("[Sacks]")
 
+    fun chatChanges(formatted: Component): List<Change> = formatted.toFlatList().asSequence()
+        .mapNotNull { (it.style.hoverEvent as? HoverEvent.ShowText)?.value()?.string }
+        .distinct()
+        .flatMap(::changes)
+        .toList()
+
     fun changes(hoverText: String): List<Change> = hoverText.lineSequence().mapNotNull { raw ->
         val match = changeLine.matchEntire(stripFormatting(raw).trim()) ?: return@mapNotNull null
         val delta = SkyBlockNumbers.parseGroupedLong(match.groupValues[1].removePrefix("+")) ?: return@mapNotNull null
-        if (delta == 0L) null else Change(match.groupValues[2].trim(), delta)
+        val name = match.groupValues[2].trim()
+        if (delta == 0L || name.isEmpty()) null else Change(name, delta)
     }.toList()
 
     fun isSackMenu(title: String): Boolean = sackTitle.matches(stripFormatting(title).trim())
 
     fun storedAmount(lore: List<String>): Long? = lore.firstNotNullOfOrNull { line ->
         storedLine.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)
-    }?.let(SkyBlockNumbers::parseCompactNumber)?.toLong()?.takeIf { it >= 0 }
+    }?.let(SkyBlockNumbers::parseCompactNumber)?.takeIf { it >= 0 && it < Long.MAX_VALUE.toDouble() }?.toLong()
 
     fun menuContents(itemName: String, lore: List<String>): List<Stored> {
         val name = stripFormatting(itemName).trim()
@@ -55,7 +64,9 @@ internal class SackContents(initial: Map<String, SackItem> = emptyMap()) {
 
     fun apply(change: SackParser.Change): Boolean {
         val previous = entries[change.name]
-        val amount = ((previous?.amount ?: 0L) + change.delta).coerceAtLeast(0L)
+        val held = previous?.amount ?: 0L
+        if (change.delta > Long.MAX_VALUE - held) return false
+        val amount = (held + change.delta).coerceAtLeast(0L)
         if (previous != null && previous.amount == amount) return false
         entries[change.name] = SackItem(amount, previous?.id)
         return true
@@ -78,7 +89,7 @@ internal object SackValues {
     ): List<Row> {
         val all = items.map { (name, item) ->
             val unit = item.id?.let(price) ?: SackParser.marketIds(name).firstNotNullOfOrNull(price)
-            Row(name, item.amount, unit?.times(item.amount))
+            Row(name, item.amount, unit?.takeIf { it > 0.0 }?.times(item.amount)?.takeIf(Double::isFinite))
         }
         if (chosen.isEmpty()) {
             return all.filter { it.amount > 0 }
@@ -86,7 +97,7 @@ internal object SackValues {
                 .take(limit.coerceAtLeast(0))
         }
         val byName = all.associateBy { it.name.lowercase() }
-        return chosen.map { wanted -> byName[wanted.lowercase()] ?: Row(wanted, 0, null) }
+        return chosen.take(limit.coerceAtLeast(0)).map { wanted -> byName[wanted.lowercase()] ?: Row(wanted, 0, null) }
     }
 
     fun chosenNames(setting: String): List<String> =

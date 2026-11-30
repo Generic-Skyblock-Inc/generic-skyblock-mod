@@ -10,16 +10,6 @@ internal object DeviceSolverLogic {
 
     fun inGoldorPhase(floor: DungeonFloor, bossEntered: Boolean, playerY: Double): Boolean =
         (floor == DungeonFloor.F7 || floor == DungeonFloor.M7) && bossEntered && playerY > GOLDOR_MIN_Y && playerY <= GOLDOR_MAX_Y
-
-    fun blocksWrongClicks(blockWrong: Boolean, sneakBypass: Boolean, sneaking: Boolean): Boolean =
-        blockWrong && !(sneakBypass && sneaking)
-}
-
-internal enum class ClickVerdict { ALLOW, BLOCK }
-
-internal sealed interface SimonClick {
-    data object Blocked : SimonClick
-    data class Allowed(val completedRound: Int?) : SimonClick
 }
 
 internal enum class SimonFace { LANTERN, OBSIDIAN, OTHER }
@@ -66,14 +56,12 @@ internal class SimonSaysSolver {
         ) firstRound = false
     }
 
-    fun click(slot: BlockPos, blockWrong: Boolean): SimonClick {
+    fun click(slot: BlockPos): Int? {
         val next = order.getOrNull(nextIndex)
-        if (blockWrong && next != null && slot != next) return SimonClick.Blocked
-        if (slot == next) {
-            unconfirmed.addLast(UnconfirmedClick(nextIndex, CONFIRM_TICKS))
-            nextIndex++
-        }
-        return SimonClick.Allowed(order.size.takeIf { slot == order.lastOrNull() })
+        if (slot != next) return null
+        unconfirmed.addLast(UnconfirmedClick(nextIndex, CONFIRM_TICKS))
+        nextIndex++
+        return order.size.takeIf { nextIndex == order.size }
     }
 
     fun clear() {
@@ -196,14 +184,12 @@ internal class ArrowAlignTracker {
         remaining = ArrowAlignLogic.remainingClicks(rotations)
     }
 
-    fun click(index: Int, blockWrong: Boolean, tick: Long): ClickVerdict {
+    fun click(index: Int, tick: Long) {
         val rotation = rotations[index]
-        if (rotation == ArrowAlignLogic.MISSING) return ClickVerdict.ALLOW
-        if (blockWrong && index !in remaining && ArrowAlignLogic.solution(rotations) != null) return ClickVerdict.BLOCK
+        if (rotation == ArrowAlignLogic.MISSING) return
         rotations = rotations.toMutableList().also { it[index] = ArrowAlignLogic.rotate(rotation) }
         clickedAt[index] = tick
         remaining = ArrowAlignLogic.remainingClicks(rotations)
-        return ClickVerdict.ALLOW
     }
 
     fun clear() {

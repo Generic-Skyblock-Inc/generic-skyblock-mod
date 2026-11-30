@@ -13,7 +13,9 @@ import dev.gsm.util.InputUtil
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.round
 
 internal class SettingControls(
     private val save: () -> Unit,
@@ -22,6 +24,7 @@ internal class SettingControls(
 ) {
     private data class Hit(val box: UiRect, val setting: SettingEntry, val run: (Float, Float) -> Unit)
     private data class TextEdit(val setting: Setting<String>, val input: UiTextInput)
+    private data class Drag(val update: (Float, Float) -> Unit, val changed: () -> Boolean)
 
     private var viewport = UiRect(0f, 0f, 0f, 0f)
     private var screen = viewport
@@ -34,10 +37,10 @@ internal class SettingControls(
     private var picker: ColorPickerPopup? = null
     private var textEdit: TextEdit? = null
     private var listening: KeybindSetting? = null
-    private var drag: ((Float, Float) -> Unit)? = null
+    private var drag: Drag? = null
     private var dragged: SettingEntry? = null
     val hasPopup get() = popupSetting != null
-    val hasActivePopup get() = hasPopup
+    val dragging get() = drag != null
 
     fun begin(viewport: UiRect, screen: UiRect) {
         this.viewport = viewport
@@ -67,9 +70,9 @@ internal class SettingControls(
         val layout = layout(setting, box)
         val control = layout.control
         if (setting.kind == SettingKind.TOGGLE && viewport.contains(draw.mouseX, draw.mouseY)) draw.rowHover(rowSurface(box))
-        draw.text(setting.name, layout.label.x, layout.nameY, maxWidth = layout.label.w)
+        draw.text(setting.name.lowercase(), layout.label.x, layout.nameY, maxWidth = layout.label.w)
         if (setting.description.isNotEmpty()) {
-            draw.text(setting.description, layout.label.x, layout.descriptionY, UiTheme.muted, UiTheme.smallSize, layout.label.w)
+            draw.text(setting.description.lowercase().trimEnd('.'), layout.label.x, layout.descriptionY, UiTheme.muted, UiTheme.smallSize, layout.label.w)
         }
 
         when (setting.kind) {
@@ -85,7 +88,7 @@ internal class SettingControls(
             SettingKind.DROPDOWN -> {
                 val choice = setting.choices<String>()
                 popupTrigger(draw, control, setting)
-                draw.text(choice.value, control.x + 10, control.cy, maxWidth = (control.w - 32).coerceAtLeast(0f))
+                draw.text(settingOptionLabel(choice.value), control.x + 10, control.cy, maxWidth = (control.w - 32).coerceAtLeast(0f))
                 draw.chevron(control.right - 12, control.cy, if (popupSetting === setting) Direction.UP else Direction.DOWN)
             }
             SettingKind.COLOR -> {
@@ -98,7 +101,7 @@ internal class SettingControls(
             SettingKind.KEYBIND -> {
                 val binding = setting as KeybindSetting
                 val capturing = listening === binding
-                draw.button(control, if (capturing) "Press a key" else InputUtil.displayName(binding.value), mono = !capturing,
+                draw.button(control, if (capturing) "press a key" else InputUtil.displayName(binding.value).lowercase(), mono = !capturing,
                     active = capturing)
                 hit(control, setting) { _, _ -> listening = binding }
             }
@@ -118,11 +121,11 @@ internal class SettingControls(
                 }
             }
             SettingKind.HUD -> {
-                draw.button(control, "Edit Position")
+                draw.button(control, "edit position")
                 hit(control, setting) { _, _ -> editHud(setting as HudElementSetting) }
             }
             SettingKind.ACTION -> {
-                draw.button(control, "Run")
+                draw.button(control, "run")
                 hit(control, setting) { _, _ ->
                     (setting as ActionSetting).run()
                     save()
@@ -133,22 +136,31 @@ internal class SettingControls(
     }
 
     fun overlay(draw: UiDraw) {
+        textEdit?.let { edit -> if (hits.none { it.setting === edit.setting }) commitText() }
+        listening?.let { binding -> if (hits.none { it.setting === binding }) listening = null }
+        dragged?.let { setting -> if (hits.none { it.setting === setting }) release() }
         if (!hasPopup) return
         val anchor = popupAnchor
         if (anchor == null || !viewport.intersects(anchor)) {
             dismissPopup()
             return
         }
-        popupBox = picker?.draw(draw, anchor, screen) ?: dropdown?.draw(draw, anchor, screen)
+        val top = maxOf(anchor.y, viewport.y)
+        val visibleAnchor = anchor.copy(y = top, h = minOf(anchor.bottom, viewport.bottom) - top)
+        popupBox = picker?.draw(draw, visibleAnchor, screen) ?: dropdown?.draw(draw, visibleAnchor, screen)
     }
 
     fun clickPopup(x: Float, y: Float, button: Int): Boolean {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT && listening != null) return true
         if (!hasPopup) return false
         if (popupBox?.contains(x, y) == true) {
             if (button != InputConstants.MOUSE_BUTTON_LEFT) return true
             val colorPicker = picker
             if (colorPicker != null) {
-                colorPicker.click(x, y) { action -> beginDrag(x, y, action = action) }
+                colorPicker.click(x, y) { action ->
+                    val original = colorPicker.color
+                    beginDrag(x, y, changed = { colorPicker.color != original }, action = action)
+                }
             } else {
                 val menu = dropdown ?: return true
                 val option = menu.optionAt(x, y) ?: return true
@@ -175,16 +187,16 @@ internal class SettingControls(
     }
 
     fun drag(x: Float, y: Float): Boolean {
-        val action = drag ?: return false
-        action(x, y)
+        val capture = drag ?: return false
+        capture.update(x, y)
         return true
     }
 
     fun release(): Boolean {
-        if (drag == null) return false
+        val capture = drag ?: return false
         drag = null
         dragged = null
-        save()
+        if (capture.changed()) save()
         return true
     }
 
@@ -207,7 +219,10 @@ internal class SettingControls(
             return true
         }
         val colorPicker = picker
-        if (colorPicker?.editingHex == true) return colorPicker.key(event)
+        if (colorPicker?.editingHex == true) {
+            colorPicker.key(event)
+            return true
+        }
         if (event.isEscape && hasPopup) {
             dismissPopup()
             return true
@@ -228,6 +243,7 @@ internal class SettingControls(
                 }
             }
         }
+        if (hasPopup) return true
         val edit = textEdit ?: return false
         if (event.isEscape) {
             edit.input.active = false
@@ -238,11 +254,20 @@ internal class SettingControls(
             commitText()
             return true
         }
-        return edit.input.key(event)
+        edit.input.key(event)
+        return true
     }
 
-    fun type(event: CharacterEvent): Boolean =
-        picker?.type(event) == true || textEdit?.input?.type(event) == true
+    fun type(event: CharacterEvent): Boolean {
+        if (hasPopup) {
+            picker?.type(event)
+            return true
+        }
+        if (listening != null) return true
+        val edit = textEdit ?: return false
+        edit.input.type(event)
+        return true
+    }
 
     fun finish() {
         dismissPopup()
@@ -252,9 +277,9 @@ internal class SettingControls(
     }
 
     private fun multiSelect(draw: UiDraw, choice: ChoiceSetting<Set<String>>, box: UiRect) {
-        draw.text(choice.name, box.x, box.y + 14, maxWidth = box.w)
+        draw.text(choice.name.lowercase(), box.x, box.y + 14, maxWidth = box.w)
         if (choice.description.isNotEmpty()) {
-            draw.text(choice.description, box.x, box.y + 31, UiTheme.muted, UiTheme.smallSize, box.w)
+            draw.text(choice.description.lowercase().trimEnd('.'), box.x, box.y + 31, UiTheme.muted, UiTheme.smallSize, box.w)
         }
         val area = UiRect(box.x, box.y + SettingRowLayout.labelHeight(choice.description.isNotEmpty()), box.w, 0f)
         for ((label, cell) in optionLayout(choice.options, area)) {
@@ -271,20 +296,40 @@ internal class SettingControls(
 
     private fun slider(draw: UiDraw, setting: SliderSetting, box: UiRect) {
         val min = setting.range.start
-        val span = setting.range.endInclusive - min
-        val bar = box.copy(w = (box.w - 43).coerceAtLeast(0f))
-        val amount = if (span == 0.0) 0f else ((setting.value - min) / span).toFloat()
-        draw.slider(bar, amount, active = dragged === setting)
-        val integerRange = floor(min) == min && floor(setting.range.endInclusive) == setting.range.endInclusive &&
+        val max = setting.range.endInclusive
+        val span = max - min
+        val integerRange = floor(min) == min && floor(max) == max &&
             floor(setting.defaultValue) == setting.defaultValue && span >= 4
-        val label = if (integerRange) String.format(Locale.ROOT, "%.0f", setting.value)
-            else String.format(Locale.ROOT, "%.2f", setting.value).trimEnd('0').trimEnd('.')
+        fun label(value: Double): String = when {
+            abs(value) >= 1e12 || (span > 0.0 && span < 0.01) -> String.format(Locale.ROOT, "%.3g", value)
+            integerRange -> String.format(Locale.ROOT, "%.0f", value)
+            else -> String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
+        }
+        val label = label(setting.value)
+        val readoutWidth = listOf(label(min), label(max), label).maxOf {
+            SkijaFonts.measureWidth(it, UiTheme.smallSize, mono = true) + 8f
+        }
+        val bar = box.copy(w = box.w - readoutWidth.coerceIn(minOf(43f, box.w), box.w))
+        val track = draw.sliderTrack(bar)
+        val amount = when {
+            span == 0.0 -> 0.0
+            span.isFinite() -> (setting.value - min) / span
+            else -> (setting.value / 2 - min / 2) / (max / 2 - min / 2)
+        }
+        draw.slider(bar, amount.toFloat(), active = dragged === setting)
         draw.centered(label, UiRect(bar.right, box.y, box.w - bar.w, box.h), UiTheme.text, UiTheme.smallSize, mono = true)
+        if (track.w <= 0f || span == 0.0) return
         hit(UiRect(bar.x, bar.cy - 8f, bar.w, 16f), setting) { x, y ->
-            beginDrag(x, y, setting) { px, _ ->
-                val fraction = ((px - bar.x - UiDraw.SLIDER_INSET) / (bar.w - UiDraw.SLIDER_INSET * 2).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                val value = min + fraction * span
-                setting.value = if (integerRange) kotlin.math.round(value) else value
+            val original = setting.value
+            beginDrag(x, y, setting, changed = { setting.value != original }) { px, _ ->
+                val fraction = ((px - track.x) / track.w).coerceIn(0f, 1f).toDouble()
+                val value = min * (1.0 - fraction) + max * fraction
+                setting.value = when {
+                    fraction == 0.0 || fraction == 1.0 -> value
+                    integerRange -> round(value)
+                    span >= 0.01 && abs(value) < 1e12 -> round(value * 100) / 100
+                    else -> value
+                }
             }
         }
     }
@@ -309,7 +354,7 @@ internal class SettingControls(
     }
 
     private fun layout(setting: SettingEntry, box: UiRect) = SettingRowLayout.measure(
-        box, SettingRowLayout.controlSize(setting.kind), SkijaFonts.measureWidth(setting.name, UiTheme.bodySize),
+        box, SettingRowLayout.controlSize(setting.kind), SkijaFonts.measureWidth(setting.name.lowercase(), UiTheme.bodySize),
         setting.description.isNotEmpty(),
     )
 
@@ -319,7 +364,7 @@ internal class SettingControls(
         val columns = (area.w / (widest + 20)).toInt().coerceIn(1, options.size)
         val cellWidth = minOf(widest + 20, area.w)
         return options.mapIndexed { index, option ->
-            option to UiRect(area.x + index % columns * cellWidth, area.y + index / columns * 26f, cellWidth - 8, 24f)
+            option to UiRect(area.x + index % columns * cellWidth, area.y + index / columns * 26f, (cellWidth - 8).coerceAtLeast(0f), 24f)
         }
     }
 
@@ -342,10 +387,10 @@ internal class SettingControls(
         change(edit.setting, edit.input.value)
     }
 
-    private fun beginDrag(x: Float, y: Float, owner: SettingEntry? = null, action: (Float, Float) -> Unit) {
+    private fun beginDrag(x: Float, y: Float, owner: SettingEntry? = null, changed: () -> Boolean, action: (Float, Float) -> Unit) {
         release()
         dragged = owner
-        drag = action
+        drag = Drag(action, changed)
         action(x, y)
     }
 
@@ -373,6 +418,11 @@ internal class SettingControls(
 }
 
 internal data class ControlSize(val preferred: Float, val minimum: Float)
+
+private val enumOption = Regex("[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
+
+internal fun settingOptionLabel(option: String): String =
+    (if (enumOption.matches(option)) option.replace('_', ' ') else option).lowercase()
 
 internal data class SettingRowLayout(
     val label: UiRect,
@@ -430,12 +480,18 @@ internal data class SettingRowLayout(
 }
 
 internal fun popupBounds(anchor: UiRect, screen: UiRect, width: Float, height: Float): UiRect {
-    val w = minOf(width, (screen.w - 12).coerceAtLeast(1f))
-    val h = minOf(height, (screen.h - 12).coerceAtLeast(1f))
-    val left = screen.x + 6
-    val top = screen.y + 6
-    val x = (anchor.right - w).coerceIn(left, (screen.right - w - 6).coerceAtLeast(left))
+    val margin = minOf(6f, screen.w / 4, screen.h / 4).coerceAtLeast(0f)
+    val area = screen.inset(margin)
+    val w = width.coerceIn(0f, area.w)
+    val h = height.coerceIn(0f, area.h)
+    val x = (anchor.right - w).coerceIn(area.x, maxOf(area.x, area.right - w))
     val below = anchor.bottom + 4
-    val y = if (anchor.bottom + h + 4 <= screen.bottom - 6) below else anchor.y - h - 4
-    return UiRect(x, y.coerceIn(top, (screen.bottom - h - 6).coerceAtLeast(top)), w, h)
+    val above = anchor.y - 4
+    val y = when {
+        below + h <= area.bottom -> below
+        above - h >= area.y -> above - h
+        area.bottom - below >= above - area.y -> below
+        else -> above - h
+    }
+    return UiRect(x, y.coerceIn(area.y, maxOf(area.y, area.bottom - h)), w, h)
 }

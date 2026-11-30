@@ -89,7 +89,7 @@ internal object InvincibilityHud : Feature(
             add(HudSpan("${source.label}: ", HudText.GRAY))
             if (remaining.invincibilityMs > 0) {
                 add(HudSpan("INVULN ${(remaining.invincibilityMs + 999) / 1_000}s", HudText.GREEN))
-                if (remaining.cooldownMs > 0) add(HudSpan(" · ", HudText.GRAY))
+                if (remaining.cooldownMs > 0) add(HudSpan(", ", HudText.GRAY))
             }
             if (remaining.cooldownMs > 0) {
                 val color = if (remaining.invincibilityMs > 0) HudText.YELLOW else HudText.RED

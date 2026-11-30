@@ -128,10 +128,12 @@ internal object BazaarOrderTrackerLogic {
     }
 
     fun isOutdated(type: OrderType, pricePerUnit: Double, quote: BazaarPrice?): Boolean {
-        if (quote == null) return false
+        if (quote == null || EconomyPrices.positivePrice(pricePerUnit) == null) return false
         return when (type) {
-            OrderType.BUY -> quote.sellPrice > pricePerUnit + PRICE_TOLERANCE
-            OrderType.SELL -> quote.buyPrice > 0.0 && quote.buyPrice < pricePerUnit - PRICE_TOLERANCE
+            OrderType.BUY -> (quote.bestBid?.let(EconomyPrices::positivePrice) ?: EconomyPrices.positivePrice(quote.sellPrice))
+                ?.let { it > pricePerUnit + PRICE_TOLERANCE } == true
+            OrderType.SELL -> (quote.bestAsk?.let(EconomyPrices::positivePrice) ?: EconomyPrices.positivePrice(quote.buyPrice))
+                ?.let { it < pricePerUnit - PRICE_TOLERANCE } == true
         }
     }
 

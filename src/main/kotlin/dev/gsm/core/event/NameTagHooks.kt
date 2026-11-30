@@ -23,7 +23,6 @@ class NameTagRenderEvent internal constructor() : GsmEvent {
 
 object NameTagHooks {
     private val logger = LoggerFactory.getLogger(NameTagHooks::class.java)
-    private val event = NameTagRenderEvent()
     private var reportedFailure = false
 
     @JvmStatic
@@ -33,6 +32,7 @@ object NameTagHooks {
     }
 
     internal fun rewrite(events: EventBus, entity: Entity, name: Component): Component = try {
+        val event = NameTagRenderEvent()
         event.reset(entity, name)
         events.post(event)
         event.name

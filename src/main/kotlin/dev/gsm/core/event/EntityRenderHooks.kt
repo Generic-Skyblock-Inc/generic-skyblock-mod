@@ -22,7 +22,6 @@ class EntityRenderCheck internal constructor() : GsmEvent {
 
 object EntityRenderHooks {
     private val logger = LoggerFactory.getLogger(EntityRenderHooks::class.java)
-    private val check = EntityRenderCheck()
     private var reportedFailure = false
 
     @JvmStatic
@@ -32,6 +31,7 @@ object EntityRenderHooks {
     }
 
     internal fun hidden(events: EventBus, entity: Entity): Boolean = try {
+        val check = EntityRenderCheck()
         check.reset(entity)
         events.post(check)
         check.hidden

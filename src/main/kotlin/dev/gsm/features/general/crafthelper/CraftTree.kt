@@ -28,40 +28,60 @@ internal class CraftRecipes(
 ) {
     constructor(index: NeuRepoIndex, buyPrice: (String) -> Double?) : this(index::recipesFor, buyPrice)
 
-    private val ranked = HashMap<String, List<NeuRecipe>>()
-    private val costs = HashMap<String, Double?>()
-    private val pending = HashSet<String>()
+    private val candidates = HashMap<String, List<NeuRecipe>>()
+    private val marketPrices = HashMap<String, Double?>()
 
-    fun choose(itemId: String, path: Set<String>): NeuRecipe? =
-        ranked(itemId).firstOrNull { recipe -> recipe.inputs.none { it.id in path } }
+    fun choose(itemId: String, path: Set<String>): NeuRecipe? {
+        val visited = path + itemId
+        val allowed = allowedRecipes(itemId, visited)
+        val market = if (path.isEmpty()) null else marketPrice(itemId)
+        if (market == null && allowed.size <= 1) return allowed.firstOrNull()
+        val quote = Quote()
+        val (recipe, cost) = allowed.map { it to quote.craftCost(it, itemId, visited) }
+            .minByOrNull { (_, cost) -> cost ?: Double.POSITIVE_INFINITY } ?: return null
+        if (market != null && (cost == null || market < cost)) return null
+        return recipe
+    }
 
     fun outputCount(recipe: NeuRecipe, itemId: String): Long =
         recipe.outputs.filter { it.id == itemId }.sumOf { it.count }.toLong()
 
-    fun unitCost(itemId: String): Double? {
-        if (itemId == NeuIngredient.COINS) return 1.0
-        if (itemId in costs) return costs[itemId]
-        if (itemId in pending) return null
-        val crafted = ranked(itemId).firstOrNull()?.let { craftCost(it, itemId) }
-        val cost = listOfNotNull(buyPrice(itemId), crafted).minOrNull()
-        costs[itemId] = cost
-        return cost
+    fun unitCost(itemId: String): Double? = Quote().unitCost(itemId, emptySet())
+
+    private fun allowedRecipes(itemId: String, path: Set<String>): List<NeuRecipe> =
+        candidates.getOrPut(itemId) {
+            recipesFor(itemId).filter {
+                expands(it) && outputCount(it, itemId) > 0 && it.inputs.all { input -> input.count.isFinite() && input.count > 0 }
+            }
+        }.filter { recipe -> recipe.inputs.none { it.id in path } }
+
+    private fun marketPrice(itemId: String): Double? {
+        if (itemId !in marketPrices) marketPrices[itemId] = buyPrice(itemId)?.takeIf { it.isFinite() && it > 0 }
+        return marketPrices[itemId]
     }
 
-    private fun ranked(itemId: String): List<NeuRecipe> = ranked[itemId] ?: run {
-        pending += itemId
-        val candidates = recipesFor(itemId).filter { expands(it) && outputCount(it, itemId) > 0 }
-        val sorted = if (candidates.size < 2) candidates
-        else candidates.map { it to (craftCost(it, itemId) ?: Double.POSITIVE_INFINITY) }.sortedBy { it.second }.map { it.first }
-        pending -= itemId
-        ranked[itemId] = sorted
-        sorted
-    }
+    private inner class Quote {
+        private var remaining = CraftPlanner.MAX_NODES
+        private val costs = HashMap<Pair<String, Set<String>>, Double?>()
 
-    private fun craftCost(recipe: NeuRecipe, itemId: String): Double? {
-        var total = 0.0
-        for (input in recipe.inputs) total += (unitCost(input.id) ?: return null) * input.count
-        return total / outputCount(recipe, itemId)
+        fun unitCost(itemId: String, ancestors: Set<String>): Double? {
+            if (itemId == NeuIngredient.COINS) return 1.0
+            val market = marketPrice(itemId)
+            if (itemId in ancestors || ancestors.size >= CraftPlanner.MAX_DEPTH || remaining <= 0) return market
+            val key = itemId to ancestors
+            if (key in costs) return costs[key]
+            val path = ancestors + itemId
+            val crafted = allowedRecipes(itemId, path).mapNotNull { craftCost(it, itemId, path) }.minOrNull()
+            return listOfNotNull(market, crafted).minOrNull().also { costs[key] = it }
+        }
+
+        fun craftCost(recipe: NeuRecipe, itemId: String, path: Set<String>): Double? {
+            if (remaining <= 0) return null
+            remaining--
+            var total = 0.0
+            for (input in recipe.inputs) total += (unitCost(input.id, path) ?: return null) * input.count
+            return (total / outputCount(recipe, itemId)).takeIf(Double::isFinite)
+        }
     }
 
     companion object {
@@ -74,25 +94,31 @@ internal class CraftPlanner(
     private val maxDepth: Int = MAX_DEPTH,
     private val maxNodes: Int = MAX_NODES,
 ) {
-    private class Budget(var nodes: Int = 0)
+    private class Budget(var remaining: Int)
 
-    fun plan(itemId: String, amount: Long, owned: Map<String, Long>): CraftNode =
-        node(itemId, amount, emptySet(), HashMap(owned), Budget())
+    fun plan(itemId: String, amount: Long, owned: Map<String, Long>): CraftNode {
+        require(amount >= 0) { "Craft amount cannot be negative" }
+        return node(itemId, amount, emptySet(), HashMap(owned), Budget(maxNodes.coerceAtLeast(1) - 1))
+    }
 
     private fun node(itemId: String, needed: Long, ancestors: Set<String>, pool: MutableMap<String, Long>, budget: Budget): CraftNode {
-        budget.nodes++
-        val owned = minOf(pool[itemId] ?: 0L, needed)
+        val owned = (pool[itemId] ?: 0L).coerceIn(0, needed)
         if (owned > 0) pool[itemId] = pool.getValue(itemId) - owned
         val remaining = needed - owned
         val path = ancestors + itemId
-        val expandable = remaining > 0 && ancestors.size < maxDepth && budget.nodes < maxNodes
-        val recipe = if (expandable) recipes.choose(itemId, path) else null
+        val expandable = remaining > 0 && ancestors.size < maxDepth && budget.remaining > 0
+        val recipe = if (expandable) recipes.choose(itemId, ancestors) else null
         if (recipe == null) return CraftNode(itemId, needed, owned, null, 0, emptyList())
+        val inputs = NeuIngredient.merge(recipe.inputs)
+        if (inputs.size > budget.remaining) return CraftNode(itemId, needed, owned, null, 0, emptyList())
+        budget.remaining -= inputs.size
         val perCraft = recipes.outputCount(recipe, itemId)
-        val crafts = (remaining + perCraft - 1) / perCraft
-        val children = recipe.inputs.map { input -> node(input.id, ceil(input.count * crafts).toLong(), path, pool, budget) }
-        val surplus = crafts * perCraft - remaining
-        if (surplus > 0) pool.merge(itemId, surplus, Long::plus)
+        val crafts = Math.ceilDiv(remaining, perCraft)
+        val children = inputs.map { input ->
+            node(input.id, ceil(input.count * crafts).toLong(), path, pool, budget)
+        }
+        val surplus = (perCraft - remaining % perCraft) % perCraft
+        if (surplus > 0) pool.merge(itemId, surplus, ::addQuantity)
         return CraftNode(itemId, needed, owned, recipe, crafts, children)
     }
 
@@ -122,7 +148,7 @@ internal object CraftMaterials {
         fun visit(node: CraftNode) {
             if (node.recipe == null) {
                 val (needed, owned) = totals[node.itemId] ?: (0L to 0L)
-                totals[node.itemId] = needed + node.needed to owned + node.owned
+                totals[node.itemId] = addQuantity(needed, node.needed) to addQuantity(owned, node.owned)
             } else {
                 node.children.forEach(::visit)
             }
@@ -135,16 +161,16 @@ internal object CraftMaterials {
 
     fun buyPrice(snapshot: PriceService.Snapshot, itemId: String): Double? {
         if (itemId == NeuIngredient.COINS) return 1.0
-        return NeuItemIds.marketCandidates(itemId).firstNotNullOfOrNull { id ->
-            snapshot.bazaar[id]?.buyPrice?.takeIf { it > 0.0 && it.isFinite() } ?: snapshot.lowestBinQuote(id)
-        }
+        val candidates = NeuItemIds.marketCandidates(itemId)
+        return candidates.firstNotNullOfOrNull { snapshot.bazaar[it]?.buyPrice?.takeIf { price -> price > 0.0 && price.isFinite() } }
+            ?: candidates.firstNotNullOfOrNull(snapshot::lowestBinQuote)
     }
 }
 
 internal object OwnedItems {
     fun count(entries: Sequence<Pair<String, Long>>): Map<String, Long> {
         val totals = HashMap<String, Long>()
-        for ((id, amount) in entries) if (amount > 0) totals.merge(id, amount, Long::plus)
+        for ((id, amount) in entries) if (amount > 0) totals.merge(id, amount, ::addQuantity)
         return totals
     }
 
@@ -154,8 +180,11 @@ internal object OwnedItems {
     private fun sackItemId(index: NeuRepoIndex, name: String, item: SackItem): String? =
         item.id?.let(index::item)?.id
             ?: SackParser.marketIds(name).firstNotNullOfOrNull { index.item(it)?.id }
-            ?: index.itemsNamed(name).firstOrNull()?.id
+            ?: index.itemsNamed(name).singleOrNull()?.id
 }
+
+private fun addQuantity(left: Long, right: Long): Long =
+    if (right > Long.MAX_VALUE - left) Long.MAX_VALUE else left + right
 
 internal data class TreeRow(val node: CraftNode, val depth: Int, val key: String) {
     val expandable: Boolean get() = node.children.isNotEmpty()

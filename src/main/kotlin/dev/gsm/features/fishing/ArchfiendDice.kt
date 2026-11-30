@@ -3,6 +3,7 @@ package dev.gsm.features.fishing
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.ui.hud.HudManager
@@ -64,13 +65,17 @@ internal object ArchfiendDice : Feature("archfiend_dice", "archfiend dice", "arc
     private var rolledAt: Long? = null
 
     init {
-        action("reset_session", "reset session") {
-            DiceKind.entries.forEach { kind -> DiceRolls.counts(session, kind).reset() }
-        }
+        action("reset_session", "reset session", ::resetSession)
+        GsmMod.events.subscribe<ServerDisconnectEvent> { resetSession() }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) DiceRolls.parse(event.plain)?.let(::rolled)
         }
         HudManager.registerTextHud(this, display, "archfiend dice", ::lines)
+    }
+
+    private fun resetSession() {
+        DiceKind.entries.forEach { kind -> DiceRolls.counts(session, kind).reset() }
+        rolledAt = null
     }
 
     private fun rolled(roll: DiceRolls.Roll) {
@@ -86,7 +91,7 @@ internal object ArchfiendDice : Feature("archfiend_dice", "archfiend dice", "arc
     }
 
     private fun lines(): List<String> {
-        if (rolledAt?.let { nowMs() - it <= VISIBLE_MS } != true) return emptyList()
+        if (!GsmMod.skyBlock.inSkyBlock || rolledAt?.let { nowMs() - it <= VISIBLE_MS } != true) return emptyList()
         val totals = if (view.value == TOTAL) FishingProfiles.current()?.dice ?: return emptyList() else session
         val rows = DiceKind.entries.map { it to DiceRolls.counts(totals, it) }.filter { it.second.rolls > 0 }
         if (rows.isEmpty()) return emptyList()

@@ -1,7 +1,6 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.util.stripFormatting
-import kotlin.math.abs
 
 data class QuizOption(val letter: Char, val text: String)
 data class NumberedExperimentSlot(val index: Int, val number: Int)
@@ -72,14 +71,6 @@ object PuzzleSolvers {
         'B' -> RoomPos(15, 69, 9)
         'C' -> RoomPos(10, 69, 6)
         else -> null
-    }
-
-    internal fun quizClickBlocked(answer: Char, clicked: RoomPos): Boolean {
-        val option = "ABC".firstOrNull { letter ->
-            val block = quizAnswerBlock(letter) ?: return@firstOrNull false
-            abs(block.x - clicked.x) + abs(block.y - clicked.y) + abs(block.z - clicked.z) <= 1
-        } ?: return false
-        return option != answer
     }
 
     private fun answers(question: String, epochSeconds: Long): Set<String> {

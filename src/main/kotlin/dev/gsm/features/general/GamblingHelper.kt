@@ -90,7 +90,7 @@ internal object GamblingHelper : Feature("gambling_helper", "gambling helper", "
         }
         val winner = GamblingLogic.bestIndex(values) ?: return null
         val name = stripFormatting(rewards[winner].hoverName.string)
-        val label = if (values[winner] > 0) "$name · ${formatCoins(values[winner])}" else name
+        val label = if (values[winner] > 0) "$name, ${formatCoins(values[winner])}" else name
         return ChestSpin(screen.menu.containerId, rewards, SlotMachine.start(rewards.size, winner, spinMillis(), nowMs(), Random.Default), label)
     }
 
@@ -102,7 +102,7 @@ internal object GamblingHelper : Feature("gambling_helper", "gambling helper", "
         }
         val winner = GamblingLogic.bestIndex(values) ?: return null
         val names = loot.map { if (it.amount > 1) "${it.name} x${it.amount}" else it.name }
-        val label = if (values[winner] > 0) "${names[winner]} · ${formatCoins(values[winner])}" else names[winner]
+        val label = if (values[winner] > 0) "${names[winner]}, ${formatCoins(values[winner])}" else names[winner]
         return CorpseSpin(names, SlotMachine.start(names.size, winner, spinMillis(), nowMs(), Random.Default), label)
     }
 

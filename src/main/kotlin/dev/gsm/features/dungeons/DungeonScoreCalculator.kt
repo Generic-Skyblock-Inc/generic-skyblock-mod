@@ -63,7 +63,7 @@ object DungeonScoreCalculator {
         val explore = (60 * (if (progress.completedRooms == null) cleared else completed) / 100).toInt() + secretScore
         val speed = if (progress.abandoned) cleared.toInt() else speed(progress.elapsedSeconds, progress.floor.fullSpeedSeconds)
         var bonus = progress.crypts.coerceIn(0, 5)
-        if (progress.mimicKilled && progress.floor.hasMimic) bonus += 2
+        if (progress.floor.hasMimic && (progress.mimicKilled || progress.secretsPercent >= 100.0)) bonus += 2
         if (progress.princeKilled) bonus++
         if (progress.batKilled) bonus++
         if (paul) bonus += 10

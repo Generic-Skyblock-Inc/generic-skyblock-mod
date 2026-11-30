@@ -33,10 +33,10 @@ internal object SlayerCarryLogic {
             client.averageKillMs?.let { parts += "${seconds(it)} avg" }
             if (client.owed > 0) parts += "paid ${formatCoins(client.paid.toDouble())}/${formatCoins(client.owed.toDouble())}"
             else if (client.paid > 0) parts += "paid ${formatCoins(client.paid.toDouble())}"
-            add(parts.joinToString(" · "))
+            add(parts.joinToString(", "))
         }
         for ((name, kills) in book.strangers) {
-            add("$name: ${kills.size} ${if (kills.size == 1) "kill" else "kills"} · ${seconds(kills.average().toLong())} avg")
+            add("$name: ${kills.size} ${if (kills.size == 1) "kill" else "kills"}, ${seconds(kills.average().toLong())} avg")
         }
         book.lastKill?.let { add("last: ${it.owner} ${seconds(it.millis)}") }
     }

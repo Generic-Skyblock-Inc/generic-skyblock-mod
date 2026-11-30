@@ -91,6 +91,7 @@ internal class WaypointGroupStore(private val path: Path) {
     }.orEmpty()
 
     fun save(groups: List<WaypointGroup>) {
-        JsonFiles.writeAtomic(path, "gsm-waypoints-", JsonFiles.prettyJson.encodeToString(WaypointGroupFile(groups)))
+        val content = groups.takeIf { it.isNotEmpty() }?.let { JsonFiles.prettyJson.encodeToString(WaypointGroupFile(it)) }
+        JsonFiles.writeOrDelete(path, "gsm-waypoints-", content)
     }
 }

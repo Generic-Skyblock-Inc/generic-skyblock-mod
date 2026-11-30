@@ -59,6 +59,7 @@ internal object DungeonQol : Feature(
     "dungeon_qol", "Dungeon QoL", "small dungeon helpers", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
+    private val roomCellOrder = compareBy(DungeonMapCell::x, DungeonMapCell::y)
     private val cryptReminder = group("Crypts") { toggle("crypt_reminder", "Crypt reminder", true) }
     private val cryptTrigger = group("Crypts") {
         dropdown("crypt_trigger", "Remind at", CryptTrigger.entries.map { it.label }, CryptTrigger.RUN_TIME.label)
@@ -72,10 +73,10 @@ internal object DungeonQol : Feature(
     private val watcherTimer = group("Blood Camp") { toggle("watcher_timer", "Watcher move timer", true) }
     private val watcherAlert = group("Blood Camp") { toggle("watcher_alert", "Kill mobs alert", true) }
     private val watcherHud = group("Blood Camp") {
-        hud("watcher_hud", "Watcher move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Watcher moves: 1.20s"))
+        hud("watcher_hud", "watcher move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("watcher moves in 1.20s"))
     }
     private val bloodLanding = group("Blood Camp") {
-        toggle("blood_landing", "mob landing spots").describedAs("box where watcher mobs land and when they can be hit")
+        toggle("blood_landing", "mob landing spots").describedAs("shows where and when watcher mobs land")
     }
     private val bloodLandingColor = group("Blood Camp") { color("blood_landing_color", "landing color", 0xFFFF5555.toInt()) }
     private val classBoxes = group("Teammates") { toggle("class_boxes", "Class colored teammate boxes") }
@@ -104,8 +105,8 @@ internal object DungeonQol : Feature(
         hud("tank_range_hud", "tank range", HudBounds(x = 8f, y = 208f),
             listOf("steve: alex, jeb", "out: notch"))
     }
-    private val startConfirm = group("start") {
-        toggle("start_confirm", "confirm start without full party", true).describedAs("first ready click is blocked, click again to start")
+    private val startWarning = group("start") {
+        toggle("start_confirm", "warn before starting without a full party", true)
     }
     private val anyKeyClosesChest = group("secret chests") { toggle("any_key_closes_chest", "any key closes secret chests") }
     private val runSummary = group("run end") { toggle("run_summary", "compact run summary", true) }
@@ -125,7 +126,6 @@ internal object DungeonQol : Feature(
     private val summary = RunSummary()
     private val splitLog = RoomSplitLog()
     private val deathLog = DungeonDeathLog()
-    private val startConfirmation = StartConfirmation(START_CONFIRM_MS)
     private var tankCoverage = emptyList<TankRange.Coverage>()
     private var protectedTeammates = emptySet<String>()
     private var splitsPrinted = false
@@ -148,7 +148,7 @@ internal object DungeonQol : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerTextHud(this, watcherHud) {
             val ticks = watcher.remainingTicks(tick)?.takeIf { watcherTimer.value } ?: return@registerTextHud emptyList()
-            listOf("Watcher moves: ${formatTerminalSeconds(ticks * MS_PER_TICK)}")
+            listOf("watcher moves in ${formatTerminalSeconds(ticks * MS_PER_TICK)}")
         }
         HudManager.registerTextHud(this, roomTimeHud) {
             val room = splitLog.currentRoom?.takeIf { roomSplits.value } ?: return@registerTextHud emptyList()
@@ -166,21 +166,19 @@ internal object DungeonQol : Feature(
         HudManager.registerTextHud(this, tankRangeHud, ::tankRangeLines)
         listen<KeyPressEvent>(GsmMod.events, priority = 20, handler = ::closeSecretChest)
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
-            if (screen !is AbstractContainerScreen<*> || screen.title.string != StartConfirmation.MENU_TITLE) return@register
-            startConfirmation.clear()
-            ScreenMouseEvents.allowMouseClick(screen).register { _, _ -> allowsStartClick(screen) }
+            if (screen !is AbstractContainerScreen<*> || screen.title.string != ReadyParty.MENU_TITLE) return@register
+            ScreenMouseEvents.beforeMouseClick(screen).register { _, _ -> warnAboutPartySize(screen) }
         }
     }
 
-    private fun allowsStartClick(screen: AbstractContainerScreen<*>): Boolean {
-        if (!enabled || !startConfirm.value || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return true
-        val player = Minecraft.getInstance().player ?: return true
-        val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return true
-        if (slot.container === player.inventory || slot.item.isEmpty || slot.item.hoverName.string.isBlank()) return true
-        val partySize = StartConfirmation.partySize(GsmMod.skyBlock.tabLines)
-        if (startConfirmation.allowsStart(partySize, nowMs())) return true
-        PopupManager.toast("party has $partySize/${StartConfirmation.FULL_PARTY}", "click again to start", HudText.YELLOW)
-        return false
+    private fun warnAboutPartySize(screen: AbstractContainerScreen<*>) {
+        if (!enabled || !startWarning.value || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return
+        val player = Minecraft.getInstance().player ?: return
+        val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return
+        if (slot.container === player.inventory || slot.item.isEmpty || slot.item.hoverName.string.isBlank()) return
+        val partySize = ReadyParty.partySize(GsmMod.skyBlock.tabLines) ?: return
+        if (partySize >= ReadyParty.FULL_PARTY) return
+        PopupManager.toast("party has $partySize/${ReadyParty.FULL_PARTY}", "party isnt full", HudText.YELLOW)
     }
 
     private fun tankRangeLines(): List<String> = tankCoverage.flatMap { coverage ->
@@ -214,7 +212,6 @@ internal object DungeonQol : Feature(
         summary.clear()
         splitLog.clear()
         deathLog.clear()
-        startConfirmation.clear()
         tankCoverage = emptyList()
         protectedTeammates = emptySet()
         splitsPrinted = false
@@ -230,12 +227,18 @@ internal object DungeonQol : Feature(
         }
         tick++
         val progress = DungeonState.progress ?: return
+        if (progress.bloodCleared || progress.bossEntered || DungeonState.runFinished) watcher.clear()
+        if (DungeonState.runFinished) {
+            bloodCamp.clear()
+            doors = emptyMap()
+            return
+        }
         if (cryptReminder.value) checkCrypts(progress)
-        if (watcher.moved(tick) && watcherTimer.value && watcherAlert.value) PopupManager.banner("Kill mobs", "Watcher moved")
+        if (watcher.moved(tick) && watcherAlert.value) PopupManager.banner("kill mobs", "watcher moved")
         if (dupeClassAlert.value && progress.elapsedSeconds == 0) checkDupeClasses()
         val player = event.client.player ?: return
         val level = event.client.level ?: return
-        if (bloodLanding.value) updateBloodCamp(level, player, progress)
+        if (bloodLanding.value) updateBloodCamp(level, player, progress) else bloodCamp.clear()
         if (!progress.bossEntered) checkRooms(level, player) else if (roomSplits.value) printRoomSplits()
         if (lowHealthAlert.value && tick % HEALTH_SCAN_INTERVAL == 0L) checkTeammateHealth(level, player)
         if (tick % TANK_SCAN_INTERVAL == 0L) updateTankRange(level)
@@ -272,7 +275,7 @@ internal object DungeonQol : Feature(
             if (cleared != null) roomBanner(if (cleared == RoomCheckmark.GREEN) "room done" else "room cleared")
         }
         if (roomSecretsAlert.value) {
-            val roomKey = mapRooms.firstOrNull { cell in it.cells }?.markerCell
+            val roomKey = mapRooms.firstOrNull { cell in it.cells }?.cells?.minWithOrNull(roomCellOrder)
             if (roomSecrets.observe(roomKey, GsmMod.skyBlock.secrets)) roomBanner("all secrets found")
         }
         if ((rareRoomAlert.value || roomSplits.value || roomInfo.value) && tile.inGrid) {
@@ -294,7 +297,7 @@ internal object DungeonQol : Feature(
             return
         }
         val tiles = bloodTiles(level, player)
-        if (tiles.isNotEmpty()) bloodCamp.update(level, player, tiles, DungeonState.teammates.keys, tick)
+        if (tiles.isEmpty()) bloodCamp.clear() else bloodCamp.update(level, player, tiles, DungeonState.teammates.keys, tick)
     }
 
     private fun bloodTiles(level: ClientLevel, player: LocalPlayer): Set<RoomTile> {
@@ -360,11 +363,16 @@ internal object DungeonQol : Feature(
         level.players().filter { it.isAlive && it.gameProfile.name().lowercase() in teammates }
 
     private fun onChat(line: String) {
+        if (run != DungeonState.run) {
+            run = DungeonState.run
+            clear()
+        }
         if (runSummary.value) summary.observe(line)?.let(ClientFeedback::sendClientMessage)
         if (deathCounter.value) Minecraft.getInstance().player?.let { deathLog.observe(line, it.gameProfile.name()) }
+        if (DungeonState.runFinished) return
         keys.observe(line)
         val delay = watcher.observe(line, tick) ?: return
-        if (watcherTimer.value) ClientFeedback.sendClientMessage("Watcher moves in ${formatTerminalSeconds(delay * MS_PER_TICK)}")
+        if (watcherTimer.value) ClientFeedback.sendClientMessage("watcher moves in ${formatTerminalSeconds(delay * MS_PER_TICK)}")
     }
 
     private fun scanDoors(level: ClientLevel): Map<DoorSpot, DoorKind> = buildMap {
@@ -384,6 +392,7 @@ internal object DungeonQol : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
+        if (run != DungeonState.run || DungeonState.runFinished) return
         if (bloodLanding.value) Minecraft.getInstance().level?.let { bloodCamp.render(event, it, bloodLandingColor.value, tick) }
         val doorTargets = doors.filter { (_, kind) -> kind != DoorKind.BLOOD || !keys.bloodOpened }
         val teammates = if (classBoxes.value) DungeonState.teammates else emptyMap()
@@ -432,7 +441,6 @@ internal object DungeonQol : Feature(
     private const val TANK_SCAN_INTERVAL = 5L
     private const val TANK_RING_SEGMENTS = 96
     private const val RING_LIFT = 0.05
-    private const val START_CONFIRM_MS = 5_000L
     private const val HEALTH_SCAN_INTERVAL = 10L
     private const val ROOM_IDENTIFY_RETRY_TICKS = 20L
     private const val ROOM_BANNER_MS = 2_000L

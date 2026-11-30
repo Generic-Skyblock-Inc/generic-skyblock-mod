@@ -31,6 +31,7 @@ data class NeuItem(
     val skullTexture: String?,
     val damage: Int = 0,
     val glint: Boolean = false,
+    val info: List<String> = emptyList(),
 ) {
     val plainName: String = stripFormatting(displayName).trim()
 }
@@ -79,10 +80,32 @@ sealed interface NeuRecipe {
         override val outputs: List<NeuIngredient> = drops.map { it.item }
     }
 
+    data class EssenceUpgrade(val item: NeuIngredient, val star: Int, override val inputs: List<NeuIngredient>) : NeuRecipe {
+        override val outputs = listOf(item)
+    }
+
+    data class Reforge(val stone: NeuReforgeStone, val rarity: String) : NeuRecipe {
+        override val inputs = listOf(NeuIngredient(stone.stoneId, 1.0))
+        override val outputs: List<NeuIngredient> = emptyList()
+    }
+
+    data class Info(val item: NeuItem) : NeuRecipe {
+        override val inputs: List<NeuIngredient> = emptyList()
+        override val outputs: List<NeuIngredient> = emptyList()
+    }
+
     data class Drop(val item: NeuIngredient, val chance: String?)
 }
 
-data class NeuReforgeStone(val stoneId: String, val reforgeName: String, val nbtModifier: String, val applyCosts: Map<String, Long>)
+data class NeuReforgeStone(
+    val stoneId: String,
+    val reforgeName: String,
+    val nbtModifier: String,
+    val applyCosts: Map<String, Long>,
+    val itemType: String? = null,
+    val targetIds: List<String> = emptyList(),
+    val stats: Map<String, Map<String, String>> = emptyMap(),
+)
 
 data class NeuStarTier(val essence: Int, val items: List<NeuIngredient>)
 

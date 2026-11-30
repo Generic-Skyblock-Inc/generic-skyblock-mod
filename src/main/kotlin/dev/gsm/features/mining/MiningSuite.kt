@@ -31,6 +31,7 @@ import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
+import dev.gsm.util.formatShortDuration
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.Minecraft
@@ -49,14 +50,14 @@ internal object MiningSuite : Feature(
     glaciteIslands, defaultEnabled = true,
 ) {
     private val forgeHud = group("Forge") {
-        hud("forge_hud", "Forge and Sky Mall", HudBounds(x = 8f, y = 8f))
+        hud("forge_hud", "forge and sky mall", HudBounds(x = 8f, y = 8f))
     }
     private val forgeReadyAlerts = group("Forge") { toggle("forge_ready_alerts", "Forge ready alerts", true) }
     private val nucleusHud = group("Display") {
         hud("nucleus_hud", "Crystal Nucleus", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
     }
     private val powderHud = group("Powder Session") {
-        hud("powder_hud", "Powder session", HudBounds(x = 8f, y = 56f), listOf(
+        hud("powder_hud", "powder session", HudBounds(x = 8f, y = 96f), listOf(
             "Mithril: +2,500 (5,000/hr)",
             "Gemstone: +15,000 (30,000/hr)",
             "Glacite: +0 (0/hr)",
@@ -66,14 +67,14 @@ internal object MiningSuite : Feature(
             "fine ruby gemstone: 4",
         ))
     }
-    private val chestLootRows = group("Powder Session") { slider("chest_loot_rows", "Chest loot rows", 3.0, 0.0..10.0) }
+    private val chestLootRows = group("Powder Session") { slider("chest_loot_rows", "chest loot rows", 3.0, 0.0..10.0) }
     private val nucleusProfit = group("Display") { toggle("nucleus_profit", "Nucleus run profit", true) }
     private val professorPayment = group("Display") {
         dropdown("professor_payment", "Professor payment", ProfessorPayment.entries.map(ProfessorPayment::label),
             ProfessorPayment.ROBOT_PARTS.label)
     }
     private val eventHud = group("Events") {
-        hud("mining_events", "Mining events", HudBounds(x = 8f, y = 144f), listOf("2x powder: 12:03 left", "next: raffle in 00:20"))
+        hud("mining_events", "mining events", HudBounds(x = 0f, y = 48f, anchor = HudAnchor.TOP_CENTER), listOf("2x powder: 12:03 left", "next: raffle in 00:20"))
     }
     private val fetchurSolver = group("Solvers") { toggle("fetchur_solver", "Fetchur solver", true) }
     private val puzzlerSolver = group("Solvers") { toggle("puzzler_solver", "Puzzler solver", true) }
@@ -85,10 +86,10 @@ internal object MiningSuite : Feature(
     private val powderGhastPing = group("Alerts") { toggle("powder_ghast_ping", "powder ghast ping", true) }
     private val raffleWarning = group("Raffle") { toggle("raffle_warning", "raffle ending warning", true) }
     private val raffleWaypoint = group("Raffle") {
-        toggle("raffle_waypoint", "raffle box waypoint", true).describedAs("marks the jukebox you put tickets in")
+        toggle("raffle_waypoint", "raffle box waypoint", true)
     }
     private val darkMonolith = group("Dark Monolith") {
-        toggle("dark_monolith", "Highlight Dark Monolith", true).describedAs("boxes the dragon egg once you can see it")
+        toggle("dark_monolith", "highlight dark monolith", true)
     }
     private val darkMonolithTitle = group("Dark Monolith") { toggle("dark_monolith_title", "Dark Monolith title", true) }
     private val muteHighHeat = group("Sounds") { toggle("mute_high_heat", "Mute high heat panting") }
@@ -101,6 +102,7 @@ internal object MiningSuite : Feature(
     val breakResetFixOn: Boolean get() = enabled && breakResetFix.value
     val gemstoneDesyncFixOn: Boolean get() = enabled && gemstoneDesyncFix.value
     private val forge = MiningSuiteLogic.ForgeTracker()
+    private var forgeDeadlines: Map<Int, Long> = emptyMap()
     private val nucleus = MiningSuiteLogic.NucleusTracker()
     private val powder = MiningSuiteLogic.PowderSession()
     private val chestRewards = MiningSuiteLogic.ChestRewards()
@@ -168,12 +170,21 @@ internal object MiningSuite : Feature(
     override fun onDisable() = clear()
 
     private fun updateTab(lines: List<String>) {
+        val now = nowMs()
+        val previous = forge.slots.associateBy { it.number }
         val ready = forge.updateTab(lines)
+        forgeDeadlines = buildMap {
+            for (slot in forge.slots) {
+                val status = slot.status as? ForgeStatus.Running ?: continue
+                val existing = forgeDeadlines[slot.number]?.takeIf { previous[slot.number] == slot }
+                val deadline = existing ?: MiningSuiteLogic.parseClock(status.remaining)?.let { now + it } ?: continue
+                put(slot.number, deadline)
+            }
+        }
         if (forgeReadyAlerts.value) {
             for (slot in ready) PopupManager.toast("Forge Ready", slot.item)
         }
         if (GsmMod.skyBlock.island == SkyBlockIsland.CRYSTAL_HOLLOWS) nucleus.updateTab(lines)
-        val now = nowMs()
         powder.updateTab(lines, now)
         events.updateTab(lines, now)
     }
@@ -202,7 +213,7 @@ internal object MiningSuite : Feature(
                 PopupManager.banner("Sky Mall", perk, tag = "mining_suite_sky_mall")
             }
         }
-        if (powderGhastPing.value) {
+        if (powderGhastPing.value && GsmMod.skyBlock.island == SkyBlockIsland.DWARVEN_MINES) {
             MiningSuiteLogic.powderGhastArea(line)?.let { area ->
                 PopupManager.banner("powder ghast", area.lowercase(), GHAST_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
                     tag = "mining_suite_powder_ghast")
@@ -217,7 +228,7 @@ internal object MiningSuite : Feature(
         if (fetchurSolver.value) {
             MiningSuiteLogic.solveFetchur(line)?.let { answer ->
                 val item = "${answer.count}× ${answer.item}"
-                ClientFeedback.sendClientMessage("Fetchur: $item")
+                ClientFeedback.sendClientMessage("fetchur: $item")
                 PopupManager.banner("Fetchur", item, tag = "mining_suite_fetchur")
             }
         }
@@ -226,7 +237,7 @@ internal object MiningSuite : Feature(
         MiningSuiteLogic.solvePuzzler(line)?.let { (x, y, z) ->
             puzzlerTarget = BlockPos(x, y, z)
             val coordinates = "$x, $y, $z"
-            ClientFeedback.sendClientMessage("Puzzler: mine $coordinates")
+            ClientFeedback.sendClientMessage("puzzler: mine $coordinates")
             PopupManager.banner("Puzzler", "Mine $coordinates", tag = "mining_suite_puzzler")
         }
     }
@@ -250,7 +261,7 @@ internal object MiningSuite : Feature(
     }
 
     private fun renderRaffleBox(event: WorldRenderEvent) {
-        if (!raffleWaypoint.value) return
+        if (!raffleWaypoint.value || !raffleActive()) return
         val (x, y, z) = raffle.box ?: return
         MiningWaypointRender.render(event, listOf(MiningWaypointRender.Mark(WaypointParser.Position(x, y, z), "raffle box", RAFFLE_COLOR)),
             MiningWaypointRender.Style.BOX, beacon = false)
@@ -293,6 +304,8 @@ internal object MiningSuite : Feature(
     private fun renderMonolith(event: WorldRenderEvent) {
         if (!darkMonolith.value) return
         val egg = visibleMonolith ?: return
+        val level = Minecraft.getInstance().level ?: return
+        if (!level.getBlockState(egg).`is`(Blocks.DRAGON_EGG)) return
         WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitBlockBox(this, egg.x, egg.y, egg.z, MONOLITH_COLOR, ColorUtil.withAlpha(MONOLITH_COLOR, 0x40))
         }
@@ -310,6 +323,7 @@ internal object MiningSuite : Feature(
             MiningSuiteLogic.ForgeSlot(2, "Gemstone Mixture", ForgeStatus.Ready),
         ) else forge.slots
         val perk = if (preview) "+50 Mining Fortune" else skymallPerk
+        val now = nowMs()
         if (slots.isEmpty() && perk == null) return null
         return HudContent(buildList {
             if (slots.isNotEmpty()) addAll(HudText.lines(emptyList(), "Forge").lines)
@@ -317,7 +331,11 @@ internal object MiningSuite : Feature(
                 val label = "${slot.number}) ${slot.item}"
                 val row = when (val status = slot.status) {
                     ForgeStatus.Ready -> HudText.value(label, "Ready", HudText.GREEN)
-                    is ForgeStatus.Running -> HudText.value(label, status.remaining, HudText.YELLOW)
+                    is ForgeStatus.Running -> {
+                        val remaining = if (preview) null else forgeDeadlines[slot.number]?.minus(now)
+                        val display = remaining?.let { formatShortDuration((it.coerceAtLeast(0) + 999) / 1_000) } ?: status.remaining
+                        HudText.value(label, display, HudText.YELLOW)
+                    }
                 }
                 addAll(row.lines)
             }
@@ -368,7 +386,7 @@ internal object MiningSuite : Feature(
         return buildList {
             for (type in Powder.entries) {
                 val gain = formatCoins(powder.gained(type).toDouble())
-                val rate = powder.hourlyRate(type, now)?.let { "${formatCoins(it)}/hr" } ?: "—"
+                val rate = powder.hourlyRate(type, now)?.let { "${formatCoins(it)}/hr" } ?: "-"
                 add("${type.label}: +$gain ($rate)")
             }
             add("Chests opened: ${powder.chestsOpened}")
@@ -401,6 +419,9 @@ internal object MiningSuite : Feature(
         visibleMonolith = null
         titledMonolith = null
         ticks = 0
+        forge.clear()
+        forgeDeadlines = emptyMap()
+        skymallPerk = null
         nucleus.clear()
         nucleusRuns.leaveWorld()
         chestRewards.leaveWorld()
@@ -414,8 +435,6 @@ internal object MiningSuite : Feature(
         powder.reset(nowMs())
         chestRewards.reset()
         nucleusRuns.reset()
-        forge.clear()
-        skymallPerk = null
     }
 
     private const val MONOLITH_CHECK_INTERVAL = 10

@@ -4,6 +4,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.URI
 import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -13,6 +14,8 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipFile
 
 internal const val SKIJA_VERSION = "0.143.17"
@@ -106,20 +109,40 @@ internal class SkijaNativeInstaller(
     private val retryDelaysMs: List<Long> = listOf(2_000L, 5_000L),
 ) {
     fun install(platform: SkijaPlatform, dir: Path): NativeSource {
-        Files.createDirectories(dir)
-        FileChannel.open(dir.resolve(LOCK_FILE), CREATE, WRITE).use { channel ->
-            channel.lock().use {
-                deleteLeftovers(dir)
-                if (isNativeCacheValid(dir, platform.natives)) return NativeSource.CACHE
-                downloadWithRetries(platform, dir)
-                return NativeSource.DOWNLOAD
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(LOCK_TIMEOUT_SECONDS)
+        if (!installLock.tryLock(LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) throw lockTimeout(dir)
+        try {
+            Files.createDirectories(dir)
+            FileChannel.open(dir.resolve(LOCK_FILE), CREATE, WRITE).use { channel ->
+                acquireFileLock(channel, dir, deadline).use {
+                    deleteLeftovers(dir, platform)
+                    if (isNativeCacheValid(dir, platform.natives)) return NativeSource.CACHE
+                    downloadWithRetries(platform, dir)
+                    return NativeSource.DOWNLOAD
+                }
             }
+        } finally {
+            installLock.unlock()
         }
     }
 
-    private fun deleteLeftovers(dir: Path) {
+    private fun acquireFileLock(channel: FileChannel, dir: Path, deadline: Long): FileLock {
+        while (true) {
+            channel.tryLock()?.let { return it }
+            if (System.nanoTime() - deadline >= 0) throw lockTimeout(dir)
+            Thread.sleep(LOCK_POLL_MS)
+        }
+    }
+
+    private fun lockTimeout(dir: Path) = IOException("timed out waiting for the skija cache lock in $dir")
+
+    private fun deleteLeftovers(dir: Path, platform: SkijaPlatform) {
+        val prefixes = listOf("skija-${platform.id}-") + platform.natives.map { it.name + "-" }
         Files.list(dir).use { files ->
-            files.filter { it.fileName.toString().endsWith(PART_SUFFIX) }.forEach(Files::deleteIfExists)
+            files.filter {
+                val name = it.fileName.toString()
+                name.endsWith(PART_SUFFIX) && prefixes.any(name::startsWith)
+            }.forEach(Files::deleteIfExists)
         }
     }
 
@@ -140,27 +163,33 @@ internal class SkijaNativeInstaller(
 
     private fun downloadOnce(platform: SkijaPlatform, dir: Path) {
         val jar = Files.createTempFile(dir, "skija-${platform.id}-", PART_SUFFIX)
+        val staged = mutableListOf<Pair<Path, Path>>()
         try {
             fetch(platform.jarUri, jar)
             verify(jar, platform.jarSha256, "skija-${platform.id}-$SKIJA_VERSION.jar")
             ZipFile(jar.toFile()).use { zip ->
-                platform.natives.forEach { extract(zip, platform.entryPrefix + it.name, it, dir) }
+                for (native in platform.natives) {
+                    val destination = dir.resolve(native.name)
+                    if (Sha256.matches(destination, native.sha256)) continue
+                    val temp = Files.createTempFile(dir, native.name + "-", PART_SUFFIX)
+                    staged += temp to destination
+                    extract(zip, platform.entryPrefix + native.name, temp)
+                    verify(temp, native.sha256, native.name)
+                }
             }
+            staged.forEach { (temp, destination) -> Files.move(temp, destination, ATOMIC_MOVE, REPLACE_EXISTING) }
         } finally {
-            Files.deleteIfExists(jar)
+            try {
+                staged.forEach { (temp, _) -> Files.deleteIfExists(temp) }
+            } finally {
+                Files.deleteIfExists(jar)
+            }
         }
     }
 
-    private fun extract(zip: ZipFile, entryName: String, native: NativeFile, dir: Path) {
+    private fun extract(zip: ZipFile, entryName: String, temp: Path) {
         val entry = zip.getEntry(entryName) ?: throw NativeVerificationException("$entryName missing from skija jar")
-        val temp = Files.createTempFile(dir, native.name + "-", PART_SUFFIX)
-        try {
-            zip.getInputStream(entry).use { Files.copy(it, temp, REPLACE_EXISTING) }
-            verify(temp, native.sha256, native.name)
-            Files.move(temp, dir.resolve(native.name), ATOMIC_MOVE, REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(temp)
-        }
+        zip.getInputStream(entry).use { Files.copy(it, temp, REPLACE_EXISTING) }
     }
 
     private fun verify(path: Path, expected: String, label: String) {
@@ -171,6 +200,9 @@ internal class SkijaNativeInstaller(
     }
 
     private companion object {
+        val installLock = ReentrantLock()
+        const val LOCK_TIMEOUT_SECONDS = 60L
+        const val LOCK_POLL_MS = 100L
         const val LOCK_FILE = ".lock"
         const val PART_SUFFIX = ".part"
     }

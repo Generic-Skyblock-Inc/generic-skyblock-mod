@@ -9,6 +9,7 @@ import dev.gsm.util.stripFormatting
 internal class ForagingSession {
     private val logs = linkedMapOf<String, Long>()
     private var lastSkillGain: String? = null
+    private var lastActivity: Long? = null
     private val clock = ActiveClock(MAX_IDLE_MILLIS)
 
     var xp = 0.0
@@ -22,20 +23,31 @@ internal class ForagingSession {
 
     val totalLogs: Long get() = logs.entries.sumOf { (name, amount) -> amount * logMultiplier(name) }
 
-    fun lastActivityAt(): Long? = clock.lastActivityAt
+    fun lastActivityAt(): Long? = lastActivity
+
+    fun tick(now: Long) {
+        clock.tick(now)
+        if (!clock.running) lastSkillGain = null
+    }
+
+    fun pause(now: Long) {
+        clock.tick(now)
+        clock.pause()
+        lastSkillGain = null
+    }
 
     fun actionbar(text: String, now: Long) {
         val match = skillGain.find(stripFormatting(text)) ?: return
         if (match.value == lastSkillGain) return
-        lastSkillGain = match.value
         val amount = SkyBlockNumbers.parseGroupedDouble(match.groupValues[1]) ?: return
+        lastSkillGain = match.value
         xp += amount
         activity(now)
     }
 
     fun chat(line: String, now: Long) {
         val match = treeGift.find(stripFormatting(line)) ?: return
-        val percent = match.groupValues[1].toDoubleOrNull() ?: return
+        val percent = match.groupValues[1].toDoubleOrNull()?.takeIf { it in 0.0..100.0 } ?: return
         trees++
         wholeTrees += percent / 100.0
         activity(now)
@@ -55,6 +67,7 @@ internal class ForagingSession {
     fun reset() {
         logs.clear()
         lastSkillGain = null
+        lastActivity = null
         clock.reset()
         xp = 0.0
         trees = 0
@@ -74,7 +87,10 @@ internal class ForagingSession {
 
     private fun rate(amount: Double): String = perHour(amount)?.let { " (${formatCoins(it)}/hr)" }.orEmpty()
 
-    private fun activity(now: Long) = clock.activity(now)
+    private fun activity(now: Long) {
+        lastActivity = now
+        clock.activity(now)
+    }
 
     companion object {
         private const val MAX_IDLE_MILLIS = 60_000L

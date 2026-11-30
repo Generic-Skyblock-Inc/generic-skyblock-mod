@@ -182,4 +182,5 @@ internal data class ZealotStats(val totalKills: Int = 0, val sinceLastEye: Int =
     val killsPerEye: Double? get() = if (eyes == 0) null else totalKills.toDouble() / eyes
 }
 
-internal class ZealotStatsStore(path: Path) : JsonStore<ZealotStats>(path, "gsm-zealots-", ZealotStats.serializer(), ZealotStats())
+internal class ZealotStatsStore(path: Path) :
+    JsonStore<ZealotStats>(path, "gsm-zealots-", ZealotStats.serializer(), ZealotStats(), { it == ZealotStats() })

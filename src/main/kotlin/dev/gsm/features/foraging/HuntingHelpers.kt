@@ -61,7 +61,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
 internal object HuntingHelpers : Feature(
-    "hunting_helpers", "Hunting Helpers", "small hunting helpers", Category.FARMING,
+    "hunting_helpers", "Hunting Helpers", "small hunting helpers", Category.HUNTING,
     defaultEnabled = true,
 ) {
     private val hideonleaf = group("Galatea") { toggle("highlight_hideonleaf", "Highlight Hideonleaf", true) }
@@ -82,9 +82,9 @@ internal object HuntingHelpers : Feature(
     private val cinderbatColor = group("Crimson Isle") { color("cinderbat_color", "Cinderbat color", 0xFF00FF00.toInt()) }
     private val lasso = group("Lasso") { toggle("lasso_timer", "Lasso reel timer", true) }
     private val lassoReelAlert = group("Lasso") { toggle("lasso_reel_alert", "Reel alert", true) }
-    private val lassoHud = group("Lasso") { hud("lasso_hud", "Lasso", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%")) }
+    private val lassoHud = group("Lasso") { hud("lasso_hud", "lasso", HudBounds(x = 0f, y = 38f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%")) }
     private val huntingBox = group("Menus") {
-        toggle("hunting_box_helper", "Hunting Box helper", true).describedAs("marks shards you have enough of to level up")
+        toggle("hunting_box_helper", "highlight upgradable shards", true)
     }
     private val attributeLevels = group("Menus") { toggle("attribute_levels", "Attribute menu levels", true) }
     private val repeatFusionKey = group("Fusion") { keybind("repeat_fusion_key", "Repeat fusion key") }
@@ -118,9 +118,7 @@ internal object HuntingHelpers : Feature(
     private val scannedIslands = labelIslands + SkyBlockIsland.CRIMSON_ISLE
 
     init {
-        GsmMod.events.subscribe<ClientTickEvent>(islandScope = scannedIslands, enabledCheck = { enabled }) {
-            tick(it.client)
-        }
+        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         GsmMod.events.subscribe<WorldRenderEvent>(islandScope = scannedIslands, enabledCheck = { enabled }, handler = ::render)
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderMenus)
         listen<KeyPressEvent>(GsmMod.events, priority = 25, handler = ::onKey)
@@ -140,13 +138,17 @@ internal object HuntingHelpers : Feature(
     }
 
     private fun tick(client: Minecraft) {
-        if (GsmMod.skyBlock.island !in scannedIslands) {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in scannedIslands) {
             clear()
             return
         }
         if (ticks++ % SCAN_INTERVAL != 0) return
-        val level = client.level ?: return
-        val player = client.player ?: return
+        val level = client.level
+        val player = client.player
+        if (level == null || player == null) {
+            clear()
+            return
+        }
         val island = ForagingLogic.island(GsmMod.skyBlock.island)
         val onCrimsonIsle = GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE
         mobs = if (island == null && !(onCrimsonIsle && cinderbat.value)) emptyMap() else {
@@ -279,9 +281,10 @@ internal object HuntingHelpers : Feature(
     }
 
     private fun lassoDisplay(preview: Boolean): HudContent? {
-        val percent = if (preview) 45 else lassoPercent?.takeIf { lasso.value } ?: return null
-        return if (percent == 0) HudText.value("Lasso", "REEL", HudText.GREEN)
-        else HudText.value("Lasso", "wait $percent%", HudText.YELLOW)
+        if (!preview && (!lasso.value || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in ForagingLogic.skyBlockIslands)) return null
+        val percent = if (preview) 45 else lassoPercent ?: return null
+        return if (percent == 0) HudText.value("lasso", "reel", HudText.GREEN)
+        else HudText.value("lasso", "wait $percent%", HudText.YELLOW)
     }
 
     private fun render(event: WorldRenderEvent) {

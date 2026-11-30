@@ -24,7 +24,7 @@ abstract class MultiPlayerGameModeMixin {
         at = @At("HEAD"),
         cancellable = true
     )
-    private void gsm$protectLockedSlot(int containerId, int slot, int button, ContainerInput input, Player player, CallbackInfo callback) {
+    private void gsm$onContainerClick(int containerId, int slot, int button, ContainerInput input, Player player, CallbackInfo callback) {
         if (SlotLock.blockContainerClick(containerId, slot, button, input, player)) callback.cancel();
     }
 

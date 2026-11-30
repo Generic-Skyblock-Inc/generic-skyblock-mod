@@ -19,23 +19,25 @@ internal class DropdownPopup(val setting: ChoiceSetting<String>) {
         visible = minOf(8, setting.options.size, screenRows)
         scroll = scroll.coerceIn(0, scrollLimit)
         if (previousVisible != visible) revealFocus()
-        val box = popupBounds(anchor, screen, maxOf(anchor.w, 110f), visible * ROW + 8)
+        val box = popupBounds(anchor, screen, maxOf(anchor.w, 110f), maxOf(1, visible) * ROW + 8)
         rowArea = UiRect(box.x, box.y + 4, box.w, (box.h - 8).coerceAtLeast(0f))
+        val rowHeight = minOf(ROW, rowArea.h / maxOf(1, visible))
         draw.shadow(box)
         draw.panel(box)
         draw.clipped(rowArea) {
+            if (visible == 0) draw.text("no options", box.x + 12, rowArea.cy, UiTheme.muted, maxWidth = box.w - 24)
             rows = setting.options.drop(scroll).take(visible).mapIndexed { index, option ->
-                val row = UiRect(box.x + 4, box.y + 4 + index * ROW, box.w - 8, ROW)
+                val row = UiRect(box.x + 4, rowArea.y + index * rowHeight, (box.w - 8).coerceAtLeast(0f), rowHeight)
                 val current = option == setting.value
                 if (scroll + index == focused || draw.hovered(row)) {
                     draw.fill(row, UiTheme.pressed, UiTheme.controlRadius)
                 }
-                draw.text(option, row.x + 8, row.cy, if (current) UiTheme.text else UiTheme.secondary, maxWidth = row.w - 30)
+                draw.text(settingOptionLabel(option), row.x + 8, row.cy, if (current) UiTheme.text else UiTheme.secondary, maxWidth = row.w - 30)
                 if (current) draw.check(row.right - 12, row.cy, UiTheme.accent)
                 Row(option, row)
             }
         }
-        if (scrollLimit > 0) {
+        if (visible > 0 && scrollLimit > 0) {
             val viewport = rowArea
             val contentHeight = viewport.h * setting.options.size / visible
             UiScroll.thumbLayout(viewport, contentHeight, viewport.h * scroll / visible,
@@ -64,9 +66,10 @@ internal class DropdownPopup(val setting: ChoiceSetting<String>) {
     }
 
     fun scroll(amount: Double) {
-        if (amount == 0.0) return
+        if (!amount.isFinite() || amount == 0.0 || visible == 0) return
         val step = if (amount > 0) -1 else 1
         scroll = (scroll + step).coerceIn(0, scrollLimit)
+        focused = focused.coerceIn(scroll, scroll + visible - 1)
     }
 
     private companion object {

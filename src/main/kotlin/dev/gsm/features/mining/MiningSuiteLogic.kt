@@ -76,7 +76,7 @@ internal object MiningSuiteLogic {
     private val nucleusBundle = Regex("""CRYSTAL NUCLEUS LOOT BUNDLE""")
     private val tabEvent = Regex("""(?:Mining )?Event: (.+)""")
     private val tabTiming = Regex("""(Ends|Starts) in: (.+)""", RegexOption.IGNORE_CASE)
-    private val clockParts = Regex("""(?:(\d+)h)?\h*(?:(\d+)m)?\h*(?:(\d+)s)?""")
+    private val clockParts = Regex("""(?:(\d+)d)?\h*(?:(\d+)h)?\h*(?:(\d+)m)?\h*(?:(\d+)s)?""")
     private val eventDurations = mapOf(
         "2x Powder" to 15 * 60_000L, "Gone with the Wind" to 20 * 60_000L, "Better Together" to 20 * 60_000L,
         "Raffle" to 3 * 60_000L, "Goblin Raid" to 5 * 60_000L, "Mithril Gourmand" to 10 * 60_000L,
@@ -355,9 +355,13 @@ internal object MiningSuiteLogic {
 
     fun parseClock(text: String): Long? {
         val match = clockParts.matchEntire(text.trim()) ?: return null
-        val (hours, minutes, seconds) = match.destructured
-        if (hours.isEmpty() && minutes.isEmpty() && seconds.isEmpty()) return null
-        return ((hours.toLongOrNull() ?: 0) * 3_600 + (minutes.toLongOrNull() ?: 0) * 60 + (seconds.toLongOrNull() ?: 0)) * 1_000
+        val (days, hours, minutes, seconds) = match.destructured
+        if (days.isEmpty() && hours.isEmpty() && minutes.isEmpty() && seconds.isEmpty()) return null
+        val d = days.ifEmpty { "0" }.toIntOrNull() ?: return null
+        val h = hours.ifEmpty { "0" }.toIntOrNull() ?: return null
+        val m = minutes.ifEmpty { "0" }.toIntOrNull() ?: return null
+        val s = seconds.ifEmpty { "0" }.toIntOrNull() ?: return null
+        return (d * 86_400L + h * 3_600L + m * 60L + s) * 1_000
     }
 
     fun skymallPerk(raw: String): String? = skymallBuff.matchEntire(cleanText(raw))?.groupValues?.get(1)

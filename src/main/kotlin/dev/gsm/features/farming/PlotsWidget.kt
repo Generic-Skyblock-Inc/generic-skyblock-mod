@@ -27,11 +27,9 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.network.chat.Component
 
 internal object PlotsWidget : Feature(
-    "plots_widget", "Plots Widget", "plot grid next to your inventory with pests, sprays and teleport",
+    "plots_widget", "plot map", "plot map beside your inventory",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val closeOnTeleport = toggle("close_on_teleport", "Close inventory on teleport", true)
-
     private val counts = PlotsWidgetLogic.PestCounts()
     private var tabPlots = emptyList<String>()
     private var currentPlot: GardenParsers.PlotPests? = null
@@ -42,8 +40,9 @@ internal object PlotsWidget : Feature(
             counts.observe(currentPlot, infested())
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            GardenParsers.pests(event.lines).plots?.let { tabPlots = it }
-            counts.observe(currentPlot, infested())
+            val pests = GardenParsers.pests(event.lines)
+            if (pests.alive == 0) tabPlots = emptyList() else pests.plots?.let { tabPlots = it }
+            counts.observe(currentPlot, tabPlots)
         }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
@@ -52,7 +51,7 @@ internal object PlotsWidget : Feature(
                 if (click.button() != InputConstants.MOUSE_BUTTON_LEFT || !active()) return@register true
                 val bounds = bounds(screen) ?: return@register true
                 val index = PlotsWidgetLogic.cellAt(bounds, click.x(), click.y()) ?: return@register true
-                teleport(screen, index)
+                teleport(index)
                 false
             }
         }
@@ -75,13 +74,9 @@ internal object PlotsWidget : Feature(
         )
     }
 
-    private fun teleport(screen: AbstractContainerScreen<*>, index: Int) {
+    private fun teleport(index: Int) {
         val plot = PlotsWidgetLogic.plotAt(index) ?: return
         ClientFeedback.sendServerCommand(PlotsWidgetLogic.teleportCommand(plot))
-        if (closeOnTeleport.value) {
-            val client = Minecraft.getInstance()
-            client.schedule { if (client.gui.screen() === screen) screen.onClose() }
-        }
     }
 
     private fun render(event: ContainerRenderEvent) {
@@ -94,7 +89,7 @@ internal object PlotsWidget : Feature(
         val font = Minecraft.getInstance().font
         graphics.fill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, ColorUtil.withAlpha(PANEL, 0xE6))
         graphics.outline(bounds.x, bounds.y, bounds.width, bounds.height, BORDER)
-        graphics.text(font, "Plots", bounds.x + PlotsWidgetLogic.PADDING, bounds.y + PlotsWidgetLogic.PADDING, HudText.WHITE, false)
+        graphics.text(font, "plots", bounds.x + PlotsWidgetLogic.PADDING, bounds.y + PlotsWidgetLogic.PADDING, HudText.WHITE, false)
         val hovered = PlotsWidgetLogic.cellAt(bounds, event.mouseX.toDouble(), event.mouseY.toDouble())
         for (cell in cells) drawCell(graphics, bounds, cell, cell.index == hovered, now)
         hovered?.let { index -> graphics.setComponentTooltipForNextFrame(font, tooltip(cells[index], now), event.mouseX, event.mouseY) }

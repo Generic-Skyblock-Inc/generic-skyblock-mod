@@ -32,7 +32,7 @@ internal object AuctionHelpersLogic {
     fun isPriceSign(lines: List<String>): Boolean = lines.size >= 4 && lines.subList(1, 4).map(::cleanText) == priceSignLines
 
     fun underbid(price: Double): Long? {
-        if (!price.isFinite() || price < 2.0) return null
+        if (!price.isFinite() || price < 2.0 || price >= Long.MAX_VALUE.toDouble()) return null
         return floor(price).toLong() - 1
     }
 
@@ -51,7 +51,7 @@ internal object AuctionHelpersLogic {
         val status = MarketOverlayLogic.auctionStatus(lore) ?: return null
         val price = MarketOverlayLogic.auctionPrice(lore)?.coins ?: return null
         val remaining = lore.firstNotNullOfOrNull { endsIn.matchEntire(cleanText(it))?.groupValues?.get(1) }?.let(::durationMillis)
-        val endsAt = remaining?.let { now + it }
+        val endsAt = remaining?.takeIf { it >= 0 && now <= Long.MAX_VALUE - it }?.let { now + it }
         val current = if (status == AuctionStatus.ACTIVE && remaining == 0L) AuctionStatus.EXPIRED else status
         return OwnAuction(cleanText(name), price, endsAt, current)
     }

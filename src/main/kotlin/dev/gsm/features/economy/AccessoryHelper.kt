@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
@@ -28,11 +29,13 @@ internal object AccessoryHelper : Feature(
 
     private val maxSuggestions = slider("max_suggestions", "Suggestions", 10.0, 1.0..25.0)
 
-    private val store by lazy { EconomyStore(
-        EconomyStore.configFile("accessories.json"),
-        MapSerializer(Int.serializer(), ListSerializer(Owned.serializer())),
-        emptyMap(),
-    ) }
+    private val store by lazy {
+        EconomyStore(
+            { with(GsmPaths.default) { resolveFile(accessoriesFile) } },
+            MapSerializer(Int.serializer(), ListSerializer(Owned.serializer())),
+            emptyMap(),
+        )
+    }
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var pages: Map<Int, List<Owned>>? = null
     private var accessoryCache: Pair<NeuRepoIndex, Pair<List<AccessoryHelperLogic.Accessory>, Map<String, String>>>? = null

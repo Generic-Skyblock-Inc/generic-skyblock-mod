@@ -3,6 +3,7 @@ package dev.gsm.features.fishing
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.GsmEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.util.nowMs
 
@@ -13,6 +14,7 @@ internal data class FishingCatch(val creature: String, val quantity: Int, val ra
         fun register() {
             val sequence = FishingCatchSequence()
             GsmMod.events.subscribe<WorldChangeEvent> { sequence.clear() }
+            GsmMod.events.subscribe<ServerDisconnectEvent> { sequence.clear() }
             GsmMod.events.subscribe<ChatMessageEvent>(islandScope = emptySet()) {
                 if (!it.actionbar) sequence.chat(it.plain, nowMs())?.let(GsmMod.events::post)
             }

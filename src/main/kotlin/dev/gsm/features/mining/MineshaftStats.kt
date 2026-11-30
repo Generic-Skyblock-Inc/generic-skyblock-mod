@@ -31,6 +31,8 @@ internal class ShaftStats {
 
     val total: Int get() = entered.values.sum()
 
+    val isEmpty: Boolean get() = entered.isEmpty() && since.values.all { it == 0 } && lastInstance == null
+
     fun entered(type: ShaftType): Int = entered[type] ?: 0
 
     fun since(type: ShaftType): Int? = since[type] ?: total.takeIf { entered(type) == 0 }
@@ -74,7 +76,10 @@ internal class ShaftStats {
     }
 }
 
-internal class ShaftStatsStore(private val path: Path) {
+internal class ShaftStatsStore(path: () -> Path) {
+    constructor(path: Path) : this({ path })
+
+    private val file by lazy(path)
     val stats = ShaftStats()
     var readable = false
         private set
@@ -82,7 +87,7 @@ internal class ShaftStatsStore(private val path: Path) {
     fun load(): Exception? {
         if (readable) return null
         val stored = try {
-            JsonFiles.readRecoverable(path) { content, _ -> JsonFiles.prettyJson.decodeFromString<StoredShaftStats>(content) }
+            JsonFiles.readRecoverable(file) { content, _ -> JsonFiles.prettyJson.decodeFromString<StoredShaftStats>(content) }
         } catch (unreadable: IOException) {
             return unreadable
         } catch (corrupt: IllegalArgumentException) {
@@ -97,7 +102,8 @@ internal class ShaftStatsStore(private val path: Path) {
 
     fun save(): Boolean {
         if (!readable) return false
-        JsonFiles.writeAtomic(path, "gsm-mineshaft-stats-", JsonFiles.prettyJson.encodeToString(stats.encode()))
+        val content = if (stats.isEmpty) null else JsonFiles.prettyJson.encodeToString(stats.encode())
+        JsonFiles.writeOrDelete(file, "gsm-mineshaft-stats-", content)
         return true
     }
 }

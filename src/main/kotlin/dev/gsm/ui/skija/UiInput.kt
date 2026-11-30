@@ -16,26 +16,32 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         set(value) {
             if (field == value) return
             field = value
-            Minecraft.getInstance().onTextInputFocusChange(this, value)
+            if (!value) {
+                anchor = caret
+                scroll = 0f
+            }
+            val client: Minecraft? = Minecraft.getInstance()
+            client?.onTextInputFocusChange(this, value)
         }
     private var caret = initial.length
-    private var selectAll = false
+    private var anchor = caret
     private var scroll = 0f
+    private val selectionStart get() = minOf(anchor, caret)
+    private val selectionEnd get() = maxOf(anchor, caret)
+    private val hasSelection get() = anchor != caret
 
     override fun isFocused() = active
     override fun setFocused(focused: Boolean) { active = focused }
 
     fun replace(text: String) {
         value = text
-        caret = value.length
-        selectAll = false
+        move(value.length)
         scroll = 0f
     }
 
     fun focus(x: Float, content: UiRect, mono: Boolean = false, size: Float = UiTheme.bodySize) {
         val at = x - content.x + scroll
         active = true
-        selectAll = false
         var lower = 0
         var upper = value.codePointCount(0, value.length)
         while (lower < upper) {
@@ -46,7 +52,7 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
             val right = SkijaFonts.measureWidth(value.substring(0, end), size, mono)
             if (at < (left + right) / 2) upper = middle else lower = middle + 1
         }
-        caret = value.offsetByCodePoints(0, lower)
+        move(value.offsetByCodePoints(0, lower))
     }
 
     fun draw(
@@ -65,10 +71,12 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         } else {
             draw.field(box, active)
         }
-        if (icon) draw.search(box.x + 13, box.cy, if (active) UiTheme.text else UiTheme.secondary)
-        if (prefix.isNotEmpty()) {
-            val prefixX = box.x + if (icon) 28f else 9f
-            draw.text(prefix, prefixX, box.cy, UiTheme.muted, size, mono = mono)
+        draw.clipped(box) {
+            if (icon) draw.search(box.x + 13, box.cy, if (active) UiTheme.text else UiTheme.secondary)
+            if (prefix.isNotEmpty()) {
+                val prefixX = box.x + if (icon) 28f else 9f
+                draw.text(prefix, prefixX, box.cy, UiTheme.muted, size, mono = mono)
+            }
         }
         val content = content(box, icon, prefix, mono, size)
         val advance = SkijaFonts.measureWidth(value.substring(0, caret), size, mono)
@@ -77,13 +85,14 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         scroll = if (active) scroll.coerceIn(max(0f, advance - visible), advance)
             .coerceAtMost((total - visible).coerceAtLeast(0f)) else 0f
         val caretX = content.x + advance - scroll
-        if (active) {
-            val x = caretX.toInt()
-            Minecraft.getInstance().textInputManager().setTextInputArea(x, box.y.toInt(), x + 1, box.bottom.toInt())
+        if (active && content.w > 0 && draw.visible(content)) {
+            draw.textInputArea(caretX, box)
         }
         draw.clipped(content) {
-            if (active && selectAll) {
-                draw.fill(UiRect(content.x, content.y + 3, total, (content.h - 6).coerceAtLeast(0f)), UiTheme.pressed, 3f)
+            if (active && hasSelection) {
+                val start = SkijaFonts.measureWidth(value.substring(0, selectionStart), size, mono)
+                val end = SkijaFonts.measureWidth(value.substring(0, selectionEnd), size, mono)
+                draw.fill(UiRect(content.x + start - scroll, content.y + 3, end - start, (content.h - 6).coerceAtLeast(0f)), UiTheme.pressed, 3f)
             }
             if (value.isEmpty()) {
                 draw.text(placeholder, content.x, content.cy, UiTheme.muted, size, maxWidth = content.w, mono = mono)
@@ -91,7 +100,7 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
                 val maxWidth = if (active) Float.POSITIVE_INFINITY else content.w
                 draw.text(value, content.x - scroll, content.cy, size = size, maxWidth = maxWidth, mono = mono)
             }
-            if (active && !selectAll && nowMs() / 500 % 2 == 0L) {
+            if (active && nowMs() / 500 % 2 == 0L) {
                 draw.line(caretX, content.cy - 6, caretX, content.cy + 6, UiTheme.text)
             }
         }
@@ -100,20 +109,29 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
     fun key(event: KeyEvent): Boolean {
         if (!active) return false
         when {
-            event.isPaste -> insert(Minecraft.getInstance().keyboardHandler.clipboard)
-            event.isSelectAll -> selectAll = true
-            event.isCopy -> if (selectAll) Minecraft.getInstance().keyboardHandler.clipboard = value
-            event.isCut -> if (selectAll) {
-                Minecraft.getInstance().keyboardHandler.clipboard = value
-                insert("")
+            event.isPaste -> Minecraft.getInstance().keyboardHandler.clipboard.takeIf(String::isNotEmpty)?.let(::insert)
+            event.isSelectAll -> {
+                anchor = 0
+                caret = value.length
+            }
+            event.isCopy -> if (hasSelection) copySelection()
+            event.isCut -> if (hasSelection) {
+                copySelection()
+                delete(selectionStart, selectionEnd)
             }
             else -> when (event.key()) {
-                InputConstants.KEY_LEFT -> move(if (selectAll) 0 else previous())
-                InputConstants.KEY_RIGHT -> move(if (selectAll) value.length else next())
-                InputConstants.KEY_HOME -> move(0)
-                InputConstants.KEY_END -> move(value.length)
-                InputConstants.KEY_BACKSPACE -> if (selectAll) insert("") else delete(previous(), caret)
-                InputConstants.KEY_DELETE -> if (selectAll) insert("") else delete(caret, next())
+                InputConstants.KEY_LEFT -> move(
+                    if (!event.hasShiftDown() && hasSelection) selectionStart else previous(),
+                    event.hasShiftDown(),
+                )
+                InputConstants.KEY_RIGHT -> move(
+                    if (!event.hasShiftDown() && hasSelection) selectionEnd else next(),
+                    event.hasShiftDown(),
+                )
+                InputConstants.KEY_HOME -> move(0, event.hasShiftDown())
+                InputConstants.KEY_END -> move(value.length, event.hasShiftDown())
+                InputConstants.KEY_BACKSPACE -> delete(if (hasSelection) selectionStart else previous(), selectionEnd)
+                InputConstants.KEY_DELETE -> delete(selectionStart, if (hasSelection) selectionEnd else next())
                 else -> return false
             }
         }
@@ -125,9 +143,13 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
     private fun previous() = if (caret == 0) caret else value.offsetByCodePoints(caret, -1)
     private fun next() = if (caret == value.length) caret else value.offsetByCodePoints(caret, 1)
 
-    private fun move(at: Int) {
+    private fun move(at: Int, extend: Boolean = false) {
         caret = at
-        selectAll = false
+        if (!extend) anchor = caret
+    }
+
+    private fun copySelection() {
+        Minecraft.getInstance().keyboardHandler.clipboard = value.substring(selectionStart, selectionEnd)
     }
 
     private fun delete(start: Int, end: Int) {
@@ -138,10 +160,9 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
     private fun insert(text: String): Boolean {
         val clean = StringUtil.filterText(text)
         if (text.isNotEmpty() && clean.isEmpty()) return false
-        if (selectAll) replace(clean) else {
-            value = value.substring(0, caret) + clean + value.substring(caret)
-            caret += clean.length
-        }
+        val start = selectionStart
+        value = value.replaceRange(start, selectionEnd, clean)
+        move(start + clean.length)
         return true
     }
 
@@ -188,8 +209,10 @@ internal class UiScroll {
     }
 
     fun wheel(x: Float, y: Float, amount: Double): Boolean {
-        if (!viewport.contains(x, y) || limit == 0f) return false
-        target = (target - amount.toFloat() * 32).coerceIn(0f, limit)
+        if (!viewport.contains(x, y) || !amount.isFinite() || amount == 0.0) return false
+        val next = (target - amount.toFloat() * 32).coerceIn(0f, limit)
+        if (next == target) return false
+        target = next
         return true
     }
 
@@ -227,6 +250,8 @@ internal class UiScroll {
     fun reset() {
         offset = 0f
         target = 0f
+        limit = 0f
+        scrollbar = null
         grab = null
     }
 

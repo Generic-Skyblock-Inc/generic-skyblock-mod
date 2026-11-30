@@ -15,7 +15,8 @@ internal sealed interface BobberCue {
         fun parse(nametag: String): BobberCue? {
             val text = stripFormatting(nametag).trim()
             if (text == BITE) return Bite
-            return if (countdown.matches(text)) Approaching(text.toDouble()) else null
+            if (!countdown.matches(text)) return null
+            return text.toDoubleOrNull()?.takeIf(Double::isFinite)?.let(::Approaching)
         }
     }
 }
@@ -29,6 +30,7 @@ internal class BobberWatch {
     private var castAt = 0L
     private var landedAt: Long? = null
     private var cue: BobberCue = BobberCue.Waiting
+    private var biteSeen = false
 
     val state: State? get() = hookId?.let { State(castAt, landedAt, cue) }
 
@@ -46,9 +48,10 @@ internal class BobberWatch {
             hookId = hook
             castAt = now
             landedAt = null
-            cue = BobberCue.Waiting
+            biteSeen = false
         }
-        val bite = nametag == BobberCue.Bite && cue != BobberCue.Bite
+        val bite = nametag == BobberCue.Bite && !biteSeen
+        if (nametag != null) biteSeen = nametag == BobberCue.Bite
         cue = nametag ?: BobberCue.Waiting
         return Update(cast, bite)
     }
@@ -57,6 +60,7 @@ internal class BobberWatch {
         hookId = null
         landedAt = null
         cue = BobberCue.Waiting
+        biteSeen = false
     }
 }
 

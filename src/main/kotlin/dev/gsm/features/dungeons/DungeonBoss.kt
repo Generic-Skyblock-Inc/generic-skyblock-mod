@@ -21,35 +21,52 @@ internal object DungeonBoss : Feature(
     "dungeon_boss", "Dungeon Boss & Alerts", "dungeon alerts and goldor progress", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val bloodAlerts = toggle("blood_alerts", "Blood alerts", true)
-    private val keyAlerts = toggle("key_alerts", "Key alerts", true)
-    private val bossPhaseAlerts = toggle("boss_phase_alerts", "Boss phase alerts", true)
+    private val bloodAlerts = toggle("blood_alerts", "blood alerts", true)
+    private val keyAlerts = toggle("key_alerts", "key alerts", true)
+    private val bossPhaseAlerts = toggle("boss_phase_alerts", "boss phase alerts", true)
     private val phaseTimesInChat = toggle("phase_times_chat", "phase times in chat")
     private val goldorHud = hud(
-        "goldor_hud", "Goldor progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("Stage 2/4 · 4/8"),
+        "goldor_hud", "goldor progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+        listOf("goldor 2/4, 4/8"),
     )
-    private val announceLeap = toggle("announce_leap", "Announce leaps in party chat")
-    private val announceBloodReady = toggle("announce_blood_ready", "Announce blood in party chat")
+    private val announceLeap = toggle("announce_leap", "announce leaps in party chat")
+    private val announceBloodReady = toggle("announce_blood_ready", "announce blood in party chat")
     private val bossBarHealthNumbers = toggle("boss_bar_health", "boss bar health", true)
     private val tracker = DungeonBossTracker()
+    private val bloodAnnouncements = mutableSetOf<DungeonBossMessage>()
+    private var run = DungeonState.run
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
-            tracker.syncRun(DungeonState.run)
-            DungeonBossParser.parse(event.plain)?.let(::handle)
+            syncRun()
+            val message = DungeonBossParser.parse(event.plain)
+            if (message == DungeonBossMessage.RunCompleted || !DungeonState.runFinished) message?.let(::handle)
+            if (DungeonBossParser.isDefeat(event.plain)) clear()
         }
-        listen<ClientTickEvent>(GsmMod.events) { tracker.syncRun(DungeonState.run) }
-        GsmMod.events.subscribe<WorldChangeEvent> { tracker.clear() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.clear() }
-        HudManager.registerTextHud(this, goldorHud, title = "Goldor Progress") {
+        listen<ClientTickEvent>(GsmMod.events) {
+            syncRun()
+            if (DungeonState.runFinished && tracker.phase != null) tracker.clear()
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerTextHud(this, goldorHud, title = "goldor progress") {
             val progress = tracker.goldor ?: return@registerTextHud emptyList()
-            listOf("Stage ${progress.stage}/${progress.stages} · ${progress.completed}/${progress.total}")
+            listOf("goldor ${progress.stage}/${progress.stages}, ${progress.completed}/${progress.total}")
         }
     }
 
-    override fun onDisable() = tracker.clear()
+    override fun onDisable() = clear()
+
+    private fun syncRun() {
+        if (run != DungeonState.run) clear()
+    }
+
+    private fun clear() {
+        run = DungeonState.run
+        tracker.clear()
+        bloodAnnouncements.clear()
+    }
 
     fun bossBarHealth(barName: String, progress: Float): String? {
         if (!enabled || !bossBarHealthNumbers.value || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return null
@@ -59,9 +76,9 @@ internal object DungeonBoss : Feature(
 
     private fun handle(message: DungeonBossMessage) {
         when (message) {
-            DungeonBossMessage.RunStarting -> tracker.clear()
-            DungeonBossMessage.BloodFull -> bloodAlert("Blood Full", "All mobs spawned")
-            DungeonBossMessage.BloodReady -> bloodAlert("Blood Ready", "Portal open")
+            DungeonBossMessage.RunStarting -> clear()
+            DungeonBossMessage.BloodFull -> if (bloodAnnouncements.add(message)) bloodAlert("blood full", "all mobs spawned")
+            DungeonBossMessage.BloodReady -> if (bloodAnnouncements.add(message)) bloodAlert("blood ready", "portal open")
             is DungeonBossMessage.KeyPickedUp -> if (keyAlerts.value) {
                 PopupManager.toast("${message.key.label} Key picked up")
             }
@@ -76,8 +93,8 @@ internal object DungeonBoss : Feature(
             DungeonBossMessage.CoreOpening -> if (tracker.goldor?.openCore() == true && bossPhaseAlerts.value) {
                 PopupManager.banner("Core opening")
             }
-            is DungeonBossMessage.Leap -> if (announceLeap.value) {
-                ClientFeedback.sendPartyChat("Leaped to ${message.player}!")
+            is DungeonBossMessage.Leap -> if (announceLeap.value && !SpiritLeap.announcesLeaps()) {
+                ClientFeedback.sendPartyChat("leaped to ${message.player}")
             }
             DungeonBossMessage.RunCompleted -> {
                 val phase = tracker.phase
@@ -112,5 +129,5 @@ internal object DungeonBoss : Feature(
     }
 
     private fun formatSplit(split: DungeonBossTracker.PhaseSplit): String =
-        "${split.phase.label} · ${formatDuration(split.durationMs)}"
+        "${split.phase.label}, ${formatDuration(split.durationMs)}"
 }

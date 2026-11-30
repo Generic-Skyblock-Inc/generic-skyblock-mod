@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -18,7 +19,6 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -45,7 +45,7 @@ internal object SpidersDen : Feature(
 
     private val logger = LoggerFactory.getLogger("GSM Spider's Den")
     private val graph = SkyHanniRepo.constant("island_graphs/SPIDER_DEN", SpidersDenLogic::parseGraph)
-    private val foundFile by lazy { FoundRelicsFile(FabricLoader.getInstance().configDir.resolve("gsm/spiders-den-relics.json")) }
+    private val foundFile by lazy { FoundRelicsFile(GsmPaths.default.run { resolveFile(spidersDenRelicsFile) }) }
     private val profiles = StorageProfileSelector()
     private val altar = ArachneAltar()
     private var profileName: String? = null

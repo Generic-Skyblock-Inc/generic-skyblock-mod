@@ -16,6 +16,7 @@ internal class CatalogEntry(val item: NeuItem) {
     val rarity: String? = ItemListLogic.rarityOf(item.lore)
     val rarityRank: Int = ItemListLogic.rarityRank(rarity)
     val sortName: String = ItemListLogic.cleanName(item.plainName).lowercase()
+    val searchLore by lazy(LazyThreadSafetyMode.NONE) { item.lore.map(::stripFormatting) }
 }
 
 internal class ItemCatalog(val index: NeuRepoIndex) {
@@ -138,12 +139,15 @@ internal object ItemListLogic {
         val candidates = NeuItemIds.marketCandidates(id)
         val bazaarId = candidates.firstOrNull { it in snapshot.bazaar }
         val bazaar = bazaarId?.let { snapshot.bazaar[it] }
-        bazaar?.buyPrice?.takeIf { it > 0.0 }?.let { add(PriceLine("bazaar buy", it)) }
-        bazaar?.sellPrice?.takeIf { it > 0.0 }?.let { add(PriceLine("bazaar sell", it)) }
-        val lowestBin = if (bazaar == null) candidates.firstNotNullOfOrNull { snapshot.lowestBin[it] }?.takeIf { it > 0.0 } else null
+        val bazaarBuy = bazaar?.buyPrice?.takeIf { it > 0.0 && it.isFinite() }
+        val bazaarSell = bazaar?.sellPrice?.takeIf { it > 0.0 && it.isFinite() }
+        bazaarBuy?.let { add(PriceLine("bazaar buy", it)) }
+        bazaarSell?.let { add(PriceLine("bazaar sell", it)) }
+        val bin = candidates.firstNotNullOfOrNull(snapshot::lowestBinQuote)
+        val lowestBin = bin.takeIf { bazaarBuy == null && bazaarSell == null }
         lowestBin?.let { add(PriceLine("lowest bin", it)) }
         npcSell?.takeIf { it > 0.0 }?.let { add(PriceLine("npc sell", it)) }
-        val unit = bazaarId?.let(snapshot::unitPrice) ?: lowestBin
-        if (count > 1.0 && unit != null) add(PriceLine("total", unit * count))
+        val unit = bazaarSell ?: bin
+        if (count > 1.0 && unit != null) (unit * count).takeIf(Double::isFinite)?.let { add(PriceLine("total", it)) }
     }
 }

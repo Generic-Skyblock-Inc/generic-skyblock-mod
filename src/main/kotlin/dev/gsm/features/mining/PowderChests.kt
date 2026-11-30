@@ -23,6 +23,7 @@ import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
@@ -31,9 +32,8 @@ internal object PowderChests : Feature(
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
     private val color = color("color", "Color", 0xFFFFAA00.toInt())
-    private val lockPickHelper = toggle("lock_pick_helper", "Lock pick helper", true)
-        .describedAs("marks the next lock pick spot on the chest youre looking at")
-    private val chestTimer = toggle("chest_timer", "Chest timer", true).describedAs("time left before the chest despawns")
+    private val lockPickHelper = toggle("lock_pick_helper", "highlight lock pick spot", true)
+    private val chestTimer = toggle("chest_timer", "chest despawn timer", true)
 
     private val logger = LoggerFactory.getLogger("GSM Treasure Chests")
     private val particleTap = ParticlePacketTap(logger, "treasure chest")
@@ -59,7 +59,10 @@ internal object PowderChests : Feature(
             tracker.tick()
             var changed = false
             if (tracker.searching) changed = tracker.claim(nearbyChests(level, player.blockPosition()), position(player.blockPosition()))
-            if (++ticks % PRUNE_INTERVAL == 0) changed = tracker.prune { isChest(level, it) } || changed
+            if (++ticks % PRUNE_INTERVAL == 0) {
+                val now = nowMs()
+                changed = tracker.prune { tracker.timeLeft(it, now) != null && isChest(level, it) } || changed
+            }
             if (changed) shown = tracker.active.toList()
         }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
@@ -97,7 +100,7 @@ internal object PowderChests : Feature(
     private fun onSound(event: SoundEvent) {
         if (!lockPickHelper.value || shown.isEmpty()) return
         val sound = PowderChestsLogic.lockSound(event.sound.identifier.toString(), event.sound.pitch) ?: return
-        lockPicks.heard(sound, lookingAtChest = targetedChest(shown) != null)
+        if (targetedChest(shown) != null) lockPicks.heard(sound, lookingAtChest = true)
     }
 
     private fun timerColor(left: Long): Int = when {
@@ -108,6 +111,7 @@ internal object PowderChests : Feature(
 
     private fun targetedChest(chests: List<Position>): Position? {
         val hit = Minecraft.getInstance().hitResult as? BlockHitResult ?: return null
+        if (hit.type != HitResult.Type.BLOCK) return null
         return position(hit.blockPos).takeIf { it in chests }
     }
 

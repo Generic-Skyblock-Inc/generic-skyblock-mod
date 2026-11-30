@@ -1,8 +1,8 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -11,20 +11,18 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.overlay.ContainerOverlays
-import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import net.fabricmc.loader.api.FabricLoader
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.component.DataComponents
@@ -33,33 +31,37 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
 
-internal class PetWheelStore(private val path: Path) {
-    fun load(): List<PetWheelPet> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<PetWheelFile>(content).pets
-    }.orEmpty()
+internal class PetWheelStore(resolvePath: () -> Path) {
+    constructor(path: Path) : this({ path })
 
-    fun save(pets: List<PetWheelPet>) {
-        JsonFiles.writeAtomic(path, "gsm-pet-wheel-", JsonFiles.prettyJson.encodeToString(PetWheelFile(pets)))
+    private val data by lazy {
+        JsonStore(resolvePath(), "gsm-pet-wheel-", PetWheelFile.serializer(), PetWheelFile(emptyList())) { it.pets.isEmpty() }
     }
+
+    fun load(): List<PetWheelPet> = data.load().pets
+
+    fun save(pets: List<PetWheelPet>) = data.save(PetWheelFile(pets))
 }
 
 internal object PetWheel : Feature(
-    "pet_wheel", "Pet Wheel", "hold a key to pick one of your favourite pets", Category.GENERAL,
+    "pet_wheel", "Pet Wheel", "opens pets and highlights the pet you picked", Category.GENERAL,
 ) {
     private val wheelKey = keybind("wheel_key", "wheel key", "key.keyboard.g")
     private val favouriteKey = keybind("favourite_key", "favourite key", "key.keyboard.f")
-        .describedAs("press over a pet in the pets menu")
+        .describedAs("hover a pet in /pets")
     private val highlightFavourites = toggle("highlight_favourites", "highlight favourites in pets menu", true)
     private val logger = LoggerFactory.getLogger(PetWheel::class.java)
     private val petInfoJson = Json { ignoreUnknownKeys = true }
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
     private var loaded: LoadedFavourites? = null
-    private var request: SummonRequest? = null
+    private var selection: PetSelection? = null
 
     private class LoadedFavourites(val key: String, val store: PetWheelStore, var pets: List<PetWheelPet>, val writable: Boolean)
 
-    private data class SummonRequest(val pet: PetWheelPet, val sentAt: Long)
+    private class PetSelection(val pet: PetWheelPet, val openedAt: Long) {
+        var screen: AbstractContainerScreen<*>? = null
+    }
 
     @Serializable
     private data class PetInfoUuid(val uuid: String? = null)
@@ -71,20 +73,19 @@ internal object PetWheel : Feature(
         }
         listen<WorldChangeEvent>(GsmMod.events) {
             profiles.worldChanged()
-            request = null
+            selection = null
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             profile = null
             loaded = null
-            request = null
+            selection = null
         }
         listen<KeyPressEvent>(GsmMod.events, priority = 20, handler = ::onKey)
-        listen<ClientTickEvent>(GsmMod.events) { finishRequest(it.client) }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::highlight)
     }
 
     override fun onDisable() {
-        request = null
+        selection = null
     }
 
     private fun onKey(event: KeyPressEvent) {
@@ -108,18 +109,19 @@ internal object PetWheel : Feature(
         if (pets.isEmpty()) {
             return ClientFeedback.sendClientMessage("no favourite pets, press ${InputUtil.displayName(favouriteKey.value)} on a pet in /pets")
         }
-        client.gui.setScreen(PetWheelScreen(pets, wheelKey.value, ::summon))
+        client.gui.setScreen(PetWheelScreen(pets, wheelKey.value, ::openPets))
     }
 
-    private fun summon(pet: PetWheelPet) {
-        request = SummonRequest(pet, nowMs())
+    private fun openPets(pet: PetWheelPet) {
+        if (!enabled || !GsmMod.skyBlock.inSkyBlock) return
+        selection = PetSelection(pet, nowMs())
         ClientFeedback.sendServerCommand("pets")
     }
 
     private fun toggleHovered(screen: AbstractContainerScreen<*>): Boolean {
         if (!PetExtrasLogic.isPetsMenu(screen.title.string)) return false
         val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return false
-        if (slot.container === Minecraft.getInstance().player?.inventory) return false
+        if (!slot.isActive || slot.container === Minecraft.getInstance().player?.inventory) return false
         val pet = petOf(slot.item) ?: return false
         val current = favourites()
         if (current == null) {
@@ -127,47 +129,44 @@ internal object PetWheel : Feature(
             return true
         }
         val (pets, outcome) = PetWheelLogic.toggle(current.pets, pet)
+        if (outcome != PetWheelToggle.FULL && !save(current, pets)) {
+            ClientFeedback.sendClientMessage("couldnt save pet wheel favourites")
+            return true
+        }
         when (outcome) {
             PetWheelToggle.ADDED -> ClientFeedback.sendClientMessage("added ${pet.name} to pet wheel")
             PetWheelToggle.REMOVED -> ClientFeedback.sendClientMessage("removed ${pet.name} from pet wheel")
             PetWheelToggle.FULL -> ClientFeedback.sendClientMessage("pet wheel is full, max ${PetWheelLogic.MAX_PETS}")
         }
-        if (outcome != PetWheelToggle.FULL) save(current, pets)
         return true
     }
 
-    private fun finishRequest(client: Minecraft) {
-        val pending = request ?: return
-        if (nowMs() - pending.sentAt > REQUEST_TIMEOUT_MS) {
-            request = null
-            return
+    private fun selectedPet(screen: AbstractContainerScreen<*>): PetWheelPet? {
+        val selected = selection ?: return null
+        if (selected.screen === screen) return selected.pet
+        if (selected.screen != null || nowMs() - selected.openedAt > MENU_WINDOW_MS) {
+            selection = null
+            return null
         }
-        val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
-        val player = client.player ?: return
-        if (!PetExtrasLogic.isPetsMenu(screen.title.string) || screen.menu !== player.containerMenu) return
-        if (!screen.menu.carried.isEmpty) return
-        when (val match = PetWheelLogic.match(pending.pet, petSlots(screen))) {
-            PetMenuMatch.Loading -> return
-            PetMenuMatch.Missing -> ClientFeedback.sendClientMessage("${pending.pet.name} isnt on this pets page")
-            PetMenuMatch.AlreadyActive -> ClientFeedback.sendClientMessage("${pending.pet.name} is already summoned")
-            is PetMenuMatch.Click -> ContainerOverlays.clickSlot(screen, match.index, OverlayButton.LEFT)
+        selected.screen = screen
+        ScreenEvents.remove(screen).register {
+            if (selection === selected) selection = null
         }
-        request = null
+        return selected.pet
     }
 
-    private fun petSlots(screen: AbstractContainerScreen<*>): List<PetMenuSlot> =
-        screen.chestSlots().withIndex().mapNotNull { (index, slot) ->
-            val pet = petOf(slot.item) ?: return@mapNotNull null
-            PetMenuSlot(index, pet, PetExtrasLogic.isActivePet(SkyBlockItemUtil.metadata(slot.item).lore))
-        }
-
     private fun highlight(event: ContainerRenderEvent) {
-        if (!highlightFavourites.value || !PetExtrasLogic.isPetsMenu(event.screen.title.string)) return
-        val pets = favourites()?.pets.orEmpty()
-        if (pets.isEmpty()) return
+        if (!PetExtrasLogic.isPetsMenu(event.screen.title.string)) return
+        val selected = selectedPet(event.screen)
+        val pets = if (highlightFavourites.value) favourites()?.pets.orEmpty() else emptyList()
+        if (selected == null && pets.isEmpty()) return
         for (slot in event.screen.chestSlots()) {
+            if (!slot.isActive) continue
             val pet = petOf(slot.item) ?: continue
-            if (pets.any { it.sameAs(pet) }) event.highlightSlot(slot, FAVOURITE_COLOR)
+            when {
+                selected?.sameAs(pet) == true -> event.highlightSlot(slot, SELECTED_COLOR)
+                pets.any { it.sameAs(pet) } -> event.highlightSlot(slot, FAVOURITE_COLOR)
+            }
         }
     }
 
@@ -194,6 +193,7 @@ internal object PetWheel : Feature(
         if (profile == name) return
         profile = name
         loaded = null
+        selection = null
     }
 
     private fun favourites(): LoadedFavourites? {
@@ -201,7 +201,9 @@ internal object PetWheel : Feature(
         val uuid = Minecraft.getInstance().player?.uuid ?: return null
         val key = "$uuid/$name"
         loaded?.takeIf { it.key == key }?.let { return it }
-        val store = PetWheelStore(FabricLoader.getInstance().configDir.resolve("gsm/pet-wheel").resolve(uuid.toString()).resolve("$name.json"))
+        val store = PetWheelStore {
+            with(GsmPaths.default) { resolveDir(petWheelDir) }.resolve(uuid.toString()).resolve("$name.json")
+        }
         val favourites = try {
             LoadedFavourites(key, store, store.load(), writable = true)
         } catch (error: IOException) {
@@ -215,18 +217,21 @@ internal object PetWheel : Feature(
         return favourites
     }
 
-    private fun save(favourites: LoadedFavourites, pets: List<PetWheelPet>) {
-        favourites.pets = pets
-        if (!favourites.writable) return
-        try {
+    private fun save(favourites: LoadedFavourites, pets: List<PetWheelPet>): Boolean {
+        if (!favourites.writable) return false
+        return try {
             favourites.store.save(pets)
+            favourites.pets = pets
+            true
         } catch (error: IOException) {
             logger.warn("Could not save pet wheel favourites", error)
+            false
         }
     }
 
     private const val PET_ID = "PET"
     private const val TEXTURES = "textures"
     private const val FAVOURITE_COLOR = 0xFFD54F
-    private const val REQUEST_TIMEOUT_MS = 5_000L
+    private const val SELECTED_COLOR = 0x55FF55
+    private const val MENU_WINDOW_MS = 5_000L
 }

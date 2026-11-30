@@ -1,7 +1,9 @@
 package dev.gsm.core.event
 
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.mixin.PlayerTabOverlayAccess
+import dev.gsm.util.cleanText
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -16,12 +18,18 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.multiplayer.resolver.ServerAddress
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
+import net.minecraft.resources.ResourceKey
+import net.minecraft.world.level.Level
 import net.minecraft.world.scores.DisplaySlot
 import net.minecraft.world.scores.PlayerScoreEntry
 import net.minecraft.world.scores.PlayerTeam
 
 internal class ClientEvents(private val events: EventBus, private val skyBlock: SkyBlockState) {
     private var previousLevel: ClientLevel? = null
+    private var previousDimension: ResourceKey<Level>? = null
+    private var worldInSkyBlock: Boolean? = null
+    private var worldIsland: SkyBlockIsland? = null
+    private var worldServer: String? = null
     private var ticksUntilRead = 0
     private var previousSidebar = ScoreboardUpdateEvent("", emptyList())
     private var previousObjectiveName: String? = null
@@ -39,7 +47,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
             events.post(ServerDisconnectEvent)
         }
         ClientTickEvents.END_CLIENT_TICK.register { client ->
-            if (previousLevel !== client.level) changeLevel(client, client.level)
+            changeLevel(client, client.level)
             if (skyBlock.onHypixel && client.player != null && ticksUntilRead-- <= 0) {
                 readText(client)
                 ticksUntilRead = 4
@@ -84,10 +92,15 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
 
     private fun changeLevel(client: Minecraft, level: ClientLevel?) {
         val previous = previousLevel
-        if (previous === level && (level != null || !skyBlock.onHypixel)) return
+        val dimension = level?.dimension()
+        if (previous === level && previousDimension == dimension) {
+            if (level == null && skyBlock.onHypixel) reset(hypixel = false)
+            return
+        }
         previousLevel = level
+        previousDimension = dimension
         reset(level != null && onHypixel(client))
-        if (previous !== level) events.post(WorldChangeEvent(previous, level))
+        events.post(WorldChangeEvent(previous, level))
     }
 
     private fun onHypixel(client: Minecraft): Boolean {
@@ -98,6 +111,9 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
 
     private fun reset(hypixel: Boolean) {
         skyBlock.reset(hypixel)
+        worldInSkyBlock = null
+        worldIsland = null
+        worldServer = null
         previousSidebar = ScoreboardUpdateEvent("", emptyList())
         previousObjectiveName = null
         previousTab = TabListUpdateEvent(emptyList())
@@ -145,21 +161,51 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
             access.`gsm$getFooter`()?.string?.lineSequence()?.forEach(::add)
         })
 
-        val objectiveName = objective?.name
+        updateText(sidebar, tab, objective?.name)
+    }
+
+    internal fun updateText(sidebar: ScoreboardUpdateEvent, tab: TabListUpdateEvent, objectiveName: String? = null) {
         val sidebarChanged = sidebar != previousSidebar || objectiveName != previousObjectiveName
         val tabChanged = tab != previousTab
-        if (sidebarChanged || tabChanged) {
-            skyBlock.onText(sidebar, tab, objectiveName)
-            events.post(SkyBlockTextUpdateEvent(sidebarChanged, tabChanged))
-        }
-        if (sidebarChanged) {
-            previousSidebar = sidebar
-            previousObjectiveName = objectiveName
-            events.post(sidebar)
-        }
-        if (tabChanged) {
-            previousTab = tab
-            events.post(tab)
-        }
+        if (!sidebarChanged && !tabChanged) return
+
+        val wasInSkyBlock = skyBlock.inSkyBlock
+        val previousIsland = skyBlock.island
+        skyBlock.onText(sidebar, tab, objectiveName)
+        previousSidebar = sidebar
+        previousObjectiveName = objectiveName
+        previousTab = tab
+
+        val worldChanged = skyBlock.onHypixel && updateHypixelWorld(sidebar, tab)
+        val enteredIsland = skyBlock.inSkyBlock && (!wasInSkyBlock ||
+            (skyBlock.island != SkyBlockIsland.UNKNOWN && skyBlock.island != previousIsland))
+        val publishSidebar = sidebarChanged || (worldChanged && sidebar.title.isNotBlank())
+        val publishTab = tabChanged || ((enteredIsland || worldChanged) && tab.lines.isNotEmpty())
+        if (worldChanged) events.post(WorldChangeEvent(previousLevel, previousLevel))
+        events.post(SkyBlockTextUpdateEvent(publishSidebar, publishTab))
+        if (publishSidebar) events.post(sidebar)
+        if (publishTab) events.post(tab)
+    }
+
+    private fun updateHypixelWorld(sidebar: ScoreboardUpdateEvent, tab: TabListUpdateEvent): Boolean {
+        val inSkyBlock = skyBlock.inSkyBlock
+        if (!inSkyBlock && sidebar.title.isBlank()) return false
+        val island = skyBlock.island.takeUnless { it == SkyBlockIsland.UNKNOWN }
+        val server = sidebar.lines.firstNotNullOfOrNull { sidebarServer.find(cleanText(it))?.groupValues?.get(1) }
+            ?: tab.lines.firstNotNullOfOrNull { tabServer.matchEntire(cleanText(it))?.groupValues?.get(1) }
+        val modeChanged = worldInSkyBlock != null && inSkyBlock != worldInSkyBlock
+        val islandChanged = island != null && worldIsland != null && island != worldIsland
+        val serverChanged = server != null && worldServer != null && !server.equals(worldServer, ignoreCase = true)
+
+        worldInSkyBlock = inSkyBlock
+        if (inSkyBlock == false) worldIsland = null
+        if (island != null) worldIsland = island
+        if (server != null) worldServer = server
+        return modeChanged || islandChanged || serverChanged
+    }
+
+    private companion object {
+        val sidebarServer = Regex("""^\d{2}/\d{2}/\d{2}\s+([A-Za-z]+\d+[A-Za-z]*)\b""")
+        val tabServer = Regex("""Server:\s*([A-Za-z]+\d+[A-Za-z]*)""", RegexOption.IGNORE_CASE)
     }
 }

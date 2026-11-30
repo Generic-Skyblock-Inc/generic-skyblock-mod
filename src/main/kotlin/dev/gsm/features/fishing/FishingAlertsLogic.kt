@@ -208,9 +208,13 @@ internal class NessieWatch {
     val ids: Set<Int> get() = tracked.keys
 
     fun arrived(id: Int, destination: String?, now: Long): Boolean {
+        expire(now)
+        return destination != null && id in tracked && announced.add(id)
+    }
+
+    fun expire(now: Long) {
         tracked.entries.removeIf { now - it.value > EXPIRY_MS }
         announced.retainAll(tracked.keys)
-        return destination != null && id in tracked && announced.add(id)
     }
 
     fun clear() {

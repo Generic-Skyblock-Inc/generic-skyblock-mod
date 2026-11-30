@@ -317,12 +317,12 @@ internal object DungeonMap : Feature(
     }
 
     internal fun scoreFooter(progress: DungeonProgress?, secretsFound: Int?, secretsKnown: Boolean): String {
-        if (progress == null) return "Score —   S —   C —   D —"
-        val score = DungeonScoreHud.currentScore(progress)?.total ?: "—"
+        if (progress == null) return "Score -   S -   C -   D -"
+        val score = DungeonScoreHud.currentScore(progress)?.total ?: "-"
         val secrets = secretsFound ?: if (secretsKnown) {
             "${progress.secretsPercent.roundToInt()}%"
         } else {
-            "—"
+            "-"
         }
         return "Score $score   S $secrets   C ${progress.crypts}   D ${progress.deaths}"
     }

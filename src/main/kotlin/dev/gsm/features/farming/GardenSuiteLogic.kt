@@ -45,14 +45,19 @@ internal object GardenSuiteLogic {
                 this.menu === menu && ItemStack.matches(this.head, head) && ItemStack.matches(this.accept, accept)
         }
 
-        private data class QuoteKey(val priceVersion: Long, val pricing: VisitorPricing)
+        private data class QuoteKey(val priceVersion: Long, val pricing: VisitorPricing, val warnRareRewards: Boolean)
 
         private var slots: Slots? = null
         private var offer: VisitorOffer? = null
         private var quoteKey: QuoteKey? = null
         private var overlay: T? = null
 
-        fun update(menu: Any, head: ItemStack, accept: ItemStack, prices: PriceService.Snapshot, pricing: VisitorPricing) {
+        fun update(menu: Any, head: ItemStack, accept: ItemStack, prices: PriceService.Snapshot, pricing: VisitorPricing) =
+            update(menu, head, accept, prices, pricing, warnRareRewards = true)
+
+        fun update(
+            menu: Any, head: ItemStack, accept: ItemStack, prices: PriceService.Snapshot, pricing: VisitorPricing, warnRareRewards: Boolean,
+        ) {
             if (slots?.matches(menu, head, accept) != true) {
                 slots = Slots(menu, head.copy(), accept.copy())
                 offer = readOffer(head, accept)
@@ -60,7 +65,7 @@ internal object GardenSuiteLogic {
                 overlay = null
             }
             val currentOffer = offer ?: return
-            val key = QuoteKey(prices.snapshotVersion, pricing)
+            val key = QuoteKey(prices.snapshotVersion, pricing, warnRareRewards)
             if (key == quoteKey) return
             val value = evaluateVisitor(currentOffer, { prices.bazaar[it]?.buyPrice }, prices::unitPrice,
                 copperValueCoins = pricing.copperValue, maxCoinsPerCopper = pricing.maxCoinsPerCopper)
@@ -146,6 +151,8 @@ internal object GardenSuiteLogic {
     class FarmingSession {
         private val cropGains = mutableMapOf<Crop, Long>()
         private var inventory: Map<Crop, Long>? = null
+        private var inventorySince: Long? = null
+        private var lastSackReportAt: Long? = null
         private val rebaseInventory = mutableSetOf<Crop>()
         private var contestCrop: Crop? = null
         private var contestCollected: Long? = null
@@ -168,13 +175,24 @@ internal object GardenSuiteLogic {
             }
         }
 
-        fun observeInventory(counts: Map<Crop, Long>?, now: Long) {
+        fun observeInventory(counts: Map<Crop, Long>?, now: Long, sackReport: Boolean = false) {
             val previous = inventory
             inventory = counts
+            if (counts == null) {
+                inventorySince = null
+                lastSackReportAt = null
+            } else if (previous == null) {
+                inventorySince = now
+            }
+            val activeSince = if (sackReport && counts != null) {
+                val previousReport = lastSackReportAt?.takeIf { now - it in 1..MAX_SACK_REPORT_MILLIS }
+                lastSackReportAt = now
+                maxOf(inventorySince ?: now, previousReport ?: (now - SACK_REPORT_MILLIS))
+            } else null
             if (previous != null && counts != null) {
                 for ((crop, count) in counts) {
                     if (crop == contestCrop || crop in rebaseInventory) continue
-                    record(crop, count - (previous[crop] ?: 0), now)
+                    record(crop, count - (previous[crop] ?: 0), now, activeSince)
                 }
             }
             rebaseInventory.clear()
@@ -196,20 +214,24 @@ internal object GardenSuiteLogic {
         fun reset() {
             cropGains.clear()
             inventory = null
+            inventorySince = null
+            lastSackReportAt = null
             rebaseInventory.clear()
             contestCrop = null
             contestCollected = null
             clock.reset()
         }
 
-        private fun record(crop: Crop, units: Long, now: Long) {
+        private fun record(crop: Crop, units: Long, now: Long, activeSince: Long? = null) {
             if (units <= 0) return
             cropGains[crop] = (cropGains[crop] ?: 0) + units
-            clock.activity(now)
+            clock.activity(now, activeSince)
         }
     }
 
     private const val MAX_IDLE_MILLIS = 5_000L
+    private const val SACK_REPORT_MILLIS = 30_000L
+    private const val MAX_SACK_REPORT_MILLIS = 35_000L
     private const val COMPACTOR_RATIO = 160
     private const val NUMBER = """[\d,]+(?:\.\d+)?[KMB]?"""
     private val offersAccepted = Regex("""Offers Accepted:\s*([\d,]+)""", RegexOption.IGNORE_CASE)
@@ -388,7 +410,7 @@ internal object GardenSuiteLogic {
         val visitors = lines.firstNotNullOfOrNull { visitorCount.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
         val nextVisitor = lines.firstNotNullOfOrNull { field(it, "Next Visitor") }
         val composter = lines.indexOfFirst { it.startsWith("Composter:", true) }.takeIf { it >= 0 }?.let { index ->
-            val fields = lines.drop(index + 1).takeWhile { it.substringBefore(':').lowercase() in composterFields }
+            val fields = lines.drop(index + 1).takeWhile { it.substringBefore(':').trim().lowercase() in composterFields }
             Composter(
                 status = field(lines[index], "Composter") ?: fields.firstNotNullOfOrNull { field(it, "Status") },
                 organicMatter = fields.firstNotNullOfOrNull { field(it, "Organic Matter") },

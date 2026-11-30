@@ -31,7 +31,7 @@ internal object DungeonCleanup : Feature(
         DungeonClutter.entries.mapTo(mutableSetOf(), DungeonClutter::label),
     )
     private val cleanEnd = toggle("clean_end", "clean end", true)
-        .describedAs("hides mobs and particles once the boss dies")
+        .describedAs("hides mobs and particles after the boss dies")
 
     private const val CLUTTER_CACHE_TICKS = 20
 
@@ -47,13 +47,13 @@ internal object DungeonCleanup : Feature(
             if (spam.label in hiddenMessages.value) check.hide()
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar) cleanEndState.observe(event.plain)
+            if (!event.actionbar) {
+                syncRun()
+                cleanEndState.observe(event.plain)
+            }
         }
         listen<ClientTickEvent>(GsmMod.events) {
-            if (run != DungeonState.run) {
-                run = DungeonState.run
-                cleanEndState.clear()
-            }
+            syncRun()
             if (ticksUntilCacheReset-- > 0) return@listen
             ticksUntilCacheReset = CLUTTER_CACHE_TICKS
             clutterById.clear()
@@ -73,12 +73,20 @@ internal object DungeonCleanup : Feature(
     private fun clear() {
         cleanEndState.clear()
         clutterById.clear()
+        ticksUntilCacheReset = 0
     }
 
-    private fun cleanEndActive() = cleanEnd.value && cleanEndState.bossDefeated
+    private fun syncRun() {
+        if (run == DungeonState.run) return
+        run = DungeonState.run
+        clear()
+    }
+
+    private fun cleanEndActive() = cleanEnd.value && run == DungeonState.run && cleanEndState.bossDefeated
 
     private fun hides(entity: Entity): Boolean {
         if (entity is Player) return false
+        syncRun()
         if (cleanEndActive() && !(entity is ArmorStand && !entity.hasCustomName())) return true
         val selected = hiddenClutter.value
         if (selected.isEmpty()) return false

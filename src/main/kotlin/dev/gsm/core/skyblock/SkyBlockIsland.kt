@@ -1,5 +1,7 @@
 package dev.gsm.core.skyblock
 
+import dev.gsm.util.cleanText
+
 enum class SkyBlockIsland(val displayName: String, vararg aliases: String) {
     PRIVATE_ISLAND("Private Island", "Your Island"),
     HUB("Hub", "Village", "Hub Village"),
@@ -61,18 +63,19 @@ enum class SkyBlockIsland(val displayName: String, vararg aliases: String) {
         }
 
         private fun tabLocation(lines: List<String>): String? =
-            lines.firstNotNullOfOrNull { tabArea.find(it)?.groupValues?.get(1)?.trim() }
+            lines.firstNotNullOfOrNull { tabArea.find(cleanText(it))?.groupValues?.get(1)?.trim() }
 
         private fun scoreboardArea(lines: List<String>): String? =
-            lines.firstNotNullOfOrNull { sidebarArea.find(it)?.groupValues?.get(1)?.trim() }
+            lines.firstNotNullOfOrNull { sidebarArea.find(cleanText(it))?.groupValues?.get(1)?.trim() }
 
         private fun dungeonFloor(scoreboard: List<String>, tab: List<String>): String? {
-            val match = scoreboard.firstNotNullOfOrNull(floorPattern::find) ?: tab.firstNotNullOfOrNull(floorPattern::find)
+            val match = scoreboard.firstNotNullOfOrNull { floorPattern.find(cleanText(it)) }
+                ?: tab.firstNotNullOfOrNull { floorPattern.find(cleanText(it)) }
             return match?.groupValues?.get(1)?.uppercase()?.let { if (it == "ENTRANCE") "E" else it }
         }
 
         private fun fromName(name: String?): SkyBlockIsland {
-            val key = name?.trim()?.replace('’', '\'')?.lowercase() ?: return UNKNOWN
+            val key = name?.let(::cleanText)?.replace('’', '\'')?.lowercase() ?: return UNKNOWN
             return when {
                 gardenPestSuffix.matches(key) -> GARDEN
                 kuudraTierSuffix.matches(key) -> KUUDRA

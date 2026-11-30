@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -12,6 +13,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AuctionHelpersLogic.OwnAuction
 import dev.gsm.features.economy.MarketOverlayLogic.AuctionStatus
 import dev.gsm.features.economy.MarketOverlayLogic.Menu
+import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.AbstractSignEditScreenAccess
 import dev.gsm.ui.hud.HudManager
@@ -39,12 +41,10 @@ internal object AuctionHelpers : Feature(
     private const val OUTBID_COLOR = 0xFFFF5555.toInt()
     private const val EXPIRED_COLOR = 0xFFFFAA00.toInt()
 
-    private val autoCopyUnderbid = group("Underbid") { toggle("auto_copy_underbid", "Copy underbid price", true) }
-        .describedAs("copies lowest bin minus one when you add an item to a bin auction")
-    private val copyKey = group("Underbid") { keybind("copy_underbid_key", "Copy underbid key") }
-        .describedAs("copies the hovered items price minus one")
-    private val fillPriceSign = group("Underbid") { toggle("fill_price_sign", "Fill price sign", true) }
-        .describedAs("types the copied price into the auction price sign")
+    private val autoCopyUnderbid = group("underbid") { toggle("auto_copy_underbid", "copy underbid price", true) }
+        .describedAs("copies lowest bin minus one for the auction item")
+    private val copyKey = group("underbid") { keybind("copy_underbid_key", "copy underbid key") }
+    private val fillPriceSign = group("underbid") { toggle("fill_price_sign", "fill auction price sign", true) }
     private val outbidAlert = group("Alerts") { toggle("outbid_alert", "Outbid alert", true) }
     private val soldAlert = group("Alerts") { toggle("sold_alert", "Sold alert", true) }
     private val expiredAlert = group("Alerts") { toggle("expired_alert", "Expired alert", true) }
@@ -52,7 +52,13 @@ internal object AuctionHelpers : Feature(
         listOf("Hyperion 950M 11h 4m", "Wither Relic 12.5M sold"))
     private val maxLines = slider("max_lines", "Max lines", 8.0, 1.0..20.0)
 
-    private val store by lazy { EconomyStore(EconomyStore.configFile("auctions.json"), ListSerializer(OwnAuction.serializer()), emptyList()) }
+    private val store by lazy {
+        EconomyStore(
+            { with(GsmPaths.default) { resolveFile(auctionsFile) } },
+            ListSerializer(OwnAuction.serializer()),
+            emptyList(),
+        )
+    }
     private val coins = NumberFormat.getIntegerInstance(Locale.US)
     private var auctions: List<OwnAuction>? = null
     private var createBinItem: Pair<String, Int>? = null
@@ -63,17 +69,19 @@ internal object AuctionHelpers : Feature(
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events) { event -> tick(event.client) }
         listen<KeyPressEvent>(GsmMod.events) { event ->
-            if (!event.consumed && copyKey.value.isNotEmpty() && InputUtil.matchesKey(copyKey.value, event.key) && copyHovered()) event.consume()
+            if (!event.consumed && !ContainerSearch.screenTakesText() && InputUtil.matchesKey(copyKey.value, event.key) &&
+                copyHovered()
+            ) event.consume()
         }
-        GsmMod.events.subscribe<WorldChangeEvent> {
-            createBinItem = null
-            pendingUnderbid = null
-        }
+        GsmMod.events.subscribe<WorldChangeEvent> { clearPrice() }
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             if (screen is AbstractSignEditScreen && enabled && fillPriceSign.value && GsmMod.skyBlock.inSkyBlock) fillSign(client, screen)
+            if (screen !is AbstractContainerScreen<*> || !AuctionHelpersLogic.isCreateBinMenu(screen.title.string)) clearPrice()
         }
         HudManager.registerTextHud(this, display, title = "Auctions", linesProvider = ::hudLines)
     }
+
+    override fun onDisable() = clearPrice()
 
     private fun current(): List<OwnAuction> = auctions ?: store.load().also { auctions = it }
 
@@ -111,18 +119,15 @@ internal object AuctionHelpers : Feature(
     }
 
     private fun readCreateBin(client: Minecraft, screen: AbstractContainerScreen<*>) {
-        val stack = screen.chestSlots().getOrNull(CREATE_BIN_ITEM_SLOT)?.item ?: return
-        val marketId = SkyBlockItemUtil.metadata(stack).marketId
-        if (stack.isEmpty || marketId == null) {
-            createBinItem = null
-            pendingUnderbid = null
-            return
-        }
+        val stack = screen.chestSlots().getOrNull(CREATE_BIN_ITEM_SLOT)?.item?.takeUnless { it.isEmpty }
+            ?: return clearPrice()
+        val marketId = SkyBlockItemUtil.metadata(stack).marketId ?: return clearPrice()
         val key = marketId to stack.count
         if (key == createBinItem) return
-        createBinItem = key
+        clearPrice()
         val unit = GsmMod.prices.currentSnapshot().let { it.lowestBinQuote(marketId) ?: it.unitPrice(marketId) } ?: return
         val underbid = AuctionHelpersLogic.underbid(unit * stack.count) ?: return
+        createBinItem = key
         pendingUnderbid = underbid
         if (autoCopyUnderbid.value) copy(client, underbid)
     }
@@ -155,7 +160,9 @@ internal object AuctionHelpers : Feature(
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return false
         val stack = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.item?.takeUnless { it.isEmpty } ?: return false
         val metadata = SkyBlockItemUtil.metadata(stack)
-        val listed = if (MarketOverlayLogic.menu(screen.title.string) != null) MarketOverlayLogic.auctionPrice(metadata.lore)?.coins else null
+        val listed = if (MarketOverlayLogic.menu(screen.title.string) in setOf(Menu.AUCTION, Menu.MANAGE_AUCTIONS)) {
+            MarketOverlayLogic.auctionPrice(metadata.lore)?.coins
+        } else null
         val snapshot = GsmMod.prices.currentSnapshot()
         val price = listed ?: metadata.marketId?.let { id -> (snapshot.lowestBinQuote(id) ?: snapshot.unitPrice(id))?.times(stack.count) }
         val underbid = price?.let(AuctionHelpersLogic::underbid)
@@ -163,7 +170,9 @@ internal object AuctionHelpers : Feature(
             ClientFeedback.sendActionbar("no price for this item")
             return true
         }
-        pendingUnderbid = underbid
+        if (AuctionHelpersLogic.isCreateBinMenu(screen.title.string) &&
+            screen.chestSlots().getOrNull(CREATE_BIN_ITEM_SLOT)?.item === stack
+        ) pendingUnderbid = underbid
         copy(client, underbid)
         return true
     }
@@ -178,8 +187,14 @@ internal object AuctionHelpers : Feature(
         val lines = (screen as AbstractSignEditScreenAccess).`gsm$getMessages`().toList()
         if (!AuctionHelpersLogic.isPriceSign(lines) || lines[0].isNotBlank()) return
         client.execute {
+            if (client.gui.screen() !== screen || (screen as AbstractSignEditScreenAccess).`gsm$getMessages`()[0].isNotBlank()) return@execute
             underbid.toString().forEach { screen.charTyped(CharacterEvent(it.code)) }
         }
+        pendingUnderbid = null
+    }
+
+    private fun clearPrice() {
+        createBinItem = null
         pendingUnderbid = null
     }
 

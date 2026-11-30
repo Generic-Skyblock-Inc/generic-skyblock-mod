@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -17,7 +18,6 @@ import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.world.InteractionResult
@@ -39,7 +39,7 @@ internal object IslandHelpers : Feature(
     private val hideDicerTitles = group("garden") { toggle("hide_dicer_titles", "hide dicer drop titles") }
 
     private val logger = LoggerFactory.getLogger("GSM Island Helpers")
-    private val treasureFile by lazy { TreasureSpotFile(FabricLoader.getInstance().configDir.resolve("gsm/treasure-hunter.json")) }
+    private val treasureFile by lazy { TreasureSpotFile(GsmPaths.default.run { resolveFile(treasureHunterFile) }) }
     private val heights = TheodoliteRange()
     private var unreadable = false
     private var hunt: TreasureHunt? = null
@@ -63,11 +63,8 @@ internal object IslandHelpers : Feature(
     @JvmStatic
     fun hidesTitle(title: String): Boolean {
         if (!enabled || !hideDicerTitles.value || GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return false
-        val client = Minecraft.getInstance()
-        val held = client.player?.mainHandItem?.let { SkyBlockItemUtil.metadata(it).id }
-        if (!IslandHelpersLogic.isDicerDropTitle(title, held)) return false
-        client.execute { client.gui.hud.clearTitles() }
-        return true
+        val held = Minecraft.getInstance().player?.mainHandItem?.let { SkyBlockItemUtil.metadata(it).id }
+        return IslandHelpersLogic.isDicerDropTitle(title, held)
     }
 
     private fun onFarmingIslands() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.FARMING_ISLANDS
@@ -152,4 +149,5 @@ internal object IslandHelpers : Feature(
     private const val TREASURE_COLOR = 0xFF02FA27.toInt()
 }
 
-internal class TreasureSpotFile(path: Path) : SortedMapStore<TreasureSpot>(path, "gsm-treasure-hunter-", TreasureSpot.serializer())
+internal class TreasureSpotFile(path: Path) :
+    SortedMapStore<TreasureSpot>(path, "gsm-treasure-hunter-", TreasureSpot.serializer(), Map<*, *>::isEmpty)

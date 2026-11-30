@@ -61,7 +61,9 @@ internal class DailyBosses(initial: DailyBossesData = DailyBossesData()) {
     private fun tierName(key: Key): String = "T${key.ordinal + 1} ${key.name.lowercase().replaceFirstChar(Char::uppercase)}"
 }
 
-internal class DailyBossesStore(path: Path) : JsonStore<DailyBossesData>(path, "gsm-crimson-dailies-", DailyBossesData.serializer(), DailyBossesData())
+internal class DailyBossesStore(path: Path) : JsonStore<DailyBossesData>(
+    path, "gsm-crimson-dailies-", DailyBossesData.serializer(), DailyBossesData(), { it == DailyBossesData() },
+)
 
 internal class ReputationQuestCatalog private constructor(private val locations: Map<String, Position>) {
     fun locationOf(questName: String): Position? {

@@ -59,11 +59,16 @@ internal object SlayerBossLogic {
     const val SCAN_RANGE = 40.0
     const val MECHANIC_RANGE = 22.0
     const val TWINCLAWS_COOLDOWN_MS = 5_000L
+    const val PRIMORDIAL_JOCKEY = "Primordial Jockey"
+    const val PRIMORDIAL_VISCOUNT = "Primordial Viscount"
 
     fun withinScanRange(distanceSquared: Double): Boolean = distanceSquared <= SCAN_RANGE * SCAN_RANGE
 
     fun minibossShown(mob: Mob, questFamily: Family?, questOnly: Boolean): Boolean =
         mob.miniboss && (!questOnly || mob.family == questFamily)
+
+    fun isHatchlingWarning(line: String): Boolean =
+        cleanText(line) == "You need to kill the Broodfather's hatchlings before it can be damaged again!"
 
     fun shouldScanVoidgloom(activeFamily: Family?, bossNearby: Boolean, onTheEnd: Boolean): Boolean =
         activeFamily == Family.VOIDGLOOM && (bossNearby || onTheEnd)
@@ -76,7 +81,7 @@ internal object SlayerBossLogic {
         register(Family.REVENANT, listOf("Revenant Horror", "Atoned Horror"),
             "Revenant Sycophant", "Revenant Champion", "Deformed Revenant", "Atoned Champion", "Atoned Revenant")
         register(Family.TARANTULA, listOf("Tarantula Broodfather", "Conjoined Brood"),
-            "Tarantula Vermin", "Tarantula Beast", "Mutant Tarantula")
+            "Tarantula Vermin", "Tarantula Beast", "Mutant Tarantula", PRIMORDIAL_JOCKEY, PRIMORDIAL_VISCOUNT)
         register(Family.SVEN, listOf("Sven Packmaster"), "Pack Enforcer", "Sven Follower", "Sven Alpha")
         register(Family.VOIDGLOOM, listOf("Voidgloom Seraph"), "Voidling Devotee", "Voidling Radical", "Voidcrazed Maniac")
         register(Family.INFERNO, listOf("Inferno Demonlord"), "Flare Demon", "Kindleheart Demon", "Burningsoul Demon")
@@ -85,6 +90,7 @@ internal object SlayerBossLogic {
     private val mobPattern = Regex(
         """^[^\p{L}\p{N}]*(?:Lv\.?\s*\d+]\s*)?(${mobs.keys.joinToString("|", transform = Regex::escape)})\b(?:\s+(VI|IV|V|III|II|I)\b)?""",
     )
+    private val namedSpawn = Regex("""SLAYER BOSS! The .+ spawned!""")
     private const val HP_VALUE = "[0-9][0-9,]*(?:\\.[0-9]+)?[kKmMbB]?"
     private val healthPattern = Regex("""(?<![\w.,/])($HP_VALUE)(?:\s*/\s*($HP_VALUE))?\s*❤""")
     private val hitsPattern = Regex("""\b(\d+)\s+Hits\b""", RegexOption.IGNORE_CASE)
@@ -329,7 +335,10 @@ internal object SlayerBossLogic {
                 awaitingNextQuest = true
                 null
             }
-            null -> if (cleanText(line) == "SLAYER BOSS SPAWNED!") spawn(nowMs) else null
+            null -> {
+                val plain = cleanText(line)
+                if (plain == "SLAYER BOSS SPAWNED!" || namedSpawn.matches(plain)) spawn(nowMs) else null
+            }
         }
 
         fun expireSidebar(nowMs: Long) {

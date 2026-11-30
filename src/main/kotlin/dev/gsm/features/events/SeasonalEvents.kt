@@ -1,6 +1,7 @@
 package dev.gsm.features.events
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -17,7 +18,6 @@ import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.sounds.SoundEvents
 import org.slf4j.LoggerFactory
@@ -32,12 +32,12 @@ internal object SeasonalEvents : Feature(
     }
     private val primalFearAlert = group("Spooky") { toggle("primal_fear_alert", "primal fear ready alert", true) }
     private val mathSolver = group("Spooky") {
-        toggle("math_solver", "math teacher solver", true).describedAs("shows the answer, click to put it in chat")
+        toggle("math_solver", "quick maths solver", true).describedAs("click the answer to put it in chat")
     }
     private val spookyChestAlert = group("Spooky") { toggle("spooky_chest_alert", "spooky chest alert", true) }
     private val spookyChestSound = group("Spooky") { toggle("spooky_chest_sound", "spooky chest sound", true) }
     private val winterHud = group("Winter") {
-        hud("winter_hud", "Winter", HudBounds(x = 8f, y = 152f), listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K · 12K/h"))
+        hud("winter_hud", "Winter", HudBounds(x = 8f, y = 152f), listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K, 12K/h"))
     }
     private val jyrreTimer = group("Winter") { toggle("jyrre_timer", "jyrre timer", true) }
     private val jyrreExpiredAlert = group("Winter") { toggle("jyrre_expired_alert", "jyrre expired alert", true) }
@@ -54,7 +54,7 @@ internal object SeasonalEvents : Feature(
     private val raffleTasks = group("Century Raffle") { toggle("raffle_tasks", "highlight raffle tasks", true) }
 
     private val logger = LoggerFactory.getLogger("GSM Seasonal Events")
-    private val cakeStore by lazy { CakeStore(FabricLoader.getInstance().configDir.resolve("gsm/cakes.json")) }
+    private val cakeStore by lazy { CakeStore(GsmPaths.default.run { resolveFile(cakesFile) }) }
     private var cakes: CakeLogic.Data? = null
     private var cakesLoaded = false
     private var cakesLoadTried = false
@@ -74,12 +74,23 @@ internal object SeasonalEvents : Feature(
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::onContainer)
         GsmMod.events.subscribe<ServerDisconnectEvent> {
-            primalFearAt = null
-            jyrreEndsAt = null
+            clearTimers()
         }
         HudManager.registerTextHud(this, spookyHud, ::spookyLines)
         HudManager.registerTextHud(this, winterHud, ::winterLines)
         HudManager.registerTextHud(this, cakesHud, ::cakeLines)
+    }
+
+    override fun onDisable() = clearTimers()
+
+    private fun clearTimers() {
+        primalFearAt = null
+        primalFearNotified = false
+        jyrreEndsAt = null
+        jyrreExpiredNotified = false
+        lastCakeCheck = 0
+        nextNewYearReminder = 0
+        nextRaffleReminder = 0
     }
 
     private fun onChat(event: ChatMessageEvent) {
@@ -145,7 +156,10 @@ internal object SeasonalEvents : Feature(
 
     private fun tickJyrre(now: Long) {
         val endsAt = jyrreEndsAt ?: return
-        if (now > endsAt + EXPIRED_SHOWN_MS) jyrreEndsAt = null
+        if (now > endsAt + EXPIRED_SHOWN_MS || !jyrreTimer.value) {
+            jyrreEndsAt = null
+            return
+        }
         if (now < endsAt || jyrreExpiredNotified) return
         jyrreExpiredNotified = true
         if (jyrreExpiredAlert.value) PopupManager.toast("jyrre expired", "drink another bottle", tag = "winter_jyrre")
@@ -259,6 +273,7 @@ internal object SeasonalEvents : Feature(
     }
 
     private fun spookyLines(): List<String> {
+        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val spawnedAt = primalFearAt ?: return emptyList()
         val left = SpookyLogic.primalFearReadyAt(spawnedAt, SpookyLogic.fear(GsmMod.skyBlock.tabLines)) - nowMs()
         return listOf("primal fear: ${if (left > 0) formatRemaining(left) else "ready"}")
@@ -268,8 +283,8 @@ internal object SeasonalEvents : Feature(
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val now = nowMs()
         return buildList {
-            jyrreEndsAt?.let { add("jyrre: ${if (it > now) formatRemaining(it - now) else "expired"}") }
-            if (frozenTreasure.value) addAll(treasures.lines(now))
+            if (jyrreTimer.value) jyrreEndsAt?.let { add("jyrre: ${if (it > now) formatRemaining(it - now) else "expired"}") }
+            if (frozenTreasure.value && GsmMod.skyBlock.island == SkyBlockIsland.JERRYS_WORKSHOP) addAll(treasures.lines(now))
         }
     }
 

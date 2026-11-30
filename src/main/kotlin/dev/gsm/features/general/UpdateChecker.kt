@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.util.ClientFeedback
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.Json
@@ -25,8 +26,8 @@ internal object UpdateChecker : Feature(
     "update_checker", "update checker", "tells you once when a new release is out", Category.GENERAL, defaultEnabled = true,
 ) {
     private val logger = LoggerFactory.getLogger(UpdateChecker::class.java)
-    private const val RELEASES_URL = "https://api.github.com/repos/rielreal/generic-skyblock-mod/releases/latest"
-    private const val RELEASE_PAGE_PREFIX = "https://github.com/rielreal/generic-skyblock-mod/"
+    private const val RELEASES_URL = "https://api.github.com/repos/Generic-Skyblock-Incorporated/generic-skyblock-mod/releases/latest"
+    private const val RELEASE_PAGE_PREFIX = "https://github.com/Generic-Skyblock-Incorporated/generic-skyblock-mod/"
     private val checked = AtomicBoolean()
     private val json = Json { ignoreUnknownKeys = true }
     private val client by lazy {
@@ -75,11 +76,7 @@ internal object UpdateChecker : Feature(
                 .withClickEvent(ClickEvent.OpenUrl(URI.create(page)))
                 .withHoverEvent(HoverEvent.ShowText(Component.literal(page)))
         }
-        player.sendSystemMessage(
-            Component.literal("GSM · ").withStyle(ChatFormatting.GRAY)
-                .append(Component.literal("update $latest is out, you have $current ").withStyle(ChatFormatting.WHITE))
-                .append(link),
-        )
+        player.sendSystemMessage(ClientFeedback.chatMessage("update $latest is out, you have $current ").append(link))
     }
 
     @Serializable

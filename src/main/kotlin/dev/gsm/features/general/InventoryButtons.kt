@@ -2,6 +2,7 @@ package dev.gsm.features.general
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -13,7 +14,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -31,18 +31,22 @@ import kotlin.math.floor
 internal object InventoryButtons : Feature(
     "inventory_buttons", "Inventory Buttons", "command buttons you place around menus", Category.GENERAL,
 ) {
-    private val onlyInventory = toggle("only_inventory", "Only in your inventory")
+    private val onlyInventory = toggle("only_inventory", "only in your inventory")
     private val logger = LoggerFactory.getLogger(InventoryButtons::class.java)
-    private val store by lazy { InventoryButtonStore(FabricLoader.getInstance().configDir.resolve("gsm/inventory-buttons.json")) }
+    private val store by lazy { InventoryButtonStore(GsmPaths.default.let { paths -> paths.resolveFile(paths.inventoryButtonsFile) }) }
     private val icons = HashMap<String, ItemStack>()
     private var loaded: List<InventoryButton>? = null
-    private var lastCommandAt = Long.MIN_VALUE
+    private var lastCommandAt: Long? = null
 
     val buttons: List<InventoryButton>
         get() = loaded ?: read().also { loaded = it }
 
+    fun reloadButtons() {
+        loaded = null
+    }
+
     init {
-        action("open_editor", "Edit buttons") {
+        action("open_editor", "edit buttons") {
             val client = Minecraft.getInstance()
             client.execute { client.gui.setScreen(InventoryButtonsEditor(client.gui.screen())) }
         }
@@ -111,7 +115,7 @@ internal object InventoryButtons : Feature(
 
     private fun run(button: InventoryButton) {
         val now = nowMs()
-        if (now - lastCommandAt < COMMAND_COOLDOWN_MS) return
+        if (lastCommandAt?.let { now - it < COMMAND_COOLDOWN_MS } == true) return
         lastCommandAt = now
         ClientFeedback.sendServerCommand(button.command)
     }

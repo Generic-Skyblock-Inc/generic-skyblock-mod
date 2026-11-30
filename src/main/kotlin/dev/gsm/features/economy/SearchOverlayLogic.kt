@@ -1,8 +1,11 @@
 package dev.gsm.features.economy
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import java.io.IOException
 import java.nio.file.Path
 
@@ -155,7 +158,15 @@ internal class SearchHistory(private val capacity: Int) {
     }
 }
 
-internal class SearchHistoryStore(private val path: Path, capacity: Int) {
+internal class SearchHistoryStore(resolvePath: () -> Path, capacity: Int) {
+    constructor(path: Path, capacity: Int) : this({ path }, capacity)
+
+    private val data by lazy {
+        JsonStore<Map<String, List<String>>>(
+            resolvePath(), "gsm-search-history-", MapSerializer(String.serializer(), ListSerializer(String.serializer())),
+            emptyMap(), Map<String, List<String>>::isEmpty,
+        )
+    }
     val history = SearchHistory(capacity)
     var readable = false
         private set
@@ -163,9 +174,7 @@ internal class SearchHistoryStore(private val path: Path, capacity: Int) {
     fun load(): Exception? {
         if (readable) return null
         val stored = try {
-            JsonFiles.readRecoverable(path) { content, _ ->
-                JsonFiles.prettyJson.decodeFromString<Map<String, List<String>>>(content)
-            }.orEmpty()
+            data.load()
         } catch (unreadable: IOException) {
             return unreadable
         } catch (corrupt: IllegalArgumentException) {
@@ -179,7 +188,7 @@ internal class SearchHistoryStore(private val path: Path, capacity: Int) {
 
     fun save(): Boolean {
         if (!readable) return false
-        JsonFiles.writeAtomic(path, "gsm-search-history-", JsonFiles.prettyJson.encodeToString(history.encode()))
+        data.save(history.encode())
         return true
     }
 }

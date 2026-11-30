@@ -116,7 +116,8 @@ internal class TreasureStreaks {
             }
             is ReelResult.Treasure -> {
                 any.extend()
-                if (result.tier == TreasureTier.GOOD) add(FishingRecord.GREAT_TREASURE_STREAK to great.end()) else great.extend()
+                if (result.tier == TreasureTier.GREAT || result.tier == TreasureTier.OUTSTANDING) great.extend()
+                else add(FishingRecord.GREAT_TREASURE_STREAK to great.end())
                 if (result.tier == TreasureTier.OUTSTANDING) outstanding.extend()
                 else add(FishingRecord.OUTSTANDING_TREASURE_STREAK to outstanding.end())
             }

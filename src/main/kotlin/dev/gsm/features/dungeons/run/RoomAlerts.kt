@@ -15,9 +15,13 @@ internal class RoomClearWatcher {
     fun observe(rooms: List<DungeonMapRoom>, playerCell: DungeonMapCell): RoomCheckmark? {
         var cleared: RoomCheckmark? = null
         for (room in rooms) {
-            val previous = checkmarks.put(room.markerCell, room.checkmark) ?: continue
+            val key = room.cells.minWithOrNull(cellOrder) ?: continue
+            val previous = checkmarks[key]
+            if (previous != null && rank(room.checkmark) <= rank(previous)) continue
+            checkmarks[key] = room.checkmark
+            if (previous == null) continue
             if (playerCell !in room.cells || room.type in IGNORED_TYPES) continue
-            if (rank(room.checkmark) > rank(previous)) cleared = room.checkmark
+            cleared = room.checkmark
         }
         return cleared
     }
@@ -31,19 +35,26 @@ internal class RoomClearWatcher {
     }
 
     private companion object {
+        val cellOrder = compareBy(DungeonMapCell::x, DungeonMapCell::y)
         val IGNORED_TYPES = setOf(RoomType.ENTRANCE, RoomType.FAIRY, RoomType.EMPTY, RoomType.UNEXPLORED)
     }
 }
 
 internal class RoomSecretsWatcher {
+    private val completed = mutableSetOf<DungeonMapCell>()
     private var room: DungeonMapCell? = null
     private var total = 0
     private var missingSeen = false
 
     fun observe(roomKey: DungeonMapCell?, secrets: ActionbarParser.Secrets?): Boolean {
-        if (secrets == null || secrets.total <= 0) return false
-        if (roomKey != room || secrets.total != total) {
+        if (roomKey != room) {
             room = roomKey
+            total = 0
+            missingSeen = false
+        }
+        if (secrets == null || secrets.total <= 0 || secrets.found !in 0..secrets.total) return false
+        if (roomKey != null && roomKey in completed) return false
+        if (secrets.total != total) {
             total = secrets.total
             missingSeen = false
         }
@@ -53,10 +64,11 @@ internal class RoomSecretsWatcher {
         }
         if (!missingSeen) return false
         missingSeen = false
-        return true
+        return roomKey == null || completed.add(roomKey)
     }
 
     fun clear() {
+        completed.clear()
         room = null
         total = 0
         missingSeen = false

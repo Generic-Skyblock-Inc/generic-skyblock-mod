@@ -39,23 +39,22 @@ internal object SpiritLeap : Feature(
     private const val STRIPE_WIDTH = 3
     private const val BADGE_SIZE = 12
 
-    private val announce = toggle("party_chat", "Announce in party chat")
+    private val announce = toggle("party_chat", "announce in party chat")
     private val announceMessage = text("party_message", "party message", SpiritLeapLogic.DEFAULT_LEAP_MESSAGE)
         .describedAs("{name} is the player")
-    private val keepVanilla = toggle("vanilla_menu", "Keep vanilla menu")
+    private val keepVanilla = toggle("vanilla_menu", "keep vanilla menu")
     private val showDoorOpener = toggle("door_opener", "mark last door opener", true)
     private val mapLeap = toggle("map_leap", "click teammates on the map to leap", true)
-    private val layoutMode = dropdown("layout", "Layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label)
-    private val sortMode = dropdown("sort", "Sort order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
-    private val customOrder = text("custom_order", "Custom order", "a b m h t")
-        .describedAs("names or classes in order, like mage archer or m a b")
+    private val layoutMode = dropdown("layout", "layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label)
+    private val sortMode = dropdown("sort", "sort order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
+    private val customOrder = text("custom_order", "custom order", "a b m h t")
+        .describedAs("player names or classes in order")
     private val slotKeys = (1..4).map { slot ->
         group("Keybinds") { keybind("slot_$slot", "Slot $slot", "key.keyboard.$slot") }
     }
     private val classKeys = DungeonClass.entries.associateWith { dungeonClass ->
         group("Keybinds") { keybind("class_${dungeonClass.name.lowercase()}", dungeonClass.name.lowercase()) }
     }
-    private val teleported = Regex("""You have teleported to ([A-Za-z0-9_]{1,16})!""")
     private val target = OverlayTarget()
     private var currentScreen: AbstractContainerScreen<*>? = null
     private val heads = DungeonSlotAnalysis { stack -> readHead(stack) }
@@ -84,20 +83,20 @@ internal object SpiritLeap : Feature(
             }
             SpiritLeapLogic.doorOpener(event.plain)?.let { doorOpener = it }
             if (!announce.value) return@listen
-            val player = teleported.matchEntire(event.plain.trim())?.groupValues?.get(1) ?: return@listen
-            ClientFeedback.sendPartyChat(SpiritLeapLogic.leapMessage(announceMessage.value, player))
+            val leap = DungeonBossParser.parse(event.plain) as? DungeonBossMessage.Leap ?: return@listen
+            ClientFeedback.sendPartyChat(SpiritLeapLogic.leapMessage(announceMessage.value, leap.player))
         }
-        GsmMod.events.subscribe<WorldChangeEvent> {
-            onDisable()
-            doorOpener = null
-        }
+        GsmMod.events.subscribe<WorldChangeEvent> { onDisable() }
     }
 
     override fun onDisable() {
         target.clear()
         currentScreen = null
         heads.clear()
+        doorOpener = null
     }
+
+    fun announcesLeaps(): Boolean = enabled && announce.value
 
     override fun covers(screen: AbstractContainerScreen<*>): Boolean =
         enabled && !keepVanilla.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.shows(screen) &&
@@ -142,7 +141,8 @@ internal object SpiritLeap : Feature(
             currentScreen = screen
             heads.clear()
         }
-        val found = screen.chestSlots().mapNotNull { slot -> heads.forSlot(slot)?.let { slot.index to it } }.toMap()
+        val found = screen.chestSlots().asSequence().filter { it.isActive }
+            .mapNotNull { slot -> heads.forSlot(slot)?.let { slot.index to it } }.toMap()
         val self = Minecraft.getInstance().player?.gameProfile?.name()
         val targets = SpiritLeapLogic.targets(found, DungeonState.teammates, self)
         return SpiritLeapLogic.sort(targets, LeapSort.fromLabel(sortMode.value), customOrder.value)
@@ -194,12 +194,16 @@ internal object SpiritLeap : Feature(
 
         val keyLabel = key?.takeIf(String::isNotEmpty)?.let(InputUtil::displayName).orEmpty()
         val keyWidth = if (keyLabel.isEmpty()) 0 else font.width(keyLabel) + 6
-        val nameWidth = (right - 6 - keyWidth - textX).coerceAtLeast(0)
+        val detail = statusLabel(entry)
+        val detailWidth = if (compact && !entry.canLeap) font.width(detail) + 6 else 0
+        val nameWidth = (right - 6 - keyWidth - detailWidth - textX).coerceAtLeast(0)
         graphics.text(font, font.plainSubstrByWidth(entry.name, nameWidth), textX, nameY, if (entry.canLeap) UiTheme.text else UiTheme.muted, false)
         if (keyLabel.isNotEmpty()) graphics.text(font, keyLabel, right - 4 - font.width(keyLabel), nameY, UiTheme.muted, false)
 
-        val detail = statusLabel(entry)
-        if (!compact) graphics.text(font, detail, textX, nameY + 13, if (entry.canLeap) UiTheme.secondary else UiTheme.error, false)
+        if (!compact) {
+            val shownDetail = font.plainSubstrByWidth(detail, (right - textX - 6).coerceAtLeast(0))
+            graphics.text(font, shownDetail, textX, nameY + 13, if (entry.canLeap) UiTheme.secondary else UiTheme.error, false)
+        }
         if (!entry.canLeap) {
             graphics.fill(tile.x + 1, tile.y + 1, right - 1, bottom - 1, UNAVAILABLE_TINT)
             if (compact) graphics.text(font, detail, right - 4 - keyWidth - font.width(detail), nameY, UiTheme.error, false)
@@ -209,7 +213,7 @@ internal object SpiritLeap : Feature(
     private fun statusLabel(entry: LeapTarget): String = when (entry.status) {
         LeapStatus.READY -> {
             val role = entry.dungeonClass?.name?.lowercase() ?: "unknown class"
-            if (showDoorOpener.value && entry.name.equals(doorOpener, ignoreCase = true)) "$role · opened door" else role
+            if (showDoorOpener.value && entry.name.equals(doorOpener, ignoreCase = true)) "$role, opened door" else role
         }
         LeapStatus.DEAD -> "dead"
         LeapStatus.UNAVAILABLE -> "unavailable"
@@ -229,7 +233,7 @@ internal object SpiritLeap : Feature(
     private fun onKey(event: KeyPressEvent) {
         if (event.consumed || ContainerSearch.screenTakesText()) return
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
-        if (!SpiritLeapLogic.isLeapMenu(screen.title.string)) return
+        if (!SpiritLeapLogic.isLeapMenu(screen.title.string) || screen.chestSlots().isEmpty()) return
         val pressed = InputConstants.getKey(event.key).takeUnless { it == InputConstants.UNKNOWN }?.name ?: return
         val index = SpiritLeapLogic.keyIndex(slotKeys.map { it.value }, pressed)
         if (index != null) {
@@ -251,6 +255,8 @@ internal object SpiritLeap : Feature(
         }
         val player = Minecraft.getInstance().player ?: return
         if (screen.menu !== player.containerMenu || !screen.menu.carried.isEmpty) return
+        val head = screen.chestSlots().getOrNull(slot)?.takeIf { it.isActive }?.let(heads::forSlot) ?: return
+        if (head.status != LeapStatus.READY || !head.name.equals(entry.name, ignoreCase = true)) return
         ContainerOverlays.clickSlot(screen, slot, OverlayButton.LEFT)
     }
 }

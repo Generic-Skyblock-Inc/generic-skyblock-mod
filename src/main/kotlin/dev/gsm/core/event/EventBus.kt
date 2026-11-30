@@ -3,6 +3,7 @@ package dev.gsm.core.event
 import dev.gsm.core.skyblock.SkyBlockIsland
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class EventBus(private val currentIsland: () -> SkyBlockIsland? = { null }) {
     private class Listener(
@@ -12,7 +13,7 @@ class EventBus(private val currentIsland: () -> SkyBlockIsland? = { null }) {
         val owner: String,
         val handle: (GsmEvent) -> Unit,
     ) {
-        var reportedFailure = false
+        val reportedFailure = AtomicBoolean()
     }
 
     private val listeners = ConcurrentHashMap<Class<out GsmEvent>, List<Listener>>()
@@ -64,11 +65,10 @@ class EventBus(private val currentIsland: () -> SkyBlockIsland? = { null }) {
 
     private fun report(listener: Listener, event: GsmEvent, failure: Exception) {
         val message = "Event handler ${listener.owner} failed for ${event.javaClass.simpleName}"
-        if (listener.reportedFailure) {
-            logger.debug(message, failure)
-        } else {
-            listener.reportedFailure = true
+        if (listener.reportedFailure.compareAndSet(false, true)) {
             logger.warn(message, failure)
+        } else {
+            logger.debug(message, failure)
         }
     }
 

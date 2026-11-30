@@ -1,6 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -20,7 +21,6 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
@@ -30,15 +30,14 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object TrophyFish : Feature(
-    "trophy_fish", "Trophy Fish", "trophy fish counts and alerts", Category.FISHING,
+    "trophy_fish", "trophy fish", "trophy fish counts and alerts", Category.FISHING,
 ) {
     private val discoveryAlert = toggle("discovery_alert", "discovery alert", true)
-        .describedAs("open the trophy fish menu at odger once to sync counts")
+        .describedAs("open odgers trophy fish menu to sync counts")
     private val compactChat = toggle("compact_chat", "compact chat")
     private val rarityAlerts = multiSelect("rarity_alerts", "catch alert", TrophyRarity.entries.map { it.label },
         setOf(TrophyRarity.DIAMOND.label))
     private val hideRepeats = multiSelect("hide_repeats", "hide repeat catches", TrophyRarity.entries.map { it.label })
-        .describedAs("hides chat for rarities you already have")
     private val tooltipCounts = toggle("tooltip_counts", "caught counts in tooltip", true)
     private val showUncaught = toggle("show_uncaught", "show uncaught fish")
     private val display = hud("tracker", "trophy fish", HudBounds(x = 8f, y = 8f), listOf(
@@ -46,19 +45,20 @@ internal object TrophyFish : Feature(
     ))
 
     private val logger = LoggerFactory.getLogger("GSM Trophy Fish")
-    private val store by lazy { TrophyFishStore(FabricLoader.getInstance().configDir.resolve("gsm/trophy-fish.json")) }
+    private val store by lazy { TrophyFishStore(GsmPaths.default.run { resolveFile(trophyFishFile) }) }
     private val profiles = StorageProfileSelector()
     private val counts = TrophyFishCounts()
     private var stored: MutableMap<String, Map<String, Map<String, Int>>>? = null
+    private var loadFailed = false
     private var profile: String? = null
     private var activeKey: String? = null
     private var ticks = 0
 
     init {
-        GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
+        GsmMod.events.subscribe<ChatMessageEvent> { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let { profile = it }
         }
-        GsmMod.events.subscribe<TabListUpdateEvent>(enabledCheck = { enabled }) { event ->
+        GsmMod.events.subscribe<TabListUpdateEvent> { event ->
             profiles.tab(event.lines)?.let { profile = it }
         }
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
@@ -75,7 +75,9 @@ internal object TrophyFish : Feature(
         listen<ClientTickEvent>(GsmMod.events) { if (++ticks % ODGER_SCAN_TICKS == 0) syncFromOdger(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
+            profiles.worldChanged()
             profile = null
+            loadFailed = false
             activeKey = null
             counts.clear()
         }
@@ -127,7 +129,7 @@ internal object TrophyFish : Feature(
     }
 
     private fun activeCounts(): TrophyFishCounts? {
-        val name = profile ?: return null
+        val name = profile ?: profiles.tab(GsmMod.skyBlock.tabLines)?.also { profile = it } ?: return null
         val player = Minecraft.getInstance().player ?: return null
         val key = "${player.uuid}/$name"
         if (key == activeKey) return counts
@@ -139,10 +141,12 @@ internal object TrophyFish : Feature(
 
     private fun loadStored(): MutableMap<String, Map<String, Map<String, Int>>>? {
         stored?.let { return it }
+        if (loadFailed) return null
         return try {
             store.load().toMutableMap().also { stored = it }
         } catch (error: Exception) {
             if (error !is IOException && error !is IllegalArgumentException) throw error
+            loadFailed = true
             logger.warn("Could not read trophy fish counts", error)
             null
         }
@@ -151,7 +155,8 @@ internal object TrophyFish : Feature(
     private fun save() {
         val key = activeKey ?: return
         val profilesOnDisk = stored ?: return
-        profilesOnDisk[key] = counts.encode()
+        val next = counts.encode()
+        if (next.isEmpty()) profilesOnDisk.remove(key) else profilesOnDisk[key] = next
         try {
             store.save(profilesOnDisk)
         } catch (error: IOException) {

@@ -22,6 +22,7 @@ internal object BossBarHealth {
     }
 
     fun label(barName: String, progress: Float, floor: DungeonFloor): String? {
+        if (!progress.isFinite()) return null
         val max = maxHealth(barName, floor) ?: return null
         val current = (progress.coerceIn(0f, 1f) * max).roundToLong().toDouble()
         return "${formatCoins(current)}/${formatCoins(max)}❤"

@@ -22,6 +22,7 @@ import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.drawOverlayPanel
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
+import kotlinx.coroutines.Job
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -40,7 +41,7 @@ internal object MuseumOverlay : Feature(
     private const val MAX_OWNED_LINES = 10
     private const val FAILED_RETRY_MS = 60_000L
 
-    private val cheapestCount = slider("cheapest_count", "Cheapest missing shown", 5.0, 1.0..15.0)
+    private val cheapestCount = slider("cheapest_count", "cheapest missing items shown", 5.0, 1.0..15.0)
     private val donatedTooltip = toggle("donated_tooltip", "museum status in tooltips", true)
         .describedAs("after opening your museum once")
 
@@ -57,20 +58,24 @@ internal object MuseumOverlay : Feature(
         data class Failed(override val request: Request, override val at: Long, val reason: String) : Load
     }
 
-    private data class Inputs(val load: Load?, val owned: Set<String>, val prices: Long, val limit: Int, val keyMissing: Boolean)
+    private data class Inputs(val load: Load?, val owned: Set<String>, val prices: Long, val limit: Int, val keyIssue: String?)
 
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
     private var load: Load? = null
+    private var observedKey: HypixelKey.State? = null
+    private var loadJob: Job? = null
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var inputs: Inputs? = null
     private var lines: List<Component> = emptyList()
 
     init {
-        GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
+        GsmMod.events.subscribe<ChatMessageEvent> { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }
-        GsmMod.events.subscribe<TabListUpdateEvent>(enabledCheck = { enabled }) { event -> profiles.tab(event.lines)?.let(::changeProfile) }
+        GsmMod.events.subscribe<TabListUpdateEvent> { event ->
+            if (GsmMod.skyBlock.inSkyBlock) profiles.tab(event.lines)?.let(::changeProfile)
+        }
         GsmMod.events.subscribe<TooltipEvent>(enabledCheck = { enabled && donatedTooltip.value }) { event ->
             donationLine(event.stack)?.let(event.lines::add)
         }
@@ -83,18 +88,22 @@ internal object MuseumOverlay : Feature(
             clearScreen()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
+            profiles.worldChanged()
             profile = null
-            load = null
+            clearLoad()
             clearScreen()
         }
     }
 
-    override fun onDisable() = clearScreen()
+    override fun onDisable() {
+        clearLoad()
+        clearScreen()
+    }
 
     private fun changeProfile(name: String) {
         if (profile == name) return
         profile = name
-        load = null
+        clearLoad()
     }
 
     private fun update(client: Minecraft) {
@@ -106,13 +115,22 @@ internal object MuseumOverlay : Feature(
         }
         currentScreen = screen
         val api = HypixelApiSettings.api
-        val keyMissing = api.keyState() == HypixelKey.State.Missing
-        if (!keyMissing) requestIfDue(api, Request(player.uuid.toString().replace("-", ""), profile))
+        val key = api.keyState()
+        if (observedKey != key) {
+            clearLoad()
+            observedKey = key
+        }
+        val keyIssue = when (key) {
+            HypixelKey.State.Missing -> HypixelApiSettings.MISSING_KEY_HINT
+            HypixelKey.State.Malformed -> "invalid api key"
+            is HypixelKey.State.Present -> null
+        }
+        if (keyIssue == null) requestIfDue(api, Request(player.uuid.toString().replace("-", ""), profile))
         val owned = screen.menu.slots.asSequence()
             .filter { it.container is Inventory && it.hasItem() }
             .mapNotNull { SkyBlockItemUtil.metadata(it.item).id }
             .toSet()
-        val next = Inputs(load, owned, GsmMod.prices.snapshotVersion, cheapestCount.value.toInt(), keyMissing)
+        val next = Inputs(load, owned, GsmMod.prices.snapshotVersion, cheapestCount.value.toInt(), keyIssue)
         if (next == inputs) return
         inputs = next
         lines = render(next)
@@ -128,15 +146,19 @@ internal object MuseumOverlay : Feature(
             else -> now - current.at > FAILED_RETRY_MS
         }
         if (!due) return
-        load = Load.Loading(request, now)
-        api.fetch({ fetchMuseum(request) }) { result ->
-            if (load?.request != request) return@fetch
+        val loading = Load.Loading(request, now)
+        loadJob?.cancel()
+        load = loading
+        loadJob = api.fetch({ fetchMuseum(request) }) { result ->
+            if (load !== loading) return@fetch
+            loadJob = null
             load = when (result) {
                 is ApiResult.Ok -> Load.Ready(request, nowMs(), result.value)
                 ApiResult.NoKey -> null
                 is ApiResult.Failed -> Load.Failed(request, nowMs(), result.reason)
             }
         }
+        if (loadJob == null) load = Load.Failed(request, now, "museum request unavailable")
     }
 
     private suspend fun HypixelApi.fetchMuseum(request: Request): ApiResult<MuseumData> =
@@ -153,10 +175,10 @@ internal object MuseumOverlay : Feature(
         }
 
     private fun render(inputs: Inputs): List<Component> {
-        val header = Component.literal("Museum").withStyle(ChatFormatting.GOLD)
-        if (inputs.keyMissing) return listOf(header, gray(HypixelApiSettings.MISSING_KEY_HINT))
+        val header = Component.literal("museum").withStyle(ChatFormatting.GOLD)
+        inputs.keyIssue?.let { return listOf(header, gray(it)) }
         val data = when (val state = inputs.load) {
-            null, is Load.Loading -> return listOf(header, gray("loading donations..."))
+            null, is Load.Loading -> return listOf(header, gray("loading donations"))
             is Load.Failed -> return listOf(header, Component.literal(state.reason).withStyle(ChatFormatting.RED))
             is Load.Ready -> state.data
         }
@@ -169,12 +191,12 @@ internal object MuseumOverlay : Feature(
         return buildList {
             add(header.copy().append(Component.literal(" ${summary.missing} missing").withStyle(ChatFormatting.DARK_GRAY)))
             if (summary.owned.isNotEmpty()) {
-                add(Component.literal("In inventory, not donated").withStyle(ChatFormatting.GREEN))
+                add(Component.literal("undonated items in inventory").withStyle(ChatFormatting.GREEN))
                 summary.owned.take(MAX_OWNED_LINES).forEach { add(pickLine(it)) }
                 if (summary.owned.size > MAX_OWNED_LINES) add(gray("+${summary.owned.size - MAX_OWNED_LINES} more"))
             }
             if (summary.cheapest.isNotEmpty()) {
-                add(Component.literal("Cheapest missing").withStyle(ChatFormatting.YELLOW))
+                add(Component.literal("cheapest missing").withStyle(ChatFormatting.YELLOW))
                 summary.cheapest.forEach { add(pickLine(it)) }
             }
         }
@@ -187,6 +209,12 @@ internal object MuseumOverlay : Feature(
     }
 
     private fun donationLine(stack: ItemStack): Component? {
+        if (!GsmMod.skyBlock.inSkyBlock) return null
+        val api = HypixelApiSettings.api
+        if (observedKey != api.keyState()) {
+            clearLoad()
+            return null
+        }
         val data = (load as? Load.Ready)?.data ?: return null
         val donated = (data.donations as? MuseumDonations.Known)?.ids ?: return null
         val id = SkyBlockItemUtil.metadata(stack).id ?: return null
@@ -195,6 +223,13 @@ internal object MuseumOverlay : Feature(
             false -> Component.literal("museum: not donated").withStyle(ChatFormatting.RED)
             null -> null
         }
+    }
+
+    private fun clearLoad() {
+        loadJob?.cancel()
+        loadJob = null
+        observedKey = null
+        load = null
     }
 
     private fun gray(text: String): Component = Component.literal(text).withStyle(ChatFormatting.GRAY)

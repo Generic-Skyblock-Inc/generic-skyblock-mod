@@ -32,6 +32,7 @@ internal object CroesusOverlay {
 
     private enum class ChestRole { BEST, WORTH_KEY, OPENED, OTHER }
     private data class RunKey(val page: Int, val index: Int)
+    private data class RunClick(val screen: AbstractContainerScreen<*>, val key: RunKey, val identity: RunIdentity)
     private data class RunSlot(val slot: Slot, val run: Run, val profit: RunProfit?)
     private data class ChestSlot(val slot: Slot, val value: ChestValue, val role: ChestRole)
 
@@ -48,8 +49,8 @@ internal object CroesusOverlay {
 
     private val seenRuns = mutableMapOf<RunKey, Run>()
     private val runProfits = mutableMapOf<RunKey, RunProfit>()
-    private var clickedRun: Pair<RunKey, RunIdentity>? = null
-    private var viewedRun: RunKey? = null
+    private var clickedRun: RunClick? = null
+    private var viewedRun: Pair<RunKey, RunIdentity>? = null
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var board = DungeonBoardRevision()
     private var previousPrices: PriceService.Snapshot? = null
@@ -65,7 +66,9 @@ internal object CroesusOverlay {
         if (screen !== currentScreen) {
             currentScreen = screen
             board = DungeonBoardRevision()
-            viewedRun = identity?.let { runIdentity -> clickedRun?.takeIf { it.second.sameRun(runIdentity) }?.first }
+            val click = clickedRun
+            viewedRun = if (identity != null && click != null && click.identity.sameRun(identity)) click.key to click.identity else null
+            if (click?.screen !== screen) clickedRun = null
         }
         val slots = screen.chestSlots()
         if (!board.update(slots) && prices === previousPrices && options == previousOptions) return
@@ -82,8 +85,8 @@ internal object CroesusOverlay {
         val page = CroesusLogic.croesusPage(screen.title.string) ?: return
         val hovered = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()
         val index = screen.chestSlots().indexOfFirst { it === hovered }
-        val run = hovered?.let { readRun(it.item) }
-        clickedRun = if (index >= 0 && run != null) RunKey(page, index) to run.identity else null
+        val run = hovered?.takeIf { it.isActive }?.let { readRun(it.item) }
+        clickedRun = if (index >= 0 && run != null) RunClick(screen, RunKey(page, index), run.identity) else null
     }
 
     fun renderBeforeSlots(event: ContainerRenderEvent.BeforeSlots) {
@@ -163,19 +166,19 @@ internal object CroesusOverlay {
             RunSlot(slot, run, CroesusLogic.profitFor(run, runProfits[key]).takeIf { options.chestProfit })
         }
         if (runs.isEmpty()) return null
-        val header = if (options.summary && options.chestProfit) summaryHeader() else emptyList()
+        val header = if (options.summary) summaryHeader() else emptyList()
         return RunListView(runs, options.runStates, header)
     }
 
     private fun summaryHeader(): List<Component> {
         val summary = CroesusLogic.summarize(seenRuns, runProfits)
-        val estimate = if (summary.estimated) " est." else ""
-        val unviewed = if (summary.unviewed > 0) " · ${summary.unviewed} not viewed" else ""
+        val estimate = if (summary.estimated) " est" else ""
+        val unviewed = if (summary.unviewed > 0) ", ${summary.unviewed} unseen" else ""
         return listOf(Component.literal("unclaimed ${formatCoins(summary.unclaimed)}$estimate$unviewed").withColor(ColorUtil.rgb(PROFIT_COLOR)))
     }
 
     private fun buildRunDetail(slots: List<Slot>, prices: PriceService.Snapshot, options: Options): View? {
-        if (!options.chestProfit) return null
+        if (!options.chestProfit && !options.summary) return null
         val previews = slots.mapNotNull { slot ->
             if (slot.item.isEmpty) return@mapNotNull null
             CroesusLogic.parseChest(slot.item.hoverName.string, legacyLore(slot.item))?.let { slot to it }
@@ -183,10 +186,10 @@ internal object CroesusOverlay {
         if (previews.isEmpty()) return null
         val price = ChestProfitCalculator.pricing(options.countEssence, prices::unitPrice)
         val value = CroesusLogic.evaluate(previews.map { it.second }, price) { costPrice(prices, it) }
-        viewedRun?.let { key ->
-            val identity = clickedRun?.second ?: return@let
+        viewedRun?.let { (key, identity) ->
             runProfits[key] = RunProfit(identity, value.anyOpened, value.best?.profit)
         }
+        if (!options.chestProfit) return null
         val chests = previews.zip(value.chests) { (slot, _), chest ->
             val role = when {
                 chest.preview.opened -> ChestRole.OPENED
@@ -208,7 +211,7 @@ internal object CroesusOverlay {
     }
 
     private fun chestLine(label: String, chest: ChestValue, color: Int): Component {
-        val estimate = if (chest.profit.estimated) " est." else ""
+        val estimate = if (chest.profit.estimated) " est" else ""
         val text = "$label ${chest.preview.type.lowercase()} ${signed(chest.profit.net)}$estimate"
         return Component.literal(text).withColor(ColorUtil.rgb(color))
     }

@@ -43,7 +43,7 @@ internal object WikiLookup : Feature(
             *///?} else {
             Util.getPlatform().openUri(url)
             //?}
-            ClientFeedback.sendClientMessage("Opening ${selected.label} wiki: $query")
+            ClientFeedback.sendClientMessage("opening ${selected.label.lowercase()} wiki: $query")
         }
     }
 }

@@ -35,14 +35,13 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
 internal object PickaxeAbility : Feature(
-    "pickaxe_ability", "Pickaxe Ability", "shows the ability cooldown", Category.MINING,
+    "pickaxe_ability", "Pickaxe Ability", "pickaxe cooldown and drill fuel", Category.MINING,
     glaciteIslands + setOf(SkyBlockIsland.GOLD_MINE, SkyBlockIsland.DEEP_CAVERNS),
 ) {
     private val alert = toggle("ready_alert", "Ready alert", true)
     private val display = hud("cooldown", "Pickaxe cooldown", HudBounds(x = -8f, y = 98f, anchor = HudAnchor.TOP_RIGHT))
     private val fuelDisplay = hud("drill_fuel", "Drill fuel", HudBounds(x = -8f, y = 112f, anchor = HudAnchor.TOP_RIGHT))
-    private val pickobulusPreview = toggle("pickobulus_preview", "Pickobulus range preview")
-        .describedAs("outlines the area pickobulus would hit")
+    private val pickobulusPreview = toggle("pickobulus_preview", "pickobulus range preview")
     private val precisionMining = toggle("precision_mining", "Highlight precision mining spot")
     private val crosshairCooldown = toggle("crosshair_cooldown", "cooldown bar under crosshair")
     private val crosshairColor = color("crosshair_color", "crosshair bar color", 0xFFBB362C.toInt())
@@ -60,8 +59,12 @@ internal object PickaxeAbility : Feature(
 
     init {
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
-        GsmMod.events.subscribe<WorldChangeEvent> { stopParticleTap() }
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            stopParticleTap()
+            clearHeldItem()
+            lastIsland = null
+        }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             tick(Minecraft.getInstance())
@@ -122,9 +125,15 @@ internal object PickaxeAbility : Feature(
     }
 
     private fun tick(client: Minecraft) {
+        val island = GsmMod.skyBlock.island
+        if (!GsmMod.skyBlock.inSkyBlock || island !in islands) {
+            stopParticleTap()
+            clearHeldItem()
+            lastIsland = null
+            return
+        }
         val level = client.level
         if (precisionMining.value && level != null) startParticleTap(client, level) else stopParticleTap()
-        val island = GsmMod.skyBlock.island
         if (island == SkyBlockIsland.MINESHAFT && lastIsland != island) cooldowns.clearTimers()
         lastIsland = island
         val metadata = client.player?.mainHandItem?.let(SkyBlockItemUtil::metadata)
@@ -136,8 +145,8 @@ internal object PickaxeAbility : Feature(
 
     private fun renderPickobulus(event: WorldRenderEvent) {
         if (!pickobulusPreview.value || cooldowns.selected != PICKOBULUS) return
-        val until = cooldowns.timer(PICKOBULUS)?.until
-        if (until != null && until > nowMs()) return
+        val timer = cooldowns.timer(PICKOBULUS)
+        if (timer != null && timer.until?.let { it <= nowMs() } != true) return
         val player = Minecraft.getInstance().player ?: return
         val hit = player.pick(PICKOBULUS_REACH, event.tickDelta, false) as? BlockHitResult ?: return
         if (hit.type != HitResult.Type.BLOCK) return
@@ -190,9 +199,14 @@ internal object PickaxeAbility : Feature(
     private fun reset() {
         stopParticleTap()
         cooldowns.reset()
+        clearHeldItem()
+        lastIsland = null
+    }
+
+    private fun clearHeldItem() {
         inventoryMetadata = null
         fuel = null
-        lastIsland = null
+        cooldowns.held(null)
     }
 
     private const val PICKOBULUS = "Pickobulus"

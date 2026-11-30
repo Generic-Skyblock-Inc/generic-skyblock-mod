@@ -37,6 +37,7 @@ internal class TermSimRecords(initial: Map<TerminalType, Long> = emptyMap()) {
     fun best(type: TerminalType): Long? = best[type]
 
     fun record(type: TerminalType, millis: Long): Boolean {
+        if (millis <= 0) return false
         val previous = best[type]
         if (previous != null && previous <= millis) return false
         best[type] = millis
@@ -66,7 +67,7 @@ internal class TermSimSession(
         private set
     private var startedAt = clock()
 
-    val elapsedMs: Long get() = clock() - startedAt
+    val elapsedMs: Long get() = (clock() - startedAt).coerceAtLeast(0)
 
     fun tick() = board.tick()
 
@@ -75,8 +76,9 @@ internal class TermSimSession(
         if (result == TermSimClick.WRONG) misclicks++
         if (result == TermSimClick.IGNORED || !board.solved) return result
         val millis = elapsedMs
-        lastRun = TermSimRun(board.type, millis, misclicks, records.record(board.type, millis))
-        onRecord()
+        val newBest = records.record(board.type, millis)
+        lastRun = TermSimRun(board.type, millis, misclicks, newBest)
+        if (newBest) onRecord()
         board = newBoard(nextType(), random)
         misclicks = 0
         startedAt = clock()

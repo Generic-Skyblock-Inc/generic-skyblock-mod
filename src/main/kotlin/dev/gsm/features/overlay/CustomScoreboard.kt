@@ -1,6 +1,7 @@
 package dev.gsm.features.overlay
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
@@ -46,7 +47,6 @@ import dev.gsm.util.chestSlots
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -60,20 +60,20 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 internal object CustomScoreboard : Feature(
-    "custom_scoreboard", "Custom Scoreboard", "replaces the sidebar with a cleaner one", Category.GENERAL,
+    "custom_scoreboard", "custom scoreboard", "customize the sidebar", Category.GENERAL,
 ) {
     private const val QUIVER_SLOT = 8
     private const val SCAN_INTERVAL_TICKS = 10
     private const val DIMMED_ALPHA = 0x70
 
-    private val display = hud("hud", "Custom Scoreboard", HudBounds(x = -4f, y = 0f, anchor = HudAnchor.CENTER_RIGHT))
-    private val entries = multiSelect("entries", "Entries", ScoreboardEntry.entries.map { it.label },
+    private val display = hud("hud", "custom scoreboard", HudBounds(x = -4f, y = 0f, anchor = HudAnchor.CENTER_RIGHT))
+    private val entries = multiSelect("entries", "entries", ScoreboardEntry.entries.map { it.label },
         ScoreboardEntry.entries.filter { it.shownByDefault }.mapTo(linkedSetOf()) { it.label })
-    private val order = text("order", "line order").describedAs("comma separated entries, blank keeps the default")
-    private val customTitle = text("custom_title", "custom title").describedAs("blank keeps the server title, & for colors")
-    private val compactPurse = toggle("compact_purse", "Compact purse")
-    private val gaps = toggle("gaps", "Blank line between groups", true)
-    private val hideVanilla = toggle("hide_vanilla", "Hide vanilla sidebar", true)
+    private val order = text("order", "line order").describedAs("comma separated entries")
+    private val customTitle = text("custom_title", "custom title").describedAs("use & for colors")
+    private val compactPurse = toggle("compact_purse", "compact purse")
+    private val gaps = toggle("gaps", "gaps between groups", true)
+    private val hideVanilla = toggle("hide_vanilla", "hide vanilla sidebar", true)
 
     private val numberFormat = group("Numbers") {
         dropdown("number_format", "number format", NumberFormatStyle.entries.map { it.label }, NumberFormatStyle.LONG.label)
@@ -91,7 +91,7 @@ internal object CustomScoreboard : Feature(
     private val mayorPerks = group("Lines") { toggle("mayor_perks", "mayor perks", true) }
     private val minister = group("Lines") { toggle("minister", "minister", true) }
     private val partyEverywhere = group("Lines") {
-        toggle("party_everywhere", "party everywhere", true).describedAs("off shows it only in dungeon hub, crimson and mines")
+        toggle("party_everywhere", "party everywhere", true).describedAs("otherwise limited to dungeon hub, crimson and mines")
     }
     private val partyLimit = group("Lines") { slider("party_limit", "max party members", 5.0, 1.0..10.0) }
 
@@ -126,7 +126,7 @@ internal object CustomScoreboard : Feature(
     )
 
     private val logger = LoggerFactory.getLogger("GSM Custom Scoreboard")
-    private val maxwellFile by lazy { MaxwellFile(FabricLoader.getInstance().configDir.resolve("gsm/scoreboard-maxwell.json")) }
+    private val maxwellFile by lazy { MaxwellFile(with(GsmPaths.default) { resolveFile(scoreboardMaxwellFile) }) }
     private val party = PartyTracker()
     private val slayerStats = SlayerStatsTracker()
     private val previewData = ScoreboardData(
@@ -176,6 +176,8 @@ internal object CustomScoreboard : Feature(
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> {
             board = null
+            rows = emptyList()
+            lastInput = null
             quiver = null
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
@@ -196,6 +198,7 @@ internal object CustomScoreboard : Feature(
     }
 
     override fun onDisable() {
+        hiddenByKey = false
         board = null
         rows = emptyList()
         lastInput = null
@@ -212,7 +215,7 @@ internal object CustomScoreboard : Feature(
     }
 
     private fun hidesVanilla(): Boolean =
-        enabled && GsmMod.skyBlock.inSkyBlock && (hiddenByKey || hideVanilla.value && board != null)
+        enabled && GsmMod.skyBlock.inSkyBlock && (hiddenByKey || hideVanilla.value && board != null && rows.isNotEmpty())
 
     private fun hiddenByScreen(): Boolean {
         val client = Minecraft.getInstance()
@@ -311,7 +314,7 @@ internal object CustomScoreboard : Feature(
         val client = Minecraft.getInstance()
         val style = HudManager.style()
         val frame = ScoreboardFrame(
-            padding.value.toInt(),
+            padding.value.toInt().coerceAtLeast(if (outline.value || style.shadow) 1 else 0),
             ScoreboardAlign.entries.first { it.label == titleAlign.value },
             ScoreboardAlign.entries.first { it.label == lineAlign.value },
         )

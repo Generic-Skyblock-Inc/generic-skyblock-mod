@@ -102,7 +102,7 @@ internal object CrimsonIsle : Feature(
             ChatNotice.Vanquisher -> onVanquisher(now)
             is ChatNotice.TrophyCatch -> {
                 if (trophyFishPopups.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
-                    val subtitle = if (notice.isNew) "${notice.tier.label} · First catch" else notice.tier.label
+                    val subtitle = if (notice.isNew) "${notice.tier.label}, First catch" else notice.tier.label
                     val color = if (notice.tier == Tier.DIAMOND) HudText.AQUA else GOLD
                     PopupManager.toast(notice.name, subtitle, color)
                 }
@@ -147,7 +147,7 @@ internal object CrimsonIsle : Feature(
     private fun trophyLines(): List<String> {
         val total = parser.totalCatches
         if (total == 0 && hideEmptyTrophyHud.value) return emptyList()
-        val last = parser.lastCatch?.let { "${it.name} (${it.tier.label})" } ?: "—"
+        val last = parser.lastCatch?.let { "${it.name} (${it.tier.label})" } ?: "-"
         return listOf(
             "Session total: $total",
             "Diamond: ${parser.catches(Tier.DIAMOND)}   Gold: ${parser.catches(Tier.GOLD)}",

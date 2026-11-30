@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.inventory.ContainerInput
-import kotlin.math.roundToInt
+import kotlin.math.floor
 
 internal interface ContainerOverlay {
     fun covers(screen: AbstractContainerScreen<*>): Boolean
@@ -82,7 +82,7 @@ internal object ContainerOverlays {
                 InputConstants.MOUSE_BUTTON_RIGHT -> OverlayButton.RIGHT
                 else -> null
             }
-            if (button != null) onClick(OverlayClick(event.x().roundToInt(), event.y().roundToInt(), button, event.hasShiftDown()))
+            if (button != null) onClick(OverlayClick(floor(event.x()).toInt(), floor(event.y()).toInt(), button, event.hasShiftDown()))
             false
         }
         ScreenMouseEvents.allowMouseRelease(screen).register { _, event -> !presses.release(event.button()) }

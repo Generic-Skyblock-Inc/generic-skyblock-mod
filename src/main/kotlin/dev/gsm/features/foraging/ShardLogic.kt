@@ -37,6 +37,9 @@ internal data class ShardProgress(
 
     fun updatedWith(update: ShardProgress): ShardProgress =
         ShardProgress(update.ability ?: ability, update.rarity ?: rarity, update.level, update.toNext, update.owned ?: owned)
+
+    fun withOwnedChange(delta: Int): ShardProgress =
+        owned?.let { copy(owned = (it.toLong() + delta).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) } ?: this
 }
 
 internal data class ShardInfo(val name: String, val progress: ShardProgress)
@@ -68,11 +71,13 @@ internal object ShardParser {
     private val ownedLine = Regex("""^Owned: ([\d,]+) Shards?$""")
     private val abilityLine = Regex("""^(.+?)(?: ([IVX]+))? \(\w+\)$""")
     private val trailingRoman = Regex("""^(.+?) ([IVX]+)$""")
+    private val fusionCost = Regex("""Required to fuse: ([\d,]+)""")
 
     fun huntingBox(name: String, lore: List<String>): ShardInfo? {
         val plain = lore.map(::cleanText)
         val owned = plain.firstNotNullOfOrNull { ownedLine.matchEntire(it) }
-            ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)?.toInt() ?: return null
+            ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)
+            ?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: return null
         val shard = shardNameOf(name) ?: return null
         val ability = plain.firstNotNullOfOrNull { abilityLine.matchEntire(it) }
         val level = ability?.groupValues?.get(2)?.takeIf(String::isNotEmpty)?.let(SkyBlockNumbers::parseRomanNumeral) ?: 0
@@ -110,7 +115,14 @@ internal object ShardParser {
         return ShardItem(shard, ability, rarity)
     }
 
-    private fun shardNameOf(name: String): String? = shardName.matchEntire(cleanText(name))?.groupValues?.get(1)?.takeIf(String::isNotBlank)
+    fun fusionInput(name: String, lore: List<String>): ShardQuantity? {
+        val shard = shardNameOf(name) ?: return null
+        val amount = lore.firstNotNullOfOrNull { fusionCost.matchEntire(cleanText(it))?.groupValues?.get(1) }
+            ?.let(SkyBlockNumbers::parseGroupedInt)?.takeIf { it > 0 } ?: return null
+        return ShardQuantity(shard, amount)
+    }
+
+    fun shardNameOf(name: String): String? = shardName.matchEntire(cleanText(name))?.groupValues?.get(1)?.takeIf(String::isNotBlank)
 
     private fun rarityFromId(plain: List<String>): ShardRarity? =
         plain.firstNotNullOfOrNull { idLine.find(it) }?.groupValues?.get(1)?.single()?.let(ShardRarity::ofLetter)
@@ -132,6 +144,28 @@ internal enum class ShardSource(val countsAsProfit: Boolean, val addsToBox: Bool
 }
 
 internal data class ShardGain(val name: String, val amount: Int, val source: ShardSource)
+
+internal data class ShardQuantity(val name: String, val amount: Int)
+
+internal data class ShardFusion(val output: String, val first: ShardQuantity, val second: ShardQuantity) {
+    fun spentBy(gain: ShardGain): List<ShardQuantity> =
+        if (gain.source == ShardSource.FUSION && gain.name == output) listOf(first, second) else emptyList()
+}
+
+internal fun MutableMap<String, ShardProgress>.applyShardBoxGain(gain: ShardGain, fusion: ShardFusion?): Boolean {
+    if (!gain.source.addsToBox) return false
+    var changed = false
+    fun changeOwned(shard: String, delta: Int) {
+        val current = get(shard) ?: return
+        val updated = current.withOwnedChange(delta)
+        if (current == updated) return
+        put(shard, updated)
+        changed = true
+    }
+    fusion?.spentBy(gain)?.forEach { changeOwned(it.name, -it.amount) }
+    changeOwned(gain.name, gain.amount)
+    return changed
+}
 
 internal data class ShardSyphon(val ability: String, val amount: Int, val level: Int, val toNext: Int?)
 
@@ -171,7 +205,8 @@ internal object ShardChat {
         for (pattern in gains) {
             val match = pattern.regex.matchEntire(plain) ?: continue
             val name = match.groups["name"]?.value?.takeIf(String::isNotBlank) ?: continue
-            val amount = if (pattern.hasAmount) match.groups["amount"]?.value?.toIntOrNull() ?: 1 else 1
+            val rawAmount = if (pattern.hasAmount) match.groups["amount"]?.value else null
+            val amount = if (rawAmount == null) 1 else rawAmount.toIntOrNull()?.takeIf { it > 0 } ?: return null
             return ShardGain(name, amount, pattern.source)
         }
         return null
@@ -180,7 +215,10 @@ internal object ShardChat {
     fun syphon(line: String): ShardSyphon? {
         val match = syphon.matchEntire(stripFormatting(line).trim()) ?: return null
         val (amount, ability, level, toNext) = match.destructured
-        return ShardSyphon(ability, amount.toInt(), level.toInt(), toNext.toIntOrNull())
+        val spent = amount.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val parsedLevel = level.toIntOrNull()?.takeIf { it in 1..ShardMath.MAX_LEVEL } ?: return null
+        val remaining = if (toNext.isEmpty()) null else toNext.toIntOrNull() ?: return null
+        return ShardSyphon(ability, spent, parsedLevel, remaining)
     }
 }
 
@@ -215,6 +253,13 @@ internal class ShardSession {
     fun value(price: (String) -> Double?): Double = counts.entries.sumOf { (name, amount) -> (price(name) ?: 0.0) * amount }
 
     fun perHour(amount: Double): Double? = hourlyRate(amount, clock.elapsed)
+
+    fun tick(now: Long) = clock.tick(now)
+
+    fun pause(now: Long) {
+        clock.tick(now)
+        clock.pause()
+    }
 
     fun reset() {
         counts.clear()
@@ -316,4 +361,5 @@ internal object AttributeTooltip {
     }
 }
 
-internal class ShardProgressStore(path: Path) : SortedMapStore<Map<String, ShardProgress>>(path, "gsm-shard-progress-", serializer())
+internal class ShardProgressStore(path: Path) :
+    SortedMapStore<Map<String, ShardProgress>>(path, "gsm-shard-progress-", serializer(), Map<*, *>::isEmpty)

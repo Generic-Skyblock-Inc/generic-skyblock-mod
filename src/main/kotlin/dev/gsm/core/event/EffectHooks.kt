@@ -41,7 +41,6 @@ class ParticleSpawnCheck internal constructor() : GsmEvent {
 
 object EffectHooks {
     private val logger = LoggerFactory.getLogger(EffectHooks::class.java)
-    private val particleCheck = ParticleSpawnCheck()
     private var reportedFailure = false
 
     @JvmStatic
@@ -66,6 +65,7 @@ object EffectHooks {
     }
 
     internal fun cancelParticle(events: EventBus, particle: ParticleOptions, x: Double, y: Double, z: Double): Boolean = try {
+        val particleCheck = ParticleSpawnCheck()
         particleCheck.reset(particle, x, y, z)
         events.post(particleCheck)
         particleCheck.cancelled

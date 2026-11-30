@@ -142,4 +142,5 @@ internal class TrophyFishCounts {
     fun clear() = counts.clear()
 }
 
-internal class TrophyFishStore(path: Path) : SortedMapStore<Map<String, Map<String, Int>>>(path, "gsm-trophy-fish-", serializer())
+internal class TrophyFishStore(path: Path) :
+    SortedMapStore<Map<String, Map<String, Int>>>(path, "gsm-trophy-fish-", serializer(), Map<*, *>::isEmpty)

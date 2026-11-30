@@ -203,12 +203,12 @@ internal class SweepDetailsTracker {
             return
         }
         axeThrow.matchEntire(line)?.let { match ->
-            val penalty = match.groupValues[1].toInt()
+            val penalty = match.groupValues[1].toIntOrNull()?.takeIf { it in -100..0 } ?: return
             details = current.copy(effectiveSweep = current.effectiveSweep.penalised(penalty), throwPenalty = penalty, logs = match.groupValues[2])
             return
         }
         wrongStyle.matchEntire(line)?.let { match ->
-            val penalty = match.groupValues[1].toInt()
+            val penalty = match.groupValues[1].toIntOrNull()?.takeIf { it in -100..0 } ?: return
             details = current.copy(
                 effectiveSweep = current.effectiveSweep.penalised(penalty), stylePenalty = penalty,
                 logs = match.groupValues[2], correctStyle = match.groupValues[3].trim(),

@@ -1,9 +1,9 @@
 package dev.gsm.features.mining
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -16,11 +16,12 @@ internal data class MiningProfileData(
     val kingsVisited: List<String> = emptyList(),
 )
 
-internal class MiningProfileFile(path: Path) : SortedMapStore<MiningProfileData>(path, "gsm-mining-profiles-", MiningProfileData.serializer())
+internal class MiningProfileFile(path: Path) :
+    SortedMapStore<MiningProfileData>(path, "gsm-mining-profiles-", MiningProfileData.serializer(), Map<*, *>::isEmpty)
 
 internal object MiningProfileStore {
     private val logger = LoggerFactory.getLogger("GSM Mining Profiles")
-    private val file by lazy { MiningProfileFile(FabricLoader.getInstance().configDir.resolve("gsm/mining-profiles.json")) }
+    private val file by lazy { MiningProfileFile(GsmPaths.default.run { resolveFile(miningProfilesFile) }) }
     private val selector = StorageProfileSelector()
     private var profile: String? = null
     private var profiles: MutableMap<String, MiningProfileData>? = null
@@ -53,7 +54,7 @@ internal object MiningProfileStore {
         val stored = loaded() ?: return false
         val next = change(stored[key] ?: MiningProfileData())
         if (stored[key] == next) return true
-        stored[key] = next
+        if (next == MiningProfileData()) stored.remove(key) else stored[key] = next
         try {
             file.save(stored)
         } catch (error: IOException) {

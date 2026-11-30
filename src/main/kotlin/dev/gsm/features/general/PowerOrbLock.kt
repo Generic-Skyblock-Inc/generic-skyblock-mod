@@ -16,34 +16,33 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 
 internal object PowerOrbLock : Feature(
-    "power_orb_lock", "Power Orb Lock", "stops placing a power orb while a same or better one covers you", Category.GENERAL,
+    "power_orb_lock", "power orb warning", "warns when another power orb already covers you", Category.GENERAL,
 ) {
-    private val minSeconds = slider("min_seconds", "allow replacing below seconds", 10.0, 0.0..60.0)
-        .describedAs("sneak to place anyway")
+    private val minSeconds = slider("min_seconds", "warn above seconds", 10.0, 0.0..60.0)
+        .describedAs("warns while the active orb has this much time left")
     private var lastFeedbackAt: Long? = null
 
     init {
-        listen<BlockInteractEvent>(GsmMod.events) { event -> if (blocks(event.player, event.hand)) event.cancel() }
-        listen<ItemUseEvent>(GsmMod.events) { event -> if (blocks(event.player, event.hand)) event.cancel() }
+        listen<BlockInteractEvent>(GsmMod.events) { event -> warnOnUse(event.player, event.hand) }
+        listen<ItemUseEvent>(GsmMod.events) { event -> warnOnUse(event.player, event.hand) }
     }
 
-    private fun blocks(player: Player, hand: InteractionHand): Boolean {
-        if (!GsmMod.skyBlock.inSkyBlock || player.isShiftKeyDown) return false
-        val held = PowerOrbLockLogic.orbForItem(SkyBlockItemUtil.metadata(player.getItemInHand(hand)).id) ?: return false
+    private fun warnOnUse(player: Player, hand: InteractionHand) {
+        if (!GsmMod.skyBlock.inSkyBlock || player.isShiftKeyDown) return
+        val held = PowerOrbLockLogic.orbForItem(SkyBlockItemUtil.metadata(player.getItemInHand(hand)).id) ?: return
         val stands = player.level().getEntitiesOfClass(ArmorStand::class.java,
             AABB.ofSize(player.position(), SCAN_SIZE, SCAN_SIZE, SCAN_SIZE)) { it.isAlive && it.customName != null }
         val active = stands.mapNotNull { stand ->
             val timed = DeployablesLogic.timedName(stripFormatting(stand.customName?.string.orEmpty())) ?: return@mapNotNull null
             DeployableSighting(timed.kind, timed.seconds, stand.position().distanceTo(player.position()))
         }
-        val covering = PowerOrbLockLogic.covering(held, active, minSeconds.value.toInt()) ?: return false
+        val covering = PowerOrbLockLogic.covering(held, active, minSeconds.value.toInt()) ?: return
         val now = nowMs()
         if (lastFeedbackAt.let { it == null || now - it >= FEEDBACK_INTERVAL_MS }) {
             lastFeedbackAt = now
-            ClientFeedback.sendActionbar("${covering.kind.label.lowercase()} active for ${covering.secondsLeft}s, sneak to place anyway")
+            ClientFeedback.sendActionbar("${covering.kind.label.lowercase()} active for ${covering.secondsLeft}s")
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), volume = 0.35f, pitch = 0.9f)
         }
-        return true
     }
 
     private const val SCAN_SIZE = 44.0

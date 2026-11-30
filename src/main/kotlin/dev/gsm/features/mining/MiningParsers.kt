@@ -57,7 +57,7 @@ internal object MiningParsers {
     fun isDrill(itemId: String?): Boolean = itemId != null && "DRILL" in itemId
 
     fun fuelBar(fuel: Fuel): FuelBar {
-        val ratio = (fuel.current.toDouble() / fuel.capacity).coerceIn(0.0, 1.0)
+        val ratio = if (fuel.capacity > 0) (fuel.current.toDouble() / fuel.capacity).coerceIn(0.0, 1.0) else 0.0
         return FuelBar((ratio * ITEM_BAR_WIDTH).roundToInt(), Mth.hsvToRgb((ratio / 3).toFloat(), 1f, 1f))
     }
 }

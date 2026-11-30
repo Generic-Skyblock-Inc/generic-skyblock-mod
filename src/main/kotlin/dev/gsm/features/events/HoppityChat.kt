@@ -85,10 +85,10 @@ internal object HoppityChat {
         private fun finish(outcome: String): String {
             val parts = listOfNotNull(eggLabel(), rabbitLabel(), outcome)
             reset()
-            return parts.joinToString(" · ")
+            return parts.joinToString(", ")
         }
 
-        private fun pending(): String? = listOfNotNull(eggLabel(), rabbitLabel()).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        private fun pending(): String? = listOfNotNull(eggLabel(), rabbitLabel()).takeIf { it.isNotEmpty() }?.joinToString(", ")
 
         private fun eggLabel(): String? = egg?.let { "${it.meal?.displayName?.lowercase() ?: "hitman"} egg" }
 

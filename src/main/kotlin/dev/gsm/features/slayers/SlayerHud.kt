@@ -1,6 +1,7 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -19,7 +20,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 import org.slf4j.LoggerFactory
@@ -36,11 +36,11 @@ internal object SlayerHud : Feature(
     private val killTimes = group("Times") { toggle("kill_time_message", "kill time message", true) }
     private val spawnTimes = group("Times") { toggle("spawn_time_message", "spawn time message") }
     private val display = hud("slayer", "Slayer quest", HudBounds(x = 8f, y = 8f),
-        listOf("Quest: Voidgloom Seraph IV", "left: 1.2k xp · ~4 kills", "Boss: 00:17", "Last kill: 00:31", "pb: 28.4s",
-            "lvl 7 in 120,000 xp · ~240 bosses", "Bosses: 6"))
+        listOf("Quest: Voidgloom Seraph IV", "left: 1.2k xp, ~4 kills", "Boss: 00:17", "Last kill: 00:31", "pb: 28.4s",
+            "lvl 7 in 120,000 xp, ~240 bosses", "Bosses: 6"))
 
     private val logger = LoggerFactory.getLogger(SlayerHud::class.java)
-    private val store by lazy { SlayerTimesStore(FabricLoader.getInstance().configDir.resolve("gsm/slayer-times.json")) }
+    private val store by lazy { SlayerTimesStore(with(GsmPaths.default) { resolveFile(slayerTimesFile) }) }
     private val tracker = SlayerTracker()
     private val spawnEstimate = SlayerQuestLogic.SpawnEstimate()
     private val spawnSoon = SlayerQuestLogic.SpawnSoonAlert()
@@ -58,12 +58,17 @@ internal object SlayerHud : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             if (GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let { profile = it }
+            if (!GsmMod.skyBlock.inSkyBlock) return@listen
             SlayerQuestLogic.levelProgress(event.plain)?.let { levels[it.family] = it }
-            SlayerParsers.chat(event.plain)?.let { message -> trackKills { tracker.chat(message, nowMs()) } }
+            SlayerParsers.chat(event.plain)?.let { message ->
+                if (message == SlayerParsers.Message.STARTED || message == SlayerParsers.Message.ENDED) resetSpawnProgress()
+                trackKills { tracker.chat(message, nowMs()) }
+            }
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event -> profiles.tab(event.lines)?.let { profile = it } }
         GsmMod.events.subscribe<WorldChangeEvent> {
             tracker.clearQuest()
+            resetSpawnProgress()
             profiles.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearSession() }
@@ -79,7 +84,9 @@ internal object SlayerHud : Feature(
     private fun onScoreboard(lines: List<String>) {
         val now = nowMs()
         var spawned = false
-        trackKills { spawned = tracker.scoreboard(SlayerParsers.scoreboard(lines), now) }
+        val next = if (GsmMod.skyBlock.inSkyBlock) SlayerParsers.scoreboard(lines) else null
+        if (next != null && next.boss != tracker.quest?.boss) resetSpawnProgress()
+        trackKills { spawned = tracker.scoreboard(next, now) }
         val quest = tracker.quest ?: return
         lastQuestBoss = quest.boss
         if (spawned && alert.value) {
@@ -133,7 +140,7 @@ internal object SlayerHud : Feature(
                 quest?.progress != null -> add(quest.progress)
             }
             if (boss == null && quest != null) remainingLine(quest.progress)?.let(::add)
-            tracker.lastKill?.let { add("Last kill: ${formatDuration(it)}") }
+            tracker.lastKill?.let { add("last kill: ${SlayerQuestLogic.seconds(it)}") }
             title?.let { personalBest(it) }?.let { add("pb: ${SlayerQuestLogic.seconds(it)}") }
             title?.let(::levelLine)?.let(::add)
             if (isNotEmpty() || tracker.kills > 0) add("Bosses: ${tracker.kills}")
@@ -146,7 +153,7 @@ internal object SlayerHud : Feature(
         val kills = spawnEstimate.killsLeft(progress)
         return when (progress.unit) {
             ProgressUnit.KILLS -> "left: ${kills ?: return null} kills"
-            ProgressUnit.XP -> "left: ${formatCoins(progress.remaining)} xp" + (kills?.let { " · ~$it kills" }.orEmpty())
+            ProgressUnit.XP -> "left: ${formatCoins(progress.remaining)} xp" + (kills?.let { ", ~$it kills" }.orEmpty())
         }
     }
 
@@ -156,7 +163,7 @@ internal object SlayerHud : Feature(
         val remaining = level.xpToNext ?: return "lvl ${level.level} maxed"
         val bosses = SlayerQuestLogic.tier(bossTitle)?.let { SlayerQuestLogic.bossesToLevel(remaining, family, it) }
         val next = String.format(Locale.ROOT, "lvl %d in %,d xp", level.level + 1, remaining)
-        return next + (bosses?.let { " · ~$it bosses" }.orEmpty())
+        return next + (bosses?.let { ", ~$it bosses" }.orEmpty())
     }
 
     private fun personalBest(bossTitle: String): Long? = activeBests()?.best(bossTitle)
@@ -196,11 +203,15 @@ internal object SlayerHud : Feature(
 
     private fun clearSession() {
         tracker.reset()
-        spawnEstimate.reset()
-        spawnSoon.reset()
+        resetSpawnProgress()
         levels.clear()
         profile = null
         activeKey = null
         lastQuestBoss = null
+    }
+
+    private fun resetSpawnProgress() {
+        spawnEstimate.reset()
+        spawnSoon.reset()
     }
 }

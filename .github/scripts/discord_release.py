@@ -21,7 +21,7 @@ def call(method, path, body=None):
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(API + path, method=method, data=data, headers={
         "Authorization": f"Bot {TOKEN}",
-        "User-Agent": "DiscordBot (https://github.com/rielreal/generic-skyblock-mod, 1.0)",
+        "User-Agent": "DiscordBot (https://github.com/Generic-Skyblock-Incorporated/generic-skyblock-mod, 1.0)",
         "Content-Type": "application/json",
     })
     for _ in range(5):

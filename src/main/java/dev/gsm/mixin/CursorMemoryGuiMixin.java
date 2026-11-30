@@ -1,6 +1,11 @@
 package dev.gsm.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.gsm.features.general.InputTweaks;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,12 +19,20 @@ abstract class CursorMemoryGuiMixin {
     @Shadow public abstract Screen screen();
 
     @Inject(method = "setScreen", at = @At("HEAD"))
-    private void gsm$beforeScreenChange(Screen screen, CallbackInfo ci) {
-        InputTweaks.onScreenChangeStart(screen());
+    private void gsm$rememberOutgoingScreen(Screen screen, CallbackInfo ci, @Share("outgoing") LocalRef<Screen> outgoing) {
+        outgoing.set(screen());
     }
 
-    @Inject(method = "setScreen", at = @At("RETURN"))
-    private void gsm$afterScreenChange(Screen screen, CallbackInfo ci) {
-        InputTweaks.onScreenChangeEnd();
+    @WrapOperation(
+        method = "setScreen",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MouseHandler;grabMouse()V")
+    )
+    private void gsm$rememberContainerCursor(MouseHandler mouse, Operation<Void> original, @Share("outgoing") LocalRef<Screen> outgoing) {
+        InputTweaks.onScreenChangeStart(outgoing.get());
+        try {
+            original.call(mouse);
+        } finally {
+            InputTweaks.onScreenChangeEnd();
+        }
     }
 }

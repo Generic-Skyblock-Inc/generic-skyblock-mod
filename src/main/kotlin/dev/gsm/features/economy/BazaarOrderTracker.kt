@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.data.PriceService.Snapshot
 import dev.gsm.core.event.ChatMessageEvent
@@ -33,7 +34,13 @@ internal object BazaarOrderTracker : Feature(
     private val outbidAlert = toggle("outbid_alert", "Outbid alert", true)
     private val filledAlert = toggle("filled_alert", "Filled alert", true)
 
-    private val store by lazy { EconomyStore(EconomyStore.configFile("bazaar_orders.json"), ListSerializer(Order.serializer()), emptyList()) }
+    private val store by lazy {
+        EconomyStore(
+            { with(GsmPaths.default) { resolveFile(bazaarOrdersFile) } },
+            ListSerializer(Order.serializer()),
+            emptyList(),
+        )
+    }
     private var orders: List<Order>? = null
     private var alerted = emptySet<OrderKey>()
     private var checkedSnapshot = -1L

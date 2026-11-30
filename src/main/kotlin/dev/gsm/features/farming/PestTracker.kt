@@ -19,13 +19,12 @@ import dev.gsm.util.nowMs
 import net.minecraft.sounds.SoundEvents
 
 internal object PestTracker : Feature(
-    "pest_tracker", "Pest Tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+    "pest_tracker", "pest tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val alert = toggle("spawn_alert", "Spawn alert", true)
-    private val cooldownAlert = toggle("cooldown_alert", "cooldown over alert")
-        .describedAs("pests can spawn again")
+    private val alert = toggle("spawn_alert", "spawn alert", true)
+    private val cooldownAlert = toggle("cooldown_alert", "pest cooldown alert")
     private val sprayExpiredAlert = toggle("spray_expired_alert", "spray expired alert")
-    private val display = hud("pests", "Pests and sprays", HudBounds(x = 8f, y = 96f),
+    private val display = hud("pests", "pests and sprays", HudBounds(x = 8f, y = 96f),
         listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"))
     private val sprays = GardenSprays()
     private var currentPlot: GardenParsers.PlotPests? = null
@@ -33,6 +32,7 @@ internal object PestTracker : Feature(
     private var plots = emptyList<String>()
     private var lastSidebar: Int? = null
     private var lastTab = GardenParsers.Pests(null, null)
+    private var tabCooldown: GardenParsers.PestCooldown? = null
     private var cooldown: GardenParsers.PestCooldown? = null
     private var cooldownEnds: Long? = null
     private var repellentEnds: Long? = null
@@ -58,7 +58,7 @@ internal object PestTracker : Feature(
                 }
                 plots = (plots + affected).distinct()
                 if (alert.value) {
-                    val title = if (count == 1) "Pest spawned" else "$count pests spawned"
+                    val title = if (count == 1) "pest spawned" else "$count pests spawned"
                     ClientFeedback.sendTitle(title, affected.joinToString())
                     ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
                 }
@@ -66,13 +66,17 @@ internal object PestTracker : Feature(
             GardenParsers.spray(event.plain)?.let { sprays.applied(it, nowMs()) }
             if (GardenParsers.clearsSprays(event.plain)) sprays.cleared()
         }
-        listen<ClientTickEvent>(GsmMod.events) { if (++ticks % SPRAY_CHECK_TICKS == 0) expireSprays() }
+        listen<ClientTickEvent>(GsmMod.events) {
+            val now = nowMs()
+            if (cooldownEnds?.let { it <= now } == true) updateCooldown(GardenParsers.PestCooldown.Ready)
+            if (++ticks % SPRAY_CHECK_TICKS == 0) expireSprays()
+        }
         GsmMod.events.subscribe<WorldChangeEvent> { clearPests() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { sprays.reset() }
         HudManager.registerTextHud(this, display) {
             val now = nowMs()
             buildList {
-                add("Pests: ${alive ?: "—"}")
+                alive?.let { add("pests: $it") }
                 (currentPlot ?: lastTab.plot)?.let { plot ->
                     val count = plot.count ?: lastTab.plot?.takeIf { it.name == plot.name }?.count
                     if (count != null) add("Plot ${plot.name} pests: $count")
@@ -83,9 +87,9 @@ internal object PestTracker : Feature(
                     add("Plot $plot spray: ${spray.bait} $timeLeft")
                 }
                 when (cooldown) {
-                    GardenParsers.PestCooldown.Ready -> add("Cooldown: ready")
-                    GardenParsers.PestCooldown.MaxPests -> add("Cooldown: max pests")
-                    is GardenParsers.PestCooldown.Waiting -> cooldownEnds?.let { add("Cooldown: ${formatDuration((it - now).coerceAtLeast(0) + 999)}") }
+                    GardenParsers.PestCooldown.Ready -> add("cooldown: ready")
+                    GardenParsers.PestCooldown.MaxPests -> add("cooldown: max pests")
+                    is GardenParsers.PestCooldown.Waiting -> cooldownEnds?.let { add("cooldown: ${formatDuration((it - now).coerceAtLeast(0) + 999)}") }
                     null -> Unit
                 }
                 val repellent = repellentEnds?.takeIf { it > now }
@@ -110,21 +114,27 @@ internal object PestTracker : Feature(
         if (pests.alive != lastTab.alive) pests.alive?.let { alive = it }
         if (pests.plots != lastTab.plots) pests.plots?.let { plots = it }
         lastTab = pests
-        val plot = (currentPlot ?: pests.plot)?.name
+        val plot = (pests.plot ?: currentPlot)?.name
         if (plot != null) GardenParsers.sprayStatus(lines)?.let { sprays.observe(plot, it, nowMs()) }
         if (alive == 0) plots = emptyList()
-        updateCooldown(GardenParsers.pestCooldown(lines))
-        GardenParsers.repellent(lines)?.let {
+        val reportedCooldown = GardenParsers.pestCooldown(lines)
+        if (reportedCooldown != null && reportedCooldown != tabCooldown) {
+            tabCooldown = reportedCooldown
+            updateCooldown(reportedCooldown)
+        }
+        if (GardenParsers.hasNoRepellent(lines)) {
+            repellentTier = null
+            repellentEnds = null
+        } else GardenParsers.repellent(lines)?.let {
             repellentTier = it.tier
             repellentEnds = nowMs() + it.remaining
         }
     }
 
-    private fun updateCooldown(current: GardenParsers.PestCooldown?) {
-        current ?: return
+    private fun updateCooldown(current: GardenParsers.PestCooldown) {
         val previous = cooldown
         cooldown = current
-        if (current is GardenParsers.PestCooldown.Waiting) cooldownEnds = nowMs() + current.remaining
+        cooldownEnds = (current as? GardenParsers.PestCooldown.Waiting)?.let { nowMs() + it.remaining }
         if (cooldownAlert.value && previous is GardenParsers.PestCooldown.Waiting && current == GardenParsers.PestCooldown.Ready) {
             ClientFeedback.sendTitle("pests can spawn")
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
@@ -139,11 +149,11 @@ internal object PestTracker : Feature(
 
     private fun updateSidebar(lines: List<String>) {
         currentPlot = GardenParsers.currentPlot(lines)
-        val count = GardenParsers.sidebarPests(lines) ?: return
+        val count = GardenParsers.sidebarPests(lines)
         if (count == lastSidebar) return
         lastSidebar = count
-        alive = count
-        if (count == 0) plots = emptyList()
+        alive = count ?: lastTab.alive ?: alive
+        if (alive == 0) plots = emptyList()
     }
 
     private fun clearPests() {
@@ -152,8 +162,12 @@ internal object PestTracker : Feature(
         plots = emptyList()
         lastSidebar = null
         lastTab = GardenParsers.Pests(null, null)
+        tabCooldown = null
         cooldown = null
         cooldownEnds = null
+        repellentEnds = null
+        repellentTier = null
+        ticks = 0
     }
 
     private const val SPRAY_CHECK_TICKS = 20

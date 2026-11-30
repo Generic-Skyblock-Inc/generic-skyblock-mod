@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
@@ -17,18 +18,19 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import java.text.NumberFormat
 import java.util.Locale
 
 internal object Composter : Feature(
-    "composter", "Composter", "composter resources, empty time and cheapest refills",
+    "composter", "composter", "composter levels and refill prices",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("composter_display", "Composter", HudBounds(x = 8f, y = 134f), listOf(
+    private val display = hud("composter_display", "composter", HudBounds(x = 0f, y = 68f, anchor = HudAnchor.TOP_CENTER), listOf(
         "Organic Matter: 120k/190k", "Fuel: 50k/190k", "Time Left: 3m 20s", "Stored Compost: 12", "Empty in: 2h 30m",
     ))
-    private val overlay = toggle("overlay", "Refill overlay in menu", true)
+    private val overlay = toggle("overlay", "refill prices in menu", true)
     private val lowAlert = group("Low alert") { toggle("low_alert", "low composter alert") }
     private val lowOrganicMatter = group("Low alert") {
         slider("low_organic_matter", "organic matter below (k)", 20.0, 1.0..300.0)
@@ -38,16 +40,14 @@ internal object Composter : Feature(
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var composter: GardenSuiteLogic.Composter? = null
-    private var readUpgrades: Int? = null
+    private var readUpgrades: Pair<AbstractContainerScreen<*>, Int>? = null
     private val lowWatch = ComposterLowWatch()
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             GardenProfileStore.observeTab(event.lines)
-            GardenSuiteLogic.tab(event.lines).composter?.let {
-                composter = it
-                checkLow(it)
-            }
+            composter = GardenSuiteLogic.tab(event.lines).composter
+            composter?.let(::checkLow)
         }
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) GardenProfileStore.observeChat(it.plain) }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderMenu)
@@ -61,6 +61,11 @@ internal object Composter : Feature(
             GardenProfileStore.worldChanged()
         }
         HudManager.registerTextHud(this, display, "Composter", ::lines)
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
+        composter = GardenSuiteLogic.tab(GsmMod.skyBlock.tabLines).composter
     }
 
     override fun onDisable() {
@@ -92,12 +97,12 @@ internal object Composter : Feature(
         val matter = ComposterLogic.amount(current.organicMatter)
         val fuel = ComposterLogic.amount(current.fuel)
         return buildList {
-            current.organicMatter?.let { add("Organic Matter: $it${levels?.let { l -> "/${formatCoins(l.maxOrganicMatter.toDouble())}" }.orEmpty()}") }
-            current.fuel?.let { add("Fuel: $it${levels?.let { l -> "/${formatCoins(l.maxFuel.toDouble())}" }.orEmpty()}") }
+            current.organicMatter?.let { add("organic matter: ${withCapacity(it, levels?.maxOrganicMatter)}") }
+            current.fuel?.let { add("fuel: ${withCapacity(it, levels?.maxFuel)}") }
             current.timeLeft?.let { add("Time Left: $it") }
             current.storedCompost?.let { add("Stored Compost: $it") }
             when {
-                levels == null -> add("Empty in: open composter upgrades")
+                levels == null -> add("open composter upgrades for empty time")
                 matter != null && fuel != null -> {
                     val next = current.timeLeft?.let(GardenSuiteLogic::duration)
                     add("Empty in: ${FarmingStatsLogic.span(ComposterLogic.emptyInMillis(matter, fuel, next, levels))}")
@@ -105,6 +110,9 @@ internal object Composter : Feature(
             }
         }
     }
+
+    private fun withCapacity(value: String, capacity: Long?): String =
+        if (capacity == null || '/' in value) value else "$value/${formatCoins(capacity.toDouble())}"
 
     private fun renderMenu(event: ContainerRenderEvent) {
         val title = event.screen.title.string
@@ -121,7 +129,7 @@ internal object Composter : Feature(
             add(panelLine("Composter refill", HudText.AQUA))
             supplyLines("Organic matter", ComposterLogic.cheapest(repo.organicMatter, matter, levels.maxOrganicMatter, price))
             supplyLines("Fuel", ComposterLogic.cheapest(repo.fuel, fuel, levels.maxFuel, price))
-            add(panelLine("Per compost: ${numbers.format(levels.organicMatterPerCompost)} matter · ${numbers.format(levels.fuelPerCompost)} fuel", HudText.GRAY))
+            add(panelLine("Per compost: ${numbers.format(levels.organicMatterPerCompost)} matter, ${numbers.format(levels.fuelPerCompost)} fuel", HudText.GRAY))
             add(panelLine("Compost every ${FarmingStatsLogic.span(levels.compostMillis.toLong())}", HudText.GRAY))
         }
         event.drawSidePanel(lines)
@@ -133,16 +141,15 @@ internal object Composter : Feature(
             return
         }
         val name = supply.id.lowercase().replace('_', ' ').replace(':', ' ')
-        add(panelLine("$label: $name · ${formatCoins(supply.coinsPerUnit)} per unit", HudText.WHITE))
+        add(panelLine("$label: $name, ${formatCoins(supply.coinsPerUnit)} per unit", HudText.WHITE))
         if (supply.itemsToFill > 0) {
-            add(panelLine("  fill: ${numbers.format(supply.itemsToFill)}x · ${formatCoins(supply.fillCost)} coins", HudText.GRAY))
+            add(panelLine("  fill: ${numbers.format(supply.itemsToFill)}x, ${formatCoins(supply.fillCost)} coins", HudText.GRAY))
         }
     }
 
     private fun captureUpgrades(event: ContainerRenderEvent) {
-        val state = event.screen.menu.stateId
-        if (state == readUpgrades) return
-        readUpgrades = state
+        val state = event.screen to event.screen.menu.stateId
+        if (state == readUpgrades || GardenProfileStore.current() == null) return
         val slots = event.screen.chestSlots()
         val levels = ComposterLogic.Upgrade.entries.mapNotNull { upgrade ->
             val stack = slots.getOrNull(upgrade.slot)?.item?.takeUnless { it.isEmpty } ?: return@mapNotNull null
@@ -150,6 +157,7 @@ internal object Composter : Feature(
         }.toMap()
         if (levels.size == ComposterLogic.Upgrade.entries.size) {
             GardenProfileStore.update { it.copy(composterUpgrades = Levels(levels).encode()) }
+            readUpgrades = state
         }
     }
 }

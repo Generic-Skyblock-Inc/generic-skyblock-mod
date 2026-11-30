@@ -63,4 +63,6 @@ internal object HoneycombTimerLogic {
     }
 }
 
-internal class HoneycombStore(path: Path) : JsonStore<List<HoneycombTimerLogic.Honeycomb>>(path, "gsm-honeycombs-", ListSerializer(HoneycombTimerLogic.Honeycomb.serializer()), emptyList())
+internal class HoneycombStore(path: Path) : JsonStore<List<HoneycombTimerLogic.Honeycomb>>(
+    path, "gsm-honeycombs-", ListSerializer(HoneycombTimerLogic.Honeycomb.serializer()), emptyList(), List<*>::isEmpty,
+)

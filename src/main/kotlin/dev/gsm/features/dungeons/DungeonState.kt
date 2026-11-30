@@ -10,6 +10,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
 
 internal enum class DungeonClass(val color: Int) {
     ARCHER(0xDCA656), BERSERK(0xDC7775), MAGE(0x78AFE6), HEALER(0xD88BBC), TANK(0x80C985),
@@ -37,6 +38,7 @@ internal object DungeonState {
         private set
 
     private var finished = false
+    val runFinished: Boolean get() = finished
     private var knownPuzzles = 0
     private var startedAt: Long? = null
     private var endedAt: Long? = null
@@ -59,7 +61,7 @@ internal object DungeonState {
         val catacombs = setOf(SkyBlockIsland.CATACOMBS)
         events.subscribe<SkyBlockTextUpdateEvent> { onTextUpdate(skyBlock, it) }
         events.subscribe<ChatMessageEvent>(islandScope = catacombs) {
-            if (!it.actionbar) onChat(events, it.plain.trim())
+            if (!it.actionbar) onChat(events, stripFormatting(it.plain).trim())
         }
         events.subscribe<WorldChangeEvent> { reset() }
         events.subscribe<ServerDisconnectEvent> { reset() }
@@ -104,13 +106,17 @@ internal object DungeonState {
 
     private fun onTab(lines: List<String>) {
         onText(lines)
-        val classes = lines.mapNotNull { line ->
+        teammates = lines.mapNotNull { line ->
             val match = teamRow.find(line.trim()) ?: return@mapNotNull null
             val (name, role) = match.destructured
-            if (role.equals("dead", true)) return@mapNotNull null
-            name.lowercase() to DungeonClass.valueOf(role.uppercase().replace("BERSERKER", "BERSERK"))
-        }
-        if (classes.isNotEmpty()) teammates = teammates + classes
+            val player = name.lowercase()
+            val dungeonClass = if (role.equals("dead", ignoreCase = true)) {
+                teammates[player] ?: return@mapNotNull null
+            } else {
+                DungeonClass.valueOf(role.uppercase().replace("BERSERKER", "BERSERK"))
+            }
+            player to dungeonClass
+        }.toMap()
     }
 
     private fun onText(lines: List<String>) {
@@ -176,7 +182,7 @@ internal object DungeonState {
                 progress = state.copy(bloodCleared = bloodCleared, bossEntered = bossEntered)
             }
         }
-        if (line == "☠ Defeat ☠" || line == "DEFEAT") {
+        if (DungeonBossParser.isDefeat(line)) {
             progress = (progress ?: state).copy(abandoned = true)
             finish()
             return

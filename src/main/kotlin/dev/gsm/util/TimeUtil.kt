@@ -22,7 +22,7 @@ internal enum class ShortTimeUnit(val suffix: Char, val seconds: Long) {
     val millis: Long get() = seconds * 1_000
 
     companion object {
-        fun fromLabel(label: String): ShortTimeUnit = entries.firstOrNull { it.suffix == label.lowercase()[0] } ?: SECONDS
+        fun fromLabel(label: String): ShortTimeUnit = entries.firstOrNull { it.suffix == label.firstOrNull()?.lowercaseChar() } ?: SECONDS
     }
 }
 
@@ -30,7 +30,10 @@ internal fun sumDurationTokens(tokens: Sequence<MatchResult>): Long? {
     var total: Long? = null
     for (token in tokens) {
         val amount = token.groupValues[1].toLongOrNull() ?: return null
-        total = (total ?: 0L) + amount * ShortTimeUnit.fromLabel(token.groupValues[2]).millis
+        val multiplier = ShortTimeUnit.fromLabel(token.groupValues[2]).millis
+        val previous = total ?: 0L
+        if (amount < 0 || amount > (Long.MAX_VALUE - previous) / multiplier) return null
+        total = previous + amount * multiplier
     }
     return total
 }

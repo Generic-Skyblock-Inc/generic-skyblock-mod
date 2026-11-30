@@ -58,23 +58,23 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 
 internal object ForagingHelpers : Feature(
-    "foraging_helpers", "Foraging Helpers", "galatea and torrhus canyon helpers", Category.FARMING,
+    "foraging_helpers", "Foraging Helpers", "tree, temple and foraging helpers", Category.FORAGING,
     defaultEnabled = true,
 ) {
     private val treeFelledAlert = group("Trees") { toggle("tree_felled_alert", "Tree felled alert") }
     private val sweepOverlay = group("Trees") {
-        toggle("sweep_overlay", "Sweep overlay", true).describedAs("marks the logs your axe will break")
+        toggle("sweep_overlay", "sweep overlay", true)
     }
     private val sweepOverlayColor = group("Trees") { color("sweep_overlay_color", "Sweep overlay color", 0xFFFF9600.toInt()) }
     private val sweepDetails = group("Trees") { toggle("sweep_details", "Sweep details", true) }
-    private val hideSweepChat = group("Trees") { toggle("hide_sweep_chat", "Hide sweep details chat", true) }
+    private val hideSweepChat = group("Trees") { toggle("hide_sweep_chat", "hide sweep details chat") }
     private val sweepDetailsHud = group("Trees") {
         hud("sweep_details_hud", "Sweep details", HudBounds(x = 8f, y = 8f), listOf(
             "Fig Tree", "Toughness: 3.5", "Sweep: 157.5 (210)", "Logs: 12", "Wrong style: -25%",
         ))
     }
     private val treeProgress = group("Trees") { toggle("tree_progress", "Tree break progress", true) }
-    private val treeProgressAxeOnly = group("Trees") { toggle("tree_progress_axe_only", "Tree progress only while holding an axe") }
+    private val treeProgressAxeOnly = group("Trees") { toggle("tree_progress_axe_only", "only show tree progress with an axe") }
     private val muteTreeBreaking = group("Trees") { toggle("mute_tree_breaking", "Mute tree breaking") }
     private val treeProgressHud = group("Trees") {
         hud("tree_progress_hud", "Tree break progress", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Fig Tree: 37%"))
@@ -84,7 +84,7 @@ internal object ForagingHelpers : Feature(
     private val lushlilacHighlight = group("Galatea") { toggle("lushlilac_highlight", "Highlight Lushlilac", true) }
     private val seaLumiesHighlight = group("Galatea") { toggle("sea_lumies_highlight", "Highlight Sea Lumies", true) }
     private val seaLumiesMinimum = group("Galatea") { slider("sea_lumies_minimum", "Minimum Sea Lumies", 3.0, 1.0..4.0) }
-    private val silencePhantoms = group("Galatea") { toggle("silence_phantoms", "Silence phantoms", true) }
+    private val silencePhantoms = group("Galatea") { toggle("silence_phantoms", "silence phantoms") }
     private val muteFusionMachine = group("Galatea") {
         toggle("mute_fusion_machine", "Mute fusion machine").describedAs("mutes firework blasts on galatea")
     }
@@ -101,7 +101,7 @@ internal object ForagingHelpers : Feature(
     private val hotfLevels = group("Heart of the Forest") { toggle("hotf_levels", "Perk levels", true) }
     private val hotfHighlight = group("Heart of the Forest") { toggle("hotf_highlight", "Highlight affordable perks", true) }
     private val hotfReminderToggle = group("Heart of the Forest") {
-        toggle("hotf_reminder", "Perk upgrade reminder", true).describedAs("open the hotf menu once so it knows the costs")
+        toggle("hotf_reminder", "Perk upgrade reminder", true).describedAs("open heart of the forest to load costs")
     }
 
     private enum class HighlightBlock(val color: Int) {
@@ -166,7 +166,9 @@ internal object ForagingHelpers : Feature(
             tickReminders(it.client)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onReminderChat(event.plain) }
-        listen<TabListUpdateEvent>(GsmMod.events) { event -> event.lines.firstNotNullOfOrNull(HotfLogic::whispers)?.let(::observeWhispers) }
+        listen<TabListUpdateEvent>(GsmMod.events) { event ->
+            if (GsmMod.skyBlock.inSkyBlock) event.lines.firstNotNullOfOrNull(HotfLogic::whispers)?.let(::observeWhispers)
+        }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderHotf)
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             hotfReminder.reset()
@@ -196,6 +198,7 @@ internal object ForagingHelpers : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, sweepDetailsHud, ::sweepDetailsDisplay)
         HudManager.registerTextHud(this, treeProgressHud) {
+            if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in ForagingLogic.skyBlockIslands) return@registerTextHud emptyList()
             treeProgressValue?.takeIf { treeProgress.value }?.let { listOf("${it.tree}: ${it.progress}") }.orEmpty()
         }
     }
@@ -212,6 +215,8 @@ internal object ForagingHelpers : Feature(
         tuner.reset()
         tunerScreen = null
         sweepStat = null
+        sweepStatWarned = false
+        reminderTicks = 0
         island = null
         treeProgressValue = null
         desertOrder = emptyList()
@@ -304,7 +309,10 @@ internal object ForagingHelpers : Feature(
         if (highlights.isNotEmpty() || forestTemple || desertTemple) {
             WorldRenderUtil.drawGizmos(event.context) {
                 for ((pos, kind) in highlights) {
-                    val box = blockBox(level, pos)
+                    if (current == null) continue
+                    val state = level.getBlockState(pos)
+                    if (!isCandidate(state, current) || classify(level, pos, state, current) != kind) continue
+                    val box = blockBox(level, pos, state)
                     WorldRenderUtil.emitBox(this, box, kind.color, ColorUtil.withAlpha(kind.color, 0x66))
                 }
                 if (forestTemple) renderForestTemple(this, level, event)
@@ -314,8 +322,8 @@ internal object ForagingHelpers : Feature(
         if (sweepOverlay.value) renderSweepOverlay(event, client)
     }
 
-    private fun blockBox(level: ClientLevel, pos: BlockPos): AABB {
-        val shape = level.getBlockState(pos).getShape(level, pos)
+    private fun blockBox(level: ClientLevel, pos: BlockPos, state: BlockState): AABB {
+        val shape = state.getShape(level, pos)
         val local = if (shape.isEmpty) AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0) else shape.bounds()
         return local.move(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble())
     }
@@ -381,7 +389,7 @@ internal object ForagingHelpers : Feature(
         if (sweep == null) {
             if (!sweepStatWarned) {
                 sweepStatWarned = true
-                ClientFeedback.sendClientMessage("Sweep overlay needs the Sweep stat in your tab list (/tablist)")
+                ClientFeedback.sendClientMessage("sweep overlay needs the sweep stat in your tab list (/tablist)")
             }
             return null
         }
@@ -429,7 +437,7 @@ internal object ForagingHelpers : Feature(
 
     private fun sweepDetailsDisplay(preview: Boolean): HudContent? {
         if (preview) return HudText.lines(sweepDetailsHud.previewLines, "Sweep Details")
-        if (!sweepDetails.value) return null
+        if (!sweepDetails.value || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in sweepIslands) return null
         val details = sweepTracker.visible(nowMs()) ?: return null
         return HudContent(buildList {
             addAll(HudText.lines(emptyList(), "Sweep Details").lines)
@@ -450,6 +458,7 @@ internal object ForagingHelpers : Feature(
     private fun formatSweep(value: Double): String = if (value % 1.0 == 0.0) value.toInt().toString() else "%.1f".format(java.util.Locale.ROOT, value)
 
     private fun tickReminders(client: Minecraft) {
+        if (!GsmMod.skyBlock.inSkyBlock) return
         if (honeyhive.due(nowMs()) && honeyhiveReminder.value) {
             PopupManager.banner("honeyhives ready", "torrhus canyon", sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "foraging_honeyhive")
         }
@@ -462,6 +471,7 @@ internal object ForagingHelpers : Feature(
     }
 
     private fun onReminderChat(line: String) {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.TORRHUS_CANYON) return
         val event = honeyhive.observe(line, nowMs(), (honeyhiveCooldown.value * 60_000).toLong())
         if (event == HoneyhiveTimer.Event.REFILLED && queenBeeAlert.value) {
             PopupManager.banner("honeyhive refilled", "queen bee", tag = "foraging_queen_bee")
@@ -475,7 +485,7 @@ internal object ForagingHelpers : Feature(
     }
 
     private fun renderHotf(event: ContainerRenderEvent) {
-        if ((!hotfLevels.value && !hotfHighlight.value) || event.screen.title.string != HotfLogic.MENU_TITLE) return
+        if (!GsmMod.skyBlock.inSkyBlock || (!hotfLevels.value && !hotfHighlight.value) || event.screen.title.string != HotfLogic.MENU_TITLE) return
         for (slot in event.screen.chestSlots()) {
             if (!slot.isActive || !slot.hasItem()) continue
             val item = SkyBlockItemUtil.metadata(slot.item)
@@ -489,7 +499,7 @@ internal object ForagingHelpers : Feature(
     }
 
     private fun tunerScreenOrNull(client: Minecraft): AbstractContainerScreen<*>? {
-        if (!tunerSolver.value) return null
+        if (!tunerSolver.value || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.GALATEA) return null
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return null
         return screen.takeIf { it.title.string == TUNER_TITLE }
     }

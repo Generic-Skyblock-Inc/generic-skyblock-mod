@@ -39,8 +39,7 @@ internal object Zoom : Feature("zoom", "zoom", "hold a key to zoom in", Category
     @JvmStatic
     fun consumeScroll(vertical: Double): Boolean {
         if (!enabled || !scrollAdjust.value || vertical == 0.0 || !keyHeld()) return false
-        zoom.scroll(zoomIn = vertical > 0)
-        return true
+        return zoom.scroll(zoomIn = vertical > 0)
     }
 
     private fun updateCamera(held: Boolean) {
@@ -81,9 +80,10 @@ internal class ZoomLogic {
         current = if (smooth) approach(current, goal, elapsedSeconds) else goal
     }
 
-    fun scroll(zoomIn: Boolean) {
-        if (!held) return
+    fun scroll(zoomIn: Boolean): Boolean {
+        if (!held) return false
         target = (if (zoomIn) target * SCROLL_STEP else target / SCROLL_STEP).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        return true
     }
 
     fun reset() {

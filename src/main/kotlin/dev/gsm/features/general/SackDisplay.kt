@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -15,10 +16,8 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import net.minecraft.network.chat.HoverEvent
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.text.NumberFormat
@@ -31,10 +30,10 @@ internal object SackDisplay : Feature(
 
     private val display = hud("hud", "Sack Display", HudBounds(x = 8f, y = 114f),
         listOf("Enchanted Coal: 1,280 (2.9K)", "Hard Stone: 52,331 (1.1K)", "Total: 4K"))
-    private val chosenItems = text("items", "Items (comma separated)")
+    private val chosenItems = text("items", "items (comma separated)")
         .describedAs("blank shows the most valuable")
-    private val maxItems = slider("max_items", "Max items", 10.0, 1.0..30.0)
-    private val showValue = toggle("show_value", "Show value", true)
+    private val maxItems = slider("max_items", "max items shown", 10.0, 1.0..30.0)
+    private val showValue = toggle("show_value", "show value", true)
 
     private val logger = LoggerFactory.getLogger(SackDisplay::class.java)
     private val profiles = StorageProfileSelector()
@@ -69,11 +68,8 @@ internal object SackDisplay : Feature(
 
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar || !SackParser.isSackMessage(event.plain) || !ensureLoaded()) return
-        for (part in event.formatted.toFlatList()) {
-            val hover = part.style.hoverEvent as? HoverEvent.ShowText ?: continue
-            for (change in SackParser.changes(hover.value().string)) {
-                if (contents.apply(change)) dirty = true
-            }
+        for (change in SackParser.chatChanges(event.formatted)) {
+            if (contents.apply(change)) dirty = true
         }
     }
 
@@ -108,7 +104,7 @@ internal object SackDisplay : Feature(
             }
             if (showValue.value) {
                 val total = rows.sumOf { it.value ?: 0.0 }
-                if (total > 0) add("Total: ${formatCoins(total)}")
+                if (total > 0 && total.isFinite()) add("total: ${formatCoins(total)}")
             }
         }
     }
@@ -129,9 +125,10 @@ internal object SackDisplay : Feature(
         val key = "$uuid/$name"
         if (loadedKey == key) return true
         if (unreadableKey == key) return false
-        val next = SackStore(FabricLoader.getInstance().configDir.resolve("gsm/sacks").resolve(uuid.toString()).resolve("$name.json"))
-        val loaded = try {
-            next.load()
+        val (next, loaded) = try {
+            val directory = with(GsmPaths.default) { resolveDir(sacksDir) }
+            val target = SackStore(directory.resolve(uuid.toString()).resolve("$name.json"))
+            target to target.load()
         } catch (error: Exception) {
             if (error !is IOException && error !is IllegalArgumentException) throw error
             logger.warn("Could not read sack data for profile {}", name, error)

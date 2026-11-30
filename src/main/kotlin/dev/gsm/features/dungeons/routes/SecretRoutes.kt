@@ -2,6 +2,7 @@ package dev.gsm.features.dungeons.routes
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.SoundEvent
@@ -15,14 +16,17 @@ import dev.gsm.features.dungeons.DungeonState
 import dev.gsm.features.dungeons.IdentifiedRoom
 import dev.gsm.features.dungeons.RoomTile
 import dev.gsm.features.dungeons.SecretWaypointLogic
+import dev.gsm.features.render.TeleportItems
+import dev.gsm.features.render.TeleportKind
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
-import net.fabricmc.loader.api.FabricLoader
+import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -40,11 +44,10 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import java.nio.file.Path
 import kotlin.math.floor
 
 internal object SecretRoutes : Feature(
-    "secret_routes", "Secret Routes", "record your own route per room and follow it",
+    "secret_routes", "secret routes", "records and shows a route for each room",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val pathColor = group("colors") { color("path_color", "path", 0x55FFFF) }
@@ -68,22 +71,29 @@ internal object SecretRoutes : Feature(
     }
 
     private const val TELEPORT_DISTANCE_SQ = 16.0
+    private const val TELEPORT_USE_MS = 500L
     private const val BAT_SOUND_RANGE_SQ = 144.0
     private const val ITEM_PICKUP_RANGE_SQ = 36.0
     private const val AOTV_MARKER_RADIUS = 0.3
     private const val LABEL_BASE_SCALE = 0.035f
     private const val LABEL_MIN_SCALE = 0.32f
 
-    private class Recording(val room: IdentifiedRoom, val recorder: RouteRecorder = RouteRecorder())
+    private data class PendingWarp(val type: RouteStepType, val usedAt: Long)
+
+    private class Recording(val room: IdentifiedRoom) {
+        val recorder = RouteRecorder()
+        var stopped = false
+        var warp: PendingWarp? = null
+    }
 
     private val logger = LoggerFactory.getLogger(SecretRoutes::class.java)
-    private val storePath: Path by lazy { FabricLoader.getInstance().configDir.resolve("gsm/secret-routes.json") }
-    private val store by lazy { SecretRouteStore(storePath) }
+    private val store = SecretRouteStore {
+        GsmPaths.default.let { it.resolveFile(it.secretRoutesFile) }
+    }
     private val rooms = DungeonRoomTracker()
     private val progress = mutableMapOf<String, RouteProgress>()
     private var recording: Recording? = null
     private var lastFeet: Vec3? = null
-    private var wasSneaking = false
     private var run = -1
 
     init {
@@ -95,14 +105,17 @@ internal object SecretRoutes : Feature(
                 run = DungeonState.run
                 loadStore()
             }
+            if (!active()) {
+                clearRun()
+                return@listen
+            }
             rooms.update(level, player)
             val feet = player.position()
             val previousFeet = lastFeet
-            val sneaking = wasSneaking
             lastFeet = feet
-            wasSneaking = player.isShiftKeyDown
             val active = recording
-            if (active != null) record(active, previousFeet, feet, sneaking) else follow(feet)
+            if (active == null) follow(feet)
+            else if (!active.stopped) record(active, previousFeet, feet)
         }
         listen<KeyPressEvent>(GsmMod.events) { event ->
             if (event.consumed || Minecraft.getInstance().gui.screen() != null) return@listen
@@ -120,7 +133,14 @@ internal object SecretRoutes : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         UseBlockCallback.EVENT.register { player, level, hand, hit ->
             if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && active()) {
+                rememberWarp(player)
                 onUseBlock(level, hit.blockPos)
+            }
+            InteractionResult.PASS
+        }
+        UseItemCallback.EVENT.register { player, level, hand ->
+            if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && active()) {
+                rememberWarp(player)
             }
             InteractionResult.PASS
         }
@@ -132,21 +152,23 @@ internal object SecretRoutes : Feature(
 
     override fun onDisable() = clearRun()
 
-    private fun active() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS
+    private fun active(): Boolean {
+        val progress = DungeonState.progress ?: return false
+        return enabled && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && !DungeonState.runFinished && !progress.bossEntered
+    }
 
     internal fun guidingCurrentRoom(): Boolean {
-        if (!active()) return false
-        if (recording != null) return true
+        if (!active() || run != DungeonState.run) return false
+        recording?.let { return !it.stopped }
         val room = rooms.current ?: return false
         return progressFor(room)?.current != null
     }
 
     private fun clearRun() {
+        recording?.takeUnless { it.stopped }?.let { saveRecording(it, showEmpty = false) }
         rooms.clear()
         progress.clear()
-        recording = null
         lastFeet = null
-        wasSneaking = false
     }
 
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("routes")
@@ -162,11 +184,21 @@ internal object SecretRoutes : Feature(
 
     private fun result(succeeded: Boolean) = if (succeeded) 1 else 0
 
-    private fun message(text: String) = ClientFeedback.sendClientMessage("Secret Routes: $text")
+    private fun message(text: String) = ClientFeedback.sendClientMessage("secret routes: ${text.lowercase()}")
 
     private fun fail(text: String): Boolean {
         message(text)
         return false
+    }
+
+    fun requireNoRecording() {
+        require(recording == null) { "finish recording your route first" }
+    }
+
+    fun reloadRoutes() {
+        store.invalidate()
+        loadStore()
+        progress.clear()
     }
 
     private fun loadStore(): Boolean {
@@ -185,11 +217,14 @@ internal object SecretRoutes : Feature(
         } catch (error: IOException) {
             logger.warn("Could not save secret routes", error)
             fail("could not save routes")
+        } catch (error: IllegalArgumentException) {
+            logger.warn("Could not save invalid secret routes", error)
+            fail("route limits exceeded")
         }
     }
 
-    private fun roomOrFail(): IdentifiedRoom? = rooms.current ?: run {
-        fail(if (enabled) "not in an identified dungeon room" else "enable Secret Routes first")
+    private fun roomOrFail(): IdentifiedRoom? = rooms.current?.takeIf { active() && run == DungeonState.run } ?: run {
+        fail(if (enabled) "room not identified" else "enable secret routes first")
         null
     }
 
@@ -197,11 +232,14 @@ internal object SecretRoutes : Feature(
         val active = recording
         val room = rooms.current
         val text = when {
+            active?.stopped == true -> "unsaved route for ${active.room.name}, press record to retry"
             active != null -> "recording ${active.room.name}, ${active.recorder.recorded.size} steps"
             room == null -> "no room identified"
             else -> {
                 val route = store.pack[room.name]
-                val step = progress[room.name]?.let { "step ${it.index + 1}/${it.route.steps.size}" }
+                val step = progress[room.name]?.let {
+                    if (it.finished) "route done" else "step ${it.index + 1}/${it.route.steps.size}"
+                }
                 when {
                     route == null -> "${room.name}, no route"
                     !route.enabled -> "${room.name}, route off"
@@ -225,10 +263,18 @@ internal object SecretRoutes : Feature(
         return true
     }
 
-    private fun saveRecording(active: Recording): Boolean {
+    private fun saveRecording(active: Recording, showEmpty: Boolean = true): Boolean {
+        val route = active.recorder.finish()
+        if (route == null) {
+            recording = null
+            return if (showEmpty) fail("nothing recorded in ${active.room.name}") else false
+        }
+        active.stopped = true
+        if (!edit { it.with(active.room.name, route) }) {
+            message("press record to retry")
+            return false
+        }
         recording = null
-        val route = active.recorder.finish() ?: return fail("nothing recorded in ${active.room.name}")
-        if (!edit { it.with(active.room.name, route) }) return false
         progress.remove(active.room.name)
         message("saved ${route.steps.size} steps for ${active.room.name}")
         return true
@@ -259,7 +305,7 @@ internal object SecretRoutes : Feature(
 
     private fun toggleRoom(): Boolean {
         val room = roomOrFail() ?: return false
-        loadStore()
+        if (!loadStore()) return fail("could not read the saved routes")
         val route = store.pack[room.name] ?: return fail("no route for ${room.name}")
         if (!edit { it.with(room.name, route.copy(enabled = !route.enabled)) }) return false
         progress.remove(room.name)
@@ -269,7 +315,7 @@ internal object SecretRoutes : Feature(
 
     private fun clearRoom(): Boolean {
         val room = roomOrFail() ?: return false
-        loadStore()
+        if (!loadStore()) return fail("could not read the saved routes")
         if (store.pack[room.name] == null) return fail("no route for ${room.name}")
         if (!edit { it.without(room.name) }) return false
         progress.remove(room.name)
@@ -317,9 +363,21 @@ internal object SecretRoutes : Feature(
     private fun inside(room: IdentifiedRoom, point: Vec3) =
         RoomTile.at(floor(point.x).toInt(), floor(point.z).toInt()) in room.tiles
 
-    private fun record(active: Recording, previousFeet: Vec3?, feet: Vec3, sneaking: Boolean) {
+    private fun rememberWarp(player: LocalPlayer) {
+        val active = recording?.takeUnless { it.stopped } ?: return
+        if (run != DungeonState.run || !inside(active.room, player.position())) return
+        val kind = TeleportItems.ability(player.mainHandItem, player.isShiftKeyDown)?.kind
+        val type = when (kind) {
+            TeleportKind.ETHER_TRANSMISSION -> RouteStepType.ETHERWARP
+            TeleportKind.INSTANT_TRANSMISSION -> RouteStepType.AOTV
+            else -> return
+        }
+        active.warp = PendingWarp(type, nowMs())
+    }
+
+    private fun record(active: Recording, previousFeet: Vec3?, feet: Vec3) {
         val room = active.room
-        if (rooms.current?.name != room.name || !inside(room, feet)) {
+        if (!inside(room, feet)) {
             saveRecording(active)
             return
         }
@@ -328,9 +386,12 @@ internal object SecretRoutes : Feature(
             active.recorder.sample(relative)
             return
         }
-        val type = if (sneaking) RouteStepType.ETHERWARP else RouteStepType.AOTV
-        if (active.recorder.teleport(room.frame.relativePoint(RoutePoint.of(previousFeet)), relative, type)) {
-            ClientFeedback.sendActionbar("recorded ${type.label}")
+        val warp = active.warp
+        active.warp = null
+        if (warp == null || nowMs() - warp.usedAt !in 0..TELEPORT_USE_MS) {
+            active.recorder.sample(relative)
+        } else if (active.recorder.teleport(room.frame.relativePoint(RoutePoint.of(previousFeet)), relative, warp.type)) {
+            ClientFeedback.sendActionbar("recorded ${warp.type.label}")
         }
     }
 
@@ -341,9 +402,10 @@ internal object SecretRoutes : Feature(
     }
 
     private fun onSecret(type: RouteStepType, at: Vec3) {
+        if (!active() || run != DungeonState.run) return
         val active = recording
         if (active != null) {
-            if (!inside(active.room, at)) return
+            if (active.stopped || !inside(active.room, at)) return
             if (active.recorder.secret(type, active.room.frame.relativePoint(RoutePoint.of(at)))) {
                 ClientFeedback.sendActionbar("recorded ${type.label}")
             }
@@ -386,9 +448,10 @@ internal object SecretRoutes : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
+        if (!active() || run != DungeonState.run) return
         val active = recording
         if (active != null) {
-            renderRecording(event, active)
+            if (!active.stopped) renderRecording(event, active)
             return
         }
         val room = rooms.current ?: return

@@ -10,14 +10,14 @@ internal data class GoldorTask(val player: String, val kind: GoldorTaskKind, val
 
 internal object GoldorTaskChat {
     const val STORM_DEFEATED = "[BOSS] Storm: I should have known that I stood no chance."
-    private val task = Regex("""(\w{1,16}) (activated a terminal|completed a device|activated a lever)! \((\d)/([78])\)""")
+    private val task = Regex("""(\w{1,16}) (?:activated|completed) a (terminal|device|lever)! \((\d)/([78])\)""")
 
     fun parse(raw: String): GoldorTask? {
         val match = task.matchEntire(stripFormatting(raw).trim()) ?: return null
-        val (player, action, count, size) = match.destructured
-        val kind = when (action) {
-            "activated a terminal" -> GoldorTaskKind.TERMINAL
-            "completed a device" -> GoldorTaskKind.DEVICE
+        val (player, type, count, size) = match.destructured
+        val kind = when (type) {
+            "terminal" -> GoldorTaskKind.TERMINAL
+            "device" -> GoldorTaskKind.DEVICE
             else -> GoldorTaskKind.LEVER
         }
         val completed = count.toInt()
@@ -61,6 +61,7 @@ internal class GoldorTaskTracker {
     private var finished = false
     private var sections = newSections()
     private var index = 0
+    private var lastTask: GoldorTask? = null
 
     fun start() {
         if (active || finished) return
@@ -70,14 +71,23 @@ internal class GoldorTaskTracker {
     }
 
     fun observe(task: GoldorTask) {
-        if (!active) return
+        observeCompletion(task)
+    }
+
+    fun observeCompletion(task: GoldorTask): Int? {
+        if (!active || task == lastTask || task.completed !in 1..task.total) return null
         var section = sections[index]
-        if (task.completed <= section.completed) {
-            if (task.completed == section.completed || index == sections.lastIndex) return
+        if (task.total != section.total || task.completed < section.completed) {
+            val next = sections.getOrNull(index + 1) ?: return null
+            if (task.total != next.total || task.completed >= section.completed) return null
+            if (section.total == next.total && (!section.gateOpen || task.completed != 1)) return null
             section = sections[++index]
         }
+        if (task.completed <= section.completed) return null
+        lastTask = task
         section.record(task)
         if (section.completed == section.total && index < sections.lastIndex) index++
+        return section.number
     }
 
     fun gateDestroyed() {
@@ -96,6 +106,7 @@ internal class GoldorTaskTracker {
         finished = false
         sections = newSections()
         index = 0
+        lastTask = null
     }
 
     private companion object {
@@ -112,7 +123,7 @@ internal class GoldorTaskTracker {
 
 internal object TerminalProgressFormat {
     fun lines(section: GoldorSectionProgress): List<String> = buildList {
-        add("Section ${section.number}/${GoldorSectionProgress.SECTION_COUNT} · ${section.completed}/${section.total}")
+        add("Section ${section.number}/${GoldorSectionProgress.SECTION_COUNT}, ${section.completed}/${section.total}")
         for (kind in GoldorTaskKind.entries) {
             val players = section.done(kind)
             val expected = section.expected.getValue(kind)

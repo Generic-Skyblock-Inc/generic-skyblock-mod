@@ -1,6 +1,7 @@
 package dev.gsm.features.render
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -12,7 +13,6 @@ import dev.gsm.util.ColorUtil
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.util.ARGB
 import net.minecraft.world.phys.Vec3
@@ -39,7 +39,7 @@ internal object Waypoints : Feature(
     private val nearestPointKey = group(ROUTES) { keybind("nearest_point_key", "skip to nearest point key") }
     private val routes = WaypointRoutes()
     private val logger = LoggerFactory.getLogger(Waypoints::class.java)
-    private val store by lazy { WaypointGroupStore(FabricLoader.getInstance().configDir.resolve("gsm/waypoint-groups.json")) }
+    private val store by lazy { WaypointGroupStore(GsmPaths.default.let { paths -> paths.resolveFile(paths.waypointGroupsFile) }) }
 
     @Volatile
     private var waypoints = emptyList<WaypointParser.Waypoint>()
@@ -104,6 +104,12 @@ internal object Waypoints : Feature(
 
     fun active(now: Long = nowMs()): List<WaypointParser.Waypoint> = waypoints.filter { it.isActive(now) }
 
+    fun reloadGroups() {
+        groupBook = null
+        groupsUnreadable = false
+        routes.reset()
+    }
+
     fun currentIsland(): String? = if (GsmMod.skyBlock.inSkyBlock) IslandModes.mode(GsmMod.skyBlock.island) else null
 
     fun groupsHere(): List<WaypointGroup> = currentIsland()?.let { island -> loadedGroups()?.on(island) }.orEmpty()
@@ -164,15 +170,17 @@ internal object Waypoints : Feature(
     private fun <T> mutateGroups(change: (WaypointGroupBook, String) -> T): T {
         val island = currentIsland() ?: throw IllegalStateException("join skyblock to edit waypoint groups")
         val book = loadedGroups() ?: throw IllegalStateException("saved waypoints couldnt be read")
-        val before = book.groups
-        val result = change(book, island)
-        if (book.groups == before) return result
+        val updated = WaypointGroupBook(book.groups)
+        val result = change(updated, island)
+        if (updated.groups == book.groups) return result
         try {
-            store.save(book.groups)
-        } catch (error: IOException) {
+            store.save(updated.groups)
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
             logger.warn("Could not save waypoint groups", error)
-            throw IllegalStateException("couldnt save waypoints")
+            throw IllegalStateException("couldnt save waypoints", error)
         }
+        groupBook = updated
         return result
     }
 

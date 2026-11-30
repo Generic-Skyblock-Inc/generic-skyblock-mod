@@ -54,16 +54,19 @@ object GsmCommands {
                     .then(literal("status").executes { context ->
                         val skyBlock = GsmMod.skyBlock
                         val status = when {
-                            skyBlock.inSkyBlock -> "SkyBlock · ${skyBlock.island.displayName}"
-                            skyBlock.onHypixel -> "Hypixel"
-                            else -> "Outside Hypixel"
+                            skyBlock.inSkyBlock -> "skyblock, ${skyBlock.island.displayName.lowercase()}"
+                            skyBlock.onHypixel -> "hypixel, not in skyblock"
+                            else -> "not on hypixel"
                         }
-                        context.source.sendFeedback(Component.literal("GSM · $status"))
+                        context.source.sendFeedback(ClientFeedback.chatMessage(status))
                         1
                     })
                     .then(waypointCommands())
                     .then(PreviousServers.command())
-                    .then(ConfigTransfer.command())
+                    .then(ConfigTransfer.command().executes { context ->
+                        context.source.client.schedule { GsmUiBridge.openFeature(ConfigTransfer) }
+                        1
+                    })
                     .then(DungeonWaypoints.command())
                     .then(SecretRoutes.command())
                     .then(HotmHelper.presetCommand())
@@ -78,18 +81,20 @@ object GsmCommands {
                     .then(literal("reload").executes { context ->
                         val error = reloadConfig()
                         if (error == null) {
-                            context.source.sendFeedback(Component.literal("GSM config reloaded"))
+                            context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
                             1
                         } else {
-                            context.source.sendError(Component.literal("Could not reload GSM config"))
+                            context.source.sendError(Component.literal("couldnt reload gsm config"))
                             0
                         }
                     }),
             )
-            dispatcher.register(calculatorCommand())
-            dispatcher.register(priceCommand())
+            if (dispatcher.root.getChild("calc") == null) dispatcher.register(calculatorCommand())
+            if (dispatcher.root.getChild("price") == null) dispatcher.register(priceCommand())
             for ((name, shortcut) in ShortcutRegistry.builtIns) {
-                if (name != shortcut.command) dispatcher.register(shortcutCommand(name, shortcut))
+                if (name != shortcut.command && dispatcher.root.getChild(name) == null) {
+                    dispatcher.register(shortcutCommand(name, shortcut))
+                }
             }
         }
     }
@@ -141,7 +146,7 @@ object GsmCommands {
             snapshot.lowestBin[id]?.let { add("Lowest BIN ${SkyBlockCalculator.formatResult(it)}") }
         }
         val itemName = displayNames[id]?.let { "${stripFormatting(it)} ($id)" } ?: id
-        ClientFeedback.sendClientMessage("$itemName · ${quotes.joinToString(" · ")}")
+        ClientFeedback.sendClientMessage("$itemName, ${quotes.joinToString(", ")}")
         return 1
     }
 
@@ -194,15 +199,15 @@ object GsmCommands {
                 withAliases(context) {
                     val name = StringArgumentType.getString(context, "name")
                     CommandAliases.aliases.addAlias(name, StringArgumentType.getString(context, "command"))
-                    context.source.sendFeedback(Component.literal("Saved alias ${name.lowercase()}"))
+                    context.source.sendFeedback(Component.literal("saved alias ${ShortcutRegistry.normalizeName(name)}"))
                     1
                 }
             })))
         .then(literal("remove").then(argument("name", StringArgumentType.word()).executes { context ->
             withAliases(context) {
                 val name = StringArgumentType.getString(context, "name")
-                if (!CommandAliases.aliases.removeAlias(name)) return@withAliases commandError(context, "Unknown alias $name")
-                context.source.sendFeedback(Component.literal("Removed alias ${name.lowercase()}"))
+                if (!CommandAliases.aliases.removeAlias(name)) return@withAliases commandError(context, "unknown alias $name")
+                context.source.sendFeedback(Component.literal("removed alias ${ShortcutRegistry.normalizeName(name)}"))
                 1
             }
         }))
@@ -210,7 +215,7 @@ object GsmCommands {
             withAliases(context) {
                 val aliases = CommandAliases.aliases.listAliases()
                 if (aliases.isEmpty()) context.source.sendFeedback(Component.literal("No aliases"))
-                aliases.forEach { (name, command) -> context.source.sendFeedback(Component.literal("$name · /$command")) }
+                aliases.forEach { (name, command) -> context.source.sendFeedback(Component.literal("$name, /$command")) }
                 aliases.size
             }
         })
@@ -218,7 +223,7 @@ object GsmCommands {
             withAliases(context) {
                 val name = StringArgumentType.getString(context, "name")
                 val command = CommandAliases.aliases.resolveAlias(name)
-                    ?: return@withAliases commandError(context, "Unknown alias $name")
+                    ?: return@withAliases commandError(context, "unknown alias $name")
                 sendShortcut(context, command)
             }
         }))
@@ -227,12 +232,15 @@ object GsmCommands {
         execute()
     } catch (error: IOException) {
         logger.warn("Could not access shortcut aliases", error)
-        commandError(context, "Could not read or save shortcut aliases")
+        commandError(context, "couldnt read or save shortcut aliases")
+    } catch (error: SecurityException) {
+        logger.warn("Could not access shortcut aliases", error)
+        commandError(context, "couldnt access shortcut aliases")
     } catch (error: kotlinx.serialization.SerializationException) {
         logger.warn("Could not read shortcut aliases", error)
-        commandError(context, "Shortcut aliases file contains invalid JSON")
+        commandError(context, "shortcut aliases file contains invalid json")
     } catch (error: IllegalArgumentException) {
-        commandError(context, error.message ?: "Invalid shortcut alias")
+        commandError(context, error.message ?: "invalid shortcut alias")
     }
 
     private fun shortcutCommand(name: String, shortcut: ShortcutRegistry.Shortcut): LiteralArgumentBuilder<FabricClientCommandSource> {
@@ -246,7 +254,7 @@ object GsmCommands {
     }
 
     private fun sendShortcut(context: CommandContext<FabricClientCommandSource>, command: String): Int =
-        if (ShortcutRegistry.sendServerCommand(command)) 1 else commandError(context, "Could not run shortcut")
+        if (ShortcutRegistry.sendServerCommand(command)) 1 else commandError(context, "couldnt run shortcut")
 
     private fun commandError(context: CommandContext<FabricClientCommandSource>, message: String): Int {
         context.source.sendError(Component.literal(message))
@@ -264,7 +272,7 @@ object GsmCommands {
             val waypoints = Waypoints.active()
             if (waypoints.isEmpty()) context.source.sendFeedback(Component.literal("No waypoints"))
             waypoints.forEachIndexed { index, waypoint ->
-                context.source.sendFeedback(Component.literal("${index + 1}. ${waypoint.name} · ${waypoint.position}"))
+                context.source.sendFeedback(Component.literal("${index + 1}. ${waypoint.name}, ${waypoint.position}"))
             }
             waypoints.size
         })
@@ -300,8 +308,8 @@ object GsmCommands {
                 if (groups.isEmpty()) context.source.sendFeedback(Component.literal("no saved groups here"))
                 for (group in groups) {
                     val state = if (group.enabled) "on" else "off"
-                    val kind = if (group.ordered) " · ordered" else ""
-                    context.source.sendFeedback(Component.literal("${group.name} · ${group.waypoints.size} waypoints · $state$kind"))
+                    val kind = if (group.ordered) ", ordered" else ""
+                    context.source.sendFeedback(Component.literal("${group.name}, ${group.waypoints.size} waypoints, $state$kind"))
                 }
                 groups.size
             })
@@ -332,7 +340,7 @@ object GsmCommands {
                 val moved = Waypoints.stepRoutes(step)
                 if (moved.isEmpty()) return@executes commandError(context, "no ordered route shown here")
                 for ((group, stop) in moved) {
-                    context.source.sendFeedback(Component.literal("${group.name} · point ${stop.number}/${group.waypoints.size}"))
+                    context.source.sendFeedback(Component.literal("${group.name}, point ${stop.number}/${group.waypoints.size}"))
                 }
                 moved.size
             })
@@ -364,6 +372,12 @@ object GsmCommands {
         commandError(context, error.message ?: "invalid waypoints")
     } catch (error: IllegalStateException) {
         commandError(context, error.message ?: "couldnt edit waypoints")
+    } catch (error: IOException) {
+        logger.warn("Could not access waypoints", error)
+        commandError(context, "couldnt read or save waypoints")
+    } catch (error: SecurityException) {
+        logger.warn("Could not access waypoints", error)
+        commandError(context, "couldnt access waypoints")
     }
 
     private fun addWaypointCommand(): LiteralArgumentBuilder<FabricClientCommandSource> {
@@ -398,8 +412,8 @@ object GsmCommands {
             return 0
         }
         val marker = Waypoints.addManual(position, label)
-        val message = if (Waypoints.enabled) "Waypoint added" else "Waypoint added · enable Waypoints to display it"
-        context.source.sendFeedback(Component.literal("$message · ${marker.name} · ${marker.position}"))
+        val message = if (Waypoints.enabled) "Waypoint added" else "Waypoint added, enable Waypoints to display it"
+        context.source.sendFeedback(Component.literal("$message, ${marker.name}, ${marker.position}"))
         return 1
     }
 }

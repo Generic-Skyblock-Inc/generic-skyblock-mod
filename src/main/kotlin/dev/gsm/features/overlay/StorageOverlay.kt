@@ -4,6 +4,7 @@ import com.google.gson.JsonParser
 import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.serialization.JsonOps
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -18,10 +19,11 @@ import dev.gsm.mixin.SlotAccess
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.dimSlot
+import dev.gsm.util.slotScreenX
+import dev.gsm.util.slotScreenY
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -36,25 +38,24 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 internal object StorageOverlay : Feature(
-    "storage_overlay", "Storage Overlay", "shows all cached ender chest pages and backpacks in /storage", Category.GENERAL,
+    "storage_overlay", "storage overlay", "browse ender chest pages and backpacks", Category.GENERAL,
 ) {
-    private const val TOP_BAR = 22
-    private const val MARGIN = 8
-    private const val VANILLA_LABEL = "vanilla view"
-    private const val HINT_LABEL = "click a page to open it"
-    private const val INVENTORY_LABEL = "Inventory"
+    private const val TOP_BAR = ContainerOverlays.TOP_BAR
+    private const val MARGIN = ContainerOverlays.MARGIN
+    private const val PAGE_TOP = TOP_BAR + 4
+    private const val INVENTORY_LABEL = "inventory"
     private const val HIDDEN_SLOT = -100_000
     private const val PLACEHOLDER_ROWS = 1
     private const val MATCH_FILL_ALPHA = 0x50
     private const val DIM_ALPHA = 0xB0
 
-    private val maxColumns = slider("columns", "Max pages per row", 4.0, 1.0..8.0)
+    private val maxColumns = slider("columns", "max pages per row", 4.0, 1.0..8.0)
     private val scrollSpeed = group("scrolling") { slider("scroll_speed", "scroll speed", 24.0, 8.0..96.0) }
     private val invertScroll = group("scrolling") { toggle("invert_scroll", "invert scroll") }
     private val keepScroll = group("scrolling") { toggle("keep_scroll", "keep scroll position") }
     private val hideMenuTooltips = toggle("hide_menu_tooltips", "hide page tooltips in vanilla view")
 
-    private class CachedPage(val stored: StoredStoragePage, val items: List<ItemStack>)
+    private class CachedPage(val stored: StoredStoragePage, val items: List<ItemStack>, var persisted: Boolean)
 
     private data class LayoutKey(
         val width: Int, val height: Int, val columns: Int, val available: Int, val version: Int, val live: StoragePage?, val liveRows: Int,
@@ -64,7 +65,7 @@ internal object StorageOverlay : Feature(
 
     private val logger = LoggerFactory.getLogger(StorageOverlay::class.java)
     private val pages = HashMap<StoragePage, CachedPage>()
-    private val profiles = StorageProfileSelector()
+    private val profiles = StorageProfileSelector(keepChatPinOnWorldChange = true)
     private var profile: String? = null
     private var loadedKey: String? = null
     private var store: StorageStore? = null
@@ -73,17 +74,17 @@ internal object StorageOverlay : Feature(
     private var dismissedScreen: AbstractContainerScreen<*>? = null
     private var livePage: StoragePage? = null
     private var revealLive = false
-    private var vanillaPress = false
     private var knownAvailable = 0
     private val slotHomes = HashMap<Slot, SlotHome>()
     private var scroll = 0
+    private var renderedScroll = 0
     private var layoutKey: LayoutKey? = null
     private var layout = StorageLayout.Layout(emptyList(), 0)
     private var matches: StorageSearchMatches<StoragePage>? = null
     private var matchesKey: Triple<String, Int, Boolean>? = null
 
     init {
-        action("clear_cache", "Clear cached storage") { clearProfileCache() }.describedAs("for the current profile")
+        action("clear_cache", "clear cached storage") { clearProfileCache() }.describedAs("current profile")
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }
@@ -100,9 +101,20 @@ internal object StorageOverlay : Feature(
     override fun onDisable() {
         overlayScreen?.let(::restoreSlots)
         overlayScreen = null
+        livePage = null
     }
 
-    fun cachedItems(): List<ItemStack> = if (enabled && ensureLoaded()) pages.values.flatMap { it.items } else emptyList()
+    fun cachedItems(): List<ItemStack> {
+        if (!enabled || !ensureLoaded()) return emptyList()
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*>
+        val menu = screen?.menu as? ChestMenu
+        val page = screen?.title?.string?.let(StoragePage::fromTitle)
+        val live = if (menu != null && page != null && storageSlotsReady(menu)) liveItems(menu) else null
+        return buildList {
+            for ((cachedPage, data) in pages) if (cachedPage != page || live == null) addAll(data.items)
+            if (live != null) addAll(live)
+        }
+    }
 
     @JvmStatic
     fun hidesBackground(screen: AbstractContainerScreen<*>): Boolean =
@@ -136,43 +148,72 @@ internal object StorageOverlay : Feature(
     private fun bind(screen: AbstractContainerScreen<*>) {
         val title = screen.title.string
         val page = StoragePage.fromTitle(title)
+        val hasRoom = hasRoom(screen, page)
+        if (!hasRoom && overlayScreen === screen) {
+            restoreSlots(screen)
+            overlayScreen = null
+            livePage = null
+        }
         if (screen !== dismissedScreen && (page != null || StoragePage.isStorageMenu(title)) && enabled && GsmMod.skyBlock.inSkyBlock &&
-            ensureLoaded()
+            hasRoom && ensureLoaded()
         ) {
-            if (overlayScreen !== screen && page == null && !keepScroll.value) scroll = 0
+            if (overlayScreen !== screen) {
+                if (page == null && !keepScroll.value) scroll = 0
+                layoutKey = null
+                layout = StorageLayout.Layout(emptyList(), 0)
+            }
             overlayScreen = screen
             livePage = page
             revealLive = page != null
+            val presses = OverlayPresses()
             ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
                 if (!showsStorage(screen)) return@register true
-                if (ContainerSearch.claimClick(screen, event.x(), event.y())) {
-                    vanillaPress = false
-                    return@register false
+                val x = event.x().toInt()
+                val y = event.y().toInt()
+                val search = ContainerSearch.claimClick(screen, event.x(), event.y())
+                val claimed = search || !hitsLiveSlot(screen, x, y)
+                if (presses.press(event.button(), claimed)) {
+                    if (!search && event.button() == InputConstants.MOUSE_BUTTON_LEFT) click(screen, x, y)
+                    false
+                } else {
+                    true
                 }
-                vanillaPress = livePage != null && (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() != null
-                if (vanillaPress) return@register true
-                if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) click(screen, event.x().roundToInt(), event.y().roundToInt())
-                false
             }
-            ScreenMouseEvents.allowMouseRelease(screen).register { _, _ -> !showsStorage(screen) || vanillaPress }
-            ScreenMouseEvents.allowMouseDrag(screen).register { _, _, _, _ -> !showsStorage(screen) || vanillaPress }
-            ScreenMouseEvents.allowMouseScroll(screen).register { _, _, _, _, vertical ->
-                if (!showsStorage(screen)) return@register true
+            ScreenMouseEvents.allowMouseRelease(screen).register { _, event -> !presses.release(event.button()) }
+            ScreenMouseEvents.allowMouseDrag(screen).register { _, event, _, _ -> !presses.owns(event.button()) }
+            ScreenMouseEvents.allowMouseScroll(screen).register { _, mouseX, mouseY, _, vertical ->
+                if (!showsStorage(screen) || vertical == 0.0) return@register true
+                val viewport = pageViewport(screen)
+                val maxScroll = (layout.contentHeight - viewport.height).coerceAtLeast(0)
+                if (maxScroll == 0 || !viewport.contains(mouseX, mouseY)) return@register true
                 val direction = if (invertScroll.value) -1 else 1
-                scroll -= (vertical * scrollSpeed.value * direction).roundToInt()
+                scroll = (scroll - (vertical * scrollSpeed.value * direction).roundToInt()).coerceIn(0, maxScroll)
                 false
             }
         }
         ScreenEvents.remove(screen).register {
             if (overlayScreen === screen) {
+                restoreSlots(screen)
                 overlayScreen = null
                 livePage = null
-                vanillaPress = false
-                slotHomes.clear()
             }
             if (dismissedScreen === screen) dismissedScreen = null
             if (enabled && GsmMod.skyBlock.inSkyBlock) capture(screen)
         }
+    }
+
+    private fun hasRoom(screen: AbstractContainerScreen<*>, page: StoragePage?): Boolean {
+        val storageHeight = PAGE_TOP + StorageLayout.HEADER + StorageLayout.CELL
+        val inventoryHeight = if (page == null) 0 else StorageLayout.INVENTORY_HEIGHT + StorageLayout.GAP
+        return screen.width >= StorageLayout.PANEL_WIDTH + 2 * MARGIN && contentBottom(screen) >= storageHeight + inventoryHeight
+    }
+
+    private fun hitsLiveSlot(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): Boolean {
+        if (livePage == null) return false
+        val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return false
+        val x = slotScreenX(screen, slot)
+        val y = slotScreenY(screen, slot)
+        return slot.isActive && mouseX in x - 1 until x + 17 && mouseY in y - 1 until y + 17
     }
 
     private fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
@@ -180,23 +221,15 @@ internal object StorageOverlay : Feature(
         val font = client.font
         val width = screen.width
         val height = screen.height
-        graphics.fill(0, 0, width, height, UiTheme.scrim)
-        graphics.fill(0, 0, width, TOP_BAR, UiTheme.panel)
-        graphics.text(font, "Storage", MARGIN, 7, UiTheme.text, false)
-        val buttonWidth = font.width(VANILLA_LABEL) + 10
-        val buttonX = width - MARGIN - buttonWidth
-        val hintX = MARGIN + font.width("Storage") + 8
-        if (hintX + font.width(HINT_LABEL) + 6 < buttonX) graphics.text(font, HINT_LABEL, hintX, 7, UiTheme.muted, false)
-        val buttonHovered = mouseX in buttonX until buttonX + buttonWidth && mouseY in 4 until TOP_BAR - 4
-        graphics.fill(buttonX, 4, buttonX + buttonWidth, TOP_BAR - 4, if (buttonHovered) UiTheme.hover else UiTheme.raised)
-        graphics.text(font, VANILLA_LABEL, buttonX + 5, 7, if (buttonHovered) UiTheme.text else UiTheme.secondary, false)
+        ContainerOverlays.drawFrame(graphics, screen, "storage", "", mouseX, mouseY)
         val found = currentMatches(screen)
 
         val current = currentLayout(screen, found)
         val live = livePage
         val inventoryTop = inventoryTop(screen)
-        val viewportTop = TOP_BAR + 4
-        val viewportBottom = viewportBottom(screen)
+        val viewport = pageViewport(screen)
+        val viewportTop = viewport.top
+        val viewportBottom = viewport.bottom
         val livePanel = live?.let { page -> current.panels.firstOrNull { it.page == page } }
         if (revealLive && livePanel != null) {
             scroll = when {
@@ -207,12 +240,14 @@ internal object StorageOverlay : Feature(
             }
             revealLive = false
         }
-        scroll = scroll.coerceIn(0, (current.contentHeight - (viewportBottom - viewportTop)).coerceAtLeast(0))
+        val maxScroll = (current.contentHeight - viewport.height).coerceAtLeast(0)
+        scroll = scroll.coerceIn(0, maxScroll)
+        renderedScroll = scroll
         var hovered: ItemStack? = null
-        val mouseInView = mouseY in viewportTop until viewportBottom
+        val mouseInView = viewport.contains(mouseX.toDouble(), mouseY.toDouble())
         val contentMouseY = mouseY + scroll
         val pose = graphics.pose()
-        graphics.enableScissor(0, viewportTop, width, viewportBottom)
+        graphics.enableScissor(viewport.left, viewportTop, viewport.right, viewportBottom)
         pose.pushMatrix()
         try {
             pose.translate(0f, -scroll.toFloat())
@@ -227,6 +262,7 @@ internal object StorageOverlay : Feature(
             pose.popMatrix()
             graphics.disableScissor()
         }
+        if (maxScroll > 0 && viewport.height > 0) drawScrollbar(graphics, viewport, current.contentHeight, maxScroll)
         if (current.panels.isEmpty()) {
             val message = if (found == null) "no storage pages found" else "no matches"
             graphics.centeredText(font, message, width / 2, height / 2, UiTheme.muted)
@@ -250,6 +286,29 @@ internal object StorageOverlay : Feature(
 
     private fun viewportBottom(screen: AbstractContainerScreen<*>): Int =
         if (livePage == null) contentBottom(screen) else inventoryTop(screen) - StorageLayout.GAP
+
+    private data class PageViewport(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        val height: Int get() = bottom - top
+
+        fun contains(x: Double, y: Double): Boolean = x >= left && x < right && y >= top && y < bottom
+    }
+
+    private fun pageColumns(screen: AbstractContainerScreen<*>): Int =
+        StorageLayout.columns(screen.width - 2 * MARGIN, maxColumns.value.roundToInt())
+
+    private fun pageViewport(screen: AbstractContainerScreen<*>): PageViewport {
+        val width = pageColumns(screen) * (StorageLayout.PANEL_WIDTH + StorageLayout.GAP) - StorageLayout.GAP
+        val left = (screen.width - width) / 2
+        return PageViewport(left, PAGE_TOP, left + width, viewportBottom(screen).coerceAtLeast(PAGE_TOP))
+    }
+
+    private fun drawScrollbar(graphics: GuiGraphicsExtractor, viewport: PageViewport, contentHeight: Int, maxScroll: Int) {
+        val x = viewport.right + 2
+        val thumbHeight = (viewport.height.toDouble() * viewport.height / contentHeight).roundToInt().coerceIn(minOf(8, viewport.height), viewport.height)
+        val thumbY = viewport.top + ((viewport.height - thumbHeight).toDouble() * scroll / maxScroll).roundToInt()
+        graphics.fill(x, viewport.top, x + 3, viewport.bottom, UiTheme.raised)
+        graphics.fill(x, thumbY, x + 3, thumbY + thumbHeight, UiTheme.muted)
+    }
 
     private fun drawInventoryPanel(graphics: GuiGraphicsExtractor, left: Int, top: Int) {
         val font = Minecraft.getInstance().font
@@ -374,13 +433,13 @@ internal object StorageOverlay : Feature(
         }
         val cached = matches ?: return null
         val live = livePage ?: return cached
-        return cached + StorageSearchMatches.find(mapOf(live to liveItems(screen)), ItemStack::isEmpty, ContainerSearch::matches)
+        return cached + StorageSearchMatches.find(mapOf(live to liveItems(screen.menu as ChestMenu)), ItemStack::isEmpty, ContainerSearch::matches)
     }
 
-    private fun liveItems(screen: AbstractContainerScreen<*>): List<ItemStack> {
-        val menu = screen.menu as ChestMenu
-        return (StoragePage.NAVIGATION_SLOTS until menu.rowCount * 9).map { menu.slots[it].item }
-    }
+    private fun liveItems(menu: ChestMenu): List<ItemStack> =
+        (StoragePage.NAVIGATION_SLOTS until menu.rowCount * 9).map { menu.slots[it].item }
+
+    private fun storageSlotsReady(menu: ChestMenu): Boolean = (0 until menu.rowCount * 9).any { menu.slots[it].hasItem() }
 
     private fun renderLive(event: ContainerRenderEvent) {
         val screen = event.screen
@@ -408,13 +467,12 @@ internal object StorageOverlay : Feature(
             if (known and (1 shl index) != 0 && (page == live || found.count(page) > 0)) mask or (1 shl index) else mask
         }
         val liveRows = if (live == null) 0 else (menu.rowCount - 1).coerceIn(1, StoredStoragePage.MAX_SIZE / 9)
-        val columns = StorageLayout.columns(screen.width - 2 * MARGIN, maxColumns.value.roundToInt())
+        val columns = pageColumns(screen)
         val key = LayoutKey(screen.width, screen.height, columns, available, cacheVersion, live, liveRows)
         if (key == layoutKey) return layout
         val shown = StoragePage.all.filterIndexed { index, _ -> available and (1 shl index) != 0 }
             .map { it to if (it == live) liveRows else pages[it]?.stored?.rows ?: PLACEHOLDER_ROWS }
-        val gridWidth = columns * (StorageLayout.PANEL_WIDTH + StorageLayout.GAP) - StorageLayout.GAP
-        layout = StorageLayout.layout(shown, (screen.width - gridWidth) / 2, TOP_BAR + 4, columns)
+        layout = StorageLayout.layout(shown, pageViewport(screen).left, PAGE_TOP, columns)
         layoutKey = key
         return layout
     }
@@ -436,17 +494,15 @@ internal object StorageOverlay : Feature(
     }
 
     private fun click(screen: AbstractContainerScreen<*>, x: Int, y: Int) {
-        val font = Minecraft.getInstance().font
-        val buttonWidth = font.width(VANILLA_LABEL) + 10
-        if (y in 4 until TOP_BAR - 4 && x in screen.width - MARGIN - buttonWidth until screen.width - MARGIN) {
+        if (ContainerOverlays.hitsVanillaButton(screen, x, y)) {
             restoreSlots(screen)
             overlayScreen = null
             livePage = null
             dismissedScreen = screen
             return
         }
-        if (y < TOP_BAR + 4 || y >= viewportBottom(screen)) return
-        val panel = layout.panels.firstOrNull { it.contains(x, y + scroll) } ?: return
+        if (!pageViewport(screen).contains(x.toDouble(), y.toDouble())) return
+        val panel = layout.panels.firstOrNull { it.contains(x, y + renderedScroll) } ?: return
         val live = livePage
         if (live != null) {
             if (panel.page != live) ClientFeedback.sendServerCommand(panel.page.command)
@@ -462,7 +518,7 @@ internal object StorageOverlay : Feature(
         val page = StoragePage.fromTitle(title) ?: return
         val menu = screen.menu as? ChestMenu ?: return
         val size = (menu.rowCount * 9 - StoragePage.NAVIGATION_SLOTS).coerceAtMost(StoredStoragePage.MAX_SIZE)
-        if (size <= 0 || (0 until menu.rowCount * 9).all { menu.slots[it].item.isEmpty }) return
+        if (size <= 0 || !storageSlotsReady(menu)) return
         if (!ensureLoaded()) return
         val ops = registryOps() ?: return
         val stacks = (0 until size).map { menu.slots[StoragePage.NAVIGATION_SLOTS + it].item.copy() }
@@ -475,12 +531,19 @@ internal object StorageOverlay : Feature(
             }
         }
         val stored = StoredStoragePage(title, size, encoded)
-        if (pages[page]?.stored == stored) return
-        pages[page] = CachedPage(stored, stacks)
-        cacheVersion++
+        val previous = pages[page]
+        val cached = if (previous != null && previous.stored == stored) previous else CachedPage(stored, stacks, persisted = false).also {
+            pages[page] = it
+            cacheVersion++
+        }
+        if (cached.persisted) return
+        if (encoded.isEmpty() && stacks.any { !it.isEmpty }) return
+        val target = store ?: return
         try {
-            store?.save(page, stored)
-        } catch (error: IOException) {
+            target.save(page, stored)
+            cached.persisted = true
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
             logger.warn("Could not save {}", page.label, error)
         }
     }
@@ -502,10 +565,10 @@ internal object StorageOverlay : Feature(
         val key = "$uuid/$name"
         if (loadedKey == key) return true
         val ops = registryOps() ?: return false
-        val directory = FabricLoader.getInstance().configDir.resolve("gsm/storage").resolve(uuid.toString()).resolve(name)
-        val next = StorageStore(directory)
-        val loaded = try {
-            next.load { page, error -> logger.warn("Could not read cached {}", page.label, error) }
+        val (next, loaded) = try {
+            val directory = with(GsmPaths.default) { resolveDir(storageDir) }.resolve(uuid.toString()).resolve(name)
+            val target = StorageStore(directory)
+            target to target.load { page, error -> logger.warn("Could not read cached {}", page.label, error) }
         } catch (error: IOException) {
             logger.warn("Could not read cached storage", error)
             return false
@@ -518,7 +581,7 @@ internal object StorageOverlay : Feature(
                     .resultOrPartial { logger.warn("Could not decode slot {} of cached {}: {}", slot, page.label, it) }
                     .ifPresent { items[slot] = it }
             }
-            pages[page] = CachedPage(stored, items)
+            pages[page] = CachedPage(stored, items, persisted = true)
         }
         store = next
         loadedKey = key
@@ -540,6 +603,7 @@ internal object StorageOverlay : Feature(
     }
 
     private fun reset() {
+        profiles.clear()
         profile = null
         loadedKey = null
         store = null

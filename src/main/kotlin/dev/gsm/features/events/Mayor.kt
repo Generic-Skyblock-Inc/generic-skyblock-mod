@@ -24,7 +24,7 @@ internal object Mayor : Feature(
 ) {
     private val mayorHud = group("Display") {
         hud("mayor_hud", "Mayor", HudBounds(x = -8f, y = 170f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("mayor: Diana", " Mythological Ritual", "minister: Paul · EZPZ", "election opens: 2d 4h"))
+            listOf("mayor: Diana", " Mythological Ritual", "minister: Paul, EZPZ", "election opens: 2d 4h"))
     }
     private val showPerks = group("Display") { toggle("show_perks", "show perks", true) }
     private val jerryTimer = group("Jerry") {
@@ -44,16 +44,24 @@ internal object Mayor : Feature(
     init {
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && jerryTimer.value && MayorLogic.isHiddenJerry(event.plain)) {
+            if (!event.actionbar && GsmMod.skyBlock.inSkyBlock && jerryTimer.value && MayorLogic.isHiddenJerry(event.plain)) {
                 jerryReadyAt = nowMs() + MayorLogic.HIDDEN_JERRY_COOLDOWN_MS
                 jerryNotified = false
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
-            jerryReadyAt = null
-            perkSwitchAt = null
+            clearTimers()
         }
         HudManager.registerTextHud(this, mayorHud, ::hudLines)
+    }
+
+    override fun onDisable() = clearTimers()
+
+    private fun clearTimers() {
+        jerryReadyAt = null
+        jerryNotified = false
+        perkSwitchAt = null
+        perkpocalypse = null
     }
 
     private fun onTick(event: ClientTickEvent) {
@@ -61,22 +69,18 @@ internal object Mayor : Feature(
         val now = nowMs()
         val wallNow = System.currentTimeMillis()
         if (!fetching && now >= nextFetchAt) fetch()
-        (event.client.gui.screen() as? AbstractContainerScreen<*>)?.let { readCalendar(it, wallNow) }
         tickJerry(now)
         tickPerkpocalypse(wallNow)
+        (event.client.gui.screen() as? AbstractContainerScreen<*>)?.let { readCalendar(it, wallNow) }
     }
 
     private fun fetch() {
         fetching = true
         val job = HypixelApiSettings.api.fetch({ election(FETCH_INTERVAL_MS) }) { result ->
             fetching = false
-            nextFetchAt = nowMs() + when (result) {
-                is ApiResult.Ok -> {
-                    MayorLogic.parse(result.value)?.let { snapshot = it }
-                    FETCH_INTERVAL_MS
-                }
-                else -> RETRY_INTERVAL_MS
-            }
+            val next = if (result is ApiResult.Ok) MayorLogic.parse(result.value) else null
+            if (next != null) snapshot = next
+            nextFetchAt = nowMs() + if (next != null) FETCH_INTERVAL_MS else RETRY_INTERVAL_MS
         }
         if (job == null) fetching = false
     }
@@ -94,6 +98,10 @@ internal object Mayor : Feature(
     }
 
     private fun tickJerry(now: Long) {
+        if (!jerryTimer.value) {
+            jerryReadyAt = null
+            return
+        }
         val readyAt = jerryReadyAt ?: return
         if (now < readyAt) return
         if (!jerryNotified) {
@@ -118,7 +126,7 @@ internal object Mayor : Feature(
 
     private fun hudLines(): List<String> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
-        return MayorLogic.lines(snapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt, nowMs(), showPerks.value)
+        return MayorLogic.lines(snapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt.takeIf { jerryTimer.value }, nowMs(), showPerks.value)
     }
 
     private const val CALENDAR_TITLE = "Calendar and Events"

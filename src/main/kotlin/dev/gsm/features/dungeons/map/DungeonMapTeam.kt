@@ -39,12 +39,14 @@ internal object DungeonMapTeam {
 
     fun label(players: List<DungeonMapPlayer>, teammates: List<MapTeammate>, selfName: String): List<DungeonMapPlayer> {
         val self = teammates.firstOrNull { it.name.equals(selfName, ignoreCase = true) }
-        val others = teammates.filter { it !== self }.iterator()
+        val others = teammates.iterator()
         return players.map { player ->
             if (player.self) {
                 player.copy(name = selfName, dungeonClass = self?.dungeonClass)
             } else {
-                val teammate = others.asSequence().firstOrNull { !it.dead }
+                val teammate = others.asSequence().firstOrNull {
+                    !it.name.equals(selfName, ignoreCase = true) && !it.dead && it.dungeonClass != null
+                }
                 player.copy(name = teammate?.name, dungeonClass = teammate?.dungeonClass)
             }
         }

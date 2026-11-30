@@ -20,15 +20,6 @@ internal data class PetWheelFile(val pets: List<PetWheelPet> = emptyList())
 
 internal enum class PetWheelToggle { ADDED, REMOVED, FULL }
 
-internal data class PetMenuSlot(val index: Int, val pet: PetWheelPet, val active: Boolean)
-
-internal sealed interface PetMenuMatch {
-    data object Loading : PetMenuMatch
-    data object Missing : PetMenuMatch
-    data object AlreadyActive : PetMenuMatch
-    data class Click(val index: Int) : PetMenuMatch
-}
-
 internal object PetWheelLogic {
     const val MAX_PETS = 8
     private val levelPrefix = Regex("""^\[Lvl \d+]\s*""")
@@ -42,12 +33,6 @@ internal object PetWheelLogic {
             favourites.size >= MAX_PETS -> favourites to PetWheelToggle.FULL
             else -> favourites + pet to PetWheelToggle.ADDED
         }
-    }
-
-    fun match(target: PetWheelPet, menu: List<PetMenuSlot>): PetMenuMatch {
-        if (menu.isEmpty()) return PetMenuMatch.Loading
-        val slot = menu.firstOrNull { it.pet.sameAs(target) } ?: return PetMenuMatch.Missing
-        return if (slot.active) PetMenuMatch.AlreadyActive else PetMenuMatch.Click(slot.index)
     }
 }
 

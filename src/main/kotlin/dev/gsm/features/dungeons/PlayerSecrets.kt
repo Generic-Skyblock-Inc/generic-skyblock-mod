@@ -21,7 +21,7 @@ internal object PlayerSecrets : Feature(
     "player_secrets_tracker", "Player Secrets Tracker", "secrets each teammate found this run",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private const val KEY_REJECTED_MESSAGE = "Hypixel rejected your API key, set a new one in GSM settings"
+    private const val KEY_REJECTED_MESSAGE = "hypixel rejected your api key, set a new one in gsm settings"
 
     private val display = hud(
         "hud", "player secrets", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),

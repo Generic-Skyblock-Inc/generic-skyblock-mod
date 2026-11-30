@@ -20,14 +20,19 @@ internal class ArrowGuessSolver(private val isValid: (BlockPos) -> Boolean) {
         points.clear()
     }
 
+    fun clear() {
+        reset()
+        recentArrows.clear()
+    }
+
     fun particle(position: Vec3, color: ArrowColor, now: Long): List<BlockPos>? {
         if (now - lastPointMs > STALE_MS || points.size >= MAX_POINTS) points.clear()
         lastPointMs = now
         points += position
         val ray = detect() ?: return null
+        points.clear()
         recentArrows.values.removeAll { now - it > RECENT_ARROW_MS }
         if (recentArrows.put(ray, now) != null) return null
-        points.clear()
         return candidates(ray, color.range)
     }
 
@@ -54,7 +59,7 @@ internal class ArrowGuessSolver(private val isValid: (BlockPos) -> Boolean) {
         val axis = (0..2).filter { abs(end[it] - origin[it]) > 0.9 }.minByOrNull { abs(end[it] - origin[it]) } ?: return emptyList()
         if (abs(direction[axis]) < EPSILON) return emptyList()
 
-        data class Candidate(val block: BlockPos, val score: Double, val distance: Double)
+        data class Candidate(val block: BlockPos, val score: Double)
         val candidates = LinkedHashMap<BlockPos, Candidate>()
         val steps = abs(end[axis] - origin[axis]).toInt()
         for (i in 1..steps) {
@@ -62,13 +67,13 @@ internal class ArrowGuessSolver(private val isValid: (BlockPos) -> Boolean) {
             val t = (value - origin[axis]) / direction[axis]
             val point = ray.origin.add(ray.direction.scale(t))
             val block = BlockPos(floor(point.x).toInt(), floor(point.y).toInt(), floor(point.z).toInt())
-            if (!inHub(block) || !isValid(block)) continue
             val distance = point.distanceTo(ray.origin)
+            if (distance.toInt() !in range || !inHub(block) || !isValid(block)) continue
             val score = distanceToRay(ray, Vec3(block.x + 0.5, block.y + 0.5, block.z + 0.5)) * SCORE_SCALE / distance
-            candidates[block] = Candidate(block, score, distance)
+            candidates[block] = Candidate(block, score)
         }
         val best = candidates.values.minOfOrNull { it.score } ?: return emptyList()
-        return candidates.values.filter { abs(it.score - best) <= SCORE_TIE && it.distance.toInt() in range }.map { it.block }
+        return candidates.values.filter { abs(it.score - best) <= SCORE_TIE }.map { it.block }
     }
 
     private fun findLine(): List<Vec3>? {

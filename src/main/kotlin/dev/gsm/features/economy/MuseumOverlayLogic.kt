@@ -10,8 +10,15 @@ import kotlinx.serialization.json.contentOrNull
 
 internal data class MuseumEntry(val id: String, val name: String, val pieces: List<String>, val upgrade: String?)
 
-internal class MuseumCatalog(val entries: Map<String, MuseumEntry>, private val entriesByItem: Map<String, List<String>>) {
+internal class MuseumCatalog(
+    val entries: Map<String, MuseumEntry>,
+    private val entriesByItem: Map<String, List<String>>,
+    private val aliases: Map<String, String> = emptyMap(),
+    private val itemNames: Map<String, String> = emptyMap(),
+) {
     fun entriesFor(itemId: String): List<String> = entriesByItem[itemId].orEmpty()
+    fun canonicalItemId(itemId: String): String = aliases[itemId] ?: itemId
+    fun itemName(itemId: String): String = itemNames[itemId] ?: itemId
 
     fun isDonated(entryId: String, donated: Set<String>): Boolean {
         var current: String? = entryId
@@ -37,17 +44,19 @@ internal object MuseumParser {
         val setUpgrades = mutableMapOf<String, String>()
         val entriesByItem = mutableMapOf<String, MutableList<String>>()
         val aliases = mutableMapOf<String, String>()
+        val itemNames = mutableMapOf<String, String>()
         for (element in items) {
             val item = element as? JsonObject ?: continue
             val id = item.string("id") ?: continue
             val museum = item["museum_data"] as? JsonObject ?: continue
+            val name = item.string("name")?.let(::stripFormatting)?.trim()?.ifEmpty { null } ?: id
+            itemNames[id] = name
             val upgrades = (museum["parent"] as? JsonObject).orEmpty()
             val sets = (museum["armor_set_donation_xp"] as? JsonObject)?.keys.orEmpty()
             (museum["mapped_item_ids"] as? JsonArray)?.forEach { mapped ->
                 (mapped as? JsonPrimitive)?.contentOrNull?.let { aliases[it] = id }
             }
             if (sets.isEmpty()) {
-                val name = item.string("name")?.let(::stripFormatting)?.trim()?.ifEmpty { null } ?: id
                 singles[id] = MuseumEntry(id, name, listOf(id), (upgrades[id] as? JsonPrimitive)?.contentOrNull)
                 entriesByItem.getOrPut(id) { mutableListOf() }.add(id)
             } else {
@@ -58,15 +67,19 @@ internal object MuseumParser {
                 }
             }
         }
-        for ((alias, base) in aliases) {
-            if (alias !in entriesByItem) entriesByItem[alias] = entriesByItem[base] ?: continue
+        val mappedAliases = buildMap {
+            for ((alias, base) in aliases) {
+                if (alias in entriesByItem) continue
+                entriesByItem[alias] = entriesByItem[base] ?: continue
+                put(alias, base)
+            }
         }
         val entries = LinkedHashMap<String, MuseumEntry>(singles)
         for ((set, pieces) in setPieces) {
             if (set in entries) continue
             entries[set] = MuseumEntry(set, setName(set), pieces.toList(), setUpgrades[set])
         }
-        return MuseumCatalog(entries, entriesByItem)
+        return MuseumCatalog(entries, entriesByItem, mappedAliases, itemNames)
     }
 
     fun profileId(root: JsonObject, profileName: String?): String? {
@@ -107,16 +120,26 @@ internal object MuseumOverlayLogic {
         catalog: MuseumCatalog, donated: Set<String>, ownedItemIds: Collection<String>, price: (String) -> Double?, cheapestLimit: Int,
     ): Summary {
         val missing = catalog.entries.values.filterNot { catalog.isDonated(it.id, donated) }
-        val missingIds = missing.mapTo(mutableSetOf()) { it.id }
-        val ownedIds = ownedItemIds.flatMap(catalog::entriesFor).filter { it in missingIds }.toSet()
-        val owned = ownedIds.mapNotNull { catalog.entries[it] }.sortedBy { it.name }.map { Pick(it, entryPrice(it, price)) }
-        val cheapest = missing.asSequence()
-            .filter { it.id !in ownedIds }
-            .mapNotNull { entry -> entryPrice(entry, price)?.let { Pick(entry, it) } }
+        val ownedIds = ownedItemIds.mapTo(hashSetOf(), catalog::canonicalItemId)
+        val owned = mutableListOf<Pick>()
+        val unowned = mutableListOf<Pick>()
+        for (entry in missing) {
+            val pieces = entry.pieces.filterNot(ownedIds::contains)
+            if (pieces.isEmpty()) {
+                owned += Pick(entry, entryPrice(entry, price))
+                continue
+            }
+            val unownedEntry = if (pieces.size == entry.pieces.size) entry else entry.copy(
+                name = "${entry.name}, missing ${pieces.joinToString(transform = catalog::itemName)}",
+                pieces = pieces,
+            )
+            entryPrice(unownedEntry, price)?.let { unowned += Pick(unownedEntry, it) }
+        }
+        val cheapest = unowned.asSequence()
             .sortedBy { it.price }
             .take(cheapestLimit.coerceAtLeast(0))
             .toList()
-        return Summary(owned, cheapest, missing.size)
+        return Summary(owned.sortedBy { it.entry.name }, cheapest, missing.size)
     }
 
     fun entryPrice(entry: MuseumEntry, price: (String) -> Double?): Double? {

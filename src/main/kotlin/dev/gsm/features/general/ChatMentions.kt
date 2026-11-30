@@ -9,21 +9,24 @@ import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 
 internal object ChatMentions : Feature(
-    "chat_mentions", "chat mentions", "highlights and pings when someone says your name", Category.CHAT, defaultEnabled = true,
+    "chat_mentions", "chat mentions", "highlight your name or other words in chat", Category.CHAT, defaultEnabled = true,
 ) {
     private val ownName = toggle("own_name", "your name", true)
     private val words = text("words", "other words").describedAs("comma separated")
     private val highlight = toggle("highlight", "highlight", true)
     private val highlightColor = color("highlight_color", "highlight color", 0xFFFFAA00.toInt())
-    private val sound = toggle("sound", "sound", true)
-    private val toast = toggle("toast", "popup", true)
+    private val sound = toggle("sound", "mention sound")
+    private val toast = toggle("toast", "mention popup")
     private val matcher = MentionMatcher()
 
     fun onMessage(plain: String): List<IntRange> {
         if (!enabled || !ownName.value && words.value.isBlank()) return emptyList()
         val name = Minecraft.getInstance().player?.gameProfile?.name ?: return emptyList()
         val mention = matcher.match(plain, name, ownName.value, words.value) ?: return emptyList()
-        if (sound.value) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 0.6f, pitch = 1f)
+        if (sound.value && PopupAlerts.enabled && PopupAlerts.soundEnabled.value) {
+            val volume = PopupAlerts.soundVolume.value.toFloat()
+            if (volume > 0f) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = volume, pitch = 1f)
+        }
         if (toast.value) PopupManager.toast("chat mention", "${mention.sender}: ${mention.snippet}")
         return if (highlight.value) mention.ranges else emptyList()
     }

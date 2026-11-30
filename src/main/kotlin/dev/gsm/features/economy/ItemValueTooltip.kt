@@ -60,10 +60,11 @@ internal object ItemValueTooltip : Feature(
         val count = if (stackTotal.value) stack.count else 1
         return buildList {
             item.marketId?.let { marketId ->
-                val quote = if (bazaar.value) snapshot.bazaar[marketId] else null
-                val bin = if (lowestBin.value && quote == null) snapshot.lowestBin[marketId] else null
+                val marketQuote = EconomyPrices.bazaarQuote(snapshot, marketId)
+                val quote = marketQuote.takeIf { bazaar.value }
+                val bin = if (lowestBin.value) snapshot.lowestBinQuote(marketId) else null
                 valueLines(quote, bin, count, item.isUpgraded).forEach { add(Component.literal(it).withStyle(ChatFormatting.GRAY)) }
-                if (avgBin.value && snapshot.bazaar[marketId] == null) {
+                if (avgBin.value && marketQuote == null) {
                     val averages = AvgBinWindow.entries.mapNotNull { window -> GsmMod.prices.averageLowestBin(marketId, window)?.let { window to it } }
                     avgBinText(averages)?.let { add(labelLine("avg bin", it)) }
                 }
@@ -122,11 +123,12 @@ private fun formatSmallCoins(amount: Double): String =
 internal fun estimateText(estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String): List<Pair<String, String?>> {
     if (estimate.components.isEmpty()) return emptyList()
     return buildList {
-        add("estimated value" to formatCoins(estimate.total))
+        add("estimated value" to (EconomyPrices.positivePrice(estimate.total)?.let(::formatCoins) ?: "no price"))
         if (!breakdown) return@buildList
         estimate.base?.let { add(" base" to formatPrice(it)) }
         for (component in estimate.components) {
-            add(" ${component.label}" to formatCoins(component.coins))
+            val value = if (component.items.any { it.unitPrice != null }) formatCoins(component.coins) else "no price"
+            add(" ${component.label}" to value)
             if (component.items.size == 1 && component.items[0].unitPrice != null) continue
             val sorted = component.items.sortedByDescending { it.coins }
             sorted.take(MAX_DETAIL_LINES).forEach { add("   ${amountPrefix(it)}${name(it.id)}" to formatPrice(it)) }
@@ -145,22 +147,29 @@ private fun formatPrice(item: PricedItem): String = item.unitPrice?.let { format
 internal fun avgBinText(averages: List<Pair<AvgBinWindow, Double>>): String? =
     averages.takeIf { it.isNotEmpty() }?.joinToString(" / ") { (window, price) -> "${formatCoins(price)} ${window.label}" }
 
-internal fun valueLines(bazaar: BazaarPrice?, lowestBin: Double?, count: Int, basePrice: Boolean = false): List<String> =
-    when {
-        bazaar != null -> buildList {
-            add("${if (basePrice) "Base Bazaar" else "Bazaar"}: ${formatCoins(bazaar.sellPrice)} (sell) / ${formatCoins(bazaar.buyPrice)} (buy)")
+internal fun valueLines(bazaar: BazaarPrice?, lowestBin: Double?, count: Int, basePrice: Boolean = false): List<String> {
+    val sell = bazaar?.sellPrice?.let(EconomyPrices::positivePrice)
+    val buy = bazaar?.buyPrice?.let(EconomyPrices::positivePrice)
+    val bin = lowestBin?.let(EconomyPrices::positivePrice)
+    return when {
+        sell != null || buy != null -> buildList {
+            add("${if (basePrice) "Base Bazaar" else "Bazaar"}: ${marketValue(sell, 1)} (sell) / ${marketValue(buy, 1)} (buy)")
             if (count > 1) {
-                val sellTotal = formatCoins(bazaar.sellPrice * count)
-                val buyTotal = formatCoins(bazaar.buyPrice * count)
+                val sellTotal = marketValue(sell, count)
+                val buyTotal = marketValue(buy, count)
                 add("${if (basePrice) "Base stack" else "Stack"}: $sellTotal (sell) / $buyTotal (buy)")
             }
         }
-        lowestBin != null -> buildList {
-            add("${if (basePrice) "Base Lowest BIN" else "Lowest BIN"}: ${formatCoins(lowestBin)}")
-            if (count > 1) add("${if (basePrice) "Base stack" else "Stack"}: ${formatCoins(lowestBin * count)}")
+        bin != null -> buildList {
+            add("${if (basePrice) "Base Lowest BIN" else "Lowest BIN"}: ${formatCoins(bin)}")
+            if (count > 1) add("${if (basePrice) "Base stack" else "Stack"}: ${marketValue(bin, count)}")
         }
         else -> emptyList()
     }
+}
+
+private fun marketValue(unit: Double?, count: Int): String =
+    unit?.times(count)?.let(EconomyPrices::positivePrice)?.let(::formatCoins) ?: "no price"
 
 internal object ItemValueNames {
     private val enchantment = Regex("""^ENCHANTMENT_(.+)_(\d+)$""")

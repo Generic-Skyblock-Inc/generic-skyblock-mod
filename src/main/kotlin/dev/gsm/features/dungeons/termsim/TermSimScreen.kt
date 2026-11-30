@@ -37,30 +37,37 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
     }
 
     private fun addPicker() {
-        val left = width / 2 - BUTTON_WIDTH / 2
-        val top = (height - (TerminalType.entries.size + 2) * ROW_STEP) / 2
-        TerminalType.entries.forEachIndexed { row, type ->
-            addPickerButton(pickerLabel(type), left, top + row * ROW_STEP) { start(TermSimMode.Single(type)) }
+        val buttonCount = TerminalType.entries.size + 2
+        val columns = if (height < buttonCount * ROW_STEP + PICKER_HEADER) 2 else 1
+        val rows = (buttonCount + columns - 1) / columns
+        val buttonWidth = minOf(BUTTON_WIDTH, (width - MARGIN * (columns + 1)) / columns).coerceAtLeast(1)
+        val left = (width - buttonWidth * columns - MARGIN * (columns - 1)) / 2
+        val top = ((height - rows * ROW_STEP + PICKER_HEADER) / 2).coerceAtLeast(PICKER_HEADER)
+        fun button(index: Int, label: String, onPress: () -> Unit) {
+            val x = left + (index % columns) * (buttonWidth + MARGIN)
+            val y = top + index / columns * ROW_STEP
+            val text = font.plainSubstrByWidth(label, (buttonWidth - MARGIN).coerceAtLeast(0))
+            addRenderableWidget(Button.builder(Component.literal(text)) { onPress() }.bounds(x, y, buttonWidth, BUTTON_HEIGHT).build())
         }
-        addPickerButton("random", left, top + TerminalType.entries.size * ROW_STEP) { start(TermSimMode.Shuffle) }
+        TerminalType.entries.forEachIndexed { index, type ->
+            button(index, pickerLabel(type)) { start(TermSimMode.Single(type)) }
+        }
+        button(buttonCount - 2, "random") { start(TermSimMode.Shuffle) }
         val resetLabel = if (confirmReset) "click again to reset pbs" else "reset pbs"
-        addPickerButton(resetLabel, left, top + (TerminalType.entries.size + 1) * ROW_STEP) { resetRecords() }
-    }
-
-    private fun addPickerButton(label: String, x: Int, y: Int, onPress: () -> Unit) {
-        addRenderableWidget(Button.builder(Component.literal(label)) { onPress() }.bounds(x, y, BUTTON_WIDTH, BUTTON_HEIGHT).build())
+        button(buttonCount - 1, resetLabel, ::resetRecords)
     }
 
     private fun addBackButton() {
         addRenderableWidget(Button.builder(Component.literal("back")) {
             session = null
+            stacks.clear()
             rebuildWidgets()
         }.bounds(MARGIN, MARGIN, BACK_WIDTH, BUTTON_HEIGHT).build())
     }
 
     private fun pickerLabel(type: TerminalType): String {
         val best = records.best(type)?.let { "pb ${seconds(it)}" } ?: "no pb"
-        return "${type.label.lowercase()} · $best"
+        return "${type.label.lowercase()}, $best"
     }
 
     private fun start(mode: TermSimMode) {
@@ -92,8 +99,7 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
         super.extractRenderState(graphics, mouseX, mouseY, a)
         val current = session
         if (current == null) {
-            val top = (height - (TerminalType.entries.size + 2) * ROW_STEP) / 2
-            graphics.centeredText(font, "terminal simulator", width / 2, top - 16, UiTheme.text)
+            graphics.centeredText(font, "terminal simulator", width / 2, MARGIN, UiTheme.text)
             return
         }
         drawSession(graphics, current, mouseX, mouseY)
@@ -102,12 +108,12 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
     private fun drawSession(graphics: GuiGraphicsExtractor, current: TermSimSession, mouseX: Int, mouseY: Int) {
         val board = current.board
         graphics.centeredText(font, board.title, width / 2, MARGIN + 4, UiTheme.text)
-        val best = records.best(board.type)?.let { " · pb ${seconds(it)}" }.orEmpty()
-        val status = "${seconds(current.elapsedMs)} · misclicks ${current.misclicks}$best"
+        val best = records.best(board.type)?.let { ", pb ${seconds(it)}" }.orEmpty()
+        val status = "${seconds(current.elapsedMs)}, misclicks ${current.misclicks}$best"
         graphics.centeredText(font, status, width / 2, MARGIN + 16, UiTheme.muted)
         current.lastRun?.let { run ->
             val note = if (run.newBest) " new pb" else ""
-            val text = "last ${run.type.label.lowercase()} ${seconds(run.millis)} · misclicks ${run.misclicks}$note"
+            val text = "last ${run.type.label.lowercase()} ${seconds(run.millis)}, misclicks ${run.misclicks}$note"
             graphics.centeredText(font, text, width / 2, MARGIN + 28, if (run.newBest) UiTheme.accent else UiTheme.muted)
         }
         val layout = layout(board.type)
@@ -143,7 +149,10 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
         val index = layout(current.board.type).slotAt(floor(event.x()).toInt(), floor(event.y()).toInt()) ?: return false
         when (current.click(index, button)) {
             TermSimClick.CORRECT -> ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 1f, pitch = 1f)
-            TermSimClick.SOLVED -> ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP, volume = 1f, pitch = 1f)
+            TermSimClick.SOLVED -> {
+                stacks.clear()
+                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP, volume = 1f, pitch = 1f)
+            }
             TermSimClick.WRONG -> ClientFeedback.playSound(SoundEvents.VILLAGER_NO, volume = 0.6f, pitch = 1f)
             TermSimClick.IGNORED -> Unit
         }
@@ -163,6 +172,7 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
     private companion object {
         const val MARGIN = 8
         const val HEADER = 44
+        const val PICKER_HEADER = 28
         const val CELL_SIZE = 26
         const val CELL_GAP = 2
         const val ITEM_SIZE = 16

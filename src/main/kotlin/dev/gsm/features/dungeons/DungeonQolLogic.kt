@@ -109,20 +109,21 @@ internal class DungeonKeyTracker {
 internal class WatcherMoveTimer {
     private var bloodOpenedTick: Long? = null
     private var moveAtTick: Long? = null
+    private var moveObserved = false
 
     val bloodOpened: Boolean get() = bloodOpenedTick != null
 
     fun observe(raw: String, tick: Long): Int? {
         val line = stripFormatting(raw).trim()
         if (line in OPEN_LINES) {
-            bloodOpenedTick = tick
-            moveAtTick = null
+            if (bloodOpenedTick == null) bloodOpenedTick = tick
             return null
         }
-        if (line != MOVE_LINE) return null
+        if (line != MOVE_LINE || moveObserved) return null
         val opened = bloodOpenedTick ?: return null
         val moveAt = opened + (predictedMoveTicks(tick - opened) ?: return null)
         moveAtTick = moveAt
+        moveObserved = true
         return (moveAt - tick).toInt()
     }
 
@@ -138,6 +139,7 @@ internal class WatcherMoveTimer {
     fun clear() {
         bloodOpenedTick = null
         moveAtTick = null
+        moveObserved = false
     }
 
     companion object {
@@ -194,31 +196,12 @@ internal object TankRange {
     }
 }
 
-internal class StartConfirmation(private val windowMs: Long) {
-    private var armedAt: Long? = null
+internal object ReadyParty {
+    const val FULL_PARTY = 5
+    const val MENU_TITLE = "Ready Up"
+    private val partyHeader = Regex("""^Party \(([1-5])\)$""")
 
-    fun allowsStart(partySize: Int?, now: Long): Boolean {
-        if (partySize == null || partySize >= FULL_PARTY) return true
-        val armed = armedAt
-        if (armed != null && now - armed in 0..windowMs) {
-            armedAt = null
-            return true
-        }
-        armedAt = now
-        return false
-    }
-
-    fun clear() {
-        armedAt = null
-    }
-
-    companion object {
-        const val FULL_PARTY = 5
-        const val MENU_TITLE = "Ready Up"
-        private val partyHeader = Regex("""^Party \(([1-5])\)$""")
-
-        fun partySize(tabLines: List<String>): Int? = tabLines.firstNotNullOfOrNull { line ->
-            partyHeader.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.toInt()
-        }
+    fun partySize(tabLines: List<String>): Int? = tabLines.firstNotNullOfOrNull { line ->
+        partyHeader.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.toInt()
     }
 }

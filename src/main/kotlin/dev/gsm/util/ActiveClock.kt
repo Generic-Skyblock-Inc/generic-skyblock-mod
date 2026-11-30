@@ -9,8 +9,15 @@ internal class ActiveClock(private val pauseAfterMs: Long) {
     val running: Boolean get() = lastActivity != null
     val lastActivityAt: Long? get() = lastActivity
 
-    fun activity(now: Long) {
-        tick(now)
+    fun activity(now: Long, activeSince: Long? = null) {
+        if (activeSince == null) {
+            tick(now)
+        } else {
+            val previous = sampledAt ?: activeSince
+            if (previous < activeSince) tick(activeSince)
+            elapsed += (now - maxOf(previous, activeSince)).coerceAtLeast(0L)
+            sampledAt = now
+        }
         lastActivity = now
     }
 

@@ -47,12 +47,12 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 internal object Greenhouse : Feature(
-    "greenhouse_helper", "Greenhouse Helper", "previews a pasted layout in your greenhouse",
+    "greenhouse_helper", "greenhouse helper", "layout preview and greenhouse solvers",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val mutationSpots = toggle("mutation_spots", "Show mutation spots", true)
+    private val mutationSpots = toggle("mutation_spots", "mutation spots", true)
     private val growthReminder = group("Growth Stage") {
-        toggle("growth_reminder", "Growth stage reminder", true).describedAs("open crop diagnostics to start the timer")
+        toggle("growth_reminder", "growth reminder", true).describedAs("open crop diagnostics to sync the timer")
     }
     private val growthHud = group("Growth Stage") {
         hud("growth_stage", "Growth stage timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Next growth stage: 1h 12m"))
@@ -67,7 +67,7 @@ internal object Greenhouse : Feature(
     private var ticks = 0
 
     private data class Preview(val corner: Corner, val markers: List<Marker>)
-    private data class DnaHint(val stateId: Int, val swap: Swap?)
+    private data class DnaHint(val screen: AbstractContainerScreen<*>, val stateId: Int, val swap: Swap?)
 
     private var phantomSearching = false
     private var phantomLastX: Double? = null
@@ -76,12 +76,12 @@ internal object Greenhouse : Feature(
     @Volatile
     private var phantomCells = emptySet<Cell>()
     private var dnaHint: DnaHint? = null
-    private var growthNotified = false
+    private var notifiedGrowthAt: Long? = null
 
     init {
         group("Layout") {
-            action("paste", "Paste layout from clipboard") { paste() }
-                .describedAs("skyshards or skymutations link, stand in your greenhouse plot")
+            action("paste", "paste layout") { paste() }
+                .describedAs("paste a skyshards or skymutations link")
             action("rotate_left", "Rotate left") { transform(Layout::rotatedLeft) }
             action("rotate_right", "Rotate right") { transform(Layout::rotatedRight) }
             action("mirror", "Mirror") { transform(Layout::mirrored) }
@@ -113,6 +113,7 @@ internal object Greenhouse : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> {
             preview = null
             resetPhantomleaf()
+            dnaHint = null
             GardenProfileStore.worldChanged()
         }
         HudManager.registerTextHud(this, growthHud) {
@@ -139,15 +140,15 @@ internal object Greenhouse : Feature(
         val known = GardenProfileStore.current()?.greenhouseNextStageAt
         if (known != null && abs(known - at) < GROWTH_SYNC_TOLERANCE_MS) return
         GardenProfileStore.update { it.copy(greenhouseNextStageAt = at) }
-        growthNotified = false
     }
 
     private fun checkGrowth() {
-        if (!growthReminder.value || growthNotified) return
+        if (!growthReminder.value) return
         val at = GardenProfileStore.current()?.greenhouseNextStageAt ?: return
-        if (System.currentTimeMillis() < at) return
-        growthNotified = true
-        if (System.currentTimeMillis() - at > GROWTH_STALE_MS) return
+        val elapsed = System.currentTimeMillis() - at
+        if (at == notifiedGrowthAt || elapsed < 0) return
+        notifiedGrowthAt = at
+        if (elapsed > GROWTH_STALE_MS) return
         PopupManager.toast("Greenhouse", "growth stage ready", sound = SoundEvents.NOTE_BLOCK_PLING.value())
     }
 
@@ -189,7 +190,8 @@ internal object Greenhouse : Feature(
         if (!dnaSolver.value || !GreenhouseExtrasLogic.isDnaMenu(event.screen.title.string)) return
         val slots = event.screen.chestSlots()
         val stateId = event.screen.menu.stateId
-        val hint = dnaHint?.takeIf { it.stateId == stateId } ?: DnaHint(stateId, solveDna(slots.map { it.item })).also { dnaHint = it }
+        val hint = dnaHint?.takeIf { it.screen === event.screen && it.stateId == stateId }
+            ?: DnaHint(event.screen, stateId, solveDna(slots.map { it.item })).also { dnaHint = it }
         val swap = hint.swap ?: return
         for (row in listOf(swap.first, swap.second)) {
             slots.getOrNull(GreenhouseExtrasLogic.dnaSlot(swap.column, row))?.let { event.highlightSlot(it, SPOT) }
@@ -219,17 +221,17 @@ internal object Greenhouse : Feature(
         val client = Minecraft.getInstance()
         val player = client.player
         if (player == null || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) {
-            ClientFeedback.sendClientMessage("Greenhouse: stand in your greenhouse plot to paste a layout")
+            ClientFeedback.sendClientMessage("greenhouse: stand in your greenhouse plot to paste a layout")
             return
         }
         val decoded = GreenhouseLogic.decode(client.keyboardHandler.clipboard)
         if (decoded == null) {
-            ClientFeedback.sendClientMessage("Greenhouse: clipboard has no valid layout")
+            ClientFeedback.sendClientMessage("greenhouse: clipboard has no valid layout")
             return
         }
         layout = decoded
         corner = GreenhouseLogic.corner(player.x, player.z)
-        ClientFeedback.sendClientMessage("Greenhouse: layout loaded")
+        ClientFeedback.sendClientMessage("greenhouse: layout loaded")
         refresh(client)
     }
 

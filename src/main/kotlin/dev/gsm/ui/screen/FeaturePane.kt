@@ -25,7 +25,8 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
     private var reset = enableRow
     private var body = enableRow
     private var animation = 0f
-    val hasActivePopup: Boolean get() = controls.hasActivePopup
+    val hasActivePopup: Boolean get() = controls.hasPopup
+    val dragging get() = controls.dragging
 
     fun draw(
         draw: UiDraw,
@@ -47,9 +48,9 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
         val cardWidth = layout.header.w
         val inner = layout.innerX
         val rowWidth = layout.rowWidth
-        val description = feature.description
+        val description = feature.description.lowercase().trimEnd('.')
         val header = layout.header
-        draw.withHoverSuppressed(controls.hasActivePopup) {
+        draw.withHoverSuppressed(controls.hasPopup) {
             enableRow = if (feature.toggleable) header else UiRect(0f, 0f, 0f, 0f)
             if (feature.toggleable) {
                 val over = draw.hovered(header)
@@ -60,7 +61,7 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
                 animation = UiAnim.approach(animation, if (feature.enabled) 1f else 0f, seconds)
                 draw.toggle(toggle, animation)
                 val labelY = if (description.isEmpty()) header.cy else header.cy - 8.5f
-                draw.text("Enabled", inner, labelY, maxWidth = textWidth, strong = true)
+                draw.text("enabled", inner, labelY, maxWidth = textWidth, strong = true)
                 if (description.isNotEmpty()) draw.text(description, inner, labelY + 17, UiTheme.muted, UiTheme.smallSize, textWidth)
             } else if (description.isNotEmpty()) {
                 draw.card(header)
@@ -68,11 +69,14 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
             }
 
             body = layout.body
-            val groups = settings.groupBy(SettingEntry::group)
-            val heights = settings.associateWith { controls.height(it, rowWidth) }
-            val hidden = feature.settings.size - settings.size
-            val noteHeight = if (settings.isEmpty() || hidden > 0) NOTE_HEIGHT else 0f
-            val contentHeight = RESET_ROW_HEIGHT + noteHeight + groups.entries.sumOf { (group, entries) ->
+            val visible = feature.settings.filterTo(mutableSetOf()) { it.visibleWhen() }
+            val shown = settings.filter(visible::contains)
+            val groups = shown.groupBy(SettingEntry::group)
+            val heights = shown.associateWith { controls.height(it, rowWidth) }
+            val hidden = visible.size - shown.size
+            val noteHeight = if (shown.isEmpty() || hidden > 0) NOTE_HEIGHT else 0f
+            val resetHeight = if (feature.settings.isNotEmpty()) RESET_ROW_HEIGHT else 0f
+            val contentHeight = resetHeight + noteHeight + groups.entries.sumOf { (group, entries) ->
                 (if (group == null) 0.0 else GROUP_HEIGHT.toDouble()) + entries.sumOf { checkNotNull(heights[it]).toDouble() } +
                     CARD_INSET * 2 + FEATURE_CARD_GAP
             }.toFloat()
@@ -81,7 +85,7 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
             draw.clipped(body) {
                 for ((group, entries) in groups) {
                     if (group != null) {
-                        draw.text(group, left + 2, y + GROUP_HEIGHT / 2 + 1, UiTheme.secondary, UiTheme.smallSize, cardWidth - 4, strong = true)
+                        draw.text(group.lowercase(), left + 2, y + GROUP_HEIGHT / 2 + 1, UiTheme.secondary, UiTheme.smallSize, cardWidth - 4, strong = true)
                         y += GROUP_HEIGHT
                     }
                     val groupHeight = entries.sumOf { checkNotNull(heights[it]).toDouble() }.toFloat() + CARD_INSET * 2
@@ -97,14 +101,15 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
                 }
                 if (noteHeight > 0f) {
                     val note = when {
-                        hidden > 0 && settings.isEmpty() -> "No settings match the search"
+                        hidden > 0 && shown.isEmpty() -> "no settings match"
                         hidden > 0 -> "$hidden more hidden by the search"
-                        else -> "No settings"
+                        else -> "no settings"
                     }
                     draw.text(note, left + 2, y + NOTE_HEIGHT / 2 - 2, UiTheme.muted, maxWidth = cardWidth)
                     y += NOTE_HEIGHT
                 }
-                reset = UiRect(left, y + 4, SkijaFonts.measureWidth(RESET_LABEL, UiTheme.bodySize) + 28, UiTheme.controlHeight)
+                val resetWidth = minOf(cardWidth, SkijaFonts.measureWidth(RESET_LABEL, UiTheme.bodySize) + 28)
+                reset = UiRect(left, y + 4, resetWidth, UiTheme.controlHeight)
                 if (feature.settings.isNotEmpty()) draw.button(reset, RESET_LABEL)
             }
             scroll.draw(draw)
@@ -132,7 +137,11 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
 
     fun wheel(x: Float, y: Float, amount: Double) = controls.wheel(x, y, amount) || scroll.wheel(x, y, amount)
     fun drag(x: Float, y: Float) = controls.drag(x, y) || scroll.drag(y)
-    fun release() = controls.release() || scroll.release()
+    fun release(): Boolean {
+        val setting = controls.release()
+        val scrollbar = scroll.release()
+        return setting || scrollbar
+    }
     fun key(event: KeyEvent) = controls.key(event)
     fun type(event: CharacterEvent) = controls.type(event)
 
@@ -145,7 +154,7 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
 
     companion object {
         const val PADDING = 18f
-        private const val RESET_LABEL = "Reset to defaults"
+        private const val RESET_LABEL = "reset to defaults"
         private const val RESET_ROW_HEIGHT = 40f
         private const val GROUP_HEIGHT = 30f
         private const val NOTE_HEIGHT = 30f

@@ -2,12 +2,14 @@ package dev.gsm.features.dungeons.termsim
 
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.features.dungeons.TerminalType
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
@@ -15,22 +17,24 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
 
-internal class TermSimRecordStore(private val path: Path) {
+internal class TermSimRecordStore(path: Path) {
+    private val data = JsonStore<Map<String, Long>>(
+        path, "gsm-termsim-", MapSerializer(String.serializer(), Long.serializer()), emptyMap(), Map<String, Long>::isEmpty,
+    )
+
     fun load(): Map<TerminalType, Long> {
-        val stored = JsonFiles.readRecoverable(path) { content, _ ->
-            JsonFiles.prettyJson.decodeFromString<Map<String, Long>>(content)
-        } ?: return emptyMap()
+        val stored = data.load()
         return stored.mapNotNull { (name, millis) -> TerminalType.entries.firstOrNull { it.name == name }?.let { it to millis } }.toMap()
     }
 
     fun save(records: Map<TerminalType, Long>) {
-        JsonFiles.writeAtomic(path, "gsm-termsim-", JsonFiles.prettyJson.encodeToString(records.mapKeys { it.key.name }))
+        data.save(records.mapKeys { it.key.name })
     }
 }
 
 internal object TerminalSimulator {
     private val logger = LoggerFactory.getLogger(TerminalSimulator::class.java)
-    private val store by lazy { TermSimRecordStore(FabricLoader.getInstance().configDir.resolve("gsm/termsim-pbs.json")) }
+    private val store by lazy { TermSimRecordStore(with(GsmPaths.default) { resolveFile(termSimPbsFile) }) }
     private var saveBlocked = false
     val records by lazy { TermSimRecords(loadRecords()) }
 

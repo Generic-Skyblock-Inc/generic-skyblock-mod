@@ -278,4 +278,5 @@ internal class DragonFight {
     }
 }
 
-internal class DragonStatsStore(path: Path) : JsonStore<DragonStats>(path, "gsm-dragons-", DragonStats.serializer(), DragonStats())
+internal class DragonStatsStore(path: Path) :
+    JsonStore<DragonStats>(path, "gsm-dragons-", DragonStats.serializer(), DragonStats(), { it == DragonStats() })

@@ -112,7 +112,9 @@ internal object WaypointFormats {
 
     private fun color(entry: JsonObject): Int? {
         (entry["color"] as? JsonPrimitive)?.intOrNull?.let { return it or OPAQUE }
-        val channels = listOf("r", "g", "b").map { (entry[it] as? JsonPrimitive)?.doubleOrNull ?: return null }
+        val channels = listOf("r", "g", "b").map {
+            (entry[it] as? JsonPrimitive)?.doubleOrNull?.takeIf(Double::isFinite) ?: return null
+        }
         val scale = if (channels.all { it <= 1.0 }) 255.0 else 1.0
         val (r, g, b) = channels.map { (it * scale).roundToInt().coerceIn(0, 255) }
         return OPAQUE or (r shl 16) or (g shl 8) or b

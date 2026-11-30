@@ -6,7 +6,7 @@ import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import java.io.IOException
-import java.nio.file.Files
+import java.nio.charset.CharacterCodingException
 import java.nio.file.Path
 import kotlin.math.floor
 
@@ -80,7 +80,7 @@ internal object StorageProfile {
         lines.firstNotNullOfOrNull { tabProfile.find(stripFormatting(it))?.groupValues?.get(1) }
 }
 
-internal class StorageProfileSelector {
+internal class StorageProfileSelector(private val keepChatPinOnWorldChange: Boolean = false) {
     private var chatProfile: String? = null
 
     fun chat(line: String): String? = StorageProfile.fromChat(line)?.also { chatProfile = it }
@@ -94,19 +94,29 @@ internal class StorageProfileSelector {
     }
 
     fun worldChanged() {
+        if (!keepChatPinOnWorldChange) clear()
+    }
+
+    fun clear() {
         chatProfile = null
     }
 }
 
 internal class StorageStore(private val directory: Path) {
+    private val unreadablePages = mutableMapOf<StoragePage, Exception>()
+
     fun load(onError: (StoragePage, Exception) -> Unit): Map<StoragePage, StoredStoragePage> = buildMap {
         for (page in StoragePage.all) {
             val stored = try {
                 JsonFiles.readRecoverable(directory.resolve(page.fileName)) { content, _ ->
                     JsonFiles.prettyJson.decodeFromString<StoredStoragePage>(content)
-                }
+                }.also { unreadablePages.remove(page) }
             } catch (error: Exception) {
-                if (error !is IOException && error !is IllegalArgumentException) throw error
+                when (error) {
+                    is IllegalArgumentException, is CharacterCodingException -> unreadablePages.remove(page)
+                    is IOException, is SecurityException -> unreadablePages[page] = error
+                    else -> throw error
+                }
                 onError(page, error)
                 null
             }
@@ -115,11 +125,16 @@ internal class StorageStore(private val directory: Path) {
     }
 
     fun save(page: StoragePage, stored: StoredStoragePage) {
-        JsonFiles.writeAtomic(directory.resolve(page.fileName), "gsm-storage-", JsonFiles.prettyJson.encodeToString(stored))
+        unreadablePages[page]?.let { throw IOException("reload ${page.fileName} before saving", it) }
+        val content = if (stored.items.isEmpty()) null else JsonFiles.prettyJson.encodeToString(stored)
+        JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", content)
     }
 
     fun clear() {
-        for (page in StoragePage.all) Files.deleteIfExists(directory.resolve(page.fileName))
+        for (page in StoragePage.all) {
+            if (page in unreadablePages) continue
+            JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", null)
+        }
     }
 }
 

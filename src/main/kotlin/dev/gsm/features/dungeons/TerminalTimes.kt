@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -14,13 +15,12 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.nowMs
-import net.fabricmc.loader.api.FabricLoader
+import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import java.nio.file.Path
 
 internal object TerminalTimes : Feature(
     "terminal_times", "Terminal Times", "times f7 terminals and tracks pbs", Category.DUNGEONS,
@@ -37,12 +37,12 @@ internal object TerminalTimes : Feature(
         group("Times") {
             action("reset_bests", "Reset terminal PBs") {
                 if (!loadBests()) {
-                    ClientFeedback.sendClientMessage("Could not read terminal PBs, nothing reset")
+                    ClientFeedback.sendClientMessage("couldnt read terminal pbs, nothing reset")
                     return@action
                 }
                 bests.clear()
-                saveBests()
-                ClientFeedback.sendClientMessage("Terminal PBs reset")
+                val saved = saveBests()
+                ClientFeedback.sendClientMessage(if (saved) "terminal pbs reset" else "couldnt save terminal pbs")
             }
         }
     }
@@ -52,8 +52,7 @@ internal object TerminalTimes : Feature(
     private val melodyProgress = group("Melody") { toggle("melody_progress", "Announce melody progress") }
 
     private val logger = LoggerFactory.getLogger(TerminalTimes::class.java)
-    private val bestsPath: Path by lazy { FabricLoader.getInstance().configDir.resolve("gsm/terminal-pbs.json") }
-    private val bests by lazy { TerminalBestsStore(bestsPath) }
+    private val bests = TerminalBestsStore { with(GsmPaths.default) { resolveFile(terminalPbsFile) } }
     private val timer = TerminalTimer()
     private val sections = GoldorSections()
     private val melody = MelodyProgress()
@@ -94,15 +93,23 @@ internal object TerminalTimes : Feature(
 
     private fun inWitherFloor(): Boolean {
         val floor = DungeonState.progress?.floor
-        return floor == DungeonFloor.F7 || floor == DungeonFloor.M7
+        return !DungeonState.runFinished && (floor == DungeonFloor.F7 || floor == DungeonFloor.M7)
     }
 
     private fun observeScreen(screen: Screen?) {
+        syncRun()
         if (screen === currentScreen) return
         currentScreen = screen
         val type = (screen as? AbstractContainerScreen<*>)?.title?.string?.let(TerminalType::fromTitle)
-        if (!openTerminal.observe(type) || type == null || !inWitherFloor()) return
-        timer.opened(type, nowMs())
+        openTerminal.observe(type)
+        if (!inWitherFloor()) return
+        val now = nowMs()
+        if (type == null) {
+            timer.closed(now)
+            return
+        }
+        timer.opened(type, now)
+        melody.clear()
         if (type == TerminalType.MELODY && sections.active && melodyAnnounce.value) {
             ClientFeedback.sendPartyChat(melodyMessage.value.trim().ifEmpty { "Melody" })
         }
@@ -119,14 +126,24 @@ internal object TerminalTimes : Feature(
     }
 
     private fun onChat(line: String) {
+        syncRun()
+        val message = DungeonBossParser.parse(line)
+        if (DungeonState.runFinished || DungeonBossParser.isDefeat(line) ||
+            message == DungeonBossMessage.RunCompleted
+        ) {
+            clear()
+            return
+        }
+        if (!inWitherFloor()) return
         val now = nowMs()
+        if (stripFormatting(line).trim() == GoldorTaskChat.STORM_DEFEATED && sections.phaseElapsed(now) == null) sections.start(now)
         val player = Minecraft.getInstance().player
         if (player != null && TerminalChat.terminalSolver(line) == player.gameProfile.name()) {
             openTerminal.end()
             timer.solved(now)?.let(::recordSolve)
         }
-        when (val message = DungeonBossParser.parse(line)) {
-            is DungeonBossMessage.PhaseStarted -> if (message.phase == DungeonBossPhase.GOLDOR && inWitherFloor()) {
+        when (message) {
+            is DungeonBossMessage.PhaseStarted -> if (message.phase == DungeonBossPhase.GOLDOR && sections.phaseElapsed(now) == null) {
                 sections.start(now)
                 melody.clear()
             }
@@ -145,21 +162,21 @@ internal object TerminalTimes : Feature(
         val time = formatTerminalSeconds(solve.millis)
         val previous = result.previousBest
         val suffix = when {
-            previous == null -> "(first PB)"
-            result.newBest -> "(new PB, was ${formatTerminalSeconds(previous)})"
-            else -> "(PB ${formatTerminalSeconds(previous)})"
+            previous == null -> ", first pb"
+            result.newBest -> ", new pb, was ${formatTerminalSeconds(previous)}"
+            else -> ", pb ${formatTerminalSeconds(previous)}"
         }
-        ClientFeedback.sendClientMessage("${solve.type.label} solved in $time $suffix")
+        ClientFeedback.sendClientMessage("${solve.type.label.lowercase()} solved in $time$suffix")
     }
 
     private fun announceSection(done: GoldorSectionEvent.SectionDone) {
-        if (sectionSplits.value) ClientFeedback.sendClientMessage("Section ${done.section}: ${formatTerminalSeconds(done.millis)}")
+        if (sectionSplits.value) ClientFeedback.sendClientMessage("section ${done.section}: ${formatTerminalSeconds(done.millis)}")
     }
 
     private fun announcePhase(done: GoldorSectionEvent.PhaseDone) {
         if (!sectionSplits.value) return
         val times = done.sections.joinToString(" | ") { formatTerminalSeconds(it) }
-        ClientFeedback.sendClientMessage("Terminals: $times, total ${formatTerminalSeconds(done.totalMillis)}")
+        ClientFeedback.sendClientMessage("terminals: $times, total ${formatTerminalSeconds(done.totalMillis)}")
     }
 
     private fun hudLines(): List<String> {
@@ -181,11 +198,10 @@ internal object TerminalTimes : Feature(
         return bests.readable
     }
 
-    private fun saveBests() {
-        try {
-            bests.save()
-        } catch (error: IOException) {
-            logger.warn("Could not save terminal PBs", error)
-        }
+    private fun saveBests(): Boolean = try {
+        bests.save()
+    } catch (error: IOException) {
+        logger.warn("could not save terminal pbs", error)
+        false
     }
 }

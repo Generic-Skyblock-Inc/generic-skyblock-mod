@@ -52,20 +52,26 @@ internal object PestProfitLogic {
     fun recordSpray(stats: PestProfitStats, material: String, amount: Int): PestProfitStats =
         stats.copy(sprays = stats.sprays.plusCount(material, amount.toLong()))
 
-    fun summarize(stats: PestProfitStats, price: (String) -> Double?): Summary {
+    fun summarize(stats: PestProfitStats, price: (String) -> Double?): Summary = summarize(stats, price, price)
+
+    fun summarize(stats: PestProfitStats, salePrice: (String) -> Double?, purchasePrice: (String) -> Double?): Summary {
         val lines = stats.drops.map { (item, amount) ->
-            Line(item, amount, price(GardenSuiteLogic.bazaarId(item))?.times(amount))
+            Line(item, amount, quote(item, amount, salePrice))
         }.sortedWith(compareByDescending<Line> { it.value ?: -1.0 }.thenByDescending { it.amount })
-        val sprayCost = stats.sprays.entries.sumOf { (material, amount) -> (price(GardenSuiteLogic.bazaarId(material)) ?: 0.0) * amount }
+        val sprayCosts = stats.sprays.map { (material, amount) -> quote(material, amount, purchasePrice) }
         return Summary(
             lines = lines,
             kills = stats.kills.values.sum(),
             spraysUsed = stats.sprays.values.sum(),
-            sprayCost = sprayCost,
+            sprayCost = sprayCosts.sumOf { it ?: 0.0 },
             dropValue = lines.sumOf { it.value ?: 0.0 },
-            unpriced = lines.count { it.value == null },
+            unpriced = lines.count { it.value == null } + sprayCosts.count { it == null },
         )
     }
+
+    private fun quote(item: String, amount: Long, price: (String) -> Double?): Double? =
+        price(GardenSuiteLogic.bazaarId(item))?.takeIf { it.isFinite() && it > 0 }
+            ?.times(amount)?.takeIf(Double::isFinite)
 
     private fun Map<String, Long>.plusCount(key: String, amount: Long): Map<String, Long> =
         this + (key to (this[key] ?: 0L) + amount)

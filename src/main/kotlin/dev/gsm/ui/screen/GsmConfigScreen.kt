@@ -24,8 +24,13 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import kotlin.math.floor
 
-class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkijaScreen("Generic SkyBlock Mod", parent) {
-    private data class SearchResult(val feature: Feature, val settings: List<SettingEntry>, val summary: String)
+class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkijaScreen("generic skyblock mod", parent) {
+    private data class SearchResult(
+        val feature: Feature, val settings: List<SettingEntry>, val matchedSettings: List<SettingEntry>,
+    ) {
+        val visible get() = matchedSettings.isEmpty() || matchedSettings.any { it.visibleWhen() }
+        val summary get() = matchedSettings.asSequence().filter { it.visibleWhen() }.joinToString(", ") { it.name.lowercase() }
+    }
     private data class Button(val bounds: UiRect, val activate: () -> Unit)
     private data class Card(val result: SearchResult, val box: UiRect)
 
@@ -37,6 +42,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
     private val contentButtons = mutableListOf<Button>()
     private val toggleAnimations = mutableMapOf<Feature, Float>()
     private var resultsQuery: String? = null
+    private var resultsSource = emptyList<Feature>()
     private var results = emptyList<SearchResult>()
     private var resultsByCategory = emptyMap<Category, List<SearchResult>>()
     private var listed = emptyList<SearchResult>()
@@ -54,8 +60,10 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
     private var contentViewport = searchBox
     private var hudButton = searchBox
     private var settingsButton = searchBox
+    private var initialized = false
     private val searching get() = search.value.isNotBlank()
     private val listVisible get() = split || shown == null
+    override val settingDragActive get() = featurePane.dragging
 
     internal override fun draw(draw: UiDraw, seconds: Float) {
         draw(draw, seconds, UiRect(0f, 0f, uiWidth, uiHeight), GsmMod.features.features, GsmMod.config.lastSaveError)
@@ -76,7 +84,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
 
         updateSearchResults(features)
         val categoryResults = resultsByCategory[category].orEmpty()
-        listed = if (searching) results else categoryResults
+        listed = if (searching) results.filter(SearchResult::visible) else categoryResults
         split = showsListWithSettings(content.w, searching, listed.size)
         val feature = shownFeature(split, selected, listed.map { it.feature })
         displayedFeature.show(feature)
@@ -85,19 +93,21 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
 
         draw.withHoverSuppressed(featurePane.hasActivePopup) {
             searchBox = UiRect(sidebar.x + SIDE_PADDING, frame.y + (MenuCards.HEADER_HEIGHT - 32) / 2, sidebar.w - SIDE_PADDING * 2, 32f)
-            search.draw(draw, searchBox, "Search", icon = true)
+            search.draw(draw, searchBox, "search", icon = true)
             closeBox = MenuCards.closeBox(header)
             draw.close(closeBox)
             drawLocation(draw, header)
             saveError?.let { message ->
                 val x = header.x + FeaturePane.PADDING
-                draw.text(message, x, header.bottom - 7, UiTheme.error, UiTheme.smallSize, closeBox.x - x)
+                draw.text(message.lowercase().trimEnd('.'), x, header.bottom - 7, UiTheme.error, UiTheme.smallSize, closeBox.x - x)
             }
             drawSidebar(draw, sidebar, seconds)
             if (splitLayout != null && feature != null) {
                 drawResults(draw, splitLayout.list, seconds)
             } else if (feature == null) {
                 drawResults(draw, content, seconds)
+            } else {
+                contentButtons.clear()
             }
         }
         if (feature != null) {
@@ -113,7 +123,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         val textRight = closeBox.x - 10
         if (feature == null) {
             backBox = UiRect(0f, 0f, 0f, 0f)
-            val label = if (searching) "Search" else category.uiName
+            val label = if (searching) "search" else category.uiName.lowercase()
             val toggleable = listed.filter { it.feature.toggleable }
             val summary = when {
                 searching -> if (listed.size == 1) "1 result" else "${listed.size} results"
@@ -123,26 +133,27 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
             MenuCards.title(draw, label, summary, left, header.cy, textRight)
             return
         }
-        val crumb = feature.category.uiName
+        val crumb = feature.category.uiName.lowercase()
         val crumbWidth = SkijaFonts.measureWidth(crumb, UiTheme.bodySize)
-        backBox = UiRect(left - 6, header.cy - 14, crumbWidth + 36, 28f)
+        val backWidth = minOf(crumbWidth + 36, ((textRight - left) * 0.48f).coerceAtLeast(24f))
+        backBox = UiRect(left - 6, header.cy - 14, backWidth, 28f)
         val hovered = draw.hovered(backBox)
         if (hovered) draw.fill(backBox, if (draw.pressed) UiTheme.pressed else UiTheme.selected, UiTheme.controlRadius)
         draw.chevron(backBox.x + 12, backBox.cy, Direction.LEFT, if (hovered) UiTheme.text else UiTheme.secondary)
-        draw.text(crumb, backBox.x + 24, header.cy + .5f, if (hovered) UiTheme.text else UiTheme.secondary)
+        draw.text(crumb, backBox.x + 24, header.cy + .5f, if (hovered) UiTheme.text else UiTheme.secondary, maxWidth = backBox.w - 28)
         val nameX = backBox.right + 10
         draw.rule(backBox.right + 2, header.cy - 8, header.cy + 8, UiTheme.outline)
-        draw.title(feature.name, nameX, header.cy, textRight - nameX)
+        draw.title(feature.name.lowercase(), nameX, header.cy, textRight - nameX)
     }
 
     private fun updateSearchResults(features: List<Feature>) {
         val query = search.value
-        if (resultsQuery == query) return
+        if (resultsQuery == query && resultsSource == features) return
         results = UiSearchFilter.features(features, query).map { feature ->
-            SearchResult(feature, UiSearchFilter.settings(feature, query),
-                UiSearchFilter.matchedSettings(feature, query).joinToString(", ") { it.name })
+            SearchResult(feature, UiSearchFilter.settings(feature, query), UiSearchFilter.matchedSettings(feature, query))
         }
         resultsByCategory = results.groupBy { it.feature.category }
+        resultsSource = features
         resultsQuery = query
     }
 
@@ -158,8 +169,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
                 val row = sideRow(box, y, rowStep)
                 if (sideViewport.intersects(row)) {
                     val active = entry == category && !searching && !onSettings
-                    val matches = if (searching) resultsByCategory[entry].orEmpty().size else 0
-                    navRow(draw, row, entry.icon, entry.uiName, active, if (matches > 0) "$matches" else "")
+                    val matches = if (searching) resultsByCategory[entry].orEmpty().count { it.visible } else 0
+                    navRow(draw, row, entry.icon, entry.uiName.lowercase(), active, if (matches > 0) "$matches" else "")
                     sideButtons += Button(row) { openCategory(entry) }
                 }
                 y += rowStep
@@ -170,8 +181,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         draw.divider(box.x + SIDE_PADDING, box.right - SIDE_PADDING, footer + 4)
         hudButton = sideRow(box, footer + 9, rowStep)
         settingsButton = sideRow(box, footer + 9 + rowStep, rowStep)
-        navRow(draw, hudButton, UiIcon.HUD, "HUD Editor", active = false, trailing = "")
-        navRow(draw, settingsButton, UiIcon.SETTINGS, "Settings", active = onSettings, trailing = "")
+        navRow(draw, hudButton, UiIcon.HUD, "hud editor", active = false, trailing = "")
+        navRow(draw, settingsButton, UiIcon.SETTINGS, "settings", active = onSettings, trailing = "")
     }
 
     private fun sideRow(sidebar: UiRect, y: Float, step: Float) = configSidebarRow(sidebar, y, step)
@@ -193,7 +204,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         val cardWidth = MenuCards.columnWidth(width, columns)
         var top = 0f
         return listed.chunked(columns).flatMap { row ->
-            val height = if (row.all { it.summary.isEmpty() }) MenuCards.CARD_HEIGHT else MenuCards.CARD_HEIGHT + 17
+            val height = if (row.all { it.matchedSettings.isEmpty() }) MenuCards.CARD_HEIGHT else MenuCards.CARD_HEIGHT + 17
             val placed = row.mapIndexed { column, result ->
                 Card(result, UiRect(column * (cardWidth + MenuCards.CARD_GAP), top, cardWidth, height))
             }
@@ -209,24 +220,21 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         val right = layout.cards.right
         contentViewport = layout.viewport
         cards = layoutCards(right - left)
-        val contentHeight = (cards.lastOrNull()?.box?.bottom ?: 0f) + MenuCards.CARD_GAP + 6
+        val contentHeight = cards.lastOrNull()?.let { it.box.bottom + MenuCards.CARD_GAP + 6 } ?: 0f
         val top = contentViewport.y + 2 - contentScroll.layout(contentViewport, contentHeight, seconds, trackInset = UiTheme.frameRadius)
         draw.clipped(contentViewport) {
             if (listed.isEmpty()) {
-                val message = if (searching) "Nothing matches \"${search.value.trim()}\"" else "No features in this category"
+                val message = if (searching) "no matches" else "no features in this category"
                 draw.text(message, left, top + 18, UiTheme.secondary, maxWidth = right - left)
-                if (searching) {
-                    draw.text("Search looks at feature and setting names.", left, top + 36, UiTheme.muted, UiTheme.smallSize, right - left)
-                }
             }
             for ((index, placed) in cards.withIndex()) {
-                val (feature, _, matchingSettings) = placed.result
+                val feature = placed.result.feature
                 val card = placed.box.copy(x = left + placed.box.x, y = top + placed.box.y)
                 if (!contentViewport.intersects(card)) continue
                 val inner = card.x + MenuCards.CARD_PADDING
                 val innerRight = card.right - MenuCards.CARD_PADDING
                 val hasSettings = feature.settings.isNotEmpty()
-                val chevronColumn = if (split) 0f else CHEVRON_COLUMN
+                val chevronColumn = if (split || !hasSettings) 0f else CHEVRON_COLUMN
                 val toggleHit = MenuCards.toggleHit(card, chevronColumn)
                 val overToggle = feature.toggleable && draw.hovered(toggleHit)
                 val over = draw.hovered(card) && !overToggle
@@ -235,13 +243,15 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
                 MenuCards.surface(draw, card, interactive = !overToggle)
                 if (split && feature === shown) draw.fill(card, UiTheme.accent(ACTIVE_TINT), UiTheme.cardRadius)
                 if (!split && cursor == index) draw.border(card, UiTheme.accent, UiTheme.cardRadius)
-                val nameWidth = SkijaFonts.measureWidth(feature.name, UiTheme.bodySize, strong = true)
+                val name = feature.name.lowercase()
+                val nameWidth = SkijaFonts.measureWidth(name, UiTheme.bodySize, strong = true)
                 val nameColor = if (feature.enabled || !feature.toggleable) UiTheme.text else UiTheme.secondary
-                MenuCards.text(draw, card, feature.name, feature.description, nameColor, textRight)
+                MenuCards.text(draw, card, name, feature.description.lowercase().trimEnd('.'), nameColor, textRight)
                 if (searching) {
-                    draw.text(feature.category.uiName, inner + nameWidth + 10, card.y + 22.5f, UiTheme.muted, UiTheme.smallSize,
+                    draw.text(feature.category.uiName.lowercase(), inner + nameWidth + 10, card.y + 22.5f, UiTheme.muted, UiTheme.smallSize,
                         textWidth - nameWidth - 10)
                 }
+                val matchingSettings = placed.result.summary
                 if (matchingSettings.isNotEmpty()) {
                     draw.text(matchingSettings, inner, card.y + 57, UiTheme.secondary, UiTheme.smallSize, textWidth)
                 }
@@ -270,20 +280,19 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
             search.focus(x, UiTextInput.content(searchBox, icon = true))
             return true
         }
-        if (shown != null && !split) search.active = false
+        search.active = false
         if (shown != null && featurePane.click(x, y)) {
-            search.active = false
             return true
         }
         when {
             closeBox.contains(x, y) -> onClose()
-            backBox.contains(x, y) -> selectCategory(category)
+            shown != null && backBox.contains(x, y) -> returnToList()
             hudButton.contains(x, y) -> minecraft.gui.setScreen(GsmHudEditorScreen(this))
             settingsButton.contains(x, y) -> openCategory(GsmSettings.category, GsmSettings)
             sideScroll.click(x, y) -> Unit
             sideViewport.contains(x, y) -> return activateAt(sideButtons, x, y)
-            listVisible && contentScroll.click(x, y) -> Unit
-            listVisible && contentViewport.contains(x, y) -> return activateAt(contentButtons, x, y)
+            listVisible && resultsQuery == search.value && contentScroll.click(x, y) -> Unit
+            listVisible && resultsQuery == search.value && contentViewport.contains(x, y) -> return activateAt(contentButtons, x, y)
             else -> return false
         }
         return true
@@ -299,7 +308,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         val px = toUi(x)
         val py = toUi(y)
         return (shown != null && featurePane.wheel(px, py, scrollY)) || sideScroll.wheel(px, py, scrollY) ||
-            (listVisible && contentScroll.wheel(px, py, scrollY))
+            (listVisible && resultsQuery == search.value && contentScroll.wheel(px, py, scrollY))
     }
 
     override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {
@@ -308,12 +317,17 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         return (shown != null && featurePane.drag(toUi(event.x()), y)) || sideScroll.drag(y) || contentScroll.drag(y)
     }
 
-    override fun mouseReleased(event: MouseButtonEvent): Boolean =
-        event.button() == InputConstants.MOUSE_BUTTON_LEFT && (featurePane.release() || sideScroll.release() || contentScroll.release())
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        val pane = featurePane.release()
+        val sidebar = sideScroll.release()
+        val content = contentScroll.release()
+        return pane || sidebar || content
+    }
 
     override fun keyPressed(event: KeyEvent): Boolean {
         if (shown != null && featurePane.key(event)) return true
-        if (listVisible && moveCursor(event)) return true
+        if (listVisible && resultsQuery == search.value && moveCursor(event)) return true
         if (search.active) {
             if (event.isEscape && search.value.isEmpty()) {
                 search.active = false
@@ -324,6 +338,10 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
                 searchChanged()
                 return true
             }
+            if (event.isConfirmation || event.key() == InputConstants.KEY_TAB) {
+                search.active = false
+                return true
+            }
             val before = search.value
             if (search.key(event)) {
                 if (before != search.value) searchChanged()
@@ -331,7 +349,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
             }
         }
         if (event.isEscape && selected != null && !split) {
-            selectCategory(category)
+            returnToList()
             return true
         }
         return super.keyPressed(event)
@@ -365,6 +383,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
 
     override fun init() {
         super.init()
+        if (initialized) return
+        initialized = true
         if (selected == null) search.active = true
     }
 
@@ -379,27 +399,30 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
 
     private fun searchChanged() {
         selectCategory(category)
-        sideScroll.reset()
     }
 
     private fun openCategory(next: Category, focus: Feature? = null) {
         if (search.value.isNotEmpty()) {
             search.replace("")
-            search.active = false
-            sideScroll.reset()
         }
         selectCategory(next, focus)
     }
 
     private fun selectCategory(next: Category, focus: Feature? = null) {
-        featurePane.finish()
+        displayedFeature.show(null)
         category = next
         lastCategory = next
-        search.active = focus == null
         selected = focus
         cursor = null
+        listed = emptyList()
+        contentButtons.clear()
         contentScroll.reset()
         if (focus != null) featurePane.resetScroll()
+    }
+
+    private fun returnToList() {
+        displayedFeature.show(null)
+        selected = null
     }
 
     private fun toggleFeature(feature: Feature) {
@@ -413,7 +436,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
 
     private fun selectFeature(feature: Feature) {
         if (!split) search.active = false
-        featurePane.finish()
+        if (shown !== feature) displayedFeature.show(null)
         category = feature.category
         selected = feature
         featurePane.resetScroll()

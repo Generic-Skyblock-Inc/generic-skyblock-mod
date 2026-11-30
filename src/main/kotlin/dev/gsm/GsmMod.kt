@@ -3,6 +3,7 @@ package dev.gsm
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.command.GsmCommands
 import dev.gsm.core.config.ConfigManager
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.ClientEvents
 import dev.gsm.core.event.ContainerRenderEvent
@@ -24,7 +25,6 @@ import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -44,6 +44,7 @@ class GsmMod : ClientModInitializer {
         features.start()
         ClientEvents(events, skyBlock).register()
         ClientLifecycleEvents.CLIENT_STOPPING.register {
+            config.saveIfDirty()
             PopupManager.close()
             prices.close()
             SkyHanniRepo.data.close()
@@ -52,7 +53,12 @@ class GsmMod : ClientModInitializer {
 
         val controls = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("gsm", "controls"))
         val menuKey = KeyMappingHelper.registerKeyMapping(KeyMapping("key.gsm.menu", InputConstants.KEY_RSHIFT, controls))
+        var ticksSinceConfigSave = 0
         ClientTickEvents.END_CLIENT_TICK.register { client ->
+            if (++ticksSinceConfigSave >= CONFIG_SAVE_INTERVAL_TICKS) {
+                ticksSinceConfigSave = 0
+                config.saveIfDirty()
+            }
             if (skyBlock.inSkyBlock) prices.refreshIfDue()
             while (menuKey.consumeClick()) {
                 if (client.gui.screen() == null) GsmUiBridge.openMain()
@@ -67,8 +73,9 @@ class GsmMod : ClientModInitializer {
         migrateAliasSlots()
         null
     } catch (error: Exception) {
-        if (error !is IOException && error !is IllegalArgumentException) throw error
-        logger.warn("Could not load GSM config. Saving is paused until the config loads successfully.", error)
+        if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error
+        val message = "Could not load GSM config. Saving is paused until the config loads successfully."
+        if (error is IllegalArgumentException) logger.warn(message) else logger.warn(message, error)
         error
     }
 
@@ -76,17 +83,21 @@ class GsmMod : ClientModInitializer {
         try {
             AliasSlotMigration.run(config, CommandAliases.aliases)
         } catch (error: Exception) {
-            if (error !is IOException && error !is IllegalArgumentException) throw error
+            if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error
             logger.warn("Could not move command aliases to shortcuts.json", error)
         }
     }
 
     companion object {
+        private const val CONFIG_SAVE_INTERVAL_TICKS = 100
         private val logger = LoggerFactory.getLogger(GsmMod::class.java)
         val skyBlock = SkyBlockState()
         val events = EventBus { skyBlock.island.takeIf { skyBlock.inSkyBlock } }
         val features = FeatureRegistry()
-        val config by lazy { ConfigManager(features, FabricLoader.getInstance().configDir.resolve("gsm/config.json")) }
+        val config by lazy {
+            val paths = GsmPaths.default
+            ConfigManager(features, paths.configFile, paths.localConfigFile)
+        }
         val prices = PriceService()
 
         @JvmStatic

@@ -54,7 +54,10 @@ internal object WalkPathfinder {
         (sequenceOf(y, y + 1) + (y - 1 downTo y - MAX_DROP - 1).asSequence())
             .firstOrNull { standable(grid, x, it, z) }?.let { GridPos(x, it, z) }
 
-    fun find(grid: WalkGrid, start: GridPos, target: WalkTarget, maxExpanded: Int): WalkPath? {
+    fun find(grid: WalkGrid, start: GridPos, target: WalkTarget, maxExpanded: Int): WalkPath? =
+        find(grid, start, target, maxExpanded) {}
+
+    fun find(grid: WalkGrid, start: GridPos, target: WalkTarget, maxExpanded: Int, checkCanceled: () -> Unit): WalkPath? {
         if (!standable(grid, start.x, start.y, start.z)) return null
         val startNode = Node(start, 0.0, null)
         val nodes = hashMapOf(start to startNode)
@@ -64,6 +67,7 @@ internal object WalkPathfinder {
         var closestDistance = distance(start, target)
         var expanded = 0
         while (open.isNotEmpty() && expanded < maxExpanded) {
+            checkCanceled()
             val entry = open.poll()
             val node = entry.node
             if (node.closed || entry.cost > node.cost) continue
@@ -129,7 +133,11 @@ internal object WalkPathfinder {
         return null
     }
 
-    private fun clear(grid: WalkGrid, x: Int, y: Int, z: Int) = grid[x, y, z].holdsFeet && grid[x, y + 1, z].passable
+    private fun clear(grid: WalkGrid, x: Int, y: Int, z: Int): Boolean {
+        val feet = grid[x, y, z]
+        return feet.holdsFeet && grid[x, y + 1, z].passable &&
+            (feet != BlockKind.LOW_FLOOR || grid[x, y + 2, z].passable)
+    }
 
     private fun distance(pos: GridPos, target: WalkTarget): Double {
         val dx = pos.x + 0.5 - target.x

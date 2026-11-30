@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -27,7 +28,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal object SecretPathfinding : Feature(
-    "secret_pathfinding", "Secret Pathfinding", "walking path to the nearest secret in your room, uses secret waypoints",
+    "secret_pathfinding", "secret pathfinding", "shows a path to the nearest secret waypoint",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val pathColor = group("rendering") { color("path_color", "path", 0x55FFAA) }
@@ -77,33 +78,34 @@ internal object SecretPathfinding : Feature(
     override fun onDisable() = reset()
 
     private fun reset() {
-        generation++
-        search?.cancel()
-        search = null
+        clearSearch()
         grid = null
         capture = null
         refreshAt = 0L
         target = null
-        lastSearch = null
-        path = emptyList()
     }
 
-    private fun clearPath() {
+    private fun clearSearch() {
+        if (lastSearch == null) return
         generation++
-        target = null
+        search?.cancel()
+        search = null
         lastSearch = null
         path = emptyList()
     }
 
     private fun update(level: ClientLevel, player: LocalPlayer) {
-        if (SecretRoutes.guidingCurrentRoom()) return clearPath()
-        val room = SecretWaypoints.currentSecretRoom() ?: return clearPath()
-        val secret = chooseTarget(player.position(), SecretWaypoints.unfoundSecretSpots()) ?: return clearPath()
+        val progress = DungeonState.progress ?: return reset()
+        if (progress.bossEntered || DungeonState.runFinished || SecretRoutes.guidingCurrentRoom()) return reset()
+        val room = SecretWaypoints.currentSecretRoom()?.takeIf { it.includes(player.blockX, player.blockZ) } ?: return reset()
+        val secret = chooseTarget(player.position(), SecretWaypoints.unfoundSecretSpots()) ?: return reset()
+        val goalCell = GridPos(floor(secret.x).toInt(), floor(secret.y).toInt(), floor(secret.z).toInt())
+        if (lastSearch?.target != goalCell) clearSearch()
         target = secret
         val needed = neededBounds(level, room, player.blockY, floor(secret.y).toInt())
-        val current = refreshGrid(level, needed) ?: return clearPath()
-        val start = WalkPathfinder.findStart(current, player.blockX, player.blockY, player.blockZ) ?: return
-        val key = SearchKey(current, start, GridPos(floor(secret.x).toInt(), floor(secret.y).toInt(), floor(secret.z).toInt()))
+        val current = refreshGrid(level, needed) ?: return clearSearch()
+        val start = WalkPathfinder.findStart(current, player.blockX, player.blockY, player.blockZ) ?: return clearSearch()
+        val key = SearchKey(current, start, goalCell)
         if (key == lastSearch || search?.isActive == true) return
         lastSearch = key
         launchSearch(current, start, WalkTarget(secret.x, secret.y, secret.z, SECRET_REACH))
@@ -144,7 +146,8 @@ internal object SecretPathfinding : Feature(
         val searchGeneration = generation
         val client = Minecraft.getInstance()
         search = worker.launch {
-            val points = WalkPathfinder.find(grid, start, goal, MAX_EXPANDED)?.let { renderPoints(grid, it) }.orEmpty()
+            val points = WalkPathfinder.find(grid, start, goal, MAX_EXPANDED) { ensureActive() }
+                ?.let { renderPoints(grid, it) }.orEmpty()
             client.execute {
                 if (searchGeneration == generation) path = points
             }
@@ -157,6 +160,7 @@ internal object SecretPathfinding : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
+        if (run != DungeonState.run || DungeonState.runFinished || DungeonState.progress?.bossEntered != false) return
         val shown = path
         if (shown.size < 2) return
         val color = ARGB.opaque(pathColor.value)

@@ -28,13 +28,14 @@ internal class RoomSecretTracker {
     }
 
     fun observe(secrets: ActionbarParser.Secrets, room: MapRoomIdentity?) {
+        if (secrets.total <= 0 || secrets.found !in 0..secrets.total) return
         val sameTotal = secrets.total == lastTotal
         lastTotal = secrets.total
+        if (room == null || room.name != current || room.maxSecrets != secrets.total) return
         if (skipStaleReading) {
             skipStaleReading = false
             if (sameTotal) return
         }
-        if (room == null || room.name != current || room.maxSecrets != secrets.total) return
         if (secrets.found > (found[room.name] ?: -1)) found[room.name] = secrets.found
     }
 

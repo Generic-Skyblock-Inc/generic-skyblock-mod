@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -18,7 +19,7 @@ import java.util.Locale
 internal object PestProfitTracker : Feature(
     "pest_profit_tracker", "pest profit tracker", "value of your pest drops", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("pest_profit", "pest profit", HudBounds(x = 8f, y = 134f), listOf(
+    private val display = hud("pest_profit", "pest profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
         "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
     ))
     private val rows = slider("rows", "items shown", 8.0, 1.0..30.0)
@@ -43,7 +44,7 @@ internal object PestProfitTracker : Feature(
             }
         }
         action("reset", "reset pest profit") { GardenProfileStore.update { it.copy(pestProfit = PestProfitStats()) } }
-        HudManager.registerTextHud(this, display, "pest profit", ::lines)
+        HudManager.registerTextHud(this, display, ::lines)
     }
 
     private fun lines(): List<String> {
@@ -51,7 +52,9 @@ internal object PestProfitTracker : Feature(
         if (stats.drops.isEmpty() && stats.sprays.isEmpty()) return emptyList()
         val snapshot = GsmMod.prices.currentSnapshot()
         val npc = NeuRepo.npcSellPrices.value
-        val summary = PestProfitLogic.summarize(stats) { id -> snapshot.unitPrice(id) ?: npc?.price(id) }
+        val summary = PestProfitLogic.summarize(stats, { id -> snapshot.unitPrice(id) ?: npc?.price(id) }) { id ->
+            snapshot.bazaar[id]?.buyPrice ?: snapshot.lowestBinQuote(id)
+        }
         return buildList {
             for (line in summary.lines.take(rows.value.toInt())) {
                 add("${line.item} x${numbers.format(line.amount)}: ${line.value?.let(::formatCoins) ?: "?"}")
@@ -59,7 +62,8 @@ internal object PestProfitTracker : Feature(
             add("pests killed: ${numbers.format(summary.kills)}")
             if (summary.spraysUsed > 0) add("sprays: ${numbers.format(summary.spraysUsed)} (-${formatCoins(summary.sprayCost)})")
             if (summary.unpriced > 0) add("unpriced: ${summary.unpriced}")
-            add("profit: ${formatCoins(summary.profit)}")
+            val label = if (summary.unpriced > 0) "priced profit" else "profit"
+            add("$label: ${formatCoins(summary.profit)}")
         }
     }
 }

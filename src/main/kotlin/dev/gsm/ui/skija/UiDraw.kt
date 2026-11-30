@@ -10,11 +10,13 @@ import io.github.humbleui.skija.PaintStrokeJoin
 import io.github.humbleui.skija.Shader
 import io.github.humbleui.types.Rect
 import io.github.humbleui.types.RRect
+import net.minecraft.client.Minecraft
 import net.minecraft.util.ARGB
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 internal data class UiRect(val x: Float, val y: Float, val w: Float, val h: Float) {
     val right get() = x + w
@@ -23,7 +25,8 @@ internal data class UiRect(val x: Float, val y: Float, val w: Float, val h: Floa
     val cy get() = y + h / 2
     val rect get() = Rect.makeXYWH(x, y, w, h)
     fun contains(px: Float, py: Float) = px >= x && px < right && py >= y && py < bottom
-    fun intersects(other: UiRect) = right > other.x && other.right > x && bottom > other.y && other.bottom > y
+    fun intersects(other: UiRect) = w > 0 && h > 0 && other.w > 0 && other.h > 0 &&
+        right > other.x && other.right > x && bottom > other.y && other.bottom > y
     fun scaled(factor: Float) = UiRect(x * factor, y * factor, w * factor, h * factor)
     fun inset(amount: Float) = UiRect(x + amount, y + amount, (w - amount * 2).coerceAtLeast(0f), (h - amount * 2).coerceAtLeast(0f))
 }
@@ -58,6 +61,16 @@ internal class UiDraw(
     private val hairline = floor(pixelsPerUnit).coerceAtLeast(1f) / pixelsPerUnit
 
     fun hovered(box: UiRect) = !hover.suppressed && box.contains(mouseX, mouseY)
+
+    fun visible(box: UiRect) = !canvas.quickReject(box.rect)
+
+    fun textInputArea(caretX: Float, box: UiRect) {
+        val client: Minecraft? = Minecraft.getInstance()
+        if (client == null) return
+        val scale = pixelsPerUnit / client.window.guiScale.coerceAtLeast(1)
+        val x = (caretX * scale).roundToInt()
+        client.textInputManager().setTextInputArea(x, (box.y * scale).roundToInt(), x + 1, (box.bottom * scale).roundToInt())
+    }
 
     fun <T> withHoverSuppressed(suppressed: Boolean, block: () -> T): T = hover.during(suppressed, block)
 
@@ -162,7 +175,9 @@ internal class UiDraw(
         mono: Boolean = false,
         strong: Boolean = false,
     ) {
+        if (value.isEmpty() || maxWidth <= 0f) return
         val shown = if (maxWidth.isFinite()) SkijaFonts.truncate(value, maxWidth, size, mono, strong) else value
+        if (shown.isEmpty()) return
         paint.color = color
         val (font, metrics) = SkijaFonts.entry(size, mono, strong)
         val baseline = cy - (metrics.ascent + metrics.descent + metrics.leading) / 2
@@ -177,6 +192,7 @@ internal class UiDraw(
     }
 
     fun title(value: String, x: Float, cy: Float, maxWidth: Float, size: Float = UiTheme.titleSize) {
+        if (maxWidth <= 0f) return
         val width = SkijaFonts.measureWidth(value, size, strong = true)
         val fitted = if (width > maxWidth) (floor(size * maxWidth / width * 2) / 2).coerceAtLeast(10f) else size
         text(value, x, cy, size = fitted, maxWidth = maxWidth, strong = true)
@@ -214,13 +230,16 @@ internal class UiDraw(
 
     fun tooltip(value: String, screen: UiRect) {
         val size = UiTheme.smallSize
-        val width = SkijaFonts.measureWidth(value, size) + TOOLTIP_PADDING * 2
+        val area = screen.inset(6f)
+        if (area.w <= TOOLTIP_PADDING * 2 || area.h < TOOLTIP_HEIGHT) return
+        val width = minOf(SkijaFonts.measureWidth(value, size) + TOOLTIP_PADDING * 2, area.w)
         val below = mouseY + 16
-        val y = if (below + TOOLTIP_HEIGHT > screen.bottom - 6) mouseY - TOOLTIP_HEIGHT - 8 else below
-        val x = (mouseX + 12).coerceAtMost(screen.right - width - 6).coerceAtLeast(screen.x + 6)
+        val above = mouseY - TOOLTIP_HEIGHT - 8
+        val y = (if (below + TOOLTIP_HEIGHT <= area.bottom) below else above).coerceIn(area.y, area.bottom - TOOLTIP_HEIGHT)
+        val x = (mouseX + 12).coerceIn(area.x, area.right - width)
         val box = UiRect(x, y, width, TOOLTIP_HEIGHT)
         panel(box, UiTheme.popup, UiTheme.controlRadius)
-        text(value, box.x + TOOLTIP_PADDING, box.cy, UiTheme.secondary, size)
+        text(value, box.x + TOOLTIP_PADDING, box.cy, UiTheme.secondary, size, width - TOOLTIP_PADDING * 2)
     }
 
     fun clipped(box: UiRect, radius: Float = 0f, block: () -> Unit) {
@@ -326,8 +345,11 @@ internal class UiDraw(
         paint.mode = PaintMode.STROKE
         paint.strokeWidth = 1.2f
         painted(x - 4.6f, y - 4.6f, x + 2.6f, y + 2.6f, 1.2f)
-        canvas.drawCircle(x - 1, y - 1, 3.6f, paint)
-        paint.mode = PaintMode.FILL
+        try {
+            canvas.drawCircle(x - 1, y - 1, 3.6f, paint)
+        } finally {
+            paint.mode = PaintMode.FILL
+        }
         line(x + 1.7f, y + 1.7f, x + 4.8f, y + 4.8f, color, 1.2f, PaintStrokeCap.ROUND)
     }
 
@@ -345,13 +367,17 @@ internal class UiDraw(
     }
 
     fun slider(box: UiRect, position: Float, active: Boolean = false) {
-        val track = UiRect(box.x + SLIDER_INSET, box.cy - 2f, (box.w - SLIDER_INSET * 2).coerceAtLeast(0f), 4f)
+        val track = sliderTrack(box)
+        if (track.w <= 0f) return
         fill(track, UiTheme.outline, 2f)
         fill(track.copy(w = track.w * position), UiTheme.accent, 2f)
         val x = track.x + track.w * position
         circle(x, box.cy, if (active) 7.5f else 6.5f, UiTheme.panel)
         circle(x, box.cy, if (active) 6f else 5f, UiTheme.text)
     }
+
+    fun sliderTrack(box: UiRect) =
+        UiRect(box.x + SLIDER_INSET, box.cy - 2f, (box.w - SLIDER_INSET * 2).coerceAtLeast(0f), 4f)
 
     fun swatch(box: UiRect, argb: Int, radius: Float = UiTheme.markRadius) {
         clipped(box, radius) {

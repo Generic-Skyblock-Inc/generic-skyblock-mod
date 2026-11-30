@@ -4,6 +4,7 @@ import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.IOException
+import java.nio.charset.CharacterCodingException
 import java.nio.file.Path
 
 internal object SecretRouteCodec {
@@ -29,9 +30,20 @@ internal object SecretRouteCodec {
         require(text.length <= MAX_IMPORT_CHARS) { "Route file is too large" }
         val file = compact.decodeFromString(RouteFile.serializer(), text.trim())
         require(file.version == VERSION) { "Unsupported route version ${file.version}" }
-        require(file.rooms.size <= MAX_ROOMS) { "Route file has more than $MAX_ROOMS rooms" }
-        for ((room, route) in file.rooms) validate(room, route)
+        validateRooms(file.rooms)
         return SecretRoutePack(file.rooms.filterValues { it.steps.isNotEmpty() })
+    }
+
+    fun encodeForStorage(pack: SecretRoutePack): String {
+        validateRooms(pack.rooms)
+        val text = encode(pack)
+        require(text.length <= MAX_IMPORT_CHARS) { "Route file is too large" }
+        return text
+    }
+
+    private fun validateRooms(rooms: Map<String, SecretRoute>) {
+        require(rooms.size <= MAX_ROOMS) { "Route file has more than $MAX_ROOMS rooms" }
+        for ((room, route) in rooms) validate(room, route)
     }
 
     private fun validate(room: String, route: SecretRoute) {
@@ -44,16 +56,28 @@ internal object SecretRouteCodec {
     }
 }
 
-internal class SecretRouteStore(private val path: Path) {
+internal class SecretRouteStore(resolvePath: () -> Path) {
+    constructor(path: Path) : this({ path })
+
+    private val path by lazy(resolvePath)
+
     var pack = SecretRoutePack()
         private set
     var readable = false
         private set
 
+    fun invalidate() {
+        pack = SecretRoutePack()
+        readable = false
+    }
+
     fun load(): Exception? {
         if (readable) return null
         val stored = try {
             JsonFiles.readRecoverable(path) { content, _ -> SecretRouteCodec.decode(content) }
+        } catch (corrupt: CharacterCodingException) {
+            readable = true
+            return corrupt
         } catch (unreadable: IOException) {
             return unreadable
         } catch (corrupt: IllegalArgumentException) {
@@ -68,7 +92,8 @@ internal class SecretRouteStore(private val path: Path) {
     fun update(change: (SecretRoutePack) -> SecretRoutePack): Boolean {
         if (!readable) return false
         val changed = change(pack)
-        JsonFiles.writeAtomic(path, "gsm-secret-routes-", SecretRouteCodec.encode(changed, prettyPrint = true))
+        val content = changed.takeIf { it.rooms.isNotEmpty() }?.let(SecretRouteCodec::encodeForStorage)
+        JsonFiles.writeOrDelete(path, "gsm-secret-routes-", content)
         pack = changed
         return true
     }

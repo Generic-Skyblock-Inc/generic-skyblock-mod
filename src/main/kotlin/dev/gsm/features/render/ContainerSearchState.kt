@@ -112,17 +112,18 @@ internal class ContainerSearchState(
 
     fun matches(name: String, lore: List<String> = emptyList(), rarity: String? = null, searchLore: Boolean = true): Boolean {
         if (alternatives.isEmpty()) return true
-        return matches(stripFormatting(name), if (searchLore) lore.map(::stripFormatting) else emptyList(), rarity)
+        return matchesPrepared(stripFormatting(name), if (searchLore) lore.map(::stripFormatting) else emptyList(), rarity)
     }
 
     fun matchesSlot(slot: Int, metadata: Metadata, searchLore: Boolean): Boolean {
         if (alternatives.isEmpty()) return true
         val current = slots[slot]?.takeIf { it.metadata === metadata }
             ?: SearchableItem(metadata).also { slots[slot] = it }
-        return matches(current.name, if (searchLore) current.lore else emptyList(), metadata.rarity)
+        return matchesPrepared(current.name, if (searchLore) current.lore else emptyList(), metadata.rarity)
     }
 
-    private fun matches(displayName: String, searchableLore: List<String>, rarity: String?): Boolean {
+    fun matchesPrepared(displayName: String, searchableLore: List<String>, rarity: String?): Boolean {
+        if (alternatives.isEmpty()) return true
         return alternatives.any { terms ->
             terms.all { term ->
                 val matches = if (term.rarity) {

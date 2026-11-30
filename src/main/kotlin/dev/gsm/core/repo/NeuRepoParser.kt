@@ -1,5 +1,6 @@
 package dev.gsm.core.repo
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException
 import dev.gsm.core.net.BoundedBody
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,11 +10,24 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import net.minecraft.SharedConstants
+import net.minecraft.nbt.TagParser
+import net.minecraft.resources.Identifier
+import java.io.IOException
 import java.nio.file.Path
 import java.util.zip.ZipFile
 
-internal class NeuRepoIndexBuilder {
+internal data class NeuItemOverlay(val minecraftId: String?, val itemModel: Identifier?)
+
+internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
+    SharedConstants.tryDetectVersion()
+    SharedConstants.getCurrentVersion().dataVersion().version()
+}) {
+    private class VersionedOverlay(val version: Int, val overlay: NeuItemOverlay)
+
+    private val supportedDataVersion by lazy(dataVersion)
     private val items = LinkedHashMap<String, NeuItem>()
+    private val overlays = HashMap<String, VersionedOverlay>()
     private val recipes = ArrayList<NeuRecipe>()
     private var reforgeStones: Map<String, NeuReforgeStone> = emptyMap()
     private var starUpgrades: Map<String, NeuStarUpgrades> = emptyMap()
@@ -26,10 +40,17 @@ internal class NeuRepoIndexBuilder {
     var skippedFiles = 0
         private set
 
-    fun accepts(path: String): Boolean = itemPath.matches(path) || path in constantFiles || miningBlockPath.matches(path)
+    fun accepts(path: String): Boolean = itemPath.matches(path) || path in constantFiles || miningBlockPath.matches(path) ||
+        overlayPath.matchEntire(path)?.groupValues?.get(1)?.toIntOrNull()?.let { it <= supportedDataVersion } == true
 
     fun add(path: String, content: String) {
         try {
+            val overlay = overlayPath.matchEntire(path)
+            if (overlay != null) {
+                val (version, id) = overlay.destructured
+                addOverlay(version.toIntOrNull(), id, content)
+                return
+            }
             val root = Json.parseToJsonElement(content) as? JsonObject ?: error("Expected a JSON object")
             if (miningBlockPath.matches(path)) {
                 miningBlocks += NeuRepoParser.miningBlock(root)
@@ -53,12 +74,23 @@ internal class NeuRepoIndexBuilder {
             skippedFiles++
         } catch (_: IllegalStateException) {
             skippedFiles++
+        } catch (_: CommandSyntaxException) {
+            skippedFiles++
         }
+    }
+
+    private fun addOverlay(version: Int?, id: String, content: String) {
+        if (version == null || version > supportedDataVersion || version <= (overlays[id]?.version ?: -1)) return
+        overlays[id] = VersionedOverlay(version, NeuRepoParser.overlay(content))
     }
 
     fun build(version: String): NeuRepoIndex {
         require(items.isNotEmpty()) { "NEU repo has no items" }
-        return NeuRepoIndex(version, items.toMap(), recipes.toList(), reforgeStones, starUpgrades, gemstoneSlotCosts, misc, leveling, petLeveling, fairySouls, miningBlocks.toList())
+        val itemOverlays = overlays.filterKeys(items::containsKey).mapValues { it.value.overlay }
+        return NeuRepoIndex(
+            version, items.toMap(), recipes.toList(), reforgeStones, starUpgrades, gemstoneSlotCosts,
+            misc, leveling, petLeveling, fairySouls, miningBlocks.toList(), itemOverlays = itemOverlays,
+        )
     }
 
     private companion object {
@@ -71,6 +103,7 @@ internal class NeuRepoIndexBuilder {
         const val FAIRY_SOULS = "constants/fairy_souls.json"
         val constantFiles = setOf(REFORGE_STONES, ESSENCE_COSTS, GEMSTONE_COSTS, MISC, LEVELING, PETS, FAIRY_SOULS)
         val itemPath = Regex("""items/[^/]+\.json""")
+        val overlayPath = Regex("""itemsOverlay/(\d+)/([^/]+)\.snbt""")
         val miningBlockPath = Regex("""mining/blocks/(?:[^/]+/)*[^/]+\.json""")
     }
 }
@@ -79,18 +112,24 @@ internal object NeuRepoParser {
     data class ParsedItem(val item: NeuItem, val recipes: List<NeuRecipe>)
 
     private const val MAX_ENTRY_BYTES = 8 * 1024 * 1024
+    private const val MAX_EXPANDED_BYTES = 512 * 1024 * 1024
     private val gridSlots = listOf("A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3")
     private val skullValue = Regex("""Value:\\?"([A-Za-z0-9+/=]+)\\?"""")
 
     fun readArchive(archive: Path, version: String): Pair<NeuRepoIndex, Int> {
         val builder = NeuRepoIndexBuilder()
+        var remaining = MAX_EXPANDED_BYTES
         ZipFile(archive.toFile()).use { zip ->
             for (entry in zip.entries()) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 if (entry.isDirectory) continue
+                if ('\\' in entry.name || entry.name.split('/').any { it.isEmpty() || it == "." || it == ".." }) continue
                 val path = entry.name.substringAfter('/', "")
                 if (!builder.accepts(path)) continue
-                val content = BoundedBody.read(zip.getInputStream(entry), MAX_ENTRY_BYTES)
-                builder.add(path, content)
+                if (entry.size > remaining) throw IOException("Expanded NEU repo exceeds the size limit")
+                val content = BoundedBody.readBytes(zip.getInputStream(entry), minOf(MAX_ENTRY_BYTES, remaining))
+                remaining -= content.size
+                builder.add(path, content.toString(Charsets.UTF_8))
             }
         }
         return builder.build(version) to builder.skippedFiles
@@ -107,12 +146,22 @@ internal object NeuRepoParser {
             skullTexture = nbt?.let { skullValue.find(it)?.groupValues?.get(1) },
             damage = root.number("damage")?.toInt() ?: 0,
             glint = nbt?.contains("ench:[") == true,
+            info = root.stringList("info").filter(String::isNotBlank),
         )
         val recipes = buildList {
             (root["recipe"] as? JsonObject)?.let { crafting(it, id) }?.let { add(it) }
             (root["recipes"] as? JsonArray)?.forEach { element -> (element as? JsonObject)?.let { recipe(it, id) }?.let { add(it) } }
         }
         return ParsedItem(item, recipes)
+    }
+
+    fun overlay(content: String): NeuItemOverlay {
+        val tag = TagParser.parseCompoundFully(content)
+        val minecraftId = tag.getString("id").orElse(null)?.let(Identifier::tryParse)?.toString()
+        val components = tag.getCompoundOrEmpty("components")
+        val itemModel = components.getString("minecraft:item_model").orElse(null)?.let(Identifier::tryParse)
+        require(minecraftId != null || itemModel != null) { "NEU item overlay has no item ID or model" }
+        return NeuItemOverlay(minecraftId, itemModel)
     }
 
     private fun recipe(root: JsonObject, ownerId: String): NeuRecipe? = when (root.string("type")) {
@@ -190,7 +239,12 @@ internal object NeuRepoParser {
             val costs = (entry["reforgeCosts"] as? JsonObject).orEmpty()
                 .mapNotNull { (rarity, cost) -> (cost as? JsonPrimitive)?.longOrNull?.let { rarity to it } }
                 .toMap()
-            put(modifier, NeuReforgeStone(stoneId, reforgeName, modifier, costs))
+            val stats = (entry["reforgeStats"] as? JsonObject).orEmpty().mapNotNull { (rarity, value) ->
+                val fields = value as? JsonObject ?: return@mapNotNull null
+                rarity to fields.keys.mapNotNull { stat -> fields.string(stat)?.let { stat to it } }.toMap()
+            }.toMap()
+            val targetIds = (entry["itemTypes"] as? JsonObject)?.stringList("internalName").orEmpty()
+            put(modifier, NeuReforgeStone(stoneId, reforgeName, modifier, costs, entry.string("itemTypes"), targetIds, stats))
         }
     }
 

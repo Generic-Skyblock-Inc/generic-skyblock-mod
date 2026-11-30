@@ -98,7 +98,12 @@ internal class ReputationTracker {
             val header = reputationHeader.matchEntire(line)
             when {
                 header != null -> {
-                    faction = Faction.valueOf(header.groupValues[1].uppercase())
+                    val next = Faction.valueOf(header.groupValues[1].uppercase())
+                    if (next != faction) {
+                        reputation = null
+                        completedByChat.clear()
+                    }
+                    faction = next
                     expectReputation = true
                     inQuests = false
                 }

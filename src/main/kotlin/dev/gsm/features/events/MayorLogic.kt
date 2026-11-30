@@ -70,17 +70,17 @@ internal object MayorLogic {
             add("mayor: ${snapshot.mayor.name}")
             if (showPerks) snapshot.mayor.perks.forEach { add(" $it") }
             snapshot.minister?.let { minister ->
-                add("minister: ${minister.name}" + minister.perks.firstOrNull()?.let { " · $it" }.orEmpty())
+                add("minister: ${minister.name}" + minister.perks.firstOrNull()?.let { ", $it" }.orEmpty())
             }
             val election = snapshot.openElection
             if (election != null) {
-                val leader = election.leader?.let { " · ${it.name} leads" }.orEmpty()
+                val leader = election.leader?.let { ", ${it.name} leads" }.orEmpty()
                 add("election ends: ${formatRemaining(termEndsAt(now) - now)}$leader")
             } else {
                 add("election opens: ${formatRemaining(electionOpensAt(now) - now)}")
             }
             if (snapshot.isJerry) {
-                val perk = perkpocalypse?.takeIf { it.expiresAt > now }?.perk?.let { "$it · " }.orEmpty()
+                val perk = perkpocalypse?.takeIf { it.expiresAt > now }?.perk?.let { "$it, " }.orEmpty()
                 add("perkpocalypse: $perk${formatRemaining(perkpocalypseSwitchAt(now) - now)}")
             }
         }

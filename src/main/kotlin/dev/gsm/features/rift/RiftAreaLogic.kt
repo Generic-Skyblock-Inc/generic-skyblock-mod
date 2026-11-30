@@ -276,13 +276,13 @@ internal object CruxTalisman {
         val maxed = cruxes.count { it.maxed }
         val closest = cruxes.filter { !it.maxed }.minByOrNull { it.left ?: Int.MAX_VALUE }
         val head = "crux: $maxed/${cruxes.size} maxed"
-        return if (closest?.left == null) head else "$head · ${closest.name.lowercase(Locale.ROOT)} ${closest.left} kills to go"
+        return if (closest?.left == null) head else "$head, ${closest.name.lowercase(Locale.ROOT)} ${closest.left} kills to go"
     }
 
     fun lines(cruxes: List<Crux>): List<String> {
         val head = summary(cruxes) ?: return emptyList()
         return listOf(head) + cruxes.filter { !it.maxed }.map { crux ->
-            "${crux.name.lowercase(Locale.ROOT)} ${crux.tier} · ${crux.kills}/${crux.needed}"
+            "${crux.name.lowercase(Locale.ROOT)} ${crux.tier}, ${crux.kills}/${crux.needed}"
         }
     }
 }
@@ -431,4 +431,5 @@ internal object KloonCompletion {
 @Serializable
 internal data class RiftProgress(val kloonTerminals: Set<String> = emptySet())
 
-internal class RiftProgressStore(path: Path) : SortedMapStore<RiftProgress>(path, "gsm-rift-progress-", RiftProgress.serializer())
+internal class RiftProgressStore(path: Path) :
+    SortedMapStore<RiftProgress>(path, "gsm-rift-progress-", RiftProgress.serializer(), Map<*, *>::isEmpty)

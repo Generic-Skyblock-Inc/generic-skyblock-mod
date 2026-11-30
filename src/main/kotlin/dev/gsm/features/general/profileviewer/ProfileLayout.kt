@@ -18,7 +18,8 @@ internal object ProfileLayout {
     fun flow(widths: List<Int>, x: Int, y: Int, maxWidth: Int, height: Int, gap: Int): List<Rect> {
         var left = x
         var top = y
-        return widths.map { width ->
+        return widths.map { requested ->
+            val width = requested.coerceIn(0, maxWidth.coerceAtLeast(0))
             if (left > x && left + width > x + maxWidth) {
                 left = x
                 top += height + gap

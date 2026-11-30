@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -19,7 +20,6 @@ import dev.gsm.util.InputUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
@@ -46,7 +46,7 @@ internal object ItemProtection : Feature(
     }
     private val noGhostPlace = toggle("no_ghost_place", "dont place ability items")
         .describedAs("stops ghost blocks from heads and blocks like the flower of truth or power orbs")
-    private val store by lazy { ItemProtectionStore(FabricLoader.getInstance().configDir.resolve("gsm/protected-items.json")) }
+    private val store by lazy { ItemProtectionStore(with(GsmPaths.default) { resolveFile(protectedItemsFile) }) }
     private val logger = LoggerFactory.getLogger(ItemProtection::class.java)
     private var storeState = StoreState.UNLOADED
     private val valueConfirm = RepeatConfirmation(VALUE_CONFIRM_MS)
@@ -71,7 +71,7 @@ internal object ItemProtection : Feature(
         listen<ClientTickEvent>(GsmMod.events) { event ->
             if (storeState == StoreState.UNREADABLE && event.client.player != null && GsmMod.skyBlock.inSkyBlock) {
                 storeState = StoreState.UNREADABLE_REPORTED
-                ClientFeedback.sendClientMessage("Item protection is off: could not read protected-items.json")
+                ClientFeedback.sendClientMessage("item protection off, couldnt read protected-items.json")
             }
         }
     }

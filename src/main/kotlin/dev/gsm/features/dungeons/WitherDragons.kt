@@ -20,6 +20,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
+import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -61,10 +62,10 @@ internal object WitherDragons : Feature(
 
     private val dragonHud = group("HUD") {
         hud("dragon_hud", "Dragons and relics", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-            listOf("Red dragon: 2.40s · Priority", "Relics spawn: 1.50s"))
+            listOf("red dragon 2.40s, priority", "relics spawn in 1.50s"))
     }
     private val dragonOrder = group("Dragons") {
-        text("priority_order", "Priority order", defaultDragonOrder.joinToString(", ") { it.label })
+        text("priority_order", "priority order", defaultDragonOrder.joinToString(", ") { it.label.lowercase() })
     }
     private val splitDragons = group("Dragons") { toggle("split_dragons", "Split dragon priority") }
     private val statueWaypoints = group("Dragons") { toggle("statue_waypoints", "Statue waypoints", true) }
@@ -72,7 +73,9 @@ internal object WitherDragons : Feature(
     private val spawnAlert = group("Dragons") { toggle("spawn_alert", "priority dragon popup", true) }
     private val killTimes = group("Dragons") { toggle("kill_times", "dragon kill times in chat", true) }
     private val dragonHealth = group("Dragons") { toggle("dragon_health", "dragon health", true) }
-    private val arrowHits = group("Dragons") { toggle("arrow_hits", "arrow hits per dragon", true) }
+    private val arrowHits = group("Dragons") {
+        toggle("arrow_hits", "arrow hits", true).describedAs("counts hits while one dragon is alive")
+    }
     private val slashAlert = group("Dragons") {
         toggle("dimensional_slash_alert", "dimensional slash alert", true).describedAs("title when youre inside a slash zone")
     }
@@ -106,11 +109,11 @@ internal object WitherDragons : Feature(
     private var finished = false
     private var relicsSpawnAt: Long? = null
     private var priority: WitherDragon? = null
-    private var alertedSpawn: Long? = null
+    private val alertedSpawns = mutableMapOf<WitherDragon, Long>()
     private var hudLines = emptyList<String>()
 
     init {
-        listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(it.plain.trim()) }
+        listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -136,7 +139,7 @@ internal object WitherDragons : Feature(
         finished = false
         relicsSpawnAt = null
         priority = null
-        alertedSpawn = null
+        alertedSpawns.clear()
         hudLines = emptyList()
         spawning.clear()
         livingDragons.clear()
@@ -151,7 +154,7 @@ internal object WitherDragons : Feature(
     private fun onChat(line: String) {
         if (run != DungeonState.run) clear()
         if (finished || DungeonState.progress?.floor != DungeonFloor.M7) return
-        if (line.startsWith("☠ Defeated ") || DungeonState.progress?.abandoned == true) {
+        if (line.startsWith("☠ Defeated ") || DungeonBossParser.isDefeat(line) || DungeonState.progress?.abandoned == true) {
             clear()
             finished = true
             return
@@ -173,9 +176,9 @@ internal object WitherDragons : Feature(
     }
 
     private fun onSound(event: SoundEvent) {
-        if (run != DungeonState.run || finished) return
+        if (run != DungeonState.run || finished || DungeonState.runFinished) return
         if (event.sound.identifier == SoundEvents.ARROW_HIT_PLAYER.location()) {
-            livingDragons.values.forEach { it.arrowHits++ }
+            livingDragons.values.singleOrNull()?.let { it.arrowHits++ }
             return
         }
         if (relicsSpawnAt != null) return
@@ -190,7 +193,13 @@ internal object WitherDragons : Feature(
     private fun onTick(event: ClientTickEvent) {
         if (run != DungeonState.run) clear()
         val progress = DungeonState.progress ?: return
-        if (progress.floor != DungeonFloor.M7 || !progress.bossEntered || progress.abandoned || finished) return
+        if (progress.floor != DungeonFloor.M7 || finished) return
+        if (DungeonState.runFinished || progress.abandoned) {
+            clear()
+            finished = true
+            return
+        }
+        if (!progress.bossEntered) return
         val level = event.client.level ?: return
         val player = event.client.player ?: return
         now++
@@ -289,7 +298,7 @@ internal object WitherDragons : Feature(
             val timing = tickSeconds((now - active.since).toInt())
             PopupManager.toast("${dragon.label} dragon Ice Sprayed", timing, accentColor = dragon.color,
                 tag = "dragon_spray_${dragon.name}")
-            ClientFeedback.sendClientMessage("${dragon.label} dragon Ice Sprayed in $timing")
+            ClientFeedback.sendClientMessage("${dragon.label} dragon ice sprayed in $timing")
         }
     }
 
@@ -309,7 +318,7 @@ internal object WitherDragons : Feature(
             iterator.remove()
             placedRelics.add(dragon)
             val elapsed = tickSeconds((now - pickup.pickedAt).toInt())
-            PopupManager.toast("${dragon.label} relic placed", "${pickup.player} · $elapsed", accentColor = dragon.color,
+            PopupManager.toast("${dragon.label} relic placed", "${pickup.player}, $elapsed", accentColor = dragon.color,
                 tag = "m7_relic_${dragon.name}")
         }
     }
@@ -327,24 +336,25 @@ internal object WitherDragons : Feature(
                 defaultDragonOrder
         } else defaultDragonOrder
         priority = selectPriorityDragon(pending.keys.toList(), power, DungeonState.teammates[playerName.lowercase()]?.name.orEmpty(), order)
-        val priorityDeadline = priority?.let(pending::get)
-        if (spawnAlert.value && priorityDeadline != null && priorityDeadline != alertedSpawn) {
-            alertedSpawn = priorityDeadline
-            priority?.let { PopupManager.banner("${it.label} dragon", "spawning", accentColor = it.color, tag = "dragon_spawn") }
+        val selected = priority
+        val priorityDeadline = selected?.let(pending::get)
+        if (spawnAlert.value && selected != null && priorityDeadline != null && alertedSpawns[selected] != priorityDeadline) {
+            alertedSpawns[selected] = priorityDeadline
+            PopupManager.banner("${selected.label.lowercase()} dragon", "spawning", accentColor = selected.color, tag = "dragon_spawn")
         }
         hudLines = buildList {
             for ((dragon, deadline) in pending) {
-                val suffix = if (dragon == priority) " · Priority" else ""
-                add("${dragon.label} dragon: ${tickSeconds((deadline - now).toInt())}$suffix")
+                val suffix = if (dragon == priority) ", priority" else ""
+                add("${dragon.label.lowercase()} dragon ${tickSeconds((deadline - now).toInt())}$suffix")
             }
             for ((dragon, active) in livingDragons) {
                 val hp = active.entity.health
-                val status = if (dragonHealth.value && hp > DRAGON_HEALTH_SYNC_THRESHOLD) "${formatCoins(hp.toDouble())} HP" else "Alive"
-                val sprayed = if (active.sprayed) " · Ice Sprayed" else ""
-                val arrows = if (arrowHits.value) " · ${arrowCount(active.arrowHits)}" else ""
-                add("${dragon.label} dragon: $status$sprayed$arrows")
+                val status = if (dragonHealth.value && hp > DRAGON_HEALTH_SYNC_THRESHOLD) "${formatCoins(hp.toDouble())} hp" else "alive"
+                val sprayed = if (active.sprayed) ", ice sprayed" else ""
+                val arrows = if (arrowHits.value) ", ${arrowCount(active.arrowHits)}" else ""
+                add("${dragon.label.lowercase()} dragon $status$sprayed$arrows")
             }
-            if (relicSpawnTimer.value) ticksLeft(relicsSpawnAt, now)?.let { add("Relics spawn: ${tickSeconds(it)}") }
+            if (relicSpawnTimer.value) ticksLeft(relicsSpawnAt, now)?.let { add("relics spawn in ${tickSeconds(it)}") }
         }
     }
 
@@ -380,9 +390,8 @@ internal object WitherDragons : Feature(
                 client.execute {
                     if (enabled && !finished && inDragonPhase && run == DungeonState.run &&
                         client.level === level && isCurrent() &&
-                        dragon !in spawning
+                        !DungeonState.runFinished && dragon !in spawning && dragon !in livingDragons
                     ) {
-                        livingDragons.remove(dragon)
                         spawning[dragon] = now + DRAGON_SPAWN_TICKS
                     }
                 }

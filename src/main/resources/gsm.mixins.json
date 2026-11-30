@@ -52,7 +52,6 @@
     "TextReplacerMixin",
     "ChatHistoryLengthMixin",
     "ChatKeepOnDisconnectMixin",
-    "CommandConfirmSkipMixin",
     "ToastFilterMixin",
     "NoRenderScreenOverlayExtrasMixin",
     "NoRenderEntityFireMixin",

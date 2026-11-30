@@ -23,8 +23,14 @@ import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Flow
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -56,10 +62,56 @@ internal fun interface HttpTransport {
 internal class BodyTooLargeException(limitBytes: Int) : IOException("response body is over $limitBytes bytes")
 
 internal object BoundedBody {
-    fun read(input: InputStream, limitBytes: Int): String = input.use { stream ->
+    fun read(input: InputStream, limitBytes: Int): String = String(readBytes(input, limitBytes), StandardCharsets.UTF_8)
+
+    fun readBytes(input: InputStream, limitBytes: Int): ByteArray = input.use { stream ->
         val bytes = stream.readNBytes(limitBytes + 1)
         if (bytes.size > limitBytes) throw BodyTooLargeException(limitBytes)
-        String(bytes, StandardCharsets.UTF_8)
+        bytes
+    }
+
+    fun <T> send(
+        client: HttpClient,
+        request: HttpRequest,
+        handler: HttpResponse.BodyHandler<T>,
+        limitBytes: Int,
+        timeout: Duration = request.timeout().orElseThrow(),
+    ): HttpResponse<T> {
+        val response = client.sendAsync(request) { info -> LimitedSubscriber(handler.apply(info), limitBytes) }
+        try {
+            return response.get(timeout.toMillis(), TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            response.cancel(true)
+            throw HttpTimeoutException("Response did not complete within $timeout")
+        } catch (interrupted: InterruptedException) {
+            response.cancel(true)
+            throw interrupted
+        } catch (failed: ExecutionException) {
+            throw failed.cause ?: failed
+        }
+    }
+
+    private class LimitedSubscriber<T>(
+        private val downstream: HttpResponse.BodySubscriber<T>,
+        private val limitBytes: Int,
+    ) : HttpResponse.BodySubscriber<T> by downstream {
+        private lateinit var subscription: Flow.Subscription
+        private var remaining = limitBytes.toLong()
+
+        override fun onSubscribe(subscription: Flow.Subscription) {
+            this.subscription = subscription
+            downstream.onSubscribe(subscription)
+        }
+
+        override fun onNext(buffers: List<ByteBuffer>) {
+            remaining -= buffers.sumOf { it.remaining().toLong() }
+            if (remaining < 0) {
+                downstream.onError(BodyTooLargeException(limitBytes))
+                subscription.cancel()
+            } else {
+                downstream.onNext(buffers)
+            }
+        }
     }
 }
 
@@ -72,12 +124,11 @@ internal class JavaHttpTransport : HttpTransport, AutoCloseable {
     override fun send(uri: URI, headers: Map<String, String>): HttpReply {
         val builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET()
         for ((name, value) in headers) builder.header(name, value)
-        val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
-        val body = BoundedBody.read(response.body(), MAX_BODY_BYTES)
+        val response = BoundedBody.send(client, builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), MAX_BODY_BYTES)
         val replyHeaders = response.headers().map().entries
             .mapNotNull { (name, values) -> values.firstOrNull()?.let { name.lowercase() to it } }
             .toMap()
-        return HttpReply(response.statusCode(), body, replyHeaders)
+        return HttpReply(response.statusCode(), response.body(), replyHeaders)
     }
 
     override fun close() = client.shutdownNow()
@@ -140,7 +191,7 @@ internal object HypixelRetryPolicy {
         val seconds = reply.header("retry-after")?.trim()?.toLongOrNull()
             ?: reply.header("ratelimit-reset")?.trim()?.toLongOrNull()
             ?: return null
-        return seconds.coerceAtLeast(0) * 1000
+        return seconds.coerceIn(0, Long.MAX_VALUE / 1000) * 1000
     }
 
     private fun cause(reply: HttpReply): String? = try {
@@ -151,10 +202,14 @@ internal object HypixelRetryPolicy {
 }
 
 internal class RateGate(private val clock: () -> Long) {
-    private var blockedUntil = 0L
+    private var blockedUntil = Long.MIN_VALUE
 
     @Synchronized
-    fun waitMs(): Long = (blockedUntil - clock()).coerceAtLeast(0)
+    fun waitMs(): Long {
+        val now = clock()
+        if (blockedUntil <= now) return 0
+        return (blockedUntil - now).takeIf { it > 0 } ?: Long.MAX_VALUE
+    }
 
     @Synchronized
     fun observe(reply: HttpReply) {
@@ -162,7 +217,9 @@ internal class RateGate(private val clock: () -> Long) {
         val exhausted = reply.status == 429 || remaining != null && remaining <= 0
         if (!exhausted) return
         val wait = HypixelRetryPolicy.rateLimitWaitMs(reply) ?: HypixelRetryPolicy.backoff(1)
-        blockedUntil = maxOf(blockedUntil, clock() + wait)
+        val now = clock()
+        val until = if (now > Long.MAX_VALUE - wait) Long.MAX_VALUE else now + wait
+        blockedUntil = maxOf(blockedUntil, until)
     }
 }
 
@@ -191,8 +248,8 @@ internal class HypixelApi(
                 call()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: RuntimeException) {
-                logger.warn("Hypixel API request failed", error)
+            } catch (error: Exception) {
+                logger.warn("Hypixel API request failed ({})", error.javaClass.simpleName)
                 ApiResult.Failed("unexpected response")
             } catch (error: Throwable) {
                 deliverResult(onResult, ApiResult.Failed("unexpected error"))
@@ -203,7 +260,7 @@ internal class HypixelApi(
     }
 
     private fun <T> deliverResult(onResult: (ApiResult<T>) -> Unit, result: ApiResult<T>) {
-        if (!closed.get()) deliver { onResult(result) }
+        if (!closed.get()) deliver { if (!closed.get()) onResult(result) }
     }
 
     suspend fun profiles(uuid: String): ApiResult<JsonObject> =
@@ -233,14 +290,16 @@ internal class HypixelApi(
         if (!nameShape.matches(name)) return ApiResult.Failed("invalid name")
         val path = "/users/profiles/minecraft/$name"
         val cacheKey = "mojang:${name.lowercase()}"
-        val body = cache.get(cacheKey, NAME_TTL_MS) ?: when (val reply = request(mojangGate, URI.create("$MOJANG$path"), emptyMap())) {
-            is Outcome.Body -> reply.json.also { cache.put(cacheKey, it) }
+        val cached = cache.get(cacheKey, NAME_TTL_MS)
+        val body = cached ?: when (val reply = request(mojangGate, URI.create("$MOJANG$path"), emptyMap())) {
+            is Outcome.Body -> reply.json
             is Outcome.NotFound -> return ApiResult.Failed("unknown player $name")
             is Outcome.Error -> return ApiResult.Failed(reply.reason, mojangFailure(reply.kind))
         }
         val id = (body["id"] as? JsonPrimitive)?.contentOrNull?.takeIf(uuidShape::matches)
             ?: return ApiResult.Failed("unknown player $name")
         val exactName = (body["name"] as? JsonPrimitive)?.contentOrNull?.takeIf(nameShape::matches) ?: name
+        if (cached == null) cache.put(cacheKey, body)
         return ApiResult.Ok(MojangProfile(SkyBlockProfiles.memberKey(id), exactName))
     }
 
@@ -270,12 +329,13 @@ internal class HypixelApi(
     ): ApiResult<JsonObject> {
         val query = parameter?.let { (name, value) -> "?$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}" }.orEmpty()
         val cacheKey = "hypixel:$path$query"
-        cache.get(cacheKey, maxAgeMs)?.let { return ApiResult.Ok(it) }
+        val authorization = key.takeIf { authenticated }
+        cache.get(cacheKey, maxAgeMs, authorization)?.let { return ApiResult.Ok(it) }
         val headers = if (authenticated) mapOf(KEY_HEADER to key) else emptyMap()
         return when (val outcome = request(hypixelGate, URI.create("$HYPIXEL$path$query"), headers)) {
             is Outcome.Body -> {
                 if ((outcome.json["success"] as? JsonPrimitive)?.booleanOrNull != true) ApiResult.Failed("unsuccessful response")
-                else ApiResult.Ok(outcome.json.also { cache.put(cacheKey, it) })
+                else ApiResult.Ok(outcome.json.also { cache.put(cacheKey, it, authorization) })
             }
             is Outcome.NotFound -> ApiResult.Failed("not found")
             is Outcome.Error -> {
@@ -294,13 +354,18 @@ internal class HypixelApi(
 
     private suspend fun request(gate: RateGate, uri: URI, headers: Map<String, String>): Outcome {
         var attempt = 1
+        val waitStarted = clock()
         while (true) {
-            val blocked = gate.waitMs()
-            if (blocked > HypixelRetryPolicy.MAX_WAIT_MS) return Outcome.Error("rate limited", ApiFailure.RATE_LIMITED)
-            if (blocked > 0) pause(blocked)
             if (closed.get()) return Outcome.Error("closed")
+            val blocked = gate.waitMs()
+            if (blocked > 0) {
+                val elapsed = (clock() - waitStarted).coerceAtLeast(0)
+                if (blocked > HypixelRetryPolicy.MAX_WAIT_MS - elapsed) return Outcome.Error("rate limited", ApiFailure.RATE_LIMITED)
+                pause(blocked)
+                continue
+            }
             val reply = try {
-                runInterruptible { transport.send(uri, headers) }
+                runInterruptible(Dispatchers.IO) { transport.send(uri, headers) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (tooLarge: BodyTooLargeException) {
@@ -318,13 +383,17 @@ internal class HypixelApi(
                     pause(decision.delayMs)
                     attempt++
                 }
-                is HypixelRetryPolicy.Decision.GiveUp -> return Outcome.Error(decision.reason, decision.kind)
+                is HypixelRetryPolicy.Decision.GiveUp -> {
+                    val key = headers[KEY_HEADER]
+                    val reason = if (key == null) decision.reason else decision.reason.replace(key, "<redacted>", ignoreCase = true)
+                    return Outcome.Error(reason, decision.kind)
+                }
             }
         }
     }
 
     private fun logNetworkFailure(uri: URI, failure: IOException, secrets: Collection<String>) {
-        val message = secrets.fold(failure.message.orEmpty()) { text, secret -> text.replace(secret, "<redacted>") }
+        val message = secrets.fold(failure.message.orEmpty()) { text, secret -> text.replace(secret, "<redacted>", ignoreCase = true) }
         val now = clock()
         val next = nextNetworkWarnAt.get()
         if (now >= next && nextNetworkWarnAt.compareAndSet(next, now + NETWORK_WARN_INTERVAL_MS)) {

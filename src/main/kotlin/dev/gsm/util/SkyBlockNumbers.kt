@@ -2,6 +2,7 @@ package dev.gsm.util
 
 object SkyBlockNumbers {
     private val decimalNumber = Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)")
+    private val groupedInteger = Regex("""[+-]?[0-9]{1,3}(?:(?:,\h*+|\h++)[0-9]{3})++""")
     private val romanDigits = arrayOf(
         "M" to 1000, "CM" to 900, "D" to 500, "CD" to 400,
         "C" to 100, "XC" to 90, "L" to 50, "XL" to 40,
@@ -15,22 +16,22 @@ object SkyBlockNumbers {
     private val essenceName = Regex("(.+) Essence(?: x[0-9,]+)?", RegexOption.IGNORE_CASE)
     private val shardName = Regex("(?:Attribute )?(.+) Shard", RegexOption.IGNORE_CASE)
 
-    fun parseGroupedDouble(raw: String): Double? = parseDecimal(ungroup(raw))
+    fun parseGroupedDouble(raw: String): Double? = ungroup(stripFormatting(raw).trim())?.let(::parseDecimal)
 
-    fun parseGroupedLong(raw: String): Long? = ungroup(raw).toLongOrNull()
+    fun parseGroupedLong(raw: String): Long? = ungroup(stripFormatting(raw).trim())?.toLongOrNull()
 
-    fun parseGroupedInt(raw: String): Int? = ungroup(raw).toIntOrNull()
+    fun parseGroupedInt(raw: String): Int? = ungroup(stripFormatting(raw).trim())?.toIntOrNull()
 
     fun parseCompactNumber(raw: String): Double? {
-        val text = ungroup(raw)
+        val text = stripFormatting(raw).trim()
         val multiplier = when (text.lastOrNull()?.lowercaseChar()) {
             'k' -> 1_000.0
             'm' -> 1_000_000.0
             'b' -> 1_000_000_000.0
             't' -> 1_000_000_000_000.0
-            else -> return parseDecimal(text)
+            else -> return ungroup(text)?.let(::parseDecimal)
         }
-        return parseDecimal(text.dropLast(1))?.times(multiplier)?.takeIf(Double::isFinite)
+        return ungroup(text.dropLast(1).trimEnd())?.let(::parseDecimal)?.times(multiplier)?.takeIf(Double::isFinite)
     }
 
     fun parseRomanNumeral(raw: String): Int? {
@@ -83,7 +84,12 @@ object SkyBlockNumbers {
         return if (enchantment == null) listOf(id) else listOf(id, enchantment)
     }
 
-    private fun ungroup(raw: String): String = stripFormatting(raw).filterNot { it == ',' || it.isWhitespace() }
+    private fun ungroup(text: String): String? {
+        if (',' !in text && text.none(Char::isWhitespace)) return text
+        val integer = text.substringBefore('.')
+        if (!groupedInteger.matches(integer)) return null
+        return integer.filterNot { it == ',' || it.isWhitespace() } + text.substring(integer.length)
+    }
 
     private fun parseDecimal(text: String): Double? =
         text.takeIf(decimalNumber::matches)?.toDoubleOrNull()?.takeIf(Double::isFinite)

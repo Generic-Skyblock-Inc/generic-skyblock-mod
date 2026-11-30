@@ -6,7 +6,9 @@ import net.minecraft.world.phys.Vec3
 internal class BurrowMap {
     enum class GuessSource(val label: String) { SPADE("guess"), ARROW("arrow") }
 
-    data class Burrow(val pos: BlockPos, val type: BurrowType, val foundMs: Long)
+    data class Burrow(val pos: BlockPos, val type: BurrowType, val foundMs: Long) {
+        internal var unseenTicks = 0
+    }
 
     class Guess internal constructor(val source: GuessSource, val candidates: List<BlockPos>, val createdMs: Long) {
         var index = 0
@@ -40,7 +42,10 @@ internal class BurrowMap {
         removedAt[pos]?.let { if (now - it < REMOVED_IGNORE_MS) return Found.NONE else removedAt.remove(pos) }
         val existing = burrows[pos]
         val resolved = if (type == BurrowType.UNKNOWN) existing?.type ?: BurrowType.UNKNOWN else type
-        if (existing != null && existing.type == resolved) return Found.NONE
+        if (existing != null && existing.type == resolved) {
+            existing.unseenTicks = 0
+            return Found.NONE
+        }
         burrows[pos] = Burrow(pos, resolved, existing?.foundMs ?: now)
         guessList.removeAll { guess -> resolves(guess, pos) }
         version++
@@ -75,12 +80,25 @@ internal class BurrowMap {
         if (guessList.remove(guess)) version++
     }
 
+    fun clearGuesses() {
+        if (guessList.isEmpty()) return
+        guessList.clear()
+        version++
+    }
+
     fun tickUnseen(player: Vec3, particlesVisible: Boolean) {
         val shownSq = SHOWN_RANGE * SHOWN_RANGE
+        fun inParticleRange(pos: BlockPos) = particlesVisible && Vec3.atCenterOf(pos).distanceToSqr(player) <= shownSq
+        val removed = burrows.values.removeAll { burrow ->
+            burrow.unseenTicks = if (inParticleRange(burrow.pos)) burrow.unseenTicks + 1 else 0
+            burrow.unseenTicks >= UNSEEN_TICKS
+        }
+        if (removed) version++
+
         val iterator = guessList.iterator()
         while (iterator.hasNext()) {
             val guess = iterator.next()
-            if (!particlesVisible || Vec3.atCenterOf(guess.pos).distanceToSqr(player) > shownSq) {
+            if (!inParticleRange(guess.pos)) {
                 guess.unseenTicks = 0
                 continue
             }

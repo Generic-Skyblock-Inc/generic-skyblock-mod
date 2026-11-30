@@ -36,7 +36,7 @@ internal object Carnival : Feature(
     private val shootoutHighestOnly = group("Zombie Shootout") { toggle("shootout_highest_only", "only best zombies") }
     private val shootoutTimers = group("Zombie Shootout") { toggle("shootout_timers", "zombie timers", true) }
     private val fruitHud = group("Fruit Digging") {
-        hud("fruit_digging_hud", "Fruit digging", HudBounds(x = 8f, y = 8f), listOf("dig: C4 · 12% bomb", "left: mango 10, apple 8"))
+        hud("fruit_digging_hud", "Fruit digging", HudBounds(x = 8f, y = 8f), listOf("dig: C4, 12% bomb", "left: mango 10, apple 8"))
     }
     private val fruitSolver = group("Fruit Digging") { toggle("fruit_solver", "fruit digging solver", true) }
 
@@ -69,6 +69,7 @@ internal object Carnival : Feature(
         sand = BooleanArray(0)
         recommendation = null
         boardDirty = false
+        ticks = 0
     }
 
     private fun onChat(event: ChatMessageEvent) {
@@ -105,12 +106,12 @@ internal object Carnival : Feature(
         val found = level.getEntitiesOfClass(Zombie::class.java, player.boundingBox.inflate(SHOOTOUT_RANGE)) { it.isAlive }
             .mapNotNull { zombie ->
                 val type = zombieType(zombie) ?: return@mapNotNull null
-                if (!player.hasLineOfSight(zombie)) return@mapNotNull null
                 Target(zombie, type, firstSeen.getOrPut(zombie.id) { now })
             }
         firstSeen.keys.retainAll(found.mapTo(HashSet()) { it.zombie.id })
-        val best = found.maxOfOrNull { it.type.points }
-        targets = if (shootoutHighestOnly.value) found.filter { it.type.points == best } else found
+        val visible = found.filter { player.hasLineOfSight(it.zombie) }
+        val best = visible.maxOfOrNull { it.type.points }
+        targets = if (shootoutHighestOnly.value) visible.filter { it.type.points == best } else visible
     }
 
     private fun zombieType(zombie: Zombie): CarnivalLogic.ZombieType? {
@@ -126,6 +127,7 @@ internal object Carnival : Feature(
 
     private fun updateBoard(level: ClientLevel, player: LocalPlayer) {
         val size = FruitDiggingBoard.SIZE
+        if (!level.isLoaded(cellPos(0)) || !level.isLoaded(cellPos(size * size - 1))) return
         val current = BooleanArray(size * size) { cell -> level.getBlockState(cellPos(cell)).`is`(Blocks.SAND) }
         if (sand.isEmpty()) {
             current.forEachIndexed { cell, isSand -> if (!isSand) board.destroyed(cell) }
@@ -211,7 +213,7 @@ internal object Carnival : Feature(
     private fun fruitLines(): List<String> {
         if (game != CarnivalLogic.Game.FRUIT_DIGGING || !fruitSolver.value) return emptyList()
         return buildList {
-            recommendation?.let { add("dig: ${FruitDiggingBoard.label(it.cell)} · ${(it.bombChance * 100).toInt()}% bomb") }
+            recommendation?.let { add("dig: ${FruitDiggingBoard.label(it.cell)}, ${(it.bombChance * 100).toInt()}% bomb") }
             val left = board.remaining().filterKeys { it.edible }.entries.sortedByDescending { it.key.points }
             if (left.isNotEmpty()) add("left: " + left.joinToString(", ") { (fruit, count) -> "${fruit.label.lowercase()} $count" })
         }

@@ -299,7 +299,7 @@ internal object DojoRanks {
 
     fun lines(summary: Summary): List<String> = buildList {
         for (test in summary.tests) add(String.format(Locale.ROOT, "%s: %s (%,d)", test.challenge.label.lowercase(Locale.ROOT), test.rank, test.score))
-        add(String.format(Locale.ROOT, "total: %,d · %s belt", summary.total, summary.belt.label))
+        add(String.format(Locale.ROOT, "total: %,d, %s belt", summary.total, summary.belt.label))
         val next = summary.next
         val needed = summary.pointsToNext
         if (next != null && needed != null) add(String.format(Locale.ROOT, "%s belt in %,d", next.label, needed))

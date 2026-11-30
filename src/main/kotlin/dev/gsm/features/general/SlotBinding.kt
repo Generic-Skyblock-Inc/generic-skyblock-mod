@@ -2,6 +2,7 @@ package dev.gsm.features.general
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
@@ -13,7 +14,6 @@ import dev.gsm.util.InputUtil
 import dev.gsm.util.highlightSlot
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.world.entity.player.Inventory
@@ -31,7 +31,7 @@ internal object SlotBinding : Feature("slot_binding", "slot binding", "shift cli
     private val lastColumnSlot = group("hotbar swap") {
         slider("last_column_slot", "hotbar slot for the last column", DEFAULT_LAST_COLUMN_SLOT, 1.0..8.0)
     }
-    private val store by lazy { SlotBindingStore(FabricLoader.getInstance().configDir.resolve("gsm/slot-bindings.json")) }
+    private val store by lazy { SlotBindingStore(with(GsmPaths.default) { resolveFile(slotBindingsFile) }) }
     private val logger = LoggerFactory.getLogger(SlotBinding::class.java)
     private var loaded = false
     private var pending: Int? = null

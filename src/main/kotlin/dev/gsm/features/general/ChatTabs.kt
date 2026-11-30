@@ -1,10 +1,13 @@
 package dev.gsm.features.general
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.mixin.ChatComponentAccess
 import dev.gsm.mixin.ChatScreenAccess
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -19,19 +22,23 @@ import java.util.WeakHashMap
 internal object ChatTabs : Feature("chat_tabs", "chat tabs", "party, guild, co-op, private and skyblock tabs above chat", Category.CHAT) {
     private val shownTabs = multiSelect("tabs", "tabs", ChatTab.selectable.map(ChatTab::label), ChatTab.selectable.mapTo(mutableSetOf(), ChatTab::label))
     private val routeMessages = toggle("route_messages", "send to the open tab")
-        .describedAs("typing in the party, guild, co-op or private tab sends there")
+        .describedAs("routes party, guild, co-op and private chat")
     private val followChatChannel = toggle("follow_chat_channel", "follow /chat channel")
     private val state = ChatTabState()
     private val channels = WeakHashMap<Component, ChatChannel>()
-    private var privatePartner: String? = null
 
     init {
         ClientSendMessageEvents.ALLOW_CHAT.register { message -> !routeTyped(message) }
         ClientSendMessageEvents.COMMAND.register { command ->
             if (enabled && followChatChannel.value) ChatTabsLogic.tabForChatCommand(command)?.let(::select)
         }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            channels.clear()
+            state.reset()
+        }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is ChatScreen) return@register
+            if (!isShown(state.active)) select(ChatTab.ALL)
             ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ -> render(screen, graphics, mouseX, mouseY) }
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
                 if (click.button() != InputConstants.MOUSE_BUTTON_LEFT || ChatNameMenu.isOpen) return@register true
@@ -44,42 +51,56 @@ internal object ChatTabs : Feature("chat_tabs", "chat tabs", "party, guild, co-o
 
     override fun onDisable() {
         channels.clear()
-        privatePartner = null
         if (state.active != ChatTab.ALL) select(ChatTab.ALL)
+        state.reset()
     }
 
     fun onMessage(plain: String, shown: Component) {
         if (!enabled) return
         val channel = ChatTabsLogic.classify(plain)
         channels[shown] = channel
-        if (channel == ChatChannel.PRIVATE) ChatTabsLogic.privatePartner(plain)?.let { privatePartner = it }
+        if (channel == ChatChannel.PRIVATE) state.receiveWhisper(plain, hasPrivateDraft())
         state.received(channel)
+    }
+
+    private fun hasPrivateDraft(): Boolean {
+        if (!routeMessages.value || state.active != ChatTab.PRIVATE || !isShown(ChatTab.PRIVATE)) return false
+        val screen = Minecraft.getInstance().gui.screen() as? ChatScreen ?: return false
+        return (screen as ChatScreenAccess).`gsm$getInput`().value.isNotBlank()
     }
 
     @JvmStatic
     fun visible(message: GuiMessage): Boolean {
-        if (!enabled || state.active == ChatTab.ALL) return true
+        if (!enabled || state.active == ChatTab.ALL || !isShown(state.active)) return true
         val content = message.content()
         val channel = channels[content] ?: ChatTabsLogic.classify(content.string)
         return channel in state.active.channels
     }
 
     private fun routeTyped(message: String): Boolean {
-        if (!enabled || !routeMessages.value) return false
+        if (!enabled || !routeMessages.value || !isShown(state.active)) return false
         val client = Minecraft.getInstance()
         if (client.gui.screen() !is ChatScreen) return false
-        val command = ChatTabsLogic.routedCommand(state.active, message, privatePartner) ?: return false
+        val command = ChatTabsLogic.routedCommand(state.active, message, state.privatePartner)
+        if (command == null) {
+            if (state.active != ChatTab.PRIVATE || message.isBlank() || message.startsWith("/")) return false
+            ClientFeedback.sendActionbar("no private chat recipient")
+            return true
+        }
         val connection = client.connection ?: return false
         connection.sendCommand(command)
         return true
     }
 
     private fun select(tab: ChatTab) {
+        if (!isShown(tab)) return
         if (!state.select(tab)) return
         (Minecraft.getInstance().gui.hud.chat as ChatComponentAccess).`gsm$refreshTrimmedMessages`()
     }
 
-    private fun tabs(): List<ChatTab> = listOf(ChatTab.ALL) + ChatTab.selectable.filter { it.label in shownTabs.value }
+    private fun isShown(tab: ChatTab): Boolean = tab == ChatTab.ALL || tab.label in shownTabs.value
+
+    private fun tabs(): List<ChatTab> = ChatTab.entries.filter(::isShown)
 
     private fun showsStrip(screen: ChatScreen): Boolean =
         enabled && !(screen as ChatScreenAccess).`gsm$getInput`().value.startsWith("/")
@@ -153,6 +174,8 @@ internal enum class ChatTab(val label: String, val channels: Set<ChatChannel>) {
 internal class ChatTabState {
     var active = ChatTab.ALL
         private set
+    var privatePartner: String? = null
+        private set
     private val unread = mutableMapOf<ChatTab, Int>()
 
     fun select(tab: ChatTab): Boolean {
@@ -169,6 +192,16 @@ internal class ChatTabState {
     }
 
     fun unread(tab: ChatTab): Int = unread[tab] ?: 0
+
+    fun receiveWhisper(line: String, hasDraft: Boolean) {
+        ChatTabsLogic.privatePartner(line, ignoreIncoming = hasDraft)?.let { privatePartner = it }
+    }
+
+    fun reset() {
+        active = ChatTab.ALL
+        privatePartner = null
+        unread.clear()
+    }
 }
 
 internal object ChatTabsLogic {
@@ -198,9 +231,9 @@ internal object ChatTabsLogic {
     private val privateCounterpart = Regex("""^(?:From|To) (?:\[[^]]+] )?(\w{1,16}): """)
     private val chatChannelCommand = Regex("""^chat\s+(\S+)\s*$""", RegexOption.IGNORE_CASE)
 
-    fun privatePartner(raw: String): String? {
+    fun privatePartner(raw: String, ignoreIncoming: Boolean = false): String? {
         val line = stripFormatting(raw).trim()
-        if (line.startsWith("From stash: ")) return null
+        if (line.startsWith("From stash: ") || ignoreIncoming && line.startsWith("From ")) return null
         return privateCounterpart.find(line)?.groupValues?.get(1)
     }
 

@@ -1,6 +1,7 @@
 package dev.gsm.features.events
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -28,7 +29,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
 internal object BingoCard : Feature(
-    "bingo_card", "Bingo Card", "bingo goals hud read from the bingo card menu", Category.EVENTS,
+    "bingo_card", "Bingo Card", "tracks goals from your bingo card", Category.EVENTS,
     defaultEnabled = true,
 ) {
     private val cardHud = hud(
@@ -40,7 +41,9 @@ internal object BingoCard : Feature(
     private val difficultyColors = toggle("difficulty_colors", "difficulty colors on the card", true)
 
     private val tips = SkyHanniRepo.constant("Bingo", BingoCardLogic::parseTips)
-    private val store by lazy { EconomyStore(EconomyStore.configFile("bingo-card.json"), Cards.serializer(), Cards()) }
+    private val store by lazy {
+        EconomyStore({ with(GsmPaths.default) { resolveFile(bingoCardFile) } }, Cards.serializer(), Cards())
+    }
     private val profiles = StorageProfileSelector()
     private var cards: Cards? = null
     private var profile: String? = null
@@ -59,9 +62,12 @@ internal object BingoCard : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             profiles.chat(event.plain)?.let(::observeProfile)
-            BingoCardLogic.completedGoal(event.plain)?.let(::goalCompleted)
+            if (GsmMod.skyBlock.inSkyBlock) BingoCardLogic.completedGoal(event.plain)?.let(::goalCompleted)
         }
-        GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            profiles.worldChanged()
+            clearScreen()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             profile = null
             card = null
@@ -88,7 +94,7 @@ internal object BingoCard : Feature(
     }
 
     private fun scan(screen: AbstractContainerScreen<*>?) {
-        if (screen == null || stripFormatting(screen.title.string).trim() != BingoCardLogic.TITLE) {
+        if (!GsmMod.skyBlock.inSkyBlock || screen == null || stripFormatting(screen.title.string).trim() != BingoCardLogic.TITLE) {
             clearScreen()
             return
         }
@@ -105,7 +111,7 @@ internal object BingoCard : Feature(
     }
 
     private fun goalCompleted(name: String) {
-        val current = card ?: return
+        val current = currentCard() ?: return
         BingoCardLogic.markDone(current, name)?.let(::save)
     }
 
@@ -138,7 +144,7 @@ internal object BingoCard : Feature(
     }
 
     private fun tooltip(event: TooltipEvent) {
-        if (!goalTips.value) return
+        if (!goalTips.value || !GsmMod.skyBlock.inSkyBlock) return
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
         if (stripFormatting(screen.title.string).trim() != BingoCardLogic.TITLE) return
         val item = SkyBlockItemUtil.metadata(event.stack)

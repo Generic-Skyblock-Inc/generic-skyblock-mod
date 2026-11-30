@@ -20,8 +20,7 @@ internal class MarketPrices(private val snapshot: PriceService.Snapshot) : ItemP
 
     override fun isBazaarItem(id: String): Boolean = id in snapshot.bazaar
 
-    private fun quote(id: String): Double? =
-        snapshot.bazaar[id]?.buyPrice?.takeIf { it > 0.0 && it.isFinite() } ?: snapshot.lowestBinQuote(id)
+    private fun quote(id: String): Double? = EconomyPrices.buyCost(snapshot, id)
 }
 
 internal data class ItemValueRules(

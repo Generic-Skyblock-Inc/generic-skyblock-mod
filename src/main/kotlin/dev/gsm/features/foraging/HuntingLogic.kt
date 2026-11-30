@@ -10,7 +10,7 @@ internal object HuntingLogic {
     private val syphon = Regex("""Syphon (\d+) more to level up!""")
 
     private val fusionBoxTitle = Regex("""^(?:\(\d+/\d+\) )?Fusion Box$""")
-    private const val CONFIRM_FUSION_TITLE = "Confirm Fusion"
+    const val CONFIRM_FUSION_TITLE = "Confirm Fusion"
     private const val REPEAT_FUSION_BUTTON = "Repeat Previous Fusion"
     private const val FLOOR_DROP_STRINGS = 3
     private const val CINDERBAT_MIN_HEALTH = 4_800_000f

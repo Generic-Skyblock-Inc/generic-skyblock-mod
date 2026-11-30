@@ -60,6 +60,7 @@ class SkyBlockState {
         val previousSidebarCold = if (chatCold == null) null else scoreboardLines.firstNotNullOfOrNull(::readCold)
         val previousTabCold = if (chatCold == null) null else tabLines.firstNotNullOfOrNull(::readCold)
         val oldIsland = island
+        val wasInSkyBlock = inSkyBlock
         scoreboardTitle = scoreboard.title
         scoreboardObjective = objectiveName
         scoreboardLines = scoreboard.lines
@@ -74,7 +75,7 @@ class SkyBlockState {
             ?: tabLines.firstNotNullOfOrNull(::readCold)?.takeIf { chatCold == null || it != previousTabCold }
         if (reportedCold != null) chatCold = null
         cold = reportedCold ?: chatCold
-        if (!tabChanged && oldIsland == island) return
+        if (wasInSkyBlock && !tabChanged && oldIsland == island) return
 
         val heading = tabLines.indexOfFirst { it.trim() == "Commissions:" }
         tabCommissions = if (heading == -1) emptyMap() else buildMap {
@@ -157,7 +158,7 @@ class SkyBlockState {
     private fun refreshLocation() {
         val wasInSkyBlock = inSkyBlock
         inSkyBlock = onHypixel && (scoreboardObjective == SKYBLOCK_OBJECTIVE ||
-            scoreboardTitle.trim().startsWith("SKYBLOCK", ignoreCase = true))
+            skyBlockTitle.containsMatchIn(cleanText(scoreboardTitle)))
         if (!inSkyBlock) {
             if (wasInSkyBlock) clearSkyBlock()
             return
@@ -212,6 +213,7 @@ class SkyBlockState {
 
     private companion object {
         const val SKYBLOCK_OBJECTIVE = "SBScoreboard"
+        val skyBlockTitle = Regex("""^SKYBLOCK\b""", RegexOption.IGNORE_CASE)
         val sidebarCold = Regex("""^\s*Cold:\s*([+-]?\d+)""")
         val commissionRow = Regex("""([^:]+):\s*(DONE|[\d,.]+%)""", RegexOption.IGNORE_CASE)
         val commissionCompleted = Regex("""^\s*([\p{L}\d '’-]+?)\s+Commission Complete!""", RegexOption.IGNORE_CASE)

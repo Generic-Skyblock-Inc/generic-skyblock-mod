@@ -3,9 +3,12 @@ package dev.gsm.features.general.itemlist
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuRecipe
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.util.stripFormatting
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.net.URI
+import java.net.URISyntaxException
 
 internal enum class RecipeKind(val label: String) {
     CRAFTING("crafting"),
@@ -14,6 +17,9 @@ internal enum class RecipeKind(val label: String) {
     TRADE("trade"),
     KAT_UPGRADE("kat upgrade"),
     MOB_DROPS("mob drops"),
+    ESSENCE("stars"),
+    REFORGE("reforge"),
+    INFO("info"),
     ;
 
     companion object {
@@ -24,6 +30,9 @@ internal enum class RecipeKind(val label: String) {
             is NeuRecipe.Trade -> TRADE
             is NeuRecipe.KatUpgrade -> KAT_UPGRADE
             is NeuRecipe.MobDrops -> MOB_DROPS
+            is NeuRecipe.EssenceUpgrade -> ESSENCE
+            is NeuRecipe.Reforge -> REFORGE
+            is NeuRecipe.Info -> INFO
         }
     }
 }
@@ -31,6 +40,11 @@ internal enum class RecipeKind(val label: String) {
 internal enum class RecipeMode(val label: String) {
     RECIPES("recipes"),
     USAGES("usages"),
+    ;
+
+    companion object {
+        fun clickedWith(button: OverlayButton): RecipeMode = if (button == OverlayButton.LEFT) RECIPES else USAGES
+    }
 }
 
 internal data class RecipeQuery(val itemId: String, val mode: RecipeMode)
@@ -70,36 +84,33 @@ internal object RecipeLookup {
         candidates.firstNotNullOfOrNull { candidate -> candidate?.takeIf(String::isNotBlank)?.let(index::item)?.id }
 
     fun find(index: NeuRepoIndex, query: RecipeQuery): List<NeuRecipe> = when (query.mode) {
-        RecipeMode.RECIPES -> (index.recipesFor(query.itemId) + index.recipes.filter { owner(it) == query.itemId }).distinct()
-        RecipeMode.USAGES -> index.usagesOf(query.itemId)
+        RecipeMode.RECIPES -> index.browserRecipes.recipesFor(query.itemId)
+        RecipeMode.USAGES -> index.browserRecipes.usagesOf(query.itemId)
     }
 
     fun kinds(recipes: List<NeuRecipe>): List<RecipeKind> = recipes.map(RecipeKind::of).distinct().sorted()
 
     fun ofKind(recipes: List<NeuRecipe>, kind: RecipeKind?): List<NeuRecipe> =
         if (kind == null) recipes else recipes.filter { RecipeKind.of(it) == kind }
-
-    private fun owner(recipe: NeuRecipe): String? = when (recipe) {
-        is NeuRecipe.MobDrops -> recipe.mobId
-        is NeuRecipe.NpcShop -> recipe.npcId
-        else -> null
-    }
 }
 
-internal data class RecipeSlot(val x: Int, val y: Int, val ingredient: NeuIngredient?, val note: String? = null)
+internal data class RecipeSlot(val x: Int, val y: Int, val ingredient: NeuIngredient?, val note: String? = null) {
+    val countLabel = ingredient?.let { RecipeLayouts.countLabel(it.count) }
+}
 
-internal data class RecipeText(val x: Int, val y: Int, val text: String)
+internal data class RecipeText(val x: Int, val y: Int, val text: String, val link: URI? = null)
 
 internal data class RecipeArrow(val x: Int, val y: Int)
 
 internal data class RecipeView(
     val recipe: NeuRecipe,
-    val kind: RecipeKind,
     val height: Int,
     val slots: List<RecipeSlot>,
     val texts: List<RecipeText>,
     val arrow: RecipeArrow?,
 ) {
+    val kind: RecipeKind get() = RecipeKind.of(recipe)
+
     fun slotAt(x: Int, y: Int): RecipeSlot? =
         slots.firstOrNull { x in it.x until it.x + RecipeLayouts.SLOT && y in it.y until it.y + RecipeLayouts.SLOT }
 }
@@ -125,6 +136,48 @@ internal object RecipeLayouts {
         is NeuRecipe.Trade -> transform(recipe, listOf(recipe.cost), recipe.output, emptyList())
         is NeuRecipe.KatUpgrade -> transform(recipe, recipe.inputs, recipe.output, listOf("time: ${durationLabel(recipe.durationSeconds)}"))
         is NeuRecipe.MobDrops -> drops(recipe)
+        is NeuRecipe.EssenceUpgrade -> transform(recipe, recipe.inputs, recipe.item, listOf("star ${recipe.star}"))
+        is NeuRecipe.Reforge -> reforge(recipe)
+        is NeuRecipe.Info -> {
+            val texts = recipe.item.info.mapIndexed { i, raw ->
+                val text = stripFormatting(raw).trim()
+                RecipeText(INSET, HEADER + i * LINE, text, webLink(text))
+            }
+            RecipeView(recipe, HEADER + texts.size * LINE + INSET, emptyList(), texts, null)
+        }
+    }
+
+    private fun webLink(text: String): URI? = try {
+        URI(text).takeIf { it.scheme?.lowercase() in setOf("http", "https") && it.host != null && it.userInfo == null }
+    } catch (_: URISyntaxException) {
+        null
+    }
+
+    private fun reforge(recipe: NeuRecipe.Reforge): RecipeView {
+        val stone = recipe.stone
+        val slots = buildList {
+            add(RecipeSlot(INSET, HEADER, recipe.inputs.single()))
+            stone.applyCosts[recipe.rarity]?.let { cost ->
+                add(RecipeSlot(INSET + SLOT, HEADER, NeuIngredient(NeuIngredient.COINS, cost.toDouble()), "apply cost"))
+            }
+            stone.targetIds.forEachIndexed { i, id ->
+                add(RecipeSlot(INSET + i % DROP_COLUMNS * SLOT, HEADER + SLOT + i / DROP_COLUMNS * SLOT, NeuIngredient(id, 1.0), "applies to"))
+            }
+        }
+        val textTop = slots.last().y + SLOT + INSET
+        val lines = buildList {
+            add("${stone.reforgeName.lowercase()}, ${recipe.rarity.lowercase()}")
+            stone.itemType?.let { add("applies to ${it.lowercase().replace('_', ' ')}") }
+            for ((stat, value) in stone.stats[recipe.rarity].orEmpty()) add("${stat.replace('_', ' ')} $value")
+        }
+        val texts = lines.mapIndexed { i, line -> RecipeText(INSET, textTop + i * LINE, line) }
+        return RecipeView(recipe, textTop + texts.size * LINE + INSET, slots, texts, null)
+    }
+
+    fun wrapDetails(view: RecipeView, wrap: (String) -> List<String>): RecipeView {
+        val top = view.texts.first().y
+        val lines = view.texts.flatMap { text -> wrap(text.text).map { text.copy(text = it) } }
+        return view.copy(height = top + lines.size * LINE + INSET, texts = lines.mapIndexed { i, line -> line.copy(y = top + i * LINE) })
     }
 
     fun pages(heights: List<Int>, available: Int, gap: Int): List<IntRange> {
@@ -191,7 +244,6 @@ internal object RecipeLayouts {
         val texts = lines.mapIndexed { index, line -> RecipeText(INSET + 2, textTop + index * LINE, line) }
         return RecipeView(
             recipe = recipe,
-            kind = RecipeKind.of(recipe),
             height = textTop + lines.size * LINE + INSET,
             slots = slots + RecipeSlot(OUTPUT_X, middle, output),
             texts = texts,
@@ -211,6 +263,6 @@ internal object RecipeLayouts {
             RecipeSlot(gridX + index % DROP_COLUMNS * SLOT, gridTop + index / DROP_COLUMNS * SLOT, drop.item, drop.chance?.let { "chance: $it" })
         }
         val rows = (recipe.drops.size + DROP_COLUMNS - 1) / DROP_COLUMNS
-        return RecipeView(recipe, RecipeKind.MOB_DROPS, gridTop + rows * SLOT + INSET, slots, texts, null)
+        return RecipeView(recipe, gridTop + rows * SLOT + INSET, slots, texts, null)
     }
 }

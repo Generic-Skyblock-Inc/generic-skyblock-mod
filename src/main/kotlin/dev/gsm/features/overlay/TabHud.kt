@@ -22,7 +22,7 @@ import java.util.EnumMap
 import java.util.Optional
 
 internal object TabHud : Feature(
-    "tab_hud", "Tab HUD", "shows tab list widgets as movable huds", Category.GENERAL,
+    "tab_hud", "tab hud", "show tab sections as hud widgets", Category.GENERAL,
 ) {
     private const val ALWAYS = "Always"
     private const val WHILE_HELD = "While holding Tab"
@@ -39,14 +39,13 @@ internal object TabHud : Feature(
         "Election:", " Diana", " Ends In: 1d 3h",
     ).map { line -> listOf(HudSpan(line, if (line.startsWith(" ")) HudText.WHITE else HudText.YELLOW)) }
 
-    private val shownWidgets = multiSelect("widgets", "Widgets", TabCategory.entries.map { it.label },
+    private val shownWidgets = multiSelect("widgets", "widgets", TabCategory.entries.map { it.label },
         TabCategory.entries.filter { it != TabCategory.PLAYERS }.mapTo(linkedSetOf()) { it.label })
-    private val visibility = dropdown("visibility", "Show", listOf(ALWAYS, WHILE_HELD), ALWAYS)
-    private val hideVanilla = toggle("hide_vanilla", "Hide vanilla tab list", true)
-        .describedAs("only in skyblock")
+    private val visibility = dropdown("visibility", "show", listOf(ALWAYS, WHILE_HELD), ALWAYS)
+    private val hideVanilla = toggle("hide_vanilla", "hide vanilla tab list", true)
 
     private val widgets = TabCategory.entries.associateWithTo(EnumMap(TabCategory::class.java)) { category ->
-        group("Widgets") { hud(category.name.lowercase(), category.label, defaultBounds(category)) }
+        group("widgets") { hud(category.name.lowercase(), category.label, defaultBounds(category)) }
     }
     private val contents = EnumMap<TabCategory, HudContent>(TabCategory::class.java)
     private val previews = TabCategory.entries.associateWithTo(EnumMap(TabCategory::class.java)) { category ->
@@ -70,7 +69,7 @@ internal object TabHud : Feature(
 
     override fun onDisable() = contents.clear()
 
-    private fun hidesVanilla(): Boolean = enabled && hideVanilla.value && GsmMod.skyBlock.inSkyBlock
+    private fun hidesVanilla(): Boolean = enabled && hideVanilla.value && contents.keys.any(::visible)
 
     private fun visible(category: TabCategory): Boolean {
         if (!GsmMod.skyBlock.inSkyBlock || category.label !in shownWidgets.value) return false

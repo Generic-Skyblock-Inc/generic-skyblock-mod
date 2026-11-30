@@ -3,6 +3,7 @@ package dev.gsm.features.general
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -20,7 +21,6 @@ import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.json.Json
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -122,6 +122,7 @@ internal object ContainerPreview : Feature(
                     .ifPresent { put(index, Json.parseToJsonElement(it.toString())) }
             }
         }
+        if (encoded.isEmpty() && stacks.any { !it.isEmpty }) return
         try {
             store?.save(page, StoredStoragePage(screen.title.string, size, encoded))
         } catch (error: IOException) {
@@ -152,10 +153,10 @@ internal object ContainerPreview : Feature(
         val key = "$uuid/$name"
         if (loadedKey == key) return true
         val ops = registryOps() ?: return false
-        val directory = FabricLoader.getInstance().configDir.resolve("gsm/storage").resolve(uuid.toString()).resolve(name)
-        val next = StorageStore(directory)
-        val loaded = try {
-            next.load { page, error -> logger.warn("Could not read cached {}", page.label, error) }
+        val (next, loaded) = try {
+            val directory = with(GsmPaths.default) { resolveDir(storageDir) }.resolve(uuid.toString()).resolve(name)
+            val target = StorageStore(directory)
+            target to target.load { page, error -> logger.warn("Could not read cached {}", page.label, error) }
         } catch (error: IOException) {
             logger.warn("Could not read cached storage", error)
             return false

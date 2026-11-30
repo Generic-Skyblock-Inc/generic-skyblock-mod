@@ -39,12 +39,14 @@ class BinHistory(private val capacityHours: Int = AvgBinWindow.SEVEN_DAYS.hours)
         if (last != null && hour < last.hour) return
         val bucket = if (last?.hour == hour) last else Bucket(hour, FloatArray(ids.size), ByteArray(ids.size)).also(buckets::addLast)
         for ((id, price) in prices) {
-            if (!price.isFinite() || price <= 0.0) continue
+            val sample = price.toFloat()
+            if (!sample.isFinite() || sample <= 0f) continue
             val index = indexes.getOrPut(id) { ids.add(id); ids.size - 1 }
             ensureCapacity(bucket, index + 1)
             val count = bucket.counts[index].toInt()
             if (count >= Byte.MAX_VALUE) continue
-            bucket.means[index] = if (count == 0) price.toFloat() else ((bucket.means[index] * count + price) / (count + 1)).toFloat()
+            bucket.means[index] = if (count == 0) sample
+            else ((bucket.means[index].toDouble() * count + price) / (count + 1)).toFloat()
             bucket.counts[index] = (count + 1).toByte()
         }
         while (buckets.isNotEmpty() && buckets.first().hour <= hour - capacityHours) buckets.removeFirst()
@@ -54,11 +56,12 @@ class BinHistory(private val capacityHours: Int = AvgBinWindow.SEVEN_DAYS.hours)
     @Synchronized
     fun average(id: String, window: AvgBinWindow, nowMs: Long): Double? {
         val index = indexes[id] ?: return null
-        val from = Math.floorDiv(nowMs, MS_PER_HOUR) - window.hours + 1
+        val hour = Math.floorDiv(nowMs, MS_PER_HOUR)
+        val hours = (hour - window.hours + 1)..hour
         var sum = 0.0
         var samples = 0
         for (bucket in buckets) {
-            if (bucket.hour < from || index >= bucket.counts.size) continue
+            if (bucket.hour !in hours || index >= bucket.counts.size) continue
             val count = bucket.counts[index].toInt()
             sum += bucket.means[index].toDouble() * count
             samples += count
@@ -68,11 +71,12 @@ class BinHistory(private val capacityHours: Int = AvgBinWindow.SEVEN_DAYS.hours)
 
     @Synchronized
     fun averages(window: AvgBinWindow, nowMs: Long): Map<String, Double> {
-        val from = Math.floorDiv(nowMs, MS_PER_HOUR) - window.hours + 1
+        val hour = Math.floorDiv(nowMs, MS_PER_HOUR)
+        val hours = (hour - window.hours + 1)..hour
         val sums = DoubleArray(ids.size)
         val samples = IntArray(ids.size)
         for (bucket in buckets) {
-            if (bucket.hour < from) continue
+            if (bucket.hour !in hours) continue
             for (index in bucket.counts.indices) {
                 val count = bucket.counts[index].toInt()
                 sums[index] += bucket.means[index].toDouble() * count
@@ -116,6 +120,7 @@ class BinHistory(private val capacityHours: Int = AvgBinWindow.SEVEN_DAYS.hours)
             val idCount = data.readInt()
             if (idCount !in 0..MAX_IDS) throw IOException("Bad bin history id count $idCount")
             val readIds = List(idCount) { data.readUTF() }
+            if (readIds.toSet().size != idCount) throw IOException("Duplicate bin history IDs")
             val bucketCount = data.readInt()
             if (bucketCount !in 0..capacityHours) throw IOException("Bad bin history bucket count $bucketCount")
             val readBuckets = List(bucketCount) {
@@ -123,12 +128,17 @@ class BinHistory(private val capacityHours: Int = AvgBinWindow.SEVEN_DAYS.hours)
                 val counts = ByteArray(idCount)
                 val means = FloatArray(idCount)
                 for (index in 0 until idCount) {
-                    counts[index] = data.readByte().coerceAtLeast(0)
-                    means[index] = data.readFloat()
+                    val count = data.readByte()
+                    val mean = data.readFloat()
+                    if (count < 0) throw IOException("Invalid bin history sample count")
+                    if (count > 0 && (!mean.isFinite() || mean <= 0f)) throw IOException("Invalid bin history price")
+                    counts[index] = count
+                    if (count > 0) means[index] = mean
                 }
                 Bucket(hour, means, counts)
             }
             if (readBuckets.zipWithNext().any { (a, b) -> a.hour >= b.hour }) throw IOException("Unordered bin history")
+            if (data.read() != -1) throw IOException("Trailing bin history data")
             replace(readIds, readBuckets)
         }
     }
@@ -160,30 +170,44 @@ class BinHistory(private val capacityHours: Int = AvgBinWindow.SEVEN_DAYS.hours)
     }
 }
 
-class BinHistoryStore(private val path: () -> Path, val history: BinHistory = BinHistory()) {
+class BinHistoryStore(path: () -> Path, val history: BinHistory = BinHistory()) {
     private val logger = LoggerFactory.getLogger(BinHistoryStore::class.java)
+    private val cacheFile by lazy(path)
     private var loaded = false
 
     @Synchronized
     fun record(epochMs: Long, prices: Map<String, Double>) {
-        val file = path()
-        if (!loaded) {
-            loaded = true
-            load(file)
-        }
+        loadIfNeeded()
+        if (!loaded) return
         history.record(epochMs, prices)
         try {
-            writeAtomic(file)
-        } catch (error: IOException) {
-            logger.warn("Could not save {}", file.fileName, error)
+            writeAtomic(cacheFile)
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
+            logger.warn("Could not save {}", cacheFile.fileName, error)
         }
+    }
+
+    @Synchronized
+    internal fun loadIfNeeded() {
+        if (loaded) return
+        val file = try {
+            cacheFile
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
+            logger.warn("Could not resolve bin history cache", error)
+            return
+        }
+        load(file)
+        loaded = true
     }
 
     private fun load(file: Path) {
         if (Files.notExists(file)) return
         try {
             Files.newInputStream(file).use(history::read)
-        } catch (error: IOException) {
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
             logger.warn("Ignoring unreadable {}", file.fileName, error)
         }
     }

@@ -2,6 +2,7 @@ package dev.gsm.ui.screen
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.general.GsmSettings
@@ -16,7 +17,6 @@ import dev.gsm.ui.skija.UiScroll
 import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.icon
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -25,7 +25,11 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import kotlin.math.floor
 
-class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: Map<Category, ClickGuiPanelPosition>?) : GsmSkijaScreen("ClickGUI", parent) {
+class GsmClickGuiScreen internal constructor(
+    parent: Screen?,
+    initialPositions: Map<Category, ClickGuiPanelPosition>?,
+    focus: Feature? = null,
+) : GsmSkijaScreen("clickgui", parent) {
     @JvmOverloads
     constructor(parent: Screen? = null) : this(parent, null)
 
@@ -38,7 +42,9 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
     )
     private data class PanelDrag(val category: Category, val offsetX: Float, val offsetY: Float, val original: ClickGuiPanelPosition?)
 
-    private val store by lazy { ClickGuiLayoutStore(FabricLoader.getInstance().configDir.resolve("gsm/ui-layout.json")) }
+    private val store = ClickGuiLayoutStore {
+        GsmPaths.default.let { it.resolveFile(it.uiLayoutFile) }
+    }
     private val positions by lazy { (initialPositions ?: store.load()).toMutableMap() }
     private val zOrder = mutableListOf<Category>()
     private val scrolls = mutableMapOf<Category, UiScroll>()
@@ -48,7 +54,9 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
     private var dragging: PanelDrag? = null
     private var scrollbar: UiScroll? = null
     private var panels = emptyList<Panel>()
-    private var showing: Feature? = null
+    private var features = emptyList<Feature>()
+    private var showing: Feature? = focus
+    private var modalQuery = ""
     private var footer = UiRect(0f, 0f, 0f, 0f)
     private var panelViewport = footer
     private var layoutSaveError: String? = null
@@ -57,12 +65,15 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
     private var hudButton = footer
     private var modal = footer
     private var modalClose = footer
+    private val searching get() = search.value.isNotBlank()
+    override val settingDragActive get() = featurePane.dragging
 
     internal override fun draw(draw: UiDraw, seconds: Float) {
         draw(draw, seconds, UiRect(0f, 0f, uiWidth, uiHeight), GsmMod.features.features, toUi(HOTBAR_CLEARANCE), GsmMod.config.lastSaveError)
     }
 
     internal fun draw(draw: UiDraw, seconds: Float, screen: UiRect, all: List<Feature>, hotbarClearance: Float, saveError: String?) {
+        features = all
         val barWidth = minOf(420f, screen.w - 18).coerceAtLeast(1f)
         val clearance = minOf(hotbarClearance, (screen.h - 160).coerceAtLeast(0f))
         footer = UiRect((screen.w - barWidth) / 2, (screen.bottom - clearance - 48).coerceAtLeast(0f), barWidth, 42f)
@@ -70,7 +81,7 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         val categories = Category.entries.filter { category -> all.any { it.category == category } }
         for (category in categories) if (category !in zOrder) zOrder += category
 
-        val matches = UiSearchFilter.features(all, search.value).groupBy(Feature::category)
+        val matches = clickGuiSearchResults(all, search.value).groupBy(Feature::category)
         val defaultCategories = categories.filter { it in matches && positions[it]?.positioned != true }
         val columns = floor((screen.w - 24) / 168).toInt().coerceIn(1, maxOf(1, matches.size))
         val panelWidth = ((screen.w - 24 - (columns - 1) * 8) / columns).coerceIn(1f, 176f)
@@ -93,13 +104,19 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         draw.withHoverSuppressed(showing != null) {
             drawPanels(draw, matches, defaults, panelWidth, panelOffset, screen.w, seconds)
             drawFooter(draw, screen, saveError)
+            val panel = panels.lastOrNull { draw.hovered(it.whole) }
+            if (panel != null && draw.hovered(panelViewport) && draw.hovered(panel.body)) {
+                val description = panel.rows.firstOrNull { draw.hovered(it.second) }?.first?.description.orEmpty()
+                if (description.isNotBlank()) draw.tooltip(description.lowercase().trimEnd('.'), screen)
+            }
         }
 
         showing?.let { drawModal(draw, it, screen, seconds) }
         listOfNotNull(saveError, layoutSaveError).forEachIndexed { index, message ->
             val area = if (showing == null) footer else modal
-            draw.centered(message, UiRect(area.x, area.y - 13 - index * 12, area.w, 12f), UiTheme.error, UiTheme.smallSize)
+            draw.centered(message.lowercase().trimEnd('.'), UiRect(area.x, area.y - 13 - index * 12, area.w, 12f), UiTheme.error, UiTheme.smallSize)
         }
+        if (showing != null) featurePane.overlay(draw)
     }
 
     private fun drawPanels(
@@ -107,10 +124,10 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         panelWidth: Float, panelOffset: Float, screenWidth: Float, seconds: Float,
     ) {
         draw.clipped(panelViewport) {
-            panels = zOrder.mapNotNull { category ->
+            val placements = zOrder.mapNotNull { category ->
                 val features = matches[category] ?: return@mapNotNull null
                 val position = positions[category]
-                val collapsed = position?.collapsed == true
+                val collapsed = isCollapsed(position)
                 val (header, bodyHeight) = defaults[category]?.let { (header, body) ->
                     header.copy(y = header.y - panelOffset) to body
                 } ?: run {
@@ -120,8 +137,15 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
                     val desired = bodyHeight(features, saved)
                     header to minOf(desired, (panelViewport.bottom - header.bottom).coerceAtLeast(minPanelBody(desired)))
                 }
-                if (!panelViewport.intersects(header.copy(h = header.h + bodyHeight))) return@mapNotNull null
-                drawPanel(draw, category, features, header, bodyHeight, collapsed, seconds)
+                val whole = header.copy(h = header.h + bodyHeight)
+                if (!panelViewport.intersects(whole)) return@mapNotNull null
+                Panel(category, whole, header, UiRect(header.x, header.bottom, header.w, bodyHeight), emptyList())
+            }
+            val hovered = placements.lastOrNull { draw.hovered(it.whole) }
+            panels = placements.map { panel ->
+                draw.withHoverSuppressed(panel !== hovered) {
+                    drawPanel(draw, panel, matches.getValue(panel.category), isCollapsed(positions[panel.category]), seconds)
+                }
             }
         }
         panelScroll.draw(draw)
@@ -129,7 +153,7 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
 
     private fun drawFooter(draw: UiDraw, screen: UiRect, saveError: String?) {
         if (panels.isEmpty()) {
-            val message = if (search.value.isBlank()) "No features" else "Nothing matches \"${search.value.trim()}\""
+            val message = if (searching) "no matches" else "no features"
             draw.centered(message, UiRect(0f, footer.y - 60, screen.w, 20f), UiTheme.secondary)
         } else if (showing == null && saveError == null && layoutSaveError == null) {
             draw.hints(HINTS, screen.cx, footer.y - HINT_CENTER_OFFSET, screen.w - 16)
@@ -141,14 +165,16 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         searchBox = UiRect(footer.x + 7, footer.y + 7, (footer.w - hudWidth - buttonHeight - 26).coerceAtLeast(0f), buttonHeight)
         hudButton = UiRect(searchBox.right + 6, searchBox.y, hudWidth, buttonHeight)
         settingsButton = UiRect(hudButton.right + 6, searchBox.y, buttonHeight, buttonHeight)
-        search.draw(draw, searchBox, "Search", icon = true)
-        draw.button(hudButton, "HUD Editor")
+        search.draw(draw, searchBox, "search", icon = true)
+        draw.button(hudButton, "hud editor")
         draw.face(settingsButton, active = showing === GsmSettings)
         draw.icon(UiIcon.SETTINGS, settingsButton.cx, settingsButton.cy, if (draw.hovered(settingsButton)) UiTheme.text else UiTheme.secondary)
     }
 
     private fun bodyHeight(features: List<Feature>, position: ClickGuiPanelPosition?): Float =
-        if (position?.collapsed == true) 0f else panelContentHeight(features.size)
+        if (isCollapsed(position)) 0f else panelContentHeight(features.size)
+
+    private fun isCollapsed(position: ClickGuiPanelPosition?) = !searching && position?.collapsed == true
 
     private fun positionedPanelY(y: Float, collapsed: Boolean): Float {
         val minY = maxOf(6f, panelViewport.y)
@@ -157,22 +183,20 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
     }
 
     private fun drawPanel(
-        draw: UiDraw, category: Category, features: List<Feature>, header: UiRect,
-        bodyHeight: Float, collapsed: Boolean, seconds: Float,
+        draw: UiDraw, panel: Panel, features: List<Feature>, collapsed: Boolean, seconds: Float,
     ): Panel {
+        val (category, whole, header, body) = panel
         val x = header.x
-        val body = UiRect(x, header.bottom, header.w, bodyHeight)
-        val whole = header.copy(h = header.h + body.h)
         draw.shadow(whole)
         draw.fill(whole, UiTheme.panel, UiTheme.panelRadius)
         draw.clipped(whole, UiTheme.panelRadius) { draw.fill(header, UiTheme.raised) }
         draw.border(whole, UiTheme.outline, UiTheme.panelRadius)
         val overHeader = draw.hovered(header)
         draw.icon(category.icon, header.x + 17, header.cy, if (overHeader) UiTheme.text else UiTheme.secondary)
-        draw.text(category.uiName, header.x + 33, header.cy, maxWidth = header.w - 56, strong = true)
+        draw.text(category.uiName.lowercase(), header.x + 33, header.cy, maxWidth = header.w - 56, strong = true)
         draw.chevron(header.right - 14, header.cy, if (collapsed) Direction.DOWN else Direction.UP,
             if (overHeader) UiTheme.secondary else UiTheme.muted)
-        if (collapsed || body.h <= 0f) return Panel(category, whole, header, body, emptyList())
+        if (collapsed || body.h <= 0f) return panel
 
         draw.divider(x, body.right, body.y)
         val scroll = scrolls.getOrPut(category, ::UiScroll)
@@ -188,11 +212,16 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
                 if (active) draw.circle(row.x + 11, row.cy, 3.5f, UiTheme.accent)
                 else if (feature.toggleable) draw.circle(row.x + 11, row.cy, 3.5f, UiTheme.outline)
                 val color = if (active || !feature.toggleable) UiTheme.text else UiTheme.secondary
-                draw.text(feature.name, row.x + 22, row.cy, color, maxWidth = row.w - 28)
+                val settings = settingsAffordance(feature, row)
+                val textRight = settings?.x ?: row.right
+                draw.text(feature.name.lowercase(), row.x + 22, row.cy, color, maxWidth = textRight - row.x - 28)
+                if (settings != null) {
+                    draw.icon(UiIcon.SETTINGS, settings.cx, settings.cy, if (draw.hovered(settings)) UiTheme.text else UiTheme.muted, 12f)
+                }
             }
         }
         scroll.draw(draw)
-        return Panel(category, whole, header, body, rows)
+        return panel.copy(rows = rows)
     }
 
     private fun drawModal(draw: UiDraw, feature: Feature, screen: UiRect, seconds: Float) {
@@ -208,11 +237,11 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         draw.withHoverSuppressed(featurePane.hasActivePopup) {
             val icon = if (feature === GsmSettings) UiIcon.SETTINGS else feature.category.icon
             draw.icon(icon, titleX + 8, modal.y + MODAL_HEADER / 2, UiTheme.secondary)
-            draw.title(feature.name, titleX + 24, modal.y + MODAL_HEADER / 2, modalClose.x - titleX - 32, UiTheme.modalTitleSize)
+            draw.title(feature.name.lowercase(), titleX + 24, modal.y + MODAL_HEADER / 2, modalClose.x - titleX - 32, UiTheme.modalTitleSize)
             draw.close(modalClose)
         }
         val pane = UiRect(modal.x, modal.y + MODAL_HEADER, modal.w, (modal.h - MODAL_HEADER).coerceAtLeast(0f))
-        featurePane.draw(draw, feature, feature.settings.toList(), pane, screen, seconds)
+        featurePane.draw(draw, feature, UiSearchFilter.settings(feature, modalQuery), pane, screen, seconds, drawOverlay = false)
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean =
@@ -220,6 +249,7 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
 
     internal fun click(x: Float, y: Float, button: Int): Boolean {
         if (showing != null) {
+            if (modal.w == 0f) return true
             if (featurePane.clickPopup(x, y, button)) return true
             if (!modal.contains(x, y) || (button == InputConstants.MOUSE_BUTTON_LEFT && modalClose.contains(x, y))) closeModal()
             else if (button == InputConstants.MOUSE_BUTTON_LEFT) featurePane.click(x, y)
@@ -227,11 +257,14 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         }
         if (footer.contains(x, y)) {
             if (button == InputConstants.MOUSE_BUTTON_LEFT) {
-                search.active = false
-                when {
-                    searchBox.contains(x, y) -> search.focus(x, UiTextInput.content(searchBox, icon = true))
-                    hudButton.contains(x, y) -> minecraft.gui.setScreen(GsmHudEditorScreen(this))
-                    settingsButton.contains(x, y) -> openFeature(GsmSettings)
+                if (searchBox.contains(x, y)) {
+                    search.focus(x, UiTextInput.content(searchBox, icon = true))
+                } else {
+                    search.active = false
+                    when {
+                        hudButton.contains(x, y) -> minecraft.gui.setScreen(GsmHudEditorScreen(this))
+                        settingsButton.contains(x, y) -> openFeature(GsmSettings)
+                    }
                 }
             }
             return true
@@ -264,14 +297,17 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
             scrollbar = scroll
             return true
         }
-        val feature = panel.rows.firstOrNull { it.second.contains(x, y) && panel.body.contains(x, y) }?.first
-        if (feature != null) {
+        val hit = panel.rows.firstOrNull { it.second.contains(x, y) && panel.body.contains(x, y) }
+        if (hit != null) {
+            val (feature, row) = hit
             when {
+                button == InputConstants.MOUSE_BUTTON_LEFT && settingsAffordance(feature, row)?.contains(x, y) == true ->
+                    openFeature(feature, search.value)
                 button == InputConstants.MOUSE_BUTTON_LEFT && feature.toggleable -> {
                     feature.enabled = !feature.enabled
                     saveConfig()
                 }
-                button == InputConstants.MOUSE_BUTTON_RIGHT || button == InputConstants.MOUSE_BUTTON_LEFT -> openFeature(feature)
+                button == InputConstants.MOUSE_BUTTON_RIGHT || button == InputConstants.MOUSE_BUTTON_LEFT -> openFeature(feature, search.value)
             }
         }
         return true
@@ -281,14 +317,17 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
         val x = toUi(event.x())
         val y = toUi(event.y())
-        if (showing != null) return featurePane.drag(x, y)
+        if (showing != null) {
+            featurePane.drag(x, y)
+            return true
+        }
         if (scrollbar?.drag(y) == true) return true
         val drag = dragging ?: return false
         val header = panels.firstOrNull { it.category == drag.category }?.header ?: return false
         val collapsed = positions[drag.category]?.collapsed == true
         positions[drag.category] = ClickGuiPanelPosition(
             x = clampPanelX(x - drag.offsetX, header.w, uiWidth),
-            y = positionedPanelY(y - drag.offsetY, collapsed),
+            y = positionedPanelY(y - drag.offsetY, isCollapsed(positions[drag.category])),
             collapsed = collapsed,
         )
         return true
@@ -296,7 +335,10 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
 
     override fun mouseReleased(event: MouseButtonEvent): Boolean {
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
-        if (showing != null) return featurePane.release()
+        if (showing != null) {
+            featurePane.release()
+            return true
+        }
         if (scrollbar != null) {
             scrollbar?.release()
             scrollbar = null
@@ -308,7 +350,10 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
     override fun mouseScrolled(x: Double, y: Double, scrollX: Double, scrollY: Double): Boolean {
         val px = toUi(x)
         val py = toUi(y)
-        if (showing != null) return featurePane.wheel(px, py, scrollY)
+        if (showing != null) {
+            featurePane.wheel(px, py, scrollY)
+            return true
+        }
         if (!panelViewport.contains(px, py)) return false
         val panel = panels.lastOrNull { it.whole.contains(px, py) }
         if (panel != null && panel.body.contains(px, py) && scrolls[panel.category]?.wheel(px, py, scrollY) == true) return true
@@ -321,8 +366,15 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
             if (event.isEscape) closeModal()
             return true
         }
+        if (event.isConfirmation && searching) {
+            val result = clickGuiSearchResults(features, search.value).minByOrNull { it.category.ordinal }
+            if (result != null) {
+                openFeature(result, search.value)
+                return true
+            }
+        }
         if (search.active) {
-            if (event.isEscape || event.isConfirmation) {
+            if (event.isEscape || event.isConfirmation || event.key() == InputConstants.KEY_TAB) {
                 search.active = false
                 return true
             }
@@ -336,7 +388,10 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
-        if (showing != null) return featurePane.type(event)
+        if (showing != null) {
+            featurePane.type(event)
+            return true
+        }
         if (!search.type(event)) return false
         resetScrolls()
         return true
@@ -355,14 +410,22 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
     private fun closeModal() {
         featurePane.finish()
         showing = null
+        modalQuery = ""
     }
 
-    private fun openFeature(feature: Feature) {
+    private fun openFeature(feature: Feature, query: String = "") {
+        search.active = false
+        scrollbar?.release()
+        scrollbar = null
+        endDrag()
         featurePane.resetScroll()
+        modal = UiRect(0f, 0f, 0f, 0f)
+        modalQuery = query
         showing = feature
     }
 
     private fun resetScrolls() {
+        panels = emptyList()
         panelScroll.reset()
         scrolls.values.forEach(UiScroll::reset)
     }
@@ -380,7 +443,7 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
             layoutSaveError = null
         } catch (error: Exception) {
             if (error !is IOException && error !is SecurityException) throw error
-            layoutSaveError = "Could not save ClickGUI layout"
+            layoutSaveError = "could not save clickgui layout"
             logger.warn("Could not save GSM ClickGUI layout", error)
         }
     }
@@ -389,8 +452,8 @@ class GsmClickGuiScreen internal constructor(parent: Screen?, initialPositions: 
         const val HOTBAR_CLEARANCE = 40.0
         const val MODAL_HEADER = 52f
         val HINTS = listOf(
-            UiHint("Click", "toggle"), UiHint("Right-click", "settings"),
-            UiHint("Drag header", "move"), UiHint("Right-click header", "collapse"),
+            UiHint("click", "toggle"), UiHint("right-click", "settings"),
+            UiHint("drag header", "move"), UiHint("right-click header", "collapse"),
         )
         val logger = LoggerFactory.getLogger(GsmClickGuiScreen::class.java)
     }
@@ -414,6 +477,17 @@ internal fun clickGuiHintTop(footerY: Float): Float = footerY - HINT_CENTER_OFFS
 internal fun panelViewportBottom(top: Float, footerY: Float): Float = maxOf(top, clickGuiHintTop(footerY) - HINT_PANEL_GAP)
 
 internal fun panelContentHeight(rowCount: Int): Float = rowCount * PANEL_ROW_STEP + PANEL_ROW_TOP * 2
+
+internal fun clickGuiSearchResults(features: List<Feature>, query: String): List<Feature> {
+    if (query.isBlank()) return features
+    return UiSearchFilter.features(features, query).filter { feature ->
+        val matches = UiSearchFilter.matchedSettings(feature, query)
+        matches.isEmpty() || matches.any { it.visibleWhen() }
+    }
+}
+
+private fun settingsAffordance(feature: Feature, row: UiRect): UiRect? =
+    if (feature.settings.isEmpty() || row.w < 50f) null else UiRect(row.right - 24f, row.y, 24f, row.h)
 
 internal fun panelRowRect(body: UiRect, index: Int, offset: Float, scrollable: Boolean): UiRect {
     val rightPadding = if (scrollable) UiScroll.HIT_WIDTH + SCROLLBAR_CLEARANCE else PANEL_ROW_INSET

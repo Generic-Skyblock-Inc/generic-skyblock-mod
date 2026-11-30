@@ -52,14 +52,19 @@ internal class HotspotTracker {
 
     val hotspots: Collection<Hotspot> get() = known.values
 
-    fun observe(sightings: List<Sighting>, player: Vec3): List<Change> = buildList {
+    fun observe(sightings: List<Sighting>, player: Vec3): List<Change> =
+        observe(sightings, player) { true }
+
+    fun observe(sightings: List<Sighting>, player: Vec3, chunkLoaded: (Vec3) -> Boolean): List<Change> = buildList {
         val present = sightings.associateBy(Sighting::id)
         val iterator = known.values.iterator()
         while (iterator.hasNext()) {
             val hotspot = iterator.next()
             if (hotspot.id in present) continue
             iterator.remove()
-            if (hotspot.position.closerThan(player, FishingSpotsLogic.GONE_RANGE)) add(Change.Gone(hotspot))
+            if (hotspot.position.closerThan(player, FishingSpotsLogic.GONE_RANGE) && chunkLoaded(hotspot.position)) {
+                add(Change.Gone(hotspot))
+            }
         }
         for (sighting in sightings) {
             if (sighting.id in known || !sighting.visible) continue

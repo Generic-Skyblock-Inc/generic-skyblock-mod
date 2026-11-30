@@ -48,7 +48,7 @@ internal object ComposterLogic {
         val raw = match.groupValues[2]
         val level = when {
             raw.isEmpty() -> 0
-            raw.all(Char::isDigit) -> raw.toInt()
+            raw.all(Char::isDigit) -> raw.toIntOrNull() ?: return null
             else -> SkyBlockNumbers.parseRomanNumeral(raw) ?: return null
         }
         return upgrade to level
@@ -56,7 +56,9 @@ internal object ComposterLogic {
 
     fun isComposterNoise(soundPath: String): Boolean = soundPath in composterNoises
 
-    fun amount(raw: String?): Double? = raw?.let { SkyBlockNumbers.parseCompactNumber(stripFormatting(it).trim().substringBefore(' ')) }
+    fun amount(raw: String?): Double? =
+        raw?.let { SkyBlockNumbers.parseCompactNumber(stripFormatting(it).substringBefore('/').trim().substringBefore(' ')) }
+            ?.takeIf { it >= 0 }
 
     fun emptyInMillis(organicMatter: Double, fuel: Double, nextCompostMillis: Long?, levels: Levels): Long {
         val perCompost = levels.compostMillis
@@ -74,6 +76,7 @@ internal object ComposterLogic {
 
     fun cheapest(values: Map<String, Double>, current: Double, capacity: Long, price: (String) -> Double?): Supply? =
         values.mapNotNull { (id, perItem) ->
+            if (!perItem.isFinite() || perItem <= 0) return@mapNotNull null
             val coins = price(id)?.takeIf { it.isFinite() && it > 0 } ?: return@mapNotNull null
             val missing = (capacity - current).coerceAtLeast(0.0)
             val items = ceil(missing / perItem).toLong()

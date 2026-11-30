@@ -61,7 +61,7 @@ internal object DojoHelpers : Feature(
     private val swiftnessHelper = toggle("swiftness_helper", "Swiftness", true).describedAs("marks the next wool block")
     private val controlHelper = toggle("control_helper", "Control", true).describedAs("predicts where to look")
     private val tenacityHelper = toggle("tenacity_helper", "Tenacity", true).describedAs("shows fireball paths and landing spots")
-    private val rankDisplay = toggle("rank_display", "Ranks and next belt in menu", true)
+    private val rankDisplay = toggle("rank_display", "ranks and next belt", true)
 
     private data class RankPanel(val screen: AbstractContainerScreen<*>, val lines: List<Component>)
 
@@ -124,6 +124,7 @@ internal object DojoHelpers : Feature(
     }
 
     private fun renderRanks(event: ContainerRenderEvent) {
+        if (!rankDisplay.value) return
         val panel = rankPanel ?: return
         if (panel.screen !== event.screen) return
         drawChestHeader(event.graphics, event.screen, panel.lines, ORANGE)
@@ -132,6 +133,7 @@ internal object DojoHelpers : Feature(
     private fun clear() {
         session.reset()
         clearChallenge()
+        rankPanel = null
     }
 
     private fun clearChallenge() {
@@ -148,6 +150,7 @@ internal object DojoHelpers : Feature(
         holeMarks = emptyList()
         controlTarget = null
         fireballLines = emptyList()
+        pingMs = 0
     }
 
     private fun onChat(event: ChatMessageEvent) {

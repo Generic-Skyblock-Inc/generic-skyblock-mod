@@ -39,7 +39,7 @@ internal object PreviousServers : Feature(
         if (visits.isEmpty()) context.source.sendFeedback(Component.literal("no lobbies yet"))
         for (visit in visits) {
             val time = if (visit.id == history.current) "here now" else "${PreviousServersLogic.ago(now - visit.lastSeenAt)} ago"
-            context.source.sendFeedback(Component.literal("${visit.id} · $time"))
+            context.source.sendFeedback(Component.literal("${visit.id}, $time"))
         }
         visits.size
     }

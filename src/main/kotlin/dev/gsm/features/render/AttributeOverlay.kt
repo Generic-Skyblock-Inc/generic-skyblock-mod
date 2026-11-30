@@ -21,11 +21,11 @@ import org.slf4j.LoggerFactory
 import java.util.WeakHashMap
 
 internal object AttributeOverlay : Feature(
-    "attribute_overlay", "Attribute Overlay", "shows attribute short names and levels on items", Category.RENDER,
+    "attribute_overlay", "attribute overlay", "show attributes on item slots", Category.RENDER,
 ) {
-    private val minimumLevel = slider("minimum_level", "Minimum level", 1.0, 1.0..10.0)
-    private val scale = slider("scale", "Text scale", 0.57, 0.4..0.8)
-    private val rollColors = toggle("good_roll_colors", "Good roll colors", true).describedAs("yellow for a good pair, green for a wanted attribute")
+    private val minimumLevel = slider("minimum_level", "minimum level", 1.0, 1.0..10.0)
+    private val scale = slider("scale", "text scale", 0.57, 0.4..0.8)
+    private val rollColors = toggle("good_roll_colors", "color good rolls", true)
     private val goodRolls = SkyHanniRepo.constant("AttributeGoodRolls", AttributeOverlayLogic.GoodRolls::parse)
     private val cache = WeakHashMap<ItemStack, Cached>()
 
@@ -53,6 +53,7 @@ internal object AttributeOverlay : Feature(
     }
 
     private fun renderSlot(graphics: GuiGraphicsExtractor, x: Int, y: Int, stack: ItemStack) {
+        if (stack.isEmpty) return
         val rolls = if (rollColors.value) goodRolls.value else null
         val cached = attributes(stack, rolls)
         val badges = AttributeOverlayLogic.badges(cached.badges, minimumLevel.value.toInt())
@@ -76,7 +77,10 @@ internal object AttributeOverlay : Feature(
         quality: Map<String, AttributeOverlayLogic.Roll>, scale: Float,
     ) {
         val font = Minecraft.getInstance().font
-        val lineHeight = (font.lineHeight + 1) * scale
+        val widest = badges.maxOf { font.width(it.shortName) + font.width(it.level.toString()) + 1 }
+        val textHeight = font.lineHeight + 1
+        val fittedScale = minOf(scale, 15f / widest, 16f / (textHeight * badges.size))
+        val lineHeight = textHeight * fittedScale
         val pose = graphics.pose()
         graphics.enableScissor(x, y, x + 16, y + 16)
         try {
@@ -84,7 +88,7 @@ internal object AttributeOverlay : Feature(
                 pose.pushMatrix()
                 try {
                     pose.translate(x + 1f, y + 16f - (badges.size - index) * lineHeight)
-                    pose.scale(scale, scale)
+                    pose.scale(fittedScale, fittedScale)
                     graphics.text(font, badge.shortName, 0, 0, nameColor(quality[badge.key]), true)
                     graphics.text(font, badge.level.toString(), font.width(badge.shortName), 0, LEVEL_COLOR, true)
                 } finally {

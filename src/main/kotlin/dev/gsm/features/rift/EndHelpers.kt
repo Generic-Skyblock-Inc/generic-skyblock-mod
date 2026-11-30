@@ -1,6 +1,7 @@
 package dev.gsm.features.rift
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -27,7 +28,6 @@ import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -76,7 +76,7 @@ internal object EndHelpers : Feature(
     private val superiorAlert = group(DRAGONS) { toggle("superior_alert", "Superior dragon alert", true) }
     private val display = hud("end_hud", "The End", HudBounds(x = 8f, y = 8f), listOf(
         "Zealots since eye: 112", "Zealot kills: 4,210", "Kills per eye: 381.8", "Protector: stage 3", "Location: Center",
-        "Old Dragon: 4,824,217 hp", "Damage: 1.2M · #2", "Weight: ~412", "Dragons: 14 · +38.2M", "Since rare drop: 6",
+        "Old Dragon: 4,824,217 hp", "Damage: 1.2M, #2", "Weight: ~412", "Dragons: 14, +38.2M", "Since rare drop: 6",
     ))
 
     private val logger = LoggerFactory.getLogger("GSM End")
@@ -84,12 +84,12 @@ internal object EndHelpers : Feature(
     private val nodes = EnderNodeTracker()
     private val protectorTracker = ProtectorTracker()
     private val dragonFight = DragonFight()
-    private val dragonStore by lazy { DragonStatsStore(FabricLoader.getInstance().configDir.resolve("gsm/dragons.json")) }
+    private val dragonStore by lazy { DragonStatsStore(GsmPaths.default.run { resolveFile(dragonsFile) }) }
     private var dragonStats = DragonStats()
     private var dragonStatsState = StatsState.UNLOADED
     private var pendingDragon: DragonFight.PendingResult? = null
     private var pendingDragonUntil = 0L
-    private val statsStore by lazy { ZealotStatsStore(FabricLoader.getInstance().configDir.resolve("gsm/zealots.json")) }
+    private val statsStore by lazy { ZealotStatsStore(GsmPaths.default.run { resolveFile(zealotsFile) }) }
     private class TrackedZealot(val entity: Enderman, var meleeHit: Boolean)
 
     private val trackedZealots = HashMap<Int, TrackedZealot>()
@@ -313,7 +313,8 @@ internal object EndHelpers : Feature(
     }
 
     private fun resetDragonStats() {
-        dragonStatsState = StatsState.LOADED
+        ensureDragonStatsLoaded()
+        if (dragonStatsState != StatsState.LOADED) return
         dragonStats = DragonStats()
         saveDragonStats()
     }
@@ -330,7 +331,7 @@ internal object EndHelpers : Feature(
         if (dragonInfo.value && dragonFight.active) {
             val type = dragonFight.type?.label ?: "Dragon"
             add(dragonFight.health?.let { "$type Dragon: ${String.format(Locale.ROOT, "%,d", it)} hp" } ?: "$type Dragon")
-            val place = dragonFight.place?.let { " · #$it" }.orEmpty()
+            val place = dragonFight.place?.let { ", #$it" }.orEmpty()
             add("Damage: ${formatCoins(dragonFight.ownDamage)}$place")
             add("Weight: ~${dragonFight.liveWeight().toInt()}")
         }
@@ -339,7 +340,7 @@ internal object EndHelpers : Feature(
             if (dragonStatsState == StatsState.LOADED && dragonStats.totalKills > 0) {
                 val prices = GsmMod.prices.currentSnapshot()
                 val profit = dragonStats.profit(prices::unitPrice)
-                add("Dragons: ${dragonStats.totalKills} · ${if (profit > 0) "+" else ""}${formatCoins(profit)}")
+                add("Dragons: ${dragonStats.totalKills}, ${if (profit > 0) "+" else ""}${formatCoins(profit)}")
                 add("Since rare drop: ${dragonStats.sinceUnique}")
             }
         }
@@ -364,7 +365,8 @@ internal object EndHelpers : Feature(
     }
 
     private fun resetStats() {
-        statsState = StatsState.LOADED
+        ensureStatsLoaded()
+        if (statsState != StatsState.LOADED) return
         stats = ZealotStats()
         statsDirty = true
         saveStats(force = true)

@@ -14,6 +14,7 @@ internal typealias ParticlePacketListener = (packet: ClientboundLevelParticlesPa
 internal class ParticlePacketTap(private val logger: Logger, private val purpose: String) {
     private class Attachment(val channel: Channel, val handler: ChannelInboundHandlerAdapter)
 
+    @Volatile
     private var attachment: Attachment? = null
     private var attempted = false
 
@@ -36,6 +37,8 @@ internal class ParticlePacketTap(private val logger: Logger, private val purpose
     }
 
     fun attach(channel: Channel, beforeHandler: String, listener: ParticlePacketListener) {
+        detach()
+        attempted = true
         val handler = ForwardingHandler(listener)
         channel.pipeline().addBefore(beforeHandler, null, handler)
         attachment = Attachment(channel, handler)
@@ -58,15 +61,17 @@ internal class ParticlePacketTap(private val logger: Logger, private val purpose
         private var reportedFailure = false
 
         override fun channelRead(context: ChannelHandlerContext, message: Any) {
-            try {
-                when (message) {
-                    is ClientboundLevelParticlesPacket -> listener(message, isCurrent)
-                    is ClientboundBundlePacket -> for (packet in message.subPackets()) {
-                        if (packet is ClientboundLevelParticlesPacket) listener(packet, isCurrent)
+            if (isCurrent()) {
+                try {
+                    when (message) {
+                        is ClientboundLevelParticlesPacket -> listener(message, isCurrent)
+                        is ClientboundBundlePacket -> for (packet in message.subPackets()) {
+                            if (packet is ClientboundLevelParticlesPacket) listener(packet, isCurrent)
+                        }
                     }
+                } catch (failure: Exception) {
+                    report(failure)
                 }
-            } catch (failure: Exception) {
-                report(failure)
             }
             context.fireChannelRead(message)
         }

@@ -27,13 +27,13 @@ import kotlin.math.floor
 import kotlin.math.sqrt
 
 internal object GardenPlots : Feature(
-    "garden_plots", "Plot Borders", "plot borders, infested plots and pest finder",
+    "garden_plots", "plot borders", "plot borders and pest waypoints",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val currentBorder = toggle("current_border", "Current plot border", true)
     private val infestedBorders = toggle("infested_borders", "Infested plot borders", true)
-    private val pestFinder = toggle("pest_finder", "Pest finder", true).describedAs("marks plots with pests")
-    private val vacuumGuess = toggle("vacuum_guess", "Vacuum pest guess", true).describedAs("guesses where the vacuum trail points")
+    private val pestFinder = toggle("pest_finder", "infested plot waypoints", true)
+    private val vacuumGuess = toggle("vacuum_guess", "vacuum trail waypoint", true)
     private val borderColor = color("border_color", "Border color", 0x55FFFF)
     private val infestedColor = color("infested_color", "Infested color", 0xFF5555)
 
@@ -103,7 +103,7 @@ internal object GardenPlots : Feature(
             ) {
                 val position = Vec3(packet.x, packet.y, packet.z)
                 client.execute {
-                    if (client.level === level && isCurrent()) onParticle(position)
+                    if (client.level === level && isCurrent() && GsmMod.skyBlock.island == SkyBlockIsland.GARDEN) onParticle(position)
                 }
             }
         }
@@ -164,7 +164,7 @@ internal object GardenPlots : Feature(
     private fun plotLabel(area: PlotArea): String {
         val pests = PlotsWidget.knownPests(area.plot)
         val name = if (area.plot == PlotsWidgetLogic.BARN) "barn" else "plot ${area.plot}"
-        return if (pests == null) "$name has pests" else "$name · $pests pests"
+        return if (pests == null) "$name has pests" else "$name, $pests pests"
     }
 
     private fun infestedPlots(): List<String> =

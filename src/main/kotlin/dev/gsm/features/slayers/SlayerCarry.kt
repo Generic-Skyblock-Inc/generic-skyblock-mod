@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
@@ -22,7 +23,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.network.chat.Component
@@ -37,7 +37,7 @@ internal object SlayerCarry : Feature(
 ) {
     private val carryHud = group("hud") {
         hud("carry_hud", "carries", HudBounds(x = -8f, y = 124f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("steve: 3/5 · 32.1s avg · paid 1.5M/2.5M", "alex: 2 kills · 41.0s avg", "last: steve 28.4s"))
+            listOf("steve: 3/5, 32.1s avg, paid 1.5M/2.5M", "alex: 2 kills, 41.0s avg", "last: steve 28.4s"))
     }
     private val countStrangers = toggle("count_strangers", "count bosses of people not on the list", true)
     private val tradePayments = toggle("trade_payments", "add traded coins as payment", true)
@@ -45,7 +45,7 @@ internal object SlayerCarry : Feature(
     private val doneAlert = toggle("done_alert", "popup when a carry is done", true)
 
     private val logger = LoggerFactory.getLogger("GSM Slayer Carries")
-    private val store by lazy { SlayerCarryStore(FabricLoader.getInstance().configDir.resolve("gsm/slayer-carries.json")) }
+    private val store by lazy { SlayerCarryStore(with(GsmPaths.default) { resolveFile(slayerCarriesFile) }) }
     private val watch = CarryBossWatch()
     private var unreadable = false
     private var book: CarryBook? = null
@@ -188,7 +188,7 @@ internal object SlayerCarry : Feature(
         val current = loadedBook() ?: return reply(context, "carry list couldnt be read", error = true)
         val client = current.add(name, count, price)
         save()
-        val cost = if (client.pricePer > 0) " · ${formatCoins(client.pricePer.toDouble())} each" else ""
+        val cost = if (client.pricePer > 0) ", ${formatCoins(client.pricePer.toDouble())} each" else ""
         return reply(context, "${client.name}: ${client.done}/${client.requested}$cost")
     }
 

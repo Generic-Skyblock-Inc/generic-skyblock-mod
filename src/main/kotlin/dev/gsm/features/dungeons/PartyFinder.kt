@@ -33,19 +33,19 @@ import java.util.Locale
 import kotlin.math.ceil
 
 internal object PartyFinder : Feature(
-    "party_finder", "Party Finder Overlay", "shows reqs and missing classes on listings", Category.DUNGEONS,
+    "party_finder", "party finder", "party requirements and missing classes", Category.DUNGEONS,
     defaultEnabled = true,
 ) {
-    private val highlightJoinable = toggle("highlight_joinable", "Highlight joinable parties", true)
-    private val highlightMissingClasses = toggle("highlight_missing_classes", "Highlight parties missing your class", true)
-    private val showSlotBadges = toggle("show_slot_badges", "Slot badges", true)
-    private val minCataFilter = slider("min_cata_filter", "Minimum Catacombs requirement", 0.0, 0.0..50.0)
-    private val excludeKeywords = text("exclude_keywords", "Excluded note keywords", "carry")
-        .describedAs("comma-separated words or phrases")
-    private val joinPopup = toggle("join_popup", "Join popup", true)
-    private val minJoinClassLevel = slider("min_join_class_level", "Warn below class level", 0.0, 0.0..50.0)
+    private val highlightJoinable = toggle("highlight_joinable", "mark joinable parties", true)
+    private val highlightMissingClasses = toggle("highlight_missing_classes", "mark parties missing your class", true)
+    private val showSlotBadges = toggle("show_slot_badges", "slot badges", true)
+    private val minCataFilter = slider("min_cata_filter", "minimum cata requirement", 0.0, 0.0..50.0)
+    private val excludeKeywords = text("exclude_keywords", "exclude notes with", "carry")
+        .describedAs("separate words or phrases with commas")
+    private val joinPopup = toggle("join_popup", "join popup", true)
+    private val minJoinClassLevel = slider("min_join_class_level", "warn below class level", 0.0, 0.0..50.0)
     private val joinStats = toggle("join_stats", "print joiner stats", true)
-        .describedAs("cata, secrets and best pb from your hypixel api key")
+        .describedAs("requires a hypixel api key")
     private val minJoinerCata = slider("min_joiner_cata", "warn below cata", 0.0, 0.0..50.0)
     private val minJoinerSecrets = slider("min_joiner_secrets_k", "warn below secrets (k)", 0.0, 0.0..200.0)
 
@@ -69,6 +69,8 @@ internal object PartyFinder : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { menuFor(null) }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             selectedClass = null
+            keyHintShown = false
+            rejectedKeyShown = false
             menuFor(null)
         }
     }
@@ -117,8 +119,10 @@ internal object PartyFinder : Feature(
             val listing = listings.forSlot(slot).listing ?: continue
             val party = listing.party
             val highlight = when {
-                !party.joinable || (highlightMissingClasses.value && party.isMissing(selectedClass)) -> RED
-                highlightJoinable.value && listings.matchesFilter(listing) -> GREEN
+                !party.joinable -> RED
+                !listings.matchesFilter(listing) -> null
+                highlightMissingClasses.value && party.isMissing(selectedClass) -> BLUE
+                highlightJoinable.value -> GREEN
                 else -> null
             }
             if (highlight != null) event.highlightSlot(slot, highlight)
@@ -151,9 +155,9 @@ internal object PartyFinder : Feature(
         if (joinStats.value && !joined.player.equals(self, ignoreCase = true)) printJoinStats(joined)
         if (!joinPopup.value) return
         val minimum = minJoinClassLevel.value
-        val role = "${joined.className} ${joined.level}"
+        val role = "${joined.className.lowercase()} ${joined.level}"
         val belowMinimum = joined.level < minimum
-        val subtitle = if (belowMinimum) "$role · below ${ceil(minimum).toInt()}" else role
+        val subtitle = if (belowMinimum) "$role, below ${ceil(minimum).toInt()}" else role
         PopupManager.toast("${joined.player} joined", subtitle, ColorUtil.withAlpha(if (belowMinimum) RED else GREEN, 0xFF))
     }
 
@@ -164,12 +168,14 @@ internal object PartyFinder : Feature(
             keyHintShown = true
             return
         }
+        val connection = Minecraft.getInstance().connection ?: return
         api.fetch({ PartyJoinStats.fetch(this, joined.player) }) { result ->
+            if (!enabled || !joinStats.value || Minecraft.getInstance().connection !== connection) return@fetch
             when (result) {
                 is ApiResult.Ok -> {
                     val profile = result.value
                     ClientFeedback.sendClientMessage(
-                        profile?.let { PartyJoinStats.chatLine(joined, it) } ?: "${joined.player} · no skyblock profile",
+                        profile?.let { PartyJoinStats.chatLine(joined, it) } ?: "${joined.player}, no skyblock profile",
                     )
                     val requirements = JoinerRequirements(minJoinerCata.value, (minJoinerSecrets.value * 1_000).toLong())
                     val shortfalls = profile?.let { PartyJoinStats.shortfalls(it, requirements) }.orEmpty()
@@ -182,7 +188,7 @@ internal object PartyFinder : Feature(
                     if (!rejectedKeyShown) ClientFeedback.sendClientMessage("hypixel rejected your api key, set a new one in gsm settings")
                     rejectedKeyShown = true
                 } else {
-                    ClientFeedback.sendClientMessage("${joined.player} · stats failed: ${result.reason}")
+                    ClientFeedback.sendClientMessage("${joined.player}, stats failed: ${result.reason}")
                 }
             }
         }
@@ -190,6 +196,7 @@ internal object PartyFinder : Feature(
 
     private const val RED = 0xF27979
     private const val GREEN = 0x79DC9E
+    private const val BLUE = 0x78AFE6
 }
 
 internal class PartyFinderListings {
@@ -226,9 +233,9 @@ internal class PartyFinderListing(val party: PartyFinderParser.Party) {
     private var lastFilter: PartyFinderFilter? = null
     private var lastMatch = false
     private val tooltipPrefix by lazy {
-        val average = party.averageClassLevel?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "–"
+        val average = party.averageClassLevel?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "-"
         val missing = party.missingClasses.joinToString(", ") { it.name.lowercase().replaceFirstChar(Char::uppercaseChar) }
-        Component.literal("Avg class $average · Missing ${missing.ifEmpty { "none" }} · ").withStyle(ChatFormatting.GRAY)
+        Component.literal("Avg class $average, Missing ${missing.ifEmpty { "none" }}, ").withStyle(ChatFormatting.GRAY)
     }
 
     fun matchesFilter(filter: PartyFinderFilter): Boolean {

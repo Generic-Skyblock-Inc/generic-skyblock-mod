@@ -31,14 +31,14 @@ internal object GardenParsers {
     private val single = Regex("""\w+! A .+? Pest has appeared in (?:Plot - (.+)|The Barn)!""")
     private val multiple = Regex("""\w+! (\d+) .+? Pests? have spawned in (?:Plot - (.+)|The Barn)!""")
     private val offline = Regex("""GROSS! While you were offline, (?:(?:([\d,]+)(?: [\uE018\uE07F])?)|[\uE018\uE07F]) Pests? spawned in Plots (.+)!""")
-    private val currentPlot = Regex("""Plot - (.+?)(?:\s*[\uE018\uE07F]\s*x(\d+))?""")
+    private val currentPlot = Regex("""(?:Plot - (.+?)|(The Barn))(?:\s*[\uE018\uE07F]\s*x(\d+))?""")
     private val tabSpray = Regex("""Spray: (.+?) \(([^()]+)\)""")
     private val spray = Regex("""SPRAYONATOR! You sprayed Plot - (.+?) with (?:(\d+) )?(.+)!""")
     private val counts = Regex("""(?:Pests|Alive|Active Pests|Total Pests):\s*(?:[\p{Co}]\s*)?x?(\d+)(?:/\d+)?(?:\s+Alive)?""", RegexOption.IGNORE_CASE)
     private val areaCount = Regex("""(?:The Garden|Plot - .+?)\s*[\uE018\uE07F]\s*x(\d+)""")
     private val plots = Regex("""(?:Active )?Plots:\s*(.*)""", RegexOption.IGNORE_CASE)
     private val cooldown = Regex("""Cooldown: (.+)""")
-    private val repellent = Regex("""Repellent: (\w+) \(([^()]+)\)""")
+    private val repellent = Regex("""Repellent: (.+?) \(([^()]+)\)""")
     private const val PEST_WIDGET_LINES = 10
     private val plotSeparators = Regex(""",\s*|\s+and\s+""")
 
@@ -73,7 +73,7 @@ internal object GardenParsers {
     fun currentPlot(raw: List<String>): PlotPests? = raw.firstNotNullOfOrNull { line ->
         val text = cleanText(line).trimStart('⏣', 'ф', '\uE067', '\uE020').trim()
         currentPlot.matchEntire(text)?.let {
-            PlotPests(it.groupValues[1], it.groupValues[2].toIntOrNull())
+            PlotPests(it.groupValues[1].ifEmpty { it.groupValues[2] }, it.groupValues[3].toIntOrNull())
         }
     }
 
@@ -86,7 +86,7 @@ internal object GardenParsers {
     fun pests(raw: List<String>): Pests {
         val lines = raw.map(::cleanText)
         val heading = lines.indexOf("Pests:")
-        val widget = if (heading >= 0) lines.drop(heading + 1).take(4) else emptyList()
+        val widget = if (heading >= 0) pestWidget(lines, heading) else emptyList()
         val alive = lines.firstNotNullOfOrNull { counts.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
             ?: sidebarPests(widget)
         val plots = lines.firstNotNullOfOrNull { line ->
@@ -99,7 +99,9 @@ internal object GardenParsers {
         when (val value = cooldown.matchEntire(line)?.groupValues?.get(1) ?: return@firstNotNullOfOrNull null) {
             "READY" -> PestCooldown.Ready
             "MAX PESTS" -> PestCooldown.MaxPests
-            else -> GardenSuiteLogic.duration(value)?.let(PestCooldown::Waiting)
+            else -> GardenSuiteLogic.duration(value)?.let {
+                if (it == 0L) PestCooldown.Ready else PestCooldown.Waiting(it)
+            }
         }
     }
 
@@ -110,10 +112,13 @@ internal object GardenParsers {
 
     private fun pestWidget(raw: List<String>): List<String> {
         val lines = raw.map(::cleanText)
-        val heading = lines.indexOf("Pests:")
-        if (heading < 0) return emptyList()
-        return lines.drop(heading + 1).take(PEST_WIDGET_LINES).takeWhile(String::isNotEmpty)
+        return pestWidget(lines, lines.indexOf("Pests:"))
     }
+
+    private fun pestWidget(lines: List<String>, heading: Int): List<String> =
+        if (heading < 0) emptyList() else lines.drop(heading + 1).take(PEST_WIDGET_LINES).takeWhile(String::isNotEmpty)
+
+    fun hasNoRepellent(raw: List<String>): Boolean = pestWidget(raw).any { it.equals("Repellent: None", true) }
 
     fun sidebarPests(raw: List<String>): Int? = raw.firstNotNullOfOrNull { line ->
         val text = cleanText(line).trimStart('⏣', 'ф', '\uE067', '\uE020').trim()

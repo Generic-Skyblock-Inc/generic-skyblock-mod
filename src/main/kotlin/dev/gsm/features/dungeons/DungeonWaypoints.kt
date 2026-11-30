@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -18,7 +19,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -32,7 +32,6 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import java.nio.file.Path
 
 internal object DungeonWaypoints : Feature(
     "dungeon_waypoints", "Dungeon Waypoints", "your own waypoints saved per room",
@@ -78,8 +77,9 @@ internal object DungeonWaypoints : Feature(
     private data class UsedWaypoint(val room: String, val pos: RoomPos)
 
     private val logger = LoggerFactory.getLogger(DungeonWaypoints::class.java)
-    private val storePath: Path by lazy { FabricLoader.getInstance().configDir.resolve("gsm/dungeon-waypoints.json") }
-    private val store by lazy { DungeonWaypointStore(storePath) }
+    private val store = DungeonWaypointStore {
+        GsmPaths.default.let { it.resolveFile(it.dungeonWaypointsFile) }
+    }
     private val rooms = DungeonRoomTracker()
     private val used = mutableSetOf<UsedWaypoint>()
     private val current get() = rooms.current
@@ -160,7 +160,7 @@ internal object DungeonWaypoints : Feature(
 
     private fun result(succeeded: Boolean) = if (succeeded) 1 else 0
 
-    private fun message(text: String) = ClientFeedback.sendClientMessage("Dungeon Waypoints: $text")
+    private fun message(text: String) = ClientFeedback.sendClientMessage("dungeon waypoints: $text")
 
     private fun fail(text: String): Boolean {
         message(text)
@@ -170,7 +170,7 @@ internal object DungeonWaypoints : Feature(
     private fun showStatus(): Boolean {
         val room = current
         val where = room?.let { "${it.name}, ${store.pack.inRoom(it.name).size} waypoints" } ?: "no room identified"
-        message("edit mode ${if (editMode) "on" else "off"} · placing ${selectedType().label} · $where")
+        message("edit mode ${if (editMode) "on" else "off"}, placing ${selectedType().label}, $where")
         return true
     }
 
@@ -190,6 +190,12 @@ internal object DungeonWaypoints : Feature(
         DungeonWaypointType.entries[(type.ordinal + 1) % DungeonWaypointType.entries.size]
 
     private fun selectedType() = DungeonWaypointType.entries.first { it.label == placeType.value }
+
+    fun reloadWaypoints() {
+        store.invalidate()
+        loadStore()
+        used.clear()
+    }
 
     private fun loadStore(): Boolean {
         val error = store.load()

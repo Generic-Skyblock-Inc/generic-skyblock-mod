@@ -86,7 +86,7 @@ internal object WinterLogic {
 
         fun lines(now: Long): List<String> {
             if (mined == 0 && compactProcs == 0) return emptyList()
-            val rate = icePerHour(now)?.let { " · ${formatCoins(it.toDouble())}/h" }.orEmpty()
+            val rate = icePerHour(now)?.let { ", ${formatCoins(it.toDouble())}/h" }.orEmpty()
             return buildList {
                 add("frozen treasures: $mined")
                 add("ice: ${formatCoins(ice.toDouble())}$rate")
@@ -160,4 +160,5 @@ internal object CakeLogic {
         cakes.filterValues { it in (previousNow + 1)..now }.keys.sorted()
 }
 
-internal class CakeStore(path: Path) : JsonStore<CakeLogic.Data?>(path, "gsm-cakes-", CakeLogic.Data.serializer(), null)
+internal class CakeStore(path: Path) :
+    JsonStore<CakeLogic.Data?>(path, "gsm-cakes-", CakeLogic.Data.serializer(), null, { it == CakeLogic.Data() })

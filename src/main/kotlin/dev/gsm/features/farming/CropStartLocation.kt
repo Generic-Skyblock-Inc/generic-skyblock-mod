@@ -42,7 +42,7 @@ internal object CropStartLocation : Feature(
         listen<TabListUpdateEvent>(GsmMod.events) { GardenProfileStore.observeTab(it.lines) }
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) GardenProfileStore.observeChat(it.plain) }
         GsmMod.events.subscribe<WorldChangeEvent> {
-            speeds.reset()
+            clear()
             GardenProfileStore.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
@@ -75,12 +75,15 @@ internal object CropStartLocation : Feature(
     }
 
     private fun setStartHere() {
-        val player = Minecraft.getInstance().player ?: return
-        val crop = heldCrop
+        val client = Minecraft.getInstance()
+        val player = client.player ?: return
+        val level = client.level ?: return
+        val crop = FarmingTool.read(player.mainHandItem, level.overworldClockTime).crop
         if (crop == null) {
             ClientFeedback.sendClientMessage("hold a farming tool to set its start location")
             return
         }
+        if (GardenProfileStore.current() == null) return
         val here = player.blockSpot()
         GardenProfileStore.update { it.copy(cropStartLocations = it.cropStartLocations + (crop.name to here)) }
         ClientFeedback.sendClientMessage("${crop.displayName.lowercase()} start location set")
