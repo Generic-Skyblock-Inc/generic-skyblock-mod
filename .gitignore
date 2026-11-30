@@ -51,6 +51,7 @@ hs_err_pid*
 .env
 .env.*
 local.properties
+/.github/scripts/
 
 # tests
 src/test/
