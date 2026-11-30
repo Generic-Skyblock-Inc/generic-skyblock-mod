@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.general.ChatImagePreviewLogic.PreviewSize
+import dev.gsm.ui.skija.SkijaNatives
 import io.github.humbleui.skija.Bitmap
 import io.github.humbleui.skija.ColorAlphaType
 import io.github.humbleui.skija.ColorType
@@ -153,6 +154,7 @@ internal object ChatImagePreview : Feature(
     }
 
     private fun startFetch(minecraft: Minecraft, uri: URI) {
+        if (!SkijaNatives.isReady) return
         if (cache.values.count { it is Preview.Loading } >= MAX_IN_FLIGHT) return
         val key = uri.toString()
         val hostsAtRequest = allowedHosts()

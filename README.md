@@ -35,6 +35,7 @@ jars end up in `versions/<mc version>/build/libs`
 dungeon rooms and puzzle solutions from [odin](https://github.com/odtheking/Odin) (bsd 3-clause)
 glacite tunnel graph and repo data from [skyhanni-repo](https://github.com/hannibal002/SkyHanni-REPO) (mit)
 item, recipe and fairy soul data from [neu-repo](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) (mit), downloaded at runtime
+ui drawn with [skija](https://github.com/HumbleUI/Skija) (apache 2.0), its native lib for your platform is downloaded from maven central on first launch into `.minecraft/gsm/natives`
 icons from [tabler icons](https://github.com/tabler/tabler-icons) (mit)
 fonts are adwaita sans and mono (ofl)
 license files are next to the assets in `src/main/resources/assets/gsm`

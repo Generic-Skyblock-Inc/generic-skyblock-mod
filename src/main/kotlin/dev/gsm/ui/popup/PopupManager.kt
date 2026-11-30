@@ -8,6 +8,7 @@ import dev.gsm.features.general.PopupAlerts
 import dev.gsm.ui.screen.GsmClickGuiScreen
 import dev.gsm.ui.screen.GsmConfigScreen
 import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.SkijaSurface
 import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiRect
@@ -132,7 +133,7 @@ object PopupManager {
         if (aboveScreen) graphics.nextStratum()
 
         val client = Minecraft.getInstance()
-        if (useSkija) {
+        if (useSkija && SkijaNatives.isReady) {
             try {
                 val window = client.window
                 val guiScale = window.guiScale

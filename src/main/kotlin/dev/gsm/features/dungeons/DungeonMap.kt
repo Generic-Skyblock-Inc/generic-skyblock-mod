@@ -29,6 +29,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.SkijaSurface
 import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiRect
@@ -233,6 +234,7 @@ internal object DungeonMap : Feature(
     }
 
     private fun prepare(inEditor: Boolean): HudContent? {
+        if (!SkijaNatives.isReady) return null
         val map = when {
             inEditor -> preview
             run != DungeonState.run -> return null

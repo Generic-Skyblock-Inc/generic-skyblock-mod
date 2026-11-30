@@ -15,6 +15,7 @@ import dev.gsm.features.GsmFeatures
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.ui.GsmUiInit
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.ui.skija.SkijaNatives
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -31,6 +32,7 @@ import java.io.IOException
 
 class GsmMod : ClientModInitializer {
     override fun onInitializeClient() {
+        SkijaNatives.start()
         GsmFeatures.registerAll()
         loadConfig()
         GsmUiInit.register()

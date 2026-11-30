@@ -5,22 +5,24 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.screen.GsmClickGuiScreen
 import dev.gsm.ui.screen.GsmSkijaScreen
 import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiIcons
 import dev.gsm.ui.skija.gpu.SkijaGpu
+import dev.gsm.util.ClientFeedback
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.client.Minecraft
 
 internal object GsmUiInit {
     fun register() {
         GsmUiBridge.mainMenu = {
-            Minecraft.getInstance().gui.let { it.setScreen(GsmSkijaScreen.menuScreen(it.screen())) }
+            openWhenSkijaReady { it.gui.setScreen(GsmSkijaScreen.menuScreen(it.gui.screen())) }
         }
         GsmUiBridge.clickGui = {
-            Minecraft.getInstance().gui.let { it.setScreen(GsmClickGuiScreen(it.screen())) }
+            openWhenSkijaReady { it.gui.setScreen(GsmClickGuiScreen(it.gui.screen())) }
         }
         GsmUiBridge.hudEditor = {
-            Minecraft.getInstance().gui.let { it.setScreen(GsmHudEditorScreen(it.screen())) }
+            openWhenSkijaReady { it.gui.setScreen(GsmHudEditorScreen(it.gui.screen())) }
         }
         HudManager.register()
         ClientLifecycleEvents.CLIENT_STOPPING.register {
@@ -30,6 +32,14 @@ internal object GsmUiInit {
             UiDraw.closePaint()
             UiIcons.close()
             SkijaFonts.close()
+        }
+    }
+
+    private fun openWhenSkijaReady(open: (Minecraft) -> Unit) {
+        when (SkijaNatives.state) {
+            SkijaNatives.State.Ready -> open(Minecraft.getInstance())
+            SkijaNatives.State.Pending -> ClientFeedback.sendClientMessage("menu still loading, try again in a moment")
+            is SkijaNatives.State.Unavailable -> ClientFeedback.sendClientMessage("menu unavailable, skija natives failed to load")
         }
     }
 }
