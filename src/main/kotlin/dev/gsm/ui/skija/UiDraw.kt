@@ -179,10 +179,11 @@ internal class UiDraw(
         val shown = if (maxWidth.isFinite()) SkijaFonts.truncate(value, maxWidth, size, mono, strong) else value
         if (shown.isEmpty()) return
         paint.color = color
-        val (font, metrics) = SkijaFonts.entry(size, mono, strong)
+        val entry = SkijaFonts.entry(size, mono, strong)
+        val metrics = entry.metrics
         val baseline = cy - (metrics.ascent + metrics.descent + metrics.leading) / 2
         painted(x, cy - size, x + SkijaFonts.measureWidth(shown, size, mono, strong), cy + size, size / 4)
-        canvas.drawString(shown, x, baseline, font, paint)
+        canvas.drawString(shown, x, baseline, entry.font, paint)
     }
 
     fun textRight(value: String, right: Float, cy: Float, color: Int, size: Float = UiTheme.bodySize, mono: Boolean = false): Float {

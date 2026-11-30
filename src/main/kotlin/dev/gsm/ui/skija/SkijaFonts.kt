@@ -13,7 +13,7 @@ import io.github.humbleui.skija.Typeface
 enum class UiFont(val label: String) { INTER("Inter"), SYSTEM("System"), MONOSPACE("Monospace") }
 
 object SkijaFonts : AutoCloseable {
-    internal data class FontEntry(val font: Font, val metrics: FontMetrics)
+    internal class FontEntry(val font: Font, val metrics: FontMetrics)
     private data class FaceKey(val mono: Boolean, val strong: Boolean)
     private data class FontKey(val face: FaceKey, val size: Float)
 
