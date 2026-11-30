@@ -21,6 +21,7 @@ import org.lwjgl.opengl.GL33C
 import org.lwjgl.opengl.GL40C
 import org.lwjgl.opengl.GL43C
 import org.lwjgl.system.MemoryStack
+import java.nio.ByteBuffer
 
 internal class GlSkijaRenderer : AutoCloseable {
     private var context: DirectContext? = null
@@ -119,109 +120,28 @@ internal class GlSkijaRenderer : AutoCloseable {
 }
 
 private class GlStateSnapshot private constructor(
-    private val drawFramebuffer: Int,
-    private val readFramebuffer: Int,
-    private val renderbuffer: Int,
-    private val program: Int,
-    private val vertexArray: Int,
-    private val elementBuffer: Int,
-    private val bufferBindings: IntArray,
-    private val activeTexture: Int,
-    private val textures2d: IntArray,
-    private val samplers: IntArray,
-    private val enabled: BooleanArray,
-    private val blendEnabled: BooleanArray,
-    private val blendFuncs: IntArray,
-    private val blendEquations: IntArray,
-    private val blendColor: FloatArray,
-    private val colorMasks: BooleanArray,
-    private val clearColor: FloatArray,
-    private val clearStencil: Int,
-    private val clearDepth: Double,
-    private val viewport: IntArray,
-    private val scissorBox: IntArray,
-    private val depthMask: Boolean,
-    private val depthFunc: Int,
-    private val cullFace: Int,
-    private val frontFace: Int,
-    private val polygonOffset: FloatArray,
-    private val logicOp: Int,
-    private val stencilFront: IntArray,
-    private val stencilBack: IntArray,
-    private val polygonMode: Int,
-    private val primitiveRestartIndex: Int,
-    private val pixelStore: IntArray,
+    private val objects: BoundObjects,
+    private val textures: TextureBindings,
+    private val capabilities: Map<Int, Boolean>,
+    private val blending: BlendingState,
+    private val clearValues: ClearValues,
+    private val raster: RasterState,
+    private val stencilFaces: List<StencilFaceState>,
+    private val pixelStore: Map<Int, Int>,
 ) {
     fun restore() {
-        GL30C.glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, drawFramebuffer)
-        GL30C.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, readFramebuffer)
-        GL30C.glBindRenderbuffer(GL30C.GL_RENDERBUFFER, renderbuffer)
-        GL20C.glUseProgram(program)
-        GL30C.glBindVertexArray(vertexArray)
-        GL15C.glBindBuffer(GL15C.GL_ELEMENT_ARRAY_BUFFER, elementBuffer)
-        bufferTargets.forEachIndexed { index, target -> GL15C.glBindBuffer(target.target, bufferBindings[index]) }
-        for (unit in textures2d.indices) {
-            GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + unit)
-            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, textures2d[unit])
-            GL33C.glBindSampler(unit, samplers[unit])
-        }
-        GL13C.glActiveTexture(activeTexture)
-        trackedCapabilities().forEachIndexed { index, cap -> setEnabled(cap, enabled[index]) }
-        for (buffer in blendEnabled.indices) {
-            if (blendEnabled[buffer]) GL30C.glEnablei(GL11C.GL_BLEND, buffer) else GL30C.glDisablei(GL11C.GL_BLEND, buffer)
-            val mask = buffer * 4
-            GL30C.glColorMaski(buffer, colorMasks[mask], colorMasks[mask + 1], colorMasks[mask + 2], colorMasks[mask + 3])
-        }
-        if (indexedBlend()) {
-            for (buffer in 0 until blendFuncs.size / 4) {
-                val func = buffer * 4
-                GL40C.glBlendFuncSeparatei(buffer, blendFuncs[func], blendFuncs[func + 1], blendFuncs[func + 2], blendFuncs[func + 3])
-                GL40C.glBlendEquationSeparatei(buffer, blendEquations[buffer * 2], blendEquations[buffer * 2 + 1])
-            }
-        } else {
-            GL14C.glBlendFuncSeparate(blendFuncs[0], blendFuncs[1], blendFuncs[2], blendFuncs[3])
-            GL20C.glBlendEquationSeparate(blendEquations[0], blendEquations[1])
-        }
-        GL14C.glBlendColor(blendColor[0], blendColor[1], blendColor[2], blendColor[3])
-        GL11C.glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3])
-        GL11C.glClearStencil(clearStencil)
-        GL11C.glClearDepth(clearDepth)
-        GL11C.glViewport(viewport[0], viewport[1], viewport[2], viewport[3])
-        GL11C.glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3])
-        GL11C.glDepthMask(depthMask)
-        GL11C.glDepthFunc(depthFunc)
-        GL11C.glCullFace(cullFace)
-        GL11C.glFrontFace(frontFace)
-        GL11C.glPolygonOffset(polygonOffset[0], polygonOffset[1])
-        GL11C.glLogicOp(logicOp)
-        restoreStencil(GL11C.GL_FRONT, stencilFront)
-        restoreStencil(GL11C.GL_BACK, stencilBack)
-        GL11C.glPolygonMode(GL11C.GL_FRONT_AND_BACK, polygonMode)
-        GL31C.glPrimitiveRestartIndex(primitiveRestartIndex)
-        pixelStoreParameters.forEachIndexed { index, parameter -> GL11C.glPixelStorei(parameter, pixelStore[index]) }
-    }
-
-    private fun restoreStencil(face: Int, state: IntArray) {
-        GL20C.glStencilFuncSeparate(face, state[0], state[1], state[2])
-        GL20C.glStencilOpSeparate(face, state[3], state[4], state[5])
-        GL20C.glStencilMaskSeparate(face, state[6])
-    }
-
-    private enum class BufferTarget(val target: Int, val binding: Int) {
-        ARRAY(GL15C.GL_ARRAY_BUFFER, GL15C.GL_ARRAY_BUFFER_BINDING),
-        PIXEL_PACK(GL21C.GL_PIXEL_PACK_BUFFER, GL21C.GL_PIXEL_PACK_BUFFER_BINDING),
-        PIXEL_UNPACK(GL21C.GL_PIXEL_UNPACK_BUFFER, GL21C.GL_PIXEL_UNPACK_BUFFER_BINDING),
-        UNIFORM(GL31C.GL_UNIFORM_BUFFER, GL31C.GL_UNIFORM_BUFFER_BINDING),
-        COPY_READ(GL31C.GL_COPY_READ_BUFFER, GL31C.GL_COPY_READ_BUFFER),
-        COPY_WRITE(GL31C.GL_COPY_WRITE_BUFFER, GL31C.GL_COPY_WRITE_BUFFER),
-        TEXTURE(GL31C.GL_TEXTURE_BUFFER, GL31C.GL_TEXTURE_BUFFER),
-        TRANSFORM_FEEDBACK(GL30C.GL_TRANSFORM_FEEDBACK_BUFFER, GL30C.GL_TRANSFORM_FEEDBACK_BUFFER_BINDING),
+        objects.apply()
+        textures.apply()
+        capabilities.forEach { (capability, enabled) -> setEnabled(capability, enabled) }
+        blending.apply()
+        clearValues.apply()
+        raster.apply()
+        stencilFaces.forEach(StencilFaceState::apply)
+        pixelStore.forEach { (parameter, value) -> GL11C.glPixelStorei(parameter, value) }
     }
 
     companion object {
-        private val bufferTargets = BufferTarget.entries
-
-        private val capabilities = intArrayOf(
+        private val trackedCapabilities = intArrayOf(
             GL11C.GL_SCISSOR_TEST, GL11C.GL_DEPTH_TEST, GL11C.GL_CULL_FACE, GL11C.GL_STENCIL_TEST, GL11C.GL_DITHER,
             GL11C.GL_POLYGON_OFFSET_FILL, GL11C.GL_POLYGON_OFFSET_LINE, GL11C.GL_POLYGON_OFFSET_POINT, GL11C.GL_COLOR_LOGIC_OP,
             GL30C.GL_FRAMEBUFFER_SRGB, GL13C.GL_MULTISAMPLE, GL13C.GL_SAMPLE_ALPHA_TO_COVERAGE, GL13C.GL_SAMPLE_ALPHA_TO_ONE,
@@ -230,45 +150,23 @@ private class GlStateSnapshot private constructor(
             GL32C.GL_TEXTURE_CUBE_MAP_SEAMLESS,
         )
 
-        private val pixelStoreParameters = intArrayOf(
-            GL11C.GL_UNPACK_ALIGNMENT, GL11C.GL_UNPACK_ROW_LENGTH, GL11C.GL_UNPACK_SKIP_PIXELS, GL11C.GL_UNPACK_SKIP_ROWS,
-            GL12C.GL_UNPACK_IMAGE_HEIGHT, GL12C.GL_UNPACK_SKIP_IMAGES, GL11C.GL_UNPACK_SWAP_BYTES, GL11C.GL_UNPACK_LSB_FIRST,
-            GL11C.GL_PACK_ALIGNMENT, GL11C.GL_PACK_ROW_LENGTH, GL11C.GL_PACK_SKIP_PIXELS, GL11C.GL_PACK_SKIP_ROWS,
-            GL12C.GL_PACK_IMAGE_HEIGHT, GL12C.GL_PACK_SKIP_IMAGES, GL11C.GL_PACK_SWAP_BYTES, GL11C.GL_PACK_LSB_FIRST,
+        private val pixelStoreDefaults = linkedMapOf(
+            GL11C.GL_UNPACK_ALIGNMENT to 4, GL11C.GL_UNPACK_ROW_LENGTH to 0, GL11C.GL_UNPACK_SKIP_PIXELS to 0,
+            GL11C.GL_UNPACK_SKIP_ROWS to 0, GL12C.GL_UNPACK_IMAGE_HEIGHT to 0, GL12C.GL_UNPACK_SKIP_IMAGES to 0,
+            GL11C.GL_UNPACK_SWAP_BYTES to 0, GL11C.GL_UNPACK_LSB_FIRST to 0,
+            GL11C.GL_PACK_ALIGNMENT to 4, GL11C.GL_PACK_ROW_LENGTH to 0, GL11C.GL_PACK_SKIP_PIXELS to 0,
+            GL11C.GL_PACK_SKIP_ROWS to 0, GL12C.GL_PACK_IMAGE_HEIGHT to 0, GL12C.GL_PACK_SKIP_IMAGES to 0,
+            GL11C.GL_PACK_SWAP_BYTES to 0, GL11C.GL_PACK_LSB_FIRST to 0,
         )
 
-        private const val MAX_TRACKED_UNITS = 32
-
-        private fun indexedBlend() = GL.getCapabilities().OpenGL40
-
-        private fun trackedCapabilities(): IntArray =
-            if (GL.getCapabilities().OpenGL43) capabilities + GL43C.GL_PRIMITIVE_RESTART_FIXED_INDEX else capabilities
-
-        private fun setEnabled(cap: Int, enabled: Boolean) {
-            if (enabled) GL11C.glEnable(cap) else GL11C.glDisable(cap)
-        }
-
-        private fun stencil(face: Int): IntArray = if (face == GL11C.GL_FRONT) {
-            intArrayOf(
-                GL11C.glGetInteger(GL11C.GL_STENCIL_FUNC), GL11C.glGetInteger(GL11C.GL_STENCIL_REF),
-                GL11C.glGetInteger(GL11C.GL_STENCIL_VALUE_MASK), GL11C.glGetInteger(GL11C.GL_STENCIL_FAIL),
-                GL11C.glGetInteger(GL11C.GL_STENCIL_PASS_DEPTH_FAIL), GL11C.glGetInteger(GL11C.GL_STENCIL_PASS_DEPTH_PASS),
-                GL11C.glGetInteger(GL11C.GL_STENCIL_WRITEMASK),
-            )
-        } else {
-            intArrayOf(
-                GL11C.glGetInteger(GL20C.GL_STENCIL_BACK_FUNC), GL11C.glGetInteger(GL20C.GL_STENCIL_BACK_REF),
-                GL11C.glGetInteger(GL20C.GL_STENCIL_BACK_VALUE_MASK), GL11C.glGetInteger(GL20C.GL_STENCIL_BACK_FAIL),
-                GL11C.glGetInteger(GL20C.GL_STENCIL_BACK_PASS_DEPTH_FAIL), GL11C.glGetInteger(GL20C.GL_STENCIL_BACK_PASS_DEPTH_PASS),
-                GL11C.glGetInteger(GL20C.GL_STENCIL_BACK_WRITEMASK),
-            )
-        }
+        private fun capabilitiesForContext(): IntArray =
+            if (GL.getCapabilities().OpenGL43) trackedCapabilities + GL43C.GL_PRIMITIVE_RESTART_FIXED_INDEX else trackedCapabilities
 
         fun neutralize() {
-            trackedCapabilities().forEach(GL11C::glDisable)
+            capabilitiesForContext().forEach(GL11C::glDisable)
             GL11C.glEnable(GL11C.GL_DITHER)
             GL11C.glEnable(GL13C.GL_MULTISAMPLE)
-            for (buffer in 0 until GL11C.glGetInteger(GL20C.GL_MAX_DRAW_BUFFERS)) {
+            for (buffer in 0 until drawBufferCount()) {
                 GL30C.glDisablei(GL11C.GL_BLEND, buffer)
                 GL30C.glColorMaski(buffer, true, true, true, true)
             }
@@ -278,81 +176,322 @@ private class GlStateSnapshot private constructor(
             GL11C.glStencilMask(-1)
             GL15C.glBindBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER, 0)
             GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, 0)
-            pixelStoreParameters.forEach { parameter ->
-                val default = if (parameter == GL11C.GL_UNPACK_ALIGNMENT || parameter == GL11C.GL_PACK_ALIGNMENT) 4 else 0
-                GL11C.glPixelStorei(parameter, default)
-            }
+            pixelStoreDefaults.forEach { (parameter, value) -> GL11C.glPixelStorei(parameter, value) }
         }
 
-        fun capture(): GlStateSnapshot {
-            val activeTexture = GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE)
-            val units = minOf(GL11C.glGetInteger(GL20C.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS), MAX_TRACKED_UNITS)
-            val textures2d = IntArray(units)
-            val samplers = IntArray(units)
-            for (unit in 0 until units) {
-                GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + unit)
-                textures2d[unit] = GL11C.glGetInteger(GL11C.GL_TEXTURE_BINDING_2D)
-                samplers[unit] = GL11C.glGetInteger(GL33C.GL_SAMPLER_BINDING)
-            }
-            GL13C.glActiveTexture(activeTexture)
+        fun capture(): GlStateSnapshot = GlStateSnapshot(
+            objects = BoundObjects.read(),
+            textures = TextureBindings.read(),
+            capabilities = capabilitiesForContext().associateWith(GL11C::glIsEnabled),
+            blending = BlendingState.read(),
+            clearValues = ClearValues.read(),
+            raster = RasterState.read(),
+            stencilFaces = StencilFace.entries.map(StencilFaceState::read),
+            pixelStore = pixelStoreDefaults.keys.associateWith(GL11C::glGetInteger),
+        )
+    }
+}
 
-            val drawBuffers = GL11C.glGetInteger(GL20C.GL_MAX_DRAW_BUFFERS)
-            val blendEnabled = BooleanArray(drawBuffers) { GL30C.glIsEnabledi(GL11C.GL_BLEND, it) }
-            val colorMasks = BooleanArray(drawBuffers * 4)
-            MemoryStack.stackPush().use { stack ->
-                val mask = stack.malloc(4)
-                for (buffer in 0 until drawBuffers) {
-                    GL30C.glGetBooleani_v(GL11C.GL_COLOR_WRITEMASK, buffer, mask)
-                    for (channel in 0 until 4) colorMasks[buffer * 4 + channel] = mask.get(channel).toInt() != 0
-                }
-            }
-            val funcBuffers = if (indexedBlend()) drawBuffers else 1
-            val blendFuncs = IntArray(funcBuffers * 4)
-            val blendEquations = IntArray(funcBuffers * 2)
-            for (buffer in 0 until funcBuffers) {
-                fun query(name: Int) = if (indexedBlend()) GL30C.glGetIntegeri(name, buffer) else GL11C.glGetInteger(name)
-                blendFuncs[buffer * 4] = query(GL14C.GL_BLEND_SRC_RGB)
-                blendFuncs[buffer * 4 + 1] = query(GL14C.GL_BLEND_DST_RGB)
-                blendFuncs[buffer * 4 + 2] = query(GL14C.GL_BLEND_SRC_ALPHA)
-                blendFuncs[buffer * 4 + 3] = query(GL14C.GL_BLEND_DST_ALPHA)
-                blendEquations[buffer * 2] = query(GL20C.GL_BLEND_EQUATION_RGB)
-                blendEquations[buffer * 2 + 1] = query(GL20C.GL_BLEND_EQUATION_ALPHA)
-            }
+private fun setEnabled(capability: Int, enabled: Boolean) {
+    if (enabled) GL11C.glEnable(capability) else GL11C.glDisable(capability)
+}
 
-            return GlStateSnapshot(
-                drawFramebuffer = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING),
-                readFramebuffer = GL11C.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING),
-                renderbuffer = GL11C.glGetInteger(GL30C.GL_RENDERBUFFER_BINDING),
-                program = GL11C.glGetInteger(GL20C.GL_CURRENT_PROGRAM),
-                vertexArray = GL11C.glGetInteger(GL30C.GL_VERTEX_ARRAY_BINDING),
-                elementBuffer = GL11C.glGetInteger(GL15C.GL_ELEMENT_ARRAY_BUFFER_BINDING),
-                bufferBindings = IntArray(bufferTargets.size) { GL11C.glGetInteger(bufferTargets[it].binding) },
-                activeTexture = activeTexture,
-                textures2d = textures2d,
-                samplers = samplers,
-                enabled = trackedCapabilities().let { caps -> BooleanArray(caps.size) { GL11C.glIsEnabled(caps[it]) } },
-                blendEnabled = blendEnabled,
-                blendFuncs = blendFuncs,
-                blendEquations = blendEquations,
-                blendColor = FloatArray(4).also { GL11C.glGetFloatv(GL14C.GL_BLEND_COLOR, it) },
-                colorMasks = colorMasks,
-                clearColor = FloatArray(4).also { GL11C.glGetFloatv(GL11C.GL_COLOR_CLEAR_VALUE, it) },
-                clearStencil = GL11C.glGetInteger(GL11C.GL_STENCIL_CLEAR_VALUE),
-                clearDepth = GL11C.glGetDouble(GL11C.GL_DEPTH_CLEAR_VALUE),
-                viewport = IntArray(4).also { GL11C.glGetIntegerv(GL11C.GL_VIEWPORT, it) },
-                scissorBox = IntArray(4).also { GL11C.glGetIntegerv(GL11C.GL_SCISSOR_BOX, it) },
-                depthMask = GL11C.glGetBoolean(GL11C.GL_DEPTH_WRITEMASK),
-                depthFunc = GL11C.glGetInteger(GL11C.GL_DEPTH_FUNC),
-                cullFace = GL11C.glGetInteger(GL11C.GL_CULL_FACE_MODE),
-                frontFace = GL11C.glGetInteger(GL11C.GL_FRONT_FACE),
-                polygonOffset = floatArrayOf(GL11C.glGetFloat(GL11C.GL_POLYGON_OFFSET_FACTOR), GL11C.glGetFloat(GL11C.GL_POLYGON_OFFSET_UNITS)),
-                logicOp = GL11C.glGetInteger(GL11C.GL_LOGIC_OP_MODE),
-                stencilFront = stencil(GL11C.GL_FRONT),
-                stencilBack = stencil(GL11C.GL_BACK),
-                polygonMode = IntArray(2).also { GL11C.glGetIntegerv(GL11C.GL_POLYGON_MODE, it) }[0],
-                primitiveRestartIndex = GL11C.glGetInteger(GL31C.GL_PRIMITIVE_RESTART_INDEX),
-                pixelStore = IntArray(pixelStoreParameters.size) { GL11C.glGetInteger(pixelStoreParameters[it]) },
+private fun drawBufferCount(): Int = GL11C.glGetInteger(GL20C.GL_MAX_DRAW_BUFFERS)
+
+private fun supportsIndexedBlend(): Boolean = GL.getCapabilities().OpenGL40
+
+private enum class BufferTarget(val target: Int, val binding: Int) {
+    ARRAY(GL15C.GL_ARRAY_BUFFER, GL15C.GL_ARRAY_BUFFER_BINDING),
+    PIXEL_PACK(GL21C.GL_PIXEL_PACK_BUFFER, GL21C.GL_PIXEL_PACK_BUFFER_BINDING),
+    PIXEL_UNPACK(GL21C.GL_PIXEL_UNPACK_BUFFER, GL21C.GL_PIXEL_UNPACK_BUFFER_BINDING),
+    UNIFORM(GL31C.GL_UNIFORM_BUFFER, GL31C.GL_UNIFORM_BUFFER_BINDING),
+    COPY_READ(GL31C.GL_COPY_READ_BUFFER, GL31C.GL_COPY_READ_BUFFER),
+    COPY_WRITE(GL31C.GL_COPY_WRITE_BUFFER, GL31C.GL_COPY_WRITE_BUFFER),
+    TEXTURE(GL31C.GL_TEXTURE_BUFFER, GL31C.GL_TEXTURE_BUFFER),
+    TRANSFORM_FEEDBACK(GL30C.GL_TRANSFORM_FEEDBACK_BUFFER, GL30C.GL_TRANSFORM_FEEDBACK_BUFFER_BINDING),
+}
+
+private class BoundObjects(
+    val drawFramebuffer: Int,
+    val readFramebuffer: Int,
+    val renderbuffer: Int,
+    val program: Int,
+    val vertexArray: Int,
+    val elementBuffer: Int,
+    val buffers: Map<BufferTarget, Int>,
+) {
+    fun apply() {
+        GL30C.glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, drawFramebuffer)
+        GL30C.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, readFramebuffer)
+        GL30C.glBindRenderbuffer(GL30C.GL_RENDERBUFFER, renderbuffer)
+        GL20C.glUseProgram(program)
+        GL30C.glBindVertexArray(vertexArray)
+        GL15C.glBindBuffer(GL15C.GL_ELEMENT_ARRAY_BUFFER, elementBuffer)
+        buffers.forEach { (target, buffer) -> GL15C.glBindBuffer(target.target, buffer) }
+    }
+
+    companion object {
+        fun read() = BoundObjects(
+            drawFramebuffer = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING),
+            readFramebuffer = GL11C.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING),
+            renderbuffer = GL11C.glGetInteger(GL30C.GL_RENDERBUFFER_BINDING),
+            program = GL11C.glGetInteger(GL20C.GL_CURRENT_PROGRAM),
+            vertexArray = GL11C.glGetInteger(GL30C.GL_VERTEX_ARRAY_BINDING),
+            elementBuffer = GL11C.glGetInteger(GL15C.GL_ELEMENT_ARRAY_BUFFER_BINDING),
+            buffers = BufferTarget.entries.associateWith { GL11C.glGetInteger(it.binding) },
+        )
+    }
+}
+
+private class TextureUnitBinding(val unit: Int, val texture2d: Int, val sampler: Int) {
+    fun apply() {
+        GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + unit)
+        GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, texture2d)
+        GL33C.glBindSampler(unit, sampler)
+    }
+
+    companion object {
+        fun read(unit: Int): TextureUnitBinding {
+            GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + unit)
+            return TextureUnitBinding(
+                unit = unit,
+                texture2d = GL11C.glGetInteger(GL11C.GL_TEXTURE_BINDING_2D),
+                sampler = GL11C.glGetInteger(GL33C.GL_SAMPLER_BINDING),
             )
         }
+    }
+}
+
+private class TextureBindings(val activeTexture: Int, val units: List<TextureUnitBinding>) {
+    fun apply() {
+        units.forEach(TextureUnitBinding::apply)
+        GL13C.glActiveTexture(activeTexture)
+    }
+
+    companion object {
+        private const val MAX_TRACKED_UNITS = 32
+
+        fun read(): TextureBindings {
+            val activeTexture = GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE)
+            val unitCount = minOf(GL11C.glGetInteger(GL20C.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS), MAX_TRACKED_UNITS)
+            val units = List(unitCount, TextureUnitBinding::read)
+            GL13C.glActiveTexture(activeTexture)
+            return TextureBindings(activeTexture, units)
+        }
+    }
+}
+
+private class DrawBufferOutput(
+    val index: Int,
+    val blendEnabled: Boolean,
+    val writeRed: Boolean,
+    val writeGreen: Boolean,
+    val writeBlue: Boolean,
+    val writeAlpha: Boolean,
+) {
+    fun apply() {
+        if (blendEnabled) GL30C.glEnablei(GL11C.GL_BLEND, index) else GL30C.glDisablei(GL11C.GL_BLEND, index)
+        GL30C.glColorMaski(index, writeRed, writeGreen, writeBlue, writeAlpha)
+    }
+
+    companion object {
+        fun read(index: Int, scratch: ByteBuffer): DrawBufferOutput {
+            GL30C.glGetBooleani_v(GL11C.GL_COLOR_WRITEMASK, index, scratch)
+            return DrawBufferOutput(
+                index = index,
+                blendEnabled = GL30C.glIsEnabledi(GL11C.GL_BLEND, index),
+                writeRed = scratch.get(0).toInt() != 0,
+                writeGreen = scratch.get(1).toInt() != 0,
+                writeBlue = scratch.get(2).toInt() != 0,
+                writeAlpha = scratch.get(3).toInt() != 0,
+            )
+        }
+    }
+}
+
+private class BlendFunction(
+    val sourceRgb: Int,
+    val destinationRgb: Int,
+    val sourceAlpha: Int,
+    val destinationAlpha: Int,
+    val equationRgb: Int,
+    val equationAlpha: Int,
+) {
+    fun applyTo(drawBuffer: Int) {
+        GL40C.glBlendFuncSeparatei(drawBuffer, sourceRgb, destinationRgb, sourceAlpha, destinationAlpha)
+        GL40C.glBlendEquationSeparatei(drawBuffer, equationRgb, equationAlpha)
+    }
+
+    fun applyToAllBuffers() {
+        GL14C.glBlendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha)
+        GL20C.glBlendEquationSeparate(equationRgb, equationAlpha)
+    }
+
+    companion object {
+        fun read(query: (Int) -> Int) = BlendFunction(
+            sourceRgb = query(GL14C.GL_BLEND_SRC_RGB),
+            destinationRgb = query(GL14C.GL_BLEND_DST_RGB),
+            sourceAlpha = query(GL14C.GL_BLEND_SRC_ALPHA),
+            destinationAlpha = query(GL14C.GL_BLEND_DST_ALPHA),
+            equationRgb = query(GL20C.GL_BLEND_EQUATION_RGB),
+            equationAlpha = query(GL20C.GL_BLEND_EQUATION_ALPHA),
+        )
+    }
+}
+
+private sealed interface BlendFunctions {
+    fun apply()
+
+    class PerDrawBuffer(val functions: List<BlendFunction>) : BlendFunctions {
+        override fun apply() = functions.forEachIndexed { buffer, function -> function.applyTo(buffer) }
+    }
+
+    class Shared(val function: BlendFunction) : BlendFunctions {
+        override fun apply() = function.applyToAllBuffers()
+    }
+
+    companion object {
+        fun read(drawBuffers: Int): BlendFunctions =
+            if (supportsIndexedBlend()) {
+                PerDrawBuffer(List(drawBuffers) { buffer -> BlendFunction.read { GL30C.glGetIntegeri(it, buffer) } })
+            } else {
+                Shared(BlendFunction.read { GL11C.glGetInteger(it) })
+            }
+    }
+}
+
+private class BlendingState(
+    val outputs: List<DrawBufferOutput>,
+    val functions: BlendFunctions,
+    val constantColor: FloatArray,
+) {
+    fun apply() {
+        outputs.forEach(DrawBufferOutput::apply)
+        functions.apply()
+        GL14C.glBlendColor(constantColor[0], constantColor[1], constantColor[2], constantColor[3])
+    }
+
+    companion object {
+        fun read(): BlendingState {
+            val drawBuffers = drawBufferCount()
+            val outputs = MemoryStack.stackPush().use { stack ->
+                val scratch = stack.malloc(4)
+                List(drawBuffers) { DrawBufferOutput.read(it, scratch) }
+            }
+            return BlendingState(
+                outputs = outputs,
+                functions = BlendFunctions.read(drawBuffers),
+                constantColor = FloatArray(4).also { GL11C.glGetFloatv(GL14C.GL_BLEND_COLOR, it) },
+            )
+        }
+    }
+}
+
+private class ClearValues(val color: FloatArray, val stencil: Int, val depth: Double) {
+    fun apply() {
+        GL11C.glClearColor(color[0], color[1], color[2], color[3])
+        GL11C.glClearStencil(stencil)
+        GL11C.glClearDepth(depth)
+    }
+
+    companion object {
+        fun read() = ClearValues(
+            color = FloatArray(4).also { GL11C.glGetFloatv(GL11C.GL_COLOR_CLEAR_VALUE, it) },
+            stencil = GL11C.glGetInteger(GL11C.GL_STENCIL_CLEAR_VALUE),
+            depth = GL11C.glGetDouble(GL11C.GL_DEPTH_CLEAR_VALUE),
+        )
+    }
+}
+
+private class RasterState(
+    val viewport: IntArray,
+    val scissorBox: IntArray,
+    val depthWrite: Boolean,
+    val depthFunction: Int,
+    val cullFace: Int,
+    val frontFace: Int,
+    val polygonOffsetFactor: Float,
+    val polygonOffsetUnits: Float,
+    val logicOp: Int,
+    val polygonMode: Int,
+    val primitiveRestartIndex: Int,
+) {
+    fun apply() {
+        GL11C.glViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+        GL11C.glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3])
+        GL11C.glDepthMask(depthWrite)
+        GL11C.glDepthFunc(depthFunction)
+        GL11C.glCullFace(cullFace)
+        GL11C.glFrontFace(frontFace)
+        GL11C.glPolygonOffset(polygonOffsetFactor, polygonOffsetUnits)
+        GL11C.glLogicOp(logicOp)
+        GL11C.glPolygonMode(GL11C.GL_FRONT_AND_BACK, polygonMode)
+        GL31C.glPrimitiveRestartIndex(primitiveRestartIndex)
+    }
+
+    companion object {
+        fun read() = RasterState(
+            viewport = IntArray(4).also { GL11C.glGetIntegerv(GL11C.GL_VIEWPORT, it) },
+            scissorBox = IntArray(4).also { GL11C.glGetIntegerv(GL11C.GL_SCISSOR_BOX, it) },
+            depthWrite = GL11C.glGetBoolean(GL11C.GL_DEPTH_WRITEMASK),
+            depthFunction = GL11C.glGetInteger(GL11C.GL_DEPTH_FUNC),
+            cullFace = GL11C.glGetInteger(GL11C.GL_CULL_FACE_MODE),
+            frontFace = GL11C.glGetInteger(GL11C.GL_FRONT_FACE),
+            polygonOffsetFactor = GL11C.glGetFloat(GL11C.GL_POLYGON_OFFSET_FACTOR),
+            polygonOffsetUnits = GL11C.glGetFloat(GL11C.GL_POLYGON_OFFSET_UNITS),
+            logicOp = GL11C.glGetInteger(GL11C.GL_LOGIC_OP_MODE),
+            polygonMode = IntArray(2).also { GL11C.glGetIntegerv(GL11C.GL_POLYGON_MODE, it) }[0],
+            primitiveRestartIndex = GL11C.glGetInteger(GL31C.GL_PRIMITIVE_RESTART_INDEX),
+        )
+    }
+}
+
+private enum class StencilFace(
+    val face: Int,
+    val functionQuery: Int,
+    val referenceQuery: Int,
+    val readMaskQuery: Int,
+    val stencilFailQuery: Int,
+    val depthFailQuery: Int,
+    val depthPassQuery: Int,
+    val writeMaskQuery: Int,
+) {
+    FRONT(
+        GL11C.GL_FRONT, GL11C.GL_STENCIL_FUNC, GL11C.GL_STENCIL_REF, GL11C.GL_STENCIL_VALUE_MASK,
+        GL11C.GL_STENCIL_FAIL, GL11C.GL_STENCIL_PASS_DEPTH_FAIL, GL11C.GL_STENCIL_PASS_DEPTH_PASS, GL11C.GL_STENCIL_WRITEMASK,
+    ),
+    BACK(
+        GL11C.GL_BACK, GL20C.GL_STENCIL_BACK_FUNC, GL20C.GL_STENCIL_BACK_REF, GL20C.GL_STENCIL_BACK_VALUE_MASK,
+        GL20C.GL_STENCIL_BACK_FAIL, GL20C.GL_STENCIL_BACK_PASS_DEPTH_FAIL, GL20C.GL_STENCIL_BACK_PASS_DEPTH_PASS, GL20C.GL_STENCIL_BACK_WRITEMASK,
+    ),
+}
+
+private class StencilFaceState(
+    val face: StencilFace,
+    val function: Int,
+    val reference: Int,
+    val readMask: Int,
+    val onStencilFail: Int,
+    val onDepthFail: Int,
+    val onDepthPass: Int,
+    val writeMask: Int,
+) {
+    fun apply() {
+        GL20C.glStencilFuncSeparate(face.face, function, reference, readMask)
+        GL20C.glStencilOpSeparate(face.face, onStencilFail, onDepthFail, onDepthPass)
+        GL20C.glStencilMaskSeparate(face.face, writeMask)
+    }
+
+    companion object {
+        fun read(face: StencilFace) = StencilFaceState(
+            face = face,
+            function = GL11C.glGetInteger(face.functionQuery),
+            reference = GL11C.glGetInteger(face.referenceQuery),
+            readMask = GL11C.glGetInteger(face.readMaskQuery),
+            onStencilFail = GL11C.glGetInteger(face.stencilFailQuery),
+            onDepthFail = GL11C.glGetInteger(face.depthFailQuery),
+            onDepthPass = GL11C.glGetInteger(face.depthPassQuery),
+            writeMask = GL11C.glGetInteger(face.writeMaskQuery),
+        )
     }
 }
