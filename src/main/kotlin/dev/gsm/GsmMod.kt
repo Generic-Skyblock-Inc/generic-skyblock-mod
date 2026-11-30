@@ -16,6 +16,7 @@ import dev.gsm.core.feature.FeatureRegistry
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.features.GsmFeatures
+import dev.gsm.features.overlay.StorageStore
 import dev.gsm.features.general.AliasSlotMigration
 import dev.gsm.features.general.CommandAliases
 import dev.gsm.features.general.CommandHotkeys
@@ -41,6 +42,7 @@ class GsmMod : ClientModInitializer {
     override fun onInitializeClient() {
         SkijaNatives.start()
         GsmFeatures.registerAll()
+        StorageStore.register()
         loadConfig()
         GsmUiInit.register()
         PopupManager.register()

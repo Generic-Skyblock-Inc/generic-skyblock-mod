@@ -1,15 +1,34 @@
 package dev.gsm.features.overlay
 
+import com.google.gson.JsonElement as GsonElement
+import com.google.gson.JsonParser
+import com.mojang.serialization.JsonOps
+import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.features.general.ContainerPreview
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.core.HolderLookup
+import net.minecraft.resources.RegistryOps
+import net.minecraft.world.inventory.ChestMenu
+import net.minecraft.world.item.ItemStack
+import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
-import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -67,8 +86,6 @@ internal data class StoredStoragePage(val title: String, val size: Int, val item
         require(items.keys.all { it in 0 until size }) { "Storage item slot out of range" }
     }
 
-    val rows: Int get() = size / 9
-
     companion object {
         const val MAX_SIZE = 45
     }
@@ -106,41 +123,209 @@ internal class StorageProfileSelector(private val keepChatPinOnWorldChange: Bool
     }
 }
 
-internal class StorageStore(private val directory: Path) {
-    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
-        this(paths.profileDir(uuid.toString(), profile, "storage"))
+internal object StorageStore {
+    class CachedPage(val title: String, val items: List<ItemStack>, var needsSave: Boolean = false) {
+        val rows: Int get() = items.size / 9
+    }
 
-    private val unreadablePages = mutableMapOf<StoragePage, Exception>()
+    private val logger = LoggerFactory.getLogger(StorageStore::class.java)
+    private val worker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "GSM Storage").apply { isDaemon = true }
+    }
+    private val profiles = StorageProfileSelector(keepChatPinOnWorldChange = true)
+    private val cachedPages = HashMap<StoragePage, CachedPage>()
+    private var profileName: String? = null
+    private var profile: Profile? = null
+    private var cleared = false
 
-    fun load(onError: (StoragePage, Exception) -> Unit): Map<StoragePage, StoredStoragePage> = buildMap {
-        for (page in StoragePage.all) {
-            val stored = try {
-                JsonFiles.readRecoverable(directory.resolve(page.fileName)) { content, _ ->
-                    JsonFiles.prettyJson.decodeFromString<StoredStoragePage>(content)
-                }.also { unreadablePages.remove(page) }
-            } catch (error: Exception) {
-                when (error) {
-                    is IllegalArgumentException, is CharacterCodingException -> unreadablePages.remove(page)
-                    is IOException, is SecurityException -> unreadablePages[page] = error
-                    else -> throw error
+    val pages: Map<StoragePage, CachedPage> get() = cachedPages
+    var version = 0
+        private set
+    var profileVersion = 0
+        private set
+
+    fun register() {
+        GsmMod.events.subscribe<ChatMessageEvent> { event ->
+            if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
+        }
+        GsmMod.events.subscribe<TabListUpdateEvent> { event -> profiles.tab(event.lines)?.let(::changeProfile) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = ::capturesStorage) { prepare() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            profiles.clear()
+            changeProfile(null)
+        }
+        ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
+            val menu = (screen as? AbstractContainerScreen<*>)?.menu as? ChestMenu ?: return@register
+            val title = screen.title.string
+            val page = StoragePage.fromTitle(title) ?: return@register
+            val openedProfile = profileVersion.takeIf { profileName != null }
+            ScreenEvents.remove(screen).register {
+                if (capturesStorage() && GsmMod.skyBlock.inSkyBlock && (openedProfile == null || openedProfile == profileVersion)) {
+                    capture(client, menu, title, page)
                 }
-                onError(page, error)
-                null
             }
-            if (stored != null) put(page, stored)
+        }
+        ClientLifecycleEvents.CLIENT_STOPPING.register { worker.close() }
+    }
+
+    private fun capturesStorage(): Boolean = StorageOverlay.enabled || ContainerPreview.capturesStorage
+
+    private fun changeProfile(name: String?) {
+        if (name != null && profileName == name) return
+        profileName = name
+        profile = null
+        cleared = false
+        cachedPages.clear()
+        profileVersion++
+        version++
+        ContainerPreview.clearCompactors()
+        StorageOverlay.resetAvailability()
+    }
+
+    fun prepare(): Boolean {
+        if (worker.isShutdown) return false
+        if (profile != null) return true
+        val name = profileName ?: return false
+        val client = Minecraft.getInstance()
+        val uuid = client.player?.uuid ?: return false
+        val ops = registryOps(client) ?: return false
+        val target = Profile(uuid, name)
+        profile = target
+        worker.execute {
+            try {
+                val loaded = target.load().mapValues { (page, stored) -> decode(page, stored, ops) }
+                client.execute {
+                    if (profile === target && !cleared) {
+                        loaded.forEach(cachedPages::putIfAbsent)
+                        version++
+                    }
+                }
+            } catch (error: Exception) {
+                if (error !is IOException && error !is SecurityException) throw error
+                logger.warn("Could not read cached storage", error)
+            }
+        }
+        return true
+    }
+
+    private fun decode(page: StoragePage, stored: StoredStoragePage, ops: RegistryOps<GsonElement>): CachedPage {
+        val items = MutableList(stored.size) { ItemStack.EMPTY }
+        val cached = CachedPage(stored.title, items)
+        for ((slot, element) in stored.items) {
+            ItemStack.CODEC.parse(ops, JsonParser.parseString(element.toString()))
+                .resultOrPartial {
+                    cached.needsSave = true
+                    logger.warn("Could not decode slot {} of cached {}: {}", slot, page.label, it)
+                }
+                .ifPresent { items[slot] = it }
+        }
+        return cached
+    }
+
+    private fun capture(client: Minecraft, menu: ChestMenu, title: String, page: StoragePage) {
+        val slots = menu.rowCount * 9
+        val size = (slots - StoragePage.NAVIGATION_SLOTS).coerceAtMost(StoredStoragePage.MAX_SIZE)
+        if (size <= 0 || (0 until slots).none { menu.slots[it].hasItem() } || !prepare()) return
+        val target = profile ?: return
+        val ops = registryOps(client) ?: return
+        val previous = cachedPages[page]
+        val cached = if (previous != null && previous.title == title && previous.items.size == size &&
+            previous.items.indices.all { ItemStack.matches(previous.items[it], menu.slots[StoragePage.NAVIGATION_SLOTS + it].item) }
+        ) {
+            if (!previous.needsSave) return
+            previous
+        } else {
+            val items = List(size) { menu.slots[StoragePage.NAVIGATION_SLOTS + it].item.copy() }
+            CachedPage(title, items).also {
+                cachedPages[page] = it
+                version++
+            }
+        }
+        cached.needsSave = false
+        worker.execute {
+            val saved = try {
+                save(target, page, cached, ops)
+            } catch (error: Exception) {
+                if (error !is IOException && error !is SecurityException) throw error
+                logger.warn("Could not save {}", page.label, error)
+                false
+            }
+            if (!saved) client.execute { cached.needsSave = true }
         }
     }
 
-    fun save(page: StoragePage, stored: StoredStoragePage) {
-        unreadablePages[page]?.let { throw IOException("reload ${page.fileName} before saving", it) }
-        val content = if (stored.items.isEmpty()) null else JsonFiles.prettyJson.encodeToString(stored)
-        JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", content)
+    private fun save(target: Profile, page: StoragePage, cached: CachedPage, ops: RegistryOps<GsonElement>): Boolean {
+        val encoded = buildMap {
+            for ((index, stack) in cached.items.withIndex()) {
+                if (stack.isEmpty) continue
+                ItemStack.CODEC.encodeStart(ops, stack)
+                    .resultOrPartial { logger.warn("Could not encode slot {} of {}: {}", index, page.label, it) }
+                    .ifPresent { put(index, Json.parseToJsonElement(it.toString())) }
+            }
+        }
+        if (encoded.isEmpty() && cached.items.any { !it.isEmpty }) return false
+        target.save(page, StoredStoragePage(cached.title, cached.items.size, encoded))
+        return true
     }
 
+    private fun registryOps(client: Minecraft) =
+        client.connection?.registryAccess()?.let { (it as HolderLookup.Provider).createSerializationContext(JsonOps.INSTANCE) }
+
     fun clear() {
-        for (page in StoragePage.all) {
-            if (page in unreadablePages) continue
-            JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", null)
+        if (!prepare()) return
+        val target = profile ?: return
+        cleared = true
+        cachedPages.clear()
+        version++
+        worker.execute {
+            try {
+                target.clear()
+            } catch (error: Exception) {
+                if (error !is IOException && error !is SecurityException) throw error
+                logger.warn("Could not clear cached storage", error)
+            }
+        }
+    }
+
+    private class Profile(uuid: UUID, name: String) {
+        private val directory by lazy { GsmPaths.default.profileDir(uuid.toString(), name, "storage") }
+        private val unreadablePages = mutableMapOf<StoragePage, Exception>()
+        private var loaded = false
+
+        fun load(): Map<StoragePage, StoredStoragePage> = buildMap {
+            val directory = directory
+            for (page in StoragePage.all) {
+                val stored = try {
+                    JsonFiles.readRecoverable(directory.resolve(page.fileName)) { content, _ ->
+                        JsonFiles.prettyJson.decodeFromString<StoredStoragePage>(content)
+                    }.also { unreadablePages.remove(page) }
+                } catch (error: Exception) {
+                    when (error) {
+                        is IllegalArgumentException, is CharacterCodingException -> unreadablePages.remove(page)
+                        is IOException, is SecurityException -> unreadablePages[page] = error
+                        else -> throw error
+                    }
+                    logger.warn("Could not read cached {}", page.label, error)
+                    null
+                }
+                if (stored != null) put(page, stored)
+            }
+            loaded = true
+        }
+
+        fun save(page: StoragePage, stored: StoredStoragePage) {
+            if (!loaded) load()
+            unreadablePages[page]?.let { throw IOException("reload ${page.fileName} before saving", it) }
+            val content = if (stored.items.isEmpty()) null else JsonFiles.prettyJson.encodeToString(stored)
+            JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", content)
+        }
+
+        fun clear() {
+            if (!loaded) load()
+            for (page in StoragePage.all) {
+                if (page in unreadablePages) continue
+                JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", null)
+            }
         }
     }
 }

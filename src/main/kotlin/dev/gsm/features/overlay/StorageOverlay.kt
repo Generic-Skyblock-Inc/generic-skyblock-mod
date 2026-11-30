@@ -1,15 +1,9 @@
 package dev.gsm.features.overlay
 
-import com.google.gson.JsonParser
-import com.mojang.serialization.JsonOps
 import dev.gsm.GsmMod
-import dev.gsm.core.config.GsmPaths
-import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.TooltipEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.render.ContainerSearch
@@ -22,18 +16,14 @@ import dev.gsm.util.nowMs
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
 import dev.gsm.util.stripFormatting
-import kotlinx.serialization.json.Json
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import net.minecraft.core.HolderLookup
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
-import org.slf4j.LoggerFactory
-import java.io.IOException
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -55,21 +45,13 @@ internal object StorageOverlay : Feature(
     private val keepScroll = group("scrolling") { toggle("keep_scroll", "keep scroll position") }
     private val hideMenuTooltips = toggle("hide_menu_tooltips", "hide page tooltips in vanilla view")
 
-    private class CachedPage(val stored: StoredStoragePage, val items: List<ItemStack>, var persisted: Boolean)
-
     private data class LayoutKey(
         val width: Int, val height: Int, val top: Int, val columns: Int, val available: Int, val version: Int, val live: StoragePage?, val liveRows: Int,
     )
 
     private class SlotHome(val x: Int, val y: Int)
 
-    private val logger = LoggerFactory.getLogger(StorageOverlay::class.java)
-    private val pages = HashMap<StoragePage, CachedPage>()
-    private val profiles = StorageProfileSelector(keepChatPinOnWorldChange = true)
-    private var profile: String? = null
-    private var loadedKey: String? = null
-    private var store: StorageStore? = null
-    private var cacheVersion = 0
+    private val pages get() = StorageStore.pages
     private var overlayScreen: AbstractContainerScreen<*>? = null
     private var dismissedScreen: AbstractContainerScreen<*>? = null
     private var navigation = StorageNavigation()
@@ -86,14 +68,9 @@ internal object StorageOverlay : Feature(
 
     init {
         ContainerOverlays.register(this)
-        action("clear_cache", "clear cached storage") { clearProfileCache() }.describedAs("current profile")
-        GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
-            if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
-        }
-        listen<TabListUpdateEvent>(GsmMod.events) { event -> profiles.tab(event.lines)?.let(::changeProfile) }
+        action("clear_cache", "clear cached storage") { StorageStore.clear() }.describedAs("current profile")
         listen<TooltipEvent>(GsmMod.events) { event -> if (hidesMenuTooltip(event.stack)) event.lines.clear() }
         listen<ContainerRenderEvent>(GsmMod.events) { renderLive(it) }
-        GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*> && screen.menu is ChestMenu) bind(screen)
@@ -108,7 +85,7 @@ internal object StorageOverlay : Feature(
     }
 
     fun cachedItems(): List<ItemStack> {
-        if (!enabled || !ensureLoaded()) return emptyList()
+        if (!enabled || !StorageStore.prepare()) return emptyList()
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*>
         val menu = screen?.menu as? ChestMenu
         val page = screen?.title?.string?.let(StoragePage::fromTitle)
@@ -179,7 +156,7 @@ internal object StorageOverlay : Feature(
             overlayScreen = null
             livePage = null
         }
-        if ((page != null || StoragePage.isStorageMenu(title)) && enabled && GsmMod.skyBlock.inSkyBlock && hasRoom && ensureLoaded()) {
+        if ((page != null || StoragePage.isStorageMenu(title)) && enabled && GsmMod.skyBlock.inSkyBlock && hasRoom && StorageStore.prepare()) {
             if (screen !== dismissedScreen) {
                 if (overlayScreen !== screen) navigation = StorageNavigation()
                 activate(screen, page)
@@ -221,7 +198,6 @@ internal object StorageOverlay : Feature(
                 livePage = null
             }
             if (dismissedScreen === screen) dismissedScreen = null
-            if (enabled && GsmMod.skyBlock.inSkyBlock) capture(screen)
         }
     }
 
@@ -426,7 +402,7 @@ internal object StorageOverlay : Feature(
     }
 
     private fun drawPanel(
-        graphics: GuiGraphicsExtractor, panel: StorageLayout.Panel, cached: CachedPage?, live: Boolean, ready: Boolean, pending: Boolean,
+        graphics: GuiGraphicsExtractor, panel: StorageLayout.Panel, cached: StorageStore.CachedPage?, live: Boolean, ready: Boolean, pending: Boolean,
         found: StorageSearchMatches<StoragePage>?, hovered: Boolean, mouseX: Int, mouseY: Int,
     ): ItemStack? {
         val font = Minecraft.getInstance().font
@@ -489,7 +465,7 @@ internal object StorageOverlay : Feature(
     private fun currentMatches(screen: AbstractContainerScreen<*>): StorageSearchMatches<StoragePage>? {
         val query = ContainerSearch.query
         if (query.isBlank()) return null
-        val key = Triple(query, cacheVersion, ContainerSearch.searchesLore)
+        val key = Triple(query, StorageStore.version, ContainerSearch.searchesLore)
         if (key != matchesKey) {
             matches = StorageSearchMatches.find(pages.mapValues { it.value.items }, ItemStack::isEmpty, ContainerSearch::matches)
             matchesKey = key
@@ -534,10 +510,10 @@ internal object StorageOverlay : Feature(
         val liveRows = if (live == null) 0 else (menu.rowCount - 1).coerceIn(1, StoredStoragePage.MAX_SIZE / 9)
         val columns = pageColumns(screen)
         val viewport = pageViewport(screen)
-        val key = LayoutKey(screen.width, screen.height, viewport.top, columns, available, cacheVersion, live, liveRows)
+        val key = LayoutKey(screen.width, screen.height, viewport.top, columns, available, StorageStore.version, live, liveRows)
         if (key == layoutKey) return layout
         val shown = StoragePage.all.filterIndexed { index, _ -> available and (1 shl index) != 0 }
-            .map { it to if (it == live) liveRows else pages[it]?.stored?.rows ?: PLACEHOLDER_ROWS }
+            .map { it to if (it == live) liveRows else pages[it]?.rows ?: PLACEHOLDER_ROWS }
         layout = StorageLayout.layout(shown, viewport.left, viewport.top, columns)
         layoutKey = key
         return layout
@@ -581,106 +557,16 @@ internal object StorageOverlay : Feature(
         gameMode.handleContainerInput(screen.menu.containerId, panel.page.menuSlot, 0, ContainerInput.PICKUP, player)
     }
 
-    private fun capture(screen: AbstractContainerScreen<*>) {
-        val title = screen.title.string
-        val page = StoragePage.fromTitle(title) ?: return
-        val menu = screen.menu as? ChestMenu ?: return
-        val size = (menu.rowCount * 9 - StoragePage.NAVIGATION_SLOTS).coerceAtMost(StoredStoragePage.MAX_SIZE)
-        if (size <= 0 || !storageSlotsReady(menu)) return
-        if (!ensureLoaded()) return
-        val ops = registryOps() ?: return
-        val stacks = (0 until size).map { menu.slots[StoragePage.NAVIGATION_SLOTS + it].item.copy() }
-        val encoded = buildMap {
-            for ((index, stack) in stacks.withIndex()) {
-                if (stack.isEmpty) continue
-                ItemStack.CODEC.encodeStart(ops, stack)
-                    .resultOrPartial { logger.warn("Could not encode slot {} of {}: {}", index, page.label, it) }
-                    .ifPresent { put(index, Json.parseToJsonElement(it.toString())) }
-            }
-        }
-        val stored = StoredStoragePage(title, size, encoded)
-        val previous = pages[page]
-        val cached = if (previous != null && previous.stored == stored) previous else CachedPage(stored, stacks, persisted = false).also {
-            pages[page] = it
-            cacheVersion++
-        }
-        if (cached.persisted) return
-        if (encoded.isEmpty() && stacks.any { !it.isEmpty }) return
-        val target = store ?: return
-        try {
-            target.save(page, stored)
-            cached.persisted = true
-        } catch (error: Exception) {
-            if (error !is IOException && error !is SecurityException) throw error
-            logger.warn("Could not save {}", page.label, error)
-        }
-    }
-
-    private fun changeProfile(name: String) {
-        if (profile == name) return
-        profile = name
-        loadedKey = null
-        store = null
-        pages.clear()
+    fun resetAvailability() {
         knownAvailable = 0
-        cacheVersion++
-    }
-
-    private fun ensureLoaded(): Boolean {
-        val name = profile ?: return false
-        val client = Minecraft.getInstance()
-        val uuid = client.player?.uuid ?: return false
-        val key = "$uuid/$name"
-        if (loadedKey == key) return true
-        val ops = registryOps() ?: return false
-        val (next, loaded) = try {
-            val target = StorageStore(GsmPaths.default, uuid, name)
-            target to target.load { page, error -> logger.warn("Could not read cached {}", page.label, error) }
-        } catch (error: IOException) {
-            logger.warn("Could not read cached storage", error)
-            return false
-        }
-        pages.clear()
-        for ((page, stored) in loaded) {
-            val items = MutableList(stored.size) { ItemStack.EMPTY }
-            for ((slot, element) in stored.items) {
-                ItemStack.CODEC.parse(ops, JsonParser.parseString(element.toString()))
-                    .resultOrPartial { logger.warn("Could not decode slot {} of cached {}: {}", slot, page.label, it) }
-                    .ifPresent { items[slot] = it }
-            }
-            pages[page] = CachedPage(stored, items, persisted = true)
-        }
-        store = next
-        loadedKey = key
-        cacheVersion++
-        return true
-    }
-
-    private fun registryOps() =
-        Minecraft.getInstance().connection?.registryAccess()?.let { (it as HolderLookup.Provider).createSerializationContext(JsonOps.INSTANCE) }
-
-    private fun clearProfileCache() {
-        try {
-            store?.clear()
-        } catch (error: IOException) {
-            logger.warn("Could not clear cached storage", error)
-        }
-        pages.clear()
-        cacheVersion++
     }
 
     private fun reset() {
-        profiles.clear()
-        profile = null
-        loadedKey = null
-        store = null
-        pages.clear()
         overlayScreen = null
         dismissedScreen = null
         livePage = null
-        knownAvailable = 0
+        resetAvailability()
         slotHomes.clear()
-        cacheVersion++
     }
 }
 

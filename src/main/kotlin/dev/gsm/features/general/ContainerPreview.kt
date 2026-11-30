@@ -1,28 +1,18 @@
 package dev.gsm.features.general
 
-import com.google.gson.JsonParser
-import com.mojang.serialization.JsonOps
 import dev.gsm.GsmMod
-import dev.gsm.core.config.GsmPaths
-import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.TabListUpdateEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.StoragePage
-import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.overlay.StorageStore
-import dev.gsm.features.overlay.StoredStoragePage
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.occupiedOverlayBounds
 import dev.gsm.util.placeUnoccupiedPanel
 import dev.gsm.util.stripFormatting
-import kotlinx.serialization.json.Json
 import net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
@@ -33,53 +23,43 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner
 import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner
-import net.minecraft.core.HolderLookup
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.tooltip.TooltipComponent
 import net.minecraft.world.item.ItemStack
 import org.joml.Vector2i
-import org.slf4j.LoggerFactory
-import java.io.IOException
 import java.util.Optional
 import kotlin.math.ceil
 
 internal object ContainerPreview : Feature(
     "container_preview", "container preview", "hover previews for backpacks, ender chest pages and compactors", Category.GENERAL,
 ) {
-    private val logger = LoggerFactory.getLogger(ContainerPreview::class.java)
     private val storagePages = group("show") { toggle("storage_pages", "backpacks and ender chest pages", true) }
     private val compactors = group("show") { toggle("compactors", "personal compactors", true) }
-    private val profiles = StorageProfileSelector()
-    private val pages = HashMap<StoragePage, List<ItemStack>>()
     private val compactorContents = HashMap<String, List<ItemStack>>()
-    private var profile: String? = null
-    private var loadedKey: String? = null
-    private var store: StorageStore? = null
+
+    val capturesStorage: Boolean get() = enabled && storagePages.value
 
     init {
         ClientTooltipComponentCallback.EVENT.register { it as? PreviewTooltip }
-        GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
-            if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
-        }
-        listen<TabListUpdateEvent>(GsmMod.events) { event -> profiles.tab(event.lines)?.let(::changeProfile) }
-        GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || screen.menu !is ChestMenu) return@register
-            val compactorUuid = if (ContainerPreviewLogic.isCompactorMenu(screen.title.string)) {
-                client.player?.mainHandItem?.let(SkyBlockItemUtil::metadata)
-                    ?.takeIf { ContainerPreviewLogic.isCompactor(it.id) }?.uuid
-            } else null
+            if (!ContainerPreviewLogic.isCompactorMenu(screen.title.string)) return@register
+            val compactorUuid = client.player?.mainHandItem?.let(SkyBlockItemUtil::metadata)
+                ?.takeIf { ContainerPreviewLogic.isCompactor(it.id) }?.uuid ?: return@register
+            val profileVersion = StorageStore.profileVersion
             ScreenEvents.remove(screen).register {
-                if (!enabled || !GsmMod.skyBlock.inSkyBlock) return@register
-                if (compactorUuid != null) captureCompactor(screen, compactorUuid) else captureStorage(screen)
+                if (enabled && GsmMod.skyBlock.inSkyBlock && profileVersion == StorageStore.profileVersion) {
+                    captureCompactor(screen, compactorUuid)
+                }
             }
         }
         listen<ContainerRenderEvent>(GsmMod.events, priority = -200, handler = ::render)
     }
 
-    override fun onDisable() = reset()
+    override fun onDisable() = clearCompactors()
+
+    fun clearCompactors() = compactorContents.clear()
 
     private fun render(event: ContainerRenderEvent) {
         if (StorageOverlay.hidesBackground(event.screen)) return
@@ -156,8 +136,7 @@ internal object ContainerPreview : Feature(
         }
         if (!storagePages.value || playerSlot || !StoragePage.isStorageMenu(screen.title.string)) return null
         val page = StoragePage.all.firstOrNull { it.menuSlot == slotIndex } ?: return null
-        if (!ensureLoaded()) return null
-        return pages[page]
+        return StorageStore.pages[page]?.items
     }
 
     private fun drawPreview(
@@ -183,32 +162,6 @@ internal object ContainerPreview : Feature(
         }
     }
 
-    private fun captureStorage(screen: AbstractContainerScreen<*>) {
-        if (!storagePages.value) return
-        val page = StoragePage.fromTitle(screen.title.string) ?: return
-        val menu = screen.menu as ChestMenu
-        val size = (menu.rowCount * 9 - StoragePage.NAVIGATION_SLOTS).coerceAtMost(StoredStoragePage.MAX_SIZE)
-        if (size <= 0 || (0 until menu.rowCount * 9).all { menu.slots[it].item.isEmpty }) return
-        if (!ensureLoaded()) return
-        val ops = registryOps() ?: return
-        val stacks = (0 until size).map { menu.slots[StoragePage.NAVIGATION_SLOTS + it].item.copy() }
-        pages[page] = stacks
-        val encoded = buildMap {
-            for ((index, stack) in stacks.withIndex()) {
-                if (stack.isEmpty) continue
-                ItemStack.CODEC.encodeStart(ops, stack)
-                    .resultOrPartial { logger.warn("Could not encode slot {} of {}: {}", index, page.label, it) }
-                    .ifPresent { put(index, Json.parseToJsonElement(it.toString())) }
-            }
-        }
-        if (encoded.isEmpty() && stacks.any { !it.isEmpty }) return
-        try {
-            store?.save(page, StoredStoragePage(screen.title.string, size, encoded))
-        } catch (error: IOException) {
-            logger.warn("Could not save {}", page.label, error)
-        }
-    }
-
     private fun captureCompactor(screen: AbstractContainerScreen<*>, uuid: String) {
         if (!compactors.value) return
         val menu = screen.menu as ChestMenu
@@ -216,53 +169,6 @@ internal object ContainerPreview : Feature(
             .filter { !it.isEmpty && SkyBlockItemUtil.metadata(it).id != null }
             .map(ItemStack::copy)
         compactorContents[uuid] = items
-    }
-
-    private fun changeProfile(name: String) {
-        if (profile == name) return
-        profile = name
-        loadedKey = null
-        store = null
-        pages.clear()
-    }
-
-    private fun ensureLoaded(): Boolean {
-        val name = profile ?: return false
-        val uuid = Minecraft.getInstance().player?.uuid ?: return false
-        val key = "$uuid/$name"
-        if (loadedKey == key) return true
-        val ops = registryOps() ?: return false
-        val (next, loaded) = try {
-            val target = StorageStore(GsmPaths.default, uuid, name)
-            target to target.load { page, error -> logger.warn("Could not read cached {}", page.label, error) }
-        } catch (error: IOException) {
-            logger.warn("Could not read cached storage", error)
-            return false
-        }
-        pages.clear()
-        for ((page, stored) in loaded) {
-            val items = MutableList(stored.size) { ItemStack.EMPTY }
-            for ((slot, element) in stored.items) {
-                ItemStack.CODEC.parse(ops, JsonParser.parseString(element.toString()))
-                    .resultOrPartial { logger.warn("Could not decode slot {} of cached {}: {}", slot, page.label, it) }
-                    .ifPresent { items[slot] = it }
-            }
-            pages[page] = items
-        }
-        store = next
-        loadedKey = key
-        return true
-    }
-
-    private fun registryOps() =
-        Minecraft.getInstance().connection?.registryAccess()?.let { (it as HolderLookup.Provider).createSerializationContext(JsonOps.INSTANCE) }
-
-    private fun reset() {
-        profile = null
-        loadedKey = null
-        store = null
-        pages.clear()
-        compactorContents.clear()
     }
 
     private const val COLUMNS = ContainerPreviewLogic.COLUMNS
