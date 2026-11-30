@@ -2,6 +2,7 @@ package dev.gsm
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.command.GsmCommands
+import dev.gsm.core.audio.GsmAudio
 import dev.gsm.core.config.ConfigManager
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.data.PriceService
@@ -44,6 +45,7 @@ class GsmMod : ClientModInitializer {
         features.start()
         ClientEvents(events, skyBlock).register()
         ClientLifecycleEvents.CLIENT_STOPPING.register {
+            GsmAudio.close()
             config.saveIfDirty()
             PopupManager.close()
             prices.close()

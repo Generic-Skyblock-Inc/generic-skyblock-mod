@@ -1,8 +1,8 @@
 package dev.gsm.util
 
+import dev.gsm.core.audio.GsmAudio
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
-import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import dev.gsm.ui.skija.UiTheme
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
@@ -82,9 +82,8 @@ object ClientFeedback {
         return if (suffix.isEmpty()) coords else "$coords $suffix"
     }
 
-    fun playSound(sound: SoundEvent, volume: Float = 0.8f, pitch: Float = 1.2f) = onClient {
-        soundManager.play(SimpleSoundInstance.forUI(sound, pitch, volume))
-    }
+    fun playSound(sound: SoundEvent, volume: Float = 0.8f, pitch: Float = 1.2f) =
+        GsmAudio.playUi(sound, volume, pitch)
 
     private fun onClient(action: Minecraft.() -> Unit) {
         val client = Minecraft.getInstance()
