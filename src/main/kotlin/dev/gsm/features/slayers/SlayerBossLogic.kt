@@ -11,11 +11,25 @@ internal object SlayerBossLogic {
     }
 
     enum class Attunement { ASHEN, AURIC, SPIRIT, CRYSTAL }
-    enum class Mechanic { BEACON, NUKEKUBI, STEAK, MANIA, TWINCLAWS, ICHOR }
+
+    enum class Dagger(val label: String, val attunements: Set<Attunement>, val itemNames: List<String>) {
+        TWILIGHT("twilight", setOf(Attunement.SPIRIT, Attunement.CRYSTAL),
+            listOf("Twilight Dagger", "Mawdredge Dagger", "Deathripper Dagger")),
+        FIREDUST("firedust", setOf(Attunement.ASHEN, Attunement.AURIC),
+            listOf("Firedust Dagger", "Kindlebane Dagger", "Pyrochaos Dagger")),
+    }
+
+    enum class Demon(val marker: String, val label: String) {
+        QUAZII("ⓆⓊⒶⓏⒾⒾ", "quazii"),
+        TYPHOEUS("ⓉⓎⓅⒽⓄⒺⓊⓈ", "typhoeus"),
+    }
+    enum class Mechanic { BEACON, NUKEKUBI, STEAK, MANIA, TWINCLAWS, ICHOR, KILLER_SPRING }
 
     data class Mob(val name: String, val family: Family, val miniboss: Boolean = false)
     data class Health(val current: Long, val maximum: Long? = null)
     data class FirePillar(val seconds: Int, val hits: Int)
+    data class EggSac(val seconds: Int, val hits: Int, val required: Int)
+    data class DemonTag(val demon: Demon, val health: Health?)
     data class Nametag(
         val mob: Mob,
         val tier: String?,
@@ -36,12 +50,19 @@ internal object SlayerBossLogic {
         val attunement: Attunement?,
         val firePillar: FirePillar?,
         val mechanics: Set<Mechanic>,
+        val eggSac: EggSac?,
+        val demon: DemonTag?,
+        val twinclawsSeconds: Double?,
     )
 
     const val SCAN_RANGE = 40.0
     const val MECHANIC_RANGE = 22.0
+    const val TWINCLAWS_COOLDOWN_MS = 5_000L
 
     fun withinScanRange(distanceSquared: Double): Boolean = distanceSquared <= SCAN_RANGE * SCAN_RANGE
+
+    fun minibossShown(mob: Mob, questFamily: Family?, questOnly: Boolean): Boolean =
+        mob.miniboss && (!questOnly || mob.family == questFamily)
 
     fun shouldScanVoidgloom(activeFamily: Family?, bossNearby: Boolean, onTheEnd: Boolean): Boolean =
         activeFamily == Family.VOIDGLOOM && (bossNearby || onTheEnd)
@@ -67,6 +88,9 @@ internal object SlayerBossLogic {
     private val healthPattern = Regex("""(?<![\w.,/])($HP_VALUE)(?:\s*/\s*($HP_VALUE))?\s*❤""")
     private val hitsPattern = Regex("""\b(\d+)\s+Hits\b""", RegexOption.IGNORE_CASE)
     private val pillarPattern = Regex("""(\d+)s\s+(\d+)\s+hits""", RegexOption.IGNORE_CASE)
+    private val eggSacPattern = Regex("""(\d+)s\s+(\d+)/(\d+)""")
+    private val twinclawsTimerPattern = Regex("""\bTWINCLAWS\b\D*(\d+(?:\.\d+)?)s\b""")
+    private val infernoMaxHealth = longArrayOf(2_500_000, 10_000_000, 45_000_000, 150_000_000)
     private val attunementPattern = Regex("""\b(ASHEN|AURIC|SPIRIT|CRYSTAL)\b""")
     private val steakPattern = Regex("""\bSTEAK\b|❤\s*҉""")
     private val maniaPattern = Regex("""\bMANIA\b""")
@@ -74,7 +98,7 @@ internal object SlayerBossLogic {
     private val ichorPattern = Regex("""\b(?:BLOOD\s+)?ICHOR\b""", RegexOption.IGNORE_CASE)
     private val nukekubiPattern = Regex("""\bNUKEKUBI(?:\s+FIXATION)?\b""", RegexOption.IGNORE_CASE)
     private val beaconPattern = Regex("""(?:YANG\s+GLYPH|BEACON)[!.]?""", RegexOption.IGNORE_CASE)
-    private val ownerPattern = Regex("""Spawned by:? (\w{1,16})""", RegexOption.IGNORE_CASE)
+    private val ownerPattern = Regex("""(\w{1,16})'s? SLAYER BOSS""")
     private val rngPattern = Regex(
         """(?:(Zombie|Spider|Wolf|Enderman|Blaze|Vampire) (?:Slayer )?)?RNG Meter\s*(?:[-–:]\s*)?(?:(\d{1,3}(?:,\d{3})+|\d+)\s+Stored XP)?\s*(?:\(?([\d]+(?:\.\d+)?)%\)?)?""",
         RegexOption.IGNORE_CASE,
@@ -82,37 +106,73 @@ internal object SlayerBossLogic {
     private val skullPattern = Regex("""textures\.minecraft\.net/texture/([a-f0-9]+)""")
     private const val NUKEKUBI_TEXTURE = "eb07594e2df273921a77c101d0bfdfa1115abed5b9b2029eb496ceba9bdbb4b3"
     private const val ICHOR_TEXTURE = "c0340923a6de4825a176813d133503eff186db0896e32b6704928c2a2bf68422"
+    private const val KILLER_SPRING_TEXTURE = "77f7a7bc8ac86f23ca7bf98afeb76960227e1832fe209a3026f6ceb8bde74f54"
 
     fun nametag(raw: String): Nametag? = parseNametag(clean(raw))
 
     fun classifyName(raw: String, activeFamily: Family?): NameClassification {
         val name = clean(raw)
-        val nametag = parseNametag(name)
+        val owner = parseOwner(name)
+        val nametag = if (owner == null) parseNametag(name) else null
         return NameClassification(
             nametag,
-            if (activeFamily != null && nametag == null) parseOwner(name) else null,
+            if (activeFamily != null) owner else null,
             if (activeFamily == Family.VOIDGLOOM) nametag?.shieldHits ?: parseShieldHits(name) else null,
             if (activeFamily == Family.INFERNO) nametag?.attunement ?: parseAttunement(name) else null,
             if (activeFamily == Family.INFERNO) parseFirePillar(name) else null,
             if (activeFamily != null) parseMechanics(name, activeFamily) else emptySet(),
+            if (activeFamily == Family.TARANTULA) parseEggSac(name) else null,
+            if (activeFamily == Family.INFERNO) parseDemon(name) else null,
+            if (activeFamily == Family.BLOODFIEND) parseTwinclawsSeconds(name) else null,
         )
     }
+
+    fun eggSac(raw: String): EggSac? = parseEggSac(clean(raw))
+
+    private fun parseEggSac(name: String): EggSac? {
+        val match = eggSacPattern.matchEntire(name) ?: return null
+        val required = match.groupValues[3].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return EggSac(match.groupValues[1].toIntOrNull() ?: return null, match.groupValues[2].toIntOrNull() ?: return null, required)
+    }
+
+    fun demon(raw: String): DemonTag? = parseDemon(clean(raw))
+
+    private fun parseDemon(name: String): DemonTag? {
+        val demon = Demon.entries.firstOrNull { it.marker in name } ?: return null
+        return DemonTag(demon, parseHealth(name.substringAfter(demon.marker)))
+    }
+
+    fun twinclawsSeconds(raw: String): Double? = parseTwinclawsSeconds(clean(raw))
+
+    private fun parseTwinclawsSeconds(name: String): Double? =
+        twinclawsTimerPattern.find(name)?.groupValues?.get(1)?.toDoubleOrNull()
+
+    fun dagger(attunement: Attunement): Dagger = Dagger.entries.first { attunement in it.attunements }
+
+    fun heldDagger(itemName: String): Dagger? {
+        val name = clean(itemName)
+        return Dagger.entries.firstOrNull { dagger -> dagger.itemNames.any { it in name } }
+    }
+
+    fun infernoMaxHealth(tier: Int): Long? = infernoMaxHealth.getOrNull(tier - 1)
 
     private fun parseNametag(name: String): Nametag? {
         val match = mobPattern.find(name) ?: return null
         val mob = mobs.getValue(match.groupValues[1])
         val details = name.substring(match.range.last + 1).trim()
-        val health = healthPattern.find(details)?.let health@{ hp ->
-            val current = parseHp(hp.groupValues[1]) ?: return@health null
-            val maximum = hp.groups[2]?.value?.let { parseHp(it) ?: return@health null }
-            Health(current, maximum)
-        }
         return Nametag(
-            mob, match.groups[2]?.value, health,
+            mob, match.groups[2]?.value, parseHealth(details),
             if (mob.family == Family.VOIDGLOOM) parseShieldHits(details) else null,
             if (mob.family == Family.INFERNO) parseAttunement(details) else null,
             parseMechanics(details, mob.family),
         )
+    }
+
+    private fun parseHealth(details: String): Health? {
+        val hp = healthPattern.find(details) ?: return null
+        val current = parseHp(hp.groupValues[1]) ?: return null
+        val maximum = hp.groups[2]?.value?.let { parseHp(it) ?: return null }
+        return Health(current, maximum)
     }
 
     fun shieldHits(raw: String): Int? = parseShieldHits(clean(raw))
@@ -157,6 +217,7 @@ internal object SlayerBossLogic {
         return when (skullPattern.find(decoded)?.groupValues?.get(1)) {
             NUKEKUBI_TEXTURE -> Mechanic.NUKEKUBI
             ICHOR_TEXTURE -> Mechanic.ICHOR
+            KILLER_SPRING_TEXTURE -> Mechanic.KILLER_SPRING
             else -> null
         }
     }
@@ -191,6 +252,46 @@ internal object SlayerBossLogic {
 
     private fun clean(text: String) = stripFormatting(text).trim()
 
+    class FirePits {
+        private var lastHealth: Long? = null
+
+        fun update(tier: Int?, health: Health?): Boolean {
+            val current = health?.current ?: return false
+            val previous = lastHealth
+            lastHealth = current
+            if (tier == null || tier < 3 || previous == null) return false
+            val threshold = (health.maximum ?: infernoMaxHealth(tier) ?: return false) / 3
+            return previous > threshold && current <= threshold
+        }
+
+        fun reset() {
+            lastHealth = null
+        }
+    }
+
+    class HolyIce {
+        private var seenAtMs: Long? = null
+        private var alertedAtMs: Long? = null
+
+        fun update(twinclaws: Boolean, nowMs: Long, delayMs: Long): Boolean {
+            if (!twinclaws) {
+                seenAtMs = null
+                return false
+            }
+            val seen = seenAtMs ?: nowMs.also { seenAtMs = it }
+            if (nowMs - seen < delayMs) return false
+            val last = alertedAtMs
+            if (last != null && nowMs - last < TWINCLAWS_COOLDOWN_MS) return false
+            alertedAtMs = nowMs
+            return true
+        }
+
+        fun reset() {
+            seenAtMs = null
+            alertedAtMs = null
+        }
+    }
+
     sealed interface FightUpdate {
         data class Spawned(val name: String) : FightUpdate
         data class Slain(val ttkMs: Long) : FightUpdate
@@ -204,7 +305,8 @@ internal object SlayerBossLogic {
         var lastKillMs: Long? = null
             private set
         private var sidebarMissingAtMs: Long? = null
-        private var awaitingNextQuest = false
+        var awaitingNextQuest = false
+            private set
 
         fun scoreboard(lines: List<String>, nowMs: Long): FightUpdate? {
             val next = SlayerParsers.scoreboard(lines)

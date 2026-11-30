@@ -9,7 +9,40 @@ internal object HuntingLogic {
     private val owned = Regex("""Owned: ([\d,]+) Shards?""")
     private val syphon = Regex("""Syphon (\d+) more to level up!""")
 
+    private val fusionBoxTitle = Regex("""^(?:\(\d+/\d+\) )?Fusion Box$""")
+    private const val CONFIRM_FUSION_TITLE = "Confirm Fusion"
+    private const val REPEAT_FUSION_BUTTON = "Repeat Previous Fusion"
+    private const val FLOOR_DROP_STRINGS = 3
+    private const val CINDERBAT_MIN_HEALTH = 4_800_000f
+    private const val VANILLA_BAT_MAX_HEALTH = 6f
+    private val capsuleLabels = mapOf("CRITTER_CAPSULE" to "critter capsule", "MASTERFUL_CRITTER_CAPSULE" to "masterful capsule")
+
     enum class ShardStatus { READY, NEEDS_UNLOCK }
+
+    data class ParticleShape(val count: Int, val spread: Triple<Float, Float, Float>, val alwaysShow: Boolean)
+
+    fun isInvisibugParticle(shape: ParticleShape): Boolean =
+        shape.count == 1 && shape.spread == Triple(0f, 0f, 0f) && shape.alwaysShow
+
+    enum class FusionAction { REPEAT, CONFIRM }
+
+    fun fusionAction(title: String, key: String, repeatKey: String, confirmKey: String): FusionAction? {
+        if (key.isEmpty()) return null
+        return when {
+            key == repeatKey && fusionBoxTitle.matches(title) -> FusionAction.REPEAT
+            key == confirmKey && title == CONFIRM_FUSION_TITLE -> FusionAction.CONFIRM
+            else -> null
+        }
+    }
+
+    fun isCinderbat(health: Float, maxHealth: Float): Boolean = health > CINDERBAT_MIN_HEALTH && maxHealth == VANILLA_BAT_MAX_HEALTH
+
+    fun isRepeatFusionButton(name: String): Boolean = stripFormatting(name).trim() == REPEAT_FUSION_BUTTON
+
+    fun capsuleLabel(itemId: String?): String? = capsuleLabels[itemId]
+
+    fun floorDropBlocks(stringDisplays: List<BlockCoord>): Set<BlockCoord> =
+        stringDisplays.groupingBy { it }.eachCount().filterValues { it == FLOOR_DROP_STRINGS }.keys
 
     fun shardStatus(lore: List<String>): ShardStatus? {
         val plain = lore.map { stripFormatting(it).trim() }

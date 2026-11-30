@@ -16,6 +16,12 @@ internal object GardenParsers {
     }
     data class Pests(val alive: Int?, val plots: List<String>?, val plot: PlotPests? = null)
     data class PlotPests(val name: String, val count: Int?)
+    sealed interface PestCooldown {
+        data object Ready : PestCooldown
+        data object MaxPests : PestCooldown
+        data class Waiting(val remaining: Long) : PestCooldown
+    }
+    data class Repellent(val tier: String, val remaining: Long)
     sealed interface SprayStatus {
         data object None : SprayStatus
         data class Active(val bait: String, val remaining: Long) : SprayStatus
@@ -30,6 +36,9 @@ internal object GardenParsers {
     private val counts = Regex("""(?:Pests|Alive|Active Pests|Total Pests):\s*(?:[\p{Co}]\s*)?x?(\d+)(?:/\d+)?(?:\s+Alive)?""", RegexOption.IGNORE_CASE)
     private val areaCount = Regex("""(?:The Garden|Plot - .+?)\s*[\uE018\uE07F]\s*x(\d+)""")
     private val plots = Regex("""(?:Active )?Plots:\s*(.*)""", RegexOption.IGNORE_CASE)
+    private val cooldown = Regex("""Cooldown: (.+)""")
+    private val repellent = Regex("""Repellent: (\w+) \(([^()]+)\)""")
+    private const val PEST_WIDGET_LINES = 10
     private val plotSeparators = Regex(""",\s*|\s+and\s+""")
 
     fun spawn(raw: String): Spawn? {
@@ -83,6 +92,26 @@ internal object GardenParsers {
             plots.matchEntire(line)?.groupValues?.get(1)?.let(::plotNames)
         }
         return Pests(alive, plots, currentPlot(widget))
+    }
+
+    fun pestCooldown(raw: List<String>): PestCooldown? = pestWidget(raw).firstNotNullOfOrNull { line ->
+        when (val value = cooldown.matchEntire(line)?.groupValues?.get(1) ?: return@firstNotNullOfOrNull null) {
+            "READY" -> PestCooldown.Ready
+            "MAX PESTS" -> PestCooldown.MaxPests
+            else -> GardenSuiteLogic.duration(value)?.let(PestCooldown::Waiting)
+        }
+    }
+
+    fun repellent(raw: List<String>): Repellent? = pestWidget(raw).firstNotNullOfOrNull { line ->
+        val (tier, time) = repellent.matchEntire(line)?.destructured ?: return@firstNotNullOfOrNull null
+        GardenSuiteLogic.duration(time)?.let { Repellent(tier.lowercase(), it) }
+    }
+
+    private fun pestWidget(raw: List<String>): List<String> {
+        val lines = raw.map(::clean)
+        val heading = lines.indexOf("Pests:")
+        if (heading < 0) return emptyList()
+        return lines.drop(heading + 1).take(PEST_WIDGET_LINES).takeWhile(String::isNotEmpty)
     }
 
     fun sidebarPests(raw: List<String>): Int? = raw.firstNotNullOfOrNull { line ->

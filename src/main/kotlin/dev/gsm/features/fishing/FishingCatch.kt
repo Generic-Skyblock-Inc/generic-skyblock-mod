@@ -6,6 +6,8 @@ import dev.gsm.core.event.GsmEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.util.nowMs
 
+private const val DOUBLE_HOOK_WINDOW_MS = 100L
+
 internal data class FishingCatch(val creature: String, val quantity: Int, val rare: Boolean, val time: Long) : GsmEvent {
     companion object {
         fun register() {
@@ -28,7 +30,7 @@ internal class FishingCatchSequence {
         }
         if (FishingParsers.isTreasureCatch(line)) clear()
         val creature = FishingParsers.caughtCreature(line) ?: return null
-        val doubled = pendingDoubleHook?.let { now - it in 0..3_000L } == true
+        val doubled = pendingDoubleHook?.let { now - it in 0..DOUBLE_HOOK_WINDOW_MS } == true
         clear()
         return FishingCatch(creature, if (doubled) 2 else 1, FishingParsers.isRare(creature), now)
     }

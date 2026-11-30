@@ -11,7 +11,12 @@ internal data class PuzzleRow(val name: String, val state: PuzzleState)
 
 internal object PuzzleTab {
     private const val UNKNOWN = "???"
-    private val row = Regex("""([A-Za-z]+(?: [A-Za-z]+)*|\?\?\?): \[([✔✓✖✘X✦])] ?(?:\(\w{1,16}\))?""")
+    private val row = Regex("""([A-Za-z]+(?: [A-Za-z]+)*|\?\?\?): \[([✔✓✖✘X✦])] ?(?:\((\w{1,16})\))?""")
+    private val count = Regex("""Puzzles: \((\d+)\)""")
+
+    fun expectedCount(lines: List<String>): Int? = lines.firstNotNullOfOrNull { line ->
+        count.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.toIntOrNull()
+    }
 
     fun parse(lines: List<String>): List<PuzzleRow> = lines.mapNotNull { line ->
         val match = row.matchEntire(stripFormatting(line).trim()) ?: return@mapNotNull null
@@ -24,6 +29,12 @@ internal object PuzzleTab {
         }
         PuzzleRow(name, state)
     }
+
+    fun players(lines: List<String>): Map<String, String> = lines.mapNotNull { line ->
+        val match = row.matchEntire(stripFormatting(line).trim()) ?: return@mapNotNull null
+        val (name, _, player) = match.destructured
+        if (name == UNKNOWN || player.isEmpty()) null else name to player
+    }.toMap()
 }
 
 internal data class PuzzleSolve(val name: String, val millis: Long)
@@ -50,9 +61,26 @@ internal class PuzzleTimer {
         }
     }
 
+    fun startedAt(name: String): Long? = if (name in settled) null else startedAt[name]
+
     fun clear() {
         startedAt.clear()
         settled.clear()
+    }
+}
+
+internal data class PuzzleHudRow(val name: String, val state: PuzzleState, val elapsedMs: Long?)
+
+internal object PuzzleHudRows {
+    const val UNDISCOVERED = "???"
+
+    fun build(rows: List<PuzzleRow>, expected: Int?, startedAt: (String) -> Long?, now: Long): List<PuzzleHudRow> {
+        val known = rows.map { row ->
+            val elapsed = if (row.state == PuzzleState.PENDING) startedAt(row.name)?.let { (now - it).coerceAtLeast(0) } else null
+            PuzzleHudRow(row.name, row.state, elapsed)
+        }
+        val missing = ((expected ?: 0) - known.size).coerceAtLeast(0)
+        return known + List(missing) { PuzzleHudRow(UNDISCOVERED, PuzzleState.PENDING, null) }
     }
 }
 
@@ -62,10 +90,14 @@ internal object PuzzleFailChat {
         """PUZZLE FAIL! (\w{1,16}) .+|\[STATUE] Oruo the Omniscient: (\w{1,16}) chose the wrong answer! I shall never forget this moment of misrememberance\.""",
     )
 
+    private val draftUsed = Regex("""You used the Architect's First Draft to reset (.+)!""")
+
     fun failedPlayer(raw: String): String? {
         val match = fail.matchEntire(stripFormatting(raw).trim()) ?: return null
         return match.groupValues[1].ifEmpty { match.groupValues[2] }
     }
+
+    fun draftResetPuzzle(raw: String): String? = draftUsed.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)
 }
 
 internal data class PuzzleBestResult(val solve: PuzzleSolve, val previousBest: Long?) {

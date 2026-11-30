@@ -5,8 +5,10 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ParticlePacketTap
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
@@ -18,7 +20,11 @@ import dev.gsm.features.mining.CrystalHollowsLogic.UseOutcome
 import dev.gsm.features.mining.CrystalHollowsLogic.Zone
 import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
+import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
@@ -26,10 +32,12 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
+import net.minecraft.gizmos.GizmoPrimitives
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
@@ -44,7 +52,13 @@ internal object CrystalHollows : Feature(
         toggle("read_chat", "Shared coords", true).describedAs("marks spots people send in chat")
     }
     private val beacon = group(WAYPOINTS) { toggle("beacon", "Beacon line") }
+    private val deathWaypoint = group(WAYPOINTS) {
+        toggle("death_waypoint", "death waypoint", true).describedAs("marks where you died")
+    }
     private val compassSolver = group(COMPASS) { toggle("wishing_compass", "Wishing compass solver", true) }
+    private val areaWalls = group(AREAS) { toggle("area_walls", "Area walls").describedAs("outlines the zone youre in") }
+    private val nucleusBarriers = group(AREAS) { toggle("nucleus_barriers", "Nucleus barriers") }
+    private val mapHud = group(MAP) { hud("crystals_map", "Crystals map", HudBounds(x = 8f, y = 160f)) }
 
     private val logger = LoggerFactory.getLogger("GSM Crystal Hollows")
     private val store = CrystalHollowsLogic.LocationStore()
@@ -55,15 +69,27 @@ internal object CrystalHollows : Feature(
     @Volatile
     private var marks = emptyList<Mark>()
 
+    @Volatile
+    private var deathMarks = emptyList<Mark>()
+    private val deaths = DeathSpotTracker()
+
+    @Volatile
+    private var mapMarkers = emptyList<CrystalHollowsLogic.Marker>()
+    private val nucleus = MiningSuiteLogic.NucleusTracker()
+
     init {
         group(WAYPOINTS) { action("clear", "Clear waypoints") { clearWaypoints() } }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
+        listen<TabListUpdateEvent>(GsmMod.events) { nucleus.updateTab(it.lines) }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
-            MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon.value)
+            MiningWaypointRender.render(event, marks + deathMarks.takeIf { deathWaypoint.value }.orEmpty(),
+                MiningWaypointRender.Style.BOX, beacon.value)
+            renderAreas(event)
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerCustomHud(this, mapHud, ::mapContent)
         UseItemCallback.EVENT.register { player, level, hand -> onUse(player, level, hand) }
     }
 
@@ -75,6 +101,7 @@ internal object CrystalHollows : Feature(
         val player = event.client.player ?: return
         val level = event.client.level ?: return
         if (compassSolver.value) startPacketTap(event.client, level) else stopPacketTap()
+        deaths.tick(position(player.blockPosition()))
         if (!markAreas.value) return
         val location = CrystalHollowsLogic.locationForArea(GsmMod.skyBlock.area) ?: return
         record(store.discover(location, position(player.blockPosition())))
@@ -83,12 +110,21 @@ internal object CrystalHollows : Feature(
     private fun onChat(raw: String) {
         val player = Minecraft.getInstance().player
         if (CrystalHollowsLogic.isCompassFailure(raw)) solver.reset()
+        if (deathWaypoint.value && DeathSpotTracker.isOwnDeath(raw)) markDeath()
+        nucleus.updateChat(raw)
         if (markAreas.value && player != null) {
             for (location in chatReader.read(raw)) record(store.discover(location, position(player.blockPosition())))
         }
         if (readChat.value) {
             CrystalHollowsLogic.sharedLocation(raw, nowMs())?.let { shared -> record(store.suggest(shared.location, shared.position)) }
         }
+    }
+
+    private fun markDeath() {
+        val spot = deaths.deathSpot() ?: return
+        deathMarks = (listOf(Mark(spot, "death", DEATH_COLOR)) + deathMarks.map { it.copy(label = "old death") })
+            .take(DeathSpotTracker.MAX_SPOTS)
+        ClientFeedback.sendClientMessage("death waypoint at ${spot.x}, ${spot.y}, ${spot.z}")
     }
 
     private fun onUse(player: Player, level: Level, hand: InteractionHand): InteractionResult {
@@ -140,7 +176,50 @@ internal object CrystalHollows : Feature(
     }
 
     private fun record(changed: Boolean) {
-        if (changed) marks = store.all.map { Mark(it.position, it.location.label, it.location.color) }
+        if (!changed) return
+        mapMarkers = store.all
+        marks = mapMarkers.map { Mark(it.position, it.location.label, it.location.color) }
+    }
+
+    private fun renderAreas(event: WorldRenderEvent) {
+        if (!areaWalls.value && !nucleusBarriers.value) return
+        val zone = Zone.of(WorldRenderUtil.cameraPos(event.context))
+        WorldRenderUtil.drawGizmos(event.context) {
+            if (areaWalls.value) {
+                val color = CrystalHollowsLogic.zoneColor(zone)
+                emitWalls(this, CrystalHollowsLogic.zoneBox(zone), ColorUtil.withAlpha(color, WALL_ALPHA))
+                WorldRenderUtil.emitBox(this, CrystalHollowsLogic.zoneBox(zone), color)
+            }
+            if (nucleusBarriers.value && zone == Zone.CRYSTAL_NUCLEUS) {
+                for (barrier in CrystalHollowsLogic.nucleusBarriers) {
+                    WorldRenderUtil.emitBox(this, barrier.box, barrier.color, ColorUtil.withAlpha(barrier.color, BARRIER_ALPHA))
+                }
+            }
+        }
+    }
+
+    private fun emitWalls(primitives: GizmoPrimitives, box: AABB, color: Int) {
+        val corners = listOf(
+            Vec3(box.minX, box.minY, box.minZ), Vec3(box.maxX, box.minY, box.minZ),
+            Vec3(box.maxX, box.minY, box.maxZ), Vec3(box.minX, box.minY, box.maxZ),
+            Vec3(box.minX, box.maxY, box.minZ), Vec3(box.maxX, box.maxY, box.minZ),
+            Vec3(box.maxX, box.maxY, box.maxZ), Vec3(box.minX, box.maxY, box.maxZ),
+        )
+        for ((a, b, c, d) in boxFaces) {
+            primitives.addQuad(corners[a], corners[b], corners[c], corners[d], color)
+            primitives.addQuad(corners[d], corners[c], corners[b], corners[a], color)
+        }
+    }
+
+    private val boxFaces = listOf(
+        listOf(0, 1, 2, 3), listOf(4, 7, 6, 5), listOf(0, 4, 5, 1),
+        listOf(1, 5, 6, 2), listOf(2, 6, 7, 3), listOf(3, 7, 4, 0),
+    )
+
+    private fun mapContent(preview: Boolean): HudContent {
+        if (preview) return CrystalsMap.content(CrystalsMap.preview)
+        val player = Minecraft.getInstance().player?.let { CrystalsMap.PlayerDot(it.x, it.y, it.z, it.yRot) }
+        return CrystalsMap.content(CrystalsMap.State(mapMarkers, MiningSuiteLogic.Crystal.entries.associateWith(nucleus::status), player))
     }
 
     private fun position(pos: BlockPos) = Position(pos.x, pos.y, pos.z)
@@ -148,12 +227,16 @@ internal object CrystalHollows : Feature(
     private fun clearWaypoints() {
         store.clear()
         marks = emptyList()
+        mapMarkers = emptyList()
+        deathMarks = emptyList()
     }
 
     private fun clear() {
         stopPacketTap()
         clearWaypoints()
         chatReader.clear()
+        deaths.clear()
+        nucleus.clear()
         solver.reset()
     }
 
@@ -172,6 +255,11 @@ internal object CrystalHollows : Feature(
 
     private const val WAYPOINTS = "Waypoints"
     private const val COMPASS = "Wishing Compass"
+    private const val AREAS = "Areas"
+    private const val MAP = "Map"
+    private const val WALL_ALPHA = 0x22
+    private const val DEATH_COLOR = 0xFFFF5555.toInt()
+    private const val BARRIER_ALPHA = 0x30
     private const val WISHING_COMPASS = "WISHING_COMPASS"
     private const val JUNGLE_KEY = "JUNGLE_KEY"
     private const val EYE_HEIGHT = 1.62

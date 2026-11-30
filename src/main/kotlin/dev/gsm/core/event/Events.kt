@@ -99,3 +99,12 @@ class EntityInteractEvent(val player: Player, val entity: Entity, val hit: Entit
         cancelled = true
     }
 }
+
+class ItemUseEvent(val player: Player, val hand: InteractionHand) : GsmEvent {
+    var cancelled = false
+        private set
+
+    fun cancel() {
+        cancelled = true
+    }
+}

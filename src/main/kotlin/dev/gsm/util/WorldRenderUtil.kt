@@ -15,14 +15,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object WorldRenderUtil {
-    fun drawBox(context: LevelRenderContext, aabb: AABB, argb: Int, lineWidth: Float = 2f, throughWalls: Boolean = true) {
-        drawGizmos(context, throughWalls) {
+    fun drawBox(context: LevelRenderContext, aabb: AABB, argb: Int, lineWidth: Float = 2f) {
+        drawGizmos(context) {
             emitBox(this, aabb, argb, lineWidth = lineWidth)
         }
     }
 
-    fun drawBlockBox(context: LevelRenderContext, x: Int, y: Int, z: Int, argb: Int, throughWalls: Boolean = true) {
-        drawGizmos(context, throughWalls) {
+    fun drawBlockBox(context: LevelRenderContext, x: Int, y: Int, z: Int, argb: Int) {
+        drawGizmos(context) {
             emitBlockBox(this, x, y, z, argb)
         }
     }
@@ -39,15 +39,14 @@ object WorldRenderUtil {
         }
     }
 
-    fun drawGizmos(context: LevelRenderContext, throughWalls: Boolean = true, emit: GizmoPrimitives.() -> Unit) {
+    fun drawGizmos(context: LevelRenderContext, emit: GizmoPrimitives.() -> Unit) {
         context.levelRenderer().collectPerFrameRenderThreadGizmos().use {
-            enqueueGizmos(throughWalls, emit)
+            enqueueGizmos(emit)
         }
     }
 
-    internal fun enqueueGizmos(throughWalls: Boolean, emit: GizmoPrimitives.() -> Unit) {
-        val gizmo = Gizmos.addGizmo { primitives, _ -> primitives.emit() }
-        if (throughWalls) gizmo.setAlwaysOnTop()
+    internal fun enqueueGizmos(emit: GizmoPrimitives.() -> Unit) {
+        Gizmos.addGizmo { primitives, _ -> primitives.emit() }
     }
 
     fun emitBox(primitives: GizmoPrimitives, aabb: AABB, strokeArgb: Int, fillArgb: Int = 0, lineWidth: Float = 2f) {

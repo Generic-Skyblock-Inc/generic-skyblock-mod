@@ -47,6 +47,13 @@ internal class SlayerTracker {
         private set
     var kills = 0
         private set
+    var lastQuestTime: Long? = null
+        private set
+    var cocoonedAt: Long? = null
+        private set
+    var lastSpawnTime: Long? = null
+        private set
+    private var questStartedAt: Long? = null
 
     val questStarted: Boolean get() = status == Status.STARTED
     val bossSlain: Boolean get() = status == Status.SLAIN
@@ -73,7 +80,10 @@ internal class SlayerTracker {
             }
             SlayerParsers.Phase.BOSS -> {
                 status = Status.BOSS
-                if (bossStarted == null) bossStarted = now
+                if (bossStarted == null) {
+                    bossStarted = now
+                    lastSpawnTime = questStartedAt?.let { (now - it).coerceAtLeast(0) }
+                }
             }
             SlayerParsers.Phase.SLAIN -> {
                 if (previous == Status.IDLE || previous == Status.ENDED) status = Status.SLAIN else recordKill(now)
@@ -87,11 +97,13 @@ internal class SlayerTracker {
             SlayerParsers.Message.STARTED -> {
                 clearQuest()
                 status = Status.STARTED
+                questStartedAt = now
             }
             SlayerParsers.Message.SLAIN -> if (status != Status.ENDED) recordKill(now)
             SlayerParsers.Message.COCOONED -> if (status == Status.BOSS) recordKill(now, Status.COCOONED)
             SlayerParsers.Message.ENDED -> {
                 clearQuest()
+                questStartedAt = null
                 status = Status.ENDED
             }
         }
@@ -107,6 +119,9 @@ internal class SlayerTracker {
     private fun recordKill(now: Long, result: Status = Status.SLAIN) {
         if (bossCompleted) return
         lastKill = bossStarted?.let { (now - it).coerceAtLeast(0) }
+        lastQuestTime = questStartedAt?.let { (now - it).coerceAtLeast(0) }
+        questStartedAt = null
+        cocoonedAt = if (result == Status.COCOONED) now else null
         kills++
         bossStarted = null
         status = result
@@ -122,6 +137,10 @@ internal class SlayerTracker {
     fun reset() {
         clearQuest()
         lastKill = null
+        lastQuestTime = null
+        lastSpawnTime = null
+        cocoonedAt = null
+        questStartedAt = null
         kills = 0
     }
 }

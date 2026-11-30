@@ -2,6 +2,7 @@ package dev.gsm.features.mining
 
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.util.stripFormatting
 
 internal object CommissionWaypointsLogic {
     enum class Region { DWARVEN, GLACITE }
@@ -46,6 +47,33 @@ internal object CommissionWaypointsLogic {
 
     fun isDone(progress: String): Boolean = progress.trim().equals("DONE", ignoreCase = true)
 
+    fun isCompletedInMenu(lore: List<String>): Boolean = lore.any { stripFormatting(it).trim() == "COMPLETED" }
+
+    data class MobInfo(val type: String, val name: String, val maxHealth: Float)
+
+    private class MobRule(val commission: String, val matches: (MobInfo) -> Boolean)
+
+    private val mobRules = listOf(
+        MobRule("Goblin Slayer") { it.name == "Goblin" || it.name == "Weakling" },
+        MobRule("Golden Goblin Slayer") { it.name.contains("Golden Goblin") },
+        MobRule("Star Sentry Puncher") { it.name == "Crystal Sentry" },
+        MobRule("Glacite Walker Slayer") { it.name == "Ice Walker" },
+        MobRule("Treasure Hoarder Puncher") { it.name == "Treasuer Hunter" },
+        MobRule("Automaton Slayer") { it.type == "iron_golem" && it.maxHealth in automatonHealth },
+        MobRule("Team Treasurite Member Slayer") { it.name == "Team Treasurite" },
+        MobRule("Corleone Slayer") { it.name == "Team Treasurite" && it.maxHealth == CORLEONE_HEALTH },
+        MobRule("Yog Slayer") { it.type == "magma_cube" && it.maxHealth == YOG_HEALTH },
+        MobRule("Thyst Slayer") { it.type == "endermite" && it.maxHealth == THYST_HEALTH },
+        MobRule("Sludge Slayer") { it.type == "slime" && it.maxHealth in sludgeHealth },
+    )
+
+    fun activeMobCommissions(commissions: Map<String, String>): Set<String> = mobRules.map { it.commission }
+        .filter { rule -> commissions.any { (name, progress) -> name.trim().startsWith(rule) && !isDone(progress) } }
+        .toSet()
+
+    fun isCommissionMob(mob: MobInfo, active: Set<String>): Boolean =
+        mobRules.any { it.commission in active && it.matches(mob.copy(name = stripFormatting(mob.name).trim())) }
+
     fun spots(commissions: Map<String, String>, region: Region, showBaseCamp: Boolean, showEmissaries: Boolean): List<Spot> =
         buildList {
             for ((name, progress) in commissions) {
@@ -69,6 +97,11 @@ internal object CommissionWaypointsLogic {
             }
         }
 
+    private val automatonHealth = setOf(15_000f, 20_000f)
+    private val sludgeHealth = setOf(5_000f, 10_000f, 25_000f)
+    private const val CORLEONE_HEALTH = 1_000_000f
+    private const val YOG_HEALTH = 35_000f
+    private const val THYST_HEALTH = 5_000f
     private const val MITHRIL = 0xFF45BDE0.toInt()
     private const val TITANIUM = 0xFFD8D6D8.toInt()
     private const val DONE = 0xFF55FF55.toInt()

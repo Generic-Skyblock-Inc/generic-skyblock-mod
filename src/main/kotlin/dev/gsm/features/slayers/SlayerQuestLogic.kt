@@ -1,0 +1,163 @@
+package dev.gsm.features.slayers
+
+import dev.gsm.features.slayers.SlayerBossLogic.Family
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatDuration
+import dev.gsm.util.stripFormatting
+import java.util.Locale
+import kotlin.math.ceil
+
+internal object SlayerQuestLogic {
+    const val COCOON_HATCH_MS = 5_000L
+    private const val GAIN_SAMPLES = 8
+
+    enum class ProgressUnit { XP, KILLS }
+
+    data class Progress(val current: Double, val total: Double, val unit: ProgressUnit) {
+        val remaining: Double get() = (total - current).coerceAtLeast(0.0)
+        val fraction: Double get() = if (total <= 0.0) 0.0 else (current / total).coerceIn(0.0, 1.0)
+    }
+
+    data class LevelProgress(val family: Family, val level: Int, val xpToNext: Long?)
+
+    data class KillRecord(val timeMs: Long, val previousBestMs: Long?) {
+        val newBest: Boolean get() = previousBestMs == null || timeMs < previousBestMs
+    }
+
+    private const val AMOUNT = """[\d,.]+[kKmM]?"""
+    private val fractionProgress = Regex("""\(?($AMOUNT)\s*/\s*($AMOUNT)\)?\s*(Combat XP|Combat Xp|Kills?)""")
+    private val labelledProgress = Regex("""(Combat XP|Combat Xp|Kills?):\s*($AMOUNT)\s*/\s*($AMOUNT)""")
+    private val levelPattern = Regex(
+        """(Zombie|Spider|Wolf|Enderman|Blaze|Vampire) Slayer LVL (\d+) - (?:Next LVL in ([\d,]+) XP!|LVL MAXED OUT!)""",
+    )
+    private val fifthTierNames = setOf("Atoned Horror", "Conjoined Brood")
+    private val standardXp = intArrayOf(5, 25, 100, 500, 1_500)
+    private val vampireXp = intArrayOf(10, 25, 60, 120, 150)
+
+    fun progress(raw: String): Progress? {
+        val text = stripFormatting(raw).trim()
+        fractionProgress.matchEntire(text)?.let { match ->
+            return progress(match.groupValues[1], match.groupValues[2], match.groupValues[3])
+        }
+        val match = labelledProgress.matchEntire(text) ?: return null
+        return progress(match.groupValues[2], match.groupValues[3], match.groupValues[1])
+    }
+
+    private fun progress(current: String, total: String, unit: String): Progress? {
+        val have = SkyBlockNumbers.parseCompactNumber(current) ?: return null
+        val need = SkyBlockNumbers.parseCompactNumber(total)?.takeIf { it > 0.0 } ?: return null
+        return Progress(have, need, if (unit.startsWith("Kill")) ProgressUnit.KILLS else ProgressUnit.XP)
+    }
+
+    fun levelProgress(raw: String): LevelProgress? {
+        val match = levelPattern.matchEntire(stripFormatting(raw).trim()) ?: return null
+        val family = Family.entries.first { it.rngName == match.groupValues[1] }
+        val level = match.groupValues[2].toIntOrNull() ?: return null
+        val remaining = match.groups[3]?.value?.let { SkyBlockNumbers.parseGroupedLong(it) ?: return null }
+        return LevelProgress(family, level, remaining)
+    }
+
+    fun tier(bossTitle: String): Int? {
+        val numeral = bossTitle.substringAfterLast(' ', "")
+        SkyBlockNumbers.parseRomanNumeral(numeral)?.takeIf { it in 1..5 }?.let { return it }
+        return 5.takeIf { bossTitle in fifthTierNames }
+    }
+
+    fun xpPerBoss(family: Family, tier: Int): Int? =
+        (if (family == Family.BLOODFIEND) vampireXp else standardXp).getOrNull(tier - 1)
+
+    fun bossesToLevel(xpToNext: Long, family: Family, tier: Int): Int? {
+        val perBoss = xpPerBoss(family, tier) ?: return null
+        return ceil(xpToNext.toDouble() / perBoss).toInt()
+    }
+
+    fun cocoonRemainingMs(cocoonedAtMs: Long?, nowMs: Long): Long? {
+        val start = cocoonedAtMs ?: return null
+        return (COCOON_HATCH_MS - (nowMs - start)).takeIf { it > 0 }
+    }
+
+    fun seconds(millis: Long): String = String.format(Locale.ROOT, "%.1fs", millis / 1_000.0)
+
+    fun spawnMessage(boss: String, spawnMs: Long): String = "${boss.lowercase(Locale.ROOT)} spawned in ${seconds(spawnMs)}"
+
+    fun killMessage(boss: String, killMs: Long?, questMs: Long?, record: KillRecord?): String? {
+        if (killMs == null && questMs == null) return null
+        return buildString {
+            append(boss.lowercase(Locale.ROOT))
+            if (killMs != null) append(" took ${seconds(killMs)}")
+            if (questMs != null) append(if (killMs != null) ", quest ${formatDuration(questMs)}" else " quest took ${formatDuration(questMs)}")
+            when {
+                record == null -> Unit
+                record.previousBestMs == null -> append(" · first pb")
+                record.newBest -> append(" · new pb, was ${seconds(record.previousBestMs)}")
+                else -> append(" · pb ${seconds(record.previousBestMs)}")
+            }
+        }
+    }
+
+    class SpawnEstimate {
+        private var last: Progress? = null
+        private val gains = ArrayDeque<Double>()
+
+        fun update(progress: Progress) {
+            val previous = last
+            last = progress
+            if (previous == null) return
+            if (previous.total != progress.total || previous.unit != progress.unit) {
+                gains.clear()
+                return
+            }
+            val gain = progress.current - previous.current
+            if (gain <= 0.0) return
+            gains.addLast(gain)
+            while (gains.size > GAIN_SAMPLES) gains.removeFirst()
+        }
+
+        fun killsLeft(progress: Progress): Int? = when (progress.unit) {
+            ProgressUnit.KILLS -> ceil(progress.remaining).toInt()
+            ProgressUnit.XP -> gains.takeIf { it.isNotEmpty() }?.average()?.let { ceil(progress.remaining / it).toInt() }
+        }
+
+        fun reset() {
+            last = null
+            gains.clear()
+        }
+    }
+
+    class SpawnSoonAlert {
+        private var warned = false
+
+        fun update(progress: Progress, threshold: Double): Boolean {
+            if (progress.fraction < threshold) {
+                warned = false
+                return false
+            }
+            if (warned) return false
+            warned = true
+            return true
+        }
+
+        fun reset() {
+            warned = false
+        }
+    }
+
+    class PersonalBests {
+        private val best = mutableMapOf<String, Long>()
+
+        val all: Map<String, Long> get() = best.toMap()
+
+        fun best(boss: String): Long? = best[boss]
+
+        fun record(boss: String, timeMs: Long): KillRecord {
+            val record = KillRecord(timeMs, best[boss])
+            if (record.newBest) best[boss] = timeMs
+            return record
+        }
+
+        fun replace(stored: Map<String, Long>) {
+            best.clear()
+            best.putAll(stored.filterValues { it > 0 })
+        }
+    }
+}

@@ -221,6 +221,12 @@ internal class HypixelApi(
     suspend fun skyBlockItems(): ApiResult<JsonObject> =
         hypixel("/v2/resources/skyblock/items", null, RESOURCE_TTL_MS, authenticated = false)
 
+    suspend fun skyBlockCollections(): ApiResult<JsonObject> =
+        hypixel("/v2/resources/skyblock/collections", null, RESOURCE_TTL_MS, authenticated = false)
+
+    suspend fun election(maxAgeMs: Long): ApiResult<JsonObject> =
+        hypixelWithKey("", "/v2/resources/skyblock/election", null, maxAgeMs, authenticated = false)
+
     suspend fun mojangProfile(name: String): ApiResult<MojangProfile> = withKey { lookupProfile(name) }
 
     private suspend fun lookupProfile(name: String): ApiResult<MojangProfile> {

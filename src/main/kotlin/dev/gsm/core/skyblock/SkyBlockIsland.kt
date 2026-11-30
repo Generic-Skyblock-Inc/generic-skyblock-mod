@@ -3,6 +3,7 @@ package dev.gsm.core.skyblock
 enum class SkyBlockIsland(val displayName: String, vararg aliases: String) {
     PRIVATE_ISLAND("Private Island", "Your Island"),
     HUB("Hub", "Village", "Hub Village"),
+    DARK_AUCTION("Dark Auction"),
     FARMING_ISLANDS("The Farming Islands", "Farming Islands", "The Barn", "Mushroom Desert"),
     THE_PARK("The Park", "Birch Park", "Spruce Woods", "Dark Thicket", "Savanna Woodland", "Jungle Island"),
     GOLD_MINE("Gold Mine"),
@@ -20,16 +21,18 @@ enum class SkyBlockIsland(val displayName: String, vararg aliases: String) {
     KUUDRA("Kuudra", "Kuudra's Hollow"),
     RIFT("The Rift", "Rift", "Rift Dimension"),
     BACKWATER_BAYOU("Backwater Bayou"),
+    LOTUS_ATOLL("Lotus Atoll"),
     GALATEA("Galatea", "Moonglade Marsh", "Galatea's Mangrove", "Galatea's Lushlilac"),
     TORRHUS_CANYON("Torrhus Canyon", "Torrhus Springs", "Desert Temple"),
     JERRYS_WORKSHOP("Jerry's Workshop", "Jerry Pond", "Jerry's Pond"),
+    CRITTER_SAFARI("Critter Safari", "Safari"),
     UNKNOWN("Unknown");
 
     private val names = listOf(displayName, *aliases)
 
     companion object {
         private val byName = entries.flatMap { island -> island.names.map { it.lowercase() to island } }.toMap()
-        private val tabArea = Regex("""^\s*Area:\s*(.+)""", RegexOption.IGNORE_CASE)
+        private val tabArea = Regex("""^\s*(?:Area|Dungeon):\s*(.+)""", RegexOption.IGNORE_CASE)
         private val sidebarArea = Regex("""^\s*[⏣ф\uE067\uE020]\s*(.+)""")
         private val gardenPestSuffix = Regex("""^The Garden\s+[\uE018\uE07F]\s+x\d+$""", RegexOption.IGNORE_CASE)
         private val kuudraTierSuffix = Regex("""kuudra's hollow\s+\(t[1-5]\)""")

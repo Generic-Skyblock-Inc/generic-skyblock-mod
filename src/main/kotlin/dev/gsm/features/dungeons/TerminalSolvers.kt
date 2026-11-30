@@ -14,10 +14,29 @@ data class TerminalSlot(
 data class OrderedTerminalSlot(val index: Int, val order: Int)
 data class RubixSolution(val target: String, val deltas: Map<Int, Int>)
 
+class TerminalClicks {
+    private val pending = mutableMapOf<Int, Int>()
+    private val confirmed = mutableSetOf<Int>()
+
+    val clicked: Set<Int> get() = confirmed
+
+    fun click(index: Int, stateId: Int) {
+        if (index !in confirmed) pending.putIfAbsent(index, stateId)
+    }
+
+    fun confirm(stateId: Int): Boolean {
+        val answered = pending.filterValues { it != stateId }.keys
+        if (answered.isEmpty()) return false
+        pending.keys -= answered
+        confirmed += answered
+        return true
+    }
+}
+
 object TerminalSolvers {
-    private val rubixColors = listOf("red", "orange", "yellow", "green", "blue")
+    internal val rubixColors = listOf("red", "orange", "yellow", "green", "blue")
     private val rubixBoard = listOf(12, 13, 14, 21, 22, 23, 30, 31, 32)
-    private val colors = listOf(
+    internal val colors = listOf(
         "light_gray", "light_blue", "gray", "white", "black", "red", "orange", "yellow", "lime", "green",
         "cyan", "blue", "purple", "magenta", "pink", "brown",
     )
@@ -36,6 +55,8 @@ object TerminalSolvers {
         putAll(aliases.filterKeys { it != "silver" })
     }
 
+    internal fun itemsOfColor(color: String): List<String> = coloredItems.filterValues { it == color }.keys.toList()
+
     fun clickInOrder(slots: List<TerminalSlot>): List<OrderedTerminalSlot> =
         slots.filter { it.item == "red_stained_glass_pane" && it.count in 1..14 && !it.enchanted }
             .sortedBy(TerminalSlot::count)
@@ -52,9 +73,10 @@ object TerminalSolvers {
         }.map(TerminalSlot::index)
     }
 
-    fun startsWith(slots: List<TerminalSlot>, letter: Char): List<Int> =
-        slots.filter { !it.enchanted && stripFormatting(it.name).trimStart().startsWith(letter, ignoreCase = true) }
-            .map(TerminalSlot::index)
+    fun startsWith(slots: List<TerminalSlot>, letter: Char, clicked: Set<Int>): List<Int> =
+        slots.filter {
+            !it.enchanted && it.index !in clicked && stripFormatting(it.name).trimStart().startsWith(letter, ignoreCase = true)
+        }.map(TerminalSlot::index)
 
     fun rubix(slots: List<TerminalSlot>): RubixSolution? {
         val board = slots.associateBy(TerminalSlot::index)

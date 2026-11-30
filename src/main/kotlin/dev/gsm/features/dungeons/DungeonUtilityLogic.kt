@@ -8,6 +8,9 @@ internal object DungeonUtilityLogic {
     const val RAGNAROCK_CAST_TICKS = 60L
     const val RAGNAROCK_BUFF_TICKS = 200L
     const val GYRO_COOLDOWN_TICKS = 600L
+    const val TACTICAL_INSERTION_TICKS = 60L
+    private const val TACTICAL_INSERTION_PITCH = 0.74603176f
+    private const val TACTICAL_INSERTION_USE_WINDOW = 10L
 
     private val mageRow = Regex("""^(?:\[[^]]+]\s+)*([A-Za-z0-9_]{1,16})\s+.*?\(Mage\s+([IVXLCDM]+|[0-9]+)\)""", RegexOption.IGNORE_CASE)
     private val gravityStorm = Regex("""-\s*[0-9,]+\s+Mana\s+\(Gravity Storm\)""", RegexOption.IGNORE_CASE)
@@ -37,6 +40,38 @@ internal object DungeonUtilityLogic {
         abs(pitch - 2f) < 0.01f && abs(volume - 0.55f) < 0.01f
 
     fun isRagnarockBuffSound(pitch: Float): Boolean = abs(pitch - 1.4920635f) < 0.01f
+
+    fun isTacticalInsertionSound(pitch: Float): Boolean = abs(pitch - TACTICAL_INSERTION_PITCH) < 0.01f
+
+    class TacticalInsertionTracker {
+        private var usedAt: Long? = null
+        private var startedAt: Long? = null
+
+        fun used(tick: Long) {
+            usedAt = tick
+        }
+
+        fun soundPlayed(tick: Long, pitch: Float): Boolean {
+            val used = usedAt ?: return false
+            if (tick - used > TACTICAL_INSERTION_USE_WINDOW || !isTacticalInsertionSound(pitch)) return false
+            usedAt = null
+            startedAt = tick
+            return true
+        }
+
+        fun remaining(tick: Long): Long? {
+            val started = startedAt ?: return null
+            val left = TACTICAL_INSERTION_TICKS - (tick - started)
+            if (left > 0) return left
+            startedAt = null
+            return null
+        }
+
+        fun clear() {
+            usedAt = null
+            startedAt = null
+        }
+    }
 
     class RagnarockTracker {
         enum class Phase { CAST, BUFF }

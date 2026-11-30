@@ -1,6 +1,5 @@
 package dev.gsm.mixin;
 
-import dev.gsm.core.event.EntityGlowHooks;
 import dev.gsm.core.event.NameTagHooks;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -20,13 +19,5 @@ abstract class EntityRendererMixin {
     private void gsm$rewriteNameTag(Entity entity, EntityRenderState state, float partialTick, double nameRangeSq, double scoreRangeSq, CallbackInfo callback) {
         Component name = state.nameTag;
         if (name != null) state.nameTag = NameTagHooks.rewrite(entity, name);
-    }
-
-    @Inject(
-        method = "extractRenderState(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;F)V",
-        at = @At("TAIL")
-    )
-    private void gsm$applyGlow(Entity entity, EntityRenderState state, float partialTick, CallbackInfo callback) {
-        state.outlineColor = EntityGlowHooks.outlineColor(entity, state.outlineColor);
     }
 }

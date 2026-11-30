@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.util.stripFormatting
+import kotlin.math.roundToInt
 
 internal object SecretWaypointLogic {
     enum class SecretType(val label: String) {
@@ -13,7 +14,7 @@ internal object SecretWaypointLogic {
     }
 
     const val ALREADY_SEARCHED = "This chest has already been searched!"
-    private const val WITHER_ESSENCE_OWNER = "2865274b-3097-394e-8149-ec629c72d850"
+    private val witherEssenceOwners = setOf("2865274b-3097-394e-8149-ec629c72d850", "e0f3e929-869e-3dca-9504-54c666ee6f23")
     private const val REDSTONE_KEY_OWNER = "fed95410-aba1-39df-9b95-1d4f361eb66e"
     private val secretItems = listOf(
         "Decoy", "Inflatable Jerry", "Spirit Leap", "Trap", "Training Weights", "Defuse Kit", "Dungeon Chest Key",
@@ -38,8 +39,10 @@ internal object SecretWaypointLogic {
         return SecretRoom(mapped.cells.mapTo(mutableSetOf()) { RoomTile(it.x, it.y) }, mapped.type)
     }
 
+    fun labelWithDistance(label: String, distance: Double): String = "$label ${distance.roundToInt()}m"
+
     fun skullType(ownerId: String?): SecretType? = when (ownerId) {
-        WITHER_ESSENCE_OWNER -> SecretType.ESSENCE
+        in witherEssenceOwners -> SecretType.ESSENCE
         REDSTONE_KEY_OWNER -> SecretType.REDSTONE_KEY
         else -> null
     }

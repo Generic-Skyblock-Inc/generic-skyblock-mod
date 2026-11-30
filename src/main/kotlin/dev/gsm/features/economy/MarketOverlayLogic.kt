@@ -27,6 +27,7 @@ internal object MarketOverlayLogic {
         val highlightOrders: Boolean,
         val showSpread: Boolean,
         val showStackValues: Boolean,
+        val showUnitPrice: Boolean,
     )
     data class Highlight(val color: Int, val label: String? = null)
     data class SlotAnalysis(val highlight: Highlight?, val tooltip: List<String>)
@@ -192,12 +193,15 @@ internal object MarketOverlayLogic {
                 }
             } else null
         }
-        if (!settings.showSpread && !settings.showStackValues) return SlotAnalysis(highlight, emptyList())
+        if (!settings.showSpread && !settings.showStackValues && !settings.showUnitPrice) return SlotAnalysis(highlight, emptyList())
         var quote = item.marketId?.let(prices.bazaar::get)
         if (quote == null && menu == Menu.BAZAAR) {
             quote = SkyBlockNumbers.candidateMarketIds(item.displayName).firstNotNullOfOrNull(prices.bazaar::get)
         }
         val tooltip = buildList {
+            if (settings.showUnitPrice && listing != null && count > 1) {
+                add("Price per unit: ${formatAmount(listing.coins / count)} coins")
+            }
             if (quote != null) {
                 if (settings.showSpread) {
                     bazaarSpread(quote)?.let { spread ->

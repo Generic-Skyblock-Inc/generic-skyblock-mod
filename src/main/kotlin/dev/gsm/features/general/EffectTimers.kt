@@ -1,0 +1,99 @@
+package dev.gsm.features.general
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
+import java.util.Locale
+
+internal object EffectTimers : Feature("effect_timers", "effect timers", "active effects from the tab list", Category.GENERAL) {
+    private val display = hud("hud", "effect timers", HudBounds(x = -8f, y = 60f, anchor = HudAnchor.TOP_RIGHT),
+        listOf("haste iii: 2:41", "god potion: 23:59:10"))
+    private val maxEffects = slider("max_effects", "max effects", 8.0, 1.0..20.0)
+    private val book = EffectBook()
+
+    init {
+        listen<TabListUpdateEvent>(GsmMod.events) { event ->
+            EffectTabParser.parse(event.lines)?.let { book.update(it, nowMs()) }
+        }
+        HudManager.registerTextHud(this, display) {
+            book.remaining(nowMs()).take(maxEffects.value.toInt()).map { (effect, remaining) ->
+                "${effect.label}: ${EffectTabParser.formatClock(remaining)}"
+            }
+        }
+    }
+
+    override fun onDisable() = book.reset()
+}
+
+internal data class TabEffect(val name: String, val level: String?, val remainingMs: Long) {
+    val label: String get() = listOfNotNull(name, level).joinToString(" ").lowercase(Locale.ROOT)
+}
+
+internal object EffectTabParser {
+    private const val GOD_POTION = "God Potion"
+    private val header = Regex("""^Active Effects(?:: \(\d+\))?:?$""")
+    private val godPotion = Regex("""^You have a God Potion active!\s*(\d{1,2}(?::\d{2}){1,2})$""")
+    private val effectCount = Regex("""^You have \d+ active effects?\b.*$""")
+    private val noEffects = Regex("""^No (?:active )?effects(?: active)?!?\.?$""")
+    private val effect = Regex("""^([A-Za-z][A-Za-z' -]*?)(?: ([IVXLC]+|\d+))? (\d{1,2}(?::\d{2}){1,2})$""")
+
+    fun parse(tabLines: List<String>): List<TabEffect>? {
+        val lines = tabLines.map { stripFormatting(it).trim() }
+        val start = lines.indexOfFirst(header::matches)
+        if (start < 0) return null
+        val effects = mutableListOf<TabEffect>()
+        for (line in lines.drop(start + 1)) {
+            if (line.isEmpty() || noEffects.matches(line)) break
+            if (effectCount.matches(line)) continue
+            godPotion.matchEntire(line)?.let { match ->
+                clockMillis(match.groupValues[1])?.let { effects += TabEffect(GOD_POTION, null, it) }
+                continue
+            }
+            val match = effect.matchEntire(line) ?: break
+            val remaining = clockMillis(match.groupValues[3]) ?: break
+            effects += TabEffect(match.groupValues[1], match.groupValues[2].ifEmpty { null }, remaining)
+        }
+        return effects
+    }
+
+    fun clockMillis(text: String): Long? {
+        val parts = text.split(':').map { it.toLongOrNull() ?: return null }
+        if (parts.size !in 2..3 || parts.drop(1).any { it >= 60 }) return null
+        return parts.fold(0L) { total, part -> total * 60 + part } * 1000
+    }
+
+    fun formatClock(millis: Long): String {
+        val total = (millis.coerceAtLeast(0) + 999) / 1000
+        val hours = total / 3600
+        val minutes = total % 3600 / 60
+        val seconds = total % 60
+        return if (hours > 0) String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+        else String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
+    }
+}
+
+internal class EffectBook {
+    private var effects = emptyList<TabEffect>()
+    private var observedAt = 0L
+
+    fun update(current: List<TabEffect>, now: Long) {
+        effects = current
+        observedAt = now
+    }
+
+    fun remaining(now: Long): List<Pair<TabEffect, Long>> {
+        val elapsed = now - observedAt
+        return effects.map { it to it.remainingMs - elapsed }.filter { it.second > 0 }.sortedBy { it.second }
+    }
+
+    fun reset() {
+        effects = emptyList()
+        observedAt = 0L
+    }
+}

@@ -24,14 +24,15 @@ import net.minecraft.world.phys.AABB
 import java.util.UUID
 
 internal enum class DungeonHighlightKind(val priority: Int) {
-    STARRED(0), FEL(1), MINIBOSS(2), BAT(3), WITHER_KEY(4), BLOOD_KEY(4);
+    STARRED(0), FEL(1), SKELETON_MASTER(2), MINIBOSS(2), BAT(3), WITHER_KEY(4), BLOOD_KEY(4);
 
     companion object {
         private val miniboss = Regex(
-            """\b(?:Shadow Assassin|Lost Adventurer|Angry Archaeologist|Frozen Adventurer|King Midas)\b""",
+            """\b(?:Shadow Assassin|Lost Adventurer|Angry Archaeologist|Frozen Adventurer|King Midas|Diamond Guy)\b""",
             RegexOption.IGNORE_CASE,
         )
-        private val fel = Regex("""\bFel\b""", RegexOption.IGNORE_CASE)
+        private val fel = Regex("""\bFels\b""", RegexOption.IGNORE_CASE)
+        private val skeletonMaster = Regex("""\bSkeleton Master\b""", RegexOption.IGNORE_CASE)
 
         fun fromName(displayName: String): DungeonHighlightKind? {
             val name = stripFormatting(displayName).trim()
@@ -39,6 +40,7 @@ internal enum class DungeonHighlightKind(val priority: Int) {
                 name.equals("Wither Key", ignoreCase = true) -> WITHER_KEY
                 name.equals("Blood Key", ignoreCase = true) -> BLOOD_KEY
                 miniboss.containsMatchIn(name) -> MINIBOSS
+                skeletonMaster.containsMatchIn(name) -> SKELETON_MASTER
                 fel.containsMatchIn(name) -> FEL
                 '✯' in name -> STARRED
                 else -> null
@@ -51,14 +53,19 @@ internal object DungeonHighlights : Feature(
     "dungeon_highlights", "Dungeon Highlights", "marks dungeon mobs and keys", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val highlightStarred = toggle("highlight_starred", "Starred mobs and Fels", true)
-    private val highlightMinibosses = toggle("highlight_minibosses", "Minibosses", true)
-    private val highlightKeys = toggle("highlight_keys", "Dropped keys", true)
-    private val highlightBats = toggle("highlight_bats", "Secret bats", true)
-    private val starredColor = color("starred_color", "Starred mob color", 0xFFFFD36C.toInt())
-    private val minibossColor = color("miniboss_color", "Miniboss color", 0xFFDC85FF.toInt())
-    private val keyColor = color("key_color", "Wither Key color", 0xFF58DDEB.toInt())
-    private val batColor = color("bat_color", "Bat color", 0xFFC9FF59.toInt())
+    private val highlightStarred = toggle("highlight_starred", "starred mobs and fels", true)
+    private val highlightMinibosses = toggle("highlight_minibosses", "minibosses", true)
+    private val highlightKeys = toggle("highlight_keys", "dropped keys", true)
+    private val keyToast = toggle("key_toast", "key drop popup", true)
+    private val highlightBats = toggle("highlight_bats", "secret bats", true)
+    private val highlightSkeletonMasters = toggle("highlight_skeleton_masters", "skeleton masters")
+    private val filled = toggle("filled", "filled boxes", true)
+    private val starredColor = color("starred_color", "starred mob color", 0xFFFFD36C.toInt())
+    private val minibossColor = color("miniboss_color", "miniboss color", 0xFFDC85FF.toInt())
+    private val keyColor = color("key_color", "wither key color", 0xFF58DDEB.toInt())
+    private val bloodKeyColor = color("blood_key_color", "blood key color", 0xFFF45762.toInt())
+    private val batColor = color("bat_color", "bat color", 0xFFC9FF59.toInt())
+    private val skeletonMasterColor = color("skeleton_master_color", "skeleton master color", 0xFFFF8A3D.toInt())
 
     @Volatile
     private var highlights = emptyMap<LivingEntity, DungeonHighlightKind>()
@@ -87,7 +94,9 @@ internal object DungeonHighlights : Feature(
             run = DungeonState.run
             clear()
         }
-        if (!highlightStarred.value && !highlightMinibosses.value && !highlightKeys.value && !highlightBats.value) {
+        if (!highlightStarred.value && !highlightMinibosses.value && !highlightKeys.value && !highlightBats.value &&
+            !highlightSkeletonMasters.value
+        ) {
             highlights = emptyMap()
             return
         }
@@ -179,18 +188,20 @@ internal object DungeonHighlights : Feature(
         DungeonHighlightKind.MINIBOSS -> highlightMinibosses.value
         DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> highlightKeys.value
         DungeonHighlightKind.BAT -> highlightBats.value
+        DungeonHighlightKind.SKELETON_MASTER -> highlightSkeletonMasters.value || highlightStarred.value
     }
 
     private fun tint(kind: DungeonHighlightKind): Int = ARGB.opaque(when (kind) {
         DungeonHighlightKind.STARRED, DungeonHighlightKind.FEL -> starredColor.value
         DungeonHighlightKind.MINIBOSS -> minibossColor.value
         DungeonHighlightKind.WITHER_KEY -> keyColor.value
-        DungeonHighlightKind.BLOOD_KEY -> 0xF45762
+        DungeonHighlightKind.BLOOD_KEY -> bloodKeyColor.value
         DungeonHighlightKind.BAT -> batColor.value
+        DungeonHighlightKind.SKELETON_MASTER -> if (highlightSkeletonMasters.value) skeletonMasterColor.value else starredColor.value
     })
 
     private fun announceKey(stand: ArmorStand, kind: DungeonHighlightKind) {
-        if (!announcedKeys.add(stand.uuid)) return
+        if (!announcedKeys.add(stand.uuid) || !keyToast.value) return
         val name = if (kind == DungeonHighlightKind.WITHER_KEY) "Wither Key" else "Blood Key"
         PopupManager.toast("$name dropped", accentColor = tint(kind))
     }
@@ -198,23 +209,24 @@ internal object DungeonHighlights : Feature(
     private fun render(event: WorldRenderEvent) {
         val targets = highlights
         if (targets.isEmpty() || run != DungeonState.run) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        val fill = filled.value
+        WorldRenderUtil.drawGizmos(event.context) {
             for ((entity, kind) in targets) {
                 if (!entity.isAlive || !isShown(kind)) continue
                 val color = tint(kind)
                 when (kind) {
                     DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> {
                         val center = entity.getPosition(event.tickDelta).add(0.0, 1.6, 0.0)
-                        val isWitherKey = kind == DungeonHighlightKind.WITHER_KEY
-                        val fill = if (isWitherKey) 0x48000000 else ColorUtil.withAlpha(color, 0x24)
-                        WorldRenderUtil.emitBox(this, AABB.ofSize(center, 0.8, 0.8, 0.8), color, fill)
-                        if (isWitherKey) {
-                            WorldRenderUtil.emitBeacon(this, center.x, center.y, center.z, color, height = 48.0, lineWidth = 1.5f)
+                        val keyFill = when {
+                            !fill -> 0
+                            kind == DungeonHighlightKind.WITHER_KEY -> 0x48000000
+                            else -> ColorUtil.withAlpha(color, 0x24)
                         }
+                        WorldRenderUtil.emitBox(this, AABB.ofSize(center, 0.8, 0.8, 0.8), color, keyFill)
                     }
                     else -> {
                         val bounds = entity.interpolatedBox(event.tickDelta, inflate = 0.06)
-                        WorldRenderUtil.emitBox(this, bounds, color, ColorUtil.withAlpha(color, 0x24))
+                        WorldRenderUtil.emitBox(this, bounds, color, if (fill) ColorUtil.withAlpha(color, 0x24) else 0)
                     }
                 }
             }

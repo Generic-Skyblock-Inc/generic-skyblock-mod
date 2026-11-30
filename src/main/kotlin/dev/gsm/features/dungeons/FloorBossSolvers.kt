@@ -5,6 +5,7 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.SoundEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -12,6 +13,8 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.boss.GuardianHealthParser
+import dev.gsm.features.dungeons.boss.StormTimers
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
@@ -23,6 +26,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.gizmos.TextGizmo
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.boss.wither.WitherBoss
+import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.FlowerPotBlock
@@ -39,6 +43,12 @@ internal object FloorBossSolvers : Feature(
     private const val ARENA_RADIUS = 44
     private const val ARENA_HEIGHT_RADIUS = 8
     private const val MAXOR_DAMAGEABLE_HEALTH = 500f
+    private const val SPIRIT_BOW_COLOR = 0xFFAA55FF.toInt()
+    private const val GROUND_SEARCH_DEPTH = 4
+    private const val GIANT_SCAN_RANGE = 64.0
+    private const val GIANT_LABEL_COLOR = 0xFFFF5555.toInt()
+    private const val SADAN_PLAYER_NAME = "Sadan "
+    private val thornArena = AABB(-40.0, 60.0, -40.0, 50.0, 110.0, 50.0)
     private val flowerPot = Predicate<BlockState> { it.block is FlowerPotBlock }
     private val maxorCenter = Vec3(73.5, 221.0, 73.5)
     private val maxorArena = AABB.ofSize(maxorCenter, 96.0, 36.0, 96.0)
@@ -48,31 +58,54 @@ internal object FloorBossSolvers : Feature(
 
     private val bossTimerHud = group("HUD") {
         hud("boss_timer_hud", "Boss timers", HudBounds(y = 80f, anchor = HudAnchor.TOP_CENTER),
-            listOf("Goldor death tick: 1.50s (30t)", "Core entrance: 3/5"))
+            listOf("storm pad: 0.75s (15t)", "goldor death tick: 1.50s (30t)", "core entrance: 3/5"))
     }
+    private val timerFormat = group("HUD") {
+        dropdown("timer_format", "timer format", BossTimerFormat.entries.map { it.label }, BossTimerFormat.SECONDS_AND_TICKS.label)
+    }
+    private val guardianHealth = group("F3 / M3") { toggle("guardian_health", "guardian health", true) }
     private val spiritBearTimer = group("F4 / M4") { toggle("spirit_bear_timer", "Spirit Bear timer", true) }
+    private val spiritBearKills = group("F4 / M4") { toggle("spirit_bear_kills", "spirit bear kill count", true) }
+    private val spiritBowBox = group("F4 / M4") { toggle("spirit_bow_box", "spirit bow box", true) }
+    private val spiritBowTimer = group("F4 / M4") { toggle("spirit_bow_timer", "spirit bow timer", true) }
     private val lividHighlight = group("F5 / M5") { toggle("livid_highlight", "Livid highlight", true) }
+    private val lividColor = group("F5 / M5") { color("livid_color", "livid color", 0xFFFF55FF.toInt()) }
+    private val lividTitle = group("F5 / M5") { toggle("livid_title", "show correct livid name") }
     private val lividIceSpray = group("F5 / M5") { toggle("livid_ice_spray", "Ice Spray reminder", true) }
+    private val hideWrongLivids = group("F5 / M5") { toggle("hide_wrong_livids", "hide wrong livids") }
     private val terracottaTimers = group("F6 / M6") { toggle("terracotta_timers", "Terracotta timers", true) }
+    private val giantHp = group("F6 / M6") { toggle("giant_hp_labels", "giant hp at their feet", true) }
     private val maxorTimers = group("F7 / M7") { toggle("maxor_timers", "Maxor crystals", true) }
     private val stormTimers = group("F7 / M7") { toggle("storm_timers", "Storm timers", true) }
     private val goldorTimers = group("F7 / M7") { toggle("goldor_timers", "Goldor clock and Core counter", true) }
     private val necronTimer = group("F7 / M7") { toggle("necron_timer", "Necron DPS timer", true) }
+    private val stormPadTimer = group("F7 / M7") { toggle("storm_pad_timer", "storm pad and lightning", true) }
 
     private data class PotLabel(val position: BlockPos, val text: String, val color: Int, val ticks: Int)
     private data class CoreCount(val inside: Int, val total: Int)
+    private data class GiantLabel(val stand: ArmorStand, val text: String)
 
     private val spiritBear = SpiritBearTimer()
+    private val spiritBow = SpiritBowTimer()
+    private var bearKills: String? = null
+    private var spiritBowBoxes = emptyList<AABB>()
+    private var lividTarget: String? = null
     private val terracottas = TerracottaWakeups()
     private val floorSeven = FloorSevenTimers()
+    private val storm = StormTimers()
+    private var professorStarted = false
+    private var guardianLines = emptyList<String>()
     private var run = DungeonState.run
     private var now = 0L
     private var completed = false
     private var lividIceSprayAt: Long? = null
     private var lividStarted = false
     private var livid: Player? = null
+    private val lividName = LividNameReveal()
     private var terracottaArena: BlockPos? = null
     private var potLabels = emptyList<PotLabel>()
+    private val giants = GiantLabels()
+    private var giantLabels = emptyList<GiantLabel>()
     private var maxor: WitherBoss? = null
     private var maxorDamageable = false
     private var coreCount: CoreCount? = null
@@ -83,6 +116,11 @@ internal object FloorBossSolvers : Feature(
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        listen<EntityRenderCheck>(GsmMod.events) { check ->
+            val correct = lividTarget?.takeIf { hideWrongLivids.value } ?: return@listen
+            val entity = check.entity
+            if ((entity is Player || entity is ArmorStand) && LividLogic.isWrongLivid(entity.name.string, correct)) check.hide()
+        }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, bossTimerHud) { preview ->
@@ -102,13 +140,23 @@ internal object FloorBossSolvers : Feature(
         now = 0
         completed = false
         spiritBear.clear()
+        spiritBow.clear()
+        bearKills = null
+        spiritBowBoxes = emptyList()
+        lividTarget = null
         terracottas.clear()
         floorSeven.clear()
+        storm.clear()
+        professorStarted = false
+        guardianLines = emptyList()
         lividIceSprayAt = null
         lividStarted = false
         livid = null
+        lividName.clear()
         terracottaArena = null
         potLabels = emptyList()
+        giants.clear()
+        giantLabels = emptyList()
         maxor = null
         maxorDamageable = false
         coreCount = null
@@ -126,16 +174,26 @@ internal object FloorBossSolvers : Feature(
             return
         }
         when (progress.floor) {
+            DungeonFloor.F3, DungeonFloor.M3 -> if (line == GuardianHealthParser.PROFESSOR_OPENING) professorStarted = true
+            DungeonFloor.F4, DungeonFloor.M4 -> spiritBow.observeChat(line, now)
             DungeonFloor.F5, DungeonFloor.M5 -> if (line == FloorBossLogic.LIVID_OPENING && !lividStarted) {
                 lividStarted = true
                 lividIceSprayAt = now + FloorBossLogic.LIVID_ICE_SPRAY_TICKS
             }
             DungeonFloor.F6, DungeonFloor.M6 -> {
+                giants.observeChat(line)
                 terracottas.observeChat(line)
                 if (terracottas.finished) potLabels = emptyList()
             }
             DungeonFloor.F7, DungeonFloor.M7 -> when {
-                message is DungeonBossMessage.PhaseStarted -> floorSeven.enter(message.phase, now)
+                message is DungeonBossMessage.PhaseStarted -> {
+                    floorSeven.enter(message.phase, now)
+                    if (message.phase == DungeonBossPhase.STORM) storm.stormStarted(now) else storm.stormEnded()
+                }
+                line == GoldorTaskChat.STORM_DEFEATED -> {
+                    floorSeven.stormCrushed()
+                    storm.stormEnded()
+                }
                 message == DungeonBossMessage.CoreOpening -> floorSeven.openCore()
                 line == FloorBossLogic.NECRON_ALTERNATE_OPENING -> floorSeven.enter(DungeonBossPhase.NECRON, now)
                 line in FloorBossLogic.stormLightningLines -> floorSeven.stormLightning(now)
@@ -143,6 +201,14 @@ internal object FloorBossSolvers : Feature(
                 floorSeven.phase == DungeonBossPhase.MAXOR -> FloorBossLogic.crystalPicker(line)?.let(floorSeven::pickCrystal)
             }
             else -> Unit
+        }
+    }
+
+    fun observeTitle(title: String) {
+        if (!enabled || run != DungeonState.run || completed) return
+        val progress = DungeonState.progress ?: return
+        if ((progress.floor == DungeonFloor.F4 || progress.floor == DungeonFloor.M4) && progress.bossEntered) {
+            spiritBow.observeTitle(stripFormatting(title), now)
         }
     }
 
@@ -161,19 +227,15 @@ internal object FloorBossSolvers : Feature(
         val player = event.client.player ?: return
         now++
         when (progress.floor) {
-            DungeonFloor.F4, DungeonFloor.M4 -> updateSpiritBear(level)
+            DungeonFloor.F3, DungeonFloor.M3 -> if (guardianHealth.value && professorStarted && now % 4 == 0L) updateGuardians(level)
+            DungeonFloor.F4, DungeonFloor.M4 -> {
+                updateSpiritBear(level)
+                if (now % 4 == 0L) updateThornArena(level, progress.floor)
+            }
             DungeonFloor.F5, DungeonFloor.M5 -> updateLivid(level)
-            DungeonFloor.F6, DungeonFloor.M6 -> if (terracottaTimers.value && !terracottas.finished) {
-                val arena = terracottaArena ?: player.blockPosition().also { terracottaArena = it }
-                if (now % 4 == 0L) scanTerracottaPots(level, arena, progress.floor)
-                potLabels = terracottas.active(now).map { (position, ticks) ->
-                    val color = when {
-                        ticks > 100 -> HudText.GREEN
-                        ticks > 40 -> HudText.YELLOW
-                        else -> HudText.RED
-                    }
-                    PotLabel(position, tickSeconds(ticks), color, ticks)
-                }
+            DungeonFloor.F6, DungeonFloor.M6 -> {
+                if (now % 4 == 0L) giantLabels = if (giantHp.value && giants.active) scanGiants(level, player) else emptyList()
+                if (terracottaTimers.value && !terracottas.finished) updateTerracottas(level, player, progress.floor)
             }
             DungeonFloor.F7, DungeonFloor.M7 -> {
                 if (maxorTimers.value && floorSeven.phase == DungeonBossPhase.MAXOR) updateMaxor(level)
@@ -182,6 +244,34 @@ internal object FloorBossSolvers : Feature(
             else -> Unit
         }
         updateHud()
+    }
+
+    private fun updateTerracottas(level: ClientLevel, player: Player, floor: DungeonFloor) {
+        val arena = terracottaArena ?: player.blockPosition().also { terracottaArena = it }
+        if (now % 4 == 0L) scanTerracottaPots(level, arena, floor)
+        potLabels = terracottas.active(now).map { (position, ticks) ->
+            val color = when {
+                ticks > 100 -> HudText.GREEN
+                ticks > 40 -> HudText.YELLOW
+                else -> HudText.RED
+            }
+            PotLabel(position, tickSeconds(ticks), color, ticks)
+        }
+    }
+
+    private fun scanGiants(level: ClientLevel, player: Player): List<GiantLabel> {
+        val sadanIsPlayer = level.players().any { it.name.string == SADAN_PLAYER_NAME }
+        val area = AABB.ofSize(player.position(), GIANT_SCAN_RANGE * 2, GIANT_SCAN_RANGE * 2, GIANT_SCAN_RANGE * 2)
+        return level.getEntitiesOfClass(ArmorStand::class.java, area) { stand ->
+            stand.isAlive && stand.hasCustomName() && GiantLabels.isGiantLabel(stand.name.string, sadanIsPlayer) &&
+                player.hasLineOfSight(stand)
+        }.map { GiantLabel(it, stripFormatting(it.name.string)) }
+    }
+
+    private fun updateGuardians(level: ClientLevel) {
+        val names = level.getEntitiesOfClass(ArmorStand::class.java, GuardianHealthParser.bossRoom) { it.hasCustomName() }
+            .map { it.name.string }
+        guardianLines = GuardianHealthParser.lines(names)
     }
 
     private fun updateSpiritBear(level: ClientLevel) {
@@ -197,14 +287,42 @@ internal object FloorBossSolvers : Feature(
         }
     }
 
+    private fun updateThornArena(level: ClientLevel, floor: DungeonFloor) {
+        bearKills = if (spiritBearKills.value) {
+            val lamps = ThornLogic.bearLamps(floor)
+            if (lamps.all { level.hasChunk(it.x shr 4, it.z shr 4) }) {
+                "${lamps.count { level.getBlockState(it).`is`(Blocks.SEA_LANTERN) }}/${lamps.size}"
+            } else null
+        } else null
+        spiritBowBoxes = if (spiritBowBox.value) {
+            level.getEntitiesOfClass(ArmorStand::class.java, thornArena) {
+                stripFormatting(it.name.string).trim() == ThornLogic.SPIRIT_BOW_NAME
+            }.map { bowBox(level, it) }
+        } else emptyList()
+    }
+
+    private fun bowBox(level: ClientLevel, stand: ArmorStand): AABB {
+        val start = stand.blockPosition()
+        val ground = (0..GROUND_SEARCH_DEPTH).map { start.below(it) }.firstOrNull { !level.getBlockState(it).isAir } ?: start
+        return AABB(ground.x + 0.25, ground.y + 1.0, ground.z + 0.25, ground.x + 0.75, ground.y + 2.975, ground.z + 0.75)
+    }
+
     private fun updateLivid(level: ClientLevel) {
         if (lividIceSprayAt == now) {
             lividIceSprayAt = null
             if (lividIceSpray.value) PopupManager.banner("Ice Spray Livid", tag = "livid_ice_spray")
         }
-        if (!lividHighlight.value || now % 4 != 0L) return
+        if (!(lividHighlight.value || lividTitle.value || hideWrongLivids.value) || now % 4 != 0L) return
         val target = lividNamesByWool[level.getBlockState(FloorBossLogic.lividWool).block]
-        livid = target?.let { name -> level.players().firstOrNull { it.isAlive && stripFormatting(it.name.string) == name } }
+        lividTarget = target?.takeIf { hideWrongLivids.value && lividStarted && lividIceSprayAt == null }
+        if (lividTitle.value && lividStarted) {
+            lividName.observe(target, invulnerabilityOver = lividIceSprayAt == null)?.let {
+                PopupManager.banner(it, accentColor = lividColor.value, tag = "livid_name")
+            }
+        }
+        livid = target?.takeIf { lividHighlight.value }?.let { name ->
+            level.players().firstOrNull { it.isAlive && stripFormatting(it.name.string) == name }
+        }
     }
 
     private fun scanTerracottaPots(level: ClientLevel, arena: BlockPos, floor: DungeonFloor) {
@@ -259,39 +377,54 @@ internal object FloorBossSolvers : Feature(
 
     private fun updateHud() {
         hudLines = buildList {
-            if (spiritBearTimer.value) addTimer("Spirit Bear", spiritBear.remaining(now))
-            if (lividIceSpray.value) addTimer("Ice Spray Livid", ticksLeft(lividIceSprayAt, now))
-            if (terracottaTimers.value) addTimer("Terracotta wake-up", potLabels.minOfOrNull { it.ticks })
+            if (guardianHealth.value) addAll(guardianLines)
+            if (spiritBearTimer.value) addTimer("spirit bear", spiritBear.remaining(now))
+            if (spiritBearKills.value && spiritBear.remaining(now) == null) bearKills?.let { add("spirit bear kills: $it") }
+            if (spiritBowTimer.value) addTimer("spirit bow", spiritBow.remaining(now))
+            if (lividIceSpray.value) addTimer("ice spray livid", ticksLeft(lividIceSprayAt, now))
+            if (terracottaTimers.value) addTimer("terracotta wake-up", potLabels.minOfOrNull { it.ticks })
             if (maxorTimers.value) {
-                addTimer("Maxor crystals respawn", floorSeven.crystalsRemaining(now))
+                addTimer("maxor crystals respawn", floorSeven.crystalsRemaining(now))
                 val pickers = floorSeven.crystalPickers
-                if (pickers.isNotEmpty()) add("Crystal pickups: ${pickers.joinToString(", ")}")
+                if (pickers.isNotEmpty()) add("crystal pickups: ${pickers.joinToString(", ")}")
+            }
+            if (stormPadTimer.value) {
+                addTimer("storm pad", storm.padRemaining(now))
+                addTimer("storm lightning", storm.lightningRemaining(now))
             }
             if (stormTimers.value) {
-                addTimer("Terminals open", floorSeven.terminalsRemaining(now))
-                addTimer("Purple pad", floorSeven.purplePadRemaining(now))
-                addTimer("Lightning crush", floorSeven.crushRemaining(now))
+                addTimer("terminals open", floorSeven.terminalsRemaining(now))
+                addTimer("purple pad", floorSeven.purplePadRemaining(now))
+                addTimer("lightning crush", floorSeven.crushRemaining(now))
             }
             if (goldorTimers.value) {
-                addTimer("Goldor death tick", floorSeven.goldorRemaining(now))
-                if (floorSeven.coreOpen) coreCount?.let { add("Core entrance: ${it.inside}/${it.total}") }
+                addTimer("goldor death tick", floorSeven.goldorRemaining(now))
+                if (floorSeven.coreOpen) coreCount?.let { add("core entrance: ${it.inside}/${it.total}") }
             }
-            if (necronTimer.value) addTimer("Necron DPS", floorSeven.necronRemaining(now))
+            if (necronTimer.value) addTimer("necron dps", floorSeven.necronRemaining(now))
         }
     }
 
     private fun MutableList<String>.addTimer(label: String, ticks: Int?) {
-        if (ticks != null) add("$label: ${tickSeconds(ticks)} (${ticks}t)")
+        if (ticks != null) add("$label: ${BossTimerFormat.fromLabel(timerFormat.value).format(ticks)}")
     }
 
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || completed) return
         val body = livid?.takeIf { lividHighlight.value && it.isAlive }
         val labels = potLabels.takeIf { terracottaTimers.value }.orEmpty()
-        if (body == null && labels.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        val bows = spiritBowBoxes.takeIf { spiritBowBox.value }.orEmpty()
+        val giantTexts = giantLabels.takeIf { giantHp.value }.orEmpty().filter { it.stand.isAlive }
+        if (body == null && labels.isEmpty() && bows.isEmpty() && giantTexts.isEmpty()) return
+        val camera = WorldRenderUtil.cameraPos(event.context)
+        WorldRenderUtil.drawGizmos(event.context) {
+            for ((stand, text) in giantTexts) {
+                val position = stand.getPosition(event.tickDelta)
+                WorldRenderUtil.emitDistanceText(this, camera, position.x, position.y - GiantLabels.FEET_OFFSET, position.z, text, GIANT_LABEL_COLOR)
+            }
+            for (box in bows) WorldRenderUtil.emitBox(this, box, SPIRIT_BOW_COLOR)
             if (body != null) {
-                WorldRenderUtil.emitBox(this, body.interpolatedBox(event.tickDelta, inflate = 0.06), 0xFFFF55FF.toInt())
+                WorldRenderUtil.emitBox(this, body.interpolatedBox(event.tickDelta, inflate = 0.06), lividColor.value)
             }
             for ((pos, label, color) in labels) {
                 addText(Vec3(pos.x + 0.5, pos.y + 1.0, pos.z + 0.5), label, TextGizmo.Style.forColorAndCentered(color).withScale(1f))

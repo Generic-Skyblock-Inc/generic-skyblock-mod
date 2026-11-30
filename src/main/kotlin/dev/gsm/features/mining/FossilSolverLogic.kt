@@ -161,6 +161,35 @@ internal object FossilSolverLogic {
 
     fun isStartMenu(itemNames: List<String>): Boolean = itemNames.any { stripFormatting(it).trim() == "Start Excavator" }
 
+    class ExcavatorProfit {
+        private val reader = MiningLoot.Reader(excavationComplete)
+        val loot = MiningLoot.Ledger()
+        var excavations = 0L
+            private set
+
+        fun chat(raw: String) {
+            if (stripFormatting(raw).trim() == NOTHING_FOUND) excavations++
+            for (block in reader.read(raw)) {
+                excavations++
+                loot.add(block.drops)
+            }
+        }
+
+        fun scrapCost(price: (String) -> Double?): Double = excavations * (price(SUSPICIOUS_SCRAP) ?: 0.0)
+
+        fun leaveWorld() = reader.clear()
+
+        fun reset() {
+            reader.clear()
+            loot.clear()
+            excavations = 0
+        }
+    }
+
+    private val excavationComplete = Regex("""EXCAVATION COMPLETE""")
+    private const val NOTHING_FOUND = "You didn't find anything. Maybe next time!"
+    private const val SUSPICIOUS_SCRAP = "SUSPICIOUS_SCRAP"
+    const val FOSSIL_DUST = "Fossil Dust"
     const val SCREEN_TITLE = "Fossil Excavator"
     private const val PROGRESS_TOLERANCE = 0.06
 }

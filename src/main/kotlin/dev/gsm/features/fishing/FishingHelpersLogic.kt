@@ -1,6 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.util.stripFormatting
+import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
 import kotlin.math.abs
@@ -171,4 +172,53 @@ internal object FishingHelpersLogic {
     private fun near(value: Float, expected: Float) = abs(value - expected) <= FLOAT_TOLERANCE
 
     private fun clean(raw: String) = stripFormatting(raw).trim()
+}
+
+internal object ChumBuckets {
+    data class Stand(val id: Int, val name: String?, val x: Double, val z: Double, val bucket: Boolean)
+
+    private val title = Regex("""(.+)'s Chum(?:cap)? Bucket""")
+    private val chums = Regex("""\d+/\d+ Chums""")
+    private val buckets = setOf("Empty Chum Bucket", "Empty Chumcap Bucket")
+    private const val COLUMN_TOLERANCE = 0.2
+
+    fun isBucket(headItemName: String): Boolean = stripFormatting(headItemName).trim() in buckets
+
+    fun hidden(stands: List<Stand>, playerName: String): Set<Int> {
+        val titles = stands.filter { stand ->
+            val owner = stand.name?.let { title.matchEntire(clean(it))?.groupValues?.get(1) } ?: return@filter false
+            !owner.substringAfterLast(' ').equals(playerName, true)
+        }
+        if (titles.isEmpty()) return emptySet()
+        return stands.filter { stand ->
+            stand in titles || titles.any { it.sameColumn(stand) } &&
+                (stand.bucket || stand.name?.let { chums.matches(clean(it)) } == true)
+        }.mapTo(HashSet(), Stand::id)
+    }
+
+    private fun Stand.sameColumn(other: Stand) = abs(x - other.x) <= COLUMN_TOLERANCE && abs(z - other.z) <= COLUMN_TOLERANCE
+
+    private fun clean(raw: String) = stripFormatting(raw).trim().replace('’', '\'')
+}
+
+internal object FishingMutes {
+    private val jadeDragonAreas = setOf("Dragon's Lair", "Murkwater Depths")
+    private const val DRAGON_SOUND_PREFIX = "entity.ender_dragon."
+    private const val GIFT_SOUND = "item.totem.use"
+    private const val GIFT_VOLUME = 0.5f
+    private const val TADGANG = "Tadgang"
+    private const val TADGANG_LEVEL = "[Lv1]"
+
+    fun isJadeDragonSound(sound: Identifier, area: String?): Boolean =
+        area?.replace('’', '\'') in jadeDragonAreas && sound.namespace == Identifier.DEFAULT_NAMESPACE &&
+            sound.path.startsWith(DRAGON_SOUND_PREFIX)
+
+    fun isGiftSound(sound: Identifier): Boolean = sound.namespace == Identifier.DEFAULT_NAMESPACE && sound.path == GIFT_SOUND
+
+    fun isGiftVolume(volume: Float): Boolean = volume == GIFT_VOLUME
+
+    fun isTadgangNametag(name: String): Boolean {
+        val text = stripFormatting(name)
+        return TADGANG in text && TADGANG_LEVEL in text
+    }
 }

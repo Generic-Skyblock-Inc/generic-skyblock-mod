@@ -1,5 +1,6 @@
 package dev.gsm.features.general
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
@@ -17,6 +18,8 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import java.text.NumberFormat
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -39,6 +42,12 @@ internal object StatusHud : Feature(
     private val showCoords = group("System Info") { toggle("show_coords", "Show coordinates", true) }
     private val showFacing = group("System Info") { toggle("show_facing", "Show facing", true) }
     private val showTps = group("System Info") { toggle("show_tps", "Show client TPS", true) }
+    private val showCps = group("System Info") { toggle("show_cps", "show clicks per second") }
+    private val showDay = group("System Info") { toggle("show_day", "server day").describedAs("how long the lobby has been up") }
+    private val showClock = group("System Info") { toggle("show_clock", "real time clock") }
+    private val clockFormat = group("System Info") {
+        dropdown("clock_format", "clock format", StatusClock.entries.map(StatusClock::label), StatusClock.H24.label)
+    }
 
     private val purseFormat = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }
     private val bitsFormat = NumberFormat.getIntegerInstance(Locale.US)
@@ -47,6 +56,8 @@ internal object StatusHud : Feature(
         maximumFractionDigits = 1
     }
     private val tps = ClientTpsTracker()
+    private val leftClicks = ClickRateTracker()
+    private val rightClicks = ClickRateTracker()
     private var status: PlayerStatusParser.Status? = null
 
     init {
@@ -77,6 +88,17 @@ internal object StatusHud : Feature(
     private fun clear() {
         status = null
         tps.reset()
+        leftClicks.reset()
+        rightClicks.reset()
+    }
+
+    @JvmStatic
+    fun onMouseButton(button: Int, action: Int) {
+        if (!enabled || !showCps.value || action != InputConstants.PRESS || Minecraft.getInstance().gui.screen() != null) return
+        when (button) {
+            InputConstants.MOUSE_BUTTON_LEFT -> leftClicks.click(nowMs())
+            InputConstants.MOUSE_BUTTON_RIGHT -> rightClicks.click(nowMs())
+        }
     }
 
     private fun renderBuffs(preview: Boolean): HudContent? {
@@ -137,6 +159,19 @@ internal object StatusHud : Feature(
                 val rate = if (preview) 20.0 else tps.rate
                 add(line("Client TPS", rate?.let(tpsFormat::format)))
             }
+            if (showCps.value) {
+                val now = nowMs()
+                val rates = if (preview) "8 | 3" else "${leftClicks.rate(now)} | ${rightClicks.rate(now)}"
+                add(line("CPS", rates))
+            }
+            if (showDay.value) {
+                val day = if (preview) 3L else client.level?.let { StatusClock.serverDay(it.overworldClockTime) }
+                add(line("Day", day?.toString()))
+            }
+            if (showClock.value) {
+                val clock = StatusClock.entries.firstOrNull { it.label == clockFormat.value } ?: StatusClock.H24
+                add(line("Time", clock.format(LocalTime.now())))
+            }
         }
         return lines.takeIf { it.isNotEmpty() }?.let(::HudContent)
     }
@@ -149,4 +184,43 @@ internal object StatusHud : Feature(
 
     private fun line(label: String, value: String?, color: Int = HudText.WHITE): HudLine =
         HudLine(listOf(HudSpan("$label: ", HudText.GRAY), HudSpan(value ?: "Unknown", if (value == null) HudText.GRAY else color)))
+}
+
+internal class ClickRateTracker {
+    private val clicks = ArrayDeque<Long>()
+
+    fun click(now: Long) {
+        prune(now)
+        clicks.addLast(now)
+    }
+
+    fun rate(now: Long): Int {
+        prune(now)
+        return clicks.size
+    }
+
+    fun reset() = clicks.clear()
+
+    private fun prune(now: Long) {
+        while (clicks.isNotEmpty() && now - clicks.first() >= WINDOW_MS) clicks.removeFirst()
+    }
+
+    private companion object {
+        const val WINDOW_MS = 1_000L
+    }
+}
+
+internal enum class StatusClock(val label: String, private val pattern: String) {
+    H24("24 hour", "HH:mm"),
+    H12("12 hour", "h:mm a");
+
+    private val formatter = DateTimeFormatter.ofPattern(pattern, Locale.US)
+
+    fun format(time: LocalTime): String = formatter.format(time).lowercase()
+
+    companion object {
+        private const val TICKS_PER_DAY = 24_000L
+
+        fun serverDay(clockTicks: Long): Long = clockTicks.coerceAtLeast(0) / TICKS_PER_DAY
+    }
 }

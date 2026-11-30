@@ -5,7 +5,9 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ParticlePacketTap
+import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
@@ -16,8 +18,11 @@ import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.features.rift.EnderNodeTracker.Particle
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.formatCoins
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback
@@ -25,8 +30,10 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.Entity
@@ -37,8 +44,11 @@ import net.minecraft.world.entity.player.Player
 *///?} else {
 import net.minecraft.world.entity.monster.EnderMan as Enderman
 //?}
+import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.HitResult
+import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.Locale
@@ -58,14 +68,27 @@ internal object EndHelpers : Feature(
     private val protectorWaypoint = group(PROTECTOR) {
         toggle("protector_waypoint", "Waypoint when imminent", true)
     }
+    private val dragonInfo = group(DRAGONS) {
+        toggle("dragon_info", "Dragon fight info", true).describedAs("health, your damage, place and weight")
+    }
+    private val dragonProfit = group(DRAGONS) { toggle("dragon_profit", "Dragon profit tracker", true) }
+    private val dragonWeightChat = group(DRAGONS) { toggle("dragon_weight_chat", "Weight in chat", true) }
+    private val superiorAlert = group(DRAGONS) { toggle("superior_alert", "Superior dragon alert", true) }
     private val display = hud("end_hud", "The End", HudBounds(x = 8f, y = 300f), listOf(
         "Zealots since eye: 112", "Zealot kills: 4,210", "Kills per eye: 381.8", "Protector: stage 3", "Location: Center",
+        "Old Dragon: 4,824,217 hp", "Damage: 1.2M · #2", "Weight: ~412", "Dragons: 14 · +38.2M", "Since rare drop: 6",
     ))
 
     private val logger = LoggerFactory.getLogger("GSM End")
     private val particleTap = ParticlePacketTap(logger, "ender node")
     private val nodes = EnderNodeTracker()
     private val protectorTracker = ProtectorTracker()
+    private val dragonFight = DragonFight()
+    private val dragonStore by lazy { DragonStatsStore(FabricLoader.getInstance().configDir.resolve("gsm/dragons.json")) }
+    private var dragonStats = DragonStats()
+    private var dragonStatsState = StatsState.UNLOADED
+    private var pendingDragon: DragonFight.PendingResult? = null
+    private var pendingDragonUntil = 0L
     private val statsStore by lazy { ZealotStatsStore(FabricLoader.getInstance().configDir.resolve("gsm/zealots.json")) }
     private class TrackedZealot(val entity: Enderman, var meleeHit: Boolean)
 
@@ -86,8 +109,13 @@ internal object EndHelpers : Feature(
 
     init {
         group(ZEALOTS) { action("reset_zealots", "Reset zealot counter") { resetStats() } }
+        group(DRAGONS) { action("reset_dragons", "Reset dragon tracker") { resetDragonStats() } }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
+        listen<ScoreboardUpdateEvent>(GsmMod.events) { dragonFight.onScoreboard(it.lines) }
+        listen<TabListUpdateEvent>(GsmMod.events) { event ->
+            dragonFight.onTab(event.lines, Minecraft.getInstance().player?.gameProfile?.name)
+        }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
@@ -110,6 +138,8 @@ internal object EndHelpers : Feature(
         trackedZealots.clear()
         protectorTracker.reset()
         saveStats(force = true)
+        pendingDragon?.let { finishDragon(it, null) }
+        dragonFight.reset()
         ticks = 0
     }
 
@@ -119,6 +149,10 @@ internal object EndHelpers : Feature(
         ensureStatsLoaded()
         if (enderNodes.value) startParticleTap(client, level) else particleTap.detach()
         trackZealotDeaths(level, player)
+        pendingDragon?.let { pending ->
+            val unique = findDragonLoot(level, player)
+            if (unique != null || nowMs() > pendingDragonUntil) finishDragon(pending, unique)
+        }
         val tick = ticks++
         if (tick % SCAN_INTERVAL != 0) return
         val now = nowMs()
@@ -136,7 +170,7 @@ internal object EndHelpers : Feature(
         } else emptyList()
         if (protector.value && tick % PROTECTOR_SCAN_TICKS == 0 &&
             protectorTracker.scanAllowed && protectorTracker.sighting == null
-        ) scanProtector(level)
+        ) scanProtector(level, player)
         if (now - lastSaveMs > SAVE_INTERVAL_MS) saveStats(force = false)
     }
 
@@ -156,25 +190,41 @@ internal object EndHelpers : Feature(
     }
 
     private fun onChat(message: String) {
+        if (superiorAlert.value && (DragonChat.parse(message) as? DragonChat.Event.Spawned)?.type == DragonType.SUPERIOR) {
+            PopupManager.banner("Superior Dragon", "spawned", accentColor = SUPERIOR_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
+                tag = "end_superior")
+        }
+        dragonFight.onChat(message)?.let(::onDragonDown)
         val event = EndLogic.chatEvent(message) ?: return
         if (event == EndLogic.ChatEvent.SPECIAL_ZEALOT) {
             if (zealotCounter.value) updateStats(stats.specialZealot())
             return
         }
         if (!protector.value) return
-        if (protectorTracker.chat(event)) Minecraft.getInstance().level?.let(::scanProtector)
+        if (!protectorTracker.chat(event)) return
+        val client = Minecraft.getInstance()
+        val level = client.level ?: return
+        val player = client.player ?: return
+        scanProtector(level, player)
     }
 
-    private fun scanProtector(level: ClientLevel) {
+    private fun scanProtector(level: ClientLevel, player: LocalPlayer) {
         for (spot in EndLogic.ProtectorSpot.entries) {
             if (!level.hasChunk(spot.x shr 4, spot.z shr 4)) continue
             val headY = (EndLogic.PROTECTOR_HEAD_MIN_Y until EndLogic.PROTECTOR_HEAD_MIN_Y + EndLogic.PROTECTOR_STAGES).firstOrNull { y ->
                 val state = level.getBlockState(BlockPos(spot.x, y, spot.z))
                 state.`is`(Blocks.PLAYER_HEAD) || state.`is`(Blocks.PLAYER_WALL_HEAD)
             } ?: continue
+            val head = BlockPos(spot.x, headY, spot.z)
+            if (!canSee(level, player, head)) continue
             protectorTracker.headFound(spot, headY)
             return
         }
+    }
+
+    private fun canSee(level: ClientLevel, player: LocalPlayer, pos: BlockPos): Boolean {
+        val hit = level.clip(ClipContext(player.eyePosition, Vec3.atCenterOf(pos), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player))
+        return hit.type == HitResult.Type.MISS || hit.blockPos == pos
     }
 
     private fun onAttackEntity(level: Level, entity: Entity): InteractionResult {
@@ -228,6 +278,73 @@ internal object EndHelpers : Feature(
         }.isNotEmpty()
     }
 
+    private fun onDragonDown(pending: DragonFight.PendingResult) {
+        if (dragonWeightChat.value) ClientFeedback.sendClientMessage("your weight: ${pending.weight.toInt()}")
+        if (!pending.damaged || !dragonProfit.value) return
+        pendingDragon = pending
+        pendingDragonUntil = nowMs() + DRAGON_LOOT_WAIT_MS
+    }
+
+    private fun findDragonLoot(level: ClientLevel, player: LocalPlayer): DragonLoot.Unique? =
+        level.getEntitiesOfClass(ArmorStand::class.java, player.boundingBox.inflate(DRAGON_LOOT_RANGE)) { it.isAlive && it.hasCustomName() }
+            .firstNotNullOfOrNull { stand ->
+                DragonLoot.unique(stand.customName?.string.orEmpty())?.takeIf { canSee(level, player, stand.blockPosition()) }
+            }
+
+    private fun finishDragon(pending: DragonFight.PendingResult, unique: DragonLoot.Unique?) {
+        pendingDragon = null
+        val result = pending.finish(unique)
+        ensureDragonStatsLoaded()
+        if (dragonStatsState != StatsState.LOADED) return
+        dragonStats = dragonStats.record(result)
+        saveDragonStats()
+    }
+
+    private fun ensureDragonStatsLoaded() {
+        if (dragonStatsState != StatsState.UNLOADED) return
+        dragonStatsState = try {
+            dragonStats = dragonStore.load()
+            StatsState.LOADED
+        } catch (error: Exception) {
+            if (error !is IOException && error !is IllegalArgumentException) throw error
+            logger.warn("Could not read dragon stats", error)
+            StatsState.UNAVAILABLE
+        }
+    }
+
+    private fun resetDragonStats() {
+        dragonStatsState = StatsState.LOADED
+        dragonStats = DragonStats()
+        saveDragonStats()
+    }
+
+    private fun saveDragonStats() {
+        try {
+            dragonStore.save(dragonStats)
+        } catch (error: IOException) {
+            logger.warn("Could not save dragon stats", error)
+        }
+    }
+
+    private fun dragonLines(): List<String> = buildList {
+        if (dragonInfo.value && dragonFight.active) {
+            val type = dragonFight.type?.label ?: "Dragon"
+            add(dragonFight.health?.let { "$type Dragon: ${String.format(Locale.ROOT, "%,d", it)} hp" } ?: "$type Dragon")
+            val place = dragonFight.place?.let { " · #$it" }.orEmpty()
+            add("Damage: ${formatCoins(dragonFight.ownDamage)}$place")
+            add("Weight: ~${dragonFight.liveWeight().toInt()}")
+        }
+        if (dragonProfit.value) {
+            ensureDragonStatsLoaded()
+            if (dragonStatsState == StatsState.LOADED && dragonStats.totalKills > 0) {
+                val prices = GsmMod.prices.currentSnapshot()
+                val profit = dragonStats.profit(prices::unitPrice)
+                add("Dragons: ${dragonStats.totalKills} · ${if (profit > 0) "+" else ""}${formatCoins(profit)}")
+                add("Since rare drop: ${dragonStats.sinceUnique}")
+            }
+        }
+    }
+
     private fun ensureStatsLoaded() {
         if (statsState != StatsState.UNLOADED) return
         statsState = try {
@@ -277,6 +394,7 @@ internal object EndHelpers : Feature(
                 add(if (protectorTracker.imminent) "Protector: IMMINENT" else "Protector: stage ${protectorTracker.stage}")
                 add("Location: ${protectorTracker.sighting?.spot?.label ?: "?"}")
             }
+            addAll(dragonLines())
         }
     }
 
@@ -291,7 +409,7 @@ internal object EndHelpers : Feature(
         if (nodeList.isEmpty() && specialList.isEmpty()) return
         val node = ARGB.opaque(nodeColor.value)
         val special = ARGB.opaque(specialColor.value)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (pos in nodeList) WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, node, ColorUtil.withAlpha(node, 0x40))
             for (zealot in specialList) {
                 if (!zealot.isAlive) continue
@@ -304,6 +422,10 @@ internal object EndHelpers : Feature(
     private const val NODES = "Ender Nodes"
     private const val ZEALOTS = "Zealots"
     private const val PROTECTOR = "End Stone Protector"
+    private const val DRAGONS = "Dragons"
+    private const val SUPERIOR_COLOR = 0xFFFFD700.toInt()
+    private const val DRAGON_LOOT_WAIT_MS = 8_000L
+    private const val DRAGON_LOOT_RANGE = 32.0
     private const val SCAN_INTERVAL = 4
     private const val PROTECTOR_SCAN_TICKS = 100
     private const val SPECIAL_RANGE = 48.0

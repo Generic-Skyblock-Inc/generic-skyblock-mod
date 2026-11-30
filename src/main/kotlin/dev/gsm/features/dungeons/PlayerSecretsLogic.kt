@@ -50,7 +50,7 @@ internal class SecretRun(val names: List<String>) {
 internal object PlayerSecretsLogic {
     const val MAX_PLAYERS = 5
     private const val RUN_START = "[NPC] Mort: You should find it useful if you get lost."
-    private val teamScore = Regex("""Team Score: \d+ \([A-Z+]+\)""")
+    private val teamScore = Regex("""Team Score: \d+ \([A-Z+]+\)(?:\s?\(NEW RECORD!\))?""")
 
     fun isRunStart(line: String): Boolean = line.trim() == RUN_START
 

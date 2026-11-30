@@ -9,37 +9,39 @@ internal object PowderChestsLogic {
     fun isChestUncovered(raw: String): Boolean = stripFormatting(raw).trim() == "You uncovered a treasure chest!"
 
     class Tracker {
-        private val chests = linkedSetOf<Position>()
-        private var pending = 0
+        private val chests = linkedMapOf<Position, Long>()
+        private val pending = ArrayDeque<Long>()
         private var searchTicksLeft = 0
 
-        val active: Set<Position> get() = chests
+        val active: Set<Position> get() = chests.keys
 
-        val searching: Boolean get() = pending > 0
+        val searching: Boolean get() = pending.isNotEmpty()
 
-        fun uncovered() {
-            pending++
+        fun uncovered(now: Long) {
+            pending.addLast(now)
             searchTicksLeft = SEARCH_TICKS
         }
 
         fun tick() {
-            if (pending > 0 && --searchTicksLeft <= 0) pending = 0
+            if (pending.isNotEmpty() && --searchTicksLeft <= 0) pending.clear()
         }
 
         fun claim(nearbyChests: Collection<Position>, player: Position): Boolean {
-            if (pending == 0) return false
+            if (pending.isEmpty()) return false
             val chest = nearbyChests.asSequence().filter { it !in chests && distanceSquared(it, player) <= MAX_DISTANCE_SQUARED }
                 .minByOrNull { distanceSquared(it, player) } ?: return false
-            chests.add(chest)
-            pending--
+            chests[chest] = pending.removeFirst()
             return true
         }
 
-        fun prune(isChest: (Position) -> Boolean): Boolean = chests.removeAll { !isChest(it) }
+        fun timeLeft(chest: Position, now: Long): Long? =
+            chests[chest]?.let { CHEST_LIFETIME_MS - (now - it) }?.takeIf { it > 0 }
+
+        fun prune(isChest: (Position) -> Boolean): Boolean = chests.keys.removeAll { !isChest(it) }
 
         fun clear() {
             chests.clear()
-            pending = 0
+            pending.clear()
             searchTicksLeft = 0
         }
     }
@@ -114,6 +116,7 @@ internal object PowderChestsLogic {
     const val SEARCH_RADIUS = 10
     private const val MAX_DISTANCE_SQUARED = SEARCH_RADIUS * SEARCH_RADIUS
     private const val SEARCH_TICKS = 40
+    private const val CHEST_LIFETIME_MS = 60_000L
     private const val MAX_LOCKS = 5
     private const val SPARK_LIFETIME_MS = 250L
     private const val SPARK_RANGE = 0.8

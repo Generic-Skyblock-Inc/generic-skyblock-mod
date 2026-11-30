@@ -1,6 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 
 internal object FishingParsers {
@@ -65,7 +66,7 @@ internal object FishingParsers {
         "A Flaming Worm surfaces from the depths!" to "Flaming Worm",
         "A Lava Blaze has surfaced from the depths!" to "Lava Blaze",
         "A Lava Pigman arose from the depths!" to "Lava Pigman",
-        "A leech of the mines surfaces... you've caught a Mithril Grubber." to "Mithril Grubber",
+        "A leech of the mines surfaces... you've caught a Mithril Grubber." to "Small Mithril Grubber",
         "A leech of the mines surfaces... you've caught a Medium Mithril Grubber." to "Medium Mithril Grubber",
         "A leech of the mines surfaces... you've caught a Large Mithril Grubber." to "Large Mithril Grubber",
         "A leech of the mines surfaces... you've caught a Bloated Mithril Grubber." to "Bloated Mithril Grubber",
@@ -77,7 +78,7 @@ internal object FishingParsers {
         "A massive Titanoboa surfaces. Its body stretches as far as the eye can see." to "Titanoboa",
         "You've caused a disturbance in the loch. Could it be... Nessie?" to "Nessie",
         "The Loch Emperor arises from the depths." to "The Loch Emperor",
-        "A gang of Liltads!" to "Liltad",
+        "A gang of Liltads!" to "Tadgang",
         "You've hooked an Ent, as ancient as the forest itself." to "Ent",
         "Look! A Wetwing emerges!" to "Wetwing",
         "You caught a Stridersurfer." to "Stridersurfer",
@@ -85,7 +86,7 @@ internal object FishingParsers {
         "An inquisitive Atoll Croaker takes the bait!" to "Atoll Croaker",
         "A Lotus Guardian emerges, ready to protect the Atoll." to "Lotus Guardian",
         "A Drowned Captain takes hold of your bobber!" to "Drowned Captain",
-        "What even is that?! A... gorF?" to "Gorf",
+        "What even is that?! A... gorF?" to "gorF",
         "A Puddle Jumper is preparing for liftoff—cast your rod into it and hold on tight!" to "Puddle Jumper",
         "Bow down before the Frog Prince... or pay the hefty price!" to "Frog Prince",
         "A Haggard stumbles to the shore, ready for a fight!" to "Haggard",
@@ -95,14 +96,20 @@ internal object FishingParsers {
         "Something zips through the air - it's a Silkbreeze!" to "Silkbreeze",
         "A Giant Isopod was dredged up from the depths!" to "Giant Isopod",
     )
-    private val nameplateOnly = setOf("Sea Emperor")
     private val rareCreatures = setOf(
         "Lord Jawbus", "Thunder", "Plhlegblast", "Yeti", "Ragnarok", "Grim Reaper", "Great White Shark",
-        "Phantom Fisher", "Abyssal Miner", "Reindrake", "Vanquisher",
+        "Phantom Fisher", "Abyssal Miner", "Reindrake", "Carrot King", "Water Hydra", "Alligator", "Titanoboa",
+        "Fiery Scuttler", "Wiki Tiki", "Blue Ringed Octopus", "The Loch Emperor", "Nessie", "Puddle Jumper",
+        "Frog Prince", "Silkbreeze", "Giant Isopod",
     )
-    private val creatureNames = (nameplateOnly + catchMessages.values).associateBy { it.lowercase() }
+    private val creatureNames = catchMessages.values.associateBy { it.lowercase() } + mapOf(
+        "sea emperor" to "The Loch Emperor",
+        "the sea emperor" to "The Loch Emperor",
+        "mithril grubber" to "Small Mithril Grubber",
+    )
     private val commonCatch = Regex("""You (?:caught|reeled in|stumbled upon) an? (.+)[.!]""")
-    private val nameplate = Regex("""(?:\[Lv\.?\s*\d+]\s*)?(.+?)(?:\s+([\d,.]+)[kKmMbB]?\s*[❤♥\p{Co}])?""")
+    private val nameplate = Regex("""(?:\[Lv\.?\s*[\d,]+]\s*)?[^\p{L}]*?(\p{L}[\p{L}' -]*?)(?:\s+([\d,.]+[kKmMbB]?)(?:/([\d,.]+[kKmMbB]?))?\s*[❤♥\p{Co}].*)?""")
+    private const val CORRUPTED_PREFIX = "Corrupted "
 
     private val rareDrop = Regex("""(?:VERY |CRAZY )?RARE DROP!\s+(.+?)(?:\s+\(\+[\d,.]+%? .*?Magic Find\))?""")
     private val book = Regex("""Enchanted Book \((Flash|Charm) (I|1)\)""", RegexOption.IGNORE_CASE)
@@ -132,7 +139,7 @@ internal object FishingParsers {
 
     private val petSources = mapOf(
         "Baby Yeti" to setOf("Yeti"),
-        "Flying Fish" to setOf("Sea Emperor", "The Loch Emperor"),
+        "Flying Fish" to setOf("The Loch Emperor"),
         "Megalodon" to setOf("Tiger Shark", "Great White Shark"),
         "Squid" to setOf("Squid", "Night Squid"),
     )
@@ -143,7 +150,7 @@ internal object FishingParsers {
         put("ENCHANTMENT_ULTIMATE_FLASH_1", setOf("Thunder"))
         put("THUNDER_SHARDS", setOf("Thunder"))
         put("TIKI_MASK", setOf("Wiki Tiki"))
-        put("DIVER_FRAGMENT", setOf("Sea Emperor", "The Loch Emperor"))
+        put("DIVER_FRAGMENT", setOf("The Loch Emperor"))
         put("YETI_ROD", setOf("Yeti"))
         put("PHANTOM_ROD", setOf("Phantom Fisher"))
         put("FISH_AFFINITY_TALISMAN", setOf("Water Hydra"))
@@ -169,6 +176,9 @@ internal object FishingParsers {
 
     fun isRare(creature: String): Boolean = isRareCreature(creature)
 
+    fun shortCatch(creature: String, quantity: Int): String =
+        if (quantity > 1) "double hook: $creature x$quantity" else "caught $creature"
+
     fun isVanquisher(raw: String): Boolean = clean(raw) == "A Vanquisher is spawning nearby!"
 
     fun caughtCreature(raw: String): String? {
@@ -184,11 +194,20 @@ internal object FishingParsers {
             ?: catchDrop.matchEntire(text)?.groupValues?.get(1)?.let(petCatch::matchEntire)?.groupValues?.get(1)
     }
 
-    fun creatureName(raw: String, requireHealth: Boolean): String? {
+    data class Nameplate(val creature: String, val health: Double?, val maxHealth: Double?)
+
+    fun nameplate(raw: String): Nameplate? {
         val match = nameplate.matchEntire(clean(raw)) ?: return null
-        val health = match.groupValues[2].replace(",", "").toDoubleOrNull()
-        if (health == 0.0 || requireHealth && health == null) return null
-        return creatureNames[match.groupValues[1].lowercase()]
+        val name = match.groupValues[1].trim().removePrefix(CORRUPTED_PREFIX).lowercase()
+        val creature = creatureNames[name] ?: return null
+        return Nameplate(creature, SkyBlockNumbers.parseCompactNumber(match.groupValues[2]),
+            SkyBlockNumbers.parseCompactNumber(match.groupValues[3]))
+    }
+
+    fun creatureName(raw: String, requireHealth: Boolean): String? {
+        val plate = nameplate(raw) ?: return null
+        if (plate.health == 0.0 || requireHealth && plate.health == null) return null
+        return plate.creature
     }
 
     fun attributedDrop(raw: String, petRarity: String? = null, hasCatch: (Set<String>) -> Boolean): Drop? {

@@ -12,7 +12,9 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
@@ -34,7 +36,8 @@ internal object SmoothTeleport : Feature(
     private fun onUse(player: Player, level: Level, hand: InteractionHand): InteractionResult {
         guarded {
             if (level !is ClientLevel || player !is LocalPlayer || hand != InteractionHand.MAIN_HAND) return@guarded
-            if (!enabled || !GsmMod.skyBlock.inSkyBlock || TeleportItems.ability(player) == null) return@guarded
+            if (!enabled || !GsmMod.skyBlock.inSkyBlock) return@guarded
+            if (TeleportItems.ability(player.mainHandItem, player.isShiftKeyDown) == null) return@guarded
             recentUse.use(nowMs())
         }
         return InteractionResult.PASS
@@ -61,10 +64,16 @@ internal object SmoothTeleport : Feature(
     fun afterServerTeleport() = guarded {
         val before = pending ?: return@guarded
         pending = null
-        val player = Minecraft.getInstance().player ?: return@guarded
+        val client = Minecraft.getInstance()
+        val player = client.player ?: return@guarded
+        val level = client.level ?: return@guarded
         val after = player.eyePosition
+        if (blocked(level, player, before, after)) return@guarded
         glide.start(before.x - after.x, before.y - after.y, before.z - after.z, nowMs(), duration.value.toLong(), MAX_DISTANCE)
     }
+
+    private fun blocked(level: ClientLevel, player: LocalPlayer, from: Vec3, to: Vec3): Boolean =
+        level.clip(ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).type != HitResult.Type.MISS
 
     @JvmStatic
     fun cameraOffset(position: Vec3): Vec3 {

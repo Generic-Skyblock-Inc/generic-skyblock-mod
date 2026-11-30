@@ -2,6 +2,7 @@ package dev.gsm.features.rift
 
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
@@ -13,8 +14,10 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.overlay.StorageProfileSelector
@@ -29,27 +32,35 @@ import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.interpolatedBox
+import dev.gsm.util.nowMs
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Style
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.cubemob.Slime
 import net.minecraft.world.entity.monster.spider.CaveSpider
 import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.item.ItemStack
-import net.minecraft.world.phys.AABB
+import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.scores.DisplaySlot
 import net.minecraft.world.scores.PlayerTeam
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.util.Locale
 import java.util.Optional
 
 internal object RiftHelpers : Feature(
@@ -82,6 +93,33 @@ internal object RiftHelpers : Feature(
     }
     private val maniaHud = group(CHATEAU) { hud("mania_hud", "Mania floor", HudBounds(x = 8f, y = 280f), listOf("Mania: on green")) }
     private val blobbercyst = group(COLOSSEUM) { toggle("blobbercyst", "Highlight Blobbercyst", true) }
+    private val riftTimer = group(INFO) { toggle("rift_timer", "Rift timer", true) }
+    private val riftTimerMax = group(INFO) { toggle("rift_timer_max", "Show max time", true) }
+    private val motes = group(INFO) { toggle("motes_display", "Motes and session gain", true) }
+    private val ubikReminder = group(INFO) {
+        toggle("ubik_reminder", "Ubik cube reminder", true).describedAs("tells you when split or steal is ready again")
+    }
+    private val riftHud = group(INFO) {
+        hud("rift_hud", "Rift info", HudBounds(x = 8f, y = 320f), listOf(
+            "Rift time: 6m 59s / 8m 0s (87%)", "+30s", "Motes: 137,242", "Session: +12,450 (31,125/h)", "Ubik: 1h 12m",
+            "Timite: 1.4s",
+        ))
+    }
+    private val kloon = group(WEST_VILLAGE) {
+        toggle("kloon_hacking", "Kloon hacking helper", true).describedAs("marks the right buttons and terminal color")
+    }
+    private val verminCounter = group(WEST_VILLAGE) { toggle("vermin_counter", "Vermin counter", true) }
+    private val guntherRace = group(WEST_VILLAGE) { toggle("gunther_race", "Gunther race path", true) }
+    private val raceColor = group(WEST_VILLAGE) { color("race_color", "Race path color", 0xFF55FFFF.toInt()) }
+    private val agaricusCap = group(DREADFARM) {
+        toggle("agaricus_cap", "Agaricus cap timer", true).describedAs("look at a brown agaricus cap with the farming wand")
+    }
+    private val livingMetal = group(LIVING_CAVE) { toggle("living_metal", "Living metal helper", true) }
+    private val timite = group(MOUNTAINTOP) { toggle("timite_timer", "Timite evolve timer", true) }
+    private val larvas = group(WYLD_WOODS) { toggle("larva_highlight", "Larva highlight", true) }
+    private val odonatas = group(WYLD_WOODS) { toggle("odonata_highlight", "Odonata highlight", true) }
+    private val shyWarning = group(WYLD_WOODS) { toggle("shy_warning", "Shy crux warning", true) }
+    private val wyldColor = group(WYLD_WOODS) { color("wyld_color", "Highlight color", 0xFFFFAA00.toInt()) }
 
     private val logger = LoggerFactory.getLogger("GSM Rift")
     private val routes: List<List<Position>> =
@@ -90,6 +128,27 @@ internal object RiftHelpers : Feature(
     private val danceInstructions = SkyHanniRepo.constant("DanceRoomInstructions", RiftLogic.DanceRoom::parse)
     private val soulCatalog = SkyHanniRepo.constant("EnigmaSouls", EnigmaSoulCatalog::parse)
     private val danceProgress = DanceRoomProgress()
+    private val raceRoute = SkyHanniRepo.constant("rift/RiftRace", RiftRace::parse)
+    private val timer = RiftTimer()
+    private val motesSession = MotesSession()
+    private val timiteTimer = TimiteTimer()
+    private val agaricus = AgaricusCap()
+    private val vermin = VerminCounter()
+    private val remindersStore by lazy { RiftRemindersStore(FabricLoader.getInstance().configDir.resolve("gsm/rift-reminders.json")) }
+    private var reminders: RiftReminders? = null
+    private var race: ParkourRoute? = null
+    private var livingMetalClick: BlockPos? = null
+    private var livingMetalClickMs = 0L
+    private var inSplitOrSteal = false
+
+    @Volatile
+    private var livingMetalTarget: BlockPos? = null
+
+    @Volatile
+    private var wyldMobs = emptyList<ArmorStand>()
+
+    @Volatile
+    private var kloonMarks = emptyMap<Int, Int>()
     private var profile: String? = null
     private var soulProfileKey: String? = null
     private var soulProfile: EnigmaSoulProfile? = null
@@ -115,6 +174,7 @@ internal object RiftHelpers : Feature(
     @Volatile
     private var menuSouls = emptyMap<Int, Boolean>()
     private var lowHealth = false
+    private var shyNearby = false
     private var ticks = 0
 
     init {
@@ -126,11 +186,32 @@ internal object RiftHelpers : Feature(
         }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && souls.value && RiftLogic.isSoulFound(event.plain)) markNearest(asFound = true)
+            if (event.actionbar) {
+                timer.onActionbar(event.plain, nowMs())
+                return@listen
+            }
+            if (souls.value && RiftLogic.isSoulFound(event.plain)) markNearest(asFound = true)
+            vermin.onChat(event.plain)
+            onRiftChat(event.plain)
         }
         listen<ScoreboardUpdateEvent>(GsmMod.events) { event ->
             if (effigies.value && area() == Area.STILLGORE_CHATEAU && event.lines.any(RiftLogic::isEffigyLine)) readEffigies()
+            motesSession.onScoreboard(event.lines)
         }
+        listen<TabListUpdateEvent>(GsmMod.events) { motesSession.onTab(it.lines, nowMs()) }
+        listen<BlockInteractEvent>(GsmMod.events, handler = ::onBlockUse)
+        listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
+            val marks = kloonMarks
+            val title = event.screen.title.string
+            if (marks.isEmpty() || !(KloonHacking.isHackingMenu(title) || KloonHacking.isColorMenu(title))) return@listen
+            for (slot in event.screen.chestSlots()) {
+                val color = marks[slot.index] ?: continue
+                event.highlightSlot(slot, color, fillAlpha = 0x50, borderAlpha = 0xB0)
+            }
+        }
+        AttackBlockCallback.EVENT.register { _, level, _, pos, _ -> onAttackBlock(level, pos) }
+        GsmMod.events.subscribe<ClientTickEvent> { remindUbik() }
+        HudManager.registerTextHud(this, riftHud, ::riftHudLines)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         listen<SoundEvent>(GsmMod.events) { event ->
             if (!inDanceRoom) return@listen
@@ -160,6 +241,9 @@ internal object RiftHelpers : Feature(
             profile = null
             forgetSoulProfile()
             clearWorld()
+            timer.reset()
+            motesSession.reset()
+            vermin.reset()
         }
         HudManager.registerTextHud(this, danceHud) {
             val instructions = danceInstructions.value?.takeIf { inDanceRoom } ?: return@registerTextHud emptyList()
@@ -187,7 +271,100 @@ internal object RiftHelpers : Feature(
         danceProgress.reset()
         menuSouls = emptyMap()
         lowHealth = false
+        shyNearby = false
         ticks = 0
+        race = null
+        livingMetalClick = null
+        livingMetalTarget = null
+        wyldMobs = emptyList()
+        kloonMarks = emptyMap()
+        inSplitOrSteal = false
+        timiteTimer.reset()
+        agaricus.reset()
+        if (GsmMod.skyBlock.island != SkyBlockIsland.RIFT) {
+            timer.reset()
+            motesSession.reset()
+        }
+    }
+
+    private fun onRiftChat(message: String) {
+        when (RiftRace.event(message)) {
+            RiftRace.Event.START -> race = raceRoute.value?.takeIf { guntherRace.value }?.let {
+                ParkourRoute(it, RACE_DETECTION_RANGE, inOrder = true)
+            }
+            RiftRace.Event.END -> race = null
+            null -> Unit
+        }
+        UbikCube.cooldownMs(message)?.let(::setUbikCooldown)
+    }
+
+    private fun setUbikCooldown(ms: Long) {
+        if (!ubikReminder.value) return
+        val next = (loadedReminders() ?: return).copy(ubikReadyAtEpochMs = System.currentTimeMillis() + ms)
+        saveReminders(next)
+    }
+
+    private fun remindUbik() {
+        if (!enabled || !ubikReminder.value || !GsmMod.skyBlock.inSkyBlock) return
+        val readyAt = loadedReminders()?.ubikReadyAtEpochMs ?: return
+        if (System.currentTimeMillis() < readyAt) return
+        ClientFeedback.sendClientMessage("ubiks cube is ready in the rift")
+        saveReminders(RiftReminders(ubikReadyAtEpochMs = null))
+    }
+
+    private fun loadedReminders(): RiftReminders? {
+        reminders?.let { return it }
+        return try {
+            remindersStore.load().also { reminders = it }
+        } catch (error: Exception) {
+            if (error !is IOException && error !is IllegalArgumentException) throw error
+            logger.warn("Could not read rift reminders", error)
+            RiftReminders().also { reminders = it }
+        }
+    }
+
+    private fun saveReminders(next: RiftReminders) {
+        reminders = next
+        try {
+            remindersStore.save(next)
+        } catch (error: IOException) {
+            logger.warn("Could not save rift reminders", error)
+        }
+    }
+
+    private fun riftHudLines(): List<String> {
+        val now = nowMs()
+        return buildList {
+            if (riftTimer.value && area() != Area.MIRRORVERSE) addAll(timer.lines(now, riftTimerMax.value))
+            if (motes.value) addAll(motesSession.lines(now))
+            if (ubikReminder.value) {
+                val readyAt = loadedReminders()?.ubikReadyAtEpochMs
+                if (readyAt != null) {
+                    val left = readyAt - System.currentTimeMillis()
+                    add(if (left > 0) "Ubik: ${RiftDurations.format(left)}" else "Ubik: ready")
+                }
+            }
+            if (timite.value) timiteTimer.remainingMs(now)?.let { add(String.format(Locale.ROOT, "Timite: %.1fs", it / 1000.0)) }
+            if (verminCounter.value && area() == Area.WEST_VILLAGE) addAll(vermin.lines())
+        }
+    }
+
+    private fun onBlockUse(event: BlockInteractEvent) {
+        if (!timite.value || SkyBlockItemUtil.metadata(event.player.getItemInHand(event.hand)).id != TIME_GUN) return
+        val pos = event.hit.blockPos
+        val state = event.player.level().getBlockState(pos)
+        if (!state.`is`(Blocks.STAINED_GLASS_PANE.blue()) && !state.`is`(Blocks.STAINED_GLASS_PANE.lightBlue())) return
+        timiteTimer.onShot(Position(pos.x, pos.y, pos.z), nowMs())
+    }
+
+    private fun onAttackBlock(level: Level, pos: BlockPos): InteractionResult {
+        if (enabled && livingMetal.value && GsmMod.skyBlock.island == SkyBlockIsland.RIFT &&
+            level.getBlockState(pos).`is`(Blocks.LAPIS_ORE)
+        ) {
+            livingMetalClick = pos.immutable()
+            livingMetalClickMs = nowMs()
+        }
+        return InteractionResult.PASS
     }
 
     private fun tick(client: Minecraft) {
@@ -202,6 +379,15 @@ internal object RiftHelpers : Feature(
         if (!dancing) danceProgress.reset()
         inDanceRoom = dancing
         menuSouls = readSoulMenu(client.gui.screen())
+        kloonMarks = readKloonMenu(client.gui.screen(), player.x, player.y, player.z)
+        readUbikMenu(client.gui.screen())
+        race?.let { route ->
+            route.update(player.x, player.y, player.z)
+            if (route.finished || !guntherRace.value) race = null
+        }
+        updateAgaricus(client, area)
+        updateLivingMetal(level, area)
+        wyldMobs = scanWyldMobs(level, player)
         mirroredMobs = if (craftingRoom.value && area == Area.MIRRORVERSE &&
             RiftLogic.CraftingRoom.contains(player.x, player.y, player.z)
         ) scanCraftingRoom(level, player.boundingBox.inflate(CRAFTING_ROOM_RANGE)) else emptyList()
@@ -215,6 +401,18 @@ internal object RiftHelpers : Feature(
             if (maniaNearby) level.getBlockState(player.blockPosition().below()).`is`(Blocks.DYED_TERRACOTTA.green()) else null
         } else null
         checkHealth(player.health, area)
+        checkShy(level, player)
+    }
+
+    private fun checkShy(level: ClientLevel, player: LivingEntity) {
+        val shy = shyWarning.value && level.getEntitiesOfClass(LivingEntity::class.java, player.boundingBox.inflate(ShyCrux.WARNING_RANGE)) { entity ->
+            entity !== player && entity.isAlive && ShyCrux.isShy(entity.name.string) && player.hasLineOfSight(entity)
+        }.isNotEmpty()
+        if (shy && !shyNearby) {
+            PopupManager.banner("Look away!", "shy crux", accentColor = SHY_COLOR, durationMs = 1_500L,
+                sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "rift_shy")
+        }
+        shyNearby = shy
     }
 
     private fun checkHealth(health: Float, area: Area?) {
@@ -224,6 +422,79 @@ internal object RiftHelpers : Feature(
                 tag = "rift_heal")
         }
         lowHealth = low
+    }
+
+    private fun readKloonMenu(screen: Screen?, x: Double, y: Double, z: Double): Map<Int, Int> {
+        if (!kloon.value || screen !is AbstractContainerScreen<*>) return emptyMap()
+        val title = screen.title.string
+        val slots = screen.chestSlots()
+        if (KloonHacking.isHackingMenu(title)) {
+            val names = slots.filter { !it.item.isEmpty }.associate { it.index to it.item.hoverName.string.trim() }
+            return KloonHacking.marks(names).mapValues { (_, mark) ->
+                when (mark) {
+                    KloonHacking.Mark.CORRECT -> KLOON_CORRECT
+                    KloonHacking.Mark.WRONG -> KLOON_WRONG
+                    KloonHacking.Mark.MATCH -> KLOON_MATCH
+                }
+            }
+        }
+        if (!KloonHacking.isColorMenu(title)) return emptyMap()
+        val terminal = KloonTerminal.nearest(x, y, z) ?: return emptyMap()
+        return slots.filter { !it.item.isEmpty && KloonHacking.colorMatches(terminal, lore(it.item)) }.associate { it.index to KLOON_CORRECT }
+    }
+
+    private fun readUbikMenu(screen: Screen?) {
+        val open = screen is AbstractContainerScreen<*> && screen.title.string.trim() == UbikCube.MENU
+        if (open && !inSplitOrSteal) setUbikCooldown(UbikCube.MENU_COOLDOWN_MS)
+        inSplitOrSteal = open
+    }
+
+    private fun updateAgaricus(client: Minecraft, area: Area?) {
+        val player = client.player ?: return
+        if (!agaricusCap.value || (area != Area.DREADFARM && area != Area.WEST_VILLAGE) ||
+            SkyBlockItemUtil.metadata(player.mainHandItem).id != FARMING_WAND
+        ) {
+            agaricus.reset()
+            return
+        }
+        val hit = client.hitResult as? BlockHitResult ?: return
+        val state = client.level?.getBlockState(hit.blockPos) ?: return
+        val target = Position(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z)
+        when {
+            state.`is`(Blocks.BROWN_MUSHROOM) -> agaricus.observe(target, brown = true, nowMs())
+            state.`is`(Blocks.RED_MUSHROOM) -> agaricus.observe(target, brown = false, nowMs())
+        }
+    }
+
+    private fun updateLivingMetal(level: ClientLevel, area: Area?) {
+        val clicked = livingMetalClick
+        if (!livingMetal.value || clicked == null || (area != Area.LIVING_CAVE && area != Area.LIVING_STILLNESS) ||
+            nowMs() - livingMetalClickMs > LIVING_METAL_MS
+        ) {
+            livingMetalClick = null
+            livingMetalTarget = null
+            return
+        }
+        livingMetalTarget = BlockPos.betweenClosed(clicked.offset(-1, -1, -1), clicked.offset(1, 1, 1))
+            .firstOrNull { it != clicked && level.getBlockState(it).`is`(Blocks.LAPIS_ORE) }?.immutable()
+    }
+
+    private fun scanWyldMobs(level: ClientLevel, player: LivingEntity): List<ArmorStand> {
+        val held = SkyBlockItemUtil.metadata(player.mainHandItem).id
+        val wanted = buildList {
+            if (larvas.value && held == LARVA_HOOK) add(LARVA_SKULL to EquipmentSlot.HEAD)
+            if (odonatas.value && held == ODONATA_BOTTLE) add(ODONATA_SKULL to EquipmentSlot.MAINHAND)
+        }
+        if (wanted.isEmpty()) return emptyList()
+        val skulls = SkyHanniRepo.skulls.value ?: return emptyList()
+        return level.getEntitiesOfClass(ArmorStand::class.java, player.boundingBox.inflate(WYLD_RANGE)) { it.isAlive }.filter { stand ->
+            wanted.any { (key, slot) -> skulls.matches(key, skullHash(stand, slot)) }
+        }
+    }
+
+    private fun skullHash(stand: ArmorStand, slot: EquipmentSlot): String? {
+        val profile = stand.getItemBySlot(slot).get(DataComponents.PROFILE)?.partialProfile() ?: return null
+        return profile.properties().get("textures").firstNotNullOfOrNull { SkullTextures.textureHash(it.value()) }
     }
 
     private fun scanCraftingRoom(level: ClientLevel, range: AABB): List<AABB> =
@@ -357,10 +628,12 @@ internal object RiftHelpers : Feature(
             MiningWaypointRender.render(event, effigyMarks, MiningWaypointRender.Style.BOX, beacon = true)
         }
         if (mirrorverse.value && area == Area.MIRRORVERSE) renderRoutes(event)
+        race?.render(event, RACE_LOOK_AHEAD, ARGB.opaque(raceColor.value))
+        renderAreaHelpers(event)
         val mobs = mirroredMobs
         val cysts = blobbercysts
         if (mobs.isEmpty() && cysts.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (box in mobs) WorldRenderUtil.emitBox(this, box, MIRROR_COLOR, ColorUtil.withAlpha(MIRROR_COLOR, 0x30))
             for (cyst in cysts) {
                 if (!cyst.isAlive) continue
@@ -370,11 +643,33 @@ internal object RiftHelpers : Feature(
         }
     }
 
+    private fun renderAreaHelpers(event: WorldRenderEvent) {
+        val metal = livingMetalTarget
+        val cap = agaricus.position
+        val mobs = wyldMobs
+        if (metal == null && cap == null && mobs.isEmpty()) return
+        val camera = WorldRenderUtil.cameraPos(event.context)
+        val wyld = ARGB.opaque(wyldColor.value)
+        val now = nowMs()
+        WorldRenderUtil.drawGizmos(event.context) {
+            if (metal != null) WorldRenderUtil.emitBlockBox(this, metal.x, metal.y, metal.z, METAL_COLOR, ColorUtil.withAlpha(METAL_COLOR, 0x50))
+            if (cap != null) {
+                val label = agaricus.elapsedMs(now)?.let { String.format(Locale.ROOT, "%.1fs", it / 1000.0) } ?: "click!"
+                val color = if (agaricus.ripe) HEAL_COLOR else MIRROR_COLOR
+                WorldRenderUtil.emitDistanceText(this, camera, cap.x + 0.5, cap.y + 1.1, cap.z + 0.5, label, color)
+            }
+            for (mob in mobs) {
+                if (!mob.isAlive) continue
+                WorldRenderUtil.emitBox(this, mob.interpolatedBox(event.tickDelta, inflate = 0.1), wyld, ColorUtil.withAlpha(wyld, 0x30))
+            }
+        }
+    }
+
     private fun renderRoutes(event: WorldRenderEvent) {
         val color = ARGB.opaque(routeColor.value)
         val fill = ColorUtil.withAlpha(color, 0x50)
         val camera = WorldRenderUtil.cameraPos(event.context)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = false) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (route in routes) for (block in route) {
                 if (camera.distanceToSqr(block.x + 0.5, block.y + 0.5, block.z + 0.5) > ROUTE_RANGE * ROUTE_RANGE) continue
                 WorldRenderUtil.emitBlockBox(this, block.x, block.y, block.z, color, fill)
@@ -386,6 +681,26 @@ internal object RiftHelpers : Feature(
     private const val MIRRORVERSE = "Mirrorverse"
     private const val CHATEAU = "Stillgore Château"
     private const val COLOSSEUM = "Colosseum"
+    private const val INFO = "Rift Info"
+    private const val WEST_VILLAGE = "West Village"
+    private const val DREADFARM = "Dreadfarm"
+    private const val LIVING_CAVE = "Living Cave"
+    private const val MOUNTAINTOP = "Mountaintop"
+    private const val WYLD_WOODS = "Wyld Woods"
+    private const val TIME_GUN = "TIME_GUN"
+    private const val FARMING_WAND = "FARMING_WAND"
+    private const val LARVA_HOOK = "LARVA_HOOK"
+    private const val ODONATA_BOTTLE = "EMPTY_ODONATA_BOTTLE"
+    private const val LARVA_SKULL = "RIFT_LARVA"
+    private const val ODONATA_SKULL = "MOB_ODONATA"
+    private const val WYLD_RANGE = 32.0
+    private const val RACE_DETECTION_RANGE = 5.0
+    private const val RACE_LOOK_AHEAD = 4
+    private const val LIVING_METAL_MS = 4_000L
+    private const val KLOON_CORRECT = 0xFF55FF55.toInt()
+    private const val KLOON_WRONG = 0xFFFF5555.toInt()
+    private const val KLOON_MATCH = 0xFFFFFF55.toInt()
+    private const val METAL_COLOR = 0xFF5555FF.toInt()
     private const val SCAN_INTERVAL = 4
     private const val DANCE_LINES = 3
     private const val BACK_BUTTON_SLOT = 39
@@ -394,6 +709,7 @@ internal object RiftHelpers : Feature(
     private const val ROUTE_RANGE = 64.0
     private const val EFFIGY_COLOR = 0xFFFF5555.toInt()
     private const val HEAL_COLOR = 0xFFAA0000.toInt()
+    private const val SHY_COLOR = 0xFFFFFF55.toInt()
     private const val MIRROR_COLOR = 0xFF55FFFF.toInt()
     private const val BLOBBERCYST_COLOR = 0xFF55FF55.toInt()
 }

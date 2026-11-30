@@ -37,13 +37,7 @@ class ConfigManager(private val registry: FeatureRegistry, private val path: Pat
             loadFailed = true
             throw error
         }
-        for (feature in features) {
-            val record = records[feature]
-            for (setting in feature.settings.filterIsInstance<Setting<*>>()) {
-                setting.restore(prettyJson, record?.settings?.get(setting.id))
-            }
-            feature.enabled = record?.enabled ?: feature.defaultEnabled
-        }
+        applyRecords(records)
         stored = next
         loadFailed = false
         lastSaveError = null
@@ -58,6 +52,45 @@ class ConfigManager(private val registry: FeatureRegistry, private val path: Pat
             lastSaveError = message
             return false
         }
+        val next = currentRoot()
+        try {
+            JsonFiles.writeAtomic(path, "gsm-", prettyJson.encodeToString(next))
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
+            val message = "Could not save config.json"
+            if (lastSaveError != message) logger.warn("Could not save GSM config at $path", error)
+            lastSaveError = message
+            return false
+        }
+        stored = next
+        lastSaveError = null
+        return true
+    }
+
+    fun exportText(): String = prettyJson.encodeToString(currentRoot())
+
+    fun importText(text: String) {
+        val root = prettyJson.parseToJsonElement(text).requireObject("Config")
+        val savedFeatures = readFeatures(root)
+        require(registry.features.any { it.id in savedFeatures }) { "not a gsm config" }
+        val records = registry.features.associateWith { feature ->
+            savedFeatures[feature.id]?.let { prettyJson.decodeFromJsonElement<FeatureConfig>(it) }
+        }
+        applyRecords(records)
+        stored = root
+    }
+
+    private fun applyRecords(records: Map<Feature, FeatureConfig?>) {
+        for (feature in registry.features) {
+            val record = records[feature]
+            for (setting in feature.settings.filterIsInstance<Setting<*>>()) {
+                setting.restore(prettyJson, record?.settings?.get(setting.id))
+            }
+            feature.enabled = record?.enabled ?: feature.defaultEnabled
+        }
+    }
+
+    private fun currentRoot(): JsonObject {
         val snapshot = readFeatures(stored).toSortedMap()
         for (feature in registry.features) {
             val record = (snapshot[feature.id] as? JsonObject).orEmpty().toMutableMap()
@@ -74,20 +107,7 @@ class ConfigManager(private val registry: FeatureRegistry, private val path: Pat
             val settings = record?.get("settings") as? JsonObject
             if (settings == null) value else JsonObject(record + ("settings" to JsonObject(settings.toSortedMap())))
         }
-
-        val next = JsonObject(stored + ("features" to JsonObject(snapshot)))
-        try {
-            JsonFiles.writeAtomic(path, "gsm-", prettyJson.encodeToString(next))
-        } catch (error: Exception) {
-            if (error !is IOException && error !is SecurityException) throw error
-            val message = "Could not save config.json"
-            if (lastSaveError != message) logger.warn("Could not save GSM config at $path", error)
-            lastSaveError = message
-            return false
-        }
-        stored = next
-        lastSaveError = null
-        return true
+        return JsonObject(stored + ("features" to JsonObject(snapshot)))
     }
 
     fun resetFeature(feature: Feature) {

@@ -32,6 +32,8 @@ internal object PlotsWidgetLogic {
 
     fun plotAt(index: Int): String? = layout.getOrNull(index)
 
+    fun indexOf(plot: String): Int? = layout.indexOf(normalize(plot)).takeIf { it >= 0 }
+
     fun teleportCommand(plot: String): String = "plottp ${if (normalize(plot) == BARN) "barn" else plot.trim()}"
 
     fun cells(
@@ -93,7 +95,7 @@ internal object PlotsWidgetLogic {
         fun reset() = counts.clear()
     }
 
-    private fun normalize(plot: String): String {
+    fun normalize(plot: String): String {
         val name = plot.trim().removePrefix("Plot - ").trim()
         return if (name.equals(BARN, true) || name.equals("Barn", true)) BARN else name
     }

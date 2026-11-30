@@ -6,7 +6,6 @@ import java.util.Locale
 internal object MatriarchPearls {
     const val AREA = "Belly of the Beast"
     const val MAX_PEARLS = 3
-    const val PEARL_HEIGHT = 1.2
 
     fun <T> route(pearls: Collection<T>, height: (T) -> Double): List<T> = pearls.sortedBy(height).take(MAX_PEARLS)
 }
@@ -138,7 +137,7 @@ internal class ReputationTracker {
         return true
     }
 
-    fun hudLines(): List<String> = buildList {
+    fun hudLines(hideReady: Boolean = false): List<String> = buildList {
         val current = faction
         val rep = reputation
         if (current != null && rep != null) add("${current.label} Reputation: $rep")
@@ -148,6 +147,7 @@ internal class ReputationTracker {
         }
         add("Quests ready: ${quests.count { it.status == Status.READY }}/$DAILY_QUESTS")
         for (quest in quests) {
+            if (hideReady && quest.status == Status.READY) continue
             val name = if (quest.amount > 1) "${quest.name} x${quest.amount}" else quest.name
             add("$name: ${quest.status.label}")
         }

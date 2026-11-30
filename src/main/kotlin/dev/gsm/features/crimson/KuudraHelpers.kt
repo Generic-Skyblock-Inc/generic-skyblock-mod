@@ -3,7 +3,6 @@ package dev.gsm.features.crimson
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.EntityGlowCheck
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -15,7 +14,6 @@ import dev.gsm.features.crimson.KuudraTracker.Phase
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
-import dev.gsm.util.HighlightStyle
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
@@ -52,12 +50,12 @@ internal object KuudraHelpers : Feature(
     private val dynamicPearls = group("Pearls") {
         toggle("dynamic_pearls", "Dynamic pearl aim", false).describedAs("aim markers that land on the drop off")
     }
+    private val cratePriority = group("Pearls") {
+        toggle("crate_priority", "Crate priority", true).describedAs("tells you which crate to grab when someone has no pre")
+    }
     private val safeSpots = group("Waypoints") { toggle("safe_spots", "Safe and pearl spots", false) }
     private val kuudraHighlight = group("Highlight") { toggle("kuudra_highlight", "Kuudra hitbox", true) }
     private val kuudraColor = group("Highlight") { color("kuudra_color", "Kuudra color", 0xFFF7510F.toInt()) }
-    private val kuudraStyle = group("Highlight") {
-        dropdown("kuudra_style", "Kuudra style", HighlightStyle.labels, HighlightStyle.BOX.label)
-    }
     private val arrowPoisonWarning = group("Alerts") {
         toggle("arrow_poison_warning", "Arrow poison warning", true).describedAs("checks for toxic arrow poison at run start and before dps")
     }
@@ -71,6 +69,7 @@ internal object KuudraHelpers : Feature(
     private val tracker = KuudraTracker()
     private val terracottaColors: Map<Block, DyeColor> = DyeColor.entries.associateBy { Blocks.DYED_TERRACOTTA.pick(it) }
     private var missing: PearlLineup? = null
+    private var preSpot: PreSpot? = null
     private var kuudraScanDelay = 0
     private var dangerScanDelay = 0
     private var dangerShown = false
@@ -83,7 +82,6 @@ internal object KuudraHelpers : Feature(
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        listen<EntityGlowCheck>(GsmMod.events, handler = ::glow)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
@@ -93,6 +91,7 @@ internal object KuudraHelpers : Feature(
     private fun clear() {
         tracker.reset()
         missing = null
+        preSpot = null
         kuudra = null
         kuudraScanDelay = 0
         dangerScanDelay = 0
@@ -102,16 +101,27 @@ internal object KuudraHelpers : Feature(
 
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar) return
-        PearlLineup.missingFromPartyChat(event.plain)?.let { missing = it }
+        PearlLineup.missingFromPartyChat(event.plain)?.let { lineup ->
+            missing = lineup
+            announceCrate(lineup)
+        }
         val update = tracker.onChat(event.plain, nowMs(), Minecraft.getInstance().player?.gameProfile?.name) ?: return
         when (update.entered) {
             Phase.SUPPLIES -> {
                 missing = null
+                preSpot = null
                 checkArrowPoison()
             }
             Phase.EATEN -> checkArrowPoison()
             else -> Unit
         }
+    }
+
+    private fun announceCrate(missingPile: PearlLineup) {
+        if (!cratePriority.value || tracker.phase != Phase.SUPPLIES) return
+        val pre = preSpot ?: return
+        PopupManager.banner(CratePriority.advice(pre, missingPile), "no ${missingPile.label.lowercase()}", HudText.YELLOW,
+            sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_crate_priority")
     }
 
     private fun checkArrowPoison() {
@@ -133,6 +143,7 @@ internal object KuudraHelpers : Feature(
         val client = event.client
         val level = client.level ?: return
         val player = client.player ?: return
+        if (preSpot == null && tracker.phase == Phase.SUPPLIES) preSpot = PreSpot.at(player.x, player.y, player.z)
         if (kuudraScanDelay-- <= 0) {
             kuudraScanDelay = KUUDRA_SCAN_INTERVAL - 1
             kuudra = if (kuudraHighlight.value) {
@@ -184,13 +195,11 @@ internal object KuudraHelpers : Feature(
         val camera = WorldRenderUtil.cameraPos(event.context)
         val showPearls = pearlWaypoints.value && tracker.phase == Phase.SUPPLIES
         val showSpots = safeSpots.value && tracker.phase != Phase.NONE && tracker.phase != Phase.COMPLETE
-        val boss = kuudra?.takeIf {
-            kuudraHighlight.value && it.isAlive && HighlightStyle.fromLabel(kuudraStyle.value).drawsBox(canGlow = true)
-        }
+        val boss = kuudra?.takeIf { kuudraHighlight.value && it.isAlive }
         if (!showPearls && !showSpots && boss == null) return
         val eye = player.getEyePosition(event.tickDelta)
         val lineups = if (showPearls) PearlLineup.visible(player.blockPosition(), missing, hideFarPearls.value) else emptyList()
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (visible in lineups) renderLineup(this, camera, eye, visible)
             if (showSpots) {
                 for (spot in KuudraSpots.all) {
@@ -205,11 +214,6 @@ internal object KuudraHelpers : Feature(
                 WorldRenderUtil.emitBox(this, boss.interpolatedBox(event.tickDelta), color, ColorUtil.withAlpha(color, 0x1C), lineWidth = 3f)
             }
         }
-    }
-
-    private fun glow(check: EntityGlowCheck) {
-        if (!kuudraHighlight.value || check.entity !== kuudra) return
-        HighlightStyle.fromLabel(kuudraStyle.value).glowColor(kuudraColor.value, canGlow = true)?.let(check::glow)
     }
 
     private fun renderLineup(primitives: GizmoPrimitives, camera: Vec3, eye: Vec3, visible: VisibleLineup) {

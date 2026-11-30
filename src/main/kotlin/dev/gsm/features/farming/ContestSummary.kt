@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
@@ -12,6 +13,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -20,7 +22,10 @@ internal object ContestSummary : Feature(
 ) {
     private val chatSummary = toggle("chat_summary", "Chat summary", true)
     private val popup = toggle("popup", "Popup", true)
+    private val personalBest = toggle("personal_best", "Personal best gain", true)
+        .describedAs("shows how much you beat your pb by and the fortune it gave")
     private val tracker = ContestSummaryTracker()
+    private val personalBests = PersonalBestTracker()
     private val numbers = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }
 
     init {
@@ -28,10 +33,29 @@ internal object ContestSummary : Feature(
             if (!GsmMod.skyBlock.inSkyBlock) return@listen
             tracker.observe(GardenSuiteLogic.jacobContest(event.lines), nowMs())?.let(::report)
         }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!personalBest.value || event.actionbar) return@listen
+            val gain = personalBests.observe(event.plain) ?: return@listen
+            ClientFeedback.sendClientMessage(personalBestText(gain))
+        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            tracker.reset()
+            personalBests.reset()
+        }
     }
 
-    override fun onDisable() = tracker.reset()
+    override fun onDisable() {
+        tracker.reset()
+        personalBests.reset()
+    }
+
+    private fun personalBestText(gain: PersonalBestTracker.Gain): String = buildString {
+        append("new ${gain.crop.displayName.lowercase()} pb: +${numbers.format(gain.collected - gain.previous)} over ${numbers.format(gain.previous)}")
+        val increment = GardenRepo.data?.personalBestIncrements?.get(gain.crop) ?: return@buildString
+        val previousFortune = gain.previous / (increment * 100.0)
+        val fortuneGain = gain.fortune - previousFortune
+        if (fortuneGain > 0) append(" · +${numbers.format(fortuneGain)} ${gain.crop.displayName.lowercase()} fortune")
+    }
 
     private fun report(summary: ContestSummaryTracker.Summary) {
         val medal = summary.medal?.let(::medalText) ?: "No medal"
@@ -107,5 +131,41 @@ internal class ContestSummaryTracker {
 
     private companion object {
         const val END_TOLERANCE_MILLIS = 30_000L
+    }
+}
+
+internal class PersonalBestTracker {
+    data class Gain(val crop: Crop, val collected: Long, val previous: Long, val fortune: Double)
+
+    private var collected: Long? = null
+    private var previous: Long? = null
+
+    fun observe(raw: String): Gain? {
+        val text = stripFormatting(raw).trim()
+        newBest.matchEntire(text)?.let {
+            collected = it.groupValues[1].replace(",", "").toLongOrNull()
+            return null
+        }
+        oldBest.matchEntire(text)?.let {
+            previous = it.groupValues[1].replace(",", "").toLongOrNull()
+            return null
+        }
+        val perk = perk.matchEntire(text) ?: return null
+        val crop = GardenSuiteLogic.cropByName(perk.groupValues[2]) ?: return null
+        val fortune = perk.groupValues[1].toDoubleOrNull() ?: return null
+        val gain = Gain(crop, collected ?: return null, previous ?: return null, fortune)
+        reset()
+        return gain
+    }
+
+    fun reset() {
+        collected = null
+        previous = null
+    }
+
+    private companion object {
+        val newBest = Regex("""^\[NPC] Jacob: You collected ([\d,]+) items! PERSONAL BEST!$""")
+        val oldBest = Regex("""^\[NPC] Jacob: Your previous Personal Best was ([\d,]+)\.$""")
+        val perk = Regex("""^\[NPC] Jacob: Your Personal Bests perk is now granting you \+([\d.]+)\W? ?(.+?) Fortune!$""")
     }
 }

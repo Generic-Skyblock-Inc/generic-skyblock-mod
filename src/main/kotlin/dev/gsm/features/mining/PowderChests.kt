@@ -12,6 +12,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -32,6 +33,7 @@ internal object PowderChests : Feature(
     private val color = color("color", "Color", 0xFFFFAA00.toInt())
     private val lockPickHelper = toggle("lock_pick_helper", "Lock pick helper", true)
         .describedAs("marks the next lock pick spot on the chest youre looking at")
+    private val chestTimer = toggle("chest_timer", "Chest timer", true).describedAs("time left before the chest despawns")
 
     private val logger = LoggerFactory.getLogger("GSM Treasure Chests")
     private val particleTap = ParticlePacketTap(logger, "treasure chest")
@@ -45,7 +47,7 @@ internal object PowderChests : Feature(
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && PowderChestsLogic.isChestUncovered(event.plain)) {
-                tracker.uncovered()
+                tracker.uncovered(nowMs())
                 lockPicks.restart()
             }
         }
@@ -67,16 +69,22 @@ internal object PowderChests : Feature(
             val target = if (lockPickHelper.value) targetedChest(chests) else null
             val spot = target?.let { lockPicks.nextSpot(center(it), nowMs()) }
             val progress = target?.let { lockPicks.progress() }
-            WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+            val now = nowMs()
+            val camera = WorldRenderUtil.cameraPos(event.context)
+            WorldRenderUtil.drawGizmos(event.context) {
                 for (chest in chests) {
                     WorldRenderUtil.emitBlockBox(this, chest.x, chest.y, chest.z, argb, ColorUtil.withAlpha(argb, 0x30))
+                    val left = if (chestTimer.value) tracker.timeLeft(chest, now) else null
+                    if (left != null && (chest != target || progress == null)) {
+                        WorldRenderUtil.emitDistanceText(this, camera, chest.x + 0.5, chest.y + 1.5, chest.z + 0.5,
+                            "${(left + 999) / 1000}s", timerColor(left))
+                    }
                 }
                 if (spot != null) {
                     WorldRenderUtil.emitBox(this, AABB.ofSize(spot, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE), argb, argb)
                 }
                 if (target != null && progress != null) {
-                    WorldRenderUtil.emitDistanceText(this, WorldRenderUtil.cameraPos(event.context),
-                        target.x + 0.5, target.y + 1.5, target.z + 0.5, progress, argb)
+                    WorldRenderUtil.emitDistanceText(this, camera, target.x + 0.5, target.y + 1.5, target.z + 0.5, progress, argb)
                 }
             }
         }
@@ -90,6 +98,12 @@ internal object PowderChests : Feature(
         if (!lockPickHelper.value || shown.isEmpty()) return
         val sound = PowderChestsLogic.lockSound(event.sound.identifier.toString(), event.sound.pitch) ?: return
         lockPicks.heard(sound, lookingAtChest = targetedChest(shown) != null)
+    }
+
+    private fun timerColor(left: Long): Int = when {
+        left > 30_000 -> HudText.GREEN
+        left > 10_000 -> HudText.YELLOW
+        else -> HudText.RED
     }
 
     private fun targetedChest(chests: List<Position>): Position? {

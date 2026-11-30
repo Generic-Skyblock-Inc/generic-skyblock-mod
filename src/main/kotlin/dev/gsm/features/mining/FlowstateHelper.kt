@@ -1,0 +1,84 @@
+package dev.gsm.features.mining
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
+import net.minecraft.core.BlockPos
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.HitResult
+
+internal object FlowstateHelper : Feature(
+    "flowstate_helper", "Flowstate Helper", "flowstate streak and speed bonus", Category.MINING, glaciteIslands,
+) {
+    private val hud = hud("flowstate_hud", "Flowstate", HudBounds(x = 8f, y = 200f), listOf(
+        "streak: 123/200",
+        "speed: +369",
+        "time left: 7s",
+    ))
+
+    private val detector = FlowstateLogic.MinedBlockDetector<BlockPos, BlockState>()
+    private val streak = FlowstateLogic.Streak()
+    private var heldStack: ItemStack = ItemStack.EMPTY
+    private var level: Int? = null
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerTextHud(this, hud, "Flowstate", ::hudLines)
+    }
+
+    override fun onDisable() = clear()
+
+    private fun onTick(client: Minecraft) {
+        val now = nowMs()
+        streak.expire(now)
+        val player = client.player ?: return
+        val world = client.level ?: return
+        val stack = player.mainHandItem
+        if (stack !== heldStack) {
+            heldStack = stack
+            level = FlowstateLogic.level(stack.get(DataComponents.CUSTOM_DATA)?.copyTag())
+        }
+        if (level == null) {
+            detector.clear()
+            return
+        }
+        val hit = client.hitResult as? BlockHitResult
+        val target = hit?.takeIf { client.options.keyAttack.isDown && it.type == HitResult.Type.BLOCK }?.blockPos
+            ?.takeIf { breakable(world.getBlockState(it)) }
+        if (detector.tick(target, world::getBlockState)) streak.mined(now)
+    }
+
+    private fun breakable(state: BlockState): Boolean = !state.isAir && !state.`is`(Blocks.BEDROCK)
+
+    private fun hudLines(): List<String> {
+        val bonusLevel = level ?: return emptyList()
+        if (streak.blocks == 0) return emptyList()
+        val now = nowMs()
+        val count = if (streak.blocks < FlowstateLogic.MAX_STREAK) "${streak.blocks}/${FlowstateLogic.MAX_STREAK}" else "${streak.blocks}"
+        return listOf(
+            "streak: $count",
+            "speed: +${streak.speedBonus(bonusLevel)}",
+            "time left: ${streak.remainingMs(now) / 1000}s",
+        )
+    }
+
+    private fun clear() {
+        detector.clear()
+        streak.clear()
+        heldStack = ItemStack.EMPTY
+        level = null
+    }
+}

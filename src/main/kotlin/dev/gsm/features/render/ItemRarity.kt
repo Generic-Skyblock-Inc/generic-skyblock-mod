@@ -17,6 +17,7 @@ internal object ItemRarity : Feature(
         "COMMON" to 0xFFFFFF, "UNCOMMON" to 0x55FF55, "RARE" to 0x5555FF,
         "EPIC" to 0xAA00AA, "LEGENDARY" to 0xFFAA00, "MYTHIC" to 0xFF55FF,
         "DIVINE" to 0x55FFFF, "SPECIAL" to 0xFF5555, "VERY SPECIAL" to 0xFF5555,
+        "ULTIMATE" to 0xAA0000,
     )
 
     init {
@@ -25,11 +26,11 @@ internal object ItemRarity : Feature(
             val borderAlpha = if (border.value) (alpha * 2).coerceAtMost(255) else 0
             for (slot in event.screen.menu.slots) {
                 if (!slot.isActive || !slot.hasItem()) continue
-                val metadata = SkyBlockItemUtil.metadata(slot.item)
-                if (metadata.id == null) continue
-                val color = colors[metadata.rarity] ?: continue
+                val color = tintFor(SkyBlockItemUtil.metadata(slot.item)) ?: continue
                 event.highlightSlot(slot, color, fillAlpha = alpha, borderAlpha = borderAlpha)
             }
         }
     }
+
+    internal fun tintFor(item: SkyBlockItemUtil.Metadata): Int? = if (item.id == null) null else colors[item.rarity]
 }

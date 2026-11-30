@@ -39,33 +39,36 @@ import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.saveddata.maps.MapId
 import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 
 internal object SecretWaypoints : Feature(
     "secret_waypoints", "Secret Waypoints", "marks secrets in your room until you get them",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val shown = group("Secrets") {
+    private val shown = group("secrets") {
         mapOf(
-            SecretType.CHEST to toggle("chests", "Chests", true),
-            SecretType.ITEM to toggle("items", "Items", true),
-            SecretType.BAT to toggle("bats", "Bats", true),
-            SecretType.LEVER to toggle("levers", "Levers", true),
-            SecretType.ESSENCE to toggle("essence", "Wither Essence", true),
-            SecretType.REDSTONE_KEY to toggle("redstone_keys", "Redstone Keys", true),
+            SecretType.CHEST to toggle("chests", "chests", true),
+            SecretType.ITEM to toggle("items", "items", true),
+            SecretType.BAT to toggle("bats", "bats", true),
+            SecretType.LEVER to toggle("levers", "levers", true),
+            SecretType.ESSENCE to toggle("essence", "wither essence", true),
+            SecretType.REDSTONE_KEY to toggle("redstone_keys", "redstone keys", true),
         )
     }
-    private val colors = group("Colors") {
+    private val colors = group("colors") {
         mapOf(
-            SecretType.CHEST to color("chest_color", "Chest", 0xFFB040),
-            SecretType.ITEM to color("item_color", "Item", 0x4F8CFF),
-            SecretType.BAT to color("bat_color", "Bat", 0x9CFF57),
-            SecretType.LEVER to color("lever_color", "Lever", 0xF5E050),
-            SecretType.ESSENCE to color("essence_color", "Wither Essence", 0xB070FF),
-            SecretType.REDSTONE_KEY to color("redstone_key_color", "Redstone Key", 0xFF4F4F),
+            SecretType.CHEST to color("chest_color", "chest", 0xFFB040),
+            SecretType.ITEM to color("item_color", "item", 0x4F8CFF),
+            SecretType.BAT to color("bat_color", "bat", 0x9CFF57),
+            SecretType.LEVER to color("lever_color", "lever", 0xF5E050),
+            SecretType.ESSENCE to color("essence_color", "wither essence", 0xB070FF),
+            SecretType.REDSTONE_KEY to color("redstone_key_color", "redstone key", 0xFF4F4F),
         )
     }
-    private val labels = group("Rendering") { toggle("labels", "Labels", true) }
-    private val filled = group("Rendering") { toggle("filled", "Filled boxes", true) }
+    private val labels = group("rendering") { toggle("labels", "labels", true) }
+    private val distance = group("rendering") { toggle("distance", "distance in labels") }
+    private val filled = group("rendering") { toggle("filled", "filled boxes", true) }
+    private val lineWidth = group("rendering") { slider("line_width", "line width", 2.0, 1.0..5.0) }
     private const val SCAN_INTERVAL = 5L
     private const val MAP_SLOT = 8
     private const val FILL_ALPHA = 0x30
@@ -82,6 +85,9 @@ internal object SecretWaypoints : Feature(
 
     @Volatile
     private var markers = emptyList<Marker>()
+
+    @Volatile
+    private var scannedRoom: SecretRoom? = null
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
@@ -110,12 +116,24 @@ internal object SecretWaypoints : Feature(
 
     private fun active() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS
 
+    internal fun currentSecretRoom(): SecretRoom? = scannedRoom
+
+    internal fun unfoundSecretSpots(): List<Vec3> = markers.mapNotNull { marker ->
+        val entity = marker.entity
+        when {
+            entity == null -> marker.box.center
+            entity.isAlive -> entity.boundingBox.center
+            else -> null
+        }
+    }
+
     private fun clear() {
         collected.clear()
         tick = 0
         cachedMap = null
         leverCache = null
         markers = emptyList()
+        scannedRoom = null
     }
 
     private fun onUse(level: ClientLevel, position: BlockPos) {
@@ -136,9 +154,11 @@ internal object SecretWaypoints : Feature(
     private fun scan(level: ClientLevel, player: LocalPlayer) {
         if (DungeonState.progress?.bossEntered == true) {
             markers = emptyList()
+            scannedRoom = null
             return
         }
         val room = SecretWaypointLogic.currentRoom(RoomTile.at(player.blockX, player.blockZ), mapRooms(level, player))
+        scannedRoom = room.takeIf { it.hasSecrets }
         markers = if (room.hasSecrets) buildList {
             scanBlocks(level, room, this)
             scanEntities(level, room, this)
@@ -258,17 +278,24 @@ internal object SecretWaypoints : Feature(
         if (visible.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         val showLabels = labels.value
+        val showDistance = distance.value
         val fill = filled.value
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        val width = lineWidth.value.toFloat()
+        WorldRenderUtil.drawGizmos(event.context) {
             for (marker in visible) {
                 val entity = marker.entity
                 if (entity != null && !entity.isAlive) continue
                 val box = entity?.interpolatedBox(event.tickDelta, 0.1) ?: marker.box
                 val color = ARGB.opaque(colors.getValue(marker.type).value)
-                WorldRenderUtil.emitBox(this, box, color, if (fill) ColorUtil.withAlpha(color, FILL_ALPHA) else 0)
+                WorldRenderUtil.emitBox(this, box, color, if (fill) ColorUtil.withAlpha(color, FILL_ALPHA) else 0, width)
                 if (showLabels) {
                     val center = box.center
-                    WorldRenderUtil.emitDistanceText(this, camera, center.x, box.maxY + 0.5, center.z, marker.type.label, color)
+                    val text = if (showDistance) {
+                        SecretWaypointLogic.labelWithDistance(marker.type.label, camera.distanceTo(center))
+                    } else {
+                        marker.type.label
+                    }
+                    WorldRenderUtil.emitDistanceText(this, camera, center.x, box.maxY + 0.5, center.z, text, color)
                 }
             }
         }

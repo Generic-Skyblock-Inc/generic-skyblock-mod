@@ -1,28 +1,48 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.SoundEvent
+import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.farming.GreenhouseExtrasLogic.Cell
+import dev.gsm.features.farming.GreenhouseExtrasLogic.DnaColor
+import dev.gsm.features.farming.GreenhouseExtrasLogic.PhantomleafEvent
+import dev.gsm.features.farming.GreenhouseExtrasLogic.Swap
 import dev.gsm.features.farming.GreenhouseLogic.CellState
 import dev.gsm.features.farming.GreenhouseLogic.Corner
 import dev.gsm.features.farming.GreenhouseLogic.Layout
 import dev.gsm.features.farming.GreenhouseLogic.Marker
 import dev.gsm.features.farming.GreenhouseLogic.MarkerKind
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.chestSlots
+import dev.gsm.util.highlightSlot
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.network.chat.Style
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.phys.AABB
+import java.util.Optional
+import kotlin.math.abs
 import kotlin.math.floor
 
 internal object Greenhouse : Feature(
@@ -30,6 +50,14 @@ internal object Greenhouse : Feature(
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val mutationSpots = toggle("mutation_spots", "Show mutation spots", true)
+    private val growthReminder = group("Growth Stage") {
+        toggle("growth_reminder", "Growth stage reminder", true).describedAs("open crop diagnostics to start the timer")
+    }
+    private val growthHud = group("Growth Stage") {
+        hud("growth_stage", "Growth stage timer", HudBounds(x = 8f, y = 500f), listOf("Next growth stage: 1h 12m"))
+    }
+    private val phantomleafSolver = group("Solvers") { toggle("phantomleaf_solver", "Phantomleaf solver", true) }
+    private val dnaSolver = group("Solvers") { toggle("dna_solver", "DNA analyzer solver", true).describedAs("highlights the next swap") }
 
     @Volatile
     private var preview: Preview? = null
@@ -38,6 +66,16 @@ internal object Greenhouse : Feature(
     private var ticks = 0
 
     private data class Preview(val corner: Corner, val markers: List<Marker>)
+    private data class DnaHint(val stateId: Int, val swap: Swap?)
+
+    private var phantomSearching = false
+    private var phantomLastX: Double? = null
+    private var phantomLastZ: Double? = null
+
+    @Volatile
+    private var phantomCells = emptySet<Cell>()
+    private var dnaHint: DnaHint? = null
+    private var growthNotified = false
 
     init {
         group("Layout") {
@@ -48,13 +86,132 @@ internal object Greenhouse : Feature(
             action("mirror", "Mirror") { transform(Layout::mirrored) }
             action("clear", "Clear layout") { clearLayout() }
         }
-        listen<ClientTickEvent>(GsmMod.events) { if (ticks++ % SCAN_TICKS == 0) refresh(it.client) }
+        listen<ClientTickEvent>(GsmMod.events) { event ->
+            if (ticks++ % SCAN_TICKS != 0) return@listen
+            refresh(event.client)
+            readDiagnostics(event.client)
+            checkGrowth()
+        }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { preview = null }
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::renderPhantomleaf)
+        listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderDna)
+        listen<SoundEvent>(GsmMod.events, handler = ::onSound)
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (event.actionbar) return@listen
+            GardenProfileStore.observeChat(event.plain)
+            when (GreenhouseExtrasLogic.phantomleafEvent(event.plain)) {
+                PhantomleafEvent.START -> if (phantomleafSolver.value) {
+                    resetPhantomleaf()
+                    phantomSearching = true
+                }
+                PhantomleafEvent.END -> resetPhantomleaf()
+                null -> Unit
+            }
+        }
+        listen<TabListUpdateEvent>(GsmMod.events) { GardenProfileStore.observeTab(it.lines) }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            preview = null
+            resetPhantomleaf()
+            GardenProfileStore.worldChanged()
+        }
+        HudManager.registerTextHud(this, growthHud) {
+            if (!growthReminder.value) return@registerTextHud emptyList()
+            val at = GardenProfileStore.current()?.greenhouseNextStageAt ?: return@registerTextHud emptyList()
+            val left = at - System.currentTimeMillis()
+            listOf(if (left <= 0) "Next growth stage: ready" else "Next growth stage: ${FarmingStatsLogic.span(left)}")
+        }
     }
 
     override fun onDisable() {
         preview = null
+        resetPhantomleaf()
+        dnaHint = null
+    }
+
+    private fun readDiagnostics(client: Minecraft) {
+        if (!growthReminder.value) return
+        val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
+        if (screen.title.string != GreenhouseExtrasLogic.DIAGNOSTICS_TITLE) return
+        val item = screen.chestSlots().getOrNull(GreenhouseExtrasLogic.GROWTH_SLOT)?.item ?: return
+        val left = GreenhouseExtrasLogic.nextStageMillis(SkyBlockItemUtil.metadata(item).lore) ?: return
+        val at = System.currentTimeMillis() + left
+        val known = GardenProfileStore.current()?.greenhouseNextStageAt
+        if (known != null && abs(known - at) < GROWTH_SYNC_TOLERANCE_MS) return
+        GardenProfileStore.update { it.copy(greenhouseNextStageAt = at) }
+        growthNotified = false
+    }
+
+    private fun checkGrowth() {
+        if (!growthReminder.value || growthNotified) return
+        val at = GardenProfileStore.current()?.greenhouseNextStageAt ?: return
+        if (System.currentTimeMillis() < at) return
+        growthNotified = true
+        if (System.currentTimeMillis() - at > GROWTH_STALE_MS) return
+        PopupManager.toast("Greenhouse", "growth stage ready", sound = SoundEvents.NOTE_BLOCK_PLING.value())
+    }
+
+    private fun onSound(event: SoundEvent) {
+        if (!phantomleafSolver.value || !phantomSearching) return
+        if (!GreenhouseExtrasLogic.isPhantomleafPing(event.sound.identifier.path, event.sound.pitch)) return
+        val player = Minecraft.getInstance().player ?: return
+        val stillX = phantomLastX
+        val stillZ = phantomLastZ
+        phantomLastX = player.x
+        phantomLastZ = player.z
+        if (stillX == null || stillZ == null || stillX != player.x || stillZ != player.z) return
+        val radius = GreenhouseExtrasLogic.phantomDistance(event.sound.volume)
+        val found = GreenhouseExtrasLogic.phantomCandidates(player.x, player.z, radius)
+        phantomCells = GreenhouseExtrasLogic.narrow(phantomCells, found)
+    }
+
+    private fun renderPhantomleaf(event: WorldRenderEvent) {
+        val cells = phantomCells
+        if (cells.isEmpty()) return
+        val color = if (cells.size == 1) SPOT else PHANTOM_MANY
+        WorldRenderUtil.drawGizmos(event.context) {
+            for (cell in cells) {
+                WorldRenderUtil.emitBlockBox(
+                    this, cell.x, GreenhouseExtrasLogic.PHANTOMLEAF_Y, cell.z, ARGB.opaque(color), ColorUtil.withAlpha(color, 0x40),
+                )
+            }
+        }
+    }
+
+    private fun resetPhantomleaf() {
+        phantomSearching = false
+        phantomLastX = null
+        phantomLastZ = null
+        phantomCells = emptySet()
+    }
+
+    private fun renderDna(event: ContainerRenderEvent) {
+        if (!dnaSolver.value || !GreenhouseExtrasLogic.isDnaMenu(event.screen.title.string)) return
+        val slots = event.screen.chestSlots()
+        val stateId = event.screen.menu.stateId
+        val hint = dnaHint?.takeIf { it.stateId == stateId } ?: DnaHint(stateId, solveDna(slots.map { it.item })).also { dnaHint = it }
+        val swap = hint.swap ?: return
+        for (row in listOf(swap.first, swap.second)) {
+            slots.getOrNull(GreenhouseExtrasLogic.dnaSlot(swap.column, row))?.let { event.highlightSlot(it, SPOT) }
+        }
+    }
+
+    private fun solveDna(items: List<ItemStack>): Swap? {
+        val board = (0 until GreenhouseExtrasLogic.DNA_COLUMNS).map { column ->
+            (0 until GreenhouseExtrasLogic.DNA_ROWS).map { row ->
+                val stack = items.getOrNull(GreenhouseExtrasLogic.dnaSlot(column, row)) ?: return null
+                dnaColor(stack) ?: return null
+            }
+        }
+        val allowEnds = GardenRepo.data?.dnaSolverAllowsEnds ?: false
+        return GreenhouseExtrasLogic.solveDna(board, allowEnds)?.firstOrNull()
+    }
+
+    private fun dnaColor(stack: ItemStack): DnaColor? {
+        if (stack.isEmpty || !stack.hoverName.string.trim().startsWith("DNA")) return null
+        val style = stack.hoverName.visit({ style, text ->
+            if (text.isBlank()) Optional.empty() else Optional.of(style)
+        }, Style.EMPTY).orElse(null) ?: return null
+        return DnaColor.of(style.color?.value)
     }
 
     private fun paste() {
@@ -130,7 +287,7 @@ internal object Greenhouse : Feature(
         val current = preview ?: return
         if (current.markers.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = false) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (marker in current.markers) {
                 val x = current.corner.x + marker.x
                 val y = current.corner.y + 1
@@ -160,4 +317,7 @@ internal object Greenhouse : Feature(
     private const val PLACE = 0x55FFFF
     private const val WRONG = 0xFF5555
     private const val SPOT = 0x55FF55
+    private const val PHANTOM_MANY = 0xFFFF55
+    private const val GROWTH_SYNC_TOLERANCE_MS = 5_000L
+    private const val GROWTH_STALE_MS = 60 * 60_000L
 }

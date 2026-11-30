@@ -107,20 +107,23 @@ internal class DungeonKeyTracker {
 }
 
 internal class WatcherMoveTimer {
-    private var bloodOpenedAt: Long? = null
+    private var bloodOpenedTick: Long? = null
     private var moveAtTick: Long? = null
 
-    fun observe(raw: String, nowMs: Long, tick: Long): Int? {
+    val bloodOpened: Boolean get() = bloodOpenedTick != null
+
+    fun observe(raw: String, tick: Long): Int? {
         val line = stripFormatting(raw).trim()
-        if (!line.startsWith(WATCHER)) return null
-        if (line == MOVE_LINE) {
-            val opened = bloodOpenedAt ?: return null
-            val delay = moveDelayTicks((nowMs - opened) / 1000)
-            moveAtTick = tick + delay
-            return delay
+        if (line in OPEN_LINES) {
+            bloodOpenedTick = tick
+            moveAtTick = null
+            return null
         }
-        if (bloodOpenedAt == null) bloodOpenedAt = nowMs
-        return null
+        if (line != MOVE_LINE) return null
+        val opened = bloodOpenedTick ?: return null
+        val moveAt = opened + (predictedMoveTicks(tick - opened) ?: return null)
+        moveAtTick = moveAt
+        return (moveAt - tick).toInt()
     }
 
     fun remainingTicks(tick: Long): Long? = moveAtTick?.let { it - tick }?.takeIf { it > 0 }
@@ -133,21 +136,89 @@ internal class WatcherMoveTimer {
     }
 
     fun clear() {
-        bloodOpenedAt = null
+        bloodOpenedTick = null
         moveAtTick = null
     }
 
     companion object {
-        private const val WATCHER = "[BOSS] The Watcher: "
+        private const val TICKS_PER_SECOND = 20
+        private const val CHAT_DELAY_TICKS = 2
         private const val MOVE_LINE = "[BOSS] The Watcher: Let's see how you can handle this."
+        private val OPEN_LINES = setOf(
+            "[BOSS] The Watcher: Things feel a little more roomy now, eh?",
+            "[BOSS] The Watcher: Oh.. hello?",
+            "[BOSS] The Watcher: I'm starting to get tired of seeing you around here...",
+            "[BOSS] The Watcher: You've managed to scratch and claw your way here, eh?",
+            "[BOSS] The Watcher: So you made it this far... interesting.",
+            "[BOSS] The Watcher: Ah, we meet again...",
+            "[BOSS] The Watcher: Ah, you've finally arrived.",
+        )
 
-        fun moveDelayTicks(secondsSinceOpen: Long): Int = when (secondsSinceOpen) {
-            in 31L..33L -> 36
-            in 28L..30L -> 33
-            in 25L..27L -> 30
-            in 22L..24L -> 27
-            in 1L..21L -> 24
-            else -> (secondsSinceOpen + 3).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        fun predictedMoveTicks(ticksFromOpenToMoveLine: Long): Long? {
+            val seconds = (ticksFromOpenToMoveLine + CHAT_DELAY_TICKS).toDouble() / TICKS_PER_SECOND
+            val moveSeconds = when {
+                seconds < 1.0 -> return null
+                seconds < 22.0 -> 24
+                seconds < 25.0 -> 27
+                seconds < 28.0 -> 30
+                seconds < 31.0 -> 33
+                seconds <= 34.0 -> 36
+                else -> return null
+            }
+            return moveSeconds.toLong() * TICKS_PER_SECOND
+        }
+    }
+}
+
+internal object TankRange {
+    const val RADIUS = 30.0
+
+    data class Member(val name: String, val tank: Boolean, val x: Double, val y: Double, val z: Double)
+
+    data class Coverage(val tank: String, val inside: List<String>, val outside: List<String>)
+
+    fun coverage(members: List<Member>): List<Coverage> = members.filter(Member::tank).map { tank ->
+        val (inside, outside) = members.filter { it.name != tank.name }.partition { inRange(tank, it) }
+        Coverage(tank.name, inside.map(Member::name), outside.map(Member::name))
+    }
+
+    fun protectedNames(members: List<Member>): Set<String> =
+        members.filter { member -> members.any { it.tank && it.name != member.name && inRange(it, member) } }
+            .mapTo(mutableSetOf(), Member::name)
+
+    private fun inRange(tank: Member, other: Member): Boolean {
+        val dx = tank.x - other.x
+        val dy = tank.y - other.y
+        val dz = tank.z - other.z
+        return dx * dx + dy * dy + dz * dz <= RADIUS * RADIUS
+    }
+}
+
+internal class StartConfirmation(private val windowMs: Long) {
+    private var armedAt: Long? = null
+
+    fun allowsStart(partySize: Int?, now: Long): Boolean {
+        if (partySize == null || partySize >= FULL_PARTY) return true
+        val armed = armedAt
+        if (armed != null && now - armed in 0..windowMs) {
+            armedAt = null
+            return true
+        }
+        armedAt = now
+        return false
+    }
+
+    fun clear() {
+        armedAt = null
+    }
+
+    companion object {
+        const val FULL_PARTY = 5
+        const val MENU_TITLE = "Ready Up"
+        private val partyHeader = Regex("""^Party \(([1-5])\)$""")
+
+        fun partySize(tabLines: List<String>): Int? = tabLines.firstNotNullOfOrNull { line ->
+            partyHeader.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.toInt()
         }
     }
 }

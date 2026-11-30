@@ -1,15 +1,30 @@
 package dev.gsm.features.dungeons
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.dungeons.map.DungeonMapLeap
+import dev.gsm.features.dungeons.map.DungeonMapRoomScanner
+import dev.gsm.features.dungeons.map.DungeonMapRoomText
+import dev.gsm.features.dungeons.map.DungeonMapTeam
+import dev.gsm.features.dungeons.map.MapLeapMarker
+import dev.gsm.features.dungeons.map.MapRoomIdentity
+import dev.gsm.features.dungeons.map.MapTeammate
+import dev.gsm.features.dungeons.map.PlayerNameMode
+import dev.gsm.features.dungeons.map.RoomSecretTracker
+import dev.gsm.features.dungeons.map.RoomTextMode
 import dev.gsm.features.dungeons.score.DungeonScore as DungeonScoreHud
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
@@ -23,7 +38,13 @@ import io.github.humbleui.skija.PaintStrokeCap
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.PlayerFaceExtractor
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.resources.DefaultPlayerSkin
 import net.minecraft.core.component.DataComponents
+import net.minecraft.util.ARGB
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.player.PlayerSkin
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.saveddata.maps.MapDecoration
 import net.minecraft.world.level.saveddata.maps.MapDecorationTypes
@@ -36,13 +57,49 @@ internal object DungeonMap : Feature(
     "dungeon_map", "Dungeon Map", "live map of the run", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val mapHud = hud("map_hud", "Dungeon Map", HudBounds(x = 8f, y = 8f, anchor = HudAnchor.TOP_LEFT))
-    private val mapSize = slider("map_size", "Map size", 136.0, 96.0..220.0)
-    private val showScoreFooter = toggle("show_score_footer", "Score footer", true)
-    private val showPlayerArrows = toggle("show_player_arrows", "Player arrows", true)
-    private val showRoomLabels = toggle("show_room_labels", "Room labels", true)
-    private val hideInBoss = toggle("hide_in_boss", "Hide in boss")
-    private val backgroundAlpha = slider("background_alpha", "Background opacity", 0.72, 0.2..0.95)
+    private val mapHud = hud("map_hud", "dungeon map", HudBounds(x = 8f, y = 8f, anchor = HudAnchor.TOP_LEFT))
+    private val mapSize = slider("map_size", "map size", 136.0, 96.0..220.0)
+    private val showScoreFooter = toggle("show_score_footer", "score footer", true)
+    private val showPlayerArrows = toggle("show_player_arrows", "player arrows", true)
+    private val showRoomLabels = toggle("show_room_labels", "room labels", true)
+    private val roomText = dropdown("room_text", "room text", RoomTextMode.entries.map { it.label }, RoomTextMode.NAME_AND_SECRETS.label)
+    private val hideInBoss = toggle("hide_in_boss", "hide in boss")
+    private val bossPeekKey = keybind("boss_peek_key", "hold to show in boss")
+    private val backgroundAlpha = slider("background_alpha", "background opacity", 0.72, 0.2..0.95)
+    private val showBorder = toggle("show_border", "border", true)
+    private val showCheckmarks = toggle("show_checkmarks", "checkmarks", true)
+    private val checkmarkScale = slider("checkmark_scale", "checkmark size", 1.0, 0.5..2.0)
+    private val roomTextScale = slider("room_text_scale", "room text size", 1.0, 0.5..1.5)
+    private val doorWidth = slider("door_width", "door width", 0.38, 0.2..0.7)
+    private val markerScale = group("players") { slider("marker_scale", "marker size", 1.0, 0.5..2.0) }
+    private val playerHeads = group("players") { toggle("player_heads", "player heads", true) }
+    private val playerNames = group("players") {
+        dropdown("player_names", "player names", PlayerNameMode.entries.map { it.label }, PlayerNameMode.HOLDING_LEAP.label)
+    }
+    private val nameScale = group("players") { slider("name_scale", "name size", 1.0, 0.5..2.0) }
+    private val classColoredNames = group("players") { toggle("class_colored_names", "class colored names") }
+    private val selfColor = group("players") { color("self_color", "you", 0xFFFFFF) }
+    private val teammateColor = group("players") { color("teammate_color", "teammates", 0x9BD9F5) }
+    private val roomColors = group("room colors") {
+        mapOf(
+            RoomType.ENTRANCE to color("entrance_color", "entrance", 0x36784F),
+            RoomType.NORMAL to color("normal_color", "normal", 0x785443),
+            RoomType.BLOOD to color("blood_color", "blood", 0xA12F3A),
+            RoomType.FAIRY to color("fairy_color", "fairy", 0xA95178),
+            RoomType.PUZZLE to color("puzzle_color", "puzzle", 0x76519F),
+            RoomType.TRAP to color("trap_color", "trap", 0x9F612E),
+            RoomType.YELLOW to color("yellow_color", "miniboss", 0x8A702A),
+            RoomType.UNEXPLORED to color("unexplored_color", "unexplored", 0x515761),
+        )
+    }
+    private val doorColors = group("door colors") {
+        mapOf(
+            DoorType.NORMAL to color("normal_door_color", "normal", 0x8A7567),
+            DoorType.WITHER to color("wither_door_color", "wither", 0x0A0B0E),
+            DoorType.BLOOD to color("blood_door_color", "blood", 0xE84750),
+            DoorType.ENTRANCE to color("entrance_door_color", "entrance", 0x68C87F),
+        )
+    }
 
     private val surface = SkijaSurface("dungeon-map")
     private val preview by lazy(::previewMap)
@@ -52,17 +109,35 @@ internal object DungeonMap : Feature(
     private var geometry: DungeonMapSnapshot? = null
     private var displayMap: DungeonMapSnapshot? = null
     private var lastRaster: MapRaster? = null
+    private val roomScanner = DungeonMapRoomScanner()
+    private val roomSecrets = RoomSecretTracker()
+    private var currentRoom: MapRoomIdentity? = null
+    private var ticks = 0
 
     init {
         HudManager.registerCustomHud(this, mapHud, ::prepare)
         listen<ClientTickEvent>(GsmMod.events) { update(it.client) }
-        GsmMod.events.subscribe<WorldChangeEvent> { clearMap() }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (event.actionbar) ActionbarParser.parse(event.plain).secrets?.let { roomSecrets.observe(it, currentRoom) }
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            clearMap()
+            clearRooms()
+        }
         ClientLifecycleEvents.CLIENT_STOPPING.register { surface.close() }
     }
 
     override fun onDisable() {
         clearMap()
+        clearRooms()
         surface.close()
+    }
+
+    private fun clearRooms() {
+        roomScanner.clear()
+        roomSecrets.clear()
+        currentRoom = null
+        ticks = 0
     }
 
     private fun clearMap() {
@@ -76,11 +151,13 @@ internal object DungeonMap : Feature(
     private fun update(client: Minecraft) {
         if (run != DungeonState.run) {
             clearMap()
+            clearRooms()
             run = DungeonState.run
         }
         val player = client.player ?: return
         val level = client.level ?: return
         val inBoss = DungeonState.progress?.bossEntered == true
+        trackRooms(level, player, inBoss)
         val stack = player.inventory.getItem(MAP_SLOT)
         val id = if (stack.`is`(Items.FILLED_MAP)) stack.get(DataComponents.MAP_ID) else null
         val map = id?.let(level::getMapData)
@@ -109,9 +186,36 @@ internal object DungeonMap : Feature(
             updatePlayers(emptyList())
             return
         }
+        for (room in snapshot.rooms) {
+            if (room.checkmark == RoomCheckmark.GREEN) identity(room)?.let(roomSecrets::completed)
+        }
         val decorations = map.decorations.mapNotNull(::playerDecoration)
         val self = if (inBoss) null else DungeonMapWorldPosition(player.x, player.z, player.yRot)
-        updatePlayers(DungeonMapParser.players(layout, decorations, self).sortedBy(DungeonMapPlayer::self))
+        val teammates = DungeonMapTeam.parseTab(GsmMod.skyBlock.tabLines)
+        val players = DungeonMapTeam.label(DungeonMapParser.players(layout, decorations, self), teammates, player.gameProfile.name())
+            .map { if (inBoss) it else livePosition(level, layout, it, player) }
+        updatePlayers(players.sortedBy(DungeonMapPlayer::self))
+    }
+
+    private fun trackRooms(level: ClientLevel, player: Player, inBoss: Boolean) {
+        if (inBoss) {
+            currentRoom = null
+            roomSecrets.enter(null)
+            return
+        }
+        if (ticks++ % ROOM_SCAN_INTERVAL == 0) roomScanner.scan(level)
+        currentRoom = roomScanner[RoomTile.at(player.blockX, player.blockZ)]
+        roomSecrets.enter(currentRoom)
+    }
+
+    private fun identity(room: DungeonMapRoom): MapRoomIdentity? =
+        room.cells.firstNotNullOfOrNull { roomScanner[RoomTile(it.x, it.y)] }
+
+    private fun livePosition(level: ClientLevel, layout: DungeonMapLayout, marker: DungeonMapPlayer, self: Player): DungeonMapPlayer {
+        val entity = if (marker.self) self else marker.name?.let { name -> level.players().firstOrNull { it.gameProfile.name() == name } }
+        entity ?: return marker
+        val live = DungeonMapParser.worldPlayer(layout, DungeonMapWorldPosition(entity.x, entity.z, entity.yRot), marker.self)
+        return live?.copy(name = marker.name, dungeonClass = marker.dungeonClass) ?: marker
     }
 
     private fun updatePlayers(players: List<DungeonMapPlayer>) {
@@ -132,15 +236,78 @@ internal object DungeonMap : Feature(
         val map = when {
             inEditor -> preview
             run != DungeonState.run -> return null
-            hideInBoss.value && DungeonState.progress?.bossEntered == true -> return null
+            hideInBoss.value && DungeonState.progress?.bossEntered == true && !bossPeekHeld() -> return null
             else -> displayMap ?: return null
         }
         val footer = if (showScoreFooter.value) footer(inEditor) else null
         val side = mapSize.value.toFloat()
         val size = HudSize(side, side + if (footer == null) 0f else FOOTER_HEIGHT)
+        val labels = if (inEditor) previewLabels(map) else roomLabels(map)
+        val names = PlayerNameMode.fromLabel(playerNames.value).shows(inEditor || holdingLeap())
         return HudContent(emptyList(), size) { graphics, rect, scale, dimmed ->
-            render(graphics, rect, scale, dimmed, map, size, footer)
+            render(graphics, rect, scale, dimmed, map, size, footer, labels, names)
         }
+    }
+
+    internal fun drawOverScreen(graphics: GuiGraphicsExtractor) {
+        val placement = screenPlacement(graphics.guiWidth(), graphics.guiHeight()) ?: return
+        placement.content.drawCustom?.invoke(graphics, placement.rect, placement.scale, false)
+    }
+
+    internal fun teammateAt(viewportWidth: Int, viewportHeight: Int, x: Double, y: Double): String? {
+        val placement = screenPlacement(viewportWidth, viewportHeight) ?: return null
+        val map = placement.map
+        val projection = MapProjection(map.layout, mapArea(placement.size))
+        val markers = map.players.mapNotNull { player ->
+            val name = player.name?.takeUnless { player.self } ?: return@mapNotNull null
+            MapLeapMarker(
+                name,
+                placement.rect.x + projection.playerX(player.x) * placement.scale,
+                placement.rect.y + projection.playerY(player.y) * placement.scale,
+            )
+        }
+        val radius = (headSide(projection, currentStyle(names = false)) / 2 + LEAP_HIT_SLACK) * placement.scale
+        return DungeonMapLeap.pick(markers, x.toFloat(), y.toFloat(), radius)
+    }
+
+    private fun screenPlacement(viewportWidth: Int, viewportHeight: Int): ScreenPlacement? {
+        if (!enabled || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS || DungeonState.progress?.bossEntered == true) return null
+        if (viewportWidth <= 0 || viewportHeight <= 0) return null
+        val map = displayMap ?: return null
+        val content = prepare(inEditor = false) ?: return null
+        val size = content.customSize ?: return null
+        val bounds = mapHud.bounds
+        val viewport = HudSize(viewportWidth.toFloat(), viewportHeight.toFloat())
+        val rect = HudLayoutMath.resolve(bounds.copy(width = size.width, height = size.height), size, viewport)
+        return ScreenPlacement(map, content, size, rect, bounds.scale)
+    }
+
+    private class ScreenPlacement(val map: DungeonMapSnapshot, val content: HudContent, val size: HudSize, val rect: HudRect, val scale: Float)
+
+    private fun roomLabels(map: DungeonMapSnapshot): Map<DungeonMapRoom, List<String>> {
+        if (!showRoomLabels.value) return emptyMap()
+        val mode = RoomTextMode.fromLabel(roomText.value)
+        return map.rooms.filter { it.type != RoomType.UNEXPLORED }.mapNotNull { room ->
+            val identity = identity(room) ?: return@mapNotNull null
+            room to DungeonMapRoomText.lines(mode, identity, roomSecrets.found(identity))
+        }.filter { it.second.isNotEmpty() }.toMap()
+    }
+
+    private fun bossPeekHeld(): Boolean {
+        val binding = bossPeekKey.value
+        if (binding.isEmpty() || Minecraft.getInstance().gui.screen() != null) return false
+        val input = InputConstants.getKey(binding)
+        if (input == InputConstants.UNKNOWN || input.type == InputConstants.Type.MOUSE) return false
+        //? if >=26.3 {
+        /*return InputConstants.isKeyDown(input.value)
+        *///?} else {
+        return InputConstants.isKeyDown(Minecraft.getInstance().window, input.value)
+        //?}
+    }
+
+    private fun holdingLeap(): Boolean {
+        val stack = Minecraft.getInstance().player?.mainHandItem ?: return false
+        return SkyBlockItemUtil.metadata(stack).id in LEAP_ITEMS
     }
 
     private fun footer(inEditor: Boolean): String {
@@ -167,6 +334,8 @@ internal object DungeonMap : Feature(
         map: DungeonMapSnapshot,
         size: HudSize,
         footer: String?,
+        labels: Map<DungeonMapRoom, List<String>>,
+        names: Boolean,
     ) {
         val window = Minecraft.getInstance().window
         val guiScale = window.guiScale
@@ -174,38 +343,107 @@ internal object DungeonMap : Feature(
         if (pixelsPerUnit <= 0 || !pixelsPerUnit.isFinite() || window.width <= 0 || window.height <= 0) return
         val pixelWidth = ceil(size.width * pixelsPerUnit).toInt().coerceIn(1, window.width)
         val pixelHeight = ceil(size.height * pixelsPerUnit).toInt().coerceIn(1, window.height)
-        val opacity = backgroundAlpha.value.toFloat()
-        val showLabels = showRoomLabels.value
-        val showArrows = showPlayerArrows.value
-        val previous = lastRaster
-        if (previous == null || previous.map != map || previous.size != size || previous.footer != footer ||
-            previous.pixelWidth != pixelWidth || previous.pixelHeight != pixelHeight || previous.pixelsPerUnit != pixelsPerUnit ||
-            previous.dimmed != dimmed || previous.backgroundAlpha != opacity ||
-            previous.showLabels != showLabels || previous.showArrows != showArrows
-        ) {
-            val raster = MapRaster(map, size, footer, pixelWidth, pixelHeight, pixelsPerUnit, dimmed, opacity, showLabels, showArrows)
+        val style = currentStyle(names)
+        val raster = MapRaster(map, size, footer, pixelWidth, pixelHeight, pixelsPerUnit, dimmed, style, labels)
+        if (raster != lastRaster) {
             updateRaster(raster)
             lastRaster = raster
         }
         surface.blit(graphics, rect.x, rect.y, guiScale)
+        if (style.heads) drawHeads(graphics, rect, scale, map, size, dimmed, style)
     }
+
+    private fun drawHeads(
+        graphics: GuiGraphicsExtractor,
+        rect: HudRect,
+        scale: Float,
+        map: DungeonMapSnapshot,
+        size: HudSize,
+        dimmed: Boolean,
+        style: MapStyle,
+    ) {
+        val projection = MapProjection(map.layout, mapArea(size))
+        val headSide = headSide(projection, style)
+        val tint = if (dimmed) ARGB.white(0.5f) else ARGB.white(1f)
+        val pose = graphics.pose()
+        for (player in map.players) {
+            val skin = skin(player) ?: continue
+            val x = projection.playerX(player.x)
+            val y = projection.playerY(player.y)
+            if (!projection.area.contains(x, y)) continue
+            val border = ColorUtil.scaleAlpha(markerColor(player, style), if (dimmed) 0.5f else 1f)
+            pose.pushMatrix()
+            try {
+                pose.translate(rect.x + x * scale, rect.y + y * scale)
+                pose.rotate(Math.toRadians(player.yaw + 180.0).toFloat())
+                pose.scale(headSide * scale / FACE_SIZE, headSide * scale / FACE_SIZE)
+                graphics.fill(-FACE_SIZE / 2 - 1, -FACE_SIZE / 2 - 1, FACE_SIZE / 2 + 1, FACE_SIZE / 2 + 1, border)
+                PlayerFaceExtractor.extractRenderState(graphics, skin, -FACE_SIZE / 2, -FACE_SIZE / 2, FACE_SIZE, tint)
+            } finally {
+                pose.popMatrix()
+            }
+        }
+    }
+
+    private fun skin(player: DungeonMapPlayer): PlayerSkin? {
+        val name = player.name ?: return null
+        val client = Minecraft.getInstance()
+        val local = client.player?.takeIf { it.gameProfile.name() == name }
+        return local?.skin ?: client.connection?.getPlayerInfo(name)?.skin ?: DefaultPlayerSkin.getDefaultSkin()
+    }
+
+    private fun markerColor(player: DungeonMapPlayer, style: MapStyle): Int =
+        player.dungeonClass?.let { ARGB.opaque(it.color) } ?: if (player.self) style.selfColor else style.teammateColor
+
+    private fun headSide(projection: MapProjection, style: MapStyle): Float =
+        (projection.roomSide * 0.42f).coerceIn(5f, 10f) * style.markerScale
+
+    private fun mapArea(size: HudSize) = UiRect(PADDING, PADDING, size.width - 2 * PADDING, size.width - 2 * PADDING)
+
+    private fun currentStyle(names: Boolean) = MapStyle(
+        backgroundAlpha = backgroundAlpha.value.toFloat(),
+        border = showBorder.value,
+        labels = showRoomLabels.value,
+        checkmarks = showCheckmarks.value,
+        arrows = showPlayerArrows.value,
+        heads = playerHeads.value,
+        names = names,
+        markerScale = markerScale.value.toFloat(),
+        checkmarkScale = checkmarkScale.value.toFloat(),
+        roomTextScale = roomTextScale.value.toFloat(),
+        doorWidth = doorWidth.value.toFloat(),
+        nameScale = nameScale.value.toFloat(),
+        classColoredNames = classColoredNames.value,
+        selfColor = ARGB.opaque(selfColor.value),
+        teammateColor = ARGB.opaque(teammateColor.value),
+        rooms = roomColors.mapValues { ARGB.opaque(it.value.value) },
+        doors = doorColors.mapValues { ARGB.opaque(it.value.value) },
+    )
 
     private fun updateRaster(raster: MapRaster) {
         val (map, size, footer, pixelWidth, pixelHeight, pixelsPerUnit) = raster
+        val style = raster.style
         val opacity = if (raster.dimmed) 0.5f else 1f
         surface.update(pixelWidth, pixelHeight) { canvas ->
             canvas.scale(pixelsPerUnit, pixelsPerUnit)
             val draw = UiDraw(canvas, 0f, 0f, pixelsPerUnit = pixelsPerUnit)
             val panel = UiRect(0f, 0f, size.width, size.height)
-            draw.fill(panel, ColorUtil.scaleAlpha(UiTheme.popup, raster.backgroundAlpha * opacity), UiTheme.cardRadius)
-            draw.border(panel, ColorUtil.scaleAlpha(UiTheme.outline, opacity), UiTheme.cardRadius)
+            draw.fill(panel, ColorUtil.scaleAlpha(UiTheme.popup, style.backgroundAlpha * opacity), UiTheme.cardRadius)
+            if (style.border) draw.border(panel, ColorUtil.scaleAlpha(UiTheme.outline, opacity), UiTheme.cardRadius)
 
-            val square = UiRect(PADDING, PADDING, size.width - 2 * PADDING, size.width - 2 * PADDING)
+            val square = mapArea(size)
             val projection = MapProjection(map.layout, square)
-            for (door in map.doors) drawDoor(draw, projection, door, opacity)
-            for (room in map.rooms) drawRoom(draw, projection, room, opacity)
-            for (room in map.rooms) drawRoomDetails(draw, projection, room, opacity, raster.showLabels)
-            for (player in map.players) drawPlayer(draw, projection, player, opacity, raster.showArrows)
+            for (door in map.doors) drawDoor(draw, projection, door, opacity, style)
+            for (room in map.rooms) drawRoom(draw, projection, room, opacity, style)
+            for (room in map.rooms) {
+                val lines = raster.labels[room]
+                if (lines == null) drawRoomDetails(draw, projection, room, opacity, style)
+                else drawRoomText(draw, projection, room, lines, opacity, style)
+            }
+            for (player in map.players) {
+                if (!style.heads || player.name == null) drawPlayer(draw, projection, player, opacity, style)
+                if (style.names && player.name != null) drawPlayerName(draw, projection, player, opacity, style)
+            }
 
             if (footer != null) {
                 draw.divider(PADDING, size.width - PADDING, size.width, ColorUtil.scaleAlpha(UiTheme.outline, opacity))
@@ -215,26 +453,21 @@ internal object DungeonMap : Feature(
         }
     }
 
-    private fun drawDoor(draw: UiDraw, projection: MapProjection, door: DungeonMapDoor, opacity: Float) {
+    private fun drawDoor(draw: UiDraw, projection: MapProjection, door: DungeonMapDoor, opacity: Float, style: MapStyle) {
         val bridge = projection.bridge(door.edge)
-        val width = projection.roomSide * 0.38f
+        val width = projection.roomSide * style.doorWidth
         val box = if (door.edge.from.y == door.edge.to.y) {
             UiRect(bridge.x - 1f, bridge.cy - width / 2, bridge.w + 2, width)
         } else {
             UiRect(bridge.cx - width / 2, bridge.y - 1f, width, bridge.h + 2)
         }
-        val color = when (door.type) {
-            DoorType.NORMAL -> 0xFF8A7567.toInt()
-            DoorType.WITHER -> 0xFF0A0B0E.toInt()
-            DoorType.BLOOD -> 0xFFE84750.toInt()
-            DoorType.ENTRANCE -> 0xFF68C87F.toInt()
-        }
+        val color = style.doors.getValue(door.type)
         if (door.type == DoorType.WITHER) draw.fill(box.inset(-1f), ColorUtil.scaleAlpha(0xFF52535B.toInt(), opacity), 1f)
         draw.fill(box, ColorUtil.scaleAlpha(color, opacity), 1f)
     }
 
-    private fun drawRoom(draw: UiDraw, projection: MapProjection, room: DungeonMapRoom, opacity: Float) {
-        val color = ColorUtil.scaleAlpha(roomColor(room.type), opacity)
+    private fun drawRoom(draw: UiDraw, projection: MapProjection, room: DungeonMapRoom, opacity: Float, style: MapStyle) {
+        val color = ColorUtil.scaleAlpha(style.rooms[room.type] ?: 0, opacity)
         for (cell in room.cells) draw.fill(projection.tile(cell), color)
         for (edge in room.bridges) draw.fill(projection.bridge(edge), color)
         for (cell in room.cells) {
@@ -250,10 +483,10 @@ internal object DungeonMap : Feature(
         }
     }
 
-    private fun drawRoomDetails(draw: UiDraw, projection: MapProjection, room: DungeonMapRoom, opacity: Float, showLabels: Boolean) {
+    private fun drawRoomDetails(draw: UiDraw, projection: MapProjection, room: DungeonMapRoom, opacity: Float, style: MapStyle) {
         val box = projection.tile(room.markerCell)
-        val label = if (showLabels) roomLabel(room.type) else null
-        val markColor = when (room.checkmark) {
+        val label = if (style.labels) roomLabel(room.type) else null
+        val markColor = if (!style.checkmarks) null else when (room.checkmark) {
             RoomCheckmark.NONE -> null
             RoomCheckmark.WHITE -> 0xFFF8FAFC.toInt()
             RoomCheckmark.GREEN -> 0xFF9BFFAC.toInt()
@@ -262,7 +495,7 @@ internal object DungeonMap : Feature(
         if (markColor != null) {
             val cx = box.cx
             val cy = if (label == null) box.cy else box.y + box.h * 0.31f
-            val extent = (box.w * 0.22f).coerceIn(2f, 5f)
+            val extent = (box.w * 0.22f).coerceIn(2f, 5f) * style.checkmarkScale
             val color = ColorUtil.scaleAlpha(markColor, opacity)
             if (room.checkmark == RoomCheckmark.FAILED) {
                 draw.line(cx - extent, cy - extent, cx + extent, cy + extent, color, 1.6f, PaintStrokeCap.ROUND)
@@ -279,14 +512,55 @@ internal object DungeonMap : Feature(
         }
     }
 
-    private fun drawPlayer(draw: UiDraw, projection: MapProjection, player: DungeonMapPlayer, opacity: Float, showArrows: Boolean) {
+    private fun drawRoomText(
+        draw: UiDraw,
+        projection: MapProjection,
+        room: DungeonMapRoom,
+        lines: List<String>,
+        opacity: Float,
+        style: MapStyle,
+    ) {
+        val area = projection.textArea(room)
+        val color = if (!style.checkmarks) UiTheme.text else when (room.checkmark) {
+            RoomCheckmark.NONE -> 0xFFC9CED6.toInt()
+            RoomCheckmark.WHITE -> 0xFFF8FAFC.toInt()
+            RoomCheckmark.GREEN -> 0xFF9BFFAC.toInt()
+            RoomCheckmark.FAILED -> 0xFFFF7474.toInt()
+        }
+        val preferred = ROOM_TEXT_SIZE * style.roomTextScale
+        val widest = lines.maxOf { SkijaFonts.measureWidth(it, preferred, strong = true) }
+        val fitted = minOf(preferred, preferred * (area.w - 2) / widest, (area.h - 2) / (lines.size * LINE_SPACING))
+        val textSize = (floor(fitted * 2) / 2).coerceAtLeast(MIN_TEXT_SIZE)
+        val lineHeight = textSize * LINE_SPACING
+        val top = area.cy - lineHeight * (lines.size - 1) / 2
+        val shaded = ColorUtil.scaleAlpha(color, opacity)
+        for ((index, line) in lines.withIndex()) {
+            centeredText(draw, line, area.cx, top + index * lineHeight, area.w - 1, shaded, textSize)
+        }
+    }
+
+    private fun drawPlayerName(draw: UiDraw, projection: MapProjection, player: DungeonMapPlayer, opacity: Float, style: MapStyle) {
+        val name = player.name ?: return
         val x = projection.playerX(player.x)
         val y = projection.playerY(player.y)
         if (!projection.area.contains(x, y)) return
-        val size = (projection.roomSide * 0.23f).coerceIn(2f, 5f)
-        val color = ColorUtil.scaleAlpha(if (player.self) 0xFFFFFFFF.toInt() else 0xFF9BD9F5.toInt(), opacity)
+        val size = NAME_SIZE * style.nameScale
+        val width = SkijaFonts.measureWidth(name, size, strong = true)
+        val top = y + headSide(projection, style) / 2 + 1.5f
+        val pill = UiRect(x - width / 2 - 1.5f, top, width + 3f, size + 2f)
+        val color = player.dungeonClass?.takeIf { style.classColoredNames }?.let { ARGB.opaque(it.color) } ?: UiTheme.text
+        draw.fill(pill, ColorUtil.scaleAlpha(0xC0141820.toInt(), opacity), 2f)
+        draw.text(name, x - width / 2, pill.cy, ColorUtil.scaleAlpha(color, opacity), size, strong = true)
+    }
+
+    private fun drawPlayer(draw: UiDraw, projection: MapProjection, player: DungeonMapPlayer, opacity: Float, style: MapStyle) {
+        val x = projection.playerX(player.x)
+        val y = projection.playerY(player.y)
+        if (!projection.area.contains(x, y)) return
+        val size = (projection.roomSide * 0.23f).coerceIn(2f, 5f) * style.markerScale
+        val color = ColorUtil.scaleAlpha(if (player.self) style.selfColor else style.teammateColor, opacity)
         val outline = ColorUtil.scaleAlpha(0xFF141820.toInt(), opacity)
-        if (!showArrows) {
+        if (!style.arrows) {
             draw.circle(x, y, size * 0.75f, outline)
             draw.circle(x, y, size * 0.5f, color)
             return
@@ -296,7 +570,7 @@ internal object DungeonMap : Feature(
         try {
             canvas.translate(x, y)
             canvas.rotate(player.yaw + 180f)
-            for ((stroke, width) in listOf(outline to 3f, color to 1.5f)) {
+            for ((stroke, width) in listOf(outline to 3f * style.markerScale, color to 1.5f * style.markerScale)) {
                 draw.line(-size * 0.65f, size * 0.45f, 0f, -size, stroke, width, PaintStrokeCap.ROUND)
                 draw.line(0f, -size, size * 0.65f, size * 0.45f, stroke, width, PaintStrokeCap.ROUND)
             }
@@ -312,24 +586,12 @@ internal object DungeonMap : Feature(
         draw.text(text, x - SkijaFonts.measureWidth(text, fitted, strong = true) / 2, y, color, fitted, strong = true)
     }
 
-    private fun roomColor(type: RoomType): Int = when (type) {
-        RoomType.EMPTY -> 0
-        RoomType.ENTRANCE -> 0xFF36784F.toInt()
-        RoomType.NORMAL -> 0xFF785443.toInt()
-        RoomType.BLOOD -> 0xFFA12F3A.toInt()
-        RoomType.FAIRY -> 0xFFA95178.toInt()
-        RoomType.PUZZLE -> 0xFF76519F.toInt()
-        RoomType.TRAP -> 0xFF9F612E.toInt()
-        RoomType.YELLOW -> 0xFF8A702A.toInt()
-        RoomType.UNEXPLORED -> 0xFF515761.toInt()
-    }
-
     private fun roomLabel(type: RoomType): String? = when (type) {
-        RoomType.PUZZLE -> "Puzzle"
-        RoomType.TRAP -> "Trap"
-        RoomType.BLOOD -> "Blood"
-        RoomType.FAIRY -> "Fairy"
-        RoomType.YELLOW -> "Yellow"
+        RoomType.PUZZLE -> "puzzle"
+        RoomType.TRAP -> "trap"
+        RoomType.BLOOD -> "blood"
+        RoomType.FAIRY -> "fairy"
+        RoomType.YELLOW -> "miniboss"
         else -> null
     }
 
@@ -343,9 +605,28 @@ internal object DungeonMap : Feature(
         val pixelHeight: Int,
         val pixelsPerUnit: Float,
         val dimmed: Boolean,
+        val style: MapStyle,
+        val labels: Map<DungeonMapRoom, List<String>>,
+    )
+
+    private data class MapStyle(
         val backgroundAlpha: Float,
-        val showLabels: Boolean,
-        val showArrows: Boolean,
+        val border: Boolean,
+        val labels: Boolean,
+        val checkmarks: Boolean,
+        val arrows: Boolean,
+        val heads: Boolean,
+        val names: Boolean,
+        val markerScale: Float,
+        val checkmarkScale: Float,
+        val roomTextScale: Float,
+        val doorWidth: Float,
+        val nameScale: Float,
+        val classColoredNames: Boolean,
+        val selfColor: Int,
+        val teammateColor: Int,
+        val rooms: Map<RoomType, Int>,
+        val doors: Map<DoorType, Int>,
     )
 
     private class MapProjection(val layout: DungeonMapLayout, val area: UiRect) {
@@ -362,6 +643,17 @@ internal object DungeonMap : Feature(
             val tile = tile(edge.from)
             return if (edge.from.y == edge.to.y) UiRect(tile.right, tile.y, gap, tile.h)
             else UiRect(tile.x, tile.bottom, tile.w, gap)
+        }
+
+        fun textArea(room: DungeonMapRoom): UiRect {
+            val minX = room.cells.minOf { it.x }
+            val minY = room.cells.minOf { it.y }
+            val maxX = room.cells.maxOf { it.x }
+            val maxY = room.cells.maxOf { it.y }
+            if (room.cells.size != (maxX - minX + 1) * (maxY - minY + 1)) return tile(room.markerCell)
+            val first = tile(DungeonMapCell(minX, minY))
+            val last = tile(DungeonMapCell(maxX, maxY))
+            return UiRect(first.x, first.y, last.right - first.x, last.bottom - first.y)
         }
 
         fun playerX(x: Float) = left + (x * DungeonMapParser.MAP_SIZE - layout.startX) * scale
@@ -419,10 +711,40 @@ internal object DungeonMap : Feature(
         val map = checkNotNull(DungeonMapParser.parse(
             colors, listOf(player(2, 3, 8, self = true), player(3, 2, 12), player(3, 0, 4)),
         ))
-        return map.copy(players = map.players.sortedBy(DungeonMapPlayer::self))
+        val team = listOf(
+            MapTeammate(PREVIEW_SELF, DungeonClass.HEALER, dead = false),
+            MapTeammate("archer", DungeonClass.ARCHER, dead = false),
+            MapTeammate("mage", DungeonClass.MAGE, dead = false),
+        )
+        return map.copy(players = DungeonMapTeam.label(map.players, team, PREVIEW_SELF).sortedBy(DungeonMapPlayer::self))
+    }
+
+    private fun previewLabels(map: DungeonMapSnapshot): Map<DungeonMapRoom, List<String>> {
+        if (!showRoomLabels.value) return emptyMap()
+        val mode = RoomTextMode.fromLabel(roomText.value)
+        val rooms = mapOf(
+            DungeonMapCell(1, 1) to (MapRoomIdentity("Museum", 5) to 3),
+            DungeonMapCell(2, 3) to (MapRoomIdentity("Banners", 1) to null),
+            DungeonMapCell(0, 2) to (MapRoomIdentity("Water Board", 0) to null),
+            DungeonMapCell(3, 1) to (MapRoomIdentity("Old Trap", 4) to 4),
+            DungeonMapCell(3, 0) to (MapRoomIdentity("Basement", 1) to 0),
+        )
+        return map.rooms.mapNotNull { room ->
+            val (identity, found) = room.cells.firstNotNullOfOrNull(rooms::get) ?: return@mapNotNull null
+            room to DungeonMapRoomText.lines(mode, identity, found)
+        }.filter { it.second.isNotEmpty() }.toMap()
     }
 
     private const val MAP_SLOT = 8
+    private const val LEAP_HIT_SLACK = 2f
+    private const val ROOM_SCAN_INTERVAL = 20
+    private const val FACE_SIZE = 8
+    private const val ROOM_TEXT_SIZE = 7f
+    private const val MIN_TEXT_SIZE = 5f
+    private const val LINE_SPACING = 1.1f
+    private const val NAME_SIZE = 5.5f
+    private const val PREVIEW_SELF = "you"
+    private val LEAP_ITEMS = setOf("SPIRIT_LEAP", "INFINITE_SPIRIT_LEAP")
     private const val MAP_CHECK_INTERVAL = 5
     private const val PADDING = 8f
     private const val FOOTER_HEIGHT = 16f

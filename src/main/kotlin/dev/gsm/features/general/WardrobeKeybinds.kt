@@ -6,6 +6,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.render.ContainerSearch
+import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.inventory.ContainerInput
@@ -21,6 +22,7 @@ internal object WardrobeKeybinds : Feature(
     private val previousPage = keybind("previous_page", "Previous page", WardrobeLogic.DEFAULT_PREVIOUS_KEY)
     private val nextPage = keybind("next_page", "Next page", WardrobeLogic.DEFAULT_NEXT_KEY)
     private val closeAfterEquip = toggle("close_after_equip", "Close after equip")
+    private val preventUnequip = toggle("prevent_unequip", "dont unequip with keys")
 
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 25) { event ->
@@ -36,6 +38,7 @@ internal object WardrobeKeybinds : Feature(
             if (menu !== player.containerMenu || !menu.carried.isEmpty) return@listen
             val slot = menu.slots.getOrNull(slotNumber) ?: return@listen
             if (!slot.isActive || !slot.hasItem() || slot.container === player.inventory) return@listen
+            if (preventUnequip.value && WardrobeLogic.isEquippedButton(slot.item.hoverName.string)) return@listen
             gameMode.handleContainerInput(menu.containerId, slotNumber, 0, ContainerInput.PICKUP, player)
             if (closeAfterEquip.value && WardrobeLogic.shouldCloseAfterEquip(slotNumber, SlotLock.wasLastClickBlocked())) {
                 client.schedule { if (client.gui.screen() === screen) screen.onClose() }
@@ -47,11 +50,12 @@ internal object WardrobeKeybinds : Feature(
 internal object WardrobeLogic {
     internal const val DEFAULT_PREVIOUS_KEY = "key.keyboard.left"
     internal const val DEFAULT_NEXT_KEY = "key.keyboard.right"
-    private val equipSlots = 36..44
+    internal val equipSlots = 36..44
     internal val defaultEquipKeys = (1..9).map { "key.keyboard.$it" }
-    private const val PREVIOUS_PAGE_SLOT = 45
-    private const val NEXT_PAGE_SLOT = 53
+    internal const val PREVIOUS_PAGE_SLOT = 45
+    internal const val NEXT_PAGE_SLOT = 53
     private val titlePattern = Regex("""^(?:\(\d+/\d+\) )?(Armor Sets|Equipment Sets)$""")
+    private val equippedButton = Regex("""^Slot \d+: Equipped$""")
 
     fun matchesTitle(title: String): Boolean = titlePattern.matches(title)
 
@@ -68,6 +72,8 @@ internal object WardrobeLogic {
         if (input == InputConstants.UNKNOWN) return null
         return resolveSlotForKey(title, input.name, equipKeys, previousKey, nextKey)?.also { event.consume() }
     }
+
+    fun isEquippedButton(name: String): Boolean = equippedButton.matches(stripFormatting(name).trim())
 
     fun shouldCloseAfterEquip(slot: Int, clickBlocked: Boolean): Boolean = !clickBlocked && slot in equipSlots
 

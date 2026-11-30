@@ -82,3 +82,52 @@ internal fun parseRelicPickup(line: String): RelicPickup? {
     if (player.isBlank()) return null
     return RelicPickup(player, WitherDragon.entries.first { it.label == color })
 }
+
+internal fun arrowCount(hits: Int): String = if (hits == 1) "1 arrow" else "$hits arrows"
+
+internal fun dragonKillMessage(dragon: WitherDragon, aliveTicks: Int, arrowHits: Int?): String {
+    val arrows = arrowHits?.let { " · ${arrowCount(it)}" }.orEmpty()
+    return "${dragon.label} dragon killed in ${tickSeconds(aliveTicks)}$arrows"
+}
+
+internal class DimensionalSlashZones {
+    data class ChunkBlocks(val glowstone: Set<BlockPos>, val packedIce: Set<BlockPos>)
+
+    private val baseline = mutableSetOf<BlockPos>()
+    private val fromIce = mutableSetOf<BlockPos>()
+    private val knownChunks = mutableSetOf<Long>()
+    private var lastIce = emptySet<BlockPos>()
+
+    var slashBlocks = emptySet<BlockPos>()
+        private set
+
+    fun observe(chunks: Map<Long, ChunkBlocks>) {
+        for ((chunk, blocks) in chunks) {
+            if (chunk !in knownChunks) baseline += blocks.glowstone
+        }
+        knownChunks += chunks.keys
+        val glowstone = chunks.values.flatMapTo(mutableSetOf()) { it.glowstone }
+        fromIce += glowstone.filter { it in lastIce }
+        fromIce.retainAll(glowstone)
+        lastIce = chunks.values.flatMapTo(mutableSetOf()) { it.packedIce }
+        slashBlocks = glowstone - baseline - fromIce
+    }
+
+    fun inside(x: Double, y: Double, z: Double): Boolean = slashBlocks.any { block ->
+        x >= block.x - REACH && x <= block.x + REACH &&
+            y >= block.y - REACH && y <= block.y + REACH &&
+            z >= block.z - REACH && z <= block.z + REACH
+    }
+
+    fun clear() {
+        baseline.clear()
+        fromIce.clear()
+        knownChunks.clear()
+        lastIce = emptySet()
+        slashBlocks = emptySet()
+    }
+
+    private companion object {
+        const val REACH = 5.0
+    }
+}

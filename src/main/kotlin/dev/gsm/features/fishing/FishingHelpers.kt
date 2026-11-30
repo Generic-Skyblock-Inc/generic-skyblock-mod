@@ -1,12 +1,15 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.ParticleSpawnCheck
 import dev.gsm.core.event.ParticlePacketTap
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.SoundPlayCheck
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
@@ -14,6 +17,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.fishing.FishingHelpersLogic.GoldenFishStatus
 import dev.gsm.features.fishing.FishingHelpersLogic.Totem
 import dev.gsm.ui.hud.HudManager
@@ -25,12 +29,19 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.entity.projectile.FishingHook
+import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
+import java.text.NumberFormat
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -52,6 +63,7 @@ internal object FishingHelpers : Feature(
         toggle("golden_fish_highlight", "Highlight Golden Fish", true).describedAs("boxes the fish with its catch progress")
     }
     private val goldfinLevel = group("Golden Fish") { slider("goldfin_level", "Goldfin attribute level", 0.0, 0.0..10.0) }
+    private val goldenFishSpawnAlert = group("Golden Fish") { toggle("golden_fish_spawn_alert", "spawn alert", true) }
     private val throwWarning = group("Golden Fish") { toggle("throw_warning", "Throw rod warning", true) }
     private val throwWarningSeconds = group("Golden Fish") { slider("throw_warning_seconds", "Warn before timeout (s)", 20.0, 0.0..60.0) }
     private val goldenFishHud = group("Golden Fish") {
@@ -66,12 +78,36 @@ internal object FishingHelpers : Feature(
     private val totemRange = group("Totem of Corruption") { toggle("totem_range", "Show totem range", true) }
     private val totemColor = group("Totem of Corruption") { color("totem_color", "Totem range color", 0xC0AA00AA.toInt()) }
     private val totemWarningSeconds = group("Totem of Corruption") { slider("totem_warning_seconds", "Expiry warning (s)", 10.0, 0.0..60.0) }
+    private val hideTotemParticles = group("Totem of Corruption") { toggle("totem_hide_particles", "hide totem particles") }
     private val totemHud = group("Totem of Corruption") {
         hud("totem_hud", "Totem of Corruption", HudBounds(x = 8f, y = 160f), listOf("Remaining: 02:30", "Owner: Steve"))
     }
 
+    private val bobberTimer = group("Bobber") { toggle("bobber_timer", "bobber timer", true) }
+    private val startOnLiquid = group("Bobber") { toggle("start_on_liquid", "start when bobber lands") }
+    private val biteTitle = group("Bobber") { toggle("bite_title", "title on bite") }
+    private val biteSound = group("Bobber") { toggle("bite_sound", "sound on bite") }
+    private val bobberHud = group("Bobber") {
+        hud("bobber_hud", "bobber", HudBounds(x = 0f, y = 30f, anchor = HudAnchor.CENTER), listOf("bobber: 12.4s", "fish: !!!"))
+    }
+
+    private val baitDisplay = group("Bait") { toggle("bait_display", "current bait", true) }
+    private val noBaitWarning = group("Bait") { toggle("no_bait_warning", "no bait warning", true) }
+    private val baitChangeWarning = group("Bait") { toggle("bait_change_warning", "bait change warning", true) }
+    private val baitHud = group("Bait") {
+        hud("bait_hud", "bait", HudBounds(x = 8f, y = 100f), listOf("bait: Carrot Bait x412"))
+    }
+
+    private val hideOthersBobbers = group("Hide") { toggle("hide_others_bobbers", "hide other players bobbers") }
+    private val hideChumBuckets = group("Hide") { toggle("hide_chum_buckets", "hide other players chum buckets") }
+    private val muteBanshee = group("Hide") { toggle("mute_banshee", "mute banshee screams") }
+    private val muteJadeDragon = group("Hide") { toggle("mute_jade_dragon", "mute jade dragon") }
+    private val muteReindrakeGifts = group("Hide") { toggle("mute_reindrake_gifts", "mute reindrake gifts") }
+    private val hideTadgang = group("Hide") { toggle("hide_tadgang_nametags", "hide tadgang nametags") }
+
     private val logger = LoggerFactory.getLogger("GSM Fishing Helpers")
     private val particleTap = ParticlePacketTap(logger, "geyser")
+    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val goldenFish = FishingHelpersLogic.GoldenFishTimer()
     private val goldenFishSighting = GoldenFishSighting()
     private var goldenFishEntity: ArmorStand? = null
@@ -80,6 +116,9 @@ internal object FishingHelpers : Feature(
     private var lavaHookId: Int? = null
     private var totems = emptyList<TotemSighting>()
     private var ticks = 0
+    private val bobber = BobberWatch()
+    private val bait = BaitWatch()
+    private var chumStands = emptySet<Int>()
 
     private data class TotemSighting(val totem: Totem, val center: Vec3)
 
@@ -87,14 +126,23 @@ internal object FishingHelpers : Feature(
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar || GsmMod.skyBlock.island != SkyBlockIsland.CRIMSON_ISLE) return@listen
-            FishingHelpersLogic.goldenFishMessage(event.plain)?.let { goldenFish.message(it, nowMs()) }
+            val message = FishingHelpersLogic.goldenFishMessage(event.plain) ?: return@listen
+            goldenFish.message(message, nowMs())
+            if (message == FishingHelpersLogic.GoldenFishMessage.SPAWN && goldenFishSpawnAlert.value) {
+                ClientFeedback.sendTitle("Golden Fish", "spawned")
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            }
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        listen<ParticleSpawnCheck>(GsmMod.events, handler = ::hideGeyserParticle)
+        listen<ParticleSpawnCheck>(GsmMod.events, handler = ::hideParticle)
+        listen<EntityRenderCheck>(GsmMod.events, handler = ::hideEntity)
+        listen<SoundPlayCheck>(GsmMod.events) { check -> if (muted(check.sound)) check.cancel() }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerTextHud(this, goldenFishHud, "Golden Fish", ::goldenFishLines)
         HudManager.registerTextHud(this, totemHud, "Totem of Corruption", ::totemLines)
+        HudManager.registerTextHud(this, bobberHud, ::bobberLines)
+        HudManager.registerTextHud(this, baitHud, ::baitLines)
     }
 
     override fun onDisable() = clear()
@@ -120,6 +168,56 @@ internal object FishingHelpers : Feature(
             }
         }
         if (++ticks % TOTEM_SCAN_TICKS == 0) scanTotems(level, player.position(), player.gameProfile.name())
+        if (ticks % BAIT_SCAN_TICKS == 0) readBait(player, now)
+        if (ticks % CHUM_SCAN_TICKS == 0) scanChumBuckets(level, player)
+        watchBobber(level, player, now)
+    }
+
+    private fun watchBobber(level: ClientLevel, player: LocalPlayer, now: Long) {
+        val hook = player.fishing?.takeIf { it.isAlive }
+        val cue = hook?.let { OwnBobber.cue(level, player, it) }
+        val update = bobber.update(hook?.id, cue, now)
+        if (hook != null && (hook.isInWater || hook.isInLava)) bobber.landed(now)
+        if (update.cast && noBaitWarning.value && GsmMod.skyBlock.inSkyBlock && bait.cast(now) != null) {
+            ClientFeedback.sendTitle("no bait")
+            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+            ClientFeedback.sendClientMessage("youre not using any bait")
+        }
+        if (!update.bite || !bobberTimer.value) return
+        if (biteTitle.value) ClientFeedback.sendTitle("!!!", stay = 15)
+        if (biteSound.value) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 2f)
+    }
+
+    private fun readBait(player: LocalPlayer, now: Long) {
+        val holdingRod = GsmMod.skyBlock.inSkyBlock && player.mainHandItem.`is`(Items.FISHING_ROD)
+        val stack = player.inventory.getItem(BAIT_SLOT)
+        val current = if (stack.isEmpty) null else SkyBlockItemUtil.metadata(stack).let { Bait.read(it.displayName, it.lore) }
+        val warning = bait.observe(holdingRod, current, now) as? BaitWatch.Warning.Changed ?: return
+        if (!baitChangeWarning.value) return
+        ClientFeedback.sendTitle("bait changed", warning.to)
+        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+        ClientFeedback.sendClientMessage("bait changed: ${warning.from} -> ${warning.to}")
+    }
+
+    private fun bobberLines(): List<String> {
+        if (!bobberTimer.value) return emptyList()
+        val state = bobber.state ?: return emptyList()
+        val start = if (startOnLiquid.value) state.landedAt ?: return emptyList() else state.castAt
+        val elapsed = (nowMs() - start) / 100 / 10.0
+        return buildList {
+            add("bobber: ${elapsed}s")
+            when (val cue = state.cue) {
+                BobberCue.Waiting -> Unit
+                is BobberCue.Approaching -> add("fish: ${cue.seconds}")
+                BobberCue.Bite -> add("fish: !!!")
+            }
+        }
+    }
+
+    private fun baitLines(): List<String> {
+        if (!baitDisplay.value || !bait.knowsBait(nowMs())) return emptyList()
+        val current = bait.current ?: return listOf("bait: none")
+        return listOf("bait: ${current.name} x${numbers.format(current.remaining)}")
     }
 
     private fun trackGoldenFish(level: ClientLevel, position: Vec3, now: Long) {
@@ -139,7 +237,7 @@ internal object FishingHelpers : Feature(
     }
 
     private fun scanTotems(level: ClientLevel, position: Vec3, playerName: String) {
-        if (!totemOverlay.value && !totemRange.value) {
+        if (!totemOverlay.value && !totemRange.value && !hideTotemParticles.value) {
             totems = emptyList()
             return
         }
@@ -205,7 +303,7 @@ internal object FishingHelpers : Feature(
         val ranges = if (totemRange.value) totems else emptyList()
         renderGoldenFish(event, camera)
         if (geyserCenter == null && ranges.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = false) {
+        WorldRenderUtil.drawGizmos(event.context) {
             if (geyserCenter != null) {
                 val color = geyserColor.value
                 val half = FishingHelpersLogic.GEYSER_HALF_WIDTH
@@ -233,14 +331,63 @@ internal object FishingHelpers : Feature(
         val color = if (pull) GOLDEN_FISH_PULL_COLOR else GOLDEN_FISH_COLOR
         val label = "Golden Fish ${status.interactions}/${FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS}" +
             (if (pull) " PULL" else "") + " · ${formatDuration(status.despawnMillis + 999)}"
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitBox(this, box, color, ColorUtil.withAlpha(color, 0x40))
             WorldRenderUtil.emitDistanceText(this, camera, (box.minX + box.maxX) / 2, box.maxY + 0.5, (box.minZ + box.maxZ) / 2,
                 label, color, maxDistanceSq = GOLDEN_FISH_LABEL_RANGE * GOLDEN_FISH_LABEL_RANGE)
         }
     }
 
-    private fun hideGeyserParticle(check: ParticleSpawnCheck) {
+    private fun scanChumBuckets(level: ClientLevel, player: LocalPlayer) {
+        if (!hideChumBuckets.value || !GsmMod.skyBlock.inSkyBlock) {
+            chumStands = emptySet()
+            return
+        }
+        val stands = level.getEntitiesOfClass(ArmorStand::class.java, AABB.ofSize(player.position(), CHUM_SCAN_SIZE,
+            CHUM_SCAN_SIZE, CHUM_SCAN_SIZE)).map { stand ->
+            ChumBuckets.Stand(stand.id, stand.customName?.string, stand.x, stand.z,
+                ChumBuckets.isBucket(stand.getItemBySlot(EquipmentSlot.HEAD).hoverName.string))
+        }
+        chumStands = ChumBuckets.hidden(stands, player.gameProfile.name())
+    }
+
+    private fun hideEntity(check: EntityRenderCheck) {
+        when (val entity = check.entity) {
+            is ArmorStand -> if (entity.id in chumStands || hidesTadgang(entity)) check.hide()
+            is FishingHook -> if (hideOthersBobbers.value && GsmMod.skyBlock.inSkyBlock &&
+                entity.playerOwner !== Minecraft.getInstance().player) check.hide()
+        }
+    }
+
+    private fun muted(sound: SoundInstance): Boolean = when (GsmMod.skyBlock.island) {
+        SkyBlockIsland.BACKWATER_BAYOU -> muteBanshee.value && sound.identifier == BANSHEE_SOUND && resolved(sound).pitch < BANSHEE_MAX_PITCH
+        SkyBlockIsland.GALATEA -> muteJadeDragon.value && FishingMutes.isJadeDragonSound(sound.identifier, GsmMod.skyBlock.area)
+        SkyBlockIsland.JERRYS_WORKSHOP -> muteReindrakeGifts.value && FishingMutes.isGiftSound(sound.identifier) &&
+            FishingMutes.isGiftVolume(resolved(sound).volume)
+        else -> false
+    }
+
+    private fun resolved(sound: SoundInstance): SoundInstance {
+        if (sound.sound == null) {
+            //? if >=26.3 {
+            /*sound.getOrResolve(Minecraft.getInstance().soundManager)
+            *///?} else {
+            sound.resolve(Minecraft.getInstance().soundManager)
+            //?}
+        }
+        return sound
+    }
+
+    private fun hidesTadgang(stand: ArmorStand): Boolean =
+        hideTadgang.value && GsmMod.skyBlock.island == SkyBlockIsland.GALATEA &&
+            stand.customName?.string?.let(FishingMutes::isTadgangNametag) == true
+
+    private fun hideParticle(check: ParticleSpawnCheck) {
+        if (hideTotemParticles.value && check.particle.type == ParticleTypes.WITCH && totems.isNotEmpty()) {
+            val position = Vec3(check.x, check.y, check.z)
+            if (totems.any { it.center.closerThan(position, TOTEM_PARTICLE_RANGE) }) check.cancel()
+            return
+        }
         if (!hideGeyserParticles.value || check.particle.type != ParticleTypes.CLOUD) return
         if (!onCrimsonIsle() || GsmMod.skyBlock.area != FishingHelpersLogic.GEYSER_AREA) return
         val center = geyser ?: return
@@ -285,10 +432,20 @@ internal object FishingHelpers : Feature(
         goldenFishEntity = null
         totemWarnings.clear()
         totems = emptyList()
+        chumStands = emptySet()
         ticks = 0
+        bobber.clear()
+        bait.clear()
     }
 
     private const val TOTEM_SCAN_TICKS = 20
+    private const val BAIT_SCAN_TICKS = 10
+    private const val BAIT_SLOT = 8
+    private const val CHUM_SCAN_TICKS = 10
+    private const val CHUM_SCAN_SIZE = 48.0
+    private const val TOTEM_PARTICLE_RANGE = 4.5
+    private const val BANSHEE_MAX_PITCH = 0.5f
+    private val BANSHEE_SOUND = SoundEvents.GHAST_AMBIENT.location()
     private const val GOLDEN_FISH_SCAN_TICKS = 5
     private const val GOLDEN_FISH_SCAN_SIZE = 64.0
     private const val GOLDEN_FISH_LABEL_RANGE = 24.0

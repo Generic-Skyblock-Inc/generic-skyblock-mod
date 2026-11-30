@@ -3,7 +3,7 @@ package dev.gsm.features.render
 import kotlin.math.abs
 import kotlin.math.floor
 
-internal enum class TeleportKind { INSTANT_TRANSMISSION, ETHER_TRANSMISSION, WITHER_IMPACT }
+internal enum class TeleportKind { INSTANT_TRANSMISSION, ETHER_TRANSMISSION, SINRECALL_TRANSMISSION, WITHER_IMPACT }
 
 internal data class TeleportAbility(val kind: TeleportKind, val range: Int)
 
@@ -33,16 +33,24 @@ internal fun interface BlockPassability {
 
 internal object TeleportLogic {
     private val witherImpactItems = setOf("NECRON_BLADE", "ASTRAEA", "HYPERION", "SCYLLA", "VALKYRIE")
+    private val witherImpactScrolls = setOf("IMPLOSION_SCROLL", "SHADOW_WARP_SCROLL", "WITHER_SHIELD_SCROLL")
     private const val INSTANT_RANGE = 8
     private const val ETHER_RANGE = 57
+    private const val SINRECALL_RANGE = 4
     private const val WITHER_IMPACT_RANGE = 10
 
-    fun ability(itemId: String?, tunedTransmission: Int, etherMerged: Boolean, sneaking: Boolean): TeleportAbility? = when (itemId) {
+    fun ability(
+        itemId: String?, tunedTransmission: Int, etherMerged: Boolean, sneaking: Boolean, abilityScrolls: Set<String> = emptySet(),
+    ): TeleportAbility? = when (itemId) {
         "ASPECT_OF_THE_END", "ASPECT_OF_THE_VOID" ->
             if (sneaking && etherMerged) TeleportAbility(TeleportKind.ETHER_TRANSMISSION, ETHER_RANGE + tunedTransmission)
             else TeleportAbility(TeleportKind.INSTANT_TRANSMISSION, INSTANT_RANGE + tunedTransmission)
         "ETHERWARP_CONDUIT" -> TeleportAbility(TeleportKind.ETHER_TRANSMISSION, ETHER_RANGE + tunedTransmission)
-        in witherImpactItems -> TeleportAbility(TeleportKind.WITHER_IMPACT, WITHER_IMPACT_RANGE)
+        "SINSEEKER_SCYTHE" -> TeleportAbility(TeleportKind.SINRECALL_TRANSMISSION, SINRECALL_RANGE)
+        in witherImpactItems ->
+            if ("ULTIMATE_WITHER_SCROLL" in abilityScrolls || abilityScrolls.containsAll(witherImpactScrolls)) {
+                TeleportAbility(TeleportKind.WITHER_IMPACT, WITHER_IMPACT_RANGE)
+            } else null
         else -> null
     }
 
@@ -51,7 +59,7 @@ internal object TeleportLogic {
         blocks: BlockPassability,
     ): BlockTarget? = when (ability.kind) {
         TeleportKind.ETHER_TRANSMISSION -> etherwarp(x, y, z, dx, dy, dz, ability.range, blocks)
-        TeleportKind.INSTANT_TRANSMISSION, TeleportKind.WITHER_IMPACT ->
+        TeleportKind.INSTANT_TRANSMISSION, TeleportKind.SINRECALL_TRANSMISSION, TeleportKind.WITHER_IMPACT ->
             straightLine(x, y, z, dx, dy, dz, ability.range, eyeHeight, blocks)
     }
 

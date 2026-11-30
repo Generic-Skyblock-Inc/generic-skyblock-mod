@@ -48,10 +48,7 @@ internal object HoppityLogic {
         operator fun get(meal: Meal): EggStatus? = meals[meal]
 
         fun updateHunt(now: Long): Boolean {
-            val elapsed = now - SkyBlockCalendar.EPOCH_MS
-            val year = if (elapsed >= 0 && elapsed % SkyBlockCalendar.YEAR_MS < HUNT_DURATION) {
-                elapsed / SkyBlockCalendar.YEAR_MS + 1
-            } else null
+            val year = huntYear(now)
             if (huntYear != year) {
                 meals.clear()
                 huntYear = year
@@ -72,6 +69,11 @@ internal object HoppityLogic {
             huntYear = null
             meals.clear()
         }
+    }
+
+    fun huntYear(now: Long): Long? {
+        val elapsed = now - SkyBlockCalendar.EPOCH_MS
+        return if (elapsed >= 0 && elapsed % SkyBlockCalendar.YEAR_MS < HUNT_DURATION) elapsed / SkyBlockCalendar.YEAR_MS + 1 else null
     }
 
     private const val HUNT_DURATION = 3 * SkyBlockCalendar.MONTH_MS
@@ -99,7 +101,7 @@ internal object ChocolateFactory {
         val best: Upgrade? get() = upgrades.firstOrNull()
     }
 
-    data class ChocolateFactorySnapshot(val analysis: Analysis, val strayRabbits: Map<Int, StrayRabbit>)
+    data class ChocolateFactorySnapshot(val analysis: Analysis, val strayRabbits: Map<Int, StrayRabbit>, val readyTowerSlot: Int?)
 
     class SnapshotCache {
         private var menu: Any? = null
@@ -123,7 +125,7 @@ internal object ChocolateFactory {
                     strayRabbit(slot.name)?.let { put(slot.index, it) }
                 }
             }
-            val next = ChocolateFactorySnapshot(analyze(lore), rabbits)
+            val next = ChocolateFactorySnapshot(analyze(lore), rabbits, readyTowerSlot(lore))
             this.menu = menu
             previousItems = items
             snapshot = next
@@ -151,10 +153,17 @@ internal object ChocolateFactory {
     private val production = Regex("""(?<![+\d.,])($DECIMAL) Chocolate per second""")
     private val cost = Regex("""\bCost:?\s+($INTEGER) Chocolate\b""")
     private val status = Regex("""\bStatus: (ACTIVE|INACTIVE)\b""")
+    private val towerCharges = Regex("""\bCharges: (\d+)/\d+""")
     private val totalMultiplier = Regex("""\bTotal Multiplier: ($DECIMAL)x\b""")
     private val flatGain = Regex("""\+\s*($DECIMAL) Chocolate(?:/s| per second)\b""")
     private val bareGain = Regex("""\+\s*($DECIMAL)""")
     private val multiplierGain = Regex("""\+\s*($DECIMAL)x Chocolate per second\b""")
+
+    fun readyTowerSlot(slots: List<SlotLore>): Int? = slots.firstOrNull { slot ->
+        val lore = slot.lore.map { stripFormatting(it).trim() }
+        val charges = lore.firstNotNullOfOrNull { towerCharges.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        charges != null && charges > 0 && lore.any { status.find(it)?.groupValues?.get(1) == TowerStatus.INACTIVE.name }
+    }?.index
 
     fun strayRabbit(raw: String): StrayRabbit? {
         val name = stripFormatting(raw).trim()

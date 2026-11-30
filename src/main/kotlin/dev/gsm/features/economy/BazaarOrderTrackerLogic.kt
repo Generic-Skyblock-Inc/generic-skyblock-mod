@@ -1,0 +1,161 @@
+package dev.gsm.features.economy
+
+import dev.gsm.core.data.PriceService.BazaarPrice
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatCoins
+import dev.gsm.util.stripFormatting
+import kotlinx.serialization.Serializable
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+internal object BazaarOrderTrackerLogic {
+    enum class OrderType { BUY, SELL }
+
+    @Serializable
+    data class Order(
+        val type: OrderType,
+        val product: String,
+        val amount: Int,
+        val pricePerUnit: Double,
+        val filled: Int = 0,
+        val full: Boolean = false,
+        val claimable: Boolean = false,
+    ) {
+        val key: OrderKey get() = OrderKey(type, product, pricePerUnit)
+    }
+
+    data class OrderKey(val type: OrderType, val product: String, val pricePerUnit: Double)
+
+    sealed interface ChatUpdate {
+        data class Setup(val type: OrderType, val product: String, val amount: Int, val totalCoins: Double) : ChatUpdate
+        data class Filled(val type: OrderType, val product: String, val amount: Int) : ChatUpdate
+        data class Claimed(val type: OrderType, val product: String, val amount: Int, val pricePerUnit: Double) : ChatUpdate
+        data class SellCancelled(val product: String, val amount: Int) : ChatUpdate
+    }
+
+    private const val NUMBER = "[0-9][0-9,]*(?:\\.[0-9]+)?"
+    private val ordersTitle = Regex("(?:Your|Co-op) Bazaar Orders")
+    private val itemName = Regex("(BUY|SELL) (.+)")
+    private val amountLine = Regex("(?:Order|Offer) amount: ($NUMBER)x")
+    private val priceLine = Regex("Price per unit: ($NUMBER) coins")
+    private val filledLine = Regex("Filled: ([0-9.,]+[kKmM]?)/[0-9.,]+[kKmM]? (\\S+)")
+    private val claimLine = Regex("You have $NUMBER (?:items?|coins) to claim!")
+    private val ownerLine = Regex("By: (?:\\[[^]]+] )?(\\S+)")
+    private val setup = Regex("\\[Bazaar] (Buy Order|Sell Offer) Setup! ($NUMBER)x (.+) for ($NUMBER) coins\\.")
+    private val filled = Regex("\\[Bazaar] Your (Buy Order|Sell Offer) for ($NUMBER)x (.+) was filled!")
+    private val claimedBuy = Regex("\\[Bazaar] Claimed ($NUMBER)x (.+) worth ($NUMBER) coins bought for ($NUMBER) each!")
+    private val claimedSell = Regex("\\[Bazaar] Claimed ($NUMBER) coins from selling ($NUMBER)x (.+) at ($NUMBER) each!")
+    private val sellCancelled = Regex("\\[Bazaar] Cancelled! Refunded ($NUMBER)x (.+) from cancelling Sell Offer!")
+
+    fun isOrdersMenu(title: String): Boolean = ordersTitle.matches(clean(title))
+
+    fun parseOrder(name: String, lore: List<String>, playerName: String?): Order? {
+        val (typeText, product) = itemName.matchEntire(clean(name))?.destructured ?: return null
+        val lines = lore.map(::clean)
+        val owner = lines.firstNotNullOfOrNull { ownerLine.matchEntire(it)?.groupValues?.get(1) }
+        if (owner != null && playerName != null && !owner.equals(playerName, ignoreCase = true)) return null
+        val amount = lines.firstNotNullOfOrNull { amountLine.matchEntire(it)?.groupValues?.get(1)?.let(::integer) } ?: return null
+        val price = lines.firstNotNullOfOrNull { priceLine.matchEntire(it)?.groupValues?.get(1)?.let(::decimal) } ?: return null
+        val progress = lines.firstNotNullOfOrNull(filledLine::matchEntire)
+        val full = progress?.groupValues?.get(2) == "100%!"
+        val filledAmount = if (full) amount else progress?.groupValues?.get(1)?.let(SkyBlockNumbers::parseCompactNumber)?.toInt() ?: 0
+        val claimable = lines.any(claimLine::matches)
+        return Order(orderType(typeText), product, amount, price, filledAmount.coerceIn(0, amount), full, claimable)
+    }
+
+    fun parseChat(message: String): ChatUpdate? {
+        val text = clean(message)
+        setup.matchEntire(text)?.destructured?.let { (type, amount, product, coins) ->
+            return ChatUpdate.Setup(orderType(type), product, integer(amount) ?: return null, decimal(coins) ?: return null)
+        }
+        filled.matchEntire(text)?.destructured?.let { (type, amount, product) ->
+            return ChatUpdate.Filled(orderType(type), product, integer(amount) ?: return null)
+        }
+        claimedBuy.matchEntire(text)?.destructured?.let { (amount, product, _, each) ->
+            return ChatUpdate.Claimed(OrderType.BUY, product, integer(amount) ?: return null, decimal(each) ?: return null)
+        }
+        claimedSell.matchEntire(text)?.destructured?.let { (_, amount, product, each) ->
+            return ChatUpdate.Claimed(OrderType.SELL, product, integer(amount) ?: return null, decimal(each) ?: return null)
+        }
+        sellCancelled.matchEntire(text)?.destructured?.let { (amount, product) ->
+            return ChatUpdate.SellCancelled(product, integer(amount) ?: return null)
+        }
+        return null
+    }
+
+    fun apply(orders: List<Order>, update: ChatUpdate): List<Order> = when (update) {
+        is ChatUpdate.Setup -> orders + Order(update.type, update.product, update.amount, update.totalCoins / update.amount)
+        is ChatUpdate.Filled -> {
+            val index = orders.indexOfFirst { it.type == update.type && it.product == update.product && it.amount == update.amount && !it.full }
+                .takeIf { it >= 0 } ?: orders.indexOfFirst { it.type == update.type && it.product == update.product && !it.full }
+            if (index < 0) orders else orders.replaced(index) { it.copy(filled = it.amount, full = true, claimable = true) }
+        }
+        is ChatUpdate.Claimed -> {
+            val candidates = orders.withIndex().filter { (_, order) -> order.type == update.type && order.product == update.product }
+            val index = candidates.minByOrNull { (_, order) -> abs(order.pricePerUnit - update.pricePerUnit) }?.index
+            if (index == null) {
+                orders
+            } else {
+                val order = orders[index]
+                if (order.full || update.amount >= order.amount) {
+                    orders.filterIndexed { position, _ -> position != index }
+                } else {
+                    orders.replaced(index) {
+                        it.copy(amount = it.amount - update.amount, filled = (it.filled - update.amount).coerceAtLeast(0), claimable = false)
+                    }
+                }
+            }
+        }
+        is ChatUpdate.SellCancelled -> {
+            val index = orders.indexOfFirst { it.type == OrderType.SELL && it.product == update.product && it.amount - it.filled == update.amount }
+                .takeIf { it >= 0 } ?: orders.indexOfFirst { it.type == OrderType.SELL && it.product == update.product }
+            if (index < 0) orders else orders.filterIndexed { position, _ -> position != index }
+        }
+    }
+
+    fun isOutdated(type: OrderType, pricePerUnit: Double, quote: BazaarPrice?): Boolean {
+        if (quote == null) return false
+        return when (type) {
+            OrderType.BUY -> quote.sellPrice > pricePerUnit + PRICE_TOLERANCE
+            OrderType.SELL -> quote.buyPrice > 0.0 && quote.buyPrice < pricePerUnit - PRICE_TOLERANCE
+        }
+    }
+
+    fun isOutdated(order: Order, quote: BazaarPrice?): Boolean = !order.full && isOutdated(order.type, order.pricePerUnit, quote)
+
+    fun orderType(name: String): OrderType = if (name.startsWith("BUY", ignoreCase = true)) OrderType.BUY else OrderType.SELL
+
+    fun hudLine(order: Order, outdated: Boolean): String {
+        val type = if (order.type == OrderType.BUY) "buy" else "sell"
+        val status = when {
+            order.full -> "filled"
+            outdated -> if (order.type == OrderType.BUY) "outbid" else "undercut"
+            order.filled > 0 -> "${(order.filled * 100.0 / order.amount).roundToInt()}%"
+            else -> null
+        }
+        val base = "$type ${amounts.format(order.amount)}x ${order.product} ${formatPrice(order.pricePerUnit)}"
+        return if (status == null) base else "$base $status"
+    }
+
+    fun alertText(order: Order): String {
+        val verb = if (order.type == OrderType.BUY) "buy order outbid" else "sell offer undercut"
+        return "$verb: ${order.product}"
+    }
+
+    private fun formatPrice(price: Double): String = if (price >= 10_000.0) formatCoins(price) else
+        NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 1 }.format(price)
+
+    private inline fun List<Order>.replaced(index: Int, change: (Order) -> Order): List<Order> =
+        mapIndexed { position, order -> if (position == index) change(order) else order }
+
+    private fun integer(text: String): Int? = SkyBlockNumbers.parseGroupedLong(text)?.takeIf { it in 1..Int.MAX_VALUE }?.toInt()
+
+    private fun decimal(text: String): Double? = SkyBlockNumbers.parseGroupedDouble(text)?.takeIf { it > 0.0 }
+
+    private fun clean(text: String) = stripFormatting(text).trim()
+
+    private val amounts = NumberFormat.getIntegerInstance(Locale.US)
+    private const val PRICE_TOLERANCE = 0.05
+}

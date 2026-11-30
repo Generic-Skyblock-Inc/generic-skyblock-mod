@@ -15,7 +15,7 @@ internal object PlayerStatusParser {
 
     private const val GOD_POTION_ACTIVE = "You have a God Potion active!"
     private val cookieHeading = Regex("""Cookie Buff:?""", RegexOption.IGNORE_CASE)
-    private val effectsHeading = Regex("""Active Effects:?""", RegexOption.IGNORE_CASE)
+    private val effectsHeading = Regex("""Active Effects(?::|: \(\d+\))?""", RegexOption.IGNORE_CASE)
     private val purse = Regex("""^(?:Purse|Piggy):\s*([\d,.]+)""")
     private val bits = Regex("""^Bits(?: Purse)?:\s*([\d,.]+)""")
     private val durationPart = Regex(

@@ -25,6 +25,12 @@ object InteractionHooks {
         return postCancellable(GsmMod.events, EntityInteractEvent(player, entity, hit, hand)) { it.cancelled }
     }
 
+    @JvmStatic
+    fun cancelItemUse(player: Player, hand: InteractionHand): Boolean {
+        if (!GsmMod.events.hasSubscribers<ItemUseEvent>()) return false
+        return postCancellable(GsmMod.events, ItemUseEvent(player, hand)) { it.cancelled }
+    }
+
     internal fun <T : GsmEvent> postCancellable(events: EventBus, event: T, cancelled: (T) -> Boolean): Boolean = try {
         events.post(event)
         cancelled(event)

@@ -2,10 +2,17 @@ package dev.gsm.features.economy
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.general.WikiLookupLogic
 import dev.gsm.features.overlay.OverlayButton
+import dev.gsm.features.render.ContainerSearch
+import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.InputUtil
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
@@ -35,6 +42,7 @@ internal object SearchOverlay : Feature(
     private val inAuctionHouse = toggle("auction_house", "Auction House search", true)
     private val inBazaar = toggle("bazaar", "Bazaar search", true)
     private val maxSuggestions = slider("suggestions", "Suggestions", 8.0, 1.0..15.0)
+    private val lookupKey = keybind("market_lookup_key", "search hovered item key").describedAs("opens the bazaar or auction search for it")
 
     private enum class RowKind { SUGGESTION, RECENT }
 
@@ -72,6 +80,17 @@ internal object SearchOverlay : Feature(
 
     init {
         action("clear_history", "Clear recent searches") { clearHistory() }
+        listen<KeyPressEvent>(GsmMod.events, priority = 18) { event ->
+            if (event.consumed || ContainerSearch.capturesInput() || !InputUtil.matchesKey(lookupKey.value, event.key)) return@listen
+            if (!GsmMod.skyBlock.inSkyBlock) return@listen
+            val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
+            val stack = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.item?.takeUnless { it.isEmpty } ?: return@listen
+            val metadata = SkyBlockItemUtil.metadata(stack)
+            val query = WikiLookupLogic.query(metadata.id, metadata.marketId, metadata.displayName) ?: return@listen
+            event.consume()
+            val onBazaar = metadata.marketId?.let { GsmMod.prices.bazaarPrice(it) } != null
+            ClientFeedback.sendServerCommand(if (onBazaar) "bz $query" else "ahs $query")
+        }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             when (screen) {
                 is AbstractContainerScreen<*> -> ScreenEvents.remove(screen).register {

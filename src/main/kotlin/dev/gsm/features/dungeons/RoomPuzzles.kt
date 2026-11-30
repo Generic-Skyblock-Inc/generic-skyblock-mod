@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -34,33 +35,44 @@ internal object RoomPuzzles : Feature(
     "room_puzzles", "Dungeon Room Puzzles", "solves the room puzzles",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val water = group("Water Board") { toggle("water_board", "Water Board solver", true) }
-    private val waterOptimized = group("Water Board") { toggle("water_optimized", "Optimized solutions") }
-    private val waterTracer = group("Water Board") { toggle("water_tracer", "Next lever tracer", true) }
-    private val waterFirstColor = group("Water Board") { color("water_first_color", "Next lever", 0x55FF55) }
-    private val waterSecondColor = group("Water Board") { color("water_second_color", "Lever after", 0xFFAA00) }
-    private val maze = group("Teleport Maze") { toggle("tp_maze", "Teleport Maze solver", true) }
-    private val mazeTracer = group("Teleport Maze") { toggle("tp_maze_tracer", "Best pad tracer", true) }
-    private val mazeOneColor = group("Teleport Maze") { color("tp_maze_one_color", "Only pad", 0x55FF55) }
-    private val mazeManyColor = group("Teleport Maze") { color("tp_maze_many_color", "Possible pads", 0xFFAA00) }
-    private val mazeVisitedColor = group("Teleport Maze") { color("tp_maze_visited_color", "Used pads", 0xFF5555) }
-    private val mazeTracerColor = group("Teleport Maze") { color("tp_maze_tracer_color", "Tracer", 0x55FFFF) }
-    private val beams = group("Creeper Beams") { toggle("creeper_beams", "Creeper Beams solver", true) }
-    private val beamLines = group("Creeper Beams") { toggle("creeper_beams_lines", "Lines between pairs") }
-    private val boulder = group("Boulder") { toggle("boulder", "Boulder solver", true) }
-    private val boulderAll = group("Boulder") { toggle("boulder_all", "Show all clicks") }
-    private val boulderColor = group("Boulder") { color("boulder_color", "Click", 0x55FF55) }
-    private val iceFill = group("Ice Fill") { toggle("ice_fill", "Ice Fill solver", true) }
-    private val iceFillOptimized = group("Ice Fill") { toggle("ice_fill_optimized", "Optimized patterns") }
-    private val iceFillColor = group("Ice Fill") { color("ice_fill_color", "Route", 0xFF55FF) }
+    private val water = group("water board") { toggle("water_board", "water board solver", true) }
+    private val waterOptimized = group("water board") { toggle("water_optimized", "optimized solutions") }
+    private val waterTracer = group("water board") { toggle("water_tracer", "next lever tracer", true) }
+    private val waterFirstColor = group("water board") { color("water_first_color", "next lever", 0x55FF55) }
+    private val waterSecondColor = group("water board") { color("water_second_color", "lever after", 0xFFAA00) }
+    private val waterPath = group("water board") { toggle("water_path", "water path", true) }
+    private val waterPreview = group("water board") { toggle("water_preview", "path after next lever", true) }
+    private val waterPathColor = group("water board") { color("water_path_color", "water path color", 0x55AAFF) }
+    private val waterBlockWrong = group("water board") {
+        toggle("water_block_wrong", "block levers not in the solution").describedAs("sneak to flip anyway")
+    }
+    private val maze = group("teleport maze") { toggle("tp_maze", "teleport maze solver", true) }
+    private val mazeTracer = group("teleport maze") { toggle("tp_maze_tracer", "best pad tracer", true) }
+    private val mazeFilled = group("teleport maze") { toggle("tp_maze_filled", "filled pads", true) }
+    private val mazeOneColor = group("teleport maze") { color("tp_maze_one_color", "only pad", 0x55FF55) }
+    private val mazeManyColor = group("teleport maze") { color("tp_maze_many_color", "possible pads", 0xFFAA00) }
+    private val mazeVisitedColor = group("teleport maze") { color("tp_maze_visited_color", "used pads", 0xFF5555) }
+    private val mazeTracerColor = group("teleport maze") { color("tp_maze_tracer_color", "tracer", 0x55FFFF) }
+    private val beams = group("creeper beams") { toggle("creeper_beams", "creeper beams solver", true) }
+    private val beamLines = group("creeper beams") { toggle("creeper_beams_lines", "lines between pairs") }
+    private val beamFilled = group("creeper beams") { toggle("creeper_beams_filled", "filled boxes", true) }
+    private val boulder = group("boulder") { toggle("boulder", "boulder solver", true) }
+    private val boulderAll = group("boulder") { toggle("boulder_all", "show all clicks") }
+    private val boulderFilled = group("boulder") { toggle("boulder_filled", "filled boxes") }
+    private val boulderColor = group("boulder") { color("boulder_color", "click", 0x55FF55) }
+    private val iceFill = group("ice fill") { toggle("ice_fill", "ice fill solver", true) }
+    private val iceFillOptimized = group("ice fill") { toggle("ice_fill_optimized", "optimized patterns") }
+    private val iceFillColor = group("ice fill") { color("ice_fill_color", "route", 0xFF55FF) }
     init {
-        action("reset", "Reset solvers") { clear() }
+        action("reset", "reset solvers") { clear() }
     }
 
     private const val IDENTIFY_INTERVAL = 20L
     private const val SCAN_INTERVAL = 5L
     private const val MAZE_PAD_HEIGHT = 0.8125
     private const val TRANSLUCENT = 0x80
+    private const val PATH_WIDTH = 3f
+    private const val DASH_LENGTH = 0.4
     private val beamColors = intArrayOf(0xFFAA00, 0x55FF55, 0xFF55FF, 0x00AAAA, 0xFFFF55, 0xAA0000, 0xFFFFFF, 0xAA00AA)
 
     private data class PuzzleRoom(val tile: RoomTile, val puzzle: RoomPuzzle, val frame: RoomFrame) {
@@ -69,7 +81,11 @@ internal object RoomPuzzles : Feature(
 
     private class WaterBoard(val room: PuzzleRoom, val run: WaterBoardRun, val levers: Map<Lever, BlockPos>) {
         val powered = mutableMapOf<Lever, Boolean>()
+        var flow = emptyList<Segment>()
+        var preview = emptyList<Segment>()
     }
+
+    private data class Segment(val from: Vec3, val to: Vec3)
 
     private class Maze(val room: PuzzleRoom, val solver: TeleportMaze)
     private data class Beam(val first: BlockPos, val second: BlockPos, val color: Int)
@@ -109,7 +125,15 @@ internal object RoomPuzzles : Feature(
             InteractionResult.PASS
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        listen<BlockInteractEvent>(GsmMod.events, handler = ::onBlockInteract)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+    }
+
+    private fun onBlockInteract(event: BlockInteractEvent) {
+        if (!water.value || !DeviceSolverLogic.blocksWrongClicks(waterBlockWrong.value, sneakBypass = true, event.player.isShiftKeyDown)) return
+        val board = waterBoard?.takeIf { it.room == current } ?: return
+        val lever = board.levers.entries.firstOrNull { it.value == event.hit.blockPos }?.key ?: return
+        if (!board.run.hasFlipsLeft(lever)) event.cancel()
     }
 
     override fun onDisable() = clear()
@@ -187,7 +211,10 @@ internal object RoomPuzzles : Feature(
     private fun scan(level: ClientLevel) {
         val room = current ?: return
         when (room.puzzle) {
-            RoomPuzzle.WATER_BOARD -> if (water.value && waterBoard?.room != room) readWaterBoard(level, room)
+            RoomPuzzle.WATER_BOARD -> if (water.value) {
+                if (waterBoard?.room != room) readWaterBoard(level, room)
+                waterBoard?.takeIf { it.room == room }?.let { updateFlow(level, it) }
+            }
             RoomPuzzle.CREEPER_BEAMS -> if (beams.value) {
                 beamPairs = RoomPuzzleLogic.activeBeams { level.getBlockState(room.real(it)).`is`(Blocks.SEA_LANTERN) }.map {
                     Beam(room.real(it.first), room.real(it.second), beamColors[it.index % beamColors.size])
@@ -212,9 +239,29 @@ internal object RoomPuzzles : Feature(
         for ((lever, pos) in board.levers) {
             val powered = leverPowered(level, pos) ?: continue
             val previous = board.powered.put(lever, powered)
-            if (previous != null && previous != powered) board.run.flipped(lever, tick)
+            if (previous != null && previous != powered) {
+                board.run.flipped(lever, tick)
+                updateFlow(level, board)
+            }
         }
     }
+
+    private fun updateFlow(level: ClientLevel, board: WaterBoard) {
+        if (!waterPath.value) {
+            board.flow = emptyList()
+            board.preview = emptyList()
+            return
+        }
+        val grid = WaterBoardFlow.board(relativeBlocks(level, board.room))
+        board.flow = grid.streams().map { segment(board.room, it) }
+        val next = board.run.nextLevers().firstOrNull()?.let(WaterBoardFlow::block)
+        board.preview = if (waterPreview.value && next != null) grid.streams(next).map { segment(board.room, it) } else emptyList()
+    }
+
+    private fun segment(room: PuzzleRoom, stream: WaterBoardFlow.Stream): Segment = Segment(
+        Vec3.atCenterOf(room.real(RoomPos(stream.from.x, stream.from.y, WaterBoardFlow.FRONT_Z))),
+        Vec3.atCenterOf(room.real(RoomPos(stream.to.x, stream.to.y, WaterBoardFlow.FRONT_Z))),
+    )
 
     private fun leverPowered(level: ClientLevel, pos: BlockPos): Boolean? {
         val state = level.getBlockState(pos)
@@ -247,7 +294,7 @@ internal object RoomPuzzles : Feature(
         val room = current ?: return
         val player = Minecraft.getInstance().player ?: return
         val eye = WorldRenderUtil.cameraPos(event.context).add(player.getViewVector(event.tickDelta))
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             when (room.puzzle) {
                 RoomPuzzle.WATER_BOARD -> if (water.value) waterBoard?.takeIf { it.room == room }?.let { renderWater(it, eye) }
                 RoomPuzzle.TELEPORT_MAZE -> if (maze.value) mazeRun?.takeIf { it.room == room }?.let { renderMaze(it, eye) }
@@ -261,6 +308,10 @@ internal object RoomPuzzles : Feature(
     }
 
     private fun GizmoPrimitives.renderWater(board: WaterBoard, eye: Vec3) {
+        val pathColor = ARGB.opaque(waterPathColor.value)
+        for (segment in board.flow) addLine(segment.from, segment.to, pathColor, PATH_WIDTH)
+        val previewColor = ARGB.opaque(waterFirstColor.value)
+        for (segment in board.preview) dashed(segment, previewColor)
         for (label in board.run.labels(tick)) {
             val pos = board.levers.getValue(label.lever)
             val tint = if (label.ready) 0xFF55FF55.toInt() else 0xFFFFFF55.toInt()
@@ -277,6 +328,18 @@ internal object RoomPuzzles : Feature(
         }
     }
 
+    private fun GizmoPrimitives.dashed(segment: Segment, color: Int) {
+        val length = segment.from.distanceTo(segment.to)
+        if (length <= 0.0) return
+        val step = segment.to.subtract(segment.from).scale(1.0 / length)
+        var start = 0.0
+        while (start < length) {
+            val end = minOf(start + DASH_LENGTH, length)
+            addLine(segment.from.add(step.scale(start)), segment.from.add(step.scale(end)), color, PATH_WIDTH)
+            start += DASH_LENGTH * 2
+        }
+    }
+
     private fun GizmoPrimitives.renderMaze(state: Maze, eye: Vec3) {
         val solver = state.solver
         for (pad in solver.pads) {
@@ -286,7 +349,7 @@ internal object RoomPuzzles : Feature(
                 else -> 0xFFFFFF
             }
             val box = AABB(pad.x.toDouble(), pad.y.toDouble(), pad.z.toDouble(), pad.x + 1.0, pad.y + MAZE_PAD_HEIGHT, pad.z + 1.0)
-            WorldRenderUtil.emitBox(this, box, ARGB.opaque(rgb), ARGB.color(TRANSLUCENT, rgb))
+            WorldRenderUtil.emitBox(this, box, ARGB.opaque(rgb), if (mazeFilled.value) ARGB.color(TRANSLUCENT, rgb) else 0)
         }
         val best = solver.best ?: return
         if (mazeTracer.value) {
@@ -297,7 +360,7 @@ internal object RoomPuzzles : Feature(
     private fun GizmoPrimitives.renderBeams() {
         for (beam in beamPairs) {
             val stroke = ARGB.opaque(beam.color)
-            val fill = ARGB.color(TRANSLUCENT, beam.color)
+            val fill = if (beamFilled.value) ARGB.color(TRANSLUCENT, beam.color) else 0
             WorldRenderUtil.emitBlockBox(this, beam.first.x, beam.first.y, beam.first.z, stroke, fill)
             WorldRenderUtil.emitBlockBox(this, beam.second.x, beam.second.y, beam.second.z, stroke, fill)
             if (beamLines.value) WorldRenderUtil.emitPolyline(this, listOf(Vec3.atCenterOf(beam.first), Vec3.atCenterOf(beam.second)), stroke)
@@ -306,10 +369,11 @@ internal object RoomPuzzles : Feature(
 
     private fun GizmoPrimitives.renderBoulder(run: Boulder) {
         val tint = ARGB.opaque(boulderColor.value)
+        val fill = if (boulderFilled.value) ARGB.color(TRANSLUCENT, boulderColor.value) else 0
         val steps = if (boulderAll.value) run.steps else run.steps.take(1)
         for (step in steps) {
             val pos = run.room.real(step.box)
-            WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, tint)
+            WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, tint, fill)
         }
     }
 }

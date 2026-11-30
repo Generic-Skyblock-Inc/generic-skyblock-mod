@@ -5,24 +5,53 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.boss.TerminalTitles
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.gizmos.TextGizmo
+import net.minecraft.network.chat.Component
+import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.phys.Vec3
 
 internal object TerminalProgressHud : Feature(
     "terminal_progress_hud", "Terminal Progress", "which f7 terminals and devices are done",
     Category.DUNGEONS, setOf(SkyBlockIsland.CATACOMBS),
 ) {
+    private const val LABEL_SCAN_TICKS = 4L
+    private val waypointKindLabels = GoldorTaskKind.entries.map { it.label.lowercase() }
     private val progressHud = hud(
         "terminal_progress", "Terminal progress", HudBounds(x = 8f, y = 20f, anchor = HudAnchor.CENTER_LEFT),
         listOf("Section 2/4 · 4/8", "Terminals 3/5: Alice, Bob", "Device 0/1", "Levers 1/2: Carl", "Gate: closed"),
     )
+    private val customTitles = group("titles") { toggle("custom_titles", "custom terminal titles") }
+    private val ownTitlesOnly = group("titles") { toggle("own_titles_only", "only my titles") }
+    private val replacedKinds = group("titles") {
+        multiSelect("replaced_kinds", "replace titles for", TerminalTitles.kinds, TerminalTitles.kinds.toSet())
+    }
+    private val titleFormat = group("titles") {
+        text("title_format", "title format", TerminalTitles.DEFAULT_FORMAT)
+            .describedAs("{name} {action} {type} {current} {total}, & for colors")
+    }
+    private val inactiveWaypoints = group("waypoints") { toggle("inactive_waypoints", "inactive waypoints", true) }
+    private val waypointKinds = group("waypoints") {
+        multiSelect("waypoint_kinds", "show waypoints for", waypointKindLabels, waypointKindLabels.toSet())
+    }
+    private val waypointColor = group("waypoints") { color("waypoint_color", "waypoint color", 0xFFFFFF55.toInt()) }
+    private val hideHypixelLabels = group("waypoints") { toggle("hide_hypixel_labels", "hide hypixel labels") }
     private val tracker = GoldorTaskTracker()
+    private val waypoints = GoldorWaypointTracker()
     private var run = -1
+    private var ticks = 0L
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -30,20 +59,91 @@ internal object TerminalProgressHud : Feature(
             syncRun()
             onChat(event.plain)
         }
-        listen<ClientTickEvent>(GsmMod.events) { syncRun() }
-        GsmMod.events.subscribe<WorldChangeEvent> { tracker.clear() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.clear() }
+        listen<ClientTickEvent>(GsmMod.events) { event ->
+            syncRun()
+            val level = event.client.level
+            if (inactiveWaypoints.value && level != null && ++ticks % LABEL_SCAN_TICKS == 0L) scanLabels(level)
+        }
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::renderWaypoints)
+        listen<EntityRenderCheck>(GsmMod.events) { check ->
+            val stand = check.entity as? ArmorStand ?: return@listen
+            if (hideHypixelLabels.value && tracker.current != null && stand.isInvisible &&
+                GoldorWaypoints.isHypixelLabel(stand.customName?.string.orEmpty())
+            ) check.hide()
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerTextHud(this, progressHud, title = "Goldor Tasks") {
             tracker.current?.let(TerminalProgressFormat::lines).orEmpty()
         }
     }
 
-    override fun onDisable() = tracker.clear()
+    override fun onDisable() = clear()
+
+    private fun clear() {
+        tracker.clear()
+        waypoints.clear()
+    }
+
+    fun replaceTitle(text: Component): Component? {
+        if (!enabled || !customTitles.value || !inWitherFloor()) return null
+        val title = TerminalTitles.parse(text.string)?.takeIf { it.kind in replacedKinds.value } ?: return null
+        if (ownTitlesOnly.value && title.player != Minecraft.getInstance().player?.gameProfile?.name()) return null
+        return Component.literal(TerminalTitles.format(titleFormat.value, title))
+    }
 
     private fun syncRun() {
         if (run == DungeonState.run) return
         run = DungeonState.run
-        tracker.clear()
+        clear()
+    }
+
+    private fun shownWaypoints(): List<GoldorWaypoint> {
+        val section = tracker.current?.number ?: return emptyList()
+        val kinds = waypointKinds.value
+        return waypoints.pending(section).filter { kindLabel(it.kind) in kinds }
+    }
+
+    private fun scanLabels(level: ClientLevel) {
+        val section = tracker.current?.number ?: return
+        for (waypoint in GoldorWaypoints.all.filter { it.section == section }) {
+            val position = waypoint.position
+            if (!level.hasChunk(position.x shr 4, position.z shr 4)) continue
+            val names = level.getEntitiesOfClass(ArmorStand::class.java, waypoint.labelArea) { it.hasCustomName() }
+                .map { it.customName?.string.orEmpty() }
+            waypoints.observeLabels(waypoint, names)
+        }
+    }
+
+    private fun renderWaypoints(event: WorldRenderEvent) {
+        if (!inactiveWaypoints.value || !inWitherFloor()) return
+        val shown = shownWaypoints()
+        if (shown.isEmpty()) return
+        val color = waypointColor.value
+        WorldRenderUtil.drawGizmos(event.context) {
+            for (waypoint in shown) {
+                val position = waypoint.position
+                WorldRenderUtil.emitBlockBox(this, position.x, position.y, position.z, color)
+                addText(
+                    Vec3(position.x + 0.5, position.y + 1.6, position.z + 0.5), kindName(waypoint.kind),
+                    TextGizmo.Style.forColorAndCentered(color).withScale(1f),
+                )
+            }
+        }
+    }
+
+    private fun recordWaypoint(task: GoldorTask) {
+        val section = tracker.current?.number ?: return
+        val completer = Minecraft.getInstance().level?.players()?.firstOrNull { it.gameProfile.name() == task.player }
+        waypoints.completed(section, task.kind, completer?.x, completer?.y, completer?.z)
+    }
+
+    private fun kindLabel(kind: GoldorTaskKind): String = kind.label.lowercase()
+
+    private fun kindName(kind: GoldorTaskKind): String = when (kind) {
+        GoldorTaskKind.TERMINAL -> "terminal"
+        GoldorTaskKind.DEVICE -> "device"
+        GoldorTaskKind.LEVER -> "lever"
     }
 
     private fun inWitherFloor(): Boolean {
@@ -57,6 +157,7 @@ internal object TerminalProgressHud : Feature(
             return
         }
         GoldorTaskChat.parse(raw)?.let {
+            recordWaypoint(it)
             tracker.observe(it)
             return
         }

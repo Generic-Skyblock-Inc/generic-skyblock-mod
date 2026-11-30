@@ -47,6 +47,34 @@ internal object WorldPuzzleLogic {
         else -> null
     }
 
+    fun ticTacToeClickBlocked(marks: String, solution: List<Int>, clicked: Int): Boolean =
+        solution.isNotEmpty() && marks.getOrNull(clicked) == EMPTY && clicked !in solution
+
+    class BlazeCompletion<Room> {
+        private var room: Room? = null
+        private var lastAlive = 0
+        private var announced = false
+
+        fun observe(blazeRoom: Room?, alive: Int, playerRoom: Room): Boolean {
+            if (blazeRoom != null) {
+                if (blazeRoom != room) announced = false
+                room = blazeRoom
+                lastAlive = alive
+                return false
+            }
+            val done = !announced && lastAlive == 1 && room == playerRoom
+            if (done) announced = true
+            lastAlive = 0
+            return done
+        }
+
+        fun clear() {
+            room = null
+            lastAlive = 0
+            announced = false
+        }
+    }
+
     fun solveTicTacToe(board: CharArray, player: Char = O): List<Int> {
         if (board.size != 9 || (player != X && player != O) || board.any { it != X && it != O && it != EMPTY }) {
             return emptyList()

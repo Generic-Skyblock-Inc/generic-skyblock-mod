@@ -65,14 +65,18 @@ internal object Kuudra : Feature(
     private val splitsHud = group("HUD") { toggle("splits_hud", "Splits HUD", true) }
     private val hudPosition = group("HUD") {
         hud("splits_position", "Kuudra HUD position", HudBounds(x = -8f, y = 58f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("Phase: Build · 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72%", "FRESH 8.2s · 2 active"))
+            listOf("Phase: Build · 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72% · 3 building", "FRESH 8.2s · 2 active"))
     }
     private val chestProfitOverlay = group("HUD") { toggle("chest_profit_overlay", "Chest profit overlay", true) }
     private val phaseAlerts = group("Alerts") { toggle("phase_alerts", "Phase alerts", true) }
     private val freshTimer = group("Alerts") { toggle("fresh_timer", "Fresh Tools timer", true) }
     private val supplyWaypoints = group("World Highlights") { toggle("supply_waypoints", "Supply waypoints", true) }
     private val supplyColor = group("World Highlights") { color("supply_color", "Supply waypoint color", 0xFFFFD36C.toInt()) }
+    private val buildPiles = group("World Highlights") { toggle("build_piles", "Build pile progress", true) }
+    private val pileColor = group("World Highlights") { color("pile_color", "Build pile color", 0xFFFF5555.toInt()) }
+    private val supplyTimes = group("Alerts") { toggle("supply_times", "supply pickup times in chat", true) }
     private val announceFresh = group("Party") { toggle("announce_fresh", "Announce Fresh Tools in party chat") }
+    private val announceSupplyTime = group("Party") { toggle("announce_supply_time", "announce your supply time in party chat") }
 
     private data class Marker(val position: BlockPos, val label: String)
     private data class RewardSlot(val slot: Slot, val reward: KuudraChestProfit.Reward)
@@ -89,6 +93,9 @@ internal object Kuudra : Feature(
 
     @Volatile
     private var markers = emptyList<Marker>()
+
+    @Volatile
+    private var pileMarkers = emptyList<Marker>()
 
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
@@ -121,7 +128,9 @@ internal object Kuudra : Feature(
         if (phase != null) {
             scanDelay = 0
             markers = emptyList()
+            pileMarkers = emptyList()
             bossHealth = null
+            if (phase == Phase.COMPLETE) KuudraTiers.fromArea(GsmMod.skyBlock.area)?.let(CrimsonDailies::kuudraComplete)
             if (phaseAlerts.value) {
                 val title = when (phase) {
                     Phase.STUN -> "Kuudra stun"
@@ -133,10 +142,17 @@ internal object Kuudra : Feature(
                 PopupManager.banner(title, detail, tag = "kuudra_phase_${phase.name.lowercase()}")
             }
         }
+        update.supply?.let(::onSupplyPickup)
         if (update.freshActivated) {
             if (freshTimer.value) PopupManager.toast("Fresh Tools", "10 seconds of double build speed", tag = "kuudra_fresh")
             if (announceFresh.value) ClientFeedback.sendPartyChat("FRESH")
         }
+    }
+
+    private fun onSupplyPickup(pickup: KuudraTracker.SupplyPickup) {
+        val time = splitTime(pickup.elapsedMs)
+        if (supplyTimes.value) ClientFeedback.sendClientMessage(KuudraSupplyTimes.chatLine(pickup, time))
+        if (announceSupplyTime.value && pickup.own) ClientFeedback.sendPartyChat(KuudraSupplyTimes.partyLine(pickup, time))
     }
 
     private fun hudLines(): List<String> {
@@ -150,7 +166,10 @@ internal object Kuudra : Feature(
             if (tracker.phase in Phase.SUPPLIES..Phase.BUILD) {
                 add("Supplies: ${tracker.suppliesRecovered}/${SupplyPile.entries.size}")
             }
-            if (tracker.phase == Phase.BUILD) add("Build: ${tracker.buildPercent}%")
+            if (tracker.phase == Phase.BUILD) {
+                val builders = tracker.builders
+                add(if (builders > 0) "Build: ${tracker.buildPercent}% · $builders building" else "Build: ${tracker.buildPercent}%")
+            }
             if (freshTimer.value) {
                 val remaining = tracker.freshRemainingMs(now)
                 val freshers = tracker.activeFreshCount(now)
@@ -174,10 +193,15 @@ internal object Kuudra : Feature(
             Phase.SUPPLIES -> {
                 markers = if (supplyWaypoints.value) scanSupplies(level, area) else emptyList()
             }
-            Phase.BUILD -> if (splitsHud.value && tracker.buildPercent < 100) {
-                for (stand in level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive && it.hasCustomName() }) {
-                    stand.customName?.string?.let(tracker::observeBuildProgress)
+            Phase.BUILD -> {
+                val stands = level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive && it.hasCustomName() }
+                if (splitsHud.value && tracker.buildPercent < 100) {
+                    for (stand in stands) stand.customName?.string?.let(tracker::observeBuildProgress)
                 }
+                pileMarkers = if (buildPiles.value) stands.mapNotNull { stand ->
+                    val percent = stand.customName?.string?.let(KuudraBuildPiles::percent) ?: return@mapNotNull null
+                    Marker(BlockPos.containing(stand.x, stand.y, stand.z), "$percent%")
+                } else emptyList()
             }
             Phase.DPS, Phase.KUUDRA_LAIR -> {
                 bossHealth = if (splitsHud.value) {
@@ -221,15 +245,17 @@ internal object Kuudra : Feature(
     }
 
     private fun renderWaypoints(event: WorldRenderEvent) {
-        if (!supplyWaypoints.value) return
-        val current = markers
+        if (supplyWaypoints.value) renderMarkers(event, markers, ARGB.opaque(supplyColor.value))
+        if (buildPiles.value && tracker.phase == Phase.BUILD) renderMarkers(event, pileMarkers, ARGB.opaque(pileColor.value))
+    }
+
+    private fun renderMarkers(event: WorldRenderEvent, current: List<Marker>, color: Int) {
         if (current.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         val labelHeight = 1.0
         val labelScaleOrigin = camera.add(0.0, labelHeight, 0.0)
-        val color = ARGB.opaque(supplyColor.value)
         val fill = ColorUtil.withAlpha(color, 0x26)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (marker in current) {
                 val pos = marker.position
                 val centerX = pos.x + 0.5
@@ -310,6 +336,7 @@ internal object Kuudra : Feature(
     private fun clear() {
         tracker.reset()
         markers = emptyList()
+        pileMarkers = emptyList()
         scanDelay = 0
         bossHealth = null
         clearChest()

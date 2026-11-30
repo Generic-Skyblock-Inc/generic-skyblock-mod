@@ -1,5 +1,113 @@
 package dev.gsm.features
 
+import dev.gsm.features.slayers.SlayerCarry
+import dev.gsm.features.general.CommandAliases
+import dev.gsm.features.general.LeaveConfirm
+import dev.gsm.features.general.PowerOrbLock
+import dev.gsm.features.general.PetItemLock
+import dev.gsm.features.general.BitsShop
+import dev.gsm.features.general.PricePaid
+import dev.gsm.features.general.DupeTracker
+import dev.gsm.features.general.IslandHelpers
+import dev.gsm.features.general.SpidersDen
+import dev.gsm.features.dungeons.pathfinding.SecretPathfinding
+import dev.gsm.features.general.ChatImagePreview
+import dev.gsm.features.general.PetWheel
+import dev.gsm.features.dungeons.routes.SecretRoutes
+import dev.gsm.features.mining.MiningBlockInfo
+import dev.gsm.features.general.ChatNameMenu
+import dev.gsm.features.general.CommandCompletions
+import dev.gsm.features.general.ChatFade
+import dev.gsm.features.farming.GlowingMushrooms
+import dev.gsm.features.general.ItemDataCopy
+import dev.gsm.features.general.CameraTweaks
+import dev.gsm.features.dungeons.DungeonTimers
+import dev.gsm.features.dungeons.DungeonRunStats
+import dev.gsm.features.fishing.FishingAlerts
+import dev.gsm.features.fishing.FishingItems
+import dev.gsm.features.fishing.FishingTrackers
+import dev.gsm.features.fishing.FishingStats
+import dev.gsm.features.fishing.ArchfiendDice
+import dev.gsm.features.farming.WateringHelper
+import dev.gsm.features.slayers.CrimsonArmorStacks
+import dev.gsm.features.slayers.HealingCircle
+import dev.gsm.features.general.ChatMentions
+import dev.gsm.features.general.BestiaryTracker
+import dev.gsm.features.general.Deployables
+import dev.gsm.features.general.PlayerChatFormat
+import dev.gsm.features.general.ChatTabs
+import dev.gsm.features.general.GamblingHelper
+import dev.gsm.features.general.LagMeter
+import dev.gsm.features.general.TextReplacer
+import dev.gsm.features.general.ServerCooldowns
+import dev.gsm.features.general.SoundBlocker
+import dev.gsm.features.general.EffectTimers
+import dev.gsm.features.general.ItemCharges
+import dev.gsm.features.general.PiggyBankHelper
+import dev.gsm.features.general.QuiverHud
+import dev.gsm.features.general.SlotBinding
+import dev.gsm.features.general.InventoryAlerts
+import dev.gsm.features.general.WeatherAlert
+import dev.gsm.features.general.Zoom
+import dev.gsm.features.general.LoreExtras
+import dev.gsm.features.general.crafthelper.CraftHelper
+import dev.gsm.features.foraging.RainTimer
+import dev.gsm.features.foraging.HoneycombTimer
+import dev.gsm.features.fishing.LavaReplacement
+import dev.gsm.features.fishing.ThunderSparks
+import dev.gsm.features.fishing.FishedItemNames
+import dev.gsm.features.fishing.LootshareRange
+import dev.gsm.features.mining.KingTalisman
+import dev.gsm.features.mining.FlowstateHelper
+import dev.gsm.features.mining.GemstoneTracker
+import dev.gsm.features.mining.DeepCavernsGuide
+import dev.gsm.features.farming.PestProfitTracker
+import dev.gsm.features.farming.GardenLevel
+import dev.gsm.features.farming.FarmingWeight
+import dev.gsm.features.farming.CropMoneyDisplay
+import dev.gsm.features.farming.CropStartLocation
+import dev.gsm.features.general.PetExtras
+import dev.gsm.features.general.FairySouls
+import dev.gsm.features.general.PreviousServers
+import dev.gsm.features.general.CustomWardrobe
+import dev.gsm.features.general.ConfigTransfer
+import dev.gsm.features.general.InputTweaks
+import dev.gsm.features.general.HotbarRarity
+import dev.gsm.features.general.InventoryButtons
+import dev.gsm.features.general.profileviewer.ProfileViewer
+import dev.gsm.features.events.ChocolateShopPrice
+import dev.gsm.features.events.BingoCard
+import dev.gsm.features.rift.RiftAreaHelpers
+import dev.gsm.features.mining.Scatha
+import dev.gsm.features.mining.HotmHelper
+import dev.gsm.features.foraging.HuntingTracker
+import dev.gsm.features.foraging.ForagingTracker
+import dev.gsm.features.general.itemlist.ItemList
+import dev.gsm.features.farming.FarmingStats
+import dev.gsm.features.farming.FarmingMouseLock
+import dev.gsm.features.farming.GardenPlots
+import dev.gsm.features.farming.GardenVisitors
+import dev.gsm.features.farming.Composter
+import dev.gsm.features.farming.GardenMenus
+import dev.gsm.features.events.Mayor
+import dev.gsm.features.events.SeasonalEvents
+import dev.gsm.features.events.Carnival
+import dev.gsm.features.economy.BazaarOrderTracker
+import dev.gsm.features.economy.AuctionHelpers
+import dev.gsm.features.economy.AnvilHelper
+import dev.gsm.features.economy.SackValue
+import dev.gsm.features.economy.AccessoryHelper
+import dev.gsm.features.economy.MinionHelper
+import dev.gsm.features.general.NoRender
+import dev.gsm.features.general.Fullbright
+import dev.gsm.features.general.Viewmodel
+import dev.gsm.features.general.ChatTools
+import dev.gsm.features.general.SkillProgress
+import dev.gsm.features.general.Reminders
+import dev.gsm.features.general.ItemCooldowns
+import dev.gsm.features.general.ContainerPreview
+import dev.gsm.features.general.UpdateChecker
+import dev.gsm.features.general.StreamerMode
 import dev.gsm.GsmMod
 import dev.gsm.features.crimson.CrimsonHelpers
 import dev.gsm.features.crimson.CrimsonIsle
@@ -35,6 +143,7 @@ import dev.gsm.features.dungeons.TerminalTimes
 import dev.gsm.features.dungeons.WitherDragons
 import dev.gsm.features.dungeons.WorldPuzzles
 import dev.gsm.features.dungeons.score.DungeonScore
+import dev.gsm.features.dungeons.run.DungeonCleanup
 import dev.gsm.features.economy.BazaarQuickQuantities
 import dev.gsm.features.economy.ChestValue
 import dev.gsm.features.economy.FancyAuctionHouse
@@ -59,6 +168,8 @@ import dev.gsm.features.fishing.FishingHelpers
 import dev.gsm.features.fishing.FishingProfit
 import dev.gsm.features.fishing.SeaCreatureAlerts
 import dev.gsm.features.fishing.SeaCreatureTracker
+import dev.gsm.features.fishing.FishingSpots
+import dev.gsm.features.fishing.TrophyFish
 import dev.gsm.features.foraging.ForagingHelpers
 import dev.gsm.features.foraging.HuntingHelpers
 import dev.gsm.features.general.ActionbarHud
@@ -142,6 +253,17 @@ object GsmFeatures {
         features.register(FancyCraftingTable)
         features.register(StatusBars)
         features.register(DiscordPresence)
+        features.register(NoRender)
+        features.register(Fullbright)
+        features.register(Viewmodel)
+        features.register(ChatTools)
+        features.register(SkillProgress)
+        features.register(Reminders)
+        features.register(ItemCooldowns)
+        features.register(ContainerPreview)
+        features.register(UpdateChecker)
+        features.register(StreamerMode)
+        features.register(ItemList)
 
         features.register(RareDropPopups)
         features.register(ChatFilter)
@@ -177,6 +299,7 @@ object GsmFeatures {
         features.register(PuzzleTimers)
         features.register(DungeonWaypoints)
         features.register(PlayerSecrets)
+        features.register(DungeonCleanup)
 
         features.register(Kuudra)
         features.register(CrimsonIsle)
@@ -190,6 +313,8 @@ object GsmFeatures {
         features.register(FishingProfit)
         features.register(FishingHelpers)
         features.register(SeaCreatureTracker)
+        features.register(FishingSpots)
+        features.register(TrophyFish)
 
         features.register(GlaciteCold)
         features.register(PickaxeAbility)
@@ -201,6 +326,8 @@ object GsmFeatures {
         features.register(Mineshaft)
         features.register(PowderChests)
         features.register(TunnelMaps)
+        features.register(Scatha)
+        features.register(HotmHelper)
 
         features.register(PestTracker)
         features.register(GardenSuite)
@@ -209,8 +336,16 @@ object GsmFeatures {
         features.register(PlotsWidget)
         features.register(PestHighlighter)
         features.register(Greenhouse)
+        features.register(FarmingStats)
+        features.register(FarmingMouseLock)
+        features.register(GardenPlots)
+        features.register(GardenVisitors)
+        features.register(Composter)
+        features.register(GardenMenus)
         features.register(ForagingHelpers)
         features.register(HuntingHelpers)
+        features.register(HuntingTracker)
+        features.register(ForagingTracker)
 
         features.register(SlayerHud)
         features.register(SlayerBoss)
@@ -224,6 +359,12 @@ object GsmFeatures {
         features.register(SearchOverlay)
         features.register(FancyAuctionHouse)
         features.register(MuseumOverlay)
+        features.register(BazaarOrderTracker)
+        features.register(AuctionHelpers)
+        features.register(AnvilHelper)
+        features.register(SackValue)
+        features.register(AccessoryHelper)
+        features.register(MinionHelper)
 
         features.register(Diana)
         features.register(Hoppity)
@@ -232,6 +373,9 @@ object GsmFeatures {
         features.register(EndHelpers)
         features.register(TrapperHelpers)
         features.register(ChocolateFactoryStats)
+        features.register(Mayor)
+        features.register(SeasonalEvents)
+        features.register(Carnival)
 
         features.register(ContainerSearch)
         features.register(ArmorHud)
@@ -246,5 +390,89 @@ object GsmFeatures {
         features.register(TabHud)
         features.register(CustomScoreboard)
         features.register(StorageOverlay)
+
+        features.register(RiftAreaHelpers)
+        features.register(KingTalisman)
+        features.register(FlowstateHelper)
+        features.register(GemstoneTracker)
+        features.register(DeepCavernsGuide)
+        features.register(PestProfitTracker)
+        features.register(CropMoneyDisplay)
+        features.register(FarmingWeight)
+        features.register(GardenLevel)
+        features.register(CropStartLocation)
+        features.register(LavaReplacement)
+        features.register(ThunderSparks)
+        features.register(FishedItemNames)
+        features.register(LootshareRange)
+        features.register(BingoCard)
+        features.register(ChocolateShopPrice)
+        features.register(PetExtras)
+        features.register(ProfileViewer)
+        features.register(CustomWardrobe)
+        features.register(InventoryButtons)
+        features.register(FairySouls)
+        features.register(InputTweaks)
+        features.register(HotbarRarity)
+        features.register(PreviousServers)
+        features.register(ConfigTransfer)
+
+        features.register(FishingAlerts)
+        features.register(FishingItems)
+        features.register(FishingTrackers)
+        features.register(FishingStats)
+        features.register(ArchfiendDice)
+        features.register(Zoom)
+        features.register(WeatherAlert)
+        features.register(LoreExtras)
+        features.register(InventoryAlerts)
+        features.register(QuiverHud)
+        features.register(LagMeter)
+        features.register(ServerCooldowns)
+        features.register(EffectTimers)
+        features.register(PiggyBankHelper)
+        features.register(CraftHelper)
+        features.register(DungeonTimers)
+        features.register(DungeonRunStats)
+        features.register(CrimsonArmorStacks)
+        features.register(HealingCircle)
+        features.register(RainTimer)
+        features.register(HoneycombTimer)
+        features.register(WateringHelper)
+        features.register(BestiaryTracker)
+        features.register(Deployables)
+        features.register(GamblingHelper)
+        features.register(ItemCharges)
+        features.register(ChatTabs)
+        features.register(ChatMentions)
+        features.register(PlayerChatFormat)
+        features.register(TextReplacer)
+        features.register(SoundBlocker)
+        features.register(SlotBinding)
+
+        features.register(ItemDataCopy)
+        features.register(CameraTweaks)
+        features.register(GlowingMushrooms)
+
+        features.register(SecretRoutes)
+        features.register(ChatNameMenu)
+        features.register(CommandCompletions)
+        features.register(ChatFade)
+        features.register(MiningBlockInfo)
+
+        features.register(PetWheel)
+        features.register(SecretPathfinding)
+        features.register(ChatImagePreview)
+
+        features.register(CommandAliases)
+        features.register(LeaveConfirm)
+        features.register(PowerOrbLock)
+        features.register(PetItemLock)
+        features.register(BitsShop)
+        features.register(PricePaid)
+        features.register(DupeTracker)
+        features.register(SlayerCarry)
+        features.register(IslandHelpers)
+        features.register(SpidersDen)
     }
 }

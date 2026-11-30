@@ -1,0 +1,46 @@
+package dev.gsm.features.general
+
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ScoreboardUpdateEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.nowMs
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.minecraft.network.chat.Component
+
+internal object PreviousServers : Feature(
+    "previous_servers", "Previous Servers", "remembers lobbies you visited", Category.GENERAL, defaultEnabled = true,
+) {
+    private val warnRejoin = toggle("warn_rejoin", "Warn on rejoin", true).describedAs("tells you when you join a lobby you were in")
+    private val window = slider("warn_window", "Warn window (min)", 30.0, 1.0..240.0)
+    private val history = ServerHistory()
+
+    init {
+        listen<ScoreboardUpdateEvent>(GsmMod.events) { event ->
+            if (!GsmMod.skyBlock.onHypixel) return@listen
+            val id = PreviousServersLogic.serverId(event.lines) ?: return@listen
+            val now = nowMs()
+            val previous = history.enter(id, now) ?: return@listen
+            val away = now - previous.lastSeenAt
+            if (warnRejoin.value && away <= window.value * 60_000) {
+                ClientFeedback.sendClientMessage("already been in $id ${PreviousServersLogic.ago(away)} ago")
+            }
+        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { history.leave(nowMs()) }
+    }
+
+    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("servers").executes { context ->
+        val now = nowMs()
+        val visits = history.recent(now)
+        if (visits.isEmpty()) context.source.sendFeedback(Component.literal("no lobbies yet"))
+        for (visit in visits) {
+            val time = if (visit.id == history.current) "here now" else "${PreviousServersLogic.ago(now - visit.lastSeenAt)} ago"
+            context.source.sendFeedback(Component.literal("${visit.id} · $time"))
+        }
+        visits.size
+    }
+}

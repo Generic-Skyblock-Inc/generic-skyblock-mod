@@ -1,0 +1,64 @@
+package dev.gsm.core.repo
+
+class NeuRepoIndex internal constructor(
+    val version: String,
+    val items: Map<String, NeuItem>,
+    val recipes: List<NeuRecipe>,
+    val reforgeStones: Map<String, NeuReforgeStone>,
+    val starUpgrades: Map<String, NeuStarUpgrades>,
+    val gemstoneSlotCosts: Map<String, Map<String, List<NeuIngredient>>>,
+    val misc: NeuMiscConstants = NeuMiscConstants(),
+    val leveling: NeuLeveling = NeuLeveling(),
+    val petLeveling: NeuPetLeveling = NeuPetLeveling(),
+    val fairySouls: Map<String, List<NeuCoordinate>> = emptyMap(),
+    val miningBlocks: List<NeuMiningBlock> = emptyList(),
+) {
+    private val recipesByOutput: Map<String, List<NeuRecipe>> = indexRecipes { it.outputs }
+    private val recipesByInput: Map<String, List<NeuRecipe>> = indexRecipes { it.inputs }
+    private val itemsByName: Map<String, List<NeuItem>> = items.values.groupBy { it.plainName.lowercase() }
+
+    fun item(id: String): NeuItem? = items[id] ?: items[NeuItemIds.fromMarketId(id)]
+
+    fun itemsNamed(name: String): List<NeuItem> = itemsByName[name.trim().lowercase()].orEmpty()
+
+    fun search(query: String, limit: Int = 50): List<NeuItem> {
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty() || limit <= 0) return emptyList()
+        return items.values.asSequence()
+            .filter { needle in it.plainName.lowercase() || needle in it.id.lowercase() }
+            .sortedWith(compareBy({ !it.plainName.lowercase().startsWith(needle) }, { it.plainName.length }, { it.id }))
+            .take(limit)
+            .toList()
+    }
+
+    fun recipesFor(id: String): List<NeuRecipe> = recipesByOutput[resolve(id)].orEmpty()
+
+    fun usagesOf(id: String): List<NeuRecipe> = recipesByInput[resolve(id)].orEmpty()
+
+    private fun resolve(id: String): String = if (id in items) id else NeuItemIds.fromMarketId(id)
+
+    private fun indexRecipes(ingredients: (NeuRecipe) -> List<NeuIngredient>): Map<String, List<NeuRecipe>> {
+        val index = HashMap<String, MutableList<NeuRecipe>>()
+        for (recipe in recipes) {
+            for (id in ingredients(recipe).mapTo(LinkedHashSet()) { it.id }) {
+                index.getOrPut(id, ::ArrayList).add(recipe)
+            }
+        }
+        return index
+    }
+}
+
+object NeuItemIds {
+    private val enchantment = Regex("""^ENCHANTMENT_(.+)_(\d+)$""")
+    private val neuEnchantment = Regex("""^([A-Z0-9_]+);(\d+)$""")
+    private val neuVariant = Regex("""^(.+)-(\d+)$""")
+
+    fun fromMarketId(id: String): String =
+        enchantment.matchEntire(id)?.destructured?.let { (name, level) -> "$name;$level" } ?: id
+
+    fun marketCandidates(neuId: String): List<String> = buildList {
+        add(neuId)
+        neuEnchantment.matchEntire(neuId)?.destructured?.let { (name, level) -> add("ENCHANTMENT_${name}_$level") }
+        neuVariant.matchEntire(neuId)?.destructured?.let { (name, variant) -> add("$name:$variant") }
+    }
+}

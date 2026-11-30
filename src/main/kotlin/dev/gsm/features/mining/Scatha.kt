@@ -1,0 +1,135 @@
+package dev.gsm.features.mining
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.mining.ScathaLogic.WormKind
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatDuration
+import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.entity.decoration.ArmorStand
+
+internal object Scatha : Feature(
+    "scatha", "Scatha Mining", "worm alerts and kill tracker", Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
+) {
+    private val spawnAlert = toggle("spawn_alert", "Worm spawn alert", true)
+    private val cooldownAlert = toggle("cooldown_alert", "Cooldown over alert", true)
+    private val petDropAlert = toggle("pet_drop_alert", "Pet drop alert", true)
+    private val display = hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 230f), listOf(
+        "cooldown: 00:12",
+        "worms: 12 (10 killed)",
+        "scathas: 2 (2 killed)",
+        "since scatha: 4",
+        "scatha pets: 1",
+    ))
+    private val tracker = ScathaLogic.Tracker()
+    private val lastSeen = mutableMapOf<Int, Pair<Double, Double>>()
+    private var ticks = 0
+
+    init {
+        action("reset", "Reset scatha tracker") { tracker.reset() }
+        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
+        listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
+        GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
+        HudManager.registerTextHud(this, display, "Scatha", ::hudLines)
+    }
+
+    override fun onDisable() {
+        leaveWorld()
+        tracker.reset()
+    }
+
+    private fun onChat(raw: String) {
+        if (ScathaLogic.isSpawnMessage(raw)) {
+            tracker.heard(nowMs())
+            if (spawnAlert.value) {
+                ClientFeedback.sendTitle("worm spawning")
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            }
+        }
+        if (ScathaLogic.isScathaPetDrop(raw)) {
+            tracker.petDropped()
+            if (petDropAlert.value) {
+                ClientFeedback.sendTitle("scatha pet", "pet drop")
+                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP, pitch = 1f)
+            }
+        }
+    }
+
+    private fun onTick(client: Minecraft) {
+        val now = nowMs()
+        tracker.tick(now)
+        if (tracker.cooldownEnded(now) && cooldownAlert.value) {
+            ClientFeedback.sendTitle("worm cooldown over")
+            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+        }
+        val player = client.player ?: return
+        if (tracker.identifying) identify(player)
+        if (++ticks % GONE_CHECK_INTERVAL == 0) checkGone(player)
+    }
+
+    private fun identify(player: LocalPlayer) {
+        val stands = player.level().getEntitiesOfClass(ArmorStand::class.java, player.boundingBox.inflate(SPOT_RADIUS)) {
+            it.hasCustomName() && player.hasLineOfSight(it)
+        }
+        for (stand in stands) {
+            val kind = ScathaLogic.wormKind(stand.customName?.string ?: continue) ?: continue
+            if (!tracker.spotted(stand.id, kind)) continue
+            lastSeen[stand.id] = stand.x to stand.z
+            if (kind == WormKind.SCATHA && spawnAlert.value) {
+                ClientFeedback.sendTitle("scatha", "pray to rngesus")
+                ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 2f)
+            }
+            return
+        }
+    }
+
+    private fun checkGone(player: LocalPlayer) {
+        val level = player.level()
+        for (id in tracker.trackedIds.toList()) {
+            val stand = level.getEntity(id)
+            if (stand != null && !stand.isRemoved) {
+                lastSeen[id] = stand.x to stand.z
+                continue
+            }
+            val (x, z) = lastSeen.remove(id) ?: continue
+            val dx = player.x - x
+            val dz = player.z - z
+            tracker.gone(id, byPlayer = dx * dx + dz * dz <= KILL_RANGE * KILL_RANGE)
+        }
+    }
+
+    private fun hudLines(): List<String> {
+        if (!tracker.hasActivity) return emptyList()
+        val cooldown = tracker.cooldownLeft(nowMs())
+        return buildList {
+            add("cooldown: " + if (cooldown == null || cooldown == 0L) "ready" else formatDuration(cooldown + 999))
+            for (kind in WormKind.entries) {
+                add("${kind.label}s: ${tracker.spawned(kind)} (${tracker.killed(kind)} killed)")
+            }
+            add("since scatha: ${tracker.sinceScatha}")
+            if (tracker.pets > 0) add("scatha pets: ${tracker.pets}")
+        }
+    }
+
+    private fun leaveWorld() {
+        tracker.leaveWorld()
+        lastSeen.clear()
+        ticks = 0
+    }
+
+    private const val SPOT_RADIUS = 12.0
+    private const val KILL_RANGE = 16.0
+    private const val GONE_CHECK_INTERVAL = 5
+}

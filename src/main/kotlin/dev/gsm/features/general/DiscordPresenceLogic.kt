@@ -9,7 +9,7 @@ import kotlinx.serialization.json.putJsonObject
 import java.text.NumberFormat
 import java.util.Locale
 
-internal enum class PresenceLine(val label: String) { PURSE("Purse"), BITS("Bits"), AREA("Area") }
+internal enum class PresenceLine(val label: String) { PURSE("Purse"), BITS("Bits"), AREA("Area"), CUSTOM("custom text") }
 
 internal data class PresenceActivity(val details: String?, val state: String?, val startedAtEpochSeconds: Long?)
 
@@ -19,6 +19,7 @@ internal data class PresenceSnapshot(
     val purse: Double?,
     val bits: Long?,
     val startedAtEpochSeconds: Long?,
+    val customText: String = "",
 )
 
 internal object DiscordPresenceLogic {
@@ -35,6 +36,7 @@ internal object DiscordPresenceLogic {
             PresenceLine.PURSE -> snapshot.purse?.takeIf(Double::isFinite)?.let { "Purse: ${formatCoins(it)}" }
             PresenceLine.BITS -> snapshot.bits?.let { "Bits: ${bitsFormat.format(it)}" }
             PresenceLine.AREA -> snapshot.area?.takeIf { it != island }
+            PresenceLine.CUSTOM -> snapshot.customText
         }
         return PresenceActivity(field(island), state?.let(::field), snapshot.startedAtEpochSeconds?.takeIf { it > 0 })
     }

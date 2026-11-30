@@ -54,6 +54,7 @@ internal object GardenSuite : Feature(
     private val copperValueCoins = group("Visitor Offers") {
         slider("copper_value_coins", "Copper value in coins", GardenSuiteLogic.DEFAULT_COPPER_VALUE, 1_000.0..15_000.0)
     }
+    private val rareRewardWarning = group("Visitor Offers") { toggle("rare_reward_warning", "rare reward warning", true) }
     private val visitorFullAlert = group("Alerts") { toggle("visitor_full_alert", "Full visitor queue alert", true) }
     private val jacobAlerts = group("Alerts") { toggle("jacob_alerts", "Jacob contest alert", true) }
     private val composterAlerts = group("Alerts") { toggle("composter_alerts", "Composter empty alert", true) }
@@ -270,6 +271,9 @@ internal object GardenSuite : Feature(
     }
 
     private fun offerRows(offer: VisitorOffer, value: VisitorValue): List<OfferRow> = buildList {
+        if (rareRewardWarning.value) {
+            for (reward in GardenSuiteLogic.rareRewards(offer)) add(OfferRow("rare reward: ${reward.name}", RARE_REWARD_COLOR))
+        }
         for ((item, cost) in value.items) {
             val quantity = if (item.count == 1L) "" else " ×${amounts.format(item.count)}"
             add(OfferRow("${item.name}$quantity: ${coins(cost)}", HudText.GRAY))
@@ -317,4 +321,5 @@ internal object GardenSuite : Feature(
     private const val PANEL_MARGIN = 4
     private const val MIN_SIDE_WIDTH = 90
     private const val PANEL_BORDER = 0xFF475761.toInt()
+    private const val RARE_REWARD_COLOR = 0xFFFFAA00.toInt()
 }

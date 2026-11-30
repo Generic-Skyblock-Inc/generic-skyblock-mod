@@ -12,9 +12,15 @@ drop the jar for your version in the mods folder
 
 right shift or `/gsm` opens the menu
 `/gsm hud` lets you move hud stuff around
+`/gsm pv [name]` shows someones skyblock profile
+`/gsm wp` waypoints, groups, import and export
+`/gsm config` copy, paste and presets for your config
+`/gsm remind 1h30m text` sets a reminder
+`/gsm routes` records and plays back dungeon secret routes
+r and u over an item show recipes and usages
 most features are off by default
 
-museum overlay and party secrets need your own hypixel api key, set it in the menu
+museum overlay, party secrets and the profile viewer need your own hypixel api key, set it in the menu
 
 ## build
 
@@ -28,6 +34,7 @@ jars end up in `versions/<mc version>/build/libs`
 
 dungeon rooms and puzzle solutions from [odin](https://github.com/odtheking/Odin) (bsd 3-clause)
 glacite tunnel graph and repo data from [skyhanni-repo](https://github.com/hannibal002/SkyHanni-REPO) (mit)
+item, recipe and fairy soul data from [neu-repo](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) (mit), downloaded at runtime
 icons from [tabler icons](https://github.com/tabler/tabler-icons) (mit)
 fonts are adwaita sans and mono (ofl)
 license files are next to the assets in `src/main/resources/assets/gsm`

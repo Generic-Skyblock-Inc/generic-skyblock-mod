@@ -24,6 +24,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
     private var previousLevel: ClientLevel? = null
     private var ticksUntilRead = 0
     private var previousSidebar = ScoreboardUpdateEvent("", emptyList())
+    private var previousObjectiveName: String? = null
     private var previousTab = TabListUpdateEvent(emptyList())
     private val sidebarOrder = compareByDescending(PlayerScoreEntry::value).thenBy(String.CASE_INSENSITIVE_ORDER, PlayerScoreEntry::owner)
 
@@ -98,6 +99,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
     private fun reset(hypixel: Boolean) {
         skyBlock.reset(hypixel)
         previousSidebar = ScoreboardUpdateEvent("", emptyList())
+        previousObjectiveName = null
         previousTab = TabListUpdateEvent(emptyList())
         ticksUntilRead = 0
     }
@@ -143,14 +145,16 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
             access.`gsm$getFooter`()?.string?.lineSequence()?.forEach(::add)
         })
 
-        val sidebarChanged = sidebar != previousSidebar
+        val objectiveName = objective?.name
+        val sidebarChanged = sidebar != previousSidebar || objectiveName != previousObjectiveName
         val tabChanged = tab != previousTab
         if (sidebarChanged || tabChanged) {
-            skyBlock.onText(sidebar, tab)
+            skyBlock.onText(sidebar, tab, objectiveName)
             events.post(SkyBlockTextUpdateEvent(sidebarChanged, tabChanged))
         }
         if (sidebarChanged) {
             previousSidebar = sidebar
+            previousObjectiveName = objectiveName
             events.post(sidebar)
         }
         if (tabChanged) {

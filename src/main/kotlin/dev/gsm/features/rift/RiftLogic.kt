@@ -14,7 +14,11 @@ internal object RiftLogic {
     enum class Area(private val sidebarName: String) {
         MIRRORVERSE("Mirrorverse"),
         STILLGORE_CHATEAU("Stillgore Ch"),
-        COLOSSEUM("Colosseum");
+        COLOSSEUM("Colosseum"),
+        DREADFARM("Dreadfarm"),
+        WEST_VILLAGE("West Village"),
+        LIVING_CAVE("Living Cave"),
+        LIVING_STILLNESS("Living Stillness");
 
         companion object {
             fun of(area: String?): Area? {

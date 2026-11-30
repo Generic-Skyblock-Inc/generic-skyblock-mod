@@ -5,7 +5,6 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.EntityGlowCheck
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -14,6 +13,9 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.slayers.SlayerBossLogic.Attunement
+import dev.gsm.features.slayers.SlayerBossLogic.Demon
+import dev.gsm.features.slayers.SlayerBossLogic.DemonTag
+import dev.gsm.features.slayers.SlayerBossLogic.EggSac
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerBossLogic.FightUpdate
 import dev.gsm.features.slayers.SlayerBossLogic.FirePillar
@@ -26,12 +28,13 @@ import dev.gsm.features.slayers.SlayerBossLogic.SCAN_RANGE
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
-import dev.gsm.util.HighlightStyle
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.RemotePlayer
 import net.minecraft.core.BlockPos
@@ -68,26 +71,34 @@ internal object SlayerBoss : Feature(
     private const val PILLAR_COLOR = 0xFFFF4545.toInt()
     private const val STEAK_COLOR = 0xFFFFD166.toInt()
     private const val ICHOR_COLOR = 0xFFF83B78.toInt()
+    private const val EGG_SAC_COLOR = 0xFFB46CFF.toInt()
+    private const val HOLY_ICE_COLOR = 0xFF9BE7FF.toInt()
+    private const val KILLER_SPRING_COLOR = 0xFFFF8A3D.toInt()
 
     private val bossHud = group("HUD") {
         hud("boss_hud", "Slayer boss", HudBounds(x = 8f, y = 8f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"))
+            listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "attunement: auric · firedust ✔",
+                "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"))
     }
     private val spawnAndKillPopups = group("Alerts") { toggle("spawn_and_kill_popups", "Spawn and kill popups", true) }
     private val highlightBoss = group("World Highlights") { toggle("highlight_boss", "Boss highlight", true) }
     private val bossColor = group("World Highlights") { color("boss_color", "Boss color", 0xFFFF5252.toInt()) }
     private val highlightMiniboss = group("World Highlights") { toggle("highlight_miniboss", "Miniboss highlight and alert", true) }
-    private val highlightStyle = group("World Highlights") {
-        dropdown("highlight_style", "Boss highlight style", HighlightStyle.labels, HighlightStyle.BOX.label)
-            .describedAs("applies to bosses and minibosses")
-    }
+    private val questMinibossesOnly = group("World Highlights") { toggle("quest_minibosses_only", "only minibosses of your quest") }
     private val voidgloomHelpers = group("World Highlights") { toggle("voidgloom_helpers", "Voidgloom helpers", true) }
     private val beaconColor = group("World Highlights") { color("beacon_color", "Beacon color", 0xFF49F5FF.toInt()) }
     private val blazeHelpers = group("World Highlights") { toggle("blaze_helpers", "Blaze helpers", true) }
     private val vampireHelpers = group("World Highlights") { toggle("vampire_helpers", "Vampire helpers", true) }
+    private val eggSacHits = group("Tarantula") { toggle("egg_sac_hits", "egg sac hits", true) }
+    private val firePitsWarning = group("Inferno") { toggle("fire_pits_warning", "fire pits warning", true) }
+    private val demonHud = group("Inferno") { toggle("demon_hud", "demon hp and timer", true) }
+    private val daggerHint = group("Inferno") { toggle("dagger_hint", "dagger to use", true) }
+    private val holyIceAlert = group("Riftstalker") { toggle("holy_ice_alert", "holy ice indicator", true) }
+    private val holyIceDelay = group("Riftstalker") { slider("holy_ice_delay", "holy ice delay ms", 250.0, 0.0..1_500.0) }
+    private val killerSprings = group("Riftstalker") { toggle("killer_spring_highlight", "killer spring highlight", true) }
 
-    private enum class Highlight(val styled: Boolean = false) {
-        BOSS(styled = true), MINIBOSS(styled = true), BEACON, NUKEKUBI, FIRE_PILLAR, ICHOR, STEAK
+    private enum class Highlight {
+        BOSS, MINIBOSS, BEACON, NUKEKUBI, FIRE_PILLAR, ICHOR, STEAK, KILLER_SPRING
     }
     private data class Tag(val stand: ArmorStand, val name: Component, val classification: NameClassification)
     private data class Boss(val tag: Tag, val nametag: Nametag, val body: LivingEntity?) {
@@ -120,6 +131,14 @@ internal object SlayerBoss : Feature(
     private var lastGlyphSignalMs: Long? = null
     private var glyphAlertMs: Long? = null
     private val placedBeacons = mutableMapOf<BlockPos, Long>()
+    private var eggSac: EggSac? = null
+    private val seenEggSacs = mutableSetOf<UUID>()
+    private var demons = emptyMap<Demon, DemonTag>()
+    private var demonsSinceMs: Long? = null
+    private var currentAttunement: Attunement? = null
+    private val firePits = SlayerBossLogic.FirePits()
+    private val holyIce = SlayerBossLogic.HolyIce()
+    private var twinclawsSeconds: Double? = null
 
     @Volatile
     private var renderTargets = RenderTargets()
@@ -132,7 +151,6 @@ internal object SlayerBoss : Feature(
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events, handler = ::scan)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        listen<EntityGlowCheck>(GsmMod.events, handler = ::glow)
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
         HudManager.registerTextHud(this, bossHud, ::hudLines)
@@ -225,7 +243,9 @@ internal object SlayerBoss : Feature(
         tagCache.keys.removeIf {
             !it.isAlive || !it.hasCustomName() || !SlayerBossLogic.withinScanRange(it.distanceToSqr(playerPosition))
         }
-        val stands = nearby.filterIsInstance<ArmorStand>()
+        val stands = nearby.filterIsInstance<ArmorStand>().filter { stand ->
+            (stand.hasCustomName() || !stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty) && player.hasLineOfSight(stand)
+        }
         val tags = stands.mapNotNull { stand ->
             val name = stand.customName ?: return@mapNotNull null
             val cached = tagCache[stand]
@@ -235,8 +255,9 @@ internal object SlayerBoss : Feature(
         val mobs = tags.mapNotNull { tag -> tag.classification.nametag?.let { tag to it } }
         val targets = mutableMapOf<LivingEntity, Highlight>()
         if (highlightMiniboss.value) {
+            val questFamily = fight.quest?.mob?.family
             for ((tag, nametag) in mobs) {
-                if (!nametag.mob.miniboss) continue
+                if (!SlayerBossLogic.minibossShown(nametag.mob, questFamily, questMinibossesOnly.value)) continue
                 val body = findBody(tag.stand, nametag.mob.family, nearby)
                 targets[body ?: tag.stand] = Highlight.MINIBOSS
                 if (seenMinibosses.add(tag.stand.uuid)) {
@@ -264,8 +285,9 @@ internal object SlayerBoss : Feature(
                         clearBeacons()
                     }
                 }
-                Family.INFERNO -> if (blazeHelpers.value) scanBlaze(origin, boss, tags, targets)
-                Family.BLOODFIEND -> if (vampireHelpers.value) scanVampire(boss, tags, stands, targets)
+                Family.TARANTULA -> scanEggSacs(origin, tags)
+                Family.INFERNO -> scanBlaze(origin, boss, tags, targets, now)
+                Family.BLOODFIEND -> scanVampire(boss, tags, stands, targets, now)
                 else -> Unit
             }
         }
@@ -391,7 +413,36 @@ internal object SlayerBoss : Feature(
             durationMs = 2_000, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_beacon")
     }
 
-    private fun scanBlaze(origin: Vec3, boss: Boss?, tags: List<Tag>, targets: MutableMap<LivingEntity, Highlight>) {
+    private fun scanEggSacs(origin: Vec3, tags: List<Tag>) {
+        if (!eggSacHits.value) {
+            eggSac = null
+            return
+        }
+        val sacs = tags.mapNotNull { tag ->
+            val sac = tag.classification.eggSac ?: return@mapNotNull null
+            val distance = tag.stand.distanceToSqr(origin)
+            if (distance > MECHANIC_RANGE * MECHANIC_RANGE) null else Triple(tag.stand, sac, distance)
+        }
+        eggSac = sacs.minByOrNull { it.third }?.second
+        val fresh = sacs.filter { (stand, _, _) -> seenEggSacs.add(stand.uuid) }
+        if (fresh.isNotEmpty()) {
+            PopupManager.banner("egg sac", "shoot it", accentColor = EGG_SAC_COLOR,
+                durationMs = 1_500, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_egg_sac")
+        }
+    }
+
+    private fun scanBlaze(origin: Vec3, boss: Boss?, tags: List<Tag>, targets: MutableMap<LivingEntity, Highlight>, now: Long) {
+        scanDemons(origin, tags, now)
+        if (firePits.update(fight.quest?.tier?.let(SkyBlockNumbers::parseRomanNumeral), boss?.nametag?.health) &&
+            firePitsWarning.value
+        ) {
+            PopupManager.banner("fire pits", "get off the ground", accentColor = PILLAR_COLOR, durationMs = 2_000,
+                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "slayer_fire_pits")
+        }
+        if (!blazeHelpers.value) {
+            currentAttunement = null
+            return
+        }
         val attunementOrigin = boss?.tag?.stand?.position() ?: origin
         val attunementRange = if (boss == null) 8.0 else 2.5
         val attunement = boss?.nametag?.attunement ?: tags.asSequence().mapNotNull { tag ->
@@ -399,6 +450,7 @@ internal object SlayerBoss : Feature(
             if (distance > attunementRange * attunementRange) return@mapNotNull null
             tag.classification.attunement?.let { it to distance }
         }.minByOrNull { it.second }?.first
+        currentAttunement = attunement
         attunement?.let(::announceAttunement)
         val pillars = tags.mapNotNull { tag ->
             val pillar = tag.classification.firePillar ?: return@mapNotNull null
@@ -414,6 +466,14 @@ internal object SlayerBoss : Feature(
         lastPillar = pillar
     }
 
+    private fun scanDemons(origin: Vec3, tags: List<Tag>, now: Long) {
+        demons = if (!demonHud.value) emptyMap() else tags.asSequence()
+            .filter { it.stand.distanceToSqr(origin) <= MECHANIC_RANGE * MECHANIC_RANGE }
+            .mapNotNull { it.classification.demon }
+            .associateBy { it.demon }
+        demonsSinceMs = if (demons.isEmpty()) null else demonsSinceMs ?: now
+    }
+
     private fun announceAttunement(attunement: Attunement) {
         if (attunement == lastAttunement) return
         lastAttunement = attunement
@@ -426,21 +486,39 @@ internal object SlayerBoss : Feature(
         PopupManager.banner(attunement.name, "Inferno Demonlord attunement", accentColor = color, tag = "slayer_attunement")
     }
 
-    private fun scanVampire(boss: Boss?, tags: List<Tag>, stands: List<ArmorStand>, targets: MutableMap<LivingEntity, Highlight>) {
-        if (boss == null) return
+    private fun scanVampire(
+        boss: Boss?, tags: List<Tag>, stands: List<ArmorStand>, targets: MutableMap<LivingEntity, Highlight>, now: Long,
+    ) {
+        if (boss == null || !vampireHelpers.value) {
+            twinclawsSeconds = null
+            holyIce.reset()
+            return
+        }
         val position = boss.entity.position()
         val phases = boss.nametag.mechanics.toMutableSet()
+        var twinclaws: Double? = null
         for (tag in tags) {
             val stand = tag.stand
             val distance = stand.distanceToSqr(position)
             if (distance > MECHANIC_RANGE * MECHANIC_RANGE) continue
             val mechanics = tag.classification.mechanics
             if (Mechanic.ICHOR in mechanics) targets[stand] = Highlight.ICHOR
-            if (distance <= 25.0) phases.addAll(mechanics)
+            if (distance <= 25.0) {
+                phases.addAll(mechanics)
+                twinclaws = twinclaws ?: tag.classification.twinclawsSeconds
+            }
+        }
+        twinclawsSeconds = twinclaws
+        if (holyIce.update(Mechanic.TWINCLAWS in phases, now, holyIceDelay.value.toLong()) && holyIceAlert.value) {
+            PopupManager.banner("holy ice", "twinclaws incoming", accentColor = HOLY_ICE_COLOR, durationMs = 1_500,
+                sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_holy_ice")
         }
         for (stand in stands) {
-            if (stand.distanceToSqr(position) <= MECHANIC_RANGE * MECHANIC_RANGE && skullMechanic(stand) == Mechanic.ICHOR) {
-                targets[stand] = Highlight.ICHOR
+            if (stand.distanceToSqr(position) > MECHANIC_RANGE * MECHANIC_RANGE) continue
+            when (skullMechanic(stand)) {
+                Mechanic.ICHOR -> targets[stand] = Highlight.ICHOR
+                Mechanic.KILLER_SPRING -> if (killerSprings.value) targets[stand] = Highlight.KILLER_SPRING
+                else -> Unit
             }
         }
         if (Mechanic.STEAK in phases) {
@@ -477,6 +555,10 @@ internal object SlayerBoss : Feature(
                 }
                 add("Elapsed: ${formatDuration(nowMs() - start)}")
                 if (activeBoss != null && vampireHelpers.value && Mechanic.MANIA in vampirePhases) add("Phase: MANIA")
+                twinclawsSeconds?.let { add(String.format(Locale.ROOT, "twinclaws: %.1fs", it)) }
+                eggSac?.let { add("egg sac: ${it.hits}/${it.required} hits · ${it.seconds}s") }
+                currentAttunement?.let(::attunementLine)?.let(::add)
+                demonLines()?.let(::addAll)
             }
             fight.lastKillMs?.let { add("Last kill: ${seconds(it)}") }
             val family = fight.quest?.mob?.family ?: lastRngFamily
@@ -489,6 +571,30 @@ internal object SlayerBoss : Feature(
         }
     }
 
+    private fun attunementLine(attunement: Attunement): String {
+        val dagger = SlayerBossLogic.dagger(attunement)
+        val line = "attunement: ${attunement.name.lowercase(Locale.ROOT)} · ${dagger.label}"
+        if (!daggerHint.value) return line
+        val held = Minecraft.getInstance().player?.mainHandItem?.hoverName?.string?.let(SlayerBossLogic::heldDagger)
+        return when (held) {
+            null -> line
+            dagger -> "$line ✔"
+            else -> "$line ✘"
+        }
+    }
+
+    private fun demonLines(): List<String>? {
+        val since = demonsSinceMs ?: return null
+        return buildList {
+            add("demons: ${formatDuration(nowMs() - since)}")
+            for (demon in Demon.entries) {
+                val tag = demons[demon] ?: continue
+                val health = tag.health?.let { " ${formatCoins(it.current.toDouble())} ❤" }.orEmpty()
+                add("${demon.label}:$health")
+            }
+        }
+    }
+
     private fun seconds(millis: Long) = String.format(Locale.ROOT, "%.1fs", millis / 1_000.0)
 
     private fun clearFightVisuals() {
@@ -497,6 +603,13 @@ internal object SlayerBoss : Feature(
         lastAttunement = null
         lastPillar = null
         vampirePhases = emptySet()
+        eggSac = null
+        demons = emptyMap()
+        demonsSinceMs = null
+        currentAttunement = null
+        twinclawsSeconds = null
+        firePits.reset()
+        holyIce.reset()
         clearBeacons()
     }
 
@@ -516,6 +629,7 @@ internal object SlayerBoss : Feature(
         clearFightVisuals()
         renderTargets = RenderTargets()
         seenMinibosses.clear()
+        seenEggSacs.clear()
     }
 
     private fun clearTagCache() {
@@ -539,25 +653,15 @@ internal object SlayerBoss : Feature(
         Highlight.FIRE_PILLAR -> PILLAR_COLOR.takeIf { blazeHelpers.value }
         Highlight.ICHOR -> ICHOR_COLOR.takeIf { vampireHelpers.value }
         Highlight.STEAK -> STEAK_COLOR.takeIf { vampireHelpers.value }
+        Highlight.KILLER_SPRING -> KILLER_SPRING_COLOR.takeIf { vampireHelpers.value && killerSprings.value }
     }?.let(ARGB::opaque)
-
-    private fun style(kind: Highlight): HighlightStyle =
-        if (kind.styled) HighlightStyle.fromLabel(highlightStyle.value) else HighlightStyle.BOX
-
-    private fun glow(check: EntityGlowCheck) {
-        val entity = check.entity as? LivingEntity ?: return
-        val kind = renderTargets.entities[entity] ?: return
-        if (!entity.isAlive) return
-        val color = tint(kind) ?: return
-        style(kind).glowColor(color, canGlow = entity !is ArmorStand)?.let(check::glow)
-    }
 
     private fun render(event: WorldRenderEvent) {
         val targets = renderTargets
         if (targets.entities.isEmpty() && targets.beacons.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for ((entity, kind) in targets.entities) {
-                if (!entity.isAlive || !style(kind).drawsBox(canGlow = entity !is ArmorStand)) continue
+                if (!entity.isAlive) continue
                 val color = tint(kind) ?: continue
                 WorldRenderUtil.emitBox(this, bounds(entity, kind, event.tickDelta), color, ColorUtil.withAlpha(color, 0x30))
             }
@@ -572,7 +676,7 @@ internal object SlayerBoss : Feature(
         if (entity !is ArmorStand) return entity.interpolatedBox(tickDelta, inflate = 0.08)
         val position = entity.getPosition(tickDelta)
         return when (kind) {
-            Highlight.BEACON, Highlight.NUKEKUBI, Highlight.ICHOR ->
+            Highlight.BEACON, Highlight.NUKEKUBI, Highlight.ICHOR, Highlight.KILLER_SPRING ->
                 AABB.ofSize(position.add(0.0, entity.eyeHeight.toDouble(), 0.0), 0.75, 0.75, 0.75)
             Highlight.FIRE_PILLAR -> AABB.ofSize(position.add(0.0, -0.5, 0.0), 1.0, 2.0, 1.0)
             else -> AABB.ofSize(position.add(0.0, -0.75, 0.0), 1.1, 2.3, 1.1)

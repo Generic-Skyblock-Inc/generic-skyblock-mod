@@ -61,6 +61,8 @@ internal object PlotsWidget : Feature(
 
     override fun onDisable() = clear()
 
+    internal fun knownPests(plot: String): Int? = counts.known[PlotsWidgetLogic.normalize(plot)]
+
     private fun active(): Boolean =
         enabled && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island == SkyBlockIsland.GARDEN
 

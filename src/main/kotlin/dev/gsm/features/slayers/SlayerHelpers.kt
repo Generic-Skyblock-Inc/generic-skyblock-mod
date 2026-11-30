@@ -2,10 +2,14 @@ package dev.gsm.features.slayers
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.ParticleSpawnCheck
+import dev.gsm.core.event.SoundPlayCheck
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
@@ -14,21 +18,31 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerHelpersLogic.Shield
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback
+import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.ClickEvent
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.animal.wolf.Wolf
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.Blaze
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton
+import net.minecraft.world.entity.monster.spider.Spider
+import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
@@ -46,8 +60,22 @@ internal object SlayerHelpers : Feature(
     private val attunementHighlights = group("Inferno") {
         toggle("attunement_highlights", "Attunement highlights", true).describedAs("colours the boss and demons by dagger attunement")
     }
+    private val hideAttunementSpam = group("Inferno") { toggle("hide_attunement_spam", "hide attunement and hellion chat") }
     private val maddoxOnFail = group("Maddox") { toggle("call_maddox_on_fail", "Call Maddox on quest fail", true) }
+    private val maddoxOnKill = group("Maddox") { toggle("call_maddox_on_kill", "call maddox after a kill") }
+    private val hideMinibossSpawnChat = group("Chat") { toggle("hide_miniboss_spawn_chat", "hide miniboss spawn messages") }
+    private val hideSvenPups = group("Sven") { toggle("hide_sven_pup_names", "hide sven pup nametags") }
+    private val hideBossParticles = group("Boss") { toggle("hide_boss_particles", "hide particles during your boss") }
+    private val questWarning = group("Quest") {
+        toggle("quest_warning", "quest warning", true).describedAs("warns when you hit slayer mobs without the right quest")
+    }
     private val rewardHighlight = group("Menus") { toggle("unclaimed_rewards", "Highlight unclaimed slayer rewards", true) }
+    private val mutedSounds = mapOf(
+        Family.SVEN to group("Sounds") { toggle("mute_wolf_sounds", "mute wolf sounds") },
+        Family.TARANTULA to group("Sounds") { toggle("mute_spider_sounds", "mute spider sounds") },
+        Family.INFERNO to group("Sounds") { toggle("mute_blaze_sounds", "mute blaze sounds") },
+        Family.VOIDGLOOM to group("Sounds") { toggle("mute_enderman_sounds", "mute enderman sounds") },
+    )
 
     private data class LazerTarget(val boss: LivingEntity, val remainingMs: Long)
     private data class RenderTargets(
@@ -57,7 +85,10 @@ internal object SlayerHelpers : Feature(
 
     private var fight = SlayerBossLogic.Fight()
     private val lazer = SlayerHelpersLogic.LazerTimer()
+    private val questWarningCooldown = SlayerHelpersLogic.QuestWarningCooldown()
     private var scanDelay = 0
+    private var lastWeaponUseMs: Long? = null
+    private var awaitingQuestSinceMs: Long? = null
 
     @Volatile
     private var renderTargets = RenderTargets()
@@ -70,8 +101,62 @@ internal object SlayerHelpers : Feature(
         listen<ClientTickEvent>(GsmMod.events, handler = ::scan)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events, handler = ::renderRewards)
+        listen<SoundPlayCheck>(GsmMod.events, handler = ::muteSound)
+        listen<ParticleSpawnCheck>(GsmMod.events) { check ->
+            if (hideBossParticles.value && GsmMod.skyBlock.inSkyBlock && fight.spawnedAtMs != null) check.cancel()
+        }
+        listen<ChatReceiveCheck>(GsmMod.events, handler = ::hideChat)
+        listen<EntityRenderCheck>(GsmMod.events, handler = ::hidePupName)
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
+        AttackEntityCallback.EVENT.register { player, _, _, entity, _ ->
+            if (player is LocalPlayer && enabled) {
+                lastWeaponUseMs = nowMs()
+                checkQuest(entity)
+            }
+            InteractionResult.PASS
+        }
+        UseItemCallback.EVENT.register { player, _, hand ->
+            if (player is LocalPlayer && enabled && isWeaponUse(player.getItemInHand(hand).let { SkyBlockItemUtil.metadata(it).id })) {
+                lastWeaponUseMs = nowMs()
+            }
+            InteractionResult.PASS
+        }
+    }
+
+    private fun isWeaponUse(id: String?): Boolean = id != null && id !in TELEPORT_ITEMS
+
+    private fun mobFamily(entity: Entity): Family? = when {
+        entity is Zombie -> Family.REVENANT
+        entity is Spider -> Family.TARANTULA
+        entity is Wolf -> Family.SVEN
+        entity.type === EntityTypes.ENDERMAN -> Family.VOIDGLOOM
+        entity is Blaze -> Family.INFERNO
+        else -> null
+    }
+
+    private fun checkQuest(entity: Entity) {
+        if (!questWarning.value || !GsmMod.skyBlock.inSkyBlock) return
+        val areaFamily = SlayerHelpersLogic.areaFamily(GsmMod.skyBlock.area) ?: return
+        if (mobFamily(entity) != areaFamily) return
+        val questFamily = fight.quest?.mob?.family
+        val questDone = awaitingQuestSinceMs?.let { nowMs() - it >= SlayerHelpersLogic.SLAIN_GRACE_MS } == true
+        val warning = SlayerHelpersLogic.questWarning(areaFamily, questFamily, questDone) ?: return
+        if (!questWarningCooldown.tryWarn(nowMs())) return
+        val (title, subtitle) = SlayerHelpersLogic.warningText(warning, areaFamily, questFamily)
+        PopupManager.banner(title, subtitle, accentColor = QUEST_WARNING_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
+            tag = "slayer_quest_warning")
+    }
+
+    private fun checkNearbyHits(player: LocalPlayer, nearby: List<LivingEntity>, now: Long) {
+        val used = lastWeaponUseMs ?: return
+        if (now - used > SlayerHelpersLogic.WEAPON_USE_WINDOW_MS) return
+        val range = SlayerHelpersLogic.QUEST_WARNING_RANGE * SlayerHelpersLogic.QUEST_WARNING_RANGE
+        nearby.firstOrNull { it.hurtTime > 0 && it.distanceToSqr(player) <= range && player.hasLineOfSight(it) }?.let(::checkQuest)
+    }
+
+    private fun trackQuestState(now: Long) {
+        awaitingQuestSinceMs = if (fight.awaitingNextQuest) awaitingQuestSinceMs ?: now else null
     }
 
     override fun onEnable() {
@@ -84,15 +169,42 @@ internal object SlayerHelpers : Feature(
         if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return
         fight.chat(event.plain, nowMs())
         if (maddoxOnFail.value && SlayerHelpersLogic.isQuestFailure(event.plain) && GsmMod.skyBlock.island != SkyBlockIsland.RIFT) {
-            sendMaddoxPrompt()
+            sendMaddoxPrompt("quest failed, click to call maddox")
+        }
+        if (maddoxOnKill.value && SlayerHelpersLogic.isQuestComplete(event.plain) && GsmMod.skyBlock.island != SkyBlockIsland.RIFT) {
+            sendMaddoxPrompt("quest complete, click to call maddox")
         }
     }
 
-    private fun sendMaddoxPrompt() {
+    private fun hideChat(check: ChatReceiveCheck) {
+        if (check.message.actionbar || !GsmMod.skyBlock.inSkyBlock) return
+        val hidden = when (SlayerHelpersLogic.chatSpam(check.message.plain)) {
+            SlayerHelpersLogic.ChatSpam.ATTUNEMENT -> hideAttunementSpam.value
+            SlayerHelpersLogic.ChatSpam.MINIBOSS_SPAWN -> hideMinibossSpawnChat.value
+            null -> false
+        }
+        if (hidden) check.hide()
+    }
+
+    private fun hidePupName(check: EntityRenderCheck) {
+        if (!hideSvenPups.value || !GsmMod.skyBlock.inSkyBlock) return
+        val stand = check.entity as? ArmorStand ?: return
+        val name = stand.customName ?: return
+        if (SlayerHelpersLogic.isSvenPupName(name.string)) check.hide()
+    }
+
+    private fun muteSound(check: SoundPlayCheck) {
+        if (!GsmMod.skyBlock.inSkyBlock) return
+        val family = SlayerHelpersLogic.soundFamily(check.sound.identifier.path) ?: return
+        if (mutedSounds[family]?.value != true) return
+        if (SlayerHelpersLogic.mutesOn(family, GsmMod.skyBlock.island, fight.quest?.mob?.family)) check.cancel()
+    }
+
+    private fun sendMaddoxPrompt(text: String) {
         val client = Minecraft.getInstance()
         client.execute {
             val message = Component.literal("GSM · ").withStyle(ChatFormatting.GRAY).append(
-                Component.literal("Quest failed, click to call Maddox").withStyle {
+                Component.literal(text).withStyle {
                     it.withColor(ChatFormatting.AQUA).withClickEvent(ClickEvent.RunCommand(SlayerHelpersLogic.MADDOX_COMMAND))
                 },
             )
@@ -105,6 +217,15 @@ internal object SlayerHelpers : Feature(
         fight.expireSidebar(now)
         val level = event.client.level
         val player = event.client.player
+        trackQuestState(now)
+        if (questWarning.value && level != null && player != null && GsmMod.skyBlock.inSkyBlock &&
+            SlayerHelpersLogic.areaFamily(GsmMod.skyBlock.area) != null
+        ) {
+            val range = SlayerHelpersLogic.QUEST_WARNING_RANGE
+            checkNearbyHits(player, level.getEntitiesOfClass(LivingEntity::class.java, player.boundingBox.inflate(range)) {
+                it !== player && it.isAlive && it !is ArmorStand
+            }, now)
+        }
         val family = fight.quest?.mob?.family?.takeIf { fight.spawnedAtMs != null }
         if (level == null || player == null || !GsmMod.skyBlock.inSkyBlock || family == null) {
             lazer.reset()
@@ -178,7 +299,7 @@ internal object SlayerHelpers : Feature(
         val targets = renderTargets
         if (targets.shields.isEmpty() && targets.lazer == null) return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for ((entity, shield) in targets.shields) {
                 if (!entity.isAlive) continue
                 WorldRenderUtil.emitBox(this, entity.interpolatedBox(event.tickDelta, inflate = 0.08), shield.color,
@@ -211,6 +332,12 @@ internal object SlayerHelpers : Feature(
 
     private fun reset() {
         fight = SlayerBossLogic.Fight()
+        questWarningCooldown.reset()
+        lastWeaponUseMs = null
+        awaitingQuestSinceMs = null
         clearWorld()
     }
+
+    private val TELEPORT_ITEMS = setOf("ASPECT_OF_THE_END", "ASPECT_OF_THE_VOID")
+    private const val QUEST_WARNING_COLOR = 0xFFFFFF55.toInt()
 }

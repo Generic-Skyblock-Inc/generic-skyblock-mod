@@ -104,6 +104,11 @@ internal object MuseumOverlayLogic {
 
     data class Summary(val owned: List<Pick>, val cheapest: List<Pick>, val missing: Int)
 
+    fun donationStatus(catalog: MuseumCatalog, donated: Set<String>, itemId: String): Boolean? {
+        val entries = catalog.entriesFor(itemId).ifEmpty { return null }
+        return entries.any { catalog.isDonated(it, donated) }
+    }
+
     fun summarize(
         catalog: MuseumCatalog, donated: Set<String>, ownedItemIds: Collection<String>, price: (String) -> Double?, cheapestLimit: Int,
     ): Summary {

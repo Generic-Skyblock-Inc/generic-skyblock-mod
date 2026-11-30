@@ -96,7 +96,7 @@ internal object PestHighlighter : Feature(
         val current = tracked
         if (current.isEmpty()) return
         val palette = colors
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for ((stand, pest) in current) {
                 if (stand.isRemoved) continue
                 val color = ARGB.opaque(palette[pest] ?: pestColor.value)

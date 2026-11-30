@@ -22,6 +22,12 @@ import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.gizmos.TextGizmo
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket
@@ -35,6 +41,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Method
 import java.util.UUID
+import java.util.function.Predicate
 import kotlin.math.abs
 
 internal object WitherDragons : Feature(
@@ -46,6 +53,8 @@ internal object WitherDragons : Feature(
     private const val RELIC_DEATH_SOUND_MAX_Y = 100.0
     private const val RELIC_PLACEMENT_RANGE = 1.5
     private const val DRAGON_HEALTH_SYNC_THRESHOLD = 1024f
+    private const val SLASH_SCAN_TICKS = 5L
+    private const val SLASH_TITLE_TICKS = 15L
     private val cauldronArea = AABB(47.0, 5.0, 39.0, 62.0, 11.0, 47.0)
     private val dragonArena = AABB(7.0, 5.0, 48.0, 105.0, 45.0, 137.0)
     private val logger = LoggerFactory.getLogger(WitherDragons::class.java)
@@ -60,10 +69,17 @@ internal object WitherDragons : Feature(
     private val splitDragons = group("Dragons") { toggle("split_dragons", "Split dragon priority") }
     private val statueWaypoints = group("Dragons") { toggle("statue_waypoints", "Statue waypoints", true) }
     private val iceSprayAlerts = group("Dragons") { toggle("ice_spray_alerts", "Ice Spray alerts", true) }
+    private val spawnAlert = group("Dragons") { toggle("spawn_alert", "priority dragon popup", true) }
+    private val killTimes = group("Dragons") { toggle("kill_times", "dragon kill times in chat", true) }
+    private val dragonHealth = group("Dragons") { toggle("dragon_health", "dragon health", true) }
+    private val arrowHits = group("Dragons") { toggle("arrow_hits", "arrow hits per dragon", true) }
+    private val slashAlert = group("Dragons") {
+        toggle("dimensional_slash_alert", "dimensional slash alert", true).describedAs("title when youre inside a slash zone")
+    }
     private val cauldronWaypoints = group("Relics") { toggle("cauldron_waypoints", "Cauldron waypoints", true) }
     private val relicSpawnTimer = group("Relics") { toggle("relic_spawn_timer", "Relic spawn timer", true) }
 
-    private data class LivingDragon(val entity: EnderDragon, val since: Long, var sprayed: Boolean = false)
+    private data class LivingDragon(val entity: EnderDragon, val since: Long, var sprayed: Boolean = false, var arrowHits: Int = 0)
     private data class HeldRelic(val player: String, val pickedAt: Long)
 
     private val spawning = linkedMapOf<WitherDragon, Long>()
@@ -72,6 +88,9 @@ internal object WitherDragons : Feature(
     private val intactStatues = mutableSetOf<WitherDragon>()
     private val heldRelics = linkedMapOf<WitherDragon, HeldRelic>()
     private val placedRelics = mutableSetOf<WitherDragon>()
+    private val slashZones = DimensionalSlashZones()
+    private val slashBlocks = Predicate<BlockState> { it.`is`(Blocks.GLOWSTONE) || it.`is`(Blocks.PACKED_ICE) }
+    private var lastSlashTitle: Long? = null
     private val particleTap = ParticlePacketTap(logger, "M7 dragon spawn")
     private val spawnParticles: DragonSpawnParticles? by lazy {
         try {
@@ -87,6 +106,7 @@ internal object WitherDragons : Feature(
     private var finished = false
     private var relicsSpawnAt: Long? = null
     private var priority: WitherDragon? = null
+    private var alertedSpawn: Long? = null
     private var hudLines = emptyList<String>()
 
     init {
@@ -116,6 +136,7 @@ internal object WitherDragons : Feature(
         finished = false
         relicsSpawnAt = null
         priority = null
+        alertedSpawn = null
         hudLines = emptyList()
         spawning.clear()
         livingDragons.clear()
@@ -123,6 +144,8 @@ internal object WitherDragons : Feature(
         intactStatues.clear()
         heldRelics.clear()
         placedRelics.clear()
+        slashZones.clear()
+        lastSlashTitle = null
     }
 
     private fun onChat(line: String) {
@@ -150,7 +173,12 @@ internal object WitherDragons : Feature(
     }
 
     private fun onSound(event: SoundEvent) {
-        if (run != DungeonState.run || finished || relicsSpawnAt != null) return
+        if (run != DungeonState.run || finished) return
+        if (event.sound.identifier == SoundEvents.ARROW_HIT_PLAYER.location()) {
+            livingDragons.values.forEach { it.arrowHits++ }
+            return
+        }
+        if (relicsSpawnAt != null) return
         val progress = DungeonState.progress ?: return
         if (progress.floor != DungeonFloor.M7 || !progress.bossEntered || progress.abandoned) return
         val sound = event.sound
@@ -169,10 +197,15 @@ internal object WitherDragons : Feature(
         if (!inDragonPhase && dragonArena.contains(player.position())) inDragonPhase = true
         if (inDragonPhase) {
             startPacketTap(event.client, level)
-            livingDragons.entries.removeIf { (_, dragon) -> !dragon.entity.isAlive }
+            val gone = livingDragons.filterValues { !it.entity.isAlive }
+            for ((dragon, active) in gone) {
+                livingDragons.remove(dragon)
+                if (active.entity.isDeadOrDying) reportKill(dragon, active)
+            }
             if (now % 2 == 0L) scanDragons(level)
             if (iceSprayAlerts.value && now % 4 == 0L) scanIceSprays(level)
             spawning.entries.removeIf { it.value + 4 < now }
+            if (slashAlert.value && now % SLASH_SCAN_TICKS == 0L) checkSlash(level, player)
         }
         if (now % 4 == 0L && heldRelics.isNotEmpty()) scanPlacedRelics(level)
         updateHud(player.gameProfile.name())
@@ -186,7 +219,7 @@ internal object WitherDragons : Feature(
                     intactStatues.add(dragon)
                 } else if (intactStatues.remove(dragon)) {
                     spawning.remove(dragon)
-                    livingDragons.remove(dragon)
+                    livingDragons.remove(dragon)?.let { reportKill(dragon, it) }
                 }
             }
             if (dragon in livingDragons) continue
@@ -196,6 +229,48 @@ internal object WitherDragons : Feature(
             livingDragons[dragon] = LivingDragon(entity, now)
             lastDragon[dragon] = entity.uuid
             spawning.remove(dragon)
+        }
+    }
+
+    private fun checkSlash(level: ClientLevel, player: LocalPlayer) {
+        slashZones.observe(scanSlashBlocks(level, player))
+        if (!slashZones.inside(player.x, player.y, player.z) || lastSlashTitle?.let { now - it < SLASH_TITLE_TICKS } == true) return
+        lastSlashTitle = now
+        ClientFeedback.sendTitle("dimensional slash", fadeIn = 0, stay = 10, fadeOut = 5)
+    }
+
+    private fun scanSlashBlocks(level: ClientLevel, player: LocalPlayer): Map<Long, DimensionalSlashZones.ChunkBlocks> = buildMap {
+        val minY = maxOf(level.minY, dragonArena.minY.toInt())
+        val maxY = minOf(level.maxY, dragonArena.maxY.toInt())
+        val playerChunkX = player.blockX shr 4
+        val playerChunkZ = player.blockZ shr 4
+        for (chunkX in playerChunkX - 1..playerChunkX + 1) {
+            for (chunkZ in playerChunkZ - 1..playerChunkZ + 1) {
+                val chunk = level.chunkSource.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) ?: continue
+                val glowstone = mutableSetOf<BlockPos>()
+                val packedIce = mutableSetOf<BlockPos>()
+                for (sectionY in (minY shr 4)..(maxY shr 4)) {
+                    val section = chunk.getSection(chunk.getSectionIndexFromSectionY(sectionY))
+                    if (!section.maybeHas(slashBlocks)) continue
+                    for (x in 0..15) for (y in 0..15) for (z in 0..15) {
+                        val state = section.getBlockState(x, y, z)
+                        val target = when {
+                            state.`is`(Blocks.GLOWSTONE) -> glowstone
+                            state.`is`(Blocks.PACKED_ICE) -> packedIce
+                            else -> continue
+                        }
+                        target += BlockPos((chunkX shl 4) + x, (sectionY shl 4) + y, (chunkZ shl 4) + z)
+                    }
+                }
+                put(ChunkPos.pack(chunkX, chunkZ), DimensionalSlashZones.ChunkBlocks(glowstone, packedIce))
+            }
+        }
+    }
+
+    private fun reportKill(dragon: WitherDragon, active: LivingDragon) {
+        if (killTimes.value) {
+            val arrows = active.arrowHits.takeIf { arrowHits.value }
+            ClientFeedback.sendClientMessage(dragonKillMessage(dragon, (now - active.since).toInt(), arrows))
         }
     }
 
@@ -252,6 +327,11 @@ internal object WitherDragons : Feature(
                 defaultDragonOrder
         } else defaultDragonOrder
         priority = selectPriorityDragon(pending.keys.toList(), power, DungeonState.teammates[playerName.lowercase()]?.name.orEmpty(), order)
+        val priorityDeadline = priority?.let(pending::get)
+        if (spawnAlert.value && priorityDeadline != null && priorityDeadline != alertedSpawn) {
+            alertedSpawn = priorityDeadline
+            priority?.let { PopupManager.banner("${it.label} dragon", "spawning", accentColor = it.color, tag = "dragon_spawn") }
+        }
         hudLines = buildList {
             for ((dragon, deadline) in pending) {
                 val suffix = if (dragon == priority) " · Priority" else ""
@@ -259,9 +339,10 @@ internal object WitherDragons : Feature(
             }
             for ((dragon, active) in livingDragons) {
                 val hp = active.entity.health
-                val status = if (hp > DRAGON_HEALTH_SYNC_THRESHOLD) "${formatCoins(hp.toDouble())} HP" else "Alive"
+                val status = if (dragonHealth.value && hp > DRAGON_HEALTH_SYNC_THRESHOLD) "${formatCoins(hp.toDouble())} HP" else "Alive"
                 val sprayed = if (active.sprayed) " · Ice Sprayed" else ""
-                add("${dragon.label} dragon: $status$sprayed")
+                val arrows = if (arrowHits.value) " · ${arrowCount(active.arrowHits)}" else ""
+                add("${dragon.label} dragon: $status$sprayed$arrows")
             }
             if (relicSpawnTimer.value) ticksLeft(relicsSpawnAt, now)?.let { add("Relics spawn: ${tickSeconds(it)}") }
         }
@@ -272,7 +353,7 @@ internal object WitherDragons : Feature(
         val spawns = spawning.takeIf { statueWaypoints.value }.orEmpty()
         val relics = heldRelics.keys.takeIf { cauldronWaypoints.value }.orEmpty()
         if (spawns.isEmpty() && relics.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for ((dragon, deadline) in spawns) {
                 if (deadline <= now) continue
                 val statue = dragon.statue

@@ -10,6 +10,7 @@ import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
+import dev.gsm.util.highlightSlot
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -42,14 +43,21 @@ import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+internal enum class LockStyle(val label: String) { PADLOCK("padlock"), TINT("tint") }
+
 internal object SlotLock : Feature(
     "slot_lock", "Slot Lock", "protects locked inventory slots", Category.GENERAL,
 ) {
     private val key = keybind("lock_key", "Lock slot key", "key.keyboard.l")
+    private val style = dropdown("lock_style", "lock style", LockStyle.entries.map(LockStyle::label), LockStyle.PADLOCK.label)
+    private val lockColor = color("lock_color", "lock color", 0xFFEBB673.toInt())
     private val locks by lazy { SlotLockStore(FabricLoader.getInstance().configDir.resolve("gsm/locked-slots.json")) }
     private val logger = LoggerFactory.getLogger(SlotLock::class.java)
     private var loaded = false
     private var lastClickBlocked = false
+    private const val OPAQUE = 0xFF000000.toInt()
+    private const val PADLOCK_SHACKLE = 0xFF6D4B31.toInt()
+    private const val TINT_ALPHA = 0x50
 
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 50) { event ->
@@ -57,13 +65,19 @@ internal object SlotLock : Feature(
         }
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
             val inventory = Minecraft.getInstance().player?.inventory ?: return@listen
+            val lockStyle = LockStyle.entries.firstOrNull { it.label == style.value } ?: LockStyle.PADLOCK
+            val color = lockColor.value or OPAQUE
             for (slot in event.screen.menu.slots) {
                 if (!slot.isActive || !locks.protects(slot.inventoryIndex(inventory))) continue
-                val x = slot.x
-                val y = slot.y
-                val color = 0xFFEBB673.toInt()
-                event.graphics.fill(x + 12, y - 1, x + 17, y + 4, color)
-                event.graphics.fill(x + 14, y, x + 16, y + 2, 0xFF6D4B31.toInt())
+                when (lockStyle) {
+                    LockStyle.PADLOCK -> {
+                        val x = slot.x
+                        val y = slot.y
+                        event.graphics.fill(x + 12, y - 1, x + 17, y + 4, color)
+                        event.graphics.fill(x + 14, y, x + 16, y + 2, PADLOCK_SHACKLE)
+                    }
+                    LockStyle.TINT -> event.highlightSlot(slot, color, fillAlpha = TINT_ALPHA)
+                }
             }
         }
     }

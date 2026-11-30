@@ -1,0 +1,73 @@
+package dev.gsm.features.farming
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.chestSlots
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import java.text.NumberFormat
+import java.util.Locale
+
+internal object GardenLevel : Feature(
+    "garden_level", "garden level", "garden level and xp", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+) {
+    private val display = hud("garden_level", "garden level", HudBounds(x = 8f, y = 540f), listOf("garden level 12", "xp: 1,230/2,500 (49.2%)"))
+
+    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
+    private val percent = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 1 }
+    private val menuSlots = mapOf("Desk" to 4, "SkyBlock Menu" to 10)
+    private var readMenuState: Int? = null
+
+    init {
+        listen<TabListUpdateEvent>(GsmMod.events) { GardenProfileStore.observeTab(it.lines) }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            readMenuState = null
+            GardenProfileStore.worldChanged()
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (event.actionbar) return@listen
+            GardenProfileStore.observeChat(event.plain)
+            val gain = GardenLevelLogic.chatGain(event.plain) ?: return@listen
+            GardenProfileStore.update { data -> data.gardenExperience?.let { data.copy(gardenExperience = it + gain) } ?: data }
+        }
+        listen<ClientTickEvent>(GsmMod.events) { readMenu(it.client) }
+        HudManager.registerTextHud(this, display, ::lines)
+    }
+
+    private fun readMenu(client: Minecraft) {
+        val screen = client.gui.screen() as? AbstractContainerScreen<*>
+        val slot = screen?.let { menuSlots[it.title.string] }
+        if (screen == null || slot == null) {
+            readMenuState = null
+            return
+        }
+        val state = screen.menu.stateId
+        if (state == readMenuState) return
+        readMenuState = state
+        val stack = screen.chestSlots().getOrNull(slot)?.item?.takeUnless { it.isEmpty } ?: return
+        val tiers = GardenRepo.data?.gardenExp ?: return
+        val metadata = SkyBlockItemUtil.metadata(stack)
+        val exp = GardenLevelLogic.menuExp(tiers, metadata.displayName, metadata.lore) ?: return
+        GardenProfileStore.update { it.copy(gardenExperience = exp) }
+    }
+
+    private fun lines(): List<String> {
+        val tiers = GardenRepo.data?.gardenExp ?: return emptyList()
+        val exp = GardenProfileStore.current()?.gardenExperience ?: return listOf("garden level: open your desk")
+        val level = GardenLevelLogic.level(tiers, exp) ?: return emptyList()
+        val overflow = if (level.overflow) " (overflow)" else ""
+        return listOf(
+            "garden level ${level.level}$overflow",
+            "xp: ${numbers.format(level.progress)}/${numbers.format(level.needed)} (${percent.format(level.fraction * 100)}%)",
+        )
+    }
+}

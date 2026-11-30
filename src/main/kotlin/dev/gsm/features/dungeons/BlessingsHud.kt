@@ -9,25 +9,48 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
+import net.minecraft.util.ARGB
 
 internal object BlessingsHud : Feature(
     "blessings_hud", "Dungeon Blessings", "shows active blessings", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = false,
 ) {
-    private val display = hud(
-        "hud", "Blessings", HudBounds(x = -8f, y = 0f, anchor = HudAnchor.CENTER_RIGHT),
-        listOf("Power XI", "Wisdom V", "Life IX", "Stone VIII", "Time V"),
+    private val display = hud("hud", "blessings", HudBounds(x = -8f, y = 0f, anchor = HudAnchor.CENTER_RIGHT))
+    private val hideWhenEmpty = toggle("hide_when_empty", "hide when empty", true)
+    private val showRomanNumerals = toggle("show_roman_numerals", "roman numerals", true)
+    private val shown = multiSelect(
+        "shown", "blessings shown", DungeonBlessing.entries.map(DungeonBlessing::label),
+        DungeonBlessing.entries.mapTo(mutableSetOf(), DungeonBlessing::label),
     )
-    private val hideWhenEmpty = toggle("hide_when_empty", "Hide when empty", true)
-    private val showRomanNumerals = toggle("show_roman_numerals", "Show Roman numerals", true)
+    private val colored = group("colors") { toggle("colored", "colored", true) }
+    private val colors = group("colors") {
+        mapOf(
+            DungeonBlessing.POWER to color("power_color", "power", 0xAA0000),
+            DungeonBlessing.WISDOM to color("wisdom_color", "wisdom", 0x55FFFF),
+            DungeonBlessing.LIFE to color("life_color", "life", 0xFF5555),
+            DungeonBlessing.STONE to color("stone_color", "stone", 0xAAAAAA),
+            DungeonBlessing.TIME to color("time_color", "time", 0xAA00AA),
+        )
+    }
+    private val preview = mapOf(
+        DungeonBlessing.POWER to BlessingLevel("XI", 11),
+        DungeonBlessing.WISDOM to BlessingLevel("V", 5),
+        DungeonBlessing.LIFE to BlessingLevel("IX", 9),
+        DungeonBlessing.STONE to BlessingLevel("VIII", 8),
+        DungeonBlessing.TIME to BlessingLevel("V", 5),
+    )
     private var blessings = emptyMap<DungeonBlessing, BlessingLevel>()
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { update(it.lines) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, display, title = "Blessings", linesProvider = ::hudLines)
+        HudManager.registerCustomHud(this, display) { inEditor -> content(if (inEditor) preview else blessings, inEditor) }
     }
 
     override fun onEnable() {
@@ -45,12 +68,19 @@ internal object BlessingsHud : Feature(
         blessings = emptyMap()
     }
 
-    private fun hudLines(): List<String> {
-        if (blessings.isEmpty()) return if (hideWhenEmpty.value) emptyList() else listOf("No blessings")
-        return DungeonBlessing.entries.mapNotNull { kind ->
-            val level = blessings[kind] ?: return@mapNotNull null
+    private fun content(active: Map<DungeonBlessing, BlessingLevel>, inEditor: Boolean): HudContent? {
+        val title = HudLine(listOf(HudSpan("§lblessings", HudText.AQUA)))
+        val selected = shown.value
+        val lines = DungeonBlessing.entries.mapNotNull { kind ->
+            val level = active[kind]?.takeIf { kind.label in selected } ?: return@mapNotNull null
             val displayLevel = if (showRomanNumerals.value) level.roman else level.value.toString()
-            "${kind.label} $displayLevel"
+            val color = if (colored.value) ARGB.opaque(colors.getValue(kind).value) else HudText.WHITE
+            HudLine(listOf(HudSpan("${kind.label} $displayLevel", color)))
+        }
+        return when {
+            lines.isNotEmpty() -> HudContent(listOf(title) + lines)
+            hideWhenEmpty.value && !inEditor -> null
+            else -> HudContent(listOf(title, HudLine(listOf(HudSpan("no blessings", HudText.GRAY)))))
         }
     }
 }

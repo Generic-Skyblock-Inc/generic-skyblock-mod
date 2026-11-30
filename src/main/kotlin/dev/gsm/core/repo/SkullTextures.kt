@@ -3,6 +3,7 @@ package dev.gsm.core.repo
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.item.ItemStack
 import java.util.Base64
 
 class SkullTextures internal constructor(private val hashes: Map<String, String>) {
@@ -29,10 +30,11 @@ class SkullTextures internal constructor(private val hashes: Map<String, String>
             return textureUrl.find(decoded)?.groupValues?.get(1)?.lowercase()
         }
 
-        fun headTextureHash(entity: LivingEntity): String? {
-            val head = entity.getItemBySlot(EquipmentSlot.HEAD)
-            if (head.isEmpty) return null
-            val profile = head.get(DataComponents.PROFILE)?.partialProfile() ?: return null
+        fun headTextureHash(entity: LivingEntity): String? = itemTextureHash(entity.getItemBySlot(EquipmentSlot.HEAD))
+
+        fun itemTextureHash(stack: ItemStack): String? {
+            if (stack.isEmpty) return null
+            val profile = stack.get(DataComponents.PROFILE)?.partialProfile() ?: return null
             return profile.properties().get("textures").firstNotNullOfOrNull { textureHash(it.value()) }
         }
     }

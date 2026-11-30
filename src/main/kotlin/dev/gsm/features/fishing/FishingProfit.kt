@@ -84,6 +84,7 @@ internal fun fishingPetRarity(message: Component, petName: String): String? {
         ?: return null
     val color = part.style.color ?: return null
     return when (color.value) {
+        TextColor.fromLegacyFormat(ChatFormatting.LIGHT_PURPLE)?.value -> "MYTHIC"
         TextColor.fromLegacyFormat(ChatFormatting.GOLD)?.value -> "LEGENDARY"
         TextColor.fromLegacyFormat(ChatFormatting.DARK_PURPLE)?.value -> "EPIC"
         TextColor.fromLegacyFormat(ChatFormatting.BLUE)?.value -> "RARE"

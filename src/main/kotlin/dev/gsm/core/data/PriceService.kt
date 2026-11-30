@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
+import net.fabricmc.loader.api.FabricLoader
 import org.slf4j.LoggerFactory
 import java.net.URI
 import java.net.http.HttpClient
@@ -22,10 +23,15 @@ import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-class PriceService internal constructor(bazaarUrl: String, lowestBinUrls: List<String>) : AutoCloseable {
+class PriceService internal constructor(
+    bazaarUrl: String,
+    lowestBinUrls: List<String>,
+    private val binHistory: BinHistoryStore? = null,
+) : AutoCloseable {
     constructor() : this(
         "https://api.hypixel.net/v2/skyblock/bazaar",
         listOf("https://moulberry.codes/lowestbin.json", "https://hysky.de/api/auctions/lowestbins"),
+        BinHistoryStore({ FabricLoader.getInstance().configDir.resolve("gsm/bin-history.bin") }),
     )
 
     data class BazaarPrice(val buyPrice: Double, val sellPrice: Double)
@@ -83,7 +89,16 @@ class PriceService internal constructor(bazaarUrl: String, lowestBinUrls: List<S
         }
         check(prices.isNotEmpty()) { "Empty lowest BIN prices" }
         snapshots.updateAndGet { it.copy(lowestBin = prices, snapshotVersion = it.snapshotVersion + 1) }
+        binHistory?.record(System.currentTimeMillis(), prices)
     }
+
+    val binHistoryVersion: Long get() = binHistory?.history?.version ?: 0
+
+    fun averageLowestBin(id: String, window: AvgBinWindow): Double? =
+        binHistory?.history?.average(id, window, System.currentTimeMillis())
+
+    fun averageLowestBins(window: AvgBinWindow): Map<String, Double> =
+        binHistory?.history?.averages(window, System.currentTimeMillis()).orEmpty()
 
     fun bazaarPrice(id: String): BazaarPrice? = snapshot.bazaar[id]
 

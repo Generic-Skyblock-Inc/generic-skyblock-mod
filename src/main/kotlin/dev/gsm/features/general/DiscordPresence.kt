@@ -20,6 +20,8 @@ internal object DiscordPresence : Feature(
 
     private val applicationId = text("application_id", "Discord application id").describedAs("from discord.com/developers")
     private val secondLine = dropdown("second_line", "Second line", PresenceLine.entries.map(PresenceLine::label), PresenceLine.PURSE.label)
+    private val customText = text("custom_text", "custom text").describedAs("shown when second line is custom text")
+    private val showTimer = toggle("show_timer", "show time played", true)
 
     private val worker = DiscordPresenceWorker()
     private var ticks = 0
@@ -62,7 +64,7 @@ internal object DiscordPresence : Feature(
         val started = startedAtEpochSeconds ?: (System.currentTimeMillis() / 1000).also { startedAtEpochSeconds = it }
         val island = state.island.takeIf { it != SkyBlockIsland.UNKNOWN }?.displayName ?: state.area
         val line = PresenceLine.entries.firstOrNull { it.label == secondLine.value } ?: PresenceLine.PURSE
-        val snapshot = PresenceSnapshot(island, state.area, state.purse, state.bits, started)
+        val snapshot = PresenceSnapshot(island, state.area, state.purse, state.bits, started.takeIf { showTimer.value }, customText.value)
         worker.publish(DiscordPresenceWorker.Request(id, DiscordPresenceLogic.activity(snapshot, line)))
     }
 }

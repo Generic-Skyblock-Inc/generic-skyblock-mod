@@ -17,7 +17,7 @@ internal object MiningWaypointRender {
         if (marks.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         val labelOrigin = camera.add(0.0, LABEL_HEIGHT, 0.0)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (mark in marks) {
                 val (x, y, z) = mark.position
                 val color = ARGB.opaque(mark.color)

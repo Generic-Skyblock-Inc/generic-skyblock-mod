@@ -1,0 +1,215 @@
+package dev.gsm.features.mining
+
+import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import com.mojang.brigadier.builder.RequiredArgumentBuilder
+import com.mojang.brigadier.context.CommandContext
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.TooltipEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.mining.HotmLogic.PerkState
+import dev.gsm.features.mining.HotmPresetsLogic.Toggle
+import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.chestSlots
+import dev.gsm.util.drawFittedSlotBadge
+import dev.gsm.util.highlightSlot
+import dev.gsm.util.slotScreenX
+import dev.gsm.util.slotScreenY
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.network.chat.Component
+import java.text.NumberFormat
+import java.util.Locale
+
+internal object HotmHelper : Feature(
+    "hotm_helper", "HOTM Helper", "perk highlights and powder costs in the hotm menu", Category.MINING,
+) {
+    private val highlightPerks = toggle("highlight_perks", "Highlight perks", true)
+    private val showLevels = toggle("show_levels", "Show perk levels", true)
+    private val highlightTokens = toggle("highlight_tokens", "Highlight tokens", true)
+    private val powderTooltip = toggle("powder_tooltip", "Powder cost in tooltip", true)
+    private val presetHighlights = group(PRESETS) {
+        toggle("preset_highlights", "Preset highlights", true).describedAs("/gsm hotm save or load a perk layout")
+    }
+
+    private val layout = HotmPresetsLogic.Layout()
+    private var layoutProfile: String? = null
+
+    init {
+        listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
+        listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
+        listen<TabListUpdateEvent>(GsmMod.events) { MiningProfileStore.observeTab(it.lines) }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar && GsmMod.skyBlock.onHypixel) MiningProfileStore.observeChat(event.plain)
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { MiningProfileStore.worldChanged() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { MiningProfileStore.disconnected() }
+    }
+
+    private fun inMenu(screen: Any?) =
+        screen is AbstractContainerScreen<*> && screen.title.string.trim() == HotmLogic.MENU_TITLE
+
+    private fun activePreset(): List<String>? {
+        if (!presetHighlights.value) return null
+        val data = MiningProfileStore.current() ?: return null
+        return data.activeHotmPreset?.let(data.hotmPresets::get)
+    }
+
+    private fun render(event: ContainerRenderEvent) {
+        if (!inMenu(event.screen)) return
+        syncLayoutProfile()
+        val preset = activePreset()
+        val slots = event.screen.chestSlots()
+        val tokens = slots.firstNotNullOfOrNull { slot ->
+            val metadata = SkyBlockItemUtil.metadata(slot.item)
+            if (metadata.displayName.trim() == HotmLogic.MENU_TITLE) HotmLogic.tokens(metadata.lore)?.let { slot to it } else null
+        }
+        val tokensLeft = tokens?.second ?: 0
+        if (highlightTokens.value && tokens != null && tokensLeft > 0) {
+            event.highlightSlot(tokens.first, HudText.AQUA, tokensLeft.toString(), fillAlpha = 0x50)
+        }
+        for (slot in slots) {
+            if (slot.item.isEmpty) continue
+            val metadata = SkyBlockItemUtil.metadata(slot.item)
+            val perk = HotmLogic.slot(metadata.lore)
+            val state = perk.state ?: continue
+            layout.read(metadata.displayName, state)
+            val toggle = preset?.let { HotmPresetsLogic.toggle(state, metadata.displayName, it) }
+            if (toggle != null) {
+                val color = if (toggle == Toggle.TURN_ON) PRESET_ON_COLOR else PRESET_OFF_COLOR
+                event.highlightSlot(slot, color, toggle.label, fillAlpha = 0x70)
+                continue
+            }
+            val maxLevel = perk.maxLevel ?: HotmLogic.perk(metadata.displayName)?.maxLevel
+            val level = perk.level?.takeIf { showLevels.value && state != PerkState.LOCKED && it != maxLevel }?.toString()
+            val color = when (state) {
+                PerkState.ENABLED -> HudText.GREEN
+                PerkState.DISABLED -> HudText.RED
+                PerkState.LOCKED -> LOCKED_COLOR
+                PerkState.UNLOCKABLE -> if (highlightTokens.value && tokensLeft > 0) HudText.AQUA else LOCKED_COLOR
+            }
+            val highlight = if (preset != null) state == PerkState.UNLOCKABLE && highlightTokens.value
+            else highlightPerks.value || state == PerkState.UNLOCKABLE && highlightTokens.value
+            if (highlight) event.highlightSlot(slot, color)
+            if (level != null) {
+                drawFittedSlotBadge(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), level, HudText.YELLOW)
+            }
+        }
+    }
+
+    private fun syncLayoutProfile() {
+        val profile = MiningProfileStore.profileName
+        if (profile == layoutProfile) return
+        layoutProfile = profile
+        layout.clear()
+    }
+
+    private fun tooltip(event: TooltipEvent) {
+        if (!powderTooltip.value || !inMenu(Minecraft.getInstance().gui.screen())) return
+        val metadata = SkyBlockItemUtil.metadata(event.stack)
+        val perk = HotmLogic.perk(metadata.displayName) ?: return
+        val level = HotmLogic.slot(metadata.lore).level ?: return
+        val powder = perk.powder.label.lowercase()
+        event.lines.add(line("spent: ${number(perk.spentAt(level))} $powder"))
+        if (level < perk.maxLevel) {
+            event.lines.add(line("next level: ${number(perk.costFor(level + 1))} $powder"))
+            event.lines.add(line("to max: ${number(perk.costToMax(level))} $powder"))
+        }
+    }
+
+    fun presetCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("hotm")
+        .executes { result(listPresets()) }
+        .then(literal("save").then(nameArgument(suggestSaved = false).executes { result(savePreset(name(it))) }))
+        .then(literal("load").then(nameArgument(suggestSaved = true).executes { result(loadPreset(name(it))) }))
+        .then(literal("delete").then(nameArgument(suggestSaved = true).executes { result(deletePreset(name(it))) }))
+        .then(literal("clear").executes { result(clearPreset()) })
+
+    private fun nameArgument(suggestSaved: Boolean): RequiredArgumentBuilder<FabricClientCommandSource, String> {
+        val name = argument(NAME_ARGUMENT, StringArgumentType.greedyString())
+        if (!suggestSaved) return name
+        return name.suggests { _, builder ->
+            SharedSuggestionProvider.suggest(MiningProfileStore.current()?.hotmPresets?.keys.orEmpty(), builder)
+        }
+    }
+
+    private fun name(context: CommandContext<FabricClientCommandSource>): String =
+        StringArgumentType.getString(context, NAME_ARGUMENT)
+
+    private fun listPresets(): Boolean {
+        val data = MiningProfileStore.current() ?: return fail(NO_PROFILE)
+        if (data.hotmPresets.isEmpty()) return fail("no presets yet, open /hotm then /gsm hotm save <name>")
+        val names = data.hotmPresets.keys.sorted().joinToString(", ") { if (it == data.activeHotmPreset) "$it (active)" else it }
+        message(names)
+        return true
+    }
+
+    private fun savePreset(raw: String): Boolean {
+        val name = HotmPresetsLogic.validName(raw) ?: return fail("use up to 32 letters, numbers, spaces, - or _")
+        if (MiningProfileStore.current() == null) return fail(NO_PROFILE)
+        syncLayoutProfile()
+        if (layout.isEmpty) return fail("open /hotm first so gsm can read your perks")
+        val perks = layout.enabled
+        if (!MiningProfileStore.update { it.copy(hotmPresets = it.hotmPresets + (name to perks)) }) return fail(NO_PROFILE)
+        message("saved $name with ${perks.size} enabled perks")
+        return true
+    }
+
+    private fun loadPreset(raw: String): Boolean {
+        val data = MiningProfileStore.current() ?: return fail(NO_PROFILE)
+        val name = raw.trim()
+        if (name !in data.hotmPresets) return fail("no preset called $name")
+        MiningProfileStore.update { it.copy(activeHotmPreset = name) }
+        message("loaded $name, open /hotm and click the marked perks")
+        return true
+    }
+
+    private fun deletePreset(raw: String): Boolean {
+        val data = MiningProfileStore.current() ?: return fail(NO_PROFILE)
+        val name = raw.trim()
+        if (name !in data.hotmPresets) return fail("no preset called $name")
+        MiningProfileStore.update {
+            it.copy(hotmPresets = it.hotmPresets - name, activeHotmPreset = it.activeHotmPreset.takeIf { active -> active != name })
+        }
+        message("deleted $name")
+        return true
+    }
+
+    private fun clearPreset(): Boolean {
+        if (!MiningProfileStore.update { it.copy(activeHotmPreset = null) }) return fail(NO_PROFILE)
+        message("preset highlights cleared")
+        return true
+    }
+
+    private fun result(succeeded: Boolean) = if (succeeded) 1 else 0
+
+    private fun message(text: String) = ClientFeedback.sendClientMessage("hotm presets: $text")
+
+    private fun fail(text: String): Boolean {
+        message(text)
+        return false
+    }
+
+    private fun line(text: String): Component = Component.literal(text).withStyle(ChatFormatting.GRAY)
+
+    private fun number(value: Long): String = NumberFormat.getIntegerInstance(Locale.US).format(value)
+
+    private const val PRESETS = "Presets"
+    private const val NAME_ARGUMENT = "name"
+    private const val NO_PROFILE = "profile not known yet, try again in a moment"
+    private const val LOCKED_COLOR = 0xFF555555.toInt()
+    private const val PRESET_ON_COLOR = 0xFF55FF55.toInt()
+    private const val PRESET_OFF_COLOR = 0xFFFF5555.toInt()
+}

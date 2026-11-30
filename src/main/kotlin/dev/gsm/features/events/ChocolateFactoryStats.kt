@@ -12,6 +12,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
@@ -33,17 +34,22 @@ internal object ChocolateFactoryStats : Feature(
         "stats_hud", "Chocolate factory stats", HudBounds(x = 10f, y = 210f),
         listOf("Chocolate: 1.2B", "Per second: 85.3K", "Prestige: 62%", "Time to prestige: 3h 12m"),
     )
+    private val barnWarning = group("Alerts") { toggle("barn_warning", "barn almost full warning", true) }
+    private val barnWarningSpace = group("Alerts") { slider("barn_warning_space", "warn at free barn space", 2.0, 0.0..20.0) }
+    private val upgradeReadyAlert = group("Alerts") { toggle("upgrade_ready_alert", "best upgrade affordable alert") }
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
     private var snapshot: ChocolateFactoryStatsLogic.Snapshot? = null
+    private var warnedBarn: ChocolateFactoryStatsLogic.Ratio? = null
+    private var alertedUpgradeCost: BigDecimal? = null
     private var ticks = 0
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
             if (++ticks % SCAN_INTERVAL_TICKS != 0) return@listen
-            val screen = event.client.gui.screen() as? AbstractContainerScreen<*> ?: return@listen
-            if (stripFormatting(screen.title.string).trim() != ChocolateFactory.TITLE) return@listen
-            capture(screen)
+            val screen = (event.client.gui.screen() as? AbstractContainerScreen<*>)
+                ?.takeIf { stripFormatting(it.title.string).trim() == ChocolateFactory.TITLE }
+            if (screen != null) capture(screen) else checkUpgradeReady()
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event -> profiles.tab(event.lines)?.let(::observeProfile) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -74,18 +80,44 @@ internal object ChocolateFactoryStats : Feature(
         }
         val stats = ChocolateFactoryStatsLogic.parse(slots)
         if (stats.chocolate != null || stats.perSecond != null) {
-            snapshot = ChocolateFactoryStatsLogic.Snapshot(stats, System.currentTimeMillis())
+            val captured = ChocolateFactoryStatsLogic.Snapshot(stats, System.currentTimeMillis())
+            snapshot = captured
+            ChocolateFactoryStatsLogic.affordableUpgrade(captured, captured.capturedAt)?.let { alertedUpgradeCost = it }
         }
+        checkBarn(stats.barn)
+    }
+
+    private fun checkBarn(barn: ChocolateFactoryStatsLogic.Ratio?) {
+        val nearlyFull = barn != null && ChocolateFactoryStatsLogic.barnNearlyFull(barn, barnWarningSpace.value.toInt())
+        if (barn == null || !barnWarning.value || !nearlyFull) {
+            warnedBarn = null
+            return
+        }
+        if (barn == warnedBarn) return
+        warnedBarn = barn
+        val title = if (barn.current >= barn.max) "rabbit barn full" else "rabbit barn almost full"
+        PopupManager.toast(title, "${barn.current}/${barn.max} rabbits", accentColor = GOLD_ARGB, tag = "chocolate_barn")
+    }
+
+    private fun checkUpgradeReady() {
+        if (!upgradeReadyAlert.value || !GsmMod.skyBlock.inSkyBlock) return
+        val current = snapshot ?: return
+        val cost = ChocolateFactoryStatsLogic.affordableUpgrade(current, System.currentTimeMillis()) ?: return
+        if (cost == alertedUpgradeCost) return
+        alertedUpgradeCost = cost
+        val subtitle = "${formatCoins(cost.toDouble())} chocolate"
+        PopupManager.toast("best upgrade affordable", subtitle, accentColor = GOLD_ARGB, tag = "chocolate_upgrade")
     }
 
     private fun hudLines(): List<String> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val current = snapshot ?: return emptyList()
         val selected = ChocolateFactoryStatsLogic.Line.entries.filter { it.label in shownLines.value }.toSet()
-        return ChocolateFactoryStatsLogic.lines(current, System.currentTimeMillis(), selected)
+        return ChocolateFactoryStatsLogic.lines(current, System.currentTimeMillis(), selected, HoppityEggLocations.hitmanSlotCosts())
     }
 
     private const val SCAN_INTERVAL_TICKS = 10
+    private const val GOLD_ARGB = 0xFFFFD34E.toInt()
 }
 
 internal object ChocolateFactoryStatsLogic {
@@ -102,6 +134,9 @@ internal object ChocolateFactoryStatsLogic {
         TIME_TOWER("Time tower"),
         LEADERBOARD("Leaderboard", defaultShown = false),
         BEST_UPGRADE("Time to best upgrade"),
+        HITMAN("hitman"),
+        HITMAN_FULL("hitman full in"),
+        HITMAN_COST("hitman slot cost", defaultShown = false),
     }
 
     data class Ratio(val current: Int, val max: Int)
@@ -119,6 +154,7 @@ internal object ChocolateFactoryStatsLogic {
         val towerStatus: ChocolateFactory.TowerStatus? = null,
         val leaderboard: Long? = null,
         val bestUpgradeCost: BigDecimal? = null,
+        val hitman: ChocolateHitman.Status? = null,
     )
 
     data class Snapshot(val stats: Stats, val capturedAt: Long)
@@ -154,6 +190,7 @@ internal object ChocolateFactoryStatsLogic {
             towerStatus = analysis.towerStatus,
             leaderboard = leaderboard.first(lines)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull(),
             bestUpgradeCost = analysis.best?.cost,
+            hitman = ChocolateHitman.parse(lines),
         )
     }
 
@@ -170,25 +207,19 @@ internal object ChocolateFactoryStatsLogic {
         return missing.multiply(BigDecimal(1000)).divide(perSecond, 0, RoundingMode.CEILING).toLong()
     }
 
-    fun formatTime(millis: Long?): String = when {
-        millis == null -> "never"
-        millis <= 0 -> "now"
-        else -> {
-            val totalSeconds = (millis + 999) / 1000
-            val days = totalSeconds / 86_400
-            val hours = totalSeconds % 86_400 / 3_600
-            val minutes = totalSeconds % 3_600 / 60
-            val seconds = totalSeconds % 60
-            when {
-                days > 0 -> "${days}d ${hours}h"
-                hours > 0 -> "${hours}h ${minutes}m"
-                minutes > 0 -> "${minutes}m ${seconds}s"
-                else -> "${seconds}s"
-            }
-        }
+    fun barnNearlyFull(barn: Ratio, freeSpaceWarning: Int): Boolean = barn.max - barn.current <= freeSpaceWarning
+
+    fun affordableUpgrade(snapshot: Snapshot, now: Long): BigDecimal? {
+        val stats = snapshot.stats
+        val cost = stats.bestUpgradeCost ?: return null
+        val chocolate = stats.chocolate ?: return null
+        val elapsed = (now - snapshot.capturedAt).coerceAtLeast(0)
+        return cost.takeIf { extrapolate(chocolate, stats.perSecond, elapsed) >= it }
     }
 
-    fun lines(snapshot: Snapshot, now: Long, selected: Set<Line>): List<String> {
+    fun formatTime(millis: Long?): String = if (millis == null) "never" else formatRemaining(millis)
+
+    fun lines(snapshot: Snapshot, now: Long, selected: Set<Line>, hitmanSlotCosts: List<Long> = emptyList()): List<String> {
         val stats = snapshot.stats
         val elapsed = (now - snapshot.capturedAt).coerceAtLeast(0)
         val rate = stats.perSecond
@@ -224,10 +255,23 @@ internal object ChocolateFactoryStatsLogic {
                     Line.BEST_UPGRADE -> stats.bestUpgradeCost?.let {
                         "Best upgrade in: ${formatTime(millisUntil(it, chocolate, rate))}"
                     }
+                    Line.HITMAN -> stats.hitman?.let { "hitman: ${it.availableEggs} eggs, ${it.purchasedSlots}/${it.maxSlots} slots" }
+                    Line.HITMAN_FULL -> stats.hitman?.takeIf { HoppityLogic.huntYear(now) != null }?.let { hitmanFillText(ChocolateHitman.fillTime(it, snapshot.capturedAt), now) }
+                    Line.HITMAN_COST -> stats.hitman?.let { hitman ->
+                        ChocolateHitman.remainingSlotCost(hitmanSlotCosts, hitman.purchasedSlots)?.let {
+                            "hitman slots left: ${hitman.maxSlots - hitman.purchasedSlots}, ${amount(BigDecimal(it))} coins"
+                        }
+                    }
                 }
                 if (text != null) add(text)
             }
         }
+    }
+
+    private fun hitmanFillText(fill: ChocolateHitman.FillTime, now: Long): String = when (fill) {
+        ChocolateHitman.FillTime.Full -> "hitman full"
+        ChocolateHitman.FillTime.AfterHunt -> "hitman wont fill before the hunt ends"
+        is ChocolateHitman.FillTime.At -> "hitman full in: ${formatRemaining(fill.wallMs - now)}"
     }
 
     private fun percent(progress: BigDecimal?, cost: BigDecimal?): String? {

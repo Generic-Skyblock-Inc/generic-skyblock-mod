@@ -1,0 +1,128 @@
+package dev.gsm.features.events
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.net.ApiResult
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.general.HypixelApiSettings
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.chestSlots
+import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+
+internal object Mayor : Feature(
+    "mayor", "Mayor & Election", "current mayor, perks and election timers", Category.EVENTS,
+    defaultEnabled = true,
+) {
+    private val mayorHud = group("Display") {
+        hud("mayor_hud", "Mayor", HudBounds(x = 12f, y = 200f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("mayor: Diana", " Mythological Ritual", "minister: Paul · EZPZ", "election opens: 2d 4h"))
+    }
+    private val showPerks = group("Display") { toggle("show_perks", "show perks", true) }
+    private val jerryTimer = group("Jerry") {
+        toggle("hidden_jerry_timer", "hidden jerry timer", true).describedAs("6 minute cooldown after a hidden jerry")
+    }
+    private val perkpocalypseAlert = group("Jerry") { toggle("perkpocalypse_alert", "perkpocalypse switch alert", true) }
+
+    private var snapshot: MayorLogic.Snapshot? = null
+    internal val currentSnapshot: MayorLogic.Snapshot? get() = snapshot
+    private var perkpocalypse: MayorLogic.PerkpocalypsePerk? = null
+    private var nextFetchAt = 0L
+    private var fetching = false
+    private var jerryReadyAt: Long? = null
+    private var jerryNotified = false
+    private var perkSwitchAt: Long? = null
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar && jerryTimer.value && MayorLogic.isHiddenJerry(event.plain)) {
+                jerryReadyAt = nowMs() + MayorLogic.HIDDEN_JERRY_COOLDOWN_MS
+                jerryNotified = false
+            }
+        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            jerryReadyAt = null
+            perkSwitchAt = null
+        }
+        HudManager.registerTextHud(this, mayorHud, ::hudLines)
+    }
+
+    private fun onTick(event: ClientTickEvent) {
+        if (!GsmMod.skyBlock.inSkyBlock) return
+        val now = nowMs()
+        val wallNow = System.currentTimeMillis()
+        if (!fetching && now >= nextFetchAt) fetch()
+        (event.client.gui.screen() as? AbstractContainerScreen<*>)?.let { readCalendar(it, wallNow) }
+        tickJerry(now)
+        tickPerkpocalypse(wallNow)
+    }
+
+    private fun fetch() {
+        fetching = true
+        val job = HypixelApiSettings.api.fetch({ election(FETCH_INTERVAL_MS) }) { result ->
+            fetching = false
+            nextFetchAt = nowMs() + when (result) {
+                is ApiResult.Ok -> {
+                    MayorLogic.parse(result.value)?.let { snapshot = it }
+                    FETCH_INTERVAL_MS
+                }
+                else -> RETRY_INTERVAL_MS
+            }
+        }
+        if (job == null) fetching = false
+    }
+
+    private fun readCalendar(screen: AbstractContainerScreen<*>, wallNow: Long) {
+        if (stripFormatting(screen.title.string).trim() != CALENDAR_TITLE) return
+        for (slot in screen.chestSlots()) {
+            if (!slot.hasItem()) continue
+            val item = SkyBlockItemUtil.metadata(slot.item)
+            if (!MayorLogic.isJerryMayorItem(item.displayName)) continue
+            val perk = MayorLogic.perkpocalypsePerk(item.lore) ?: return
+            perkpocalypse = MayorLogic.PerkpocalypsePerk(perk, MayorLogic.perkpocalypseSwitchAt(wallNow))
+            return
+        }
+    }
+
+    private fun tickJerry(now: Long) {
+        val readyAt = jerryReadyAt ?: return
+        if (now < readyAt) return
+        if (!jerryNotified) {
+            jerryNotified = true
+            PopupManager.toast("hidden jerry ready", "", tag = "mayor_hidden_jerry")
+        }
+        if (now - readyAt > JERRY_READY_SHOWN_MS) jerryReadyAt = null
+    }
+
+    private fun tickPerkpocalypse(wallNow: Long) {
+        if (snapshot?.isJerry != true) {
+            perkSwitchAt = null
+            return
+        }
+        val next = MayorLogic.perkpocalypseSwitchAt(wallNow)
+        val previous = perkSwitchAt
+        perkSwitchAt = next
+        if (previous == null || previous == next) return
+        perkpocalypse = null
+        if (perkpocalypseAlert.value) PopupManager.toast("perkpocalypse switched", "check the calendar for new perks", tag = "mayor_perkpocalypse")
+    }
+
+    private fun hudLines(): List<String> {
+        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
+        return MayorLogic.lines(snapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt, nowMs(), showPerks.value)
+    }
+
+    private const val CALENDAR_TITLE = "Calendar and Events"
+    private const val FETCH_INTERVAL_MS = 20 * 60_000L
+    private const val RETRY_INTERVAL_MS = 2 * 60_000L
+    private const val JERRY_READY_SHOWN_MS = 60_000L
+}

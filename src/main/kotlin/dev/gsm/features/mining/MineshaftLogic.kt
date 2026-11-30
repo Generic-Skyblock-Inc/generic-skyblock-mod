@@ -2,6 +2,7 @@ package dev.gsm.features.mining
 
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.stripFormatting
+import java.util.EnumMap
 
 internal object MineshaftLogic {
     enum class ShaftType(val code: String, val label: String) {
@@ -66,6 +67,54 @@ internal object MineshaftLogic {
     fun keysNeeded(corpses: List<CorpseStatus>): Map<CorpseType, Int> =
         corpses.filter { !it.looted && it.type.keyId != null }.groupingBy(CorpseStatus::type).eachCount()
 
+    fun caveInLeft(enteredAt: Long, now: Long): Long = (CAVE_IN_MS - (now - enteredAt)).coerceAtLeast(0)
+
+    fun shareCommand(type: CorpseType, position: Position): String =
+        "/pc x: ${position.x}, y: ${position.y}, z: ${position.z} | (${type.label} Corpse)"
+
+    class CorpseProfit {
+        private val reader = MiningLoot.Reader(corpseLoot)
+        private val looted = EnumMap<CorpseType, Long>(CorpseType::class.java)
+        private val keysSaved = EnumMap<CorpseType, Long>(CorpseType::class.java)
+        private var keySavePending = false
+        val loot = MiningLoot.Ledger()
+
+        val corpses: Long get() = looted.values.sum()
+
+        fun looted(type: CorpseType): Long = looted[type] ?: 0
+
+        fun keysUsed(type: CorpseType): Long =
+            if (type.keyId == null) 0 else (looted(type) - (keysSaved[type] ?: 0)).coerceAtLeast(0)
+
+        fun chat(raw: String) {
+            if (stripFormatting(raw).trim() == KEY_SAVED) keySavePending = true
+            for (block in reader.read(raw)) {
+                val type = CorpseType.valueOf(block.header.groupValues[1].uppercase())
+                looted[type] = looted(type) + 1
+                if (keySavePending && type.keyId != null) keysSaved[type] = (keysSaved[type] ?: 0) + 1
+                keySavePending = false
+                loot.add(block.drops)
+            }
+        }
+
+        fun keyCost(price: (String) -> Double?): Double = CorpseType.entries.sumOf { type ->
+            val key = type.keyId ?: return@sumOf 0.0
+            keysUsed(type) * (price(key) ?: 0.0)
+        }
+
+        fun leaveWorld() {
+            reader.clear()
+            keySavePending = false
+        }
+
+        fun reset() {
+            leaveWorld()
+            looted.clear()
+            keysSaved.clear()
+            loot.clear()
+        }
+    }
+
     class Corpse(val id: Int, val type: CorpseType, val position: Position) {
         var seen = false
         var looted = false
@@ -88,6 +137,9 @@ internal object MineshaftLogic {
 
         fun clear() = corpses.clear()
     }
+
+    private const val CAVE_IN_MS = 60_000L
+    private const val KEY_SAVED = "LUCKY! Your Resourceful perk saved your key from being consumed!"
 
     private fun distanceSquared(a: Position, b: Position): Long {
         val dx = (a.x - b.x).toLong()

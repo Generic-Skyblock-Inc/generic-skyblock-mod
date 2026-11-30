@@ -6,16 +6,24 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.repo.NeuRepo
+import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.economy.ItemValueTooltip
+import dev.gsm.features.economy.MarketPrices
+import dev.gsm.features.general.profileviewer.ProfileNetworth
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
+import dev.gsm.util.formatCoins
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.core.component.DataComponents
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
@@ -30,9 +38,21 @@ internal object ItemProtection : Feature(
     defaultEnabled = true,
 ) {
     private val key = keybind("protect_key", "Protect item key", "key.keyboard.v")
+    private val protectStarred = group("auto protect") { toggle("protect_starred", "starred items") }
+    private val protectRecombobulated = group("auto protect") { toggle("protect_recombobulated", "recombobulated items") }
+    private val valueThresholdMillions = group("value protection") {
+        slider("value_threshold_millions", "protect items worth over (millions)", 0.0, 0.0..1000.0)
+            .describedAs("0 is off, sell salvage or drop again within 3s to confirm")
+    }
+    private val noGhostPlace = toggle("no_ghost_place", "dont place ability items")
+        .describedAs("stops ghost blocks from heads and blocks like the flower of truth or power orbs")
     private val store by lazy { ItemProtectionStore(FabricLoader.getInstance().configDir.resolve("gsm/protected-items.json")) }
     private val logger = LoggerFactory.getLogger(ItemProtection::class.java)
     private var storeState = StoreState.UNLOADED
+    private val valueConfirm = RepeatConfirmation(VALUE_CONFIRM_MS)
+    private var valuation: Valuation? = null
+
+    private class Valuation(val repo: NeuRepoIndex?, val priceVersion: Long, val networth: ProfileNetworth)
 
     private enum class StoreState { UNLOADED, READY, UNREADABLE, UNREADABLE_REPORTED }
 
@@ -41,7 +61,7 @@ internal object ItemProtection : Feature(
             if (!event.consumed && handleKey(event.key)) event.consume()
         }
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
-            if (store.isEmpty) return@listen
+            if (!hasProtections()) return@listen
             for (slot in event.screen.menu.slots) {
                 if (!slot.isActive || !slot.hasItem() || !isProtected(slot.item)) continue
                 event.graphics.fill(slot.x - 1, slot.y + 12, slot.x + 4, slot.y + 17, MARK_OUTER)
@@ -91,7 +111,11 @@ internal object ItemProtection : Feature(
     fun blockHotbarDrop(): Boolean {
         if (!active()) return false
         val player = Minecraft.getInstance().player ?: return false
-        return feedbackIfBlocked(isProtected(player.inventory.selectedItem))
+        val stack = player.inventory.selectedItem
+        if (feedbackIfBlocked(isProtected(stack))) return true
+        val value = protectedValue(stack) ?: return false
+        val metadata = SkyBlockItemUtil.metadata(stack)
+        return blockUnlessConfirmed("drop:${metadata.uuid ?: metadata.id}", value)
     }
 
     fun blockContainerClick(containerId: Int, slotNumber: Int, button: Int, input: ContainerInput, player: Player): Boolean {
@@ -120,10 +144,51 @@ internal object ItemProtection : Feature(
             bulkSell = bulkSell,
             inventoryHasProtected = bulkSell && (0 until inventory.containerSize).any { isProtected(inventory.getItem(it)) },
         )
-        return feedbackIfBlocked(ItemProtectionRules.blocks(click))
+        if (feedbackIfBlocked(ItemProtectionRules.blocks(click))) return true
+        val dropping = input == ContainerInput.THROW || click.outside
+        if (!dropping && menuKind != ItemProtectionRules.Menu.NPC_SHOP && menuKind != ItemProtectionRules.Menu.SALVAGE) return false
+        val values = listOfNotNull(slot?.item, menu.carried, swapItem).mapNotNull(::protectedValue)
+        val valueClick = click.copy(
+            slotProtected = slot != null && protectedValue(slot.item) != null,
+            carriedProtected = protectedValue(menu.carried) != null,
+            swapProtected = swapItem != null && protectedValue(swapItem) != null,
+            inventoryHasProtected = bulkSell && (0 until inventory.containerSize).any { protectedValue(inventory.getItem(it)) != null },
+        )
+        if (!ItemProtectionRules.blocks(valueClick)) return false
+        return blockUnlessConfirmed("click:$containerId:$slotNumber:$button:$input", values.maxOrNull())
     }
 
-    private fun active(): Boolean = enabled && GsmMod.skyBlock.inSkyBlock && storeState == StoreState.READY && !store.isEmpty
+    @JvmStatic
+    fun blocksPlacing(stack: ItemStack): Boolean =
+        enabled && noGhostPlace.value && GsmMod.skyBlock.inSkyBlock && ItemPlaceRules.blocks(SkyBlockItemUtil.metadata(stack).id)
+
+    private fun active(): Boolean = enabled && GsmMod.skyBlock.inSkyBlock && storeState == StoreState.READY && hasProtections()
+
+    private fun hasProtections(): Boolean =
+        !store.isEmpty || protectStarred.value || protectRecombobulated.value || valueThresholdMillions.value > 0.0
+
+    private fun protectedValue(stack: ItemStack): Double? {
+        val threshold = valueThresholdMillions.value * 1_000_000
+        if (threshold <= 0.0 || stack.isEmpty) return null
+        return ItemProtectionValue.protectedValue(unitValue(stack), threshold)
+    }
+
+    private fun unitValue(stack: ItemStack): Double {
+        val snapshot = GsmMod.prices.currentSnapshot()
+        val repo = NeuRepo.index
+        val current = valuation?.takeIf { it.repo === repo && it.priceVersion == snapshot.snapshotVersion }
+            ?: Valuation(repo, snapshot.snapshotVersion, ProfileNetworth(MarketPrices(snapshot), repo, ItemValueTooltip.currentRules()))
+                .also { valuation = it }
+        return current.networth.itemValue(stack) / stack.count
+    }
+
+    private fun blockUnlessConfirmed(key: String, value: Double?): Boolean {
+        if (valueConfirm.confirm(key, nowMs())) return false
+        val worth = value?.let { "worth ${formatCoins(it)}, " }.orEmpty()
+        ClientFeedback.sendActionbar("${worth}do it again to confirm")
+        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), volume = 0.35f, pitch = 0.9f)
+        return true
+    }
 
     private fun menuKind(menu: AbstractContainerMenu, inventory: Inventory): ItemProtectionRules.Menu {
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*>
@@ -134,8 +199,16 @@ internal object ItemProtection : Feature(
         return ItemProtectionRules.menu(screen.title.string, containerItems)
     }
 
-    private fun isProtected(stack: ItemStack): Boolean =
-        !stack.isEmpty && store.protects(SkyBlockItemUtil.metadata(stack).uuid)
+    private fun isProtected(stack: ItemStack): Boolean {
+        if (stack.isEmpty) return false
+        val metadata = SkyBlockItemUtil.metadata(stack)
+        if (store.protects(metadata.uuid)) return true
+        if (metadata.id == null) return false
+        return (protectStarred.value && metadata.stars > 0) || (protectRecombobulated.value && isRecombobulated(stack))
+    }
+
+    private fun isRecombobulated(stack: ItemStack): Boolean =
+        (stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getInt("rarity_upgrades")?.orElse(0) ?: 0) > 0
 
     private fun feedbackIfBlocked(blocked: Boolean): Boolean {
         if (blocked) {
@@ -146,8 +219,27 @@ internal object ItemProtection : Feature(
     }
 
     private const val SELL_INVENTORY = "Sell Inventory"
+    private const val VALUE_CONFIRM_MS = 3_000L
     private const val MARK_OUTER = 0xFF2E5C8A.toInt()
     private const val MARK_INNER = 0xFF8FC7FF.toInt()
+}
+
+internal object ItemProtectionValue {
+    fun protectedValue(unitValue: Double, threshold: Double): Double? =
+        unitValue.takeIf { threshold > 0.0 && it.isFinite() && it >= threshold }
+}
+
+internal object ItemPlaceRules {
+    private val exactIds = setOf(
+        "BOUQUET_OF_LIES", "FLOWER_OF_TRUTH", "BAT_WAND", "STARRED_BAT_WAND", "INFINITE_SPIRIT_LEAP", "ROYAL_PIGEON",
+        "ARROW_SWAPPER", "JINGLE_BELLS", "FIRE_FREEZE_STAFF", "UMBERELLA", "ETHERWARP_CONDUIT", "KUUDRA_SHOP_ITEM",
+    )
+    private val idSuffixes = listOf("_TUBA", "_POWER_ORB", "_POCKET_BLACK_HOLE", "_FISHING_NET")
+
+    fun blocks(id: String?): Boolean {
+        if (id.isNullOrEmpty()) return false
+        return id in exactIds || id.startsWith("ABIPHONE") || idSuffixes.any(id::endsWith)
+    }
 }
 
 internal object ItemProtectionRules {

@@ -21,6 +21,7 @@ internal object InputCalculator : Feature(
     private val replaceInput = toggle("replace_input", "Submit the result", true)
         .describedAs("replaces the expression with its value when the sign closes")
     private val closeWithEnter = toggle("close_with_enter", "Close with Enter", true)
+    private val requireEquals = toggle("require_equals", "only when it starts with =")
 
     init {
         listen<SignSubmitEvent>(GsmMod.events, handler = ::submit)
@@ -43,7 +44,7 @@ internal object InputCalculator : Feature(
         if (!enabled) return
         val lines = signText(screen)
         if (!InputCalculatorLogic.isCalculatorSign(lines)) return
-        val preview = InputCalculatorLogic.preview(lines.firstOrNull().orEmpty()) ?: return
+        val preview = InputCalculatorLogic.preview(lines.firstOrNull().orEmpty(), requireEquals.value) ?: return
         val (text, color) = when (preview) {
             is InputCalculatorLogic.Preview.Value -> "= ${preview.text}" to HudText.GREEN
             is InputCalculatorLogic.Preview.Invalid -> preview.message to HudText.RED
@@ -55,8 +56,9 @@ internal object InputCalculator : Feature(
         if (!replaceInput.value) return
         val lines = event.lines
         if (!InputCalculatorLogic.isCalculatorSign(lines)) return
-        val result = InputCalculatorLogic.submission(lines.firstOrNull().orEmpty(), InputCalculatorLogic.isPriceInput(lines))
-            ?: return
+        val result = InputCalculatorLogic.submission(
+            lines.firstOrNull().orEmpty(), InputCalculatorLogic.isPriceInput(lines), requireEquals.value,
+        ) ?: return
         event.replaceLine(0, result)
     }
 }

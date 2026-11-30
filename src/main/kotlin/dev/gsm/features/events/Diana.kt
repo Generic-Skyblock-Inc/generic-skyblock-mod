@@ -3,122 +3,534 @@ package dev.gsm.features.events
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.event.ParticlePacketTap
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.SoundPlayCheck
+import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.events.DianaLogic.Creature
+import dev.gsm.features.events.DianaLogic.Message
+import dev.gsm.features.events.diana.ArrowGuessSolver
+import dev.gsm.features.events.diana.BurrowMap
+import dev.gsm.features.events.diana.BurrowParticles
+import dev.gsm.features.events.diana.BurrowType
+import dev.gsm.features.events.diana.DianaParticle
+import dev.gsm.features.events.diana.DianaWarps
+import dev.gsm.features.events.diana.ParticleKind
+import dev.gsm.features.events.diana.ParticleSignal
+import dev.gsm.features.events.diana.SpadeGuessSolver
+import dev.gsm.features.general.PetTracker
+import dev.gsm.features.mining.MiningWaypointRender
+import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.formatCoins
 import dev.gsm.util.interpolatedBox
+import dev.gsm.util.nowMs
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback
+import net.fabricmc.fabric.api.event.player.UseBlockCallback
+import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.client.player.RemotePlayer
+import net.minecraft.core.BlockPos
+import net.minecraft.core.particles.ParticleTypes
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.Vec3
+import org.slf4j.LoggerFactory
+import kotlin.math.ceil
 
 internal object Diana : Feature(
-    "diana", "Diana Ritual", "tracks griffin burrows and alerts for inquisitors", Category.EVENTS,
+    "diana", "Diana Ritual", "tracks griffin burrows and alerts for rare mobs", Category.EVENTS,
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
     private val dianaHud = group("Display") {
-        hud("diana_hud", "Diana chain", HudBounds(x = 10f, y = 112f),
-            listOf("Chain: 2/4", "Burrows: 12", "Inquisitors: 1", "Griffin feathers: 3", "Burrow drops: 5"))
+        hud("diana_hud", "diana tracker", HudBounds(x = 10f, y = 112f), listOf(
+            "chain: 2/4", "burrows: 12", "mobs: 23", "minos inquisitor: 1 (4 since)", "griffin feather x3: 45K",
+            "minos relic x1: 1.2M", "coins: 340K", "profit: 1.6M", "per burrow: 133K",
+        ))
     }
-    private val highlightInquisitor = group("Display") { toggle("highlight_inquisitor", "Highlight Inquisitors", true) }
-    private val inquisitorColor = group("Display") { color("inquisitor_color", "Inquisitor color", 0xFFFF6060.toInt()) }
-    private val inquisitorAlert = group("Alerts") { toggle("inquisitor_alert", "Inquisitor popup", true) }
-    private val shareInquisitorCoords = group("Party Chat") {
-        toggle("share_inquisitor_coords", "Share Inquisitor coordinates", default = false)
-            .describedAs("sends your coordinates in party chat")
+    private val showLoot = group("Display") { toggle("show_loot", "show loot in tracker", true) }
+    private val mobPercentages = group("Display") { toggle("mob_percentages", "show rare mob percentages") }
+    private val highlightRareMobs = group("Display") { toggle("highlight_inquisitor", "highlight rare mobs", true) }
+    private val rareMobColor = group("Display") { color("inquisitor_color", "rare mob color", 0xFFFF6060.toInt()) }
+
+    private val burrowWaypoints = group("Burrows") { toggle("burrow_waypoints", "burrow waypoints", true) }
+    private val spadeGuess = group("Burrows") { toggle("spade_guess", "spade guess", true) }
+    private val arrowGuess = group("Burrows") {
+        toggle("arrow_guess", "arrow guess", true).describedAs("guesses the next burrow from the arrow after a dig")
     }
+    private val beacon = group("Burrows") { toggle("beacon", "beacon line", true) }
+    private val useSpadeReminder = group("Burrows") { toggle("use_spade_reminder", "use spade reminder", true) }
+    private val startColor = group("Burrows") { color("start_color", "start color", 0xFF55FF55.toInt()) }
+    private val mobColor = group("Burrows") { color("mob_color", "mob color", 0xFFFF5555.toInt()) }
+    private val treasureColor = group("Burrows") { color("treasure_color", "treasure color", 0xFFFFAA00.toInt()) }
+    private val guessColor = group("Burrows") { color("guess_color", "guess color", 0xFFFFFFFF.toInt()) }
+    private val warpKey = group("Burrows") { keybind("warp_key", "warp to guess key") }
+    private val warps = group("Burrows") { multiSelect("warps", "warps you have", DianaWarps.names, DianaWarps.names.toSet()) }
+    private val clearOnWorldChange = group("Burrows") { toggle("clear_on_world_change", "clear burrows on world change") }
+
+    private val rareMobAlert = group("Alerts") { toggle("inquisitor_alert", "rare mob popup", true) }
+    private val griffinWarning = group("Alerts") { toggle("griffin_warning", "griffin pet warning", true) }
+    private val sphinxAnswer = group("Alerts") { toggle("sphinx_answer", "sphinx answer", true) }
+    private val hideCommonMobChat = group("Chat") {
+        toggle("hide_common_mob_chat", "hide common mob dig messages").describedAs("rare mobs still show")
+    }
+    private val muteSpade = group("Sounds") {
+        toggle("mute_spade", "mute spade sounds").describedAs("mutes the spade dings and bugged music")
+    }
+
+    private val shareRareMobCoords = group("Party Chat") {
+        toggle("share_inquisitor_coords", "share rare mob coordinates", default = false)
+            .describedAs("click the chat message to send your coords to party")
+    }
+    private val partyMobWaypoints = group("Party Chat") { toggle("party_mob_waypoints", "waypoints for shared rare mobs", true) }
+    private val sharedMobTypes = group("Party Chat") {
+        multiSelect("shared_mob_types", "mobs to share", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
+    }
+    private val receivedMobTypes = group("Party Chat") {
+        multiSelect("received_mob_types", "mobs to show from party", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
+    }
+
+    private val SPADES = setOf("ANCESTRAL_SPADE", "ARCHAIC_SPADE", "DEIFIC_SPADE")
+
+    private data class SharedMark(val mob: DianaLogic.SharedMob, val expiresMs: Long)
+
+    private val logger = LoggerFactory.getLogger("GSM Diana")
+    private val particleTap = ParticlePacketTap(logger, "diana burrow")
+    private val burrows = BurrowMap()
+    private val spadeSolver = SpadeGuessSolver(::canHoldBurrow)
+    private val arrowSolver = ArrowGuessSolver(::canHoldBurrow)
+    private val pets = PetTracker()
 
     private var session = DianaLogic.Session()
-    private val inquisitorScan = DianaLogic.InquisitorScan()
+    private val rareMobScan = DianaLogic.RareMobScan()
+    private var throwGuess: BurrowMap.Guess? = null
+    private var lastDug: BlockPos? = null
+    private var spadeHeldTicks = 0
+    private var arrowDueMs: Long? = null
+    private var lastPetWarningMs: Long? = null
+    private var sphinxPending: Pair<String, Long>? = null
+    private var sharedMobs = emptyList<SharedMark>()
+    private var renderedVersion = -1
+    private var renderedShared = emptyList<SharedMark>()
+
     @Volatile
-    private var nearbyInquisitors = emptyList<LivingEntity>()
+    private var nearbyRareMobs = emptyList<LivingEntity>()
+
+    @Volatile
+    private var marks = emptyList<MiningWaypointRender.Mark>()
 
     init {
+        group("Burrows") { action("clear", "clear burrows") { clearBurrows() } }
+        group("Display") { action("reset_tracker", "reset tracker") { session = DianaLogic.Session() } }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
-        listen<ClientTickEvent>(GsmMod.events, handler = ::findInquisitors)
+        listen<ChatReceiveCheck>(GsmMod.events) { check ->
+            if (hideCommonMobChat.value && DianaLogic.isCommonMobDig(check.message.plain)) check.hide()
+        }
+        listen<TabListUpdateEvent>(GsmMod.events) { pets.updateTab(it.lines) }
+        listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
+        listen<KeyPressEvent>(GsmMod.events) { event ->
+            if (event.consumed || Minecraft.getInstance().gui.screen() != null || !InputUtil.matchesKey(warpKey.value, event.key)) {
+                return@listen
+            }
+            event.consume()
+            warpToGuess()
+        }
+        listen<SoundPlayCheck>(GsmMod.events, handler = ::onSound)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            clearWorld()
+            if (clearOnWorldChange.value) clearBurrows()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             clearWorld()
+            clearBurrows()
             session = DianaLogic.Session()
         }
-        HudManager.registerTextHud(this, dianaHud, ::hudLines)
+        UseItemCallback.EVENT.register { player, level, hand -> onUseSpade(player, level, hand) }
+        UseBlockCallback.EVENT.register { player, level, hand, _ -> onUseSpade(player, level, hand) }
+        AttackBlockCallback.EVENT.register { player, level, hand, pos, _ ->
+            if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && active() && holdingSpade(player)) {
+                lastDug = pos.immutable()
+            }
+            InteractionResult.PASS
+        }
+        HudManager.registerTextHud(this, dianaHud, "diana", ::hudLines)
     }
 
-    override fun onDisable() = clearWorld()
+    private fun warpToGuess() {
+        val player = Minecraft.getInstance().player ?: return
+        val target = (throwGuess ?: burrows.guesses.lastOrNull())?.pos
+        if (target == null) {
+            ClientFeedback.sendActionbar("no burrow guess yet")
+            return
+        }
+        val warp = DianaWarps.best(Vec3.atCenterOf(target), player.position(), warps.value)
+        if (warp == null) {
+            ClientFeedback.sendActionbar("walking is faster")
+            return
+        }
+        ClientFeedback.sendServerCommand("warp ${warp.name}")
+    }
+
+    override fun onDisable() {
+        clearWorld()
+        clearBurrows()
+    }
+
+    private fun active() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.HUB
 
     private fun clearWorld() {
+        particleTap.detach()
         session = session.copy(chain = null)
-        inquisitorScan.reset()
-        nearbyInquisitors = emptyList()
+        rareMobScan.reset()
+        nearbyRareMobs = emptyList()
+        spadeSolver.reset()
+        arrowSolver.reset()
+        throwGuess = null
+        lastDug = null
+        spadeHeldTicks = 0
+        arrowDueMs = null
+        sphinxPending = null
+        sharedMobs = emptyList()
+        pets.reset()
+        refreshMarks()
+    }
+
+    private fun clearBurrows() {
+        burrows.clear()
+        throwGuess = null
+        refreshMarks()
+    }
+
+    private fun onTick(event: ClientTickEvent) {
+        val client = event.client
+        val player = client.player ?: return
+        val level = client.level ?: return
+        val now = nowMs()
+        if (burrowWaypoints.value || spadeGuess.value || arrowGuess.value) attachParticleTap(client, level) else particleTap.detach()
+        spadeHeldTicks = if (holdingSpade(player)) spadeHeldTicks + 1 else 0
+        burrows.tickUnseen(player.position(), spadeHeldTicks >= PARTICLES_SHOWN_TICKS)
+        burrows.expire(now)
+        spadeSolver.checkShortTrail(now)?.let { placeSpadeGuess(it, now) }
+        arrowDueMs?.let { due ->
+            if (now < due) return@let
+            arrowDueMs = null
+            remindSpade()
+        }
+        sharedMobs = sharedMobs.filter { it.expiresMs > now }
+        refreshMarks()
+        findRareMobs(player, level)
+    }
+
+    private fun attachParticleTap(client: Minecraft, level: ClientLevel) {
+        particleTap.attach(client) { packet, isCurrent ->
+            val particle = dianaParticle(packet) ?: return@attach
+            val signal = BurrowParticles.classify(particle) ?: return@attach
+            client.execute {
+                if (client.level === level && isCurrent() && active()) onParticle(particle, signal)
+            }
+        }
+    }
+
+    private fun dianaParticle(packet: ClientboundLevelParticlesPacket): DianaParticle? {
+        val kind = when (packet.particle.type) {
+            ParticleTypes.ENCHANT -> ParticleKind.ENCHANT
+            ParticleTypes.ENCHANTED_HIT -> ParticleKind.ENCHANTED_HIT
+            ParticleTypes.CRIT -> ParticleKind.CRIT
+            ParticleTypes.DRIPPING_LAVA -> ParticleKind.DRIPPING_LAVA
+            ParticleTypes.DUST -> ParticleKind.DUST
+            ParticleTypes.LARGE_SMOKE -> ParticleKind.LARGE_SMOKE
+            else -> return null
+        }
+        //? if >=26.3 {
+        /*val speed = packet.xMaxSpeed
+        *///?} else {
+        val speed = packet.maxSpeed
+        //?}
+        return DianaParticle(kind, packet.x, packet.y, packet.z, packet.xDist, packet.yDist, packet.zDist, speed, packet.count)
+    }
+
+    private fun onParticle(particle: DianaParticle, signal: ParticleSignal) {
+        val player = Minecraft.getInstance().player ?: return
+        if (!hasSpade(player)) return
+        val now = nowMs()
+        val position = Vec3(particle.x, particle.y, particle.z)
+        when (signal) {
+            is ParticleSignal.Burrow -> if (burrowWaypoints.value) foundBurrow(particle.burrowBlock, signal.type, now)
+            ParticleSignal.Gone -> burrows.remove(particle.burrowBlock, now)
+            ParticleSignal.SpadeTrail -> if (spadeGuess.value) spadeSolver.particle(position, now)?.let { placeSpadeGuess(it, now) }
+            is ParticleSignal.Arrow -> if (arrowGuess.value && nearDig(player, position)) {
+                arrowSolver.particle(position, signal.color, now)?.let { candidates -> arrowGuessed(candidates, now) }
+            }
+        }
+        refreshMarks()
+    }
+
+    private fun foundBurrow(pos: BlockPos, type: BurrowType, now: Long) {
+        if (burrows.particle(pos, type, now) == BurrowMap.Found.NONE) return
+        if (throwGuess?.let { it !in burrows.guesses } == true) throwGuess = null
+    }
+
+    private fun nearDig(player: LocalPlayer, position: Vec3): Boolean {
+        val dug = lastDug ?: return position.distanceToSqr(player.position()) <= ARROW_PLAYER_RANGE * ARROW_PLAYER_RANGE
+        return Vec3.atCenterOf(dug).distanceToSqr(position) <= ARROW_DIG_RANGE * ARROW_DIG_RANGE
+    }
+
+    private fun placeSpadeGuess(pos: BlockPos, now: Long) {
+        throwGuess?.let(burrows::removeGuess)
+        throwGuess = burrows.addGuess(BurrowMap.GuessSource.SPADE, listOf(pos), now)
+        refreshMarks()
+    }
+
+    private fun arrowGuessed(candidates: List<BlockPos>, now: Long) {
+        arrowDueMs = null
+        if (candidates.isEmpty()) {
+            remindSpade()
+            return
+        }
+        burrows.addGuess(BurrowMap.GuessSource.ARROW, candidates, now)
+    }
+
+    private fun onUseSpade(player: Player, level: Level, hand: InteractionHand): InteractionResult {
+        if (level !is ClientLevel || player !is LocalPlayer || hand != InteractionHand.MAIN_HAND || !active() || !holdingSpade(player)) {
+            return InteractionResult.PASS
+        }
+        val now = nowMs()
+        if (spadeGuess.value && spadeSolver.use(player.eyePosition, player.lookAngle, now)) throwGuess = null
+        warnWithoutGriffin(now)
+        return InteractionResult.PASS
+    }
+
+    private fun warnWithoutGriffin(now: Long) {
+        if (!griffinWarning.value) return
+        val status = pets.status ?: return
+        if (status.pet?.name == GRIFFIN) return
+        if (lastPetWarningMs?.let { now - it < PET_WARNING_INTERVAL_MS } == true) return
+        lastPetWarningMs = now
+        PopupManager.toast("no griffin pet", "equip a griffin for diana", accentColor = mobColor.value)
+    }
+
+    private fun onSound(check: SoundPlayCheck) {
+        val sound = check.sound
+        val path = sound.identifier.path
+        val now = nowMs()
+        if (path == HARP_NOTE && spadeSolver.isTracing(now)) {
+            val player = Minecraft.getInstance().player ?: return
+            if (player.eyePosition.distanceToSqr(sound.x, sound.y, sound.z) <= NOTE_RANGE * NOTE_RANGE) {
+                //? if >=26.3 {
+                /*sound.getOrResolve(Minecraft.getInstance().soundManager)
+                *///?} else {
+                sound.resolve(Minecraft.getInstance().soundManager)
+                //?}
+                spadeSolver.note(sound.pitch, now)
+                if (muteSpade.value) check.cancel()
+            }
+            return
+        }
+        val realMusic = sound.isRelative && sound.x == 0.0 && sound.y == 0.0 && sound.z == 0.0
+        if (muteSpade.value && path.startsWith(MUSIC) && !realMusic && Minecraft.getInstance().player?.let(::hasSpade) == true) check.cancel()
     }
 
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar) return
-        val message = DianaLogic.parse(event.plain) ?: return
+        val plain = event.plain
+        pets.updateChat(plain)
+        readSphinx(plain)
+        DianaLogic.sharedMob(plain)?.let(::receiveSharedMob)
+        val message = DianaLogic.parse(plain) ?: return
+        val now = nowMs()
+        val mobsBefore = (message as? Message.Spawn)?.let { session.since(it.creature) }
         session = session.record(message)
-        if (message !is DianaLogic.Message.Spawn || message.creature != DianaLogic.Creature.MINOS_INQUISITOR) return
-        if (inquisitorAlert.value) {
+        when (message) {
+            is Message.Burrow -> dugBurrow(message, now)
+            is Message.Spawn -> {
+                dugPos()?.let { burrows.markType(it, BurrowType.MOB, now) }
+                if (message.creature.rare) rareMobSpawned(message.creature, mobsBefore ?: 0)
+            }
+            is Message.Treasure, is Message.Coins -> dugPos()?.let { burrows.markType(it, BurrowType.TREASURE, now) }
+            is Message.Dye -> if (message.player.equals(Minecraft.getInstance().player?.name?.string, ignoreCase = true)) {
+                session = session.looted(DianaLogic.Drop.MYTHOLOGICAL_DYE)
+            }
+            Message.Death -> dugPos()?.takeIf { burrows.burrow(it)?.type == BurrowType.MOB }?.let { burrows.remove(it, now) }
+            Message.Cleared -> clearBurrows()
+            is Message.MobDrop -> Unit
+        }
+        refreshMarks()
+    }
+
+    private fun dugBurrow(message: Message.Burrow, now: Long) {
+        dugPos()?.let { burrows.remove(it, now) }
+        if (!message.finished) {
+            arrowSolver.reset()
+            if (arrowGuess.value) arrowDueMs = now + ARROW_WAIT_MS
+            return
+        }
+        arrowDueMs = null
+        val player = Minecraft.getInstance().player ?: return
+        val nearest = burrows.nearest(player.position())
+        if (nearest == null || Vec3.atCenterOf(nearest).distanceToSqr(player.position()) > NEARBY_TARGET * NEARBY_TARGET) remindSpade()
+    }
+
+    private fun dugPos(): BlockPos? {
+        val pos = lastDug ?: return null
+        val player = Minecraft.getInstance().player ?: return null
+        return pos.takeIf { Vec3.atCenterOf(it).distanceToSqr(player.position()) <= DIG_RANGE * DIG_RANGE }
+    }
+
+    private fun remindSpade() {
+        if (useSpadeReminder.value && spadeGuess.value) ClientFeedback.sendTitle("", "§euse spade", fadeIn = 0, stay = 30, fadeOut = 5)
+    }
+
+    private fun rareMobSpawned(creature: Creature, mobsSince: Int) {
+        val name = creature.displayName.lowercase()
+        if (rareMobAlert.value) {
             PopupManager.banner(
-                "MINOS INQUISITOR!",
-                accentColor = inquisitorColor.value,
+                "$name!",
+                subtitle = "after $mobsSince mobs",
+                accentColor = rareMobColor.value,
                 sound = SoundEvents.EXPERIENCE_ORB_PICKUP,
             )
         }
-        if (shareInquisitorCoords.value) {
+        if (shareRareMobCoords.value && creature.displayName in sharedMobTypes.value) {
             val position = Minecraft.getInstance().player?.blockPosition() ?: return
-            ClientFeedback.sendPartyChat(ClientFeedback.formatCoords(position.x, position.y, position.z, "Inquisitor!"))
+            val text = ClientFeedback.formatCoords(position.x, position.y, position.z, "${creature.displayName}!")
+            ClientFeedback.prefillChat("click to share $name coords", "/pc $text")
         }
     }
+
+    private fun receiveSharedMob(mob: DianaLogic.SharedMob) {
+        if (!partyMobWaypoints.value || mob.creature.displayName !in receivedMobTypes.value) return
+        if (mob.player.equals(Minecraft.getInstance().player?.name?.string, ignoreCase = true)) return
+        val now = nowMs()
+        sharedMobs = sharedMobs.filterNot { it.mob.player == mob.player } + SharedMark(mob, now + SHARED_MOB_MS)
+    }
+
+    private fun readSphinx(plain: String) {
+        if (!sphinxAnswer.value) return
+        val now = nowMs()
+        DianaLogic.sphinxAnswer(plain)?.let {
+            sphinxPending = it to now
+            return
+        }
+        val (answer, askedMs) = sphinxPending ?: return
+        if (now - askedMs > SPHINX_WINDOW_MS) {
+            sphinxPending = null
+            return
+        }
+        val letter = DianaLogic.sphinxOption(plain, answer) ?: return
+        sphinxPending = null
+        ClientFeedback.sendClientMessage("sphinx answer: $letter) ${answer.lowercase()}")
+    }
+
+    private fun refreshMarks() {
+        if (burrows.version == renderedVersion && sharedMobs.isEmpty() && renderedShared.isEmpty()) return
+        renderedVersion = burrows.version
+        renderedShared = sharedMobs
+        val now = nowMs()
+        marks = buildList {
+            for (burrow in burrows.allBurrows) add(mark(burrow.pos, burrow.type.label, burrowColor(burrow.type)))
+            for (guess in burrows.guesses) add(mark(guess.pos, guess.source.label, guessColor.value))
+            for (shared in sharedMobs) {
+                val seconds = ceil((shared.expiresMs - now) / 1000.0).toInt()
+                val label = "${shared.mob.creature.displayName.lowercase()} from ${shared.mob.player} ${seconds}s"
+                add(MiningWaypointRender.Mark(Position(shared.mob.x, shared.mob.y, shared.mob.z), label, rareMobColor.value))
+            }
+        }
+    }
+
+    private fun mark(pos: BlockPos, label: String, color: Int) = MiningWaypointRender.Mark(Position(pos.x, pos.y, pos.z), label, color)
+
+    private fun burrowColor(type: BurrowType) = when (type) {
+        BurrowType.START -> startColor.value
+        BurrowType.MOB -> mobColor.value
+        BurrowType.TREASURE -> treasureColor.value
+        BurrowType.UNKNOWN -> guessColor.value
+    }
+
+    private fun canHoldBurrow(pos: BlockPos): Boolean {
+        if (!ArrowGuessSolver.inHub(pos)) return false
+        val level = Minecraft.getInstance().level ?: return true
+        if (!level.isLoaded(pos)) return true
+        return level.getBlockState(pos).`is`(Blocks.GRASS_BLOCK) && level.getBlockState(pos.above()).isAir
+    }
+
+    private fun holdingSpade(player: Player) = SkyBlockItemUtil.metadata(player.mainHandItem).id in SPADES
+
+    private fun hasSpade(player: Player) = (0 until HOTBAR_SIZE).any { SkyBlockItemUtil.metadata(player.inventory.getItem(it)).id in SPADES }
 
     private fun hudLines(): List<String> {
         val current = session
         if (current == DianaLogic.Session()) return emptyList()
-        val chain = current.chain?.let { "${it.current}/${it.total}" } ?: "—"
-        return listOf(
-            "Chain: $chain",
-            "Burrows: ${current.burrows}",
-            "Inquisitors: ${current.inquisitors}",
-            "Griffin feathers: ${current.feathers}",
-            "Burrow drops: ${current.drops}",
-        )
+        val prices = GsmMod.prices.snapshot
+        val loot = current.loot.entries.map { (drop, amount) -> Triple(drop, amount, prices.unitPrice(drop.itemId)?.times(amount)) }
+            .sortedByDescending { it.third ?: 0.0 }
+        val profit = current.coins + loot.sumOf { it.third ?: 0.0 }
+        return buildList {
+            current.chain?.let { add("chain: ${it.current}/${it.total}") }
+            add("burrows: ${current.burrows}")
+            add("mobs: ${current.totalMobs}")
+            for (creature in Creature.entries.filter(Creature::rare)) {
+                val count = current.mobs[creature] ?: 0
+                if (count == 0 && current.mobsSinceRare.isEmpty()) continue
+                val share = if (mobPercentages.value) DianaLogic.percentOf(count, current.totalMobs)?.let { ", $it" }.orEmpty() else ""
+                add("${creature.displayName.lowercase()}: $count (${current.since(creature)} since$share)")
+            }
+            if (showLoot.value) {
+                for ((drop, amount, value) in loot) add("${drop.displayName.lowercase()} x$amount: ${value?.let(::formatCoins) ?: "?"}")
+            }
+            if (current.coins > 0) add("coins: ${formatCoins(current.coins.toDouble())}")
+            add("profit: ${formatCoins(profit)}")
+            if (current.burrows > 0) add("per burrow: ${formatCoins(profit / current.burrows)}")
+        }
     }
 
-    private fun findInquisitors(event: ClientTickEvent) {
-        val player = event.client.player
-        val level = event.client.level
-        if (!highlightInquisitor.value || player == null || level == null) {
-            inquisitorScan.reset()
-            nearbyInquisitors = emptyList()
+    private fun findRareMobs(player: LocalPlayer, level: ClientLevel) {
+        if (!highlightRareMobs.value) {
+            rareMobScan.reset()
+            nearbyRareMobs = emptyList()
             return
         }
-        if (!inquisitorScan.shouldScan()) return
-        nearbyInquisitors = level.getEntitiesOfClass(LivingEntity::class.java, player.boundingBox.inflate(HIGHLIGHT_RANGE)) { entity ->
+        if (!rareMobScan.shouldScan()) return
+        nearbyRareMobs = level.getEntitiesOfClass(LivingEntity::class.java, player.boundingBox.inflate(HIGHLIGHT_RANGE)) { entity ->
             if (entity is ArmorStand || !entity.isAlive || entity.distanceToSqr(player) > HIGHLIGHT_RANGE * HIGHLIGHT_RANGE) {
                 return@getEntitiesOfClass false
             }
             val name = entity.customName?.string ?: (entity as? RemotePlayer)?.name?.string
-            name != null && DianaLogic.isInquisitorName(name)
+            name != null && DianaLogic.rareMob(name) != null
         }
     }
 
     private fun render(event: WorldRenderEvent) {
-        val targets = nearbyInquisitors
-        if (!highlightInquisitor.value || targets.isEmpty()) return
-        val color = ARGB.opaque(inquisitorColor.value)
+        MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon.value)
+        val targets = nearbyRareMobs
+        if (!highlightRareMobs.value || targets.isEmpty()) return
+        val color = ARGB.opaque(rareMobColor.value)
         val fill = ColorUtil.withAlpha(color, 0x24)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (entity in targets) {
                 if (!entity.isAlive) continue
                 WorldRenderUtil.emitBox(this, entity.interpolatedBox(event.tickDelta, inflate = 0.06), color, fill)
@@ -126,5 +538,19 @@ internal object Diana : Feature(
         }
     }
 
+    private const val GRIFFIN = "Griffin"
+    private const val HARP_NOTE = "block.note_block.harp"
+    private const val MUSIC = "music"
+    private const val HOTBAR_SIZE = 9
     private const val HIGHLIGHT_RANGE = 48.0
+    private const val PARTICLES_SHOWN_TICKS = 30
+    private const val ARROW_PLAYER_RANGE = 6.0
+    private const val ARROW_DIG_RANGE = 7.0
+    private const val ARROW_WAIT_MS = 1500L
+    private const val DIG_RANGE = 9.0
+    private const val NEARBY_TARGET = 90.0
+    private const val NOTE_RANGE = 48.0
+    private const val PET_WARNING_INTERVAL_MS = 30_000L
+    private const val SHARED_MOB_MS = 75_000L
+    private const val SPHINX_WINDOW_MS = 30_000L
 }

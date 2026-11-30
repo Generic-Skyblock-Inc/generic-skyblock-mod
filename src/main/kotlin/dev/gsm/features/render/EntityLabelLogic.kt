@@ -118,9 +118,10 @@ internal object HealthBarLogic {
         return Health(current, max, match.range.first, match.range.last + 1)
     }
 
-    fun withBar(name: Component, segments: Int, keepNumbers: Boolean): Component? {
+    fun withBar(name: Component, segments: Int, keepNumbers: Boolean, skipFullHealth: Boolean = false): Component? {
         val styled = StyledText.of(name)
         val parsed = parse(styled.text) ?: return null
+        if (skipFullHealth && parsed.current >= parsed.max) return null
         val text = styled.text
         var prefixEnd = if (keepNumbers) parsed.end else parsed.start
         if (!keepNumbers) while (prefixEnd > 0 && text[prefixEnd - 1] == ' ') prefixEnd--

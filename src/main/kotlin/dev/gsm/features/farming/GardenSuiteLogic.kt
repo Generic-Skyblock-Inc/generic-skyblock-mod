@@ -113,6 +113,7 @@ internal object GardenSuiteLogic {
         val organicMatter: String?,
         val fuel: String?,
         val timeLeft: String?,
+        val storedCompost: String? = null,
     ) {
         val shortage: String?
             get() = when {
@@ -268,6 +269,12 @@ internal object GardenSuiteLogic {
         put("ENCHANTED_HAY_BLOCK", CropProduct(Crop.WHEAT, 9 * COMPACTOR_RATIO))
         put("HAY_BLOCK", CropProduct(Crop.WHEAT, 9))
     }
+    private val rareRewardNames = setOf(
+        "overgrown grass", "green bandana", "flowering bouquet", "dedication iv", "music rune i", "space helmet",
+        "cultivating i", "replenish i", "delicate v", "copper dye", "jungle key", "fruit bowl", "harvest harbinger v",
+        "hypercharge chip", "quickdraw chip", "farming exp boost", "velvet top hat", "cashmere jacket", "satin trousers",
+        "oxford shoes", "wild strawberry dye", "unfulfilled jerryseed",
+    )
     private val knownRewards = setOf("OVERGROWN_GRASS", "GREEN_BANDANA", "FLOWERING_BOUQUET", "ENCHANTMENT_DEDICATION_4", "DCTR_SPACE_HELM")
     private val composterFields = setOf("organic matter", "fuel", "time left", "stored compost", "status")
 
@@ -316,6 +323,9 @@ internal object GardenSuiteLogic {
         }
         return VisitorOffer(items, VisitorRewards(copper, farmingXp, gardenExperience, bonuses))
     }
+
+    fun rareRewards(offer: VisitorOffer): List<VisitorItem> =
+        offer.rewards.bonusItems.filter { clean(it.name).lowercase() in rareRewardNames }
 
     fun evaluateVisitor(
         offer: VisitorOffer,
@@ -385,6 +395,7 @@ internal object GardenSuiteLogic {
                 organicMatter = fields.firstNotNullOfOrNull { field(it, "Organic Matter") },
                 fuel = fields.firstNotNullOfOrNull { field(it, "Fuel") },
                 timeLeft = fields.firstNotNullOfOrNull { field(it, "Time Left") },
+                storedCompost = fields.firstNotNullOfOrNull { field(it, "Stored Compost") },
             )
         }
         val spray = (GardenParsers.sprayStatus(lines) as? GardenParsers.SprayStatus.Active)
@@ -402,6 +413,8 @@ internal object GardenSuiteLogic {
     }
 
     fun cropProduct(id: String): CropProduct? = cropProducts[id]
+
+    fun cropByName(name: String): Crop? = cropNames[clean(name).lowercase()]
 
     private fun unitSalePrice(crop: Crop, price: (String) -> Double?): Double? {
         if (crop == Crop.MUSHROOM) {
@@ -439,7 +452,7 @@ internal object GardenSuiteLogic {
 
     private fun amount(raw: String): Double? = SkyBlockNumbers.parseCompactNumber(raw)?.takeIf { it >= 0 }
 
-    private fun duration(text: String): Long? {
+    fun duration(text: String): Long? {
         if (text.isBlank()) return null
         parseDurationMillis(text.lowercase())?.let { return it }
         val seconds = colonDuration.matchEntire(text)?.let { match ->

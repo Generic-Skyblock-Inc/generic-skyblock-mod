@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -9,6 +10,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.WorldPuzzleLogic.BlazeOrder
 import dev.gsm.features.dungeons.WorldPuzzleLogic.IceCell
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
@@ -28,22 +30,31 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import kotlin.math.roundToInt
 
 internal object WorldPuzzles : Feature(
     "world_puzzles", "Dungeon World Puzzles", "shows the next moves", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val blaze = group("Blaze") { toggle("blaze", "Blaze solver", true) }
-    private val blazeOrder = group("Blaze") {
-        dropdown("blaze_order", "Blaze order", listOf("Auto", "Higher", "Lower"), "Auto")
+    private val blaze = group("blaze") { toggle("blaze", "blaze solver", true) }
+    private val blazeOrder = group("blaze") {
+        dropdown("blaze_order", "blaze order", listOf("Auto", "Higher", "Lower"), "Auto")
     }
-    private val invertBlaze = group("Blaze") { toggle("blaze_invert", "Invert order") }
-    private val ticTacToe = group("Tic-Tac-Toe") { toggle("tic_tac_toe", "Tic-Tac-Toe solver", true) }
-    private val icePath = group("Ice Path") { toggle("ice_path", "Ice Path solver", true) }
-    private val nextColor = group("Colors") { color("next_color", "Next blaze", 0x55FF55) }
-    private val secondColor = group("Colors") { color("second_color", "Second blaze and line", 0xFFFF55) }
-    private val buttonColor = group("Colors") { color("button_color", "Tic-Tac-Toe move", 0x55FF55) }
-    private val iceColor = group("Colors") { color("ice_color", "Ice Path route", 0x55FFFF) }
+    private val invertBlaze = group("blaze") { toggle("blaze_invert", "invert order") }
+    private val blazeCount = group("blaze") { slider("blaze_count", "blazes shown", 2.0, 1.0..10.0) }
+    private val blazeLine = group("blaze") { toggle("blaze_line", "line to second blaze", true) }
+    private val blazeLabel = group("blaze") { toggle("blaze_label", "next label", true) }
+    private val blazeDoneParty = group("blaze") { toggle("blaze_done_party", "say blaze done in party chat") }
+    private val ticTacToe = group("tic tac toe") { toggle("tic_tac_toe", "tic tac toe solver", true) }
+    private val ticTacToeBlockWrong = group("tic tac toe") {
+        toggle("tic_tac_toe_block_wrong", "block wrong moves").describedAs("sneak to click anyway")
+    }
+    private val icePath = group("ice path") { toggle("ice_path", "ice path solver", true) }
+    private val nextColor = group("colors") { color("next_color", "next blaze", 0x55FF55) }
+    private val secondColor = group("colors") { color("second_color", "second blaze and line", 0xFFFF55) }
+    private val otherColor = group("colors") { color("other_color", "later blazes", 0xFFFFFF) }
+    private val buttonColor = group("colors") { color("button_color", "tic tac toe move", 0x55FF55) }
+    private val iceColor = group("colors") { color("ice_color", "ice path route", 0x55FFFF) }
     private const val LOWER_BLAZE_ROOF_Y = 83
     private const val HIGHER_BLAZE_ROOF_Y = 133
     private const val ICE_PATH_ROOF_Y = 100
@@ -61,14 +72,15 @@ internal object WorldPuzzles : Feature(
 
     private data class BlazeTag(val stand: ArmorStand, val maxHealth: Long)
     private data class BlazeRoom(val tile: Tile, val order: BlazeOrder?)
-    private class BlazeTargets(val first: AABB, val second: AABB?) {
+    private class BlazeTargets(val boxes: List<AABB>) {
         val labelPosition: Vec3
         val tracer: List<Vec3>
 
         init {
+            val first = boxes.first()
             val center = first.center
             labelPosition = Vec3(center.x, first.maxY + 0.2, center.z)
-            tracer = second?.let { listOf(center, it.center) }.orEmpty()
+            tracer = boxes.getOrNull(1)?.let { listOf(center, it.center) }.orEmpty()
         }
     }
     private data class Board(val cells: List<BlockPos>, val marks: String)
@@ -93,6 +105,8 @@ internal object WorldPuzzles : Feature(
     private var blazeTargets: BlazeTargets? = null
     private var board: Board? = null
     private var buttonBoxes = emptyList<BlockPos>()
+    private var ticTacToeSolution = emptyList<Int>()
+    private val blazeCompletion = WorldPuzzleLogic.BlazeCompletion<Tile>()
     private var iceMaze: IceMaze? = null
     private var iceStart: IceCell? = null
     private var iceRoute = emptyList<Vec3>()
@@ -108,7 +122,16 @@ internal object WorldPuzzles : Feature(
             if (icePath.value && tick % 5 == 0L) scanIcePath(level, position)
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        listen<BlockInteractEvent>(GsmMod.events, handler = ::onBlockInteract)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+    }
+
+    private fun onBlockInteract(event: BlockInteractEvent) {
+        if (!ticTacToe.value) return
+        if (!DeviceSolverLogic.blocksWrongClicks(ticTacToeBlockWrong.value, sneakBypass = true, event.player.isShiftKeyDown)) return
+        val current = board ?: return
+        val index = current.cells.indexOf(event.hit.blockPos)
+        if (index >= 0 && WorldPuzzleLogic.ticTacToeClickBlocked(current.marks, ticTacToeSolution, index)) event.cancel()
     }
 
     override fun onDisable() = clear()
@@ -119,6 +142,8 @@ internal object WorldPuzzles : Feature(
         blazeTargets = null
         board = null
         buttonBoxes = emptyList()
+        ticTacToeSolution = emptyList()
+        blazeCompletion.clear()
         clearIcePath()
     }
 
@@ -134,6 +159,9 @@ internal object WorldPuzzles : Feature(
                 tile == blazeRoom?.tile || isBlazeColumn(group) || blazeOrderFromRoof(level, tile) != null
             }
             .minByOrNull { (_, group) -> group.minOf { it.stand.position().distanceToSqr(origin) } }
+        if (blazeCompletion.observe(room?.key, room?.value?.size ?: 0, Tile.at(BlockPos.containing(origin))) && blazeDoneParty.value) {
+            ClientFeedback.sendPartyChat("blaze done")
+        }
         if (room == null) {
             blazeRoom = null
             blazeTargets = null
@@ -162,8 +190,8 @@ internal object WorldPuzzles : Feature(
             } else {
                 AABB.ofSize(stand.position().add(0.0, -0.7, 0.0), 0.9, 1.9, 0.9)
             }
-        }.take(2).toList()
-        blazeTargets = boxes.firstOrNull()?.let { BlazeTargets(it, boxes.getOrNull(1)) }
+        }.take(blazeCount.value.roundToInt()).toList()
+        blazeTargets = if (boxes.isEmpty()) null else BlazeTargets(boxes)
     }
 
     private fun isBlazeColumn(blazes: List<BlazeTag>): Boolean =
@@ -206,13 +234,14 @@ internal object WorldPuzzles : Feature(
             .firstNotNullOfOrNull { findBoard(level, it, framesByPos) }
         if (discovered == board) return
         board = discovered
-        buttonBoxes = if (discovered != null &&
+        ticTacToeSolution = if (discovered != null &&
             discovered.marks.count { it == WorldPuzzleLogic.X } == discovered.marks.count { it == WorldPuzzleLogic.O } + 1
         ) {
-            WorldPuzzleLogic.solveTicTacToe(discovered.marks.toCharArray()).map(discovered.cells::get)
+            WorldPuzzleLogic.solveTicTacToe(discovered.marks.toCharArray())
         } else {
             emptyList()
         }
+        buttonBoxes = discovered?.let { ticTacToeSolution.map(it.cells::get) }.orEmpty()
     }
 
     private fun findBoard(level: ClientLevel, anchor: ItemFrame, frames: Map<BlockPos, ItemFrame>): Board? {
@@ -320,15 +349,21 @@ internal object WorldPuzzles : Feature(
         val buttons = buttonBoxes.takeIf { ticTacToe.value }.orEmpty()
         val route = iceRoute.takeIf { icePath.value }.orEmpty()
         if (targets == null && buttons.isEmpty() && route.size < 2) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             if (targets != null) {
-                val tint = ARGB.opaque(nextColor.value)
-                WorldRenderUtil.emitBox(this, targets.first, tint)
-                addText(targets.labelPosition, "Next", TextGizmo.Style.forColorAndCentered(tint).withScale(1f))
-                targets.second?.let { second ->
-                    val secondTint = ARGB.opaque(secondColor.value)
-                    WorldRenderUtil.emitBox(this, second, secondTint)
-                    WorldRenderUtil.emitPolyline(this, targets.tracer, secondTint)
+                for ((index, box) in targets.boxes.withIndex()) {
+                    val tint = ARGB.opaque(when (index) {
+                        0 -> nextColor.value
+                        1 -> secondColor.value
+                        else -> otherColor.value
+                    })
+                    WorldRenderUtil.emitBox(this, box, tint)
+                }
+                if (blazeLabel.value) {
+                    addText(targets.labelPosition, "next", TextGizmo.Style.forColorAndCentered(ARGB.opaque(nextColor.value)).withScale(1f))
+                }
+                if (blazeLine.value && targets.tracer.isNotEmpty()) {
+                    WorldRenderUtil.emitPolyline(this, targets.tracer, ARGB.opaque(secondColor.value))
                 }
             }
             if (buttons.isNotEmpty()) {

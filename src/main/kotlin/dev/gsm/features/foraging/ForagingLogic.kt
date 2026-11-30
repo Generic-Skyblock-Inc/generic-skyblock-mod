@@ -60,6 +60,15 @@ internal object ForagingLogic {
         "ROOKIE_AXE", "PROMISING_AXE", "SWEET_AXE", "EFFICIENT_AXE",
     )
 
+    fun isAxe(id: String?): Boolean = id != null && (id in sweepAxes || id.endsWith("_AXE") || id.endsWith("_CHOPPER"))
+
+    private val treeBreakSound = "minecraft:entity.creaking.death"
+    private val fusionMachineSounds = setOf("minecraft:entity.firework_rocket.blast", "minecraft:entity.firework_rocket.blast_far")
+
+    fun isTreeBreakSound(id: String): Boolean = id == treeBreakSound
+
+    fun isFusionMachineSound(id: String): Boolean = id in fusionMachineSounds
+
     fun maxSweptLogs(sweep: Double, tree: SweepTree): Int {
         val required = tree.requiredSweep ?: return minOf(1 + sweep.toInt(), MAX_BASIC_LOGS)
         val firstMissing = required.indexOfFirst { sweep < it }

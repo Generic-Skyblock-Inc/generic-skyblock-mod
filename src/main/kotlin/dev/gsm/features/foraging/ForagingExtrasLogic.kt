@@ -1,0 +1,177 @@
+package dev.gsm.features.foraging
+
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatCoins
+import dev.gsm.util.stripFormatting
+
+internal class ForagingSession {
+    private val logs = linkedMapOf<String, Long>()
+    private var lastSkillGain: String? = null
+    private var lastGainAt: Long? = null
+    private var elapsedMillis = 0L
+
+    var xp = 0.0
+        private set
+    var trees = 0
+        private set
+    var wholeTrees = 0.0
+        private set
+
+    val hasActivity: Boolean get() = xp > 0.0 || trees > 0 || logs.isNotEmpty()
+
+    val totalLogs: Long get() = logs.entries.sumOf { (name, amount) -> amount * logMultiplier(name) }
+
+    fun lastActivityAt(): Long? = lastGainAt
+
+    fun actionbar(text: String, now: Long) {
+        val match = skillGain.find(stripFormatting(text)) ?: return
+        if (match.value == lastSkillGain) return
+        lastSkillGain = match.value
+        val amount = SkyBlockNumbers.parseGroupedDouble(match.groupValues[1]) ?: return
+        xp += amount
+        activity(now)
+    }
+
+    fun chat(line: String, now: Long) {
+        val match = treeGift.find(stripFormatting(line)) ?: return
+        val percent = match.groupValues[1].toDoubleOrNull() ?: return
+        trees++
+        wholeTrees += percent / 100.0
+        activity(now)
+    }
+
+    fun gainedItem(name: String, amount: Long, now: Long) {
+        val plain = stripFormatting(name).trim()
+        if (amount <= 0 || !isLog(plain)) return
+        logs[plain] = (logs[plain] ?: 0) + amount
+        activity(now)
+    }
+
+    fun logValue(price: (String) -> Double?): Double = logs.entries.sumOf { (name, amount) -> (price(name) ?: 0.0) * amount }
+
+    fun perHour(amount: Double): Double? = elapsedMillis.takeIf { it >= MIN_RATE_MILLIS }?.let { amount * 3_600_000.0 / it }
+
+    fun reset() {
+        logs.clear()
+        lastSkillGain = null
+        lastGainAt = null
+        elapsedMillis = 0
+        xp = 0.0
+        trees = 0
+        wholeTrees = 0.0
+    }
+
+    fun hudLines(price: (String) -> Double?): List<String> {
+        if (!hasActivity) return emptyList()
+        return buildList {
+            if (xp > 0.0) add("foraging xp: ${formatCoins(xp)}${rate(xp)}")
+            val total = totalLogs
+            if (total > 0) add("logs: ${formatCoins(total.toDouble())}${rate(total.toDouble())}")
+            logValue(price).takeIf { it > 0.0 }?.let { add("log value: ${formatCoins(it)}${rate(it)}") }
+            if (trees > 0) add("trees: $trees (${"%.1f".format(java.util.Locale.ROOT, wholeTrees)} whole)")
+        }
+    }
+
+    private fun rate(amount: Double): String = perHour(amount)?.let { " (${formatCoins(it)}/hr)" }.orEmpty()
+
+    private fun activity(now: Long) {
+        lastGainAt?.let { elapsedMillis += (now - it).coerceIn(0, MAX_IDLE_MILLIS) }
+        lastGainAt = now
+    }
+
+    companion object {
+        private const val MAX_IDLE_MILLIS = 60_000L
+        private const val MIN_RATE_MILLIS = 1_000L
+        private const val ENCHANTED_LOG_UNITS = 160L
+        private val skillGain = Regex("""\+([\d,]+(?:\.\d+)?) Foraging \(([^)]*)\)""")
+        private val treeGift = Regex("""You helped cut ([\d.]+)% of the (.+?) Tree\.""")
+        private val logName = Regex("""^(?:Enchanted )?.+ (?:Log|Wood)$""")
+
+        fun isLog(name: String): Boolean = logName.matches(name)
+
+        fun logMultiplier(name: String): Long = if (name.startsWith("Enchanted ")) ENCHANTED_LOG_UNITS else 1L
+    }
+}
+
+internal object HotfLogic {
+    const val MENU_TITLE = "Heart of the Forest"
+
+    data class Perk(val name: String, val level: Int, val cost: Long?, val affordable: Boolean)
+
+    private val levelLine = Regex("""^Level (\d+)""")
+    private val whisperCost = Regex("""^([\d,]+) Forest Whispers$""")
+    private val whispers = Regex("""Forest Whispers: ([\d,]+)""")
+    private val lockedLine = Regex("""^(?:Requires .*|Click to unlock!)$""")
+
+    fun perk(name: String, lore: List<String>): Perk? {
+        val title = stripFormatting(name).trim()
+        if (title == MENU_TITLE || title.isEmpty()) return null
+        val plain = lore.map { stripFormatting(it).trim() }
+        if (plain.any(lockedLine::matches)) return null
+        val level = plain.firstNotNullOfOrNull { levelLine.find(it) }?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        val costIndex = plain.indexOf("Cost")
+        val cost = plain.getOrNull(costIndex + 1)?.takeIf { costIndex >= 0 }
+            ?.let(whisperCost::matchEntire)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)
+        val short = plain.any { it.lowercase().replace('’', '\'').contains("don't have enough") }
+        return Perk(title, level, cost, cost != null && !short)
+    }
+
+    fun whispers(line: String): Long? =
+        whispers.find(stripFormatting(line))?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)
+}
+
+internal class HotfReminder {
+    private var cheapest: HotfLogic.Perk? = null
+    private var armed = false
+
+    fun observeMenu(perks: List<HotfLogic.Perk>) {
+        val next = perks.filter { it.cost != null }.minByOrNull { it.cost ?: Long.MAX_VALUE }
+        cheapest = next
+        armed = next != null && !next.affordable
+    }
+
+    fun observeWhispers(whispers: Long): HotfLogic.Perk? {
+        val perk = cheapest ?: return null
+        val cost = perk.cost ?: return null
+        if (!armed || whispers < cost) return null
+        armed = false
+        return perk
+    }
+
+    fun reset() {
+        cheapest = null
+        armed = false
+    }
+}
+
+internal class HoneyhiveTimer {
+    var readyAt: Long? = null
+        private set
+
+    fun observe(line: String, now: Long, cooldownMillis: Long): Event? = when (stripFormatting(line).trim()) {
+        LOOTED -> {
+            readyAt = now + cooldownMillis
+            null
+        }
+        QUEEN_BEE -> Event.REFILLED
+        else -> null
+    }
+
+    fun due(now: Long): Boolean {
+        val at = readyAt ?: return false
+        if (now < at) return false
+        readyAt = null
+        return true
+    }
+
+    fun reset() {
+        readyAt = null
+    }
+
+    enum class Event { REFILLED }
+
+    private companion object {
+        const val LOOTED = "You stick your hand into the honeyhive and feel around..."
+        const val QUEEN_BEE = "QUEEN BEE! The Honeyhive instantly refilled with loot!"
+    }
+}

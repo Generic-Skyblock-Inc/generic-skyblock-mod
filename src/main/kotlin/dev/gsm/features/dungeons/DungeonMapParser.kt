@@ -67,7 +67,14 @@ internal data class DungeonMapDecoration(val x: Byte, val y: Byte, val rotation:
 
 internal data class DungeonMapWorldPosition(val x: Double, val z: Double, val yaw: Float)
 
-internal data class DungeonMapPlayer(val x: Float, val y: Float, val yaw: Float, val self: Boolean)
+internal data class DungeonMapPlayer(
+    val x: Float,
+    val y: Float,
+    val yaw: Float,
+    val self: Boolean,
+    val name: String? = null,
+    val dungeonClass: DungeonClass? = null,
+)
 
 internal data class DungeonMapSnapshot(
     val layout: DungeonMapLayout,
@@ -144,15 +151,16 @@ internal object DungeonMapParser {
                 ),
             )
         }
-        if (selfPosition != null && none(DungeonMapPlayer::self)) {
-            val pixelsPerBlock = layout.spacing / WORLD_ROOM_SPACING
-            val x = layout.startX + layout.roomSize / 2f + (selfPosition.x - WORLD_GRID_ORIGIN) * pixelsPerBlock
-            val y = layout.startY + layout.roomSize / 2f + (selfPosition.z - WORLD_GRID_ORIGIN) * pixelsPerBlock
-            if (x >= 0 && x < MAP_SIZE && y >= 0 && y < MAP_SIZE && selfPosition.yaw.isFinite()) {
-                val yaw = ((selfPosition.yaw % 360f) + 360f) % 360f
-                add(DungeonMapPlayer((x / MAP_SIZE).toFloat(), (y / MAP_SIZE).toFloat(), yaw, self = true))
-            }
-        }
+        if (selfPosition != null && none(DungeonMapPlayer::self)) worldPlayer(layout, selfPosition, self = true)?.let(::add)
+    }
+
+    fun worldPlayer(layout: DungeonMapLayout, position: DungeonMapWorldPosition, self: Boolean): DungeonMapPlayer? {
+        val pixelsPerBlock = layout.spacing / WORLD_ROOM_SPACING
+        val x = layout.startX + layout.roomSize / 2f + (position.x - WORLD_GRID_ORIGIN) * pixelsPerBlock
+        val y = layout.startY + layout.roomSize / 2f + (position.z - WORLD_GRID_ORIGIN) * pixelsPerBlock
+        if (x < 0 || x >= MAP_SIZE || y < 0 || y >= MAP_SIZE || !position.yaw.isFinite()) return null
+        val yaw = ((position.yaw % 360f) + 360f) % 360f
+        return DungeonMapPlayer((x / MAP_SIZE).toFloat(), (y / MAP_SIZE).toFloat(), yaw, self)
     }
 
     private fun checkmark(type: RoomType, center: Int): RoomCheckmark = when {

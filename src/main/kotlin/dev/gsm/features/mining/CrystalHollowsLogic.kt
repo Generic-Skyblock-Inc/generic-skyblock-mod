@@ -3,6 +3,7 @@ package dev.gsm.features.mining
 import dev.gsm.features.render.WaypointParser
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.stripFormatting
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 
@@ -165,6 +166,30 @@ internal object CrystalHollowsLogic {
                     ?: CRYSTAL_NUCLEUS
             }
         }
+    }
+
+    data class Barrier(val crystal: String, val color: Int, val box: AABB)
+
+    val nucleusBarriers = listOf(
+        Barrier("Amber", 0xFFFFAA00.toInt(), AABB(474.0, 111.0, 524.0, 486.0, 125.0, 536.0)),
+        Barrier("Amethyst", 0xFFAA00AA.toInt(), AABB(474.0, 111.0, 492.0, 486.0, 125.0, 504.0)),
+        Barrier("Topaz", 0xFFFFFF55.toInt(), AABB(508.0, 111.0, 473.0, 520.0, 125.0, 485.0)),
+        Barrier("Jade", 0xFF55FF55.toInt(), AABB(542.0, 111.0, 492.0, 554.0, 125.0, 504.0)),
+        Barrier("Sapphire", 0xFF5555FF.toInt(), AABB(542.0, 111.0, 524.0, 554.0, 125.0, 536.0)),
+    )
+
+    fun zoneBox(zone: Zone): AABB = AABB(
+        zone.minX.toDouble(), zone.minY.toDouble(), zone.minZ.toDouble(),
+        zone.maxX.toDouble(), zone.maxY.toDouble(), zone.maxZ.toDouble(),
+    )
+
+    fun zoneColor(zone: Zone): Int = when (zone) {
+        Zone.CRYSTAL_NUCLEUS -> 0xFFFFFFFF.toInt()
+        Zone.JUNGLE -> 0xFFFF55FF.toInt()
+        Zone.MITHRIL_DEPOSITS -> 0xFF55FF55.toInt()
+        Zone.GOBLIN_HOLDOUT -> 0xFFFFAA00.toInt()
+        Zone.PRECURSOR_REMNANTS -> 0xFF5555FF.toInt()
+        Zone.MAGMA_FIELDS -> 0xFFFF5555.toInt()
     }
 
     data class CompassContext(val crystalFound: Boolean, val hasJungleKey: Boolean, val hasKingsScent: Boolean)
@@ -334,4 +359,40 @@ internal object CrystalHollowsLogic {
     private fun normalize(text: String) = text.replace('’', '\'').lowercase().trim()
 
     private fun clean(raw: String) = stripFormatting(raw).trim()
+}
+
+internal class DeathSpotTracker {
+    private val history = ArrayDeque<Position>()
+
+    fun tick(position: Position) {
+        history.addLast(position)
+        while (history.size > HISTORY_TICKS) history.removeFirst()
+    }
+
+    fun deathSpot(): Position? {
+        for (index in history.indices.reversed().drop(1)) {
+            if (squaredDistance(history[index], history[index + 1]) > RESPAWN_JUMP * RESPAWN_JUMP) return history[index]
+        }
+        return history.lastOrNull()
+    }
+
+    fun clear() = history.clear()
+
+    private fun squaredDistance(a: Position, b: Position): Long {
+        val dx = (a.x - b.x).toLong()
+        val dy = (a.y - b.y).toLong()
+        val dz = (a.z - b.z).toLong()
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    companion object {
+        const val MAX_SPOTS = 3
+        private const val HISTORY_TICKS = 40
+        private const val RESPAWN_JUMP = 64L
+
+        fun isOwnDeath(raw: String): Boolean {
+            val line = stripFormatting(raw).trim()
+            return line.startsWith("☠ You ") || line.startsWith("You died")
+        }
+    }
 }

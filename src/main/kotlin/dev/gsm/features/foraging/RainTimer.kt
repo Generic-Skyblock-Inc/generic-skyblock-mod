@@ -1,0 +1,40 @@
+package dev.gsm.features.foraging
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.farming.FarmingStatsLogic
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.nowMs
+
+internal object RainTimer : Feature(
+    "rain_timer", "Rain Timer", "time left on park rain", Category.FARMING, setOf(SkyBlockIsland.THE_PARK),
+) {
+    private val hud = hud("rain_hud", "Rain", HudBounds(x = 8f, y = 320f), listOf("rain: 2m 30s"))
+
+    private val timer = RainTimerLogic.Timer()
+
+    init {
+        listen<TabListUpdateEvent>(GsmMod.events) { event ->
+            RainTimerLogic.tabRain(event.lines)?.let { timer.onTab(it, nowMs()) }
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar && RainTimerLogic.addedRain(event.plain)) timer.onRainAdded(nowMs())
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { timer.clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { timer.clear() }
+        HudManager.registerTextHud(this, hud) {
+            if (GsmMod.skyBlock.island != SkyBlockIsland.THE_PARK) return@registerTextHud emptyList()
+            val left = timer.remaining(nowMs()) ?: return@registerTextHud emptyList()
+            listOf("rain: ${FarmingStatsLogic.span(left)}")
+        }
+    }
+
+    override fun onDisable() = timer.clear()
+}

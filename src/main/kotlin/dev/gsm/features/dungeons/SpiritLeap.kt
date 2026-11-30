@@ -1,74 +1,256 @@
 package dev.gsm.features.dungeons
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.overlay.ContainerOverlay
+import dev.gsm.features.overlay.ContainerOverlays
+import dev.gsm.features.overlay.OverlayButton
+import dev.gsm.features.overlay.OverlayClick
+import dev.gsm.features.overlay.OverlayTarget
+import dev.gsm.features.render.ContainerSearch
+import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.InputUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.stripFormatting
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal object SpiritLeap : Feature(
-    "spirit_leap", "Spirit Leap", "colors leap slots by class", Category.DUNGEONS,
+    "spirit_leap", "Spirit Leap", "custom leap menu with keybinds", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
-) {
+), ContainerOverlay {
+    private const val UNAVAILABLE_COLOR = 0xA15757
+    private const val UNAVAILABLE_TINT = 0x90000000.toInt()
+    private const val STRIPE_WIDTH = 3
+    private const val BADGE_SIZE = 12
+
     private val announce = toggle("party_chat", "Announce in party chat")
-    private val unavailable = Regex("""\b(?:dead|offline|unavailable|disconnected)\b""", RegexOption.IGNORE_CASE)
-    private val teleported = Regex("""You have teleported to ([A-Za-z0-9_]{1,16})!""")
-    private var currentScreen: AbstractContainerScreen<*>? = null
-    private var leapMenu = false
-    private val destinations = DungeonSlotAnalysis { stack ->
-        if (!stack.`is`(Items.PLAYER_HEAD)) null else Destination(
-            stripFormatting(stack.hoverName.string).trim().lowercase(),
-            SkyBlockItemUtil.metadata(stack).lore.any(unavailable::containsMatchIn),
-        )
+    private val announceMessage = text("party_message", "party message", SpiritLeapLogic.DEFAULT_LEAP_MESSAGE)
+        .describedAs("{name} is the player")
+    private val keepVanilla = toggle("vanilla_menu", "Keep vanilla menu")
+    private val showDoorOpener = toggle("door_opener", "mark last door opener", true)
+    private val mapLeap = toggle("map_leap", "click teammates on the map to leap", true)
+    private val layoutMode = dropdown("layout", "Layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label)
+    private val sortMode = dropdown("sort", "Sort order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
+    private val customOrder = text("custom_order", "Custom order", "a b m h t")
+        .describedAs("names or classes in order, like mage archer or m a b")
+    private val slotKeys = (1..4).map { slot ->
+        group("Keybinds") { keybind("slot_$slot", "Slot $slot", "key.keyboard.$slot") }
     }
+    private val classKeys = DungeonClass.entries.associateWith { dungeonClass ->
+        group("Keybinds") { keybind("class_${dungeonClass.name.lowercase()}", dungeonClass.name.lowercase()) }
+    }
+    private val teleported = Regex("""You have teleported to ([A-Za-z0-9_]{1,16})!""")
+    private val target = OverlayTarget()
+    private var currentScreen: AbstractContainerScreen<*>? = null
+    private val heads = DungeonSlotAnalysis { stack -> readHead(stack) }
+    private var doorOpener: String? = null
+    private var run = -1
 
     init {
-        listen<ClientTickEvent>(GsmMod.events) { event ->
-            val screen = event.client.gui.screen() as? AbstractContainerScreen<*>
-            if (isLeapMenu(screen) && screen != null) {
-                for (slot in screen.chestSlots()) destinations.forSlot(slot)
-            }
+        ContainerOverlays.register(this)
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
+            if (screen is AbstractContainerScreen<*> && SpiritLeapLogic.isLeapMenu(screen.title.string)) bind(screen)
         }
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
-            if (!isLeapMenu(event.screen)) return@listen
-            for (slot in event.screen.chestSlots()) {
-                val destination = destinations.forSlot(slot) ?: continue
-                val role = DungeonState.teammates[destination.name]
-                val color = if (destination.blocked) 0xA15757 else role?.color ?: continue
+            if (!SpiritLeapLogic.isLeapMenu(event.screen.title.string)) return@listen
+            for (entry in sortedTargets(event.screen)) {
+                val slot = entry.slot?.let { event.screen.menu.slots.getOrNull(it) } ?: continue
+                val color = if (entry.canLeap) entry.dungeonClass?.color ?: continue else UNAVAILABLE_COLOR
                 event.highlightSlot(slot, color, fillAlpha = 0x58, borderAlpha = 0xA0)
             }
         }
+        listen<KeyPressEvent>(GsmMod.events, priority = 25) { event -> onKey(event) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (event.actionbar || !announce.value) return@listen
+            if (event.actionbar) return@listen
+            if (run != DungeonState.run) {
+                run = DungeonState.run
+                doorOpener = null
+            }
+            SpiritLeapLogic.doorOpener(event.plain)?.let { doorOpener = it }
+            if (!announce.value) return@listen
             val player = teleported.matchEntire(event.plain.trim())?.groupValues?.get(1) ?: return@listen
-            ClientFeedback.sendPartyChat("Leaping to $player")
+            ClientFeedback.sendPartyChat(SpiritLeapLogic.leapMessage(announceMessage.value, player))
         }
-        GsmMod.events.subscribe<WorldChangeEvent> { onDisable() }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            onDisable()
+            doorOpener = null
+        }
     }
 
     override fun onDisable() {
-        isLeapMenu(null)
+        target.clear()
+        currentScreen = null
+        heads.clear()
     }
 
-    private fun isLeapMenu(screen: AbstractContainerScreen<*>?): Boolean {
+    override fun covers(screen: AbstractContainerScreen<*>): Boolean =
+        enabled && !keepVanilla.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.shows(screen) &&
+            SpiritLeapLogic.isLeapMenu(screen.title.string)
+
+    private fun bind(screen: AbstractContainerScreen<*>) {
+        if (!enabled) return
+        target.bind(screen)
+        bindMapLeap(screen)
+        ContainerOverlays.captureInput(screen, this, { click(screen, it) }) {}
+    }
+
+    private fun bindMapLeap(screen: AbstractContainerScreen<*>) {
+        ScreenEvents.afterExtract(screen).register { _, graphics, _, _, _ ->
+            if (mapLeapActive(screen)) DungeonMap.drawOverScreen(graphics)
+        }
+        ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
+            if (!mapLeapActive(screen) || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return@register true
+            val name = DungeonMap.teammateAt(screen.width, screen.height, event.x(), event.y()) ?: return@register true
+            leapTo(screen, name)
+            false
+        }
+    }
+
+    private fun mapLeapActive(screen: AbstractContainerScreen<*>): Boolean =
+        enabled && mapLeap.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && SpiritLeapLogic.isLeapMenu(screen.title.string)
+
+    private fun leapTo(screen: AbstractContainerScreen<*>, name: String) {
+        val entry = sortedTargets(screen).firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: LeapTarget(name, null, null, LeapStatus.UNAVAILABLE)
+        leap(screen, entry)
+    }
+
+    private fun readHead(stack: ItemStack): LeapHead? {
+        if (!stack.`is`(Items.PLAYER_HEAD)) return null
+        val lore = SkyBlockItemUtil.metadata(stack).lore.map(::stripFormatting)
+        return SpiritLeapLogic.readHead(stripFormatting(stack.hoverName.string), lore)
+    }
+
+    private fun sortedTargets(screen: AbstractContainerScreen<*>): List<LeapTarget> {
         if (screen !== currentScreen) {
             currentScreen = screen
-            destinations.clear()
-            val title = screen?.title?.string
-            leapMenu = title == "Spirit Leap" || title == "Teleport to Player"
+            heads.clear()
         }
-        return leapMenu
+        val found = screen.chestSlots().mapNotNull { slot -> heads.forSlot(slot)?.let { slot.index to it } }.toMap()
+        val self = Minecraft.getInstance().player?.gameProfile?.name()
+        val targets = SpiritLeapLogic.targets(found, DungeonState.teammates, self)
+        return SpiritLeapLogic.sort(targets, LeapSort.fromLabel(sortMode.value), customOrder.value)
     }
 
-    private data class Destination(val name: String, val blocked: Boolean)
+    private fun tiles(screen: AbstractContainerScreen<*>, count: Int): List<LeapTile> {
+        val top = ContainerOverlays.TOP_BAR
+        val area = LeapArea(0, top, screen.width, screen.height - top)
+        return SpiritLeapLogic.layout(count, LeapLayout.fromLabel(layoutMode.value), area)
+    }
+
+    override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+        ContainerOverlays.drawFrame(graphics, screen, screen.title.string, "click or press a key to leap", mouseX, mouseY)
+        val targets = sortedTargets(screen)
+        if (targets.isEmpty()) {
+            graphics.centeredText(Minecraft.getInstance().font, "no teammates", screen.width / 2, screen.height / 2, UiTheme.muted)
+            return
+        }
+        val tiles = tiles(screen, targets.size)
+        val compact = LeapLayout.fromLabel(layoutMode.value) == LeapLayout.LIST
+        targets.forEachIndexed { index, entry ->
+            val stack = entry.slot?.let { screen.menu.slots.getOrNull(it)?.item } ?: ItemStack.EMPTY
+            drawTile(graphics, tiles[index], entry, stack, slotKeys.getOrNull(index)?.value, tiles[index].contains(mouseX, mouseY), compact)
+        }
+    }
+
+    private fun drawTile(
+        graphics: GuiGraphicsExtractor, tile: LeapTile, entry: LeapTarget, head: ItemStack, key: String?, hovered: Boolean, compact: Boolean,
+    ) {
+        val font = Minecraft.getInstance().font
+        val classColor = (entry.dungeonClass?.color ?: 0x7D828B) or 0xFF000000.toInt()
+        val right = tile.x + tile.width
+        val bottom = tile.y + tile.height
+        graphics.fill(tile.x, tile.y, right, bottom, if (hovered && entry.canLeap) UiTheme.hover else UiTheme.raised)
+        graphics.fill(tile.x, tile.y, tile.x + STRIPE_WIDTH, bottom, classColor)
+        graphics.outline(tile.x, tile.y, tile.width, tile.height, if (hovered && entry.canLeap) classColor else UiTheme.outline)
+
+        val headX = tile.x + STRIPE_WIDTH + 5
+        val headY = tile.y + (tile.height - 16) / 2
+        if (!head.isEmpty) graphics.item(head, headX, headY)
+
+        val badgeX = headX + 20
+        val textX = badgeX + BADGE_SIZE + 5
+        val nameY = if (compact) tile.y + (tile.height - 8) / 2 else tile.y + 10
+        val badgeY = nameY - 2
+        graphics.fill(badgeX, badgeY, badgeX + BADGE_SIZE, badgeY + BADGE_SIZE, classColor)
+        val letter = SpiritLeapLogic.classLetter(entry.dungeonClass)
+        graphics.text(font, letter, badgeX + (BADGE_SIZE - font.width(letter) + 1) / 2, badgeY + 2, UiTheme.inkOn(classColor), false)
+
+        val keyLabel = key?.takeIf(String::isNotEmpty)?.let(InputUtil::displayName).orEmpty()
+        val keyWidth = if (keyLabel.isEmpty()) 0 else font.width(keyLabel) + 6
+        val nameWidth = (right - 6 - keyWidth - textX).coerceAtLeast(0)
+        graphics.text(font, font.plainSubstrByWidth(entry.name, nameWidth), textX, nameY, if (entry.canLeap) UiTheme.text else UiTheme.muted, false)
+        if (keyLabel.isNotEmpty()) graphics.text(font, keyLabel, right - 4 - font.width(keyLabel), nameY, UiTheme.muted, false)
+
+        val detail = statusLabel(entry)
+        if (!compact) graphics.text(font, detail, textX, nameY + 13, if (entry.canLeap) UiTheme.secondary else UiTheme.error, false)
+        if (!entry.canLeap) {
+            graphics.fill(tile.x + 1, tile.y + 1, right - 1, bottom - 1, UNAVAILABLE_TINT)
+            if (compact) graphics.text(font, detail, right - 4 - keyWidth - font.width(detail), nameY, UiTheme.error, false)
+        }
+    }
+
+    private fun statusLabel(entry: LeapTarget): String = when (entry.status) {
+        LeapStatus.READY -> {
+            val role = entry.dungeonClass?.name?.lowercase() ?: "unknown class"
+            if (showDoorOpener.value && entry.name.equals(doorOpener, ignoreCase = true)) "$role · opened door" else role
+        }
+        LeapStatus.DEAD -> "dead"
+        LeapStatus.UNAVAILABLE -> "unavailable"
+    }
+
+    private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {
+        if (ContainerOverlays.hitsVanillaButton(screen, click.x, click.y)) {
+            target.dismiss(screen)
+            return
+        }
+        if (click.button != OverlayButton.LEFT) return
+        val targets = sortedTargets(screen)
+        val index = SpiritLeapLogic.tileAt(tiles(screen, targets.size), click.x, click.y) ?: return
+        leap(screen, targets[index])
+    }
+
+    private fun onKey(event: KeyPressEvent) {
+        if (event.consumed || ContainerSearch.capturesInput()) return
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
+        if (!SpiritLeapLogic.isLeapMenu(screen.title.string)) return
+        val pressed = InputConstants.getKey(event.key).takeUnless { it == InputConstants.UNKNOWN }?.name ?: return
+        val index = SpiritLeapLogic.keyIndex(slotKeys.map { it.value }, pressed)
+        if (index != null) {
+            event.consume()
+            sortedTargets(screen).getOrNull(index)?.let { leap(screen, it) }
+            return
+        }
+        val dungeonClass = SpiritLeapLogic.classForKey(classKeys.mapValues { it.value.value }, pressed) ?: return
+        event.consume()
+        val entry = SpiritLeapLogic.classTarget(sortedTargets(screen), dungeonClass)
+        if (entry == null) ClientFeedback.sendActionbar("no ${dungeonClass.name.lowercase()} to leap to") else leap(screen, entry)
+    }
+
+    private fun leap(screen: AbstractContainerScreen<*>, entry: LeapTarget) {
+        val slot = entry.slot
+        if (slot == null || !entry.canLeap) {
+            ClientFeedback.sendActionbar("cant leap to ${entry.name}")
+            return
+        }
+        val player = Minecraft.getInstance().player ?: return
+        if (screen.menu !== player.containerMenu || !screen.menu.carried.isEmpty) return
+        ContainerOverlays.clickSlot(screen, slot, OverlayButton.LEFT)
+    }
 }

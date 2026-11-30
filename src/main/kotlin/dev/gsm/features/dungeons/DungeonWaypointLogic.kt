@@ -84,18 +84,18 @@ internal enum class DungeonRoomShape(val id: String, val tiles: Int) {
     L("L", 3),
 }
 
-internal data class CatalogRoom(val name: String, val shape: DungeonRoomShape)
+internal data class CatalogRoom(val name: String, val shape: DungeonRoomShape, val maxSecrets: Int = 0)
 
 internal data class IdentifiedRoom(val name: String, val tiles: Set<RoomTile>, val frame: RoomFrame)
 
 internal class DungeonRoomCatalog(rooms: List<Entry>) {
     @Serializable
-    data class Entry(val name: String, val shape: String, val cores: List<Int>)
+    data class Entry(val name: String, val shape: String, val cores: List<Int>, val maxSecrets: Int = 0)
 
     private val byCore: Map<Int, CatalogRoom> = buildMap {
         for (entry in rooms) {
             val shape = DungeonRoomShape.entries.firstOrNull { it.id == entry.shape } ?: continue
-            val room = CatalogRoom(entry.name, shape)
+            val room = CatalogRoom(entry.name, shape, entry.maxSecrets)
             for (core in entry.cores) put(core, room)
         }
     }

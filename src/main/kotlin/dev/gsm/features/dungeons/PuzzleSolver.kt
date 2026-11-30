@@ -2,34 +2,51 @@ package dev.gsm.features.dungeons
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
+import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.util.ARGB
+import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.block.Blocks
 import java.time.Instant
 
 internal object PuzzleSolver : Feature(
     "puzzle_solvers", "Puzzle Solvers", "puzzle answers and experiment hints", Category.DUNGEONS,
     islands = emptySet(),
 ) {
-    private val weirdos = toggle("three_weirdos", "Three Weirdos", true)
-    private val weirdosTitle = toggle("weirdos_title", "Three Weirdos title")
-    private val quiz = toggle("quiz", "Dungeon Quiz", true)
-    private val experiments = toggle("experiments", "Experimentation Table", true)
+    private val weirdos = toggle("three_weirdos", "three weirdos", true)
+    private val weirdosTitle = toggle("weirdos_title", "three weirdos title")
+    private val weirdosChest = toggle("weirdos_chest", "highlight weirdos chest", true)
+    private val weirdosColor = color("weirdos_color", "weirdos chest color", 0x55FF55)
+    private val quiz = toggle("quiz", "dungeon quiz", true)
+    private val quizHighlight = toggle("quiz_highlight", "highlight quiz answer", true)
+    private val quizColor = color("quiz_color", "quiz answer color", 0x55FF55)
+    private val quizBlockWrong = toggle("quiz_block_wrong", "block wrong quiz answers").describedAs("sneak to click anyway")
+    private val experiments = toggle("experiments", "experimentation table", true)
 
     private val experimentTitle = Regex("""(Chronomatron|Ultrasequencer) \([^)]+\)""")
     private val statuePrefix = "[STATUE] Oruo the Omniscient:"
@@ -37,6 +54,11 @@ internal object PuzzleSolver : Feature(
     private var question: String? = null
     private var awaitingGlass = false
     private var weirdoFound = false
+    private var weirdoName: String? = null
+    private var weirdoChest: BlockPos? = null
+    private var quizAnswer: Char? = null
+    private var quizRoom: RoomFrame? = null
+    private var quizTicks = 0
     private var run = -1
 
     private var experimentScreen: AbstractContainerScreen<*>? = null
@@ -44,7 +66,14 @@ internal object PuzzleSolver : Feature(
 
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
+        listen<BlockInteractEvent>(GsmMod.events, handler = ::onBlockInteract)
         listen<ClientTickEvent>(GsmMod.events) {
+            if (weirdoChest == null) weirdoName?.let { name -> weirdoChest = findWeirdoChest(it.client, name) }
+            if (quizAnswer != null && quizRoom == null && quizTicks++ % QUIZ_IDENTIFY_INTERVAL == 0) {
+                val level = it.client.level
+                val player = it.client.player
+                if (level != null && player != null) quizRoom = findQuizRoom(level, player)
+            }
             val screen = it.client.gui.screen() as? AbstractContainerScreen<*>
             val session = sessionFor(screen)
             if (screen != null && session != null) session.observe(screen.chestSlots(), screen.menu.stateId, nowMs())
@@ -54,6 +83,22 @@ internal object PuzzleSolver : Feature(
             val index = experiment?.nextSlot ?: return@listen
             val slot = event.screen.chestSlots().getOrNull(index) ?: return@listen
             event.highlightSlot(slot, 0x72DDB3)
+        }
+        listen<WorldRenderEvent>(GsmMod.events) { event ->
+            if (GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return@listen
+            val chest = weirdoChest?.takeIf { weirdos.value && weirdosChest.value }
+            val answer = quizAnswerBlock()
+            if (chest == null && answer == null) return@listen
+            WorldRenderUtil.drawGizmos(event.context) {
+                if (chest != null) {
+                    val stroke = ARGB.opaque(weirdosColor.value)
+                    WorldRenderUtil.emitBlockBox(this, chest.x, chest.y, chest.z, stroke, ARGB.color(WEIRDOS_FILL_ALPHA, stroke))
+                }
+                if (answer != null) {
+                    val stroke = ARGB.opaque(quizColor.value)
+                    WorldRenderUtil.emitBlockBox(this, answer.x, answer.y, answer.z, stroke, ARGB.color(QUIZ_FILL_ALPHA, stroke))
+                }
+            }
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
             clearPuzzles()
@@ -103,6 +148,7 @@ internal object PuzzleSolver : Feature(
         if (weirdos.value && !weirdoFound) {
             PuzzleSolvers.threeWeirdos(line)?.let { name ->
                 weirdoFound = true
+                weirdoName = name
                 ClientFeedback.sendClientMessage("Three Weirdos: open ${name}'s chest")
                 if (weirdosTitle.value) ClientFeedback.sendTitle(name, "Open this chest")
             }
@@ -111,6 +157,7 @@ internal object PuzzleSolver : Feature(
         val now = Instant.now().epochSecond
         val quizLine = line.removePrefix(statuePrefix).trim()
         val wrappedGlass = quizLine == "glass?"
+        if (line.startsWith(statuePrefix)) quizAnswer = null
         if (line.startsWith(statuePrefix) && quizLine.endsWith("sells stained")) {
             awaitingGlass = true
             question = null
@@ -122,6 +169,7 @@ internal object PuzzleSolver : Feature(
         if ((!wrappedGlass || canUseGlass) && PuzzleSolvers.knowsQuizQuestion(quizLine, now)) {
             question = quizLine
             quizOptions.clear()
+            quizAnswer = null
             return
         }
         if (line.startsWith(statuePrefix)) {
@@ -134,9 +182,51 @@ internal object PuzzleSolver : Feature(
         if (quizOptions.size != 3) return
         PuzzleSolvers.quizAnswer(currentQuestion, quizOptions.values, now)?.let {
             ClientFeedback.sendClientMessage("Quiz: ${it.letter}) ${it.text}")
+            quizAnswer = it.letter
         }
         question = null
         quizOptions.clear()
+    }
+
+    private fun onBlockInteract(event: BlockInteractEvent) {
+        if (!quiz.value || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return
+        if (!DeviceSolverLogic.blocksWrongClicks(quizBlockWrong.value, sneakBypass = true, event.player.isShiftKeyDown)) return
+        val answer = quizAnswer ?: return
+        val room = quizRoom ?: return
+        val pos = event.hit.blockPos
+        if (PuzzleSolvers.quizClickBlocked(answer, room.relative(RoomPos(pos.x, pos.y, pos.z)))) event.cancel()
+    }
+
+    private fun quizAnswerBlock(): RoomPos? {
+        if (!quiz.value || !quizHighlight.value) return null
+        val letter = quizAnswer ?: return null
+        val room = quizRoom ?: return null
+        return PuzzleSolvers.quizAnswerBlock(letter)?.let(room::real)
+    }
+
+    private fun findQuizRoom(level: ClientLevel, player: LocalPlayer): RoomFrame? {
+        val tile = RoomTile.at(player.blockX, player.blockZ)
+        val core = RoomIdentity.roomCore { y ->
+            BuiltInRegistries.BLOCK.getKey(level.getBlockState(BlockPos(tile.centerX, y, tile.centerZ)).block).toString()
+        }
+        val roofY = core.highestY ?: return null
+        if (DungeonRoomCatalog.bundled[core.hash]?.name != QUIZ_ROOM) return null
+        return RoomIdentity.roomFrame(tile.centerX, tile.centerZ, roofY) {
+            level.getBlockState(BlockPos(it.x, it.y, it.z)).`is`(Blocks.DYED_TERRACOTTA.blue())
+        }
+    }
+
+    private fun findWeirdoChest(client: Minecraft, name: String): BlockPos? {
+        val level = client.level ?: return null
+        val player = client.player ?: return null
+        val npc = level.getEntitiesOfClass(ArmorStand::class.java, player.boundingBox.inflate(WEIRDOS_RANGE)) {
+            it.hasCustomName() && stripFormatting(it.name.string).trim() == name
+        }.minByOrNull { it.distanceToSqr(player) } ?: return null
+        val origin = npc.blockPosition()
+        return BlockPos.betweenClosed(origin.offset(-2, -1, -2), origin.offset(2, 1, 2))
+            .filter { level.getBlockState(it).`is`(Blocks.CHEST) }
+            .minByOrNull { it.distToCenterSqr(npc.x, npc.y, npc.z) }
+            ?.immutable()
     }
 
     private fun sessionFor(screen: AbstractContainerScreen<*>?): ExperimentSession? {
@@ -157,6 +247,11 @@ internal object PuzzleSolver : Feature(
         question = null
         quizOptions.clear()
         weirdoFound = false
+        weirdoName = null
+        weirdoChest = null
+        quizAnswer = null
+        quizRoom = null
+        quizTicks = 0
     }
 
     private fun clearExperiment() {
@@ -165,6 +260,12 @@ internal object PuzzleSolver : Feature(
     }
 }
 
+
+private const val WEIRDOS_RANGE = 24.0
+private const val WEIRDOS_FILL_ALPHA = 0x40
+private const val QUIZ_FILL_ALPHA = 0x50
+private const val QUIZ_IDENTIFY_INTERVAL = 10
+private const val QUIZ_ROOM = "Quiz"
 
 internal class ExperimentSession(private val chronomatron: Boolean) {
     private val pattern = ExperimentPattern(chronomatron)

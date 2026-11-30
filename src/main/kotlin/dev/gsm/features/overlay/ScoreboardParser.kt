@@ -1,25 +1,43 @@
 package dev.gsm.features.overlay
 
-import dev.gsm.ui.hud.HudContent
-import dev.gsm.ui.hud.HudLine
-import dev.gsm.ui.hud.HudSpan
-import dev.gsm.ui.hud.HudText
-import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
 
-internal enum class ScoreboardEntry(val label: String) {
-    TITLE("Title"),
-    LOBBY("Lobby"),
-    DATE("Date"),
-    TIME("Time"),
-    LOCATION("Location"),
-    PURSE("Purse"),
-    BITS("Bits"),
-    CURRENCIES("Currencies"),
-    OBJECTIVE("Objective"),
-    SLAYER("Slayer quest"),
-    EVENTS("Events"),
-    FOOTER("Footer"),
+internal enum class ScoreboardGroup { TITLE, INFO, ECONOMY, PLAYER, MINING, OBJECTIVE, SLAYER, MAYOR, PARTY, EVENTS, FOOTER }
+
+internal enum class ScoreboardEntry(val label: String, val group: ScoreboardGroup, val shownByDefault: Boolean = true) {
+    TITLE("Title", ScoreboardGroup.TITLE),
+    LOBBY("Lobby", ScoreboardGroup.INFO),
+    DATE("Date", ScoreboardGroup.INFO),
+    TIME("Time", ScoreboardGroup.INFO),
+    IRL_TIME("Irl time", ScoreboardGroup.INFO, shownByDefault = false),
+    ISLAND("Island", ScoreboardGroup.INFO, shownByDefault = false),
+    LOCATION("Location", ScoreboardGroup.INFO),
+    PROFILE("Profile", ScoreboardGroup.INFO),
+    PURSE("Purse", ScoreboardGroup.ECONOMY),
+    BANK("Bank", ScoreboardGroup.ECONOMY),
+    BITS("Bits", ScoreboardGroup.ECONOMY),
+    GEMS("Gems", ScoreboardGroup.ECONOMY),
+    COPPER("Copper", ScoreboardGroup.ECONOMY),
+    MOTES("Motes", ScoreboardGroup.ECONOMY),
+    NORTH_STARS("North stars", ScoreboardGroup.ECONOMY),
+    SOWDUST("Sowdust", ScoreboardGroup.ECONOMY),
+    SOULFLOW("Soulflow", ScoreboardGroup.ECONOMY),
+    CURRENCIES("Currencies", ScoreboardGroup.ECONOMY),
+    SKYBLOCK_LEVEL("Skyblock level", ScoreboardGroup.PLAYER),
+    PET("Pet", ScoreboardGroup.PLAYER),
+    MAXWELL_POWER("Maxwell power", ScoreboardGroup.PLAYER),
+    MAXWELL_TUNINGS("Maxwell tunings", ScoreboardGroup.PLAYER, shownByDefault = false),
+    QUIVER("Quiver", ScoreboardGroup.PLAYER),
+    HEAT("Heat", ScoreboardGroup.MINING),
+    COLD("Cold", ScoreboardGroup.MINING),
+    POWDER("Powder", ScoreboardGroup.MINING),
+    OBJECTIVE("Objective", ScoreboardGroup.OBJECTIVE),
+    SLAYER("Slayer quest", ScoreboardGroup.SLAYER),
+    SLAYER_STATS("Slayer stats", ScoreboardGroup.SLAYER),
+    MAYOR("Mayor", ScoreboardGroup.MAYOR),
+    PARTY("Party", ScoreboardGroup.PARTY),
+    EVENTS("Events", ScoreboardGroup.EVENTS),
+    FOOTER("Footer", ScoreboardGroup.FOOTER, shownByDefault = false),
 }
 
 internal object ScoreboardParser {
@@ -27,28 +45,29 @@ internal object ScoreboardParser {
         operator fun get(entry: ScoreboardEntry): List<String> = entries[entry].orEmpty()
     }
 
-    private const val GOLD = 0xFFFFAA00.toInt()
     private val splitIcons = setOf('⚽'.code)
-    private val groups = listOf(
-        listOf(ScoreboardEntry.TITLE),
-        listOf(ScoreboardEntry.LOBBY, ScoreboardEntry.DATE, ScoreboardEntry.TIME, ScoreboardEntry.LOCATION),
-        listOf(ScoreboardEntry.PURSE, ScoreboardEntry.BITS, ScoreboardEntry.CURRENCIES),
-        listOf(ScoreboardEntry.OBJECTIVE),
-        listOf(ScoreboardEntry.SLAYER),
-        listOf(ScoreboardEntry.EVENTS),
-        listOf(ScoreboardEntry.FOOTER),
-    )
     private val lobby = Regex("""^\d{2}/\d{2}/\d{2}\s+\S+.*""")
     private val season = Regex("""^(?:Early |Late )?(?:Spring|Summer|Autumn|Winter) \d{1,2}(?:st|nd|rd|th)$""")
     private val time = Regex("""^\d{1,2}:\d{2}\s*(?:am|pm)\b.*""", RegexOption.IGNORE_CASE)
-    private val location = Regex("""^[⏣ф]\s*.+""")
+    private val location = Regex("""^[⏣ф\uE067\uE020]\s*.+""")
+    private val profileType = Regex("""^[♲☀Ⓑ]\s*(?:Ironman|Stranded|Bingo)\b.*""")
     private val purse = Regex("""^(?:Purse|Piggy):\s*[\d,.]+.*""")
     private val bits = Regex("""^Bits:\s*[\d,.]+.*""")
     private val footer = Regex("""^(?:www|alpha)\.hypixel\.net$""", RegexOption.IGNORE_CASE)
-    private val currency = Regex(
-        """^(?:Copper|Gems|Motes|North Stars|Heat|Cold|Sowdust|Pelts|Soulflow|Bank|Mithril|Gemstone|Glacite|Fossil Dust):\s*.+""",
+    private val powder = Regex("""^(?:᠅\s*)?(?:Mithril|Gemstone|Glacite)(?: Powder)?:\s*[\d,.]+.*""")
+    private val labelled = listOf(
+        Regex("""^Bank:\s*.+""") to ScoreboardEntry.BANK,
+        Regex("""^Gems:\s*.+""") to ScoreboardEntry.GEMS,
+        Regex("""^Copper:\s*.+""") to ScoreboardEntry.COPPER,
+        Regex("""^Motes:\s*.+""") to ScoreboardEntry.MOTES,
+        Regex("""^North Stars:\s*.+""") to ScoreboardEntry.NORTH_STARS,
+        Regex("""^Sowdust:\s*.+""") to ScoreboardEntry.SOWDUST,
+        Regex("""^Soulflow:\s*.+""") to ScoreboardEntry.SOULFLOW,
+        Regex("""^Heat:\s*.+""") to ScoreboardEntry.HEAT,
+        Regex("""^Cold:\s*.+""") to ScoreboardEntry.COLD,
+        Regex("""^(?:Pelts|Fossil Dust):\s*.+""") to ScoreboardEntry.CURRENCIES,
     )
-    private val objectiveHeader = Regex("""^Objectives?:?$""")
+    private val objectiveHeader = Regex("""^(?:Objectives?|Quest):?$""")
     private val slayerHeader = Regex("""^Slayer Quest:?$""")
 
     fun parse(title: String, rawLines: List<String>): Board {
@@ -74,61 +93,23 @@ internal object ScoreboardParser {
                 }
                 footer.matches(line) -> ScoreboardEntry.FOOTER
                 block != null -> block
-                lobby.matches(line) -> ScoreboardEntry.LOBBY
-                season.matches(line) -> ScoreboardEntry.DATE
-                time.matches(line) -> ScoreboardEntry.TIME
-                location.matches(line) -> ScoreboardEntry.LOCATION
-                purse.matches(line) -> ScoreboardEntry.PURSE
-                bits.matches(line) -> ScoreboardEntry.BITS
-                currency.matches(line) -> ScoreboardEntry.CURRENCIES
-                else -> ScoreboardEntry.EVENTS
+                else -> classify(line)
             }
             add(single, line)
         }
         return Board(entries)
     }
 
-    data class Options(val shown: Set<ScoreboardEntry>, val compactPurse: Boolean, val gaps: Boolean)
-
-    fun content(board: Board, options: Options): HudContent? {
-        val lines = mutableListOf<HudLine>()
-        for (group in groups) {
-            val groupLines = group.filter { it in options.shown }.flatMap { entryLines(it, board[it], options) }
-            if (groupLines.isEmpty()) continue
-            if (options.gaps && lines.isNotEmpty()) lines.add(HudLine(emptyList()))
-            lines.addAll(groupLines)
-        }
-        return lines.takeIf { it.isNotEmpty() }?.let(::HudContent)
-    }
-
-    private fun entryLines(entry: ScoreboardEntry, values: List<String>, options: Options): List<HudLine> {
-        if (values.isEmpty()) return emptyList()
-        return when (entry) {
-            ScoreboardEntry.TITLE -> values.map { single("§l$it", HudText.YELLOW) }
-            ScoreboardEntry.LOBBY -> values.map { single(it, HudText.GRAY) }
-            ScoreboardEntry.PURSE -> values.map { labelled(if (options.compactPurse) compactPurse(it) else it, GOLD) }
-            ScoreboardEntry.BITS -> values.map { labelled(it, HudText.AQUA) }
-            ScoreboardEntry.CURRENCIES -> values.map { labelled(it, HudText.YELLOW) }
-            ScoreboardEntry.OBJECTIVE -> listOf(single("Objective", HudText.YELLOW)) + values.map { single(it, HudText.WHITE) }
-            ScoreboardEntry.SLAYER -> listOf(single("Slayer Quest", HudText.RED)) + values.map { single(it, HudText.WHITE) }
-            ScoreboardEntry.FOOTER -> values.map { single(it, HudText.YELLOW) }
-            ScoreboardEntry.DATE, ScoreboardEntry.TIME, ScoreboardEntry.LOCATION, ScoreboardEntry.EVENTS ->
-                values.map { single(it, HudText.WHITE) }
-        }
-    }
-
-    private fun compactPurse(line: String): String {
-        val (label, value) = splitLabel(line) ?: return line
-        val number = value.substringBefore(' ')
-        val amount = number.replace(",", "").toDoubleOrNull()?.takeIf(Double::isFinite) ?: return line
-        return label + formatCoins(amount) + value.substring(number.length)
-    }
-
-    private fun single(text: String, color: Int) = HudLine(listOf(HudSpan(text, color)))
-
-    private fun labelled(line: String, valueColor: Int): HudLine {
-        val (label, value) = splitLabel(line) ?: return single(line, valueColor)
-        return HudLine(listOf(HudSpan(label, HudText.GRAY), HudSpan(value, valueColor)))
+    private fun classify(line: String): ScoreboardEntry = when {
+        lobby.matches(line) -> ScoreboardEntry.LOBBY
+        season.matches(line) -> ScoreboardEntry.DATE
+        time.matches(line) -> ScoreboardEntry.TIME
+        location.matches(line) -> ScoreboardEntry.LOCATION
+        profileType.matches(line) -> ScoreboardEntry.PROFILE
+        purse.matches(line) -> ScoreboardEntry.PURSE
+        bits.matches(line) -> ScoreboardEntry.BITS
+        powder.matches(line) -> ScoreboardEntry.POWDER
+        else -> labelled.firstOrNull { (pattern, _) -> pattern.matches(line) }?.second ?: ScoreboardEntry.EVENTS
     }
 
     fun clean(raw: String): String {
@@ -141,11 +122,5 @@ internal object ScoreboardParser {
             index += Character.charCount(codePoint)
         }
         return out.toString().trim()
-    }
-
-    private fun splitLabel(line: String): Pair<String, String>? {
-        val split = line.indexOf(": ")
-        if (split <= 0) return null
-        return line.substring(0, split + 2) to line.substring(split + 2)
     }
 }

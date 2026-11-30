@@ -7,8 +7,14 @@ import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.DungeonWaypoints
+import dev.gsm.features.dungeons.routes.SecretRoutes
+import dev.gsm.features.general.ConfigTransfer
+import dev.gsm.features.general.PreviousServers
 import dev.gsm.features.general.Shortcuts
+import dev.gsm.features.mining.HotmHelper
+import dev.gsm.features.render.RouteStep
 import dev.gsm.features.render.Waypoints
+import dev.gsm.features.render.WaypointFormat
 import dev.gsm.features.render.WaypointParser
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
@@ -19,6 +25,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -56,7 +63,12 @@ object GsmCommands {
                         1
                     })
                     .then(waypointCommands())
+                    .then(PreviousServers.command())
+                    .then(ConfigTransfer.command())
                     .then(DungeonWaypoints.command())
+                    .then(SecretRoutes.command())
+                    .then(HotmHelper.presetCommand())
+                    .then(dev.gsm.features.dungeons.termsim.TerminalSimulator.command())
                     .then(calculatorCommand())
                     .then(priceCommand())
                     .then(aliasCommands())
@@ -248,9 +260,108 @@ object GsmCommands {
         .then(literal("list").executes { context ->
             val waypoints = Waypoints.active()
             if (waypoints.isEmpty()) context.source.sendFeedback(Component.literal("No waypoints"))
-            waypoints.forEach { context.source.sendFeedback(Component.literal("${it.name} · ${it.position}")) }
+            waypoints.forEachIndexed { index, waypoint ->
+                context.source.sendFeedback(Component.literal("${index + 1}. ${waypoint.name} · ${waypoint.position}"))
+            }
             waypoints.size
         })
+        .then(literal("here")
+            .executes { addWaypointHere(it, null) }
+            .then(argument("label", StringArgumentType.greedyString())
+                .executes { addWaypointHere(it, StringArgumentType.getString(it, "label")) }))
+        .then(literal("remove").then(argument("number", IntegerArgumentType.integer(1)).executes { context ->
+            val number = IntegerArgumentType.getInteger(context, "number")
+            val waypoint = Waypoints.active().getOrNull(number - 1)
+            if (waypoint == null || !Waypoints.remove(waypoint)) return@executes commandError(context, "no waypoint $number")
+            context.source.sendFeedback(Component.literal("removed ${waypoint.name}"))
+            1
+        }))
+        .then(waypointGroupCommands())
+        .then(waypointRouteCommands())
+        .then(waypointExportCommands())
+        .then(literal("import").executes { context ->
+            waypointAction(context) {
+                val imported = Waypoints.importGroups(context.source.client.keyboardHandler.clipboard)
+                "imported ${imported.sumOf { it.waypoints.size }} waypoints into ${imported.joinToString { it.name }}"
+            }
+        })
+
+    private fun waypointGroupCommands(): LiteralArgumentBuilder<FabricClientCommandSource> {
+        fun named(action: String, run: (CommandContext<FabricClientCommandSource>, String) -> String) = literal(action)
+            .then(argument("group", StringArgumentType.greedyString())
+                .suggests { _, builder -> SharedSuggestionProvider.suggest(Waypoints.groupNames(), builder) }
+                .executes { context -> waypointAction(context) { run(context, StringArgumentType.getString(context, "group")) } })
+        return literal("group")
+            .then(literal("list").executes { context ->
+                val groups = Waypoints.groupsHere()
+                if (groups.isEmpty()) context.source.sendFeedback(Component.literal("no saved groups here"))
+                for (group in groups) {
+                    val state = if (group.enabled) "on" else "off"
+                    val kind = if (group.ordered) " · ordered" else ""
+                    context.source.sendFeedback(Component.literal("${group.name} · ${group.waypoints.size} waypoints · $state$kind"))
+                }
+                groups.size
+            })
+            .then(named("add") { context, name ->
+                val block = context.source.player.blockPosition()
+                val group = Waypoints.addToGroup(name, WaypointParser.Position(block.x, block.y, block.z), null)
+                "added your position to ${group.name}"
+            })
+            .then(named("save") { _, name ->
+                val group = Waypoints.saveActiveAsGroup(name)
+                "saved ${group.waypoints.size} waypoints to ${group.name}"
+            })
+            .then(named("toggle") { _, name ->
+                val group = Waypoints.toggleGroup(name)
+                "${group.name} ${if (group.enabled) "shown" else "hidden"}"
+            })
+            .then(named("ordered") { _, name ->
+                val group = Waypoints.toggleOrdered(name)
+                "${group.name} ${if (group.ordered) "is now an ordered route" else "is no longer ordered"}"
+            })
+            .then(named("remove") { _, name -> "removed ${Waypoints.removeGroup(name).name}" })
+    }
+
+    private fun waypointRouteCommands(): LiteralArgumentBuilder<FabricClientCommandSource> {
+        val command = literal("route")
+        for ((name, step) in listOf("next" to RouteStep.NEXT, "prev" to RouteStep.PREVIOUS, "nearest" to RouteStep.NEAREST)) {
+            command.then(literal(name).executes { context ->
+                val moved = Waypoints.stepRoutes(step)
+                if (moved.isEmpty()) return@executes commandError(context, "no ordered route shown here")
+                for ((group, stop) in moved) {
+                    context.source.sendFeedback(Component.literal("${group.name} · point ${stop.number}/${group.waypoints.size}"))
+                }
+                moved.size
+            })
+        }
+        return command
+    }
+
+    private fun waypointExportCommands(): LiteralArgumentBuilder<FabricClientCommandSource> {
+        fun export(context: CommandContext<FabricClientCommandSource>, format: WaypointFormat, group: String?) = waypointAction(context) {
+            val (text, count) = Waypoints.exportGroups(format, group)
+            context.source.client.keyboardHandler.clipboard = text
+            "copied $count waypoints as ${format.id}"
+        }
+        val command = literal("export").executes { export(it, WaypointFormat.SKYTILS, null) }
+        for (format in WaypointFormat.entries) {
+            command.then(literal(format.id)
+                .executes { export(it, format, null) }
+                .then(argument("group", StringArgumentType.greedyString())
+                    .suggests { _, builder -> SharedSuggestionProvider.suggest(Waypoints.groupNames(), builder) }
+                    .executes { export(it, format, StringArgumentType.getString(it, "group")) }))
+        }
+        return command
+    }
+
+    private inline fun waypointAction(context: CommandContext<FabricClientCommandSource>, action: () -> String): Int = try {
+        context.source.sendFeedback(Component.literal(action()))
+        1
+    } catch (error: IllegalArgumentException) {
+        commandError(context, error.message ?: "invalid waypoints")
+    } catch (error: IllegalStateException) {
+        commandError(context, error.message ?: "couldnt edit waypoints")
+    }
 
     private fun addWaypointCommand(): LiteralArgumentBuilder<FabricClientCommandSource> {
         val x = argument("x", IntegerArgumentType.integer(WaypointParser.MIN_XZ, WaypointParser.MAX_XZ))
@@ -263,15 +374,26 @@ object GsmCommands {
     }
 
     private fun addWaypoint(context: CommandContext<FabricClientCommandSource>, label: String?): Int {
-        if (!GsmMod.skyBlock.inSkyBlock) {
-            context.source.sendError(Component.literal("Join SkyBlock to add a waypoint"))
-            return 0
-        }
         val position = WaypointParser.Position(
             IntegerArgumentType.getInteger(context, "x"),
             IntegerArgumentType.getInteger(context, "y"),
             IntegerArgumentType.getInteger(context, "z"),
         )
+        return placeWaypoint(context, position, label)
+    }
+
+    private fun addWaypointHere(context: CommandContext<FabricClientCommandSource>, label: String?): Int {
+        val block = context.source.player.blockPosition()
+        val position = WaypointParser.Position(block.x, block.y, block.z)
+        if (!position.valid) return commandError(context, "cant place a waypoint here")
+        return placeWaypoint(context, position, label)
+    }
+
+    private fun placeWaypoint(context: CommandContext<FabricClientCommandSource>, position: WaypointParser.Position, label: String?): Int {
+        if (!GsmMod.skyBlock.inSkyBlock) {
+            context.source.sendError(Component.literal("Join SkyBlock to add a waypoint"))
+            return 0
+        }
         val marker = Waypoints.addManual(position, label)
         val message = if (Waypoints.enabled) "Waypoint added" else "Waypoint added · enable Waypoints to display it"
         context.source.sendFeedback(Component.literal("$message · ${marker.name} · ${marker.position}"))

@@ -4,26 +4,55 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.blood.BloodCampHelper
+import dev.gsm.features.dungeons.run.DungeonDeathLog
+import dev.gsm.features.dungeons.run.DungeonMapReader
+import dev.gsm.features.dungeons.run.DupeClasses
+import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
+import dev.gsm.features.dungeons.run.LegacyText
+import dev.gsm.features.dungeons.run.LowHealthWatcher
+import dev.gsm.features.dungeons.run.RareRoomAlerts
+import dev.gsm.features.dungeons.run.RoomClearWatcher
+import dev.gsm.features.dungeons.run.RoomInfoLines
+import dev.gsm.features.dungeons.run.RoomSecretsWatcher
+import dev.gsm.features.dungeons.run.RoomSplitLog
+import dev.gsm.features.dungeons.run.RunSummary
+import dev.gsm.features.dungeons.run.SecretChestMenu
+import dev.gsm.features.dungeons.run.TeammateHealthParser
+import dev.gsm.features.render.ContainerSearch
+import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.scores.DisplaySlot
+import net.minecraft.world.scores.PlayerTeam
 import net.minecraft.util.ARGB
 import net.minecraft.world.item.DyeColor
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 
 internal object DungeonQol : Feature(
@@ -36,7 +65,7 @@ internal object DungeonQol : Feature(
     }
     private val cryptDelay = group("Crypts") { slider("crypt_delay", "Run time (seconds)", 300.0, 30.0..900.0) }
     private val cryptMessage = group("Crypts") { text("crypt_message", "Reminder text", "{crypts}/5 crypts") }
-    private val cryptPartyChat = group("Crypts") { toggle("crypt_party_chat", "Send in party chat", true) }
+    private val cryptPartyChat = group("Crypts") { toggle("crypt_party_chat", "Send in party chat") }
     private val doorHighlight = group("Doors") { toggle("door_highlight", "Highlight wither and blood doors", true) }
     private val lockedDoorColor = group("Doors") { color("locked_door_color", "No key color", 0xFFFF5555.toInt()) }
     private val openableDoorColor = group("Doors") { color("openable_door_color", "Has key color", 0xFF55FF55.toInt()) }
@@ -45,12 +74,62 @@ internal object DungeonQol : Feature(
     private val watcherHud = group("Blood Camp") {
         hud("watcher_hud", "Watcher move", HudBounds(x = 0f, y = 70f, anchor = HudAnchor.TOP_CENTER), listOf("Watcher moves: 1.20s"))
     }
+    private val bloodLanding = group("Blood Camp") {
+        toggle("blood_landing", "mob landing spots").describedAs("box where watcher mobs land and when they can be hit")
+    }
+    private val bloodLandingColor = group("Blood Camp") { color("blood_landing_color", "landing color", 0xFFFF5555.toInt()) }
     private val classBoxes = group("Teammates") { toggle("class_boxes", "Class colored teammate boxes") }
+    private val dupeClassAlert = group("Teammates") { toggle("dupe_class_alert", "duplicate class alert", true) }
+    private val lowHealthAlert = group("Teammates") { toggle("low_health_alert", "low health teammate alert") }
+    private val roomClearedAlert = group("rooms") { toggle("room_cleared_alert", "room cleared alert") }
+    private val roomSecretsAlert = group("rooms") { toggle("room_secrets_alert", "all secrets found alert") }
+    private val rareRoomAlert = group("rooms") { toggle("rare_room_alert", "rare room alert", true) }
+        .describedAs("trinity, tomioka and duncan")
+    private val roomSplits = group("rooms") { toggle("room_splits", "room splits in chat at boss") }
+    private val roomTimeHud = group("rooms") {
+        hud("room_time_hud", "room time", HudBounds(x = 8f, y = 200f, anchor = HudAnchor.CENTER_LEFT), listOf("trinity: 12s"))
+    }
+    private val roomInfo = group("rooms") { toggle("room_info", "current room name and secrets") }
+    private val roomInfoHud = group("rooms") {
+        hud("room_info_hud", "current room", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.CENTER), listOf("museum", "secrets: 2/5"))
+    }
+    private val deathCounter = group("Teammates") { toggle("death_counter", "deaths per player") }
+    private val deathHud = group("Teammates") {
+        hud("death_hud", "deaths", HudBounds(x = 8f, y = 260f, anchor = HudAnchor.CENTER_LEFT), listOf("steve: 2", "alex: 1"))
+    }
+    private val tankRange = group("tank") { toggle("tank_range", "tank range ring") }
+    private val tankRangeColor = group("tank") { color("tank_range_color", "ring color", 0xFF80C985.toInt()) }
+    private val tankProtectedBoxes = group("tank") { toggle("tank_protected_boxes", "box teammates in tank range") }
+    private val tankRangeHud = group("tank") {
+        hud("tank_range_hud", "tank range", HudBounds(x = 8f, y = 320f, anchor = HudAnchor.CENTER_LEFT),
+            listOf("steve: alex, jeb", "out: notch"))
+    }
+    private val startConfirm = group("start") {
+        toggle("start_confirm", "confirm start without full party", true).describedAs("first ready click is blocked, click again to start")
+    }
+    private val anyKeyClosesChest = group("secret chests") { toggle("any_key_closes_chest", "any key closes secret chests") }
+    private val runSummary = group("run end") { toggle("run_summary", "compact run summary", true) }
+    private val hideHypixelSummary = group("run end") { toggle("hide_hypixel_summary", "hide hypixel summary") }
 
     private val redTerracotta = Blocks.DYED_TERRACOTTA.pick(DyeColor.RED)
     private val crypts = CryptReminder()
     private val keys = DungeonKeyTracker()
     private val watcher = WatcherMoveTimer()
+    private val bloodCamp = BloodCampHelper()
+    private val mapReader = DungeonMapReader()
+    private val roomClears = RoomClearWatcher()
+    private val roomSecrets = RoomSecretsWatcher()
+    private val rooms = IdentifiedRoomTracker(ROOM_IDENTIFY_RETRY_TICKS)
+    private val rareRooms = RareRoomAlerts()
+    private val lowHealth = LowHealthWatcher()
+    private val summary = RunSummary()
+    private val splitLog = RoomSplitLog()
+    private val deathLog = DungeonDeathLog()
+    private val startConfirmation = StartConfirmation(START_CONFIRM_MS)
+    private var tankCoverage = emptyList<TankRange.Coverage>()
+    private var protectedTeammates = emptySet<String>()
+    private var splitsPrinted = false
+    private var lastDupes = ""
     private var doors = emptyMap<DoorSpot, DoorKind>()
     private var ticksUntilScan = 0
     private var tick = 0L
@@ -61,6 +140,9 @@ internal object DungeonQol : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) onChat(event.plain)
         }
+        listen<ChatReceiveCheck>(GsmMod.events) { check ->
+            if (!check.message.actionbar && hideHypixelSummary.value && RunSummary.isHypixelSummary(check.message.plain)) check.hide()
+        }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
@@ -68,6 +150,52 @@ internal object DungeonQol : Feature(
             val ticks = watcher.remainingTicks(tick)?.takeIf { watcherTimer.value } ?: return@registerTextHud emptyList()
             listOf("Watcher moves: ${formatTerminalSeconds(ticks * MS_PER_TICK)}")
         }
+        HudManager.registerTextHud(this, roomTimeHud) {
+            val room = splitLog.currentRoom?.takeIf { roomSplits.value } ?: return@registerTextHud emptyList()
+            val spent = DungeonState.realElapsedMs()?.let(splitLog::currentSpentMs) ?: return@registerTextHud emptyList()
+            listOf("${room.lowercase()}: ${spent / 1000}s")
+        }
+        HudManager.registerTextHud(this, roomInfoHud) {
+            if (!roomInfo.value || DungeonState.progress?.bossEntered != false) return@registerTextHud emptyList()
+            val secrets = GsmMod.skyBlock.secrets
+            RoomInfoLines.lines(rooms.current?.name, secrets?.found, secrets?.total)
+        }
+        HudManager.registerTextHud(this, deathHud) {
+            if (deathCounter.value) deathLog.lines() else emptyList()
+        }
+        HudManager.registerTextHud(this, tankRangeHud, ::tankRangeLines)
+        listen<KeyPressEvent>(GsmMod.events, priority = 20, handler = ::closeSecretChest)
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
+            if (screen !is AbstractContainerScreen<*> || screen.title.string != StartConfirmation.MENU_TITLE) return@register
+            startConfirmation.clear()
+            ScreenMouseEvents.allowMouseClick(screen).register { _, _ -> allowsStartClick(screen) }
+        }
+    }
+
+    private fun allowsStartClick(screen: AbstractContainerScreen<*>): Boolean {
+        if (!enabled || !startConfirm.value || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return true
+        val player = Minecraft.getInstance().player ?: return true
+        val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return true
+        if (slot.container === player.inventory || slot.item.isEmpty || slot.item.hoverName.string.isBlank()) return true
+        val partySize = StartConfirmation.partySize(GsmMod.skyBlock.tabLines)
+        if (startConfirmation.allowsStart(partySize, nowMs())) return true
+        PopupManager.toast("party has $partySize/${StartConfirmation.FULL_PARTY}", "click again to start", HudText.YELLOW)
+        return false
+    }
+
+    private fun tankRangeLines(): List<String> = tankCoverage.flatMap { coverage ->
+        val inside = coverage.inside.joinToString(", ").ifEmpty { "nobody" }
+        listOfNotNull("${coverage.tank}: $inside", coverage.outside.takeIf { it.isNotEmpty() }?.let { "out: ${it.joinToString(", ")}" })
+    }
+
+    private fun closeSecretChest(event: KeyPressEvent) {
+        if (!anyKeyClosesChest.value || event.consumed || ContainerSearch.capturesInput()) return
+        val client = Minecraft.getInstance()
+        val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
+        if (!SecretChestMenu.isSecretChest(screen.title.string)) return
+        val player = client.player ?: return
+        event.consume()
+        player.closeContainer()
     }
 
     override fun onDisable() = clear()
@@ -76,6 +204,21 @@ internal object DungeonQol : Feature(
         crypts.clear()
         keys.clear()
         watcher.clear()
+        bloodCamp.clear()
+        mapReader.clear()
+        roomClears.clear()
+        roomSecrets.clear()
+        rooms.clear()
+        rareRooms.clear()
+        lowHealth.clear()
+        summary.clear()
+        splitLog.clear()
+        deathLog.clear()
+        startConfirmation.clear()
+        tankCoverage = emptyList()
+        protectedTeammates = emptySet()
+        splitsPrinted = false
+        lastDupes = ""
         doors = emptyMap()
         ticksUntilScan = 0
     }
@@ -89,13 +232,19 @@ internal object DungeonQol : Feature(
         val progress = DungeonState.progress ?: return
         if (cryptReminder.value) checkCrypts(progress)
         if (watcher.moved(tick) && watcherTimer.value && watcherAlert.value) PopupManager.banner("Kill mobs", "Watcher moved")
+        if (dupeClassAlert.value && progress.elapsedSeconds == 0) checkDupeClasses()
+        val player = event.client.player ?: return
+        val level = event.client.level ?: return
+        if (bloodLanding.value) updateBloodCamp(level, player, progress)
+        if (!progress.bossEntered) checkRooms(level, player) else if (roomSplits.value) printRoomSplits()
+        if (lowHealthAlert.value && tick % HEALTH_SCAN_INTERVAL == 0L) checkTeammateHealth(level, player)
+        if (tick % TANK_SCAN_INTERVAL == 0L) updateTankRange(level)
         if (!doorHighlight.value || progress.bossEntered) {
             doors = emptyMap()
             return
         }
         if (ticksUntilScan-- > 0) return
         ticksUntilScan = DOOR_SCAN_INTERVAL - 1
-        val level = event.client.level ?: return
         doors = scanDoors(level)
     }
 
@@ -107,9 +256,114 @@ internal object DungeonQol : Feature(
         if (cryptPartyChat.value) ClientFeedback.sendPartyChat(message)
     }
 
+    private fun checkDupeClasses() {
+        val dupes = DupeClasses.describe(DupeClasses.find(DungeonState.teammates))
+        if (dupes == lastDupes) return
+        lastDupes = dupes
+        if (dupes.isNotEmpty()) PopupManager.banner("duplicate class", dupes, HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value())
+    }
+
+    private fun checkRooms(level: ClientLevel, player: LocalPlayer) {
+        val tile = RoomTile.at(player.blockX, player.blockZ)
+        val cell = DungeonMapCell(tile.x, tile.z)
+        val mapRooms = if (roomClearedAlert.value || roomSecretsAlert.value) mapReader.rooms(level, player) else emptyList()
+        if (roomClearedAlert.value) {
+            val cleared = roomClears.observe(mapRooms, cell)
+            if (cleared != null) roomBanner(if (cleared == RoomCheckmark.GREEN) "room done" else "room cleared")
+        }
+        if (roomSecretsAlert.value) {
+            val roomKey = mapRooms.firstOrNull { cell in it.cells }?.markerCell
+            if (roomSecrets.observe(roomKey, GsmMod.skyBlock.secrets)) roomBanner("all secrets found")
+        }
+        if ((rareRoomAlert.value || roomSplits.value || roomInfo.value) && tile.inGrid) {
+            val room = rooms.update(tile, tick) { identifyRoom(level, it) }
+            if (room != null && rareRoomAlert.value && rareRooms.shouldAlert(room.name)) {
+                PopupManager.banner(room.name.lowercase(), "rare room", RARE_ROOM_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value())
+                ClientFeedback.sendClientMessage("rare room: ${room.name.lowercase()}")
+            }
+        }
+        if (roomSplits.value) {
+            val runMs = DungeonState.realElapsedMs()?.takeIf { it > 0 } ?: return
+            splitLog.observe(rooms.current?.name?.takeIf { tile.inGrid }, runMs)
+        }
+    }
+
+    private fun updateBloodCamp(level: ClientLevel, player: LocalPlayer, progress: DungeonProgress) {
+        if (!watcher.bloodOpened || progress.bloodCleared || progress.bossEntered) {
+            bloodCamp.clear()
+            return
+        }
+        val tiles = bloodTiles(level, player)
+        if (tiles.isNotEmpty()) bloodCamp.update(level, player, tiles, DungeonState.teammates.keys, tick)
+    }
+
+    private fun bloodTiles(level: ClientLevel, player: LocalPlayer): Set<RoomTile> {
+        val mapped = mapReader.rooms(level, player).filter { it.type == RoomType.BLOOD }.flatMap { room ->
+            room.cells.map { RoomTile(it.x, it.y) }
+        }
+        val identified = rooms.current?.takeIf { it.name == BLOOD_ROOM }?.tiles.orEmpty()
+        return (mapped + identified).toSet()
+    }
+
+    private fun printRoomSplits() {
+        if (splitsPrinted) return
+        splitsPrinted = true
+        val runMs = DungeonState.realElapsedMs() ?: return
+        val splits = splitLog.finish(runMs)
+        if (splits.isEmpty()) return
+        ClientFeedback.sendClientMessage("room splits")
+        splits.forEach { ClientFeedback.sendClientMessage(RoomSplitLog.format(it)) }
+    }
+
+    private fun roomBanner(title: String) {
+        PopupManager.banner(title, "", ROOM_COLOR, durationMs = ROOM_BANNER_MS, sound = SoundEvents.NOTE_BLOCK_CHIME.value(), tag = ROOM_TAG)
+    }
+
+    private fun identifyRoom(level: ClientLevel, tile: RoomTile): IdentifiedRoom? = DungeonWaypointLogic.identify(
+        tile,
+        DungeonRoomCatalog.bundled,
+        coreAt = { column -> RoomIdentity.roomCore { y -> blockId(level, BlockPos(column.centerX, y, column.centerZ)) } },
+        isClay = { level.getBlockState(BlockPos(it.x, it.y, it.z)).`is`(Blocks.DYED_TERRACOTTA.blue()) },
+    )
+
+    private fun blockId(level: ClientLevel, pos: BlockPos): String =
+        BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).block).toString()
+
+    private fun checkTeammateHealth(level: ClientLevel, player: LocalPlayer) {
+        val scoreboard = level.scoreboard
+        val objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR) ?: return
+        val teammates = scoreboard.listPlayerScores(objective).mapNotNull { score ->
+            val line = PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(score.owner()), score.ownerName())
+            TeammateHealthParser.parse(LegacyText.of(line))
+        }
+        for (teammate in lowHealth.observe(teammates, player.gameProfile.name())) {
+            PopupManager.banner("${teammate.name} is low", "${teammate.health} hp", HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value())
+        }
+    }
+
+    private fun updateTankRange(level: ClientLevel) {
+        val teammates = DungeonState.teammates
+        if (DungeonClass.TANK !in teammates.values) {
+            tankCoverage = emptyList()
+            protectedTeammates = emptySet()
+            return
+        }
+        val members = teamPlayers(level, teammates).map { player ->
+            val name = player.gameProfile.name()
+            TankRange.Member(name, teammates[name.lowercase()] == DungeonClass.TANK, player.x, player.y, player.z)
+        }
+        tankCoverage = TankRange.coverage(members)
+        protectedTeammates = TankRange.protectedNames(members)
+    }
+
+    private fun teamPlayers(level: ClientLevel, teammates: Map<String, DungeonClass>): List<Player> =
+        level.players().filter { it.isAlive && it.gameProfile.name().lowercase() in teammates }
+
     private fun onChat(line: String) {
+        if (runSummary.value) summary.observe(line)?.let(ClientFeedback::sendClientMessage)
+        if (deathCounter.value) Minecraft.getInstance().player?.let { deathLog.observe(line, it.gameProfile.name()) }
         keys.observe(line)
-        val delay = watcher.observe(line, nowMs(), tick) ?: return
+        val delay = watcher.observe(line, tick) ?: return
         if (watcherTimer.value) ClientFeedback.sendClientMessage("Watcher moves in ${formatTerminalSeconds(delay * MS_PER_TICK)}")
     }
 
@@ -130,15 +384,34 @@ internal object DungeonQol : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
+        if (bloodLanding.value) Minecraft.getInstance().level?.let { bloodCamp.render(event, it, bloodLandingColor.value) }
         val doorTargets = doors.filter { (_, kind) -> kind != DoorKind.BLOOD || !keys.bloodOpened }
         val teammates = if (classBoxes.value) DungeonState.teammates else emptyMap()
-        if (doorTargets.isEmpty() && teammates.isEmpty()) return
         val client = Minecraft.getInstance()
         val self = client.player
-        val players = if (teammates.isEmpty()) emptyList() else client.level?.players().orEmpty().filter {
+        val level = client.level
+        val tanks = if (tankRange.value && level != null) {
+            teamPlayers(level, DungeonState.teammates).filter { DungeonState.teammates[it.gameProfile.name().lowercase()] == DungeonClass.TANK }
+        } else emptyList()
+        val firstPerson = client.options.cameraType.isFirstPerson
+        val shielded = if (tankProtectedBoxes.value && level != null) {
+            teamPlayers(level, DungeonState.teammates).filter {
+                it.gameProfile.name() in protectedTeammates && (it !== self || !firstPerson)
+            }
+        } else emptyList()
+        if (doorTargets.isEmpty() && teammates.isEmpty() && tanks.isEmpty() && shielded.isEmpty()) return
+        val players = if (teammates.isEmpty()) emptyList() else level?.players().orEmpty().filter {
             it !== self && it.isAlive && it.gameProfile.name().lowercase() in teammates
         }
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
+            val ringColor = ARGB.opaque(tankRangeColor.value)
+            for (tank in tanks) {
+                val feet = tank.getPosition(event.tickDelta)
+                WorldRenderUtil.emitCircle(this, feet.x, feet.y + RING_LIFT, feet.z, TankRange.RADIUS, TANK_RING_SEGMENTS, ringColor)
+            }
+            for (player in shielded) {
+                WorldRenderUtil.emitBox(this, player.interpolatedBox(event.tickDelta, inflate = 0.05), ringColor)
+            }
             for ((spot, kind) in doorTargets) {
                 val color = ARGB.opaque(if (keys.hasKey(kind)) openableDoorColor.value else lockedDoorColor.value)
                 val box = AABB(
@@ -156,5 +429,16 @@ internal object DungeonQol : Feature(
     }
 
     private const val DOOR_SCAN_INTERVAL = 10
+    private const val TANK_SCAN_INTERVAL = 5L
+    private const val TANK_RING_SEGMENTS = 96
+    private const val RING_LIFT = 0.05
+    private const val START_CONFIRM_MS = 5_000L
+    private const val HEALTH_SCAN_INTERVAL = 10L
+    private const val ROOM_IDENTIFY_RETRY_TICKS = 20L
+    private const val ROOM_BANNER_MS = 2_000L
+    private const val ROOM_TAG = "dungeon_room_alert"
+    private const val ROOM_COLOR = 0xFF55FF55.toInt()
+    private const val RARE_ROOM_COLOR = 0xFFFF55FF.toInt()
     private const val MS_PER_TICK = 50L
+    private const val BLOOD_ROOM = "Blood"
 }

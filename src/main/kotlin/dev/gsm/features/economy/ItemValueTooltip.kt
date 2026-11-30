@@ -1,35 +1,149 @@
 package dev.gsm.features.economy
 
 import dev.gsm.GsmMod
+import dev.gsm.core.data.AvgBinWindow
+import dev.gsm.core.data.PriceService
 import dev.gsm.core.data.PriceService.BazaarPrice
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.repo.NeuIngredient
+import dev.gsm.core.repo.NeuRepo
+import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.formatCoins
+import dev.gsm.util.stripFormatting
 import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
+import net.minecraft.world.item.ItemStack
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 
 internal object ItemValueTooltip : Feature(
     "item_value_tooltip", "Item Value", "shows market prices on items", Category.ECONOMY,
 ) {
-    private val bazaar = toggle("bazaar", "Bazaar", true)
-    private val lowestBin = toggle("lowest_bin", "Lowest BIN", true)
-    private val stackTotal = toggle("stack_total", "Stack total", true)
+    private val bazaar = toggle("bazaar", "bazaar", true)
+    private val lowestBin = toggle("lowest_bin", "lowest bin", true)
+    private val avgBin = toggle("avg_bin", "avg bin", true).describedAs("1d 3d and 7d average from gsm price history")
+    private val stackTotal = toggle("stack_total", "stack total", true)
+    private val npcSellPrice = toggle("npc_sell_price", "npc sell price", true)
+    private val craftCost = toggle("craft_cost", "craft cost", true)
+    private val estimatedValue = toggle("estimated_value", "estimated value", true)
+    private val valueBreakdown = toggle("value_breakdown", "value breakdown", true).describedAs("hold shift to show")
+    private val obtainedDate = toggle("obtained_date", "obtained date", true)
+    private val itemAge = toggle("item_age", "item age")
+    private val onlyOnShift = toggle("only_on_shift", "only while holding shift")
+
+    private val valueRules = SkyHanniRepo.constant("Items", ItemValueRules::parseItems)
+    private val stackingEnchants = SkyHanniRepo.constant("Enchants", ItemValueRules::parseStackingEnchants)
+
+    private var craftCosts: CachedCraftCosts? = null
+
+    internal fun currentRules(): ItemValueRules =
+        (valueRules.value ?: ItemValueRules.NONE).withStackingEnchants(stackingEnchants.value.orEmpty())
+
+    private class CachedCraftCosts(val repo: NeuRepoIndex, val priceVersion: Long, val calculator: CraftCostCalculator)
 
     init {
-        listen<TooltipEvent>(GsmMod.events) { event ->
-            val item = SkyBlockItemUtil.metadata(event.stack)
-            val id = item.marketId ?: return@listen
-            val prices = GsmMod.prices
-            val quote = if (bazaar.value) prices.bazaarPrice(id) else null
-            val bin = if (lowestBin.value && quote == null) prices.lowestBinPrice(id) else null
-            val count = if (stackTotal.value) event.stack.count else 1
-            val lines = valueLines(quote, bin, count, item.isUpgraded)
-            lines.forEach { event.lines.add(Component.literal(it).withStyle(ChatFormatting.GRAY)) }
+        listen<TooltipEvent>(GsmMod.events) { event -> event.lines.addAll(lines(event.stack)) }
+    }
+
+    private fun lines(stack: ItemStack): List<Component> {
+        val item = SkyBlockItemUtil.metadata(stack)
+        val id = item.id ?: return emptyList()
+        if (onlyOnShift.value && !Minecraft.getInstance().hasShiftDown()) return emptyList()
+        val snapshot = GsmMod.prices.currentSnapshot()
+        val count = if (stackTotal.value) stack.count else 1
+        return buildList {
+            item.marketId?.let { marketId ->
+                val quote = if (bazaar.value) snapshot.bazaar[marketId] else null
+                val bin = if (lowestBin.value && quote == null) snapshot.lowestBin[marketId] else null
+                valueLines(quote, bin, count, item.isUpgraded).forEach { add(Component.literal(it).withStyle(ChatFormatting.GRAY)) }
+                if (avgBin.value && snapshot.bazaar[marketId] == null) {
+                    val averages = AvgBinWindow.entries.mapNotNull { window -> GsmMod.prices.averageLowestBin(marketId, window)?.let { window to it } }
+                    avgBinText(averages)?.let { add(labelLine("avg bin", it)) }
+                }
+            }
+            if (npcSellPrice.value) {
+                NeuRepo.npcSellPrices.value?.price(id)?.let { add(labelLine(npcSellLabel(count), npcSellText(it, count))) }
+            }
+            if (!craftCost.value && !estimatedValue.value && !obtainedDate.value) return@buildList
+            val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
+            val repo = if (craftCost.value || estimatedValue.value) NeuRepo.index else null
+            val prices = MarketPrices(snapshot)
+            val crafting = repo?.let { craftCalculator(it, prices, snapshot) }
+            if (craftCost.value) crafting?.craftCost(id)?.let { add(labelLine("craft cost", formatCoins(it))) }
+            if (estimatedValue.value && custom != null) {
+                val modifiers = ItemModifiers.read(custom, item.marketId ?: id, item.rarity, item.lore)
+                if (modifiers != null) {
+                    val estimate = ItemValueEstimator(prices, repo, currentRules()) { crafting?.craftCost(it) }.estimate(modifiers)
+                    val showBreakdown = valueBreakdown.value && Minecraft.getInstance().hasShiftDown()
+                    addAll(estimateLines(estimate, showBreakdown) { ItemValueNames.name(repo, it) })
+                }
+            }
+            if (obtainedDate.value && custom != null) {
+                ObtainedDate.read(custom)?.let { obtained ->
+                    val date = ObtainedDate.format(obtained, ZoneId.systemDefault())
+                    val text = if (itemAge.value) "$date (${ObtainedDate.age(obtained, Instant.now())})" else date
+                    add(labelLine("obtained", text, ChatFormatting.WHITE))
+                }
+            }
+        }
+    }
+
+    private fun craftCalculator(repo: NeuRepoIndex, prices: ItemPrices, snapshot: PriceService.Snapshot): CraftCostCalculator {
+        craftCosts?.takeIf { it.repo === repo && it.priceVersion == snapshot.snapshotVersion }?.let { return it.calculator }
+        return CraftCostCalculator(repo, prices).also { craftCosts = CachedCraftCosts(repo, snapshot.snapshotVersion, it) }
+    }
+}
+
+private fun labelLine(label: String, value: String, valueColor: ChatFormatting = ChatFormatting.GOLD): Component =
+    Component.literal("$label: ").withStyle(ChatFormatting.GRAY).append(Component.literal(value).withStyle(valueColor))
+
+private fun estimateLines(estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String): List<Component> =
+    estimateText(estimate, breakdown, name).map { (text, value) ->
+        if (value == null) Component.literal(text).withStyle(ChatFormatting.DARK_GRAY) else labelLine(text, value)
+    }
+
+internal fun npcSellLabel(count: Int): String = if (count > 1) "npc sell stack" else "npc sell"
+
+internal fun npcSellText(unitPrice: Double, count: Int): String {
+    val total = unitPrice * count
+    return if (count > 1) "${formatSmallCoins(total)} (${formatSmallCoins(unitPrice)} each)" else formatSmallCoins(total)
+}
+
+private fun formatSmallCoins(amount: Double): String =
+    if (amount < 100 && amount % 1.0 != 0.0) String.format(Locale.US, "%.1f", amount) else formatCoins(amount)
+
+internal fun estimateText(estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String): List<Pair<String, String?>> {
+    if (estimate.components.isEmpty()) return emptyList()
+    return buildList {
+        add("estimated value" to formatCoins(estimate.total))
+        if (!breakdown) return@buildList
+        estimate.base?.let { add(" base" to formatPrice(it)) }
+        for (component in estimate.components) {
+            add(" ${component.label}" to formatCoins(component.coins))
+            if (component.items.size == 1 && component.items[0].unitPrice != null) continue
+            val sorted = component.items.sortedByDescending { it.coins }
+            sorted.take(MAX_DETAIL_LINES).forEach { add("   ${amountPrefix(it)}${name(it.id)}" to formatPrice(it)) }
+            if (sorted.size > MAX_DETAIL_LINES) add("   ${sorted.size - MAX_DETAIL_LINES} more" to null)
         }
     }
 }
+
+private const val MAX_DETAIL_LINES = 6
+
+private fun amountPrefix(item: PricedItem): String =
+    if (item.amount == 1.0) "" else "${formatCoins(item.amount)}x "
+
+private fun formatPrice(item: PricedItem): String = item.unitPrice?.let { formatCoins(item.coins) } ?: "no price"
+
+internal fun avgBinText(averages: List<Pair<AvgBinWindow, Double>>): String? =
+    averages.takeIf { it.isNotEmpty() }?.joinToString(" / ") { (window, price) -> "${formatCoins(price)} ${window.label}" }
 
 internal fun valueLines(bazaar: BazaarPrice?, lowestBin: Double?, count: Int, basePrice: Boolean = false): List<String> =
     when {
@@ -47,3 +161,22 @@ internal fun valueLines(bazaar: BazaarPrice?, lowestBin: Double?, count: Int, ba
         }
         else -> emptyList()
     }
+
+internal object ItemValueNames {
+    private val enchantment = Regex("""^ENCHANTMENT_(.+)_(\d+)$""")
+    private val petLevel = Regex("""\[Lvl [^\]]*]\s*""")
+
+    fun name(repo: NeuRepoIndex?, id: String): String {
+        if (id == NeuIngredient.COINS) return "coins"
+        enchantment.matchEntire(id)?.destructured?.let { (enchant, level) -> return "${titleCase(enchant)} $level" }
+        val repoName = repo?.item(id)?.displayName?.let(::cleanName)?.takeIf(String::isNotEmpty)
+        return repoName ?: titleCase(id)
+    }
+
+    internal fun cleanName(displayName: String): String =
+        petLevel.replace(stripFormatting(displayName), "").filterNot { it in '\uE000'..'\uF8FF' }.trim()
+
+    private fun titleCase(id: String): String =
+        id.substringBefore(';').split('_').filter(String::isNotEmpty)
+            .joinToString(" ") { part -> part.lowercase().replaceFirstChar(Char::uppercaseChar) }
+}

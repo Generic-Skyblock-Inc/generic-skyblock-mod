@@ -2,12 +2,17 @@ package dev.gsm.features.general
 
 import dev.gsm.GsmMod
 import dev.gsm.command.ShortcutRegistry
+import dev.gsm.core.config.ChoiceSetting
+import dev.gsm.core.config.KeybindSetting
+import dev.gsm.core.config.Setting
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import net.minecraft.client.Minecraft
+import net.minecraft.client.input.KeyEvent
 
 internal object Shortcuts : Feature(
     "shortcuts", "Shortcuts & Commands", "quick commands and keybinds", Category.GENERAL, defaultEnabled = true,
@@ -25,18 +30,12 @@ internal object Shortcuts : Feature(
     private val keyAuctionHouse = group("Quick Keybinds") { keybind("key_auction_house", "Auction House") }
     private val keySendCoords = group("Quick Keybinds") { keybind("key_send_coords", "Send coordinates") }
 
-    private val customKey1 = group("Custom Keybinds") { keybind("custom_key_1", "Key 1") }
-    private val customCmd1 = group("Custom Keybinds") { text("custom_cmd_1", "Command 1") }
-    private val customKey2 = group("Custom Keybinds") { keybind("custom_key_2", "Key 2") }
-    private val customCmd2 = group("Custom Keybinds") { text("custom_cmd_2", "Command 2") }
-    private val customKey3 = group("Custom Keybinds") { keybind("custom_key_3", "Key 3") }
-    private val customCmd3 = group("Custom Keybinds") { text("custom_cmd_3", "Command 3") }
+    private val customCommands = (1..CUSTOM_KEYS).map(::customShortcut)
 
     private val quickCommands = listOf(
         keyWardrobe to "wardrobe", keyPets to "pets", keyStorage to "storage",
         keyEnderchest to "enderchest", keyBazaar to "bz", keyAuctionHouse to "ah",
     )
-    private val customCommands = listOf(customKey1 to customCmd1, customKey2 to customCmd2, customKey3 to customCmd3)
 
     init {
         listen<KeyPressEvent>(GsmMod.events) { event ->
@@ -47,7 +46,7 @@ internal object Shortcuts : Feature(
                 return@listen
             }
             val command = quickCommands.firstOrNull { InputUtil.matchesKey(it.first.value, event.key) }?.second
-                ?: customCommands.firstOrNull { it.second.value.isNotBlank() && InputUtil.matchesKey(it.first.value, event.key) }?.second?.value
+                ?: customCommands.firstOrNull { it.matches(event.key, GsmMod.skyBlock.island) }?.command?.value
                 ?: return@listen
             if (client.connection == null) {
                 ClientFeedback.sendClientMessage("Could not run shortcut")
@@ -57,12 +56,33 @@ internal object Shortcuts : Feature(
         }
     }
 
+    private fun customShortcut(number: Int) = group("Custom Keybinds") {
+        group("key $number") {
+            CustomShortcut(
+                keybind("custom_key_$number", "key"),
+                text("custom_cmd_$number", "command"),
+                multiSelect("custom_islands_$number", "only on", ShortcutIslands.options).describedAs("none means everywhere"),
+            )
+        }
+    }
+
+    private class CustomShortcut(
+        val key: KeybindSetting,
+        val command: Setting<String>,
+        val islands: ChoiceSetting<Set<String>>,
+    ) {
+        fun matches(event: KeyEvent, island: SkyBlockIsland): Boolean =
+            command.value.isNotBlank() && InputUtil.matchesKey(key.value, event) && ShortcutIslands.allows(islands.value, island)
+    }
+
     fun allows(group: ShortcutRegistry.Group): Boolean = enabled && when (group) {
         ShortcutRegistry.Group.INSTANCE -> instanceCommands.value
         ShortcutRegistry.Group.WARP -> warpCommands.value
         ShortcutRegistry.Group.PARTY -> partyShortcuts.value
         ShortcutRegistry.Group.MENU -> menuShortcuts.value
     }
+
+    private const val CUSTOM_KEYS = 3
 
     fun sendCoordinates(client: Minecraft): Boolean {
         val position = client.player?.blockPosition() ?: return false
@@ -71,4 +91,10 @@ internal object Shortcuts : Feature(
         else ClientFeedback.sendClientMessage(message)
         return true
     }
+}
+
+internal object ShortcutIslands {
+    val options = SkyBlockIsland.entries.filter { it != SkyBlockIsland.UNKNOWN }.map(SkyBlockIsland::displayName)
+
+    fun allows(selected: Set<String>, island: SkyBlockIsland): Boolean = selected.isEmpty() || island.displayName in selected
 }

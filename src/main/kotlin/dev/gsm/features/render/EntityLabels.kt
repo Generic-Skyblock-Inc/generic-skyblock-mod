@@ -40,10 +40,12 @@ internal object MobHealthBars : Feature(
 ) {
     private val segments = slider("segments", "Bar length", 20.0, 5.0..40.0)
     private val keepNumbers = toggle("keep_numbers", "Keep health numbers", true)
+    private val skipFullHealth = toggle("skip_full_health", "no bar at full health")
     private val cache = EntityLabelCache()
     private var length = 20
     private var numbers = true
-    private val transform: (Component) -> Component? = { HealthBarLogic.withBar(it, length, numbers) }
+    private var skipFull = false
+    private val transform: (Component) -> Component? = { HealthBarLogic.withBar(it, length, numbers, skipFull) }
 
     init {
         listen<NameTagRenderEvent>(GsmMod.events, handler = ::rewrite)
@@ -60,7 +62,8 @@ internal object MobHealthBars : Feature(
         val key = stand.customName ?: return
         length = segments.value.roundToInt()
         numbers = keepNumbers.value
-        val settings = length * 2 + if (numbers) 1 else 0
+        skipFull = skipFullHealth.value
+        val settings = length * 4 + (if (numbers) 1 else 0) + (if (skipFull) 2 else 0)
         cache.resolve(stand.id, key, settings, event.name, transform)?.let(event::replace)
     }
 }

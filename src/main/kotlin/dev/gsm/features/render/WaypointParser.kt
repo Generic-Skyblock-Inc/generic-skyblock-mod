@@ -18,9 +18,18 @@ internal object WaypointParser {
         val name: String get() = label ?: sender ?: "Waypoint"
 
         fun isActive(now: Long): Boolean = expiresAt == null || now < expiresAt
+
+        fun reachedFrom(x: Double, y: Double, z: Double): Boolean {
+            val dx = position.x + 0.5 - x
+            val dy = position.y + 0.5 - y
+            val dz = position.z + 0.5 - z
+            return dx * dx + dy * dy + dz * dz <= ARRIVAL_DISTANCE * ARRIVAL_DISTANCE
+        }
     }
 
-    private const val number = """([+-]?\d+)"""
+    private const val ARRIVAL_DISTANCE = 3.0
+
+    private const val number = """([+-]?\d+(?:\.\d+)?)"""
     private val sender = Regex("""(?:(?:Party|Guild|Officer|Co-op|From|To)\s*(?:>\s*)?)?(?:\[[^\[\]\r\n]+]\s*)*([A-Za-z0-9_]{1,16})(?:\s*\[[^\[\]\r\n]+])*:\s+(.+)""")
     private val axes = Regex("""(?<![\w])x\s*[:=]\s*$number(?:\s*,\s*|\s+)y\s*[:=]\s*$number(?:\s*,\s*|\s+)z\s*[:=]\s*$number(?![\w.])""", RegexOption.IGNORE_CASE)
     private val triple = Regex("""$number(?:\s*,\s*|\s+)$number(?:\s*,\s*|\s+)$number""")
@@ -57,18 +66,19 @@ internal object WaypointParser {
     private fun labelAround(text: String, match: MatchResult): String? {
         val before = text.take(match.range.first).replace(waypointPrefix, "").trim(' ', ':', '-', '[', '(')
             .removeSuffix(" at").trim()
-        val after = text.drop(match.range.last + 1).trim(' ', ':', '-', ']', ')')
+        val after = text.drop(match.range.last + 1).trim(' ', ':', '-', ']', ')').removePrefix("|")
         return cleanLabel(before.ifBlank { after })
     }
 
     private fun waypoint(match: MatchResult, label: String?, sender: String?, expiresAt: Long): Waypoint? {
         val (x, y, z) = match.destructured
-        val position = Position(
-            x.toIntOrNull() ?: return null,
-            y.toIntOrNull() ?: return null,
-            z.toIntOrNull() ?: return null,
-        )
-        if (!position.valid) return null
+        val preciseX = x.toDoubleOrNull() ?: return null
+        val preciseY = y.toDoubleOrNull() ?: return null
+        val preciseZ = z.toDoubleOrNull() ?: return null
+        if (preciseX !in MIN_XZ.toDouble()..MAX_XZ.toDouble() || preciseY !in MIN_Y.toDouble()..MAX_Y.toDouble() ||
+            preciseZ !in MIN_XZ.toDouble()..MAX_XZ.toDouble()
+        ) return null
+        val position = Position(preciseX.toInt(), preciseY.toInt(), preciseZ.toInt())
         return Waypoint(position, label, sender, expiresAt)
     }
 }

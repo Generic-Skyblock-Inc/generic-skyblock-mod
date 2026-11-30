@@ -209,7 +209,7 @@ internal object SlayerProfit : Feature(
         val current = labels
         if (current.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for ((item, text) in current) {
                 if (!item.isAlive) continue
                 val position = item.getPosition(event.tickDelta)

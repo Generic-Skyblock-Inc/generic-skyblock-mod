@@ -6,23 +6,18 @@ internal object PartyCommandsParser {
     data class Message(val sender: String, val body: String)
 
     enum class Kind(val help: String, vararg val aliases: String) {
-        WARP("warp", "warp", "w"),
-        TRANSFER("pt", "pt", "ptme"),
-        ALL_INVITE("allinv", "allinv", "ai"),
-        INSTANCE("f0–f7, m1–m7, t1–t5"),
         DOWNTIME("dt [reason]", "dt", "downtime"),
         COORDINATES("coords", "coords", "c"),
         PING("ping", "ping"),
-        KICK("kick <player>", "kick"),
+        FPS("fps", "fps"),
         HELP("help", "help"),
     }
 
     sealed interface Action {
-        data class ServerCommand(val command: String) : Action
-        data class JoinInstance(val alias: String) : Action
         data class Downtime(val reason: String) : Action
         data object Coordinates : Action
         data object Ping : Action
+        data object Fps : Action
         data object Help : Action
     }
 
@@ -30,7 +25,6 @@ internal object PartyCommandsParser {
 
     private val party = Regex("""Party > (?:\[[^]]*]\s*)?(\w{1,16})(?: [ቾ⚒])?: ?(.+)""")
     private val username = Regex("""\w{1,16}""")
-    private val instance = Regex("f[0-7]|m[1-7]|t[1-5]")
     private val aliases = Kind.entries.flatMap { kind -> kind.aliases.map { it to kind } }.toMap()
     private const val MEMBER = """(?:\[[^]]+]\s*)?(\w{1,16})(?: [ቾ⚒])?"""
     private val partyReset = Regex(listOf(
@@ -59,17 +53,13 @@ internal object PartyCommandsParser {
         val command = message.body.removePrefix(prefix).trim()
         val alias = command.substringBefore(' ').lowercase()
         val argument = command.substringAfter(' ', "").trim()
-        val kind = aliases[alias] ?: Kind.INSTANCE.takeIf { instance.matches(alias) } ?: return null
-        if (argument.isNotEmpty() && kind != Kind.DOWNTIME && kind != Kind.KICK) return null
+        val kind = aliases[alias] ?: return null
+        if (argument.isNotEmpty() && kind != Kind.DOWNTIME) return null
         val action = when (kind) {
-            Kind.WARP -> Action.ServerCommand("party warp")
-            Kind.TRANSFER -> Action.ServerCommand("party transfer ${message.sender}")
-            Kind.ALL_INVITE -> Action.ServerCommand("party settings allinvite")
-            Kind.INSTANCE -> Action.JoinInstance(alias)
             Kind.DOWNTIME -> Action.Downtime(argument)
             Kind.COORDINATES -> Action.Coordinates
             Kind.PING -> Action.Ping
-            Kind.KICK -> if (username.matches(argument)) Action.ServerCommand("p kick $argument") else return null
+            Kind.FPS -> Action.Fps
             Kind.HELP -> Action.Help
         }
         return Request(message.sender, kind, action)

@@ -3,6 +3,7 @@ package dev.gsm.features.crimson
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -13,13 +14,18 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.chestSlots
+import dev.gsm.util.drawChestHeader
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
+import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -55,6 +61,9 @@ internal object DojoHelpers : Feature(
     private val swiftnessHelper = toggle("swiftness_helper", "Swiftness", true).describedAs("marks the next wool block")
     private val controlHelper = toggle("control_helper", "Control", true).describedAs("predicts where to look")
     private val tenacityHelper = toggle("tenacity_helper", "Tenacity", true).describedAs("shows fireball paths and landing spots")
+    private val rankDisplay = toggle("rank_display", "Ranks and next belt in menu", true)
+
+    private data class RankPanel(val screen: AbstractContainerScreen<*>, val lines: List<Component>)
 
     private data class ZombieMark(val zombie: Zombie, val color: Int, val timerMs: Long?)
     private data class FireballLine(val from: Vec3, val to: Vec3, val hit: BlockPos?)
@@ -87,15 +96,38 @@ internal object DojoHelpers : Feature(
     @Volatile
     private var pingMs = 0
 
+    private var rankPanel: RankPanel? = null
+
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderRanks)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
 
     override fun onDisable() = clear()
+
+    private fun updateRanks(screen: AbstractContainerScreen<*>?) {
+        if (!rankDisplay.value || screen == null || stripFormatting(screen.title.string).trim() != DojoRanks.MENU_TITLE) {
+            rankPanel = null
+            return
+        }
+        val tests = screen.chestSlots().mapNotNull { slot ->
+            if (slot.item.isEmpty) return@mapNotNull null
+            val metadata = SkyBlockItemUtil.metadata(slot.item)
+            DojoRanks.test(metadata.displayName, metadata.lore)
+        }
+        val summary = DojoRanks.summary(tests)
+        rankPanel = summary?.let { RankPanel(screen, DojoRanks.lines(it).map(Component::literal)) }
+    }
+
+    private fun renderRanks(event: ContainerRenderEvent) {
+        val panel = rankPanel ?: return
+        if (panel.screen !== event.screen) return
+        drawChestHeader(event.graphics, event.screen, panel.lines, ORANGE)
+    }
 
     private fun clear() {
         session.reset()
@@ -148,6 +180,7 @@ internal object DojoHelpers : Feature(
     }
 
     private fun onTick(event: ClientTickEvent) {
+        updateRanks(event.client.gui.screen() as? AbstractContainerScreen<*>)
         val challenge = session.challenge ?: return
         val client = event.client
         val level = client.level ?: return
@@ -285,7 +318,7 @@ internal object DojoHelpers : Feature(
     private fun renderZombies(event: WorldRenderEvent, camera: Vec3) {
         val marks = zombieMarks
         if (marks.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (mark in marks) {
                 if (!mark.zombie.isAlive) continue
                 if (mark.color != 0) {
@@ -309,7 +342,7 @@ internal object DojoHelpers : Feature(
         if (blocks.isEmpty()) return
         val eye = player.getEyePosition(event.tickDelta)
         val ping = pingMs
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             val start = eye.add(player.getViewVector(event.tickDelta).scale(2.0))
             WorldRenderUtil.emitPolyline(this, listOf(start) + blocks.take(2).map { it.position.center() }, LIGHT_GRAY, lineWidth = 1f)
             for ((index, block) in blocks.withIndex()) {
@@ -324,7 +357,7 @@ internal object DojoHelpers : Feature(
 
     private fun renderSwiftness(event: WorldRenderEvent) {
         val next = woolMarks.lastOrNull()?.position ?: return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitBlockBox(this, next.x, next.y, next.z, HudText.GREEN, ColorUtil.withAlpha(HudText.GREEN, 0x80))
         }
     }
@@ -332,7 +365,7 @@ internal object DojoHelpers : Feature(
     private fun renderStamina(event: WorldRenderEvent, player: LocalPlayer) {
         val holes = holeMarks
         if (holes.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = false) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (tracked in holes) {
                 val hole = tracked.hole
                 val color = if (tracked.isIncoming(player.x, player.z)) HudText.GREEN else ORANGE
@@ -349,7 +382,7 @@ internal object DojoHelpers : Feature(
         val box = AABB.ofSize(aim, 1.0, 1.0, 1.0)
         val eye = player.getEyePosition(event.tickDelta)
         val looking = box.clip(eye, eye.add(player.getViewVector(event.tickDelta).scale(CONTROL_LOOK_RANGE))).isPresent
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitBox(this, box, if (looking) HudText.GREEN else LIGHT_GRAY, lineWidth = 3f)
         }
     }
@@ -357,7 +390,7 @@ internal object DojoHelpers : Feature(
     private fun renderTenacity(event: WorldRenderEvent) {
         val lines = fireballLines
         if (lines.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (line in lines) {
                 addLine(line.from, line.to, HudText.RED, 1f)
                 val hit = line.hit ?: continue

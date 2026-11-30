@@ -13,6 +13,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import net.minecraft.client.Minecraft
+import net.minecraft.sounds.SoundEvents
 
 internal object SkyBlockEvents : Feature(
     "skyblock_events", "SkyBlock Events & Timers", "event times and rare catch alerts", Category.EVENTS,
@@ -24,6 +25,15 @@ internal object SkyBlockEvents : Feature(
     }
     private val darkAuctionAlert = group("Event Alerts") { toggle("dark_auction_alert", "Dark Auction popup", true) }
     private val jacobCountdownAlert = group("Event Alerts") { toggle("jacob_countdown_alert", "Farming contest popup") }
+    private val otherEventAlerts = group("Event Alerts") {
+        multiSelect("other_event_alerts", "other event popups", SkyBlockEventAlerts.otherEvents.map { it.displayName })
+    }
+    private val alertLeadMinutes = group("Event Alerts") { slider("alert_lead_minutes", "popup lead time (min)", 2.0, 1.0..30.0) }
+    private val alertSound = group("Event Alerts") { toggle("alert_sound", "popup sound") }
+    private val hudEvents = group("Display") {
+        multiSelect("hud_events", "events shown", SkyBlockCalendar.Event.entries.map { it.displayName },
+            SkyBlockCalendar.Event.entries.map { it.displayName }.toSet())
+    }
     private val shareRareScCoords = group("Party Chat") {
         toggle("share_rare_sc_coords", "Share rare catch coordinates").describedAs("sends your coordinates in party chat")
     }
@@ -34,8 +44,8 @@ internal object SkyBlockEvents : Feature(
         listen<ClientTickEvent>(GsmMod.events) {
             if (!GsmMod.skyBlock.inSkyBlock) return@listen
             val now = System.currentTimeMillis()
-            if (darkAuctionAlert.value) notifyUpcoming(SkyBlockCalendar.Event.DARK_AUCTION, now)
-            if (jacobCountdownAlert.value) notifyUpcoming(SkyBlockCalendar.Event.JACOBS_CONTEST, now)
+            val events = SkyBlockEventAlerts.alerted(darkAuctionAlert.value, jacobCountdownAlert.value, otherEventAlerts.value)
+            for (event in events) notifyUpcoming(event, now)
         }
         listen<FishingCatch>(GsmMod.events, handler = ::onFishingCatch)
         HudManager.registerTextHud(this, eventsHud, ::hudLines)
@@ -58,9 +68,11 @@ internal object SkyBlockEvents : Feature(
     private fun notifyUpcoming(event: SkyBlockCalendar.Event, now: Long) {
         val occurrence = SkyBlockCalendar.next(event, now)
         val timeLeft = occurrence.startsInMs(now)
-        if (timeLeft !in 1..POPUP_LEAD_MS || notified[event]?.let { it >= occurrence.startsAtMs } == true) return
+        val alreadyNotified = notified[event]?.let { it >= occurrence.startsAtMs } == true
+        if (timeLeft !in 1..SkyBlockEventAlerts.leadMs(alertLeadMinutes.value) || alreadyNotified) return
         notified[event] = occurrence.startsAtMs
-        PopupManager.toast(event.displayName, "Starts in ${countdown(timeLeft)}", tag = "skyblock_event_${event.name}")
+        val sound = if (alertSound.value) SoundEvents.NOTE_BLOCK_PLING.value() else null
+        PopupManager.toast(event.displayName, "starts in ${countdown(timeLeft)}", sound = sound, tag = "skyblock_event_${event.name}")
     }
 
     private fun hudLines(): List<String> {
@@ -71,7 +83,7 @@ internal object SkyBlockEvents : Feature(
         val time = "${date.hour.toString().padStart(2, '0')}:${date.minute.toString().padStart(2, '0')}"
         return buildList {
             add("Year ${date.year} · ${date.month.displayName} ${date.day} · $time")
-            for (occurrence in SkyBlockCalendar.upcoming(now)) {
+            for (occurrence in SkyBlockCalendar.upcoming(now).filter { it.event.displayName in hudEvents.value }) {
                 val value = if (occurrence.active(now)) "Active · ${countdown(requireNotNull(occurrence.endsAtMs) - now)}"
                 else countdown(occurrence.startsInMs(now))
                 add("${occurrence.event.displayName}: $value")
@@ -84,8 +96,18 @@ internal object SkyBlockEvents : Feature(
         val hours = rounded / 3_600_000
         return if (hours == 0L) formatDuration(rounded) else "${hours}h ${formatDuration(rounded % 3_600_000)}"
     }
+}
 
-    private const val POPUP_LEAD_MS = 120_000L
+internal object SkyBlockEventAlerts {
+    val otherEvents = SkyBlockCalendar.Event.entries - setOf(SkyBlockCalendar.Event.DARK_AUCTION, SkyBlockCalendar.Event.JACOBS_CONTEST)
+
+    fun alerted(darkAuction: Boolean, jacobsContest: Boolean, others: Set<String>): List<SkyBlockCalendar.Event> = buildList {
+        if (darkAuction) add(SkyBlockCalendar.Event.DARK_AUCTION)
+        if (jacobsContest) add(SkyBlockCalendar.Event.JACOBS_CONTEST)
+        otherEvents.filterTo(this) { it.displayName in others }
+    }
+
+    fun leadMs(minutes: Double): Long = (minutes * 60_000).toLong()
 }
 
 internal data class RareFishingAlert(val popup: Boolean, val share: Boolean) {

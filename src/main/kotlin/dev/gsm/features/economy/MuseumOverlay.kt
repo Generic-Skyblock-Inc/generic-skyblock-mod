@@ -6,6 +6,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -26,6 +27,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.item.ItemStack
 
 internal object MuseumOverlay : Feature(
     "museum_overlay", "Museum Overlay", "lists undonated items you carry and the cheapest missing ones", Category.ECONOMY,
@@ -39,6 +41,8 @@ internal object MuseumOverlay : Feature(
     private const val FAILED_RETRY_MS = 60_000L
 
     private val cheapestCount = slider("cheapest_count", "Cheapest missing shown", 5.0, 1.0..15.0)
+    private val donatedTooltip = toggle("donated_tooltip", "museum status in tooltips", true)
+        .describedAs("after opening your museum once")
 
     private data class Request(val uuid: String, val profile: String?)
 
@@ -67,6 +71,9 @@ internal object MuseumOverlay : Feature(
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }
         GsmMod.events.subscribe<TabListUpdateEvent>(enabledCheck = { enabled }) { event -> profiles.tab(event.lines)?.let(::changeProfile) }
+        GsmMod.events.subscribe<TooltipEvent>(enabledCheck = { enabled && donatedTooltip.value }) { event ->
+            donationLine(event.stack)?.let(event.lines::add)
+        }
         listen<ClientTickEvent>(GsmMod.events) { event -> update(event.client) }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             if (event.screen === currentScreen && lines.isNotEmpty()) draw(event)
@@ -177,6 +184,17 @@ internal object MuseumOverlay : Feature(
         val line = Component.literal(" ${pick.entry.name}").withStyle(ChatFormatting.WHITE)
         val price = pick.price ?: return line
         return line.append(Component.literal(" ${formatCoins(price)}").withStyle(ChatFormatting.GOLD))
+    }
+
+    private fun donationLine(stack: ItemStack): Component? {
+        val data = (load as? Load.Ready)?.data ?: return null
+        val donated = (data.donations as? MuseumDonations.Known)?.ids ?: return null
+        val id = SkyBlockItemUtil.metadata(stack).id ?: return null
+        return when (MuseumOverlayLogic.donationStatus(data.catalog, donated, id)) {
+            true -> Component.literal("museum: donated").withStyle(ChatFormatting.GREEN)
+            false -> Component.literal("museum: not donated").withStyle(ChatFormatting.RED)
+            null -> null
+        }
     }
 
     private fun gray(text: String): Component = Component.literal(text).withStyle(ChatFormatting.GRAY)

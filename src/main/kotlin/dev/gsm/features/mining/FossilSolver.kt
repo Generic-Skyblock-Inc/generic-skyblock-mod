@@ -1,7 +1,11 @@
 package dev.gsm.features.mining
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -9,10 +13,15 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.FossilSolverLogic.Solution
 import dev.gsm.features.mining.FossilSolverLogic.Tile
+import dev.gsm.features.mining.MiningSuiteLogic.Powder
+import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawChestHeader
+import dev.gsm.util.formatCoins
 import dev.gsm.util.highlightSlot
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import kotlin.math.roundToInt
 
@@ -23,6 +32,16 @@ internal object FossilSolver : Feature(
     private val showChances = toggle("show_chances", "Shade other tiles", true)
         .describedAs("shades tiles by fossil chance")
     private val showPanel = toggle("show_panel", "Info panel", true)
+    private val hideDirtTooltips = toggle("hide_dirt_tooltips", "Hide dirt tooltips")
+    private val profitHud = hud("excavator_profit", "Excavator profit", HudBounds(x = 8f, y = 120f), listOf(
+        "excavations: 8",
+        "loot: 2.1M",
+        "scrap: -480K",
+        "profit: 1.6M",
+        "glacite powder: 24K",
+        "fossil dust: 1,250",
+    ))
+    private val profit = FossilSolverLogic.ExcavatorProfit()
 
     private data class Board(val tiles: List<Tile>, val progress: Double?)
 
@@ -30,11 +49,43 @@ internal object FossilSolver : Feature(
     private var solution: Solution? = null
 
     init {
+        action("reset_profit", "Reset excavator profit") { profit.reset() }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        listen<TooltipEvent>(GsmMod.events) { event ->
+            if (!hideDirtTooltips.value) return@listen
+            val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
+            if (screen.title.string.trim() != FossilSolverLogic.SCREEN_TITLE) return@listen
+            if (FossilSolverLogic.tile(SkyBlockItemUtil.metadata(event.stack).displayName) == Tile.UNKNOWN) event.lines.clear()
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) profit.chat(event.plain) }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            clear()
+            profit.leaveWorld()
+        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { profit.reset() }
+        HudManager.registerTextHud(this, profitHud, "Excavator profit", ::profitLines)
     }
 
-    override fun onDisable() = clear()
+    override fun onDisable() {
+        clear()
+        profit.reset()
+    }
+
+    private fun profitLines(): List<String> {
+        if (profit.excavations == 0L) return emptyList()
+        val dust = profit.loot.counts[FossilSolverLogic.FOSSIL_DUST] ?: 0
+        val loot = profit.loot.value { name -> if (name == FossilSolverLogic.FOSSIL_DUST) 0.0 else MiningLoot.unitPrice(name) }
+        val scrap = profit.scrapCost(MiningLoot::costPrice)
+        return buildList {
+            add("excavations: ${profit.excavations}")
+            add("loot: ${formatCoins(loot.total)}" + if (loot.unpriced > 0) " (${loot.unpriced} unpriced)" else "")
+            add("scrap: -${formatCoins(scrap)}")
+            add("profit: ${formatCoins(loot.total - scrap)}")
+            val powder = profit.loot.powder(Powder.GLACITE)
+            if (powder > 0) add("glacite powder: ${formatCoins(powder.toDouble())}")
+            if (dust > 0) add("fossil dust: ${formatCoins(dust.toDouble())}")
+        }
+    }
 
     private fun render(event: ContainerRenderEvent) {
         if (event.screen.title.string.trim() != FossilSolverLogic.SCREEN_TITLE) return

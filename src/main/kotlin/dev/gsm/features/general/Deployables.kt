@@ -1,0 +1,176 @@
+package dev.gsm.features.general
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.repo.SkullTextures
+import dev.gsm.core.repo.SkyHanniRepo
+import dev.gsm.features.fishing.FishingHelpersLogic
+import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
+import dev.gsm.util.stripFormatting
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.phys.AABB
+import java.util.Locale
+
+internal object Deployables : Feature("deployables", "deployable hud", "power orb, flare, umberella, totem and black hole timers", Category.GENERAL) {
+    private val showBuffs = toggle("show_buffs", "show buffs", true)
+    private val display = hud("hud", "deployables", HudBounds(x = -4f, y = 60f, anchor = HudAnchor.TOP_RIGHT))
+    private val known = mutableMapOf<Int, DeployableKind>()
+    private var active = emptyList<DeployableSighting>()
+    private var ticks = 0
+
+    private data class Label(val stand: ArmorStand, val name: String)
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events) { event ->
+            if (++ticks % SCAN_TICKS != 0) return@listen
+            val player = event.client.player
+            if (player == null || !GsmMod.skyBlock.inSkyBlock) clear() else scan(player)
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerCustomHud(this, display) { preview ->
+            val shown = if (preview) PREVIEW else active
+            if (shown.isEmpty()) null else HudContent(shown.flatMap(::lines))
+        }
+    }
+
+    override fun onDisable() = clear()
+
+    private fun clear() {
+        known.clear()
+        active = emptyList()
+    }
+
+    private fun scan(player: LocalPlayer) {
+        val level = player.level()
+        val stands = level.getEntitiesOfClass(ArmorStand::class.java,
+            AABB.ofSize(player.position(), SCAN_SIZE, SCAN_SIZE, SCAN_SIZE)) { it.isAlive }
+        known.keys.retainAll(stands.mapTo(HashSet()) { it.id })
+        val labels = stands.mapNotNull { stand -> stand.customName?.string?.let { Label(stand, stripFormatting(it)) } }
+        val skulls = SkyHanniRepo.skulls.value
+        val playerName = player.gameProfile.name()
+        val sightings = stands.mapNotNull { stand ->
+            val name = stand.customName?.string?.let(::stripFormatting)
+            val kind = known[stand.id] ?: identify(stand, name, labels, skulls, playerName)
+                ?.takeIf { player.hasLineOfSight(stand) }
+                ?.also { known[stand.id] = it }
+                ?: return@mapNotNull null
+            val seconds = remainingSeconds(kind, stand, name, labels) ?: return@mapNotNull null
+            DeployableSighting(kind, seconds, stand.position().distanceTo(player.position()))
+        }
+        active = DeployablesLogic.active(sightings)
+    }
+
+    private fun identify(
+        stand: ArmorStand, name: String?, labels: List<Label>, skulls: SkullTextures?, playerName: String,
+    ): DeployableKind? {
+        if (name == null) return skulls?.let { DeployablesLogic.flareKind(it, SkullTextures.headTextureHash(stand)) }
+        if (FishingHelpersLogic.isTotem(name)) {
+            val owner = nearby(stand, labels).firstNotNullOfOrNull { FishingHelpersLogic.totemOwner(it.name) }
+            return DeployableKind.TOTEM_OF_CORRUPTION.takeIf { owner.equals(playerName, ignoreCase = true) }
+        }
+        val kind = DeployablesLogic.timedName(name)?.kind ?: return null
+        if (kind != DeployableKind.BLACK_HOLE) return kind
+        return kind.takeIf { nearby(stand, labels).any { playerName in it.name } }
+    }
+
+    private fun remainingSeconds(kind: DeployableKind, stand: ArmorStand, name: String?, labels: List<Label>): Int? = when (kind.group) {
+        DeployableGroup.FLARE -> DeployablesLogic.flareRemainingSeconds(stand.tickCount)
+        DeployableGroup.TOTEM -> nearby(stand, labels).firstNotNullOfOrNull { FishingHelpersLogic.totemRemainingMillis(it.name) }
+            ?.let { (it / 1_000).toInt() }
+        else -> name?.let(DeployablesLogic::timedName)?.takeIf { it.kind == kind }?.seconds
+    }
+
+    private fun nearby(stand: ArmorStand, labels: List<Label>): List<Label> =
+        labels.filter { it.stand !== stand && it.stand.distanceTo(stand) <= FishingHelpersLogic.TOTEM_LABEL_RANGE }
+
+    private fun lines(sighting: DeployableSighting): List<HudLine> = buildList {
+        val kind = sighting.kind
+        add(HudLine(listOf(
+            HudSpan("${kind.label.lowercase(Locale.ROOT)}: ", kind.color),
+            HudSpan(DeployablesLogic.formatSeconds(sighting.secondsLeft), HudText.YELLOW),
+        )))
+        if (showBuffs.value) add(HudLine(listOf(HudSpan(" ${kind.buffs}", HudText.GRAY))))
+    }
+
+    private val PREVIEW = listOf(DeployableSighting(DeployableKind.PLASMAFLUX, 34, 4.0), DeployableSighting(DeployableKind.SOS_FLARE, 152, 12.0))
+    private const val SCAN_TICKS = 10
+    private const val SCAN_SIZE = 90.0
+}
+
+internal enum class DeployableGroup { POWER_ORB, FLARE, UMBERELLA, TOTEM, BLACK_HOLE }
+
+internal enum class DeployableKind(
+    val label: String, val group: DeployableGroup, val tier: Int, val range: Double, val color: Int, val buffs: String,
+) {
+    RADIANT("Radiant", DeployableGroup.POWER_ORB, 1, 18.0, GREEN, "+25 health regen"),
+    MANA_FLUX("Mana Flux", DeployableGroup.POWER_ORB, 2, 18.0, BLUE, "+50 health regen, +50% mana regen, +10 strength"),
+    OVERFLUX("Overflux", DeployableGroup.POWER_ORB, 3, 18.0, PURPLE, "+100 health regen, +100% mana regen, +25 strength"),
+    PLASMAFLUX("Plasmaflux", DeployableGroup.POWER_ORB, 4, 20.0, PINK, "+125 health regen, +125% mana regen, +35 strength"),
+    WARNING_FLARE("Warning Flare", DeployableGroup.FLARE, 1, 40.0, GREEN, "+10 vitality, +10 true defense"),
+    ALERT_FLARE("Alert Flare", DeployableGroup.FLARE, 2, 40.0, BLUE, "+50% mana regen, +15 vitality, +20 true defense, +10 ferocity"),
+    SOS_FLARE("SOS Flare", DeployableGroup.FLARE, 3, 40.0, PURPLE,
+        "+125% mana regen, +25 vitality, +30 true defense, +10 ferocity, +5 attack speed"),
+    UMBERELLA("Umberella", DeployableGroup.UMBERELLA, 1, 30.0, BLUE, "+5 trophy chance, doubled in rain"),
+    TOTEM_OF_CORRUPTION("Totem of Corruption", DeployableGroup.TOTEM, 1, 30.0, PURPLE, "sea creatures are corrupted"),
+    BLACK_HOLE("Black Hole", DeployableGroup.BLACK_HOLE, 1, 20.0, PURPLE, "pulls low hp mobs in"),
+}
+
+private const val GREEN = 0xFF55FF55.toInt()
+private const val BLUE = 0xFF5555FF.toInt()
+private const val PURPLE = 0xFFAA00AA.toInt()
+private const val PINK = 0xFFFF55FF.toInt()
+
+internal data class DeployableSighting(val kind: DeployableKind, val secondsLeft: Int, val distance: Double)
+
+internal data class TimedDeployable(val kind: DeployableKind, val seconds: Int)
+
+internal object DeployablesLogic {
+    const val FLARE_LIFETIME_SECONDS = 180
+    private const val TICKS_PER_SECOND = 20
+    private val timedName = Regex("""^(.+?)\s+(\d+)s$""")
+    private val timedKinds = listOf(
+        DeployableKind.RADIANT, DeployableKind.MANA_FLUX, DeployableKind.OVERFLUX, DeployableKind.PLASMAFLUX,
+        DeployableKind.UMBERELLA, DeployableKind.BLACK_HOLE,
+    )
+    private val flareTextures = listOf(
+        "FLARE_WARNING" to DeployableKind.WARNING_FLARE,
+        "FLARE_ALERT" to DeployableKind.ALERT_FLARE,
+        "FLARE_SOS" to DeployableKind.SOS_FLARE,
+    )
+
+    fun timedName(name: String): TimedDeployable? {
+        val (label, seconds) = timedName.matchEntire(stripFormatting(name).trim())?.destructured ?: return null
+        val kind = timedKinds.firstOrNull { it.label == label } ?: return null
+        return seconds.toIntOrNull()?.takeIf { it > 0 }?.let { TimedDeployable(kind, it) }
+    }
+
+    fun flareKind(skulls: SkullTextures, textureHash: String?): DeployableKind? =
+        flareTextures.firstOrNull { (key, _) -> skulls.matches(key, textureHash) }?.second
+
+    fun flareRemainingSeconds(tickCount: Int): Int? =
+        (FLARE_LIFETIME_SECONDS - tickCount / TICKS_PER_SECOND).takeIf { it > 0 }
+
+    fun active(sightings: List<DeployableSighting>): List<DeployableSighting> = sightings
+        .filter { it.secondsLeft > 0 && it.distance <= it.kind.range }
+        .groupBy { it.kind.group }
+        .values
+        .map { group -> group.maxWith(compareBy<DeployableSighting>({ it.kind.tier }, { it.secondsLeft })) }
+        .sortedBy { it.kind.group.ordinal }
+
+    fun formatSeconds(seconds: Int): String {
+        val clamped = seconds.coerceAtLeast(0)
+        return if (clamped >= 60) "${clamped / 60}m ${clamped % 60}s" else "${clamped}s"
+    }
+}

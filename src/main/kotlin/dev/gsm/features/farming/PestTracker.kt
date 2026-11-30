@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
@@ -12,6 +13,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
@@ -21,6 +23,9 @@ internal object PestTracker : Feature(
     "pest_tracker", "Pest Tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val alert = toggle("spawn_alert", "Spawn alert", true)
+    private val cooldownAlert = toggle("cooldown_alert", "cooldown over alert")
+        .describedAs("pests can spawn again")
+    private val sprayExpiredAlert = toggle("spray_expired_alert", "spray expired alert")
     private val display = hud("pests", "Pests and sprays", HudBounds(x = 8f, y = 148f, anchor = HudAnchor.TOP_LEFT),
         listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"))
     private val sprays = GardenSprays()
@@ -29,6 +34,11 @@ internal object PestTracker : Feature(
     private var plots = emptyList<String>()
     private var lastSidebar: Int? = null
     private var lastTab = GardenParsers.Pests(null, null)
+    private var cooldown: GardenParsers.PestCooldown? = null
+    private var cooldownEnds: Long? = null
+    private var repellentEnds: Long? = null
+    private var repellentTier: String? = null
+    private var ticks = 0
 
     internal val infestedPlots: List<String> get() = plots
 
@@ -57,6 +67,7 @@ internal object PestTracker : Feature(
             GardenParsers.spray(event.plain)?.let { sprays.applied(it, nowMs()) }
             if (GardenParsers.clearsSprays(event.plain)) sprays.cleared()
         }
+        listen<ClientTickEvent>(GsmMod.events) { if (++ticks % SPRAY_CHECK_TICKS == 0) expireSprays() }
         GsmMod.events.subscribe<WorldChangeEvent> { clearPests() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { sprays.reset() }
         HudManager.registerTextHud(this, display) {
@@ -72,6 +83,14 @@ internal object PestTracker : Feature(
                     val timeLeft = formatDuration(spray.expires - now + 999)
                     add("Plot $plot spray: ${spray.bait} $timeLeft")
                 }
+                when (cooldown) {
+                    GardenParsers.PestCooldown.Ready -> add("Cooldown: ready")
+                    GardenParsers.PestCooldown.MaxPests -> add("Cooldown: max pests")
+                    is GardenParsers.PestCooldown.Waiting -> cooldownEnds?.let { add("Cooldown: ${formatDuration((it - now).coerceAtLeast(0) + 999)}") }
+                    null -> Unit
+                }
+                val repellent = repellentEnds?.takeIf { it > now }
+                if (repellent != null) add("Repellent: $repellentTier ${formatDuration(repellent - now + 999)}")
             }
         }
     }
@@ -95,6 +114,28 @@ internal object PestTracker : Feature(
         val plot = (currentPlot ?: pests.plot)?.name
         if (plot != null) GardenParsers.sprayStatus(lines)?.let { sprays.observe(plot, it, nowMs()) }
         if (alive == 0) plots = emptyList()
+        updateCooldown(GardenParsers.pestCooldown(lines))
+        GardenParsers.repellent(lines)?.let {
+            repellentTier = it.tier
+            repellentEnds = nowMs() + it.remaining
+        }
+    }
+
+    private fun updateCooldown(current: GardenParsers.PestCooldown?) {
+        current ?: return
+        val previous = cooldown
+        cooldown = current
+        if (current is GardenParsers.PestCooldown.Waiting) cooldownEnds = nowMs() + current.remaining
+        if (cooldownAlert.value && previous is GardenParsers.PestCooldown.Waiting && current == GardenParsers.PestCooldown.Ready) {
+            ClientFeedback.sendTitle("pests can spawn")
+            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+        }
+    }
+
+    private fun expireSprays() {
+        val expired = sprays.expire(nowMs())
+        if (!sprayExpiredAlert.value || expired.isEmpty()) return
+        PopupManager.toast("spray expired", expired.joinToString { "plot $it" })
     }
 
     private fun updateSidebar(lines: List<String>) {
@@ -112,13 +153,18 @@ internal object PestTracker : Feature(
         plots = emptyList()
         lastSidebar = null
         lastTab = GardenParsers.Pests(null, null)
+        cooldown = null
+        cooldownEnds = null
     }
+
+    private const val SPRAY_CHECK_TICKS = 20
 }
 
 internal class GardenSprays {
     data class Spray(val bait: String, val expires: Long)
 
     private val sprays = linkedMapOf<String, Spray>()
+    private val expiredByTab = mutableListOf<String>()
     private val lastTab = mutableMapOf<String, GardenParsers.SprayStatus>()
     private val clearedTab = mutableMapOf<String, GardenParsers.SprayStatus>()
 
@@ -132,7 +178,8 @@ internal class GardenSprays {
         when (status) {
             GardenParsers.SprayStatus.None -> {
                 clearedTab.remove(plot)
-                sprays.remove(plot)
+                val removed = sprays.remove(plot)
+                if (removed != null && removed.expires - now <= TAB_EXPIRY_SLACK_MILLIS) expiredByTab += plot
             }
             is GardenParsers.SprayStatus.Active -> {
                 val cleared = clearedTab[plot] as? GardenParsers.SprayStatus.Active
@@ -143,19 +190,28 @@ internal class GardenSprays {
         }
     }
 
-    fun active(now: Long): Map<String, Spray> {
-        sprays.entries.removeAll { it.value.expires <= now }
-        return sprays
+    fun active(now: Long): Map<String, Spray> = sprays.filterValues { it.expires > now }
+
+    fun expire(now: Long): List<String> {
+        val due = sprays.filterValues { it.expires <= now }.keys
+        sprays.keys.removeAll(due)
+        return (expiredByTab + due).distinct().also { expiredByTab.clear() }
     }
 
     fun cleared() {
         clearedTab.putAll(lastTab)
         sprays.clear()
+        expiredByTab.clear()
     }
 
     fun reset() {
         sprays.clear()
+        expiredByTab.clear()
         lastTab.clear()
         clearedTab.clear()
+    }
+
+    private companion object {
+        const val TAB_EXPIRY_SLACK_MILLIS = 60_000L
     }
 }

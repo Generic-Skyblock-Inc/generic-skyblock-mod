@@ -1,0 +1,134 @@
+package dev.gsm.core.repo
+
+import dev.gsm.util.stripFormatting
+
+data class NeuIngredient(val id: String, val count: Double) {
+    val isCoins: Boolean get() = id == COINS
+
+    companion object {
+        const val COINS = "SKYBLOCK_COIN"
+
+        fun parse(raw: String): NeuIngredient? {
+            val text = raw.trim()
+            if (text.isEmpty()) return null
+            val separator = text.lastIndexOf(':')
+            if (separator < 0) return NeuIngredient(text, 1.0)
+            val id = text.substring(0, separator).takeIf(String::isNotBlank) ?: return null
+            val count = text.substring(separator + 1).toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+            return NeuIngredient(id, count)
+        }
+
+        internal fun merge(ingredients: List<NeuIngredient>): List<NeuIngredient> =
+            ingredients.groupBy { it.id }.map { (id, entries) -> NeuIngredient(id, entries.sumOf { it.count }) }
+    }
+}
+
+data class NeuItem(
+    val id: String,
+    val displayName: String,
+    val lore: List<String>,
+    val minecraftId: String,
+    val skullTexture: String?,
+    val damage: Int = 0,
+    val glint: Boolean = false,
+) {
+    val plainName: String = stripFormatting(displayName).trim()
+}
+
+sealed interface NeuRecipe {
+    val inputs: List<NeuIngredient>
+    val outputs: List<NeuIngredient>
+
+    data class Crafting(val grid: List<NeuIngredient?>, val output: NeuIngredient) : NeuRecipe {
+        init {
+            require(grid.size == 9) { "Crafting grid needs 9 slots" }
+        }
+
+        override val inputs: List<NeuIngredient> = NeuIngredient.merge(grid.filterNotNull())
+        override val outputs: List<NeuIngredient> = listOf(output)
+    }
+
+    data class Forge(override val inputs: List<NeuIngredient>, val output: NeuIngredient, val durationSeconds: Long) : NeuRecipe {
+        override val outputs: List<NeuIngredient> = listOf(output)
+    }
+
+    data class NpcShop(val npcId: String, val cost: List<NeuIngredient>, val output: NeuIngredient) : NeuRecipe {
+        override val inputs: List<NeuIngredient> = cost
+        override val outputs: List<NeuIngredient> = listOf(output)
+    }
+
+    data class Trade(val cost: NeuIngredient, val output: NeuIngredient) : NeuRecipe {
+        override val inputs: List<NeuIngredient> = listOf(cost)
+        override val outputs: List<NeuIngredient> = listOf(output)
+    }
+
+    data class KatUpgrade(
+        val input: NeuIngredient,
+        val output: NeuIngredient,
+        val materials: List<NeuIngredient>,
+        val coins: Double,
+        val durationSeconds: Long,
+    ) : NeuRecipe {
+        override val inputs: List<NeuIngredient> =
+            listOf(input) + materials + listOfNotNull(NeuIngredient(NeuIngredient.COINS, coins).takeIf { coins > 0.0 })
+        override val outputs: List<NeuIngredient> = listOf(output)
+    }
+
+    data class MobDrops(val mobId: String, val mobName: String, val level: Int?, val coins: Double?, val drops: List<Drop>) : NeuRecipe {
+        override val inputs: List<NeuIngredient> = emptyList()
+        override val outputs: List<NeuIngredient> = drops.map { it.item }
+    }
+
+    data class Drop(val item: NeuIngredient, val chance: String?)
+}
+
+data class NeuReforgeStone(val stoneId: String, val reforgeName: String, val nbtModifier: String, val applyCosts: Map<String, Long>)
+
+data class NeuStarTier(val essence: Int, val items: List<NeuIngredient>)
+
+data class NeuStarUpgrades(val essenceType: String, val tiers: List<NeuStarTier>) {
+    val essenceId: String get() = "ESSENCE_${essenceType.uppercase()}"
+}
+
+data class NeuMiscConstants(
+    val talismanUpgrades: Map<String, List<String>> = emptyMap(),
+    val ignoredTalismans: Set<String> = emptySet(),
+    val minionMaxTiers: Map<String, Int> = emptyMap(),
+)
+
+data class NeuLeveling(
+    val skillXp: List<Long> = emptyList(),
+    val skillCaps: Map<String, Int> = emptyMap(),
+    val runecraftingXp: List<Long> = emptyList(),
+    val socialXp: List<Long> = emptyList(),
+    val catacombsXp: List<Long> = emptyList(),
+    val slayerXp: Map<String, List<Long>> = emptyMap(),
+    val hotmXp: List<Long> = emptyList(),
+)
+
+data class NeuPetLeveling(
+    val levels: List<Long> = emptyList(),
+    val rarityOffset: Map<String, Int> = emptyMap(),
+    val extraLevels: Map<String, List<Long>> = emptyMap(),
+    val maxLevels: Map<String, Int> = emptyMap(),
+)
+
+data class NeuMiningBlock(
+    val name: String,
+    val breakingPower: Int,
+    val strength: Int,
+    val baseDrop: String?,
+    val variants: List<NeuMiningBlockVariant>,
+)
+
+data class NeuMiningBlockVariant(val blockId: String, val islands: List<String>)
+
+data class NeuCoordinate(val x: Int, val y: Int, val z: Int) {
+    companion object {
+        fun parse(raw: String): NeuCoordinate? {
+            val parts = raw.split(',').map { it.trim().toIntOrNull() ?: return null }
+            if (parts.size != 3) return null
+            return NeuCoordinate(parts[0], parts[1], parts[2])
+        }
+    }
+}

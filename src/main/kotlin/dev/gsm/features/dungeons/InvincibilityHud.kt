@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -29,6 +30,13 @@ internal object InvincibilityHud : Feature(
     private val display = hud("hud", "Invincibility timers", HudBounds(x = -8f, y = 110f, anchor = HudAnchor.TOP_RIGHT))
     private val hideWhenIdle = toggle("hide_when_idle", "Hide when idle", true)
     private val announceProcInParty = toggle("announce_proc_in_party", "Announce procs in party chat")
+    private val procAlert = toggle("proc_alert", "proc alert", true)
+    private val shownItems = multiSelect(
+        "shown_items", "shown items", InvincibilityItem.entries.map(InvincibilityItem::label),
+        InvincibilityItem.entries.mapTo(mutableSetOf(), InvincibilityItem::label),
+    )
+    private val dungeonsOnly = toggle("dungeons_only", "only in dungeons")
+    private val bossOnly = toggle("boss_only", "only in boss")
     private val tracker = InvincibilityTracker()
 
     init {
@@ -36,7 +44,7 @@ internal object InvincibilityHud : Feature(
             if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return@listen
             val source = tracker.observe(event.plain, nowMs(), ::bonzoLore) ?: return@listen
             val duration = source.invincibilityMs / 1_000
-            PopupManager.banner(
+            if (procAlert.value) PopupManager.banner(
                 source.label, "${duration}s invincibility", HudText.GREEN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP,
                 tag = "invincibility_${source.name.lowercase()}",
             )
@@ -50,9 +58,11 @@ internal object InvincibilityHud : Feature(
                 timerLine(InvincibilitySource.SPIRIT, InvincibilityTracker.Remaining(0, 21_000)),
                 timerLine(InvincibilitySource.PHOENIX, InvincibilityTracker.Remaining(0, 0)),
             ))
-            if (!GsmMod.skyBlock.inSkyBlock) return@registerCustomHud null
+            if (!GsmMod.skyBlock.inSkyBlock || !showsHere()) return@registerCustomHud null
             val now = nowMs()
+            val shown = shownItems.value
             val rows = InvincibilitySource.entries.mapNotNull { source ->
+                if (InvincibilityItem.of(source).label !in shown) return@mapNotNull null
                 tracker.visibleRemaining(source, now, hideWhenIdle.value)?.let { timerLine(source, it) }
             }
             if (rows.isEmpty()) null else HudContent(rows)
@@ -60,6 +70,12 @@ internal object InvincibilityHud : Feature(
     }
 
     override fun onDisable() = tracker.clear()
+
+    private fun showsHere(): Boolean {
+        val inDungeon = GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS
+        if (dungeonsOnly.value && !inDungeon) return false
+        return !bossOnly.value || (inDungeon && DungeonState.progress?.bossEntered == true)
+    }
 
     private fun bonzoLore(source: InvincibilitySource): List<String> {
         val helmet = Minecraft.getInstance().player?.getItemBySlot(EquipmentSlot.HEAD) ?: return emptyList()
@@ -82,4 +98,18 @@ internal object InvincibilityHud : Feature(
                 add(HudSpan("READY", HudText.GREEN))
             }
         })
+}
+
+internal enum class InvincibilityItem(val label: String) {
+    BONZO_MASK("bonzo mask"),
+    SPIRIT_MASK("spirit mask"),
+    PHOENIX_PET("phoenix pet");
+
+    companion object {
+        fun of(source: InvincibilitySource): InvincibilityItem = when (source) {
+            InvincibilitySource.BONZO, InvincibilitySource.FRAGGED_BONZO -> BONZO_MASK
+            InvincibilitySource.SPIRIT -> SPIRIT_MASK
+            InvincibilitySource.PHOENIX -> PHOENIX_PET
+        }
+    }
 }

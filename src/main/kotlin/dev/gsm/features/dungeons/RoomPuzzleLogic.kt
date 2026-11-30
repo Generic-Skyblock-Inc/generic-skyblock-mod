@@ -101,6 +101,8 @@ internal object RoomPuzzleLogic {
             .sortedWith(compareBy({ it.second != 0.0 }, { if (it.second == 0.0) it.first.ordinal else Int.MAX_VALUE }, { it.second }))
             .map { it.first }
 
+        fun hasFlipsLeft(lever: Lever): Boolean = (solution[lever]?.size ?: 0) > flips(lever)
+
         private fun flips(lever: Lever) = flips[lever] ?: 0
     }
 

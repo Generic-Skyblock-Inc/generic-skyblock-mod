@@ -24,10 +24,11 @@ internal object PlayerSecrets : Feature(
     private const val KEY_REJECTED_MESSAGE = "Hypixel rejected your API key, set a new one in GSM settings"
 
     private val display = hud(
-        "hud", "Player Secrets", HudBounds(x = -8f, y = 40f, anchor = HudAnchor.CENTER_RIGHT),
+        "hud", "player secrets", HudBounds(x = -8f, y = 40f, anchor = HudAnchor.CENTER_RIGHT),
         listOf("Steve 12", "Alex 9", "Notch 4"),
     )
-    private val sendChat = toggle("send_chat", "Chat summary at run end", true)
+    private val sendChat = toggle("send_chat", "chat summary at run end", true)
+    private val partyChat = toggle("party_chat", "send summary in party chat")
 
     private var run: SecretRun? = null
     private var keyHint: String? = null
@@ -84,7 +85,9 @@ internal object PlayerSecrets : Feature(
             when (result) {
                 is ApiResult.Ok -> {
                     val results = tracked.endCounted(result.value)
-                    if (sendChat.value) ClientFeedback.sendClientMessage(PlayerSecretsLogic.chatLine(results))
+                    val summary = PlayerSecretsLogic.chatLine(results)
+                    if (sendChat.value) ClientFeedback.sendClientMessage(summary)
+                    if (partyChat.value) ClientFeedback.sendPartyChat(summary)
                 }
                 ApiResult.NoKey -> tracked.fail(HypixelApiSettings.MISSING_KEY_HINT)
                 is ApiResult.Failed -> fail(api, tracked, result)

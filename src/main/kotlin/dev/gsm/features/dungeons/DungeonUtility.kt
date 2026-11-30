@@ -15,6 +15,8 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.DungeonUtilityLogic.RagnarockTracker.Phase
 import dev.gsm.features.dungeons.DungeonUtilityLogic.SecretChimeTracker
 import dev.gsm.features.dungeons.DungeonUtilityLogic.SecretChimeTracker.Kind
+import dev.gsm.features.dungeons.run.BreakerCharges
+import dev.gsm.features.dungeons.run.ClickedSecretBoxes
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -22,6 +24,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.fabricmc.fabric.api.event.player.UseItemCallback
@@ -39,6 +42,7 @@ import net.minecraft.world.level.block.ChestBlock
 import net.minecraft.world.level.block.entity.SkullBlockEntity
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.block.state.properties.ChestType
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
@@ -49,31 +53,50 @@ internal object DungeonUtility : Feature(
 ) {
     private val ragTimer = group("Ragnarock") { toggle("ragnarock_timer", "Ragnarock timer", true) }
     private val ragPopup = group("Ragnarock") { toggle("ragnarock_popup", "Strength buff popup", true) }
+    private val ragCancelAlert = group("Ragnarock") { toggle("ragnarock_cancel_alert", "cancelled cast popup") }
     private val gyroTimer = group("Gyrokinetic Wand") { toggle("gyro_timer", "Gyro cooldown", true) }
     private val gyroPreview = group("Gyrokinetic Wand") { toggle("gyro_preview", "Radius preview", true) }
     private val gyroReadyColor = group("Gyrokinetic Wand") { color("gyro_ready_color", "Ready color", 0x55FF55) }
     private val gyroCooldownColor = group("Gyrokinetic Wand") { color("gyro_cooldown_color", "Cooldown color", 0xFFAA33) }
     private val secretChime = group("Secret Chime") { toggle("secret_chime", "Secret chime", true) }
     private val secretPitch = group("Secret Chime") { slider("secret_pitch", "Chime pitch", 1.35, 0.5..2.0) }
+    private val secretBoxes = group("secret boxes") { toggle("secret_boxes", "highlight clicked secrets", true) }
+    private val secretBoxColor = group("secret boxes") { color("secret_box_color", "box color", 0xFFFFAA00.toInt()) }
+    private val lockedBoxColor = group("secret boxes") { color("locked_box_color", "locked chest color", 0xFFFF5555.toInt()) }
+    private val secretBoxSeconds = group("secret boxes") { slider("secret_box_seconds", "seconds shown", 7.0, 1.0..30.0) }
+    private val tacTimer = group("tactical insertion") { toggle("tac_timer", "teleport back timer", true) }
+    private val tacStartBox = group("tactical insertion") { toggle("tac_start_box", "mark start block") }
+    private val tacBoxColor = group("tactical insertion") { color("tac_box_color", "start block color", 0xFF55FFFF.toInt()) }
+    private val breakerCharges = group("dungeonbreaker") { toggle("breaker_charges", "dungeonbreaker charges", true) }
     private val utilityHud = group("HUD") {
         hud("utility_hud", "Utility cooldowns", HudBounds(x = 6f, y = 102f, anchor = HudAnchor.TOP_CENTER))
     }
 
     private const val RAG_AXE = "RAGNAROCK_AXE"
     private const val GYRO_WAND = "GYROKINETIC_WAND"
-    private const val ESSENCE_TEXTURE = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYzRkYjRhZGZhOWJmNDhmZjVkNDE3MDdhZTM0ZWE3OGJkMjM3MTY1OWZjZDhjZDg5MzQ3NDlhZjRjY2U5YiJ9fX0="
+    private const val TACTICAL_INSERTION = "TACTICAL_INSERTION"
+    private val RAGNAROCK_CANCELLED = setOf(
+        "Ragnarock was cancelled due to being hit!",
+        "Ragnarock was cancelled due to taking damage!",
+    )
     private const val RING_SEGMENTS = 64
     private const val GYRO_RADIUS = 10.0
+    private const val BREAKER_SCAN_INTERVAL = 10L
+    private const val TICKS_PER_SECOND = 20
 
     private val ragnarock = DungeonUtilityLogic.RagnarockTracker()
     private val gyro = DungeonUtilityLogic.GyroTracker()
+    private val tactical = DungeonUtilityLogic.TacticalInsertionTracker()
     private val secrets = SecretChimeTracker()
+    private val clickedSecrets = ClickedSecretBoxes()
     private val wolfDeathSounds = SoundEvents.WOLF_SOUNDS.values.map {
         it.adultSounds().deathSound().value().location()
     }.toSet()
     private val hudPreview = HudContent(listOf(
         timerLine("Ragnarock", "Casting", 47, HudText.YELLOW),
         timerLine("Gyro", null, 365, HudText.YELLOW),
+        timerLine("Tac", null, 42, HudText.AQUA),
+        breakerLine(BreakerCharges(14, 20)),
     ))
 
     private data class PendingUse(val tick: Long, val slot: Int)
@@ -86,7 +109,10 @@ internal object DungeonUtility : Feature(
     private var lastSkyBlockHealth: Int? = null
     private var lastHurtTime = 0
     private var gyroCenter: Vec3? = null
+    private var tacStart: BlockPos? = null
     private var currentHud: HudContent? = null
+    private var breaker: BreakerCharges? = null
+    private var holdingBreaker = false
 
     init {
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
@@ -107,7 +133,7 @@ internal object DungeonUtility : Feature(
         UseBlockCallback.EVENT.register { player, level, hand, hit ->
             if (level is ClientLevel && player is LocalPlayer && active()) {
                 if (hand == InteractionHand.MAIN_HAND) recordUse(player)
-                if (inCatacombs() && secretChime.value) recordSecret(level, player, hit.blockPos)
+                if (inCatacombs() && tracksSecrets()) recordSecret(level, player, hit.blockPos)
             }
             InteractionResult.PASS
         }
@@ -121,6 +147,10 @@ internal object DungeonUtility : Feature(
 
     private fun trackRagnarock() = ragTimer.value || ragPopup.value
 
+    private fun tracksSecrets() = secretChime.value || secretBoxes.value
+
+    private fun showsSecretBoxes() = inCatacombs() && secretBoxes.value && DungeonState.progress?.bossEntered != true
+
     private fun heldId(player: LocalPlayer) = SkyBlockItemUtil.metadata(player.mainHandItem).id
 
     private fun recordUse(player: LocalPlayer) {
@@ -128,6 +158,7 @@ internal object DungeonUtility : Feature(
         when (heldId(player)) {
             RAG_AXE -> if (trackRagnarock()) ragUse = use
             GYRO_WAND -> if (gyroTimer.value || gyroPreview.value) gyroUse = use
+            TACTICAL_INSERTION -> if (tacTimer.value || tacStartBox.value) tactical.used(tick)
         }
     }
 
@@ -138,8 +169,8 @@ internal object DungeonUtility : Feature(
             Blocks.LEVER -> Kind.LEVER
             Blocks.PLAYER_HEAD, Blocks.PLAYER_WALL_HEAD -> {
                 val skull = level.getBlockEntity(position) as? SkullBlockEntity ?: return
-                val profile = skull.ownerProfile?.partialProfile() ?: return
-                if (profile.properties.get("textures").none { it.value == ESSENCE_TEXTURE }) return
+                val ownerId = skull.ownerProfile?.partialProfile()?.id?.toString()
+                if (SecretWaypointLogic.skullType(ownerId) != SecretWaypointLogic.SecretType.ESSENCE) return
                 Kind.ESSENCE
             }
             else -> return
@@ -149,9 +180,27 @@ internal object DungeonUtility : Feature(
         } else {
             position
         }
+        if (showsSecretBoxes()) addSecretBox(level, target, chest = kind == Kind.CHEST)
+        if (!secretChime.value) return
         val latency = player.connection.getPlayerInfo(player.uuid)?.latency ?: 0
         val chestWait = 8L + (latency.coerceIn(0, 1_000) + 49) / 50
         secrets.observe(SecretChimeTracker.Secret(target.asLong(), kind), tick, chestWait)
+    }
+
+    private fun addSecretBox(level: ClientLevel, position: BlockPos, chest: Boolean) {
+        val shape = level.getBlockState(position).getShape(level, position)
+        val area = if (shape.isEmpty) AABB(position) else shape.bounds().move(position)
+        clickedSecrets.add(area, chest, tick, (secretBoxSeconds.value * TICKS_PER_SECOND).toLong())
+    }
+
+    private fun updateBreaker(player: LocalPlayer) {
+        holdingBreaker = heldId(player) == BreakerCharges.ITEM_ID
+        if (tick % BREAKER_SCAN_INTERVAL != 0L) return
+        breaker = (0 until player.inventory.containerSize).asSequence()
+            .map(player.inventory::getItem)
+            .map(SkyBlockItemUtil::metadata)
+            .firstOrNull { it.id == BreakerCharges.ITEM_ID }
+            ?.let { BreakerCharges.parse(it.lore) }
     }
 
     private fun onTick(event: ClientTickEvent) {
@@ -178,6 +227,9 @@ internal object DungeonUtility : Feature(
         lastHurtTime = player.hurtTime
 
         gyroCenter = if (gyroPreview.value && held == GYRO_WAND) findRingCenter(player, level) else null
+        if (inCatacombs() && breakerCharges.value) updateBreaker(player) else breaker = null
+        clickedSecrets.expire(tick)
+        if (!showsSecretBoxes()) clickedSecrets.clear()
         updateHud()
         if (inCatacombs() && secretChime.value) {
             repeat(secrets.drain(tick)) {
@@ -199,9 +251,15 @@ internal object DungeonUtility : Feature(
         val sound = event.sound
         val distance = player.distanceToSqr(sound.x, sound.y, sound.z)
         val id = sound.identifier
-        if (secretChime.value && inCatacombs() && id == SoundEvents.BAT_DEATH.location() && distance <= 12.0 * 12.0) {
+        if (tracksSecrets() && inCatacombs() && id == SoundEvents.BAT_DEATH.location() && distance <= 12.0 * 12.0) {
             val pos = BlockPos.containing(sound.x, sound.y, sound.z)
-            secrets.observe(SecretChimeTracker.Secret(pos.asLong(), Kind.BAT), tick)
+            if (secretChime.value) secrets.observe(SecretChimeTracker.Secret(pos.asLong(), Kind.BAT), tick)
+            if (showsSecretBoxes()) clickedSecrets.add(AABB(pos), chest = false, tick, (secretBoxSeconds.value * TICKS_PER_SECOND).toLong())
+        }
+        if ((tacTimer.value || tacStartBox.value) && id == SoundEvents.FLINTANDSTEEL_USE.location() && distance <= 9.0 &&
+            tactical.soundPlayed(tick, sound.pitch)
+        ) {
+            tacStart = player.blockPosition()
         }
         if (!trackRagnarock() || distance > 9.0 || heldId(player) != RAG_AXE) return
         val slot = player.inventory.selectedSlot
@@ -223,14 +281,15 @@ internal object DungeonUtility : Feature(
     private fun onChat(event: ChatMessageEvent) {
         if (!active()) return
         val message = event.plain.trim()
-        if (trackRagnarock() && (message == "Ragnarock was cancelled due to being hit!" ||
-                message == "Ragnarock was cancelled due to taking damage!" ||
-                (event.actionbar && castingSlot != null && "CANCELLED" in message))) {
+        val cancelledInChat = !event.actionbar && message in RAGNAROCK_CANCELLED
+        if (trackRagnarock() && (cancelledInChat || (event.actionbar && castingSlot != null && "CANCELLED" in message))) {
+            if (ragCancelAlert.value && cancelledInChat) PopupManager.toast("ragnarock cancelled", accentColor = HudText.RED)
             ragUse = null
             cancelCast()
         }
-        if (!event.actionbar && secretChime.value && inCatacombs() && message == "That chest is locked!") {
-            secrets.undoLockedChest()
+        if (!event.actionbar && inCatacombs() && message == "That chest is locked!") {
+            if (secretChime.value) secrets.undoLockedChest()
+            if (secretBoxes.value) clickedSecrets.lockLastChest()
         }
         if (!event.actionbar || (!gyroTimer.value && !gyroPreview.value) || !DungeonUtilityLogic.isGravityStormCast(message)) return
         val use = gyroUse ?: return
@@ -266,6 +325,8 @@ internal object DungeonUtility : Feature(
             }
             val cooldown = gyro.remaining(tick)
             if (gyroTimer.value && cooldown > 0) add(timerLine("Gyro", null, cooldown, HudText.YELLOW))
+            if (tacTimer.value) tactical.remaining(tick)?.let { add(timerLine("Tac", null, it, HudText.AQUA)) }
+            breaker?.takeIf { !it.full || holdingBreaker }?.let { add(breakerLine(it)) }
         }
         currentHud = if (rows.isEmpty()) null else HudContent(rows)
     }
@@ -277,12 +338,34 @@ internal object DungeonUtility : Feature(
         return HudLine(listOf(HudSpan("$label: ", HudText.GRAY), HudSpan(timer, tint)))
     }
 
+    private fun breakerLine(charges: BreakerCharges): HudLine {
+        val spans = mutableListOf(
+            HudSpan("breaker: ", HudText.GRAY),
+            HudSpan("${charges.current}/${charges.max}", if (charges.full) HudText.GREEN else HudText.YELLOW),
+        )
+        if (!charges.full) spans += HudSpan(" full in ${charges.secondsToFull}s", HudText.GRAY)
+        return HudLine(spans)
+    }
+
     private fun render(event: WorldRenderEvent) {
-        if (!active() || !gyroPreview.value) return
-        val center = gyroCenter ?: return
-        val color = ARGB.opaque(if (gyro.remaining(tick) > 0) gyroCooldownColor.value else gyroReadyColor.value)
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = false) {
-            WorldRenderUtil.emitCircle(this, center.x, center.y, center.z, GYRO_RADIUS, RING_SEGMENTS, color)
+        if (!active()) return
+        val center = gyroCenter?.takeIf { gyroPreview.value }
+        val boxes = clickedSecrets.active
+        val tacBlock = tacStart?.takeIf { tacStartBox.value && tactical.remaining(tick) != null }
+        if (center == null && boxes.isEmpty() && tacBlock == null) return
+        WorldRenderUtil.drawGizmos(event.context) {
+            if (center != null) {
+                val color = ARGB.opaque(if (gyro.remaining(tick) > 0) gyroCooldownColor.value else gyroReadyColor.value)
+                WorldRenderUtil.emitCircle(this, center.x, center.y, center.z, GYRO_RADIUS, RING_SEGMENTS, color)
+            }
+            for (box in boxes) {
+                val color = ARGB.opaque(if (box.locked) lockedBoxColor.value else secretBoxColor.value)
+                WorldRenderUtil.emitBox(this, box.area, color, ColorUtil.withAlpha(color, 0x40))
+            }
+            if (tacBlock != null) {
+                val color = ARGB.opaque(tacBoxColor.value)
+                WorldRenderUtil.emitBlockBox(this, tacBlock.x, tacBlock.y, tacBlock.z, color, ColorUtil.withAlpha(color, 0x40))
+            }
         }
     }
 
@@ -296,8 +379,13 @@ internal object DungeonUtility : Feature(
         lastHurtTime = 0
         ragnarock.clear()
         gyro.clear()
+        tactical.clear()
+        tacStart = null
         secrets.clear()
+        clickedSecrets.clear()
         gyroCenter = null
         currentHud = null
+        breaker = null
+        holdingBreaker = false
     }
 }

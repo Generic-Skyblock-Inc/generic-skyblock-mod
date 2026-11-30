@@ -42,12 +42,15 @@ internal object MiningSuiteLogic {
         "shiny and makes sparks" to FetchurAnswer("Flint and Steel", 1),
         "green and some dudes trade stuff for it" to FetchurAnswer("Emerald", 50),
         "red and white and you can mine it" to FetchurAnswer("Nether Quartz Ore", 50),
-        "round and green or purple" to FetchurAnswer("Ender Pearl", 16),
+        "round and green, or purple" to FetchurAnswer("Ender Pearl", 16),
     )
     private val puzzlerPath = Regex("""\[NPC] Puzzler:\h+([▲▼◀▶]+)""")
     private val puzzlerReward = Regex("""Puzzler gave you [\d,]+ Mithril Powder for solving the puzzle!""")
     private val forgeRow = Regex("""([1-9]\d*)\)\h*(.+)""")
-    private val crystalRow = Regex("""([A-Za-z]+)(?: Crystal)?\h*:\h*(Not Found|Not Placed|Found|Placed)""", RegexOption.IGNORE_CASE)
+    private val crystalRow = Regex(
+        """([A-Za-z]+)(?: Crystal)?\h*:\h*(?:[✖✔]\h+)?(Not Found|Not Placed|Found|Placed)""",
+        RegexOption.IGNORE_CASE,
+    )
     private val crystalFound = Regex("""✦\h*CRYSTAL FOUND\h*\([1-5]/5\)""")
     private val crystalName = Regex("""([A-Za-z]+) Crystal""")
     private val crystalPlaced = Regex("""✦\h*You placed the ([A-Za-z]+) Crystal!""")
@@ -58,11 +61,29 @@ internal object MiningSuiteLogic {
     )
     private val eventNames = listOf("2x Powder", "Gone with the Wind", "Better Together", "Raffle", "Goblin Raid", "Mithril Gourmand")
     private val eventNamePattern = eventNames.joinToString("|", transform = Regex::escape)
-    private val eventStarted = Regex("""(?:Mining Event:\h*)?($eventNamePattern) (?:has )?(?:started|begun)!""", RegexOption.IGNORE_CASE)
+    private val eventAnnouncement = Regex("""($eventNamePattern) (STARTED|ENDED)!""", RegexOption.IGNORE_CASE)
     private val eventUpcoming = Regex("""(?:⚑\h*)?(?:The )?($eventNamePattern)(?: event| festival)? starts in (\d+ seconds?)!""", RegexOption.IGNORE_CASE)
     private val betterTogetherActive = Regex("""The Better Together festival is active for (\d+ minutes?)!""", RegexOption.IGNORE_CASE)
-    private val mayhem = Regex("""Mineshaft Mayhem(?:!|:| activated!)(?:\h*(.+))?""", RegexOption.IGNORE_CASE)
+    private val mayhemStat = Regex(
+        """MAYHEM! You received a (?:[]\h+)?(Cold Resistance|Mining Fortune|Mining Speed) buff from your Mineshaft Mayhem perk!""",
+    )
+    private val mayhemOtherBuffs = mapOf(
+        "MAYHEM! Your Suspicious Scrap chance was buffed by your Mineshaft Mayhem perk!" to "suspicious scrap chance",
+        "MAYHEM! Your Pickaxe Ability cooldown was reduced from your Mineshaft Mayhem perk!" to "pickaxe ability cooldown",
+    )
     private val corpseLoot = Regex("""(?:(Lapis|Umber|Tungsten|Vanguard) )?Corpse Loot!""", RegexOption.IGNORE_CASE)
+    private val chestLockpicked = Regex("""CHEST LOCKPICKED""")
+    private val nucleusBundle = Regex("""CRYSTAL NUCLEUS LOOT BUNDLE""")
+    private val tabEvent = Regex("""(?:Mining )?Event: (.+)""")
+    private val tabTiming = Regex("""(Ends|Starts) in: (.+)""", RegexOption.IGNORE_CASE)
+    private val clockParts = Regex("""(?:(\d+)h)?\h*(?:(\d+)m)?\h*(?:(\d+)s)?""")
+    private val eventDurations = mapOf(
+        "2x Powder" to 15 * 60_000L, "Gone with the Wind" to 20 * 60_000L, "Better Together" to 20 * 60_000L,
+        "Raffle" to 3 * 60_000L, "Goblin Raid" to 5 * 60_000L, "Mithril Gourmand" to 10 * 60_000L,
+    )
+    private const val NOT_ANNOUNCED = "Not announced"
+    private const val JUNGLE_KEY = "JUNGLE_KEY"
+    private const val UPCOMING_GRACE_MS = 5_000L
 
     fun solveFetchur(raw: String): FetchurAnswer? {
         val hint = fetchurHint.matchEntire(clean(raw).replace('’', '\''))?.groupValues?.get(1) ?: return null
@@ -187,8 +208,10 @@ internal object MiningSuiteLogic {
 
         fun gained(powder: Powder): Long = gains[powder] ?: 0
 
-        fun hourlyRate(powder: Powder, now: Long): Double? =
-            elapsed(now).takeIf { it >= 1_000 }?.let { gained(powder) * 3_600_000.0 / it }
+        fun hourlyRate(powder: Powder, now: Long): Double? = hourly(gained(powder).toDouble(), now)
+
+        fun hourly(amount: Double, now: Long): Double? =
+            elapsed(now).takeIf { it >= 1_000 }?.let { amount * 3_600_000.0 / it }
 
         fun updateTab(lines: List<String>, now: Long) {
             for ((powder, balance) in powderBalances(lines)) {
@@ -220,20 +243,162 @@ internal object MiningSuiteLogic {
         private fun elapsed(now: Long): Long = previousElapsed + (runningSince?.let { (now - it).coerceAtLeast(0) } ?: 0)
     }
 
+    class ChestRewards {
+        private val reader = MiningLoot.Reader(chestLockpicked)
+        val loot = MiningLoot.Ledger()
+        var chests = 0L
+            private set
+
+        fun chat(raw: String) {
+            for (block in reader.read(raw)) {
+                chests++
+                loot.add(block.drops)
+            }
+        }
+
+        fun perChest(powder: Powder): Long? = if (chests == 0L) null else loot.powder(powder) / chests
+
+        fun leaveWorld() = reader.clear()
+
+        fun reset() {
+            reader.clear()
+            loot.clear()
+            chests = 0
+        }
+    }
+
+    enum class ProfessorPayment(val label: String, val items: List<String>) {
+        ROBOT_PARTS("Robot parts", listOf(
+            "CONTROL_SWITCH", "ELECTRON_TRANSMITTER", "FTX_3070", "ROBOTRON_REFLECTOR", "SUPERLITE_MOTOR", "SYNTHETIC_HEART",
+        )),
+        APPARATUS("Precursor apparatus", listOf("PRECURSOR_APPARATUS")),
+    }
+
+    class NucleusRuns {
+        private val reader = MiningLoot.Reader(nucleusBundle)
+        val loot = MiningLoot.Ledger()
+        var runs = 0L
+            private set
+
+        fun chat(raw: String) {
+            for (block in reader.read(raw)) {
+                runs++
+                loot.add(block.drops)
+            }
+        }
+
+        fun cost(payment: ProfessorPayment, price: (String) -> Double?): Double =
+            runs * (payment.items + JUNGLE_KEY).sumOf { price(it) ?: 0.0 }
+
+        fun leaveWorld() = reader.clear()
+
+        fun reset() {
+            reader.clear()
+            loot.clear()
+            runs = 0
+        }
+    }
+
+    data class ScheduledEvent(val name: String, val at: Long)
+
+    class EventSchedule {
+        var active: ScheduledEvent? = null
+            private set
+        var upcoming: ScheduledEvent? = null
+            private set
+
+        fun updateTab(lines: List<String>, now: Long) {
+            val cleaned = lines.map(::clean)
+            val index = cleaned.indexOfFirst { tabEvent.matches(it) }
+            if (index < 0) return
+            val name = requireNotNull(tabEvent.matchEntire(cleaned[index])).groupValues[1]
+            if (name.equals(NOT_ANNOUNCED, true)) {
+                active = null
+                return
+            }
+            val label = eventNames.firstOrNull { it.equals(name, true) } ?: return
+            val timing = cleaned.getOrNull(index + 1)?.let(tabTiming::matchEntire) ?: return
+            val (kind, clock) = timing.destructured
+            val millis = parseClock(clock) ?: return
+            if (kind.equals("Ends", true)) start(label, now + millis) else upcoming = ScheduledEvent(label, now + millis)
+        }
+
+        fun updateChat(raw: String, now: Long) {
+            for (line in raw.lineSequence().map { clean(it).trimStart('-', '▬', '━').trimStart() }) {
+                eventAnnouncement.matchEntire(line)?.let {
+                    val label = eventLabel(it.groupValues[1])
+                    if (it.groupValues[2].equals("STARTED", true)) start(label, now + (eventDurations[label] ?: 0))
+                    else if (active?.name == label) active = null
+                }
+                eventUpcoming.matchEntire(line)?.let {
+                    val seconds = it.groupValues[2].substringBefore(' ').toLongOrNull() ?: return@let
+                    upcoming = ScheduledEvent(eventLabel(it.groupValues[1]), now + seconds * 1_000)
+                }
+            }
+        }
+
+        fun expire(now: Long) {
+            if (active?.let { it.at <= now } == true) active = null
+            if (upcoming?.let { it.at <= now - UPCOMING_GRACE_MS } == true) upcoming = null
+        }
+
+        fun clear() {
+            active = null
+            upcoming = null
+        }
+
+        private fun start(label: String, endsAt: Long) {
+            active = ScheduledEvent(label, endsAt)
+            if (upcoming?.name == label) upcoming = null
+        }
+    }
+
+    fun parseClock(text: String): Long? {
+        val match = clockParts.matchEntire(text.trim()) ?: return null
+        val (hours, minutes, seconds) = match.destructured
+        if (hours.isEmpty() && minutes.isEmpty() && seconds.isEmpty()) return null
+        return ((hours.toLongOrNull() ?: 0) * 3_600 + (minutes.toLongOrNull() ?: 0) * 60 + (seconds.toLongOrNull() ?: 0)) * 1_000
+    }
+
     fun skymallPerk(raw: String): String? = skymallBuff.matchEntire(clean(raw))?.groupValues?.get(1)
+
+    enum class SkyMallPerk(val label: String, private val marker: String) {
+        MINING_SPEED("Mining Speed", "Mining Speed"),
+        MINING_FORTUNE("Mining Fortune", "Mining Fortune"),
+        POWDER("Powder", "Powder"),
+        PICKAXE_COOLDOWN("Pickaxe cooldown", "Pickaxe Ability"),
+        GOBLINS("Goblins", "Goblins"),
+        TITANIUM("Titanium", "Titanium");
+
+        companion object {
+            fun of(perk: String): SkyMallPerk? = entries.firstOrNull { perk.contains(it.marker, ignoreCase = true) }
+        }
+    }
+
+    private val heatLine = Regex("""Heat: (\d+)♨?""")
+
+    fun heat(scoreboard: List<String>): Int? =
+        scoreboard.firstNotNullOfOrNull { heatLine.matchEntire(clean(it))?.groupValues?.get(1)?.toIntOrNull() }
+
+    fun isMonolithLooted(raw: String): Boolean = clean(raw).startsWith("MONOLITH! You found a mysterious Dark Monolith")
+
+    fun isHighHeatPant(id: String, heat: Int?, y: Double): Boolean =
+        id == WOLF_PANT && y <= MAGMA_FIELDS_TOP && (heat ?: 0) >= HIGH_HEAT
 
     fun miningAnnouncement(raw: String): MiningAnnouncement? {
         for (line in raw.lineSequence().map { clean(it).trimStart('-', '▬', '━').trimStart() }) {
-            eventStarted.find(line)?.takeIf { it.range.first == 0 }?.let {
-                return MiningAnnouncement(eventLabel(it.groupValues[1]), "Started")
+            eventAnnouncement.matchEntire(line)?.let {
+                val (name, status) = it.destructured
+                return MiningAnnouncement(eventLabel(name), status.lowercase())
             }
-            eventUpcoming.find(line)?.takeIf { it.range.first == 0 }?.let {
+            eventUpcoming.matchEntire(line)?.let {
                 return MiningAnnouncement(eventLabel(it.groupValues[1]), "Starts in ${it.groupValues[2]}")
             }
             betterTogetherActive.matchEntire(line)?.let {
                 return MiningAnnouncement("Better Together", "Active for ${it.groupValues[1]}")
             }
-            mayhem.matchEntire(line)?.let { return MiningAnnouncement("Mineshaft Mayhem", it.groupValues[1]) }
+            val perk = mayhemOtherBuffs[line] ?: mayhemStat.matchEntire(line)?.groupValues?.get(1)?.lowercase()
+            if (perk != null) return MiningAnnouncement("mineshaft mayhem", perk)
             corpseLoot.matchEntire(line)?.let {
                 return MiningAnnouncement("Corpse Loot", it.groupValues[1].lowercase().replaceFirstChar(Char::titlecase))
             }
@@ -252,4 +417,49 @@ internal object MiningSuiteLogic {
     }
 
     private fun clean(raw: String) = stripFormatting(raw).trim()
+
+    private val powderGhast = Regex("""^Find the Powder Ghast near the (.+?)[!.]?$""")
+
+    fun powderGhastArea(raw: String): String? = powderGhast.matchEntire(clean(raw))?.groupValues?.get(1)
+
+    const val RAFFLE = "Raffle"
+
+    class RaffleTracker {
+        private val registered = Regex("""^You registered .+ in the raffle event!$""")
+        private val warned = mutableSetOf<Int>()
+        private var lastJukebox: Position? = null
+
+        var box: Position? = null
+            private set
+
+        fun jukeboxUsed(position: Position) {
+            lastJukebox = position
+        }
+
+        fun chat(raw: String) {
+            val line = clean(raw)
+            if (registered.matches(line) || line == NO_TICKETS) lastJukebox?.let { box = it }
+        }
+
+        fun warning(secondsLeft: Long): Int? {
+            val due = WARNING_SECONDS.firstOrNull { secondsLeft <= it && it !in warned } ?: return null
+            warned += WARNING_SECONDS.filter { it >= due }
+            return due
+        }
+
+        fun end() {
+            warned.clear()
+            lastJukebox = null
+            box = null
+        }
+
+        private companion object {
+            const val NO_TICKETS = "No tickets to put in the box..."
+            val WARNING_SECONDS = listOf(5, 15)
+        }
+    }
+
+    private const val WOLF_PANT = "minecraft:entity.wolf.pant"
+    private const val MAGMA_FIELDS_TOP = 65.0
+    private const val HIGH_HEAT = 90
 }

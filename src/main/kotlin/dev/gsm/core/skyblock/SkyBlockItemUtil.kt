@@ -27,9 +27,10 @@ object SkyBlockItemUtil {
 
     private val cache = WeakHashMap<ItemStack, Cached>()
     private val empty = Metadata(null, null, "", emptyList(), null, 0, null, null, false)
-    private val rarity = Regex("""^(?:a )?(VERY SPECIAL|UNOBTAINABLE|COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|ULTIMATE|ADMIN)(?:$|\s+[A-Z0-9][A-Z0-9 _’'/-]*$)""")
+    private val rarity = Regex("""^(?:a )?(VERY SPECIAL|UNOBTAINABLE|COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|ULTIMATE|ADMIN)(?:\s+[A-Z0-9][A-Z0-9 _’'/-]*?)?(?:\s+\(ID [A-Z]\d+\))?$""")
+    private val notRarity = Regex("""^RARE CROPS?$""")
     private val masterStars = "➊➋➌➍➎"
-    private val petTiers = listOf("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE", "SUPREME",
+    private val petTiers = listOf("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE",
         "SPECIAL", "VERY_SPECIAL", "ULTIMATE")
     private val petJson = Json { ignoreUnknownKeys = true }
 
@@ -37,7 +38,7 @@ object SkyBlockItemUtil {
     private data class PetInfo(val type: String, val tier: String, val heldItem: String? = null)
 
     internal fun petMarketId(type: String, rarity: String): String? {
-        val tier = petTiers.indexOf(rarity.uppercase().replace(' ', '_'))
+        val tier = petTiers.indexOf(rarity.uppercase().replace(' ', '_').replace("SUPREME", "DIVINE"))
         return if (tier >= 0 && type.isNotBlank()) "${type.uppercase()};$tier" else null
     }
 
@@ -68,7 +69,7 @@ object SkyBlockItemUtil {
             },
             displayName = name,
             lore = lore,
-            rarity = lore.asReversed().firstNotNullOfOrNull { rarity.find(stripFormatting(it).trim())?.groupValues?.get(1) },
+            rarity = lore.asReversed().firstNotNullOfOrNull(::readRarity),
             stars = stars,
             upgradeLevel = upgrade,
             dungeonItemLevel = dungeonLevel,
@@ -78,6 +79,12 @@ object SkyBlockItemUtil {
         )
         cache[stack] = Cached(stack.immutableComponents(), metadata)
         return metadata
+    }
+
+    private fun readRarity(line: String): String? {
+        val text = stripFormatting(line).trim()
+        if (notRarity.matches(text)) return null
+        return rarity.find(text)?.groupValues?.get(1)
     }
 
     private fun CompoundTag?.singleLevel(key: String): Pair<String, Int>? {

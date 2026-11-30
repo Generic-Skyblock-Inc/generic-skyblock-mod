@@ -25,6 +25,9 @@ internal object TunnelMaps : Feature(
     private val target = dropdown("target", "Target", TunnelMapsLogic.targets, TunnelMapsLogic.COMMISSION)
         .describedAs("commission follows your first unfinished collector commission")
     private val nextSpot = keybind("next_spot", "Next spot key")
+    private val gemstoneColors = toggle("gemstone_colors", "Gemstone path colors", true).describedAs("colors the path by the target gemstone")
+    private val pathColor = color("path_color", "Path color", ARGB.opaque(DEFAULT_COLOR))
+    private val pathWidth = slider("path_width", "Path width", 3.0, 1.0..8.0)
 
     private val graph by lazy {
         val text = checkNotNull(TunnelMaps::class.java.getResourceAsStream(GRAPH_RESOURCE)) { "Missing $GRAPH_RESOURCE" }
@@ -77,7 +80,7 @@ internal object TunnelMaps : Feature(
         val path = route.update(name, player.x, player.y, player.z, nowMs())
         shown = path?.let { found ->
             val goal = found.goal
-            val color = ARGB.opaque(goal.color ?: DEFAULT_COLOR)
+            val color = ARGB.opaque(goal.color?.takeIf { gemstoneColors.value } ?: pathColor.value)
             val position = Position(floor(goal.x).toInt(), floor(goal.y).toInt(), floor(goal.z).toInt())
             Shown(found.nodes.map { Vec3(it.x + 0.5, it.y + 0.5, it.z + 0.5) }, Mark(position, goal.name.orEmpty(), color), color)
         }
@@ -85,8 +88,8 @@ internal object TunnelMaps : Feature(
 
     private fun render(event: WorldRenderEvent) {
         val current = shown ?: return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
-            WorldRenderUtil.emitPolyline(this, current.points, current.color, lineWidth = 3f)
+        WorldRenderUtil.drawGizmos(event.context) {
+            WorldRenderUtil.emitPolyline(this, current.points, current.color, lineWidth = pathWidth.value.toFloat())
         }
         MiningWaypointRender.render(event, listOf(current.goal), MiningWaypointRender.Style.BOX, beacon = true)
     }

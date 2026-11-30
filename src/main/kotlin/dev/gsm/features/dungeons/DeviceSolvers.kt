@@ -11,6 +11,8 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.boss.LightsOnLogic
+import dev.gsm.features.dungeons.boss.PressurePlateRelease
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
@@ -49,7 +51,6 @@ internal object DeviceSolvers : Feature(
     private val arrowAlignBlockWrong = group("Arrow Align") { toggle("arrow_align_block_wrong", "Block wrong clicks") }
     private val arrowAlignSneakBypass = group("Arrow Align") { toggle("arrow_align_sneak_bypass", "Sneak to allow wrong clicks", true) }
     private val arrowsDevice = group("Arrows Device") { toggle("arrows_device", "Arrows Device solver", true) }
-    private val arrowsDepthCheck = group("Arrows Device") { toggle("arrows_depth_check", "Depth check", true) }
     private val arrowsCompleteAlert = group("Arrows Device") { toggle("arrows_complete_alert", "Device complete alert", true) }
     private val arrowsMarkedColor = group("Arrows Device") { color("arrows_marked_color", "Hit blocks", 0x7F55FFFF) }
     private val arrowsTargetColor = group("Arrows Device") { color("arrows_target_color", "Target block", 0x7FFF55FF) }
@@ -61,6 +62,9 @@ internal object DeviceSolvers : Feature(
             color("arrows_third_aim_color", "Third aim", 0x7FFF5555),
         )
     }
+
+    private val lightsOn = group("Lights On") { toggle("lights_on", "lights on solver", true) }
+    private val lightsOnColor = group("Lights On") { color("lights_on_color", "lever color", 0xBFFF5555.toInt()) }
 
     init {
         group("Arrows Device") { action("arrows_reset", "Reset Arrows Device") { arrows.clear() } }
@@ -77,7 +81,9 @@ internal object DeviceSolvers : Feature(
     private val simon = SimonSaysSolver()
     private val arrows = ArrowsDeviceTracker()
     private val align = ArrowAlignTracker()
+    private val targetPracticePlate = PressurePlateRelease()
     private var simonRemaining = emptyList<BlockPos>()
+    private var unlitLevers = emptyList<AABB>()
     private var tick = 0L
 
     init {
@@ -96,7 +102,9 @@ internal object DeviceSolvers : Feature(
         simon.clear()
         arrows.clear()
         align.clear()
+        targetPracticePlate.clear()
         simonRemaining = emptyList()
+        unlitLevers = emptyList()
         tick = 0
     }
 
@@ -111,12 +119,14 @@ internal object DeviceSolvers : Feature(
         tick++
         if (!inGoldorPhase(player)) {
             simonRemaining = emptyList()
+            unlitLevers = emptyList()
             align.clear()
             return
         }
         if (simonSays.value) updateSimon(level)
         if (arrowAlign.value) updateArrowAlign(level, player) else align.clear()
         if (arrowsDevice.value) updateArrows(level, player)
+        unlitLevers = if (lightsOn.value) findUnlitLevers(level) else emptyList()
     }
 
     private fun updateSimon(level: ClientLevel) {
@@ -180,9 +190,31 @@ internal object DeviceSolvers : Feature(
         align.observe(rotations, tick)
     }
 
+    private fun findUnlitLevers(level: ClientLevel): List<AABB> {
+        val anchor = LightsOnLogic.levers.first()
+        if (!level.hasChunk(anchor.x shr 4, anchor.z shr 4)) return emptyList()
+        val powered = buildMap {
+            for (pos in LightsOnLogic.levers) {
+                val state = level.getBlockState(pos)
+                if (state.`is`(Blocks.LEVER)) put(pos, state.getValue(BlockStateProperties.POWERED))
+            }
+        }
+        return LightsOnLogic.unlit(powered).mapNotNull { pos ->
+            val shape = level.getBlockState(pos).getShape(level, pos)
+            if (shape.isEmpty) null else shape.bounds().move(pos)
+        }
+    }
+
+    private fun plateReleased(level: ClientLevel): Boolean {
+        val plate = level.getBlockState(PressurePlateRelease.targetPracticePlate)
+        val power = if (plate.`is`(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE)) plate.getValue(BlockStateProperties.POWER) else null
+        return targetPracticePlate.observe(power)
+    }
+
     private fun updateArrows(level: ClientLevel, player: LocalPlayer) {
         val anchor = ArrowsDeviceLogic.targets.first()
         if (arrows.completed || !level.hasChunk(anchor.x shr 4, anchor.z shr 4)) return
+        if (plateReleased(level)) arrows.clear()
         arrows.observe(ArrowsDeviceLogic.targets.associateWith { pos ->
             val state = level.getBlockState(pos)
             when {
@@ -215,8 +247,10 @@ internal object DeviceSolvers : Feature(
         if (!inGoldorPhase(player)) return
         val simonBoxes = simonRemaining.takeIf { simonSays.value }.orEmpty()
         val clicks = align.remaining.takeIf { arrowAlign.value }.orEmpty()
-        if (simonBoxes.isNotEmpty() || clicks.isNotEmpty()) {
-            WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+        val levers = unlitLevers.takeIf { lightsOn.value }.orEmpty()
+        if (simonBoxes.isNotEmpty() || clicks.isNotEmpty() || levers.isNotEmpty()) {
+            WorldRenderUtil.drawGizmos(event.context) {
+                for (lever in levers) fillBlock(this, lever, lightsOnColor.value)
                 simonBoxes.forEachIndexed { index, slot ->
                     val color = when (index) {
                         0 -> simonNextColor.value
@@ -245,7 +279,7 @@ internal object DeviceSolvers : Feature(
         val marked = arrows.marked
         val aims = arrows.aims.takeIf { arrowsAims.value }.orEmpty()
         if (target == null && marked.isEmpty() && aims.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context, throughWalls = !arrowsDepthCheck.value) {
+        WorldRenderUtil.drawGizmos(event.context) {
             for (pos in marked) fillBlock(this, AABB(pos), arrowsMarkedColor.value)
             target?.let { fillBlock(this, AABB(it), arrowsTargetColor.value) }
             aims.zip(arrowsAimColors).forEach { (aim, color) ->

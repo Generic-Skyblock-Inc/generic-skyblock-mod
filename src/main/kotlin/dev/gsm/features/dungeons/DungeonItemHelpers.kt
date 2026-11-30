@@ -2,12 +2,15 @@ package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.highlightSlot
 import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
+import net.minecraft.network.chat.Component
 
 internal object DungeonItemHelpers : Feature(
     "dungeon_item_helpers", "Dungeon Item Helpers", "highlights items to salvage or sell", Category.DUNGEONS,
@@ -17,11 +20,22 @@ internal object DungeonItemHelpers : Feature(
     private val salvageMaxPrice = group("Salvage") {
         slider("salvage_max_price_k", "Max item value (k coins)", 100.0, 10.0..1_000.0)
     }
+    private val highlightColor = group("Salvage") { color("highlight_color", "salvage color", 0xFFFFFF00.toInt()) }
     private val sellable = group("Sell") { toggle("sellable_highlight", "Highlight items to NPC sell", true) }
-    private val highlightColor = color("highlight_color", "Highlight color", 0xFFFFFF00.toInt())
+    private val sellColor = group("Sell") { color("sell_color", "sell color", 0xFFFFFF00.toInt()) }
+    private val qualityTooltip = group("tooltip") { toggle("quality_tooltip", "quality and floor in tooltip", true) }
 
     init {
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events, priority = -50, handler = ::render)
+        listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
+    }
+
+    private fun tooltip(event: TooltipEvent) {
+        if (!qualityTooltip.value || !GsmMod.skyBlock.inSkyBlock) return
+        val data = event.stack.get(DataComponents.CUSTOM_DATA)?.copyTag() ?: return
+        val origin = DungeonItemHelpersLogic.origin(data) ?: return
+        val color = if (origin.maxQuality) MAX_QUALITY_COLOR else HudText.GRAY and 0xFFFFFF
+        event.lines.add(Component.literal(DungeonItemHelpersLogic.originLine(origin)).withColor(color))
     }
 
     private fun render(event: ContainerRenderEvent.BeforeSlots) {
@@ -52,8 +66,10 @@ internal object DungeonItemHelpers : Feature(
         for (slot in event.screen.menu.slots) {
             if (slot.container !== inventory || !slot.isActive || !slot.hasItem()) continue
             if (DungeonItemHelpersLogic.isSellable(SkyBlockItemUtil.metadata(slot.item))) {
-                event.highlightSlot(slot, highlightColor.value)
+                event.highlightSlot(slot, sellColor.value)
             }
         }
     }
+
+    private const val MAX_QUALITY_COLOR = 0xFFAA00
 }

@@ -7,7 +7,7 @@ import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
 internal object ItemBadgeLogic {
-    enum class Kind { PET_LEVEL, STARS, BOOK_TIER, MINION_AND_CAKE, DRILL_FUEL }
+    enum class Kind { PET_LEVEL, STARS, BOOK_INITIALS, BOOK_TIER, MINION_AND_CAKE, DRILL_FUEL, MENU_LEVEL }
 
     data class Badge(val text: String, val color: Int = WHITE)
 
@@ -51,23 +51,37 @@ internal object ItemBadgeLogic {
     private const val MASTER_STARS = "➊➋➌➍➎"
     private const val ROMAN = "[XVI]+"
     private const val UNIT_COUNT = "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]+)?[kKmM]?"
-    private val petLevel = Regex("""^\[Lvl (\d{1,3})]\s+\S""")
+    private val petLevel = Regex("""^(?:⭐\s*)?\[Lvl (\d{1,3})]\s+\S""")
     private val candyUsed = Regex("""(?:Pet Candy Used: (\d+)\s*/\s*\d+|\(?(\d+)\s*/\s*\d+\)? Pet Candy Used)""", RegexOption.IGNORE_CASE)
     private val trailingTier = Regex("(?:^| )($ROMAN)\\)?$")
     private val potionTier = Regex(" ($ROMAN) Potion(?: \\(.*\\))?$")
     private val shardTier = Regex(" \\([^)]+ ($ROMAN)\\)$")
     private val cakeYear = Regex("""\bYear ([1-9]\d*)\b""", RegexOption.IGNORE_CASE)
     private val fuel = Regex("Fuel: ($UNIT_COUNT)\\s*/\\s*($UNIT_COUNT)(?: Fuel)?", RegexOption.IGNORE_CASE)
+    private val menuLevelName = Regex("^[A-Z][A-Za-z' ]+ ([IVXL]+)$")
+    private val bookEnchant = Regex("^([A-Za-z][A-Za-z' -]+) ([IVXL]+)$")
+    private val menuProgress = Regex("""^Progress to .+|.*\bMAX(?:ED)?\b.*|.*Max Skill level reached!.*""")
+    private const val MASTER_SKULL_PREFIX = "MASTER_SKULL_TIER_"
     private val namedKuudraTiers = mapOf("Basic" to "I", "Hot" to "II", "Burning" to "III", "Fiery" to "IV", "Infernal" to "V")
 
     fun primaryBadge(item: Metadata, enabled: Set<Kind>): Badge? {
         val name = clean(item.displayName)
         if (Kind.PET_LEVEL in enabled) petLevelBadge(name)?.let { return it }
         if (Kind.STARS in enabled) starBadge(item.stars, name)?.let { return it }
+        if (Kind.BOOK_INITIALS in enabled) bookInitials(item, name)?.let { return Badge(it) }
         if (Kind.BOOK_TIER in enabled) bookTier(item, name)?.let { return Badge(it) }
         if (Kind.MINION_AND_CAKE in enabled) itemTier(item, name)?.let { return Badge(it) }
-        if (Kind.DRILL_FUEL in enabled) return drillFuelBadge(item.lore)
+        if (Kind.DRILL_FUEL in enabled) drillFuelBadge(item.lore)?.let { return it }
+        if (Kind.MENU_LEVEL in enabled) return menuLevelBadge(item, name)
         return null
+    }
+
+    private fun menuLevelBadge(item: Metadata, name: String): Badge? {
+        if (item.id != null) return null
+        val roman = menuLevelName.matchEntire(name)?.groupValues?.get(1) ?: return null
+        if (item.lore.none { menuProgress.matches(clean(it)) }) return null
+        val level = SkyBlockNumbers.parseRomanNumeral(roman)?.takeIf { it in 1..60 } ?: return null
+        return Badge(level.toString())
     }
 
     fun upgradeIndicator(item: Metadata): Badge? {
@@ -93,6 +107,14 @@ internal object ItemBadgeLogic {
         }
     }
 
+    private fun bookInitials(item: Metadata, name: String): String? {
+        if (item.id != "ENCHANTED_BOOK" && name.substringBefore(" (") != "Enchanted Book") return null
+        val match = item.lore.firstNotNullOfOrNull { bookEnchant.matchEntire(clean(it)) } ?: return null
+        val level = SkyBlockNumbers.parseRomanNumeral(match.groupValues[2])?.takeIf { it in 1..39 } ?: return null
+        val initials = match.groupValues[1].split(' ', '-').filter(String::isNotEmpty).joinToString("") { it.first().uppercase() }
+        return initials + level
+    }
+
     private fun bookTier(item: Metadata, name: String): String? = when {
         item.id == "ATTRIBUTE_SHARD" || name.startsWith("Attribute Shard") ->
             romanTier(shardTier, name) ?: item.lore.firstNotNullOfOrNull { tier(clean(it)) }
@@ -106,6 +128,8 @@ internal object ItemBadgeLogic {
             fun year(text: String) = cakeYear.find(text)?.groupValues?.get(1)
             year(name) ?: item.lore.firstNotNullOfOrNull { year(clean(it)) }
         }
+        item.id?.startsWith(MASTER_SKULL_PREFIX) == true ->
+            item.id.orEmpty().removePrefix(MASTER_SKULL_PREFIX).takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
         "Minion " in name || item.id?.contains("_GENERATOR_") == true -> tier(name)
         "Potion" in name || item.id == "POTION" ->
             tier(name) ?: romanTier(potionTier, name) ?: item.lore.firstNotNullOfOrNull { line ->

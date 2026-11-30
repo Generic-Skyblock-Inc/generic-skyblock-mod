@@ -4,7 +4,13 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil.Metadata
 import dev.gsm.util.stripFormatting
 import net.minecraft.nbt.CompoundTag
 
+internal data class DungeonItemOrigin(val quality: Int, val tier: Int?) {
+    val maxQuality: Boolean get() = quality == DungeonItemHelpersLogic.MAX_QUALITY
+}
+
 internal object DungeonItemHelpersLogic {
+    const val MAX_QUALITY = 50
+    private val tierFloors = listOf("e", "f1", "f2", "f3", "f4/m1", "f5/m2", "f6/m3", "f7/m4", "m5", "m6", "m7")
     private const val SALVAGE_TITLE_PREFIX = "Salvage Items"
     private val sellScreenTitles = setOf("Ophelia", "Booster Cookie")
     private val dungeonRarityLine = Regex("""^[A-Z ]*\bDUNGEON\b(?! ITEM\b)[A-Z ]*$""")
@@ -40,4 +46,14 @@ internal object DungeonItemHelpersLogic {
         if (id in sellableIds) return true
         return id == SELLABLE_POTION_ID && SELLABLE_POTION_NAME in stripFormatting(item.displayName)
     }
+
+    fun origin(customData: CompoundTag): DungeonItemOrigin? {
+        val quality = customData.getInt("baseStatBoostPercentage").orElse(null) ?: return null
+        return DungeonItemOrigin(quality, customData.getInt("item_tier").orElse(null))
+    }
+
+    fun originLine(origin: DungeonItemOrigin): String = listOfNotNull(
+        "quality: ${origin.quality}/$MAX_QUALITY",
+        origin.tier?.let { "floor: ${tierFloors.getOrNull(it) ?: "tier $it"}" },
+    ).joinToString(" · ")
 }

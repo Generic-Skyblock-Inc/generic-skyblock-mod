@@ -65,6 +65,8 @@ internal object SackDisplay : Feature(
 
     override fun onDisable() = flush()
 
+    fun storedItems(): Map<String, SackItem> = if (enabled && ensureLoaded()) contents.items else emptyMap()
+
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar || !SackParser.isSackMessage(event.plain) || !ensureLoaded()) return
         for (part in event.formatted.toFlatList()) {

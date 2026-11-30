@@ -34,6 +34,7 @@ internal object MarketOverlay : Feature(
     private val highlightOrders = toggle("highlight_orders", "Highlight order status", true)
     private val showFlipMarginTooltip = group("Tooltips") { toggle("show_flip_margin_tooltip", "Show flip margin", true) }
     private val showStackValuesTooltip = group("Tooltips") { toggle("show_stack_values_tooltip", "Show stack values", true) }
+    private val showUnitPriceTooltip = group("Tooltips") { toggle("show_unit_price_tooltip", "show price per unit", true) }
     private val cache = MarketOverlayLogic.Cache()
     private var currentScreen = WeakReference<AbstractContainerScreen<*>>(null)
     private val screenTitle = { checkNotNull(currentScreen.get()).title.string }
@@ -52,12 +53,14 @@ internal object MarketOverlay : Feature(
         val showOrders = highlightOrders.value
         val showSpread = showFlipMarginTooltip.value
         val showStackValues = showStackValuesTooltip.value
+        val showUnitPrice = showUnitPriceTooltip.value
         val previous = overlaySettings
         val current = if (previous == null || previous.highlightDeals != showDeals || previous.underpricedPct != underpriced ||
             previous.overpricedPct != overpriced || previous.highlightOrders != showOrders ||
-            previous.showSpread != showSpread || previous.showStackValues != showStackValues
+            previous.showSpread != showSpread || previous.showStackValues != showStackValues ||
+            previous.showUnitPrice != showUnitPrice
         ) {
-            MarketOverlayLogic.Settings(showDeals, underpriced, overpriced, showOrders, showSpread, showStackValues)
+            MarketOverlayLogic.Settings(showDeals, underpriced, overpriced, showOrders, showSpread, showStackValues, showUnitPrice)
                 .also { overlaySettings = it }
         } else previous
         return cache.prepare(screen, GsmMod.prices.currentSnapshot(), current, screenTitle)
@@ -84,7 +87,7 @@ internal object MarketOverlay : Feature(
     }
 
     private fun tooltip(event: TooltipEvent) {
-        if (!showFlipMarginTooltip.value && !showStackValuesTooltip.value) return
+        if (!showFlipMarginTooltip.value && !showStackValuesTooltip.value && !showUnitPriceTooltip.value) return
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
         if (prepare(screen) == null) return
         val slot = screen.chestSlots().firstOrNull { it.isActive && it.item === event.stack } ?: return

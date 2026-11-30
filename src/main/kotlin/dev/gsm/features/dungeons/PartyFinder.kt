@@ -9,8 +9,15 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.net.ApiFailure
+import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.dungeons.run.JoinerRequirements
+import dev.gsm.features.dungeons.run.PartyJoinStats
+import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawFittedSlotBadge
@@ -37,8 +44,14 @@ internal object PartyFinder : Feature(
         .describedAs("comma-separated words or phrases")
     private val joinPopup = toggle("join_popup", "Join popup", true)
     private val minJoinClassLevel = slider("min_join_class_level", "Warn below class level", 0.0, 0.0..50.0)
+    private val joinStats = toggle("join_stats", "print joiner stats", true)
+        .describedAs("cata, secrets and best pb from your hypixel api key")
+    private val minJoinerCata = slider("min_joiner_cata", "warn below cata", 0.0, 0.0..50.0)
+    private val minJoinerSecrets = slider("min_joiner_secrets_k", "warn below secrets (k)", 0.0, 0.0..200.0)
 
     private var selectedClass: DungeonClass? = null
+    private var keyHintShown = false
+    private var rejectedKeyShown = false
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var menuKind: MenuKind? = null
     private var menuSlots: List<Slot> = emptyList()
@@ -132,13 +145,47 @@ internal object PartyFinder : Feature(
     private enum class MenuKind { GATE, LISTINGS }
 
     private fun onChat(event: ChatMessageEvent) {
-        if (event.actionbar || !joinPopup.value) return
+        if (event.actionbar) return
         val joined = PartyFinderParser.parseJoin(event.plain) ?: return
+        val self = Minecraft.getInstance().player?.gameProfile?.name()
+        if (joinStats.value && !joined.player.equals(self, ignoreCase = true)) printJoinStats(joined)
+        if (!joinPopup.value) return
         val minimum = minJoinClassLevel.value
         val role = "${joined.className} ${joined.level}"
         val belowMinimum = joined.level < minimum
         val subtitle = if (belowMinimum) "$role · below ${ceil(minimum).toInt()}" else role
         PopupManager.toast("${joined.player} joined", subtitle, ColorUtil.withAlpha(if (belowMinimum) RED else GREEN, 0xFF))
+    }
+
+    private fun printJoinStats(joined: PartyFinderParser.Join) {
+        val api = HypixelApiSettings.api
+        if (api.keyState() == HypixelKey.State.Missing) {
+            if (!keyHintShown) ClientFeedback.sendClientMessage("${HypixelApiSettings.MISSING_KEY_HINT} for joiner stats")
+            keyHintShown = true
+            return
+        }
+        api.fetch({ PartyJoinStats.fetch(this, joined.player) }) { result ->
+            when (result) {
+                is ApiResult.Ok -> {
+                    val profile = result.value
+                    ClientFeedback.sendClientMessage(
+                        profile?.let { PartyJoinStats.chatLine(joined, it) } ?: "${joined.player} · no skyblock profile",
+                    )
+                    val requirements = JoinerRequirements(minJoinerCata.value, (minJoinerSecrets.value * 1_000).toLong())
+                    val shortfalls = profile?.let { PartyJoinStats.shortfalls(it, requirements) }.orEmpty()
+                    if (shortfalls.isNotEmpty()) {
+                        ClientFeedback.sendClientMessage("${joined.player} below reqs: ${shortfalls.joinToString(", ")}")
+                    }
+                }
+                ApiResult.NoKey -> Unit
+                is ApiResult.Failed -> if (result.kind == ApiFailure.KEY_REJECTED) {
+                    if (!rejectedKeyShown) ClientFeedback.sendClientMessage("hypixel rejected your api key, set a new one in gsm settings")
+                    rejectedKeyShown = true
+                } else {
+                    ClientFeedback.sendClientMessage("${joined.player} · stats failed: ${result.reason}")
+                }
+            }
+        }
     }
 
     private const val RED = 0xF27979

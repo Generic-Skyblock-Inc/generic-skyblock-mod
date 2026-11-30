@@ -41,6 +41,7 @@ class GsmMod : ClientModInitializer {
             PopupManager.close()
             prices.close()
             SkyHanniRepo.data.close()
+            dev.gsm.core.repo.NeuRepo.close()
         }
 
         val controls = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("gsm", "controls"))

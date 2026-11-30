@@ -23,11 +23,9 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
-import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.util.ARGB
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
-import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
@@ -40,39 +38,41 @@ internal object DungeonWaypoints : Feature(
     "dungeon_waypoints", "Dungeon Waypoints", "your own waypoints saved per room",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val placeType = group("Placing") {
-        dropdown("type", "Waypoint type", DungeonWaypointType.entries.map { it.label }, DungeonWaypointType.NORMAL.label)
+    private val placeType = group("placing") {
+        dropdown("type", "waypoint type", DungeonWaypointType.entries.map { it.label }, DungeonWaypointType.NORMAL.label)
     }
-    private val placeFilled = group("Placing") { toggle("filled", "Filled") }
-    private val placeDepth = group("Placing") { toggle("depth", "Hide behind walls") }
-    private val typeColors = group("Colors") {
+    private val placeFilled = group("placing") { toggle("filled", "filled") }
+    private val typeColors = group("colors") {
         mapOf(
-            DungeonWaypointType.NORMAL to color("normal_color", "Normal", 0xFF5555),
-            DungeonWaypointType.SECRET to color("secret_color", "Secret", 0x5555FF),
-            DungeonWaypointType.ETHERWARP to color("etherwarp_color", "Etherwarp", 0xFFAA00),
+            DungeonWaypointType.NORMAL to color("normal_color", "normal", 0xFF5555),
+            DungeonWaypointType.SECRET to color("secret_color", "secret", 0x5555FF),
+            DungeonWaypointType.ETHERWARP to color("etherwarp_color", "etherwarp", 0xFFAA00),
         )
     }
-    private val editKey = group("Keys") { keybind("edit_key", "Toggle edit mode") }
-    private val addKey = group("Keys") { keybind("add_key", "Add waypoint") }
-    private val removeKey = group("Keys") { keybind("remove_key", "Remove nearest waypoint") }
-    private val labels = group("Rendering") { toggle("labels", "Labels", true) }
-    private val hideUsed = group("Rendering") { toggle("hide_used", "Hide used secret and etherwarp waypoints", true) }
+    private val editKey = group("keys") { keybind("edit_key", "toggle edit mode") }
+    private val addKey = group("keys") { keybind("add_key", "add waypoint") }
+    private val removeKey = group("keys") { keybind("remove_key", "remove nearest waypoint") }
+    private val cycleKey = group("keys") { keybind("cycle_key", "cycle waypoint type") }
+    private val labels = group("rendering") { toggle("labels", "labels", true) }
+    private val hideUsed = group("rendering") { toggle("hide_used", "hide used secret and etherwarp waypoints", true) }
+    private val labelScale = group("rendering") { slider("label_scale", "label size", 1.0, 0.5..3.0) }
 
     init {
-        group("Pack") {
-            action("export", "Copy pack to clipboard") { exportPack(asJson = false) }
-            action("export_json", "Copy pack as JSON") { exportPack(asJson = true) }
-            action("import", "Import pack from clipboard") { importPack() }
-            action("clear_room", "Clear current room") { clearRoom() }
+        group("pack") {
+            action("export", "copy pack to clipboard") { exportPack(asJson = false) }
+            action("export_json", "copy pack as json") { exportPack(asJson = true) }
+            action("import", "import pack from clipboard") { importPack() }
+            action("clear_room", "clear current room") { clearRoom() }
         }
     }
 
-    private const val IDENTIFY_INTERVAL = 20L
     private const val TARGET_RANGE = 64.0
     private const val TELEPORT_DISTANCE_SQ = 16.0
     private const val LANDING_DISTANCE_SQ = 2.25
     private const val FILL_ALPHA = 0x40
     private const val PICK_RANGE = 5
+    private const val LABEL_BASE_SCALE = 0.035f
+    private const val LABEL_MIN_SCALE = 0.32f
     private val unitShape = AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
 
     private data class UsedWaypoint(val room: String, val pos: RoomPos)
@@ -80,12 +80,9 @@ internal object DungeonWaypoints : Feature(
     private val logger = LoggerFactory.getLogger(DungeonWaypoints::class.java)
     private val storePath: Path by lazy { FabricLoader.getInstance().configDir.resolve("gsm/dungeon-waypoints.json") }
     private val store by lazy { DungeonWaypointStore(storePath) }
-    private val rooms = mutableMapOf<RoomTile, IdentifiedRoom>()
+    private val rooms = DungeonRoomTracker()
     private val used = mutableSetOf<UsedWaypoint>()
-    private var current: IdentifiedRoom? = null
-    private var currentTile: RoomTile? = null
-    private var nextIdentifyAt = 0L
-    private var tick = 0L
+    private val current get() = rooms.current
     private var run = -1
     private var lastFeet: Vec3? = null
     private var editMode = false
@@ -99,8 +96,7 @@ internal object DungeonWaypoints : Feature(
                 run = DungeonState.run
                 loadStore()
             }
-            tick++
-            track(level, player)
+            rooms.update(level, player)
             detectEtherwarp(player)
         }
         listen<KeyPressEvent>(GsmMod.events) { event ->
@@ -109,6 +105,7 @@ internal object DungeonWaypoints : Feature(
                 InputUtil.matchesKey(editKey.value, event.key) -> toggleEditMode()
                 InputUtil.matchesKey(addKey.value, event.key) -> addWaypoint(null)
                 InputUtil.matchesKey(removeKey.value, event.key) -> removeNearest()
+                InputUtil.matchesKey(cycleKey.value, event.key) -> selectType(nextType(selectedType()))
                 else -> return@listen
             }
             event.consume()
@@ -130,10 +127,6 @@ internal object DungeonWaypoints : Feature(
     private fun clearRun() {
         rooms.clear()
         used.clear()
-        current = null
-        currentTile = null
-        nextIdentifyAt = 0
-        tick = 0
         lastFeet = null
         editMode = false
     }
@@ -193,35 +186,10 @@ internal object DungeonWaypoints : Feature(
         return true
     }
 
+    private fun nextType(type: DungeonWaypointType) =
+        DungeonWaypointType.entries[(type.ordinal + 1) % DungeonWaypointType.entries.size]
+
     private fun selectedType() = DungeonWaypointType.entries.first { it.label == placeType.value }
-
-    private fun track(level: ClientLevel, player: LocalPlayer) {
-        if (DungeonState.progress?.bossEntered == true) {
-            current = null
-            return
-        }
-        val tile = RoomTile.at(player.blockX, player.blockZ)
-        if (tile != currentTile) {
-            currentTile = tile
-            current = rooms[tile]
-            nextIdentifyAt = tick
-        }
-        if (current != null || tick < nextIdentifyAt) return
-        nextIdentifyAt = tick + IDENTIFY_INTERVAL
-        val room = identify(level, tile) ?: return
-        room.tiles.forEach { rooms[it] = room }
-        current = room
-    }
-
-    private fun identify(level: ClientLevel, tile: RoomTile): IdentifiedRoom? = DungeonWaypointLogic.identify(
-        tile,
-        DungeonRoomCatalog.bundled,
-        coreAt = { column -> RoomIdentity.roomCore { y -> blockId(level, BlockPos(column.centerX, y, column.centerZ)) } },
-        isClay = { level.getBlockState(BlockPos(it.x, it.y, it.z)).`is`(Blocks.DYED_TERRACOTTA.blue()) },
-    )
-
-    private fun blockId(level: ClientLevel, pos: BlockPos): String =
-        BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).block).toString()
 
     private fun loadStore(): Boolean {
         val error = store.load()
@@ -270,7 +238,7 @@ internal object DungeonWaypoints : Feature(
             pos = room.frame.relative(RoomPos(target.x, target.y, target.z)),
             argb = ARGB.opaque(typeColors.getValue(type).value),
             filled = placeFilled.value,
-            depth = placeDepth.value,
+            depth = true,
             shape = room.frame.relativeShape(blockShape(target)),
             title = title,
             type = type,
@@ -388,24 +356,26 @@ internal object DungeonWaypoints : Feature(
         val preview = if (editMode) targetBlock() else null
         if (visible.isEmpty() && preview == null) return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        for ((depth, group) in visible.groupBy { it.depth }) {
-            WorldRenderUtil.drawGizmos(event.context, throughWalls = !depth) {
-                for (waypoint in group) {
-                    val real = room.frame.real(waypoint.pos)
-                    val box = room.frame.realShape(waypoint.shape).move(real.x.toDouble(), real.y.toDouble(), real.z.toDouble())
-                    val stroke = ARGB.opaque(waypoint.argb)
-                    WorldRenderUtil.emitBox(this, box, stroke, if (waypoint.filled) ColorUtil.withAlpha(stroke, FILL_ALPHA) else 0)
-                    val title = waypoint.title
-                    if (labels.value && title != null) {
-                        val center = box.center
-                        WorldRenderUtil.emitDistanceText(this, camera, center.x, box.maxY + 0.5, center.z, title, stroke)
-                    }
+        WorldRenderUtil.drawGizmos(event.context) {
+            for (waypoint in visible) {
+                val real = room.frame.real(waypoint.pos)
+                val box = room.frame.realShape(waypoint.shape).move(real.x.toDouble(), real.y.toDouble(), real.z.toDouble())
+                val stroke = ARGB.opaque(waypoint.argb)
+                WorldRenderUtil.emitBox(this, box, stroke, if (waypoint.filled) ColorUtil.withAlpha(stroke, FILL_ALPHA) else 0)
+                val title = waypoint.title
+                if (labels.value && title != null) {
+                    val center = box.center
+                    val scale = labelScale.value.toFloat()
+                    WorldRenderUtil.emitDistanceText(
+                        this, camera, center.x, box.maxY + 0.5, center.z, title, stroke,
+                        baseScale = LABEL_BASE_SCALE * scale, minScale = LABEL_MIN_SCALE * scale,
+                    )
                 }
             }
         }
         if (preview != null) {
             val color = ARGB.opaque(typeColors.getValue(selectedType()).value)
-            WorldRenderUtil.drawGizmos(event.context, throughWalls = true) {
+            WorldRenderUtil.drawGizmos(event.context) {
                 WorldRenderUtil.emitBox(this, blockShape(preview).move(preview.x.toDouble(), preview.y.toDouble(), preview.z.toDouble()), color)
             }
         }

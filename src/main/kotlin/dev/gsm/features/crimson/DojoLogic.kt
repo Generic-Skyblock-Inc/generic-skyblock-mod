@@ -2,6 +2,7 @@ package dev.gsm.features.crimson
 
 import dev.gsm.util.stripFormatting
 import net.minecraft.world.phys.Vec3
+import java.util.Locale
 
 internal enum class DojoChallenge(val label: String) {
     FORCE("Force"), STAMINA("Stamina"), MASTERY("Mastery"), DISCIPLINE("Discipline"),
@@ -264,5 +265,44 @@ internal class FireballPaths {
 
     private companion object {
         const val MIN_TRAVEL = 0.02
+    }
+}
+
+internal object DojoRanks {
+    enum class Belt(val label: String, val points: Int) {
+        WHITE("white", 0), YELLOW("yellow", 1_000), GREEN("green", 2_000),
+        BLUE("blue", 4_000), BROWN("brown", 6_000), BLACK("black", 7_000),
+    }
+
+    data class TestRank(val challenge: DojoChallenge, val rank: String, val score: Int)
+    data class Summary(val tests: List<TestRank>, val total: Int, val belt: Belt, val next: Belt?) {
+        val pointsToNext: Int? get() = next?.let { it.points - total }
+    }
+
+    const val MENU_TITLE = "Challenges"
+
+    private val testName = Regex("""Test of (\w+)""")
+    private val rankLine = Regex("""Your Rank: (\S+) \((\d+)\)""")
+
+    fun test(itemName: String, lore: List<String>): TestRank? {
+        val name = testName.matchEntire(stripFormatting(itemName).trim())?.groupValues?.get(1) ?: return null
+        val challenge = DojoChallenge.fromLabel(name) ?: return null
+        val match = lore.firstNotNullOfOrNull { rankLine.find(stripFormatting(it)) } ?: return null
+        return TestRank(challenge, match.groupValues[1], match.groupValues[2].toIntOrNull() ?: return null)
+    }
+
+    fun summary(tests: List<TestRank>): Summary? {
+        if (tests.isEmpty()) return null
+        val total = tests.sumOf(TestRank::score)
+        val belt = Belt.entries.last { total >= it.points }
+        return Summary(tests.sortedBy { it.challenge.ordinal }, total, belt, Belt.entries.getOrNull(belt.ordinal + 1))
+    }
+
+    fun lines(summary: Summary): List<String> = buildList {
+        for (test in summary.tests) add(String.format(Locale.ROOT, "%s: %s (%,d)", test.challenge.label.lowercase(Locale.ROOT), test.rank, test.score))
+        add(String.format(Locale.ROOT, "total: %,d · %s belt", summary.total, summary.belt.label))
+        val next = summary.next
+        val needed = summary.pointsToNext
+        if (next != null && needed != null) add(String.format(Locale.ROOT, "%s belt in %,d", next.label, needed))
     }
 }

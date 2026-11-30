@@ -1,6 +1,8 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.Setting
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -11,12 +13,14 @@ import dev.gsm.util.TimedMatch
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundEvents
 import java.util.regex.PatternSyntaxException
 
 internal object ChatRules : Feature(
-    "chat_rules", "Chat Rules", "hides or replaces messages that match your rules", Category.CHAT,
+    "chat_rules", "Chat Rules", "hides, replaces or alerts on messages that match your rules", Category.CHAT,
 ) {
     private const val CUSTOM_RULES = 3
+    private const val NOTIFICATIONS = 3
 
     private val builtIn = multiSelect("built_in", "Built-in filters", ChatRulesLogic.BuiltIn.entries.map { it.label },
         ChatRulesLogic.BuiltIn.entries.mapTo(mutableSetOf()) { it.label })
@@ -28,11 +32,37 @@ internal object ChatRules : Feature(
                 text("rule_${number}_replacement", "Replacement").describedAs("blank hides the message, & for colors")
         }
     }
+    private val notificationSlots = (1..NOTIFICATIONS).map { number ->
+        group("Notification $number") {
+            NotificationSlot(
+                text("notify_${number}_pattern", "match text"),
+                toggle("notify_${number}_regex", "regex"),
+                text("notify_${number}_title", "title").describedAs("blank shows the match text, & for colors"),
+                toggle("notify_${number}_sound", "sound", true),
+            )
+        }
+    }
     private var compiledFrom: List<Pair<String, String>>? = null
+    private var notificationsFrom: List<ChatRulesLogic.NotificationInput>? = null
+    private var notifications = emptyList<ChatRulesLogic.Notification>()
     private var compiled = emptyList<ChatRulesLogic.Rule>()
     private var replaying = false
 
+    private class NotificationSlot(
+        val pattern: Setting<String>, val regex: Setting<Boolean>, val title: Setting<String>, val sound: Setting<Boolean>,
+    ) {
+        fun input() = ChatRulesLogic.NotificationInput(pattern.value, regex.value, title.value, sound.value)
+    }
+
     init {
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (replaying || event.actionbar) return@listen
+            val outcome = ChatRulesLogic.notify(event.plain, notifications())
+            disableSlowNotifications(outcome.timedOut)
+            val first = outcome.matched.firstOrNull() ?: return@listen
+            ClientFeedback.sendTitle(first.title, stay = 40)
+            if (outcome.matched.any { it.sound }) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 1.2f)
+        }
         listen<ChatReceiveCheck>(GsmMod.events) { event ->
             if (replaying || event.message.actionbar) return@listen
             val line = event.message.plain
@@ -74,6 +104,29 @@ internal object ChatRules : Feature(
         return compiled
     }
 
+    private fun notifications(): List<ChatRulesLogic.Notification> {
+        val current = notificationSlots.map(NotificationSlot::input)
+        if (current == notificationsFrom) return notifications
+        notificationsFrom = current
+        notifications = current.mapIndexedNotNull { index, input ->
+            try {
+                ChatRulesLogic.compileNotification(input)
+            } catch (error: PatternSyntaxException) {
+                ClientFeedback.sendClientMessage("notification ${index + 1} has an invalid pattern: ${error.description}")
+                null
+            }
+        }
+        return notifications
+    }
+
+    private fun disableSlowNotifications(slow: List<ChatRulesLogic.Notification>) {
+        if (slow.isEmpty()) return
+        notifications = notifications - slow.toSet()
+        for (notification in slow) {
+            ClientFeedback.sendClientMessage("notification /${notification.pattern.pattern}/ took too long to match and was turned off")
+        }
+    }
+
     private fun disableSlowRules(slow: List<ChatRulesLogic.Rule>) {
         if (slow.isEmpty()) return
         compiled = compiled - slow.toSet()
@@ -108,6 +161,12 @@ internal object ChatRulesLogic {
     data class Rule(val pattern: Regex, val replacement: String?)
 
     data class Outcome(val action: Action?, val timedOut: List<Rule>)
+
+    data class NotificationInput(val pattern: String, val regex: Boolean, val title: String, val sound: Boolean)
+
+    data class Notification(val pattern: Regex, val title: String, val sound: Boolean)
+
+    data class NotificationOutcome(val matched: List<Notification>, val timedOut: List<Notification>)
 
     private const val MAX_MATCH_LENGTH = 1024
     private const val MATCH_TIMEOUT_NANOS = 5_000_000L
@@ -144,5 +203,28 @@ internal object ChatRulesLogic {
             }
         }
         return Outcome(null, timedOut)
+    }
+
+    fun compileNotification(input: NotificationInput): Notification? {
+        val pattern = input.pattern.trim()
+        if (pattern.isEmpty()) return null
+        val compiled = if (input.regex) Regex(pattern) else Regex(Regex.escape(pattern), RegexOption.IGNORE_CASE)
+        val title = input.title.trim().ifEmpty { pattern }
+        return Notification(compiled, colorCode.replace(title, "§\$1"), input.sound)
+    }
+
+    fun notify(line: String, notifications: List<Notification>): NotificationOutcome {
+        if (notifications.isEmpty()) return NotificationOutcome(emptyList(), emptyList())
+        val clean = stripFormatting(line).trim().take(MAX_MATCH_LENGTH)
+        val matched = mutableListOf<Notification>()
+        val timedOut = mutableListOf<Notification>()
+        for (notification in notifications) {
+            when (DeadlineRegex.containsMatchIn(notification.pattern, clean, MATCH_TIMEOUT_NANOS)) {
+                TimedMatch.MATCHED -> matched += notification
+                TimedMatch.NOT_MATCHED -> Unit
+                TimedMatch.TIMED_OUT -> timedOut += notification
+            }
+        }
+        return NotificationOutcome(matched, timedOut)
     }
 }

@@ -16,7 +16,7 @@ internal enum class DungeonClass(val color: Int) {
 }
 
 internal enum class DungeonBonus(val label: String) {
-    MIMIC("Mimic killed"), PRINCE("Prince killed"),
+    MIMIC("Mimic killed"), PRINCE("Prince killed"), BAT("Bat killed"),
 }
 
 internal data class DungeonBonusEvent(val bonus: DungeonBonus, val reportedByParty: Boolean) : GsmEvent
@@ -33,10 +33,13 @@ internal object DungeonState {
     val splits = DungeonSplits()
     var teammates = emptyMap<String, DungeonClass>()
         private set
+    var scoreboardSeconds = 0
+        private set
 
     private var finished = false
     private var knownPuzzles = 0
     private var startedAt: Long? = null
+    private var endedAt: Long? = null
 
     private val startCountdown = Regex("""(?:Dungeon starts in|Starting in) ([1-4]) seconds?\.""")
     private val cleared = Regex("""Cleared: (\d+(?:\.\d+)?)%(?: \(\d+\))?(?: [A-S]\+?)?""")
@@ -81,6 +84,8 @@ internal object DungeonState {
         teammates = emptyMap()
         finished = false
         startedAt = null
+        endedAt = null
+        scoreboardSeconds = 0
     }
 
     private fun onTextUpdate(skyBlock: SkyBlockState, event: SkyBlockTextUpdateEvent) {
@@ -115,6 +120,7 @@ internal object DungeonState {
             val time = readElapsed(line)
             if (time != null && !finished) {
                 if (time > 0 && startedAt == null) startedAt = nowMs() - time * 1000L
+                scoreboardSeconds = maxOf(scoreboardSeconds, time)
                 state = state.copy(elapsedSeconds = maxOf(state.elapsedSeconds, time))
             }
             cleared.matchEntire(line)?.let { match ->
@@ -172,23 +178,24 @@ internal object DungeonState {
         }
         if (line == "☠ Defeat ☠" || line == "DEFEAT") {
             progress = (progress ?: state).copy(abandoned = true)
-            finished = true
+            finish()
             return
         }
         if (line.startsWith("Time Elapsed:")) {
             readElapsed(line)?.let {
                 progress = (progress ?: state).copy(elapsedSeconds = it)
-                finished = true
+                scoreboardSeconds = it
+                finish()
             }
         }
         if (line == "A Prince falls. +1 Bonus Score") markBonus(events, DungeonBonus.PRINCE)
-        if (line == "A Bat has been slain. +1 Bonus Score") markBat()
+        if (line == "A Bat has been slain. +1 Bonus Score") markBonus(events, DungeonBonus.BAT)
         if (line == "Mimic killed!" || line == "Mimic dead!") markBonus(events, DungeonBonus.MIMIC)
         val message = party.matchEntire(line)?.groupValues?.get(1)
         if (message != null) {
             if (mimicMessage.matches(message)) markBonus(events, DungeonBonus.MIMIC, reportedByParty = true)
             if (princeMessage.matches(message)) markBonus(events, DungeonBonus.PRINCE, reportedByParty = true)
-            if (batMessage.matches(message)) markBat()
+            if (batMessage.matches(message)) markBonus(events, DungeonBonus.BAT, reportedByParty = true)
         }
     }
 
@@ -203,13 +210,19 @@ internal object DungeonState {
                 if (state.princeKilled) return
                 state.copy(princeKilled = true)
             }
+            DungeonBonus.BAT -> {
+                if (state.batKilled) return
+                state.copy(batKilled = true)
+            }
         }
         events.post(DungeonBonusEvent(bonus, reportedByParty))
     }
 
-    private fun markBat() {
-        val state = progress ?: return
-        if (!state.batKilled) progress = state.copy(batKilled = true)
+    fun realElapsedMs(): Long? = startedAt?.let { ((endedAt ?: nowMs()) - it).coerceAtLeast(0) }
+
+    private fun finish() {
+        if (!finished) endedAt = nowMs()
+        finished = true
     }
 
     private fun runSeconds(): Int =

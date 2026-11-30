@@ -1,5 +1,6 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.util.stripFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.world.item.DyeColor
 
@@ -57,6 +58,40 @@ internal object FloorBossLogic {
 
     fun purplePadReads(crushAt: Long): List<Long> =
         listOf(crushAt - PURPLE_PAD_LEAD - STORM_CHECK_PERIOD, crushAt - PURPLE_PAD_LEAD)
+}
+
+internal enum class BossTimerFormat(val label: String) {
+    SECONDS_AND_TICKS("seconds and ticks"),
+    SECONDS("seconds"),
+    TICKS("ticks");
+
+    fun format(ticks: Int): String = when (this) {
+        SECONDS_AND_TICKS -> "${tickSeconds(ticks)} (${ticks}t)"
+        SECONDS -> tickSeconds(ticks)
+        TICKS -> "${ticks}t"
+    }
+
+    companion object {
+        fun fromLabel(label: String): BossTimerFormat = entries.firstOrNull { it.label == label } ?: SECONDS_AND_TICKS
+    }
+}
+
+internal class LividNameReveal {
+    private var initial: String? = null
+    private var revealed = false
+
+    fun observe(target: String?, invulnerabilityOver: Boolean): String? {
+        if (revealed || target == null) return null
+        val first = initial ?: target.also { initial = it }
+        if (target == first && !invulnerabilityOver) return null
+        revealed = true
+        return target
+    }
+
+    fun clear() {
+        initial = null
+        revealed = false
+    }
 }
 
 internal fun ticksLeft(deadline: Long?, now: Long): Int? =
@@ -205,5 +240,108 @@ internal class FloorSevenTimers {
         terminalsAt = null
         crushAt = null
         pickers.clear()
+    }
+}
+
+internal object ThornLogic {
+    const val SPIRIT_BOW_NAME = "Spirit Bow"
+    private val normalLamps = listOf(
+        BlockPos(-3, 77, 33), BlockPos(-9, 77, 31), BlockPos(-16, 77, 26), BlockPos(-20, 77, 20), BlockPos(-23, 77, 13),
+        BlockPos(-24, 77, 6), BlockPos(-24, 77, 0), BlockPos(-22, 77, -7), BlockPos(-18, 77, -13), BlockPos(-12, 77, -19),
+        BlockPos(-5, 77, -22), BlockPos(1, 77, -24), BlockPos(8, 77, -24), BlockPos(14, 77, -23), BlockPos(21, 77, -19),
+        BlockPos(27, 77, -14), BlockPos(31, 77, -8), BlockPos(33, 77, -1), BlockPos(34, 77, 5), BlockPos(33, 77, 12),
+        BlockPos(31, 77, 19), BlockPos(27, 77, 25), BlockPos(20, 77, 30), BlockPos(14, 77, 33), BlockPos(7, 77, 34),
+    )
+    private val masterLamps = listOf(
+        BlockPos(-2, 77, 33), BlockPos(-7, 77, 32), BlockPos(-13, 77, 28), BlockPos(-17, 77, 24), BlockPos(-21, 77, 18),
+        BlockPos(-23, 77, 13), BlockPos(-24, 77, 7), BlockPos(-24, 77, 2), BlockPos(-23, 77, -4), BlockPos(-21, 77, -9),
+        BlockPos(-17, 77, -14), BlockPos(-12, 77, -19), BlockPos(-6, 77, -22), BlockPos(-1, 77, -23), BlockPos(5, 77, -24),
+        BlockPos(10, 77, -24), BlockPos(16, 77, -22), BlockPos(21, 77, -19), BlockPos(27, 77, -15), BlockPos(30, 77, -10),
+        BlockPos(32, 77, -5), BlockPos(34, 77, 1), BlockPos(34, 77, 7), BlockPos(33, 77, 12), BlockPos(31, 77, 18),
+        BlockPos(28, 77, 23), BlockPos(23, 77, 28), BlockPos(18, 77, 31), BlockPos(12, 77, 33), BlockPos(7, 77, 34),
+    )
+
+    fun bearLamps(floor: DungeonFloor): List<BlockPos> = if (floor == DungeonFloor.M4) masterLamps else normalLamps
+}
+
+internal class SpiritBowTimer {
+    private var expiresAt: Long? = null
+
+    fun observeChat(line: String, now: Long) {
+        when {
+            line == DROPPED -> expiresAt = now + DROPPED_TICKS
+            line == DISINTEGRATED || isShotResolved(line) -> expiresAt = null
+        }
+    }
+
+    fun observeTitle(title: String, now: Long) {
+        if (title.contains(PICKED_UP, ignoreCase = true)) expiresAt = now + HELD_TICKS
+    }
+
+    fun remaining(now: Long): Int? = ticksLeft(expiresAt, now)
+
+    fun clear() {
+        expiresAt = null
+    }
+
+    private fun isShotResolved(line: String): Boolean = when {
+        line.startsWith(THORN_PREFIX) -> thornHitLines.any(line::contains)
+        line.startsWith(CROWD_PREFIX) -> crowdLines.any(line::contains)
+        else -> false
+    }
+
+    companion object {
+        const val DROPPED_TICKS = 320
+        const val HELD_TICKS = 420
+        const val DROPPED = "The Spirit Bow has dropped!"
+        const val DISINTEGRATED = "The Spirit Bow disintegrates as you fire off the shot!"
+        private const val PICKED_UP = "picked up"
+        private const val THORN_PREFIX = "[BOSS] Thorn: "
+        private const val CROWD_PREFIX = "[CROWD]"
+        private val thornHitLines = listOf("another wound", "My energy, it goes away", "dizzy", "a delicate feeling")
+        private val crowdLines = listOf(
+            "That wasn't fair!!!", "how to damage", "Cheaters!", "BOOOO", "missing easy shots like that", "missed the shot!",
+            "Keep dodging", "no thumbs", "can't aim",
+        )
+    }
+}
+
+internal object LividLogic {
+    private val lividNames = FloorBossLogic.lividNames.values.map { "$it Livid" }
+
+    fun isWrongLivid(entityName: String, correct: String): Boolean {
+        val name = stripFormatting(entityName)
+        return !name.contains(correct) && lividNames.any(name::contains)
+    }
+}
+
+internal class GiantLabels {
+    var active = false
+        private set
+
+    fun observeChat(line: String) {
+        if (!line.startsWith(SADAN_PREFIX)) return
+        when {
+            GIANTS_RELEASED in line -> active = true
+            SADAN_DEFEATED.any { it in line } -> active = false
+        }
+    }
+
+    fun clear() {
+        active = false
+    }
+
+    companion object {
+        const val FEET_OFFSET = 10.0
+        private const val SADAN_PREFIX = "[BOSS] Sadan"
+        private const val GIANTS_RELEASED = "My giants! Unleashed!"
+        private val SADAN_DEFEATED = listOf("It was inevitable.", "NOOOOOOOOO")
+        private val namedGiants = listOf("The Diamond Giant", "Bigfoot", "L.A.S.R.", "Jolly Pink Giant", "Mutant Giant")
+
+        fun isGiantLabel(raw: String, sadanIsPlayer: Boolean): Boolean {
+            val name = stripFormatting(raw)
+            if ('❤' !in name) return false
+            return (!sadanIsPlayer && "﴾ Sadan" in name) || "Giant" in name || namedGiants.any { it in name }
+        }
     }
 }

@@ -18,9 +18,11 @@ internal object ItemBadges : Feature(
     private val badgeToggles = arrayOf(
         Kind.PET_LEVEL to toggle("pet_level", "Pet level", true),
         Kind.STARS to toggle("stars", "Dungeon stars", true),
+        Kind.BOOK_INITIALS to toggle("book_initials", "book enchant initials").describedAs("like S7 for sharpness 7"),
         Kind.BOOK_TIER to toggle("book_tier", "Book and shard tier", true),
-        Kind.MINION_AND_CAKE to toggle("minion_and_cake", "Minion, potion, Kuudra and cake tier", true),
+        Kind.MINION_AND_CAKE to toggle("minion_and_cake", "minion, potion, kuudra, skull and cake tier", true),
         Kind.DRILL_FUEL to toggle("drill_fuel", "Drill fuel", true),
+        Kind.MENU_LEVEL to toggle("menu_level", "skill and collection levels in menus"),
     )
     private val recombIndicator = toggle("recomb_indicator", "Upgrade indicator")
     private val badgeScale = slider("badge_scale", "Badge scale", 0.6, 0.45..0.85)

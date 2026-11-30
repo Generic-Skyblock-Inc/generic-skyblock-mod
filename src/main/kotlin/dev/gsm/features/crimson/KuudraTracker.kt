@@ -20,13 +20,21 @@ internal class KuudraTracker {
     }
 
     data class Split(val phase: Phase, val durationMs: Long)
-    data class Update(val entered: Phase? = null, val previousSplit: Split? = null, val freshActivated: Boolean = false)
+    data class SupplyPickup(val player: String, val count: Int, val elapsedMs: Long, val own: Boolean)
+    data class Update(
+        val entered: Phase? = null,
+        val previousSplit: Split? = null,
+        val freshActivated: Boolean = false,
+        val supply: SupplyPickup? = null,
+    )
 
     var phase = Phase.NONE
         private set
     var suppliesRecovered = 0
         private set
     var buildPercent = 0
+        private set
+    var builders = 0
         private set
 
     private val completedSplits = mutableListOf<Split>()
@@ -76,8 +84,13 @@ internal class KuudraTracker {
         if (phase == Phase.NONE || phase == Phase.COMPLETE) return null
 
         if (phase == Phase.SUPPLIES) {
-            supplyRecovered.matchEntire(message)?.groupValues?.get(1)?.toInt()?.let { count ->
-                suppliesRecovered = maxOf(suppliesRecovered, count)
+            supplyRecovered.matchEntire(message)?.let { match ->
+                val player = match.groupValues[1]
+                val count = match.groupValues[2].toInt()
+                if (count <= suppliesRecovered) return null
+                suppliesRecovered = count
+                val elapsed = phaseElapsedMs(now) ?: return null
+                return Update(supply = SupplyPickup(player, count, elapsed, player.equals(localPlayer, ignoreCase = true)))
             }
         }
         if (message == OWN_FRESH) {
@@ -96,8 +109,10 @@ internal class KuudraTracker {
 
     fun observeBuildProgress(text: String) {
         if (phase != Phase.BUILD) return
-        val percent = buildProgress.find(stripFormatting(text))?.groupValues?.get(1)?.toIntOrNull() ?: return
+        val match = buildProgress.find(stripFormatting(text)) ?: return
+        val percent = match.groupValues[1].toIntOrNull() ?: return
         if (percent in 0..100) buildPercent = maxOf(buildPercent, percent)
+        match.groups[2]?.value?.toIntOrNull()?.let { builders = it }
     }
 
     fun markSupplyPlaced(pile: SupplyPile) {
@@ -108,6 +123,7 @@ internal class KuudraTracker {
         phase = Phase.NONE
         suppliesRecovered = 0
         buildPercent = 0
+        builders = 0
         completedSplits.clear()
         placedSupplies.clear()
         freshers.clear()
@@ -128,7 +144,10 @@ internal class KuudraTracker {
             suppliesRecovered = SupplyPile.entries.size
             placedSupplies.addAll(SupplyPile.entries)
         }
-        if (next >= Phase.EATEN) buildPercent = 100
+        if (next >= Phase.EATEN) {
+            buildPercent = 100
+            builders = 0
+        }
         phase = next
         phaseStartedAt = now.takeUnless { next == Phase.COMPLETE }
         if (next == Phase.COMPLETE) {
@@ -144,7 +163,7 @@ internal class KuudraTracker {
 
     private companion object {
         const val ARENA_ENTITY_MAX_HEALTH = 100_000f
-        const val INFERNAL_LAIR_ENTITY_HEALTH = 24_000f
+        const val INFERNAL_LAIR_ENTITY_HEALTH = 25_000f
         const val ELLE = "[NPC] Elle: "
         const val START = ELLE + "Okay adventurers, I will go and fish up Kuudra!"
         const val START_WITH_LAVA = ELLE + "Okay adventurers, I will go and fish up Kuudra from the lava!"
@@ -157,11 +176,11 @@ internal class KuudraTracker {
         const val OWN_FRESH = "Your Fresh Tools Perk bonus doubles your building speed for the next 10 seconds!"
         const val RANK = "(?:\\[[^]]+]\\s*)?"
 
-        val supplyRecovered = Regex("""$RANK\w{1,16} recovered one of Elle's supplies! \(([1-6])/6\)""")
+        val supplyRecovered = Regex("""$RANK(\w{1,16}) recovered one of Elle's supplies! \(([1-6])/6\)""")
         val eaten = Regex("""$RANK(?!Elle )\w{1,16} has been eaten by Kuudra!""")
         val podDestroyed = Regex("""$RANK\w{1,16} destroyed one of Kuudra's pods!""")
         val partyFresh = Regex("""Party >\s*$RANK(\w{1,16}):\s*FRESH""", RegexOption.IGNORE_CASE)
-        val buildProgress = Regex("""Building Progress:? (\d{1,3})%""")
+        val buildProgress = Regex("""Building Progress:? (\d{1,3})%(?: \((\d+) Players? Helping\))?""")
     }
 }
 
@@ -187,6 +206,7 @@ internal object KuudraChestProfit {
     }
 
     data class Cost(val coins: Long = 0, val key: Key? = null, val keyCount: Int = 1)
+    data class KeyPrice(val coins: Double, val crafted: Boolean)
     data class Reward(val name: String, val marketId: String?, val count: Int, val lore: List<String> = emptyList())
     data class Profit(val rewardValues: List<Double?>, val cost: Double, val estimated: Boolean) {
         val gross: Double = rewardValues.sumOf { it ?: 0.0 }
@@ -257,19 +277,19 @@ internal object KuudraChestProfit {
                 rewardPrice(reward, name, price)?.times(count)
             }
         }
-        val key = cost.key
-        val keyQuote = key?.let { price(it.id) }
-        val keyValue = when {
-            key == null -> 0.0
-            keyQuote != null -> keyQuote
-            else -> {
-                val material = listOfNotNull(replacementPrice("ENCHANTED_MYCELIUM"), replacementPrice("ENCHANTED_RED_SAND")).minOrNull()
-                val star = replacementPrice("CORRUPTED_NETHER_STAR")
-                key.baseCoins + key.materials * (material ?: 0.0) + 2 * (star ?: 0.0)
-            }
-        }
-        return Profit(values, cost.coins + cost.keyCount * keyValue, values.any { it == null } || (key != null && keyQuote == null))
+        val keyPrice = cost.key?.let { keyPrice(it, price, replacementPrice) }
+        val keyValue = keyPrice?.coins ?: 0.0
+        return Profit(values, cost.coins + cost.keyCount * keyValue, values.any { it == null } || keyPrice?.crafted == true)
     }
+
+    fun keyPrice(key: Key, price: (String) -> Double?, replacementPrice: (String) -> Double? = price): KeyPrice {
+        price(key.id)?.let { return KeyPrice(it, crafted = false) }
+        val material = listOfNotNull(replacementPrice("ENCHANTED_MYCELIUM"), replacementPrice("ENCHANTED_RED_SAND")).minOrNull()
+        val star = replacementPrice("CORRUPTED_NETHER_STAR")
+        return KeyPrice(key.baseCoins + key.materials * (material ?: 0.0) + 2 * (star ?: 0.0), crafted = true)
+    }
+
+    fun keyById(id: String?): Key? = Key.entries.firstOrNull { it.id == id }
 
     private fun rewardPrice(reward: Reward, name: String, price: (String) -> Double?): Double? {
         reward.marketId?.let(price)?.let { return it }

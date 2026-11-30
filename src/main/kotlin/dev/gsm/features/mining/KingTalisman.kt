@@ -1,0 +1,89 @@
+package dev.gsm.features.mining
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.mining.KingTalismanLogic.Row
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ClientFeedback
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+
+internal object KingTalisman : Feature(
+    "king_talisman", "King Talisman Helper", "tracks which dwarven kings you have talked to",
+    Category.MINING, setOf(SkyBlockIsland.DWARVEN_MINES),
+) {
+    private val hud = hud("king_hud", "King talisman", HudBounds(x = 8f, y = 300f), listOf(
+        "next king: Erren in 12m",
+    ))
+
+    private var checkedScreen: AbstractContainerScreen<*>? = null
+
+    init {
+        action("reset_kings", "Reset kings") { resetKings() }.describedAs("for the current profile")
+        listen<TabListUpdateEvent>(GsmMod.events) { MiningProfileStore.observeTab(it.lines) }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (event.actionbar) return@listen
+            if (GsmMod.skyBlock.onHypixel) MiningProfileStore.observeChat(event.plain)
+            if (KingTalismanLogic.isTalismanReceived(event.plain)) visit(KingTalismanLogic.kings)
+        }
+        listen<ContainerRenderEvent>(GsmMod.events, handler = ::checkCommissionsMenu)
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            MiningProfileStore.worldChanged()
+            checkedScreen = null
+        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            MiningProfileStore.disconnected()
+            checkedScreen = null
+        }
+        HudManager.registerTextHud(this, hud, "King talisman", ::hudLines)
+    }
+
+    private fun checkCommissionsMenu(event: ContainerRenderEvent) {
+        if (checkedScreen === event.screen) return
+        checkedScreen = event.screen
+        if (event.screen.title.string.trim() != KingTalismanLogic.COMMISSIONS_MENU || !nearKing()) return
+        visit(listOf(KingTalismanLogic.current(System.currentTimeMillis()).king))
+    }
+
+    private fun nearKing(): Boolean {
+        val player = Minecraft.getInstance().player ?: return false
+        return GsmMod.skyBlock.area == KingTalismanLogic.PALACE_AREA &&
+            player.position().distanceTo(KingTalismanLogic.kingPosition) < KingTalismanLogic.VISIT_RANGE
+    }
+
+    private fun visit(kings: List<String>) {
+        MiningProfileStore.update { data ->
+            val visited = (data.kingsVisited + kings).distinct().sortedBy(KingTalismanLogic.kings::indexOf)
+            data.copy(kingsVisited = visited)
+        }
+    }
+
+    private fun resetKings() {
+        if (MiningProfileStore.update { it.copy(kingsVisited = emptyList()) }) ClientFeedback.sendClientMessage("king talisman: kings reset")
+        else ClientFeedback.sendClientMessage("king talisman: profile not known yet")
+    }
+
+    private fun hudLines(): List<String> {
+        val visited = MiningProfileStore.current()?.kingsVisited ?: return emptyList()
+        val now = System.currentTimeMillis()
+        if (visited.size == KingTalismanLogic.kings.size) return emptyList()
+        if (nearKing()) return KingTalismanLogic.rows(now, visited).map(::rowLine)
+        val next = KingTalismanLogic.nextMissing(now, visited) ?: return emptyList()
+        return listOf("next king: ${next.king} ${timing(next)}")
+    }
+
+    private fun rowLine(row: Row): String = "${row.king}: " + if (row.visited) "done" else timing(row)
+
+    private fun timing(row: Row): String {
+        val time = KingTalismanLogic.shortDuration(row.untilMs)
+        return if (row.active) "now ($time left)" else "in $time"
+    }
+}

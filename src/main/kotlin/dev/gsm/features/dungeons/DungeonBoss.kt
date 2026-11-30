@@ -10,6 +10,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.boss.BossBarHealth
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -23,12 +24,14 @@ internal object DungeonBoss : Feature(
     private val bloodAlerts = toggle("blood_alerts", "Blood alerts", true)
     private val keyAlerts = toggle("key_alerts", "Key alerts", true)
     private val bossPhaseAlerts = toggle("boss_phase_alerts", "Boss phase alerts", true)
+    private val phaseTimesInChat = toggle("phase_times_chat", "phase times in chat")
     private val goldorHud = hud(
         "goldor_hud", "Goldor progress", HudBounds(x = 0f, y = 52f, anchor = HudAnchor.TOP_CENTER),
         listOf("Stage 2/4 · 4/8"),
     )
     private val announceLeap = toggle("announce_leap", "Announce leaps in party chat")
     private val announceBloodReady = toggle("announce_blood_ready", "Announce blood in party chat")
+    private val bossBarHealthNumbers = toggle("boss_bar_health", "boss bar health", true)
     private val tracker = DungeonBossTracker()
 
     init {
@@ -47,6 +50,12 @@ internal object DungeonBoss : Feature(
     }
 
     override fun onDisable() = tracker.clear()
+
+    fun bossBarHealth(barName: String, progress: Float): String? {
+        if (!enabled || !bossBarHealthNumbers.value || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return null
+        val floor = DungeonState.progress?.floor ?: return null
+        return BossBarHealth.label(barName, progress, floor)
+    }
 
     private fun handle(message: DungeonBossMessage) {
         when (message) {
@@ -89,11 +98,17 @@ internal object DungeonBoss : Feature(
         }
         val transition = tracker.enter(phase, nowMs()) ?: return
         if (bossPhaseAlerts.value) PopupManager.banner(phase.label, transition.previousSplit?.let(::formatSplit).orEmpty())
+        transition.previousSplit?.let(::printSplit)
     }
 
     private fun finishPhase(phase: DungeonBossPhase) {
         val split = tracker.finish(phase, nowMs()) ?: return
         if (bossPhaseAlerts.value) PopupManager.toast("${phase.label} complete", formatDuration(split.durationMs))
+        printSplit(split)
+    }
+
+    private fun printSplit(split: DungeonBossTracker.PhaseSplit) {
+        if (phaseTimesInChat.value) ClientFeedback.sendClientMessage(formatSplit(split))
     }
 
     private fun formatSplit(split: DungeonBossTracker.PhaseSplit): String =

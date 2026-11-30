@@ -1,0 +1,442 @@
+package dev.gsm.features.dungeons.routes
+
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import dev.gsm.GsmMod
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.event.SoundEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.DungeonRoomTracker
+import dev.gsm.features.dungeons.DungeonState
+import dev.gsm.features.dungeons.IdentifiedRoom
+import dev.gsm.features.dungeons.RoomTile
+import dev.gsm.features.dungeons.SecretWaypointLogic
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.InputUtil
+import dev.gsm.util.WorldRenderUtil
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
+import net.fabricmc.fabric.api.event.player.UseBlockCallback
+import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.BlockPos
+import net.minecraft.gizmos.GizmoPrimitives
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.ChestBlock
+import net.minecraft.world.level.block.entity.SkullBlockEntity
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
+import org.slf4j.LoggerFactory
+import java.io.IOException
+import java.nio.file.Path
+import kotlin.math.floor
+
+internal object SecretRoutes : Feature(
+    "secret_routes", "Secret Routes", "record your own route per room and follow it",
+    Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
+) {
+    private val pathColor = group("colors") { color("path_color", "path", 0x55FFFF) }
+    private val secretColor = group("colors") { color("secret_color", "secret", 0x55FF55) }
+    private val warpColor = group("colors") { color("warp_color", "etherwarp and aotv", 0xFFAA00) }
+    private val recordColor = group("colors") { color("record_color", "recording", 0xFF5555) }
+    private val lineWidth = group("rendering") { slider("line_width", "line width", 2.0, 1.0..5.0) }
+    private val labels = group("rendering") { toggle("labels", "step labels", true) }
+    private val recordKey = group("keys") { keybind("record_key", "start or stop recording") }
+    private val undoKey = group("keys") { keybind("undo_key", "remove last recorded step") }
+    private val skipKey = group("keys") { keybind("skip_key", "skip step") }
+    private val resetKey = group("keys") { keybind("reset_key", "restart room route") }
+    private val roomKey = group("keys") { keybind("room_key", "toggle route for this room") }
+
+    init {
+        group("routes") {
+            action("export", "copy routes as json") { exportRoutes() }
+            action("import", "import routes from clipboard") { importRoutes() }
+            action("clear_room", "delete current room route") { clearRoom() }
+        }
+    }
+
+    private const val TELEPORT_DISTANCE_SQ = 16.0
+    private const val BAT_SOUND_RANGE_SQ = 144.0
+    private const val ITEM_PICKUP_RANGE_SQ = 36.0
+    private const val AOTV_MARKER_RADIUS = 0.3
+    private const val LABEL_BASE_SCALE = 0.035f
+    private const val LABEL_MIN_SCALE = 0.32f
+
+    private class Recording(val room: IdentifiedRoom, val recorder: RouteRecorder = RouteRecorder())
+
+    private val logger = LoggerFactory.getLogger(SecretRoutes::class.java)
+    private val storePath: Path by lazy { FabricLoader.getInstance().configDir.resolve("gsm/secret-routes.json") }
+    private val store by lazy { SecretRouteStore(storePath) }
+    private val rooms = DungeonRoomTracker()
+    private val progress = mutableMapOf<String, RouteProgress>()
+    private var recording: Recording? = null
+    private var lastFeet: Vec3? = null
+    private var wasSneaking = false
+    private var run = -1
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events) { event ->
+            val player = event.client.player ?: return@listen
+            val level = event.client.level ?: return@listen
+            if (run != DungeonState.run) {
+                clearRun()
+                run = DungeonState.run
+                loadStore()
+            }
+            rooms.update(level, player)
+            val feet = player.position()
+            val previousFeet = lastFeet
+            val sneaking = wasSneaking
+            lastFeet = feet
+            wasSneaking = player.isShiftKeyDown
+            val active = recording
+            if (active != null) record(active, previousFeet, feet, sneaking) else follow(feet)
+        }
+        listen<KeyPressEvent>(GsmMod.events) { event ->
+            if (event.consumed || Minecraft.getInstance().gui.screen() != null) return@listen
+            when {
+                InputUtil.matchesKey(recordKey.value, event.key) -> toggleRecording()
+                InputUtil.matchesKey(undoKey.value, event.key) -> undoStep()
+                InputUtil.matchesKey(skipKey.value, event.key) -> skipStep()
+                InputUtil.matchesKey(resetKey.value, event.key) -> resetRoute()
+                InputUtil.matchesKey(roomKey.value, event.key) -> toggleRoom()
+                else -> return@listen
+            }
+            event.consume()
+        }
+        listen<SoundEvent>(GsmMod.events, handler = ::onSound)
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        UseBlockCallback.EVENT.register { player, level, hand, hit ->
+            if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && active()) {
+                onUseBlock(level, hit.blockPos)
+            }
+            InteractionResult.PASS
+        }
+        ClientEntityEvents.ENTITY_UNLOAD.register { entity, _ ->
+            if (entity is ItemEntity && active()) onItemGone(entity)
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { clearRun() }
+    }
+
+    override fun onDisable() = clearRun()
+
+    private fun active() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS
+
+    internal fun guidingCurrentRoom(): Boolean {
+        if (!active()) return false
+        if (recording != null) return true
+        val room = rooms.current ?: return false
+        return progressFor(room)?.current != null
+    }
+
+    private fun clearRun() {
+        rooms.clear()
+        progress.clear()
+        recording = null
+        lastFeet = null
+        wasSneaking = false
+    }
+
+    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("routes")
+        .executes { result(showStatus()) }
+        .then(literal("record").executes { result(toggleRecording()) })
+        .then(literal("undo").executes { result(undoStep()) })
+        .then(literal("skip").executes { result(skipStep()) })
+        .then(literal("reset").executes { result(resetRoute()) })
+        .then(literal("toggle").executes { result(toggleRoom()) })
+        .then(literal("export").executes { result(exportRoutes()) })
+        .then(literal("import").executes { result(importRoutes()) })
+        .then(literal("clear").executes { result(clearRoom()) })
+
+    private fun result(succeeded: Boolean) = if (succeeded) 1 else 0
+
+    private fun message(text: String) = ClientFeedback.sendClientMessage("Secret Routes: $text")
+
+    private fun fail(text: String): Boolean {
+        message(text)
+        return false
+    }
+
+    private fun loadStore(): Boolean {
+        val error = store.load()
+        if (error != null) {
+            if (store.readable) logger.warn("Secret routes were corrupt, starting fresh", error)
+            else logger.warn("Could not read secret routes, not saving them until they load", error)
+        }
+        return store.readable
+    }
+
+    private fun edit(change: (SecretRoutePack) -> SecretRoutePack): Boolean {
+        if (!loadStore()) return fail("could not read the saved routes, nothing changed")
+        return try {
+            store.update(change)
+        } catch (error: IOException) {
+            logger.warn("Could not save secret routes", error)
+            fail("could not save routes")
+        }
+    }
+
+    private fun roomOrFail(): IdentifiedRoom? = rooms.current ?: run {
+        fail(if (enabled) "not in an identified dungeon room" else "enable Secret Routes first")
+        null
+    }
+
+    private fun showStatus(): Boolean {
+        val active = recording
+        val room = rooms.current
+        val text = when {
+            active != null -> "recording ${active.room.name}, ${active.recorder.recorded.size} steps"
+            room == null -> "no room identified"
+            else -> {
+                val route = store.pack[room.name]
+                val step = progress[room.name]?.let { "step ${it.index + 1}/${it.route.steps.size}" }
+                when {
+                    route == null -> "${room.name}, no route"
+                    !route.enabled -> "${room.name}, route off"
+                    else -> listOfNotNull(room.name, "${route.steps.size} steps", step).joinToString(", ")
+                }
+            }
+        }
+        message(text)
+        return true
+    }
+
+    private fun toggleRecording(): Boolean {
+        val active = recording
+        if (active != null) return saveRecording(active)
+        val room = roomOrFail() ?: return false
+        if (!loadStore()) return fail("could not read the saved routes")
+        val started = Recording(room)
+        lastFeet?.let { started.recorder.sample(room.frame.relativePoint(RoutePoint.of(it))) }
+        recording = started
+        message("recording ${room.name}, press again to save")
+        return true
+    }
+
+    private fun saveRecording(active: Recording): Boolean {
+        recording = null
+        val route = active.recorder.finish() ?: return fail("nothing recorded in ${active.room.name}")
+        if (!edit { it.with(active.room.name, route) }) return false
+        progress.remove(active.room.name)
+        message("saved ${route.steps.size} steps for ${active.room.name}")
+        return true
+    }
+
+    private fun undoStep(): Boolean {
+        val active = recording ?: return fail("not recording")
+        val removed = active.recorder.undo() ?: return fail("no steps to remove")
+        message("removed ${removed.type.label} step")
+        return true
+    }
+
+    private fun skipStep(): Boolean {
+        val room = roomOrFail() ?: return false
+        val current = progressFor(room) ?: return fail("no route for ${room.name}")
+        if (!current.skip()) return fail("route already done")
+        announce(current)
+        return true
+    }
+
+    private fun resetRoute(): Boolean {
+        val room = roomOrFail() ?: return false
+        val current = progressFor(room) ?: return fail("no route for ${room.name}")
+        current.reset()
+        message("route restarted")
+        return true
+    }
+
+    private fun toggleRoom(): Boolean {
+        val room = roomOrFail() ?: return false
+        loadStore()
+        val route = store.pack[room.name] ?: return fail("no route for ${room.name}")
+        if (!edit { it.with(room.name, route.copy(enabled = !route.enabled)) }) return false
+        progress.remove(room.name)
+        message("route for ${room.name} ${if (route.enabled) "off" else "on"}")
+        return true
+    }
+
+    private fun clearRoom(): Boolean {
+        val room = roomOrFail() ?: return false
+        loadStore()
+        if (store.pack[room.name] == null) return fail("no route for ${room.name}")
+        if (!edit { it.without(room.name) }) return false
+        progress.remove(room.name)
+        message("deleted route for ${room.name}")
+        return true
+    }
+
+    private fun exportRoutes(): Boolean {
+        if (!loadStore()) return fail("could not read the saved routes")
+        val pack = store.pack
+        if (pack.rooms.isEmpty()) return fail("no routes to export")
+        Minecraft.getInstance().keyboardHandler.clipboard = SecretRouteCodec.encode(pack)
+        message("copied ${pack.rooms.size} routes")
+        return true
+    }
+
+    private fun importRoutes(): Boolean {
+        val imported = try {
+            SecretRouteCodec.decode(Minecraft.getInstance().keyboardHandler.clipboard)
+        } catch (error: IllegalArgumentException) {
+            logger.debug("Clipboard did not hold secret routes", error)
+            return fail("clipboard has no valid routes")
+        }
+        if (imported.rooms.isEmpty()) return fail("clipboard has no routes")
+        if (!edit { it.merged(imported) }) return false
+        imported.rooms.keys.forEach(progress::remove)
+        message("imported ${imported.rooms.size} routes")
+        return true
+    }
+
+    private fun progressFor(room: IdentifiedRoom): RouteProgress? {
+        val route = store.pack[room.name]?.takeIf { it.enabled } ?: return null
+        val existing = progress[room.name]
+        if (existing != null && existing.route === route) return existing
+        return RouteProgress(route).also { progress[room.name] = it }
+    }
+
+    private fun announce(current: RouteProgress) {
+        val step = current.current
+        ClientFeedback.sendActionbar(
+            if (step == null) "route done" else "next ${step.type.label} ${current.index + 1}/${current.route.steps.size}",
+        )
+    }
+
+    private fun inside(room: IdentifiedRoom, point: Vec3) =
+        RoomTile.at(floor(point.x).toInt(), floor(point.z).toInt()) in room.tiles
+
+    private fun record(active: Recording, previousFeet: Vec3?, feet: Vec3, sneaking: Boolean) {
+        val room = active.room
+        if (rooms.current?.name != room.name || !inside(room, feet)) {
+            saveRecording(active)
+            return
+        }
+        val relative = room.frame.relativePoint(RoutePoint.of(feet))
+        if (previousFeet == null || previousFeet.distanceToSqr(feet) < TELEPORT_DISTANCE_SQ || !inside(room, previousFeet)) {
+            active.recorder.sample(relative)
+            return
+        }
+        val type = if (sneaking) RouteStepType.ETHERWARP else RouteStepType.AOTV
+        if (active.recorder.teleport(room.frame.relativePoint(RoutePoint.of(previousFeet)), relative, type)) {
+            ClientFeedback.sendActionbar("recorded ${type.label}")
+        }
+    }
+
+    private fun follow(feet: Vec3) {
+        val room = rooms.current ?: return
+        val current = progressFor(room) ?: return
+        if (current.reach(room.frame.relativePoint(RoutePoint.of(feet)))) announce(current)
+    }
+
+    private fun onSecret(type: RouteStepType, at: Vec3) {
+        val active = recording
+        if (active != null) {
+            if (!inside(active.room, at)) return
+            if (active.recorder.secret(type, active.room.frame.relativePoint(RoutePoint.of(at)))) {
+                ClientFeedback.sendActionbar("recorded ${type.label}")
+            }
+            return
+        }
+        val room = rooms.current?.takeIf { inside(it, at) } ?: return
+        val current = progressFor(room) ?: return
+        if (current.collect(type, room.frame.relativePoint(RoutePoint.of(at)))) announce(current)
+    }
+
+    private fun onUseBlock(level: ClientLevel, pos: BlockPos) {
+        val state = level.getBlockState(pos)
+        val type = when {
+            state.block is ChestBlock -> RouteStepType.CHEST
+            state.`is`(Blocks.LEVER) -> RouteStepType.LEVER
+            secretSkull(level, pos) -> RouteStepType.SKULL
+            else -> return
+        }
+        onSecret(type, Vec3.atCenterOf(pos))
+    }
+
+    private fun secretSkull(level: ClientLevel, pos: BlockPos): Boolean {
+        val skull = level.getBlockEntity(pos) as? SkullBlockEntity ?: return false
+        return SecretWaypointLogic.skullType(skull.ownerProfile?.partialProfile()?.id?.toString()) != null
+    }
+
+    private fun onSound(event: SoundEvent) {
+        val sound = event.sound
+        if (sound.identifier != SoundEvents.BAT_DEATH.location()) return
+        val player = Minecraft.getInstance().player ?: return
+        if (player.distanceToSqr(sound.x, sound.y, sound.z) > BAT_SOUND_RANGE_SQ) return
+        onSecret(RouteStepType.BAT, Vec3(sound.x, sound.y, sound.z))
+    }
+
+    private fun onItemGone(item: ItemEntity) {
+        val player = Minecraft.getInstance().player ?: return
+        if (player.distanceToSqr(item) > ITEM_PICKUP_RANGE_SQ) return
+        if (!SecretWaypointLogic.isSecretItem(item.item.hoverName.string)) return
+        onSecret(RouteStepType.ITEM, item.position())
+    }
+
+    private fun render(event: WorldRenderEvent) {
+        val active = recording
+        if (active != null) {
+            renderRecording(event, active)
+            return
+        }
+        val room = rooms.current ?: return
+        val current = progressFor(room) ?: return
+        val step = current.current ?: return
+        val path = listOfNotNull(current.previous?.at) + step.path + step.at
+        val camera = WorldRenderUtil.cameraPos(event.context)
+        val width = lineWidth.value.toFloat()
+        WorldRenderUtil.drawGizmos(event.context) {
+            WorldRenderUtil.emitPolyline(this, path.map { room.frame.realPoint(it).toVec3() }, ARGB.opaque(pathColor.value), width)
+            val box = marker(step, room)
+            val color = ARGB.opaque(if (step.type.secret) secretColor.value else warpColor.value)
+            WorldRenderUtil.emitBox(this, box, color, lineWidth = width)
+            if (labels.value) label(this, camera, box, "${step.type.label} ${current.index + 1}/${current.route.steps.size}", color)
+        }
+    }
+
+    private fun renderRecording(event: WorldRenderEvent, active: Recording) {
+        val room = active.room
+        val steps = active.recorder.recorded
+        val color = ARGB.opaque(recordColor.value)
+        val width = lineWidth.value.toFloat()
+        val camera = WorldRenderUtil.cameraPos(event.context)
+        val path = steps.flatMap { it.path + it.at } + active.recorder.pendingPath
+        WorldRenderUtil.drawGizmos(event.context) {
+            WorldRenderUtil.emitPolyline(this, path.map { room.frame.realPoint(it).toVec3() }, color, width)
+            steps.forEachIndexed { index, step ->
+                val box = marker(step, room)
+                WorldRenderUtil.emitBox(this, box, color, lineWidth = width)
+                if (labels.value) label(this, camera, box, "${index + 1} ${step.type.label}", color)
+            }
+        }
+    }
+
+    private fun marker(step: RouteStep, room: IdentifiedRoom): AABB {
+        val real = room.frame.realPoint(step.at).toVec3()
+        return when (step.type) {
+            RouteStepType.AOTV -> AABB(real.x, real.y, real.z, real.x, real.y, real.z).inflate(AOTV_MARKER_RADIUS)
+            RouteStepType.ETHERWARP -> AABB(BlockPos.containing(real.x, real.y - 0.5, real.z))
+            else -> AABB(BlockPos.containing(real))
+        }
+    }
+
+    private fun label(primitives: GizmoPrimitives, camera: Vec3, box: AABB, text: String, color: Int) {
+        val center = box.center
+        WorldRenderUtil.emitDistanceText(
+            primitives, camera, center.x, box.maxY + 0.5, center.z, text, color,
+            baseScale = LABEL_BASE_SCALE, minScale = LABEL_MIN_SCALE,
+        )
+    }
+}

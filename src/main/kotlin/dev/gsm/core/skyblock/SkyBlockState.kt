@@ -44,6 +44,7 @@ class SkyBlockState {
         private set
 
     private var scoreboardTitle = ""
+    private var scoreboardObjective: String? = null
     private var chatCold: Int? = null
     private var healthSeenAt = 0L
     private var defenseSeenAt = 0L
@@ -53,12 +54,13 @@ class SkyBlockState {
     private var tabCommissions: Map<String, String> = emptyMap()
     private val completedCommissions = linkedSetOf<String>()
 
-    internal fun onText(scoreboard: ScoreboardUpdateEvent, tab: TabListUpdateEvent) {
+    internal fun onText(scoreboard: ScoreboardUpdateEvent, tab: TabListUpdateEvent, objectiveName: String? = null) {
         val tabChanged = tab.lines != tabLines
         val previousSidebarCold = if (chatCold == null) null else scoreboardLines.firstNotNullOfOrNull(::readCold)
         val previousTabCold = if (chatCold == null) null else tabLines.firstNotNullOfOrNull(::readCold)
         val oldIsland = island
         scoreboardTitle = scoreboard.title
+        scoreboardObjective = objectiveName
         scoreboardLines = scoreboard.lines
         tabLines = tab.lines
         refreshLocation()
@@ -145,6 +147,7 @@ class SkyBlockState {
         onHypixel = hypixel
         inSkyBlock = false
         scoreboardTitle = ""
+        scoreboardObjective = null
         scoreboardLines = emptyList()
         tabLines = emptyList()
         clearSkyBlock()
@@ -152,7 +155,8 @@ class SkyBlockState {
 
     private fun refreshLocation() {
         val wasInSkyBlock = inSkyBlock
-        inSkyBlock = onHypixel && scoreboardTitle.trim().startsWith("SKYBLOCK", ignoreCase = true)
+        inSkyBlock = onHypixel && (scoreboardObjective == SKYBLOCK_OBJECTIVE ||
+            scoreboardTitle.trim().startsWith("SKYBLOCK", ignoreCase = true))
         if (!inSkyBlock) {
             if (wasInSkyBlock) clearSkyBlock()
             return
@@ -207,6 +211,7 @@ class SkyBlockState {
     }
 
     private companion object {
+        const val SKYBLOCK_OBJECTIVE = "SBScoreboard"
         val pursePattern = Regex("""^\s*(?:Purse|Piggy):\s*([\d,]+(?:\.\d+)?)""")
         val bitsPattern = Regex("""^\s*Bits(?: Purse)?:\s*([\d,]+)""")
         val sidebarCold = Regex("""^\s*Cold:\s*([+-]?\d+)""")

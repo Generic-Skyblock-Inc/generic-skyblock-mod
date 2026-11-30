@@ -1,0 +1,253 @@
+package dev.gsm.features.general
+
+import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.GsmMod
+import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.features.general.profileviewer.ProfileNames
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.InputUtil
+import dev.gsm.util.stripFormatting
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.ChatScreen
+import net.minecraft.client.multiplayer.chat.GuiMessage
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Style
+import net.minecraft.util.FormattedCharSequence
+import kotlin.math.floor
+
+internal object ChatNameMenu : Feature(
+    "chat_name_menu", "chat name menu", "right click a name in chat for player actions", Category.CHAT,
+) {
+    private val rightClick = toggle("right_click", "open with right click", true)
+    private val menuKey = keybind("menu_key", "open menu key")
+    private val shownActions = multiSelect(
+        "actions", "actions", NameAction.entries.map(NameAction::label), NameAction.entries.mapTo(mutableSetOf(), NameAction::label),
+    )
+    private var menu: OpenMenu? = null
+
+    val isOpen: Boolean get() = menu != null
+
+    init {
+        listen<KeyPressEvent>(GsmMod.events, priority = 11) { event ->
+            val client = Minecraft.getInstance()
+            if (event.consumed || client.gui.screen() !is ChatScreen || !InputUtil.matchesKey(menuKey.value, event.key)) return@listen
+            val window = client.window
+            if (open(client.mouseHandler.getScaledXPos(window), client.mouseHandler.getScaledYPos(window))) event.consume()
+        }
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
+            if (screen !is ChatScreen) return@register
+            menu = null
+            ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ -> render(graphics, mouseX, mouseY) }
+            ScreenMouseEvents.allowMouseClick(screen).register { _, click -> !mouseClicked(click.x(), click.y(), click.button()) }
+            ScreenKeyboardEvents.allowKeyPress(screen).register { _, key -> !(key.key() == InputConstants.KEY_ESCAPE && close()) }
+            ScreenEvents.remove(screen).register { menu = null }
+        }
+    }
+
+    override fun onDisable() {
+        menu = null
+    }
+
+    fun claims(mouseX: Double, mouseY: Double, button: Int): Boolean =
+        menu != null || (opensOnClick(button) && targetAt(mouseX, mouseY) != null)
+
+    private fun opensOnClick(button: Int): Boolean = enabled && rightClick.value && button == InputConstants.MOUSE_BUTTON_RIGHT
+
+    private fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        val open = menu
+        if (open != null) {
+            menu = null
+            val row = open.layout.rowAt(mouseX, mouseY)
+            if (row != null && button == InputConstants.MOUSE_BUTTON_LEFT) run(open.actions[row], open.target)
+            return true
+        }
+        return opensOnClick(button) && open(mouseX, mouseY)
+    }
+
+    private fun close(): Boolean {
+        if (menu == null) return false
+        menu = null
+        return true
+    }
+
+    private fun open(mouseX: Double, mouseY: Double): Boolean {
+        val target = targetAt(mouseX, mouseY) ?: return false
+        val actions = NameAction.entries.filter { it.label in shownActions.value }
+        if (actions.isEmpty()) return false
+        val client = Minecraft.getInstance()
+        val font = client.font
+        val contentWidth = (actions.map { font.width(it.label) } + font.width(target.name)).max()
+        val window = client.window
+        val layout = NameMenuLayout.place(
+            mouseX.toInt(), mouseY.toInt(), contentWidth, actions.size, window.guiScaledWidth, window.guiScaledHeight,
+        )
+        menu = OpenMenu(target, actions, layout)
+        return true
+    }
+
+    private fun targetAt(mouseX: Double, mouseY: Double): MenuTarget? {
+        if (!enabled) return null
+        val client = Minecraft.getInstance()
+        val line = ChatTools.lineAt(mouseX, mouseY, client.window.guiScaledHeight) ?: return null
+        val message = ChatTools.originalText(line.parent())
+        val online = client.connection?.onlinePlayers?.map { it.profile.name() }.orEmpty()
+        val name = ChatNameMenuLogic.target(hoveredText(line, mouseX), message, online) ?: return null
+        return MenuTarget(name, stripFormatting(message))
+    }
+
+    private fun hoveredText(line: GuiMessage.Line, mouseX: Double): ChatNameMenuLogic.Hovered {
+        val client = Minecraft.getInstance()
+        val font = client.font
+        val localX = mouseX / client.options.chatScale().get() - ChatLineLocator.LEFT_PADDING
+        val text = StringBuilder()
+        var x = 0
+        var index = -1
+        var style: Style? = null
+        line.content().accept { _, glyphStyle, codePoint ->
+            val width = font.width(FormattedCharSequence.codepoint(codePoint, glyphStyle))
+            if (index < 0 && localX >= x && localX < x + width) {
+                index = text.length
+                style = glyphStyle
+            }
+            text.appendCodePoint(codePoint)
+            x += width
+            true
+        }
+        val command = when (val click = style?.clickEvent) {
+            is ClickEvent.RunCommand -> click.command()
+            is ClickEvent.SuggestCommand -> click.command()
+            else -> null
+        }
+        return ChatNameMenuLogic.Hovered(text.toString(), index, command)
+    }
+
+    private fun run(action: NameAction, target: MenuTarget) {
+        when (action) {
+            NameAction.COPY_NAME -> {
+                Minecraft.getInstance().keyboardHandler.clipboard = target.name
+                PopupManager.toast("copied name", target.name, tag = "chat_name_menu:copy")
+            }
+            NameAction.COPY_MESSAGE -> ChatTools.copy(target.message)
+            else -> action.command(target.name)?.let(ClientFeedback::sendServerCommand)
+        }
+    }
+
+    private fun render(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+        val open = menu ?: return
+        val layout = open.layout
+        val font = Minecraft.getInstance().font
+        graphics.fill(layout.x, layout.y, layout.right, layout.bottom, BACKGROUND)
+        graphics.fill(layout.x, layout.y + NameMenuLayout.ROW_HEIGHT - 1, layout.right, layout.y + NameMenuLayout.ROW_HEIGHT, DIVIDER)
+        graphics.text(font, open.target.name, layout.x + NameMenuLayout.PADDING, layout.y + TEXT_OFFSET, NAME_TEXT, false)
+        val hovered = layout.rowAt(mouseX.toDouble(), mouseY.toDouble())
+        open.actions.forEachIndexed { row, action ->
+            val top = layout.rowTop(row)
+            if (row == hovered) graphics.fill(layout.x, top, layout.right, top + NameMenuLayout.ROW_HEIGHT, HOVERED_BACKGROUND)
+            graphics.text(font, action.label, layout.x + NameMenuLayout.PADDING, top + TEXT_OFFSET, ACTION_TEXT, false)
+        }
+    }
+
+    private data class MenuTarget(val name: String, val message: String)
+
+    private data class OpenMenu(val target: MenuTarget, val actions: List<NameAction>, val layout: NameMenuLayout)
+
+    private const val TEXT_OFFSET = 2
+    private const val BACKGROUND = 0xE0101010.toInt()
+    private const val HOVERED_BACKGROUND = 0xA0404040.toInt()
+    private const val DIVIDER = 0xFF404040.toInt()
+    private const val NAME_TEXT = 0xFFFFFF55.toInt()
+    private const val ACTION_TEXT = 0xFFDDDDDD.toInt()
+}
+
+internal enum class NameAction(val label: String) {
+    PROFILE("profile viewer"),
+    PARTY_INVITE("party invite"),
+    VISIT("visit"),
+    COPY_NAME("copy name"),
+    IGNORE("ignore"),
+    COPY_MESSAGE("copy message");
+
+    fun command(name: String): String? = when (this) {
+        PROFILE -> "gsm pv $name"
+        PARTY_INVITE -> "p invite $name"
+        VISIT -> "visit $name"
+        IGNORE -> "ignore add $name"
+        COPY_NAME, COPY_MESSAGE -> null
+    }
+}
+
+internal data class NameMenuLayout(val x: Int, val y: Int, val width: Int, val rows: Int) {
+    val right: Int get() = x + width
+    val bottom: Int get() = y + (rows + 1) * ROW_HEIGHT
+
+    fun rowTop(row: Int): Int = y + (row + 1) * ROW_HEIGHT
+
+    fun rowAt(mouseX: Double, mouseY: Double): Int? {
+        if (mouseX < x || mouseX >= right) return null
+        val row = floor((mouseY - y) / ROW_HEIGHT).toInt() - 1
+        return row.takeIf { it in 0 until rows }
+    }
+
+    companion object {
+        const val ROW_HEIGHT = 12
+        const val PADDING = 4
+
+        fun place(mouseX: Int, mouseY: Int, contentWidth: Int, rows: Int, screenWidth: Int, screenHeight: Int): NameMenuLayout {
+            val width = contentWidth + PADDING * 2
+            val height = (rows + 1) * ROW_HEIGHT
+            val x = mouseX.coerceAtMost(screenWidth - width).coerceAtLeast(0)
+            val y = (mouseY - height).coerceAtMost(screenHeight - height).coerceAtLeast(0)
+            return NameMenuLayout(x, y, width, rows)
+        }
+    }
+}
+
+internal object ChatNameMenuLogic {
+    data class Hovered(val text: String, val index: Int, val command: String?)
+
+    private val commandTarget = Regex(
+        """^/?(?:viewprofile|socialoptions|pv|visit|msg|w|tell|(?:p|party) (?:accept|invite|join)|(?:f|friend) (?:accept|add))\s+([A-Za-z0-9_]{1,16})(?:\s|$)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val rankOrLevel = """(?:\[[^]]+] )?(?:[^\w\s\[]{1,2} )?(?:\[[^]]+] )?"""
+    private val notices = listOf(
+        Regex("""^$rankOrLevel(\w{1,16}) has invited you to join"""),
+        Regex("""^$rankOrLevel(\w{1,16}) joined the party\."""),
+        Regex("""^Party Finder > (\w{1,16}) joined the dungeon group!"""),
+        Regex("""^Friend request from $rankOrLevel(\w{1,16})"""),
+        Regex("""^(?:Friend|Guild) > (\w{1,16}) (?:joined|left)\."""),
+    )
+    private val wordChar = Regex("[A-Za-z0-9_]")
+
+    fun target(hovered: Hovered?, message: String, online: Collection<String>): String? {
+        hovered?.command?.let(::nameFromCommand)?.let { return it }
+        hovered?.let { wordAt(it.text, it.index) }?.let { word -> online.firstOrNull { it.equals(word, ignoreCase = true) } }?.let { return it }
+        return messageName(message, online)
+    }
+
+    fun nameFromCommand(command: String): String? = commandTarget.find(command.trim())?.groupValues?.get(1)
+
+    fun wordAt(text: String, index: Int): String? {
+        if (index !in text.indices || !wordChar.matches(text[index].toString())) return null
+        var start = index
+        while (start > 0 && wordChar.matches(text[start - 1].toString())) start--
+        var end = index + 1
+        while (end < text.length && wordChar.matches(text[end].toString())) end++
+        return text.substring(start, end).takeIf(ProfileNames::valid)
+    }
+
+    fun messageName(message: String, online: Collection<String>): String? {
+        val clean = stripFormatting(message).trim()
+        PlayerChatFormatLogic.sender(clean)?.let { sender ->
+            if (sender.decorated || online.any { it.equals(sender.name, ignoreCase = true) }) return sender.name
+        }
+        return notices.firstNotNullOfOrNull { it.find(clean)?.groupValues?.get(1) }
+    }
+}

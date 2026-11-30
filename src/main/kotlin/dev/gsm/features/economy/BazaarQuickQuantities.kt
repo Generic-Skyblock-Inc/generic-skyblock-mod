@@ -79,7 +79,7 @@ internal object BazaarQuickQuantities : Feature(
             ScreenEvents.afterTick(screen).register { _ ->
                 if (filled || Minecraft.getInstance().gui.screen() !== screen) return@register
                 filled = true
-                fill(screen, request.amount, closeSign.value)
+                fill(screen, request.amount, close = false)
             }
             return
         }
