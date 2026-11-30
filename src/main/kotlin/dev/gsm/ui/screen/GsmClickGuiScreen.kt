@@ -3,6 +3,7 @@ package dev.gsm.ui.screen
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.general.GsmSettings
@@ -42,6 +43,8 @@ class GsmClickGuiScreen internal constructor(
         val rows: List<Pair<Feature, UiRect>>,
     )
     private data class PanelDrag(val category: Category, val offsetX: Float, val offsetY: Float, val original: ClickGuiPanelPosition?)
+    private data class SearchResults(val query: String, val featureCount: Int, val candidates: List<UiSearchFilter.Candidate>)
+    private data class ModalSettings(val feature: Feature, val terms: List<String>, val featureCount: Int, val settings: List<SettingEntry>)
 
     private val store = ClickGuiLayoutStore {
         GsmPaths.default.let { it.resolveFile(it.uiLayoutFile) }
@@ -56,8 +59,10 @@ class GsmClickGuiScreen internal constructor(
     private var scrollbar: UiScroll? = null
     private var panels = emptyList<Panel>()
     private var features = emptyList<Feature>()
+    private var searchResults: SearchResults? = null
     private var showing: Feature? = focus
-    private var modalQuery = focusQuery
+    private var modalTerms = UiSearchFilter.terms(focusQuery)
+    private var modalSettings: ModalSettings? = null
     private var footer = UiRect(0f, 0f, 0f, 0f)
     private var panelViewport = footer
     private var layoutSaveError: String? = null
@@ -82,7 +87,7 @@ class GsmClickGuiScreen internal constructor(
         val categories = Category.entries.filter { category -> all.any { it.category == category } }
         for (category in categories) if (category !in zOrder) zOrder += category
 
-        val matches = clickGuiSearchResults(all, search.value).groupBy(Feature::category)
+        val matches = visibleSearchResults().groupBy(Feature::category)
         val defaultCategories = categories.filter { it in matches && positions[it]?.positioned != true }
         val columns = floor((screen.w - 24) / 168).toInt().coerceIn(1, maxOf(1, matches.size))
         val panelWidth = ((screen.w - 24 - (columns - 1) * 8) / columns).coerceIn(1f, 176f)
@@ -118,6 +123,17 @@ class GsmClickGuiScreen internal constructor(
             draw.centered(message.lowercase().trimEnd('.'), UiRect(area.x, area.y - 13 - index * 12, area.w, 12f), UiTheme.error, UiTheme.smallSize)
         }
         if (showing != null) featurePane.overlay(draw)
+    }
+
+    private fun visibleSearchResults(): Sequence<Feature> {
+        val query = search.value
+        val cached = searchResults
+        val results = if (cached != null && cached.query == query && cached.featureCount == features.size) {
+            cached
+        } else {
+            SearchResults(query, features.size, UiSearchFilter.candidates(features, UiSearchFilter.terms(query))).also { searchResults = it }
+        }
+        return results.candidates.asSequence().filter { it.visible }.map { it.feature }
     }
 
     private fun drawPanels(
@@ -242,7 +258,15 @@ class GsmClickGuiScreen internal constructor(
             draw.close(modalClose)
         }
         val pane = UiRect(modal.x, modal.y + MODAL_HEADER, modal.w, (modal.h - MODAL_HEADER).coerceAtLeast(0f))
-        featurePane.draw(draw, feature, UiSearchFilter.settings(feature, modalQuery), pane, screen, seconds, drawOverlay = false)
+        val cached = modalSettings
+        val settings = if (cached != null && cached.feature === feature && cached.terms == modalTerms && cached.featureCount == features.size) {
+            cached.settings
+        } else {
+            UiSearchFilter.settings(feature, modalTerms).also {
+                modalSettings = ModalSettings(feature, modalTerms, features.size, it)
+            }
+        }
+        featurePane.draw(draw, feature, settings, pane, screen, seconds, drawOverlay = false)
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean =
@@ -368,7 +392,7 @@ class GsmClickGuiScreen internal constructor(
             return true
         }
         if (event.isConfirmation && searching) {
-            val result = clickGuiSearchResults(features, search.value).minByOrNull { it.category.ordinal }
+            val result = visibleSearchResults().minByOrNull { it.category.ordinal }
             if (result != null) {
                 openFeature(result, search.value)
                 return true
@@ -411,7 +435,7 @@ class GsmClickGuiScreen internal constructor(
     private fun closeModal() {
         featurePane.finish()
         showing = null
-        modalQuery = ""
+        modalTerms = emptyList()
     }
 
     private fun openFeature(feature: Feature, query: String = "") {
@@ -421,7 +445,7 @@ class GsmClickGuiScreen internal constructor(
         endDrag()
         featurePane.resetScroll()
         modal = UiRect(0f, 0f, 0f, 0f)
-        modalQuery = query
+        modalTerms = UiSearchFilter.terms(query)
         showing = feature
     }
 
@@ -478,14 +502,6 @@ internal fun clickGuiHintTop(footerY: Float): Float = footerY - HINT_CENTER_OFFS
 internal fun panelViewportBottom(top: Float, footerY: Float): Float = maxOf(top, clickGuiHintTop(footerY) - HINT_PANEL_GAP)
 
 internal fun panelContentHeight(rowCount: Int): Float = rowCount * PANEL_ROW_STEP + PANEL_ROW_TOP * 2
-
-internal fun clickGuiSearchResults(features: List<Feature>, query: String): List<Feature> {
-    if (query.isBlank()) return features
-    return UiSearchFilter.features(features, query).filter { feature ->
-        val matches = UiSearchFilter.matchedSettings(feature, query)
-        matches.isEmpty() || matches.any { it.visibleWhen() }
-    }
-}
 
 private fun settingsAffordance(feature: Feature, row: UiRect): UiRect? =
     if (feature.settings.isEmpty() || row.w < 50f) null else UiRect(row.right - 24f, row.y, 24f, row.h)
