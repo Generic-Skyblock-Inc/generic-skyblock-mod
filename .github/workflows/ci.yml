@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, production]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: ./gradlew 26.2:build 26.3:build --console=plain
+
+      - name: Verify jars
+        run: |
+          VERSION=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')
+          jars=()
+          for minecraft in 26.2 26.3; do
+            jar="versions/$minecraft/build/libs/gsm-$minecraft-$VERSION.jar"
+            [[ -f "$jar" ]] || { echo "Missing build artifact: $jar" >&2; exit 1; }
+            jars+=("$jar")
+          done
+          for jar in "${jars[@]}"; do
+            unzip -tq "$jar"
+            entries=$(unzip -Z1 "$jar")
+            if grep -Eq '^META-INF/jars/skija-(linux|windows|macos)-|skija.*\.(so|dll|dylib)$' <<< "$entries"; then
+              echo "$jar bundles Skija platform natives" >&2
+              exit 1
+            fi
+            if (( $(stat -c %s "$jar") > 20 * 1024 * 1024 )); then
+              echo "$jar exceeds 20 MB" >&2
+              exit 1
+            fi
+          done

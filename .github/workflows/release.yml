@@ -2,8 +2,17 @@ name: release
 
 on:
   push:
-    tags: ['v*']
+    branches: [production]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Upload artifacts without publishing a release
+        type: boolean
+        default: false
+      version_override:
+        description: Override mod_version from gradle.properties
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -13,21 +22,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  release:
+    if: github.ref == 'refs/heads/production'
+    runs-on: [self-hosted, linux, x64, gsm-build]
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - id: version
+      - name: Resolve release version
+        id: version
+        env:
+          VERSION_OVERRIDE: ${{ inputs.version_override }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must look like v1.2.3"; exit 1; }
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=$(grep '^mod_version=' gradle.properties | cut -d= -f2)-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          version=${VERSION_OVERRIDE:-$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')}
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected mod_version or version_override in X.Y.Z semver format' >&2
+            exit 1
+          fi
+          printf 'version=%s\ntag=v%s\n' "$version" "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check release availability
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh api "repos/$GH_REPO/releases/tags/$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Bump mod_version in gradle.properties." >&2
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists on remote. Bump mod_version in gradle.properties." >&2
+            exit 1
           fi
 
       - uses: actions/setup-java@v4
@@ -36,44 +69,125 @@ jobs:
           java-version: '25'
 
       - uses: gradle/actions/setup-gradle@v4
-
-      - run: ./gradlew 26.2:build 26.3:build 26.2:test 26.3:test -Pmod_version=${{ steps.version.outputs.version }} --console=plain
-
-      - run: |
-          for jar in versions/*/build/libs/gsm-*-${{ steps.version.outputs.version }}.jar; do
-            if unzip -Z1 "$jar" | grep -E '^META-INF/jars/skija-(linux|windows|macos)-'; then
-              echo "$jar bundles skija platform natives"; exit 1
-            fi
-            size=$(stat -c %s "$jar")
-            echo "$jar $((size / 1024 / 1024)) MB"
-            [ "$size" -le $((20 * 1024 * 1024)) ] || { echo "$jar is over 20 MB"; exit 1; }
-          done
-
-      - uses: actions/upload-artifact@v4
         with:
-          name: jars
-          path: versions/*/build/libs/gsm-*-${{ steps.version.outputs.version }}.jar
+          cache-disabled: true
+
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./gradlew 26.2:build 26.3:build "-Pmod_version=$VERSION" --no-daemon --console=plain
+
+      - name: Verify and collect jars
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          jars=()
+          for minecraft in 26.2 26.3; do
+            jar="versions/$minecraft/build/libs/gsm-$minecraft-$VERSION.jar"
+            [[ -f "$jar" ]] || { echo "Missing build artifact: $jar" >&2; exit 1; }
+            jars+=("$jar")
+          done
+          for jar in "${jars[@]}"; do
+            unzip -tq "$jar"
+            entries=$(unzip -Z1 "$jar")
+            if grep -Eq '^META-INF/jars/skija-(linux|windows|macos)-|skija.*\.(so|dll|dylib)$' <<< "$entries"; then
+              echo "$jar bundles Skija platform natives" >&2
+              exit 1
+            fi
+            if (( $(stat -c %s "$jar") > 20 * 1024 * 1024 )); then
+              echo "$jar exceeds 20 MB" >&2
+              exit 1
+            fi
+          done
+          assets="$RUNNER_TEMP/release-assets"
+          rm -rf -- "$assets"
+          mkdir -p "$assets"
+          cp -- "${jars[@]}" "$assets/"
+          cd "$assets"
+          sha256sum -- *.jar > SHA256SUMS.txt
+
+      - name: Upload dry run artifacts
+        if: inputs.dry_run == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.version.outputs.tag }}
+          path: ${{ runner.temp }}/release-assets/
           if-no-files-found: error
 
-  release:
-    needs: build
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Publish GitHub release
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists on remote. Refusing to overwrite." >&2
+            exit 1
+          fi
+          assets="$RUNNER_TEMP/release-assets"
+          notes="$assets/notes.md"
+          previous=$(git describe --tags --first-parent --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude "$TAG" "$GITHUB_SHA" 2>/dev/null || true)
+          range=${previous:+$previous..}$GITHUB_SHA
+          python3 - "$range" > "$notes" <<'PY'
+          import re
+          import subprocess
+          import sys
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: jars
-          path: jars
+          maintainers = {"riel", "rielreal", "poli", "poligoning"}
+          bot_tokens = re.compile(
+              r"(?:^|[\s._+-])(claude|chatgpt|openai|anthropic|codex|copilot|gemini|cursor|"
+              r"windsurf|devin|coderabbit|dependabot|renovate|github-actions|web-flow)(?:$|[\s._+-])|"
+              r"\[bot\]|\bbot\b",
+              re.IGNORECASE,
+          )
+          bot_domains = {"anthropic.com", "openai.com", "renovateapp.com"}
+          identity = re.compile(r"(.+?)\s*<([^<>]+)>")
+          md_escape = re.compile(r"([\\`*_~\[\]<>])")
 
-      - run: |
-          prev=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
-          range=${prev:+$prev..}$GITHUB_REF_NAME
-          git log "$range" --no-merges --format='- %s' > notes.md
-          gh release create "$GITHUB_REF_NAME" jars/*/build/libs/*.jar --title "$GITHUB_REF_NAME" --notes-file notes.md
+          def escape_md(text):
+              return md_escape.sub(r"\\\1", text)
+
+          def contributor(name, email):
+              name = name.strip()
+              email = email.strip().casefold()
+              local, _, domain = email.partition("@")
+              if domain == "users.noreply.github.com":
+                  local = re.sub(r"^\d+\+", "", local)
+              if not name or name.casefold() in maintainers or local in maintainers:
+                  return None
+              if domain in bot_domains or bot_tokens.search(name) or bot_tokens.search(local):
+                  return None
+              return name
+
+          log = subprocess.check_output(
+              ["git", "log", "-z", "--no-merges",
+               "--format=%s%x00%an%x00%ae%x00%(trailers:key=Co-Authored-By,valueonly,unfold)",
+               sys.argv[1], "--"],
+              encoding="utf-8", errors="replace",
+          )
+          parts = log.split("\0")[:-1]
+          for i in range(0, len(parts) - 3, 4):
+              subject, author, email, trailers = parts[i:i + 4]
+              people = {}
+              name = contributor(author, email)
+              if name:
+                  people[name.casefold()] = name
+              for trailer in trailers.splitlines():
+                  match = identity.fullmatch(trailer.strip())
+                  if match:
+                      co = contributor(*match.groups())
+                      if co:
+                          people.setdefault(co.casefold(), co)
+              names = [escape_md(n) for n in people.values()]
+              credit = f" (by {', '.join(names)})" if names else ""
+              print(f"- {escape_md(subject)}{credit}")
+          PY
+          if [[ ! -s "$notes" ]]; then
+            printf 'Release %s.\n' "$TAG" > "$notes"
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file "$notes" "$assets"/*.jar "$assets/SHA256SUMS.txt"
+
+      - name: Clean release assets
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/release-assets"
