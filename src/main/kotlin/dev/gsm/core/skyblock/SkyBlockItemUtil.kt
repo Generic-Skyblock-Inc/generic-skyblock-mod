@@ -27,7 +27,7 @@ object SkyBlockItemUtil {
 
     private val cache = WeakHashMap<ItemStack, Cached>()
     private val empty = Metadata(null, null, "", emptyList(), null, 0, null, null, false)
-    private val rarity = Regex("""^(?:a )?(VERY SPECIAL|UNOBTAINABLE|COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|ULTIMATE|ADMIN)(?:\s+[A-Z0-9][A-Z0-9 _’'/-]*?)?(?:\s+\(ID [A-Z]\d+\))?$""")
+    private val rarity = Regex("""^(?:Rarity: )?(?:a )?(?:SHINY )?(VERY SPECIAL|UNOBTAINABLE|COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|ULTIMATE|ADMIN)(?:\s+[A-Z0-9][A-Z0-9 _’'/-]*?)?(?: a)?(?:\s+\(ID [A-Z]\d+\))?$""")
     private val notRarity = Regex("""^RARE CROPS?$""")
     private val masterStars = "➊➋➌➍➎"
     private val petTiers = listOf("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE",
@@ -69,7 +69,7 @@ object SkyBlockItemUtil {
             },
             displayName = name,
             lore = lore,
-            rarity = lore.asReversed().firstNotNullOfOrNull(::readRarity),
+            rarity = lore.asReversed().firstNotNullOfOrNull(::readRarity) ?: pet?.tier?.uppercase()?.replace('_', ' '),
             stars = stars,
             upgradeLevel = upgrade,
             dungeonItemLevel = dungeonLevel,
