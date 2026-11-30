@@ -42,6 +42,7 @@ import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
+import dev.gsm.ui.hud.HudStyle
 import dev.gsm.util.InputUtil
 import dev.gsm.util.chestSlots
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
@@ -52,6 +53,7 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.locale.Language
 import net.minecraft.network.chat.Component
 import net.minecraft.util.ARGB
 import org.slf4j.LoggerFactory
@@ -121,8 +123,8 @@ internal object CustomScoreboard : Feature(
     private data class Appearance(val background: Int?, val outline: Int?)
 
     private data class RenderKey(
-        val rows: List<ScoreboardRow>, val frame: ScoreboardFrame, val appearance: Appearance, val shadow: Boolean,
-        val font: Any, val style: Any,
+        val rows: List<ScoreboardRow>, val frame: ScoreboardFrame, val appearance: Appearance,
+        val font: Font, val style: HudStyle, val language: Language,
     )
 
     private val logger = LoggerFactory.getLogger("GSM Custom Scoreboard")
@@ -319,7 +321,7 @@ internal object CustomScoreboard : Feature(
             ScoreboardAlign.entries.first { it.label == lineAlign.value },
         )
         val appearance = Appearance(backgroundColor.value.takeIf { background.value }, outlineColor.value.takeIf { outline.value })
-        val key = RenderKey(rows, frame, appearance, style.shadow, client.font, style.font)
+        val key = RenderKey(rows, frame, appearance, client.font, style, Language.getInstance())
         if (key == renderKey) return renderContent
         val font = client.font
         val layout = ScoreboardLayout.layout(rows, frame) { font.width(style.component(it)) }

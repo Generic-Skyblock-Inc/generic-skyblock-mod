@@ -115,7 +115,7 @@ internal object DungeonMap : Feature(
     private var ticks = 0
 
     init {
-        HudManager.registerCustomHud(this, mapHud, ::prepare)
+        HudManager.registerCustomHud(this, mapHud, everyFrame = true, renderer = ::prepare)
         listen<ClientTickEvent>(GsmMod.events) { update(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) ActionbarParser.parse(event.plain).secrets?.let { roomSecrets.observe(it, currentRoom) }

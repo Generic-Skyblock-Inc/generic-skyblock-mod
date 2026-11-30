@@ -145,7 +145,7 @@ internal object FishingHelpers : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerTextHud(this, goldenFishHud, "Golden Fish", ::goldenFishLines)
         HudManager.registerTextHud(this, totemHud, ::totemLines)
-        HudManager.registerTextHud(this, bobberHud, ::bobberLines)
+        HudManager.registerTextHud(this, bobberHud, everyFrame = true, linesProvider = ::bobberLines)
         HudManager.registerTextHud(this, baitHud, ::baitLines)
     }
 

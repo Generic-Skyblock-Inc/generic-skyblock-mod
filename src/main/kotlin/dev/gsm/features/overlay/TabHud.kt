@@ -56,7 +56,7 @@ internal object TabHud : Feature(
         listen<TabListUpdateEvent>(GsmMod.events) { refresh() }
         GsmMod.events.subscribe<WorldChangeEvent> { contents.clear() }
         for ((category, setting) in widgets) {
-            HudManager.registerCustomHud(this, setting) { preview ->
+            HudManager.registerCustomHud(this, setting, everyFrame = true) { preview ->
                 if (preview) previews[category] else contents[category]?.takeIf { visible(category) }
             }
         }

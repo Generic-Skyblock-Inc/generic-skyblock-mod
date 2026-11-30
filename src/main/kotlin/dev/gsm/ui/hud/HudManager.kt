@@ -3,7 +3,9 @@ package dev.gsm.ui.hud
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.config.HudElementSetting
+import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.HudRenderEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.general.GsmSettings
 import net.minecraft.client.Minecraft
@@ -23,7 +25,10 @@ enum class HudFont(val label: String, internal val description: FontDescription)
     UNICODE("Unicode", FontDescription.Resource(Identifier.withDefaultNamespace("uniform"))),
 }
 
-internal data class HudStyle(val font: FontDescription, val shadow: Boolean, val background: Int) {
+internal data class HudStyle(
+    val font: FontDescription, val shadow: Boolean, val background: Int,
+    val forceUnicode: Boolean, val japaneseGlyphVariants: Boolean,
+) {
     fun component(text: String): Component = Component.literal(text).withStyle { it.withFont(font) }
 }
 
@@ -33,7 +38,7 @@ internal data class HudTextMeasurement(val size: HudSize, val spans: List<Measur
 
 internal class HudTextMeasurementCache {
     internal class Entry(
-        val content: HudContent, val style: HudStyle, val fontIdentity: Any, val language: Language,
+        var content: HudContent, val style: HudStyle, val fontIdentity: Any, val language: Language,
         val measurement: HudTextMeasurement,
     )
 
@@ -44,8 +49,11 @@ internal class HudTextMeasurementCache {
     ): HudTextMeasurement {
         val cached = last
         if (cached != null && cached.fontIdentity === fontIdentity && cached.language === language &&
-            cached.style == style && cached.content == content
-        ) return cached.measurement
+            cached.style == style && (cached.content === content || cached.content == content)
+        ) {
+            cached.content = content
+            return cached.measurement
+        }
 
         var widestLine = 0
         val spans = buildList {
@@ -71,13 +79,33 @@ object HudManager {
     private val widgets = linkedMapOf<String, HudWidget>()
     private val textMeasurements = mutableMapOf<HudWidget, HudTextMeasurementCache>()
     internal val registeredWidgets: Collection<HudWidget> get() = widgets.values.toList()
-    private var subscription: AutoCloseable? = null
+    private var subscriptions = emptyList<AutoCloseable>()
+    private val preparedContent = mutableMapOf<HudWidget, HudContent?>()
+    private val preparedPreviews = mutableMapOf<HudWidget, HudContent>()
+    private var contentContext: ContentContext? = null
+    private var lastLayout: LayoutResult? = null
     private var vanillaSidebarThisFrame: HudRect? = null
     private var reservedViewport: HudSize? = null
     private var reservedSidebar: HudRect? = null
     private val reservedRects = mutableMapOf<HudWidget, ReservedPlacement>()
 
     private data class ReservedPlacement(val bounds: HudBounds, val rect: HudRect)
+
+    private data class ContentContext(
+        val configRevision: Long, val style: HudStyle, val font: Font, val language: Language,
+        val viewport: HudSize, val guiScale: Int, val width: Int, val height: Int,
+    )
+
+    private data class LayoutContext(
+        val viewport: HudSize, val guiScale: Int, val sidebar: HudRect?, val pinned: HudElementSetting?, val preview: Boolean,
+    )
+
+    private data class LayoutItem(val widget: HudWidget, val bounds: HudBounds, val rect: HudRect, val enabled: Boolean) {
+        fun matches(placement: Placement): Boolean =
+            widget === placement.widget && bounds == placement.bounds && rect == placement.rect && enabled == widget.feature.enabled
+    }
+
+    private data class LayoutResult(val context: LayoutContext, val items: List<LayoutItem>, val rects: List<HudRect>)
 
     fun registerTextHud(feature: Feature, setting: HudElementSetting, linesProvider: () -> List<String>): HudWidget =
         registerTextHud(feature, setting, title = null, linesProvider = linesProvider)
@@ -87,8 +115,16 @@ object HudManager {
         setting: HudElementSetting,
         title: String?,
         linesProvider: () -> List<String>,
+    ): HudWidget = registerTextHud(feature, setting, title, false, linesProvider)
+
+    fun registerTextHud(
+        feature: Feature,
+        setting: HudElementSetting,
+        title: String? = null,
+        everyFrame: Boolean,
+        linesProvider: () -> List<String>,
     ): HudWidget =
-        registerCustomHud(feature, setting) { preview ->
+        registerCustomHud(feature, setting, everyFrame) { preview ->
             val lines = when {
                 !preview -> linesProvider()
                 title == null -> setting.previewLines.ifEmpty { listOf(setting.name) }
@@ -98,10 +134,13 @@ object HudManager {
         }
 
     fun registerCustomHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
-        add(HudWidget(feature, setting, HudLayoutRole.WIDGET, renderer))
+        registerCustomHud(feature, setting, false, renderer)
+
+    fun registerCustomHud(feature: Feature, setting: HudElementSetting, everyFrame: Boolean, renderer: HudRenderer): HudWidget =
+        add(HudWidget(feature, setting, HudLayoutRole.WIDGET, renderer, everyFrame))
 
     fun registerSidebarHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
-        add(HudWidget(feature, setting, HudLayoutRole.SIDEBAR, renderer))
+        add(HudWidget(feature, setting, HudLayoutRole.SIDEBAR, renderer, everyFrame = true))
 
     private fun add(widget: HudWidget): HudWidget {
         val feature = widget.feature
@@ -112,14 +151,26 @@ object HudManager {
     }
 
     internal fun register() {
-        check(subscription == null)
-        subscription = GsmMod.events.subscribe<HudRenderEvent>(handler = ::render)
+        check(subscriptions.isEmpty())
+        subscriptions = listOf(
+            GsmMod.events.subscribe<HudRenderEvent>(handler = ::render),
+            GsmMod.events.subscribe<ClientTickEvent> { clearPreparedContent() },
+            GsmMod.events.subscribe<WorldChangeEvent> { clearPreparedContent() },
+        )
+    }
+
+    private fun clearPreparedContent() {
+        preparedContent.clear()
+        preparedPreviews.clear()
     }
 
     internal fun close() {
-        subscription?.close()
-        subscription = null
+        subscriptions.forEach(AutoCloseable::close)
+        subscriptions = emptyList()
+        clearPreparedContent()
+        contentContext = null
         textMeasurements.clear()
+        lastLayout = null
         reservedRects.clear()
         reservedViewport = null
         reservedSidebar = null
@@ -132,7 +183,40 @@ object HudManager {
         vanillaSidebarThisFrame = vanillaSidebarThisFrame?.union(fill) ?: fill
     }
 
-    internal fun arrange(placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?): List<Placement> {
+    internal fun arrange(placements: MutableList<Placement>, viewport: HudSize, vanillaSidebar: HudRect?): List<Placement> =
+        arrangeCached(placements, viewport, vanillaSidebar, pinned = null, preview = false)
+
+    internal fun arrangePreview(placements: MutableList<Placement>, viewport: HudSize, pinned: HudElementSetting?): List<Placement> =
+        arrangeCached(placements, viewport, vanillaSidebar = null, pinned, preview = true)
+
+    private fun arrangeCached(
+        placements: MutableList<Placement>, viewport: HudSize, vanillaSidebar: HudRect?, pinned: HudElementSetting?, preview: Boolean,
+    ): List<Placement> {
+        val context = LayoutContext(viewport, Minecraft.getInstance().window.guiScale, vanillaSidebar, pinned, preview)
+        val cached = lastLayout
+        val rects = if (cached != null && cached.context == context && cached.items.size == placements.size &&
+            placements.indices.all { cached.items[it].matches(placements[it]) }
+        ) {
+            cached.rects
+        } else {
+            val resolved = if (preview) {
+                resolveLayout(placements, viewport, vanillaSidebar, pinned) { it.rect }
+            } else {
+                arrangeWithReservations(placements, viewport, vanillaSidebar)
+            }
+            val items = placements.map { LayoutItem(it.widget, it.bounds, it.rect, it.widget.feature.enabled) }
+            lastLayout = LayoutResult(context, items, resolved)
+            resolved
+        }
+        for (index in placements.indices) {
+            val placement = placements[index]
+            val rect = rects[index]
+            if (rect != placement.rect) placements[index] = placement.copy(rect = rect)
+        }
+        return placements
+    }
+
+    private fun arrangeWithReservations(placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?): List<HudRect> {
         if (reservedViewport != viewport) {
             reservedViewport = viewport
             reservedSidebar = null
@@ -145,16 +229,13 @@ object HudManager {
         }
         reservedRects.clear()
         reservedRects.putAll(reserved)
-        return arrange(placements, viewport, reservedSidebar, pinned = null) { reserved.getValue(it.widget).rect }
+        return resolveLayout(placements, viewport, reservedSidebar, pinned = null) { reserved.getValue(it.widget).rect }
     }
 
-    internal fun arrangePreview(placements: List<Placement>, viewport: HudSize, pinned: HudElementSetting?): List<Placement> =
-        arrange(placements, viewport, vanillaSidebar = null, pinned = pinned) { it.rect }
-
-    private fun arrange(
+    private fun resolveLayout(
         placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?, pinned: HudElementSetting?,
         reserved: (Placement) -> HudRect,
-    ): List<Placement> {
+    ): List<HudRect> {
         val (fixed, flowing) = placements.partition {
             it.widget.setting === pinned || (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.feature.enabled)
         }
@@ -179,10 +260,7 @@ object HudManager {
                 x = placement.rect.x + (end.x - start.x), y = placement.rect.y + (end.y - start.y),
             ), viewport)
         }
-        return placements.map { placement ->
-            val rect = shifted[placement.widget]
-            if (rect == null || rect == placement.rect) placement else placement.copy(rect = rect)
-        }
+        return placements.map { shifted[it.widget] ?: it.rect }
     }
 
     internal data class Placement(
@@ -220,27 +298,47 @@ object HudManager {
         }
     }
 
-    internal fun style() = HudStyle(
-        font = GsmSettings.hudFont.description,
-        shadow = GsmSettings.hudShadow.value,
-        background = ARGB.color((GsmSettings.hudOpacity.value * 255).roundToInt(), 0),
-    )
+    internal fun style(): HudStyle {
+        val options = Minecraft.getInstance().options
+        return HudStyle(
+            font = GsmSettings.hudFont.description,
+            shadow = GsmSettings.hudShadow.value,
+            background = ARGB.color((GsmSettings.hudOpacity.value * 255).roundToInt(), 0),
+            forceUnicode = options.forceUnicodeFont().get(),
+            japaneseGlyphVariants = options.japaneseGlyphVariants().get(),
+        )
+    }
 
-    internal fun placements(viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false): List<Placement> {
-        val font = Minecraft.getInstance().font
+    internal fun placements(viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false): MutableList<Placement> {
+        val client = Minecraft.getInstance()
+        val font = client.font
         val language = Language.getInstance()
+        val window = client.window
+        val context = ContentContext(
+            GsmMod.features.configRevision, style, font, language, viewport, window.guiScale, window.width, window.height,
+        )
+        if (contentContext != context) {
+            clearPreparedContent()
+            contentContext = context
+        }
         val island = GsmMod.skyBlock.island.takeIf { GsmMod.skyBlock.inSkyBlock }
-        return widgets.values.mapNotNull { widget ->
+        return widgets.values.mapNotNullTo(ArrayList()) { widget ->
             val feature = widget.feature
-            if (enabledOnly && !feature.enabled) return@mapNotNull null
+            if (enabledOnly && !feature.enabled) return@mapNotNullTo null
             if (!preview && (!feature.enabled || (feature.islands.isNotEmpty() && island !in feature.islands))) {
-                return@mapNotNull null
+                preparedContent.remove(widget)
+                return@mapNotNullTo null
             }
             val bounds = widget.setting.bounds
-            val content = widget.renderer.prepare(preview) ?: run {
-                if (!preview) return@mapNotNull null
-                HudText.lines(widget.setting.previewLines.ifEmpty { listOf(widget.setting.name) })
-            }
+            val content = when {
+                preview -> preparedPreviews.getOrPut(widget) {
+                    widget.renderer.prepare(true)
+                        ?: HudText.lines(widget.setting.previewLines.ifEmpty { listOf(widget.setting.name) })
+                }
+                widget.everyFrame -> widget.renderer.prepare(false)
+                widget in preparedContent -> preparedContent[widget]
+                else -> widget.renderer.prepare(false).also { preparedContent[widget] = it }
+            } ?: return@mapNotNullTo null
             val measurement = if (content.drawCustom == null || content.customSize == null) {
                 textMeasurements.getOrPut(widget, ::HudTextMeasurementCache).measure(content, style, font, language, font::width)
             } else null

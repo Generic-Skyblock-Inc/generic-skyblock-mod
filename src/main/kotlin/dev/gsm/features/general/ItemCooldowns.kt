@@ -56,7 +56,7 @@ internal object ItemCooldowns : Feature("item_cooldowns", "item cooldowns", "abi
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
-        HudManager.registerTextHud(this, display) {
+        HudManager.registerTextHud(this, display, everyFrame = true) {
             val now = nowMs()
             tracker.active(now).map { (ability, remaining) ->
                 "${ability.name.lowercase(Locale.ROOT)}: ${String.format(Locale.ROOT, "%.1fs", remaining / 1000.0)}"

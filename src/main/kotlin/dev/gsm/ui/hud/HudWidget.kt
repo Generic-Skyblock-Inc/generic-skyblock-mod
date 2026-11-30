@@ -14,6 +14,7 @@ class HudWidget internal constructor(
     val setting: HudElementSetting,
     internal val layoutRole: HudLayoutRole = HudLayoutRole.WIDGET,
     internal val renderer: HudRenderer,
+    internal val everyFrame: Boolean,
 ) {
     val id: String = "${feature.id}.${setting.id}"
 }

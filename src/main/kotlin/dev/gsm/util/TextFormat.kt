@@ -7,6 +7,9 @@ import java.util.Locale
 import kotlin.math.abs
 
 private val formatting = Regex("§.")
+private val coinIntegers = ThreadLocal.withInitial {
+    NumberFormat.getIntegerInstance(Locale.US).apply { roundingMode = RoundingMode.HALF_UP }
+}
 
 fun formatCoins(amount: Double): String {
     if (!amount.isFinite()) return amount.toString()
@@ -15,9 +18,7 @@ fun formatCoins(amount: Double): String {
         magnitude >= 999_950_000 -> Triple(1_000_000_000.0, "B", 2)
         magnitude >= 999_950 -> Triple(1_000_000.0, "M", 1)
         magnitude >= 10_000 -> Triple(1_000.0, "K", 1)
-        else -> return NumberFormat.getIntegerInstance(Locale.US).apply {
-            roundingMode = RoundingMode.HALF_UP
-        }.format(amount)
+        else -> return coinIntegers.get().format(amount)
     }
     return BigDecimal.valueOf(amount / divisor).setScale(scale, RoundingMode.HALF_UP)
         .stripTrailingZeros().toPlainString() + suffix

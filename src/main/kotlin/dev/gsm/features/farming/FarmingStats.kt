@@ -95,7 +95,7 @@ internal object FarmingStats : Feature(
             if (preview) HudText.lines(bestCropsHud.previewLines, "Best crops") else bestCropsContent()
         }
         HudManager.registerCustomHud(this, fortuneHud) { preview -> if (preview) HudText.lines(fortuneHud.previewLines) else fortuneContent() }
-        HudManager.registerCustomHud(this, anglesHud) { preview -> if (preview) HudText.lines(anglesHud.previewLines) else anglesContent() }
+        HudManager.registerCustomHud(this, anglesHud, everyFrame = true) { preview -> if (preview) HudText.lines(anglesHud.previewLines) else anglesContent() }
     }
 
     override fun onEnable() {

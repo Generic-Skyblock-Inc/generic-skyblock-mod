@@ -156,7 +156,7 @@ internal object RiftAreaHelpers : Feature(
             profile = null
             clearWorld()
         }
-        HudManager.registerTextHud(this, areaHud, ::areaLines)
+        HudManager.registerTextHud(this, areaHud, everyFrame = true, linesProvider = ::areaLines)
         HudManager.registerTextHud(this, progressHud) { if (area() == Area.MIRRORVERSE) emptyList() else cruxLines + livingMetalLines }
     }
 

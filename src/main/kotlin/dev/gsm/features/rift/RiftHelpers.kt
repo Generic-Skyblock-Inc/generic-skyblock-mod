@@ -212,7 +212,7 @@ internal object RiftHelpers : Feature(
             else InteractionResult.PASS
         }
         GsmMod.events.subscribe<ClientTickEvent> { remindUbik() }
-        HudManager.registerTextHud(this, riftHud, ::riftHudLines)
+        HudManager.registerTextHud(this, riftHud, everyFrame = true, linesProvider = ::riftHudLines)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         listen<SoundEvent>(GsmMod.events) { event ->
             if (!inDanceRoom) return@listen

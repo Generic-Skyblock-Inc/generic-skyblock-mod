@@ -46,7 +46,7 @@ internal object ItemPickupLog : Feature(
         listen<ClientTickEvent>(GsmMod.events) { event -> tick(event.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { reset(nowMs() + WORLD_SETTLE_MS) }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset(0L) }
-        HudManager.registerCustomHud(this, display) { preview ->
+        HudManager.registerCustomHud(this, display, everyFrame = true) { preview ->
             if (preview) return@registerCustomHud HudText.lines(display.previewLines)
             if (!GsmMod.skyBlock.inSkyBlock) return@registerCustomHud null
             render(nowMs())

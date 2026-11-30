@@ -41,16 +41,20 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         val style = HudManager.style()
         val viewport = viewport()
         val drag = dragging
-        val measured = HudManager.placements(viewport, preview = true, style, enabledOnly).map { placement ->
-            if (drag != null && drag.setting === placement.widget.setting && drag.initial == placement.bounds) {
-                placement.copy(rect = HudLayoutMath.clamp(placement.rect.copy(x = drag.start.x, y = drag.start.y), viewport))
-            } else placement
+        val measured = HudManager.placements(viewport, preview = true, style, enabledOnly)
+        if (drag != null) {
+            val index = measured.indexOfFirst { drag.setting === it.widget.setting && drag.initial == it.bounds }
+            if (index >= 0) {
+                val placement = measured[index]
+                measured[index] = placement.copy(rect = HudLayoutMath.clamp(placement.rect.copy(x = drag.start.x, y = drag.start.y), viewport))
+            }
         }
         placements = HudManager.arrangePreview(measured, viewport, drag?.setting)
         val selectedPlacement = active()
-        for (placement in drawOrder(selectedPlacement)) {
-            placement.draw(graphics, font, style, dimmed = !placement.widget.feature.enabled)
+        for (placement in placements) {
+            if (placement !== selectedPlacement) placement.draw(graphics, font, style, dimmed = !placement.widget.feature.enabled)
         }
+        selectedPlacement?.draw(graphics, font, style, dimmed = !selectedPlacement.widget.feature.enabled)
     }
 
     internal override fun draw(draw: UiDraw, seconds: Float) {
@@ -79,14 +83,11 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
 
         val selectedPlacement = active()
         val hovered = if (dragging == null) at(draw.mouseX, draw.mouseY, toolbar) else null
-        for (placement in drawOrder(selectedPlacement)) {
-            val rect = placement.rect.uiRect()
-            when (placement) {
-                selectedPlacement -> {
-                    draw.border(rect.inset(-2f), UiTheme.accent, SELECTION_RADIUS)
-                }
-                hovered -> draw.border(rect.inset(-2f), UiTheme.edge, SELECTION_RADIUS)
-            }
+        if (hovered != null && hovered !== selectedPlacement) {
+            draw.border(hovered.rect.uiRect().inset(-2f), UiTheme.edge, SELECTION_RADIUS)
+        }
+        if (selectedPlacement != null) {
+            draw.border(selectedPlacement.rect.uiRect().inset(-2f), UiTheme.accent, SELECTION_RADIUS)
         }
         snap?.guideX?.let { draw.rule(it, 0f, screen.h, UiTheme.accent(GUIDE_ALPHA)) }
         snap?.guideY?.let { draw.divider(0f, screen.w, it, UiTheme.accent(GUIDE_ALPHA)) }
@@ -405,8 +406,6 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
 
     private fun viewport() = HudSize(width.toFloat(), height.toFloat())
     private fun active() = placements.firstOrNull { it.widget.setting === selected }
-    private fun drawOrder(selectedPlacement: HudManager.Placement?) =
-        placements.filterNot { it === selectedPlacement } + listOfNotNull(selectedPlacement)
     private fun at(x: Float, y: Float, toolbar: HudToolbarLayout): HudManager.Placement? {
         if (toolbar.bar.contains(x, y)) return null
         return active()?.takeIf { it.rect.uiRect().contains(x, y) }

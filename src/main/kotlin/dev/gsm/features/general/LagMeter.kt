@@ -24,7 +24,7 @@ internal object LagMeter : Feature("lag_meter", "lag meter", "server tps from ti
     init {
         GsmMod.events.subscribe<WorldChangeEvent> { meter.reset() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { meter.reset() }
-        HudManager.registerCustomHud(this, display) { preview ->
+        HudManager.registerCustomHud(this, display, everyFrame = true) { preview ->
             if (preview) HudContent(listOf(tpsLine(PREVIEW_TPS))) else content(nowMs())
         }
     }

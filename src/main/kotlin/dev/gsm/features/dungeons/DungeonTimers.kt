@@ -66,7 +66,7 @@ internal object DungeonTimers : Feature(
             clearRun()
             requeueCooldown.clear()
         }
-        HudManager.registerTextHud(this, abilityHud) {
+        HudManager.registerTextHud(this, abilityHud, everyFrame = true) {
             if (!abilities.value || !inCatacombs()) return@registerTextHud emptyList()
             classAbilities.active(nowMs()).map { (ability, remaining) ->
                 "${ability.label.lowercase(Locale.ROOT)}: ${RunClock.formatSeconds(remaining)}"
@@ -80,7 +80,7 @@ internal object DungeonTimers : Feature(
             if (!keyTimer.value || !inCatacombs()) return@registerTextHud emptyList()
             keyHold.held(nowMs()).map { (kind, held) -> "${kind.name.lowercase()} key: ${held / 1000}s" }
         }
-        HudManager.registerTextHud(this, runHud, ::runLines)
+        HudManager.registerTextHud(this, runHud, everyFrame = true, linesProvider = ::runLines)
         HudManager.registerTextHud(this, requeueHud) {
             val remaining = requeueCooldown.remaining(nowMs())?.takeIf { requeue.value && GsmMod.skyBlock.inSkyBlock }
                 ?: return@registerTextHud emptyList()

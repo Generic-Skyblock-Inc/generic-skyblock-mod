@@ -72,7 +72,7 @@ internal object TerminalTimes : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, splitsHud, ::hudLines)
+        HudManager.registerTextHud(this, splitsHud, everyFrame = true, linesProvider = ::hudLines)
     }
 
     override fun onDisable() = clear()

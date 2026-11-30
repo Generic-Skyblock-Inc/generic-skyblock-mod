@@ -113,7 +113,7 @@ internal object Kuudra : Feature(
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderChest)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, hudPosition, title = "Kuudra", linesProvider = ::hudLines)
+        HudManager.registerTextHud(this, hudPosition, title = "Kuudra", everyFrame = true, linesProvider = ::hudLines)
     }
 
     override fun onDisable() = clear()

@@ -60,7 +60,7 @@ internal object StatusBars : Feature(
 
     init {
         for ((kind, setting) in huds) {
-            HudManager.registerCustomHud(this, setting) { preview ->
+            HudManager.registerCustomHud(this, setting, everyFrame = true) { preview ->
                 val reading = if (preview) previews.getValue(kind) else liveReading(kind)
                 reading?.let { content(kind, it) }
             }

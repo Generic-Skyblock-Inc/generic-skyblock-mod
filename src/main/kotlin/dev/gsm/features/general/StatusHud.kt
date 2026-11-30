@@ -69,7 +69,7 @@ internal object StatusHud : Feature(
         }
 
         HudManager.registerCustomHud(this, buffsHud, ::renderBuffs)
-        HudManager.registerCustomHud(this, systemHud, ::renderSystem)
+        HudManager.registerCustomHud(this, systemHud, everyFrame = true, renderer = ::renderSystem)
     }
 
     override fun onEnable() = refreshStatus()

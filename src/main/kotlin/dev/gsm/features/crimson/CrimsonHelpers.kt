@@ -153,7 +153,7 @@ internal object CrimsonHelpers : Feature(
             clearWorld()
             CrimsonDailies.forget()
         }
-        HudManager.registerTextHud(this, ashfangHud) { ashfang.hudLines(nowMs(), ashfangFreeze.value, ashfangReset.value) }
+        HudManager.registerTextHud(this, ashfangHud, everyFrame = true) { ashfang.hudLines(nowMs(), ashfangFreeze.value, ashfangReset.value) }
         HudManager.registerTextHud(this, reputationHud, title = "Reputation") {
             val quests = if (reputationHelper.value) reputation.hudLines(hideReadyQuests.value) else emptyList()
             quests + CrimsonDailies.hudLines(dailyMinibosses.value, dailyKuudra.value)

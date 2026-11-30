@@ -91,7 +91,7 @@ internal object CrystalHollows : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerCustomHud(this, mapHud, ::mapContent)
+        HudManager.registerCustomHud(this, mapHud, everyFrame = true, renderer = ::mapContent)
         UseItemCallback.EVENT.register { player, level, hand -> onUse(player, level, hand) }
     }
 
