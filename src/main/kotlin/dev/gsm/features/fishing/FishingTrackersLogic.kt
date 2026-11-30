@@ -1,7 +1,8 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.ShortTimeUnit
+import dev.gsm.util.formatShortDuration
 
 internal enum class TreasureTier { GOOD, GREAT, OUTSTANDING }
 
@@ -97,65 +98,14 @@ internal object FishingTrackerParsers {
     val magmaFieldsCreatures = setOf("Flaming Worm", "Lava Blaze", "Lava Pigman")
 
     fun treasureTier(raw: String): TreasureTier? =
-        treasure.matchEntire(clean(raw))?.groupValues?.get(1)?.let(TreasureTier::valueOf)
+        treasure.matchEntire(cleanFishingText(raw))?.groupValues?.get(1)?.let(TreasureTier::valueOf)
 
-    fun rareDropItem(raw: String): String? = rareDrop.matchEntire(clean(raw))?.groupValues?.get(1)?.trim()
+    fun rareDropItem(raw: String): String? = rareDrop.matchEntire(cleanFishingText(raw))?.groupValues?.get(1)?.trim()
 
     fun ownDye(raw: String, playerName: String): String? {
-        val match = dye.matchEntire(clean(raw)) ?: return null
+        val match = dye.matchEntire(cleanFishingText(raw)) ?: return null
         val finder = match.groupValues[1].replace(rank, "").trim()
         return match.groupValues[2].takeIf { finder.equals(playerName, ignoreCase = true) }
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim().replace('’', '\'')
 }
-
-internal class ActiveClock(private val pauseAfterMs: Long) {
-    private var lastActivity: Long? = null
-    private var sampledAt: Long? = null
-    var elapsed = 0L
-        private set
-
-    val running: Boolean get() = lastActivity != null
-
-    fun activity(now: Long) {
-        tick(now)
-        lastActivity = now
-    }
-
-    fun tick(now: Long) {
-        val last = lastActivity
-        val previous = sampledAt
-        if (last != null && previous != null) {
-            val until = last + pauseAfterMs
-            elapsed += (minOf(now, until) - previous).coerceAtLeast(0)
-            if (now >= until) lastActivity = null
-        }
-        sampledAt = now
-    }
-
-    fun pause() {
-        lastActivity = null
-        sampledAt = null
-    }
-
-    fun reset() {
-        pause()
-        elapsed = 0
-    }
-}
-
-internal fun perHour(amount: Number, elapsedMs: Long): Long? =
-    if (elapsedMs < 1_000) null else (amount.toDouble() * 3_600_000 / elapsedMs).toLong()
-
-internal fun formatAgo(millis: Long): String {
-    val minutes = millis.coerceAtLeast(0) / 60_000
-    val days = minutes / 1_440
-    val hours = minutes % 1_440 / 60
-    val rest = minutes % 60
-    return when {
-        days > 0 -> "${days}d ${hours}h"
-        hours > 0 -> "${hours}h ${rest}m"
-        else -> "${rest}m"
-    }
-}
+internal fun formatAgo(millis: Long): String = formatShortDuration(millis.coerceAtLeast(0) / 1000, smallest = ShortTimeUnit.MINUTES)

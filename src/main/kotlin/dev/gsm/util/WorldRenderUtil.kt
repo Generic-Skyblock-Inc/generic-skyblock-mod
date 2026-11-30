@@ -15,30 +15,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object WorldRenderUtil {
-    fun drawBox(context: LevelRenderContext, aabb: AABB, argb: Int, lineWidth: Float = 2f) {
-        drawGizmos(context) {
-            emitBox(this, aabb, argb, lineWidth = lineWidth)
-        }
-    }
-
-    fun drawBlockBox(context: LevelRenderContext, x: Int, y: Int, z: Int, argb: Int) {
-        drawGizmos(context) {
-            emitBlockBox(this, x, y, z, argb)
-        }
-    }
-
-    fun drawBeaconLine(context: LevelRenderContext, x: Double, y: Double, z: Double, argb: Int, height: Double = 256.0) {
-        drawGizmos(context) {
-            emitBeacon(this, x, y, z, argb, height, 1.5f)
-        }
-    }
-
-    fun drawBillboardText(context: LevelRenderContext, x: Double, y: Double, z: Double, text: String, argb: Int, scale: Float = 1f) {
-        drawGizmos(context) {
-            addText(Vec3(x, y, z), text, TextGizmo.Style.forColorAndCentered(argb).withScale(scale))
-        }
-    }
-
     fun drawGizmos(context: LevelRenderContext, emit: GizmoPrimitives.() -> Unit) {
         context.levelRenderer().collectPerFrameRenderThreadGizmos().use {
             enqueueGizmos(emit)

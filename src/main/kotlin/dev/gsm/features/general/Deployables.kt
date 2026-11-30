@@ -16,6 +16,8 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ShortTimeUnit
+import dev.gsm.util.formatShortDuration
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -170,7 +172,6 @@ internal object DeployablesLogic {
         .sortedBy { it.kind.group.ordinal }
 
     fun formatSeconds(seconds: Int): String {
-        val clamped = seconds.coerceAtLeast(0)
-        return if (clamped >= 60) "${clamped / 60}m ${clamped % 60}s" else "${clamped}s"
+        return formatShortDuration(seconds.coerceAtLeast(0).toLong(), largest = ShortTimeUnit.MINUTES)
     }
 }

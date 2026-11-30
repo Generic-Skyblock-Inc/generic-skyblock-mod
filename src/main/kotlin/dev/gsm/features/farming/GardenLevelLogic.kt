@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 
 internal object GardenLevelLogic {
@@ -30,8 +31,8 @@ internal object GardenLevelLogic {
     }
 
     fun menuExp(tiers: List<Long>, name: String, lore: List<String>): Long? {
-        if (tiers.isEmpty() || !menuName.matches(clean(name))) return null
-        val lines = lore.map(::clean)
+        if (tiers.isEmpty() || !menuName.matches(cleanText(name))) return null
+        val lines = lore.map(::cleanText)
         val maxIndex = lines.indexOf(MAX_LEVEL_LINE)
         if (maxIndex >= 0) {
             val total = lines.drop(maxIndex + 1).firstOrNull(totalLine::matches)?.let(SkyBlockNumbers::parseGroupedLong)
@@ -47,6 +48,4 @@ internal object GardenLevelLogic {
 
     fun chatGain(raw: String): Long? =
         chatGain.matchEntire(stripFormatting(raw).trimEnd())?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)?.takeIf { it > 0 }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }

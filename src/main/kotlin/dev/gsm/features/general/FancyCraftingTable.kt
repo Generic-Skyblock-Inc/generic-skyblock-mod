@@ -10,6 +10,7 @@ import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.slotStack
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -66,11 +67,9 @@ internal object FancyCraftingTable : Feature(
         ContainerOverlays.captureInput(screen, this, { click(screen, it) }) {}
     }
 
-    private fun stack(screen: AbstractContainerScreen<*>, slot: Int): ItemStack = screen.menu.slots.getOrNull(slot)?.item ?: ItemStack.EMPTY
-
     private fun layout(screen: AbstractContainerScreen<*>): Layout {
         val chestSize = (screen.menu as ChestMenu).rowCount * 9
-        val names = (0 until chestSize).map { slot -> stack(screen, slot).takeUnless(ItemStack::isEmpty)?.hoverName?.string }
+        val names = (0 until chestSize).map { slot -> screen.slotStack(slot).takeUnless(ItemStack::isEmpty)?.hoverName?.string }
         val buttons = FancyCraftingTableLogic.menuButtonSlots(names)
         val buttonRows = (buttons.size + 8) / 9
         val craftHeight = LABEL_HEIGHT + 3 * CELL + PADDING
@@ -128,7 +127,7 @@ internal object FancyCraftingTable : Feature(
         val carried = screen.menu.carried
         var hovered: ItemStack? = null
         for (placed in layout.slots) {
-            val stack = stack(screen, placed.slot)
+            val stack = screen.slotStack(placed.slot)
             val inside = placed.contains(mouseX, mouseY)
             drawSlot(graphics, placed, stack, inside)
             if (inside && !stack.isEmpty) hovered = stack

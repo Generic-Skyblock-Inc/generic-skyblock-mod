@@ -1,5 +1,6 @@
 package dev.gsm.features.general
 
+import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
@@ -29,19 +30,17 @@ internal object IslandHelpersLogic {
     }
 
     fun hikerRequest(raw: String): HikerRequest? {
-        val description = hikerRequest.matchEntire(clean(raw))?.groupValues?.get(1) ?: return null
+        val description = hikerRequest.matchEntire(cleanText(raw))?.groupValues?.get(1) ?: return null
         val food = hikerFoods[description.lowercase()] ?: return HikerRequest.Unknown(description)
         return HikerRequest.Known(description, food)
     }
 
-    fun treasureClue(raw: String): String? = treasureClue.matchEntire(clean(raw))?.groupValues?.get(1)
+    fun treasureClue(raw: String): String? = treasureClue.matchEntire(cleanText(raw))?.groupValues?.get(1)
 
-    fun isTreasureFound(raw: String): Boolean = clean(raw) == TREASURE_FOUND
+    fun isTreasureFound(raw: String): Boolean = cleanText(raw) == TREASURE_FOUND
 
     fun isDicerDropTitle(title: String, heldItemId: String?): Boolean =
         DROP_TITLE in stripFormatting(title) && heldItemId != null && dicerIds.any(heldItemId::startsWith)
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
 @Serializable

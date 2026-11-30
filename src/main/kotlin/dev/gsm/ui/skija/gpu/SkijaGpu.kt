@@ -70,8 +70,6 @@ internal object SkijaGpu {
     private val logger = LoggerFactory.getLogger(SkijaGpu::class.java)
     private var state: State = State.Unprobed
 
-    val activeBackendName: String? get() = (state as? State.Active)?.backend?.name
-
     fun backend(): GpuSkijaBackend? {
         val current = state
         if (current is State.Active) return current.backend

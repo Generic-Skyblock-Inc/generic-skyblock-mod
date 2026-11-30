@@ -1,7 +1,7 @@
 package dev.gsm.features.rift
 
-import dev.gsm.util.JsonFiles
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
@@ -431,12 +431,4 @@ internal object KloonCompletion {
 @Serializable
 internal data class RiftProgress(val kloonTerminals: Set<String> = emptySet())
 
-internal class RiftProgressStore(private val path: Path) {
-    fun load(): Map<String, RiftProgress> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, RiftProgress>>(content)
-    }.orEmpty()
-
-    fun save(progress: Map<String, RiftProgress>) {
-        JsonFiles.writeAtomic(path, "gsm-rift-progress-", JsonFiles.prettyJson.encodeToString<Map<String, RiftProgress>>(progress.toSortedMap()))
-    }
-}
+internal class RiftProgressStore(path: Path) : SortedMapStore<RiftProgress>(path, "gsm-rift-progress-", RiftProgress.serializer())

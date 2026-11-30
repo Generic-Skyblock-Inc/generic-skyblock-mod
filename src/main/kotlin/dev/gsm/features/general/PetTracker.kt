@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 
 internal class PetTracker {
@@ -61,7 +62,7 @@ internal class PetTracker {
         }
         val match = tabPet.matchEntire(text) ?: return null
         val name = match.groups["name"]?.value ?: return null
-        val level = match.groups["level"]?.value?.replace(",", "")?.toIntOrNull() ?: return null
+        val level = match.groups["level"]?.value?.let(SkyBlockNumbers::parseGroupedInt) ?: return null
         return Status(Pet(name, level), SwapSource.TAB)
     }
 

@@ -1,14 +1,15 @@
 package dev.gsm.features.foraging
 
+import dev.gsm.util.ActiveClock
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
+import dev.gsm.util.hourlyRate
 import dev.gsm.util.stripFormatting
 
 internal class ForagingSession {
     private val logs = linkedMapOf<String, Long>()
     private var lastSkillGain: String? = null
-    private var lastGainAt: Long? = null
-    private var elapsedMillis = 0L
+    private val clock = ActiveClock(MAX_IDLE_MILLIS)
 
     var xp = 0.0
         private set
@@ -21,7 +22,7 @@ internal class ForagingSession {
 
     val totalLogs: Long get() = logs.entries.sumOf { (name, amount) -> amount * logMultiplier(name) }
 
-    fun lastActivityAt(): Long? = lastGainAt
+    fun lastActivityAt(): Long? = clock.lastActivityAt
 
     fun actionbar(text: String, now: Long) {
         val match = skillGain.find(stripFormatting(text)) ?: return
@@ -49,13 +50,12 @@ internal class ForagingSession {
 
     fun logValue(price: (String) -> Double?): Double = logs.entries.sumOf { (name, amount) -> (price(name) ?: 0.0) * amount }
 
-    fun perHour(amount: Double): Double? = elapsedMillis.takeIf { it >= MIN_RATE_MILLIS }?.let { amount * 3_600_000.0 / it }
+    fun perHour(amount: Double): Double? = hourlyRate(amount, clock.elapsed)
 
     fun reset() {
         logs.clear()
         lastSkillGain = null
-        lastGainAt = null
-        elapsedMillis = 0
+        clock.reset()
         xp = 0.0
         trees = 0
         wholeTrees = 0.0
@@ -74,14 +74,10 @@ internal class ForagingSession {
 
     private fun rate(amount: Double): String = perHour(amount)?.let { " (${formatCoins(it)}/hr)" }.orEmpty()
 
-    private fun activity(now: Long) {
-        lastGainAt?.let { elapsedMillis += (now - it).coerceIn(0, MAX_IDLE_MILLIS) }
-        lastGainAt = now
-    }
+    private fun activity(now: Long) = clock.activity(now)
 
     companion object {
         private const val MAX_IDLE_MILLIS = 60_000L
-        private const val MIN_RATE_MILLIS = 1_000L
         private const val ENCHANTED_LOG_UNITS = 160L
         private val skillGain = Regex("""\+([\d,]+(?:\.\d+)?) Foraging \(([^)]*)\)""")
         private val treeGift = Regex("""You helped cut ([\d.]+)% of the (.+?) Tree\.""")

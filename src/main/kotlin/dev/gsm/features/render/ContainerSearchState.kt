@@ -61,8 +61,6 @@ internal class ContainerSearchState(
         event.consume()
     }
 
-    fun appendChar(ch: Char) = appendText(ch.toString())
-
     fun appendText(text: String) {
         if (text.isNotEmpty()) updateQuery(query + text)
     }

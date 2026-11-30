@@ -2,7 +2,7 @@ package dev.gsm.features.slayers
 
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.slayers.SlayerBossLogic.Family
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 
 internal object SlayerHelpersLogic {
     enum class Shield(val color: Int) {
@@ -26,17 +26,17 @@ internal object SlayerHelpersLogic {
     private val minibossSpawn = Regex("""SLAYER MINI-BOSS .+ has spawned!""")
     private val svenPup = Regex("""(?:\[Lv\d+] )?Sven Pup\b.*""")
 
-    fun shield(raw: String): Shield? = shieldPattern.find(clean(raw))?.groupValues?.get(1)?.let(Shield::valueOf)
+    fun shield(raw: String): Shield? = shieldPattern.find(cleanText(raw))?.groupValues?.get(1)?.let(Shield::valueOf)
 
-    fun isQuestFailure(raw: String): Boolean = when (clean(raw)) {
+    fun isQuestFailure(raw: String): Boolean = when (cleanText(raw)) {
         "SLAYER QUEST FAILED!", "Your Slayer Quest has been cancelled!" -> true
         else -> false
     }
 
-    fun isQuestComplete(raw: String): Boolean = clean(raw) == "SLAYER QUEST COMPLETE!"
+    fun isQuestComplete(raw: String): Boolean = cleanText(raw) == "SLAYER QUEST COMPLETE!"
 
     fun chatSpam(raw: String): ChatSpam? {
-        val line = clean(raw)
+        val line = cleanText(raw)
         return when {
             attunementSpam.matches(line) -> ChatSpam.ATTUNEMENT
             minibossSpawn.matches(line) -> ChatSpam.MINIBOSS_SPAWN
@@ -44,11 +44,11 @@ internal object SlayerHelpersLogic {
         }
     }
 
-    fun isSvenPupName(raw: String): Boolean = svenPup.matches(clean(raw))
+    fun isSvenPupName(raw: String): Boolean = svenPup.matches(cleanText(raw))
 
-    fun isRewardsMenu(title: String): Boolean = rewardsMenu.matches(clean(title))
+    fun isRewardsMenu(title: String): Boolean = rewardsMenu.matches(cleanText(title))
 
-    fun isUnclaimedReward(lore: List<String>): Boolean = lore.lastOrNull()?.let(::clean) == "Click to claim rewards!"
+    fun isUnclaimedReward(lore: List<String>): Boolean = lore.lastOrNull()?.let(::cleanText) == "Click to claim rewards!"
 
     private val spiderSounds = listOf("entity.spider.", "entity.silverfish.", "entity.skeleton.", "entity.bat.hurt")
     private val blazeSounds = listOf(
@@ -142,6 +142,4 @@ internal object SlayerHelpersLogic {
             riding = false
         }
     }
-
-    private fun clean(text: String) = stripFormatting(text).trim()
 }

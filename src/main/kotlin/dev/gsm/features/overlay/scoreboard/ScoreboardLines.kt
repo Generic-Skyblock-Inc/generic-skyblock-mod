@@ -6,6 +6,7 @@ import dev.gsm.features.overlay.ScoreboardEntry
 import dev.gsm.features.overlay.ScoreboardGroup
 import dev.gsm.features.overlay.ScoreboardParser
 import dev.gsm.ui.hud.HudSpan
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import java.text.NumberFormat
 import java.time.LocalTime
@@ -396,10 +397,10 @@ internal object ScoreboardLines {
     fun formatNumber(value: String, format: NumberFormatStyle): String {
         if (format == NumberFormatStyle.LONG) return value
         return plainNumber.replace(value) { match ->
-            match.value.replace(",", "").toDoubleOrNull()?.takeIf(Double::isFinite)?.let(::formatCoins) ?: match.value
+            SkyBlockNumbers.parseGroupedDouble(match.value)?.let(::formatCoins) ?: match.value
         }
     }
 
     private fun isZero(value: String): Boolean =
-        anyNumber.find(value)?.value?.replace(",", "")?.toDoubleOrNull() == 0.0
+        anyNumber.find(value)?.value?.let(SkyBlockNumbers::parseGroupedDouble) == 0.0
 }

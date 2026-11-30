@@ -1,6 +1,7 @@
 package dev.gsm.features.events
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
@@ -39,7 +40,7 @@ internal object HoppityChat {
         rabbitFound.matchEntire(line)?.let { return Message.RabbitFound(it.groupValues[1], Rarity.valueOf(it.groupValues[2])) }
         newRabbit.matchEntire(line)?.let { return Message.NewRabbit(it.groupValues[1].trim()) }
         duplicate.matchEntire(line)?.let { match ->
-            return match.groupValues[1].replace(",", "").toLongOrNull()?.let(Message::Duplicate)
+            return SkyBlockNumbers.parseGroupedLong(match.groupValues[1])?.let(Message::Duplicate)
         }
         if (callStarted.matches(line)) return Message.CallStarted
         if (callAnswered.matches(line)) return Message.CallAnswered
@@ -174,12 +175,4 @@ internal object HoppityChat {
     private const val COMPACT_WAIT_MS = 1_500L
 }
 
-internal class HoppitySummaryStore(private val path: Path) {
-    fun load(): HoppityChat.Summary? = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<HoppityChat.Summary>(content)
-    }
-
-    fun save(summary: HoppityChat.Summary) {
-        JsonFiles.writeAtomic(path, "gsm-hoppity-", JsonFiles.prettyJson.encodeToString(HoppityChat.Summary.serializer(), summary))
-    }
-}
+internal class HoppitySummaryStore(path: Path) : JsonStore<HoppityChat.Summary?>(path, "gsm-hoppity-", HoppityChat.Summary.serializer(), null)

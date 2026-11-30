@@ -241,7 +241,7 @@ internal class HypixelApi(
         val id = (body["id"] as? JsonPrimitive)?.contentOrNull?.takeIf(uuidShape::matches)
             ?: return ApiResult.Failed("unknown player $name")
         val exactName = (body["name"] as? JsonPrimitive)?.contentOrNull?.takeIf(nameShape::matches) ?: name
-        return ApiResult.Ok(MojangProfile(id.replace("-", "").lowercase(), exactName))
+        return ApiResult.Ok(MojangProfile(SkyBlockProfiles.memberKey(id), exactName))
     }
 
     private fun mojangFailure(kind: ApiFailure): ApiFailure =

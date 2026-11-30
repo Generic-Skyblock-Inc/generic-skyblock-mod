@@ -1,6 +1,6 @@
 package dev.gsm.features.rift
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import java.util.Locale
@@ -256,12 +256,4 @@ internal class TrapperTracker {
     }
 }
 
-internal class TrapperTotalsStore(private val path: Path) {
-    fun load(): Map<String, TrapperTotals> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, TrapperTotals>>(content)
-    }.orEmpty()
-
-    fun save(totals: Map<String, TrapperTotals>) {
-        JsonFiles.writeAtomic(path, "gsm-trapper-", JsonFiles.prettyJson.encodeToString<Map<String, TrapperTotals>>(totals.toSortedMap()))
-    }
-}
+internal class TrapperTotalsStore(path: Path) : SortedMapStore<TrapperTotals>(path, "gsm-trapper-", TrapperTotals.serializer())

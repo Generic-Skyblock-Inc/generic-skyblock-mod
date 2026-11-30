@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
-import dev.gsm.util.stripFormatting
+import dev.gsm.core.skyblock.CurrencyLines
+import dev.gsm.util.cleanText
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
@@ -16,15 +17,13 @@ internal object PlayerStatusParser {
     private const val GOD_POTION_ACTIVE = "You have a God Potion active!"
     private val cookieHeading = Regex("""Cookie Buff:?""", RegexOption.IGNORE_CASE)
     private val effectsHeading = Regex("""Active Effects(?::|: \(\d+\))?""", RegexOption.IGNORE_CASE)
-    private val purse = Regex("""^(?:Purse|Piggy):\s*([\d,.]+)""")
-    private val bits = Regex("""^Bits(?: Purse)?:\s*([\d,.]+)""")
     private val durationPart = Regex(
         """(\d+)\s*(days?|hours?|minutes?|mins?|seconds?|secs?|[dhms])\s*""", RegexOption.IGNORE_CASE,
     )
 
     fun parse(scoreboardLines: List<String>, tabLines: List<String>): Status {
-        val scoreboard = scoreboardLines.map(::clean)
-        val tab = tabLines.map(::clean)
+        val scoreboard = scoreboardLines.map(::cleanText)
+        val tab = tabLines.map(::cleanText)
         val cookieIndex = tab.indexOfFirst(cookieHeading::matches)
         val cookie = if (cookieIndex >= 0) {
             val text = tab.after(cookieIndex)
@@ -39,28 +38,15 @@ internal object PlayerStatusParser {
             else -> null
         }
         return Status(
-            scoreboard.firstNotNullOfOrNull {
-                readNumber(purse, it)?.toDoubleOrNull()?.takeIf(Double::isFinite)
-            },
-            scoreboard.firstNotNullOfOrNull(::readBits) ?: tab.firstNotNullOfOrNull(::readBits),
+            scoreboard.firstNotNullOfOrNull(CurrencyLines::purse),
+            scoreboard.firstNotNullOfOrNull(CurrencyLines::bits) ?: tab.firstNotNullOfOrNull(CurrencyLines::bits),
             cookie,
             godPotion,
         )
     }
 
-    private fun clean(line: String): String = stripFormatting(line).trim()
-
     private fun List<String>.after(index: Int): String =
         asSequence().drop(index + 1).firstOrNull(String::isNotEmpty).orEmpty()
-
-    private fun readNumber(pattern: Regex, line: String): String? =
-        pattern.find(line)?.groupValues?.get(1)?.replace(",", "")
-
-    private fun readBits(line: String): Long? {
-        val number = readNumber(bits, line) ?: return null
-        if (number.substringAfter('.', "").any { it != '0' }) return null
-        return number.substringBefore('.').toLongOrNull()
-    }
 
     private fun readDuration(text: String): Buff.Active? {
         if (text.isEmpty()) return null

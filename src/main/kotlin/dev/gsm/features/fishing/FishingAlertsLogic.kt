@@ -1,5 +1,7 @@
 package dev.gsm.features.fishing
 
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import kotlin.math.abs
 
@@ -11,23 +13,21 @@ internal object BaitSackState {
     private const val CLICK_TO_ENABLE = "Click to enable!"
     const val MENU_TITLE = "Bait Sack"
 
-    fun fromChat(raw: String): Boolean? = when (clean(raw)) {
+    fun fromChat(raw: String): Boolean? = when (cleanText(raw)) {
         DISABLED -> false
         ENABLED -> true
         else -> null
     }
 
     fun fromMenuItem(name: String, lore: List<String>): Boolean? {
-        if (clean(name) != TOGGLE_ITEM) return null
-        val lines = lore.map(::clean)
+        if (cleanText(name) != TOGGLE_ITEM) return null
+        val lines = lore.map(::cleanText)
         return when {
             lines.any { CLICK_TO_DISABLE in it } -> true
             lines.any { CLICK_TO_ENABLE in it } -> false
             else -> null
         }
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
 internal object FishingArmor {
@@ -159,7 +159,7 @@ internal object PetLevels {
         return Maxed(pet, level).takeIf { level == max }
     }
 
-    fun petType(pet: String): String = pet.uppercase().replace("'", "").replace(Regex("""[^A-Z0-9]+"""), "_").trim('_')
+    fun petType(pet: String): String = SkyBlockNumbers.normalizeItemId(pet)
 
     fun maxedMarketId(levelOneId: String, level: Int): String = "$levelOneId+$level"
 }
@@ -243,17 +243,17 @@ internal object ChumBucketState {
     private val chums = Regex("""(\d+)/(\d+) Chums""")
     private const val COLUMN_TOLERANCE = 0.2
 
-    fun pickedUp(raw: String): Boolean = clean(raw) == PICKED_UP
+    fun pickedUp(raw: String): Boolean = cleanFishingText(raw) == PICKED_UP
 
     fun fullOwnBuckets(stands: List<Stand>, playerName: String): Set<Int> {
         val own = stands.filter { stand ->
-            stand.name?.let { title.matchEntire(clean(it))?.groupValues?.get(1) }
+            stand.name?.let { title.matchEntire(cleanFishingText(it))?.groupValues?.get(1) }
                 ?.substringAfterLast(' ')?.equals(playerName, ignoreCase = true) == true
         }
         return own.filter { bucket ->
             stands.any { stand ->
                 abs(stand.x - bucket.x) <= COLUMN_TOLERANCE && abs(stand.z - bucket.z) <= COLUMN_TOLERANCE &&
-                    stand.name?.let { chums.matchEntire(clean(it)) }?.let { full(it) } == true
+                    stand.name?.let { chums.matchEntire(cleanFishingText(it)) }?.let { full(it) } == true
             }
         }.mapTo(HashSet(), Stand::id)
     }
@@ -263,6 +263,4 @@ internal object ChumBucketState {
         val need = match.groupValues[2].toIntOrNull() ?: return false
         return need > 0 && have >= need
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim().replace('’', '\'')
 }

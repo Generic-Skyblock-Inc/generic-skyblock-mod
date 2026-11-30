@@ -1,5 +1,6 @@
 package dev.gsm.features.overlay.scoreboard
 
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 
 internal data class QuiverStatus(val arrow: String, val amount: Int)
@@ -9,7 +10,7 @@ internal object QuiverReader {
 
     fun read(lore: List<String>): QuiverStatus? = lore.firstNotNullOfOrNull { line ->
         val match = activeArrow.matchEntire(stripFormatting(line).trim()) ?: return@firstNotNullOfOrNull null
-        val amount = match.groupValues[2].replace(",", "").toIntOrNull() ?: return@firstNotNullOfOrNull null
+        val amount = SkyBlockNumbers.parseGroupedInt(match.groupValues[2]) ?: return@firstNotNullOfOrNull null
         QuiverStatus(match.groupValues[1], amount)
     }
 }

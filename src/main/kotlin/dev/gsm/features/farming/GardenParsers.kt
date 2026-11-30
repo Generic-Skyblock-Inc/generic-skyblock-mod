@@ -1,7 +1,8 @@
 package dev.gsm.features.farming
 
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import dev.gsm.util.parseDurationMillis
-import dev.gsm.util.stripFormatting
 
 internal object GardenParsers {
     data class Spawn(val plot: String, val count: Int)
@@ -42,7 +43,7 @@ internal object GardenParsers {
     private val plotSeparators = Regex(""",\s*|\s+and\s+""")
 
     fun spawn(raw: String): Spawn? {
-        val text = clean(raw)
+        val text = cleanText(raw)
         single.matchEntire(text)?.let { return Spawn(it.groupValues[1].ifEmpty { "The Barn" }, 1) }
         val match = multiple.matchEntire(text) ?: return null
         val amount = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
@@ -50,16 +51,16 @@ internal object GardenParsers {
     }
 
     fun offlineSpawns(raw: String): OfflineSpawns? {
-        val (reportedCount, plots) = offline.matchEntire(clean(raw))?.destructured ?: return null
+        val (reportedCount, plots) = offline.matchEntire(cleanText(raw))?.destructured ?: return null
         val affected = plotNames(plots).takeIf { it.isNotEmpty() } ?: return null
         val count = if (reportedCount.isEmpty()) affected.size else {
-            reportedCount.replace(",", "").toIntOrNull()?.takeIf { it > 0 } ?: return null
+            SkyBlockNumbers.parseGroupedInt(reportedCount)?.takeIf { it > 0 } ?: return null
         }
         return OfflineSpawns(affected, count)
     }
 
     fun sprayStatus(raw: List<String>): SprayStatus? = raw.firstNotNullOfOrNull { line ->
-        val text = clean(line)
+        val text = cleanText(line)
         if (text == "Spray: None") SprayStatus.None else tabSpray.matchEntire(text)?.let {
             val (bait, duration) = it.destructured
             parseDurationMillis(duration)?.let { remaining -> SprayStatus.Active(bait, remaining) }
@@ -67,23 +68,23 @@ internal object GardenParsers {
     }
 
     fun clearsSprays(raw: String): Boolean =
-        clean(raw) == "SPLASH! Your Garden was cleared of all active Sprayonator effects!"
+        cleanText(raw) == "SPLASH! Your Garden was cleared of all active Sprayonator effects!"
 
     fun currentPlot(raw: List<String>): PlotPests? = raw.firstNotNullOfOrNull { line ->
-        val text = clean(line).trimStart('⏣', 'ф', '\uE067', '\uE020').trim()
+        val text = cleanText(line).trimStart('⏣', 'ф', '\uE067', '\uE020').trim()
         currentPlot.matchEntire(text)?.let {
             PlotPests(it.groupValues[1], it.groupValues[2].toIntOrNull())
         }
     }
 
     fun spray(raw: String): Spray? {
-        val match = spray.matchEntire(clean(raw)) ?: return null
+        val match = spray.matchEntire(cleanText(raw)) ?: return null
         val amount = match.groupValues[2].ifEmpty { "1" }.toIntOrNull()?.takeIf { it > 0 } ?: return null
         return Spray(match.groupValues[1], match.groupValues[3], amount)
     }
 
     fun pests(raw: List<String>): Pests {
-        val lines = raw.map(::clean)
+        val lines = raw.map(::cleanText)
         val heading = lines.indexOf("Pests:")
         val widget = if (heading >= 0) lines.drop(heading + 1).take(4) else emptyList()
         val alive = lines.firstNotNullOfOrNull { counts.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
@@ -108,20 +109,18 @@ internal object GardenParsers {
     }
 
     private fun pestWidget(raw: List<String>): List<String> {
-        val lines = raw.map(::clean)
+        val lines = raw.map(::cleanText)
         val heading = lines.indexOf("Pests:")
         if (heading < 0) return emptyList()
         return lines.drop(heading + 1).take(PEST_WIDGET_LINES).takeWhile(String::isNotEmpty)
     }
 
     fun sidebarPests(raw: List<String>): Int? = raw.firstNotNullOfOrNull { line ->
-        val text = clean(line).trimStart('⏣', 'ф', '\uE067', '\uE020').trim()
+        val text = cleanText(line).trimStart('⏣', 'ф', '\uE067', '\uE020').trim()
         areaCount.matchEntire(text)?.takeIf { text.startsWith("The Garden") }?.groupValues?.get(1)?.toIntOrNull()
             ?: 0.takeIf { text == "The Garden" }
     }
 
     private fun plotNames(raw: String): List<String> =
         raw.split(plotSeparators).map(String::trim).filter { it.isNotEmpty() && !it.equals("None", true) }.distinct()
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }

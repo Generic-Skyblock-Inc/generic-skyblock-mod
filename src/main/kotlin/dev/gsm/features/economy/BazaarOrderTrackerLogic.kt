@@ -2,8 +2,8 @@ package dev.gsm.features.economy
 
 import dev.gsm.core.data.PriceService.BazaarPrice
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
-import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.text.NumberFormat
 import java.util.Locale
@@ -49,11 +49,11 @@ internal object BazaarOrderTrackerLogic {
     private val claimedSell = Regex("\\[Bazaar] Claimed ($NUMBER) coins from selling ($NUMBER)x (.+) at ($NUMBER) each!")
     private val sellCancelled = Regex("\\[Bazaar] Cancelled! Refunded ($NUMBER)x (.+) from cancelling Sell Offer!")
 
-    fun isOrdersMenu(title: String): Boolean = ordersTitle.matches(clean(title))
+    fun isOrdersMenu(title: String): Boolean = ordersTitle.matches(cleanText(title))
 
     fun parseOrder(name: String, lore: List<String>, playerName: String?): Order? {
-        val (typeText, product) = itemName.matchEntire(clean(name))?.destructured ?: return null
-        val lines = lore.map(::clean)
+        val (typeText, product) = itemName.matchEntire(cleanText(name))?.destructured ?: return null
+        val lines = lore.map(::cleanText)
         val owner = lines.firstNotNullOfOrNull { ownerLine.matchEntire(it)?.groupValues?.get(1) }
         if (owner != null && playerName != null && !owner.equals(playerName, ignoreCase = true)) return null
         val amount = lines.firstNotNullOfOrNull { amountLine.matchEntire(it)?.groupValues?.get(1)?.let(::integer) } ?: return null
@@ -66,7 +66,7 @@ internal object BazaarOrderTrackerLogic {
     }
 
     fun parseChat(message: String): ChatUpdate? {
-        val text = clean(message)
+        val text = cleanText(message)
         setup.matchEntire(text)?.destructured?.let { (type, amount, product, coins) ->
             return ChatUpdate.Setup(orderType(type), product, integer(amount) ?: return null, decimal(coins) ?: return null)
         }
@@ -153,8 +153,6 @@ internal object BazaarOrderTrackerLogic {
     private fun integer(text: String): Int? = SkyBlockNumbers.parseGroupedLong(text)?.takeIf { it in 1..Int.MAX_VALUE }?.toInt()
 
     private fun decimal(text: String): Double? = SkyBlockNumbers.parseGroupedDouble(text)?.takeIf { it > 0.0 }
-
-    private fun clean(text: String) = stripFormatting(text).trim()
 
     private val amounts = NumberFormat.getIntegerInstance(Locale.US)
     private const val PRICE_TOLERANCE = 0.05

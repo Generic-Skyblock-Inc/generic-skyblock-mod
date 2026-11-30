@@ -1,6 +1,6 @@
 package dev.gsm.features.rift
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import kotlinx.serialization.Serializable
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -182,12 +182,4 @@ internal data class ZealotStats(val totalKills: Int = 0, val sinceLastEye: Int =
     val killsPerEye: Double? get() = if (eyes == 0) null else totalKills.toDouble() / eyes
 }
 
-internal class ZealotStatsStore(private val path: Path) {
-    fun load(): ZealotStats = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<ZealotStats>(content)
-    } ?: ZealotStats()
-
-    fun save(stats: ZealotStats) {
-        JsonFiles.writeAtomic(path, "gsm-zealots-", JsonFiles.prettyJson.encodeToString(ZealotStats.serializer(), stats))
-    }
-}
+internal class ZealotStatsStore(path: Path) : JsonStore<ZealotStats>(path, "gsm-zealots-", ZealotStats.serializer(), ZealotStats())

@@ -1,6 +1,6 @@
 package dev.gsm.features.rift
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
@@ -278,12 +278,4 @@ internal class DragonFight {
     }
 }
 
-internal class DragonStatsStore(private val path: Path) {
-    fun load(): DragonStats = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString(DragonStats.serializer(), content)
-    } ?: DragonStats()
-
-    fun save(stats: DragonStats) {
-        JsonFiles.writeAtomic(path, "gsm-dragons-", JsonFiles.prettyJson.encodeToString(DragonStats.serializer(), stats))
-    }
-}
+internal class DragonStatsStore(path: Path) : JsonStore<DragonStats>(path, "gsm-dragons-", DragonStats.serializer(), DragonStats())

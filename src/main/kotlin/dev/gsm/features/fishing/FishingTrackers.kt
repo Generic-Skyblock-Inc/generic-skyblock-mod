@@ -9,8 +9,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ActiveClock
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
+import dev.gsm.util.perHour
 import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.decoration.ArmorStand
 import java.text.NumberFormat

@@ -1,5 +1,6 @@
 package dev.gsm.features.fishing
 
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 
 internal sealed interface BobberCue {
@@ -67,7 +68,7 @@ internal data class Bait(val name: String, val remaining: Int) {
             val cleanName = stripFormatting(name).trim()
             if (!cleanName.endsWith(" Bait") && !cleanName.startsWith("Obfuscated")) return null
             val remaining = lore.firstNotNullOfOrNull { remainingLine.matchEntire(stripFormatting(it).trim()) }
-                ?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() ?: return null
+                ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt) ?: return null
             return Bait(cleanName, remaining)
         }
     }

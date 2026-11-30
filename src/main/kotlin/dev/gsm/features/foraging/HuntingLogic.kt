@@ -48,7 +48,7 @@ internal object HuntingLogic {
         val plain = lore.map { stripFormatting(it).trim() }
         val ownedIndex = plain.indexOfFirst(owned::matches)
         if (ownedIndex < 0) return null
-        val ownedCount = owned.find(plain[ownedIndex])?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() ?: return null
+        val ownedCount = owned.find(plain[ownedIndex])?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt) ?: return null
         val needed = plain.getOrNull(ownedIndex + 1)?.let(syphon::matchEntire)?.groupValues?.get(1)?.toIntOrNull() ?: return null
         if (ownedCount < needed) return null
         return if (plain.last().startsWith("Requires")) ShardStatus.NEEDS_UNLOCK else ShardStatus.READY

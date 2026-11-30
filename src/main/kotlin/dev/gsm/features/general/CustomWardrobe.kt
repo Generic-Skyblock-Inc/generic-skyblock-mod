@@ -10,6 +10,7 @@ import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.slotStack
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -61,10 +62,8 @@ internal object CustomWardrobe : Feature(
         }
     }
 
-    private fun stack(screen: AbstractContainerScreen<*>, slot: Int): ItemStack = screen.menu.slots.getOrNull(slot)?.item ?: ItemStack.EMPTY
-
     private fun state(screen: AbstractContainerScreen<*>, index: Int): WardrobeSlotState {
-        val button = stack(screen, CustomWardrobeLogic.buttonSlot(index))
+        val button = screen.slotStack(CustomWardrobeLogic.buttonSlot(index))
         val item = when {
             button.`is`(Items.DYE.red()) -> WardrobeButtonItem.RED_DYE
             button.`is`(Items.DYE.gray()) -> WardrobeButtonItem.GRAY_DYE
@@ -74,7 +73,7 @@ internal object CustomWardrobe : Feature(
     }
 
     private fun piece(screen: AbstractContainerScreen<*>, slot: Int): ItemStack =
-        stack(screen, slot).takeUnless { it.isEmpty || isPane(it) } ?: ItemStack.EMPTY
+        screen.slotStack(slot).takeUnless { it.isEmpty || isPane(it) } ?: ItemStack.EMPTY
 
     private fun isPane(stack: ItemStack): Boolean = stack.item in panes
 
@@ -83,7 +82,7 @@ internal object CustomWardrobe : Feature(
     private fun navButtons(screen: AbstractContainerScreen<*>, cards: List<WardrobeCard>): List<NavButton> {
         val y = (cards.maxOfOrNull { it.y + it.height } ?: top()) + NAV_GAP
         val center = screen.width / 2
-        return Nav.entries.filter { !stack(screen, it.slot).isEmpty }.map { nav ->
+        return Nav.entries.filter { !screen.slotStack(it.slot).isEmpty }.map { nav ->
             val x = if (nav == Nav.PREVIOUS) center - NAV_SIZE - 30 else center + 30
             NavButton(nav, x, y)
         }
@@ -155,7 +154,7 @@ internal object CustomWardrobe : Feature(
     }
 
     private fun turnPage(screen: AbstractContainerScreen<*>, nav: Nav) {
-        if (stack(screen, nav.slot).isEmpty || !screen.menu.carried.isEmpty) return
+        if (screen.slotStack(nav.slot).isEmpty || !screen.menu.carried.isEmpty) return
         ContainerOverlays.clickSlot(screen, nav.slot, OverlayButton.LEFT)
     }
 }

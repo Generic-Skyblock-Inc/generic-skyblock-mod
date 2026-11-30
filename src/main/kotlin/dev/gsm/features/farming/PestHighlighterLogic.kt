@@ -1,7 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 import java.util.Base64
 
 internal object PestHighlighterLogic {
@@ -76,16 +76,14 @@ internal object PestHighlighterLogic {
     }
 
     fun playingVinyl(items: List<VinylItem>): String? =
-        items.firstOrNull { item -> item.lore.any { clean(it) == "Click to stop playing!" } }?.id?.takeIf(String::isNotBlank)
+        items.firstOrNull { item -> item.lore.any { cleanText(it) == "Click to stop playing!" } }?.id?.takeIf(String::isNotBlank)
 
     fun stereoMark(lore: List<String>, contestCrop: Crop?): StereoMark? {
         if (contestCrop == null) return null
-        val pest = lore.firstNotNullOfOrNull { vinylPest.matchEntire(clean(it))?.groupValues?.get(1)?.trim() }
+        val pest = lore.firstNotNullOfOrNull { vinylPest.matchEntire(cleanText(it))?.groupValues?.get(1)?.trim() }
             ?.let(byName::get) ?: return null
         if (pest.crop != contestCrop) return null
-        val playing = lore.any { "PLAYING" in clean(it) }
+        val playing = lore.any { "PLAYING" in cleanText(it) }
         return if (playing) StereoMark.CONTEST_VINYL_PLAYING else StereoMark.CONTEST_VINYL
     }
-
-    private fun clean(text: String) = stripFormatting(text).trim()
 }

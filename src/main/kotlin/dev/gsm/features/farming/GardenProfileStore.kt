@@ -1,7 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.features.overlay.StorageProfileSelector
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
@@ -44,15 +44,7 @@ internal data class GardenProfileData(
     val cropsPerHour: Map<String, Double> = emptyMap(),
 )
 
-internal class GardenProfileFile(private val path: Path) {
-    fun load(): Map<String, GardenProfileData> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, GardenProfileData>>(content)
-    }.orEmpty()
-
-    fun save(profiles: Map<String, GardenProfileData>) {
-        JsonFiles.writeAtomic(path, "gsm-garden-", JsonFiles.prettyJson.encodeToString(profiles.toSortedMap()))
-    }
-}
+internal class GardenProfileFile(path: Path) : SortedMapStore<GardenProfileData>(path, "gsm-garden-", GardenProfileData.serializer())
 
 internal object GardenProfileStore {
     private val logger = LoggerFactory.getLogger("GSM Garden Store")

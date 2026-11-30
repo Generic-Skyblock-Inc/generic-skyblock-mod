@@ -1,7 +1,9 @@
 package dev.gsm.features.fishing
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.serializer
 import java.nio.file.Path
 
 internal enum class TrophyRarity(val label: String, val color: Int) {
@@ -79,7 +81,7 @@ internal object TrophyFishLogic {
             val text = stripFormatting(line).trim()
             val caught = odgerCaught.matchEntire(text)
             if (caught != null) {
-                caught.groupValues[2].replace(",", "").toIntOrNull()?.let { rarity(caught.groupValues[1]) to it }
+                SkyBlockNumbers.parseGroupedInt(caught.groupValues[2])?.let { rarity(caught.groupValues[1]) to it }
             } else {
                 odgerMissing.matchEntire(text)?.let { rarity(it.groupValues[1]) to 0 }
             }
@@ -140,13 +142,4 @@ internal class TrophyFishCounts {
     fun clear() = counts.clear()
 }
 
-internal class TrophyFishStore(private val path: Path) {
-    fun load(): Map<String, Map<String, Map<String, Int>>> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, Map<String, Map<String, Int>>>>(content)
-    }.orEmpty()
-
-    fun save(profiles: Map<String, Map<String, Map<String, Int>>>) {
-        JsonFiles.writeAtomic(path, "gsm-trophy-fish-",
-            JsonFiles.prettyJson.encodeToString<Map<String, Map<String, Map<String, Int>>>>(profiles.toSortedMap()))
-    }
-}
+internal class TrophyFishStore(path: Path) : SortedMapStore<Map<String, Map<String, Int>>>(path, "gsm-trophy-fish-", serializer())

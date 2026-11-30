@@ -3,6 +3,7 @@ package dev.gsm.core.skyblock
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
 
 class SkyBlockState {
@@ -66,7 +67,7 @@ class SkyBlockState {
         refreshLocation()
         if (!inSkyBlock) return
 
-        purse = scoreboardLines.firstNotNullOfOrNull { pursePattern.find(it)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() }
+        purse = scoreboardLines.firstNotNullOfOrNull { CurrencyLines.purse(cleanText(it)) }
         bits = scoreboardLines.firstNotNullOfOrNull(::readBits) ?: tabLines.firstNotNullOfOrNull(::readBits)
         val reportedCold = scoreboardLines.firstNotNullOfOrNull(::readCold)
             ?.takeIf { chatCold == null || it != previousSidebarCold }
@@ -195,8 +196,7 @@ class SkyBlockState {
         commissions = emptyMap()
     }
 
-    private fun readBits(line: String): Long? =
-        bitsPattern.find(line)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
+    private fun readBits(line: String): Long? = CurrencyLines.bits(cleanText(line))
 
     private fun readCold(line: String): Int? = sidebarCold.find(line)?.groupValues?.get(1)?.toIntOrNull()
 
@@ -212,8 +212,6 @@ class SkyBlockState {
 
     private companion object {
         const val SKYBLOCK_OBJECTIVE = "SBScoreboard"
-        val pursePattern = Regex("""^\s*(?:Purse|Piggy):\s*([\d,]+(?:\.\d+)?)""")
-        val bitsPattern = Regex("""^\s*Bits(?: Purse)?:\s*([\d,]+)""")
         val sidebarCold = Regex("""^\s*Cold:\s*([+-]?\d+)""")
         val commissionRow = Regex("""([^:]+):\s*(DONE|[\d,.]+%)""", RegexOption.IGNORE_CASE)
         val commissionCompleted = Regex("""^\s*([\p{L}\d '’-]+?)\s+Commission Complete!""", RegexOption.IGNORE_CASE)

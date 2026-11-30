@@ -12,6 +12,7 @@ import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.formatCoins
+import dev.gsm.util.slotStack
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
@@ -78,8 +79,6 @@ internal object FancyAuctionHouse : Feature(
         }
     }
 
-    private fun stack(screen: AbstractContainerScreen<*>, slot: Int): ItemStack = screen.menu.slots.getOrNull(slot)?.item ?: ItemStack.EMPTY
-
     private fun parse(stack: ItemStack): Parsed = parsed.getOrPut(stack) {
         val lore = SkyBlockItemUtil.metadata(stack).lore
         Parsed(
@@ -92,7 +91,7 @@ internal object FancyAuctionHouse : Feature(
 
     private fun identity(stack: ItemStack): ListingIdentity = parse(stack).identity
 
-    private fun lore(screen: AbstractContainerScreen<*>, slot: Int): List<String> = SkyBlockItemUtil.metadata(stack(screen, slot)).lore
+    private fun lore(screen: AbstractContainerScreen<*>, slot: Int): List<String> = SkyBlockItemUtil.metadata(screen.slotStack(slot)).lore
 
     private fun gridLeft() = MARGIN + TAB_SIZE + 2 * GAP
 
@@ -101,9 +100,9 @@ internal object FancyAuctionHouse : Feature(
         val columns = FancyAuctionHouseLogic.gridColumns(screen.width - left - MARGIN, CARD_WIDTH, GAP, maxColumns.value.roundToInt())
         val gridWidth = columns * (CARD_WIDTH + GAP) - GAP
         val x0 = left + (screen.width - left - MARGIN - gridWidth).coerceAtLeast(0) / 2
-        val filled = FancyAuctionHouseLogic.LISTING_SLOTS.filter { !stack(screen, it).isEmpty }
+        val filled = FancyAuctionHouseLogic.LISTING_SLOTS.filter { !screen.slotStack(it).isEmpty }
         return filled.mapIndexed { index, slot ->
-            Card(slot, x0 + index % columns * (CARD_WIDTH + GAP), TOP_BAR + GAP + index / columns * (CARD_HEIGHT + GAP), identity(stack(screen, slot)))
+            Card(slot, x0 + index % columns * (CARD_WIDTH + GAP), TOP_BAR + GAP + index / columns * (CARD_HEIGHT + GAP), identity(screen.slotStack(slot)))
         }
     }
 
@@ -114,20 +113,20 @@ internal object FancyAuctionHouse : Feature(
             add(null to pageLabel(screen))
             add(FancyAuctionHouseLogic.NEXT_PAGE to ">")
             for (slot in FancyAuctionHouseLogic.FILTER_BUTTONS) {
-                val stack = stack(screen, slot)
+                val stack = screen.slotStack(slot)
                 if (stack.isEmpty) continue
                 val name = stripFormatting(stack.hoverName.string).trim()
                 val option = FancyAuctionHouseLogic.selectedOption(lore(screen, slot))
                 add(slot to if (option == null) name else "$name: $option")
             }
             add(FancyAuctionHouseLogic.SEARCH to "search")
-            if (stack(screen, FancyAuctionHouseLogic.RESET_FILTERS).`is`(Items.ANVIL)) add(FancyAuctionHouseLogic.RESET_FILTERS to "reset")
-            if (!stack(screen, FancyAuctionHouseLogic.BACK).isEmpty) add(FancyAuctionHouseLogic.BACK to "back")
+            if (screen.slotStack(FancyAuctionHouseLogic.RESET_FILTERS).`is`(Items.ANVIL)) add(FancyAuctionHouseLogic.RESET_FILTERS to "reset")
+            if (!screen.slotStack(FancyAuctionHouseLogic.BACK).isEmpty) add(FancyAuctionHouseLogic.BACK to "back")
         }
         var x = MARGIN
         return entries.map { (slot, label) ->
             val active = when (slot) {
-                FancyAuctionHouseLogic.PREVIOUS_PAGE, FancyAuctionHouseLogic.NEXT_PAGE -> stack(screen, slot).`is`(Items.ARROW)
+                FancyAuctionHouseLogic.PREVIOUS_PAGE, FancyAuctionHouseLogic.NEXT_PAGE -> screen.slotStack(slot).`is`(Items.ARROW)
                 null -> false
                 else -> true
             }
@@ -137,7 +136,7 @@ internal object FancyAuctionHouse : Feature(
 
     private fun pageLabel(screen: AbstractContainerScreen<*>): String {
         val page = listOf(FancyAuctionHouseLogic.NEXT_PAGE, FancyAuctionHouseLogic.PREVIOUS_PAGE)
-            .filter { stack(screen, it).`is`(Items.ARROW) }
+            .filter { screen.slotStack(it).`is`(Items.ARROW) }
             .firstNotNullOfOrNull { FancyAuctionHouseLogic.page(lore(screen, it)) }
         return page?.let { "page ${it.current}/${it.total}" } ?: "page 1"
     }
@@ -149,7 +148,7 @@ internal object FancyAuctionHouse : Feature(
         var hovered: ItemStack? = null
 
         for ((index, slot) in FancyAuctionHouseLogic.CATEGORY_SLOTS.withIndex()) {
-            val stack = stack(screen, slot)
+            val stack = screen.slotStack(slot)
             if (stack.isEmpty) continue
             val y = TOP_BAR + GAP + index * (TAB_SIZE + GAP)
             val selected = FancyAuctionHouseLogic.isSelectedCategory(lore(screen, slot))
@@ -173,8 +172,8 @@ internal object FancyAuctionHouse : Feature(
                 val y = card.y - scroll
                 if (y > viewBottom || y + CARD_HEIGHT < viewTop) continue
                 val inside = inView && mouseX in card.x until card.x + CARD_WIDTH && mouseY in y until y + CARD_HEIGHT
-                drawCard(graphics, stack(screen, card.slot), card.x, y, inside)
-                if (inside) hovered = stack(screen, card.slot)
+                drawCard(graphics, screen.slotStack(card.slot), card.x, y, inside)
+                if (inside) hovered = screen.slotStack(card.slot)
             }
         } finally {
             graphics.disableScissor()
@@ -194,7 +193,7 @@ internal object FancyAuctionHouse : Feature(
                 else -> UiTheme.muted
             }
             graphics.text(font, control.label, control.x + 5, barY + (CONTROL_HEIGHT - font.lineHeight) / 2 + 1, color, false)
-            if (inside && control.slot != null && control.slot in FancyAuctionHouseLogic.FILTER_BUTTONS) hovered = stack(screen, control.slot)
+            if (inside && control.slot != null && control.slot in FancyAuctionHouseLogic.FILTER_BUTTONS) hovered = screen.slotStack(control.slot)
         }
         hovered?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
     }
@@ -233,13 +232,13 @@ internal object FancyAuctionHouse : Feature(
         if (click.x in MARGIN until MARGIN + TAB_SIZE) {
             val index = (click.y - TOP_BAR - GAP).takeIf { it >= 0 }?.let { it / (TAB_SIZE + GAP) } ?: return
             val slot = FancyAuctionHouseLogic.CATEGORY_SLOTS.getOrNull(index) ?: return
-            if (!stack(screen, slot).isEmpty) ContainerOverlays.clickSlot(screen, slot, click.button)
+            if (!screen.slotStack(slot).isEmpty) ContainerOverlays.clickSlot(screen, slot, click.button)
             return
         }
         if (click.y !in TOP_BAR + GAP until screen.height - BOTTOM_BAR) return
         val contentY = click.y + scroll
         val card = drawnCards.firstOrNull { click.x in it.x until it.x + CARD_WIDTH && contentY in it.y until it.y + CARD_HEIGHT } ?: return
-        if (identity(stack(screen, card.slot)) != card.identity) return
+        if (identity(screen.slotStack(card.slot)) != card.identity) return
         ContainerOverlays.clickSlot(screen, card.slot, click.button)
     }
 }

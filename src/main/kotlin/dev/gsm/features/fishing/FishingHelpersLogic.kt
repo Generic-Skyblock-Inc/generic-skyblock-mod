@@ -1,5 +1,6 @@
 package dev.gsm.features.fishing
 
+import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.Vec3
@@ -33,17 +34,17 @@ internal object FishingHelpersLogic {
     fun hidesGeyserParticle(geyser: Vec3, bobber: Vec3, particle: Vec3): Boolean =
         bobber.closerThan(geyser, GEYSER_HIDE_RANGE) && particle.closerThan(geyser, GEYSER_HIDE_RANGE)
 
-    fun isTotem(name: String): Boolean = clean(name) == TOTEM_NAME
+    fun isTotem(name: String): Boolean = cleanText(name) == TOTEM_NAME
 
     fun totemRemainingMillis(name: String): Long? {
-        val match = totemRemaining.matchEntire(clean(name)) ?: return null
+        val match = totemRemaining.matchEntire(cleanText(name)) ?: return null
         val minutes = match.groupValues[1].toLongOrNull() ?: 0L
         val seconds = match.groupValues[2].toLongOrNull() ?: return null
         return (minutes * 60 + seconds) * 1_000
     }
 
     fun totemOwner(name: String): String? =
-        totemOwner.matchEntire(clean(name))?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
+        totemOwner.matchEntire(cleanText(name))?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
 
     data class Totem(val id: UUID, val distance: Double, val remainingMillis: Long, val owner: String)
 
@@ -76,7 +77,7 @@ internal object FishingHelpersLogic {
     private val goldenFishTrophy = Regex("""(?:\uE02A\s*)?TROPHY FISH!\s+You caught\s+(?:an?\s+)?Golden Fish\s+(?:BRONZE|SILVER|GOLD|DIAMOND)\s*[.!]?(?:\s*\(.+\)[.!]?)?""")
 
     fun goldenFishMessage(raw: String): GoldenFishMessage? {
-        val text = clean(raw)
+        val text = cleanText(raw)
         return goldenFishMessages[text] ?: GoldenFishMessage.CAUGHT.takeIf { goldenFishTrophy.matches(text) }
     }
 
@@ -170,8 +171,6 @@ internal object FishingHelpersLogic {
     private const val GOLDFIN_REDUCTION_MILLIS = 30_000L
 
     private fun near(value: Float, expected: Float) = abs(value - expected) <= FLOAT_TOLERANCE
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
 internal object ChumBuckets {
@@ -186,19 +185,17 @@ internal object ChumBuckets {
 
     fun hidden(stands: List<Stand>, playerName: String): Set<Int> {
         val titles = stands.filter { stand ->
-            val owner = stand.name?.let { title.matchEntire(clean(it))?.groupValues?.get(1) } ?: return@filter false
+            val owner = stand.name?.let { title.matchEntire(cleanFishingText(it))?.groupValues?.get(1) } ?: return@filter false
             !owner.substringAfterLast(' ').equals(playerName, true)
         }
         if (titles.isEmpty()) return emptySet()
         return stands.filter { stand ->
             stand in titles || titles.any { it.sameColumn(stand) } &&
-                (stand.bucket || stand.name?.let { chums.matches(clean(it)) } == true)
+                (stand.bucket || stand.name?.let { chums.matches(cleanFishingText(it)) } == true)
         }.mapTo(HashSet(), Stand::id)
     }
 
     private fun Stand.sameColumn(other: Stand) = abs(x - other.x) <= COLUMN_TOLERANCE && abs(z - other.z) <= COLUMN_TOLERANCE
-
-    private fun clean(raw: String) = stripFormatting(raw).trim().replace('’', '\'')
 }
 
 internal object FishingMutes {

@@ -57,8 +57,6 @@ internal class UiDraw(
     private val paint = sharedPaint ?: Paint().setAntiAlias(true).also { sharedPaint = it }
     private val hairline = floor(pixelsPerUnit).coerceAtLeast(1f) / pixelsPerUnit
 
-    val hoverSuppressed get() = hover.suppressed
-
     fun hovered(box: UiRect) = !hover.suppressed && box.contains(mouseX, mouseY)
 
     fun <T> withHoverSuppressed(suppressed: Boolean, block: () -> T): T = hover.during(suppressed, block)

@@ -1,7 +1,10 @@
 package dev.gsm.features.farming
 
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
+import dev.gsm.util.ActiveClock
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatShortDuration
+import dev.gsm.util.hourlyRate
 import dev.gsm.util.stripFormatting
 import java.util.EnumMap
 import kotlin.math.abs
@@ -150,21 +153,10 @@ internal object FarmingStatsLogic {
             RankedCrop(crop, (remaining / perHour * 3_600_000).toLong())
         }.sortedBy { it.millisToNext }
 
-    fun span(millis: Long): String {
-        val seconds = millis.coerceAtLeast(0) / 1_000
-        val days = seconds / 86_400
-        val hours = seconds % 86_400 / 3_600
-        val minutes = seconds % 3_600 / 60
-        return when {
-            days > 0 -> "${days}d ${hours}h"
-            hours > 0 -> "${hours}h ${minutes}m"
-            minutes > 0 -> "${minutes}m ${seconds % 60}s"
-            else -> "${seconds}s"
-        }
-    }
+    fun span(millis: Long): String = formatShortDuration(millis.coerceAtLeast(0) / 1_000)
 
     class CropSpeeds {
-        private class Rate(var gained: Long = 0, var activeMillis: Long = 0, var lastGainAt: Long? = null)
+        private class Rate(var gained: Long = 0, val clock: ActiveClock = ActiveClock(MAX_IDLE_MILLIS))
 
         private val rates = EnumMap<Crop, Rate>(Crop::class.java)
         private var tool: String? = null
@@ -179,21 +171,19 @@ internal object FarmingStatsLogic {
             val gain = toolCounter - previousCounter
             if (gain <= 0) return 0
             val rate = rates.getOrPut(crop, ::Rate)
-            rate.lastGainAt?.let { rate.activeMillis += (now - it).coerceIn(0, MAX_IDLE_MILLIS) }
-            rate.lastGainAt = now
+            rate.clock.activity(now)
             rate.gained += gain
             return gain
         }
 
         fun perHour(crop: Crop): Double? {
             val rate = rates[crop] ?: return null
-            if (rate.activeMillis < MIN_ACTIVE_MILLIS) return null
-            return rate.gained * 3_600_000.0 / rate.activeMillis
+            return hourlyRate(rate.gained.toDouble(), rate.clock.elapsed, MIN_ACTIVE_MILLIS)
         }
 
         fun all(): Map<Crop, Double> = rates.keys.mapNotNull { crop -> perHour(crop)?.let { crop to it } }.toMap()
 
-        fun activeHours(crop: Crop): Double? = rates[crop]?.activeMillis?.takeIf { it >= MIN_ACTIVE_MILLIS }?.div(3_600_000.0)
+        fun activeHours(crop: Crop): Double? = rates[crop]?.clock?.elapsed?.takeIf { it >= MIN_ACTIVE_MILLIS }?.div(3_600_000.0)
 
         fun reset() {
             rates.clear()

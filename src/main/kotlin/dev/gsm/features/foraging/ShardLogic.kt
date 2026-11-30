@@ -1,10 +1,14 @@
 package dev.gsm.features.foraging
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.ActiveClock
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.SortedMapStore
+import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
+import dev.gsm.util.hourlyRate
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.serializer
 import java.nio.file.Path
 
 internal enum class ShardRarity(val letter: Char, val levelCosts: List<Int>) {
@@ -66,7 +70,7 @@ internal object ShardParser {
     private val trailingRoman = Regex("""^(.+?) ([IVX]+)$""")
 
     fun huntingBox(name: String, lore: List<String>): ShardInfo? {
-        val plain = lore.map(::clean)
+        val plain = lore.map(::cleanText)
         val owned = plain.firstNotNullOfOrNull { ownedLine.matchEntire(it) }
             ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)?.toInt() ?: return null
         val shard = shardNameOf(name) ?: return null
@@ -82,9 +86,9 @@ internal object ShardParser {
     }
 
     fun attributeMenu(name: String, lore: List<String>): ShardInfo? {
-        val plain = lore.map(::clean)
+        val plain = lore.map(::cleanText)
         val source = plain.firstNotNullOfOrNull { sourceLine.matchEntire(it) } ?: return null
-        val title = clean(name)
+        val title = cleanText(name)
         val roman = trailingRoman.matchEntire(title)
         val level = plain.firstNotNullOfOrNull { attributeLevelLine.find(it) }?.groupValues?.get(1)?.toIntOrNull()
             ?: roman?.groupValues?.get(2)?.let(SkyBlockNumbers::parseRomanNumeral) ?: 0
@@ -99,22 +103,20 @@ internal object ShardParser {
     }
 
     fun item(name: String, lore: List<String>): ShardItem? {
-        val plain = lore.map(::clean)
+        val plain = lore.map(::cleanText)
         val rarity = rarityFromId(plain) ?: return null
         val shard = shardNameOf(name) ?: return null
         val ability = plain.firstOrNull()?.let { trailingRoman.matchEntire(it)?.groupValues?.get(1) ?: it }?.takeIf(String::isNotBlank)
         return ShardItem(shard, ability, rarity)
     }
 
-    private fun shardNameOf(name: String): String? = shardName.matchEntire(clean(name))?.groupValues?.get(1)?.takeIf(String::isNotBlank)
+    private fun shardNameOf(name: String): String? = shardName.matchEntire(cleanText(name))?.groupValues?.get(1)?.takeIf(String::isNotBlank)
 
     private fun rarityFromId(plain: List<String>): ShardRarity? =
         plain.firstNotNullOfOrNull { idLine.find(it) }?.groupValues?.get(1)?.single()?.let(ShardRarity::ofLetter)
 
     private fun syphon(plain: List<String>): Int? =
         plain.firstNotNullOfOrNull { syphonLine.matchEntire(it) }?.groupValues?.get(1)?.toIntOrNull()
-
-    private fun clean(text: String) = stripFormatting(text).trim()
 }
 
 internal enum class ShardSource(val countsAsProfit: Boolean, val addsToBox: Boolean) {
@@ -197,8 +199,7 @@ internal object ShardMarket {
 
 internal class ShardSession {
     private val counts = linkedMapOf<String, Int>()
-    private var lastGainAt: Long? = null
-    private var elapsedMillis = 0L
+    private val clock = ActiveClock(MAX_IDLE_MILLIS)
 
     val total: Int get() = counts.values.sum()
     val hasActivity: Boolean get() = counts.isNotEmpty()
@@ -206,20 +207,18 @@ internal class ShardSession {
     fun record(gain: ShardGain, now: Long) {
         if (!gain.source.countsAsProfit || gain.amount <= 0) return
         counts[gain.name] = (counts[gain.name] ?: 0) + gain.amount
-        lastGainAt?.let { elapsedMillis += (now - it).coerceIn(0, MAX_IDLE_MILLIS) }
-        lastGainAt = now
+        clock.activity(now)
     }
 
     fun shards(): List<Pair<String, Int>> = counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
 
     fun value(price: (String) -> Double?): Double = counts.entries.sumOf { (name, amount) -> (price(name) ?: 0.0) * amount }
 
-    fun perHour(amount: Double): Double? = elapsedMillis.takeIf { it >= MIN_RATE_MILLIS }?.let { amount * 3_600_000.0 / it }
+    fun perHour(amount: Double): Double? = hourlyRate(amount, clock.elapsed)
 
     fun reset() {
         counts.clear()
-        lastGainAt = null
-        elapsedMillis = 0
+        clock.reset()
     }
 
     fun hudLines(rows: Int, price: (String) -> Double?): List<String> {
@@ -237,7 +236,6 @@ internal class ShardSession {
 
     private companion object {
         const val MAX_IDLE_MILLIS = 5 * 60_000L
-        const val MIN_RATE_MILLIS = 1_000L
     }
 }
 
@@ -318,13 +316,4 @@ internal object AttributeTooltip {
     }
 }
 
-internal class ShardProgressStore(private val path: Path) {
-    fun load(): Map<String, Map<String, ShardProgress>> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, Map<String, ShardProgress>>>(content)
-    }.orEmpty()
-
-    fun save(profiles: Map<String, Map<String, ShardProgress>>) {
-        JsonFiles.writeAtomic(path, "gsm-shard-progress-",
-            JsonFiles.prettyJson.encodeToString<Map<String, Map<String, ShardProgress>>>(profiles.toSortedMap()))
-    }
-}
+internal class ShardProgressStore(path: Path) : SortedMapStore<Map<String, ShardProgress>>(path, "gsm-shard-progress-", serializer())

@@ -2,9 +2,10 @@ package dev.gsm.features.farming
 
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.util.ActiveClock
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import dev.gsm.util.parseDurationMillis
-import dev.gsm.util.stripFormatting
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
@@ -148,8 +149,7 @@ internal object GardenSuiteLogic {
         private val rebaseInventory = mutableSetOf<Crop>()
         private var contestCrop: Crop? = null
         private var contestCollected: Long? = null
-        private var lastGainAt: Long? = null
-        private var elapsedMillis = 0L
+        private val clock = ActiveClock(MAX_IDLE_MILLIS)
 
         fun observeContest(contest: JacobContest?, now: Long) {
             val crop = contest?.crop
@@ -181,6 +181,7 @@ internal object GardenSuiteLogic {
         }
 
         fun rates(price: (String) -> Double?): FarmingRates? {
+            val elapsedMillis = clock.elapsed
             if (elapsedMillis < 1_000) return null
             var value = 0.0
             var fullyPriced = true
@@ -198,15 +199,13 @@ internal object GardenSuiteLogic {
             rebaseInventory.clear()
             contestCrop = null
             contestCollected = null
-            lastGainAt = null
-            elapsedMillis = 0
+            clock.reset()
         }
 
         private fun record(crop: Crop, units: Long, now: Long) {
             if (units <= 0) return
             cropGains[crop] = (cropGains[crop] ?: 0) + units
-            lastGainAt?.let { elapsedMillis += (now - it).coerceIn(0, MAX_IDLE_MILLIS) }
-            lastGainAt = now
+            clock.activity(now)
         }
     }
 
@@ -279,9 +278,9 @@ internal object GardenSuiteLogic {
     private val composterFields = setOf("organic matter", "fuel", "time left", "stored compost", "status")
 
     fun visitorGui(headLore: List<String>, offerName: String): Boolean =
-        clean(offerName).equals("Accept Offer", true) &&
+        cleanText(offerName).equals("Accept Offer", true) &&
             headLore.any { line ->
-                val text = clean(line)
+                val text = cleanText(line)
                 text.startsWith("Times Visited:", ignoreCase = true) || text.equals("Times Visited", true) ||
                     offersAccepted.matches(text)
             }
@@ -292,7 +291,7 @@ internal object GardenSuiteLogic {
     }
 
     fun visitorOffer(raw: List<String>): VisitorOffer? {
-        val lines = raw.map(::clean)
+        val lines = raw.map(::cleanText)
         val heading = lines.indexOfFirst { heading(it, "Items Required") }
         if (heading < 0) return null
         val items = lines.drop(heading + 1).takeWhile { it.isNotEmpty() && !heading(it, "Rewards") }
@@ -325,7 +324,7 @@ internal object GardenSuiteLogic {
     }
 
     fun rareRewards(offer: VisitorOffer): List<VisitorItem> =
-        offer.rewards.bonusItems.filter { clean(it.name).lowercase() in rareRewardNames }
+        offer.rewards.bonusItems.filter { cleanText(it.name).lowercase() in rareRewardNames }
 
     fun evaluateVisitor(
         offer: VisitorOffer,
@@ -357,7 +356,7 @@ internal object GardenSuiteLogic {
     }
 
     fun jacobContest(raw: List<String>): JacobContest? {
-        val lines = raw.map(::clean)
+        val lines = raw.map(::cleanText)
         val (index, header) = lines.withIndex().firstNotNullOfOrNull { (index, line) ->
             contestHeading.matchEntire(line)?.let { index to it.groupValues[1] }
         } ?: return null
@@ -385,7 +384,7 @@ internal object GardenSuiteLogic {
     }
 
     fun tab(raw: List<String>): GardenTab {
-        val lines = raw.map(::clean)
+        val lines = raw.map(::cleanText)
         val visitors = lines.firstNotNullOfOrNull { visitorCount.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
         val nextVisitor = lines.firstNotNullOfOrNull { field(it, "Next Visitor") }
         val composter = lines.indexOfFirst { it.startsWith("Composter:", true) }.takeIf { it >= 0 }?.let { index ->
@@ -408,13 +407,13 @@ internal object GardenSuiteLogic {
     }
 
     fun farmingFortune(raw: List<String>): Double? = raw.firstNotNullOfOrNull {
-        val text = clean(it)
+        val text = cleanText(it)
         (fortuneAfter.matchEntire(text) ?: fortuneBefore.matchEntire(text))?.groupValues?.get(1)?.let(::amount)
     }
 
     fun cropProduct(id: String): CropProduct? = cropProducts[id]
 
-    fun cropByName(name: String): Crop? = cropNames[clean(name).lowercase()]
+    fun cropByName(name: String): Crop? = cropNames[cleanText(name).lowercase()]
 
     private fun unitSalePrice(crop: Crop, price: (String) -> Double?): Double? {
         if (crop == Crop.MUSHROOM) {
@@ -464,6 +463,4 @@ internal object GardenSuiteLogic {
         } ?: return null
         return (seconds * 1_000).takeIf { it.isFinite() && it < Long.MAX_VALUE }?.toLong()
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }

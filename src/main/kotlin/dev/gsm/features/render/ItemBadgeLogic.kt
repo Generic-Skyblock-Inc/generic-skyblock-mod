@@ -2,7 +2,7 @@ package dev.gsm.features.render
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil.Metadata
 import dev.gsm.util.SkyBlockNumbers
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
@@ -65,7 +65,7 @@ internal object ItemBadgeLogic {
     private val namedKuudraTiers = mapOf("Basic" to "I", "Hot" to "II", "Burning" to "III", "Fiery" to "IV", "Infernal" to "V")
 
     fun primaryBadge(item: Metadata, enabled: Set<Kind>): Badge? {
-        val name = clean(item.displayName)
+        val name = cleanText(item.displayName)
         if (Kind.PET_LEVEL in enabled) petLevelBadge(name)?.let { return it }
         if (Kind.STARS in enabled) starBadge(item.stars, name)?.let { return it }
         if (Kind.BOOK_INITIALS in enabled) bookInitials(item, name)?.let { return Badge(it) }
@@ -79,14 +79,14 @@ internal object ItemBadgeLogic {
     private fun menuLevelBadge(item: Metadata, name: String): Badge? {
         if (item.id != null) return null
         val roman = menuLevelName.matchEntire(name)?.groupValues?.get(1) ?: return null
-        if (item.lore.none { menuProgress.matches(clean(it)) }) return null
+        if (item.lore.none { menuProgress.matches(cleanText(it)) }) return null
         val level = SkyBlockNumbers.parseRomanNumeral(roman)?.takeIf { it in 1..60 } ?: return null
         return Badge(level.toString())
     }
 
     fun upgradeIndicator(item: Metadata): Badge? {
         val hasPetCandy = item.id == "PET" && item.lore.any { line ->
-            val match = candyUsed.matchEntire(clean(line)) ?: return@any false
+            val match = candyUsed.matchEntire(cleanText(line)) ?: return@any false
             match.groupValues.drop(1).any { (it.toIntOrNull() ?: 0) > 0 }
         }
         return if (item.isUpgraded || hasPetCandy) Badge("✦", GOLD) else null
@@ -109,7 +109,7 @@ internal object ItemBadgeLogic {
 
     private fun bookInitials(item: Metadata, name: String): String? {
         if (item.id != "ENCHANTED_BOOK" && name.substringBefore(" (") != "Enchanted Book") return null
-        val match = item.lore.firstNotNullOfOrNull { bookEnchant.matchEntire(clean(it)) } ?: return null
+        val match = item.lore.firstNotNullOfOrNull { bookEnchant.matchEntire(cleanText(it)) } ?: return null
         val level = SkyBlockNumbers.parseRomanNumeral(match.groupValues[2])?.takeIf { it in 1..39 } ?: return null
         val initials = match.groupValues[1].split(' ', '-').filter(String::isNotEmpty).joinToString("") { it.first().uppercase() }
         return initials + level
@@ -117,30 +117,30 @@ internal object ItemBadgeLogic {
 
     private fun bookTier(item: Metadata, name: String): String? = when {
         item.id == "ATTRIBUTE_SHARD" || name.startsWith("Attribute Shard") ->
-            romanTier(shardTier, name) ?: item.lore.firstNotNullOfOrNull { tier(clean(it)) }
+            romanTier(shardTier, name) ?: item.lore.firstNotNullOfOrNull { tier(cleanText(it)) }
         item.id == "ENCHANTED_BOOK" || name.substringBefore(" (") == "Enchanted Book" ->
-            item.lore.firstNotNullOfOrNull { tier(clean(it)) } ?: tier(name)
+            item.lore.firstNotNullOfOrNull { tier(cleanText(it)) } ?: tier(name)
         else -> null
     }
 
     private fun itemTier(item: Metadata, name: String): String? = when {
         item.id == "NEW_YEAR_CAKE" || "New Year Cake" in name -> {
             fun year(text: String) = cakeYear.find(text)?.groupValues?.get(1)
-            year(name) ?: item.lore.firstNotNullOfOrNull { year(clean(it)) }
+            year(name) ?: item.lore.firstNotNullOfOrNull { year(cleanText(it)) }
         }
         item.id?.startsWith(MASTER_SKULL_PREFIX) == true ->
             item.id.orEmpty().removePrefix(MASTER_SKULL_PREFIX).takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
         "Minion " in name || item.id?.contains("_GENERATOR_") == true -> tier(name)
         "Potion" in name || item.id == "POTION" ->
             tier(name) ?: romanTier(potionTier, name) ?: item.lore.firstNotNullOfOrNull { line ->
-                tier(clean(line).substringBefore(" ("))
+                tier(cleanText(line).substringBefore(" ("))
             }
         "Kuudra" in name -> tier(name) ?: namedKuudraTiers[name.substringBefore(" Kuudra")]
         else -> null
     }
 
     private fun drillFuelBadge(lore: List<String>): Badge? {
-        val match = lore.firstNotNullOfOrNull { fuel.matchEntire(clean(it)) } ?: return null
+        val match = lore.firstNotNullOfOrNull { fuel.matchEntire(cleanText(it)) } ?: return null
         val current = fuelUnits(match.groupValues[1]) ?: return null
         val capacity = fuelUnits(match.groupValues[2])?.takeIf { it > 0.0 } ?: return null
         val ratio = (current / capacity).coerceAtMost(1.0)
@@ -159,6 +159,4 @@ internal object ItemBadgeLogic {
 
     private fun romanTier(pattern: Regex, text: String): String? =
         pattern.find(text)?.groupValues?.get(1)?.takeIf { (SkyBlockNumbers.parseRomanNumeral(it) ?: 0) in 1..39 }
-
-    private fun clean(text: String) = stripFormatting(text).trim()
 }

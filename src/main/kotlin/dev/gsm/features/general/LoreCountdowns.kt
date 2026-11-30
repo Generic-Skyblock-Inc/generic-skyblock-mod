@@ -1,6 +1,7 @@
 package dev.gsm.features.general
 
 import dev.gsm.util.stripFormatting
+import dev.gsm.util.sumDurationTokens
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -32,19 +33,8 @@ internal object LoreCountdowns {
 
     fun remaining(text: String): Duration? {
         val tokens = duration.find(text)?.groupValues?.get(1) ?: return null
-        val total = part.findAll(tokens).fold(Duration.ZERO) { sum, match ->
-            val amount = match.groupValues[1].toLong()
-            sum + when (match.groupValues[2].lowercase(Locale.ROOT).first()) {
-                'y' -> Duration.ofDays(amount * DAYS_IN_YEAR)
-                'd' -> Duration.ofDays(amount)
-                'h' -> Duration.ofHours(amount)
-                'm' -> Duration.ofMinutes(amount)
-                else -> Duration.ofSeconds(amount)
-            }
-        }
-        return total.takeIf { !it.isZero }
+        return sumDurationTokens(part.findAll(tokens))?.takeIf { it != 0L }?.let(Duration::ofMillis)
     }
 
     private const val DAYS_IN_WEEK = 7L
-    private const val DAYS_IN_YEAR = 365L
 }

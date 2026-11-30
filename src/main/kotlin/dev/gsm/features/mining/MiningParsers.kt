@@ -1,8 +1,8 @@
 package dev.gsm.features.mining
 
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import dev.gsm.util.parseDurationMillis
-import dev.gsm.util.stripFormatting
 import net.minecraft.util.Mth
 import kotlin.math.roundToInt
 
@@ -25,18 +25,18 @@ internal object MiningParsers {
     )
 
     fun isMineshaftSpawn(raw: String): Boolean =
-        clean(raw) == "WOW! You found a Glacite Mineshaft portal!"
+        cleanText(raw) == "WOW! You found a Glacite Mineshaft portal!"
 
-    fun usedAbility(raw: String): String? = used.matchEntire(clean(raw))?.groupValues?.get(1)
-    fun readyAbility(raw: String): String? = ready.matchEntire(clean(raw))?.groupValues?.get(1)
+    fun usedAbility(raw: String): String? = used.matchEntire(cleanText(raw))?.groupValues?.get(1)
+    fun readyAbility(raw: String): String? = ready.matchEntire(cleanText(raw))?.groupValues?.get(1)
 
-    fun selectedAbility(raw: String): String? = selected.matchEntire(clean(raw))?.groupValues?.get(1)
+    fun selectedAbility(raw: String): String? = selected.matchEntire(cleanText(raw))?.groupValues?.get(1)
 
     fun remainingCooldown(raw: String): Long? =
-        remaining.matchEntire(clean(raw))?.groupValues?.get(1)?.let(::parseDurationMillis)
+        remaining.matchEntire(cleanText(raw))?.groupValues?.get(1)?.let(::parseDurationMillis)
 
     fun heldAbility(lore: List<String>): Ability? {
-        val lines = lore.map(::clean)
+        val lines = lore.map(::cleanText)
         if (lines.none { it.startsWith("Breaking Power") || it.startsWith("Pickaxe Ability:") }) return null
         val index = lines.indexOfFirst(loreAbility::matches)
         if (index < 0) return null
@@ -47,7 +47,7 @@ internal object MiningParsers {
     }
 
     fun drillFuel(lore: List<String>): Fuel? {
-        val match = lore.firstNotNullOfOrNull { fuel.matchEntire(clean(it)) } ?: return null
+        val match = lore.firstNotNullOfOrNull { fuel.matchEntire(cleanText(it)) } ?: return null
         val (current, capacity) = match.destructured
         val left = SkyBlockNumbers.parseCompactNumber(current)?.toLong() ?: return null
         val max = SkyBlockNumbers.parseCompactNumber(capacity)?.toLong()?.takeIf { it > 0 } ?: return null
@@ -60,6 +60,4 @@ internal object MiningParsers {
         val ratio = (fuel.current.toDouble() / fuel.capacity).coerceIn(0.0, 1.0)
         return FuelBar((ratio * ITEM_BAR_WIDTH).roundToInt(), Mth.hsvToRgb((ratio / 3).toFloat(), 1f, 1f))
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }

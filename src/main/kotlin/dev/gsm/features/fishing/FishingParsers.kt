@@ -2,7 +2,7 @@ package dev.gsm.features.fishing
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.SkyBlockNumbers
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 
 internal object FishingParsers {
     private val catchMessages = mapOf(
@@ -167,7 +167,7 @@ internal object FishingParsers {
 
     data class Drop(val id: String?, val count: Int = 1)
 
-    fun doubleHook(raw: String): Boolean = when (clean(raw)) {
+    fun doubleHook(raw: String): Boolean = when (cleanFishingText(raw)) {
         "It's a Double Hook!", "It's a Double Hook! Woot woot!" -> true
         else -> false
     }
@@ -179,17 +179,17 @@ internal object FishingParsers {
     fun shortCatch(creature: String, quantity: Int): String =
         if (quantity > 1) "double hook: $creature x$quantity" else "caught $creature"
 
-    fun isVanquisher(raw: String): Boolean = clean(raw) == "A Vanquisher is spawning nearby!"
+    fun isVanquisher(raw: String): Boolean = cleanFishingText(raw) == "A Vanquisher is spawning nearby!"
 
     fun caughtCreature(raw: String): String? {
-        val text = clean(raw)
+        val text = cleanFishingText(raw)
         return catchMessages[text] ?: commonCatch.matchEntire(text)?.groupValues?.get(1)?.let { creatureNames[it.lowercase()] }
     }
 
-    fun isTreasureCatch(raw: String): Boolean = catchDrop.matches(clean(raw))
+    fun isTreasureCatch(raw: String): Boolean = catchDrop.matches(cleanFishingText(raw))
 
     fun petName(raw: String): String? {
-        val text = clean(raw)
+        val text = cleanFishingText(raw)
         return petDrop.matchEntire(text)?.groupValues?.get(2)
             ?: catchDrop.matchEntire(text)?.groupValues?.get(1)?.let(petCatch::matchEntire)?.groupValues?.get(1)
     }
@@ -197,7 +197,7 @@ internal object FishingParsers {
     data class Nameplate(val creature: String, val health: Double?, val maxHealth: Double?)
 
     fun nameplate(raw: String): Nameplate? {
-        val match = nameplate.matchEntire(clean(raw)) ?: return null
+        val match = nameplate.matchEntire(cleanFishingText(raw)) ?: return null
         val name = match.groupValues[1].trim().removePrefix(CORRUPTED_PREFIX).lowercase()
         val creature = creatureNames[name] ?: return null
         return Nameplate(creature, SkyBlockNumbers.parseCompactNumber(match.groupValues[2]),
@@ -219,7 +219,7 @@ internal object FishingParsers {
     }
 
     fun drop(raw: String, petRarity: String? = null): Drop? {
-        val text = clean(raw)
+        val text = cleanFishingText(raw)
         petDrop.matchEntire(text)?.let {
             val rarity = it.groupValues[1].ifBlank { petRarity.orEmpty() }
             return pet(it.groupValues[2], rarity)
@@ -237,14 +237,14 @@ internal object FishingParsers {
         petCatch.matchEntire(caught)?.let { return pet(it.groupValues[1], petRarity.orEmpty()) }
         val (name, amount) = itemCount(caught)
         val id = rareItemIds[name] ?: treasureItemIds[name]
-            ?: essence.matchEntire(name)?.let { "ESSENCE_${itemId(it.groupValues[1])}" }
-            ?: shard.matchEntire(name)?.let { "SHARD_${itemId(it.groupValues[1])}" }
-            ?: itemId(name)
+            ?: essence.matchEntire(name)?.let { "ESSENCE_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}" }
+            ?: shard.matchEntire(name)?.let { "SHARD_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}" }
+            ?: SkyBlockNumbers.normalizeItemId(name)
         return id.takeIf(String::isNotEmpty)?.let { Drop(it, amount) }
     }
 
     private fun pet(name: String, rarity: String): Drop {
-        val type = itemId(name)
+        val type = SkyBlockNumbers.normalizeItemId(name)
         return Drop(SkyBlockItemUtil.petMarketId(type, rarity))
     }
 
@@ -254,7 +254,7 @@ internal object FishingParsers {
         return item to 1
     }
 
-    private fun count(raw: String) = raw.replace(",", "").toIntOrNull()?.takeIf { it > 0 }
-    private fun itemId(name: String) = name.uppercase().replace("'", "").replace(Regex("""[^A-Z0-9]+"""), "_").trim('_')
-    private fun clean(raw: String) = stripFormatting(raw).trim().replace('’', '\'')
+    private fun count(raw: String) = SkyBlockNumbers.parseGroupedInt(raw)?.takeIf { it > 0 }
 }
+
+internal fun cleanFishingText(raw: String): String = cleanText(raw).replace('’', '\'')

@@ -1,7 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.features.mining.MiningSuiteLogic.Powder
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 import kotlin.math.pow
 
 internal object HotmLogic {
@@ -61,10 +61,10 @@ internal object HotmLogic {
     private val lockedLine = Regex("""Requires.*|.*Mountain!""")
     private const val UNLOCK_LINE = "Click to unlock!"
 
-    fun perk(name: String): Perk? = perks[clean(name).replace('’', '\'')]
+    fun perk(name: String): Perk? = perks[cleanText(name).replace('’', '\'')]
 
     fun slot(lore: List<String>): Slot {
-        val lines = lore.map(::clean)
+        val lines = lore.map(::cleanText)
         val level = lines.firstNotNullOfOrNull(levelLine::matchEntire)
         val state = when {
             lines.any { it in enabledLines } -> PerkState.ENABLED
@@ -77,7 +77,5 @@ internal object HotmLogic {
     }
 
     fun tokens(lore: List<String>): Int? =
-        lore.firstNotNullOfOrNull { tokensLine.matchEntire(clean(it))?.groupValues?.get(1)?.toIntOrNull() }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
+        lore.firstNotNullOfOrNull { tokensLine.matchEntire(cleanText(it))?.groupValues?.get(1)?.toIntOrNull() }
 }

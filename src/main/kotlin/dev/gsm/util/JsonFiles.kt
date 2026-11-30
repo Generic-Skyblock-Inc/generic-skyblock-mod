@@ -22,12 +22,6 @@ object JsonFiles {
         ignoreUnknownKeys = true
     }
 
-    fun readTextOrNull(path: Path): String? = try {
-        Files.readString(path)
-    } catch (_: NoSuchFileException) {
-        null
-    }
-
     fun <T> readRecoverable(path: Path, decode: (String, markCorrupt: () -> Unit) -> T): T? {
         val bytes = try {
             Files.readAllBytes(path)

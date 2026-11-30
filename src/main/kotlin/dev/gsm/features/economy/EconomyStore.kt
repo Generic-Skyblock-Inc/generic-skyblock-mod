@@ -1,18 +1,19 @@
 package dev.gsm.features.economy
 
 import dev.gsm.core.data.PriceService.Snapshot
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import kotlinx.serialization.KSerializer
 import net.fabricmc.loader.api.FabricLoader
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
 
-internal class EconomyStore<T>(private val path: Path, private val serializer: KSerializer<T>, private val empty: T) {
+internal class EconomyStore<T : Any>(private val path: Path, serializer: KSerializer<T>, private val empty: T) :
+    JsonStore<T>(path, "gsm-economy-", serializer, empty) {
     private val logger = LoggerFactory.getLogger(EconomyStore::class.java)
 
-    fun load(): T = try {
-        JsonFiles.readRecoverable(path) { content, _ -> JsonFiles.prettyJson.decodeFromString(serializer, content) } ?: empty
+    override fun load(): T = try {
+        super.load()
     } catch (error: IOException) {
         logger.warn("Could not read {}", path.fileName, error)
         empty
@@ -21,9 +22,9 @@ internal class EconomyStore<T>(private val path: Path, private val serializer: K
         empty
     }
 
-    fun save(value: T) {
+    override fun save(value: T) {
         try {
-            JsonFiles.writeAtomic(path, "gsm-economy-", JsonFiles.prettyJson.encodeToString(serializer, value))
+            super.save(value)
         } catch (error: IOException) {
             logger.warn("Could not save {}", path.fileName, error)
         }

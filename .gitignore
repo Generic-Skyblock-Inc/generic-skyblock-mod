@@ -11,7 +11,8 @@ out/
 .kotlin/
 
 # fabric
-run/
+/run/
+/versions/*/run/
 remappedSrc/
 logs/
 

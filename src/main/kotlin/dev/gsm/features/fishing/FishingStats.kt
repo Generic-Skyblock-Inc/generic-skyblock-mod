@@ -9,8 +9,10 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ActiveClock
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
+import dev.gsm.util.perHour
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource

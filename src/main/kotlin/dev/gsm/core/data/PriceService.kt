@@ -102,8 +102,6 @@ class PriceService internal constructor(
 
     fun bazaarPrice(id: String): BazaarPrice? = snapshot.bazaar[id]
 
-    fun lowestBinPrice(id: String): Double? = snapshot.lowestBin[id]
-
     fun price(id: String): Pair<String, Double>? {
         val current = snapshot
         return current.bazaarSellQuote(id)?.let { "Bazaar" to it } ?: current.lowestBinQuote(id)?.let { "LBIN" to it }

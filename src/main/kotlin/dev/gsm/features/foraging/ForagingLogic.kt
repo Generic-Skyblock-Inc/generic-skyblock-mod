@@ -1,6 +1,7 @@
 package dev.gsm.features.foraging
 
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.util.SkyBlockNumbers
 
 internal enum class ForagingIsland { GALATEA, TORRHUS_CANYON }
 
@@ -97,9 +98,7 @@ internal object ForagingLogic {
     }
 
     enum class Facing {
-        NORTH, EAST, SOUTH, WEST;
-
-        val clockwise: Facing get() = entries[(ordinal + 1) % entries.size]
+        NORTH, EAST, SOUTH, WEST
     }
 
     private val wallToFloor = mapOf(
@@ -191,7 +190,7 @@ internal class SweepDetailsTracker {
 
     fun observe(line: String, now: Long) {
         header.matchEntire(line)?.let { match ->
-            val sweep = match.groupValues[1].replace(",", "").toDoubleOrNull() ?: return
+            val sweep = SkyBlockNumbers.parseGroupedDouble(match.groupValues[1]) ?: return
             details = Details(sweep, sweep, null, null, null, null, null, null)
             receivedAt = now
             return

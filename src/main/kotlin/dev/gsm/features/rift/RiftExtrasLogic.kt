@@ -2,8 +2,12 @@ package dev.gsm.features.rift
 
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
+import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatShortDuration
 import dev.gsm.util.stripFormatting
+import dev.gsm.util.sumDurationTokens
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import java.util.Locale
@@ -17,27 +21,10 @@ internal object RiftDurations {
     fun parse(text: String): Long? {
         val trimmed = text.trim()
         if (!whole.matches(trimmed)) return null
-        return part.findAll(trimmed).sumOf { match ->
-            val amount = match.groupValues[1].toLong()
-            when (match.groupValues[2]) {
-                "h" -> amount * 3_600_000
-                "m" -> amount * 60_000
-                else -> amount * 1_000
-            }
-        }
+        return sumDurationTokens(part.findAll(trimmed))
     }
 
-    fun format(ms: Long): String {
-        val total = ms.coerceAtLeast(0) / 1000
-        val hours = total / 3600
-        val minutes = total % 3600 / 60
-        val seconds = total % 60
-        return when {
-            hours > 0 -> "${hours}h ${minutes}m"
-            minutes > 0 -> "${minutes}m ${seconds}s"
-            else -> "${seconds}s"
-        }
-    }
+    fun format(ms: Long): String = formatShortDuration(ms.coerceAtLeast(0) / 1000, largest = ShortTimeUnit.HOURS)
 }
 
 internal class RiftTimer {
@@ -215,15 +202,7 @@ internal object UbikCube {
 @Serializable
 internal data class RiftReminders(val ubikReadyAtEpochMs: Long? = null)
 
-internal class RiftRemindersStore(private val path: Path) {
-    fun load(): RiftReminders = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString(RiftReminders.serializer(), content)
-    } ?: RiftReminders()
-
-    fun save(reminders: RiftReminders) {
-        JsonFiles.writeAtomic(path, "gsm-rift-", JsonFiles.prettyJson.encodeToString(RiftReminders.serializer(), reminders))
-    }
-}
+internal class RiftRemindersStore(path: Path) : JsonStore<RiftReminders>(path, "gsm-rift-", RiftReminders.serializer(), RiftReminders())
 
 internal class TimiteTimer {
     private var holdStartMs: Long? = null

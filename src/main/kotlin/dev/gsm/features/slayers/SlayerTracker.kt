@@ -1,6 +1,6 @@
 package dev.gsm.features.slayers
 
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 
 internal object SlayerParsers {
     enum class Phase { GRIND, BOSS, SLAIN }
@@ -11,7 +11,7 @@ internal object SlayerParsers {
     private val progress = Regex("""(?:\([\d,.]+[kKmM]?\s*/\s*[\d,.]+[kKmM]?\)\s*Combat (?:XP|Xp)|[\d,.]+[kKmM]?\s*/\s*[\d,.]+[kKmM]?\s*(?:Combat (?:XP|Xp)|Kills?)|(?:Combat (?:XP|Xp)|Kills?):\s*[\d,.]+[kKmM]?\s*/\s*[\d,.]+[kKmM]?)""")
 
     fun scoreboard(raw: List<String>): Quest? {
-        val lines = raw.map(::clean)
+        val lines = raw.map(::cleanText)
         val heading = lines.indexOfFirst { it == "Slayer Quest" || it == "Slayer Quest:" }
         val questLines = if (heading >= 0) lines.drop(heading + 1).take(4) else lines
         val name = questLines.firstOrNull(boss::matches) ?: return null
@@ -23,15 +23,13 @@ internal object SlayerParsers {
         return Quest(name, questLines.firstOrNull(progress::matches), phase)
     }
 
-    fun chat(raw: String): Message? = when (clean(raw)) {
+    fun chat(raw: String): Message? = when (cleanText(raw)) {
         "SLAYER QUEST STARTED!" -> Message.STARTED
         "NICE! SLAYER BOSS SLAIN!" -> Message.SLAIN
         "YOU COCOONED YOUR SLAYER BOSS" -> Message.COCOONED
         "SLAYER QUEST COMPLETE!", "SLAYER QUEST FAILED!", "SLAYER QUEST CANCELLED!", "Your Slayer Quest has been cancelled!" -> Message.ENDED
         else -> null
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
 internal class SlayerTracker {

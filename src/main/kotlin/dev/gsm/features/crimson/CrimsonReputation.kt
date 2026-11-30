@@ -5,7 +5,7 @@ import dev.gsm.features.crimson.CrimsonIsleParser.Boss
 import dev.gsm.features.crimson.KuudraChestProfit.Key
 import dev.gsm.features.crimson.ReputationTracker.Faction
 import dev.gsm.features.render.WaypointParser.Position
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
@@ -61,15 +61,7 @@ internal class DailyBosses(initial: DailyBossesData = DailyBossesData()) {
     private fun tierName(key: Key): String = "T${key.ordinal + 1} ${key.name.lowercase().replaceFirstChar(Char::uppercase)}"
 }
 
-internal class DailyBossesStore(private val path: Path) {
-    fun load(): DailyBossesData = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString(DailyBossesData.serializer(), content)
-    } ?: DailyBossesData()
-
-    fun save(data: DailyBossesData) {
-        JsonFiles.writeAtomic(path, "gsm-crimson-dailies-", JsonFiles.prettyJson.encodeToString(DailyBossesData.serializer(), data))
-    }
-}
+internal class DailyBossesStore(path: Path) : JsonStore<DailyBossesData>(path, "gsm-crimson-dailies-", DailyBossesData.serializer(), DailyBossesData())
 
 internal class ReputationQuestCatalog private constructor(private val locations: Map<String, Position>) {
     fun locationOf(questName: String): Position? {

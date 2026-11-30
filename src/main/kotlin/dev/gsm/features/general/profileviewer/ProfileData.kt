@@ -1,7 +1,8 @@
 package dev.gsm.features.general.profileviewer
 
+import dev.gsm.core.net.SkyBlockProfiles
+import dev.gsm.util.obj
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -114,8 +115,8 @@ internal data class ProfileData(
 
 internal object ProfileParser {
     fun profiles(root: JsonObject, uuid: String): List<ProfileData> {
-        val member = uuid.replace("-", "").lowercase()
-        return (root["profiles"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { profile -> profile(profile, member) } }
+        val member = SkyBlockProfiles.memberKey(uuid)
+        return SkyBlockProfiles.all(root).mapNotNull { profile(it, member) }
             .sortedByDescending { it.selected }
     }
 
@@ -135,7 +136,7 @@ internal object ProfileParser {
             profileId = profile.text("profile_id") ?: return null,
             cuteName = profile.text("cute_name") ?: "profile",
             gameMode = profile.text("game_mode"),
-            selected = (profile["selected"] as? JsonPrimitive)?.booleanOrNull == true,
+            selected = SkyBlockProfiles.isSelected(profile),
             skyBlockLevel = member.obj("leveling")?.number("experience")?.let { it / 100.0 },
             purse = member.obj("currencies")?.number("coin_purse"),
             bank = profile.obj("banking")?.number("balance"),
@@ -229,13 +230,9 @@ internal object ProfileParser {
         skin = pet.text("skin"),
     )
 
-    private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
-
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
 
     private fun JsonObject.number(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
 
     private fun JsonObject.millis(key: String): Long? = number(key)?.toLong()?.takeIf { it > 0 }
-
-    private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
 }

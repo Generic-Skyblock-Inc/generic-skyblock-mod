@@ -36,8 +36,6 @@ internal class BurrowMap {
 
     fun burrow(pos: BlockPos): Burrow? = burrows[pos]
 
-    fun isKnown(pos: BlockPos) = pos in burrows || guessList.any { it.pos == pos }
-
     fun particle(pos: BlockPos, type: BurrowType, now: Long): Found {
         removedAt[pos]?.let { if (now - it < REMOVED_IGNORE_MS) return Found.NONE else removedAt.remove(pos) }
         val existing = burrows[pos]

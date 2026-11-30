@@ -11,3 +11,38 @@ internal fun parseDurationMillis(text: String): Long? {
     val millis = (minutes.toDoubleOrNull() ?: 0.0) * 60_000 + (seconds.toDoubleOrNull() ?: 0.0) * 1_000
     return millis.takeIf { it.isFinite() && it < Long.MAX_VALUE }?.toLong()
 }
+
+internal enum class ShortTimeUnit(val suffix: Char, val seconds: Long) {
+    YEARS('y', 365 * 86_400L),
+    DAYS('d', 86_400L),
+    HOURS('h', 3_600L),
+    MINUTES('m', 60L),
+    SECONDS('s', 1L);
+
+    val millis: Long get() = seconds * 1_000
+
+    companion object {
+        fun fromLabel(label: String): ShortTimeUnit = entries.firstOrNull { it.suffix == label.lowercase()[0] } ?: SECONDS
+    }
+}
+
+internal fun sumDurationTokens(tokens: Sequence<MatchResult>): Long? {
+    var total: Long? = null
+    for (token in tokens) {
+        val amount = token.groupValues[1].toLongOrNull() ?: return null
+        total = (total ?: 0L) + amount * ShortTimeUnit.fromLabel(token.groupValues[2]).millis
+    }
+    return total
+}
+
+internal fun formatShortDuration(
+    totalSeconds: Long,
+    largest: ShortTimeUnit = ShortTimeUnit.DAYS,
+    smallest: ShortTimeUnit = ShortTimeUnit.SECONDS,
+): String {
+    val units = ShortTimeUnit.entries.subList(largest.ordinal, smallest.ordinal + 1)
+    val leading = units.firstOrNull { totalSeconds >= it.seconds } ?: smallest
+    val text = "${totalSeconds / leading.seconds}${leading.suffix}"
+    val trailing = units.getOrNull(units.indexOf(leading) + 1) ?: return text
+    return "$text ${totalSeconds % leading.seconds / trailing.seconds}${trailing.suffix}"
+}

@@ -1,5 +1,6 @@
 package dev.gsm.features.events
 
+import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import kotlin.random.Random
 
@@ -17,7 +18,7 @@ internal object CarnivalLogic {
     private val diggingStart = Regex("""\[NPC] Carnival Pirateman: Good luck, matey!""")
 
     fun gameStarted(raw: String): Game? {
-        val line = clean(raw)
+        val line = cleanText(raw)
         return when {
             shootoutStart.matches(line) -> Game.ZOMBIE_SHOOTOUT
             diggingStart.matches(line) -> Game.FRUIT_DIGGING
@@ -25,13 +26,11 @@ internal object CarnivalLogic {
         }
     }
 
-    fun gameEnded(raw: String): Game? = when (clean(raw)) {
+    fun gameEnded(raw: String): Game? = when (cleanText(raw)) {
         "Zombie Shootout" -> Game.ZOMBIE_SHOOTOUT
         "Fruit Digging" -> Game.FRUIT_DIGGING
         else -> null
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
 internal enum class Fruit(val label: String, val points: Int, val count: Int, val edible: Boolean = true) {

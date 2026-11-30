@@ -2,9 +2,10 @@ package dev.gsm.features.foraging
 
 import dev.gsm.features.farming.FarmingStatsLogic
 import dev.gsm.features.farming.GardenSuiteLogic
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import java.nio.file.Path
 import kotlin.math.abs
 
@@ -62,12 +63,4 @@ internal object HoneycombTimerLogic {
     }
 }
 
-internal class HoneycombStore(private val path: Path) {
-    fun load(): List<HoneycombTimerLogic.Honeycomb> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<List<HoneycombTimerLogic.Honeycomb>>(content)
-    }.orEmpty()
-
-    fun save(honeycombs: List<HoneycombTimerLogic.Honeycomb>) {
-        JsonFiles.writeAtomic(path, "gsm-honeycombs-", JsonFiles.prettyJson.encodeToString(honeycombs))
-    }
-}
+internal class HoneycombStore(path: Path) : JsonStore<List<HoneycombTimerLogic.Honeycomb>>(path, "gsm-honeycombs-", ListSerializer(HoneycombTimerLogic.Honeycomb.serializer()), emptyList())

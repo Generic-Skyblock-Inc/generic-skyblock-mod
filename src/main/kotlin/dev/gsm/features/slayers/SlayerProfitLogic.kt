@@ -1,7 +1,8 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.features.slayers.SlayerBossLogic.Family
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import kotlinx.serialization.Serializable
 
 internal object SlayerProfitLogic {
@@ -80,27 +81,27 @@ internal object SlayerProfitLogic {
     fun isDrop(family: Family, id: String): Boolean = drops(family).any { it.id == id }
 
     fun dropForName(family: Family, name: String): String? {
-        val clean = clean(name)
-        return drops(family).firstOrNull { it.name.equals(clean, ignoreCase = true) }?.id
+        val cleanText = cleanText(name)
+        return drops(family).firstOrNull { it.name.equals(cleanText, ignoreCase = true) }?.id
     }
 
     fun displayName(id: String): String = names[id] ?: id
 
     fun family(questTitle: String): Family? = SlayerBossLogic.nametag(questTitle)?.mob?.family
 
-    fun isSackMessage(raw: String): Boolean = clean(raw).startsWith("[Sacks]")
+    fun isSackMessage(raw: String): Boolean = cleanText(raw).startsWith("[Sacks]")
 
     fun isInventoryTransfer(raw: String): Boolean {
-        val line = clean(raw)
+        val line = cleanText(raw)
         return sackWithdraw.matches(line) || stashPickup.matches(line)
     }
 
     fun sackGains(hoverText: String): List<SackGain> {
-        val lines = hoverText.lines().map(::clean)
+        val lines = hoverText.lines().map(::cleanText)
         if (lines.firstOrNull()?.startsWith("Added") != true) return emptyList()
         return lines.mapNotNull { line ->
             val match = sackLine.matchEntire(line) ?: return@mapNotNull null
-            val amount = match.groupValues[1].replace(",", "").toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val amount = SkyBlockNumbers.parseGroupedInt(match.groupValues[1])?.takeIf { it > 0 } ?: return@mapNotNull null
             SackGain(match.groupValues[2], amount)
         }
     }
@@ -233,6 +234,4 @@ internal object SlayerProfitLogic {
             transferUntilMs = Long.MIN_VALUE
         }
     }
-
-    private fun clean(text: String) = stripFormatting(text).trim()
 }

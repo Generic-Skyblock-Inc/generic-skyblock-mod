@@ -4,8 +4,8 @@ import dev.gsm.core.data.PriceService.BazaarPrice
 import dev.gsm.core.data.PriceService.Snapshot
 import dev.gsm.core.skyblock.SkyBlockItemUtil.Metadata
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
-import dev.gsm.util.stripFormatting
 import java.lang.ref.WeakReference
 import java.text.NumberFormat
 import java.util.Locale
@@ -89,7 +89,7 @@ internal object MarketOverlayLogic {
     private val orderFill = Regex("Filled: ($FILL_AMOUNT)\\s*/\\s*($FILL_AMOUNT)(?:\\s+\\(?([0-9]+(?:\\.[0-9]+)?)%[)!]?)?", RegexOption.IGNORE_CASE)
 
     fun menu(title: String): Menu? {
-        val cleanTitle = clean(title)
+        val cleanTitle = cleanText(title)
         return when {
             cleanTitle == "Manage Auctions" -> Menu.MANAGE_AUCTIONS
             auctionTitle.matches(cleanTitle) -> Menu.AUCTION
@@ -98,7 +98,7 @@ internal object MarketOverlayLogic {
         }
     }
 
-    fun auctionPrice(lore: List<String>): AuctionPrice? = readAuctionPrice(lore.map(::clean))
+    fun auctionPrice(lore: List<String>): AuctionPrice? = readAuctionPrice(lore.map(::cleanText))
 
     private fun readAuctionPrice(lore: List<String>): AuctionPrice? {
         var bid: AuctionPrice? = null
@@ -115,7 +115,7 @@ internal object MarketOverlayLogic {
     }
 
     fun auctionStatus(lore: List<String>): AuctionStatus? {
-        val lines = lore.map(::clean)
+        val lines = lore.map(::cleanText)
         return readAuctionStatus(lines, readAuctionPrice(lines))
     }
 
@@ -128,7 +128,7 @@ internal object MarketOverlayLogic {
         }
     }
 
-    fun bazaarPricePerUnit(lore: List<String>): Double? = readBazaarPrice(lore.map(::clean))
+    fun bazaarPricePerUnit(lore: List<String>): Double? = readBazaarPrice(lore.map(::cleanText))
 
     private fun readBazaarPrice(lore: List<String>): Double? {
         var eachPrice: Double? = null
@@ -141,11 +141,11 @@ internal object MarketOverlayLogic {
     }
 
     fun bazaarProductName(name: String): String {
-        val cleanName = clean(name)
+        val cleanName = cleanText(name)
         return orderName.matchEntire(cleanName)?.groupValues?.get(2) ?: cleanName
     }
 
-    fun bazaarOrderStatus(name: String, lore: List<String>): OrderStatus? = readBazaarOrderStatus(clean(name), lore.map(::clean))
+    fun bazaarOrderStatus(name: String, lore: List<String>): OrderStatus? = readBazaarOrderStatus(cleanText(name), lore.map(::cleanText))
 
     private fun readBazaarOrderStatus(name: String, lore: List<String>): OrderStatus? {
         if (!orderName.matches(name)) return null
@@ -164,7 +164,7 @@ internal object MarketOverlayLogic {
     }
 
     private fun analyze(menu: Menu, item: Metadata, count: Int, maxStackSize: Int, prices: Snapshot, settings: Settings): SlotAnalysis {
-        val lore = item.lore.map(::clean)
+        val lore = item.lore.map(::cleanText)
         val listing = if (menu != Menu.BAZAAR) readAuctionPrice(lore) else null
         val lowestBin = item.marketId?.let(prices::lowestBinQuote)
         val percent = if (listing != null && lowestBin != null) percentFromReference(listing.coins, lowestBin) else null
@@ -185,7 +185,7 @@ internal object MarketOverlayLogic {
                 }
             } else null
             Menu.BAZAAR -> if (settings.highlightOrders) {
-                when (readBazaarOrderStatus(clean(item.displayName), lore)) {
+                when (readBazaarOrderStatus(cleanText(item.displayName), lore)) {
                     OrderStatus.FILLED -> Highlight(GREEN)
                     OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW)
                     OrderStatus.OUTDATED -> Highlight(ORANGE)
@@ -263,8 +263,6 @@ internal object MarketOverlayLogic {
         val margin = percentFromReference(quote.buyPrice, quote.sellPrice) ?: return null
         return BazaarSpread(quote.buyPrice - quote.sellPrice, margin)
     }
-
-    private fun clean(text: String) = stripFormatting(text).trim()
 
     private fun price(text: String): Double? =
         SkyBlockNumbers.parseGroupedDouble(text)?.takeIf { it > 0.0 }

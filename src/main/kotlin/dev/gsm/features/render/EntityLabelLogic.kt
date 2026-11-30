@@ -52,7 +52,7 @@ internal object CompactDamageLogic {
         val digits = match.groups[2]!!
         val critEnd = match.groups[3]!!
         val modifier = match.groups[4]!!
-        val amount = digits.value.replace(",", "").toLongOrNull() ?: return null
+        val amount = SkyBlockNumbers.parseGroupedLong(digits.value) ?: return null
         if (amount < 1_000) return null
         val short = format(amount, precision)
         val result = Component.empty()

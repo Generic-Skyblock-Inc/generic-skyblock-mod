@@ -6,7 +6,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.features.overlay.StorageProfileSelector
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
@@ -128,16 +128,7 @@ internal class FishingProfileData(
     var baitSackEnabled: Boolean? = null,
 )
 
-internal class FishingDataStore(private val path: Path) {
-    fun load(): Map<String, FishingProfileData> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, FishingProfileData>>(content)
-    }.orEmpty()
-
-    fun save(profiles: Map<String, FishingProfileData>) {
-        JsonFiles.writeAtomic(path, "gsm-fishing-data-",
-            JsonFiles.prettyJson.encodeToString<Map<String, FishingProfileData>>(profiles.toSortedMap()))
-    }
-}
+internal class FishingDataStore(path: Path) : SortedMapStore<FishingProfileData>(path, "gsm-fishing-data-", FishingProfileData.serializer())
 
 internal object FishingProfiles {
     private val logger = LoggerFactory.getLogger("GSM Fishing Data")

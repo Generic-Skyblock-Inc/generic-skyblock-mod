@@ -14,6 +14,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
@@ -139,13 +140,13 @@ internal object QuiverParser {
 
     fun contents(name: String, lore: List<String>): QuiverContents? {
         val count = lore.firstNotNullOfOrNull { remaining.find(stripFormatting(it).trim()) }
-            ?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() ?: return null
+            ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt) ?: return null
         return QuiverContents(stripFormatting(name).trim(), count)
     }
 
     fun warning(message: String): QuiverWarning? {
         val text = stripFormatting(message).trim()
         if (empty.matches(text)) return QuiverWarning.Empty
-        return low.matchEntire(text)?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull()?.let(QuiverWarning::Low)
+        return low.matchEntire(text)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)?.let(QuiverWarning::Low)
     }
 }

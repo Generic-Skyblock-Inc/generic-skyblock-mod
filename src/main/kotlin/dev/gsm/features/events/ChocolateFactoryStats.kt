@@ -188,7 +188,7 @@ internal object ChocolateFactoryStatsLogic {
             barn = barn.first(lines)?.ratio(),
             towerCharges = charges.first(lines)?.ratio(),
             towerStatus = analysis.towerStatus,
-            leaderboard = leaderboard.first(lines)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull(),
+            leaderboard = leaderboard.first(lines)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong),
             bestUpgradeCost = analysis.best?.cost,
             hitman = ChocolateHitman.parse(lines),
         )

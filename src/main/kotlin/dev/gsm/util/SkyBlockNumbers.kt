@@ -19,6 +19,8 @@ object SkyBlockNumbers {
 
     fun parseGroupedLong(raw: String): Long? = ungroup(raw).toLongOrNull()
 
+    fun parseGroupedInt(raw: String): Int? = ungroup(raw).toIntOrNull()
+
     fun parseCompactNumber(raw: String): Double? {
         val text = ungroup(raw)
         val multiplier = when (text.lastOrNull()?.lowercaseChar()) {

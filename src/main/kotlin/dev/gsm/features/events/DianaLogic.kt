@@ -1,5 +1,6 @@
 package dev.gsm.features.events
 
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import java.util.Locale
 
@@ -120,7 +121,7 @@ internal object DianaLogic {
         if (line == CLEARED) return Message.Cleared
         if (death.matches(line)) return Message.Death
         coins.matchEntire(line)?.let { match ->
-            return match.groupValues[1].replace(",", "").toLongOrNull()?.let(Message::Coins)
+            return SkyBlockNumbers.parseGroupedLong(match.groupValues[1])?.let(Message::Coins)
         }
         spawn.matchEntire(line)?.groupValues?.get(1)?.let(creaturesByName::get)?.let { return Message.Spawn(it) }
         treasure.matchEntire(line)?.let { return Message.Treasure(drop(it.groupValues[1])) }

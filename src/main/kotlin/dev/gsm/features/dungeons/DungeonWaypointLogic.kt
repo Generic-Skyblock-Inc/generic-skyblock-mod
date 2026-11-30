@@ -1,5 +1,6 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.util.string
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,7 +10,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -296,8 +296,6 @@ internal object DungeonWaypointCodec {
         val alpha = match.groupValues[2].ifEmpty { "FF" }.toInt(16)
         return alpha shl 24 or rgb
     }
-
-    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
     private fun JsonObject.int(key: String): Int =
         (this[key] as? JsonPrimitive)?.intOrNull ?: throw IllegalArgumentException("Waypoint is missing $key")

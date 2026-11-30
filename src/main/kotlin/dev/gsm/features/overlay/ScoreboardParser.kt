@@ -1,5 +1,6 @@
 package dev.gsm.features.overlay
 
+import dev.gsm.core.skyblock.CurrencyLines
 import dev.gsm.util.stripFormatting
 
 internal enum class ScoreboardGroup { TITLE, INFO, ECONOMY, PLAYER, MINING, OBJECTIVE, SLAYER, MAYOR, PARTY, EVENTS, FOOTER }
@@ -51,8 +52,6 @@ internal object ScoreboardParser {
     private val time = Regex("""^\d{1,2}:\d{2}\s*(?:am|pm)\b.*""", RegexOption.IGNORE_CASE)
     private val location = Regex("""^[⏣ф\uE067\uE020]\s*.+""")
     private val profileType = Regex("""^[♲☀Ⓑ]\s*(?:Ironman|Stranded|Bingo)\b.*""")
-    private val purse = Regex("""^(?:Purse|Piggy):\s*[\d,.]+.*""")
-    private val bits = Regex("""^Bits:\s*[\d,.]+.*""")
     private val footer = Regex("""^(?:www|alpha)\.hypixel\.net$""", RegexOption.IGNORE_CASE)
     private val powder = Regex("""^(?:᠅\s*)?(?:Mithril|Gemstone|Glacite)(?: Powder)?:\s*[\d,.]+.*""")
     private val labelled = listOf(
@@ -106,8 +105,8 @@ internal object ScoreboardParser {
         time.matches(line) -> ScoreboardEntry.TIME
         location.matches(line) -> ScoreboardEntry.LOCATION
         profileType.matches(line) -> ScoreboardEntry.PROFILE
-        purse.matches(line) -> ScoreboardEntry.PURSE
-        bits.matches(line) -> ScoreboardEntry.BITS
+        CurrencyLines.purseLine.containsMatchIn(line) -> ScoreboardEntry.PURSE
+        CurrencyLines.bitsLine.containsMatchIn(line) -> ScoreboardEntry.BITS
         powder.matches(line) -> ScoreboardEntry.POWDER
         else -> labelled.firstOrNull { (pattern, _) -> pattern.matches(line) }?.second ?: ScoreboardEntry.EVENTS
     }

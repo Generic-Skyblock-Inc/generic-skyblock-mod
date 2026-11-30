@@ -58,7 +58,7 @@ internal object RareDropParser {
         val magicFind = (if (tier == Tier.PET) petMagicFind else itemMagicFind).find(body)
         val item = body.substring(0, magicFind?.range?.first ?: body.length).trim().removeSurrounding("(", ")").trim()
         if (item.isEmpty()) return null
-        val bonus = magicFind?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull()
+        val bonus = magicFind?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)
         if (tier == Tier.PET) {
             val ranked = petRarity.matchEntire(item)
             if (ranked != null) return Drop(tier, ranked.groupValues[2], bonus, petRarity = ranked.groupValues[1])

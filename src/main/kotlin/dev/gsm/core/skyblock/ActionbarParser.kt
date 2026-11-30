@@ -1,5 +1,7 @@
 package dev.gsm.core.skyblock
 
+import dev.gsm.util.SkyBlockNumbers
+
 object ActionbarParser {
     data class Stats(
         val health: Int? = null,
@@ -42,5 +44,5 @@ object ActionbarParser {
     }
 
     private fun MatchResult?.number(group: Int = 1): Int? =
-        this?.groupValues?.get(group)?.replace(",", "")?.toIntOrNull()
+        this?.groupValues?.get(group)?.let(SkyBlockNumbers::parseGroupedInt)
 }

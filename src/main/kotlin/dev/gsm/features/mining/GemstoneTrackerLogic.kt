@@ -1,6 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.features.general.SackParser
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlin.math.pow
 
@@ -22,7 +23,7 @@ internal object GemstoneTrackerLogic {
 
     fun pristine(raw: String): Gain? {
         val match = pristine.matchEntire(stripFormatting(raw).trim()) ?: return null
-        val amount = match.groupValues[2].replace(",", "").toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val amount = SkyBlockNumbers.parseGroupedLong(match.groupValues[2])?.takeIf { it > 0 } ?: return null
         return Gain(match.groupValues[1], Tier.FLAWED, amount)
     }
 

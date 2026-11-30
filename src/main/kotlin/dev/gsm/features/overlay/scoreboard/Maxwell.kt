@@ -1,6 +1,7 @@
 package dev.gsm.features.overlay.scoreboard
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
@@ -48,7 +49,7 @@ internal object MaxwellParser {
             lore.firstNotNullOfOrNull(selectedLore::matchEntire)?.let { next = next.copy(power = it.groupValues[1]) }
             if (thaumaturgy && SELECTED_MARKER in lore) next = next.copy(power = stripFormatting(item.name).trim())
             (lore.firstNotNullOfOrNull(bagPowerLore::matchEntire) ?: lore.firstNotNullOfOrNull(totalPowerLore::matchEntire))
-                ?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull()?.let { next = next.copy(magicalPower = it) }
+                ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)?.let { next = next.copy(magicalPower = it) }
             val heading = lore.indexOf(TUNING_HEADING)
             if (thaumaturgy && heading >= 0) {
                 next = next.copy(tunings = lore.drop(heading + 1).asSequence()
@@ -61,12 +62,4 @@ internal object MaxwellParser {
     }
 }
 
-internal class MaxwellFile(private val path: Path) {
-    fun load(): Map<String, MaxwellData> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, MaxwellData>>(content)
-    }.orEmpty()
-
-    fun save(profiles: Map<String, MaxwellData>) {
-        JsonFiles.writeAtomic(path, "gsm-scoreboard-maxwell-", JsonFiles.prettyJson.encodeToString<Map<String, MaxwellData>>(profiles.toSortedMap()))
-    }
-}
+internal class MaxwellFile(path: Path) : SortedMapStore<MaxwellData>(path, "gsm-scoreboard-maxwell-", MaxwellData.serializer())

@@ -12,6 +12,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
@@ -203,6 +204,6 @@ internal object ItemChargeParser {
     fun sceptreHits(line: String): Int? = sceptre.find(stripFormatting(line))?.groupValues?.get(1)?.toIntOrNull()
 
     fun soulflow(lines: List<String>): Long? = lines.firstNotNullOfOrNull { line ->
-        soulflowLine.find(stripFormatting(line).trim())?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
+        soulflowLine.find(stripFormatting(line).trim())?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)
     }
 }

@@ -1,5 +1,7 @@
 package dev.gsm.features.general
 
+import dev.gsm.util.ShortTimeUnit
+import dev.gsm.util.formatShortDuration
 import dev.gsm.util.stripFormatting
 
 internal object PreviousServersLogic {
@@ -10,11 +12,7 @@ internal object PreviousServersLogic {
 
     fun ago(millis: Long): String {
         val seconds = millis.coerceAtLeast(0) / 1000
-        return when {
-            seconds < 60 -> "${seconds}s"
-            seconds < 3600 -> "${seconds / 60}m"
-            else -> "${seconds / 3600}h ${seconds % 3600 / 60}m"
-        }
+        return if (seconds < 60) "${seconds}s" else formatShortDuration(seconds, ShortTimeUnit.HOURS, ShortTimeUnit.MINUTES)
     }
 }
 

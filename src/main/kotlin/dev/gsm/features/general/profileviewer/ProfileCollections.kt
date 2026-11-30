@@ -1,7 +1,6 @@
 package dev.gsm.features.general.profileviewer
 
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -17,7 +16,6 @@ internal data class CollectionProgress(val definition: CollectionDefinition, val
 
 internal data class CollectionCategory(val name: String, val collections: List<CollectionProgress>) {
     val maxedCount: Int get() = collections.count { it.maxed }
-    val unlockedCount: Int get() = collections.count { it.amount > 0 }
 }
 
 internal object ProfileCollections {
@@ -44,6 +42,4 @@ internal object ProfileCollections {
                 entries.map { CollectionProgress(it, amounts[it.id] ?: 0) }.sortedByDescending { it.amount },
             )
         }
-
-    private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
 }

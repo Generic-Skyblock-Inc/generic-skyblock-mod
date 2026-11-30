@@ -2,6 +2,7 @@ package dev.gsm.features.mining
 
 import dev.gsm.features.render.WaypointParser
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
@@ -62,7 +63,7 @@ internal object CrystalHollowsLogic {
     fun locationForArea(area: String?): HollowsLocation? = area?.let { areaLocations[normalize(it)] }
 
     fun locationForNpc(raw: String): HollowsLocation? {
-        val line = clean(raw)
+        val line = cleanText(raw)
         return npcLocations.entries.firstOrNull { line.startsWith(it.key) }?.value
     }
 
@@ -72,7 +73,7 @@ internal object CrystalHollowsLogic {
     }
 
     fun sharedLocation(raw: String, now: Long): SharedLocation? {
-        val line = clean(raw)
+        val line = cleanText(raw)
         if (line.startsWith(OWN_MESSAGE_PREFIX)) return null
         val separator = line.indexOf(": ")
         if (separator < 0) return null
@@ -90,7 +91,7 @@ internal object CrystalHollowsLogic {
         private var awaitingCrystalName = false
 
         fun read(raw: String): List<HollowsLocation> = buildList {
-            for (line in raw.lineSequence().map(::clean).filter(String::isNotEmpty)) {
+            for (line in raw.lineSequence().map(::cleanText).filter(String::isNotEmpty)) {
                 locationForNpc(line)?.let(::add)
                 if (awaitingCrystalName) {
                     crystalName.matchEntire(line)?.groupValues?.get(1)?.let(crystalLocations::get)?.let(::add)
@@ -207,15 +208,15 @@ internal object CrystalHollowsLogic {
     }
 
     fun crystalFound(tabLines: List<String>, crystal: String): Boolean {
-        val row = tabLines.map(::clean).firstOrNull { it.startsWith("$crystal:", ignoreCase = true) } ?: return false
+        val row = tabLines.map(::cleanText).firstOrNull { it.startsWith("$crystal:", ignoreCase = true) } ?: return false
         return !row.contains("Not Found", ignoreCase = true)
     }
 
-    fun hasKingsScent(tabLines: List<String>): Boolean = tabLines.any { clean(it).startsWith("King's Scent") }
+    fun hasKingsScent(tabLines: List<String>): Boolean = tabLines.any { cleanText(it).startsWith("King's Scent") }
 
     val jungleTempleDoorOffset = Vec3(-57.0, 36.0, -21.0)
 
-    fun isCompassFailure(raw: String): Boolean = clean(raw) == "The Wishing Compass can't seem to locate anything!"
+    fun isCompassFailure(raw: String): Boolean = cleanText(raw) == "The Wishing Compass can't seem to locate anything!"
 
     fun intersect(firstStart: Vec3, firstDirection: Vec3, secondStart: Vec3, secondDirection: Vec3, tolerance: Double = 5.0): Vec3? {
         val offset = firstStart.subtract(secondStart)
@@ -357,8 +358,6 @@ internal object CrystalHollowsLogic {
     }
 
     private fun normalize(text: String) = text.replace('’', '\'').lowercase().trim()
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
 internal class DeathSpotTracker {

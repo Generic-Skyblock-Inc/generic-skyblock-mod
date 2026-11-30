@@ -1,6 +1,6 @@
 package dev.gsm.features.mining
 
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 import java.util.EnumMap
 
 internal object ScathaLogic {
@@ -9,11 +9,11 @@ internal object ScathaLogic {
     private val nameplate = Regex("""\[Lv\d+]\h.*?\b(Stoneworm|Worm|Scatha)\h+[\d,.]+[kM]?(?:/[\d,.]+[kM]?)?❤""")
     private val petDrop = Regex("""PET DROP! Scatha(?: \(\+\d+%? ?✯ Magic Find\))?""")
 
-    fun isSpawnMessage(raw: String): Boolean = clean(raw) == "You hear the sound of something approaching..."
+    fun isSpawnMessage(raw: String): Boolean = cleanText(raw) == "You hear the sound of something approaching..."
 
-    fun isScathaPetDrop(raw: String): Boolean = petDrop.matches(clean(raw))
+    fun isScathaPetDrop(raw: String): Boolean = petDrop.matches(cleanText(raw))
 
-    fun wormKind(name: String): WormKind? = when (nameplate.find(clean(name))?.groupValues?.get(1)) {
+    fun wormKind(name: String): WormKind? = when (nameplate.find(cleanText(name))?.groupValues?.get(1)) {
         "Scatha" -> WormKind.SCATHA
         "Stoneworm", "Worm" -> WormKind.WORM
         else -> null
@@ -90,8 +90,6 @@ internal object ScathaLogic {
             pets = 0
         }
     }
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 
     const val COOLDOWN_MS = 31_000L
     private const val IDENTIFY_WINDOW_MS = 5_000L

@@ -9,8 +9,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatShortDuration
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import java.util.Locale
@@ -54,12 +56,8 @@ internal object SkillProgress : Feature("skill_progress", "skill progress", "ski
     private fun formatPercent(percent: Double): String = String.format(Locale.ROOT, "%.1f%%", percent)
 
     private fun formatEta(millis: Long): String {
-        val minutes = millis / 60_000
-        return when {
-            minutes < 1 -> "<1m"
-            minutes < 60 -> "${minutes}m"
-            else -> "${minutes / 60}h ${minutes % 60}m"
-        }
+        if (millis < 60_000) return "<1m"
+        return formatShortDuration(millis / 1000, ShortTimeUnit.HOURS, ShortTimeUnit.MINUTES)
     }
 
     private const val IDLE_MS = 60_000L

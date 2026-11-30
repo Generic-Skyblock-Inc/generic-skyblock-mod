@@ -15,9 +15,11 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import dev.gsm.util.stripFormatting
+import dev.gsm.util.sumDurationTokens
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
@@ -207,15 +209,7 @@ internal object ReminderDurationArgument : ArgumentType<Long> {
 @Serializable
 internal data class Reminder(val id: String, val label: String, val dueAt: Long)
 
-internal class ReminderStore(private val path: Path) {
-    fun load(): List<Reminder> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<List<Reminder>>(content)
-    }.orEmpty()
-
-    fun save(reminders: Collection<Reminder>) {
-        JsonFiles.writeAtomic(path, "gsm-reminders-", JsonFiles.prettyJson.encodeToString(reminders.toList()))
-    }
-}
+internal class ReminderStore(path: Path) : JsonStore<List<Reminder>>(path, "gsm-reminders-", ListSerializer(Reminder.serializer()), emptyList())
 
 internal class ReminderBook {
     private val pending = linkedMapOf<String, Reminder>()
@@ -328,20 +322,7 @@ internal object ReminderParsers {
     private const val CLOAK_PREFIX = "cloak:"
     private const val CLOAK_COOLDOWN_MS = 48 * 3_600_000L
 
-    fun duration(text: String): Long? {
-        val tokens = durationToken.findAll(text).toList()
-        if (tokens.isEmpty()) return null
-        return tokens.sumOf { token ->
-            val amount = token.groupValues[1].toLongOrNull() ?: return null
-            amount * when (token.groupValues[2].lowercase()[0]) {
-                'y' -> 365L * 86_400_000
-                'd' -> 86_400_000L
-                'h' -> 3_600_000L
-                'm' -> 60_000L
-                else -> 1_000L
-            }
-        }
-    }
+    fun duration(text: String): Long? = sumDurationTokens(durationToken.findAll(text))
 
     fun commandDuration(text: String): Long? {
         val clean = text.trim()

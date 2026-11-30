@@ -2,6 +2,7 @@ package dev.gsm.features.dungeons
 
 import dev.gsm.core.data.AvgBinWindow
 import dev.gsm.core.data.PriceService
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import java.util.Locale
 
@@ -41,11 +42,11 @@ internal object ChestProfitCalculator {
         for (raw in lore) {
             val row = stripFormatting(raw).trim()
             coinCost.matchEntire(row)?.let {
-                coins = it.groupValues[1].replace(",", "").toLongOrNull() ?: return null
+                coins = SkyBlockNumbers.parseGroupedLong(it.groupValues[1]) ?: return null
             }
             if (row.equals("Free", true)) coins = 0
             keyCost.matchEntire(row)?.let {
-                val count = it.groupValues[1].ifEmpty { "1" }.replace(",", "").toIntOrNull() ?: return null
+                val count = SkyBlockNumbers.parseGroupedInt(it.groupValues[1].ifEmpty { "1" }) ?: return null
                 keys = maxOf(keys, count)
             }
         }
@@ -98,7 +99,7 @@ internal object ChestProfitCalculator {
             else -> name ?: lore ?: return null
         }
         val type = match.groupValues[1].uppercase(Locale.ROOT)
-        val count = match.groups[2]?.value?.replace(",", "")?.toIntOrNull() ?: reward.count
+        val count = match.groups[2]?.value?.let(SkyBlockNumbers::parseGroupedInt) ?: reward.count
         return "$ESSENCE_PREFIX$type" to count
     }
 }

@@ -284,7 +284,5 @@ internal object NeuRepoParser {
     private fun JsonObject.stringList(key: String): List<String> =
         (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
-    private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
-
     private fun JsonObject?.orEmpty(): Map<String, JsonElement> = this ?: emptyMap()
 }

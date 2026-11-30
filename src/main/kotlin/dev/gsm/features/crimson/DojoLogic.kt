@@ -94,7 +94,6 @@ internal class WoolTracker {
     private val seen = linkedMapOf<GridPos, Long>()
 
     val ordered: List<Seen> get() = seen.map { (position, at) -> Seen(position, at) }
-    val newest: GridPos? get() = seen.keys.lastOrNull()
 
     fun update(present: Set<GridPos>, nowMs: Long) {
         seen.keys.retainAll(present)

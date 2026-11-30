@@ -1,10 +1,11 @@
 package dev.gsm.features.economy
 
+import dev.gsm.core.net.SkyBlockProfiles
+import dev.gsm.util.string
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 internal data class MuseumEntry(val id: String, val name: String, val pieces: List<String>, val upgrade: String?)
@@ -69,18 +70,13 @@ internal object MuseumParser {
     }
 
     fun profileId(root: JsonObject, profileName: String?): String? {
-        val profiles = (root["profiles"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-        val chosen = if (profileName == null) {
-            profiles.firstOrNull { (it["selected"] as? JsonPrimitive)?.booleanOrNull == true }
-        } else {
-            profiles.firstOrNull { it.string("cute_name").equals(profileName, ignoreCase = true) }
-        }
+        val chosen = if (profileName == null) SkyBlockProfiles.selected(root) else SkyBlockProfiles.named(root, profileName)
         return chosen?.string("profile_id")
     }
 
     fun donations(root: JsonObject, memberUuid: String, catalog: MuseumCatalog): MuseumDonations {
         val members = root["members"] as? JsonObject ?: return MuseumDonations.Hidden
-        val member = members[memberUuid.replace("-", "").lowercase()] as? JsonObject ?: return MuseumDonations.Hidden
+        val member = members[SkyBlockProfiles.memberKey(memberUuid)] as? JsonObject ?: return MuseumDonations.Hidden
         val items = member["items"] as? JsonObject ?: return MuseumDonations.Hidden
         val ids = buildSet {
             for (id in items.keys) {
@@ -93,8 +89,6 @@ internal object MuseumParser {
 
     private fun setName(id: String): String =
         id.split('_').filter(String::isNotEmpty).joinToString(" ") { part -> part.lowercase().replaceFirstChar(Char::uppercase) } + " Set"
-
-    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
     private fun JsonObject?.orEmpty(): JsonObject = this ?: JsonObject(emptyMap())
 }

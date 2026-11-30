@@ -1,10 +1,12 @@
 package dev.gsm.features.farming
 
+import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
+import dev.gsm.util.obj
+import dev.gsm.util.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.util.EnumMap
@@ -73,12 +75,11 @@ internal object FarmingWeightLogic {
     fun factor(crop: Crop): Double = factors.getValue(crop)
 
     fun lookup(root: JsonObject, uuid: String, profileName: String?): Lookup {
-        val profiles = (root["profiles"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-        val profile = profileName?.let { name -> profiles.firstOrNull { it.string("cute_name").equals(name, true) } }
-            ?: profiles.firstOrNull { (it["selected"] as? JsonPrimitive)?.booleanOrNull == true }
+        val profile = profileName?.let { SkyBlockProfiles.named(root, it) }
+            ?: SkyBlockProfiles.selected(root)
             ?: return Lookup.ProfileMissing
-        val memberKey = uuid.replace("-", "").lowercase()
-        val member = profile.obj("members")?.entries?.firstOrNull { it.key.replace("-", "").lowercase() == memberKey }?.value as? JsonObject
+        val memberKey = SkyBlockProfiles.memberKey(uuid)
+        val member = profile.obj("members")?.entries?.firstOrNull { SkyBlockProfiles.memberKey(it.key) == memberKey }?.value as? JsonObject
             ?: return Lookup.ProfileMissing
         val collection = member.obj("collection") ?: return Lookup.CollectionsHidden
         val collections = collectionIds.mapValues { (_, id) -> collection.number(id)?.toLong() ?: 0L }
@@ -138,8 +139,6 @@ internal object FarmingWeightLogic {
             .map { it.second }
     }
 
-    private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
-    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     private fun JsonObject.number(key: String): Double? = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
         ?.takeIf { it.isFinite() }
 }

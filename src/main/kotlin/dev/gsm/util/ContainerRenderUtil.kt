@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.Slot
+import net.minecraft.world.item.ItemStack
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -72,6 +73,8 @@ internal fun fittedContainerTextScale(
 
 internal fun fittedSlotLabelScale(textWidth: Int, textHeight: Int, maxScale: Float = 1f): Float =
     fittedContainerTextScale(textWidth, textHeight, SLOT_SIZE - 2 * SLOT_LABEL_INSET, SLOT_SIZE - 2 * SLOT_LABEL_INSET, maxScale)
+
+internal fun AbstractContainerScreen<*>.slotStack(slot: Int): ItemStack = menu.slots.getOrNull(slot)?.item ?: ItemStack.EMPTY
 
 internal fun AbstractContainerScreen<*>.chestSlots(): List<Slot> {
     val chest = menu as? ChestMenu ?: return emptyList()

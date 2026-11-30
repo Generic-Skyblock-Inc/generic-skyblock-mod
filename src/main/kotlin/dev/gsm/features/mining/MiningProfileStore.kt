@@ -1,7 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.features.overlay.StorageProfileSelector
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
@@ -16,15 +16,7 @@ internal data class MiningProfileData(
     val kingsVisited: List<String> = emptyList(),
 )
 
-internal class MiningProfileFile(private val path: Path) {
-    fun load(): Map<String, MiningProfileData> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, MiningProfileData>>(content)
-    }.orEmpty()
-
-    fun save(profiles: Map<String, MiningProfileData>) {
-        JsonFiles.writeAtomic(path, "gsm-mining-profiles-", JsonFiles.prettyJson.encodeToString<Map<String, MiningProfileData>>(profiles.toSortedMap()))
-    }
-}
+internal class MiningProfileFile(path: Path) : SortedMapStore<MiningProfileData>(path, "gsm-mining-profiles-", MiningProfileData.serializer())
 
 internal object MiningProfileStore {
     private val logger = LoggerFactory.getLogger("GSM Mining Profiles")

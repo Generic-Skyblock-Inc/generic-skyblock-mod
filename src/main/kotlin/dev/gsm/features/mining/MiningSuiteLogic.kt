@@ -1,7 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.util.SkyBlockNumbers
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 
 internal object MiningSuiteLogic {
     data class FetchurAnswer(val item: String, val count: Int)
@@ -86,12 +86,12 @@ internal object MiningSuiteLogic {
     private const val UPCOMING_GRACE_MS = 5_000L
 
     fun solveFetchur(raw: String): FetchurAnswer? {
-        val hint = fetchurHint.matchEntire(clean(raw).replace('’', '\''))?.groupValues?.get(1) ?: return null
+        val hint = fetchurHint.matchEntire(cleanText(raw).replace('’', '\''))?.groupValues?.get(1) ?: return null
         return fetchurAnswers[hint.lowercase().trimEnd('.', '!', '?').replace("see-through", "see through")]
     }
 
     fun solvePuzzler(raw: String): Position? {
-        val path = puzzlerPath.matchEntire(clean(raw))?.groupValues?.get(1) ?: return null
+        val path = puzzlerPath.matchEntire(cleanText(raw))?.groupValues?.get(1) ?: return null
         var x = 181
         var z = 135
         for (arrow in path) {
@@ -106,7 +106,7 @@ internal object MiningSuiteLogic {
     }
 
     fun puzzlerFinished(raw: String): Boolean {
-        val line = clean(raw)
+        val line = cleanText(raw)
         return puzzlerReward.matches(line) || line == "[NPC] Puzzler: ✌✓" ||
             (line.startsWith("[NPC] Puzzler: ") && "tomorrow" in line)
     }
@@ -116,7 +116,7 @@ internal object MiningSuiteLogic {
             private set
 
         fun updateTab(lines: List<String>): List<ForgeSlot> {
-            val rows = sectionRows(lines.map(::clean), "Forges:", forgeRow)
+            val rows = sectionRows(lines.map(::cleanText), "Forges:", forgeRow)
             val previous = slots.associateBy(ForgeSlot::number)
             val next = rows.mapNotNull { row ->
                 val (number, job) = row.destructured
@@ -149,7 +149,7 @@ internal object MiningSuiteLogic {
         fun status(crystal: Crystal): CrystalStatus = statuses[crystal] ?: CrystalStatus.NOT_FOUND
 
         fun updateTab(lines: List<String>) {
-            for (row in sectionRows(lines.map(::clean), "Crystals:", crystalRow)) {
+            for (row in sectionRows(lines.map(::cleanText), "Crystals:", crystalRow)) {
                 val (name, label) = row.destructured
                 val crystal = crystalNamed(name) ?: continue
                 val status = when (label.lowercase()) {
@@ -163,7 +163,7 @@ internal object MiningSuiteLogic {
         }
 
         fun updateChat(raw: String) {
-            for (line in raw.lineSequence().map(::clean).filter(String::isNotEmpty)) {
+            for (line in raw.lineSequence().map(::cleanText).filter(String::isNotEmpty)) {
                 crystalPlaced.matchEntire(line)?.groupValues?.get(1)?.let(::crystalNamed)?.let {
                     statuses[it] = CrystalStatus.PLACED
                 }
@@ -184,7 +184,7 @@ internal object MiningSuiteLogic {
     }
 
     fun powderBalances(lines: List<String>): Map<Powder, Long> {
-        val cleaned = lines.map(::clean)
+        val cleaned = lines.map(::cleanText)
         val rows = sectionRows(cleaned, "Powders:", powderRow).asSequence() +
             cleaned.asSequence().mapNotNull(powderRow::matchEntire).filter { it.groupValues[2].isNotEmpty() }
         return buildMap {
@@ -222,7 +222,7 @@ internal object MiningSuiteLogic {
         }
 
         fun updateChat(raw: String, now: Long) {
-            if (clean(raw) != "You have successfully picked the lock on this chest!") return
+            if (cleanText(raw) != "You have successfully picked the lock on this chest!") return
             if (runningSince == null) runningSince = now
             chestsOpened++
         }
@@ -308,7 +308,7 @@ internal object MiningSuiteLogic {
             private set
 
         fun updateTab(lines: List<String>, now: Long) {
-            val cleaned = lines.map(::clean)
+            val cleaned = lines.map(::cleanText)
             val index = cleaned.indexOfFirst { tabEvent.matches(it) }
             if (index < 0) return
             val name = requireNotNull(tabEvent.matchEntire(cleaned[index])).groupValues[1]
@@ -324,7 +324,7 @@ internal object MiningSuiteLogic {
         }
 
         fun updateChat(raw: String, now: Long) {
-            for (line in raw.lineSequence().map { clean(it).trimStart('-', '▬', '━').trimStart() }) {
+            for (line in raw.lineSequence().map { cleanText(it).trimStart('-', '▬', '━').trimStart() }) {
                 eventAnnouncement.matchEntire(line)?.let {
                     val label = eventLabel(it.groupValues[1])
                     if (it.groupValues[2].equals("STARTED", true)) start(label, now + (eventDurations[label] ?: 0))
@@ -360,7 +360,7 @@ internal object MiningSuiteLogic {
         return ((hours.toLongOrNull() ?: 0) * 3_600 + (minutes.toLongOrNull() ?: 0) * 60 + (seconds.toLongOrNull() ?: 0)) * 1_000
     }
 
-    fun skymallPerk(raw: String): String? = skymallBuff.matchEntire(clean(raw))?.groupValues?.get(1)
+    fun skymallPerk(raw: String): String? = skymallBuff.matchEntire(cleanText(raw))?.groupValues?.get(1)
 
     enum class SkyMallPerk(val label: String, private val marker: String) {
         MINING_SPEED("Mining Speed", "Mining Speed"),
@@ -378,15 +378,15 @@ internal object MiningSuiteLogic {
     private val heatLine = Regex("""Heat: (\d+)♨?""")
 
     fun heat(scoreboard: List<String>): Int? =
-        scoreboard.firstNotNullOfOrNull { heatLine.matchEntire(clean(it))?.groupValues?.get(1)?.toIntOrNull() }
+        scoreboard.firstNotNullOfOrNull { heatLine.matchEntire(cleanText(it))?.groupValues?.get(1)?.toIntOrNull() }
 
-    fun isMonolithLooted(raw: String): Boolean = clean(raw).startsWith("MONOLITH! You found a mysterious Dark Monolith")
+    fun isMonolithLooted(raw: String): Boolean = cleanText(raw).startsWith("MONOLITH! You found a mysterious Dark Monolith")
 
     fun isHighHeatPant(id: String, heat: Int?, y: Double): Boolean =
         id == WOLF_PANT && y <= MAGMA_FIELDS_TOP && (heat ?: 0) >= HIGH_HEAT
 
     fun miningAnnouncement(raw: String): MiningAnnouncement? {
-        for (line in raw.lineSequence().map { clean(it).trimStart('-', '▬', '━').trimStart() }) {
+        for (line in raw.lineSequence().map { cleanText(it).trimStart('-', '▬', '━').trimStart() }) {
             eventAnnouncement.matchEntire(line)?.let {
                 val (name, status) = it.destructured
                 return MiningAnnouncement(eventLabel(name), status.lowercase())
@@ -416,11 +416,9 @@ internal object MiningSuiteLogic {
         return lines.asSequence().drop(start + 1).map(pattern::matchEntire).takeWhile { it != null }.filterNotNull().toList()
     }
 
-    private fun clean(raw: String) = stripFormatting(raw).trim()
-
     private val powderGhast = Regex("""^Find the Powder Ghast near the (.+?)[!.]?$""")
 
-    fun powderGhastArea(raw: String): String? = powderGhast.matchEntire(clean(raw))?.groupValues?.get(1)
+    fun powderGhastArea(raw: String): String? = powderGhast.matchEntire(cleanText(raw))?.groupValues?.get(1)
 
     const val RAFFLE = "Raffle"
 
@@ -437,7 +435,7 @@ internal object MiningSuiteLogic {
         }
 
         fun chat(raw: String) {
-            val line = clean(raw)
+            val line = cleanText(raw)
             if (registered.matches(line) || line == NO_TICKETS) lastJukebox?.let { box = it }
         }
 

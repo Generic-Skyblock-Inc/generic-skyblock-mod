@@ -1,5 +1,6 @@
 package dev.gsm.features.fishing
 
+import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import kotlin.math.floor
 
@@ -17,26 +18,24 @@ internal object FishingSlotText {
     const val CHARGE_KEY = "thunder_charge"
     const val MOBY_DUCK_KEY = "seconds_held"
 
-    fun isBottle(name: String): Boolean = clean(name) in bottleCapacity
+    fun isBottle(name: String): Boolean = cleanText(name) in bottleCapacity
 
     fun bottlePercent(name: String, charge: Double): Int? {
-        val capacity = bottleCapacity[clean(name)] ?: return null
+        val capacity = bottleCapacity[cleanText(name)] ?: return null
         return percent(charge / capacity)
     }
 
-    fun isMobyDuck(name: String): Boolean = clean(name) == MOBY_DUCK
+    fun isMobyDuck(name: String): Boolean = cleanText(name) == MOBY_DUCK
 
     fun mobyDuckPercent(secondsHeld: Double): Int = percent(secondsHeld / MOBY_DUCK_SECONDS)
 
     fun rodPartName(loreLine: String): String? =
-        rodPart.matchEntire(clean(loreLine))?.groupValues?.get(1)?.takeUnless { it.endsWith(NONE_SUFFIX) }
+        rodPart.matchEntire(cleanText(loreLine))?.groupValues?.get(1)?.takeUnless { it.endsWith(NONE_SUFFIX) }
 
     fun abbreviate(partName: String): String =
         partName.split(' ').filter(String::isNotBlank).joinToString("") { it.first().uppercase() }
 
     private fun percent(fraction: Double): Int = floor(fraction * 100).toInt().coerceIn(0, 100)
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
 internal object FishingItemFlags {

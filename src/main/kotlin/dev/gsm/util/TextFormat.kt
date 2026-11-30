@@ -25,6 +25,8 @@ fun formatCoins(amount: Double): String {
 
 fun stripFormatting(text: String): String = formatting.replace(text, "")
 
+fun cleanText(text: String): String = stripFormatting(text).trim()
+
 fun formatDuration(millis: Long): String {
     val totalSeconds = millis.coerceAtLeast(0) / 1000
     val minutes = (totalSeconds / 60).toString().padStart(2, '0')

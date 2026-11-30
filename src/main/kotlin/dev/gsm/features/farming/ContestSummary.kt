@@ -11,6 +11,7 @@ import dev.gsm.features.farming.GardenSuiteLogic.JacobContest
 import dev.gsm.features.farming.GardenSuiteLogic.JacobMedal
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
@@ -143,11 +144,11 @@ internal class PersonalBestTracker {
     fun observe(raw: String): Gain? {
         val text = stripFormatting(raw).trim()
         newBest.matchEntire(text)?.let {
-            collected = it.groupValues[1].replace(",", "").toLongOrNull()
+            collected = SkyBlockNumbers.parseGroupedLong(it.groupValues[1])
             return null
         }
         oldBest.matchEntire(text)?.let {
-            previous = it.groupValues[1].replace(",", "").toLongOrNull()
+            previous = SkyBlockNumbers.parseGroupedLong(it.groupValues[1])
             return null
         }
         val perk = perk.matchEntire(text) ?: return null

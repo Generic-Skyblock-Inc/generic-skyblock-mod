@@ -1,9 +1,9 @@
 package dev.gsm.features.events
 
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockCalculator
+import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
-import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import kotlin.math.roundToLong
@@ -16,28 +16,26 @@ internal object SpookyLogic {
     private val chest = Regex("""(?:SPOOKY|PARTY)! A (Trick or Treat Chest|Party Chest) has appeared!""")
     private val fearStat = Regex("""^Fear:?\s*\D*?(\d+)""")
 
-    fun isPrimalFearSpawn(raw: String): Boolean = primalFear.matches(clean(raw))
+    fun isPrimalFearSpawn(raw: String): Boolean = primalFear.matches(cleanText(raw))
 
-    fun mathQuestion(raw: String): String? = quickMaths.matchEntire(clean(raw))?.groupValues?.get(1)?.trim()
+    fun mathQuestion(raw: String): String? = quickMaths.matchEntire(cleanText(raw))?.groupValues?.get(1)?.trim()
 
     fun solve(question: String): Long? {
         val expression = question.replace('x', '*').replace('X', '*').replace('×', '*')
         return SkyBlockCalculator.evaluate(expression).getOrNull()?.roundToLong()
     }
 
-    fun chest(raw: String): Chest? = when (chest.matchEntire(clean(raw))?.groupValues?.get(1)) {
+    fun chest(raw: String): Chest? = when (chest.matchEntire(cleanText(raw))?.groupValues?.get(1)) {
         "Trick or Treat Chest" -> Chest.TRICK_OR_TREAT
         "Party Chest" -> Chest.PARTY
         else -> null
     }
 
     fun fear(tabLines: List<String>): Int? = tabLines.firstNotNullOfOrNull { line ->
-        fearStat.find(clean(line))?.groupValues?.get(1)?.toIntOrNull()
+        fearStat.find(cleanText(line))?.groupValues?.get(1)?.toIntOrNull()
     }
 
     fun primalFearReadyAt(spawnedAt: Long, fear: Int?): Long = spawnedAt + PRIMAL_FEAR_COOLDOWN_MS - (fear ?: 0) * FEAR_SECOND_MS
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 
     private const val PRIMAL_FEAR_COOLDOWN_MS = 6 * 60_000L
     private const val FEAR_SECOND_MS = 3_000L
@@ -51,7 +49,7 @@ internal object WinterLogic {
     private val iceValues = mapOf("Packed Ice" to 32L * 9, "Enchanted Ice" to 9L * 160, "Enchanted Packed Ice" to 25_600L)
     private const val COMPACT_ICE = 160L
 
-    fun jyrreDurationMs(raw: String): Long? = jyrre.matchEntire(clean(raw))?.groupValues?.get(1)?.toLongOrNull()?.times(60_000L)
+    fun jyrreDurationMs(raw: String): Long? = jyrre.matchEntire(cleanText(raw))?.groupValues?.get(1)?.toLongOrNull()?.times(60_000L)
 
     class TreasureTracker {
         var mined = 0
@@ -64,7 +62,7 @@ internal object WinterLogic {
         private var startedAt: Long? = null
 
         fun chat(raw: String, now: Long): Boolean {
-            val line = clean(raw)
+            val line = cleanText(raw)
             if (compact.matches(line)) {
                 compactProcs++
                 ice += COMPACT_ICE
@@ -110,8 +108,6 @@ internal object WinterLogic {
         }
     }
 
-    private fun clean(raw: String) = stripFormatting(raw).trim()
-
     private const val HOUR_MS = 3_600_000L
     private const val MIN_RATE_MS = 60_000L
     private const val TOP_TREASURES = 5
@@ -133,21 +129,21 @@ internal object CakeLogic {
     private val centuryCake = Regex("""(?:Big )?Yum! You (?:gain|refresh) \+?[\d.,]+\S*\s*(.+?) for (\d+) ?(hours|hour|h)!""")
     private val raffleLine = Regex("""^Century Raffle\s+[\d:]+$""")
 
-    fun isNewYearCakeClaim(raw: String): Boolean = newYearCakeClaimed.matches(clean(raw))
+    fun isNewYearCakeClaim(raw: String): Boolean = newYearCakeClaimed.matches(cleanText(raw))
 
-    fun newYearCakeYear(itemName: String): Int? = newYearCakeItem.matchEntire(clean(itemName))?.groupValues?.get(1)?.toIntOrNull()
+    fun newYearCakeYear(itemName: String): Int? = newYearCakeItem.matchEntire(cleanText(itemName))?.groupValues?.get(1)?.toIntOrNull()
 
-    fun purchasedNewYearCake(raw: String): Int? = newYearCakePurchase.matchEntire(clean(raw))?.groupValues?.get(1)?.toIntOrNull()
+    fun purchasedNewYearCake(raw: String): Int? = newYearCakePurchase.matchEntire(cleanText(raw))?.groupValues?.get(1)?.toIntOrNull()
 
     fun centuryCake(raw: String): CenturyCake? {
-        val match = centuryCake.matchEntire(clean(raw)) ?: return null
+        val match = centuryCake.matchEntire(cleanText(raw)) ?: return null
         val hours = match.groupValues[2].toLongOrNull() ?: return null
         return CenturyCake(match.groupValues[1].trim(), hours * 3_600_000L)
     }
 
-    fun raffleActive(scoreboard: List<String>): Boolean = scoreboard.any { raffleLine.matches(clean(it)) }
+    fun raffleActive(scoreboard: List<String>): Boolean = scoreboard.any { raffleLine.matches(cleanText(it)) }
 
-    fun raffleTaskState(lore: List<String>): Boolean? = when (lore.lastOrNull()?.let(::clean)) {
+    fun raffleTaskState(lore: List<String>): Boolean? = when (lore.lastOrNull()?.let(::cleanText)) {
         "COMPLETE" -> true
         "INCOMPLETE" -> false
         else -> null
@@ -162,16 +158,6 @@ internal object CakeLogic {
 
     fun expired(cakes: Map<String, Long>, previousNow: Long, now: Long): List<String> =
         cakes.filterValues { it in (previousNow + 1)..now }.keys.sorted()
-
-    private fun clean(raw: String) = stripFormatting(raw).trim()
 }
 
-internal class CakeStore(private val path: Path) {
-    fun load(): CakeLogic.Data? = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<CakeLogic.Data>(content)
-    }
-
-    fun save(data: CakeLogic.Data) {
-        JsonFiles.writeAtomic(path, "gsm-cakes-", JsonFiles.prettyJson.encodeToString(CakeLogic.Data.serializer(), data))
-    }
-}
+internal class CakeStore(path: Path) : JsonStore<CakeLogic.Data?>(path, "gsm-cakes-", CakeLogic.Data.serializer(), null)

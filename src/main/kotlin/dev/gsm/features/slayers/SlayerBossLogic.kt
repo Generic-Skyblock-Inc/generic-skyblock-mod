@@ -1,8 +1,9 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.util.SkyBlockNumbers
-import dev.gsm.util.stripFormatting
+import dev.gsm.util.cleanText
 import java.util.Base64
+import kotlin.math.roundToLong
 
 internal object SlayerBossLogic {
     enum class Family(val rngName: String) {
@@ -108,10 +109,10 @@ internal object SlayerBossLogic {
     private const val ICHOR_TEXTURE = "c0340923a6de4825a176813d133503eff186db0896e32b6704928c2a2bf68422"
     private const val KILLER_SPRING_TEXTURE = "77f7a7bc8ac86f23ca7bf98afeb76960227e1832fe209a3026f6ceb8bde74f54"
 
-    fun nametag(raw: String): Nametag? = parseNametag(clean(raw))
+    fun nametag(raw: String): Nametag? = parseNametag(cleanText(raw))
 
     fun classifyName(raw: String, activeFamily: Family?): NameClassification {
-        val name = clean(raw)
+        val name = cleanText(raw)
         val owner = parseOwner(name)
         val nametag = if (owner == null) parseNametag(name) else null
         return NameClassification(
@@ -127,7 +128,7 @@ internal object SlayerBossLogic {
         )
     }
 
-    fun eggSac(raw: String): EggSac? = parseEggSac(clean(raw))
+    fun eggSac(raw: String): EggSac? = parseEggSac(cleanText(raw))
 
     private fun parseEggSac(name: String): EggSac? {
         val match = eggSacPattern.matchEntire(name) ?: return null
@@ -135,14 +136,14 @@ internal object SlayerBossLogic {
         return EggSac(match.groupValues[1].toIntOrNull() ?: return null, match.groupValues[2].toIntOrNull() ?: return null, required)
     }
 
-    fun demon(raw: String): DemonTag? = parseDemon(clean(raw))
+    fun demon(raw: String): DemonTag? = parseDemon(cleanText(raw))
 
     private fun parseDemon(name: String): DemonTag? {
         val demon = Demon.entries.firstOrNull { it.marker in name } ?: return null
         return DemonTag(demon, parseHealth(name.substringAfter(demon.marker)))
     }
 
-    fun twinclawsSeconds(raw: String): Double? = parseTwinclawsSeconds(clean(raw))
+    fun twinclawsSeconds(raw: String): Double? = parseTwinclawsSeconds(cleanText(raw))
 
     private fun parseTwinclawsSeconds(name: String): Double? =
         twinclawsTimerPattern.find(name)?.groupValues?.get(1)?.toDoubleOrNull()
@@ -150,7 +151,7 @@ internal object SlayerBossLogic {
     fun dagger(attunement: Attunement): Dagger = Dagger.entries.first { attunement in it.attunements }
 
     fun heldDagger(itemName: String): Dagger? {
-        val name = clean(itemName)
+        val name = cleanText(itemName)
         return Dagger.entries.firstOrNull { dagger -> dagger.itemNames.any { it in name } }
     }
 
@@ -175,22 +176,22 @@ internal object SlayerBossLogic {
         return Health(current, maximum)
     }
 
-    fun shieldHits(raw: String): Int? = parseShieldHits(clean(raw))
+    fun shieldHits(raw: String): Int? = parseShieldHits(cleanText(raw))
 
     private fun parseShieldHits(name: String): Int? = hitsPattern.find(name)?.groupValues?.get(1)?.toIntOrNull()
 
-    fun attunement(raw: String): Attunement? = parseAttunement(clean(raw))
+    fun attunement(raw: String): Attunement? = parseAttunement(cleanText(raw))
 
     private fun parseAttunement(name: String): Attunement? = attunementPattern.find(name)?.groupValues?.get(1)?.let(Attunement::valueOf)
 
-    fun firePillar(raw: String): FirePillar? = parseFirePillar(clean(raw))
+    fun firePillar(raw: String): FirePillar? = parseFirePillar(cleanText(raw))
 
     private fun parseFirePillar(name: String): FirePillar? {
         val match = pillarPattern.matchEntire(name) ?: return null
         return FirePillar(match.groupValues[1].toIntOrNull() ?: return null, match.groupValues[2].toIntOrNull() ?: return null)
     }
 
-    fun mechanics(raw: String, family: Family): Set<Mechanic> = parseMechanics(clean(raw), family)
+    fun mechanics(raw: String, family: Family): Set<Mechanic> = parseMechanics(cleanText(raw), family)
 
     private fun parseMechanics(name: String, family: Family): Set<Mechanic> =
         when (family) {
@@ -222,12 +223,12 @@ internal object SlayerBossLogic {
         }
     }
 
-    fun owner(raw: String): String? = parseOwner(clean(raw))
+    fun owner(raw: String): String? = parseOwner(cleanText(raw))
 
     private fun parseOwner(name: String): String? = ownerPattern.matchEntire(name)?.groupValues?.get(1)
 
     fun rngMeter(raw: String): RngMeter? {
-        val match = rngPattern.matchEntire(clean(raw)) ?: return null
+        val match = rngPattern.matchEntire(cleanText(raw)) ?: return null
         val family = Family.entries.firstOrNull { it.rngName.equals(match.groupValues[1], ignoreCase = true) }
         val xp = match.groups[2]?.value?.let { SkyBlockNumbers.parseGroupedLong(it) ?: return null }
         val percent = match.groups[3]?.value?.let {
@@ -237,20 +238,7 @@ internal object SlayerBossLogic {
         return RngMeter(family, xp, percent)
     }
 
-    private fun parseHp(text: String): Long? {
-        val scale = when (text.last().lowercaseChar()) {
-            'k' -> 3
-            'm' -> 6
-            'b' -> 9
-            else -> 0
-        }
-        val digits = if (scale > 0) text.dropLast(1) else text
-        val hp = digits.replace(",", "").toBigDecimalOrNull()?.movePointRight(scale) ?: return null
-        if (hp > Long.MAX_VALUE.toBigDecimal()) return null
-        return hp.toLong()
-    }
-
-    private fun clean(text: String) = stripFormatting(text).trim()
+    private fun parseHp(text: String): Long? = SkyBlockNumbers.parseCompactNumber(text)?.roundToLong()
 
     class FirePits {
         private var lastHealth: Long? = null
@@ -341,7 +329,7 @@ internal object SlayerBossLogic {
                 awaitingNextQuest = true
                 null
             }
-            null -> if (clean(line) == "SLAYER BOSS SPAWNED!") spawn(nowMs) else null
+            null -> if (cleanText(line) == "SLAYER BOSS SPAWNED!") spawn(nowMs) else null
         }
 
         fun expireSidebar(nowMs: Long) {

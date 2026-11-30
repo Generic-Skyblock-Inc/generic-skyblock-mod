@@ -13,7 +13,7 @@ import dev.gsm.features.general.IslandHelpersLogic.HikerRequest
 import dev.gsm.features.rift.TrapperLogic
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
-import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback
@@ -152,12 +152,4 @@ internal object IslandHelpers : Feature(
     private const val TREASURE_COLOR = 0xFF02FA27.toInt()
 }
 
-internal class TreasureSpotFile(private val path: Path) {
-    fun load(): Map<String, TreasureSpot> = JsonFiles.readRecoverable(path) { content, _ ->
-        JsonFiles.prettyJson.decodeFromString<Map<String, TreasureSpot>>(content)
-    }.orEmpty()
-
-    fun save(spots: Map<String, TreasureSpot>) {
-        JsonFiles.writeAtomic(path, "gsm-treasure-hunter-", JsonFiles.prettyJson.encodeToString<Map<String, TreasureSpot>>(spots.toSortedMap()))
-    }
-}
+internal class TreasureSpotFile(path: Path) : SortedMapStore<TreasureSpot>(path, "gsm-treasure-hunter-", TreasureSpot.serializer())
