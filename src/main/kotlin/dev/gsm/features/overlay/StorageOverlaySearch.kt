@@ -7,6 +7,8 @@ internal class StorageSearchMatches<P>(private val slots: Map<P, Set<Int>>) {
 
     fun matches(page: P, slot: Int): Boolean = slots[page]?.contains(slot) == true
 
+    operator fun plus(other: StorageSearchMatches<P>): StorageSearchMatches<P> = StorageSearchMatches(slots + other.slots)
+
     companion object {
         fun <P, T> find(pages: Map<P, List<T>>, isEmpty: (T) -> Boolean, matches: (T) -> Boolean): StorageSearchMatches<P> =
             StorageSearchMatches(pages.mapValues { (_, items) ->

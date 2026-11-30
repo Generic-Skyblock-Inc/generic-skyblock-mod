@@ -5,25 +5,21 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.serialization.JsonOps
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
-import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.render.ContainerSearch
-import dev.gsm.features.render.ContainerSearchState
-import dev.gsm.features.render.SearchFocus
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.SlotAccess
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
-import dev.gsm.util.InputUtil
+import dev.gsm.util.dimSlot
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
@@ -49,8 +45,6 @@ internal object StorageOverlay : Feature(
     private const val INVENTORY_LABEL = "Inventory"
     private const val HIDDEN_SLOT = -100_000
     private const val PLACEHOLDER_ROWS = 1
-    private const val SEARCH_WIDTH = 150
-    private const val SEARCH_PRIORITY = 110
     private const val MATCH_FILL_ALPHA = 0x50
     private const val DIM_ALPHA = 0xB0
 
@@ -58,8 +52,6 @@ internal object StorageOverlay : Feature(
     private val scrollSpeed = group("scrolling") { slider("scroll_speed", "scroll speed", 24.0, 8.0..96.0) }
     private val invertScroll = group("scrolling") { toggle("invert_scroll", "invert scroll") }
     private val keepScroll = group("scrolling") { toggle("keep_scroll", "keep scroll position") }
-    private val searchKey = group("search") { keybind("search_key", "search key (with ctrl)", "key.keyboard.f") }
-    private val searchLore = group("search") { toggle("search_lore", "search item lore", true) }
     private val hideMenuTooltips = toggle("hide_menu_tooltips", "hide page tooltips in vanilla view")
 
     private class CachedPage(val stored: StoredStoragePage, val items: List<ItemStack>)
@@ -87,9 +79,6 @@ internal object StorageOverlay : Feature(
     private var scroll = 0
     private var layoutKey: LayoutKey? = null
     private var layout = StorageLayout.Layout(emptyList(), 0)
-    private val search = ContainerSearchState(SearchFocus.containers) { listener, focused ->
-        Minecraft.getInstance().onTextInputFocusChange(listener, focused)
-    }
     private var matches: StorageSearchMatches<StoragePage>? = null
     private var matchesKey: Triple<String, Int, Boolean>? = null
 
@@ -100,12 +89,9 @@ internal object StorageOverlay : Feature(
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event -> profiles.tab(event.lines)?.let(::changeProfile) }
         listen<TooltipEvent>(GsmMod.events) { event -> if (hidesMenuTooltip(event.stack)) event.lines.clear() }
+        listen<ContainerRenderEvent>(GsmMod.events) { renderLive(it) }
         GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
-        GsmMod.events.subscribe<KeyPressEvent>(priority = SEARCH_PRIORITY, enabledCheck = { enabled }) { event ->
-            val screen = overlayScreen ?: return@subscribe
-            if (Minecraft.getInstance().gui.screen() === screen) search.handleKey(event, searchKey.value)
-        }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*> && screen.menu is ChestMenu) bind(screen)
         }
@@ -114,7 +100,6 @@ internal object StorageOverlay : Feature(
     override fun onDisable() {
         overlayScreen?.let(::restoreSlots)
         overlayScreen = null
-        search.reset(keepQuery = false)
     }
 
     fun cachedItems(): List<ItemStack> = if (enabled && ensureLoaded()) pages.values.flatMap { it.items } else emptyList()
@@ -130,9 +115,7 @@ internal object StorageOverlay : Feature(
     fun renderOverlay(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int): Boolean {
         if (showsStorage(screen)) {
             draw(screen, graphics, mouseX, mouseY)
-            if (livePage != null) return false
-            ContainerSearch.drawOverOverlay(screen, graphics)
-            return true
+            return livePage == null
         }
         val overlay = ContainerOverlays.covering(screen) ?: return false
         overlay.draw(screen, graphics, mouseX, mouseY)
@@ -167,16 +150,8 @@ internal object StorageOverlay : Feature(
                     return@register false
                 }
                 vanillaPress = livePage != null && (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() != null
-                if (vanillaPress) {
-                    if (search.active) search.toggleFocus()
-                    return@register true
-                }
+                if (vanillaPress) return@register true
                 if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) click(screen, event.x().roundToInt(), event.y().roundToInt())
-                false
-            }
-            ScreenKeyboardEvents.allowCharType(screen).register { _, event ->
-                if (!showsStorage(screen) || !search.active) return@register true
-                if (event.isAllowedChatCharacter) search.appendText(event.codepointAsString())
                 false
             }
             ScreenMouseEvents.allowMouseRelease(screen).register { _, _ -> !showsStorage(screen) || vanillaPress }
@@ -194,7 +169,6 @@ internal object StorageOverlay : Feature(
                 livePage = null
                 vanillaPress = false
                 slotHomes.clear()
-                search.reset(keepQuery = true)
             }
             if (dismissedScreen === screen) dismissedScreen = null
             if (enabled && GsmMod.skyBlock.inSkyBlock) capture(screen)
@@ -209,17 +183,16 @@ internal object StorageOverlay : Feature(
         graphics.fill(0, 0, width, height, UiTheme.scrim)
         graphics.fill(0, 0, width, TOP_BAR, UiTheme.panel)
         graphics.text(font, "Storage", MARGIN, 7, UiTheme.text, false)
-        val hintX = MARGIN + font.width("Storage") + 8
-        if (hintX + font.width(HINT_LABEL) + 6 < searchLeft(screen)) graphics.text(font, HINT_LABEL, hintX, 7, UiTheme.muted, false)
         val buttonWidth = font.width(VANILLA_LABEL) + 10
         val buttonX = width - MARGIN - buttonWidth
+        val hintX = MARGIN + font.width("Storage") + 8
+        if (hintX + font.width(HINT_LABEL) + 6 < buttonX) graphics.text(font, HINT_LABEL, hintX, 7, UiTheme.muted, false)
         val buttonHovered = mouseX in buttonX until buttonX + buttonWidth && mouseY in 4 until TOP_BAR - 4
         graphics.fill(buttonX, 4, buttonX + buttonWidth, TOP_BAR - 4, if (buttonHovered) UiTheme.hover else UiTheme.raised)
         graphics.text(font, VANILLA_LABEL, buttonX + 5, 7, if (buttonHovered) UiTheme.text else UiTheme.secondary, false)
-        val found = currentMatches()
-        drawSearch(graphics, searchLeft(screen), buttonX - 6, found?.total)
+        val found = currentMatches(screen)
 
-        val current = currentLayout(screen)
+        val current = currentLayout(screen, found)
         val live = livePage
         val inventoryTop = inventoryTop(screen)
         val viewportTop = TOP_BAR + 4
@@ -255,20 +228,28 @@ internal object StorageOverlay : Feature(
             graphics.disableScissor()
         }
         if (current.panels.isEmpty()) {
-            graphics.centeredText(font, "no storage pages found", width / 2, height / 2, UiTheme.muted)
+            val message = if (found == null) "no storage pages found" else "no matches"
+            graphics.centeredText(font, message, width / 2, height / 2, UiTheme.muted)
         }
         if (live != null) {
             val inventoryLeft = (width - StorageLayout.PANEL_WIDTH) / 2
             drawInventoryPanel(graphics, inventoryLeft, inventoryTop)
             placeSlots(screen, livePanel, viewportTop, viewportBottom, inventoryLeft + StorageLayout.PADDING, inventoryTop + StorageLayout.HEADER)
         }
+        if (live == null) {
+            graphics.nextStratum()
+            ContainerSearch.drawOverStorage(screen, graphics, found?.total)
+        }
         hovered?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
     }
 
-    private fun inventoryTop(screen: AbstractContainerScreen<*>): Int = screen.height - 4 - StorageLayout.INVENTORY_HEIGHT
+    private fun contentBottom(screen: AbstractContainerScreen<*>): Int =
+        StorageLayout.contentBottom(screen.height, ContainerSearch.barRect(screen))
+
+    private fun inventoryTop(screen: AbstractContainerScreen<*>): Int = contentBottom(screen) - StorageLayout.INVENTORY_HEIGHT
 
     private fun viewportBottom(screen: AbstractContainerScreen<*>): Int =
-        if (livePage == null) screen.height - 4 else inventoryTop(screen) - StorageLayout.GAP
+        if (livePage == null) contentBottom(screen) else inventoryTop(screen) - StorageLayout.GAP
 
     private fun drawInventoryPanel(graphics: GuiGraphicsExtractor, left: Int, top: Int) {
         val font = Minecraft.getInstance().font
@@ -350,6 +331,14 @@ internal object StorageOverlay : Feature(
         }
         if (live) {
             drawGrid(graphics, panel.gridX, panel.gridY, panel.rows)
+            if (found != null) {
+                for (index in 0 until panel.rows * 9) {
+                    if (!found.matches(panel.page, index)) continue
+                    val x = panel.gridX + index % 9 * StorageLayout.CELL
+                    val y = panel.gridY + index / 9 * StorageLayout.CELL
+                    graphics.fill(x, y, x + StorageLayout.CELL, y + StorageLayout.CELL, UiTheme.accent(MATCH_FILL_ALPHA))
+                }
+            }
             return null
         }
         if (cached == null) {
@@ -375,51 +364,49 @@ internal object StorageOverlay : Feature(
         return cached.items.getOrNull(slot)?.takeUnless(ItemStack::isEmpty)
     }
 
-    private fun searchLeft(screen: AbstractContainerScreen<*>): Int {
-        val font = Minecraft.getInstance().font
-        return screen.width - MARGIN - (font.width(VANILLA_LABEL) + 10) - 6 - SEARCH_WIDTH
-    }
-
-    private fun drawSearch(graphics: GuiGraphicsExtractor, left: Int, right: Int, total: Int?) {
-        val font = Minecraft.getInstance().font
-        graphics.fill(left, 4, right, TOP_BAR - 4, if (search.active) UiTheme.accent else UiTheme.outline)
-        graphics.fill(left + 1, 5, right - 1, TOP_BAR - 5, UiTheme.input)
-        val badge = when {
-            total != null -> if (total == 1) "1 match" else "$total matches"
-            !search.active && searchKey.value.isNotEmpty() -> "ctrl+${InputUtil.displayName(searchKey.value).lowercase()}"
-            else -> ""
-        }
-        val badgeLeft = right - 4 - font.width(badge)
-        if (badge.isNotEmpty()) graphics.text(font, badge, badgeLeft, 7, UiTheme.muted, false)
-        val prompt = search.query.isEmpty()
-        val queryWidth = (badgeLeft - left - 10).coerceAtLeast(0)
-        val visible = font.plainSubstrByWidth(if (prompt) "search storage" else search.query, queryWidth, search.active && !prompt)
-        graphics.text(font, visible, left + 4, 7, if (prompt) UiTheme.muted else UiTheme.text, false)
-        if (search.active) {
-            val caret = left + 4 + if (prompt) 0 else font.width(visible) + 1
-            graphics.fill(caret, 6, caret + 1, TOP_BAR - 6, UiTheme.accent)
-        }
-    }
-
-    private fun currentMatches(): StorageSearchMatches<StoragePage>? {
-        val query = search.query
+    private fun currentMatches(screen: AbstractContainerScreen<*>): StorageSearchMatches<StoragePage>? {
+        val query = ContainerSearch.query
         if (query.isBlank()) return null
-        val key = Triple(query, cacheVersion, searchLore.value)
+        val key = Triple(query, cacheVersion, ContainerSearch.searchesLore)
         if (key != matchesKey) {
-            val includeLore = searchLore.value
-            matches = StorageSearchMatches.find(pages.mapValues { it.value.items }, ItemStack::isEmpty) { stack ->
-                val item = SkyBlockItemUtil.metadata(stack)
-                search.matches(item.displayName, item.lore, item.rarity, includeLore)
-            }
+            matches = StorageSearchMatches.find(pages.mapValues { it.value.items }, ItemStack::isEmpty, ContainerSearch::matches)
             matchesKey = key
         }
-        return matches
+        val cached = matches ?: return null
+        val live = livePage ?: return cached
+        return cached + StorageSearchMatches.find(mapOf(live to liveItems(screen)), ItemStack::isEmpty, ContainerSearch::matches)
     }
 
-    private fun currentLayout(screen: AbstractContainerScreen<*>): StorageLayout.Layout {
+    private fun liveItems(screen: AbstractContainerScreen<*>): List<ItemStack> {
+        val menu = screen.menu as ChestMenu
+        return (StoragePage.NAVIGATION_SLOTS until menu.rowCount * 9).map { menu.slots[it].item }
+    }
+
+    private fun renderLive(event: ContainerRenderEvent) {
+        val screen = event.screen
+        val live = livePage ?: return
+        if (!showsStorage(screen)) return
+        val found = currentMatches(screen)
+        if (found != null) dimLiveMisses(event, live, found)
+        ContainerSearch.drawOverStorage(screen, event.graphics, found?.total)
+    }
+
+    private fun dimLiveMisses(event: ContainerRenderEvent, live: StoragePage, found: StorageSearchMatches<StoragePage>) {
+        val screen = event.screen
+        val pageSize = (screen.menu as ChestMenu).rowCount * 9
+        for (slot in screen.menu.slots) {
+            if (slot.index < StoragePage.NAVIGATION_SLOTS || slot.index >= pageSize || !slot.hasItem()) continue
+            if (!found.matches(live, slot.index - StoragePage.NAVIGATION_SLOTS)) event.dimSlot(slot, DIM_ALPHA)
+        }
+    }
+
+    private fun currentLayout(screen: AbstractContainerScreen<*>, found: StorageSearchMatches<StoragePage>?): StorageLayout.Layout {
         val menu = screen.menu as ChestMenu
         val live = livePage
-        val available = if (live == null) menuAvailability(menu).also { knownAvailable = it } else liveAvailability(live)
+        val known = if (live == null) menuAvailability(menu).also { knownAvailable = it } else liveAvailability(live)
+        val available = if (found == null) known else StoragePage.all.foldIndexed(0) { index, mask, page ->
+            if (known and (1 shl index) != 0 && (page == live || found.count(page) > 0)) mask or (1 shl index) else mask
+        }
         val liveRows = if (live == null) 0 else (menu.rowCount - 1).coerceIn(1, StoredStoragePage.MAX_SIZE / 9)
         val columns = StorageLayout.columns(screen.width - 2 * MARGIN, maxColumns.value.roundToInt())
         val key = LayoutKey(screen.width, screen.height, columns, available, cacheVersion, live, liveRows)
@@ -456,13 +443,8 @@ internal object StorageOverlay : Feature(
             overlayScreen = null
             livePage = null
             dismissedScreen = screen
-            search.reset(keepQuery = true)
             return
         }
-        val searchLeft = searchLeft(screen)
-        val onSearch = y in 4 until TOP_BAR - 4 && x in searchLeft until searchLeft + SEARCH_WIDTH
-        if (onSearch != search.active) search.toggleFocus()
-        if (onSearch) return
         if (y < TOP_BAR + 4 || y >= viewportBottom(screen)) return
         val panel = layout.panels.firstOrNull { it.contains(x, y + scroll) } ?: return
         val live = livePage

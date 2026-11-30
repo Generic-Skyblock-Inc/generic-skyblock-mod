@@ -3,6 +3,7 @@ package dev.gsm.features.render
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -10,11 +11,17 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageOverlay
+import dev.gsm.features.overlay.StoragePage
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
+import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.SkijaNatives
+import dev.gsm.ui.skija.SkijaSurface
+import dev.gsm.ui.skija.UiDraw
+import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.InputUtil
@@ -22,12 +29,15 @@ import dev.gsm.util.dimSlot
 import dev.gsm.util.highlightSlotAt
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.world.item.ItemStack
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal object ContainerSearchBar {
@@ -40,10 +50,21 @@ internal object ContainerSearchBar {
         HudLayoutMath.resolve(bounds.copy(width = size.width, height = size.height), size, viewport)
 }
 
+internal object StorageSearchCarry {
+    fun isStorage(title: String): Boolean = StoragePage.fromTitle(title) != null || StoragePage.isStorageMenu(title)
+
+    fun keepsQuery(keepAcrossScreens: Boolean, leftStorage: Boolean, openedTitle: String): Boolean =
+        keepAcrossScreens || leftStorage && isStorage(openedTitle)
+}
+
 internal object ContainerSearch : Feature(
     "container_search", "Container Search", "highlights items that match a search", Category.RENDER,
     defaultEnabled = true,
 ) {
+    private const val UNITS_PER_GUI = UiTheme.controlHeight / ContainerSearchBar.HEIGHT
+    private const val SURFACE_PADDING = 2f
+    private const val FOCUS_RING = 2.5f
+
     private val dimNonMatches = toggle("dim_non_matches", "dim non matches", true)
     private val searchLore = toggle("search_lore", "search lore", true)
     private val searchPlayerInventory = toggle("search_player_inventory", "search player inventory", true)
@@ -55,38 +76,68 @@ internal object ContainerSearch : Feature(
     private val state = ContainerSearchState(SearchFocus.containers) { listener, focused ->
         Minecraft.getInstance().onTextInputFocusChange(listener, focused)
     }
+    private val surface = SkijaSurface("container-search")
+    private var raster: BarRaster? = null
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var shownBar: HudRect? = null
     private var pressedBar = false
+    private var leftStorage = false
+
+    private data class BarLook(val query: String, val active: Boolean, val badge: String)
+
+    private data class BarRaster(
+        val look: BarLook, val pixelWidth: Int, val pixelHeight: Int, val pixelsPerGui: Float, val accent: Int,
+        val body: SkijaFonts.FontEntry, val small: SkijaFonts.FontEntry,
+    )
 
     init {
         GsmMod.events.subscribe<ContainerRenderEvent>(priority = -110, enabledCheck = { enabled }, handler = ::render)
         GsmMod.events.subscribe<KeyPressEvent>(priority = 100, enabledCheck = { enabled }) { event ->
             val screen = currentScreen ?: return@subscribe
-            if (Minecraft.getInstance().gui.screen() === screen) state.handleKey(event, focusKey.value)
+            if (Minecraft.getInstance().gui.screen() === screen && SkijaNatives.isReady) state.handleKey(event, focusKey.value)
         }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { state.reset(keepQuery = false) }
+        GsmMod.events.subscribe<ClientTickEvent> { event -> if (leftStorage) dropStorageQueryAfterClose(event.client) }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            state.reset(keepQuery = false)
+            leftStorage = false
+        }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*>) bindInput(screen)
         }
         HudManager.registerCustomHud(this, bar) { preview ->
-            if (!preview) return@registerCustomHud null
+            if (!preview || !SkijaNatives.isReady) return@registerCustomHud null
             HudContent(emptyList(), ContainerSearchBar.size) { graphics, rect, scale, _ ->
-                drawBar(graphics, rect, scale, query = "", active = false, badge = keyHint())
+                drawBar(graphics, rect, scale, BarLook(query = "", active = false, badge = keyHint()))
             }
         }
+        ClientLifecycleEvents.CLIENT_STOPPING.register { surface.close() }
     }
 
     override fun onDisable() {
         state.reset(keepQuery = false)
         shownBar = null
         pressedBar = false
+        leftStorage = false
+        raster = null
+        surface.close()
     }
 
     @JvmStatic
     fun capturesInput(): Boolean = enabled && state.active && Minecraft.getInstance().gui.screen() === currentScreen
 
     fun screenTakesText(): Boolean = capturesInput() || InputUtil.hasFocusedTextField(Minecraft.getInstance().gui.screen())
+
+    internal val query: String get() = if (enabled) state.query else ""
+
+    internal val searchesLore: Boolean get() = searchLore.value
+
+    internal fun matches(stack: ItemStack): Boolean {
+        val item = SkyBlockItemUtil.metadata(stack)
+        return state.matches(item.displayName, item.lore, item.rarity, searchLore.value)
+    }
+
+    internal fun barRect(screen: AbstractContainerScreen<*>): HudRect? =
+        if (enabled && SkijaNatives.isReady) ContainerSearchBar.rect(bar.bounds, viewport(screen)) else null
 
     internal fun claimClick(screen: AbstractContainerScreen<*>, x: Double, y: Double): Boolean {
         if (!enabled || screen !== currentScreen) return false
@@ -96,27 +147,29 @@ internal object ContainerSearch : Feature(
         return onBar
     }
 
-    internal fun drawOverOverlay(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor) {
-        if (!enabled || screen !== currentScreen) return
-        graphics.nextStratum()
-        drawBar(screen, graphics, matchCount = null)
+    internal fun drawOverStorage(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, matchCount: Int?) {
+        if (enabled && screen === currentScreen) drawBar(screen, graphics, matchCount)
     }
 
     private fun bindInput(screen: AbstractContainerScreen<*>) {
         if (screen !== currentScreen) {
-            state.reset(keepQueryAcrossScreens.value)
+            state.reset(StorageSearchCarry.keepsQuery(keepQueryAcrossScreens.value, leftStorage, screen.title.string))
+            leftStorage = false
             currentScreen = screen
         }
         ScreenEvents.remove(screen).register {
             if (screen === currentScreen) {
-                state.reset(keepQueryAcrossScreens.value)
+                leftStorage = StorageSearchCarry.isStorage(screen.title.string)
+                state.reset(keepQueryAcrossScreens.value || leftStorage)
                 currentScreen = null
                 shownBar = null
                 pressedBar = false
             }
         }
         ScreenEvents.beforeExtract(screen).register { _, _, _, _, _ -> if (screen === currentScreen) shownBar = null }
-        ScreenMouseEvents.allowMouseClick(screen).register { _, event -> !claimClick(screen, event.x(), event.y()) }
+        ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
+            StorageOverlay.showsStorage(screen) || !claimClick(screen, event.x(), event.y())
+        }
         ScreenMouseEvents.allowMouseRelease(screen).register { _, _ -> !(screen === currentScreen && pressedBar) }
         ScreenKeyboardEvents.allowCharType(screen).register { _, event ->
             if (!capturesInput()) return@register true
@@ -125,7 +178,14 @@ internal object ContainerSearch : Feature(
         }
     }
 
+    private fun dropStorageQueryAfterClose(client: Minecraft) {
+        if (client.gui.screen() is AbstractContainerScreen<*>) return
+        leftStorage = false
+        if (!keepQueryAcrossScreens.value) state.reset(keepQuery = false)
+    }
+
     private fun render(event: ContainerRenderEvent) {
+        if (StorageOverlay.showsStorage(event.screen)) return
         val matchCount = if (state.query.isBlank()) null else renderMatches(event)
         drawBar(event.screen, event.graphics, matchCount)
     }
@@ -157,70 +217,81 @@ internal object ContainerSearch : Feature(
         return matchCount
     }
 
+    private fun viewport(screen: AbstractContainerScreen<*>) = HudSize(screen.width.toFloat(), screen.height.toFloat())
+
     private fun drawBar(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, matchCount: Int?) {
         val bounds = bar.bounds
-        val rect = ContainerSearchBar.rect(bounds, HudSize(screen.width.toFloat(), screen.height.toFloat()))
-        shownBar = rect
+        val rect = ContainerSearchBar.rect(bounds, viewport(screen))
         val badge = when {
             matchCount != null -> if (matchCount == 1) "1 match" else "$matchCount matches"
-            state.active || StorageOverlay.showsStorage(screen) -> ""
+            state.active -> ""
             else -> keyHint()
         }
-        drawBar(graphics, rect, bounds.scale, state.query, state.active, badge)
+        if (drawBar(graphics, rect, bounds.scale, BarLook(state.query, state.active, badge))) shownBar = rect
     }
 
     private fun keyHint(): String =
         focusKey.value.takeIf(String::isNotEmpty)?.let { "ctrl+${InputUtil.displayName(it).lowercase()}" }.orEmpty()
 
-    private fun drawBar(graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, query: String, active: Boolean, badge: String) {
-        val pose = graphics.pose()
-        pose.pushMatrix()
-        try {
-            pose.translate(rect.x, rect.y)
-            pose.scale(scale, scale)
-            drawPill(graphics, query, active, badge)
-        } finally {
-            pose.popMatrix()
+    private fun drawBar(graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, look: BarLook): Boolean {
+        if (!SkijaNatives.isReady) return false
+        val window = Minecraft.getInstance().window
+        val guiScale = window.guiScale
+        val pixelsPerGui = guiScale * scale
+        if (pixelsPerGui <= 0 || !pixelsPerGui.isFinite() || window.width <= 0 || window.height <= 0) return false
+        val pixelWidth = ceil((ContainerSearchBar.WIDTH + 2 * SURFACE_PADDING) * pixelsPerGui).toInt().coerceIn(1, window.width)
+        val pixelHeight = ceil((ContainerSearchBar.HEIGHT + 2 * SURFACE_PADDING) * pixelsPerGui).toInt().coerceIn(1, window.height)
+        val next = BarRaster(
+            look, pixelWidth, pixelHeight, pixelsPerGui, UiTheme.accent,
+            SkijaFonts.entry(UiTheme.bodySize, mono = false), SkijaFonts.entry(UiTheme.smallSize, mono = false),
+        )
+        if (next != raster) {
+            surface.update(pixelWidth, pixelHeight) { canvas ->
+                canvas.scale(pixelsPerGui, pixelsPerGui)
+                canvas.translate(SURFACE_PADDING, SURFACE_PADDING)
+                canvas.scale(1 / UNITS_PER_GUI, 1 / UNITS_PER_GUI)
+                drawPill(UiDraw(canvas, 0f, 0f, pixelsPerUnit = pixelsPerGui / UNITS_PER_GUI), look)
+            }
+            raster = next
         }
+        val padding = SURFACE_PADDING * scale
+        surface.blit(graphics, snapToPixel(rect.x - padding, guiScale), snapToPixel(rect.y - padding, guiScale), guiScale)
+        return true
     }
 
-    private fun drawPill(graphics: GuiGraphicsExtractor, query: String, active: Boolean, badge: String) {
-        val font = Minecraft.getInstance().font
-        val width = ContainerSearchBar.WIDTH
-        val height = ContainerSearchBar.HEIGHT
-        if (active) graphics.fillPill(-1, -1, width + 2, height + 2, UiTheme.accent(0x60))
-        graphics.fillPill(0, 0, width, height, if (active) UiTheme.accent else UiTheme.edge)
-        graphics.fillPill(1, 1, width - 2, height - 2, UiTheme.input)
+    private fun snapToPixel(value: Float, guiScale: Int): Float = (value * guiScale).roundToInt().toFloat() / guiScale
 
-        val iconColor = if (active) UiTheme.accent else UiTheme.secondary
-        graphics.outline(7, 4, 6, 6, iconColor)
-        graphics.fill(12, 9, 14, 11, iconColor)
-        graphics.fill(14, 11, 15, 12, iconColor)
+    private fun drawPill(draw: UiDraw, look: BarLook) {
+        val box = UiRect(0f, 0f, ContainerSearchBar.WIDTH * UNITS_PER_GUI, UiTheme.controlHeight)
+        val radius = box.h / 2
+        if (look.active) draw.fill(box.inset(-FOCUS_RING), UiTheme.accent(0x40), radius + FOCUS_RING)
+        draw.fill(box, UiTheme.input, radius)
+        draw.border(box, if (look.active) UiTheme.accent else UiTheme.outline, radius)
+        draw.search(box.x + 16, box.cy, if (look.active) UiTheme.accent else UiTheme.secondary)
 
-        val badgeWidth = if (badge.isEmpty()) 0 else font.width(badge) + 10
-        val badgeLeft = width - 4 - badgeWidth
-        if (badge.isNotEmpty()) {
-            graphics.fillPill(badgeLeft, 2, badgeWidth, height - 4, UiTheme.raised)
-            graphics.text(font, badge, badgeLeft + 5, 4, UiTheme.secondary, false)
+        var contentRight = box.right - 12
+        if (look.badge.isNotEmpty()) {
+            val badgeWidth = SkijaFonts.measureWidth(look.badge, UiTheme.smallSize) + 16
+            val badge = UiRect(box.right - 5 - badgeWidth, box.y + 5, badgeWidth, box.h - 10)
+            draw.fill(badge, UiTheme.raised, badge.h / 2)
+            draw.text(look.badge, badge.x + 8, badge.cy, UiTheme.secondary, UiTheme.smallSize)
+            contentRight = badge.x - 6
         }
-        val queryLeft = 20
-        val queryWidth = (badgeLeft - queryLeft - 4).coerceAtLeast(0)
-        val prompt = query.isEmpty()
-        val visible = font.plainSubstrByWidth(if (prompt) "search items" else query, queryWidth, active && !prompt)
-        graphics.text(font, visible, queryLeft, 4, if (prompt) UiTheme.muted else UiTheme.text, false)
-        if (active) {
-            val caret = queryLeft + if (prompt) -2 else font.width(visible) + 1
-            graphics.fill(caret, 3, caret + 1, 13, UiTheme.accent)
+        val content = UiRect(box.x + 30, box.y, (contentRight - box.x - 30).coerceAtLeast(0f), box.h)
+        if (look.query.isEmpty()) {
+            draw.text("search items", content.x, content.cy, UiTheme.muted, maxWidth = content.w)
+            if (look.active) drawCaret(draw, content.x - 1, content.cy)
+            return
         }
+        val width = SkijaFonts.measureWidth(look.query, UiTheme.bodySize)
+        val shift = if (look.active) (width - content.w + 2).coerceAtLeast(0f) else 0f
+        draw.clipped(content) {
+            draw.text(look.query, content.x - shift, content.cy, maxWidth = if (look.active) Float.POSITIVE_INFINITY else content.w)
+        }
+        if (look.active) drawCaret(draw, content.x - shift + width + 1, content.cy)
     }
 
-    private fun GuiGraphicsExtractor.fillPill(left: Int, top: Int, width: Int, height: Int, color: Int) {
-        val right = left + width
-        val bottom = top + height
-        fill(left + 3, top, right - 3, top + 1, color)
-        fill(left + 1, top + 1, right - 1, top + 3, color)
-        fill(left, top + 3, right, bottom - 3, color)
-        fill(left + 1, bottom - 3, right - 1, bottom - 1, color)
-        fill(left + 3, bottom - 1, right - 3, bottom, color)
+    private fun drawCaret(draw: UiDraw, x: Float, cy: Float) {
+        draw.fill(UiRect(x, cy - 7, 1.5f, 14f), UiTheme.accent)
     }
 }

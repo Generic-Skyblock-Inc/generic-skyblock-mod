@@ -28,7 +28,8 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private var selected = focus
     private var dragging: Drag? = null
     private var snap: HudSnap? = null
-    private var enabledOnly = false
+    private var enabledOnly = rememberedEnabledOnly &&
+        HudManager.registeredWidgets.firstOrNull { it.setting === focus }?.feature?.enabled != false
     private var gridVisible = false
     private var allPlacements = emptyList<HudManager.Placement>()
     private var placements = emptyList<HudManager.Placement>()
@@ -180,10 +181,10 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
                 flushSave()
             }
             toolbar.filter?.let { toolbar.enabledSegment(it).contains(x, y) } == true -> {
-                enabledOnly = true
+                setEnabledOnly(true)
                 if (active()?.widget?.feature?.enabled == false) clearSelection()
             }
-            toolbar.filter?.contains(x, y) == true -> enabledOnly = false
+            toolbar.filter?.contains(x, y) == true -> setEnabledOnly(false)
             !toolbar.bar.contains(x, y) -> clearSelection()
         }
         return true
@@ -275,6 +276,11 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         super.removed()
     }
 
+    private fun setEnabledOnly(value: Boolean) {
+        enabledOnly = value
+        rememberedEnabledOnly = value
+    }
+
     private fun clearSelection() {
         selected = null
         dragging = null
@@ -322,6 +328,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private fun HudRect.uiRect() = UiRect(x, y, width, height)
 
     private companion object {
+        var rememberedEnabledOnly = true
         const val saveFailure = "Could not save HUD changes"
         const val gridStep = 16f
         val hints = listOf(

@@ -1,5 +1,6 @@
 package dev.gsm.features.overlay
 
+import dev.gsm.ui.hud.HudRect
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
@@ -7,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.math.floor
 
 internal data class StoragePage(val kind: Kind, val number: Int) {
     enum class Kind(val label: String, val fileKey: String, val pages: Int, val firstMenuSlot: Int, val command: String) {
@@ -129,6 +131,7 @@ internal object StorageLayout {
     const val PANEL_WIDTH = 9 * CELL + 2 * PADDING
     const val HOTBAR_GAP = 4
     const val INVENTORY_HEIGHT = HEADER + 4 * CELL + HOTBAR_GAP + PADDING
+    const val SCREEN_EDGE = 4
     private const val HOTBAR_SIZE = 9
     private const val INVENTORY_SIZE = 36
 
@@ -155,6 +158,12 @@ internal object StorageLayout {
         in 0 until HOTBAR_SIZE -> Cell(containerSlot * CELL, 3 * CELL + HOTBAR_GAP)
         in HOTBAR_SIZE until INVENTORY_SIZE -> Cell((containerSlot - HOTBAR_SIZE) % 9 * CELL, (containerSlot - HOTBAR_SIZE) / 9 * CELL)
         else -> null
+    }
+
+    fun contentBottom(screenHeight: Int, searchBar: HudRect?): Int {
+        val bottom = screenHeight - SCREEN_EDGE
+        if (searchBar == null || searchBar.y + searchBar.height / 2 < screenHeight / 2f) return bottom
+        return minOf(bottom, floor(searchBar.y).toInt() - GAP)
     }
 
     fun columns(availableWidth: Int, maxColumns: Int): Int =
