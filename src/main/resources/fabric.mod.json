@@ -6,6 +6,7 @@
   "environment": "client",
   "license": "MIT",
   "entrypoints": {
+    "preLaunch": ["dev.gsm.ui.skija.SkijaPreLaunch"],
     "client": ["dev.gsm.GsmMod"]
   },
   "mixins": ["gsm.mixins.json"],

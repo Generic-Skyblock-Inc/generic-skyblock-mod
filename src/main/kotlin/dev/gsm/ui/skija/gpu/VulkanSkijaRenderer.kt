@@ -1,5 +1,9 @@
 package dev.gsm.ui.skija.gpu
 
+import com.mojang.blaze3d.GpuDeviceLossException
+import com.mojang.blaze3d.vulkan.VulkanConst
+import com.mojang.blaze3d.vulkan.VulkanDevice
+import com.mojang.blaze3d.vulkan.VulkanGpuTexture
 import io.github.humbleui.skija.BackendRenderTarget
 import io.github.humbleui.skija.Canvas
 import io.github.humbleui.skija.ColorType
@@ -19,8 +23,9 @@ import org.lwjgl.vulkan.VkImageMemoryBarrier
 import org.lwjgl.vulkan.VkInstance
 import org.lwjgl.vulkan.VkQueue
 import org.lwjgl.vulkan.VkSubmitInfo
+import java.util.IdentityHashMap
 
-internal data class VulkanHandles(
+private data class VulkanHandles(
     val instance: VkInstance,
     val device: VkDevice,
     val queue: VkQueue,
@@ -28,49 +33,111 @@ internal data class VulkanHandles(
     val apiVersion: Int,
 )
 
-internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoCloseable {
+internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
+    private val handles = backend.instance().vkInstance().let { instance ->
+        val queue = backend.graphicsQueue()
+        VulkanHandles(instance, backend.vkDevice(), queue.vkQueue(), queue.queueFamilyIndex(), instance.capabilities.apiVersion)
+    }
     private var context: DirectContext? = null
+    private val targets = IdentityHashMap<VulkanGpuTexture, Target>()
+    private val pending = linkedSetOf<Target>()
+    private var initPending = false
     private var commandPool = VK10.VK_NULL_HANDLE
     private val slots = mutableListOf<Slot>()
     private var nextSlot = 0
 
-    fun render(image: Long, width: Int, height: Int, draw: (Canvas) -> Unit) {
+    fun render(texture: VulkanGpuTexture, batch: Boolean, draw: (Canvas) -> Unit) {
+        val width = texture.getWidth(0)
+        val height = texture.getHeight(0)
         require(width > 0 && height > 0) { "Render target must not be empty: ${width}x$height" }
         val skia = context ?: createContext().also { context = it }
-        val slot = acquireSlot()
-        submitBarrier(slot.before, image, Transition.BEFORE_SKIA, VK10.VK_NULL_HANDLE)
+        val current = targetFor(skia, texture, width, height)
+        if (current in pending) submit()
+        val canvas = current.surface.canvas
+        pending += current
+        val saveCount = canvas.saveCount
+        canvas.save()
         var failure: Throwable? = null
         try {
-            BackendRenderTarget.makeVulkan(
-                width, height, image, VK10.VK_IMAGE_TILING_OPTIMAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                VK10.VK_FORMAT_R8G8B8A8_UNORM, IMAGE_USAGE, 1, 1,
-            ).use { renderTarget ->
-                val surface = checkNotNull(Surface.wrapBackendRenderTarget(skia, renderTarget, SurfaceOrigin.TOP_LEFT, ColorType.RGBA_8888, null)) {
-                    "Skija cannot wrap Vulkan image $image"
-                }
-                surface.use {
-                    val canvas = it.canvas
-                    canvas.clear(0)
-                    val saveCount = canvas.saveCount
-                    canvas.save()
-                    try {
-                        draw(canvas)
-                    } finally {
-                        canvas.restoreToCount(saveCount)
-                    }
-                    skia.flushAndSubmit(it, false)
-                }
-            }
+            canvas.clear(0)
+            draw(canvas)
         } catch (error: Throwable) {
             failure = error
             throw error
         } finally {
+            canvas.restoreToCount(saveCount)
             try {
-                submitBarrier(slot.after, image, Transition.AFTER_SKIA, slot.fence)
+                if (!batch && failure !is GpuDeviceLossException) submit()
             } catch (cleanup: Throwable) {
                 if (failure == null) throw cleanup
                 failure.addSuppressed(cleanup)
             }
+        }
+    }
+
+    private fun targetFor(skia: DirectContext, texture: VulkanGpuTexture, width: Int, height: Int): Target {
+        val image = texture.vkImage()
+        val current = targets[texture]
+        if (current != null && current.image == image && current.width == width && current.height == height) return current
+        releaseTarget(texture)
+        val format = texture.format
+        val renderTarget = BackendRenderTarget.makeVulkan(
+            width, height, image, VK10.VK_IMAGE_TILING_OPTIMAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            VulkanConst.toVk(format), VulkanConst.textureUsageToVk(texture.usage(), format), 1, texture.mipLevels,
+        )
+        val surface = try {
+            checkNotNull(Surface.wrapBackendRenderTarget(skia, renderTarget, SurfaceOrigin.TOP_LEFT, ColorType.RGBA_8888, null)) {
+                "Skija cannot wrap Vulkan image $image"
+            }
+        } catch (failure: Throwable) {
+            renderTarget.close()
+            throw failure
+        }
+        initPending = true
+        return Target(image, width, height, texture.mipLevels, texture.depthOrLayers, renderTarget, surface)
+            .also { targets[texture] = it }
+    }
+
+    fun releaseTarget(texture: VulkanGpuTexture) {
+        val current = targets[texture] ?: return
+        try {
+            if (current in pending) submit()
+        } finally {
+            targets.remove(texture)
+            current.close()
+        }
+    }
+
+    fun submit() {
+        if (pending.isEmpty()) return
+        val skia = checkNotNull(context)
+        try {
+            if (initPending) {
+                backend.createCommandEncoder().submit()
+                initPending = false
+            }
+            val slot = acquireSlot()
+            submitBarriers(slot.before, Transition.BEFORE_SKIA, VK10.VK_NULL_HANDLE)
+            var failure: Throwable? = null
+            try {
+                skia.flush()
+                if (!skia.submit(false)) {
+                    vkCheck(VK10.vkQueueWaitIdle(handles.queue), "vkQueueWaitIdle")
+                    error("Skija could not submit Vulkan UI commands")
+                }
+            } catch (error: Throwable) {
+                failure = error
+                throw error
+            } finally {
+                try {
+                    if (failure !is GpuDeviceLossException) submitBarriers(slot.after, Transition.AFTER_SKIA, slot.fence)
+                } catch (cleanup: Throwable) {
+                    if (failure == null) throw cleanup
+                    failure.addSuppressed(cleanup)
+                }
+            }
+        } finally {
+            pending.clear()
         }
     }
 
@@ -89,8 +156,7 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
         val slot = slots[nextSlot]
         nextSlot = (nextSlot + 1) % slots.size
         val device = handles.device
-        val waited = VK10.vkWaitForFences(device, slot.fence, true, FENCE_TIMEOUT_NANOS)
-        check(waited == VK10.VK_SUCCESS) { "Timed out waiting for a Skija command buffer (VkResult $waited)" }
+        vkCheck(VK10.vkWaitForFences(device, slot.fence, true, FENCE_TIMEOUT_NANOS), "vkWaitForFences")
         return slot
     }
 
@@ -128,29 +194,32 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
         }
     }
 
-    private fun submitBarrier(commandBuffer: VkCommandBuffer, image: Long, transition: Transition, fence: Long) {
+    private fun submitBarriers(commandBuffer: VkCommandBuffer, transition: Transition, fence: Long) {
         MemoryStack.stackPush().use { stack ->
             vkCheck(VK10.vkResetCommandBuffer(commandBuffer, 0), "vkResetCommandBuffer")
             val begin = VkCommandBufferBeginInfo.calloc(stack)
                 .`sType$Default`()
                 .flags(VK10.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)
             vkCheck(VK10.vkBeginCommandBuffer(commandBuffer, begin), "vkBeginCommandBuffer")
-            val barrier = VkImageMemoryBarrier.calloc(1, stack)
-                .`sType$Default`()
-                .srcAccessMask(transition.srcAccess)
-                .dstAccessMask(transition.dstAccess)
-                .oldLayout(transition.oldLayout)
-                .newLayout(transition.newLayout)
-                .srcQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
-                .dstQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
-                .image(image)
-            barrier.subresourceRange()
-                .aspectMask(VK10.VK_IMAGE_ASPECT_COLOR_BIT)
-                .baseMipLevel(0)
-                .levelCount(1)
-                .baseArrayLayer(0)
-                .layerCount(1)
-            VK10.vkCmdPipelineBarrier(commandBuffer, transition.srcStage, transition.dstStage, 0, null, null, barrier)
+            val barriers = VkImageMemoryBarrier.calloc(pending.size, stack)
+            pending.forEachIndexed { index, target ->
+                barriers[index]
+                    .`sType$Default`()
+                    .srcAccessMask(transition.srcAccess)
+                    .dstAccessMask(transition.dstAccess)
+                    .oldLayout(transition.oldLayout)
+                    .newLayout(transition.newLayout)
+                    .srcQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
+                    .dstQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
+                    .image(target.image)
+                    .subresourceRange()
+                    .aspectMask(VK10.VK_IMAGE_ASPECT_COLOR_BIT)
+                    .baseMipLevel(0)
+                    .levelCount(target.mipLevels)
+                    .baseArrayLayer(0)
+                    .layerCount(target.layers)
+            }
+            VK10.vkCmdPipelineBarrier(commandBuffer, transition.srcStage, transition.dstStage, 0, null, null, barriers)
             vkCheck(VK10.vkEndCommandBuffer(commandBuffer), "vkEndCommandBuffer")
             val submit = VkSubmitInfo.calloc(stack)
                 .`sType$Default`()
@@ -160,18 +229,27 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
         }
     }
 
-    override fun close() {
+    fun close(abandon: Boolean) {
         val skia = context
-        val pool = commandPool
-        if (skia == null && pool == VK10.VK_NULL_HANDLE) return
-        val waited = VK10.vkQueueWaitIdle(handles.queue)
-        if (waited != VK10.VK_ERROR_DEVICE_LOST) vkCheck(waited, "vkQueueWaitIdle")
-        context = null
-        commandPool = VK10.VK_NULL_HANDLE
+        if (skia == null && commandPool == VK10.VK_NULL_HANDLE) return
         try {
-            skia.use { if (waited == VK10.VK_ERROR_DEVICE_LOST) it?.abandon() }
+            if (!abandon) submit()
         } finally {
-            destroySlots(pool)
+            val pool = commandPool
+            val waited = VK10.vkQueueWaitIdle(handles.queue)
+            pending.clear()
+            context = null
+            commandPool = VK10.VK_NULL_HANDLE
+            try {
+                skia.use {
+                    if (abandon || waited != VK10.VK_SUCCESS) it?.abandon()
+                    targets.values.forEach { target -> target.close() }
+                    targets.clear()
+                }
+            } finally {
+                destroySlots(pool)
+            }
+            if (waited != VK10.VK_ERROR_DEVICE_LOST) vkCheck(waited, "vkQueueWaitIdle")
         }
     }
 
@@ -184,6 +262,13 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
     }
 
     private class Slot(val before: VkCommandBuffer, val after: VkCommandBuffer, val fence: Long)
+
+    private class Target(
+        val image: Long, val width: Int, val height: Int, val mipLevels: Int, val layers: Int,
+        val renderTarget: BackendRenderTarget, val surface: Surface,
+    ) : AutoCloseable {
+        override fun close() = renderTarget.use { surface.close() }
+    }
 
     private enum class Transition(
         val oldLayout: Int,
@@ -209,10 +294,8 @@ internal class VulkanSkijaRenderer(private val handles: VulkanHandles) : AutoClo
     private companion object {
         const val SLOT_COUNT = 3
         const val FENCE_TIMEOUT_NANOS = 5_000_000_000L
-        const val IMAGE_USAGE = VK10.VK_IMAGE_USAGE_TRANSFER_SRC_BIT or VK10.VK_IMAGE_USAGE_TRANSFER_DST_BIT or
-            VK10.VK_IMAGE_USAGE_SAMPLED_BIT or VK10.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
-
         fun vkCheck(result: Int, call: String) {
+            if (result == VK10.VK_ERROR_DEVICE_LOST) throw GpuDeviceLossException("$call failed: Vulkan device lost")
             check(result == VK10.VK_SUCCESS) { "$call failed with VkResult $result" }
         }
     }

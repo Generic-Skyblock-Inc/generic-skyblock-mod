@@ -19,6 +19,9 @@ def renderPearl = stonecutter.eval(stonecutter.current.version, '>=26.3')
 stonecutter.replacements {
     string(renderPearl) {
         replace 'com.mojang.blaze3d.vulkan.', 'com.mojang.renderpearl.backend.vulkan.'
+        replace 'com.mojang.blaze3d.GpuDeviceLossException', 'com.mojang.renderpearl.api.device.GpuDeviceLossException'
+        replace 'import com.mojang.blaze3d.systems.GpuDevice', 'import com.mojang.renderpearl.api.device.GpuDevice'
+        replace 'com.mojang.blaze3d.systems.GpuDevice.class', 'com.mojang.renderpearl.frontend.FrontendGpuDevice.class'
     }
     string(renderPearl) {
         replace 'com.mojang.authlib.yggdrasil.', 'com.mojang.authlib.services.'

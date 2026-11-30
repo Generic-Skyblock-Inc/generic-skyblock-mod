@@ -15,7 +15,9 @@ import com.mojang.blaze3d.textures.GpuTexture
 import com.mojang.blaze3d.vulkan.VulkanDevice
 import com.mojang.blaze3d.vulkan.VulkanGpuTexture
 //?}
+import com.mojang.blaze3d.GpuDeviceLossException
 import com.mojang.blaze3d.platform.NativeImage
+import com.mojang.blaze3d.systems.GpuDevice
 import com.mojang.blaze3d.systems.RenderSystem
 import io.github.humbleui.skija.Canvas
 import net.minecraft.client.renderer.texture.AbstractTexture
@@ -26,12 +28,11 @@ internal enum class UiTextureMode { RENDER_TARGET, RASTER_UPLOAD }
 internal class GpuUiTexture(
     label: String, val width: Int, val height: Int, val mode: UiTextureMode = UiTextureMode.RENDER_TARGET,
 ) : AbstractTexture() {
-    private var glTextureId: Int? = null
+    private val device = RenderSystem.getDevice()
     var rasterPixels: NativeImage? = null
         private set
 
     init {
-        val device = RenderSystem.getDevice()
         val usage = when (mode) {
             UiTextureMode.RENDER_TARGET -> BASE_USAGE or GpuTexture.USAGE_COPY_SRC or GpuTexture.USAGE_RENDER_ATTACHMENT
             UiTextureMode.RASTER_UPLOAD -> BASE_USAGE
@@ -41,10 +42,8 @@ internal class GpuUiTexture(
             texture = created
             textureView = device.createTextureView(created)
             sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)
-            when (mode) {
-                UiTextureMode.RENDER_TARGET -> glTextureId = (created as? GlTexture)?.glId()
-                UiTextureMode.RASTER_UPLOAD -> rasterPixels = NativeImage(width, height, false)
-            }
+            if (mode == UiTextureMode.RASTER_UPLOAD) rasterPixels = NativeImage(width, height, false)
+            SkijaGpu.track(this)
         } catch (failure: Throwable) {
             try {
                 close()
@@ -55,20 +54,25 @@ internal class GpuUiTexture(
         }
     }
 
+    fun isUsable(): Boolean =
+        device === RenderSystem.tryGetDevice() && texture?.isClosed == false &&
+            (mode == UiTextureMode.RASTER_UPLOAD || SkijaGpu.canUseRenderTarget())
+
     fun uploadRaster() {
-        RenderSystem.getDevice().createCommandEncoder().writeToTexture(getTexture(), checkNotNull(rasterPixels))
+        device.createCommandEncoder().writeToTexture(getTexture(), checkNotNull(rasterPixels))
     }
 
     override fun close() {
-        val id = glTextureId
-        glTextureId = null
         val pixels = rasterPixels
         rasterPixels = null
         pixels.use {
-            try {
-                if (id != null) SkijaGpu.releaseGlTarget(id)
-            } finally {
-                super.close()
+            SkijaGpu.untrack(this)
+            if (device === RenderSystem.tryGetDevice()) {
+                try {
+                    if (mode == UiTextureMode.RENDER_TARGET) texture?.let(SkijaGpu::releaseTarget)
+                } finally {
+                    super.close()
+                }
             }
         }
     }
@@ -78,31 +82,32 @@ internal class GpuUiTexture(
     }
 }
 
-internal sealed interface GpuSkijaBackend : AutoCloseable {
-    val name: String
-    fun render(target: GpuUiTexture, draw: (Canvas) -> Unit)
+internal sealed interface GpuSkijaBackend {
+    fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit)
+    fun close(abandon: Boolean)
 }
 
 private class GlBackend : GpuSkijaBackend {
     private val renderer = GlSkijaRenderer()
-    override val name = "OpenGL"
-
-    override fun render(target: GpuUiTexture, draw: (Canvas) -> Unit) =
+    override fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit) =
         renderer.render((target.texture as GlTexture).glId(), target.width, target.height, draw)
 
     fun releaseTarget(textureId: Int) = renderer.releaseTarget(textureId)
 
-    override fun close() = renderer.close()
+    override fun close(abandon: Boolean) = if (abandon) renderer.abandon() else renderer.close()
 }
 
-private class VulkanBackend(handles: VulkanHandles) : GpuSkijaBackend {
-    private val renderer = VulkanSkijaRenderer(handles)
-    override val name = "Vulkan"
+private class VulkanBackend(device: VulkanDevice) : GpuSkijaBackend {
+    private val renderer = VulkanSkijaRenderer(device)
 
-    override fun render(target: GpuUiTexture, draw: (Canvas) -> Unit) =
-        renderer.render((target.texture as VulkanGpuTexture).vkImage(), target.width, target.height, draw)
+    override fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit) =
+        renderer.render(target.texture as VulkanGpuTexture, batch, draw)
 
-    override fun close() = renderer.close()
+    fun submit() = renderer.submit()
+
+    fun releaseTarget(texture: VulkanGpuTexture) = renderer.releaseTarget(texture)
+
+    override fun close(abandon: Boolean) = renderer.close(abandon)
 }
 
 internal object SkijaGpu {
@@ -114,17 +119,31 @@ internal object SkijaGpu {
 
     private val logger = LoggerFactory.getLogger(SkijaGpu::class.java)
     private var state: State = State.Unprobed
+    private var device: GpuDevice? = null
+    @Volatile private var lostDevice: GpuDevice? = null
+    private val textures = mutableSetOf<GpuUiTexture>()
+    var extractingGui = false
+        private set
 
     fun backend(): GpuSkijaBackend? {
         RenderSystem.assertOnRenderThread()
+        val live = RenderSystem.getDevice()
+        if (device !== live) {
+            releaseDevice(abandon = true)
+            device = live
+            if (lostDevice !== live) lostDevice = null
+        }
+        checkDevice()
         val current = state
         if (current is State.Active) return current.backend
         if (current is State.Unavailable) return null
         return try {
-            probe()?.also { state = State.Active(it) } ?: run {
+            probe(live)?.also { state = State.Active(it) } ?: run {
                 state = State.Unavailable
                 null
             }
+        } catch (failure: GpuDeviceLossException) {
+            throw failure
         } catch (failure: RuntimeException) {
             disable(failure)
             null
@@ -134,28 +153,113 @@ internal object SkijaGpu {
         }
     }
 
+    @JvmStatic
+    fun extractGui(extract: Runnable) {
+        if (!RenderSystem.isOnRenderThread() || extractingGui) {
+            extract.run()
+            return
+        }
+        extractingGui = true
+        var failure: Throwable? = null
+        try {
+            extract.run()
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            extractingGui = false
+            try {
+                finishGuiBatch()
+            } catch (cleanup: Throwable) {
+                if (failure == null) throw cleanup
+                failure.addSuppressed(cleanup)
+            }
+        }
+    }
+
+    private fun finishGuiBatch() {
+        checkDevice()
+        val backend = (state as? State.Active)?.backend as? VulkanBackend ?: return
+        try {
+            backend.submit()
+        } catch (failure: GpuDeviceLossException) {
+            closeBackend(State.Unavailable, abandon = true)?.let(failure::addSuppressed)
+            throw failure
+        } catch (failure: RuntimeException) {
+            disable(failure)
+        } catch (failure: LinkageError) {
+            disable(failure)
+        }
+    }
+
+    @JvmStatic
+    fun deviceLost() {
+        lostDevice = RenderSystem.tryGetDevice()
+    }
+
+    private fun checkDevice() {
+        if (device != null && device === lostDevice) {
+            val failure = GpuDeviceLossException("The UI graphics device was lost")
+            closeBackend(State.Unavailable, abandon = true)?.let(failure::addSuppressed)
+            throw failure
+        }
+    }
+
+    @JvmStatic
+    fun closeDevice(closing: Any) {
+        if (device !== closing) return
+        RenderSystem.assertOnRenderThread()
+        releaseDevice(abandon = device === lostDevice)
+    }
+
     fun disable(failure: Throwable) {
         RenderSystem.assertOnRenderThread()
-        closeBackend(State.Unavailable)?.let(failure::addSuppressed)
+        closeBackend(State.Unavailable, abandon = device === lostDevice)?.let(failure::addSuppressed)
         logger.warn("GPU UI rendering failed, falling back to CPU rendering", failure)
     }
 
     fun close() {
         RenderSystem.assertOnRenderThread()
-        closeBackend(State.Unprobed)?.let { logger.warn("Could not release GPU UI renderer", it) }
+        releaseDevice(abandon = device === lostDevice)
     }
 
-    fun releaseGlTarget(textureId: Int) {
+    fun track(texture: GpuUiTexture) {
+        textures.add(texture)
+    }
+
+    fun untrack(texture: GpuUiTexture) {
+        textures.remove(texture)
+    }
+
+    fun canUseRenderTarget() = state is State.Active && device !== lostDevice
+
+    fun releaseTarget(texture: GpuTexture) {
         RenderSystem.assertOnRenderThread()
-        ((state as? State.Active)?.backend as? GlBackend)?.releaseTarget(textureId)
+        val backend = (state as? State.Active)?.backend ?: return
+        if (device === lostDevice) {
+            closeBackend(State.Unavailable, abandon = true)?.let { logger.warn("Could not release GPU UI renderer", it) }
+            return
+        }
+        when (backend) {
+            is GlBackend -> (texture as? GlTexture)?.let { backend.releaseTarget(it.glId()) }
+            is VulkanBackend -> (texture as? VulkanGpuTexture)?.let(backend::releaseTarget)
+        }
     }
 
-    private fun closeBackend(next: State): Throwable? {
+    private fun releaseDevice(abandon: Boolean) {
+        closeBackend(State.Unprobed, abandon)?.let { logger.warn("Could not release GPU UI renderer", it) }
+        for (texture in textures.toList()) {
+            runCatching { texture.close() }.onFailure { logger.warn("Could not release GPU UI texture", it) }
+        }
+        device = null
+    }
+
+    private fun closeBackend(next: State, abandon: Boolean): Throwable? {
         val current = state as? State.Active
         state = next
         if (current == null) return null
         return try {
-            current.backend.close()
+            current.backend.close(abandon)
             null
         } catch (failure: RuntimeException) {
             failure
@@ -164,23 +268,15 @@ internal object SkijaGpu {
         }
     }
 
-    private fun probe(): GpuSkijaBackend? {
-        val device = RenderSystem.getDevice()
+    private fun probe(device: GpuDevice): GpuSkijaBackend? {
         return when (val name = device.deviceInfo.backendName()) {
             "OpenGL" -> GlBackend()
-            "Vulkan" -> VulkanBackend(vulkanHandles(device))
+            "Vulkan" -> VulkanBackend(backendOf(device) as? VulkanDevice ?: error("Vulkan backend is not a VulkanDevice"))
             else -> {
                 logger.info("GPU UI rendering not supported on the {} backend, using CPU rendering", name)
                 null
             }
         }
-    }
-
-    private fun vulkanHandles(device: Any): VulkanHandles {
-        val vulkan = backendOf(device) as? VulkanDevice ?: error("Vulkan backend is not a VulkanDevice")
-        val instance = vulkan.instance().vkInstance()
-        val queue = vulkan.graphicsQueue()
-        return VulkanHandles(instance, vulkan.vkDevice(), queue.vkQueue(), queue.queueFamilyIndex(), instance.capabilities.apiVersion)
     }
 
     private fun backendOf(device: Any): Any {

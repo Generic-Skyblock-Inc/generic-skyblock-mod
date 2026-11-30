@@ -3,6 +3,9 @@
   "package": "dev.gsm.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "SkijaGuiMixin",
+    "SkijaGpuDeviceMixin",
+    "SkijaGpuDeviceLossMixin",
     "KeyboardHandlerMixin",
     "PlayerTabOverlayAccess",
     "AbstractContainerScreenAccess",

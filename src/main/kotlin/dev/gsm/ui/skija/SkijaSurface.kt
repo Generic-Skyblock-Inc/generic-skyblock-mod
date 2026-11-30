@@ -1,5 +1,6 @@
 package dev.gsm.ui.skija
 
+import com.mojang.blaze3d.GpuDeviceLossException
 import dev.gsm.ui.skija.gpu.GpuUiTexture
 import dev.gsm.ui.skija.gpu.SkijaGpu
 import dev.gsm.ui.skija.gpu.UiTextureMode
@@ -16,6 +17,7 @@ import net.minecraft.resources.Identifier
 internal class SkijaSurface(name: String) : AutoCloseable {
     private val id = Identifier.fromNamespaceAndPath("gsm", "skija/$name")
     private var target: GpuUiTexture? = null
+    private var lastUpdate: ((Canvas) -> Unit)? = null
 
     fun render(graphics: GuiGraphicsExtractor, scale: Float, draw: (Canvas, PaintBounds) -> Unit) {
         val window = Minecraft.getInstance().window
@@ -35,9 +37,14 @@ internal class SkijaSurface(name: String) : AutoCloseable {
         shown?.let { blit(graphics, current, it, 0f, 0f, guiScale) }
     }
 
-    fun update(pixelW: Int, pixelH: Int, draw: (Canvas) -> Unit) = paint(pixelW, pixelH, draw)
+    fun update(pixelW: Int, pixelH: Int, draw: (Canvas) -> Unit) {
+        paint(pixelW, pixelH, draw)
+        lastUpdate = draw
+    }
 
     fun blit(graphics: GuiGraphicsExtractor, x: Float, y: Float, guiScale: Int) {
+        val previous = checkNotNull(target)
+        if (!previous.isUsable()) update(previous.width, previous.height, checkNotNull(lastUpdate))
         val current = checkNotNull(target)
         blit(graphics, current, PixelRegion(0, 0, current.width, current.height), x, y, guiScale)
     }
@@ -48,7 +55,7 @@ internal class SkijaSurface(name: String) : AutoCloseable {
         if (gpu != null) {
             var drawFailed = false
             try {
-                gpu.render(targetFor(pixelW, pixelH, UiTextureMode.RENDER_TARGET)) { canvas ->
+                gpu.render(targetFor(pixelW, pixelH, UiTextureMode.RENDER_TARGET), SkijaGpu.extractingGui) { canvas ->
                     try {
                         draw(canvas)
                     } catch (failure: Throwable) {
@@ -58,7 +65,7 @@ internal class SkijaSurface(name: String) : AutoCloseable {
                 }
                 return
             } catch (failure: Throwable) {
-                if (drawFailed || (failure !is RuntimeException && failure !is LinkageError)) throw failure
+                if (drawFailed || failure is GpuDeviceLossException || (failure !is RuntimeException && failure !is LinkageError)) throw failure
                 fallBackToCpu(failure)
             }
         }
@@ -84,7 +91,7 @@ internal class SkijaSurface(name: String) : AutoCloseable {
     }
 
     private fun targetFor(width: Int, height: Int, mode: UiTextureMode): GpuUiTexture =
-        target?.takeIf { it.width == width && it.height == height && it.mode == mode }
+        target?.takeIf { it.width == width && it.height == height && it.mode == mode && it.isUsable() }
             ?: register(GpuUiTexture(id.toString(), width, height, mode))
 
     private fun register(created: GpuUiTexture): GpuUiTexture {
@@ -103,6 +110,7 @@ internal class SkijaSurface(name: String) : AutoCloseable {
     }
 
     override fun close() {
+        lastUpdate = null
         target ?: return
         target = null
         Minecraft.getInstance().textureManager.release(id)

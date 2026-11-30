@@ -68,6 +68,15 @@ internal class GlSkijaRenderer : AutoCloseable {
 
     private fun detachTarget(): GlTarget? = target.also { target = null }
 
+    fun abandon() {
+        val skia = context
+        context = null
+        skia.use {
+            it?.abandon()
+            detachTarget()?.releaseSkija()
+        }
+    }
+
     override fun close() {
         val skia = context
         val saved = if (skia != null || target != null) GlStateSnapshot.capture() else null
@@ -90,11 +99,13 @@ internal class GlSkijaRenderer : AutoCloseable {
     ) : AutoCloseable {
         override fun close() {
             try {
-                renderTarget.use { surface.close() }
+                releaseSkija()
             } finally {
                 deleteAttachments(framebuffer, stencil)
             }
         }
+
+        fun releaseSkija() = renderTarget.use { surface.close() }
 
         companion object {
             fun create(skia: DirectContext, textureId: Int, width: Int, height: Int): GlTarget {
