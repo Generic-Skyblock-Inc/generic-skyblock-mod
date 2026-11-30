@@ -12,7 +12,7 @@ object ChatMessageFormat {
     data class Span(val text: String, val kind: Kind)
 
     private val topic = Regex("""^(\p{L}[\p{L}']*(?: \p{L}[\p{L}']*){0,2}): """)
-    private val highlight = Regex("""(?<![\p{L}\d_.])[+-]?\d+(?:[,.]\d+)*(?:ms|[kmbsh%])?(?![\p{L}\d_])""")
+    private val highlight = Regex("""(?<![\p{L}\d_.])[+-]?\d+(?:[,.]\d+)*(?:ms|[kKmMbBshx%])?(?![\p{L}\d_]|[,.]\d)""")
 
     fun spans(text: String): List<Span> {
         val spans = mutableListOf<Span>()
