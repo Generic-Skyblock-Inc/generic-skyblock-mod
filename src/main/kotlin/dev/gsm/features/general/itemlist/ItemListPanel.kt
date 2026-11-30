@@ -1,15 +1,20 @@
 package dev.gsm.features.general.itemlist
 
 import com.mojang.blaze3d.platform.InputConstants
+import com.mojang.blaze3d.platform.cursor.CursorTypes
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.render.ContainerSearchState
 import dev.gsm.features.render.SearchFocus
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ContainerPanelBounds
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.MouseButtonEvent
+import net.minecraft.network.chat.Component
+import org.slf4j.LoggerFactory
+import java.util.concurrent.CompletableFuture
 
 internal sealed interface PanelClick {
     data object Ignored : PanelClick
@@ -25,9 +30,12 @@ internal fun MouseButtonEvent.overlayButton(): OverlayButton? = when (button()) 
 
 internal class ItemListPanel(
     private val maxColumns: () -> Int,
+    private val setColumns: (Int) -> Unit,
     private val sort: () -> ItemSort,
+    private val setSort: (ItemSort) -> Unit,
     private val searchLore: () -> Boolean,
     private val favourites: () -> Set<String>,
+    private val externalSearch: () -> ContainerSearchState? = { null },
 ) {
     private class Filtered(
         val catalog: ItemCatalog,
@@ -35,39 +43,54 @@ internal class ItemListPanel(
         val sort: ItemSort,
         val searchLore: Boolean,
         val favourites: Set<String>,
+        val onlyFavourites: Boolean,
         val entries: List<CatalogEntry>,
     )
 
     val search = ContainerSearchState(SearchFocus.containers) { listener, focused ->
         Minecraft.getInstance().onTextInputFocusChange(listener, focused)
     }
-    private var catalog: ItemCatalog? = null
+    private class CatalogBuild(val index: NeuRepoIndex, val catalog: CompletableFuture<ItemCatalog>)
+
+    private var catalogBuild: CatalogBuild? = null
     private var filtered: Filtered? = null
-    private var page = 0
+    private var firstItem = 0
+    private var onlyFavourites = false
+    private val wheel = WheelSteps()
+    private var warmed = 0
+    private var layoutKey: LayoutKey? = null
+    private data class LayoutKey(
+        val width: Int, val height: Int, val right: Int, val columns: Int,
+        val occupied: List<ContainerPanelBounds>, val showSearch: Boolean,
+    )
+    val bounds get() = layout?.bounds
+    val matchCount: Int get() = filtered?.entries?.size ?: 0
     private var layout: PanelLayout? = null
+    private var resizing = false
+    private var resizeRight = 0
     private var visible: List<CatalogEntry> = emptyList()
     private var hoveredId: String? = null
     private var pageEntries: List<CatalogEntry>? = null
     private var pageSize = 0
     private var shownPage = ItemListLogic.page(0, 0, 0)
     private var pageLabel = "1/1"
-    private var searchLabel: SearchLabel? = null
     private var statusMessage = ""
     private var statusWidth = 0
     private var statusText = ""
 
-    private class SearchLabel(
-        val query: String, val active: Boolean, val matches: Int, val width: Int,
-        val count: String, val countWidth: Int, val text: String,
-    )
-
     fun itemAt(mouseX: Int, mouseY: Int): String? =
         layout?.cellAt(mouseX, mouseY)?.let(visible::getOrNull)?.item?.id
 
-    fun contains(mouseX: Int, mouseY: Int): Boolean = layout?.contains(mouseX, mouseY) == true
+    fun contains(mouseX: Int, mouseY: Int): Boolean {
+        val current = layout ?: return false
+        return current.contains(mouseX, mouseY) || current.edgeContains(mouseX, mouseY)
+    }
 
     fun hide() {
+        layoutKey = null
         layout = null
+        wheel.clear()
+        resizing = false
         pageEntries = null
         visible = emptyList()
         hoveredId = null
@@ -76,33 +99,51 @@ internal class ItemListPanel(
 
     fun render(
         graphics: GuiGraphicsExtractor, screenWidth: Int, screenHeight: Int, reservedRight: Int,
-        mouseX: Int, mouseY: Int, recipeIndex: NeuRepoIndex? = null,
+        mouseX: Int, mouseY: Int, recipeIndex: NeuRepoIndex? = null, occupied: List<ContainerPanelBounds> = emptyList(),
     ) {
-        val current = ItemListLogic.panelLayout(screenWidth, screenHeight, reservedRight, maxColumns())
-        layout = current
+        val client = Minecraft.getInstance()
+        val external = externalSearch()
+        val showSearch = external == null
+        val activeSearch = external ?: search
+        if (!showSearch && search.active) search.setFocused(false)
+        val key = LayoutKey(screenWidth, screenHeight, reservedRight, maxColumns(), occupied, showSearch)
+        if (key != layoutKey) {
+            layout = ItemListLogic.panelLayout(screenWidth, screenHeight, reservedRight, key.columns, occupied, showSearch)
+            layoutKey = key
+        }
+        val current = layout
         hoveredId = null
         if (current == null) {
-            hide()
+            pageEntries = null
+            visible = emptyList()
+            search.setFocused(false)
+            resizing = false
             return
         }
-        val font = Minecraft.getInstance().font
+        val index = recipeIndex ?: NeuRepo.index
+        val catalog = index?.let(::catalog)
+        val buildFailed = catalogBuild?.catalog?.isCompletedExceptionally == true
+        val font = client.font
+        graphics.nextStratum()
         graphics.fill(current.x, current.y, current.x + current.width, current.y + current.height, PANEL_COLOR)
         graphics.outline(current.x, current.y, current.width, current.height, UiTheme.outline)
-        val index = recipeIndex ?: NeuRepo.index
-        if (index == null) {
+        val gripHovered = resizing || current.edgeContains(mouseX, mouseY)
+        graphics.fill(current.x, current.y + 1, current.x + 2, current.y + current.height - 1, if (gripHovered) UiTheme.accent else UiTheme.edge)
+        if (gripHovered) graphics.requestCursor(CursorTypes.RESIZE_EW)
+        if (index == null || catalog == null) {
             visible = emptyList()
             pageEntries = null
-            drawStatus(graphics, current, "loading repo")
-            drawSearch(graphics, current, 0)
+            drawStatus(graphics, current, if (buildFailed) "could not build item list" else "loading items")
+            if (showSearch) drawSearch(graphics, current, 0)
             return
         }
-        val entries = entries(index)
-        if (pageEntries !== entries || pageSize != current.pageSize || shownPage.index != page) {
+        val entries = entries(catalog, activeSearch)
+        if (pageEntries !== entries || pageSize != current.pageSize || shownPage.range.first != firstItem) {
             pageEntries = entries
             pageSize = current.pageSize
-            shownPage = ItemListLogic.page(entries.size, pageSize, page)
-            page = shownPage.index
-            pageLabel = "${page + 1}/${shownPage.count}"
+            shownPage = ItemListLogic.pageFromFirst(entries.size, pageSize, firstItem)
+            firstItem = shownPage.range.first
+            pageLabel = "${shownPage.index + 1}/${shownPage.count}"
             visible = entries.subList(shownPage.range.first, shownPage.range.last + 1)
         }
         drawPager(graphics, current, shownPage, mouseX, mouseY)
@@ -112,20 +153,29 @@ internal class ItemListPanel(
             val y = current.cellY(cell)
             val hovered = mouseX in x until x + ItemListLogic.CELL && mouseY in y until y + ItemListLogic.CELL
             if (entry.item.id in favourite) graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.accent(0x40))
-            if (hovered) {
+            if (hovered && !resizing) {
                 graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.hover)
                 hoveredId = entry.item.id
             }
-            graphics.item(RepoItemStacks.stack(index, entry.item.id), x + 1, y + 1)
+        }
+        graphics.nextStratum()
+        for ((cell, entry) in visible.withIndex()) {
+            graphics.item(RepoItemStacks.stack(index, entry.item.id), current.cellX(cell) + 1, current.cellY(cell) + 1)
         }
         if (visible.isEmpty()) drawStatus(graphics, current, if (index.items.isEmpty()) "repo is empty" else "no matching items")
-        drawSearch(graphics, current, entries.size)
-        hoveredId?.let { graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, it), mouseX, mouseY) }
+        if (showSearch) drawSearch(graphics, current, entries.size)
+        hoveredId?.let { graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, it) + ItemList.actionHint(), mouseX, mouseY) }
     }
 
     fun click(mouseX: Int, mouseY: Int, button: OverlayButton, canFocusSearch: Boolean): PanelClick {
         val current = layout
-        if (current == null || !current.contains(mouseX, mouseY)) {
+        if (current != null && button == OverlayButton.LEFT && current.edgeContains(mouseX, mouseY)) {
+            if (search.active) search.setFocused(false)
+            resizeRight = current.x + current.width + ItemListLogic.MARGIN
+            resizing = true
+            return PanelClick.Handled
+        }
+        if (current == null || !current.bounds.contains(mouseX, mouseY)) {
             if (search.active) search.setFocused(false)
             return PanelClick.Ignored
         }
@@ -134,14 +184,19 @@ internal class ItemListPanel(
                 OverlayButton.LEFT -> if (canFocusSearch && !search.active) search.setFocused(true)
                 OverlayButton.RIGHT -> {
                     search.clear()
-                    page = 0
+                    firstItem = 0
                 }
             }
             return PanelClick.Handled
         }
         if (search.active) search.setFocused(false)
-        current.pagerButtonAt(mouseX, mouseY)?.let {
-            turnPage(it.step)
+        PanelControl.entries.firstOrNull { current.controlBounds(it).contains(mouseX, mouseY) }?.let {
+            if (button == OverlayButton.LEFT) when (it) {
+                PanelControl.PREVIOUS -> turnPage(-1)
+                PanelControl.NEXT -> turnPage(1)
+                PanelControl.SORT -> setSort(ItemSort.entries[(sort().ordinal + 1) % ItemSort.entries.size])
+                PanelControl.FAV -> onlyFavourites = !onlyFavourites
+            }
             return PanelClick.Handled
         }
         val id = itemAt(mouseX, mouseY) ?: return PanelClick.Handled
@@ -150,54 +205,106 @@ internal class ItemListPanel(
 
     fun scroll(mouseX: Int, mouseY: Int, amount: Double): Boolean {
         if (!contains(mouseX, mouseY) || amount == 0.0) return false
-        turnPage(if (amount > 0) -1 else 1)
+        turnPage(-wheel.take(amount))
         return true
     }
 
     fun type(text: String) {
         search.appendText(text)
-        page = 0
+        firstItem = 0
+    }
+
+    fun drag(mouseX: Int): Boolean {
+        if (!resizing) return false
+        val right = layoutKey?.right ?: return false
+        val columns = ItemListLogic.draggedColumns(resizeRight, right, mouseX)
+        if (columns != maxColumns()) setColumns(columns)
+        return true
+    }
+
+    fun release(): Boolean {
+        val captured = resizing
+        resizing = false
+        return captured
     }
 
     private fun turnPage(step: Int) {
-        page = (page + step).coerceIn(0, shownPage.count - 1)
+        if (step == 0 || pageSize == 0) return
+        val current = firstItem / pageSize
+        if (step > 0 && current + 1 >= shownPage.count) return
+        val previousPartial = step < 0 && firstItem % pageSize != 0
+        val next = current.toLong() + step + if (previousPartial) 1 else 0
+        firstItem = next.coerceIn(0, (shownPage.count - 1).toLong()).toInt() * pageSize
     }
 
-    private fun entries(index: NeuRepoIndex): List<CatalogEntry> {
-        val currentCatalog = catalog?.takeIf { it.index === index } ?: ItemCatalog(index).also { catalog = it }
-        val query = search.query
+    fun prepare(index: NeuRepoIndex) {
+        val current = catalog(index) ?: return
+        val window = Minecraft.getInstance().window
+        val slots = minOf(maxColumns(), window.guiScaledWidth / ItemListLogic.CELL) * (window.guiScaledHeight / ItemListLogic.CELL)
+        val end = minOf(current.entries.size, slots, warmed + 8)
+        while (warmed < end) RepoItemStacks.stack(index, current.entries[warmed++].item.id)
+    }
+
+    private fun catalog(index: NeuRepoIndex): ItemCatalog? {
+        val build = catalogBuild?.takeIf { it.index === index } ?: CatalogBuild(index, buildCatalog(index)).also {
+            catalogBuild = it
+            warmed = 0
+        }
+        return if (build.catalog.isDone && !build.catalog.isCompletedExceptionally) build.catalog.join() else null
+    }
+
+    private fun buildCatalog(index: NeuRepoIndex): CompletableFuture<ItemCatalog> =
+        CompletableFuture.supplyAsync { ItemCatalog(index) }.whenComplete { _, error ->
+            if (error != null) logger.error("Could not build the item list catalog", error)
+        }
+
+    private fun entries(currentCatalog: ItemCatalog, activeSearch: ContainerSearchState): List<CatalogEntry> {
+        val query = activeSearch.query
         val currentSort = sort()
         val lore = searchLore()
         val favourite = favourites()
         filtered?.takeIf {
-            it.catalog === currentCatalog && it.query == query && it.sort == currentSort && it.searchLore == lore && it.favourites == favourite
+            it.catalog === currentCatalog && it.query == query && it.sort == currentSort && it.searchLore == lore && it.favourites === favourite && it.onlyFavourites == onlyFavourites
         }?.let { return it.entries }
-        if (filtered?.query != query) page = 0
-        val matching = if (query.isBlank()) currentCatalog.entries else currentCatalog.entries.filter {
-            search.matchesPrepared(it.item.plainName, if (lore) it.searchLore else emptyList(), it.rarity)
-        }
-        val entries = ItemListLogic.sorted(matching, currentSort, favourite)
-        filtered = Filtered(currentCatalog, query, currentSort, lore, favourite, entries)
+        if (filtered?.query != query || filtered?.sort != currentSort || filtered?.onlyFavourites != onlyFavourites) firstItem = 0
+        val entries = currentCatalog.matching(activeSearch, currentSort, lore, favourite, onlyFavourites)
+        filtered = Filtered(currentCatalog, query, currentSort, lore, favourite, onlyFavourites, entries)
         return entries
     }
 
     private fun drawPager(graphics: GuiGraphicsExtractor, layout: PanelLayout, page: ItemPage, mouseX: Int, mouseY: Int) {
         val font = Minecraft.getInstance().font
-        val hovered = layout.pagerButtonAt(mouseX, mouseY)
-        for (button in PagerButton.entries) {
-            val available = page.index + button.step in 0 until page.count
-            val left = if (button == PagerButton.PREVIOUS) layout.x + ItemListLogic.PADDING
-            else layout.x + layout.width - ItemListLogic.PADDING - ItemListLogic.PAGER_BUTTON
-            graphics.fill(left, layout.pagerY, left + ItemListLogic.PAGER_BUTTON, layout.pagerY + ItemListLogic.PAGER_HEIGHT,
-                if (available && button == hovered) UiTheme.hover else UiTheme.raised)
-            val glyph = if (button == PagerButton.PREVIOUS) "<" else ">"
-            graphics.text(font, glyph, left + (ItemListLogic.PAGER_BUTTON - font.width(glyph)) / 2, layout.pagerY + 2,
-                if (!available) UiTheme.muted else if (button == hovered) UiTheme.text else UiTheme.secondary, false)
+        for (control in PanelControl.entries) {
+            val bounds = layout.controlBounds(control)
+            val available = when (control) {
+                PanelControl.PREVIOUS -> firstItem > 0
+                PanelControl.NEXT -> page.index + 1 < page.count
+                else -> true
+            }
+            val hovered = bounds.contains(mouseX, mouseY)
+            val label = when (control) {
+                PanelControl.PREVIOUS -> "<"
+                PanelControl.NEXT -> ">"
+                PanelControl.SORT -> if (bounds.width >= font.width("sort") + 2) "sort" else "s"
+                PanelControl.FAV -> if (bounds.width >= font.width("fav") + 2) "fav" else "f"
+            }
+            val selected = control == PanelControl.FAV && onlyFavourites
+            graphics.fill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
+                if (selected) UiTheme.selected else if (available && hovered) UiTheme.hover else UiTheme.raised)
+            graphics.text(font, label, bounds.x + (bounds.width - font.width(label)) / 2, bounds.y + 2,
+                if (available) UiTheme.text else UiTheme.muted, false)
+            if (hovered) {
+                val hint = when (control) {
+                    PanelControl.SORT -> "sort: ${sort().label}"
+                    PanelControl.FAV -> "favourites only: ${if (onlyFavourites) "on" else "off"}"
+                    else -> "page $pageLabel"
+                }
+                graphics.setComponentTooltipForNextFrame(font, listOf(Component.literal(hint)), mouseX, mouseY)
+            }
         }
-        val label = pageLabel
-        val available = layout.width - 2 * (ItemListLogic.PADDING + ItemListLogic.PAGER_BUTTON)
-        if (font.width(label) <= available) {
-            graphics.text(font, label, layout.x + (layout.width - font.width(label)) / 2, layout.pagerY + 2, UiTheme.secondary, false)
+        val available = layout.width - 2 * (ItemListLogic.PADDING + layout.pagerWidth + if (layout.compact) 0 else layout.controlWidth + 1)
+        if (font.width(pageLabel) <= available) {
+            graphics.text(font, pageLabel, layout.x + (layout.width - font.width(pageLabel)) / 2, layout.pagerY + 2, UiTheme.secondary, false)
         }
     }
 
@@ -219,25 +326,27 @@ internal class ItemListPanel(
         graphics.fill(left, top, right, top + ItemListLogic.SEARCH_HEIGHT, UiTheme.input)
         graphics.outline(left, top, right - left, ItemListLogic.SEARCH_HEIGHT, if (search.active) UiTheme.accent else UiTheme.edge)
         val prompt = search.query.isEmpty()
-        val label = searchLabel?.takeIf {
-            it.query == search.query && it.active == search.active && it.matches == matches && it.width == layout.width
-        } ?: run {
-            val count = matches.toString()
-            val countWidth = font.width(count)
-            val textWidth = (right - left - countWidth - 10).coerceAtLeast(0)
-            val text = font.plainSubstrByWidth(if (prompt) "search items" else search.query, textWidth, search.active && !prompt)
-            SearchLabel(search.query, search.active, matches, layout.width, count, countWidth, text).also { searchLabel = it }
-        }
+        val count = if (layout.columns > 2) matches.toString() else ""
+        val textWidth = (right - left - 6 - if (count.isEmpty()) 0 else font.width(count) + 4).coerceAtLeast(0)
+        val query = search.query
+        val beforeCaret = query.substring(0, search.caret)
+        val start = if (search.active) search.caret - font.plainSubstrByWidth(beforeCaret, (textWidth - 1).coerceAtLeast(0), true).length else 0
+        val text = font.plainSubstrByWidth(if (prompt) "search items" else query.substring(start), textWidth)
         val textY = top + (ItemListLogic.SEARCH_HEIGHT - font.lineHeight) / 2 + 1
-        graphics.text(font, label.text, left + 3, textY, if (prompt) UiTheme.muted else UiTheme.text, false)
-        graphics.text(font, label.count, right - 3 - label.countWidth, textY, UiTheme.muted, false)
+        fun position(index: Int) = left + 3 + font.width(text.substring(0, (index - start).coerceIn(0, text.length)))
+        if (search.active && search.selectionStart != search.selectionEnd) {
+            graphics.fill(position(search.selectionStart), textY - 1, position(search.selectionEnd), textY + font.lineHeight, UiTheme.selected)
+        }
+        graphics.text(font, text, left + 3, textY, if (prompt) UiTheme.muted else UiTheme.text, false)
+        graphics.text(font, count, right - 3 - font.width(count), textY, UiTheme.muted, false)
         if (search.active) {
-            val caret = left + 3 + if (prompt) 0 else font.width(label.text) + 1
+            val caret = position(search.caret)
             graphics.fill(caret, textY - 1, caret + 1, textY + font.lineHeight, UiTheme.accent)
         }
     }
 
     private companion object {
+        val logger = LoggerFactory.getLogger(ItemListPanel::class.java)
         val PANEL_COLOR = UiTheme.panel and 0x00FFFFFF or (0xD8 shl 24)
     }
 }

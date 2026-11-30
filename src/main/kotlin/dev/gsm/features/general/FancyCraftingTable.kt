@@ -7,6 +7,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.overlay.ContainerOverlay
 import dev.gsm.features.overlay.ContainerOverlays
+import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.ui.skija.UiTheme
@@ -15,13 +16,14 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal object FancyCraftingTable : Feature(
-    "fancy_crafting_table", "Fancy Crafting Table", "cleaner layout for the craft item menu", Category.GENERAL,
+    "fancy_crafting_table", "fancy crafting table", "cleaner layout for the craft item menu", Category.GENERAL,
 ), ContainerOverlay {
     private const val CELL = 18
     private const val RESULT_SIZE = 26
@@ -41,6 +43,8 @@ internal object FancyCraftingTable : Feature(
     private class Layout(val x: Int, val y: Int, val height: Int, val inventoryLabelY: Int, val arrowX: Int, val arrowY: Int, val slots: List<PlacedSlot>)
 
     private val target = OverlayTarget()
+    private var distribution: CraftDistribution? = null
+    private var held: ItemStack? = null
 
     init {
         ContainerOverlays.register(this)
@@ -64,8 +68,63 @@ internal object FancyCraftingTable : Feature(
     private fun bind(screen: AbstractContainerScreen<*>) {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock) return
         target.bind(screen)
-        ContainerOverlays.captureInput(screen, this, { click(screen, it) }) {}
+        distribution = null
+        held = null
+        ContainerOverlays.captureInput(screen, this, { click(screen, it) }, {}, { drag ->
+            val gesture = distribution
+            if (gesture?.button == drag.button.containerButton) {
+                visit(screen, gesture, drag.x, drag.y)
+            }
+        }, { release ->
+            val gesture = distribution
+            if (gesture?.button == release.button.containerButton) {
+                if (covers(screen) && held?.let { ItemStack.matches(it, screen.menu.carried) } == true) {
+                    visit(screen, gesture, release.x, release.y)
+                    gesture.finish({ accepts(screen, it) }, { ContainerOverlays.clickSlot(screen, it, release.button) }) { slots ->
+                        distribute(screen, release.button, slots)
+                    }
+                }
+                distribution = null
+                held = null
+            }
+        })
     }
+
+    private fun visit(screen: AbstractContainerScreen<*>, gesture: CraftDistribution, x: Int, y: Int) {
+        val placed = placedAt(screen, x, y) ?: return
+        if (placed.role in distributionRoles && accepts(screen, placed.slot)) gesture.visit(placed.slot, screen.menu.carried.count)
+    }
+
+    private val distributionRoles = setOf(Role.GRID, Role.INVENTORY)
+
+    private fun accepts(screen: AbstractContainerScreen<*>, index: Int): Boolean {
+        val slot = screen.menu.slots[index]
+        val carried = screen.menu.carried
+        return slot.isActive && !carried.isEmpty && slot.mayPlace(carried) && screen.menu.canDragTo(slot) &&
+            AbstractContainerMenu.canItemQuickReplace(slot, carried, true) && slot.item.count < slot.getMaxStackSize(carried)
+    }
+
+    private fun distribute(screen: AbstractContainerScreen<*>, button: OverlayButton, slots: List<Int>) {
+        val client = Minecraft.getInstance()
+        val player = client.player ?: return
+        val gameMode = client.gameMode ?: return
+        fun send(slot: Int, header: Int) {
+            val mask = AbstractContainerMenu.getQuickcraftMask(header, button.containerButton)
+            gameMode.handleContainerInput(screen.menu.containerId, slot, mask, ContainerInput.QUICK_CRAFT, player)
+        }
+        send(AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.QUICKCRAFT_HEADER_START)
+        slots.forEach { send(it, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE) }
+        send(AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.QUICKCRAFT_HEADER_END)
+    }
+
+    override fun isDismissed(screen: AbstractContainerScreen<*>) = enabled && target.isDismissed(screen)
+
+    override fun restore(screen: AbstractContainerScreen<*>) = target.restore(screen)
+
+    private fun placedAt(screen: AbstractContainerScreen<*>, x: Int, y: Int) = layout(screen).slots.firstOrNull { it.contains(x, y) }
+
+    override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int) =
+        placedAt(screen, mouseX, mouseY)?.let { screen.slotStack(it.slot) }?.takeUnless(ItemStack::isEmpty)
 
     private fun layout(screen: AbstractContainerScreen<*>): Layout {
         val chestSize = (screen.menu as ChestMenu).rowCount * 9
@@ -114,14 +173,14 @@ internal object FancyCraftingTable : Feature(
 
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         val font = Minecraft.getInstance().font
-        ContainerOverlays.drawFrame(graphics, screen, "Craft Item", "shift click to move stacks", mouseX, mouseY)
+        ContainerOverlays.drawFrame(graphics, screen, "craft item", "shift click to move stacks", mouseX, mouseY)
         val layout = layout(screen)
         graphics.fill(layout.x, layout.y, layout.x + PANEL_WIDTH, layout.y + layout.height, UiTheme.panel)
         graphics.outline(layout.x, layout.y, PANEL_WIDTH, layout.height, UiTheme.outline)
         graphics.text(font, "crafting", layout.x + PADDING, layout.y + PADDING, UiTheme.secondary, false)
         val quickLabel = "quick"
         graphics.text(font, quickLabel, layout.x + PANEL_WIDTH - PADDING - font.width(quickLabel), layout.y + PADDING, UiTheme.muted, false)
-        graphics.text(font, "→", layout.arrowX, layout.arrowY, UiTheme.muted, false)
+        graphics.text(font, ">", layout.arrowX, layout.arrowY, UiTheme.muted, false)
         graphics.text(font, "inventory", layout.x + PADDING, layout.inventoryLabelY, UiTheme.secondary, false)
 
         val carried = screen.menu.carried
@@ -143,31 +202,43 @@ internal object FancyCraftingTable : Feature(
 
     private fun drawSlot(graphics: GuiGraphicsExtractor, placed: PlacedSlot, stack: ItemStack, hovered: Boolean) {
         val font = Minecraft.getInstance().font
-        val border = when (placed.role) {
+        val disabled = unavailable(placed, stack)
+        val border = if (disabled) UiTheme.muted else when (placed.role) {
             Role.RESULT, Role.RECIPE_BOOK -> UiTheme.accent
             else -> UiTheme.divider
         }
         graphics.fill(placed.x, placed.y, placed.x + placed.size, placed.y + placed.size, UiTheme.input)
         graphics.outline(placed.x, placed.y, placed.size, placed.size, border)
-        val hidden = when (placed.role) {
-            Role.RESULT -> stack.`is`(Items.BARRIER)
-            Role.QUICK_CRAFT -> FancyCraftingTableLogic.isQuickCraftPlaceholder(stack.hoverName.string)
-            else -> false
-        }
         val offset = (placed.size - 16) / 2
-        if (!stack.isEmpty && !hidden) {
+        if (!stack.isEmpty) {
             graphics.item(stack, placed.x + offset, placed.y + offset)
             graphics.itemDecorations(font, stack, placed.x + offset, placed.y + offset)
         }
-        if (hovered) graphics.fill(placed.x + 1, placed.y + 1, placed.x + placed.size - 1, placed.y + placed.size - 1, HOVER_TINT)
+        val tint = when {
+            disabled -> 0x80000000.toInt()
+            hovered || distribution?.slots?.contains(placed.slot) == true -> HOVER_TINT
+            else -> return
+        }
+        graphics.fill(placed.x + 1, placed.y + 1, placed.x + placed.size - 1, placed.y + placed.size - 1, tint)
     }
 
+    private fun unavailable(placed: PlacedSlot, stack: ItemStack): Boolean =
+        (placed.role == Role.RESULT || placed.role == Role.QUICK_CRAFT) &&
+            FancyCraftingTableLogic.unavailable(placed.slot, stack.isEmpty, stack.`is`(Items.BARRIER), stack.hoverName.string)
+
     private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {
+        if (distribution != null) return
         if (ContainerOverlays.hitsVanillaButton(screen, click.x, click.y)) {
             target.dismiss(screen)
             return
         }
-        val placed = layout(screen).slots.firstOrNull { it.contains(click.x, click.y) } ?: return
+        val placed = placedAt(screen, click.x, click.y) ?: return
+        if (unavailable(placed, screen.slotStack(placed.slot))) return
+        if (!click.shift && placed.role in distributionRoles && accepts(screen, placed.slot)) {
+            distribution = CraftDistribution(click.button.containerButton, placed.slot)
+            held = screen.menu.carried.copy()
+            return
+        }
         val input = if (click.shift && placed.role != Role.MENU_BUTTON && placed.role != Role.RECIPE_BOOK) {
             ContainerInput.QUICK_MOVE
         } else {

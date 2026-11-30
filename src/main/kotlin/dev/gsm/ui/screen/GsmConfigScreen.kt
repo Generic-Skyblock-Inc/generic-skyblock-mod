@@ -24,7 +24,7 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import kotlin.math.floor
 
-class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkijaScreen("generic skyblock mod", parent) {
+class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: String = "") : GsmSkijaScreen("generic skyblock mod", parent) {
     private data class SearchResult(
         val feature: Feature, val settings: List<SettingEntry>, val matchedSettings: List<SettingEntry>,
     ) {
@@ -34,7 +34,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
     private data class Button(val bounds: UiRect, val activate: () -> Unit)
     private data class Card(val result: SearchResult, val box: UiRect)
 
-    private val search = UiTextInput()
+    private val search = UiTextInput(query)
     private val sideScroll = UiScroll()
     private val contentScroll = UiScroll()
     private val featurePane = FeaturePane(::applyUiMode) { minecraft.gui.setScreen(GsmHudEditorScreen(this, it)) }

@@ -56,7 +56,6 @@ local.properties
 # tests
 src/test/
 src/gametest/
-discord/tests/
 
 # agents
 CLAUDE.md
@@ -68,4 +67,3 @@ AGENTS.md
 .codex/
 .agents/
 graphify-out/
-/discord/

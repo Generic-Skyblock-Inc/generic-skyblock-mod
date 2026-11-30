@@ -1,5 +1,6 @@
 package dev.gsm.features.general
 
+import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
@@ -39,6 +40,8 @@ internal object InventoryButtonsLogic {
     }
 
     data class Box(val x: Int, val y: Int) {
+        val bounds get() = ContainerPanelBounds(x, y, SIZE, SIZE)
+
         fun contains(px: Int, py: Int): Boolean = px in x until x + SIZE && py in y until y + SIZE
     }
 
@@ -46,6 +49,9 @@ internal object InventoryButtonsLogic {
         (if (button.anchor.right) frame.left + frame.width else frame.left) + button.x,
         (if (button.anchor.bottom) frame.top + frame.height else frame.top) + button.y,
     )
+
+    fun canPlace(box: Box, frame: Frame, occupied: List<ContainerPanelBounds>): Boolean =
+        !box.bounds.intersects(ContainerPanelBounds(frame.left, frame.top, frame.width, frame.height)) && occupied.none(box.bounds::intersects)
 
     fun placed(button: InventoryButton, frame: Frame, boxX: Int, boxY: Int): InventoryButton {
         val right = boxX + SIZE / 2 > frame.centerX
@@ -80,4 +86,10 @@ internal class InventoryButtonStore(private val path: Path) {
         val content = buttons.takeIf { it.isNotEmpty() }?.let { JsonFiles.prettyJson.encodeToString(InventoryButtonFile(it)) }
         JsonFiles.writeOrDelete(path, "gsm-inventory-buttons-", content)
     }
+}
+
+internal class InventoryButtonDraft(saved: List<InventoryButton>) {
+    val buttons = saved.toMutableList()
+
+    fun close(save: Boolean, write: (List<InventoryButton>) -> Boolean) = !save || write(buttons.toList())
 }

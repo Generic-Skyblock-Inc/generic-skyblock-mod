@@ -1,18 +1,22 @@
 package dev.gsm.features.general
 
-import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.overlay.StorageOverlay
+import dev.gsm.features.overlay.captureOverlayLeftClick
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ContainerPanelBounds
+import dev.gsm.util.containerBounds
 import dev.gsm.util.nowMs
+import dev.gsm.util.occupiedOverlayBounds
+import dev.gsm.util.placeUnoccupiedPanel
+import dev.gsm.util.reserveOverlayBounds
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen
@@ -22,10 +26,10 @@ import net.minecraft.resources.Identifier
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
-import kotlin.math.floor
+import java.util.WeakHashMap
 
 internal object QuickNav : Feature(
-    "quick_nav", "Quick Nav", "row of command buttons above and below menus", Category.GENERAL,
+    "quick_nav", "quick nav", "row of command buttons above and below menus", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val buttons = List(QuickNavLogic.MAX_BUTTONS) { index ->
@@ -34,17 +38,17 @@ internal object QuickNav : Feature(
             .describedAs("item id then command, like ender_chest /storage")
     }
     private val icons = HashMap<String, ItemStack>()
+    private val visible = WeakHashMap<AbstractContainerScreen<*>, List<Pair<QuickNavLogic.Entry, ContainerPanelBounds>>>()
     private var lastCommandAt: Long? = null
 
     init {
-        listen<ContainerRenderEvent>(GsmMod.events, priority = -120, handler = ::render)
+        listen<ContainerRenderEvent>(GsmMod.events, priority = -140, handler = ::render)
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || screen is CreativeModeInventoryScreen) return@register
-            ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
-                if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return@register true
-                val entry = hitTab(screen, floor(event.x()).toInt(), floor(event.y()).toInt()) ?: return@register true
+            captureOverlayLeftClick(screen) { x, y ->
+                val entry = hitTab(screen, x, y) ?: return@captureOverlayLeftClick false
                 run(screen, entry)
-                false
+                true
             }
         }
     }
@@ -65,14 +69,7 @@ internal object QuickNav : Feature(
 
     private fun hitTab(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): QuickNavLogic.Entry? {
         if (!shown(screen)) return null
-        val frame = frame(screen)
-        val entries = entries()
-        for (index in entries.indices) {
-            val entry = entries[index] ?: continue
-            val tab = QuickNavLogic.tab(index, frame) ?: continue
-            if (tab.contains(mouseX, mouseY)) return entry
-        }
-        return null
+        return visible[screen]?.lastOrNull { (_, bounds) -> bounds.contains(mouseX, mouseY) }?.first
     }
 
     private fun run(screen: AbstractContainerScreen<*>, entry: QuickNavLogic.Entry) {
@@ -85,22 +82,24 @@ internal object QuickNav : Feature(
 
     private fun render(event: ContainerRenderEvent) {
         val screen = event.screen
+        visible.remove(screen)
         if (!shown(screen)) return
         val frame = frame(screen)
         val title = stripFormatting(screen.title.string).trim()
         val graphics = event.graphics
         val font = Minecraft.getInstance().font
-        val entries = entries()
+        val area = ContainerPanelBounds(0, 0, screen.width, screen.height)
+        val controls = QuickNavLogic.placeTabs(entries(), frame, area, occupiedOverlayBounds(screen) + containerBounds(screen))
+        for ((_, bounds) in controls) reserveOverlayBounds(screen, bounds)
+        visible[screen] = controls
         var hovered: QuickNavLogic.Entry? = null
-        for (index in entries.indices) {
-            val entry = entries[index] ?: continue
-            val tab = QuickNavLogic.tab(index, frame) ?: continue
+        for ((entry, tab) in controls) {
             val current = QuickNavLogic.isCurrent(entry.command, title)
             val hover = tab.contains(event.mouseX, event.mouseY)
             if (hover) hovered = entry
-            graphics.fill(tab.x, tab.y, tab.x + tab.size, tab.y + tab.size, if (hover) UiTheme.hover else UiTheme.raised)
-            graphics.outline(tab.x, tab.y, tab.size, tab.size, if (current) UiTheme.accent else UiTheme.outline)
-            val inset = (tab.size - 16) / 2
+            graphics.fill(tab.x, tab.y, tab.x + tab.width, tab.y + tab.height, if (hover) UiTheme.hover else UiTheme.raised)
+            graphics.outline(tab.x, tab.y, tab.width, tab.height, if (current) UiTheme.accent else UiTheme.outline)
+            val inset = (tab.width - 16) / 2
             graphics.item(icon(entry.itemId), tab.x + inset, tab.y + inset)
         }
         hovered?.let { graphics.setTooltipForNextFrame(font, Component.literal("/${it.command}"), event.mouseX, event.mouseY) }
@@ -188,11 +187,26 @@ internal object QuickNavLogic {
 
     fun tab(index: Int, frame: Frame): Tab? {
         if (index !in 0 until MAX_BUTTONS) return null
+        val tab = preferredTab(index, frame)
+        return tab.takeIf { it.y >= 0 && it.y + TAB_SIZE <= frame.screenHeight }
+    }
+
+    fun placeTabs(entries: List<Entry?>, frame: Frame, area: ContainerPanelBounds, occupied: List<ContainerPanelBounds>): List<Pair<Entry, ContainerPanelBounds>> {
+        val taken = occupied.toMutableList()
+        return entries.mapIndexedNotNull { index, entry ->
+            if (entry == null) return@mapIndexedNotNull null
+            val tab = preferredTab(index, frame)
+            val bounds = placeUnoccupiedPanel(ContainerPanelBounds(tab.x, tab.y, tab.size, tab.size), area, taken) ?: return@mapIndexedNotNull null
+            taken += bounds
+            entry to bounds
+        }
+    }
+
+    private fun preferredTab(index: Int, frame: Frame): Tab {
         val column = index % PER_ROW
         val rowWidth = PER_ROW * TAB_PITCH - (TAB_PITCH - TAB_SIZE)
         val x = frame.left + (frame.width - rowWidth) / 2 + column * TAB_PITCH
         val y = if (index < PER_ROW) frame.top - TAB_SIZE - TAB_GAP else frame.top + frame.height + TAB_GAP
-        if (y < 0 || y + TAB_SIZE > frame.screenHeight) return null
         return Tab(x, y, TAB_SIZE)
     }
 }

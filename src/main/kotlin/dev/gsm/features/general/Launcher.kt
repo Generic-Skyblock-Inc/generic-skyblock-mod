@@ -2,7 +2,11 @@ package dev.gsm.features.general
 
 import dev.gsm.GsmMod
 import dev.gsm.command.ShortcutRegistry
+import dev.gsm.core.config.ActionSetting
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.Setting
+import dev.gsm.core.config.SettingEntry
+import dev.gsm.core.config.SettingKind
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -14,7 +18,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object Launcher : Feature(
-    "launcher", "Launcher", "search bar for features, warps and commands", Category.GENERAL, defaultEnabled = true,
+    "launcher", "launcher", "search bar for features, warps and commands", Category.GENERAL, defaultEnabled = true,
 ) {
     val openKey = keybind("open_key", "open key", "key.keyboard.right.control")
     private val logger = LoggerFactory.getLogger(Launcher::class.java)
@@ -38,8 +42,11 @@ internal object Launcher : Feature(
         val state = GsmMod.skyBlock
         val island = state.island.takeIf { state.inSkyBlock }
         return buildList {
-            GsmMod.features.features.filter { it !== Launcher }.mapTo(this) { feature ->
-                featureEntry(feature, island != null && island in feature.islands)
+            for (feature in GsmMod.features.features) {
+                if (feature === Launcher) continue
+                val here = island != null && island in feature.islands
+                add(featureEntry(feature, here))
+                feature.settings.filter { it.kind != SettingKind.HUD && it.visibleWhen() }.mapTo(this) { settingEntry(feature, it, here) }
             }
             addAll(pages())
             if (Minecraft.getInstance().player != null) {
@@ -82,6 +89,30 @@ internal object Launcher : Feature(
             state = if (feature.toggleable) feature::enabled else null,
         )
     }
+
+    private fun settingEntry(feature: Feature, setting: SettingEntry, here: Boolean): LaunchEntry {
+        val open = LaunchAction("settings", keepOpen = false) { GsmUiBridge.openFeature(feature, setting.name) }
+        val toggle = booleanSetting(setting)
+        val primary = when {
+            toggle != null -> LaunchAction("toggle", keepOpen = true) { toggle.value = !toggle.value }
+            setting is ActionSetting -> LaunchAction("run", keepOpen = false, setting::run)
+            else -> open
+        }
+        return LaunchEntry(
+            "setting:${feature.id}.${setting.id}", LaunchKind.SETTING, setting.name.lowercase(),
+            listOfNotNull(feature.name, setting.group).joinToString(", ").lowercase(),
+            primary = primary,
+            secondary = open.takeIf { primary !== open },
+            keywords = listOf(setting.description.lowercase(), feature.description.lowercase()),
+            category = feature.category,
+            here = here,
+            state = if (toggle != null) toggle::value else null,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun booleanSetting(setting: SettingEntry): Setting<Boolean>? =
+        if (setting.kind == SettingKind.TOGGLE && setting is Setting<*>) setting as Setting<Boolean> else null
 
     private fun pages() = listOf(
         page("menu", "gsm menu", GsmUiBridge::openMain),

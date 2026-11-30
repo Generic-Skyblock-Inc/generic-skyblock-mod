@@ -1,19 +1,23 @@
 package dev.gsm.features.general
 
-import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.overlay.StorageOverlay
+import dev.gsm.features.overlay.captureOverlayLeftClick
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.InventoryButtonsScreenAccess
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.nowMs
+import dev.gsm.util.occupiedOverlayBounds
+import dev.gsm.util.reserveOverlayBounds
+import dev.gsm.util.slotScreenX
+import dev.gsm.util.slotScreenY
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -26,16 +30,18 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import kotlin.math.floor
+import java.util.WeakHashMap
 
 internal object InventoryButtons : Feature(
-    "inventory_buttons", "Inventory Buttons", "command buttons you place around menus", Category.GENERAL,
+    "inventory_buttons", "inventory buttons", "command buttons you place around menus", Category.GENERAL,
 ) {
     private val onlyInventory = toggle("only_inventory", "only in your inventory")
     private val logger = LoggerFactory.getLogger(InventoryButtons::class.java)
     private val store by lazy { InventoryButtonStore(GsmPaths.default.let { paths -> paths.resolveFile(paths.inventoryButtonsFile) }) }
     private val icons = HashMap<String, ItemStack>()
     private var loaded: List<InventoryButton>? = null
+    private data class Control(val button: InventoryButton, val box: InventoryButtonsLogic.Box)
+    private val controls = WeakHashMap<AbstractContainerScreen<*>, List<Control>>()
     private var lastCommandAt: Long? = null
 
     val buttons: List<InventoryButton>
@@ -50,30 +56,29 @@ internal object InventoryButtons : Feature(
             val client = Minecraft.getInstance()
             client.execute { client.gui.setScreen(InventoryButtonsEditor(client.gui.screen())) }
         }
-        listen<ContainerRenderEvent>(GsmMod.events, priority = -110, handler = ::render)
+        listen<ContainerRenderEvent>(GsmMod.events, priority = 10, handler = ::render)
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || screen is CreativeModeInventoryScreen) return@register
-            ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
-                if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !shown(screen)) return@register true
-                val frame = frame(screen)
-                val visible = runnable()
-                val index = InventoryButtonsLogic.hit(visible, frame, floor(event.x()).toInt(), floor(event.y()).toInt())
-                    ?: return@register true
-                run(visible[index])
-                false
+            captureOverlayLeftClick(screen) { x, y ->
+                if (!shown(screen)) return@captureOverlayLeftClick false
+                val hit = controls[screen]?.lastOrNull { it.box.contains(x, y) } ?: return@captureOverlayLeftClick false
+                run(hit.button)
+                true
             }
         }
     }
 
-    fun update(next: List<InventoryButton>) {
+    fun update(next: List<InventoryButton>): Boolean {
         val clean = next.take(InventoryButtonsLogic.MAX_BUTTONS)
-        loaded = clean
         try {
             store.save(clean)
-        } catch (error: IOException) {
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
             logger.warn("Could not save inventory buttons", error)
-            ClientFeedback.sendClientMessage("couldnt save inventory buttons")
+            return false
         }
+        loaded = clean
+        return true
     }
 
     fun icon(id: String): ItemStack = icons.getOrPut(id) {
@@ -122,11 +127,25 @@ internal object InventoryButtons : Feature(
 
     private fun render(event: ContainerRenderEvent) {
         val screen = event.screen
+        controls.remove(screen)
         if (!shown(screen)) return
         val frame = frame(screen)
-        var hovered: InventoryButton? = null
-        for (button in runnable()) {
+        val occupied = occupiedOverlayBounds(screen).toMutableList()
+        occupied += screen.menu.slots.filter { it.isActive }.map {
+            ContainerPanelBounds(slotScreenX(screen, it) - 1, slotScreenY(screen, it) - 1, InventoryButtonsLogic.SIZE, InventoryButtonsLogic.SIZE)
+        }
+        val visible = runnable().asReversed().mapNotNull { button ->
             val box = InventoryButtonsLogic.box(button, frame)
+            if (!InventoryButtonsLogic.canPlace(box, frame, occupied) || box.x < 0 || box.y < 0 ||
+                box.x + InventoryButtonsLogic.SIZE > screen.width || box.y + InventoryButtonsLogic.SIZE > screen.height
+            ) return@mapNotNull null
+            occupied += box.bounds
+            reserveOverlayBounds(screen, box.bounds)
+            Control(button, box)
+        }.asReversed()
+        controls[screen] = visible
+        var hovered: InventoryButton? = null
+        for ((button, box) in visible) {
             val hover = box.contains(event.mouseX, event.mouseY)
             if (hover) hovered = button
             drawButton(event.graphics, button, box, hover, selected = false)

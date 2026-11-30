@@ -222,14 +222,21 @@ class ConfigManager @JvmOverloads constructor(
         return true
     }
 
+    fun migrateRetiredSettings(feature: Feature, migrate: (Map<String, JsonElement>) -> Set<String>): Boolean =
+        migrateRetiredSettings(listOf(RetiredMigration(feature, migrate)))
+
     @Synchronized
-    fun migrateRetiredSettings(feature: Feature, migrate: (Map<String, JsonElement>) -> Set<String>): Boolean {
-        require(registry[feature.id] === feature)
+    fun migrateRetiredSettings(migrations: List<RetiredMigration>): Boolean {
         if (loadFailed) return false
-        val settings = loadedSharedRaw[feature.id] ?: return false
-        val declared = feature.settings.mapTo(HashSet(), SettingEntry::id)
-        val retired = settings.filterKeys { it !in declared }
-        if (retired.isEmpty() || migrate(retired).none { it in retired }) return false
+        var migrated = false
+        for ((feature, migrate) in migrations) {
+            require(registry[feature.id] === feature)
+            val settings = loadedSharedRaw[feature.id] ?: continue
+            val declared = feature.settings.mapTo(HashSet(), SettingEntry::id)
+            val retired = settings.filterKeys { it !in declared }
+            if (retired.isNotEmpty() && migrate(retired).any { it in retired }) migrated = true
+        }
+        if (!migrated) return false
         savedRevision = null
         return save()
     }
@@ -240,6 +247,8 @@ class ConfigManager @JvmOverloads constructor(
         feature.settings.filterIsInstance<Setting<*>>().forEach { it.reset() }
         feature.enabled = feature.defaultEnabled
     }
+
+    data class RetiredMigration(val feature: Feature, val migrate: (Map<String, JsonElement>) -> Set<String>)
 
     private enum class Scope { SHARED, LOCAL }
 

@@ -109,7 +109,7 @@ class KeybindSetting internal constructor(
     id: String, name: String, group: String?, default: String, visibleWhen: () -> Boolean = { true },
 ) : Setting<String>(id, name, group, SettingKind.KEYBIND, default, KeybindSerializer, ::normalizeKeybind, visibleWhen)
 
-private fun normalizeKeybind(name: String): String {
+internal fun normalizeKeybind(name: String): String {
     if (!name.startsWith("key.keyboard.") && !name.startsWith("key.mouse.") && !name.startsWith("scancode.")) return ""
     return InputUtil.canonicalName(name)
 }

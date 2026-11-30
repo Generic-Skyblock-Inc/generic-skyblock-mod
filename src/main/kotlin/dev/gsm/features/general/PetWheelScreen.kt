@@ -25,7 +25,6 @@ internal class PetWheelScreen(
     private val onPick: (PetWheelPet) -> Unit,
 ) : Screen(Component.literal("pet wheel")) {
     private val icons = pets.map(::icon)
-    private var hovered: Int? = null
 
     private val centerX: Int get() = width / 2
     private val centerY: Int get() = height / 2
@@ -33,7 +32,7 @@ internal class PetWheelScreen(
 
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
         super.extractRenderState(graphics, mouseX, mouseY, a)
-        hovered = PetWheelGeometry.segmentAt((mouseX - centerX).toDouble(), (mouseY - centerY).toDouble(), pets.size, DEADZONE)
+        val hovered = segment(mouseX.toDouble(), mouseY.toDouble())
         val pose = graphics.pose()
         for ((index, pet) in pets.withIndex()) {
             val center = PetWheelGeometry.segmentCenter(index, pets.size, radius.toDouble())
@@ -58,18 +57,22 @@ internal class PetWheelScreen(
 
     override fun keyReleased(event: KeyEvent): Boolean {
         if (!InputUtil.matchesKey(wheelKey, event)) return super.keyReleased(event)
-        pick()
+        val window = minecraft.window
+        pick(minecraft.mouseHandler.getScaledXPos(window), minecraft.mouseHandler.getScaledYPos(window))
         return true
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
-        pick()
+        pick(event.x(), event.y())
         return true
     }
 
-    private fun pick() {
-        val chosen = hovered?.let(pets::getOrNull)
+    private fun segment(x: Double, y: Double) =
+        PetWheelGeometry.atCursor(x, y, centerX, centerY, pets.size, DEADZONE)
+
+    private fun pick(x: Double, y: Double) {
+        val chosen = segment(x, y)?.let(pets::get)
         onClose()
         if (chosen != null) onPick(chosen)
     }

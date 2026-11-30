@@ -16,10 +16,30 @@ internal object FancyCraftingTableLogic {
 
     fun isQuickCraftPlaceholder(name: String): Boolean = stripFormatting(name).trim() == QUICK_CRAFT_PLACEHOLDER
 
+    fun unavailable(slot: Int, empty: Boolean, barrier: Boolean, name: String): Boolean = when (slot) {
+        RESULT_SLOT -> empty || barrier
+        in QUICK_CRAFT_SLOTS -> empty || barrier || isQuickCraftPlaceholder(name)
+        else -> false
+    }
+
     fun isRecipeBook(name: String): Boolean = stripFormatting(name).contains(RECIPE_BOOK, ignoreCase = true)
 
     fun menuButtonSlots(names: List<String?>): List<Int> = names.indices.filter { slot ->
         val name = names[slot]
         slot !in layoutSlots && name != null && stripFormatting(name).isNotBlank()
+    }
+}
+
+internal class CraftDistribution(val button: Int, val start: Int) {
+    val slots = linkedSetOf(start)
+
+    fun visit(slot: Int, carriedCount: Int) {
+        if (slots.size < carriedCount) slots += slot
+    }
+
+    fun finish(eligible: (Int) -> Boolean, pickup: (Int) -> Unit, distribute: (List<Int>) -> Unit) {
+        val destinations = slots.filter(eligible)
+        if (destinations.size > 1) distribute(destinations)
+        else if (start in destinations) pickup(start)
     }
 }

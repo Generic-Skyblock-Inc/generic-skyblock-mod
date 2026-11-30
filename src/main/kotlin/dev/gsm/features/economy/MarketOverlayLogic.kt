@@ -29,7 +29,7 @@ internal object MarketOverlayLogic {
         val showStackValues: Boolean,
         val showUnitPrice: Boolean,
     )
-    data class Highlight(val color: Int, val label: String? = null)
+    data class Highlight(val color: Int, val label: String)
     data class SlotAnalysis(val highlight: Highlight?, val tooltip: List<String>)
 
     class Cache {
@@ -178,23 +178,23 @@ internal object MarketOverlayLogic {
             Menu.AUCTION -> if (settings.highlightDeals && listing?.kind == AuctionPriceKind.BIN && percent != null) {
                 when (classifyDeal(percent, settings.underpricedPct, settings.overpricedPct)) {
                     Deal.UNDERPRICED -> Highlight(GREEN, "${percent.roundToInt()}%")
-                    Deal.OVERPRICED -> Highlight(RED)
+                    Deal.OVERPRICED -> Highlight(RED, "+${percent.roundToInt()}%")
                     Deal.FAIR -> null
                 }
             } else null
             Menu.MANAGE_AUCTIONS -> if (settings.highlightOrders) {
                 when (readAuctionStatus(lore, listing)) {
-                    AuctionStatus.SOLD -> Highlight(GREEN)
-                    AuctionStatus.EXPIRED -> Highlight(RED)
-                    AuctionStatus.ACTIVE -> Highlight(CYAN)
+                    AuctionStatus.SOLD -> Highlight(GREEN, "sold")
+                    AuctionStatus.EXPIRED -> Highlight(RED, "expired")
+                    AuctionStatus.ACTIVE -> Highlight(CYAN, "active")
                     null -> null
                 }
             } else null
             Menu.BAZAAR -> if (settings.highlightOrders) {
                 when (readBazaarOrderStatus(cleanText(item.displayName), lore)) {
-                    OrderStatus.FILLED -> Highlight(GREEN)
-                    OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW)
-                    OrderStatus.OUTDATED -> Highlight(ORANGE)
+                    OrderStatus.FILLED -> Highlight(GREEN, "filled")
+                    OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW, "partial")
+                    OrderStatus.OUTDATED -> Highlight(ORANGE, "outdated")
                     null -> null
                 }
             } else null

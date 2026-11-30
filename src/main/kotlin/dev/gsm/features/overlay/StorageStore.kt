@@ -10,7 +10,9 @@ import java.io.IOException
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Path
 import java.util.UUID
+import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 internal data class StoragePage(val kind: Kind, val number: Int) {
     enum class Kind(val label: String, val fileKey: String, val pages: Int, val firstMenuSlot: Int, val command: String) {
@@ -172,12 +174,28 @@ internal object StorageLayout {
 
     data class Layout(val panels: List<Panel>, val contentHeight: Int)
 
-    data class Cell(val x: Int, val y: Int)
+    data class Cell(val x: Int, val y: Int) {
+        fun contains(px: Int, py: Int): Boolean = px in x until x + CELL && py in y until y + CELL
+    }
+
+    data class Scrollbar(val x: Int, val top: Int, val height: Int, val contentHeight: Int) {
+        val maxScroll = contentHeight - height
+        val thumbHeight = (height.toDouble() * height / contentHeight).roundToInt().coerceIn(minOf(8, height), height)
+        fun thumbTop(scroll: Int) = top + ((height - thumbHeight).toDouble() * scroll / maxScroll).roundToInt()
+        fun scrollAt(y: Int, grab: Int): Int =
+            (((y - grab - top).toDouble() / (height - thumbHeight).coerceAtLeast(1)) * maxScroll).roundToInt().coerceIn(0, maxScroll)
+        fun contains(px: Int, py: Int) = px in x - 2 until x + 5 && py in top until top + height
+    }
 
     fun inventoryCell(containerSlot: Int): Cell? = when (containerSlot) {
         in 0 until HOTBAR_SIZE -> Cell(containerSlot * CELL, 3 * CELL + HOTBAR_GAP)
         in HOTBAR_SIZE until INVENTORY_SIZE -> Cell((containerSlot - HOTBAR_SIZE) % 9 * CELL, (containerSlot - HOTBAR_SIZE) / 9 * CELL)
         else -> null
+    }
+
+    fun contentTop(top: Int, screenHeight: Int, searchBar: HudRect?): Int {
+        if (searchBar == null || searchBar.y + searchBar.height / 2 >= screenHeight / 2f) return top
+        return maxOf(top, ceil(searchBar.bottom).toInt() + GAP)
     }
 
     fun contentBottom(screenHeight: Int, searchBar: HudRect?): Int {
@@ -199,5 +217,19 @@ internal object StorageLayout {
             panel
         }
         return Layout(panels, (heights.max() - GAP).coerceAtLeast(0))
+    }
+}
+
+internal class StorageNavigation {
+    private var destination: StoragePage? = null
+    private var requestedAt = 0L
+
+    fun pending(now: Long): StoragePage? = destination?.takeIf { now - requestedAt < 3000L }
+
+    fun request(page: StoragePage, live: StoragePage?, carrying: Boolean, now: Long): Boolean {
+        if (page == live || carrying || pending(now) != null) return false
+        destination = page
+        requestedAt = now
+        return true
     }
 }

@@ -18,6 +18,8 @@ import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.features.GsmFeatures
 import dev.gsm.features.general.AliasSlotMigration
 import dev.gsm.features.general.CommandAliases
+import dev.gsm.features.general.CommandHotkeys
+import dev.gsm.features.general.HotkeySlotMigration
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.ui.GsmUiInit
 import dev.gsm.ui.popup.PopupManager
@@ -71,7 +73,13 @@ class GsmMod : ClientModInitializer {
     }
 
     private fun loadConfig(): Exception? = try {
-        config.load { AliasSlotMigration.run(config) { CommandAliases.aliases } }
+        config.load {
+            config.migrateRetiredSettings(listOf(
+                AliasSlotMigration.migration { CommandAliases.aliases },
+                HotkeySlotMigration.migration { CommandHotkeys.store },
+            ))
+        }
+        CommandHotkeys.reloadHotkeys()
         null
     } catch (error: Exception) {
         if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error

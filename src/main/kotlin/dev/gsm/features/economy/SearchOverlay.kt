@@ -6,11 +6,10 @@ import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
-import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.general.WikiLookupLogic
+import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.render.ContainerSearch
-import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.mixin.AbstractSignEditScreenAccess
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
@@ -24,12 +23,13 @@ import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen
 import net.minecraft.client.input.KeyEvent
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import java.lang.reflect.Field
 import java.time.Duration
+import kotlin.math.floor
+import kotlin.math.sign
 import kotlin.math.roundToInt
 
 internal object SearchOverlay : Feature(
-    "search_overlay", "Search Overlay", "item search with suggestions for auction house and bazaar search signs", Category.ECONOMY,
+    "search_overlay", "search overlay", "item search with suggestions for auction house and bazaar search signs", Category.ECONOMY,
 ) {
     private const val HISTORY_CAPACITY = 10
     private const val PANEL_WIDTH = 260
@@ -37,11 +37,12 @@ internal object SearchOverlay : Feature(
     private const val INPUT_HEIGHT = 18
     private const val PADDING = 8
     private const val SEARCH_LABEL = "search"
-    private val signHandoff = Duration.ofSeconds(2).toNanos()
+    private val priceWait = Duration.ofMinutes(1).toNanos()
+    private val signHandoff = Duration.ofSeconds(12).toNanos()
 
-    private val inAuctionHouse = toggle("auction_house", "Auction House search", true)
-    private val inBazaar = toggle("bazaar", "Bazaar search", true)
-    private val maxSuggestions = slider("suggestions", "Suggestions", 8.0, 1.0..15.0)
+    private val inAuctionHouse = toggle("auction_house", "auction house search", true)
+    private val inBazaar = toggle("bazaar", "bazaar search", true)
+    private val maxSuggestions = slider("suggestions", "suggestions", 8.0, 1.0..15.0)
     private val lookupKey = keybind("market_lookup_key", "search hovered item key").describedAs("opens the bazaar or auction search for it")
 
     private enum class RowKind { SUGGESTION, RECENT }
@@ -53,9 +54,16 @@ internal object SearchOverlay : Feature(
     private class ClosedContainer(val title: String, val closedAt: Long)
 
     private class Session(val screen: AbstractSignEditScreen, val location: SearchLocation, val sign: SearchSign) {
-        var query = sign.currentQuery
+        val editor = SearchQueryEditor(sign.currentQuery, SearchOverlayLogic.maxQueryLength(sign.inputLines),
+            { Minecraft.getInstance().keyboardHandler.clipboard }, { Minecraft.getInstance().keyboardHandler.clipboard = it })
+        val query get() = editor.value
+        val submission get() = rows.getOrNull(selected)?.text ?: query
+        var offset = 0
+        val openedAt = System.nanoTime()
+        var version = -1L
         var selected = -1
         var rows: List<Row> = emptyList()
+        var drawnRows: List<PlacedRow> = emptyList()
     }
 
     private class PanelBounds(val x: Int, val y: Int, val width: Int, val inputY: Int, val searchX: Int, val rowsY: Int)
@@ -63,14 +71,6 @@ internal object SearchOverlay : Feature(
     private class NameCache(val location: SearchLocation, val version: Long, val names: List<String>)
 
     private val logger = LoggerFactory.getLogger(SearchOverlay::class.java)
-    private val messagesField: Field? by lazy {
-        try {
-            AbstractSignEditScreen::class.java.getDeclaredField("messages").apply { isAccessible = true }
-        } catch (error: ReflectiveOperationException) {
-            logger.warn("Sign text is unavailable, Search Overlay is inactive", error)
-            null
-        }
-    }
     private val store by lazy {
         SearchHistoryStore({ with(GsmPaths.default) { resolveFile(searchHistoryFile) } }, HISTORY_CAPACITY)
     }
@@ -79,17 +79,13 @@ internal object SearchOverlay : Feature(
     private var nameCache: NameCache? = null
 
     init {
-        action("clear_history", "Clear recent searches") { clearHistory() }
+        action("clear_history", "clear recent searches") { clearHistory() }
         listen<KeyPressEvent>(GsmMod.events, priority = 18) { event ->
             if (event.consumed || ContainerSearch.screenTakesText() || !InputUtil.matchesKey(lookupKey.value, event.key)) return@listen
             if (!GsmMod.skyBlock.inSkyBlock) return@listen
-            val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
-            val stack = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.item?.takeUnless { it.isEmpty } ?: return@listen
-            val metadata = SkyBlockItemUtil.metadata(stack)
-            val query = WikiLookupLogic.query(metadata.id, metadata.marketId, metadata.displayName) ?: return@listen
+            val lookup = ItemList.hoveredLookup() ?: return@listen
             event.consume()
-            val onBazaar = metadata.marketId?.let { GsmMod.prices.bazaarPrice(it) } != null
-            ClientFeedback.sendServerCommand(if (onBazaar) "bz $query" else "ahs $query")
+            ClientFeedback.sendServerCommand(lookup.marketCommand)
         }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             when (screen) {
@@ -112,7 +108,7 @@ internal object SearchOverlay : Feature(
         ScreenKeyboardEvents.allowKeyPress(screen).register { _, key -> active(screen)?.let { keyPressed(it, key) } ?: true }
         ScreenKeyboardEvents.allowCharType(screen).register { _, event ->
             val current = active(screen) ?: return@register true
-            if (event.isAllowedChatCharacter) edit(current, current.query + event.codepointAsString())
+            if (event.isAllowedChatCharacter) edit(current) { insert(event.codepointAsString()) }
             false
         }
         ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
@@ -122,7 +118,17 @@ internal object SearchOverlay : Feature(
                 InputConstants.MOUSE_BUTTON_RIGHT -> OverlayButton.RIGHT
                 else -> return@register false
             }
-            click(current, event.x().roundToInt(), event.y().roundToInt(), button)
+            click(current, floor(event.x()).toInt(), floor(event.y()).toInt(), button)
+            false
+        }
+        ScreenMouseEvents.allowMouseScroll(screen).register { _, x, y, _, dy ->
+            val current = active(screen) ?: return@register true
+            val bounds = bounds(screen)
+            val window = window(current, bounds)
+            if (x < bounds.x || x >= bounds.x + bounds.width || y < bounds.rowsY || y >= bounds.rowsY + window.count * ROW_HEIGHT) return@register true
+            val step = -sign(dy).toInt()
+            current.offset = SearchResultWindow.fit(current.rows.size, window.count, window.first + step).first
+            if (current.selected !in current.offset until current.offset + window.count) current.selected = -1
             false
         }
     }
@@ -131,7 +137,7 @@ internal object SearchOverlay : Feature(
 
     private fun startSession(screen: AbstractSignEditScreen): Session? {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock) return null
-        val lines = messages(screen)?.map { it as? String ?: "" } ?: return null
+        val lines = messages(screen).toList()
         val sign = SearchOverlayLogic.searchSign(lines) ?: return null
         val container = lastContainer?.takeIf { System.nanoTime() - it.closedAt <= signHandoff }
         val location = SearchOverlayLogic.location(container?.title) ?: return null
@@ -140,69 +146,73 @@ internal object SearchOverlay : Feature(
             SearchLocation.BAZAAR -> inBazaar.value
         }
         if (!allowed) return null
+        lastContainer = null
         ensureHistoryLoaded()
         return Session(screen, location, sign).also { refreshRows(it) }
     }
 
-    private fun messages(screen: AbstractSignEditScreen): Array<*>? = messagesField?.get(screen) as? Array<*>
+    private fun messages(screen: AbstractSignEditScreen): Array<String> = (screen as AbstractSignEditScreenAccess).`gsm$getMessages`()
 
     private fun keyPressed(current: Session, key: KeyEvent): Boolean {
         when {
-            key.isEscape -> return true
-            key.isConfirmation -> submit(current, current.rows.getOrNull(current.selected)?.text ?: current.query)
-            key.isCycleFocus -> {
-                val completion = current.rows.getOrNull(current.selected)?.text
-                    ?: current.rows.firstOrNull { it.kind == RowKind.SUGGESTION }?.text
-                if (completion != null) edit(current, completion)
+            key.isEscape -> {
+                messages(current.screen).fill("")
+                session = null
+                current.screen.onClose()
             }
-            key.isUp -> current.selected = (current.selected - 1).coerceAtLeast(-1)
-            key.isDown -> current.selected = (current.selected + 1).coerceAtMost(current.rows.lastIndex)
-            key.isPaste -> edit(current, current.query + Minecraft.getInstance().keyboardHandler.clipboard.replace('\n', ' '))
-            key.key() == InputConstants.KEY_BACKSPACE -> edit(current, deleteBack(current.query, key.hasControlDown()))
+            key.isConfirmation -> submit(current, current.submission)
+            key.isCycleFocus -> {
+                val completion = current.rows.getOrNull(current.selected)?.text ?: current.rows.firstOrNull { it.kind == RowKind.SUGGESTION }?.text
+                if (completion != null) edit(current) { replace(completion) }
+            }
+            key.isUp || key.isDown -> {
+                current.selected = (current.selected + if (key.isUp) -1 else 1).coerceIn(-1, current.rows.lastIndex)
+                current.offset = window(current, bounds(current.screen), current.selected).first
+            }
+            else -> edit(current) { key(key) }
         }
         return false
     }
 
-    private fun deleteBack(query: String, word: Boolean): String {
-        if (query.isEmpty()) return query
-        if (word) return query.trimEnd().substringBeforeLast(' ', "").let { if (it.isEmpty()) it else "$it " }
-        return query.substring(0, query.offsetByCodePoints(query.length, -1))
-    }
-
-    private fun edit(current: Session, value: String) {
-        val text = value.take(SearchOverlayLogic.maxQueryLength(current.sign.inputLines))
-        if (text == current.query) return
-        current.query = text
+    private inline fun edit(current: Session, change: SearchQueryEditor.() -> Unit) {
+        val before = current.query
+        current.editor.change()
         current.selected = -1
-        refreshRows(current)
+        if (current.query != before) {
+            current.offset = 0
+            refreshRows(current)
+        }
     }
 
     private fun refreshRows(current: Session) {
-        val suggestions = SearchOverlayLogic.suggestions(current.query, names(current.location), maxSuggestions.value.roundToInt())
-        val recent = store.history.recent(current.location).filter { it !in suggestions }
+        val previous = current.rows.getOrNull(current.selected)?.text
+        val cache = names(current.location)
+        val suggestions = SearchOverlayLogic.suggestions(current.query, cache.names, maxSuggestions.value.roundToInt())
+        val recent = SearchOverlayLogic.filteredHistory(current.query, store.history.recent(current.location), suggestions)
         current.rows = suggestions.map { Row(it, RowKind.SUGGESTION) } + recent.map { Row(it, RowKind.RECENT) }
-        current.selected = current.selected.coerceAtMost(current.rows.lastIndex)
+        current.selected = current.rows.indexOfFirst { it.text == previous }
+        current.version = cache.version
+        current.offset = window(current, bounds(current.screen), current.selected).first
     }
 
-    private fun names(location: SearchLocation): List<String> {
+    private fun names(location: SearchLocation): NameCache {
         val snapshot = GsmMod.prices.currentSnapshot()
-        nameCache?.takeIf { it.location == location && it.version == snapshot.snapshotVersion }?.let { return it.names }
+        nameCache?.takeIf { it.location == location && it.version == snapshot.snapshotVersion }?.let { return it }
         val ids = when (location) {
             SearchLocation.AUCTION -> snapshot.lowestBin.keys
             SearchLocation.BAZAAR -> snapshot.bazaar.keys
         }
         if (ids.isEmpty()) GsmMod.prices.refreshIfDue()
         val names = SearchOverlayLogic.itemNames(ids, location)
-        nameCache = NameCache(location, snapshot.snapshotVersion, names)
-        return names
+        return NameCache(location, snapshot.snapshotVersion, names).also { nameCache = it }
     }
 
     private fun submit(current: Session, value: String) {
-        val array = messages(current.screen) ?: return
+        val array = messages(current.screen)
         val text = SearchOverlayLogic.normalizeQuery(value).take(SearchOverlayLogic.maxQueryLength(current.sign.inputLines))
         if (store.history.record(current.location, text)) saveHistory()
         SearchOverlayLogic.signLines(text, current.sign.inputLines).forEachIndexed { index, line ->
-            if (index < array.size) java.lang.reflect.Array.set(array, index, line)
+            array[index] = line
         }
         session = null
         current.screen.onClose()
@@ -215,75 +225,88 @@ internal object SearchOverlay : Feature(
         val y = (screen.height / 6).coerceAtLeast(PADDING)
         val inputY = y + PADDING + font.lineHeight + 4
         val searchX = x + width - PADDING - font.width(SEARCH_LABEL) - 10
-        return PanelBounds(x, y, width, inputY, searchX, inputY + INPUT_HEIGHT + 6)
+        return PanelBounds(x, y, width, inputY, searchX, inputY + INPUT_HEIGHT + 6 + ROW_HEIGHT)
+    }
+
+    private fun window(current: Session, bounds: PanelBounds, reveal: Int = -1): SearchResultWindow {
+        val capacity = ((current.screen.height - PADDING - bounds.rowsY) / ROW_HEIGHT).coerceAtLeast(0)
+        return SearchResultWindow.fit(current.rows.size, capacity, current.offset, reveal)
     }
 
     private fun placedRows(current: Session, bounds: PanelBounds): List<PlacedRow> {
-        val font = Minecraft.getInstance().font
-        var y = bounds.rowsY
-        var previous: RowKind? = null
-        return current.rows.mapIndexed { index, row ->
-            if (row.kind != previous) {
-                y += font.lineHeight + 3
-                previous = row.kind
-            }
-            PlacedRow(row, index, y).also { y += ROW_HEIGHT }
+        val window = window(current, bounds, current.selected)
+        return List(window.count) { visible ->
+            val index = window.first + visible
+            PlacedRow(current.rows[index], index, bounds.rowsY + visible * ROW_HEIGHT)
         }
     }
 
     private fun draw(current: Session, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+        if (GsmMod.prices.snapshotVersion != current.version) refreshRows(current)
         val font = Minecraft.getInstance().font
         val screen = current.screen
         val bounds = bounds(screen)
         val rows = placedRows(current, bounds)
-        val bottom = (rows.lastOrNull()?.y?.plus(ROW_HEIGHT) ?: (bounds.rowsY + font.lineHeight + 3)) + PADDING
+        current.drawnRows = rows
+        val bottom = minOf(screen.height, bounds.rowsY + rows.size * ROW_HEIGHT + PADDING)
         graphics.nextStratum()
         graphics.fill(0, 0, screen.width, screen.height, UiTheme.frame)
         graphics.fill(bounds.x, bounds.y, bounds.x + bounds.width, bottom, UiTheme.panel)
         graphics.outline(bounds.x, bounds.y, bounds.width, bottom - bounds.y, UiTheme.outline)
-        val title = "${current.location.label} search"
+        val title = "${current.location.label.lowercase()} search"
         graphics.text(font, title, bounds.x + PADDING, bounds.y + PADDING, UiTheme.text, false)
-        graphics.text(font, "tab completes, enter searches", bounds.x + PADDING + font.width(title) + 8, bounds.y + PADDING, UiTheme.muted, false)
+        val hintX = bounds.x + 2 * PADDING + font.width(title)
+        val shortcuts = "tab completes, enter searches"
+        if (hintX + font.width(shortcuts) <= bounds.x + bounds.width - PADDING) {
+            graphics.text(font, shortcuts, hintX, bounds.y + PADDING, UiTheme.muted, false)
+        }
 
         val inputRight = bounds.searchX - 4
         graphics.fill(bounds.x + PADDING, bounds.inputY, inputRight, bounds.inputY + INPUT_HEIGHT, UiTheme.input)
         graphics.outline(bounds.x + PADDING, bounds.inputY, inputRight - bounds.x - PADDING, INPUT_HEIGHT, UiTheme.accent)
         val textY = bounds.inputY + (INPUT_HEIGHT - font.lineHeight) / 2 + 1
-        val textWidth = inputRight - bounds.x - 2 * PADDING - 6
-        if (current.query.isEmpty()) {
-            graphics.text(font, "type an item name", bounds.x + PADDING + 4, textY, UiTheme.muted, false)
-        } else {
-            val visible = font.plainSubstrByWidth(current.query, textWidth, true)
-            graphics.text(font, visible, bounds.x + PADDING + 4, textY, UiTheme.text, false)
+        val textWidth = (inputRight - bounds.x - 2 * PADDING - 6).coerceAtLeast(0)
+        val editor = current.editor
+        val prefix = current.query.substring(0, editor.caret)
+        val start = editor.caret - font.plainSubstrByWidth(prefix, textWidth, true).length
+        val visible = font.plainSubstrByWidth(current.query.substring(start), textWidth)
+        val textX = bounds.x + PADDING + 4
+        fun position(index: Int) = textX + font.width(visible.take((index - start).coerceIn(0, visible.length)))
+        val caretX = position(editor.caret)
+        if (editor.anchor != editor.caret) {
+            val anchorX = position(editor.anchor)
+            graphics.fill(minOf(anchorX, caretX), textY - 1, maxOf(anchorX, caretX), textY + font.lineHeight, UiTheme.selected)
         }
-        if (System.currentTimeMillis() / 500 % 2 == 0L) {
-            val caretX = bounds.x + PADDING + 4 + font.width(font.plainSubstrByWidth(current.query, textWidth, true))
-            graphics.fill(caretX, textY - 1, caretX + 1, textY + font.lineHeight, UiTheme.text)
-        }
+        if (current.query.isEmpty()) graphics.text(font, "type an item name", textX, textY, UiTheme.muted, false)
+        else graphics.text(font, visible, textX, textY, UiTheme.text, false)
+        if (System.currentTimeMillis() / 500 % 2 == 0L) graphics.fill(caretX, textY - 1, caretX + 1, textY + font.lineHeight, UiTheme.text)
         val searchHovered = mouseX in bounds.searchX until bounds.x + bounds.width - PADDING &&
             mouseY in bounds.inputY until bounds.inputY + INPUT_HEIGHT
         graphics.fill(bounds.searchX, bounds.inputY, bounds.x + bounds.width - PADDING, bounds.inputY + INPUT_HEIGHT,
             if (searchHovered) UiTheme.hover else UiTheme.raised)
         graphics.text(font, SEARCH_LABEL, bounds.searchX + 5, textY, if (searchHovered) UiTheme.text else UiTheme.secondary, false)
 
-        if (rows.isEmpty()) {
-            val hint = if (current.query.isEmpty()) "no recent searches" else "no matching items"
-            graphics.text(font, hint, bounds.x + PADDING, bounds.rowsY + 3, UiTheme.muted, false)
-            return
+        val hint = when {
+            current.query.isNotBlank() && nameCache?.names.isNullOrEmpty() ->
+                if (System.nanoTime() - current.openedAt < priceWait) "loading prices" else "prices unavailable"
+            current.rows.isEmpty() -> if (current.query.isBlank()) "no recent searches" else "no matches"
+            rows.any { it.row.kind == RowKind.RECENT } -> "right click a recent search to forget it"
+            else -> "suggestions"
         }
-        var previous: RowKind? = null
+        val range = if (rows.isNotEmpty() && rows.size < current.rows.size) "${rows.first().index + 1}-${rows.last().index + 1}/${current.rows.size}" else ""
+        val right = bounds.x + bounds.width - PADDING
+        val hintWidth = bounds.width - 2 * PADDING - font.width(range) - 4
+        graphics.text(font, font.plainSubstrByWidth(hint, hintWidth.coerceAtLeast(0)), bounds.x + PADDING, bounds.rowsY - ROW_HEIGHT, UiTheme.muted, false)
+        graphics.text(font, range, right - font.width(range), bounds.rowsY - ROW_HEIGHT, UiTheme.muted, false)
         for (placed in rows) {
-            if (placed.row.kind != previous) {
-                previous = placed.row.kind
-                val header = if (placed.row.kind == RowKind.SUGGESTION) "suggestions" else "recent, right click to forget"
-                graphics.text(font, header, bounds.x + PADDING, placed.y - font.lineHeight - 1, UiTheme.muted, false)
-            }
             val hovered = mouseX in bounds.x + PADDING until bounds.x + bounds.width - PADDING && mouseY in placed.y until placed.y + ROW_HEIGHT
             if (hovered || placed.index == current.selected) {
                 graphics.fill(bounds.x + PADDING, placed.y, bounds.x + bounds.width - PADDING, placed.y + ROW_HEIGHT,
                     if (placed.index == current.selected) UiTheme.selected else UiTheme.hover)
             }
-            val label = font.plainSubstrByWidth(placed.row.text, bounds.width - 2 * PADDING - 8)
+            val kind = if (placed.row.kind == RowKind.RECENT) "recent" else ""
+            graphics.text(font, kind, right - font.width(kind) - 4, placed.y + 3, UiTheme.muted, false)
+            val label = font.plainSubstrByWidth(placed.row.text, (bounds.width - 2 * PADDING - 12 - font.width(kind)).coerceAtLeast(0))
             graphics.text(font, label, bounds.x + PADDING + 4, placed.y + 3, if (hovered) UiTheme.text else UiTheme.secondary, false)
         }
     }
@@ -293,11 +316,11 @@ internal object SearchOverlay : Feature(
         if (button == OverlayButton.LEFT && x in bounds.searchX until bounds.x + bounds.width - PADDING &&
             y in bounds.inputY until bounds.inputY + INPUT_HEIGHT
         ) {
-            submit(current, current.query)
+            submit(current, current.submission)
             return
         }
         if (x !in bounds.x + PADDING until bounds.x + bounds.width - PADDING) return
-        val placed = placedRows(current, bounds).firstOrNull { y in it.y until it.y + ROW_HEIGHT } ?: return
+        val placed = current.drawnRows.firstOrNull { y in it.y until it.y + ROW_HEIGHT } ?: return
         when (button) {
             OverlayButton.LEFT -> submit(current, placed.row.text)
             OverlayButton.RIGHT -> if (placed.row.kind == RowKind.RECENT && store.history.remove(current.location, placed.row.text)) {

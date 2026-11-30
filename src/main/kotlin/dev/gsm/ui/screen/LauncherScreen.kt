@@ -17,11 +17,15 @@ import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.icon
 import dev.gsm.util.InputUtil
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 
-class LauncherScreen internal constructor() : GsmSkijaScreen("launcher", null) {
+internal fun launcherShortcutNumber(key: Int): Int? =
+    if (key in InputConstants.KEY_1..InputConstants.KEY_9) key - InputConstants.KEY_1 + 1 else null
+
+class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScreen("launcher", parent) {
     private val entries = Launcher.entries()
     private val hereLabel = Launcher.hereLabel()
     private val search = UiTextInput()
@@ -61,7 +65,7 @@ class LauncherScreen internal constructor() : GsmSkijaScreen("launcher", null) {
 
         val footer = UiRect(panel.x, list.bottom, panel.w, FOOTER_HEIGHT)
         draw.divider(panel.x + 1, panel.right - 1, footer.y)
-        draw.hints(hints(), footer.cx, footer.cy, footer.w - 16)
+        drawFooter(draw, footer)
     }
 
     private fun drawRows(draw: UiDraw, seconds: Float) {
@@ -121,15 +125,41 @@ class LauncherScreen internal constructor() : GsmSkijaScreen("launcher", null) {
     private fun placeholder(): String =
         if (hereLabel != null) "search features, warps, /commands, $hereLabel" else "search features, warps, /commands"
 
-    private fun hints(): List<UiHint> {
-        val entry = items.getOrNull(selected)?.entry ?: return listOf(UiHint("esc", "close"))
-        return listOfNotNull(
-            UiHint("enter", entry.primary.label),
-            entry.secondary?.let { UiHint("shift enter", it.label) },
-            UiHint("ctrl 1-9", "quick pick"),
+    private fun drawFooter(draw: UiDraw, footer: UiRect) {
+        val entry = items.getOrNull(selected)?.entry
+        val actions = listOfNotNull(
+            entry?.let { UiHint("enter", it.primary.label) },
+            entry?.secondary?.let { UiHint("shift enter", it.label) },
+        )
+        val controls = listOfNotNull(
+            UiHint("ctrl 1-9", "pick").takeIf { items.any { it.number != null } },
             UiHint("esc", if (search.value.isEmpty()) "close" else "clear"),
         )
+        val left = footer.x + PADDING
+        val right = footer.right - PADDING
+        val controlsWidth = hintsWidth(controls)
+        val actionsWidth = hintsWidth(actions)
+        val shownControls = if (actionsWidth + controlsWidth + HINT_GAP > right - left) controls.takeLast(1) else controls
+        var x = left
+        for (hint in actions) x = drawHint(draw, hint, x, footer.cy) + HINT_GAP
+        x = right - hintsWidth(shownControls)
+        for (hint in shownControls) x = drawHint(draw, hint, x, footer.cy) + HINT_GAP
     }
+
+    private fun drawHint(draw: UiDraw, hint: UiHint, x: Float, cy: Float): Float {
+        val keyWidth = SkijaFonts.measureWidth(hint.input, UiTheme.smallSize) + KEY_PADDING * 2
+        val key = UiRect(x, cy - KEY_HEIGHT / 2, keyWidth, KEY_HEIGHT)
+        draw.fill(key, UiTheme.raised, UiTheme.markRadius)
+        draw.border(key, UiTheme.outline, UiTheme.markRadius)
+        draw.text(hint.input, key.x + KEY_PADDING, cy, UiTheme.secondary, UiTheme.smallSize)
+        val labelX = key.right + 6
+        draw.text(hint.effect, labelX, cy, UiTheme.muted, UiTheme.smallSize)
+        return labelX + SkijaFonts.measureWidth(hint.effect, UiTheme.smallSize)
+    }
+
+    private fun hintsWidth(hints: List<UiHint>): Float = hints.sumOf { hint ->
+        (SkijaFonts.measureWidth(hint.input, UiTheme.smallSize) + KEY_PADDING * 2 + 6 + SkijaFonts.measureWidth(hint.effect, UiTheme.smallSize)).toDouble()
+    }.toFloat() + HINT_GAP * (hints.size - 1).coerceAtLeast(0)
 
     private fun refreshRows() {
         val query = search.value
@@ -158,9 +188,8 @@ class LauncherScreen internal constructor() : GsmSkijaScreen("launcher", null) {
             action.run()
             return
         }
-        search.active = false
-        minecraft.gui.setScreen(null)
         action.run()
+        minecraft.schedule { if (minecraft.gui.screen() === this) onClose() }
     }
 
     private fun activate(entry: LaunchEntry, secondary: Boolean) {
@@ -181,8 +210,13 @@ class LauncherScreen internal constructor() : GsmSkijaScreen("launcher", null) {
             event.key() == InputConstants.KEY_PAGEDOWN -> move(PAGE)
             event.key() == InputConstants.KEY_PAGEUP -> move(-PAGE)
             event.hasControlDown() && event.key() in InputConstants.KEY_1..InputConstants.KEY_9 -> {
-                val number = event.key() - InputConstants.KEY_0
-                items.firstOrNull { it.number == number }?.let { activate(it.entry, event.hasShiftDown()) }
+                val number = launcherShortcutNumber(event.key())
+                val index = items.indexOfFirst { it.number == number }
+                if (index >= 0) {
+                    selected = index
+                    revealSelected = true
+                    activate(items[index].entry, event.hasShiftDown())
+                }
             }
             else -> return search.key(event) || super.keyPressed(event)
         }
@@ -224,7 +258,7 @@ class LauncherScreen internal constructor() : GsmSkijaScreen("launcher", null) {
     }
 
     private fun iconFor(entry: LaunchEntry): UiIcon = when (entry.kind) {
-        LaunchKind.FEATURE -> entry.category?.icon ?: UiIcon.GENERAL
+        LaunchKind.FEATURE, LaunchKind.SETTING -> entry.category?.icon ?: UiIcon.GENERAL
         LaunchKind.PAGE -> UiIcon.SETTINGS
         LaunchKind.SHORTCUT, LaunchKind.ALIAS, LaunchKind.COMMAND -> UiIcon.CHAT
     }
@@ -241,6 +275,9 @@ class LauncherScreen internal constructor() : GsmSkijaScreen("launcher", null) {
         const val MAX_LIST_HEIGHT = 380f
         const val EMPTY_HEIGHT = 64f
         const val FOOTER_HEIGHT = 34f
+        const val KEY_HEIGHT = 18f
+        const val KEY_PADDING = 5f
+        const val HINT_GAP = 14f
         const val PAGE = 8
     }
 }

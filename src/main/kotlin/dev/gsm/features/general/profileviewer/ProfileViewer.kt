@@ -85,18 +85,18 @@ internal object ProfileViewer : Feature(
         Minecraft.getInstance().connection?.onlinePlayers?.map { it.profile.name() }?.filter(ProfileNames::valid).orEmpty()
 
     private fun open(name: String) {
-        if (!enabled || !ProfileNames.valid(name)) return
+        if (!ProfileNames.valid(name)) return
         val client = Minecraft.getInstance()
         pending?.cancel()
         pending = null
         val cached = cache.get(name, nowMs())
         val api = HypixelApiSettings.api
-        val initial = cached?.let(ProfileLoad::Ready) ?: when (api.keyState()) {
+        val initial = if (!enabled) ProfileLoad.Failed(name, "profile viewer is off") else cached?.let(ProfileLoad::Ready) ?: when (api.keyState()) {
             HypixelKey.State.Missing -> ProfileLoad.Failed(name, MISSING_KEY)
             HypixelKey.State.Malformed -> ProfileLoad.Failed(name, "check your key in hypixel api settings")
             is HypixelKey.State.Present -> ProfileLoad.Loading(name)
         }
-        val screen = ProfileViewerScreen(initial, GsmMod.prices::currentSnapshot, NeuRepo::index, ItemValueTooltip::currentRules)
+        val screen = ProfileViewerScreen(initial, GsmMod.prices::currentSnapshot, NeuRepo::index, ItemValueTooltip::currentRules, ::open)
         client.gui.setScreen(screen)
         if (initial !is ProfileLoad.Loading) return
         val request = api.fetch({ loadPlayer(name) }) { result ->

@@ -45,7 +45,7 @@ internal object RepoItemStacks {
 
     fun displayName(index: NeuRepoIndex, id: String): String = when (id) {
         NeuIngredient.COINS -> "coins"
-        else -> index.item(id)?.plainName?.let(ItemListLogic::cleanName)?.ifEmpty { null } ?: id
+        else -> index.item(id)?.let { ItemListLogic.displayName(it) } ?: id
     }
 
     private class Tooltip(
@@ -69,7 +69,9 @@ internal object RepoItemStacks {
                 id == NeuIngredient.COINS -> add(Component.literal("coins").withStyle(ChatFormatting.GOLD))
                 item == null -> add(Component.literal(id).withStyle(ChatFormatting.RED))
                 else -> {
-                    add(Component.literal(ItemListLogic.cleanName(item.displayName).ifEmpty { item.id }))
+                    val name = ItemListLogic.displayName(item)
+                    val title = if (name == item.plainName) item.displayName else item.displayName.takeWhileFormatting() + name
+                    add(Component.literal(title))
                     item.lore.forEach { add(Component.literal(it)) }
                 }
             }
@@ -85,6 +87,12 @@ internal object RepoItemStacks {
         }
         lastTooltip = Tooltip(index, id, count, note, prices, sellPrices, advanced, lines)
         return lines
+    }
+
+    private fun String.takeWhileFormatting(): String {
+        var end = 0
+        while (end + 1 < length && this[end] == '§') end += 2
+        return substring(0, end)
     }
 
     private fun label(label: String, value: String, color: ChatFormatting): Component =

@@ -22,10 +22,12 @@ right control opens the launcher, search features, warps and commands
 `/gsm config undo` undoes the last import in this session
 `/gsm remind 1h30m text` sets a reminder
 `/gsm routes` records and plays back dungeon secret routes
-r and u over an item show recipes and usages, f favourites, o toggles the item list
-bind open equipment and open loadouts under shortcuts & commands
-1–9 equip slots in `/wardrobe`, `/eq` and `/loadout`
-0, - and = equip slots 10–12 on the current loadout page
+r and u over an item show recipes and usages, f favourites, o toggles the item list, drag its left edge to resize
+recipes open in their own screen, + on a crafting recipe runs `/viewrecipe`, mouse back and forward buttons step through history
+f1 opens the wiki for the hovered item, bind market search to look it up in the bazaar or auction house
+bind `/eq` and `/loadout` in command hotkeys
+1-9 equip slots in `/wardrobe`, `/eq` and `/loadout`
+0, - and = equip slots 10-12 on the current loadout page
 close the wardrobe or loadouts with escape after equipping
 pet wheel highlights your pick in /pets, click it to summon
 most features are off by default

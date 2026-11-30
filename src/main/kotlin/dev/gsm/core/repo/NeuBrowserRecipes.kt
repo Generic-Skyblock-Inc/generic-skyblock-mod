@@ -1,7 +1,10 @@
 package dev.gsm.core.repo
 
+import java.util.concurrent.ConcurrentHashMap
+
 internal class NeuBrowserRecipes(private val index: NeuRepoIndex) {
     private val byItem = HashMap<String, List<NeuRecipe>>()
+    private val withInfo = ConcurrentHashMap<String, List<NeuRecipe>>()
     private val byIngredient = HashMap<String, MutableList<NeuRecipe>>()
 
     init {
@@ -37,9 +40,6 @@ internal class NeuBrowserRecipes(private val index: NeuRepoIndex) {
                 for (target in stone.targetIds) addUsage(target, recipe)
             }
         }
-        for (item in index.items.values) {
-            if (item.info.isNotEmpty()) addPage(item.id, NeuRecipe.Info(item))
-        }
         pages.mapValuesTo(byItem) { it.value.toList() }
     }
 
@@ -47,7 +47,13 @@ internal class NeuBrowserRecipes(private val index: NeuRepoIndex) {
         byIngredient.getOrPut(id) { index.usagesOf(id).toMutableList() }.add(recipe)
     }
 
-    fun recipesFor(id: String): List<NeuRecipe> = byItem[index.resolve(id)].orEmpty()
+    fun recipesFor(id: String): List<NeuRecipe> {
+        val resolved = index.resolve(id)
+        val pages = byItem[resolved].orEmpty()
+        val item = index.items[resolved] ?: return pages
+        if (item.info.isEmpty()) return pages
+        return withInfo.computeIfAbsent(resolved) { pages + NeuRecipe.Info(item) }
+    }
 
     fun usagesOf(id: String): List<NeuRecipe> = index.resolve(id).let { byIngredient[it] ?: index.usagesOf(it) }
 }

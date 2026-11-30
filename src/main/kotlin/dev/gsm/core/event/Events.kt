@@ -9,6 +9,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.client.sounds.WeighedSoundEvents
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.Entity
@@ -70,6 +71,15 @@ data class TooltipEvent(
 ) : GsmEvent
 
 data class WorldRenderEvent(val context: LevelRenderContext, val tickDelta: Float) : GsmEvent
+
+class BlockOutlineEvent(val pos: BlockPos, val tickDelta: Float) : GsmEvent {
+    var hidden = false
+        private set
+
+    fun hide() {
+        hidden = true
+    }
+}
 
 data class SoundEvent(val sound: SoundInstance, val event: WeighedSoundEvents, val range: Float) : GsmEvent
 

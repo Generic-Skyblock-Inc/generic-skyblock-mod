@@ -6,26 +6,45 @@ import net.minecraft.client.input.KeyEvent
 enum class KeyClaim { NONE, KEY, KEY_AND_TEXT }
 
 class KeyClaims(private val claimPress: (KeyEvent) -> KeyClaim) {
-    private val claimed = HashSet<InputConstants.Key>()
-    private var textKey: InputConstants.Key? = null
+    internal var screenOwnsKey: (KeyEvent) -> Boolean = { false }
+    private val claimed = HashMap<InputConstants.Key, KeyClaim>()
+    private val repeatHandlers = HashMap<InputConstants.Key, (KeyEvent) -> Unit>()
+    private var pressing: KeyEvent? = null
+    private var blockText = false
+
+    fun repeatWhileHeld(event: KeyEvent, handler: (KeyEvent) -> Unit) {
+        if (event === pressing) repeatHandlers[InputConstants.getKey(event)] = handler
+    }
 
     fun cancelsKey(action: Int, event: KeyEvent): Boolean {
         val key = InputConstants.getKey(event)
-        if (action != InputConstants.REPEAT || key != textKey) textKey = null
+        blockText = false
         return when (action) {
             InputConstants.PRESS -> {
-                val claim = claimPress(event)
-                if (claim == KeyClaim.NONE) claimed -= key else claimed += key
-                if (claim == KeyClaim.KEY_AND_TEXT) textKey = key
+                repeatHandlers.remove(key)
+                pressing = event
+                val claim = try {
+                    if (screenOwnsKey(event)) KeyClaim.NONE else claimPress(event)
+                } finally {
+                    pressing = null
+                }
+                if (claim == KeyClaim.NONE) claimed.remove(key) else claimed[key] = claim
+                blockText = claim == KeyClaim.KEY_AND_TEXT
                 claim != KeyClaim.NONE
             }
-            InputConstants.REPEAT -> key in claimed
+            InputConstants.REPEAT -> {
+                val claim = claimed[key] ?: return false
+                blockText = claim == KeyClaim.KEY_AND_TEXT
+                repeatHandlers[key]?.invoke(event)
+                true
+            }
             else -> {
                 claimed -= key
+                repeatHandlers.remove(key)
                 false
             }
         }
     }
 
-    fun cancelsChar(): Boolean = textKey != null
+    fun cancelsChar(): Boolean = blockText
 }

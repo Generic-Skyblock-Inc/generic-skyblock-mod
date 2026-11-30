@@ -74,9 +74,13 @@ object GsmCommands {
                     .then(calculatorCommand())
                     .then(priceCommand())
                     .then(aliasCommands())
+                    .then(literal("hotkey").executes { context ->
+                        context.source.client.schedule(GsmUiBridge::openHotkeys)
+                        1
+                    })
                     .then(literal("coords").executes { context ->
                         if (Shortcuts.sendCoordinates(context.source.client)) 1
-                        else commandError(context, "No player coordinates available")
+                        else commandError(context, "no player coordinates available")
                     })
                     .then(literal("reload").executes { context ->
                         val error = reloadConfig()
@@ -106,7 +110,7 @@ object GsmCommands {
                     context.source.sendFeedback(Component.literal(SkyBlockCalculator.formatResult(it)))
                     1
                 },
-                onFailure = { commandError(context, it.message ?: "Could not calculate expression") },
+                onFailure = { commandError(context, it.message ?: "couldnt calculate expression") },
             )
         })
 
@@ -121,7 +125,7 @@ object GsmCommands {
         val ids = snapshot.bazaar.keys + snapshot.lowestBin.keys
         if (ids.isEmpty()) {
             prices.refreshIfDue()
-            return commandError(context, "Market prices are unavailable. Try again shortly.")
+            return commandError(context, "market prices unavailable")
         }
         val inventory = context.source.player.inventory
         val displayNames = buildMap {
@@ -132,18 +136,18 @@ object GsmCommands {
             }
         }
         val matches = matchingPriceIds(query, ids, displayNames)
-        if (matches.isEmpty()) return commandError(context, "No market price found for $query")
+        if (matches.isEmpty()) return commandError(context, "no market price found for $query")
         if (matches.size > 1) {
             val choices = matches.take(5).joinToString(", ")
-            return commandError(context, "Multiple items match. Use an item ID: $choices")
+            return commandError(context, "use an item id: $choices")
         }
         val id = matches.single()
         val quotes = buildList {
             snapshot.bazaar[id]?.let {
-                add("Bazaar buy ${SkyBlockCalculator.formatResult(it.buyPrice)}")
-                add("Bazaar sell ${SkyBlockCalculator.formatResult(it.sellPrice)}")
+                add("bazaar buy ${SkyBlockCalculator.formatResult(it.buyPrice)}")
+                add("bazaar sell ${SkyBlockCalculator.formatResult(it.sellPrice)}")
             }
-            snapshot.lowestBin[id]?.let { add("Lowest BIN ${SkyBlockCalculator.formatResult(it)}") }
+            snapshot.lowestBin[id]?.let { add("lowest bin ${SkyBlockCalculator.formatResult(it)}") }
         }
         val itemName = displayNames[id]?.let { "${stripFormatting(it)} ($id)" } ?: id
         ClientFeedback.sendClientMessage("$itemName, ${quotes.joinToString(", ")}")
@@ -214,7 +218,7 @@ object GsmCommands {
         .then(literal("list").executes { context ->
             withAliases(context) {
                 val aliases = CommandAliases.aliases.listAliases()
-                if (aliases.isEmpty()) context.source.sendFeedback(Component.literal("No aliases"))
+                if (aliases.isEmpty()) context.source.sendFeedback(Component.literal("no aliases"))
                 aliases.forEach { (name, command) -> context.source.sendFeedback(Component.literal("$name, /$command")) }
                 aliases.size
             }
@@ -249,7 +253,7 @@ object GsmCommands {
         return command.then(argument("player", StringArgumentType.word()).executes { context ->
             val player = StringArgumentType.getString(context, "player")
             if (player.matches(playerName)) sendShortcut(context, "${shortcut.command} $player")
-            else commandError(context, "Enter a valid player name")
+            else commandError(context, "enter a valid player name")
         })
     }
 
@@ -265,12 +269,12 @@ object GsmCommands {
         .then(addWaypointCommand())
         .then(literal("clear").executes { context ->
             Waypoints.clear()
-            context.source.sendFeedback(Component.literal("Waypoints cleared"))
+            context.source.sendFeedback(Component.literal("waypoints cleared"))
             1
         })
         .then(literal("list").executes { context ->
             val waypoints = Waypoints.active()
-            if (waypoints.isEmpty()) context.source.sendFeedback(Component.literal("No waypoints"))
+            if (waypoints.isEmpty()) context.source.sendFeedback(Component.literal("no waypoints"))
             waypoints.forEachIndexed { index, waypoint ->
                 context.source.sendFeedback(Component.literal("${index + 1}. ${waypoint.name}, ${waypoint.position}"))
             }
@@ -408,11 +412,11 @@ object GsmCommands {
 
     private fun placeWaypoint(context: CommandContext<FabricClientCommandSource>, position: WaypointParser.Position, label: String?): Int {
         if (!GsmMod.skyBlock.inSkyBlock) {
-            context.source.sendError(Component.literal("Join SkyBlock to add a waypoint"))
+            context.source.sendError(Component.literal("join skyblock to add a waypoint"))
             return 0
         }
         val marker = Waypoints.addManual(position, label)
-        val message = if (Waypoints.enabled) "Waypoint added" else "Waypoint added, enable Waypoints to display it"
+        val message = if (Waypoints.enabled) "waypoint added" else "waypoint added, enable waypoints to show it"
         context.source.sendFeedback(Component.literal("$message, ${marker.name}, ${marker.position}"))
         return 1
     }

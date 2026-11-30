@@ -20,12 +20,14 @@ import dev.gsm.util.JsonStore
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.component.DataComponents
+import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -47,7 +49,7 @@ internal class PetWheelStore(resolvePath: () -> Path) {
 }
 
 internal object PetWheel : Feature(
-    "pet_wheel", "Pet Wheel", "opens pets and highlights the pet you picked", Category.GENERAL,
+    "pet_wheel", "pet wheel", "opens pets and highlights the pet you picked", Category.GENERAL,
 ) {
     private val wheelKey = keybind("wheel_key", "wheel key", "key.keyboard.g")
     private val favouriteKey = keybind("favourite_key", "favourite key", "key.keyboard.f")
@@ -58,13 +60,11 @@ internal object PetWheel : Feature(
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
     private var loaded: LoadedFavourites? = null
-    private var selection: PetSelection? = null
+    private var selection: PetPageSearch? = null
 
     private class LoadedFavourites(val key: String, val store: PetWheelStore, var pets: List<PetWheelPet>, val writable: Boolean)
 
-    private class PetSelection(val pet: PetWheelPet, val openedAt: Long) {
-        var screen: AbstractContainerScreen<*>? = null
-    }
+    private val pageNumber = Regex("""\((\d+)/\d+\)""")
 
     @Serializable
     private data class PetInfoUuid(val uuid: String? = null)
@@ -84,6 +84,13 @@ internal object PetWheel : Feature(
             selection = null
         }
         listen<KeyPressEvent>(GsmMod.events, priority = 20, handler = ::onKey)
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
+            if (PetExtrasLogic.isPetsMenu(screen.title.string)) {
+                ScreenEvents.remove(screen).register { selection?.leftPage(nowMs()) }
+            } else {
+                selection = null
+            }
+        }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::highlight)
     }
 
@@ -117,7 +124,7 @@ internal object PetWheel : Feature(
 
     private fun openPets(pet: PetWheelPet) {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock) return
-        selection = PetSelection(pet, nowMs())
+        selection = PetPageSearch(pet, nowMs())
         ClientFeedback.sendServerCommand("pets")
     }
 
@@ -125,7 +132,7 @@ internal object PetWheel : Feature(
         if (!PetExtrasLogic.isPetsMenu(screen.title.string)) return false
         val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return false
         if (!slot.isActive || slot.container === Minecraft.getInstance().player?.inventory) return false
-        val pet = petOf(slot.item) ?: return false
+        val pet = petOf(slot.item)?.copy(page = pageOf(screen.title.string)) ?: return false
         val current = favourites()
         if (current == null) {
             ClientFeedback.sendClientMessage("profile not detected yet")
@@ -144,32 +151,36 @@ internal object PetWheel : Feature(
         return true
     }
 
-    private fun selectedPet(screen: AbstractContainerScreen<*>): PetWheelPet? {
-        val selected = selection ?: return null
-        if (selected.screen === screen) return selected.pet
-        if (selected.screen != null || nowMs() - selected.openedAt > MENU_WINDOW_MS) {
-            selection = null
-            return null
-        }
-        selected.screen = screen
-        ScreenEvents.remove(screen).register {
-            if (selection === selected) selection = null
-        }
-        return selected.pet
-    }
+    private fun pageOf(title: String): Int? = pageNumber.find(stripFormatting(title))?.groupValues?.get(1)?.toIntOrNull()
 
     private fun highlight(event: ContainerRenderEvent) {
-        if (!PetExtrasLogic.isPetsMenu(event.screen.title.string)) return
-        val selected = selectedPet(event.screen)
+        val title = event.screen.title.string
+        if (!PetExtrasLogic.isPetsMenu(title)) return
+        val selected = selection
+        if (selected != null && !selected.visit(pageOf(title), nowMs())) selection = null
+        val target = selection?.pet
         val pets = if (highlightFavourites.value) favourites()?.pets.orEmpty() else emptyList()
-        if (selected == null && pets.isEmpty()) return
+        if (target == null && pets.isEmpty()) return
+        val arrows = mutableMapOf<String, Slot>()
+        var found = false
         for (slot in event.screen.chestSlots()) {
-            if (!slot.isActive) continue
-            val pet = petOf(slot.item) ?: continue
-            when {
-                selected?.sameAs(pet) == true -> event.highlightSlot(slot, SELECTED_COLOR)
-                pets.any { it.sameAs(pet) } -> event.highlightSlot(slot, FAVOURITE_COLOR)
+            if (!slot.isActive || !slot.hasItem()) continue
+            val pet = petOf(slot.item)
+            if (pet == null) {
+                if (target != null) {
+                    val label = stripFormatting(slot.item.hoverName.string).trim().lowercase()
+                    if (label == "next page" || label == "previous page") arrows[label] = slot
+                }
+            } else if (target?.sameAs(pet) == true) {
+                event.highlightSlot(slot, SELECTED_COLOR)
+                found = true
+            } else if (pets.any { it.sameAs(pet) }) {
+                event.highlightSlot(slot, FAVOURITE_COLOR)
             }
+        }
+        if (target != null && !found) {
+            val direction = selected?.arrow("previous page" in arrows, "next page" in arrows) ?: return
+            arrows[direction]?.let { event.highlightSlot(it, SELECTED_COLOR) }
         }
     }
 
@@ -234,5 +245,4 @@ internal object PetWheel : Feature(
     private const val TEXTURES = "textures"
     private const val FAVOURITE_COLOR = 0xFFD54F
     private const val SELECTED_COLOR = 0x55FF55
-    private const val MENU_WINDOW_MS = 5_000L
 }

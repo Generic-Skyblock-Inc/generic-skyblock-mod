@@ -1,5 +1,6 @@
 package dev.gsm.features.render
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
@@ -10,6 +11,8 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.general.itemlist.RecipeScreen
+import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayPresses
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.StoragePage
@@ -25,7 +28,12 @@ import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.InputUtil
+import dev.gsm.util.containerBounds
+import dev.gsm.util.occupiedOverlayBounds
+import dev.gsm.util.placeUnoccupiedPanel
+import dev.gsm.util.reserveOverlayBounds
 import dev.gsm.util.dimSlot
 import dev.gsm.util.highlightSlotAt
 import dev.gsm.util.slotScreenX
@@ -36,9 +44,11 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.item.ItemStack
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal object ContainerSearchBar {
@@ -49,6 +59,18 @@ internal object ContainerSearchBar {
 
     fun rect(bounds: HudBounds, viewport: HudSize): HudRect =
         HudLayoutMath.resolve(bounds.copy(width = size.width, height = size.height), size, viewport)
+
+    fun bounds(rect: HudRect): ContainerPanelBounds {
+        val left = floor(rect.x).toInt()
+        val top = floor(rect.y).toInt()
+        return ContainerPanelBounds(left, top, ceil(rect.right).toInt() - left, ceil(rect.bottom).toInt() - top)
+    }
+
+    fun place(preferred: HudRect, width: Int, height: Int, occupied: List<ContainerPanelBounds>): HudRect? {
+        val rect = bounds(preferred)
+        val placed = placeUnoccupiedPanel(rect, ContainerPanelBounds(0, 0, width, height), occupied) ?: return null
+        return preferred.copy(x = preferred.x + (placed.x - rect.x), y = preferred.y + (placed.y - rect.y))
+    }
 }
 
 internal object StorageSearchCarry {
@@ -59,7 +81,7 @@ internal object StorageSearchCarry {
 }
 
 internal object ContainerSearch : Feature(
-    "container_search", "container search", "highlight matching items", Category.RENDER,
+    "container_search", "container search", "search inventory and item list", Category.RENDER,
     defaultEnabled = true,
 ) {
     private const val UNITS_PER_GUI = UiTheme.controlHeight / ContainerSearchBar.HEIGHT
@@ -79,11 +101,15 @@ internal object ContainerSearch : Feature(
     }
     private val surface = SkijaSurface("container-search")
     private var raster: BarRaster? = null
-    private var currentScreen: AbstractContainerScreen<*>? = null
+    private var currentScreen: Screen? = null
     private var shownBar: HudRect? = null
     private var leftStorage = false
+    private var keepQueryForRecipe = false
 
-    private data class BarLook(val query: String, val active: Boolean, val badge: String)
+    private data class BarLook(
+        val query: String, val active: Boolean, val badge: String, val caret: Int = 0,
+        val selectionStart: Int = 0, val selectionEnd: Int = 0,
+    )
 
     private data class BarRaster(
         val look: BarLook, val pixelWidth: Int, val pixelHeight: Int, val pixelsPerGui: Float, val accent: Int,
@@ -91,19 +117,25 @@ internal object ContainerSearch : Feature(
     )
 
     init {
-        GsmMod.events.subscribe<ContainerRenderEvent>(priority = -110, enabledCheck = { enabled }, handler = ::render)
-        GsmMod.events.subscribe<KeyPressEvent>(priority = 100, enabledCheck = { enabled }) { event ->
+        GsmMod.events.subscribe<ContainerRenderEvent>(priority = -130, enabledCheck = { enabled }, handler = ::render)
+        GsmMod.events.subscribe<KeyPressEvent>(priority = 120, enabledCheck = { enabled }) { event ->
             val screen = currentScreen ?: return@subscribe
-            if (Minecraft.getInstance().gui.screen() !== screen || shownBar == null || InputUtil.hasFocusedTextField(screen)) return@subscribe
-            state.handleKey(event, focusKey.value)
+            if (event.consumed || Minecraft.getInstance().gui.screen() !== screen || shownBar == null) return@subscribe
+            if (InputUtil.hasFocusedTextField(screen)) {
+                if (!event.key.hasControlDown() || !InputUtil.matchesKey(focusKey.value, event.key)) return@subscribe
+                screen.setFocused(null)
+                state.setFocused(false)
+            }
+            state.handleKey(event, focusKey.value, takeFocus = true)
         }
-        GsmMod.events.subscribe<ClientTickEvent> { event -> if (leftStorage) dropStorageQueryAfterClose(event.client) }
+        GsmMod.events.subscribe<ClientTickEvent> { event -> if (leftStorage || keepQueryForRecipe) dropCarriedQueryAfterClose(event.client) }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             state.reset(keepQuery = false)
             leftStorage = false
+            keepQueryForRecipe = false
         }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
-            if (screen is AbstractContainerScreen<*>) bindInput(screen)
+            if (screen is AbstractContainerScreen<*> || screen is RecipeScreen) bindInput(screen)
         }
         HudManager.registerCustomHud(this, bar) { preview ->
             if (!preview || !SkijaNatives.isReady) return@registerCustomHud null
@@ -118,6 +150,7 @@ internal object ContainerSearch : Feature(
         state.reset(keepQuery = false)
         shownBar = null
         leftStorage = false
+        keepQueryForRecipe = false
         raster = null
         surface.close()
     }
@@ -125,25 +158,69 @@ internal object ContainerSearch : Feature(
     @JvmStatic
     fun capturesInput(): Boolean = enabled && state.active && shownBar != null && Minecraft.getInstance().gui.screen() === currentScreen
 
-    fun screenTakesText(): Boolean = capturesInput() || InputUtil.hasFocusedTextField(Minecraft.getInstance().gui.screen())
+    fun screenTakesText(): Boolean = SearchFocus.containers.hasOwner || InputUtil.hasFocusedTextField(Minecraft.getInstance().gui.screen())
 
     internal val query: String get() = if (enabled) state.query else ""
 
     internal val searchesLore: Boolean get() = searchLore.value
+
+    internal fun sharedState(): ContainerSearchState? = if (enabled && SkijaNatives.isReady) state else null
+
+    internal fun keepQueryForNextScreen() {
+        keepQueryForRecipe = true
+    }
 
     internal fun matches(stack: ItemStack): Boolean {
         val item = SkyBlockItemUtil.metadata(stack)
         return state.matches(item.displayName, item.lore, item.rarity, searchLore.value)
     }
 
-    internal fun barRect(screen: AbstractContainerScreen<*>): HudRect? =
-        if (enabled && SkijaNatives.isReady) ContainerSearchBar.rect(bar.bounds, viewport(screen)) else null
+    internal fun storageBarRect(screen: AbstractContainerScreen<*>): HudRect? {
+        if (!enabled || !SkijaNatives.isReady) return null
+        val preferred = ContainerSearchBar.rect(bar.bounds, viewport(screen))
+        val header = ContainerPanelBounds(0, 0, screen.width, ContainerOverlays.TOP_BAR)
+        return ContainerSearchBar.place(preferred, screen.width, screen.height, listOf(header))
+    }
 
-    internal fun claimClick(screen: AbstractContainerScreen<*>, x: Double, y: Double): Boolean {
+    internal fun recipeBarRect(screen: Screen, occupied: List<ContainerPanelBounds> = emptyList()): HudRect? {
+        if (!enabled || !SkijaNatives.isReady) return null
+        val preferred = ContainerSearchBar.rect(bar.bounds, viewport(screen))
+        return ContainerSearchBar.place(preferred, screen.width, screen.height, occupied)
+    }
+
+    internal fun drawOverRecipe(
+        screen: Screen, graphics: GuiGraphicsExtractor, occupied: List<ContainerPanelBounds>, matchCount: Int?,
+    ): ContainerPanelBounds? {
+        if (!enabled || screen !== currentScreen) return null
+        val rect = recipeBarRect(screen, occupied) ?: run {
+            state.setFocused(false)
+            return null
+        }
+        val badge = when {
+            matchCount != null -> if (matchCount == 1) "1 match" else "$matchCount matches"
+            state.active -> ""
+            else -> keyHint()
+        }
+        val look = BarLook(state.query, state.active, badge, state.caret, state.selectionStart, state.selectionEnd)
+        if (!drawBar(graphics, rect, bar.bounds.scale, look)) {
+            state.setFocused(false)
+            return null
+        }
+        shownBar = rect
+        return ContainerSearchBar.bounds(rect)
+    }
+
+    internal fun claimClick(screen: Screen, x: Double, y: Double, button: Int = InputConstants.MOUSE_BUTTON_LEFT): Boolean {
         if (!enabled || screen !== currentScreen) return false
         val onBar = shownBar?.contains(x.toFloat(), y.toFloat()) == true
+        if (onBar) {
+            if (InputUtil.hasFocusedTextField(screen)) screen.setFocused(null)
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+                state.clear()
+                return true
+            }
+        }
         state.setFocused(onBar)
-        if (onBar && InputUtil.hasFocusedTextField(screen)) screen.setFocused(null)
         return onBar
     }
 
@@ -151,25 +228,33 @@ internal object ContainerSearch : Feature(
         if (enabled && screen === currentScreen) drawBar(screen, graphics, matchCount)
     }
 
-    private fun bindInput(screen: AbstractContainerScreen<*>) {
+    private fun bindInput(screen: Screen) {
         if (screen !== currentScreen) {
-            state.reset(StorageSearchCarry.keepsQuery(keepQueryAcrossScreens.value, leftStorage, screen.title.string))
+            val keep = keepQueryForRecipe || when (screen) {
+                is AbstractContainerScreen<*> -> StorageSearchCarry.keepsQuery(keepQueryAcrossScreens.value, leftStorage, screen.title.string)
+                else -> keepQueryAcrossScreens.value
+            }
+            state.reset(keep)
             leftStorage = false
+            keepQueryForRecipe = false
             currentScreen = screen
         }
         ScreenEvents.remove(screen).register {
             if (screen === currentScreen) {
-                leftStorage = StorageSearchCarry.isStorage(screen.title.string)
-                state.reset(keepQueryAcrossScreens.value || leftStorage)
+                leftStorage = screen is AbstractContainerScreen<*> && StorageSearchCarry.isStorage(screen.title.string)
+                state.reset(keepQueryAcrossScreens.value || leftStorage || keepQueryForRecipe)
                 currentScreen = null
                 shownBar = null
             }
         }
         ScreenEvents.beforeExtract(screen).register { _, _, _, _, _ -> if (screen === currentScreen) shownBar = null }
+        ScreenEvents.afterExtract(screen).register { _, _, _, _, _ ->
+            if (screen === currentScreen && shownBar == null) state.setFocused(false)
+        }
         val presses = OverlayPresses()
         ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
-            if (StorageOverlay.showsStorage(screen)) return@register true
-            !presses.press(event.button(), claimClick(screen, event.x(), event.y()))
+            if (screen is AbstractContainerScreen<*> && StorageOverlay.showsStorage(screen)) return@register true
+            !presses.press(event.button(), claimClick(screen, event.x(), event.y(), event.button()))
         }
         ScreenMouseEvents.allowMouseRelease(screen).register { _, event -> !presses.release(event.button()) }
         ScreenMouseEvents.allowMouseDrag(screen).register { _, event, _, _ -> !presses.owns(event.button()) }
@@ -180,9 +265,11 @@ internal object ContainerSearch : Feature(
         }
     }
 
-    private fun dropStorageQueryAfterClose(client: Minecraft) {
-        if (client.gui.screen() is AbstractContainerScreen<*>) return
+    private fun dropCarriedQueryAfterClose(client: Minecraft) {
+        val screen = client.gui.screen()
+        if (screen is AbstractContainerScreen<*> || screen is RecipeScreen) return
         leftStorage = false
+        keepQueryForRecipe = false
         if (!keepQueryAcrossScreens.value) state.reset(keepQuery = false)
     }
 
@@ -219,18 +306,34 @@ internal object ContainerSearch : Feature(
         return matchCount
     }
 
-    private fun viewport(screen: AbstractContainerScreen<*>) = HudSize(screen.width.toFloat(), screen.height.toFloat())
+    private fun viewport(screen: Screen) = HudSize(screen.width.toFloat(), screen.height.toFloat())
 
     private fun drawBar(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, matchCount: Int?) {
         val bounds = bar.bounds
-        val rect = ContainerSearchBar.rect(bounds, viewport(screen))
+        val placed = if (StorageOverlay.showsStorage(screen)) storageBarRect(screen) else {
+            val preferred = ContainerSearchBar.rect(bounds, viewport(screen))
+            val occupied = occupiedOverlayBounds(screen)
+            ContainerSearchBar.place(preferred, screen.width, screen.height, occupied + containerBounds(screen))
+                ?: ContainerSearchBar.place(preferred, screen.width, screen.height, occupied + screen.menu.slots.filter { it.isActive }.map {
+                    ContainerPanelBounds(slotScreenX(screen, it) - 1, slotScreenY(screen, it) - 1, 18, 18)
+                })
+        }
+        val rect = placed ?: run {
+            state.setFocused(false)
+            return
+        }
         val badge = when {
             matchCount != null -> if (matchCount == 1) "1 match" else "$matchCount matches"
             state.active -> ""
             else -> keyHint()
         }
-        if (drawBar(graphics, rect, bounds.scale, BarLook(state.query, state.active, badge))) shownBar = rect
-        else if (state.active) state.setFocused(false)
+        val look = BarLook(state.query, state.active, badge, state.caret, state.selectionStart, state.selectionEnd)
+        if (drawBar(graphics, rect, bounds.scale, look)) {
+            shownBar = rect
+            reserveOverlayBounds(screen, ContainerSearchBar.bounds(rect))
+        } else {
+            state.setFocused(false)
+        }
     }
 
     private fun keyHint(): String =
@@ -286,12 +389,18 @@ internal object ContainerSearch : Feature(
             if (look.active) drawCaret(draw, content.x - 1, content.cy)
             return
         }
-        val width = SkijaFonts.measureWidth(look.query, UiTheme.bodySize)
-        val shift = if (look.active) (width - content.w + 2).coerceAtLeast(0f) else 0f
+        fun advance(at: Int) = SkijaFonts.measureWidth(look.query.substring(0, at), UiTheme.bodySize)
+        val caretX = if (look.active) advance(look.caret) else 0f
+        val shift = (caretX - content.w + 2).coerceAtLeast(0f)
         draw.clipped(content) {
+            if (look.active && look.selectionStart < look.selectionEnd) {
+                val start = advance(look.selectionStart)
+                val end = advance(look.selectionEnd)
+                draw.fill(UiRect(content.x + start - shift, content.cy - 8, end - start, 16f), UiTheme.pressed)
+            }
             draw.text(look.query, content.x - shift, content.cy, maxWidth = if (look.active) Float.POSITIVE_INFINITY else content.w)
+            if (look.active) drawCaret(draw, content.x - shift + caretX, content.cy)
         }
-        if (look.active) drawCaret(draw, content.x - shift + width + 1, content.cy)
     }
 
     private fun drawCaret(draw: UiDraw, x: Float, cy: Float) {

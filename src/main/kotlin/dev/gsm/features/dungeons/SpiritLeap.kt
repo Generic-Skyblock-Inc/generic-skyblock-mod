@@ -30,8 +30,21 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
+internal fun leapDetail(entry: LeapTarget, opener: String?, compact: Boolean): String {
+    val role = entry.dungeonClass?.name?.lowercase() ?: "unknown class"
+    return when (entry.status) {
+        LeapStatus.DEAD -> "dead"
+        LeapStatus.UNAVAILABLE -> "unavailable"
+        LeapStatus.READY -> when {
+            entry.name.equals(opener, ignoreCase = true) -> if (compact) "opened door" else "$role, opened door"
+            compact -> ""
+            else -> role
+        }
+    }
+}
+
 internal object SpiritLeap : Feature(
-    "spirit_leap", "Spirit Leap", "custom leap menu with keybinds", Category.DUNGEONS,
+    "spirit_leap", "spirit leap", "custom leap menu with keybinds", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ), ContainerOverlay {
     private const val UNAVAILABLE_COLOR = 0xA15757
@@ -50,10 +63,10 @@ internal object SpiritLeap : Feature(
     private val customOrder = text("custom_order", "custom order", "a b m h t")
         .describedAs("player names or classes in order")
     private val slotKeys = (1..4).map { slot ->
-        group("Keybinds") { keybind("slot_$slot", "Slot $slot", "key.keyboard.$slot") }
+        group("keybinds") { keybind("slot_$slot", "slot $slot", "key.keyboard.$slot") }
     }
     private val classKeys = DungeonClass.entries.associateWith { dungeonClass ->
-        group("Keybinds") { keybind("class_${dungeonClass.name.lowercase()}", dungeonClass.name.lowercase()) }
+        group("keybinds") { keybind("class_${dungeonClass.name.lowercase()}", dungeonClass.name.lowercase()) }
     }
     private val target = OverlayTarget()
     private var currentScreen: AbstractContainerScreen<*>? = null
@@ -101,6 +114,19 @@ internal object SpiritLeap : Feature(
     override fun covers(screen: AbstractContainerScreen<*>): Boolean =
         enabled && !keepVanilla.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.shows(screen) &&
             SpiritLeapLogic.isLeapMenu(screen.title.string)
+
+    override fun isDismissed(screen: AbstractContainerScreen<*>) =
+        enabled && !keepVanilla.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.isDismissed(screen)
+
+    override fun restore(screen: AbstractContainerScreen<*>) = target.restore(screen)
+
+    override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
+        val targets = sortedTargets(screen)
+        val marker = if (mapLeapActive(screen)) DungeonMap.teammateAt(screen.width, screen.height, mouseX.toDouble(), mouseY.toDouble()) else null
+        val entry = if (marker != null) targets.firstOrNull { it.name.equals(marker, ignoreCase = true) }
+        else SpiritLeapLogic.tileAt(tiles(screen, targets.size), mouseX, mouseY)?.let(targets::getOrNull)
+        return entry?.slot?.let { screen.menu.slots.getOrNull(it)?.item }
+    }
 
     private fun bind(screen: AbstractContainerScreen<*>) {
         if (!enabled) return
@@ -194,29 +220,20 @@ internal object SpiritLeap : Feature(
 
         val keyLabel = key?.takeIf(String::isNotEmpty)?.let(InputUtil::displayName).orEmpty()
         val keyWidth = if (keyLabel.isEmpty()) 0 else font.width(keyLabel) + 6
-        val detail = statusLabel(entry)
-        val detailWidth = if (compact && !entry.canLeap) font.width(detail) + 6 else 0
+        val detail = leapDetail(entry, doorOpener.takeIf { showDoorOpener.value }, compact)
+        val detailWidth = if (compact && detail.isNotEmpty()) font.width(detail) + 6 else 0
         val nameWidth = (right - 6 - keyWidth - detailWidth - textX).coerceAtLeast(0)
         graphics.text(font, font.plainSubstrByWidth(entry.name, nameWidth), textX, nameY, if (entry.canLeap) UiTheme.text else UiTheme.muted, false)
         if (keyLabel.isNotEmpty()) graphics.text(font, keyLabel, right - 4 - font.width(keyLabel), nameY, UiTheme.muted, false)
 
-        if (!compact) {
+        if (!entry.canLeap) graphics.fill(tile.x + 1, tile.y + 1, right - 1, bottom - 1, UNAVAILABLE_TINT)
+        val detailColor = if (entry.canLeap) UiTheme.secondary else UiTheme.error
+        if (compact && detail.isNotEmpty()) {
+            graphics.text(font, detail, right - 4 - keyWidth - font.width(detail), nameY, detailColor, false)
+        } else if (!compact) {
             val shownDetail = font.plainSubstrByWidth(detail, (right - textX - 6).coerceAtLeast(0))
-            graphics.text(font, shownDetail, textX, nameY + 13, if (entry.canLeap) UiTheme.secondary else UiTheme.error, false)
+            graphics.text(font, shownDetail, textX, nameY + 13, detailColor, false)
         }
-        if (!entry.canLeap) {
-            graphics.fill(tile.x + 1, tile.y + 1, right - 1, bottom - 1, UNAVAILABLE_TINT)
-            if (compact) graphics.text(font, detail, right - 4 - keyWidth - font.width(detail), nameY, UiTheme.error, false)
-        }
-    }
-
-    private fun statusLabel(entry: LeapTarget): String = when (entry.status) {
-        LeapStatus.READY -> {
-            val role = entry.dungeonClass?.name?.lowercase() ?: "unknown class"
-            if (showDoorOpener.value && entry.name.equals(doorOpener, ignoreCase = true)) "$role, opened door" else role
-        }
-        LeapStatus.DEAD -> "dead"
-        LeapStatus.UNAVAILABLE -> "unavailable"
     }
 
     private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {

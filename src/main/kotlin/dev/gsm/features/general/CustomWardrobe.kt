@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal object CustomWardrobe : Feature(
-    "custom_wardrobe", "Custom Wardrobe", "shows wardrobe sets as cards", Category.GENERAL,
+    "custom_wardrobe", "custom wardrobe", "shows wardrobe sets as cards", Category.GENERAL,
 ), ContainerOverlay {
     private const val NAV_SIZE = 16
     private const val NAV_GAP = 6
@@ -62,14 +62,23 @@ internal object CustomWardrobe : Feature(
         }
     }
 
-    private fun state(screen: AbstractContainerScreen<*>, index: Int): WardrobeSlotState {
-        val button = screen.slotStack(CustomWardrobeLogic.buttonSlot(index))
-        val item = when {
-            button.`is`(Items.DYE.red()) -> WardrobeButtonItem.RED_DYE
-            button.`is`(Items.DYE.gray()) -> WardrobeButtonItem.GRAY_DYE
-            else -> WardrobeButtonItem.OTHER
+    override fun isDismissed(screen: AbstractContainerScreen<*>) = enabled && target.isDismissed(screen)
+
+    override fun restore(screen: AbstractContainerScreen<*>) = target.restore(screen)
+
+    override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
+        val cards = CustomWardrobeLogic.layout(screen.width, top())
+        val card = cards.firstOrNull { it.contains(mouseX, mouseY) }
+        if (card != null) {
+            val left = card.x + (card.width - CustomWardrobeLogic.PIECE_SIZE) / 2
+            val y = mouseY - card.y - CustomWardrobeLogic.CARD_HEADER
+            if (mouseX in left until left + CustomWardrobeLogic.PIECE_SIZE && y in 0 until CustomWardrobeLogic.PIECES * CustomWardrobeLogic.PIECE_SIZE) {
+                val slot = CustomWardrobeLogic.pieceSlots(card.index)[y / CustomWardrobeLogic.PIECE_SIZE]
+                piece(screen, slot).takeUnless(ItemStack::isEmpty)?.let { return it }
+            }
+            return screen.slotStack(CustomWardrobeLogic.buttonSlot(card.index)).takeUnless(ItemStack::isEmpty)
         }
-        return CustomWardrobeLogic.state(button.hoverName.string, item)
+        return navButtons(screen, cards).firstOrNull { it.contains(mouseX, mouseY) }?.let { screen.slotStack(it.nav.slot) }
     }
 
     private fun piece(screen: AbstractContainerScreen<*>, slot: Int): ItemStack =
@@ -82,7 +91,7 @@ internal object CustomWardrobe : Feature(
     private fun navButtons(screen: AbstractContainerScreen<*>, cards: List<WardrobeCard>): List<NavButton> {
         val y = (cards.maxOfOrNull { it.y + it.height } ?: top()) + NAV_GAP
         val center = screen.width / 2
-        return Nav.entries.filter { !screen.slotStack(it.slot).isEmpty }.map { nav ->
+        return Nav.entries.filter { CustomWardrobeLogic.isPageButton(screen, it.slot) }.map { nav ->
             val x = if (nav == Nav.PREVIOUS) center - NAV_SIZE - 30 else center + 30
             NavButton(nav, x, y)
         }
@@ -93,9 +102,8 @@ internal object CustomWardrobe : Feature(
         ContainerOverlays.drawFrame(graphics, screen, screen.title.string, "click a set to equip", mouseX, mouseY)
         val page = CustomWardrobeLogic.page(screen.title.string)
         val cards = CustomWardrobeLogic.layout(screen.width, top())
-        var tooltip: ItemStack? = null
         for (card in cards) {
-            val state = state(screen, card.index)
+            val state = CustomWardrobeLogic.state(screen, CustomWardrobeLogic.buttonSlot(card.index))
             val hovered = card.contains(mouseX, mouseY) && CustomWardrobeLogic.clickable(state)
             val border = when (state) {
                 WardrobeSlotState.EQUIPPED -> equippedColor
@@ -113,9 +121,6 @@ internal object CustomWardrobe : Feature(
                 val stack = piece(screen, slot)
                 if (stack.isEmpty) return@forEachIndexed
                 graphics.item(stack, pieceX + 1, pieceY + 1)
-                if (mouseX in pieceX until pieceX + CustomWardrobeLogic.PIECE_SIZE &&
-                    mouseY in pieceY until pieceY + CustomWardrobeLogic.PIECE_SIZE
-                ) tooltip = stack
             }
             if (state == WardrobeSlotState.LOCKED || state == WardrobeSlotState.EMPTY) {
                 val text = if (state == WardrobeSlotState.LOCKED) "locked" else "empty"
@@ -134,7 +139,7 @@ internal object CustomWardrobe : Feature(
             val y = nav.firstOrNull()?.y?.plus(4) ?: ((cards.maxOfOrNull { it.y + it.height } ?: top()) + NAV_GAP + 4)
             graphics.text(font, label, (screen.width - font.width(label)) / 2, y, UiTheme.muted, false)
         }
-        tooltip?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
+        hoveredStack(screen, mouseX, mouseY)?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
     }
 
     private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {
@@ -149,12 +154,12 @@ internal object CustomWardrobe : Feature(
             return
         }
         val card = cards.firstOrNull { it.contains(click.x, click.y) } ?: return
-        if (!CustomWardrobeLogic.clickable(state(screen, card.index))) return
+        if (!CustomWardrobeLogic.clickable(CustomWardrobeLogic.state(screen, CustomWardrobeLogic.buttonSlot(card.index)))) return
         ContainerOverlays.clickSlot(screen, CustomWardrobeLogic.buttonSlot(card.index), OverlayButton.LEFT)
     }
 
     private fun turnPage(screen: AbstractContainerScreen<*>, nav: Nav) {
-        if (screen.slotStack(nav.slot).isEmpty || !screen.menu.carried.isEmpty) return
+        if (!CustomWardrobeLogic.isPageButton(screen, nav.slot) || !screen.menu.carried.isEmpty) return
         ContainerOverlays.clickSlot(screen, nav.slot, OverlayButton.LEFT)
     }
 }

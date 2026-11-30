@@ -1,14 +1,20 @@
 package dev.gsm.features.render
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.GsmMod
+import dev.gsm.core.event.KeyClaims
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.skyblock.SkyBlockItemUtil.Metadata
 import dev.gsm.util.InputUtil
 import dev.gsm.util.stripFormatting
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.events.GuiEventListener
+import net.minecraft.client.input.KeyEvent
 
 internal class SearchFocus {
     private var owner: ContainerSearchState? = null
+
+    val hasOwner get() = owner != null
 
     fun heldByOther(state: ContainerSearchState): Boolean = owner != null && owner !== state
 
@@ -16,6 +22,10 @@ internal class SearchFocus {
         val previous = owner
         owner = state
         if (previous !== state) previous?.setFocused(false)
+    }
+
+    fun clear() {
+        owner?.setFocused(false)
     }
 
     fun release(state: ContainerSearchState) {
@@ -29,8 +39,13 @@ internal class SearchFocus {
 
 internal class ContainerSearchState(
     private val focus: SearchFocus = SearchFocus(),
+    private val readClipboard: () -> String,
+    private val writeClipboard: (String) -> Unit,
     private val onTextInputFocusChange: (GuiEventListener, Boolean) -> Unit = { _, _ -> },
 ) : GuiEventListener {
+    constructor(focus: SearchFocus = SearchFocus(), onTextInputFocusChange: (GuiEventListener, Boolean) -> Unit = { _, _ -> }) :
+        this(focus, { client()?.keyboardHandler?.clipboard.orEmpty() }, { client()?.keyboardHandler?.clipboard = it }, onTextInputFocusChange)
+
     var active = false
         private set
     var query = ""
@@ -40,59 +55,103 @@ internal class ContainerSearchState(
 
     private var alternatives = emptyList<List<Term>>()
     private val slots = mutableMapOf<Int, SearchableItem>()
-    private var escapeClearsQuery = false
+    var caret = 0
+        private set
+    private var anchor = 0
+    val selectionStart get() = minOf(anchor, caret)
+    val selectionEnd get() = maxOf(anchor, caret)
+    private var focusVersion = 0
 
     fun reset(keepQuery: Boolean) {
         if (active) toggleFocus()
         if (!keepQuery) clear()
-        escapeClearsQuery = false
         slots.clear()
     }
 
-    fun handleKey(event: KeyPressEvent, focusBinding: String) {
-        if (event.consumed || focus.heldByOther(this)) return
+    fun handleKey(event: KeyPressEvent, focusBinding: String, takeFocus: Boolean = false, claims: KeyClaims = GsmMod.keyClaims) {
+        if (event.consumed) return
         val key = event.key
-        val control = key.hasControlDown()
-        when {
-            control && InputUtil.matchesKey(focusBinding, key) -> toggleFocus()
-            key.key() == InputConstants.KEY_ESCAPE -> {
-                when {
-                    active -> {
-                        toggleFocus()
-                        escapeClearsQuery = query.isNotBlank()
-                    }
-                    escapeClearsQuery -> {
-                        clear()
-                        escapeClearsQuery = false
-                    }
-                    else -> return
-                }
-                event.consume()
-                return
-            }
-            !active -> {
-                escapeClearsQuery = false
-                return
-            }
-            key.key() == InputConstants.KEY_RETURN || key.key() == InputConstants.KEY_NUMPADENTER -> toggleFocus()
-            key.key() == InputConstants.KEY_BACKSPACE -> if (control) clear() else backspace()
-            key.key() == InputConstants.KEY_A && control -> clear()
+        if (key.hasControlDown() && InputUtil.matchesKey(focusBinding, key) && (takeFocus || !focus.heldByOther(this))) {
+            toggleFocus()
+            event.consumeWithText()
+            return
         }
-        escapeClearsQuery = false
-        event.consume()
+        if (!active) return
+        when {
+            key.isEscape || key.isConfirmation -> setFocused(false)
+            key.isSelectAll -> {
+                anchor = 0
+                caret = query.length
+            }
+            key.isCopy || key.isCut -> if (selectionStart != selectionEnd) {
+                writeClipboard(query.substring(selectionStart, selectionEnd))
+                if (key.isCut) replaceSelection("")
+            }
+            key.isPaste -> appendText(readClipboard().replace(lineBreakOrTab, " ").filterNot(Char::isISOControl))
+            editKey(key) -> {
+                val version = focusVersion
+                claims.repeatWhileHeld(key) { if (active && focusVersion == version) editKey(it) }
+            }
+        }
+        if (key.isSelectAll || key.isCopy || key.isCut || key.isPaste) event.consumeWithText() else event.consume()
+    }
+
+    private fun editKey(key: KeyEvent): Boolean {
+        val shift = key.hasShiftDown()
+        val selected = anchor != caret
+        when (key.key()) {
+            InputConstants.KEY_LEFT -> move(if (selected && !shift) selectionStart else previous(), shift)
+            InputConstants.KEY_RIGHT -> move(if (selected && !shift) selectionEnd else next(), shift)
+            InputConstants.KEY_HOME -> move(0, shift)
+            InputConstants.KEY_END -> move(query.length, shift)
+            InputConstants.KEY_BACKSPACE -> {
+                if (!selected && key.hasControlDown()) anchor = previousWord()
+                backspace()
+            }
+            InputConstants.KEY_DELETE -> {
+                if (!selected) anchor = next()
+                replaceSelection("")
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun previous() = if (caret == 0) 0 else query.offsetByCodePoints(caret, -1)
+    private fun next() = if (caret == query.length) caret else query.offsetByCodePoints(caret, 1)
+
+    private fun previousWord(): Int {
+        var at = caret
+        while (at > 0 && query[at - 1].isWhitespace()) at--
+        while (at > 0 && !query[at - 1].isWhitespace()) at--
+        return at
+    }
+
+    private fun move(position: Int, extend: Boolean = false) {
+        caret = position
+        if (!extend) anchor = position
+    }
+
+    private fun replaceSelection(text: String) {
+        val start = selectionStart
+        if (start == selectionEnd && text.isEmpty()) return
+        updateQuery(query.replaceRange(start, selectionEnd, text))
+        move(start + text.length)
     }
 
     fun appendText(text: String) {
-        if (text.isNotEmpty()) updateQuery(query + text)
+        if (text.isNotEmpty()) replaceSelection(text)
     }
 
     fun backspace() {
-        if (query.isNotEmpty()) updateQuery(query.substring(0, query.offsetByCodePoints(query.length, -1)))
+        if (anchor == caret) anchor = previous()
+        replaceSelection("")
     }
 
     fun clear() {
         rememberQuery()
         updateQuery("")
+        move(0)
     }
 
     override fun isFocused() = active
@@ -101,7 +160,9 @@ internal class ContainerSearchState(
         if (active == focused) return
         if (focused) focus.claim(this)
         active = focused
+        focusVersion++
         if (!active) {
+            anchor = caret
             rememberQuery()
             focus.release(this)
         }
@@ -168,6 +229,8 @@ internal class ContainerSearchState(
     }
 
     private companion object {
+        fun client(): Minecraft? = Minecraft.getInstance()
+        val lineBreakOrTab = Regex("""\R|\t""")
         val tokens = Regex("""(?<negated>!)?(?<rarity>@)?(?:"(?<phrase>[^"]*)"?|(?<word>[^\s|"!@][^\s|"]*))|\|""")
     }
 }

@@ -6,6 +6,8 @@ import dev.gsm.util.stripFormatting
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import net.minecraft.client.gui.font.TextFieldHelper
+import net.minecraft.client.input.KeyEvent
 import java.io.IOException
 import java.nio.file.Path
 
@@ -15,6 +17,47 @@ internal enum class SearchLocation(val key: String, val label: String) {
 }
 
 internal data class SearchSign(val inputLines: Int, val currentQuery: String)
+
+internal class SearchQueryEditor(
+    initial: String, private val limit: Int, private val readClipboard: () -> String, writeClipboard: (String) -> Unit,
+) {
+    var value = initial.take(limit)
+        private set
+    private val field = TextFieldHelper({ value }, { value = it }, readClipboard, writeClipboard) { it.length <= limit }
+    val caret get() = field.cursorPos
+    val anchor get() = field.selectionPos
+
+    fun replace(value: String) {
+        field.selectAll()
+        insert(value)
+    }
+
+    fun insert(text: String) {
+        val available = limit - value.length + kotlin.math.abs(caret - anchor)
+        val clipped = text.replace(Regex("""\R|\t"""), " ").filterNot(Char::isISOControl).take(available).dropLastWhile(Char::isHighSurrogate)
+        if (clipped.isNotEmpty()) field.insertText(clipped)
+    }
+
+    fun key(key: KeyEvent) {
+        when {
+            key.isPaste -> insert(readClipboard())
+            key.isCopy -> if (field.isSelecting) field.copy()
+            key.isCut -> if (field.isSelecting) field.cut()
+            else -> field.keyPressed(key)
+        }
+    }
+}
+
+internal data class SearchResultWindow(val first: Int, val count: Int) {
+    companion object {
+        fun fit(total: Int, capacity: Int, offset: Int, reveal: Int = -1): SearchResultWindow {
+            val count = capacity.coerceIn(0, total)
+            var first = offset.coerceIn(0, total - count)
+            if (count > 0 && reveal in 0 until total) first = first.coerceIn(reveal - count + 1, reveal)
+            return SearchResultWindow(first, count)
+        }
+    }
+}
 
 internal object SearchOverlayLogic {
     const val SIGN_LINE_LIMIT = 15
@@ -97,6 +140,14 @@ internal object SearchOverlayLogic {
             .map { it.first }
             .distinct()
             .take(limit)
+    }
+
+    fun filteredHistory(query: String, history: List<String>, suggestions: List<String>): List<String> {
+        val needle = normalizeQuery(query).lowercase()
+        val terms = needle.split(' ')
+        return history.filter { recent ->
+            suggestions.none { it.equals(recent, true) } && (needle.isEmpty() || rank(recent.lowercase(), needle, terms) != null)
+        }
     }
 
     private fun rank(name: String, needle: String, terms: List<String>): Int? {

@@ -95,15 +95,20 @@ private const val LEFT_PANE_SHARE = 0.565f
 private const val MIN_LEFT_PANE = 280f
 private const val MAX_LEFT_PANE = 520f
 
-internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command aliases", parent) {
+internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = CommandAliases.aliases) : GsmSkijaScreen("command aliases", parent) {
     private enum class Field { NAME, COMMAND }
     private class Inputs(val name: UiTextInput, val command: UiTextInput) {
         fun of(field: Field) = if (field == Field.NAME) name else command
     }
-    private data class Focus(val draft: AliasDraft, val field: Field, val before: String)
+    private data class Focus(val draft: AliasDraft, val field: Field)
+    private enum class Part { NAME, COMMAND, DELETE, ALIASES, DEFAULTS, FILTER, GROUP, GROUP_TOGGLE, SHORTCUT, CLOSE }
+    private data class Control(val part: Part, val draft: AliasDraft? = null, val group: Group? = null, val shortcut: String? = null)
+    private var control: Control? = null
+    private var revealRight = false
+    private var unsavedToggle: Control? = null
     private data class Hit(val bounds: UiRect, val activate: (Float) -> Unit)
 
-    private val drafts = AliasDrafts(CommandAliases.aliases)
+    private val drafts = AliasDrafts(store)
     private val inputs = HashMap<AliasDraft, Inputs>()
     private val filterInput = UiTextInput()
     private val leftScroll = UiScroll()
@@ -156,6 +161,7 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         val left = header.x + PANE_LEFT_PAD
         closeBox = MenuCards.closeBox(header)
         draw.close(closeBox)
+        mark(draw, Control(Part.CLOSE), closeBox)
         draw.title("command aliases", left, header.cy, (closeBox.x - 10 - left).coerceAtLeast(0f))
         status?.let { draw.text(it, left, header.bottom - 7, UiTheme.error, UiTheme.smallSize, closeBox.x - left) }
     }
@@ -166,10 +172,7 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         val contentWidth = (contentRight - contentLeft).coerceAtLeast(0f)
 
         val headBox = UiRect(contentLeft, pane.y + PANE_TOP_PAD, contentWidth, PANE_HEAD_HEIGHT)
-        drawPaneHeader(draw, headBox, "your aliases", CommandAliases.enabled, "feature:aliases", seconds) {
-            CommandAliases.enabled = !CommandAliases.enabled
-            saveConfig()
-        }
+        drawPaneHeader(draw, headBox, "your aliases", CommandAliases.enabled, Part.ALIASES, seconds)
 
         val nameW = nameFieldWidth(contentWidth)
         val cmdX = contentLeft + nameW + ARROW_WIDTH
@@ -262,11 +265,14 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
             )
         }
 
+        mark(draw, Control(Part.NAME, draft), nameBox)
+        mark(draw, Control(Part.COMMAND, draft), cmdBox)
         leftHit(nameBox) { x -> focusField(draft, Field.NAME, x, nameBox) }
         leftHit(cmdBox) { x -> focusField(draft, Field.COMMAND, x, cmdBox) }
         if (!isTrailing) {
             draw.close(delete)
-            leftHit(delete) { deleteAlias(draft) }
+            mark(draw, Control(Part.DELETE, draft), delete)
+            leftHit(delete) { activate(Control(Part.DELETE, draft)) }
         }
     }
 
@@ -284,13 +290,11 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         val headWidth = (pane.w - pad * 2).coerceAtLeast(0f)
 
         val headBox = UiRect(innerLeft, pane.y + PANE_TOP_PAD, headWidth, PANE_HEAD_HEIGHT)
-        drawPaneHeader(draw, headBox, "defaults", Shortcuts.enabled, "feature:shortcuts", seconds) {
-            Shortcuts.enabled = !Shortcuts.enabled
-            saveConfig()
-        }
+        drawPaneHeader(draw, headBox, "defaults", Shortcuts.enabled, Part.DEFAULTS, seconds)
 
         val filterBox = UiRect(innerLeft, headBox.bottom + 8f, headWidth, FILTER_HEIGHT)
         filterInput.draw(draw, filterBox, "filter defaults", icon = true, size = UiTheme.smallSize)
+        mark(draw, Control(Part.FILTER), filterBox)
         pinnedHits += Hit(filterBox) { x -> focusFilter(x, filterBox) }
 
         val listTop = filterBox.bottom + 8f
@@ -314,6 +318,13 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
                 val expanded = filtering || group in expandedGroups
                 val groupHeight = groupBoxHeight(entries.size, cols, expanded)
                 val box = UiRect(innerLeft, y, listWidth, groupHeight)
+                val selected = control
+                if (revealRight && selected?.group == group) {
+                    val index = entries.indexOfFirst { it.first == selected.shortcut }
+                    val top = y - origin + if (index < 0) 0f else GROUP_HEADER_HEIGHT + 1f + index / cols * (DEFAULT_CARD_H + DEFAULT_GRID_GAP)
+                    rightScroll.reveal(top, top + if (index < 0) GROUP_HEADER_HEIGHT else DEFAULT_CARD_H)
+                    revealRight = false
+                }
                 if (rightViewport.intersects(box)) {
                     drawDefaultGroup(draw, group, entries, box, cols, expanded, filtering, overridden, seconds)
                 }
@@ -360,16 +371,14 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         draw.toggle(toggleBox, animate("group:${group.name}", groupOn, seconds))
         if (!Shortcuts.enabled) draw.fill(toggleBox, groupDimmedToggle, toggleBox.h / 2)
 
+        mark(draw, Control(Part.GROUP_TOGGLE, group = group), toggleHit)
+        if (!filtering) mark(draw, Control(Part.GROUP, group = group), expandHit)
         rightHit(toggleHit) {
-            blurAll()
-            Shortcuts.setGroupOn(group, !groupOn)
-            saveConfig()
+            activate(Control(Part.GROUP_TOGGLE, group = group))
         }
         if (!filtering) {
             rightHit(expandHit) {
-                blurAll()
-                if (!expandedGroups.add(group)) expandedGroups.remove(group)
-                rightHits.clear()
+                activate(Control(Part.GROUP, group = group))
             }
         }
 
@@ -440,10 +449,10 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
             tooltip = "/${shortcut.command}"
         }
         if (overridden) return
+        val button = Control(Part.SHORTCUT, group = shortcut.group, shortcut = name)
+        mark(draw, button, card)
         rightHit(card) {
-            blurAll()
-            Shortcuts.setDefaultOn(name, !on)
-            saveConfig()
+            activate(button)
         }
     }
 
@@ -452,18 +461,16 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         box: UiRect,
         label: String,
         on: Boolean,
-        key: String,
+        part: Part,
         seconds: Float,
-        toggle: () -> Unit,
     ) {
         val toggleBox = UiRect(box.right - PANE_TOGGLE_W, box.cy - PANE_TOGGLE_H / 2, PANE_TOGGLE_W, PANE_TOGGLE_H)
         draw.rowHover(box)
         draw.text(label, box.x + 4f, box.cy, UiTheme.secondary, UiTheme.smallSize, toggleBox.x - box.x - 12f, strong = true)
-        draw.toggle(toggleBox, animate(key, on, seconds))
-        pinnedHits += Hit(box) {
-            blurAll()
-            toggle()
-        }
+        draw.toggle(toggleBox, animate(part.name, on, seconds))
+        val button = Control(part)
+        mark(draw, button, box)
+        pinnedHits += Hit(box) { activate(button) }
     }
 
     private fun overriddenDefaults(): Set<String> =
@@ -538,11 +545,12 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         inputs.getOrPut(draft) { Inputs(UiTextInput(draft.name), UiTextInput(draft.command)) }
 
     private fun focusField(draft: AliasDraft, field: Field, x: Float, box: UiRect) {
+        control = Control(if (field == Field.NAME) Part.NAME else Part.COMMAND, draft)
         filterInput.active = false
         val current = focus
         if (current == null || current.draft !== draft || current.field != field) {
             blurDraft()
-            focus = Focus(draft, field, inputsFor(draft).of(field).value)
+            focus = Focus(draft, field)
         }
         val prefix = if (field == Field.NAME) "/" else ""
         val content = UiTextInput.content(box, prefix = prefix, mono = true, size = FIELD_FONT_SIZE)
@@ -550,15 +558,17 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
     }
 
     private fun focusStart(draft: AliasDraft, field: Field) {
+        control = Control(if (field == Field.NAME) Part.NAME else Part.COMMAND, draft)
         filterInput.active = false
         val input = inputsFor(draft).of(field)
-        focus = Focus(draft, field, input.value)
+        focus = Focus(draft, field)
         input.active = true
         reveal = draft
     }
 
     private fun focusFilter(x: Float, box: UiRect) {
         blurDraft()
+        control = Control(Part.FILTER)
         filterInput.focus(x, UiTextInput.content(box, icon = true, size = UiTheme.smallSize), size = UiTheme.smallSize)
     }
 
@@ -574,9 +584,9 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         commit(current.draft)
     }
 
-    private fun commit(draft: AliasDraft) {
-        if (draft !in drafts.drafts) return
-        storeAction("could not save aliases") {
+    private fun commit(draft: AliasDraft): Boolean {
+        if (draft !in drafts.drafts) return true
+        return storeAction("could not save aliases") {
             if (drafts.commit(draft)) {
                 val fields = inputsFor(draft)
                 if (fields.name.value != draft.name) fields.name.replace(draft.name)
@@ -606,13 +616,88 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         }
     }
 
-    private fun nextField(current: Focus, backward: Boolean): Pair<AliasDraft, Field>? {
-        if (backward && current.field == Field.COMMAND) return current.draft to Field.NAME
-        if (!backward && current.field == Field.NAME) return current.draft to Field.COMMAND
-        val rows = drafts.drafts
-        val step = if (backward) -1 else 1
-        val next = rows.getOrNull(rows.indexOf(current.draft) + step) ?: return null
-        return next to if (backward) Field.COMMAND else Field.NAME
+    private fun mark(draw: UiDraw, target: Control, box: UiRect) {
+        if (control == target) draw.border(box, UiTheme.accent)
+    }
+
+    private fun moveFocus(backward: Boolean) {
+        keepTrailingRow()
+        val controls = buildList {
+            for (draft in drafts.drafts) {
+                add(Control(Part.NAME, draft))
+                add(Control(Part.COMMAND, draft))
+                if (!isBlankNew(draft)) add(Control(Part.DELETE, draft))
+            }
+            add(Control(Part.ALIASES))
+            add(Control(Part.DEFAULTS))
+            add(Control(Part.FILTER))
+            val filtering = filterInput.value.isNotBlank()
+            val overridden = overriddenDefaults()
+            for ((group, entries) in filterDefaultGroups(defaultsByGroup, filterInput.value)) {
+                if (!filtering) add(Control(Part.GROUP, group = group))
+                add(Control(Part.GROUP_TOGGLE, group = group))
+                if (filtering || group in expandedGroups) {
+                    for ((alias, _) in entries) if (alias !in overridden) add(Control(Part.SHORTCUT, group = group, shortcut = alias))
+                }
+            }
+            add(Control(Part.CLOSE))
+        }
+        val next = nextEditorControl(controls, control, backward)
+        blurAll()
+        control = next
+        reveal = next.draft
+        revealRight = next.group != null
+        when (next.part) {
+            Part.NAME -> focusStart(checkNotNull(next.draft), Field.NAME)
+            Part.COMMAND -> focusStart(checkNotNull(next.draft), Field.COMMAND)
+            Part.FILTER -> filterInput.active = true
+            else -> Unit
+        }
+    }
+
+    private fun activate(target: Control) {
+        if (target.part != Part.DELETE && target.part != Part.CLOSE) blurAll()
+        control = target
+        when (target.part) {
+            Part.CLOSE -> onClose()
+            Part.DELETE -> {
+                deleteAlias(checkNotNull(target.draft))
+                if (target.draft !in drafts.drafts) control = null
+            }
+            Part.ALIASES -> {
+                CommandAliases.enabled = !CommandAliases.enabled
+                saveToggle(target)
+            }
+            Part.DEFAULTS -> {
+                Shortcuts.enabled = !Shortcuts.enabled
+                saveToggle(target)
+            }
+            Part.GROUP -> {
+                val group = checkNotNull(target.group)
+                if (!expandedGroups.add(group)) expandedGroups.remove(group)
+                rightHits.clear()
+            }
+            Part.GROUP_TOGGLE -> {
+                val group = checkNotNull(target.group)
+                Shortcuts.setGroupOn(group, !Shortcuts.isGroupOn(group))
+                saveToggle(target)
+            }
+            Part.SHORTCUT -> {
+                val alias = checkNotNull(target.shortcut)
+                Shortcuts.setDefaultOn(alias, !Shortcuts.isDefaultOn(alias))
+                saveToggle(target)
+            }
+            Part.NAME -> focusStart(checkNotNull(target.draft), Field.NAME)
+            Part.COMMAND -> focusStart(checkNotNull(target.draft), Field.COMMAND)
+            Part.FILTER -> filterInput.active = true
+        }
+    }
+
+    private fun saveToggle(target: Control): Boolean {
+        val ok = saveConfig()
+        unsavedToggle = if (ok) null else target
+        status = if (ok) null else "could not save settings"
+        return ok
     }
 
     private fun reason(problem: DraftProblem): String = when (problem) {
@@ -621,21 +706,24 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         DraftProblem.DUPLICATE -> "name already used"
     }
 
-    private inline fun storeAction(failure: String, action: () -> Unit) {
+    private inline fun storeAction(failure: String, action: () -> Unit): Boolean =
         try {
             action()
             status = null
+            true
         } catch (error: IOException) {
             logger.warn("Alias editor: $failure", error)
             status = failure
+            false
         } catch (error: IllegalArgumentException) {
             logger.warn("Alias editor: $failure", error)
             status = failure
+            false
         }
-    }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        control = null
         val x = toUi(event.x())
         val y = toUi(event.y())
         if (closeBox.contains(x, y)) {
@@ -677,6 +765,14 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
+        if (event.key() == InputConstants.KEY_TAB) {
+            moveFocus(event.hasShiftDown())
+            return true
+        }
+        if (focus == null && !filterInput.active && control != null && event.isConfirmation) {
+            activate(checkNotNull(control))
+            return true
+        }
         if (filterInput.active) {
             if (event.isEscape) {
                 if (filterInput.value.isNotEmpty()) {
@@ -687,7 +783,7 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
                 }
                 return true
             }
-            if (event.isConfirmation || event.key() == InputConstants.KEY_TAB) {
+            if (event.isConfirmation) {
                 filterInput.active = false
                 return true
             }
@@ -700,18 +796,8 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         val current = focus ?: return super.keyPressed(event)
         val input = inputsFor(current.draft).of(current.field)
         when {
-            event.isEscape -> {
-                input.replace(current.before)
-                input.active = false
-                focus = null
-                sync(current.draft)
-            }
+            event.isEscape -> onClose()
             event.isConfirmation -> blurDraft()
-            event.key() == InputConstants.KEY_TAB -> {
-                val next = nextField(current, event.hasShiftDown())
-                blurDraft()
-                if (next != null && next.first in drafts.drafts) focusStart(next.first, next.second)
-            }
             input.key(event) -> sync(current.draft)
         }
         return true
@@ -732,8 +818,34 @@ internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command alia
         rightScroll.reset()
     }
 
+    public override fun canClose(): Boolean {
+        for (draft in drafts.drafts.filterNot(::isBlankNew)) {
+            val problem = drafts.problem(draft)
+            if (problem != null || !commit(draft)) {
+                val field = when (problem) {
+                    DraftProblem.NO_COMMAND -> Field.COMMAND
+                    DraftProblem.BAD_NAME, DraftProblem.DUPLICATE -> Field.NAME
+                    null -> focus?.takeIf { it.draft === draft }?.field ?: Field.NAME
+                }
+                focus?.let { inputsFor(it.draft).of(it.field).active = false }
+                focusStart(draft, field)
+                if (problem != null) status = reason(problem)
+                return false
+            }
+        }
+        val toggle = unsavedToggle ?: return true
+        if (saveToggle(toggle)) return true
+        focus?.let { inputsFor(it.draft).of(it.field).active = false }
+        focus = null
+        filterInput.active = false
+        control = toggle
+        revealRight = toggle.group != null
+        return false
+    }
+
     override fun removed() {
-        blurAll()
+        focus?.let { inputsFor(it.draft).of(it.field).active = false }
+        filterInput.active = false
         reveal = null
         leftScroll.release()
         rightScroll.release()

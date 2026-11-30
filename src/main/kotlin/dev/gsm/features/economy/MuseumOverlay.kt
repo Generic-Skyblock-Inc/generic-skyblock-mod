@@ -18,27 +18,30 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.features.overlay.StorageProfileSelector
-import dev.gsm.mixin.AbstractContainerScreenAccess
-import dev.gsm.util.drawOverlayPanel
+import dev.gsm.util.containerBounds
+import dev.gsm.util.occupiedOverlayBounds
+import dev.gsm.util.reserveOverlayBounds
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import kotlinx.coroutines.Job
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
+import kotlin.math.floor
+import kotlin.math.sign
 
 internal object MuseumOverlay : Feature(
-    "museum_overlay", "Museum Overlay", "lists undonated items you carry and the cheapest missing ones", Category.ECONOMY,
+    "museum_overlay", "museum overlay", "lists undonated items you carry and the cheapest missing ones", Category.ECONOMY,
     islands = setOf(SkyBlockIsland.HUB),
 ) {
     private const val PANEL_BORDER = 0xFFB08A3E.toInt()
-    private const val PANEL_GAP = 4
-    private const val PANEL_PADDING = 9
+    private const val PANEL_PADDING = 4
     private const val MAX_PANEL_WIDTH = 220
-    private const val MAX_OWNED_LINES = 10
     private const val FAILED_RETRY_MS = 60_000L
 
     private val cheapestCount = slider("cheapest_count", "cheapest missing items shown", 5.0, 1.0..15.0)
@@ -67,9 +70,24 @@ internal object MuseumOverlay : Feature(
     private var loadJob: Job? = null
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var inputs: Inputs? = null
-    private var lines: List<Component> = emptyList()
+    private data class Row(val name: Component, val price: String = "")
+
+    private var lines: List<Row> = emptyList()
+    private var preferredWidth = 0
+    private var offset = 0
+    private var shown: MuseumOverlayLogic.Panel? = null
 
     init {
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
+            if (screen !is AbstractContainerScreen<*> || !MuseumOverlayLogic.isMuseumMenu(screen.title.string)) return@register
+            ScreenMouseEvents.allowMouseScroll(screen).register { _, x, y, _, dy ->
+                val panel = shown ?: return@register true
+                if (!enabled || screen !== currentScreen || !panel.scrollable) return@register true
+                if (!panel.bounds.contains(floor(x).toInt(), floor(y).toInt())) return@register true
+                offset = (offset - sign(dy).toInt()).coerceIn(0, lines.size - panel.count)
+                false
+            }
+        }
         GsmMod.events.subscribe<ChatMessageEvent> { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }
@@ -113,6 +131,7 @@ internal object MuseumOverlay : Feature(
             clearScreen()
             return
         }
+        if (currentScreen !== screen) clearScreen()
         currentScreen = screen
         val api = HypixelApiSettings.api
         val key = api.keyState()
@@ -134,6 +153,10 @@ internal object MuseumOverlay : Feature(
         if (next == inputs) return
         inputs = next
         lines = render(next)
+        val font = client.font
+        val widest = lines.maxOf { font.width(it.name) + if (it.price.isEmpty()) 0 else 4 + font.width(it.price) }
+        preferredWidth = minOf(MAX_PANEL_WIDTH, widest + 2 * PANEL_PADDING + 1)
+        shown = null
     }
 
     private fun requestIfDue(api: HypixelApi, request: Request) {
@@ -174,39 +197,39 @@ internal object MuseumOverlay : Feature(
             }
         }
 
-    private fun render(inputs: Inputs): List<Component> {
-        val header = Component.literal("museum").withStyle(ChatFormatting.GOLD)
+    private fun render(inputs: Inputs): List<Row> {
+        val header = Row(Component.literal("museum").withStyle(ChatFormatting.GOLD))
         inputs.keyIssue?.let { return listOf(header, gray(it)) }
         val data = when (val state = inputs.load) {
             null, is Load.Loading -> return listOf(header, gray("loading donations"))
-            is Load.Failed -> return listOf(header, Component.literal(state.reason).withStyle(ChatFormatting.RED))
+            is Load.Failed -> return listOf(header, Row(Component.literal(state.reason).withStyle(ChatFormatting.RED)))
             is Load.Ready -> state.data
         }
         val donated = when (val donations = data.donations) {
-            MuseumDonations.Hidden -> return listOf(header, gray("museum API is off for this profile"))
+            MuseumDonations.Hidden -> return listOf(header, gray("museum api is off for this profile"))
             is MuseumDonations.Known -> donations.ids
         }
         val prices = GsmMod.prices.currentSnapshot()
         val summary = MuseumOverlayLogic.summarize(data.catalog, donated, inputs.owned, prices::unitPrice, inputs.limit)
         return buildList {
-            add(header.copy().append(Component.literal(" ${summary.missing} missing").withStyle(ChatFormatting.DARK_GRAY)))
+            add(Row(header.name.copy().append(Component.literal(" ${summary.missing} missing").withStyle(ChatFormatting.GRAY))))
             if (summary.owned.isNotEmpty()) {
-                add(Component.literal("undonated items in inventory").withStyle(ChatFormatting.GREEN))
-                summary.owned.take(MAX_OWNED_LINES).forEach { add(pickLine(it)) }
-                if (summary.owned.size > MAX_OWNED_LINES) add(gray("+${summary.owned.size - MAX_OWNED_LINES} more"))
+                add(Row(Component.literal("undonated items in inventory").withStyle(ChatFormatting.GREEN)))
+                summary.owned.forEach { add(pickLine(it)) }
             }
             if (summary.cheapest.isNotEmpty()) {
-                add(Component.literal("cheapest missing").withStyle(ChatFormatting.YELLOW))
+                add(Row(Component.literal("cheapest missing").withStyle(ChatFormatting.YELLOW)))
                 summary.cheapest.forEach { add(pickLine(it)) }
+            }
+            if (summary.remaining.isNotEmpty()) {
+                add(Row(Component.literal("other missing items").withStyle(ChatFormatting.YELLOW)))
+                summary.remaining.forEach { add(pickLine(it)) }
             }
         }
     }
 
-    private fun pickLine(pick: MuseumOverlayLogic.Pick): Component {
-        val line = Component.literal(" ${pick.entry.name}").withStyle(ChatFormatting.WHITE)
-        val price = pick.price ?: return line
-        return line.append(Component.literal(" ${formatCoins(price)}").withStyle(ChatFormatting.GOLD))
-    }
+    private fun pickLine(pick: MuseumOverlayLogic.Pick): Row =
+        Row(Component.literal(pick.entry.name), pick.price?.let(::formatCoins) ?: "")
 
     private fun donationLine(stack: ItemStack): Component? {
         if (!GsmMod.skyBlock.inSkyBlock) return null
@@ -232,17 +255,47 @@ internal object MuseumOverlay : Feature(
         load = null
     }
 
-    private fun gray(text: String): Component = Component.literal(text).withStyle(ChatFormatting.GRAY)
+    private fun gray(text: String) = Row(Component.literal(text).withStyle(ChatFormatting.GRAY))
 
     private fun draw(event: ContainerRenderEvent) {
         val font = Minecraft.getInstance().font
-        val bounds = event.screen as AbstractContainerScreenAccess
-        val width = minOf(MAX_PANEL_WIDTH, lines.maxOf(font::width) + PANEL_PADDING)
-        val x = bounds.`gsm$getLeftPos`() + bounds.`gsm$getImageWidth`() + PANEL_GAP
-        drawOverlayPanel(event.graphics, x, bounds.`gsm$getTopPos`(), width, lines, PANEL_BORDER, 0xE6)
+        val screen = event.screen
+        val graphics = event.graphics
+        val rowHeight = font.lineHeight + 2
+        val panel = MuseumOverlayLogic.panel(containerBounds(screen), screen.width, screen.height, preferredWidth, rowHeight,
+            lines.size, offset, occupiedOverlayBounds(screen))
+        shown = panel
+        if (panel == null) return
+        offset = panel.first
+        val bounds = panel.bounds
+        reserveOverlayBounds(screen, bounds)
+        val (x, y, width, height) = bounds
+        graphics.fill(x, y, x + width, y + height, 0xE6171C20.toInt())
+        graphics.outline(x, y, width, height, PANEL_BORDER)
+        val right = x + width - PANEL_PADDING
+        for (i in 0 until panel.count) {
+            val row = lines[panel.first + i]
+            val top = y + PANEL_PADDING + i * rowHeight
+            val priceWidth = font.width(row.price)
+            val nameWidth = MuseumOverlayLogic.nameWidth(bounds.textWidth, priceWidth)
+            val label = font.plainSubstrByWidth(row.name.string, nameWidth)
+            graphics.text(font, label, x + PANEL_PADDING, top, row.name.style.color?.value?.or(0xFF000000.toInt()) ?: -1, false)
+            val price = font.plainSubstrByWidth(row.price, bounds.textWidth)
+            graphics.text(font, price, right - font.width(price), top, 0xFFFFAA00.toInt(), false)
+            if (label != row.name.string && event.mouseX in x until right && event.mouseY in top until top + rowHeight) {
+                graphics.setTooltipForNextFrame(font, row.name, event.mouseX, event.mouseY)
+            }
+        }
+        if (panel.scrollable) {
+            val range = "${offset + 1}-${offset + panel.count}/${lines.size}"
+            val hint = if (font.width("scroll $range") <= bounds.textWidth) "scroll $range" else range
+            graphics.text(font, font.plainSubstrByWidth(hint, bounds.textWidth), x + PANEL_PADDING, y + height - PANEL_PADDING - rowHeight, 0xFFBBBBBB.toInt(), false)
+        }
     }
 
     private fun clearScreen() {
+        offset = 0
+        shown = null
         currentScreen = null
         inputs = null
         lines = emptyList()

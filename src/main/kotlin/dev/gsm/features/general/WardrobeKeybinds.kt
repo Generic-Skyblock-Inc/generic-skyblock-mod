@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal object WardrobeKeybinds : Feature(
-    "wardrobe_keybinds", "Wardrobe Keybinds", "equip armor, equipment and loadouts with keys", Category.GENERAL,
+    "wardrobe_keybinds", "wardrobe keybinds", "equip armor, equipment and loadouts with keys", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val equipKeys = WardrobeLogic.defaultEquipKeys.mapIndexed { index, key ->
@@ -49,8 +49,9 @@ internal object WardrobeKeybinds : Feature(
             if (!slot.isActive || !slot.hasItem() || slot.container === player.inventory) return@listen
             if (slotNumber in menu.equipSlots) {
                 if (menu == WardrobeMenu.LOADOUTS && loadoutState(slot.item) != WardrobeSlotState.READY) return@listen
+                if (menu != WardrobeMenu.LOADOUTS && !CustomWardrobeLogic.clickable(CustomWardrobeLogic.state(screen, slotNumber))) return@listen
                 if (preventUnequip.value && WardrobeLogic.isEquippedButton(buttonName(slot.item))) return@listen
-            }
+            } else if (menu != WardrobeMenu.LOADOUTS && !CustomWardrobeLogic.isPageButton(screen, slotNumber)) return@listen
             gameMode.handleContainerInput(screen.menu.containerId, slotNumber, 0, ContainerInput.PICKUP, player)
         }
     }

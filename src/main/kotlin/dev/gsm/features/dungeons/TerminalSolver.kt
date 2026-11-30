@@ -37,7 +37,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object TerminalSolver : Feature(
-    "terminal_solvers", "Terminal Solvers", "shows which slots to click", Category.DUNGEONS,
+    "terminal_solvers", "terminal solvers", "shows which slots to click", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ), ContainerOverlay {
     private const val CELL_GAP = 2
@@ -95,6 +95,17 @@ internal object TerminalSolver : Feature(
     override fun covers(screen: AbstractContainerScreen<*>): Boolean =
         enabled && customGui.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.shows(screen) &&
             terminalFor(screen) != null
+
+    override fun isDismissed(screen: AbstractContainerScreen<*>) =
+        enabled && customGui.value && target.isDismissed(screen) && terminalFor(screen) != null
+
+    override fun restore(screen: AbstractContainerScreen<*>) = target.restore(screen)
+
+    override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
+        val type = TerminalType.fromTitle(screen.title.string) ?: return null
+        val index = customGuiLayout(screen, type).slotAt(mouseX, mouseY) ?: return null
+        return screen.chestSlots().getOrNull(index)?.takeIf { it.isActive }?.item
+    }
 
     private fun bindCustomGui(screen: AbstractContainerScreen<*>) {
         target.bind(screen)

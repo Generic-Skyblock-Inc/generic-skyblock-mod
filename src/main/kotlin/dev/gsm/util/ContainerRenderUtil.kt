@@ -2,6 +2,7 @@ package dev.gsm.util
 
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.mixin.InventoryButtonsScreenAccess
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -9,6 +10,8 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
+import java.util.WeakHashMap
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -21,6 +24,87 @@ private const val TEXT_SHADOW_SIZE = 1
 internal data class ContainerPanelBounds(val x: Int, val y: Int, val width: Int, val height: Int) {
     val textWidth: Int get() = (width - 2 * PANEL_PADDING).coerceAtLeast(0)
     val textHeight: Int get() = (height - 2 * PANEL_PADDING).coerceAtLeast(0)
+
+    fun intersects(other: ContainerPanelBounds): Boolean =
+        x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height
+
+    fun contains(px: Int, py: Int): Boolean = px in x until x + width && py in y until y + height
+}
+
+internal enum class PanelSide { LEFT, RIGHT }
+
+private val reservations = WeakHashMap<AbstractContainerScreen<*>, MutableSet<ContainerPanelBounds>>()
+
+internal fun beginOverlayFrame(screen: AbstractContainerScreen<*>) {
+    reservations[screen]?.clear()
+}
+
+internal fun reserveOverlayBounds(screen: AbstractContainerScreen<*>, bounds: ContainerPanelBounds) {
+    if (bounds.width > 0 && bounds.height > 0) reservations.getOrPut(screen) { linkedSetOf() }.add(bounds)
+}
+
+internal fun occupiedOverlayBounds(screen: AbstractContainerScreen<*>): List<ContainerPanelBounds> =
+    reservations[screen]?.toList().orEmpty()
+
+internal fun containerBounds(screen: AbstractContainerScreen<*>): ContainerPanelBounds {
+    val access = screen as AbstractContainerScreenAccess
+    return ContainerPanelBounds(
+        access.`gsm$getLeftPos`(), access.`gsm$getTopPos`(), access.`gsm$getImageWidth`(),
+        (screen as InventoryButtonsScreenAccess).`gsm$getImageHeight`(),
+    )
+}
+
+internal fun placeUnoccupiedPanel(
+    preferred: ContainerPanelBounds, area: ContainerPanelBounds, occupied: List<ContainerPanelBounds>,
+): ContainerPanelBounds? {
+    if (preferred.width !in 1..area.width || preferred.height !in 1..area.height) return null
+    val xRange = area.x..area.x + area.width - preferred.width
+    val yRange = area.y..area.y + area.height - preferred.height
+    val x = preferred.x.coerceIn(xRange)
+    val y = preferred.y.coerceIn(yRange)
+    val first = preferred.copy(x = x, y = y)
+    if (occupied.none(first::intersects)) return first
+    val xs = mutableSetOf(x, xRange.first, xRange.last)
+    val ys = mutableSetOf(y, yRange.first, yRange.last)
+    for (rect in occupied) {
+        xs += rect.x - preferred.width
+        xs += rect.x + rect.width
+        ys += rect.y - preferred.height
+        ys += rect.y + rect.height
+    }
+    var best: ContainerPanelBounds? = null
+    var distance = Int.MAX_VALUE
+    for (left in xs) for (top in ys) {
+        val offset = abs(left - x) + abs(top - y)
+        if (left !in xRange || top !in yRange || offset >= distance) continue
+        val candidate = first.copy(x = left, y = top)
+        if (occupied.none(candidate::intersects)) {
+            best = candidate
+            distance = offset
+        }
+    }
+    return best
+}
+
+internal fun placeSidePanel(
+    screen: AbstractContainerScreen<*>, preferredSide: PanelSide, width: Int, height: Int, preferredY: Int,
+): ContainerPanelBounds? = placeSidePanel(
+    containerBounds(screen), screen.width, screen.height, preferredSide, width, height, preferredY, occupiedOverlayBounds(screen),
+)
+
+internal fun placeSidePanel(
+    container: ContainerPanelBounds, screenWidth: Int, screenHeight: Int, preferredSide: PanelSide,
+    width: Int, height: Int, preferredY: Int, occupied: List<ContainerPanelBounds>,
+): ContainerPanelBounds? {
+    val leftEdge = (container.x - PANEL_LINE_GAP).coerceIn(0, screenWidth)
+    val rightEdge = (container.x + container.width + PANEL_LINE_GAP).coerceIn(0, screenWidth)
+    fun place(side: PanelSide): ContainerPanelBounds? {
+        val area = if (side == PanelSide.LEFT) ContainerPanelBounds(0, 0, leftEdge, screenHeight)
+        else ContainerPanelBounds(rightEdge, 0, screenWidth - rightEdge, screenHeight)
+        val x = if (side == PanelSide.LEFT) leftEdge - width else rightEdge
+        return placeUnoccupiedPanel(ContainerPanelBounds(x, preferredY, width, height), area, occupied)
+    }
+    return place(preferredSide) ?: place(if (preferredSide == PanelSide.LEFT) PanelSide.RIGHT else PanelSide.LEFT)
 }
 
 internal fun overlayViewport(
@@ -52,11 +136,12 @@ internal fun placeOverlayPanel(
 
 internal fun placeChestHeader(
     screenWidth: Int, screenHeight: Int, containerLeft: Int, containerTop: Int, containerWidth: Int,
-    width: Int, height: Int, rightAligned: Boolean = false,
+    width: Int, height: Int, rightAligned: Boolean = false, occupied: List<ContainerPanelBounds> = emptyList(),
 ): ContainerPanelBounds? {
     val x = if (rightAligned) containerLeft + containerWidth - width else containerLeft + (containerWidth - width) / 2
     val available = ContainerPanelBounds(0, 0, screenWidth, minOf(screenHeight, containerTop - PANEL_LINE_GAP))
-    return placeOverlayPanel(x, containerTop - height - PANEL_LINE_GAP, width, height, available)
+    val preferred = placeOverlayPanel(x, containerTop - height - PANEL_LINE_GAP, width, height, available) ?: return null
+    return placeUnoccupiedPanel(preferred, available, occupied)
 }
 
 internal fun fittedContainerTextScale(
@@ -213,8 +298,9 @@ fun drawChestHeader(
     val bounds = screen as AbstractContainerScreenAccess
     val placement = placeChestHeader(
         guiWidth, graphics.guiHeight(), bounds.`gsm$getLeftPos`(), bounds.`gsm$getTopPos`(), bounds.`gsm$getImageWidth`(),
-        preferredWidth, height, rightAligned,
+        preferredWidth, height, rightAligned, occupiedOverlayBounds(screen),
     ) ?: return
+    reserveOverlayBounds(screen, placement)
     drawPanel(graphics, placement, lines, borderColor, bgAlpha)
 }
 

@@ -58,11 +58,15 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
     }
 
     private fun addBackButton() {
-        addRenderableWidget(Button.builder(Component.literal("back")) {
-            session = null
-            stacks.clear()
-            rebuildWidgets()
-        }.bounds(MARGIN, MARGIN, BACK_WIDTH, BUTTON_HEIGHT).build())
+        addRenderableWidget(Button.builder(Component.literal("back")) { onClose() }
+            .bounds(MARGIN, MARGIN, BACK_WIDTH, BUTTON_HEIGHT).build())
+    }
+
+    override fun onClose() {
+        if (session == null) return super.onClose()
+        session = null
+        stacks.clear()
+        rebuildWidgets()
     }
 
     private fun pickerLabel(type: TerminalType): String {
@@ -132,7 +136,7 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
             val itemX = cell.x + (cell.size - ITEM_SIZE) / 2
             val itemY = cell.y + (cell.size - ITEM_SIZE) / 2
             graphics.item(stack, itemX, itemY)
-            graphics.itemDecorations(font, stack, itemX, itemY)
+            graphics.itemDecorations(font, stack, itemX, itemY, view.label)
             if (inside) hovered = stack
         }
         hovered?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }

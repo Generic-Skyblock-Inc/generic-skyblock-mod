@@ -28,6 +28,9 @@ internal object ProfileLayout {
         }
     }
 
+    fun cycle(index: Int, step: Int, count: Int): Int =
+        if (count > 0) (index + step).mod(count) else 0
+
     fun columns(availableWidth: Int, cell: Int, max: Int): Int = (availableWidth / cell).coerceIn(1, max)
 
     fun cell(index: Int, columns: Int, x: Int, y: Int): Rect =

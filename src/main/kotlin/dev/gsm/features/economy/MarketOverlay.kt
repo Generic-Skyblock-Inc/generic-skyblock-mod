@@ -21,7 +21,7 @@ import net.minecraft.world.inventory.Slot
 import java.lang.ref.WeakReference
 
 internal object MarketOverlay : Feature(
-    "market_overlay", "AH & Bazaar Overlays", "highlights auctions and orders with market values", Category.ECONOMY,
+    "market_overlay", "ah & bazaar overlays", "highlights auctions and orders with market values", Category.ECONOMY,
     defaultEnabled = true,
 ) {
     private val highlightAhDeals = group("auctions") { toggle("highlight_ah_deals", "highlight auction deals", true) }
@@ -66,6 +66,11 @@ internal object MarketOverlay : Feature(
         return cache.prepare(screen, GsmMod.prices.currentSnapshot(), current, screenTitle)
     }
 
+    fun listingHighlight(screen: AbstractContainerScreen<*>, slot: Int): MarketOverlayLogic.Highlight? {
+        if (!enabled || !highlightAhDeals.value || prepare(screen) != Menu.AUCTION) return null
+        return analysis(screen.menu.getSlot(slot)).highlight
+    }
+
     private fun render(event: ContainerRenderEvent) {
         val menu = prepare(event.screen) ?: return
         when (menu) {
@@ -78,11 +83,10 @@ internal object MarketOverlay : Feature(
             if (!slot.isActive || !slot.hasItem()) continue
             val highlight = analysis(slot).highlight ?: continue
             event.highlightSlot(slot, highlight.color)
-            val label = highlight.label ?: continue
             val stacked = slot.item.count > 1
             val x = slotScreenX(event.screen, slot)
             val y = slotScreenY(event.screen, slot) + if (stacked) 3 else 8
-            drawFittedSlotBadge(event.graphics, x, y, label, -1, if (stacked) 0.55f else 0.65f)
+            drawFittedSlotBadge(event.graphics, x, y, highlight.label, -1, if (stacked) 0.55f else 0.65f)
         }
     }
 

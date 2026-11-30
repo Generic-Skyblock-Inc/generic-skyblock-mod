@@ -15,6 +15,12 @@ import net.minecraft.network.chat.Component
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+internal fun <T> nextEditorControl(controls: List<T>, current: T?, backward: Boolean): T {
+    val index = controls.indexOf(current)
+    if (index < 0) return if (backward) controls.last() else controls.first()
+    return controls[(index + if (backward) -1 else 1).mod(controls.size)]
+}
+
 abstract class GsmSkijaScreen internal constructor(title: String, protected val parent: Screen?) : Screen(Component.literal(title)) {
     private var previousFrame = 0L
     private var renderedScale: Float? = null
@@ -56,8 +62,10 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
 
     internal abstract fun draw(draw: UiDraw, seconds: Float)
 
+    protected open fun canClose(): Boolean = true
+
     override fun onClose() {
-        minecraft.gui.setScreen(parent)
+        if (canClose()) minecraft.gui.setScreen(parent)
     }
 
     protected fun applyUiMode() {
@@ -81,8 +89,8 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
 
         internal fun closeSurface() = surface.close()
 
-        internal fun menuScreen(parent: Screen?, focus: Feature? = null): GsmSkijaScreen =
-            if (GsmSettings.usesClickGui) GsmClickGuiScreen(parent, null, focus) else GsmConfigScreen(parent, focus)
+        internal fun menuScreen(parent: Screen?, focus: Feature? = null, query: String = ""): GsmSkijaScreen =
+            if (GsmSettings.usesClickGui) GsmClickGuiScreen(parent, null, focus, query) else GsmConfigScreen(parent, focus, query)
 
         internal fun saveConfig(): Boolean = try {
             GsmMod.config.save()

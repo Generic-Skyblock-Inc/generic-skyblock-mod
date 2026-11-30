@@ -15,7 +15,9 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.events.GuiEventListener
 import net.minecraft.client.gui.screens.ChatScreen
+import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Style
@@ -37,7 +39,13 @@ internal object ChatNameMenu : Feature(
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 11) { event ->
             val client = Minecraft.getInstance()
-            if (event.consumed || client.gui.screen() !is ChatScreen || !InputUtil.matchesKey(menuKey.value, event.key)) return@listen
+            if (event.consumed || client.gui.screen() !is ChatScreen) return@listen
+            if (menu != null) {
+                event.consumeWithText()
+                handleKey(event.key)
+                return@listen
+            }
+            if (!InputUtil.matchesKey(menuKey.value, event.key)) return@listen
             val window = client.window
             if (open(client.mouseHandler.getScaledXPos(window), client.mouseHandler.getScaledYPos(window))) event.consumeWithText()
         }
@@ -46,13 +54,14 @@ internal object ChatNameMenu : Feature(
             menu = null
             ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ -> render(graphics, mouseX, mouseY) }
             ScreenMouseEvents.allowMouseClick(screen).register { _, click -> !mouseClicked(click.x(), click.y(), click.button()) }
-            ScreenKeyboardEvents.allowKeyPress(screen).register { _, key -> !(key.key() == InputConstants.KEY_ESCAPE && close()) }
+            ScreenKeyboardEvents.allowKeyPress(screen).register { _, key -> !handleKey(key) }
+            ScreenKeyboardEvents.allowCharType(screen).register { _, _ -> menu == null }
             ScreenEvents.remove(screen).register { menu = null }
         }
     }
 
     override fun onDisable() {
-        menu = null
+        dismiss()
     }
 
     fun claims(mouseX: Double, mouseY: Double, button: Int): Boolean =
@@ -63,7 +72,7 @@ internal object ChatNameMenu : Feature(
     private fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
         val open = menu
         if (open != null) {
-            menu = null
+            dismiss()
             val row = open.layout.rowAt(mouseX, mouseY)
             if (row != null && button == InputConstants.MOUSE_BUTTON_LEFT) run(open.actions[row], open.target)
             return true
@@ -71,9 +80,23 @@ internal object ChatNameMenu : Feature(
         return opensOnClick(button) && open(mouseX, mouseY)
     }
 
-    private fun close(): Boolean {
-        if (menu == null) return false
+    private fun dismiss() {
+        val open = menu ?: return
         menu = null
+        if (open.screen.focused === open) open.screen.setFocused(open.previousFocus)
+    }
+
+    private fun handleKey(key: KeyEvent): Boolean {
+        val open = menu ?: return false
+        when {
+            key.isEscape -> dismiss()
+            key.isConfirmation -> {
+                dismiss()
+                run(open.actions[open.selected], open.target)
+            }
+            key.key() == InputConstants.KEY_DOWN -> open.selected = (open.selected + 1).mod(open.actions.size)
+            key.key() == InputConstants.KEY_UP -> open.selected = (open.selected - 1).mod(open.actions.size)
+        }
         return true
     }
 
@@ -88,7 +111,10 @@ internal object ChatNameMenu : Feature(
         val layout = NameMenuLayout.place(
             mouseX.toInt(), mouseY.toInt(), contentWidth, actions.size, window.guiScaledWidth, window.guiScaledHeight,
         )
-        menu = OpenMenu(target, actions, layout)
+        val screen = client.gui.screen() as? ChatScreen ?: return false
+        val popup = OpenMenu(screen, screen.focused, target, actions, layout, mouseX.toInt(), mouseY.toInt())
+        menu = popup
+        screen.setFocused(popup)
         return true
     }
 
@@ -147,16 +173,35 @@ internal object ChatNameMenu : Feature(
         graphics.fill(layout.x, layout.y + NameMenuLayout.ROW_HEIGHT - 1, layout.right, layout.y + NameMenuLayout.ROW_HEIGHT, DIVIDER)
         graphics.text(font, open.target.name, layout.x + NameMenuLayout.PADDING, layout.y + TEXT_OFFSET, NAME_TEXT, false)
         val hovered = layout.rowAt(mouseX.toDouble(), mouseY.toDouble())
+        if (mouseX != open.mouseX || mouseY != open.mouseY) {
+            if (hovered != null) open.selected = hovered
+            open.mouseX = mouseX
+            open.mouseY = mouseY
+        }
         open.actions.forEachIndexed { row, action ->
             val top = layout.rowTop(row)
-            if (row == hovered) graphics.fill(layout.x, top, layout.right, top + NameMenuLayout.ROW_HEIGHT, HOVERED_BACKGROUND)
+            if (row == open.selected) graphics.fill(layout.x, top, layout.right, top + NameMenuLayout.ROW_HEIGHT, HOVERED_BACKGROUND)
             graphics.text(font, action.label, layout.x + NameMenuLayout.PADDING, top + TEXT_OFFSET, ACTION_TEXT, false)
         }
     }
 
     private data class MenuTarget(val name: String, val message: String)
 
-    private data class OpenMenu(val target: MenuTarget, val actions: List<NameAction>, val layout: NameMenuLayout)
+    private class OpenMenu(
+        val screen: ChatScreen,
+        val previousFocus: GuiEventListener?,
+        val target: MenuTarget,
+        val actions: List<NameAction>,
+        val layout: NameMenuLayout,
+        var mouseX: Int,
+        var mouseY: Int,
+    ) : GuiEventListener {
+        private var focused = false
+        var selected = 0
+
+        override fun isFocused() = focused
+        override fun setFocused(focused: Boolean) { this.focused = focused }
+    }
 
     private const val TEXT_OFFSET = 2
     private const val BACKGROUND = 0xE0101010.toInt()

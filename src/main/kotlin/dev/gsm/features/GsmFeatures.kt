@@ -2,6 +2,7 @@ package dev.gsm.features
 
 import dev.gsm.features.slayers.SlayerCarry
 import dev.gsm.features.general.CommandAliases
+import dev.gsm.features.general.CommandHotkeys
 import dev.gsm.features.general.LeaveConfirm
 import dev.gsm.features.general.PowerOrbLock
 import dev.gsm.features.general.PetItemLock
@@ -238,6 +239,7 @@ object GsmFeatures {
         features.register(HypixelApiSettings)
         features.register(PopupAlerts)
         features.register(Shortcuts)
+        features.register(CommandHotkeys)
         features.register(ActionbarHud)
         features.register(PetHud)
         features.register(StatusHud)

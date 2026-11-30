@@ -3,6 +3,7 @@ package dev.gsm.features.general.itemlist
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuRecipe
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.features.general.crafthelper.CraftTreeRows
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.util.stripFormatting
 import java.math.BigDecimal
@@ -53,24 +54,38 @@ internal class RecipeHistory(initial: RecipeQuery) {
     class Entry(val query: RecipeQuery) {
         var kind: RecipeKind? = null
         var page = 0
+        var recipeScroll = 0
+        var treeMode = false
+        var treeScroll = 0
+        val expanded = hashSetOf(CraftTreeRows.ROOT)
+        var amount: Long? = null
     }
 
     private val entries = ArrayDeque(listOf(Entry(initial)))
+    private val ahead = ArrayDeque<Entry>()
 
     val current: Entry get() = entries.last()
 
     val canGoBack: Boolean get() = entries.size > 1
 
+    val canGoForward: Boolean get() = ahead.isNotEmpty()
+
     fun open(query: RecipeQuery): Boolean {
         if (query == current.query) return false
         entries.addLast(Entry(query))
+        ahead.clear()
         if (entries.size > MAX_DEPTH) entries.removeFirst()
         return true
     }
 
     fun back(): Boolean {
         if (!canGoBack) return false
-        entries.removeLast()
+        ahead.addLast(entries.removeLast())
+        return true
+    }
+
+    fun forward(): Boolean {
+        entries.addLast(ahead.removeLastOrNull() ?: return false)
         return true
     }
 
@@ -126,7 +141,7 @@ internal object RecipeLayouts {
     private const val GRID_COLUMNS = 3
     private const val GRID_X = 24
     private const val ARROW_X = 94
-    private const val OUTPUT_X = 126
+    const val OUTPUT_X = 126
     private const val DROP_COLUMNS = 8
 
     fun layout(recipe: NeuRecipe, name: (String) -> String): RecipeView = when (recipe) {

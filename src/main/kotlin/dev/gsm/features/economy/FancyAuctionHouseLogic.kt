@@ -1,5 +1,6 @@
 package dev.gsm.features.economy
 
+import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 
@@ -79,12 +80,50 @@ internal object FancyAuctionHouseLogic {
     fun identity(item: String, name: String, lore: List<String>): ListingIdentity =
         ListingIdentity(item, name, lore.filterNot { endsIn.containsMatchIn(stripFormatting(it).trim()) }.hashCode())
 
-    fun page(lore: List<String>): AuctionPage? {
-        val line = lore.firstOrNull()?.let(::stripFormatting) ?: return null
-        val match = page.find(line) ?: return null
-        val current = SkyBlockNumbers.parseGroupedLong(match.groupValues[1])?.toInt() ?: return null
-        val total = SkyBlockNumbers.parseGroupedLong(match.groupValues[2])?.toInt() ?: return null
-        return AuctionPage(current, total).takeIf { total >= 1 && current in 1..total }
+    fun page(lore: List<String>): AuctionPage? = lore.firstNotNullOfOrNull { line ->
+        val match = page.find(stripFormatting(line)) ?: return@firstNotNullOfOrNull null
+        val current = SkyBlockNumbers.parseGroupedLong(match.groupValues[1]) ?: return@firstNotNullOfOrNull null
+        val total = SkyBlockNumbers.parseGroupedLong(match.groupValues[2]) ?: return@firstNotNullOfOrNull null
+        if (current in 1..total && total <= Int.MAX_VALUE) AuctionPage(current.toInt(), total.toInt()) else null
+    }
+
+    data class RenderedSlot(val slot: Int, val bounds: ContainerPanelBounds, val identity: ListingIdentity, val count: Int)
+
+    fun clippedCard(x: Int, y: Int, width: Int, height: Int, viewTop: Int, viewBottom: Int): ContainerPanelBounds? {
+        val top = maxOf(y, viewTop)
+        val bottom = minOf(y + height, viewBottom)
+        return if (bottom > top) ContainerPanelBounds(x, top, width, bottom - top) else null
+    }
+
+    fun hit(frame: List<RenderedSlot>, x: Int, y: Int): RenderedSlot? = frame.firstOrNull { it.bounds.contains(x, y) }
+
+    fun footer(widths: List<Int>, width: Int, height: Int, margin: Int, gap: Int, controlHeight: Int): List<ContainerPanelBounds> {
+        val available = (width - 2 * margin).coerceAtLeast(1)
+        var x = margin
+        var y = 0
+        val controls = widths.map { preferred ->
+            val fitted = minOf(preferred, available)
+            if (x > margin && x + fitted > margin + available) {
+                x = margin
+                y += controlHeight + gap
+            }
+            ContainerPanelBounds(x, y, fitted, controlHeight).also { x += fitted + gap }
+        }
+        val top = height - gap - controlHeight - y
+        return controls.map { it.copy(y = top + it.y) }
+    }
+
+    fun loadingItem(name: String): Boolean = stripFormatting(name).trim().startsWith("loading", ignoreCase = true)
+
+    fun emptyItem(name: String): Boolean {
+        val clean = stripFormatting(name).trim().lowercase()
+        return clean.startsWith("no auctions") || clean.startsWith("no items found") || clean.startsWith("no results")
+    }
+
+    fun emptyPageLabel(controlsReady: Boolean, names: List<String>): String = when {
+        names.any(::emptyItem) -> "no listings on this page"
+        !controlsReady || names.any(::loadingItem) -> "loading listings"
+        else -> "no listings on this page"
     }
 
     fun selectedOption(lore: List<String>): String? = lore.firstNotNullOfOrNull { raw ->

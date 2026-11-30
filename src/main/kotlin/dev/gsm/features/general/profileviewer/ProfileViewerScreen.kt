@@ -9,6 +9,7 @@ import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
@@ -32,11 +33,13 @@ internal class ProfileViewerScreen(
     private val prices: () -> PriceService.Snapshot,
     private val repository: () -> NeuRepoIndex?,
     rules: () -> ItemValueRules,
+    private val lookup: (String) -> Unit,
 ) : Screen(Component.literal("profile viewer")) {
     private sealed interface Hit {
         data class Page(val page: ProfilePage) : Hit
         data class Inventory(val kind: InventoryKind) : Hit
         data object NextProfile : Hit
+        data object Lookup : Hit
         data class TurnPage(val step: Int) : Hit
     }
 
@@ -53,6 +56,9 @@ internal class ProfileViewerScreen(
             buttons = emptyList()
         }
 
+    private lateinit var playerName: EditBox
+    private lateinit var lookupArea: ProfileLayout.Rect
+    private var nameError: String? = null
     private val views = ProfileViewCache(rules)
     private var profileIndex = 0
     private var page = ProfilePage.OVERVIEW
@@ -70,9 +76,22 @@ internal class ProfileViewerScreen(
     override fun init() {
         panel = ProfileLayout.panel(width, height, MARGIN, MAX_WIDTH)
         val inner = (panel.width - 2 * PADDING).coerceAtLeast(0)
+        val previous = if (::playerName.isInitialized) playerName.value else load.name
+        val lookupWidth = minOf(font.width("lookup") + 10, inner / 3)
+        lookupArea = ProfileLayout.Rect(panel.right - PADDING - lookupWidth, panel.y + 23, lookupWidth, BUTTON_HEIGHT)
+        playerName = EditBox(font, panel.x + PADDING, lookupArea.y, (inner - lookupWidth - 3).coerceAtLeast(1), BUTTON_HEIGHT, Component.literal("player name")).apply {
+            setMaxLength(16)
+            value = previous
+            setResponder { nameError = null }
+        }
+        addWidget(playerName)
         tabAreas = ProfileLayout.flow(ProfilePage.entries.map { font.width(it.label) + 8 }, panel.x + PADDING, panel.y + HEADER, inner, BUTTON_HEIGHT, 2)
         val top = (tabAreas.maxOfOrNull { it.bottom } ?: (panel.y + HEADER)) + 6
         body = ProfileLayout.Rect(panel.x + PADDING, top, inner, (panel.bottom - PADDING - top).coerceAtLeast(0))
+    }
+
+    override fun setInitialFocus() {
+        if (load is ProfileLoad.Failed) setInitialFocus(playerName)
     }
 
     override fun isPauseScreen(): Boolean = false
@@ -92,8 +111,12 @@ internal class ProfileViewerScreen(
         scrollLimit = 0
         inventoryPageCount = 0
         scrollArea = body
-        val buttons = ArrayList<Button>()
-        when (val state = load) {
+        val buttons = arrayListOf(Button(Hit.Lookup, lookupArea, if (load is ProfileLoad.Failed && load.name == playerName.value) "retry" else "lookup", false))
+        val error = nameError
+        if (error != null) {
+            drawTitle(graphics, load.name, null)
+            drawStatus(graphics, error, UiTheme.error)
+        } else when (val state = load) {
             is ProfileLoad.Loading -> {
                 drawTitle(graphics, state.name, null)
                 drawStatus(graphics, "loading profile", UiTheme.muted)
@@ -116,6 +139,7 @@ internal class ProfileViewerScreen(
                 }
             }
         }
+        playerName.extractRenderState(graphics, mouseX, mouseY, a)
         this.buttons = buttons.filter { it.area.width > 0 && it.area.bottom <= panel.bottom }
         for (button in this.buttons) drawButton(graphics, button, button.area.contains(mouseX, mouseY))
     }
@@ -379,11 +403,17 @@ internal class ProfileViewerScreen(
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
-        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
         val x = event.x().toInt()
         val y = event.y().toInt()
         val hit = buttons.firstOrNull { it.area.contains(x, y) }?.hit ?: return super.mouseClicked(event, doubleClick)
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && hit == Hit.NextProfile) {
+            cycleProfile(-1)
+            return true
+        }
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        clearFocus()
         when (hit) {
+            Hit.Lookup -> submitName()
             is Hit.Page -> {
                 page = hit.page
                 scroll = 0
@@ -393,12 +423,7 @@ internal class ProfileViewerScreen(
                 inventoryPage = 0
                 scroll = 0
             }
-            Hit.NextProfile -> {
-                val profiles = (load as? ProfileLoad.Ready)?.loaded?.profiles.orEmpty()
-                if (profiles.isNotEmpty()) profileIndex = (profileIndex + 1) % profiles.size
-                scroll = 0
-                inventoryPage = 0
-            }
+            Hit.NextProfile -> cycleProfile(1)
             is Hit.TurnPage -> {
                 inventoryPage += hit.step
                 scroll = 0
@@ -420,9 +445,65 @@ internal class ProfileViewerScreen(
         return true
     }
 
+    private fun cycleProfile(step: Int) {
+        val count = (load as? ProfileLoad.Ready)?.loaded?.profiles?.size ?: return
+        profileIndex = ProfileLayout.cycle(profileIndex, step, count)
+        inventoryPage = 0
+        scroll = 0
+    }
+
+    private fun submitName() {
+        val name = playerName.value.trim()
+        if (ProfileNames.valid(name)) lookup(name) else {
+            nameError = "enter a valid player name"
+            setFocused(playerName)
+        }
+    }
+
     override fun keyPressed(event: KeyEvent): Boolean {
+        val key = event.key()
+        if (event.hasControlDown() && key == InputConstants.KEY_F) {
+            setFocused(playerName)
+            playerName.moveCursorToEnd(false)
+            playerName.setHighlightPos(0)
+            return true
+        }
+        if (playerName.isFocused) {
+            if (event.isConfirmation) submitName() else if (event.isEscape || key == InputConstants.KEY_TAB) clearFocus() else return super.keyPressed(event)
+            return true
+        }
+        if (load is ProfileLoad.Failed && event.isConfirmation) {
+            submitName()
+            return true
+        }
         if (minecraft.options.keyInventory.matches(event)) {
             onClose()
+            return true
+        }
+        if (load is ProfileLoad.Ready) {
+            when (key) {
+                in InputConstants.KEY_1 until InputConstants.KEY_1 + ProfilePage.entries.size -> {
+                    page = ProfilePage.entries[key - InputConstants.KEY_1]
+                    scroll = 0
+                }
+                InputConstants.KEY_TAB -> {
+                    page = ProfilePage.entries[ProfileLayout.cycle(page.ordinal, if (event.hasShiftDown()) -1 else 1, ProfilePage.entries.size)]
+                    scroll = 0
+                }
+                InputConstants.KEY_LEFT, InputConstants.KEY_RIGHT -> {
+                    val step = if (key == InputConstants.KEY_LEFT) -1 else 1
+                    if (page == ProfilePage.INVENTORY && inventoryPageCount > 1 && !event.hasShiftDown()) {
+                        inventoryPage = (inventoryPage + step).coerceIn(0, inventoryPageCount - 1)
+                        scroll = 0
+                    } else cycleProfile(step)
+                }
+                InputConstants.KEY_UP, InputConstants.KEY_DOWN, InputConstants.KEY_PAGEUP, InputConstants.KEY_PAGEDOWN -> {
+                    val amount = if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) SCROLL_STEP else scrollArea.height
+                    val step = if (key == InputConstants.KEY_UP || key == InputConstants.KEY_PAGEUP) -amount else amount
+                    scroll = (scroll + step).coerceIn(0, scrollLimit)
+                }
+                else -> return super.keyPressed(event)
+            }
             return true
         }
         return super.keyPressed(event)
@@ -505,7 +586,7 @@ internal class ProfileViewerScreen(
         const val MARGIN = 8
         const val MAX_WIDTH = 420
         const val PADDING = 6
-        const val HEADER = 22
+        const val HEADER = 41
         const val BUTTON_HEIGHT = 14
         const val LINE = 11
         const val BAR = 3

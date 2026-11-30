@@ -1,5 +1,10 @@
 package dev.gsm.features.general
 
+import dev.gsm.util.chestSlots
+import dev.gsm.util.stripFormatting
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.world.item.Items
+
 internal enum class WardrobeSlotState { EQUIPPED, READY, EMPTY, LOCKED }
 
 internal enum class WardrobeButtonItem { RED_DYE, GRAY_DYE, OTHER }
@@ -32,12 +37,39 @@ internal object CustomWardrobeLogic {
 
     fun slotNumber(page: WardrobePage, index: Int): Int = (page.current - 1) * SLOTS_PER_PAGE + index + 1
 
+    fun state(screen: AbstractContainerScreen<*>, slot: Int): WardrobeSlotState {
+        val button = screen.chestSlots().getOrNull(slot)?.takeIf { it.isActive && it.hasItem() }?.item ?: return WardrobeSlotState.EMPTY
+        val item = when {
+            button.`is`(Items.DYE.red()) -> WardrobeButtonItem.RED_DYE
+            button.`is`(Items.DYE.gray()) -> WardrobeButtonItem.GRAY_DYE
+            else -> WardrobeButtonItem.OTHER
+        }
+        return state(stripFormatting(button.hoverName.string).trim(), item)
+    }
+
+    fun isPageButton(screen: AbstractContainerScreen<*>, slot: Int): Boolean {
+        val button = screen.chestSlots().getOrNull(slot)?.takeIf { it.isActive }?.item ?: return false
+        return isPageButton(slot, button.`is`(Items.ARROW), stripFormatting(button.hoverName.string).trim())
+    }
+
+    fun isPageButton(slot: Int, arrow: Boolean, name: String): Boolean {
+        val direction = when (slot) {
+            WardrobeLogic.PREVIOUS_PAGE_SLOT -> PageDirection.BACKWARD
+            WardrobeLogic.NEXT_PAGE_SLOT -> PageDirection.FORWARD
+            else -> return false
+        }
+        return arrow && PageButtons.matches(name, direction)
+    }
+
     fun state(buttonName: String, item: WardrobeButtonItem): WardrobeSlotState = when {
-        buttonName.contains("Equipped") -> WardrobeSlotState.EQUIPPED
         item == WardrobeButtonItem.RED_DYE || buttonName.contains("Locked") -> WardrobeSlotState.LOCKED
         item == WardrobeButtonItem.GRAY_DYE || buttonName.contains("Empty") -> WardrobeSlotState.EMPTY
-        else -> WardrobeSlotState.READY
+        WardrobeLogic.isEquippedButton(buttonName) -> WardrobeSlotState.EQUIPPED
+        readyButton.matches(buttonName) -> WardrobeSlotState.READY
+        else -> WardrobeSlotState.EMPTY
     }
+
+    private val readyButton = Regex("""Slot \d+: Ready""")
 
     fun clickable(state: WardrobeSlotState): Boolean = state == WardrobeSlotState.EQUIPPED || state == WardrobeSlotState.READY
 

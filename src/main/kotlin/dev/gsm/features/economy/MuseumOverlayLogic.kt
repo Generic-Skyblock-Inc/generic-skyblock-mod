@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.core.net.SkyBlockProfiles
+import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.string
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.json.JsonArray
@@ -109,7 +110,7 @@ internal object MuseumParser {
 internal object MuseumOverlayLogic {
     data class Pick(val entry: MuseumEntry, val price: Double?)
 
-    data class Summary(val owned: List<Pick>, val cheapest: List<Pick>, val missing: Int)
+    data class Summary(val owned: List<Pick>, val cheapest: List<Pick>, val remaining: List<Pick>, val missing: Int)
 
     fun donationStatus(catalog: MuseumCatalog, donated: Set<String>, itemId: String): Boolean? {
         val entries = catalog.entriesFor(itemId).ifEmpty { return null }
@@ -133,14 +134,33 @@ internal object MuseumOverlayLogic {
                 name = "${entry.name}, missing ${pieces.joinToString(transform = catalog::itemName)}",
                 pieces = pieces,
             )
-            entryPrice(unownedEntry, price)?.let { unowned += Pick(unownedEntry, it) }
+            unowned += Pick(unownedEntry, entryPrice(unownedEntry, price))
         }
-        val cheapest = unowned.asSequence()
-            .sortedBy { it.price }
-            .take(cheapestLimit.coerceAtLeast(0))
-            .toList()
-        return Summary(owned.sortedBy { it.entry.name }, cheapest, missing.size)
+        val ordered = unowned.sortedWith(compareBy<Pick> { it.price ?: Double.POSITIVE_INFINITY }.thenBy { it.entry.name })
+        val cheapest = ordered.take(cheapestLimit.coerceAtLeast(0)).takeWhile { it.price != null }
+        return Summary(owned.sortedBy { it.entry.name }, cheapest, ordered.drop(cheapest.size), missing.size)
     }
+
+    data class Panel(val bounds: ContainerPanelBounds, val first: Int, val count: Int, val scrollable: Boolean)
+
+    fun panel(
+        chest: ContainerPanelBounds, width: Int, height: Int, preferredWidth: Int, rowHeight: Int,
+        total: Int, offset: Int, occupied: List<ContainerPanelBounds>,
+    ): Panel? {
+        val capacity = minOf(total, (height - 8) / rowHeight)
+        for (rows in capacity downTo 1) {
+            val scrollable = rows < total
+            val visible = if (scrollable) rows - 1 else rows
+            if (visible == 0) break
+            val bounds = sidePanelPlacement(chest, width, height, preferredWidth, 8 + rows * rowHeight, occupied) ?: continue
+            val first = offset.coerceIn(0, total - visible)
+            return Panel(bounds, first, visible, scrollable)
+        }
+        return null
+    }
+
+    fun nameWidth(innerWidth: Int, priceWidth: Int): Int =
+        (innerWidth - priceWidth - if (priceWidth > 0) 4 else 0).coerceAtLeast(0)
 
     fun entryPrice(entry: MuseumEntry, price: (String) -> Double?): Double? {
         var total = 0.0

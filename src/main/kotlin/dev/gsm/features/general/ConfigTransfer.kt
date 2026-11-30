@@ -91,6 +91,7 @@ internal object ConfigTransfer : Feature(
         for (section in sections) {
             when (section) {
                 PortableSetup.SHORTCUTS -> Unit
+                PortableSetup.HOTKEYS -> CommandHotkeys.reloadHotkeys()
                 PortableSetup.INVENTORY_BUTTONS -> InventoryButtons.reloadButtons()
                 PortableSetup.ITEM_FAVOURITES -> ItemList.reloadFavourites()
                 PortableSetup.WAYPOINT_GROUPS -> Waypoints.reloadGroups()

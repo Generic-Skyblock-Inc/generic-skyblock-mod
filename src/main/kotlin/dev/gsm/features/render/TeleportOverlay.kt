@@ -1,6 +1,7 @@
 package dev.gsm.features.render
 
 import dev.gsm.GsmMod
+import dev.gsm.core.event.BlockOutlineEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -33,7 +34,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 internal object TeleportOverlay : Feature(
-    "teleport_overlay", "Teleport Overlay", "marks where your teleport lands", Category.RENDER,
+    "teleport_overlay", "teleport overlay", "marks where your teleport lands", Category.RENDER,
 ) {
     private val transmission = dropdown(
         "transmission", "aote and aotv", TransmissionOverlay.entries.map { it.label }, TransmissionOverlay.ETHERWARP.label,
@@ -46,13 +47,28 @@ internal object TeleportOverlay : Feature(
 
     init {
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
+        listen<BlockOutlineEvent>(GsmMod.events, handler = ::hideOutlineUnderTarget)
     }
 
     private fun render(event: WorldRenderEvent) {
+        val target = currentTarget(event.tickDelta) ?: return
+        val color = ARGB.opaque(if (target.valid) tint.value else failTint.value)
+        val block = target.block
+        WorldRenderUtil.drawGizmos(event.context) {
+            WorldRenderUtil.emitBlockBox(this, block.x, block.y, block.z, color, ColorUtil.withAlpha(color, 0x40))
+        }
+    }
+
+    private fun hideOutlineUnderTarget(event: BlockOutlineEvent) {
+        val block = currentTarget(event.tickDelta)?.block ?: return
+        if (event.pos.x == block.x && event.pos.y == block.y && event.pos.z == block.z) event.hide()
+    }
+
+    private fun currentTarget(tickDelta: Float): TeleportTarget? {
         val client = Minecraft.getInstance()
-        val player = client.player ?: return
-        val level = client.level ?: return
-        val ability = TeleportItems.ability(player.mainHandItem, player.isShiftKeyDown) ?: return
+        val player = client.player ?: return null
+        val level = client.level ?: return null
+        val ability = TeleportItems.ability(player.mainHandItem, player.isShiftKeyDown) ?: return null
         val shown = when (ability.kind) {
             TeleportKind.INSTANT_TRANSMISSION, TeleportKind.ETHER_TRANSMISSION ->
                 TransmissionOverlay.fromLabel(transmission.value).shows(ability.kind)
@@ -60,18 +76,13 @@ internal object TeleportOverlay : Feature(
             TeleportKind.WITHER_IMPACT -> witherImpact.value
             TeleportKind.WEIRD_TRANSMISSION -> leech.value
         }
-        if (!shown) return
-        val feet = player.getPosition(event.tickDelta)
-        val look = player.getViewVector(event.tickDelta)
+        if (!shown) return null
+        val feet = player.getPosition(tickDelta)
+        val look = player.getViewVector(tickDelta)
         val eyeY = feet.y + TeleportLogic.eyeHeight(player.isShiftKeyDown)
-        val target = TeleportLogic.target(
+        return TeleportLogic.target(
             ability, feet.x, eyeY, feet.z, look.x, look.y, look.z, TeleportItems.blocks(level),
-        ) ?: return
-        val color = ARGB.opaque(if (target.valid) tint.value else failTint.value)
-        val block = target.block
-        WorldRenderUtil.drawGizmos(event.context) {
-            WorldRenderUtil.emitBlockBox(this, block.x, block.y, block.z, color, ColorUtil.withAlpha(color, 0x40))
-        }
+        )
     }
 }
 

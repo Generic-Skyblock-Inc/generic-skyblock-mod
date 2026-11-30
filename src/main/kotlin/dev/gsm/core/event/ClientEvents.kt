@@ -66,6 +66,13 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
             if (!Minecraft.getInstance().isSameThread) return@register
             if (events.hasSubscribers<TooltipEvent>()) events.post(TooltipEvent(stack, context, flags, lines))
         }
+        LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register { _, outline ->
+            if (!events.hasSubscribers<BlockOutlineEvent>()) return@register true
+            val delta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
+            val event = BlockOutlineEvent(outline.pos(), delta)
+            events.post(event)
+            !event.hidden
+        }
         LevelRenderEvents.BEFORE_GIZMOS.register { context ->
             if (events.hasSubscribers<WorldRenderEvent>()) {
                 val delta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)

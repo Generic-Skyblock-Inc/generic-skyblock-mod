@@ -4,14 +4,12 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
-import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.core.repo.NeuItem
+import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.render.ContainerSearch
-import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.stripFormatting
-import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 //? if >=26.3 {
 /*import com.mojang.blaze3d.Blaze3D
 *///?} else {
@@ -22,20 +20,22 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 internal object WikiLookup : Feature(
-    "wiki_lookup", "Wiki Lookup", "opens the wiki page of the hovered item", Category.GENERAL, defaultEnabled = true,
+    "wiki_lookup", "wiki lookup", "opens the wiki page of the hovered item", Category.GENERAL, defaultEnabled = true,
 ) {
-    private val key = keybind("key", "Lookup key", "key.keyboard.f1")
-    private val wiki = dropdown("wiki", "Wiki", WikiLookupLogic.Wiki.entries.map { it.label }, WikiLookupLogic.Wiki.OFFICIAL.label)
+    private val key = keybind("key", "lookup key", "key.keyboard.f1")
+    private val wiki = dropdown("wiki", "wiki", WikiLookupLogic.Wiki.entries.map { it.label }, WikiLookupLogic.Wiki.OFFICIAL.label)
 
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 20) { event ->
             if (event.consumed || !InputUtil.matchesKey(key.value, event.key) || ContainerSearch.screenTakesText()) return@listen
-            val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
-            val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return@listen
-            if (!slot.hasItem()) return@listen
-            val metadata = SkyBlockItemUtil.metadata(slot.item)
-            val query = WikiLookupLogic.query(metadata.id, metadata.marketId, metadata.displayName) ?: return@listen
+            val lookup = ItemList.hoveredLookup() ?: return@listen
             event.consume()
+            open(lookup.query)
+        }
+    }
+
+    fun open(query: String) {
+        if (enabled) {
             val selected = WikiLookupLogic.Wiki.entries.first { it.label == wiki.value }
             val url = WikiLookupLogic.url(selected, query)
             //? if >=26.3 {
@@ -60,6 +60,12 @@ internal object WikiLookupLogic {
 
     fun url(wiki: Wiki, query: String): URI =
         URI.create(wiki.searchUrl + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&go=Go")
+
+    fun query(item: NeuItem): String = when {
+        item.minecraftId.substringAfter(':') == "enchanted_book" && ';' in item.id -> words(item.id.substringBefore(';'))
+        item.plainName.contains("{LVL}") -> "${item.plainName.substringAfter("{LVL}]").trim()} Pet"
+        else -> item.plainName.ifBlank { words(item.id) }
+    }
 
     fun query(id: String?, marketId: String?, displayName: String): String? {
         val name = decorations.replace(stripFormatting(displayName), "").trim().replace(whitespace, " ")

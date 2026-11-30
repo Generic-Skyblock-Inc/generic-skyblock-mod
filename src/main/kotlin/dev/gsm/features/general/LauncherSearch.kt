@@ -6,7 +6,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import java.nio.file.Path
 
-internal enum class LaunchKind { FEATURE, PAGE, SHORTCUT, ALIAS, COMMAND }
+internal enum class LaunchKind { FEATURE, SETTING, PAGE, SHORTCUT, ALIAS, COMMAND }
 
 internal class LaunchAction(val label: String, val keepOpen: Boolean, val run: () -> Unit)
 
@@ -21,7 +21,10 @@ internal class LaunchEntry(
     val category: Category? = null,
     val here: Boolean = false,
     val state: (() -> Boolean)? = null,
-)
+) {
+    internal val titleWords by lazy { LauncherSearch.words(title) }
+    internal val otherWords by lazy { (keywords + detail).flatMap(LauncherSearch::words) }
+}
 
 internal sealed interface LaunchRow {
     data class Header(val label: String) : LaunchRow
@@ -61,7 +64,7 @@ internal object LauncherSearch {
         fun rest(filter: (LaunchEntry) -> Boolean) = entries.filter { it.id !in shown && filter(it) }
         return listOf(
             "frequent" to frequent,
-            (hereLabel ?: "here") to rest { it.here }.sortedBy { it.title },
+            (hereLabel ?: "here") to rest { it.here && it.kind == LaunchKind.FEATURE }.sortedBy { it.title },
             "menus" to rest { it.kind == LaunchKind.PAGE },
             "aliases" to rest { it.kind == LaunchKind.ALIAS },
             "warps and shortcuts" to rest { it.kind == LaunchKind.SHORTCUT },
@@ -70,20 +73,52 @@ internal object LauncherSearch {
 
     private fun score(entry: LaunchEntry, needle: String, terms: List<String>): Int? {
         val title = entry.title.lowercase()
-        val words = title.split(wordBreak).filter(String::isNotEmpty)
+        val words = entry.titleWords
         return when {
             title == needle -> 1000
             title.startsWith(needle) -> 800
             words.any { it.startsWith(needle) } -> 600
             needle.length >= 2 && words.joinToString("") { it.take(1) }.startsWith(needle) -> 500
             needle in title -> 400
-            terms.all { term -> term in title || term in entry.detail.lowercase() || entry.keywords.any { term in it } } -> 100
+            terms.all { term -> words.any { fuzzy(term, it) } } -> 300
+            terms.all { term ->
+                term in title || term in entry.detail.lowercase() || entry.keywords.any { term in it } ||
+                    words.any { fuzzy(term, it) } || entry.otherWords.any { fuzzy(term, it) }
+            } -> 100
             else -> null
         }
     }
 
     private fun bonus(entry: LaunchEntry, uses: Map<String, Int>): Int =
-        (if (entry.here) 60 else 0) + minOf(uses[entry.id] ?: 0, 20) * 5
+        (if (entry.here) 60 else 0) + minOf(uses[entry.id] ?: 0, 20) * 5 - if (entry.kind == LaunchKind.SETTING) 50 else 0
+
+    fun words(text: String): List<String> = text.lowercase().split(wordBreak).filter(String::isNotEmpty)
+
+    fun fuzzy(term: String, word: String): Boolean {
+        if (word.startsWith(term)) return true
+        val allowed = when {
+            term.length >= 9 -> 2
+            term.length >= 5 -> 1
+            else -> return false
+        }
+        return (term.length - 1..term.length + 1).any { length ->
+            length in 1..word.length && typoDistance(term, word.substring(0, length)) <= allowed
+        }
+    }
+
+    fun typoDistance(a: String, b: String): Int {
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) {
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+            }
+        }
+        return d[a.length][b.length]
+    }
 
     private val whitespace = Regex("\\s+")
     private val wordBreak = Regex("[^a-z0-9]+")

@@ -2,6 +2,7 @@ package dev.gsm.features.general.itemlist
 
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.general.crafthelper.CraftHelper
+import dev.gsm.features.general.crafthelper.CraftSummary
 import dev.gsm.features.general.crafthelper.CraftNode
 import dev.gsm.features.general.crafthelper.CraftTreeRows
 import dev.gsm.features.general.crafthelper.TrackedCraft
@@ -14,7 +15,8 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
-internal class CraftTreePane(private val index: NeuRepoIndex, private val font: Font, val itemId: String) {
+internal class CraftTreePane(private val index: NeuRepoIndex, private val font: Font, private val entry: RecipeHistory.Entry) {
+    private val itemId get() = entry.query.itemId
     private class Line(val row: TreeRow, val x: Int, val count: String, val countX: Int, val name: String)
 
     private enum class Control { TRACK, LESS, MORE }
@@ -23,14 +25,16 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
     private var top = 0
     private var right = 0
     private var bottom = 0
-    private var amount = CraftHelper.tracked?.takeIf { it.itemId == itemId }?.amount ?: 1L
+    private var amount = CraftHelper.tracked?.takeIf { it.itemId == itemId }?.amount ?: entry.amount ?: 1L
     private var amountLabel = ""
     private var amountX = 0
     private var costLabel = ""
     private var controls: List<RecipeButton<Control>> = emptyList()
     private var lines: List<Line> = emptyList()
-    private val expanded = hashSetOf(CraftTreeRows.ROOT)
-    private var scroll = 0
+    private val expanded get() = entry.expanded
+    private var scroll by entry::treeScroll
+    private var revision = -1L
+    private lateinit var summary: CraftSummary
 
     private val rowsTop: Int get() = top + RecipeButton.HEIGHT + font.lineHeight + 6
     private val visibleRows: Int get() = ((bottom - rowsTop) / ROW).coerceAtLeast(0)
@@ -44,6 +48,7 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
     }
 
     fun render(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+        if (revision != CraftHelper.revision) refresh()
         if (top + RecipeButton.HEIGHT > bottom) return
         for (control in controls) control.draw(graphics, font, mouseX, mouseY)
         graphics.text(font, amountLabel, amountX, top + 3, UiTheme.text, false)
@@ -61,13 +66,14 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
             graphics.text(font, line.name, line.x + 27, y + 5, UiTheme.text, false)
         }
         hovered?.row?.node?.let { node ->
-            graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, node.itemId, node.needed.toDouble()), mouseX, mouseY)
+            graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, node.itemId, node.needed.toDouble()) + ItemList.actionHint(), mouseX, mouseY)
         }
     }
 
     fun click(mouseX: Int, mouseY: Int, button: OverlayButton): RecipeQuery? {
         val control = controls.firstOrNull { it.contains(mouseX, mouseY) }?.action
         if (control != null && top + RecipeButton.HEIGHT <= bottom) {
+            if (button != OverlayButton.LEFT) return null
             when (control) {
                 Control.TRACK -> toggleTracked()
                 Control.LESS -> changeAmount(-1)
@@ -75,10 +81,11 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
             }
             return null
         }
-        val row = lineAt(mouseX, mouseY)?.row ?: return null
-        if (button == OverlayButton.LEFT && row.expandable) {
+        val line = lineAt(mouseX, mouseY) ?: return null
+        val row = line.row
+        if (button == OverlayButton.LEFT && row.expandable && mouseX in line.x until line.x + 8) {
             if (!expanded.remove(row.key)) expanded += row.key
-            refresh()
+            layoutRows()
             return null
         }
         return RecipeQuery(row.node.itemId, RecipeMode.clickedWith(button))
@@ -91,10 +98,15 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
     }
 
     private fun refresh() {
-        val summary = CraftHelper.summarize(index, itemId, amount)
+        revision = CraftHelper.revision
+        summary = CraftHelper.summarize(index, itemId, amount)
         amountLabel = "x$amount"
         costLabel = "cost ${formatCoins(summary.total)}" + if (summary.unpriced > 0) " +${summary.unpriced}?" else ""
         layoutControls()
+        layoutRows()
+    }
+
+    private fun layoutRows() {
         lines = CraftTreeRows.flatten(summary.root, expanded).map { row ->
             val x = left + minOf(row.depth * INDENT, (right - left) / 3)
             val owned = row.node.owned.coerceAtMost(row.node.needed)
@@ -131,8 +143,9 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
         val step = if (Minecraft.getInstance().hasShiftDown()) SHIFT_STEP else 1L
         val next = (amount + direction * step).coerceIn(1L, TrackedCraft.MAX_AMOUNT)
         if (next == amount) return
-        if (tracked()) CraftHelper.track(itemId, next)
+        if (tracked() && !CraftHelper.track(itemId, next)) return
         amount = next
+        entry.amount = next
         refresh()
     }
 

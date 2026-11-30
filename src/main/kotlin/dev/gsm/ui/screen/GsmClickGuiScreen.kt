@@ -29,6 +29,7 @@ class GsmClickGuiScreen internal constructor(
     parent: Screen?,
     initialPositions: Map<Category, ClickGuiPanelPosition>?,
     focus: Feature? = null,
+    focusQuery: String = "",
 ) : GsmSkijaScreen("clickgui", parent) {
     @JvmOverloads
     constructor(parent: Screen? = null) : this(parent, null)
@@ -56,7 +57,7 @@ class GsmClickGuiScreen internal constructor(
     private var panels = emptyList<Panel>()
     private var features = emptyList<Feature>()
     private var showing: Feature? = focus
-    private var modalQuery = ""
+    private var modalQuery = focusQuery
     private var footer = UiRect(0f, 0f, 0f, 0f)
     private var panelViewport = footer
     private var layoutSaveError: String? = null

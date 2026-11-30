@@ -46,6 +46,10 @@ internal object CraftHelper : Feature(
     }
     private var storeWritable = true
     private var summary: CraftSummary? = null
+    private val plans = HashMap<TrackedCraft, CraftSummary>()
+    private var planIndex: NeuRepoIndex? = null
+    var revision = 0L
+        private set
     private var ticksSinceRefresh = REFRESH_TICKS
 
     val tracked: TrackedCraft? get() = store.tracked
@@ -64,6 +68,9 @@ internal object CraftHelper : Feature(
 
     override fun onDisable() {
         summary = null
+        plans.clear()
+        planIndex = null
+        revision++
     }
 
     override fun onEnable() {
@@ -72,30 +79,36 @@ internal object CraftHelper : Feature(
 
     fun canTrack(index: NeuRepoIndex, itemId: String): Boolean = index.recipesFor(itemId).any(CraftRecipes::expands)
 
-    fun track(itemId: String, amount: Long) {
-        save(TrackedCraft(itemId, amount.coerceIn(1, TrackedCraft.MAX_AMOUNT)))
-    }
+    fun track(itemId: String, amount: Long): Boolean = save(TrackedCraft(itemId, amount.coerceIn(1, TrackedCraft.MAX_AMOUNT)))
 
     fun untrack() {
         if (tracked != null) save(null)
     }
 
     fun summarize(index: NeuRepoIndex, itemId: String, amount: Long): CraftSummary {
-        val snapshot = GsmMod.prices.currentSnapshot()
-        val price = { id: String -> CraftMaterials.buyPrice(snapshot, id) }
-        val root = CraftPlanner(CraftRecipes(index, price)).plan(itemId, amount, owned(index))
-        return CraftMaterials.summarize(root, price)
+        if (planIndex !== index) {
+            plans.clear()
+            planIndex = index
+        }
+        return plans.getOrPut(TrackedCraft(itemId, amount)) {
+            val snapshot = GsmMod.prices.currentSnapshot()
+            val price = { id: String -> CraftMaterials.buyPrice(snapshot, id) }
+            val root = CraftPlanner(CraftRecipes(index, price)).plan(itemId, amount, owned(index))
+            CraftMaterials.summarize(root, price)
+        }
     }
 
-    private fun save(next: TrackedCraft?) {
+    private fun save(next: TrackedCraft?): Boolean {
         val target = store
-        if (!storeWritable) return
+        if (!storeWritable) return false
         try {
             target.save(next)
         } catch (error: IOException) {
             logger.warn("Could not save tracked craft", error)
+            return false
         }
-        ticksSinceRefresh = REFRESH_TICKS
+        summary = next?.let { craft -> NeuRepo.index?.let { summarize(it, craft.itemId, craft.amount) } }
+        return true
     }
 
     private fun load(target: CraftHelperStore) {
@@ -112,6 +125,8 @@ internal object CraftHelper : Feature(
     private fun refresh() {
         if (++ticksSinceRefresh < REFRESH_TICKS) return
         ticksSinceRefresh = 0
+        revision++
+        plans.clear()
         if (!GsmMod.skyBlock.inSkyBlock) {
             summary = null
             return
