@@ -16,8 +16,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,7 +61,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      VERSION: ${{ needs.build.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -80,20 +77,3 @@ jobs:
           range=${prev:+$prev..}$GITHUB_REF_NAME
           git log "$range" --no-merges --format='- %s' > notes.md
           gh release create "$GITHUB_REF_NAME" jars/*/build/libs/*.jar --title "$GITHUB_REF_NAME" --notes-file notes.md
-
-      - if: vars.MODRINTH_PROJECT != ''
-        run: python3 .github/scripts/modrinth_release.py jars/*/build/libs/*.jar
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          MODRINTH_PROJECT: ${{ vars.MODRINTH_PROJECT }}
-          NOTES_FILE: notes.md
-
-      - run: python3 .github/scripts/discord_release.py
-        env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          RELEASES_CHANNEL: '1576901939797565471'
-          UPDATES_ROLE: '1576944275533467789'
-          BUG_FORUM: '1576901947305500755'
-          SUGGESTION_FORUM: '1576901948689616906'
-          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
-          NOTES_FILE: notes.md
