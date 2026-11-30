@@ -9,6 +9,7 @@ TOKEN = os.environ["DISCORD_BOT_TOKEN"]
 VERSION = os.environ["VERSION"]
 RELEASE_URL = os.environ["RELEASE_URL"]
 RELEASES_CHANNEL = os.environ["RELEASES_CHANNEL"]
+UPDATES_ROLE = os.environ["UPDATES_ROLE"]
 EMBED_LIMIT = 4000
 FORUMS = [
     (os.environ["BUG_FORUM"], "fixed", f"fixed in v{VERSION}"),
@@ -41,7 +42,9 @@ def post_release():
     if len(notes) > EMBED_LIMIT:
         notes = notes[:EMBED_LIMIT].rsplit("\n", 1)[0] + "\n..."
     message = call("POST", f"/channels/{RELEASES_CHANNEL}/messages", {
-        "embeds": [{"title": f"gsm v{VERSION}", "url": RELEASE_URL, "description": notes, "color": 0x5865F2}],
+        "content": f"<@&{UPDATES_ROLE}>",
+        "allowed_mentions": {"roles": [UPDATES_ROLE]},
+        "embeds": [{"title": f"gsm v{VERSION}", "url": RELEASE_URL, "description": notes, "color": 0x9B6FCC}],
         "components": [{"type": 1, "components": [{"type": 2, "style": 5, "label": "download", "url": RELEASE_URL}]}],
     })
     call("POST", f"/channels/{RELEASES_CHANNEL}/messages/{message['id']}/crosspost")
