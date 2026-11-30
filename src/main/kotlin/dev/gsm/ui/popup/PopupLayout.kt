@@ -26,12 +26,11 @@ internal data class PopupRenderSignature(
     val height: Float,
     val pixelsPerUnit: Float,
     val themeAccent: Int,
-    val fontIdentity: Any,
+    val fontGeneration: Long,
     val alphaStep: Int,
     val progressPixels: Int,
 ) {
-    fun needsRaster(previous: PopupRenderSignature?): Boolean =
-        fontIdentity !== previous?.fontIdentity || this != previous
+    fun needsRaster(previous: PopupRenderSignature?): Boolean = this != previous
 }
 
 internal class PopupMotion {

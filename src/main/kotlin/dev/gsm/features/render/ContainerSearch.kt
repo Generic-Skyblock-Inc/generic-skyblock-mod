@@ -113,7 +113,7 @@ internal object ContainerSearch : Feature(
 
     private data class BarRaster(
         val look: BarLook, val pixelWidth: Int, val pixelHeight: Int, val pixelsPerGui: Float, val accent: Int,
-        val body: SkijaFonts.FontEntry, val small: SkijaFonts.FontEntry,
+        val fontGeneration: Long,
     )
 
     init {
@@ -349,7 +349,7 @@ internal object ContainerSearch : Feature(
         val pixelHeight = ceil((ContainerSearchBar.HEIGHT + 2 * SURFACE_PADDING) * pixelsPerGui).toInt().coerceIn(1, window.height)
         val next = BarRaster(
             look, pixelWidth, pixelHeight, pixelsPerGui, UiTheme.accent,
-            SkijaFonts.entry(UiTheme.bodySize, mono = false), SkijaFonts.entry(UiTheme.smallSize, mono = false),
+            SkijaFonts.generation,
         )
         if (next != raster) {
             surface.update(pixelWidth, pixelHeight) { canvas ->

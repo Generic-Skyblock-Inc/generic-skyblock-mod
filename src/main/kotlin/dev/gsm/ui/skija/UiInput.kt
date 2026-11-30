@@ -48,8 +48,8 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
             val middle = lower + (upper - lower) / 2
             val start = value.offsetByCodePoints(0, middle)
             val end = value.offsetByCodePoints(start, 1)
-            val left = SkijaFonts.measureWidth(value.substring(0, start), size, mono)
-            val right = SkijaFonts.measureWidth(value.substring(0, end), size, mono)
+            val left = SkijaFonts.measureEditWidth(value.substring(0, start), size, mono)
+            val right = SkijaFonts.measureEditWidth(value.substring(0, end), size, mono)
             if (at < (left + right) / 2) upper = middle else lower = middle + 1
         }
         move(value.offsetByCodePoints(0, lower))
@@ -79,8 +79,8 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
             }
         }
         val content = content(box, icon, prefix, mono, size)
-        val advance = SkijaFonts.measureWidth(value.substring(0, caret), size, mono)
-        val total = SkijaFonts.measureWidth(value, size, mono)
+        val advance = if (active) SkijaFonts.measureEditWidth(value.substring(0, caret), size, mono) else 0f
+        val total = if (active) SkijaFonts.measureEditWidth(value, size, mono) else 0f
         val visible = (content.w - 1).coerceAtLeast(0f)
         scroll = if (active) scroll.coerceIn(max(0f, advance - visible), advance)
             .coerceAtMost((total - visible).coerceAtLeast(0f)) else 0f
@@ -90,15 +90,16 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         }
         draw.clipped(content) {
             if (active && hasSelection) {
-                val start = SkijaFonts.measureWidth(value.substring(0, selectionStart), size, mono)
-                val end = SkijaFonts.measureWidth(value.substring(0, selectionEnd), size, mono)
+                val start = SkijaFonts.measureEditWidth(value.substring(0, selectionStart), size, mono)
+                val end = SkijaFonts.measureEditWidth(value.substring(0, selectionEnd), size, mono)
                 draw.fill(UiRect(content.x + start - scroll, content.y + 3, end - start, (content.h - 6).coerceAtLeast(0f)), UiTheme.pressed, 3f)
             }
             if (value.isEmpty()) {
                 draw.text(placeholder, content.x, content.cy, UiTheme.muted, size, maxWidth = content.w, mono = mono)
+            } else if (active) {
+                draw.editText(value, content.x - scroll, content.cy, size, mono, total)
             } else {
-                val maxWidth = if (active) Float.POSITIVE_INFINITY else content.w
-                draw.text(value, content.x - scroll, content.cy, size = size, maxWidth = maxWidth, mono = mono)
+                draw.text(value, content.x, content.cy, size = size, maxWidth = content.w, mono = mono)
             }
             if (active && nowMs() / 500 % 2 == 0L) {
                 draw.line(caretX, content.cy - 6, caretX, content.cy + 6, UiTheme.text)

@@ -176,35 +176,50 @@ internal class UiDraw(
         strong: Boolean = false,
     ) {
         if (value.isEmpty() || maxWidth <= 0f) return
-        val shown = if (maxWidth.isFinite()) SkijaFonts.truncate(value, maxWidth, size, mono, strong) else value
-        if (shown.isEmpty()) return
+        val label = SkijaFonts.prepare(value, size, mono, strong)
+        val shown = (if (maxWidth.isFinite()) label.fit(maxWidth) else label) ?: return
+        drawLabel(shown, x, cy, color)
+    }
+
+    private fun drawLabel(label: SkijaFonts.PreparedLabel, x: Float, cy: Float, color: Int) {
         paint.color = color
-        val entry = SkijaFonts.entry(size, mono, strong)
-        val metrics = entry.metrics
-        val baseline = cy - (metrics.ascent + metrics.descent + metrics.leading) / 2
-        painted(x, cy - size, x + SkijaFonts.measureWidth(shown, size, mono, strong), cy + size, size / 4)
-        canvas.drawString(shown, x, baseline, entry.font, paint)
+        val size = label.size
+        if (bounds != null) painted(x, cy - size, x + label.width, cy + size, size / 4)
+        label.draw(canvas, x, cy, paint)
+    }
+
+    fun editText(value: String, x: Float, cy: Float, size: Float, mono: Boolean, width: Float) {
+        paint.color = UiTheme.text
+        if (bounds != null) painted(x, cy - size, x + width, cy + size, size / 4)
+        val entry = SkijaFonts.entry(size, mono)
+        canvas.drawString(value, x, cy - entry.baselineOffset, entry.font, paint)
     }
 
     fun textRight(value: String, right: Float, cy: Float, color: Int, size: Float = UiTheme.bodySize, mono: Boolean = false): Float {
-        val x = right - SkijaFonts.measureWidth(value, size, mono)
-        text(value, x, cy, color, size, mono = mono)
+        if (value.isEmpty()) return right
+        val label = SkijaFonts.prepare(value, size, mono)
+        val x = right - label.width
+        drawLabel(label, x, cy, color)
         return x
     }
 
     fun title(value: String, x: Float, cy: Float, maxWidth: Float, size: Float = UiTheme.titleSize) {
-        if (maxWidth <= 0f) return
-        val width = SkijaFonts.measureWidth(value, size, strong = true)
-        val fitted = if (width > maxWidth) (floor(size * maxWidth / width * 2) / 2).coerceAtLeast(10f) else size
-        text(value, x, cy, size = fitted, maxWidth = maxWidth, strong = true)
+        if (value.isEmpty() || maxWidth <= 0f) return
+        val label = SkijaFonts.prepare(value, size, strong = true)
+        val fitted = if (label.width > maxWidth) (floor(size * maxWidth / label.width * 2) / 2).coerceAtLeast(10f) else size
+        val fittedLabel = if (fitted == size) label else SkijaFonts.prepare(value, fitted, strong = true)
+        val shown = (if (maxWidth.isFinite()) fittedLabel.fit(maxWidth) else fittedLabel) ?: return
+        drawLabel(shown, x, cy, UiTheme.text)
     }
 
     fun centered(
         value: String, box: UiRect, color: Int = UiTheme.text, size: Float = UiTheme.bodySize,
         mono: Boolean = false, strong: Boolean = false,
     ) {
-        val shown = SkijaFonts.truncate(value, box.w - 8, size, mono, strong)
-        text(shown, box.cx - SkijaFonts.measureWidth(shown, size, mono, strong) / 2, box.cy, color, size, mono = mono, strong = strong)
+        val maxWidth = box.w - 8
+        if (maxWidth <= 0f) return
+        val shown = SkijaFonts.prepare(value, size, mono, strong).fit(maxWidth) ?: return
+        drawLabel(shown, box.cx - shown.width / 2, box.cy, color)
     }
 
     fun hints(hints: List<UiHint>, cx: Float, cy: Float, maxWidth: Float) {

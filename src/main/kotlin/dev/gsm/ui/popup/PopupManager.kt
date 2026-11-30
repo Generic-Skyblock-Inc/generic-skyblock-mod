@@ -209,7 +209,7 @@ object PopupManager {
             height = box.h,
             pixelsPerUnit = pixelsPerUnit,
             themeAccent = UiTheme.accent,
-            fontIdentity = SkijaFonts.entry(popup.titleSize, mono = false, strong = true),
+            fontGeneration = SkijaFonts.generation,
             alphaStep = popup.alphaStep,
             progressPixels = popup.progressPixels(pixelsPerUnit),
         )
