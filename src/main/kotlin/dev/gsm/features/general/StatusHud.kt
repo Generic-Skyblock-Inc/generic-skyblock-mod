@@ -28,9 +28,9 @@ import kotlin.time.Duration.Companion.hours
 internal object StatusHud : Feature(
     "status_hud", "Status & Buffs HUD", "shows skyblock buffs, economy and system info", Category.GENERAL,
 ) {
-    private val buffsHud = group("Buffs & Economy") { hud("buffs_hud", "Buffs & Economy", HudBounds(x = 8f, y = 24f)) }
+    private val buffsHud = group("Buffs & Economy") { hud("buffs_hud", "Buffs & Economy", HudBounds(x = 8f, y = 8f)) }
     private val systemHud = group("System Info") {
-        hud("system_hud", "System Info", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT))
+        hud("system_hud", "System Info", HudBounds(x = -8f, y = -56f, anchor = HudAnchor.BOTTOM_RIGHT))
     }
     private val showPurse = group("Buffs & Economy") { toggle("show_purse", "Show purse", true) }
     private val showBits = group("Buffs & Economy") { toggle("show_bits", "Show bits", true) }

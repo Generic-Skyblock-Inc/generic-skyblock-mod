@@ -27,7 +27,7 @@ internal object BazaarOrderTracker : Feature(
     private const val FILLED_COLOR = 0xFF55FF55.toInt()
     private const val OUTDATED_COLOR = 0xFFFFAA00.toInt()
 
-    private val display = hud("hud", "Bazaar Orders", HudBounds(x = 8f, y = 120f),
+    private val display = hud("hud", "Bazaar Orders", HudBounds(x = 8f, y = 66f),
         listOf("buy 640x Enchanted Coal 19.3 outbid", "sell 64x Enchanted Iron 412.5 filled"))
     private val maxLines = slider("max_lines", "Max lines", 10.0, 1.0..30.0)
     private val outbidAlert = toggle("outbid_alert", "Outbid alert", true)

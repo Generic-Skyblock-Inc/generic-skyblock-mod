@@ -1,7 +1,6 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -20,7 +19,7 @@ import net.minecraft.network.chat.TextColor
 internal object FishingProfit : Feature(
     "fishing_profit", "Fishing Profit", "value of your fishing loot", Category.FISHING,
 ) {
-    private val display = hud("profit", "Fishing profit", HudBounds(x = 0f, y = 60f, anchor = HudAnchor.TOP_CENTER),
+    private val display = hud("profit", "Fishing profit", HudBounds(x = 8f, y = 182f),
         listOf("Session: 12:36", "Drops: 7", "Loot value: 4.2M", "Coins/hr: 20M"))
     private val drops = linkedMapOf<String?, Long>()
     private val activity = FishingActivity()

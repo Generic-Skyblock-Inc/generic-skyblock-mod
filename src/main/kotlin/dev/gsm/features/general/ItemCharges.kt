@@ -39,7 +39,7 @@ internal object ItemCharges : Feature("item_charges", "item charges", "ticker ch
     private val sceptreHits = toggle("sceptre_hits", "implosion and sceptre hits", true)
     private val swordKills = toggle("sword_kills", "sword kills", true)
     private val soulflow = toggle("soulflow", "soulflow hud", true)
-    private val soulflowHud = hud("soulflow_hud", "soulflow", HudBounds(x = 4f, y = -40f, anchor = HudAnchor.BOTTOM_LEFT),
+    private val soulflowHud = hud("soulflow_hud", "soulflow", HudBounds(x = -8f, y = -40f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("soulflow: 12,345"))
     private var tickerMark: ChargeMark? = null
     private var sceptreMark: ChargeMark? = null

@@ -39,8 +39,8 @@ internal object PickaxeAbility : Feature(
     glaciteIslands + setOf(SkyBlockIsland.GOLD_MINE, SkyBlockIsland.DEEP_CAVERNS),
 ) {
     private val alert = toggle("ready_alert", "Ready alert", true)
-    private val display = hud("cooldown", "Pickaxe cooldown", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
-    private val fuelDisplay = hud("drill_fuel", "Drill fuel", HudBounds(x = -8f, y = 96f, anchor = HudAnchor.TOP_RIGHT))
+    private val display = hud("cooldown", "Pickaxe cooldown", HudBounds(x = -8f, y = 98f, anchor = HudAnchor.TOP_RIGHT))
+    private val fuelDisplay = hud("drill_fuel", "Drill fuel", HudBounds(x = -8f, y = 112f, anchor = HudAnchor.TOP_RIGHT))
     private val pickobulusPreview = toggle("pickobulus_preview", "Pickobulus range preview")
         .describedAs("outlines the area pickobulus would hit")
     private val precisionMining = toggle("precision_mining", "Highlight precision mining spot")

@@ -17,7 +17,7 @@ import net.minecraft.network.chat.HoverEvent
 internal object GemstoneTracker : Feature(
     "gemstone_tracker", "Gemstone Money Tracker", "coins per hour from gemstones you mine", Category.MINING, glaciteIslands,
 ) {
-    private val hud = hud("gemstone_hud", "Gemstone money", HudBounds(x = 8f, y = 230f), listOf(
+    private val hud = hud("gemstone_hud", "Gemstone money", HudBounds(x = 8f, y = 182f), listOf(
         "made: 1.2M",
         "per hour: 3.4M",
         "uptime: 21:15",

@@ -34,7 +34,7 @@ internal object PuzzleTimers : Feature(
     private val timers = toggle("puzzle_times", "puzzle solve times", true)
     private val draftPrompt = toggle("draft_prompt", "architects first draft prompt on fail", true)
     private val draftAnnounce = toggle("draft_announce", "announce draft use in party chat")
-    private val puzzleHud = hud("puzzle_hud", "puzzle status", HudBounds(x = 6f, y = 140f, anchor = HudAnchor.TOP_LEFT))
+    private val puzzleHud = hud("puzzle_hud", "puzzle status", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
     private val showPlayers = toggle("show_players", "player names in hud", true).describedAs("who solved or failed each puzzle")
 
     init {

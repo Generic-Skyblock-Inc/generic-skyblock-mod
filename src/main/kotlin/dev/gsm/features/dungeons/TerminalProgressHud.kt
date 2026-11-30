@@ -30,7 +30,7 @@ internal object TerminalProgressHud : Feature(
     private const val LABEL_SCAN_TICKS = 4L
     private val waypointKindLabels = GoldorTaskKind.entries.map { it.label.lowercase() }
     private val progressHud = hud(
-        "terminal_progress", "Terminal progress", HudBounds(x = 8f, y = 20f, anchor = HudAnchor.CENTER_LEFT),
+        "terminal_progress", "Terminal progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("Section 2/4 · 4/8", "Terminals 3/5: Alice, Bob", "Device 0/1", "Levers 1/2: Carl", "Gate: closed"),
     )
     private val customTitles = group("titles") { toggle("custom_titles", "custom terminal titles") }

@@ -17,7 +17,7 @@ import net.minecraft.world.entity.EquipmentSlot
 internal object ArmorHud : Feature(
     "armor_hud", "Armor HUD", "shows your armor and its stars", Category.RENDER,
 ) {
-    private val display = hud("hud", "Armor", HudBounds(x = 8f, y = 86f))
+    private val display = hud("hud", "Armor", HudBounds(x = 8f, y = 66f))
     private val showStars = toggle("show_stars", "Show stars", true)
     private val showEmptySlots = toggle("show_empty_slots", "Show empty slots")
     private val compactNames = toggle("compact_names", "Compact names")

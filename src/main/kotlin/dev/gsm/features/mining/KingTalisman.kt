@@ -20,7 +20,7 @@ internal object KingTalisman : Feature(
     "king_talisman", "King Talisman Helper", "tracks which dwarven kings you have talked to",
     Category.MINING, setOf(SkyBlockIsland.DWARVEN_MINES),
 ) {
-    private val hud = hud("king_hud", "King talisman", HudBounds(x = 8f, y = 300f), listOf(
+    private val hud = hud("king_hud", "King talisman", HudBounds(x = 8f, y = 144f), listOf(
         "next king: Erren in 12m",
     ))
 

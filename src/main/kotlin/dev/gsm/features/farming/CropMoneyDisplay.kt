@@ -23,7 +23,7 @@ internal object CropMoneyDisplay : Feature(
     "crop_money_per_hour", "crop money per hour", "coins per hour for each crop you farm", Category.FARMING,
     setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("crop_money", "money per hour", HudBounds(x = 8f, y = 650f), listOf(
+    private val display = hud("crop_money", "money per hour", HudBounds(x = 8f, y = 182f), listOf(
         "1. wheat: 8.6M +1.2M <", "2. carrot: 7.4M", "3. cocoa beans: 6.1M",
     ))
     private val priceSource = dropdown("price_source", "price", PriceSource.entries.map { it.label }, PriceSource.SELL_OFFER.label)

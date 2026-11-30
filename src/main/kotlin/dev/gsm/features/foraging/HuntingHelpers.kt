@@ -2,6 +2,7 @@ package dev.gsm.features.foraging
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
@@ -81,7 +82,7 @@ internal object HuntingHelpers : Feature(
     private val cinderbatColor = group("Crimson Isle") { color("cinderbat_color", "Cinderbat color", 0xFF00FF00.toInt()) }
     private val lasso = group("Lasso") { toggle("lasso_timer", "Lasso reel timer", true) }
     private val lassoReelAlert = group("Lasso") { toggle("lasso_reel_alert", "Reel alert", true) }
-    private val lassoHud = group("Lasso") { hud("lasso_hud", "Lasso", HudBounds(x = 8f, y = 240f), listOf("Lasso: wait 45%")) }
+    private val lassoHud = group("Lasso") { hud("lasso_hud", "Lasso", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%")) }
     private val huntingBox = group("Menus") {
         toggle("hunting_box_helper", "Hunting Box helper", true).describedAs("marks shards you have enough of to level up")
     }

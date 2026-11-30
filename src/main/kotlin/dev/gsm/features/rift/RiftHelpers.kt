@@ -1,6 +1,7 @@
 package dev.gsm.features.rift
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ChatMessageEvent
@@ -79,7 +80,7 @@ internal object RiftHelpers : Feature(
     }
     private val danceRoom = group(MIRRORVERSE) { toggle("dance_room", "Dance room instructions", true) }
     private val danceHud = group(MIRRORVERSE) {
-        hud("dance_hud", "Dance room", HudBounds(x = 8f, y = 240f), listOf("Now: Sneak + Jump", "Next: Jump", "Then: Sneak"))
+        hud("dance_hud", "Dance room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Now: Sneak + Jump", "Next: Jump", "Then: Sneak"))
     }
     private val routeColor = group(MIRRORVERSE) { color("route_color", "Route color", 0xFFFF5555.toInt()) }
     private val craftingRoom = group(MIRRORVERSE) {
@@ -91,7 +92,7 @@ internal object RiftHelpers : Feature(
     private val maniaFloor = group(CHATEAU) {
         toggle("mania_floor", "Mania floor check", true).describedAs("shows if youre on green terracotta")
     }
-    private val maniaHud = group(CHATEAU) { hud("mania_hud", "Mania floor", HudBounds(x = 8f, y = 280f), listOf("Mania: on green")) }
+    private val maniaHud = group(CHATEAU) { hud("mania_hud", "Mania floor", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Mania: on green")) }
     private val blobbercyst = group(COLOSSEUM) { toggle("blobbercyst", "Highlight Blobbercyst", true) }
     private val riftTimer = group(INFO) { toggle("rift_timer", "Rift timer", true) }
     private val riftTimerMax = group(INFO) { toggle("rift_timer_max", "Show max time", true) }
@@ -100,7 +101,7 @@ internal object RiftHelpers : Feature(
         toggle("ubik_reminder", "Ubik cube reminder", true).describedAs("tells you when split or steal is ready again")
     }
     private val riftHud = group(INFO) {
-        hud("rift_hud", "Rift info", HudBounds(x = 8f, y = 320f), listOf(
+        hud("rift_hud", "Rift info", HudBounds(x = 8f, y = 8f), listOf(
             "Rift time: 6m 59s / 8m 0s (87%)", "+30s", "Motes: 137,242", "Session: +12,450 (31,125/h)", "Ubik: 1h 12m",
             "Timite: 1.4s",
         ))

@@ -16,7 +16,7 @@ internal object SeaCreatureTracker : Feature(
     private val countDoubleHooks = toggle("count_double_hooks", "Count double hooks twice", true)
     private val showShare = toggle("show_share", "Show share", true)
     private val maxRows = slider("max_rows", "Rows shown", 10.0, 1.0..40.0)
-    private val display = hud("tracker", "Sea creatures", HudBounds(x = 8f, y = 200f), listOf(
+    private val display = hud("tracker", "Sea creatures", HudBounds(x = 8f, y = 8f), listOf(
         "Sea Walker: 12 (40%)", "Night Squid: 9 (30%)", "Sea Guardian: 9 (30%)", "Total: 30",
     ))
     private val counts = SeaCreatureCounts()

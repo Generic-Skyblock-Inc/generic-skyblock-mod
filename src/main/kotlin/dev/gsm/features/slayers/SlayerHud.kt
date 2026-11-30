@@ -1,7 +1,6 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -36,7 +35,7 @@ internal object SlayerHud : Feature(
     private val cocoonAlert = group("Cocoon") { toggle("cocoon_alert", "cocoon alert", true) }
     private val killTimes = group("Times") { toggle("kill_time_message", "kill time message", true) }
     private val spawnTimes = group("Times") { toggle("spawn_time_message", "spawn time message") }
-    private val display = hud("slayer", "Slayer quest", HudBounds(x = 8f, y = 212f, anchor = HudAnchor.TOP_LEFT),
+    private val display = hud("slayer", "Slayer quest", HudBounds(x = 8f, y = 8f),
         listOf("Quest: Voidgloom Seraph IV", "left: 1.2k xp · ~4 kills", "Boss: 00:17", "Last kill: 00:31", "pb: 28.4s",
             "lvl 7 in 120,000 xp · ~240 bosses", "Bosses: 6"))
 

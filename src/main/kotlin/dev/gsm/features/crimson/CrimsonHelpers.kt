@@ -1,6 +1,7 @@
 package dev.gsm.features.crimson
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -70,7 +71,7 @@ internal object CrimsonHelpers : Feature(
         toggle("ashfang_reset", "Next reset timer", true).describedAs("counts down to the next ashfang reset")
     }
     private val ashfangHud = group("Ashfang") {
-        hud("ashfang_hud", "Ashfang HUD", HudBounds(x = 8f, y = 160f), listOf("Ashfang freeze: 2.4s", "Ashfang reset: 31.7s"))
+        hud("ashfang_hud", "Ashfang HUD", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Ashfang freeze: 2.4s", "Ashfang reset: 31.7s"))
     }
     private val blazingSouls = group("Ashfang") { toggle("ashfang_blazing_souls", "Blazing soul highlight", true) }
     private val gravityOrbs = group("Ashfang") { toggle("ashfang_gravity_orbs", "Gravity orb highlight", true) }
@@ -78,7 +79,7 @@ internal object CrimsonHelpers : Feature(
         toggle("reputation_helper", "Reputation helper", false).describedAs("reputation and daily quest status from the tab list")
     }
     private val reputationHud = group("Reputation") {
-        hud("reputation_hud", "Reputation HUD", HudBounds(x = 8f, y = 200f), listOf(
+        hud("reputation_hud", "Reputation HUD", HudBounds(x = 8f, y = 86f), listOf(
             "Barbarian Reputation: 19,130", "Quests ready: 2/5", "Rescue Mission: ready", "Slugfish: todo",
             "Minibosses: 3/5", " Ashfang: todo", "Kuudra: 4/5", " T5 Infernal: todo",
         ))

@@ -20,7 +20,7 @@ internal object SkyBlockEvents : Feature(
     defaultEnabled = false,
 ) {
     private val eventsHud = group("Display") {
-        hud("events_hud", "SkyBlock events", HudBounds(x = 12f, y = 90f, anchor = HudAnchor.TOP_RIGHT),
+        hud("events_hud", "SkyBlock events", HudBounds(x = -8f, y = 132f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Year 1 · Early Spring 1 · 00:00", "Dark Auction: 01:45", "Jacob's Farming Contest: 21:45"))
     }
     private val darkAuctionAlert = group("Event Alerts") { toggle("dark_auction_alert", "Dark Auction popup", true) }

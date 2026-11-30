@@ -1,7 +1,6 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -17,11 +16,11 @@ internal object DungeonRunStats : Feature(
 ) {
     private val milestones = group("milestone") { toggle("milestone", "class milestone", true) }
     private val milestoneHud = group("milestone") {
-        hud("milestone_hud", "class milestone", HudBounds(x = 8f, y = 240f, anchor = HudAnchor.CENTER_LEFT), listOf("mage milestone: 3/9"))
+        hud("milestone_hud", "class milestone", HudBounds(x = 8f, y = 208f), listOf("mage milestone: 3/9"))
     }
     private val essence = group("essence") { toggle("essence", "essence this run", true) }
     private val essenceHud = group("essence") {
-        hud("essence_hud", "essence", HudBounds(x = 8f, y = 260f, anchor = HudAnchor.CENTER_LEFT),
+        hud("essence_hud", "essence", HudBounds(x = 8f, y = 208f),
             listOf("wither essence: 14", "undead essence: 6", "bonus wither found: 2"))
     }
 

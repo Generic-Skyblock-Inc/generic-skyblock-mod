@@ -26,24 +26,24 @@ internal object DungeonTimers : Feature(
 ) {
     private val abilities = group("class abilities") { toggle("ability_cooldowns", "class ability cooldowns", true) }
     private val abilityHud = group("class abilities") {
-        hud("ability_hud", "class abilities", HudBounds(x = 0f, y = -80f, anchor = HudAnchor.BOTTOM_CENTER), listOf("guided sheep: 12.4s"))
+        hud("ability_hud", "class abilities", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER), listOf("guided sheep: 12.4s"))
     }
     private val springBoots = group("spring boots") { toggle("spring_boots", "spring boots charge", true) }
     private val springHud = group("spring boots") {
-        hud("spring_hud", "spring boots", HudBounds(x = 0f, y = 20f, anchor = HudAnchor.CENTER), listOf("spring: 54% (33 blocks)"))
+        hud("spring_hud", "spring boots", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("spring: 54% (33 blocks)"))
     }
     private val keyTimer = group("keys") { toggle("key_timer", "key held timer", true) }
     private val keyHud = group("keys") {
-        hud("key_hud", "key timer", HudBounds(x = -8f, y = 100f, anchor = HudAnchor.TOP_RIGHT), listOf("wither key: 14s"))
+        hud("key_hud", "key timer", HudBounds(x = -8f, y = 120f, anchor = HudAnchor.TOP_RIGHT), listOf("wither key: 14s"))
     }
     private val runTimer = group("run timer") { toggle("run_timer", "real and in game time", true) }
     private val runHud = group("run timer") {
-        hud("run_hud", "run timer", HudBounds(x = 8f, y = 160f, anchor = HudAnchor.CENTER_LEFT),
+        hud("run_hud", "run timer", HudBounds(x = 8f, y = 160f),
             listOf("real: 5:12.3", "in game: 5:08", "lag: 3.3s", "solo 300: 4:55.1"))
     }
     private val requeue = group("requeue") { toggle("requeue_cooldown", "requeue cooldown", true) }
     private val requeueHud = group("requeue") {
-        hud("requeue_hud", "requeue cooldown", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.TOP_CENTER), listOf("requeue: 24s"))
+        hud("requeue_hud", "requeue cooldown", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf("requeue: 24s"))
     }
 
     private val catacombs = setOf(SkyBlockIsland.CATACOMBS)

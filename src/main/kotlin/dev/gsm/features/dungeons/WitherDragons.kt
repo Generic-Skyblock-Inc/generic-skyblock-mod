@@ -60,7 +60,7 @@ internal object WitherDragons : Feature(
     private val logger = LoggerFactory.getLogger(WitherDragons::class.java)
 
     private val dragonHud = group("HUD") {
-        hud("dragon_hud", "Dragons and relics", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.CENTER_RIGHT),
+        hud("dragon_hud", "Dragons and relics", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
             listOf("Red dragon: 2.40s · Priority", "Relics spawn: 1.50s"))
     }
     private val dragonOrder = group("Dragons") {

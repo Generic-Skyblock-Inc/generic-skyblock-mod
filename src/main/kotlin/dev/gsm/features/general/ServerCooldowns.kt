@@ -14,7 +14,7 @@ import net.minecraft.client.Minecraft
 internal object ServerCooldowns : Feature(
     "server_cooldowns", "server cooldowns", "queue and kick cooldown timers", Category.GENERAL,
 ) {
-    private val display = hud("hud", "server cooldowns", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.TOP_CENTER),
+    private val display = hud("hud", "server cooldowns", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER),
         listOf("queue cooldown: 24s", "kick cooldown: 48s"))
     private val timers = ServerCooldownTimers()
 

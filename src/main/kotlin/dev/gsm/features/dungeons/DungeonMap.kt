@@ -2,7 +2,6 @@ package dev.gsm.features.dungeons
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -58,7 +57,7 @@ internal object DungeonMap : Feature(
     "dungeon_map", "Dungeon Map", "live map of the run", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val mapHud = hud("map_hud", "dungeon map", HudBounds(x = 8f, y = 8f, anchor = HudAnchor.TOP_LEFT))
+    private val mapHud = hud("map_hud", "dungeon map", HudBounds(x = 8f, y = 8f))
     private val mapSize = slider("map_size", "map size", 136.0, 96.0..220.0)
     private val showScoreFooter = toggle("show_score_footer", "score footer", true)
     private val showPlayerArrows = toggle("show_player_arrows", "player arrows", true)

@@ -24,7 +24,7 @@ internal object GlaciteCold : Feature(
     "glacite_cold", "Glacite Cold", "cold and mineshaft alerts", Category.MINING, glaciteIslands,
 ) {
     private val coldDisplay = group(DISPLAY) {
-        hud("cold", "Cold HUD", HudBounds(x = -8f, y = 40f, anchor = HudAnchor.TOP_RIGHT))
+        hud("cold", "Cold HUD", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER))
     }
     private val coldOverlay = group(DISPLAY) { toggle("cold_overlay", "Cold overlay").describedAs("frosts the screen as you get colder") }
     private val coldOverlayStart = group(DISPLAY) { slider("cold_overlay_start", "Cold overlay start", 25.0, 0.0..99.0) }
@@ -32,7 +32,7 @@ internal object GlaciteCold : Feature(
     private val commissions = group(DISPLAY) { toggle("show_commissions", "Show commissions") }
     private val hideDoneCommissions = group(DISPLAY) { toggle("hide_done_commissions", "Hide done commissions") }
     private val commissionDisplay = group(DISPLAY) {
-        hud("commissions", "Commissions HUD", HudBounds(x = -8f, y = 128f, anchor = HudAnchor.TOP_RIGHT),
+        hud("commissions", "Commissions HUD", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Titanium Miner: 62%", "Glacite Walker Slayer: DONE"))
     }
     private val coldWarning = group(ALERTS) { toggle("cold_alert", "Cold alert", true) }

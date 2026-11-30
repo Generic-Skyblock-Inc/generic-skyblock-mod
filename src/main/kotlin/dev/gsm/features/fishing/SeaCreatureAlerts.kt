@@ -1,6 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -40,7 +41,7 @@ internal object SeaCreatureAlerts : Feature(
 
     private val killTime = group("Own rare creatures") { toggle("kill_time", "kill time in chat", true) }
     private val healthHud = group("Own rare creatures") {
-        hud("own_health", "own sea creature hp", HudBounds(x = 8f, y = 280f), listOf("Lord Jawbus: 69M/100M · 00:42"))
+        hud("own_health", "own sea creature hp", HudBounds(x = 0f, y = 42f, anchor = HudAnchor.TOP_CENTER), listOf("Lord Jawbus: 69M/100M · 00:42"))
     }
     private val healthRows = group("Own rare creatures") { slider("health_rows", "creatures shown", 5.0, 1.0..20.0) }
 

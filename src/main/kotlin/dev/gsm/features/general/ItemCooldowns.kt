@@ -24,7 +24,7 @@ import java.util.Locale
 
 internal object ItemCooldowns : Feature("item_cooldowns", "item cooldowns", "ability cooldowns on your items", Category.GENERAL) {
     private val slotOverlay = group("display") { toggle("slot_overlay", "show on item slots", true) }
-    private val display = hud("hud", "item cooldowns", HudBounds(x = 0f, y = -60f, anchor = HudAnchor.BOTTOM_CENTER),
+    private val display = hud("hud", "item cooldowns", HudBounds(x = 0f, y = -64f, anchor = HudAnchor.BOTTOM_CENTER),
         listOf("instant transmission: 2.4s"))
     private val tracker = AbilityCooldownTracker()
 

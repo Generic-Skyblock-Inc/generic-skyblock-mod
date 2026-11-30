@@ -23,7 +23,7 @@ internal object Mayor : Feature(
     defaultEnabled = true,
 ) {
     private val mayorHud = group("Display") {
-        hud("mayor_hud", "Mayor", HudBounds(x = 12f, y = 200f, anchor = HudAnchor.TOP_RIGHT),
+        hud("mayor_hud", "Mayor", HudBounds(x = -8f, y = 170f, anchor = HudAnchor.TOP_RIGHT),
             listOf("mayor: Diana", " Mythological Ritual", "minister: Paul · EZPZ", "election opens: 2d 4h"))
     }
     private val showPerks = group("Display") { toggle("show_perks", "show perks", true) }

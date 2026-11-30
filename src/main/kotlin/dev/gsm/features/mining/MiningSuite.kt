@@ -49,14 +49,14 @@ internal object MiningSuite : Feature(
     glaciteIslands, defaultEnabled = true,
 ) {
     private val forgeHud = group("Forge") {
-        hud("forge_hud", "Forge and Sky Mall", HudBounds(x = 8f, y = 38f))
+        hud("forge_hud", "Forge and Sky Mall", HudBounds(x = 8f, y = 8f))
     }
     private val forgeReadyAlerts = group("Forge") { toggle("forge_ready_alerts", "Forge ready alerts", true) }
     private val nucleusHud = group("Display") {
-        hud("nucleus_hud", "Crystal Nucleus", HudBounds(y = 52f, anchor = HudAnchor.TOP_CENTER))
+        hud("nucleus_hud", "Crystal Nucleus", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
     }
     private val powderHud = group("Powder Session") {
-        hud("powder_hud", "Powder session", HudBounds(x = 8f, y = 132f), listOf(
+        hud("powder_hud", "Powder session", HudBounds(x = 8f, y = 56f), listOf(
             "Mithril: +2,500 (5,000/hr)",
             "Gemstone: +15,000 (30,000/hr)",
             "Glacite: +0 (0/hr)",
@@ -73,7 +73,7 @@ internal object MiningSuite : Feature(
             ProfessorPayment.ROBOT_PARTS.label)
     }
     private val eventHud = group("Events") {
-        hud("mining_events", "Mining events", HudBounds(x = 8f, y = 260f), listOf("2x powder: 12:03 left", "next: raffle in 00:20"))
+        hud("mining_events", "Mining events", HudBounds(x = 8f, y = 144f), listOf("2x powder: 12:03 left", "next: raffle in 00:20"))
     }
     private val fetchurSolver = group("Solvers") { toggle("fetchur_solver", "Fetchur solver", true) }
     private val puzzlerSolver = group("Solvers") { toggle("puzzler_solver", "Puzzler solver", true) }

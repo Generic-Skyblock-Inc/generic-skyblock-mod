@@ -31,7 +31,7 @@ internal object ItemPickupLog : Feature(
     private const val WORLD_SETTLE_MS = 2_000L
     private const val MIN_TEXT_ALPHA = 0x10
 
-    private val display = hud("hud", "Item Pickup Log", HudBounds(x = 8f, y = 120f),
+    private val display = hud("hud", "Item Pickup Log", HudBounds(x = 8f, y = 162f),
         listOf("+64 Enchanted Coal", "-1 Aspect of the Void"))
     private val lifetimeSeconds = slider("display_seconds", "Display time (seconds)", 10.0, 1.0..30.0)
     private val maxLines = slider("max_lines", "Max lines", 8.0, 1.0..20.0)

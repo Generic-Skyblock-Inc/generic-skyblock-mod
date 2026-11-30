@@ -35,7 +35,7 @@ internal object CraftHelper : Feature(
     private const val REFRESH_TICKS = 10
     private const val BOLD = "§l"
 
-    private val display = hud("hud", "Craft Helper", HudBounds(x = 8f, y = 120f))
+    private val display = hud("hud", "Craft Helper", HudBounds(x = 8f, y = 8f))
     private val countSacks = toggle("count_sacks", "Count sacks", true).describedAs("needs sack display on")
     private val countStorage = toggle("count_storage", "Count storage", true).describedAs("needs storage overlay on")
     private val maxRows = slider("max_rows", "Max rows", 10.0, 1.0..30.0)

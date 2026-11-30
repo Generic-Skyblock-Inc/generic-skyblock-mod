@@ -1,7 +1,6 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -38,7 +37,7 @@ internal object SlayerProfit : Feature(
     private const val SESSION = "Session"
     private const val TOTAL = "Total"
 
-    private val display = hud("profit", "Slayer profit", HudBounds(x = 8f, y = 300f, anchor = HudAnchor.TOP_LEFT),
+    private val display = hud("profit", "Slayer profit", HudBounds(x = 8f, y = 86f),
         listOf("Voidgloom Seraph IV (Session)", "Bosses: 12", "Null Sphere x412: 1.1M", "Summoning Eye x1: 1.9M",
             "Profit: 3.0M", "Per boss: 250k"))
     private val mode = dropdown("mode", "Show", listOf(SESSION, TOTAL), SESSION)

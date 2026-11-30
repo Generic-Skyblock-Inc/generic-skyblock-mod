@@ -98,13 +98,13 @@ internal object TabHud : Feature(
     }
 
     private fun defaultBounds(category: TabCategory): HudBounds = when (category) {
-        TabCategory.SKILLS -> HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT)
-        TabCategory.STATS -> HudBounds(x = -8f, y = 60f, anchor = HudAnchor.TOP_RIGHT)
-        TabCategory.PET -> HudBounds(x = -8f, y = 150f, anchor = HudAnchor.TOP_RIGHT)
-        TabCategory.ISLAND -> HudBounds(x = -8f, y = 190f, anchor = HudAnchor.TOP_RIGHT)
-        TabCategory.PROFILE -> HudBounds(x = 8f, y = 90f)
-        TabCategory.COLLECTION -> HudBounds(x = 8f, y = 140f)
-        TabCategory.EVENTS -> HudBounds(x = 8f, y = 180f)
-        TabCategory.PLAYERS -> HudBounds(x = 8f, y = 0f, anchor = HudAnchor.CENTER_LEFT)
+        TabCategory.SKILLS -> HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT)
+        TabCategory.STATS -> HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT)
+        TabCategory.PET -> HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT)
+        TabCategory.ISLAND -> HudBounds(x = -8f, y = 180f, anchor = HudAnchor.TOP_RIGHT)
+        TabCategory.PROFILE -> HudBounds(x = 8f, y = 8f)
+        TabCategory.COLLECTION -> HudBounds(x = 8f, y = 56f)
+        TabCategory.EVENTS -> HudBounds(x = 8f, y = 84f)
+        TabCategory.PLAYERS -> HudBounds(x = 8f, y = 40f, anchor = HudAnchor.CENTER_LEFT)
     }
 }

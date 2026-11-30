@@ -57,7 +57,7 @@ internal object FloorBossSolvers : Feature(
     }
 
     private val bossTimerHud = group("HUD") {
-        hud("boss_timer_hud", "Boss timers", HudBounds(y = 80f, anchor = HudAnchor.TOP_CENTER),
+        hud("boss_timer_hud", "Boss timers", HudBounds(x = 0f, y = 56f, anchor = HudAnchor.TOP_CENTER),
             listOf("storm pad: 0.75s (15t)", "goldor death tick: 1.50s (30t)", "core entrance: 3/5"))
     }
     private val timerFormat = group("HUD") {

@@ -1,7 +1,6 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -40,7 +39,7 @@ internal object SpidersDen : Feature(
         toggle("arachne_altar", "arachne altar waypoint", true).describedAs("shows the altar once someone places a calling")
     }
     private val denHud = group("hud") {
-        hud("spiders_den_hud", "spiders den", HudBounds(x = 8f, y = 120f, anchor = HudAnchor.CENTER_LEFT),
+        hud("spiders_den_hud", "spiders den", HudBounds(x = 8f, y = 8f),
             listOf("relics: 12/28", "arachne callings: 2/4", "[Lv500] Arachne 17.6M/20M❤"))
     }
 

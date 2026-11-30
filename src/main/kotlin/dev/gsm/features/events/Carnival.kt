@@ -36,7 +36,7 @@ internal object Carnival : Feature(
     private val shootoutHighestOnly = group("Zombie Shootout") { toggle("shootout_highest_only", "only best zombies") }
     private val shootoutTimers = group("Zombie Shootout") { toggle("shootout_timers", "zombie timers", true) }
     private val fruitHud = group("Fruit Digging") {
-        hud("fruit_digging_hud", "Fruit digging", HudBounds(x = 10f, y = 330f), listOf("dig: C4 · 12% bomb", "left: mango 10, apple 8"))
+        hud("fruit_digging_hud", "Fruit digging", HudBounds(x = 8f, y = 8f), listOf("dig: C4 · 12% bomb", "left: mango 10, apple 8"))
     }
     private val fruitSolver = group("Fruit Digging") { toggle("fruit_solver", "fruit digging solver", true) }
 

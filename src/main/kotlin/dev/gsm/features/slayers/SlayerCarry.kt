@@ -36,7 +36,7 @@ internal object SlayerCarry : Feature(
     "slayer_carry", "slayer carries", "counts bosses you kill for others", Category.SLAYERS,
 ) {
     private val carryHud = group("hud") {
-        hud("carry_hud", "carries", HudBounds(x = 8f, y = 140f, anchor = HudAnchor.TOP_RIGHT),
+        hud("carry_hud", "carries", HudBounds(x = -8f, y = 124f, anchor = HudAnchor.TOP_RIGHT),
             listOf("steve: 3/5 · 32.1s avg · paid 1.5M/2.5M", "alex: 2 kills · 41.0s avg", "last: steve 28.4s"))
     }
     private val countStrangers = toggle("count_strangers", "count bosses of people not on the list", true)

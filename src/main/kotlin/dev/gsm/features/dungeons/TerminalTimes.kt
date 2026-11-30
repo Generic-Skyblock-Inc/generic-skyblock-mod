@@ -1,7 +1,6 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -30,7 +29,7 @@ internal object TerminalTimes : Feature(
     private val solveTimes = group("Times") { toggle("solve_times", "Terminal solve times", true) }
     private val sectionSplits = group("Times") { toggle("section_splits", "Section splits in chat", true) }
     private val splitsHud = group("Times") {
-        hud("splits_hud", "Terminal splits", HudBounds(x = 8f, y = 120f, anchor = HudAnchor.CENTER_LEFT),
+        hud("splits_hud", "Terminal splits", HudBounds(x = 8f, y = 160f),
             listOf("Section 3: 8.42s", "Phase: 31.70s", "S1: 11.20s", "S2: 12.08s"))
     }
 

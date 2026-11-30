@@ -48,7 +48,7 @@ internal object AuctionHelpers : Feature(
     private val outbidAlert = group("Alerts") { toggle("outbid_alert", "Outbid alert", true) }
     private val soldAlert = group("Alerts") { toggle("sold_alert", "Sold alert", true) }
     private val expiredAlert = group("Alerts") { toggle("expired_alert", "Expired alert", true) }
-    private val display = hud("hud", "Your Auctions", HudBounds(x = 8f, y = 180f),
+    private val display = hud("hud", "Your Auctions", HudBounds(x = 8f, y = 104f),
         listOf("Hyperion 950M 11h 4m", "Wither Relic 12.5M sold"))
     private val maxLines = slider("max_lines", "Max lines", 8.0, 1.0..20.0)
 

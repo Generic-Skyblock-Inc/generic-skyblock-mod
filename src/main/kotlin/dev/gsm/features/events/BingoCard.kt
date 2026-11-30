@@ -32,7 +32,7 @@ internal object BingoCard : Feature(
     defaultEnabled = true,
 ) {
     private val cardHud = hud(
-        "card_hud", "Bingo card", HudBounds(x = 10f, y = 250f),
+        "card_hud", "Bingo card", HudBounds(x = 8f, y = 8f),
         listOf("personal: 7/20 done", " Lucky Looter: Gain Magic Find", "community", " Operation: Ore: top 2.5%"),
     )
     private val showDone = toggle("show_done", "show done goals")

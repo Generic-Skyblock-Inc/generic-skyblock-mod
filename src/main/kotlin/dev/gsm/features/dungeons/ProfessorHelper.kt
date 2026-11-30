@@ -19,7 +19,7 @@ internal object ProfessorHelper : Feature(
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private val fireFreezeHud = hud(
-        "fire_freeze_hud", "Fire Freeze timer", HudBounds(x = 0f, y = 30f, anchor = HudAnchor.CENTER),
+        "fire_freeze_hud", "Fire Freeze timer", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.CENTER),
         listOf("Fire Freeze in 3.45s"),
     )
     private val fireFreezeAlert = toggle("fire_freeze_alert", "Alert when it is time", true)

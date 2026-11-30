@@ -31,7 +31,7 @@ internal object ChocolateFactoryStats : Feature(
         ChocolateFactoryStatsLogic.Line.entries.filter { it.defaultShown }.map { it.label }.toSet(),
     )
     private val statsHud = hud(
-        "stats_hud", "Chocolate factory stats", HudBounds(x = 10f, y = 210f),
+        "stats_hud", "Chocolate factory stats", HudBounds(x = 8f, y = 66f),
         listOf("Chocolate: 1.2B", "Per second: 85.3K", "Prestige: 62%", "Time to prestige: 3h 12m"),
     )
     private val barnWarning = group("Alerts") { toggle("barn_warning", "barn almost full warning", true) }

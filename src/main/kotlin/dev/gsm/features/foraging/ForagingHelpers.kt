@@ -1,6 +1,7 @@
 package dev.gsm.features.foraging
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -68,7 +69,7 @@ internal object ForagingHelpers : Feature(
     private val sweepDetails = group("Trees") { toggle("sweep_details", "Sweep details", true) }
     private val hideSweepChat = group("Trees") { toggle("hide_sweep_chat", "Hide sweep details chat", true) }
     private val sweepDetailsHud = group("Trees") {
-        hud("sweep_details_hud", "Sweep details", HudBounds(x = 8f, y = 160f), listOf(
+        hud("sweep_details_hud", "Sweep details", HudBounds(x = 8f, y = 8f), listOf(
             "Fig Tree", "Toughness: 3.5", "Sweep: 157.5 (210)", "Logs: 12", "Wrong style: -25%",
         ))
     }
@@ -76,7 +77,7 @@ internal object ForagingHelpers : Feature(
     private val treeProgressAxeOnly = group("Trees") { toggle("tree_progress_axe_only", "Tree progress only while holding an axe") }
     private val muteTreeBreaking = group("Trees") { toggle("mute_tree_breaking", "Mute tree breaking") }
     private val treeProgressHud = group("Trees") {
-        hud("tree_progress_hud", "Tree break progress", HudBounds(x = 8f, y = 220f), listOf("Fig Tree: 37%"))
+        hud("tree_progress_hud", "Tree break progress", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Fig Tree: 37%"))
     }
     private val forestTempleSolver = group("Galatea") { toggle("forest_temple_solver", "Forest Temple solver", true) }
     private val tunerSolver = group("Galatea") { toggle("tuner_solver", "Tuner solver", true) }

@@ -46,7 +46,7 @@ internal object Hoppity : Feature(
     defaultEnabled = true,
 ) {
     private val hoppityHud = group("Egg Hunt") {
-        hud("hoppity_hud", "Chocolate eggs", HudBounds(x = 10f, y = 172f), listOf("Uncollected: Lunch", "Collected: Breakfast"))
+        hud("hoppity_hud", "Chocolate eggs", HudBounds(x = 8f, y = 124f), listOf("Uncollected: Lunch", "Collected: Breakfast"))
     }
     private val eggSpawnAlerts = group("Egg Hunt") { toggle("egg_spawn_alerts", "Egg spawn popups", true) }
     private val eggLocator = group("Egg Hunt") {

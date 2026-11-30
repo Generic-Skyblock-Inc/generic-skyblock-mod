@@ -20,7 +20,7 @@ internal object BlessingsHud : Feature(
     "blessings_hud", "Dungeon Blessings", "shows active blessings", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = false,
 ) {
-    private val display = hud("hud", "blessings", HudBounds(x = -8f, y = 0f, anchor = HudAnchor.CENTER_RIGHT))
+    private val display = hud("hud", "blessings", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
     private val hideWhenEmpty = toggle("hide_when_empty", "hide when empty", true)
     private val showRomanNumerals = toggle("show_roman_numerals", "roman numerals", true)
     private val shown = multiSelect(

@@ -29,7 +29,7 @@ internal object SackDisplay : Feature(
 ) {
     private const val SAVE_INTERVAL_MS = 5_000L
 
-    private val display = hud("hud", "Sack Display", HudBounds(x = 8f, y = 60f),
+    private val display = hud("hud", "Sack Display", HudBounds(x = 8f, y = 114f),
         listOf("Enchanted Coal: 1,280 (2.9K)", "Hard Stone: 52,331 (1.1K)", "Total: 4K"))
     private val chosenItems = text("items", "Items (comma separated)")
         .describedAs("blank shows the most valuable")

@@ -69,7 +69,7 @@ internal object DungeonUtility : Feature(
     private val tacBoxColor = group("tactical insertion") { color("tac_box_color", "start block color", 0xFF55FFFF.toInt()) }
     private val breakerCharges = group("dungeonbreaker") { toggle("breaker_charges", "dungeonbreaker charges", true) }
     private val utilityHud = group("HUD") {
-        hud("utility_hud", "Utility cooldowns", HudBounds(x = 6f, y = 102f, anchor = HudAnchor.TOP_CENTER))
+        hud("utility_hud", "Utility cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT))
     }
 
     private const val RAG_AXE = "RAGNAROCK_AXE"

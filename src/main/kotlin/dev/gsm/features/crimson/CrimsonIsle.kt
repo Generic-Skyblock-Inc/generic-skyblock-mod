@@ -32,14 +32,14 @@ internal object CrimsonIsle : Feature(
     private const val GOLD = 0xFFFFAA00.toInt()
 
     private val trophyHud = group("HUD") {
-        hud("trophy_hud", "Trophy fish", HudBounds(x = 8f, y = 88f), listOf(
+        hud("trophy_hud", "Trophy fish", HudBounds(x = 8f, y = 8f), listOf(
             "Session total: 9", "Diamond: 1   Gold: 1", "Silver: 3   Bronze: 4",
             "Last catch: Blobfish (Diamond)", "Unique fish: 5", "Since Golden Fish / Diamond: 0",
         ))
     }
     private val hideEmptyTrophyHud = group("HUD") { toggle("hide_empty_trophy_hud", "Hide when empty", true) }
     private val bossHud = group("HUD") {
-        hud("boss_hud", "Bosses and dailies", HudBounds(x = -8f, y = 88f, anchor = HudAnchor.TOP_RIGHT), listOf(
+        hud("boss_hud", "Bosses and dailies", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "Bladesoul: Respawn in ~01:42", "Faction Quests: 2/5", "Heavy Pearls: 1/3", "Volcano: EXPLOSIVE",
         ))
     }

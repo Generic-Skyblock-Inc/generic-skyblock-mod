@@ -1,7 +1,6 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -25,7 +24,7 @@ import kotlin.math.roundToLong
 internal object BestiaryTracker : Feature("bestiary_tracker", "bestiary tracker", "kills to the next bestiary tier", Category.GENERAL) {
     private val menuBadges = toggle("menu_badges", "kills left in bestiary menu", true)
     private val maxRows = slider("max_rows", "max mobs shown", 3.0, 1.0..8.0)
-    private val display = hud("hud", "bestiary tracker", HudBounds(x = 4f, y = 120f, anchor = HudAnchor.TOP_LEFT),
+    private val display = hud("hud", "bestiary tracker", HudBounds(x = 8f, y = 146f),
         listOf("Ghost 15: 18,000/20,000 · 2.7K/h · 45m"))
     private val tracker = BestiaryProgressTracker()
     private val menuCache = WeakHashMap<ItemStack, MenuBadge>()

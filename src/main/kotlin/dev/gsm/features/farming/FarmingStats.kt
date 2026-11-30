@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -31,22 +32,22 @@ internal object FarmingStats : Feature(
     "farming_stats", "Farming Stats", "crop milestones, best crop, fortune and angles",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val milestoneHud = hud("crop_milestone", "Crop milestone", HudBounds(x = 8f, y = 300f), listOf(
+    private val milestoneHud = hud("crop_milestone", "Crop milestone", HudBounds(x = 8f, y = 134f), listOf(
         "Wheat 34: 45.2%", "Progress: 22,600/50,000", "Next in: 1h 12m", "Speed: 520,000/h",
     ))
-    private val bestCropsHud = hud("best_crops", "Best crop to farm", HudBounds(x = 8f, y = 350f), listOf(
+    private val bestCropsHud = hud("best_crops", "Best crop to farm", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "1. Wheat 34: 1h 12m", "2. Carrot 30: 2h 40m", "3. Potato 29: 5h 3m",
     ))
     private val bestCropCount = slider("best_crop_count", "Best crops shown", 5.0, 1.0..13.0)
-    private val fortuneHud = hud("farming_fortune", "Farming fortune", HudBounds(x = 8f, y = 400f), listOf(
+    private val fortuneHud = hud("farming_fortune", "Farming fortune", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "Farming Fortune: 1,250", "Wheat Fortune: 210", "Total: 1,460",
     ))
-    private val anglesHud = hud("yaw_pitch", "Yaw and pitch", HudBounds(x = 8f, y = 430f), listOf(
+    private val anglesHud = hud("yaw_pitch", "Yaw and pitch", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf(
         "Yaw: 90.00", "Pitch: 0.00", "Wheat angle: 90 / 0",
     ))
     private val angleHints = toggle("angle_hints", "Optimal angle hints", true)
     private val rareCropsHud = group("Rare crops") {
-        hud("rare_crops", "rare crops", HudBounds(x = 8f, y = 560f), listOf("Cropie: 12 · 380k", "Squash: 3 · 420k", "Total: 800k"))
+        hud("rare_crops", "rare crops", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("Cropie: 12 · 380k", "Squash: 3 · 420k", "Total: 800k"))
     }
     private val hideRareCropChat = group("Rare crops") { toggle("hide_rare_crop_chat", "hide rare crop chat") }
 

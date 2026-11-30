@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -20,7 +21,7 @@ import java.util.Locale
 internal object GardenLevel : Feature(
     "garden_level", "garden level", "garden level and xp", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("garden_level", "garden level", HudBounds(x = 8f, y = 540f), listOf("garden level 12", "xp: 1,230/2,500 (49.2%)"))
+    private val display = hud("garden_level", "garden level", HudBounds(x = -8f, y = 190f, anchor = HudAnchor.TOP_RIGHT), listOf("garden level 12", "xp: 1,230/2,500 (49.2%)"))
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val percent = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 1 }

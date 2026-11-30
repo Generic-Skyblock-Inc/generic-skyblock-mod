@@ -1,6 +1,7 @@
 package dev.gsm.features.foraging
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -16,7 +17,7 @@ import dev.gsm.util.nowMs
 internal object RainTimer : Feature(
     "rain_timer", "Rain Timer", "time left on park rain", Category.FARMING, setOf(SkyBlockIsland.THE_PARK),
 ) {
-    private val hud = hud("rain_hud", "Rain", HudBounds(x = 8f, y = 320f), listOf("rain: 2m 30s"))
+    private val hud = hud("rain_hud", "Rain", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("rain: 2m 30s"))
 
     private val timer = RainTimerLogic.Timer()
 

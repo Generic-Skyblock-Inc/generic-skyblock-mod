@@ -24,7 +24,7 @@ internal object FishingTrackers : Feature(
     private val shown = dropdown("shown", "tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO)
     private val view = dropdown("view", "treasure and magma core", listOf(SESSION, TOTAL), SESSION)
     private val catchMessages = toggle("catch_messages", "catch messages", true)
-    private val display = hud("tracker", "fishing tracker", HudBounds(x = 8f, y = 280f), listOf(
+    private val display = hud("tracker", "fishing tracker", HudBounds(x = 8f, y = 66f), listOf(
         "Titanoboa: 12 ago (avg 340)", "last 1h 30m ago", "Titanoboa Shed: 5", "last 223 Titanoboa ago",
     ))
 

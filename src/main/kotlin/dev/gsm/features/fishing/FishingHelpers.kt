@@ -67,7 +67,7 @@ internal object FishingHelpers : Feature(
     private val throwWarning = group("Golden Fish") { toggle("throw_warning", "Throw rod warning", true) }
     private val throwWarningSeconds = group("Golden Fish") { slider("throw_warning_seconds", "Warn before timeout (s)", 20.0, 0.0..60.0) }
     private val goldenFishHud = group("Golden Fish") {
-        hud("golden_fish_hud", "Golden Fish timer", HudBounds(x = 8f, y = 120f), listOf(
+        hud("golden_fish_hud", "Golden Fish timer", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "Can spawn in: 03:20", "Last throw: 00:40 (02:20 left)", "Last Golden Fish: 09:12 ago",
         ))
     }
@@ -80,7 +80,7 @@ internal object FishingHelpers : Feature(
     private val totemWarningSeconds = group("Totem of Corruption") { slider("totem_warning_seconds", "Expiry warning (s)", 10.0, 0.0..60.0) }
     private val hideTotemParticles = group("Totem of Corruption") { toggle("totem_hide_particles", "hide totem particles") }
     private val totemHud = group("Totem of Corruption") {
-        hud("totem_hud", "Totem of Corruption", HudBounds(x = 8f, y = 160f), listOf("Remaining: 02:30", "Owner: Steve"))
+        hud("totem_hud", "Totem of Corruption", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf("Remaining: 02:30", "Owner: Steve"))
     }
 
     private val bobberTimer = group("Bobber") { toggle("bobber_timer", "bobber timer", true) }
@@ -88,14 +88,14 @@ internal object FishingHelpers : Feature(
     private val biteTitle = group("Bobber") { toggle("bite_title", "title on bite") }
     private val biteSound = group("Bobber") { toggle("bite_sound", "sound on bite") }
     private val bobberHud = group("Bobber") {
-        hud("bobber_hud", "bobber", HudBounds(x = 0f, y = 30f, anchor = HudAnchor.CENTER), listOf("bobber: 12.4s", "fish: !!!"))
+        hud("bobber_hud", "bobber", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("bobber: 12.4s", "fish: !!!"))
     }
 
     private val baitDisplay = group("Bait") { toggle("bait_display", "current bait", true) }
     private val noBaitWarning = group("Bait") { toggle("no_bait_warning", "no bait warning", true) }
     private val baitChangeWarning = group("Bait") { toggle("bait_change_warning", "bait change warning", true) }
     private val baitHud = group("Bait") {
-        hud("bait_hud", "bait", HudBounds(x = 8f, y = 100f), listOf("bait: Carrot Bait x412"))
+        hud("bait_hud", "bait", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("bait: Carrot Bait x412"))
     }
 
     private val hideOthersBobbers = group("Hide") { toggle("hide_others_bobbers", "hide other players bobbers") }

@@ -32,13 +32,13 @@ internal object HuntingTracker : Feature(
     private val shardTracker = group("Shard Tracker") { toggle("shard_tracker", "Shard tracker", true) }
     private val shardRows = group("Shard Tracker") { slider("shard_rows", "Shown shards", 5.0, 1.0..20.0) }
     private val shardHud = group("Shard Tracker") {
-        hud("shard_hud", "shard tracker", HudBounds(x = 8f, y = 280f), listOf(
+        hud("shard_hud", "shard tracker", HudBounds(x = 8f, y = 76f), listOf(
             "Bluebird: 14 (42K)", "Parakeet: 6 (31K)", "shards: 20 (96/hr)", "profit: 73K (350K/hr)",
         ))
     }
     private val safariChecklist = group("Safari") { toggle("safari_checklist", "Safari shard checklist", true) }
     private val safariHud = group("Safari") {
-        hud("safari_hud", "safari shards", HudBounds(x = 8f, y = 340f), listOf(
+        hud("safari_hud", "safari shards", HudBounds(x = 8f, y = 134f), listOf(
             "Cavern: 7/9", "  Rockmite: 4/10 (18 to max)", "  Gemzie: ?", "Forest: 9/9",
         ))
     }

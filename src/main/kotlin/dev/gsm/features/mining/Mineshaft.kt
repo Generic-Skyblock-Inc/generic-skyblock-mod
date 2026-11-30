@@ -37,7 +37,7 @@ internal object Mineshaft : Feature(
     setOf(SkyBlockIsland.MINESHAFT),
 ) {
     private val hud = group(DISPLAY) {
-        hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 180f), listOf(
+        hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 56f), listOf(
             "shaft: vanguard",
             "time: 00:41",
             "cave-in: 00:19",
@@ -50,7 +50,7 @@ internal object Mineshaft : Feature(
         ))
     }
     private val profitHud = group(CORPSES) {
-        hud("corpse_profit", "Corpse profit", HudBounds(x = 8f, y = 290f), listOf(
+        hud("corpse_profit", "Corpse profit", HudBounds(x = 8f, y = 164f), listOf(
             "corpses: 6 (3 lapis, 2 umber, 1 vanguard)",
             "loot: 4.2M",
             "keys: -1.1M (3 used)",

@@ -1,6 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -54,7 +55,7 @@ internal object Greenhouse : Feature(
         toggle("growth_reminder", "Growth stage reminder", true).describedAs("open crop diagnostics to start the timer")
     }
     private val growthHud = group("Growth Stage") {
-        hud("growth_stage", "Growth stage timer", HudBounds(x = 8f, y = 500f), listOf("Next growth stage: 1h 12m"))
+        hud("growth_stage", "Growth stage timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Next growth stage: 1h 12m"))
     }
     private val phantomleafSolver = group("Solvers") { toggle("phantomleaf_solver", "Phantomleaf solver", true) }
     private val dnaSolver = group("Solvers") { toggle("dna_solver", "DNA analyzer solver", true).describedAs("highlights the next swap") }

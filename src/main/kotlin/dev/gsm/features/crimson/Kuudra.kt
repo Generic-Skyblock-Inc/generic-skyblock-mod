@@ -64,7 +64,7 @@ internal object Kuudra : Feature(
 
     private val splitsHud = group("HUD") { toggle("splits_hud", "Splits HUD", true) }
     private val hudPosition = group("HUD") {
-        hud("splits_position", "Kuudra HUD position", HudBounds(x = -8f, y = 58f, anchor = HudAnchor.TOP_RIGHT),
+        hud("splits_position", "Kuudra HUD position", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Phase: Build · 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72% · 3 building", "FRESH 8.2s · 2 active"))
     }
     private val chestProfitOverlay = group("HUD") { toggle("chest_profit_overlay", "Chest profit overlay", true) }

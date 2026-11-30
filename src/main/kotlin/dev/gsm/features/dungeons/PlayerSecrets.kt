@@ -24,7 +24,7 @@ internal object PlayerSecrets : Feature(
     private const val KEY_REJECTED_MESSAGE = "Hypixel rejected your API key, set a new one in GSM settings"
 
     private val display = hud(
-        "hud", "player secrets", HudBounds(x = -8f, y = 40f, anchor = HudAnchor.CENTER_RIGHT),
+        "hud", "player secrets", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
         listOf("Steve 12", "Alex 9", "Notch 4"),
     )
     private val sendChat = toggle("send_chat", "chat summary at run end", true)

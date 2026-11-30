@@ -72,7 +72,7 @@ internal object DungeonQol : Feature(
     private val watcherTimer = group("Blood Camp") { toggle("watcher_timer", "Watcher move timer", true) }
     private val watcherAlert = group("Blood Camp") { toggle("watcher_alert", "Kill mobs alert", true) }
     private val watcherHud = group("Blood Camp") {
-        hud("watcher_hud", "Watcher move", HudBounds(x = 0f, y = 70f, anchor = HudAnchor.TOP_CENTER), listOf("Watcher moves: 1.20s"))
+        hud("watcher_hud", "Watcher move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Watcher moves: 1.20s"))
     }
     private val bloodLanding = group("Blood Camp") {
         toggle("blood_landing", "mob landing spots").describedAs("box where watcher mobs land and when they can be hit")
@@ -87,21 +87,21 @@ internal object DungeonQol : Feature(
         .describedAs("trinity, tomioka and duncan")
     private val roomSplits = group("rooms") { toggle("room_splits", "room splits in chat at boss") }
     private val roomTimeHud = group("rooms") {
-        hud("room_time_hud", "room time", HudBounds(x = 8f, y = 200f, anchor = HudAnchor.CENTER_LEFT), listOf("trinity: 12s"))
+        hud("room_time_hud", "room time", HudBounds(x = 8f, y = 208f), listOf("trinity: 12s"))
     }
     private val roomInfo = group("rooms") { toggle("room_info", "current room name and secrets") }
     private val roomInfoHud = group("rooms") {
-        hud("room_info_hud", "current room", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.CENTER), listOf("museum", "secrets: 2/5"))
+        hud("room_info_hud", "current room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("museum", "secrets: 2/5"))
     }
     private val deathCounter = group("Teammates") { toggle("death_counter", "deaths per player") }
     private val deathHud = group("Teammates") {
-        hud("death_hud", "deaths", HudBounds(x = 8f, y = 260f, anchor = HudAnchor.CENTER_LEFT), listOf("steve: 2", "alex: 1"))
+        hud("death_hud", "deaths", HudBounds(x = 8f, y = 208f), listOf("steve: 2", "alex: 1"))
     }
     private val tankRange = group("tank") { toggle("tank_range", "tank range ring") }
     private val tankRangeColor = group("tank") { color("tank_range_color", "ring color", 0xFF80C985.toInt()) }
     private val tankProtectedBoxes = group("tank") { toggle("tank_protected_boxes", "box teammates in tank range") }
     private val tankRangeHud = group("tank") {
-        hud("tank_range_hud", "tank range", HudBounds(x = 8f, y = 320f, anchor = HudAnchor.CENTER_LEFT),
+        hud("tank_range_hud", "tank range", HudBounds(x = 8f, y = 208f),
             listOf("steve: alex, jeb", "out: notch"))
     }
     private val startConfirm = group("start") {

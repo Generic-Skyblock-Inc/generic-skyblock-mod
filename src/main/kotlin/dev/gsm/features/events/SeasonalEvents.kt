@@ -28,7 +28,7 @@ internal object SeasonalEvents : Feature(
     defaultEnabled = true,
 ) {
     private val spookyHud = group("Spooky") {
-        hud("spooky_hud", "Primal fear", HudBounds(x = 10f, y = 250f), listOf("primal fear: 2m 10s"))
+        hud("spooky_hud", "Primal fear", HudBounds(x = 8f, y = 152f), listOf("primal fear: 2m 10s"))
     }
     private val primalFearAlert = group("Spooky") { toggle("primal_fear_alert", "primal fear ready alert", true) }
     private val mathSolver = group("Spooky") {
@@ -37,13 +37,13 @@ internal object SeasonalEvents : Feature(
     private val spookyChestAlert = group("Spooky") { toggle("spooky_chest_alert", "spooky chest alert", true) }
     private val spookyChestSound = group("Spooky") { toggle("spooky_chest_sound", "spooky chest sound", true) }
     private val winterHud = group("Winter") {
-        hud("winter_hud", "Winter", HudBounds(x = 10f, y = 270f), listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K · 12K/h"))
+        hud("winter_hud", "Winter", HudBounds(x = 8f, y = 152f), listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K · 12K/h"))
     }
     private val jyrreTimer = group("Winter") { toggle("jyrre_timer", "jyrre timer", true) }
     private val jyrreExpiredAlert = group("Winter") { toggle("jyrre_expired_alert", "jyrre expired alert", true) }
     private val frozenTreasure = group("Winter") { toggle("frozen_treasure", "frozen treasure tracker", true) }
     private val cakesHud = group("Cakes") {
-        hud("cakes_hud", "Century cakes", HudBounds(x = 10f, y = 310f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"))
+        hud("cakes_hud", "Century cakes", HudBounds(x = 8f, y = 152f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"))
     }
     private val newYearCakeReminder = group("Cakes") { toggle("new_year_cake_reminder", "new year cake reminder", true) }
     private val newYearCakeHelper = group("Cakes") {

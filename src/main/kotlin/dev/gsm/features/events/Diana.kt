@@ -67,7 +67,7 @@ internal object Diana : Feature(
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
     private val dianaHud = group("Display") {
-        hud("diana_hud", "diana tracker", HudBounds(x = 10f, y = 112f), listOf(
+        hud("diana_hud", "diana tracker", HudBounds(x = 8f, y = 8f), listOf(
             "chain: 2/4", "burrows: 12", "mobs: 23", "minos inquisitor: 1 (4 since)", "griffin feather x3: 45K",
             "minos relic x1: 1.2M", "coins: 340K", "profit: 1.6M", "per burrow: 133K",
         ))

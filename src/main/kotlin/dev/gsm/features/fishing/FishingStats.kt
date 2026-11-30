@@ -2,6 +2,7 @@ package dev.gsm.features.fishing
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -30,14 +31,14 @@ internal object FishingStats : Feature(
 ) {
     private val efficiency = group("efficiency") { toggle("efficiency", "efficiency tracker", true) }
     private val efficiencyHud = group("efficiency") {
-        hud("efficiency_hud", "fishing efficiency", HudBounds(x = 8f, y = 320f), listOf(
+        hud("efficiency_hud", "fishing efficiency", HudBounds(x = 8f, y = 124f), listOf(
             "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
         ))
     }
     private val festival = group("festival") { toggle("festival", "festival shark tracker", true) }
     private val festivalSummary = group("festival") { toggle("festival_summary", "summary when it ends", true) }
     private val festivalHud = group("festival") {
-        hud("festival_hud", "festival sharks", HudBounds(x = 8f, y = 360f), listOf("sharks: 500 (50 100 150 200)"))
+        hud("festival_hud", "festival sharks", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("sharks: 500 (50 100 150 200)"))
     }
     private val records = group("personal bests") {
         toggle("personal_bests", "track personal bests", true).describedAs("see them with /gsm fishingpb")

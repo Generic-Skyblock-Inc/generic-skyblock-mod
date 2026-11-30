@@ -26,7 +26,7 @@ import java.util.Locale
 
 internal object Deployables : Feature("deployables", "deployable hud", "power orb, flare, umberella, totem and black hole timers", Category.GENERAL) {
     private val showBuffs = toggle("show_buffs", "show buffs", true)
-    private val display = hud("hud", "deployables", HudBounds(x = -4f, y = 60f, anchor = HudAnchor.TOP_RIGHT))
+    private val display = hud("hud", "deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
     private val known = mutableMapOf<Int, DeployableKind>()
     private var active = emptyList<DeployableSighting>()
     private var ticks = 0

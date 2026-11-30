@@ -25,7 +25,7 @@ internal object BarnTimer : Feature(
         .describedAs("when you have ${SeaCreatureCapWatch.PERSONAL_CAP} sea creatures alive")
     private val globalCapAlert = toggle("global_cap_alert", "global cap alert")
         .describedAs("when ${SeaCreatureCapWatch.GLOBAL_CAP} sea creatures are nearby")
-    private val display = hud("timer", "Barn timer", HudBounds(x = 0f, y = 16f, anchor = HudAnchor.TOP_CENTER), listOf("Time left: 04:32", "Caught: 10", "Nearby: 2"))
+    private val display = hud("timer", "Barn timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Time left: 04:32", "Caught: 10", "Nearby: 2"))
     private data class Catch(val name: String, val at: Long)
     private data class Seen(var first: Long, var last: Long, var confirmed: Boolean, var warned: Boolean = false)
 

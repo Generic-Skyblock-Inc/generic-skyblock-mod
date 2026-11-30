@@ -41,7 +41,7 @@ internal object TrophyFish : Feature(
         .describedAs("hides chat for rarities you already have")
     private val tooltipCounts = toggle("tooltip_counts", "caught counts in tooltip", true)
     private val showUncaught = toggle("show_uncaught", "show uncaught fish")
-    private val display = hud("tracker", "trophy fish", HudBounds(x = 8f, y = 240f), listOf(
+    private val display = hud("tracker", "trophy fish", HudBounds(x = 8f, y = 8f), listOf(
         "Blobfish 120 41 6 1", "Gusher 98 30 2 0", "Golden Fish 3 1 0 0",
     ))
 

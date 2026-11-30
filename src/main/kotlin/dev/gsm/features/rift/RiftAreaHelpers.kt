@@ -75,12 +75,12 @@ internal object RiftAreaHelpers : Feature(
     private val cruxDisplay = group(INFO) { toggle("crux_display", "crux talisman progress", true) }
     private val cruxTooltip = group(INFO) { toggle("crux_tooltip", "crux talisman tooltip", true) }
     private val areaHud = group(INFO) {
-        hud("rift_area_hud", "rift areas", HudBounds(x = 8f, y = 360f), listOf(
+        hud("rift_area_hud", "rift areas", HudBounds(x = 8f, y = 76f), listOf(
             "sun gecko 180/250❤", "combo 4/10 x2", "combo timer 3.1s", "back to the arena 1.8s", "punchcard: 7/20",
         ))
     }
     private val progressHud = group(INFO) {
-        hud("rift_progress_hud", "rift progress", HudBounds(x = 8f, y = 420f), listOf(
+        hud("rift_progress_hud", "rift progress", HudBounds(x = 8f, y = 134f), listOf(
             "crux: 3/7 maxed · shy 12 kills to go", "shy 3 · 88/100", "living metal suit 62%", "helmet 80%",
         ))
     }

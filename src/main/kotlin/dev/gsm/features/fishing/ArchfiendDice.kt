@@ -55,7 +55,7 @@ internal object DiceRolls {
 
 internal object ArchfiendDice : Feature("archfiend_dice", "archfiend dice", "archfiend dice profit", Category.CRIMSON) {
     private val view = dropdown("view", "show", listOf(SESSION, TOTAL), SESSION)
-    private val display = hud("tracker", "archfiend dice", HudBounds(x = 8f, y = 400f), listOf(
+    private val display = hud("tracker", "archfiend dice", HudBounds(x = 8f, y = 66f), listOf(
         "archfiend dice: 1,000 rolls, 10x 6, 5x 7", "profit: 1.5M", "high class archfiend dice: 100 rolls, 2x 6, 1x 7",
         "profit: -500K", "total: 1M",
     ))

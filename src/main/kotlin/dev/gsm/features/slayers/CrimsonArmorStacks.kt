@@ -15,7 +15,7 @@ import dev.gsm.util.nowMs
 internal object CrimsonArmorStacks : Feature(
     "crimson_armor_stacks", "Crimson Armor Stacks", "dominus, hydra strike, arcane vision and fervor stacks", Category.SLAYERS,
 ) {
-    private val hud = hud("crimson_stacks_hud", "Armor stacks", HudBounds(x = 8f, y = 300f), listOf("dominus: 10 ᝐ"))
+    private val hud = hud("crimson_stacks_hud", "Armor stacks", HudBounds(x = 8f, y = 162f), listOf("dominus: 10 ᝐ"))
 
     private var stacks = emptyMap<Stack, Int>()
     private var seenAtMs = 0L

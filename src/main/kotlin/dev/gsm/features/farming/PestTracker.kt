@@ -1,7 +1,6 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -26,7 +25,7 @@ internal object PestTracker : Feature(
     private val cooldownAlert = toggle("cooldown_alert", "cooldown over alert")
         .describedAs("pests can spawn again")
     private val sprayExpiredAlert = toggle("spray_expired_alert", "spray expired alert")
-    private val display = hud("pests", "Pests and sprays", HudBounds(x = 8f, y = 148f, anchor = HudAnchor.TOP_LEFT),
+    private val display = hud("pests", "Pests and sprays", HudBounds(x = 8f, y = 96f),
         listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"))
     private val sprays = GardenSprays()
     private var currentPlot: GardenParsers.PlotPests? = null

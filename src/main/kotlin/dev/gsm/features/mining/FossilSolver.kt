@@ -33,7 +33,7 @@ internal object FossilSolver : Feature(
         .describedAs("shades tiles by fossil chance")
     private val showPanel = toggle("show_panel", "Info panel", true)
     private val hideDirtTooltips = toggle("hide_dirt_tooltips", "Hide dirt tooltips")
-    private val profitHud = hud("excavator_profit", "Excavator profit", HudBounds(x = 8f, y = 120f), listOf(
+    private val profitHud = hud("excavator_profit", "Excavator profit", HudBounds(x = 8f, y = 144f), listOf(
         "excavations: 8",
         "loot: 2.1M",
         "scrap: -480K",

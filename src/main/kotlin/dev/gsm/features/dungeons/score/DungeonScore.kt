@@ -1,7 +1,6 @@
 package dev.gsm.features.dungeons.score
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
@@ -24,7 +23,7 @@ internal object DungeonScore : Feature(
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val position = hud(
-        "position", "score hud", HudBounds(x = 8f, y = 8f, anchor = HudAnchor.TOP_LEFT),
+        "position", "score hud", HudBounds(x = 8f, y = 160f),
         listOf("floor: F7", "score: 298/300", "skill: 98", "explore: 95", "speed: 100", "bonus: 5",
             "secrets: 28 (87.5%)", "needed: 4 (2 for 300)", "crypts: 5/5", "mimic: pending", "prince: pending", "bat: pending"),
     )

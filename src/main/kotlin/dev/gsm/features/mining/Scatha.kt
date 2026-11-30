@@ -25,7 +25,7 @@ internal object Scatha : Feature(
     private val spawnAlert = toggle("spawn_alert", "Worm spawn alert", true)
     private val cooldownAlert = toggle("cooldown_alert", "Cooldown over alert", true)
     private val petDropAlert = toggle("pet_drop_alert", "Pet drop alert", true)
-    private val display = hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 230f), listOf(
+    private val display = hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 144f), listOf(
         "cooldown: 00:12",
         "worms: 12 (10 killed)",
         "scathas: 2 (2 killed)",

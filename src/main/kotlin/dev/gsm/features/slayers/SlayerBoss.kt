@@ -76,7 +76,7 @@ internal object SlayerBoss : Feature(
     private const val KILLER_SPRING_COLOR = 0xFFFF8A3D.toInt()
 
     private val bossHud = group("HUD") {
-        hud("boss_hud", "Slayer boss", HudBounds(x = 8f, y = 8f, anchor = HudAnchor.TOP_RIGHT),
+        hud("boss_hud", "Slayer boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "attunement: auric · firedust ✔",
                 "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"))
     }

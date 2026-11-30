@@ -74,7 +74,7 @@ internal object EndHelpers : Feature(
     private val dragonProfit = group(DRAGONS) { toggle("dragon_profit", "Dragon profit tracker", true) }
     private val dragonWeightChat = group(DRAGONS) { toggle("dragon_weight_chat", "Weight in chat", true) }
     private val superiorAlert = group(DRAGONS) { toggle("superior_alert", "Superior dragon alert", true) }
-    private val display = hud("end_hud", "The End", HudBounds(x = 8f, y = 300f), listOf(
+    private val display = hud("end_hud", "The End", HudBounds(x = 8f, y = 8f), listOf(
         "Zealots since eye: 112", "Zealot kills: 4,210", "Kills per eye: 381.8", "Protector: stage 3", "Location: Center",
         "Old Dragon: 4,824,217 hp", "Damage: 1.2M · #2", "Weight: ~412", "Dragons: 14 · +38.2M", "Since rare drop: 6",
     ))

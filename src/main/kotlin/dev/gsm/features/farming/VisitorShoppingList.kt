@@ -30,7 +30,7 @@ internal object VisitorShoppingList : Feature(
     private val showInventory = toggle("show_inventory", "Show inventory count", true)
     private val showNewVisitors = toggle("show_new_visitors", "List unopened visitors", true)
     private val outsideGarden = toggle("outside_garden", "Show outside the Garden")
-    private val display = hud("shopping_list", "Visitor shopping list", HudBounds(x = 8f, y = 260f), listOf(
+    private val display = hud("shopping_list", "Visitor shopping list", HudBounds(x = 8f, y = 182f), listOf(
         "Enchanted Potato: x320 · 96K", "Wheat: x2,048 · 6.1K (have 512)", "Total: 102K", "New visitors: Jerry",
     ))
     private val book = VisitorShoppingBook()

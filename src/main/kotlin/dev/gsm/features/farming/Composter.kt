@@ -25,7 +25,7 @@ internal object Composter : Feature(
     "composter", "Composter", "composter resources, empty time and cheapest refills",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("composter_display", "Composter", HudBounds(x = 8f, y = 520f), listOf(
+    private val display = hud("composter_display", "Composter", HudBounds(x = 8f, y = 134f), listOf(
         "Organic Matter: 120k/190k", "Fuel: 50k/190k", "Time Left: 3m 20s", "Stored Compost: 12", "Empty in: 2h 30m",
     ))
     private val overlay = toggle("overlay", "Refill overlay in menu", true)

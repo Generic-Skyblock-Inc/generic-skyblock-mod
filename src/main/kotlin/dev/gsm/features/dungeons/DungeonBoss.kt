@@ -26,7 +26,7 @@ internal object DungeonBoss : Feature(
     private val bossPhaseAlerts = toggle("boss_phase_alerts", "Boss phase alerts", true)
     private val phaseTimesInChat = toggle("phase_times_chat", "phase times in chat")
     private val goldorHud = hud(
-        "goldor_hud", "Goldor progress", HudBounds(x = 0f, y = 52f, anchor = HudAnchor.TOP_CENTER),
+        "goldor_hud", "Goldor progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("Stage 2/4 · 4/8"),
     )
     private val announceLeap = toggle("announce_leap", "Announce leaps in party chat")

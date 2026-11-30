@@ -34,7 +34,7 @@ internal object GardenVisitors : Feature(
     "garden_visitors", "Visitor Helpers", "visitor stats, rare visitor alerts and compact rewards",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val statsHud = hud("visitor_stats", "Visitor stats", HudBounds(x = 8f, y = 460f), listOf(
+    private val statsHud = hud("visitor_stats", "Visitor stats", HudBounds(x = 8f, y = 134f), listOf(
         "Accepted: 120 · denied: 4", "Copper: 12,345", "Farming XP: 1.2M", "Rarity: 60 uncommon · 40 rare · 12 legendary",
         "Overgrown Grass: 3", "Charmed here: Jerry",
     ))

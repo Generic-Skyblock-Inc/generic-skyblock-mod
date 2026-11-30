@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -59,7 +60,7 @@ internal object CrystalHollows : Feature(
     private val compassSolver = group(COMPASS) { toggle("wishing_compass", "Wishing compass solver", true) }
     private val areaWalls = group(AREAS) { toggle("area_walls", "Area walls").describedAs("outlines the zone youre in") }
     private val nucleusBarriers = group(AREAS) { toggle("nucleus_barriers", "Nucleus barriers") }
-    private val mapHud = group(MAP) { hud("crystals_map", "Crystals map", HudBounds(x = 8f, y = 160f)) }
+    private val mapHud = group(MAP) { hud("crystals_map", "Crystals map", HudBounds(x = 8f, y = 40f, anchor = HudAnchor.CENTER_LEFT)) }
 
     private val logger = LoggerFactory.getLogger("GSM Crystal Hollows")
     private val store = CrystalHollowsLogic.LocationStore()

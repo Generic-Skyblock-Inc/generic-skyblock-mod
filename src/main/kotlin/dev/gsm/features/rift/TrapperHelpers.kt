@@ -57,7 +57,7 @@ internal object TrapperHelpers : Feature(
     private val animalDiedAlert = toggle("animal_died_alert", "Animal died alert", true)
     private val peltTracker = toggle("pelt_tracker", "Session pelts", true)
     private val totalTracker = toggle("total_tracker", "all time tracker", true)
-    private val display = hud("trapper_hud", "Trapper", HudBounds(x = 8f, y = 320f), listOf(
+    private val display = hud("trapper_hud", "Trapper", HudBounds(x = 8f, y = 8f), listOf(
         "Trapper: active", "Animal: TRACKABLE", "Area: Desert Mountain 85m NE", "Height: y 92",
         "total pelts: 1,240", "total quests: 96 · kills 90 · died 6", "trackable 40 · untrackable 30 · elusive 2",
     ))
