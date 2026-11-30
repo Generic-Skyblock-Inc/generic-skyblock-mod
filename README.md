@@ -1,5 +1,7 @@
 # generic skyblock mod
 
+its a very cool mod
+
 fabric client mod for hypixel skyblock
 works on minecraft 26.2 and 26.3
 
@@ -17,7 +19,7 @@ right shift or `/gsm` opens the menu
 `/gsm config` copy, paste and presets for your config
 `/gsm remind 1h30m text` sets a reminder
 `/gsm routes` records and plays back dungeon secret routes
-r and u over an item show recipes and usages
+**R** and **U** over an item show recipes and usages
 most features are off by default
 
 museum overlay, party secrets and the profile viewer need your own hypixel api key, set it in the menu
