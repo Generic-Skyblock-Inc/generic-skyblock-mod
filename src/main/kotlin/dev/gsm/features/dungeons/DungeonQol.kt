@@ -189,7 +189,7 @@ internal object DungeonQol : Feature(
     }
 
     private fun closeSecretChest(event: KeyPressEvent) {
-        if (!anyKeyClosesChest.value || event.consumed || ContainerSearch.capturesInput()) return
+        if (!anyKeyClosesChest.value || event.consumed || ContainerSearch.screenTakesText()) return
         val client = Minecraft.getInstance()
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
         if (!SecretChestMenu.isSecretChest(screen.title.string)) return

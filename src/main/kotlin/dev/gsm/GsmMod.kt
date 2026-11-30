@@ -7,6 +7,8 @@ import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.ClientEvents
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.EventBus
+import dev.gsm.core.event.KeyClaim
+import dev.gsm.core.event.KeyClaims
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.FeatureRegistry
 import dev.gsm.core.repo.SkyHanniRepo
@@ -101,12 +103,14 @@ class GsmMod : ClientModInitializer {
             events.post(ContainerRenderEvent(screen, graphics, x, y, delta))
         }
 
-        @JvmStatic
-        fun onKeyPress(key: KeyEvent): Boolean {
-            if (!events.hasSubscribers<KeyPressEvent>()) return false
+        @JvmField
+        val keyClaims = KeyClaims(::claimKeyPress)
+
+        private fun claimKeyPress(key: KeyEvent): KeyClaim {
+            if (!events.hasSubscribers<KeyPressEvent>()) return KeyClaim.NONE
             val event = KeyPressEvent(key)
             events.post(event)
-            return event.consumed
+            return event.claim
         }
     }
 }

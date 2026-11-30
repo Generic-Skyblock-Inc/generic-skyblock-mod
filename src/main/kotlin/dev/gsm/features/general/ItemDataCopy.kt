@@ -30,7 +30,7 @@ internal object ItemDataCopy : Feature("item_data_copy", "copy item data", "keys
             event.lines.add(Component.literal(id).withStyle(ChatFormatting.DARK_GRAY))
         }
         listen<KeyPressEvent>(GsmMod.events, priority = 19) { event ->
-            if (event.consumed || ContainerSearch.capturesInput()) return@listen
+            if (event.consumed || ContainerSearch.screenTakesText()) return@listen
             val kind = keys.entries.firstOrNull { (_, key) -> InputUtil.matchesKey(key.value, event.key) }?.key ?: return@listen
             val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
             val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return@listen

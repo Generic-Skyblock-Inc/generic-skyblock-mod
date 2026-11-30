@@ -61,7 +61,7 @@ internal object ChatTools : Feature("chat_tools", "chat tools", "copy, peek, sea
                     val window = client.window
                     val x = client.mouseHandler.getScaledXPos(window)
                     val y = client.mouseHandler.getScaledYPos(window)
-                    if (copyAt(x, y, window.guiScaledHeight)) event.consume()
+                    if (copyAt(x, y, window.guiScaledHeight)) event.consumeWithText()
                 }
                 screen == null && InputUtil.matchesKey(searchKey.value, event.key) -> {
                     openSearch()

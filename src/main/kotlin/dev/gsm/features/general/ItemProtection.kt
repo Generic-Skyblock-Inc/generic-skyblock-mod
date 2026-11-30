@@ -89,7 +89,7 @@ internal object ItemProtection : Feature(
 
     private fun handleKey(event: KeyEvent): Boolean {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock || !InputUtil.matchesKey(key.value, event)) return false
-        if (ContainerSearch.capturesInput()) return false
+        if (ContainerSearch.screenTakesText()) return false
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return false
         val stack = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.item?.takeUnless(ItemStack::isEmpty)
             ?: return false

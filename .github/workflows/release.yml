@@ -39,7 +39,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - run: ./gradlew 26.2:build 26.3:build -Pmod_version=${{ steps.version.outputs.version }} --console=plain
+      - run: ./gradlew 26.2:build 26.3:build 26.2:test 26.3:test -Pmod_version=${{ steps.version.outputs.version }} --console=plain
 
       - run: |
           for jar in versions/*/build/libs/gsm-*-${{ steps.version.outputs.version }}.jar; do

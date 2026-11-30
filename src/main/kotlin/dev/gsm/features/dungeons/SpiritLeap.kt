@@ -227,7 +227,7 @@ internal object SpiritLeap : Feature(
     }
 
     private fun onKey(event: KeyPressEvent) {
-        if (event.consumed || ContainerSearch.capturesInput()) return
+        if (event.consumed || ContainerSearch.screenTakesText()) return
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
         if (!SpiritLeapLogic.isLeapMenu(screen.title.string)) return
         val pressed = InputConstants.getKey(event.key).takeUnless { it == InputConstants.UNKNOWN }?.name ?: return

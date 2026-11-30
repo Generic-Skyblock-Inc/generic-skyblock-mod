@@ -93,8 +93,15 @@ kotlin {
     compilerOptions.jvmTarget = JvmTarget.JVM_21
 }
 
+def testsRequested = gradle.startParameter.taskNames.any { it.tokenize(':').last() in ['test', 'testClasses', 'compileTestKotlin'] }
+
 tasks.named('test') {
     useJUnitPlatform()
+    onlyIf { testsRequested }
+}
+
+tasks.named('compileTestKotlin') {
+    onlyIf { testsRequested }
 }
 
 processResources {

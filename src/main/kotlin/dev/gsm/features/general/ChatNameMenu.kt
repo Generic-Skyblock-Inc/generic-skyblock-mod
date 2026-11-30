@@ -39,7 +39,7 @@ internal object ChatNameMenu : Feature(
             val client = Minecraft.getInstance()
             if (event.consumed || client.gui.screen() !is ChatScreen || !InputUtil.matchesKey(menuKey.value, event.key)) return@listen
             val window = client.window
-            if (open(client.mouseHandler.getScaledXPos(window), client.mouseHandler.getScaledYPos(window))) event.consume()
+            if (open(client.mouseHandler.getScaledXPos(window), client.mouseHandler.getScaledYPos(window))) event.consumeWithText()
         }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is ChatScreen) return@register

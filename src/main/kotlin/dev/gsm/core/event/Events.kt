@@ -74,11 +74,17 @@ data class WorldRenderEvent(val context: LevelRenderContext, val tickDelta: Floa
 data class SoundEvent(val sound: SoundInstance, val event: WeighedSoundEvents, val range: Float) : GsmEvent
 
 data class KeyPressEvent(val key: KeyEvent) : GsmEvent {
-    var consumed = false
+    var claim = KeyClaim.NONE
         private set
 
+    val consumed: Boolean get() = claim != KeyClaim.NONE
+
     fun consume() {
-        consumed = true
+        if (claim == KeyClaim.NONE) claim = KeyClaim.KEY
+    }
+
+    fun consumeWithText() {
+        claim = KeyClaim.KEY_AND_TEXT
     }
 }
 

@@ -1,5 +1,7 @@
 package dev.gsm.features.general
 
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.sign
 
 internal class CursorMemory {
@@ -15,10 +17,10 @@ internal class CursorMemory {
         saved = null
     }
 
-    fun released(windowWidth: Int, windowHeight: Int, now: Long, windowMillis: Long): Pair<Double, Double>? {
+    fun released(windowWidth: Int, windowHeight: Int, now: Long, windowMillis: Long, openingContainer: Boolean): Pair<Double, Double>? {
         val last = saved ?: return null
         saved = null
-        if (now - last.at > windowMillis || last.windowWidth != windowWidth || last.windowHeight != windowHeight) return null
+        if (!openingContainer || now - last.at > windowMillis || last.windowWidth != windowWidth || last.windowHeight != windowHeight) return null
         return last.x to last.y
     }
 }
@@ -37,11 +39,13 @@ internal class TooltipScroll {
         offset = 0
     }
 
-    fun rendered(top: Int, height: Int, screenHeight: Int, now: Long): Int {
+    fun rendered(top: Int, height: Int, scale: Float, screenHeight: Int, now: Long): Int {
         if (now - renderedAt > IDLE_RESET_MS) offset = 0
         renderedAt = now
-        maxOffset = (EDGE - top).coerceAtLeast(0)
-        minOffset = -(top + height + EDGE - screenHeight).coerceAtLeast(0)
+        val frameTop = floor(top - FRAME_PADDING * scale).toInt()
+        val frameBottom = ceil(top + (height + FRAME_PADDING) * scale).toInt()
+        maxOffset = (-frameTop).coerceAtLeast(0)
+        minOffset = -(frameBottom - screenHeight).coerceAtLeast(0)
         offset = offset.coerceIn(minOffset, maxOffset)
         return offset
     }
@@ -54,7 +58,49 @@ internal class TooltipScroll {
 
     private companion object {
         const val STEP = 12
-        const val EDGE = 4
+        const val FRAME_PADDING = 4
         const val IDLE_RESET_MS = 250L
     }
+}
+
+internal enum class PageDirection { FORWARD, BACKWARD }
+
+internal object PageButtons {
+    private val forward = setOf("Next Page", "Next Page →", "Scroll Up", "Scroll Right", "Levels 26 - 50")
+    private val backward = setOf("Previous Page", "← Previous Page", "Scroll Down", "Scroll Left", "Levels 1 - 25")
+    private val playerChestTitles = setOf("Chest", "Large Chest")
+
+    fun direction(vertical: Double, inverted: Boolean): PageDirection? = when {
+        vertical == 0.0 -> null
+        (vertical > 0.0) != inverted -> PageDirection.FORWARD
+        else -> PageDirection.BACKWARD
+    }
+
+    fun isPagedMenu(title: String): Boolean = title !in playerChestTitles
+
+    fun matches(name: String, direction: PageDirection): Boolean = when (direction) {
+        PageDirection.FORWARD -> name in forward
+        PageDirection.BACKWARD -> name in backward
+    }
+}
+
+internal class PageScrollGate {
+    private var clickedContainer: Int? = null
+    private var clickedAt = 0L
+
+    fun claim(containerId: Int, now: Long): Boolean {
+        if (containerId == clickedContainer && now - clickedAt < SAME_MENU_RETRY_MS) return false
+        clickedContainer = containerId
+        clickedAt = now
+        return true
+    }
+
+    private companion object {
+        const val SAME_MENU_RETRY_MS = 1_000L
+    }
+}
+
+internal object HotbarScroll {
+    fun withoutWrap(amount: Double, selected: Int, size: Int): Int =
+        (selected - amount.sign.toInt()).coerceIn(0, size - 1)
 }

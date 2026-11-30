@@ -308,7 +308,7 @@ internal object HuntingHelpers : Feature(
     }
 
     private fun onKey(event: KeyPressEvent) {
-        if (event.consumed || ContainerSearch.capturesInput()) return
+        if (event.consumed || ContainerSearch.screenTakesText()) return
         val client = Minecraft.getInstance()
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
         val input = InputConstants.getKey(event.key)

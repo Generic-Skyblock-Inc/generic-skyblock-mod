@@ -90,7 +90,7 @@ internal object SlotBinding : Feature("slot_binding", "slot binding", "shift cli
         val screen = client.gui.screen() as? InventoryScreen ?: return false
         val bind = InputUtil.matchesKey(bindKey.value, event.key)
         val swap = InputUtil.matchesKey(swapKey.value, event.key)
-        if (!bind && !swap || ContainerSearch.capturesInput()) return false
+        if (!bind && !swap || ContainerSearch.screenTakesText()) return false
         val player = client.player ?: return false
         val index = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.inventoryIndex(player.inventory) ?: return false
         if (bind) {

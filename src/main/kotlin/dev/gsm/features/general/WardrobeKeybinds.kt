@@ -29,7 +29,7 @@ internal object WardrobeKeybinds : Feature(
             val client = Minecraft.getInstance()
             val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return@listen
             val slotNumber = WardrobeLogic.claimSlot(
-                event, ContainerSearch.capturesInput(), screen.title.string,
+                event, ContainerSearch.screenTakesText(), screen.title.string,
                 equipKeys.map { it.value }, previousPage.value, nextPage.value,
             ) ?: return@listen
             val player = client.player ?: return@listen
@@ -61,13 +61,13 @@ internal object WardrobeLogic {
 
     fun claimSlot(
         event: KeyPressEvent,
-        searchCapturing: Boolean,
+        typing: Boolean,
         title: String,
         equipKeys: List<String> = defaultEquipKeys,
         previousKey: String = DEFAULT_PREVIOUS_KEY,
         nextKey: String = DEFAULT_NEXT_KEY,
     ): Int? {
-        if (event.consumed || searchCapturing) return null
+        if (event.consumed || typing) return null
         val input = InputConstants.getKey(event.key)
         if (input == InputConstants.UNKNOWN) return null
         return resolveSlotForKey(title, input.name, equipKeys, previousKey, nextKey)?.also { event.consume() }

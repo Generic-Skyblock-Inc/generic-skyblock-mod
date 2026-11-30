@@ -1,31 +1,27 @@
 package dev.gsm.mixin;
 
-import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.gsm.features.general.InputTweaks;
-import java.util.List;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
-import org.joml.Vector2ic;
+import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GuiGraphicsExtractor.class)
 abstract class TooltipScrollMixin {
-    @Inject(
+    @WrapOperation(
         method = "tooltip",
-        at = @At(value = "INVOKE", target = "Lorg/joml/Matrix3x2fStack;pushMatrix()Lorg/joml/Matrix3x2fStack;", shift = At.Shift.AFTER)
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/screens/inventory/tooltip/TooltipRenderUtil;extractTooltipBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIILnet/minecraft/resources/Identifier;)V"
+        )
     )
     private void gsm$scrollTooltip(
-        CallbackInfo ci,
-        @Local(argsOnly = true) Font font,
-        @Local(argsOnly = true) List<ClientTooltipComponent> lines,
-        @Local Vector2ic position
+        GuiGraphicsExtractor graphics, int x, int y, int width, int height, Identifier style, Operation<Void> original
     ) {
-        GuiGraphicsExtractor graphics = (GuiGraphicsExtractor) (Object) this;
-        int offset = InputTweaks.tooltipOffset(font, lines, position.y(), graphics.guiHeight());
-        if (offset != 0) graphics.pose().translate(0.0F, (float) offset);
+        float offset = InputTweaks.tooltipOffset(y, height, graphics.guiHeight());
+        if (offset != 0.0F) graphics.pose().translate(0.0F, offset);
+        original.call(graphics, x, y, width, height, style);
     }
 }

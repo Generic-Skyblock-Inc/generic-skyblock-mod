@@ -96,7 +96,7 @@ internal object PetWheel : Feature(
                 openWheel(client)
                 event.consume()
             }
-            screen is AbstractContainerScreen<*> && !ContainerSearch.capturesInput() && InputUtil.matchesKey(favouriteKey.value, event.key) -> {
+            screen is AbstractContainerScreen<*> && !ContainerSearch.screenTakesText() && InputUtil.matchesKey(favouriteKey.value, event.key) -> {
                 if (toggleHovered(screen)) event.consume()
             }
         }

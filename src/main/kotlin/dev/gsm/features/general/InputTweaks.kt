@@ -5,13 +5,21 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
+import java.util.Optional
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
-import net.minecraft.client.gui.Font
+import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen
-import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent
+import net.minecraft.network.chat.Style
+import net.minecraft.network.chat.TextColor
+import net.minecraft.world.inventory.ContainerInput
+import net.minecraft.world.item.ItemStack
 
 internal object InputTweaks : Feature(
     "input_tweaks", "Input Tweaks", "small menu input fixes", Category.GENERAL,
@@ -21,8 +29,14 @@ internal object InputTweaks : Feature(
     private val middleClick = toggle("middle_click_fix", "Middle click fix", true).describedAs("lets middle click reach skyblock menus")
     private val scrollTooltips = toggle("scroll_tooltips", "Scrollable tooltips", true)
     private val tooltipScale = slider("tooltip_scale", "tooltip scale", 1.0, 0.5..1.5)
+    private val pageScroll = toggle("page_scroll", "scroll to change page").describedAs("in skyblock menus")
+    private val invertPageScroll = toggle("invert_page_scroll", "invert page scroll")
+    private val noHotbarWrap = toggle("no_hotbar_wrap", "no hotbar scroll wrap").describedAs("stops at the first and last slot")
     private val cursor = CursorMemory()
     private val tooltip = TooltipScroll()
+    private val pageGate = PageScrollGate()
+    private val green = TextColor.fromLegacyFormat(ChatFormatting.GREEN)
+    private var closingContainer = false
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
@@ -34,18 +48,58 @@ internal object InputTweaks : Feature(
             ScreenMouseEvents.allowMouseScroll(screen).register { _, _, _, _, vertical ->
                 !(enabled && scrollTooltips.value && tooltip.scroll(vertical, nowMs()))
             }
+            ScreenMouseEvents.afterMouseScroll(screen).register { _, _, _, _, vertical, consumed ->
+                !consumed && enabled && pageScroll.value && scrollPage(screen, vertical)
+            }
         }
     }
 
+    private fun scrollPage(screen: AbstractContainerScreen<*>, vertical: Double): Boolean {
+        if (screen !is ContainerScreen || !GsmMod.skyBlock.inSkyBlock || !PageButtons.isPagedMenu(screen.title.string)) return false
+        val direction = PageButtons.direction(vertical, invertPageScroll.value) ?: return false
+        val client = Minecraft.getInstance()
+        val player = client.player ?: return false
+        val gameMode = client.gameMode ?: return false
+        val menu = screen.menu
+        if (menu !== player.containerMenu || !menu.carried.isEmpty) return false
+        val button = menu.slots.firstOrNull {
+            it.container !== player.inventory && it.hasItem() && isPageButton(it.item, direction)
+        } ?: return false
+        if (pageGate.claim(menu.containerId, nowMs())) {
+            gameMode.handleContainerInput(menu.containerId, button.index, 0, ContainerInput.PICKUP, player)
+        }
+        return true
+    }
+
+    private fun isPageButton(stack: ItemStack, direction: PageDirection): Boolean {
+        val name = stack.hoverName
+        if (!PageButtons.matches(cleanText(name.string), direction)) return false
+        val firstPart = name.visit<Pair<Style, String>>({ style, text ->
+            if (text.isBlank()) Optional.empty() else Optional.of(style to text)
+        }, Style.EMPTY)
+        return firstPart.map { (style, text) -> style.color == green || text.trimStart().startsWith("§a") }.orElse(false)
+    }
+
     @JvmStatic
-    fun onMouseGrab(x: Double, y: Double, windowWidth: Int, windowHeight: Int, leavingContainer: Boolean) {
-        if (enabled && saveCursor.value && leavingContainer) cursor.grabbed(x, y, windowWidth, windowHeight, nowMs())
+    fun onScreenChangeStart(outgoing: Screen?) {
+        closingContainer = outgoing is AbstractContainerScreen<*>
+    }
+
+    @JvmStatic
+    fun onScreenChangeEnd() {
+        closingContainer = false
+    }
+
+    @JvmStatic
+    fun onMouseGrab(x: Double, y: Double, windowWidth: Int, windowHeight: Int) {
+        if (enabled && saveCursor.value && closingContainer) cursor.grabbed(x, y, windowWidth, windowHeight, nowMs())
         else cursor.forget()
     }
 
     @JvmStatic
-    fun restoreCursor(windowWidth: Int, windowHeight: Int): DoubleArray? {
-        val saved = cursor.released(windowWidth, windowHeight, nowMs(), cursorWindow.value.toLong()) ?: return null
+    fun restoreCursor(incoming: Screen?, windowWidth: Int, windowHeight: Int): DoubleArray? {
+        val openingContainer = incoming is AbstractContainerScreen<*>
+        val saved = cursor.released(windowWidth, windowHeight, nowMs(), cursorWindow.value.toLong(), openingContainer) ?: return null
         if (!enabled || !saveCursor.value) return null
         return doubleArrayOf(saved.first, saved.second)
     }
@@ -59,9 +113,13 @@ internal object InputTweaks : Feature(
     fun tooltipScale(): Float = if (enabled) tooltipScale.value.toFloat() else 1f
 
     @JvmStatic
-    fun tooltipOffset(font: Font, lines: List<ClientTooltipComponent>, top: Int, screenHeight: Int): Int {
-        if (!enabled || !scrollTooltips.value) return 0
-        val height = lines.sumOf { it.getHeight(font) }
-        return tooltip.rendered(top, height, screenHeight, nowMs())
+    fun tooltipOffset(top: Int, height: Int, screenHeight: Int): Float {
+        if (!enabled || !scrollTooltips.value || Minecraft.getInstance().gui.screen() !is AbstractContainerScreen<*>) return 0f
+        val scale = tooltipScale()
+        return tooltip.rendered(top, height, scale, screenHeight, nowMs()) / scale
     }
+
+    @JvmStatic
+    fun hotbarSelection(amount: Double, selected: Int, size: Int, vanilla: Int): Int =
+        if (enabled && noHotbarWrap.value) HotbarScroll.withoutWrap(amount, selected, size) else vanilla
 }

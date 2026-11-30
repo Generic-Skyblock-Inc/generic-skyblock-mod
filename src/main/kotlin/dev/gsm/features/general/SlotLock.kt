@@ -101,7 +101,7 @@ internal object SlotLock : Feature(
 
     private fun handleKey(event: KeyEvent): Boolean {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock || !InputUtil.matchesKey(key.value, event)) return false
-        if (ContainerSearch.capturesInput()) return false
+        if (ContainerSearch.screenTakesText()) return false
         val client = Minecraft.getInstance()
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return false
         val inventory = client.player?.inventory ?: return false

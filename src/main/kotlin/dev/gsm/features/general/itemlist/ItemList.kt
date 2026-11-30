@@ -9,6 +9,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.OverlayButton
+import dev.gsm.features.overlay.OverlayPresses
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
@@ -23,6 +24,7 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.input.MouseButtonEvent
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -144,25 +146,11 @@ internal object ItemList : Feature(
                 panel.hide()
             }
         }
+        val presses = OverlayPresses()
         ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
-            if (!shows(screen)) return@register true
-            val button = when (event.button()) {
-                InputConstants.MOUSE_BUTTON_LEFT -> OverlayButton.LEFT
-                InputConstants.MOUSE_BUTTON_RIGHT -> OverlayButton.RIGHT
-                else -> return@register !panel.contains(event.x().roundToInt(), event.y().roundToInt())
-            }
-            when (val result = panel.click(event.x().roundToInt(), event.y().roundToInt(), button, !ContainerSearch.capturesInput())) {
-                PanelClick.Ignored -> true
-                PanelClick.Handled -> false
-                is PanelClick.Open -> {
-                    openRecipes(result.query, screen.takeIf { it is InventoryScreen })
-                    false
-                }
-            }
+            !presses.press(event.button(), claimsClick(screen, event))
         }
-        ScreenMouseEvents.allowMouseRelease(screen).register { _, event ->
-            !shows(screen) || !panel.contains(event.x().roundToInt(), event.y().roundToInt())
-        }
+        ScreenMouseEvents.allowMouseRelease(screen).register { _, event -> !presses.release(event.button()) }
         ScreenMouseEvents.allowMouseScroll(screen).register { _, mouseX, mouseY, _, vertical ->
             !shows(screen) || !panel.scroll(mouseX.roundToInt(), mouseY.roundToInt(), vertical)
         }
@@ -170,6 +158,25 @@ internal object ItemList : Feature(
             if (!shows(screen) || !panel.search.active) return@register true
             if (event.isAllowedChatCharacter) panel.type(event.codepointAsString())
             false
+        }
+    }
+
+    private fun claimsClick(screen: AbstractContainerScreen<*>, event: MouseButtonEvent): Boolean {
+        if (!shows(screen)) return false
+        val x = event.x().roundToInt()
+        val y = event.y().roundToInt()
+        val button = when (event.button()) {
+            InputConstants.MOUSE_BUTTON_LEFT -> OverlayButton.LEFT
+            InputConstants.MOUSE_BUTTON_RIGHT -> OverlayButton.RIGHT
+            else -> return panel.contains(x, y)
+        }
+        return when (val result = panel.click(x, y, button, !ContainerSearch.capturesInput())) {
+            PanelClick.Ignored -> false
+            PanelClick.Handled -> true
+            is PanelClick.Open -> {
+                openRecipes(result.query, screen.takeIf { it is InventoryScreen })
+                true
+            }
         }
     }
 
@@ -182,6 +189,7 @@ internal object ItemList : Feature(
             panel.search.handleKey(event, "")
             if (event.consumed) return
         }
+        if (ContainerSearch.screenTakesText()) return
         when (key(event.key)) {
             ItemListKey.TOGGLE -> {
                 toggleHidden()

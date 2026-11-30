@@ -5,7 +5,6 @@ import com.mojang.blaze3d.platform.Window;
 import dev.gsm.features.general.InputTweaks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -26,8 +25,7 @@ abstract class CursorMemoryMixin {
     private void gsm$rememberCursor(CallbackInfo ci) {
         if (mouseGrabbed || !minecraft.isWindowActive()) return;
         Window window = minecraft.getWindow();
-        boolean leavingContainer = minecraft.gui.screen() instanceof AbstractContainerScreen<?>;
-        InputTweaks.onMouseGrab(xpos, ypos, window.getScreenWidth(), window.getScreenHeight(), leavingContainer);
+        InputTweaks.onMouseGrab(xpos, ypos, window.getScreenWidth(), window.getScreenHeight());
     }
 
     @Inject(method = "releaseMouse()V", at = @At("HEAD"))
@@ -40,7 +38,7 @@ abstract class CursorMemoryMixin {
         if (!gsm$releasing) return;
         gsm$releasing = false;
         Window window = minecraft.getWindow();
-        double[] saved = InputTweaks.restoreCursor(window.getScreenWidth(), window.getScreenHeight());
+        double[] saved = InputTweaks.restoreCursor(minecraft.gui.screen(), window.getScreenWidth(), window.getScreenHeight());
         if (saved == null) return;
         xpos = saved[0];
         ypos = saved[1];

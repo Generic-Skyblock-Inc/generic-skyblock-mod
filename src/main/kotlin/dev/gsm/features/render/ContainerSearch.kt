@@ -86,6 +86,8 @@ internal object ContainerSearch : Feature(
     @JvmStatic
     fun capturesInput(): Boolean = enabled && state.active && Minecraft.getInstance().gui.screen() === currentScreen
 
+    fun screenTakesText(): Boolean = capturesInput() || InputUtil.hasFocusedTextField(Minecraft.getInstance().gui.screen())
+
     internal fun claimClick(screen: AbstractContainerScreen<*>, x: Double, y: Double): Boolean {
         if (!enabled || screen !== currentScreen) return false
         val onBar = shownBar?.contains(x.toFloat(), y.toFloat()) == true

@@ -22,6 +22,19 @@ internal enum class OverlayButton(val containerButton: Int) {
 
 internal data class OverlayClick(val x: Int, val y: Int, val button: OverlayButton, val shift: Boolean)
 
+internal class OverlayPresses {
+    private val owned = HashSet<Int>()
+
+    fun press(button: Int, claimed: Boolean): Boolean {
+        if (claimed) owned += button else owned -= button
+        return claimed
+    }
+
+    fun owns(button: Int): Boolean = button in owned
+
+    fun release(button: Int): Boolean = owned.remove(button)
+}
+
 internal class OverlayTarget {
     private var bound: AbstractContainerScreen<*>? = null
     private var dismissed: AbstractContainerScreen<*>? = null
@@ -61,8 +74,9 @@ internal object ContainerOverlays {
     fun captureInput(
         screen: AbstractContainerScreen<*>, overlay: ContainerOverlay, onClick: (OverlayClick) -> Unit, onScroll: (Double) -> Unit,
     ) {
+        val presses = OverlayPresses()
         ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
-            if (!overlay.covers(screen)) return@register true
+            if (!presses.press(event.button(), overlay.covers(screen))) return@register true
             val button = when (event.button()) {
                 InputConstants.MOUSE_BUTTON_LEFT -> OverlayButton.LEFT
                 InputConstants.MOUSE_BUTTON_RIGHT -> OverlayButton.RIGHT
@@ -71,8 +85,8 @@ internal object ContainerOverlays {
             if (button != null) onClick(OverlayClick(event.x().roundToInt(), event.y().roundToInt(), button, event.hasShiftDown()))
             false
         }
-        ScreenMouseEvents.allowMouseRelease(screen).register { _, _ -> !overlay.covers(screen) }
-        ScreenMouseEvents.allowMouseDrag(screen).register { _, _, _, _ -> !overlay.covers(screen) }
+        ScreenMouseEvents.allowMouseRelease(screen).register { _, event -> !presses.release(event.button()) }
+        ScreenMouseEvents.allowMouseDrag(screen).register { _, event, _, _ -> !presses.owns(event.button()) }
         ScreenMouseEvents.allowMouseScroll(screen).register { _, _, _, _, vertical ->
             if (!overlay.covers(screen)) return@register true
             onScroll(vertical)

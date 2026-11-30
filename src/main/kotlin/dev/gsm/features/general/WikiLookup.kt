@@ -29,7 +29,7 @@ internal object WikiLookup : Feature(
 
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 20) { event ->
-            if (event.consumed || !InputUtil.matchesKey(key.value, event.key) || ContainerSearch.capturesInput()) return@listen
+            if (event.consumed || !InputUtil.matchesKey(key.value, event.key) || ContainerSearch.screenTakesText()) return@listen
             val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
             val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return@listen
             if (!slot.hasItem()) return@listen

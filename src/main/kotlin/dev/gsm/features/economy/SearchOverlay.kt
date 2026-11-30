@@ -81,7 +81,7 @@ internal object SearchOverlay : Feature(
     init {
         action("clear_history", "Clear recent searches") { clearHistory() }
         listen<KeyPressEvent>(GsmMod.events, priority = 18) { event ->
-            if (event.consumed || ContainerSearch.capturesInput() || !InputUtil.matchesKey(lookupKey.value, event.key)) return@listen
+            if (event.consumed || ContainerSearch.screenTakesText() || !InputUtil.matchesKey(lookupKey.value, event.key)) return@listen
             if (!GsmMod.skyBlock.inSkyBlock) return@listen
             val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
             val stack = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.item?.takeUnless { it.isEmpty } ?: return@listen
