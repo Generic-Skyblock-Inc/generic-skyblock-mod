@@ -72,7 +72,6 @@ import dev.gsm.features.general.PreviousServers
 import dev.gsm.features.general.CustomWardrobe
 import dev.gsm.features.general.ConfigTransfer
 import dev.gsm.features.general.InputTweaks
-import dev.gsm.features.general.HotbarRarity
 import dev.gsm.features.general.InventoryButtons
 import dev.gsm.features.general.profileviewer.ProfileViewer
 import dev.gsm.features.events.ChocolateShopPrice
@@ -413,7 +412,6 @@ object GsmFeatures {
         features.register(InventoryButtons)
         features.register(FairySouls)
         features.register(InputTweaks)
-        features.register(HotbarRarity)
         features.register(PreviousServers)
         features.register(ConfigTransfer)
 

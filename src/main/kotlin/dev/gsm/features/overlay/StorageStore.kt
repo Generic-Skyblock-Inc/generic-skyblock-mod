@@ -9,9 +9,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 internal data class StoragePage(val kind: Kind, val number: Int) {
-    enum class Kind(val label: String, val fileKey: String, val pages: Int, val firstMenuSlot: Int) {
-        ENDER_CHEST("Ender Chest", "ender_chest", 9, 9),
-        BACKPACK("Backpack", "backpack", 18, 27),
+    enum class Kind(val label: String, val fileKey: String, val pages: Int, val firstMenuSlot: Int, val command: String) {
+        ENDER_CHEST("Ender Chest", "ender_chest", 9, 9, "enderchest"),
+        BACKPACK("Backpack", "backpack", 18, 27, "backpack"),
     }
 
     init {
@@ -21,6 +21,7 @@ internal data class StoragePage(val kind: Kind, val number: Int) {
     val label: String get() = "${kind.label} $number"
     val fileName: String get() = "${kind.fileKey}_$number.json"
     val menuSlot: Int get() = kind.firstMenuSlot + number - 1
+    val command: String get() = "${kind.command} $number"
 
     fun availableIn(menuItemName: String): Boolean {
         val name = stripFormatting(menuItemName).trim()
@@ -126,6 +127,10 @@ internal object StorageLayout {
     const val HEADER = 12
     const val GAP = 6
     const val PANEL_WIDTH = 9 * CELL + 2 * PADDING
+    const val HOTBAR_GAP = 4
+    const val INVENTORY_HEIGHT = HEADER + 4 * CELL + HOTBAR_GAP + PADDING
+    private const val HOTBAR_SIZE = 9
+    private const val INVENTORY_SIZE = 36
 
     data class Panel(val page: StoragePage, val x: Int, val y: Int, val rows: Int) {
         val height: Int get() = HEADER + rows * CELL + PADDING
@@ -143,6 +148,14 @@ internal object StorageLayout {
     }
 
     data class Layout(val panels: List<Panel>, val contentHeight: Int)
+
+    data class Cell(val x: Int, val y: Int)
+
+    fun inventoryCell(containerSlot: Int): Cell? = when (containerSlot) {
+        in 0 until HOTBAR_SIZE -> Cell(containerSlot * CELL, 3 * CELL + HOTBAR_GAP)
+        in HOTBAR_SIZE until INVENTORY_SIZE -> Cell((containerSlot - HOTBAR_SIZE) % 9 * CELL, (containerSlot - HOTBAR_SIZE) / 9 * CELL)
+        else -> null
+    }
 
     fun columns(availableWidth: Int, maxColumns: Int): Int =
         ((availableWidth + GAP) / (PANEL_WIDTH + GAP)).coerceIn(1, maxColumns.coerceAtLeast(1))

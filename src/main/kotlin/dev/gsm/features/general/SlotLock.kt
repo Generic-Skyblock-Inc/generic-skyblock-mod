@@ -2,6 +2,7 @@ package dev.gsm.features.general
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -10,9 +11,10 @@ import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
-import dev.gsm.util.highlightSlot
+import dev.gsm.util.highlightSlotAt
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.sounds.SoundEvents
@@ -65,20 +67,24 @@ internal object SlotLock : Feature(
         }
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
             val inventory = Minecraft.getInstance().player?.inventory ?: return@listen
-            val lockStyle = LockStyle.entries.firstOrNull { it.label == style.value } ?: LockStyle.PADLOCK
-            val color = lockColor.value or OPAQUE
             for (slot in event.screen.menu.slots) {
                 if (!slot.isActive || !locks.protects(slot.inventoryIndex(inventory))) continue
-                when (lockStyle) {
-                    LockStyle.PADLOCK -> {
-                        val x = slot.x
-                        val y = slot.y
-                        event.graphics.fill(x + 12, y - 1, x + 17, y + 4, color)
-                        event.graphics.fill(x + 14, y, x + 16, y + 2, PADLOCK_SHACKLE)
-                    }
-                    LockStyle.TINT -> event.highlightSlot(slot, color, fillAlpha = TINT_ALPHA)
-                }
+                drawLockMarker(event.graphics, slot.x, slot.y)
             }
+        }
+        listen<HotbarSlotRenderEvent.Before>(GsmMod.events) { event ->
+            if (locks.protects(event.inventorySlot)) drawLockMarker(event.graphics, event.x, event.y)
+        }
+    }
+
+    private fun drawLockMarker(graphics: GuiGraphicsExtractor, x: Int, y: Int) {
+        val color = lockColor.value or OPAQUE
+        when (LockStyle.entries.firstOrNull { it.label == style.value } ?: LockStyle.PADLOCK) {
+            LockStyle.PADLOCK -> {
+                graphics.fill(x + 12, y - 1, x + 17, y + 4, color)
+                graphics.fill(x + 14, y, x + 16, y + 2, PADLOCK_SHACKLE)
+            }
+            LockStyle.TINT -> highlightSlotAt(graphics, x, y, color, fillAlpha = TINT_ALPHA)
         }
     }
 

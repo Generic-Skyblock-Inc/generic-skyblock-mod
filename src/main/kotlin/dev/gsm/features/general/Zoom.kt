@@ -1,8 +1,8 @@
 package dev.gsm.features.general
 
-import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.util.InputUtil
 import net.minecraft.client.Minecraft
 import kotlin.math.abs
 import kotlin.math.exp
@@ -61,18 +61,8 @@ internal object Zoom : Feature("zoom", "zoom", "hold a key to zoom in", Category
 
     private fun keyHeld(): Boolean {
         if (Minecraft.getInstance().gui.screen() != null) return false
-        val binding = key.value
-        if (binding.isEmpty()) return false
-        val input = InputConstants.getKey(binding)
-        return input.type != InputConstants.Type.MOUSE && isKeyDown(input.value)
+        return InputUtil.isHeld(key.value)
     }
-
-    private fun isKeyDown(code: Int): Boolean =
-        //? if >=26.3 {
-        /*InputConstants.isKeyDown(code)
-        *///?} else {
-        InputConstants.isKeyDown(Minecraft.getInstance().window, code)
-        //?}
 
     private const val NANOS_PER_SECOND = 1_000_000_000.0
     private const val MAX_FRAME_SECONDS = 0.25

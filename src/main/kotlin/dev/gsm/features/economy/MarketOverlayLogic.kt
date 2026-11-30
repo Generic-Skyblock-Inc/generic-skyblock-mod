@@ -167,7 +167,8 @@ internal object MarketOverlayLogic {
         val lore = item.lore.map(::cleanText)
         val listing = if (menu != Menu.BAZAAR) readAuctionPrice(lore) else null
         val lowestBin = item.marketId?.let(prices::lowestBinQuote)
-        val percent = if (listing != null && lowestBin != null) percentFromReference(listing.coins, lowestBin) else null
+        val listedUnitPrice = listing?.let { it.coins / count.coerceAtLeast(1) }
+        val percent = if (listedUnitPrice != null && lowestBin != null) percentFromReference(listedUnitPrice, lowestBin) else null
         val highlight = when (menu) {
             Menu.AUCTION -> if (settings.highlightDeals && listing?.kind == AuctionPriceKind.BIN && percent != null) {
                 when (classifyDeal(percent, settings.underpricedPct, settings.overpricedPct)) {

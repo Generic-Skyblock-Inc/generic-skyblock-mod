@@ -39,17 +39,16 @@ internal object GardenMenus : Feature(
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var cache: ShopCache? = null
-    private var cloak: String? = null
+    private var cloak = GardenMenusLogic.Cloak.UNKNOWN
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
         listen<TooltipEvent>(GsmMod.events, handler = ::contestTooltip)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
-            val item = GardenMenusLogic.equippedItem(event.plain) ?: return@listen
-            if (GardenMenusLogic.isCloakName(item)) cloak = if (item == "Zorro's Cape") GardenMenusLogic.ZORROS_CAPE else item
+            cloak = GardenMenusLogic.equippedCloak(event.plain) ?: return@listen
         }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { cloak = null }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { cloak = GardenMenusLogic.Cloak.UNKNOWN }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || !GardenMenusLogic.isYourContests(screen.title.string)) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click -> !blocksClaim(screen, click.hasShiftDown()) }
@@ -123,11 +122,11 @@ internal object GardenMenus : Feature(
 
     private fun trackCloak(screen: AbstractContainerScreen<*>) {
         val stack = screen.chestSlots().getOrNull(GardenMenusLogic.CLOAK_SLOT)?.item ?: return
-        cloak = SkyBlockItemUtil.metadata(stack).id
+        cloak = GardenMenusLogic.cloakFromItemId(SkyBlockItemUtil.metadata(stack).id)
     }
 
     private fun blocksClaim(screen: AbstractContainerScreen<*>, shift: Boolean): Boolean {
-        if (!enabled || !zorroProtection.value || shift || cloak == GardenMenusLogic.ZORROS_CAPE) return false
+        if (!enabled || !zorroProtection.value || shift || !GardenMenusLogic.blocksContestClaim(cloak)) return false
         val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return false
         if (slot.item.isEmpty) return false
         val metadata = SkyBlockItemUtil.metadata(slot.item)

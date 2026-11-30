@@ -15,9 +15,11 @@ internal object GardenMenusLogic {
 
     data class ContestBrackets(val crop: Crop, val amounts: Map<Bracket, Long>)
 
+    enum class Cloak { UNKNOWN, ZORROS_CAPE, OTHER }
+
     const val SKYMART_PREFIX = "SkyMart "
     const val ANITA_TITLE = "Anita"
-    const val ZORROS_CAPE = "ZORROS_CAPE"
+    private const val ZORROS_CAPE = "ZORROS_CAPE"
     const val CLOAK_SLOT = 19
     const val CONTEST_BLOCKS_PER_SECOND = 20.0
     private const val CONTEST_SECONDS = 1_200.0
@@ -108,4 +110,12 @@ internal object GardenMenusLogic {
     fun equippedItem(raw: String): String? = equipped.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)
 
     fun isCloakName(name: String): Boolean = name.endsWith("Cape") || name.endsWith("Cloak")
+
+    fun equippedCloak(raw: String): Cloak? = equippedItem(raw)?.takeIf(::isCloakName)?.let { name ->
+        if (name == "Zorro's Cape") Cloak.ZORROS_CAPE else Cloak.OTHER
+    }
+
+    fun cloakFromItemId(id: String?): Cloak = if (id == ZORROS_CAPE) Cloak.ZORROS_CAPE else Cloak.OTHER
+
+    fun blocksContestClaim(cloak: Cloak): Boolean = cloak == Cloak.OTHER
 }

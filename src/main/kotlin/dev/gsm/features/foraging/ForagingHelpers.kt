@@ -175,10 +175,10 @@ internal object ForagingHelpers : Feature(
         GsmMod.events.subscribe<TabListUpdateEvent>(islandScope = sweepIslands, enabledCheck = { enabled }) {
             sweepStat = ForagingLogic.sweepStat(it.lines)
         }
-        GsmMod.events.subscribe<ChatMessageEvent>(islandScope = ForagingLogic.skyBlockIslands, enabledCheck = { enabled }) { event ->
+        GsmMod.events.subscribe<ChatMessageEvent>(islandScope = sweepIslands, enabledCheck = { enabled }) { event ->
             if (!event.actionbar) onChat(event.plain)
         }
-        listen<ChatReceiveCheck>(GsmMod.events) { check ->
+        GsmMod.events.subscribe<ChatReceiveCheck>(islandScope = sweepIslands, enabledCheck = { enabled }) { check ->
             if (hideSweepChat.value && sweepDetails.value && sweepTracker.isSweepLine(check.message.plain, nowMs())) check.hide()
         }
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
@@ -248,8 +248,7 @@ internal object ForagingHelpers : Feature(
         treeProgress.value && (!treeProgressAxeOnly.value || ForagingLogic.isAxe(SkyBlockItemUtil.metadata(player.mainHandItem).id))
 
     private fun onChat(line: String) {
-        if (island == null) return
-        if (treeFelledAlert.value) {
+        if (treeFelledAlert.value && island != null) {
             ForagingLogic.felledTree(line)?.let { PopupManager.banner("Tree felled", "$it Tree", tag = "foraging_tree_felled") }
         }
         if (sweepDetails.value) sweepTracker.observe(line, nowMs())

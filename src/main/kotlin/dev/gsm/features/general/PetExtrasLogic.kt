@@ -27,7 +27,8 @@ internal object PetExtrasLogic {
     private const val DEFAULT_MAX_LEVEL = 100
     private const val DESPAWN_LINE = "Click to despawn!"
     private val json = Json { ignoreUnknownKeys = true }
-    private val petsMenu = Regex("""^(?:\(\d+/\d+\) )?Pets$""")
+    const val PETS_MENU_TITLE = """(?:\(\d+/\d+\) )?Pets(?:: ".*")?(?: \(\d+/\d+\))?"""
+    private val petsMenu = Regex(PETS_MENU_TITLE)
 
     fun readPetInfo(text: String): PetInfo? = try {
         json.decodeFromString<PetInfo>(text).takeIf { it.type.isNotBlank() && it.exp.isFinite() && it.exp >= 0.0 }

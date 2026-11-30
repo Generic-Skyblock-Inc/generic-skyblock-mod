@@ -2,6 +2,7 @@ package dev.gsm.features.render
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.repo.SkyHanniRepo
@@ -37,21 +38,26 @@ internal object AttributeOverlay : Feature(
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events, priority = -100, handler = ::render)
+        listen<HotbarSlotRenderEvent.After>(GsmMod.events, priority = -100) { event ->
+            renderSlot(event.graphics, event.x, event.y, event.stack)
+        }
     }
 
     override fun onDisable() = cache.clear()
 
     private fun render(event: ContainerRenderEvent) {
-        val minimum = minimumLevel.value.toInt()
-        val textScale = scale.value.toFloat()
-        val rolls = if (rollColors.value) goodRolls.value else null
         for (slot in event.screen.menu.slots) {
             if (!slot.isActive || !slot.hasItem()) continue
-            val cached = attributes(slot.item, rolls)
-            val badges = AttributeOverlayLogic.badges(cached.badges, minimum)
-            if (badges.isEmpty()) continue
-            drawBadges(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), badges, cached.quality, textScale)
+            renderSlot(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), slot.item)
         }
+    }
+
+    private fun renderSlot(graphics: GuiGraphicsExtractor, x: Int, y: Int, stack: ItemStack) {
+        val rolls = if (rollColors.value) goodRolls.value else null
+        val cached = attributes(stack, rolls)
+        val badges = AttributeOverlayLogic.badges(cached.badges, minimumLevel.value.toInt())
+        if (badges.isEmpty()) return
+        drawBadges(graphics, x, y, badges, cached.quality, scale.value.toFloat())
     }
 
     private fun attributes(stack: ItemStack, rolls: AttributeOverlayLogic.GoodRolls?): Cached {

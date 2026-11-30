@@ -151,7 +151,7 @@ internal object QuickNavLogic {
         "sbmenu" to "SkyBlock Menu",
         "skills" to "Your Skills",
         "collection" to "Collections",
-        "pets" to """(?:\(\d+/\d+\) )?Pets""",
+        "pets" to PetExtrasLogic.PETS_MENU_TITLE,
         "wardrobe" to """(?:\(\d+/\d+\) )?Armor Sets""",
         "armor" to """(?:\(\d+/\d+\) )?Armor Sets""",
         "eq" to """(?:\(\d+/\d+\) )?Equipment Sets""",

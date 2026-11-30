@@ -33,9 +33,11 @@ internal object BazaarOrderTrackerLogic {
         data class Filled(val type: OrderType, val product: String, val amount: Int) : ChatUpdate
         data class Claimed(val type: OrderType, val product: String, val amount: Int, val pricePerUnit: Double) : ChatUpdate
         data class SellCancelled(val product: String, val amount: Int) : ChatUpdate
+        data class BuyCancelled(val refundCoins: Double) : ChatUpdate
     }
 
     private const val NUMBER = "[0-9][0-9,]*(?:\\.[0-9]+)?"
+    private const val COMPACT_NUMBER = "$NUMBER[kKmMbB]?"
     private val ordersTitle = Regex("(?:Your|Co-op) Bazaar Orders")
     private val itemName = Regex("(BUY|SELL) (.+)")
     private val amountLine = Regex("(?:Order|Offer) amount: ($NUMBER)x")
@@ -45,9 +47,10 @@ internal object BazaarOrderTrackerLogic {
     private val ownerLine = Regex("By: (?:\\[[^]]+] )?(\\S+)")
     private val setup = Regex("\\[Bazaar] (Buy Order|Sell Offer) Setup! ($NUMBER)x (.+) for ($NUMBER) coins\\.")
     private val filled = Regex("\\[Bazaar] Your (Buy Order|Sell Offer) for ($NUMBER)x (.+) was filled!")
-    private val claimedBuy = Regex("\\[Bazaar] Claimed ($NUMBER)x (.+) worth ($NUMBER) coins bought for ($NUMBER) each!")
-    private val claimedSell = Regex("\\[Bazaar] Claimed ($NUMBER) coins from selling ($NUMBER)x (.+) at ($NUMBER) each!")
+    private val claimedBuy = Regex("\\[Bazaar] Claimed ($NUMBER)x (.+) worth ($COMPACT_NUMBER) coins bought for ($COMPACT_NUMBER) each!")
+    private val claimedSell = Regex("\\[Bazaar] Claimed ($COMPACT_NUMBER) coins from selling ($NUMBER)x (.+) at ($COMPACT_NUMBER) each!")
     private val sellCancelled = Regex("\\[Bazaar] Cancelled! Refunded ($NUMBER)x (.+) from cancelling Sell Offer!")
+    private val buyCancelled = Regex("\\[Bazaar] Cancelled! Refunded ($COMPACT_NUMBER) coins from cancelling Buy Order!")
 
     fun isOrdersMenu(title: String): Boolean = ordersTitle.matches(cleanText(title))
 
@@ -74,13 +77,16 @@ internal object BazaarOrderTrackerLogic {
             return ChatUpdate.Filled(orderType(type), product, integer(amount) ?: return null)
         }
         claimedBuy.matchEntire(text)?.destructured?.let { (amount, product, _, each) ->
-            return ChatUpdate.Claimed(OrderType.BUY, product, integer(amount) ?: return null, decimal(each) ?: return null)
+            return ChatUpdate.Claimed(OrderType.BUY, product, integer(amount) ?: return null, compact(each) ?: return null)
         }
         claimedSell.matchEntire(text)?.destructured?.let { (_, amount, product, each) ->
-            return ChatUpdate.Claimed(OrderType.SELL, product, integer(amount) ?: return null, decimal(each) ?: return null)
+            return ChatUpdate.Claimed(OrderType.SELL, product, integer(amount) ?: return null, compact(each) ?: return null)
         }
         sellCancelled.matchEntire(text)?.destructured?.let { (amount, product) ->
             return ChatUpdate.SellCancelled(product, integer(amount) ?: return null)
+        }
+        buyCancelled.matchEntire(text)?.destructured?.let { (coins) ->
+            return ChatUpdate.BuyCancelled(compact(coins) ?: return null)
         }
         return null
     }
@@ -112,6 +118,12 @@ internal object BazaarOrderTrackerLogic {
             val index = orders.indexOfFirst { it.type == OrderType.SELL && it.product == update.product && it.amount - it.filled == update.amount }
                 .takeIf { it >= 0 } ?: orders.indexOfFirst { it.type == OrderType.SELL && it.product == update.product }
             if (index < 0) orders else orders.filterIndexed { position, _ -> position != index }
+        }
+        is ChatUpdate.BuyCancelled -> {
+            val index = orders.withIndex()
+                .filter { (_, order) -> order.type == OrderType.BUY && !order.full }
+                .minByOrNull { (_, order) -> abs((order.amount - order.filled) * order.pricePerUnit - update.refundCoins) }?.index
+            if (index == null) orders else orders.filterIndexed { position, _ -> position != index }
         }
     }
 
@@ -153,6 +165,8 @@ internal object BazaarOrderTrackerLogic {
     private fun integer(text: String): Int? = SkyBlockNumbers.parseGroupedLong(text)?.takeIf { it in 1..Int.MAX_VALUE }?.toInt()
 
     private fun decimal(text: String): Double? = SkyBlockNumbers.parseGroupedDouble(text)?.takeIf { it > 0.0 }
+
+    private fun compact(text: String): Double? = SkyBlockNumbers.parseCompactNumber(text)?.takeIf { it > 0.0 }
 
     private val amounts = NumberFormat.getIntegerInstance(Locale.US)
     private const val PRICE_TOLERANCE = 0.05

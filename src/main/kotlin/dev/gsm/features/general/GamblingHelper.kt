@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.mining.MiningLoot
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
@@ -97,7 +98,7 @@ internal object GamblingHelper : Feature("gambling_helper", "gambling helper", "
         if (loot.isEmpty()) return null
         val prices = GsmMod.prices.currentSnapshot()
         val values = loot.map { item ->
-            (SkyBlockNumbers.candidateMarketIds(item.name).firstNotNullOfOrNull(prices::unitPrice) ?: 0.0) * item.amount
+            (GamblingLogic.corpseLootMarketIds(item.name).firstNotNullOfOrNull(prices::unitPrice) ?: 0.0) * item.amount
         }
         val winner = GamblingLogic.bestIndex(values) ?: return null
         val names = loot.map { if (it.amount > 1) "${it.name} x${it.amount}" else it.name }
@@ -234,7 +235,7 @@ internal class VanguardLootParser {
             loot = null
             return null
         }
-        val match = item.matchEntire(clean) ?: return null
+        val match = item.matchEntire(clean.trimStart { !it.isLetterOrDigit() && it != '(' }) ?: return null
         val amount = match.groupValues[2].takeIf(String::isNotEmpty)?.let(SkyBlockNumbers::parseGroupedLong)?.toInt() ?: 1
         collecting += VanguardLoot(match.groupValues[1], amount.coerceAtLeast(1))
         return null
@@ -276,6 +277,9 @@ internal object GamblingLogic {
     }
 
     fun bestIndex(values: List<Double>): Int? = values.indices.maxByOrNull { values[it] }
+
+    fun corpseLootMarketIds(name: String): List<String> =
+        (listOfNotNull(MiningLoot.itemId(name) { null }) + SkyBlockNumbers.candidateMarketIds(name)).distinct()
 
     fun reel(poolSize: Int, winner: Int, length: Int, random: Random): List<Int> {
         require(poolSize > 0 && winner in 0 until poolSize && length > 0)
