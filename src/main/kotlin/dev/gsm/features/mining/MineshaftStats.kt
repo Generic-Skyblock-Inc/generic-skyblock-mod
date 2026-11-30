@@ -1,11 +1,13 @@
 package dev.gsm.features.mining
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.features.mining.MineshaftLogic.ShaftType
 import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.nio.file.Path
 import java.util.EnumMap
+import java.util.UUID
 
 @Serializable
 internal data class StoredShaftStats(
@@ -78,6 +80,8 @@ internal class ShaftStats {
 
 internal class ShaftStatsStore(path: () -> Path) {
     constructor(path: Path) : this({ path })
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this({ paths.profileFile(uuid.toString(), profile, "mineshaft", "mineshaft") })
 
     private val file by lazy(path)
     val stats = ShaftStats()

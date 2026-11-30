@@ -16,9 +16,10 @@ right control opens the launcher, search features, warps and commands
 `/gsm pv [name]` shows someones skyblock profile
 `/gsm wp` waypoints, groups, import and export
 `/gsm config` opens config transfer
-`/gsm config export` and `/gsm config import` use `config/gsm/config-export.json`
+`/gsm config copy` copies a share code
+`/gsm config paste` loads a share code or `config.json` from the clipboard
 `/gsm config folder` opens the config folder
-`/gsm config undo` restores your setup from before the last import
+`/gsm config undo` undoes the last import in this session
 `/gsm remind 1h30m text` sets a reminder
 `/gsm routes` records and plays back dungeon secret routes
 r and u over an item show recipes and usages, f favourites, o toggles the item list

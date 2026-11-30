@@ -30,9 +30,12 @@ import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
+import java.util.UUID
 
 internal class PetWheelStore(resolvePath: () -> Path) {
     constructor(path: Path) : this({ path })
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this({ paths.profileFile(uuid.toString(), profile, "pet-wheel", "pet-wheel") })
 
     private val data by lazy {
         JsonStore(resolvePath(), "gsm-pet-wheel-", PetWheelFile.serializer(), PetWheelFile(emptyList())) { it.pets.isEmpty() }
@@ -201,9 +204,7 @@ internal object PetWheel : Feature(
         val uuid = Minecraft.getInstance().player?.uuid ?: return null
         val key = "$uuid/$name"
         loaded?.takeIf { it.key == key }?.let { return it }
-        val store = PetWheelStore {
-            with(GsmPaths.default) { resolveDir(petWheelDir) }.resolve(uuid.toString()).resolve("$name.json")
-        }
+        val store = PetWheelStore(GsmPaths.default, uuid, name)
         val favourites = try {
             LoadedFavourites(key, store, store.load(), writable = true)
         } catch (error: IOException) {

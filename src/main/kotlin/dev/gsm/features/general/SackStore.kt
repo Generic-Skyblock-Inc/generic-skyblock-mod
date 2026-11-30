@@ -1,9 +1,11 @@
 package dev.gsm.features.general
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.nio.file.Path
+import java.util.UUID
 
 @Serializable
 internal data class SackItem(val amount: Long, val id: String? = null) {
@@ -14,6 +16,9 @@ internal data class SackItem(val amount: Long, val id: String? = null) {
 }
 
 internal class SackStore(private val path: Path) {
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this(paths.profileFile(uuid.toString(), profile, "sacks", "sacks"))
+
     private var writable = true
 
     fun load(): Map<String, SackItem> {

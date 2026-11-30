@@ -78,7 +78,6 @@ internal object Mineshaft : Feature(
     private val beacon = group(CORPSES) { toggle("beacon", "Beacon line") }
 
     private val logger = LoggerFactory.getLogger(Mineshaft::class.java)
-    private val shaftStatsDir by lazy { GsmPaths.default.run { resolveDir(mineshaftDir) } }
     private val locator = MineshaftLogic.CorpseLocator()
     private val corpseProfit = MineshaftLogic.CorpseProfit()
     private val profiles = StorageProfileSelector()
@@ -174,7 +173,7 @@ internal object Mineshaft : Feature(
         val key = "$uuid/$name"
         if (statsKey != key) {
             statsKey = key
-            stats = ShaftStatsStore { shaftStatsDir.resolve(uuid.toString()).resolve("$name.json") }
+            stats = ShaftStatsStore(GsmPaths.default, uuid, name)
         }
         return stats
     }

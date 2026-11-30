@@ -126,8 +126,7 @@ internal object SackDisplay : Feature(
         if (loadedKey == key) return true
         if (unreadableKey == key) return false
         val (next, loaded) = try {
-            val directory = with(GsmPaths.default) { resolveDir(sacksDir) }
-            val target = SackStore(directory.resolve(uuid.toString()).resolve("$name.json"))
+            val target = SackStore(GsmPaths.default, uuid, name)
             target to target.load()
         } catch (error: Exception) {
             if (error !is IOException && error !is IllegalArgumentException) throw error

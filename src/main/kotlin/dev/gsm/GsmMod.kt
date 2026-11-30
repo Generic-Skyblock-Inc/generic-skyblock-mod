@@ -69,23 +69,13 @@ class GsmMod : ClientModInitializer {
     }
 
     private fun loadConfig(): Exception? = try {
-        config.load()
-        migrateAliasSlots()
+        config.load { AliasSlotMigration.run(config) { CommandAliases.aliases } }
         null
     } catch (error: Exception) {
         if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error
         val message = "Could not load GSM config. Saving is paused until the config loads successfully."
         if (error is IllegalArgumentException) logger.warn(message) else logger.warn(message, error)
         error
-    }
-
-    private fun migrateAliasSlots() {
-        try {
-            AliasSlotMigration.run(config, CommandAliases.aliases)
-        } catch (error: Exception) {
-            if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error
-            logger.warn("Could not move command aliases to shortcuts.json", error)
-        }
     }
 
     companion object {

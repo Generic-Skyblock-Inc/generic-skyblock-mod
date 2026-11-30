@@ -15,106 +15,176 @@ import java.nio.file.attribute.BasicFileAttributes
 
 class GsmPaths(val root: Path) {
     val configFile: Path = root.resolve("config.json")
-    val exportFile: Path = root.resolve("config-export.json")
-    val presetsDir: Path = root.resolve("presets")
-    val userDir: Path = root.resolve("user")
-    val localDir: Path = root.resolve("local")
-    val stateDir: Path = root.resolve("state")
+    val localConfigFile: Path = root.resolve("local.json")
+    val dataDir: Path = root.resolve("data")
     val cacheDir: Path = root.resolve("cache")
 
-    val shortcutsFile: Path = userDir.resolve("shortcuts.json")
-    val inventoryButtonsFile: Path = userDir.resolve("inventory-buttons.json")
-    val itemFavouritesFile: Path = userDir.resolve("item-favourites.json")
-    val waypointGroupsFile: Path = userDir.resolve("waypoint-groups.json")
-    val dungeonWaypointsFile: Path = userDir.resolve("dungeon-waypoints.json")
-    val secretRoutesFile: Path = userDir.resolve("secret-routes.json")
+    val setupsDir: Path = dataDir.resolve("setups")
+    val shortcutsFile: Path = setupsDir.resolve("shortcuts.json")
+    val inventoryButtonsFile: Path = setupsDir.resolve("inventory-buttons.json")
+    val itemFavouritesFile: Path = setupsDir.resolve("item-favourites.json")
+    val waypointGroupsFile: Path = setupsDir.resolve("waypoint-groups.json")
+    val dungeonWaypointsFile: Path = setupsDir.resolve("dungeon-waypoints.json")
+    val secretRoutesFile: Path = setupsDir.resolve("secret-routes.json")
 
-    val localConfigFile: Path = localDir.resolve("local.json")
-    val uiLayoutFile: Path = localDir.resolve("ui-layout.json")
+    val profilesDir: Path = dataDir.resolve("profiles")
 
-    val backupsDir: Path = stateDir.resolve("backups")
-    val lockedSlotsFile: Path = stateDir.resolve("locked-slots.json")
-    val slotBindingsFile: Path = stateDir.resolve("slot-bindings.json")
-    val protectedItemsFile: Path = stateDir.resolve("protected-items.json")
-    val craftHelperFile: Path = stateDir.resolve("craft-helper.json")
-    val remindersFile: Path = stateDir.resolve("reminders.json")
-    val searchHistoryFile: Path = stateDir.resolve("search-history.json")
-    val launcherFile: Path = stateDir.resolve("launcher.json")
-    val pricePaidFile: Path = stateDir.resolve("price-paid.json")
-    val scoreboardMaxwellFile: Path = stateDir.resolve("scoreboard-maxwell.json")
-    val petWheelDir: Path = stateDir.resolve("pet-wheel")
-    val storageDir: Path = stateDir.resolve("storage")
-    val sacksDir: Path = stateDir.resolve("sacks")
-    val terminalPbsFile: Path = stateDir.resolve("terminal-pbs.json")
-    val puzzlePbsFile: Path = stateDir.resolve("puzzle-pbs.json")
-    val termSimPbsFile: Path = stateDir.resolve("termsim-pbs.json")
-    val slayerProfitFile: Path = stateDir.resolve("slayer-profit.json")
-    val slayerTimesFile: Path = stateDir.resolve("slayer-times.json")
-    val slayerCarriesFile: Path = stateDir.resolve("slayer-carries.json")
-    val gardenFile: Path = stateDir.resolve("garden.json")
-    val miningProfilesFile: Path = stateDir.resolve("mining-profiles.json")
-    val mineshaftDir: Path = stateDir.resolve("mineshaft")
-    val fishingDataFile: Path = stateDir.resolve("fishing-data.json")
-    val trophyFishFile: Path = stateDir.resolve("trophy-fish.json")
-    val shardProgressFile: Path = stateDir.resolve("shard-progress.json")
-    val honeycombsFile: Path = stateDir.resolve("honeycombs.json")
-    val trapperTrackerFile: Path = stateDir.resolve("trapper-tracker.json")
-    val riftProgressFile: Path = stateDir.resolve("rift-progress.json")
-    val riftRemindersFile: Path = stateDir.resolve("rift-reminders.json")
-    val dragonsFile: Path = stateDir.resolve("dragons.json")
-    val zealotsFile: Path = stateDir.resolve("zealots.json")
-    val fairySoulsDir: Path = stateDir.resolve("fairy-souls")
-    val enigmaSoulsDir: Path = stateDir.resolve("enigma-souls")
-    val spidersDenRelicsFile: Path = stateDir.resolve("spiders-den-relics.json")
-    val treasureHunterFile: Path = stateDir.resolve("treasure-hunter.json")
-    val crimsonDailiesDir: Path = stateDir.resolve("crimson-dailies")
-    val cakesFile: Path = stateDir.resolve("cakes.json")
-    val hoppitySummaryFile: Path = stateDir.resolve("hoppity-summary.json")
-    val auctionsFile: Path = stateDir.resolve("auctions.json")
-    val bazaarOrdersFile: Path = stateDir.resolve("bazaar_orders.json")
-    val accessoriesFile: Path = stateDir.resolve("accessories.json")
-    val bingoCardFile: Path = stateDir.resolve("bingo-card.json")
+    val dungeonsDir: Path = dataDir.resolve("dungeons")
+    val terminalPbsFile: Path = dungeonsDir.resolve("terminal-pbs.json")
+    val puzzlePbsFile: Path = dungeonsDir.resolve("puzzle-pbs.json")
+    val termSimPbsFile: Path = dungeonsDir.resolve("termsim-pbs.json")
 
-    val beforeImportFile: Path = backupsDir.resolve("before-import.json")
+    val slayersDir: Path = dataDir.resolve("slayers")
+    val slayerProfitFile: Path = slayersDir.resolve("profit.json")
+    val slayerTimesFile: Path = slayersDir.resolve("times.json")
+    val slayerCarriesFile: Path = slayersDir.resolve("carries.json")
+
+    val economyDir: Path = dataDir.resolve("economy")
+    val auctionsFile: Path = economyDir.resolve("auctions.json")
+    val bazaarOrdersFile: Path = economyDir.resolve("bazaar-orders.json")
+    val accessoriesFile: Path = economyDir.resolve("accessories.json")
+    val pricePaidFile: Path = economyDir.resolve("price-paid.json")
+    val searchHistoryFile: Path = economyDir.resolve("search-history.json")
+
+    val skillsDir: Path = dataDir.resolve("skills")
+    val gardenFile: Path = skillsDir.resolve("garden.json")
+    val miningProfilesFile: Path = skillsDir.resolve("mining.json")
+    val fishingDataFile: Path = skillsDir.resolve("fishing.json")
+    val trophyFishFile: Path = skillsDir.resolve("trophy-fish.json")
+    val shardProgressFile: Path = skillsDir.resolve("shards.json")
+    val honeycombsFile: Path = skillsDir.resolve("honeycombs.json")
+
+    val worldDir: Path = dataDir.resolve("world")
+    val trapperTrackerFile: Path = worldDir.resolve("trapper.json")
+    val riftProgressFile: Path = worldDir.resolve("rift-progress.json")
+    val riftRemindersFile: Path = worldDir.resolve("rift-reminders.json")
+    val dragonsFile: Path = worldDir.resolve("dragons.json")
+    val zealotsFile: Path = worldDir.resolve("zealots.json")
+    val spidersDenRelicsFile: Path = worldDir.resolve("spiders-den-relics.json")
+    val treasureHunterFile: Path = worldDir.resolve("treasure-hunter.json")
+    val cakesFile: Path = worldDir.resolve("cakes.json")
+    val hoppitySummaryFile: Path = worldDir.resolve("hoppity.json")
+    val bingoCardFile: Path = worldDir.resolve("bingo-card.json")
+
+    val miscDir: Path = dataDir.resolve("misc")
+    val uiLayoutFile: Path = miscDir.resolve("ui-layout.json")
+    val lockedSlotsFile: Path = miscDir.resolve("locked-slots.json")
+    val slotBindingsFile: Path = miscDir.resolve("slot-bindings.json")
+    val protectedItemsFile: Path = miscDir.resolve("protected-items.json")
+    val craftHelperFile: Path = miscDir.resolve("craft-helper.json")
+    val remindersFile: Path = miscDir.resolve("reminders.json")
+    val launcherFile: Path = miscDir.resolve("launcher.json")
+    val scoreboardMaxwellFile: Path = miscDir.resolve("maxwell.json")
 
     val repoDir: Path = cacheDir.resolve("repo")
     val binHistoryFile: Path = cacheDir.resolve("bin-history.bin")
 
-    fun legacyPath(relative: String): Path = root.resolve(relative)
-
-    fun resolveFile(target: Path, legacy: Path = legacyPath(target.fileName.toString())): Path {
-        migrateFile(legacy, target)
-        return target
+    private val absoluteRoot = root.toAbsolutePath().normalize()
+    private val resolved = mutableSetOf<Path>()
+    private val legacyLocalConfigFile = root.resolve("local/local.json")
+    private val legacyFiles = buildMap {
+        fun add(target: Path, folder: String, name: String = target.fileName.toString()) {
+            put(target.toAbsolutePath().normalize(), listOf(root.resolve(folder).resolve(name), root.resolve(name)))
+        }
+        for (file in listOf(shortcutsFile, inventoryButtonsFile, itemFavouritesFile, waypointGroupsFile, dungeonWaypointsFile, secretRoutesFile)) {
+            add(file, "user")
+        }
+        put(localConfigFile.toAbsolutePath().normalize(), listOf(legacyLocalConfigFile))
+        add(uiLayoutFile, "local")
+        for (file in listOf(
+            terminalPbsFile, puzzlePbsFile, termSimPbsFile, auctionsFile, accessoriesFile, pricePaidFile, searchHistoryFile,
+            gardenFile, trophyFishFile, honeycombsFile, riftProgressFile, riftRemindersFile, dragonsFile, zealotsFile,
+            spidersDenRelicsFile, treasureHunterFile, cakesFile, bingoCardFile, lockedSlotsFile, slotBindingsFile,
+            protectedItemsFile, craftHelperFile, remindersFile, launcherFile,
+        )) {
+            add(file, "state")
+        }
+        add(slayerProfitFile, "state", "slayer-profit.json")
+        add(slayerTimesFile, "state", "slayer-times.json")
+        add(slayerCarriesFile, "state", "slayer-carries.json")
+        add(bazaarOrdersFile, "state", "bazaar_orders.json")
+        add(miningProfilesFile, "state", "mining-profiles.json")
+        add(fishingDataFile, "state", "fishing-data.json")
+        add(shardProgressFile, "state", "shard-progress.json")
+        add(trapperTrackerFile, "state", "trapper-tracker.json")
+        add(hoppitySummaryFile, "state", "hoppity-summary.json")
+        add(scoreboardMaxwellFile, "state", "scoreboard-maxwell.json")
+        put(binHistoryFile.toAbsolutePath().normalize(), listOf(root.resolve("bin-history.bin")))
     }
 
-    fun resolveDir(target: Path, legacy: Path = legacyPath(target.fileName.toString())): Path {
-        migrateDirectory(legacy, target)
+    fun profileFile(uuid: String, profile: String, fileName: String, legacyDirName: String): Path {
+        val target = profilesDir.resolve(uuid).resolve(profile).resolve("$fileName.json")
+        return resolveFile(target, *profileLegacies(legacyDirName, "$uuid/$profile.json"))
+    }
+
+    fun profileDir(uuid: String, profile: String, dirName: String, legacyDirName: String = dirName): Path {
+        val target = profilesDir.resolve(uuid).resolve(profile).resolve(dirName)
+        return resolveDir(target, *profileLegacies(legacyDirName, "$uuid/$profile"))
+    }
+
+    fun accountFile(uuid: String, fileName: String, legacyDirName: String = fileName): Path {
+        val target = profilesDir.resolve(uuid).resolve("$fileName.json")
+        return resolveFile(target, *profileLegacies(legacyDirName, "$uuid.json"))
+    }
+
+    private fun profileLegacies(dirName: String, relative: String): Array<Path> = arrayOf(
+        root.resolve("state").resolve(dirName).resolve(relative),
+        root.resolve(dirName).resolve(relative),
+    )
+
+    private fun legacyCandidates(target: Path): List<Path> = legacyFiles[target].orEmpty()
+
+    internal fun hasLegacyLocalConfig(target: Path): Boolean =
+        target.toAbsolutePath().normalize() == absoluteRoot.resolve("local.json") &&
+            !Files.notExists(legacyLocalConfigFile, NOFOLLOW_LINKS)
+
+    @Synchronized
+    fun resolveFile(target: Path, vararg extraLegacies: Path): Path {
+        val key = target.toAbsolutePath().normalize()
+        if (key in resolved) return target
+        for (legacy in legacyCandidates(key) + extraLegacies) {
+            if (migrateFile(legacy, target)) pruneEmptyParents(legacy.toAbsolutePath().normalize().parent)
+        }
+        resolved.add(key)
         return target
     }
 
     @Synchronized
-    fun migrateFile(legacy: Path, target: Path) {
-        if (legacy.toAbsolutePath().normalize() == target.toAbsolutePath().normalize() || Files.notExists(legacy)) return
+    fun resolveDir(target: Path, vararg extraLegacies: Path): Path {
+        val key = target.toAbsolutePath().normalize()
+        if (key in resolved) return target
+        val legacies = if (extraLegacies.isEmpty()) arrayOf(root.resolve(target.fileName)) else extraLegacies
+        for (legacy in legacies) migrateDirectory(legacy, target)
+        resolved.add(key)
+        return target
+    }
+
+    private fun migrateFile(legacy: Path, target: Path): Boolean {
+        if (legacy.toAbsolutePath().normalize() == target.toAbsolutePath().normalize() || Files.notExists(legacy, NOFOLLOW_LINKS)) {
+            return false
+        }
         try {
-            if (!Files.isRegularFile(legacy)) throw FileSystemException(legacy.toString(), null, "expected a legacy file")
-            if (Files.exists(target, NOFOLLOW_LINKS) || !copyLegacy(legacy, target)) {
-                if (!Files.isRegularFile(target, NOFOLLOW_LINKS)) {
-                    throw FileSystemException(target.toString(), null, "expected a migration target file")
-                }
-                if (legacy.fileName == target.fileName &&
-                    Files.isSameFile(legacy.toAbsolutePath().parent, target.toAbsolutePath().parent)
-                ) return
-                if (Files.mismatch(legacy, target) != -1L) backupLegacy(legacy)
+            if (!Files.isRegularFile(legacy, NOFOLLOW_LINKS)) {
+                throw FileSystemException(legacy.toString(), null, "expected a legacy file")
             }
-            Files.deleteIfExists(legacy)
+            if (Files.notExists(target, NOFOLLOW_LINKS) && copyLegacy(legacy, target)) {
+                return Files.deleteIfExists(legacy)
+            }
+            if (!Files.isRegularFile(target, NOFOLLOW_LINKS)) {
+                throw FileSystemException(target.toString(), null, "expected a migration target file")
+            }
+            if (legacy.fileName == target.fileName && Files.isSameFile(legacy.toAbsolutePath().parent, target.toAbsolutePath().parent)) {
+                return false
+            }
+            return Files.mismatch(legacy, target) == -1L && Files.deleteIfExists(legacy)
         } catch (error: NoSuchFileException) {
-            if (!Files.notExists(legacy, NOFOLLOW_LINKS)) throw error
+            if (Files.notExists(legacy, NOFOLLOW_LINKS)) return false
+            throw error
         }
     }
 
     private fun copyLegacy(legacy: Path, target: Path): Boolean {
-        val parent = target.toAbsolutePath().parent
-        Files.createDirectories(parent)
+        val parent = Files.createDirectories(target.toAbsolutePath().parent)
         val temp = Files.createTempFile(parent, "gsm-migrate-", ".tmp")
         try {
             val modified = Files.getLastModifiedTime(legacy)
@@ -125,63 +195,53 @@ class GsmPaths(val root: Path) {
             Files.setLastModifiedTime(temp, modified)
             return JsonFiles.publishNewFile(temp, target)
         } finally {
-            deleteBestEffort(temp)
+            Files.deleteIfExists(temp)
         }
     }
 
-    private fun backupLegacy(legacy: Path) {
-        val backups = Files.createDirectories(backupsDir.resolve("legacy"))
-        val directory = Files.createTempDirectory(backups, "conflict-")
-        val absoluteRoot = root.toAbsolutePath().normalize()
-        val absoluteLegacy = legacy.toAbsolutePath().normalize()
-        val name = if (absoluteLegacy.startsWith(absoluteRoot)) absoluteRoot.relativize(absoluteLegacy) else legacy.fileName
-        val backup = directory.resolve(name.toString())
-        try {
-            if (!copyLegacy(legacy, backup)) throw IOException("couldnt back up legacy ${legacy.fileName}")
-        } catch (error: Exception) {
-            deleteBestEffort(directory)
-            throw error
-        }
-    }
-
-    @Synchronized
-    fun migrateDirectory(legacyDir: Path, targetDir: Path) {
-        val legacyRoot = legacyDir.toAbsolutePath().normalize()
-        val targetRoot = targetDir.toAbsolutePath().normalize()
-        if (legacyRoot == targetRoot) return
-        require(!targetRoot.startsWith(legacyRoot)) { "migration target is inside ${legacyDir.fileName}" }
+    private fun migrateDirectory(legacy: Path, target: Path) {
+        val source = legacy.toAbsolutePath().normalize()
+        val destination = target.toAbsolutePath().normalize()
+        if (source == destination) return
         val attributes = try {
-            Files.readAttributes(legacyDir, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            Files.readAttributes(legacy, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
         } catch (_: NoSuchFileException) {
             return
         }
         if (!attributes.isDirectory) return
-        Files.walkFileTree(legacyDir, object : SimpleFileVisitor<Path>() {
+        require(!destination.startsWith(source)) { "migration target is inside ${legacy.fileName}" }
+        Files.walkFileTree(legacy, object : SimpleFileVisitor<Path>() {
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                if (attrs.isRegularFile) migrateFile(file, targetDir.resolve(legacyDir.relativize(file)))
+                if (attrs.isRegularFile) migrateFile(file, target.resolve(legacy.relativize(file)))
                 return FileVisitResult.CONTINUE
             }
 
             override fun postVisitDirectory(dir: Path, error: IOException?): FileVisitResult {
                 if (error != null) throw error
-                try {
-                    Files.deleteIfExists(dir)
-                } catch (_: DirectoryNotEmptyException) {
-                }
+                deleteEmptyDirectory(dir.toAbsolutePath().normalize())
                 return FileVisitResult.CONTINUE
             }
         })
+        pruneEmptyParents(source.parent)
+    }
+
+    private fun pruneEmptyParents(start: Path?) {
+        var directory = start
+        while (directory != null && deleteEmptyDirectory(directory)) directory = directory.parent
+    }
+
+    private fun deleteEmptyDirectory(directory: Path): Boolean {
+        if (directory == absoluteRoot || !directory.startsWith(absoluteRoot) || !Files.isDirectory(directory, NOFOLLOW_LINKS)) {
+            return false
+        }
+        return try {
+            Files.deleteIfExists(directory)
+        } catch (_: DirectoryNotEmptyException) {
+            false
+        }
     }
 
     companion object {
         val default: GsmPaths by lazy { GsmPaths(FabricLoader.getInstance().configDir.resolve("gsm")) }
-
-        private fun deleteBestEffort(path: Path) {
-            try {
-                Files.deleteIfExists(path)
-            } catch (_: IOException) {
-            } catch (_: SecurityException) {
-            }
-        }
     }
 }

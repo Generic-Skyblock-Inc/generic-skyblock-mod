@@ -154,8 +154,7 @@ internal object ContainerPreview : Feature(
         if (loadedKey == key) return true
         val ops = registryOps() ?: return false
         val (next, loaded) = try {
-            val directory = with(GsmPaths.default) { resolveDir(storageDir) }.resolve(uuid.toString()).resolve(name)
-            val target = StorageStore(directory)
+            val target = StorageStore(GsmPaths.default, uuid, name)
             target to target.load { page, error -> logger.warn("Could not read cached {}", page.label, error) }
         } catch (error: IOException) {
             logger.warn("Could not read cached storage", error)

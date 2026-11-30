@@ -1,5 +1,6 @@
 package dev.gsm.features.crimson
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.features.crimson.CrimsonIsleParser.Boss
 import dev.gsm.features.crimson.KuudraChestProfit.Key
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.math.floor
 
 @Serializable
@@ -63,7 +65,10 @@ internal class DailyBosses(initial: DailyBossesData = DailyBossesData()) {
 
 internal class DailyBossesStore(path: Path) : JsonStore<DailyBossesData>(
     path, "gsm-crimson-dailies-", DailyBossesData.serializer(), DailyBossesData(), { it == DailyBossesData() },
-)
+) {
+    constructor(paths: GsmPaths, uuid: UUID) :
+        this(paths.accountFile(uuid.toString(), "crimson-dailies", "crimson-dailies"))
+}
 
 internal class ReputationQuestCatalog private constructor(private val locations: Map<String, Position>) {
     fun locationOf(questName: String): Position? {

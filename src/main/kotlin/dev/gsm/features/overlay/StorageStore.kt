@@ -1,5 +1,6 @@
 package dev.gsm.features.overlay
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
@@ -8,6 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.math.floor
 
 internal data class StoragePage(val kind: Kind, val number: Int) {
@@ -103,6 +105,9 @@ internal class StorageProfileSelector(private val keepChatPinOnWorldChange: Bool
 }
 
 internal class StorageStore(private val directory: Path) {
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this(paths.profileDir(uuid.toString(), profile, "storage"))
+
     private val unreadablePages = mutableMapOf<StoragePage, Exception>()
 
     fun load(onError: (StoragePage, Exception) -> Unit): Map<StoragePage, StoredStoragePage> = buildMap {

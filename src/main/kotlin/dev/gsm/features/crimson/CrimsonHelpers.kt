@@ -473,7 +473,6 @@ internal object CrimsonHelpers : Feature(
 
 internal object CrimsonDailies {
     private val logger = LoggerFactory.getLogger("GSM Crimson")
-    private val dailiesDir by lazy { GsmPaths.default.run { resolveDir(crimsonDailiesDir) } }
     private var owner: UUID? = null
     private var store: DailyBossesStore? = null
     private var bosses: DailyBosses? = null
@@ -509,7 +508,7 @@ internal object CrimsonDailies {
         forget()
         owner = uuid
         bosses = try {
-            val next = DailyBossesStore(dailiesDir.resolve("$uuid.json")).also { store = it }
+            val next = DailyBossesStore(GsmPaths.default, uuid).also { store = it }
             DailyBosses(next.load())
         } catch (corrupt: IllegalArgumentException) {
             logger.warn("Crimson dailies were corrupt, starting fresh", corrupt)

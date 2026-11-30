@@ -9,6 +9,7 @@ import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.nowMs
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
 import org.slf4j.LoggerFactory
@@ -53,11 +54,12 @@ internal object AliasSlotMigration {
     private val logger = LoggerFactory.getLogger(AliasSlotMigration::class.java)
     private val slotKey = Regex("alias_(\\d+)_(name|command)")
 
-    fun run(config: ConfigManager, aliases: ShortcutRegistry): Boolean =
+    fun run(config: ConfigManager, aliases: () -> ShortcutRegistry): Boolean =
         config.migrateRetiredSettings(CommandAliases) { retired -> migrate(retired, aliases) }
 
-    private fun migrate(retired: Map<String, JsonElement>, aliases: ShortcutRegistry): Set<String> {
-        val slots = retired.keys.mapNotNull { slotKey.matchEntire(it)?.groupValues?.get(1)?.toInt() }.distinct().sortedDescending()
+    private fun migrate(retired: Map<String, JsonElement>, resolveAliases: () -> ShortcutRegistry): Set<String> {
+        val aliases by lazy(resolveAliases)
+        val slots = retired.keys.mapNotNull { slotKey.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.distinct().sortedDescending()
         val migrated = mutableSetOf<String>()
         for (slot in slots) {
             val keys = setOf("alias_${slot}_name", "alias_${slot}_command").filterTo(mutableSetOf()) { it in retired }
@@ -67,13 +69,14 @@ internal object AliasSlotMigration {
                 migrated += keys
                 continue
             }
-            if (ShortcutRegistry.problem(name, command) != null) {
-                logger.warn("Left command alias slot {} in config.json, {} -> {} is not a valid alias", slot, name, command)
+            val clean = ShortcutRegistry.sanitizeCommand(command)
+            if (clean == null || clean.length > SharedConstants.MAX_USER_INPUT_COMMAND_LENGTH || ShortcutRegistry.problem(name, command) != null) {
+                logger.warn("Skipped invalid command alias slot {} in config.json, {} -> {}", slot, name, command)
                 continue
             }
             val replaced = aliases.resolveAlias(name)
             aliases.addAlias(name, command)
-            if (replaced != null && replaced != ShortcutRegistry.sanitizeCommand(command)) {
+            if (replaced != null && replaced != clean) {
                 logger.warn("Command alias slot {} replaced alias {} -> {}", slot, name, replaced)
             }
             migrated += keys

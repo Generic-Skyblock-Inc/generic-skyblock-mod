@@ -1,5 +1,6 @@
 package dev.gsm.features.rift
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.JsonFiles
@@ -7,6 +8,7 @@ import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -267,6 +269,8 @@ internal class EnigmaSoulTracker(private val souls: List<Position>) {
 
 internal class EnigmaSoulStore(path: () -> Path) {
     constructor(path: Path) : this({ path })
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this({ paths.profileFile(uuid.toString(), profile, "enigma-souls", "enigma-souls") })
 
     private val file by lazy(path)
 

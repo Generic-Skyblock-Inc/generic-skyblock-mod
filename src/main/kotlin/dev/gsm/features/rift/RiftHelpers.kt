@@ -133,7 +133,6 @@ internal object RiftHelpers : Feature(
     private val agaricus = AgaricusCap()
     private val vermin = VerminCounter()
     private val remindersStore = lazy { RiftRemindersStore(GsmPaths.default.run { resolveFile(riftRemindersFile) }) }
-    private val soulsDir by lazy { GsmPaths.default.run { resolveDir(enigmaSoulsDir) } }
     private var reminders: RiftReminders? = null
     private var race: ParkourRoute? = null
     private var livingMetalClick: BlockPos? = null
@@ -576,7 +575,7 @@ internal object RiftHelpers : Feature(
         val uuid = Minecraft.getInstance().player?.uuid ?: return null
         val key = "$uuid/$name"
         if (soulProfileKey != key) {
-            val store = EnigmaSoulStore { soulsDir.resolve(uuid.toString()).resolve("$name.json") }
+            val store = EnigmaSoulStore(GsmPaths.default, uuid, name)
             val next = EnigmaSoulProfile(store, RiftLocations.enigmaSouls)
             val error = next.load()
             if (error != null) {

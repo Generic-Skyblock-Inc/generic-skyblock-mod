@@ -1,9 +1,11 @@
 package dev.gsm.features.general
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.repo.NeuCoordinate
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import java.nio.file.Path
+import java.util.UUID
 
 internal object FairySoulsLogic {
     const val REACH = 5.0
@@ -43,6 +45,9 @@ internal class FairySoulBook(saved: Map<String, Set<NeuCoordinate>> = emptyMap()
 }
 
 internal class FairySoulStore(private val path: Path) {
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this(paths.profileFile(uuid.toString(), profile, "fairy-souls", "fairy-souls"))
+
     fun load(): Map<String, Set<NeuCoordinate>> = JsonFiles.readRecoverable(path) { content, markCorrupt ->
         JsonFiles.prettyJson.decodeFromString<Map<String, List<List<Int>>>>(content).mapValues { (_, souls) ->
             souls.mapNotNull { coordinates ->

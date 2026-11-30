@@ -23,42 +23,8 @@ import java.nio.file.Path
 import java.util.Base64
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
-import kotlin.io.path.extension
-import kotlin.io.path.listDirectoryEntries
-import kotlin.io.path.nameWithoutExtension
 
-internal class ConfigPresetStore(private val directory: Path) {
-    fun names(): List<String> {
-        if (!Files.isDirectory(directory)) return emptyList()
-        return directory.listDirectoryEntries().filter { it.extension == "json" && Files.isRegularFile(it) }
-            .map { it.nameWithoutExtension }.filter(::isValidName).sorted()
-    }
-
-    fun save(name: String, text: String) {
-        JsonFiles.writeAtomic(path(name), "gsm-preset-", text)
-    }
-
-    fun read(name: String): String = ConfigShareCodec.readFile(path(name))
-        ?: throw IllegalArgumentException("no preset ${normalize(name)}")
-
-    fun delete(name: String): Boolean = Files.deleteIfExists(path(name))
-
-    private fun path(name: String): Path = directory.resolve("${normalize(name)}.json")
-
-    companion object {
-        const val LEGACY_BACKUP_NAME = "before_import"
-        private val validName = Regex("[a-z0-9_-]{1,32}")
-
-        fun normalize(name: String): String {
-            val clean = name.trim().lowercase().replace(' ', '_')
-            require(clean != LEGACY_BACKUP_NAME) { "preset name is reserved" }
-            require(isValidName(clean)) { "preset names use a-z 0-9 _ - and up to 32 chars" }
-            return clean
-        }
-
-        private fun isValidName(name: String): Boolean = name != LEGACY_BACKUP_NAME && validName.matches(name)
-    }
-}
+private const val MAX_JSON_BYTES = 4 * 1024 * 1024
 
 internal enum class PortableSetup(val id: String, private val target: (GsmPaths) -> Path) {
     SHORTCUTS("shortcuts", GsmPaths::shortcutsFile),
@@ -89,15 +55,11 @@ internal enum class PortableSetup(val id: String, private val target: (GsmPaths)
     }
 }
 
-internal data class ConfigShare(val config: JsonObject, val user: Map<PortableSetup, JsonElement> = emptyMap()) {
-    fun settingsText(): String = if (config.isEmpty()) """{"features":{}}""" else config.toString()
-}
+internal data class ConfigShare(val config: JsonObject, val setups: Map<PortableSetup, JsonElement> = emptyMap())
 
 internal object ConfigShareCodec {
-    private const val FORMAT = "gsm-config"
     private const val VERSION = 1
     private const val PREFIX = "GSM1:"
-    private const val MAX_JSON_BYTES = 4 * 1024 * 1024
     private const val MAX_DEPTH = 64
     private val maxCodeBytes = (MAX_JSON_BYTES + 64 * 1024) * 4 / 3 + PREFIX.length
 
@@ -109,16 +71,15 @@ internal object ConfigShareCodec {
         return prettyJson.parseToJsonElement(text)
     }
 
-    fun encodeJson(share: ConfigShare, prettyPrint: Boolean = true): String {
-        val envelope = envelope(share)
-        val text = if (prettyPrint) prettyJson.encodeToString(envelope) else envelope.toString()
-        checkSize(text.encodeToByteArray(), MAX_JSON_BYTES)
-        return text
-    }
-
     fun encodeCode(share: ConfigShare): String {
-        val json = envelope(share).toString().encodeToByteArray()
-        checkSize(json, MAX_JSON_BYTES)
+        val envelope = buildJsonObject {
+            put("v", VERSION)
+            put("config", share.config)
+            if (share.setups.isNotEmpty()) put("setups", JsonObject(share.setups.mapKeys { it.key.id }))
+        }.toString()
+        val json = envelope.encodeToByteArray()
+        require(json.size <= MAX_JSON_BYTES) { "config is too big" }
+        checkDepth(envelope)
         val bytes = ByteArrayOutputStream()
         GZIPOutputStream(bytes).use { it.write(json) }
         return PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray())
@@ -128,16 +89,24 @@ internal object ConfigShareCodec {
         require(text.length <= maxCodeBytes) { "config is too big" }
         val input = text.trim()
         require(input.isNotEmpty()) { "config is empty" }
-        val root = configObject(if (input.startsWith(PREFIX)) decompress(input) else {
-            checkSize(input.encodeToByteArray(), MAX_JSON_BYTES)
-            input
-        })
-        if (root["format"] != JsonPrimitive(FORMAT)) return ConfigShare(root)
+        val root = if (input.startsWith(PREFIX)) {
+            configObject(decompress(input))
+        } else {
+            require(input.encodeToByteArray().size <= MAX_JSON_BYTES) { "config is too big" }
+            configObject(input)
+        }
+        return when {
+            root["format"] == JsonPrimitive("gsm-config") -> decodeEnvelope(root, "version", "user")
+            root["v"] is JsonPrimitive -> decodeEnvelope(root, "v", "setups")
+            else -> ConfigShare(root)
+        }
+    }
 
-        require(root["version"] == JsonPrimitive(VERSION)) { "unsupported config share version" }
+    private fun decodeEnvelope(root: JsonObject, versionKey: String, setupsKey: String): ConfigShare {
+        require(root[versionKey] == JsonPrimitive(VERSION)) { "unsupported config share version" }
         val settings = root["config"] as? JsonObject ?: throw IllegalArgumentException("invalid config share")
-        val user = root["user"]?.let { it as? JsonObject ?: throw IllegalArgumentException("invalid saved setups") }
-        val sections = user.orEmpty().map { (id, value) ->
+        val setups = root[setupsKey]?.let { it as? JsonObject ?: throw IllegalArgumentException("invalid saved setups") }
+        val sections = setups.orEmpty().map { (id, value) ->
             val section = PortableSetup.entries.firstOrNull { it.id == id }
                 ?: throw IllegalArgumentException("unknown saved setup")
             section to section.validate(value)
@@ -145,36 +114,15 @@ internal object ConfigShareCodec {
         return ConfigShare(settings, sections)
     }
 
-    fun readFile(path: Path): String? {
-        val bytes = try {
-            Files.newInputStream(path).use { it.readNBytes(maxCodeBytes + 1) }
-        } catch (_: NoSuchFileException) {
-            return null
-        }
-        checkSize(bytes, maxCodeBytes)
-        return bytes.decodeToString(throwOnInvalidSequence = true)
-    }
-
-    private fun envelope(share: ConfigShare): JsonObject = buildJsonObject {
-        put("format", FORMAT)
-        put("version", VERSION)
-        put("config", share.config)
-        if (share.user.isNotEmpty()) put("user", JsonObject(share.user.mapKeys { it.key.id }))
-    }
-
     private fun decompress(code: String): String = try {
         val compressed = Base64.getDecoder().decode(code.removePrefix(PREFIX))
         val bytes = GZIPInputStream(compressed.inputStream()).use { it.readNBytes(MAX_JSON_BYTES + 1) }
-        checkSize(bytes, MAX_JSON_BYTES)
+        require(bytes.size <= MAX_JSON_BYTES) { "config is too big" }
         bytes.decodeToString(throwOnInvalidSequence = true)
     } catch (error: IOException) {
         throw IllegalArgumentException("invalid share code", error)
     } catch (error: IllegalArgumentException) {
         throw IllegalArgumentException("invalid share code", error)
-    }
-
-    private fun checkSize(bytes: ByteArray, limit: Int) {
-        require(bytes.size <= limit) { "config is too big" }
     }
 
     private fun checkDepth(text: String) {
@@ -200,77 +148,90 @@ internal object ConfigShareCodec {
 }
 
 internal class ConfigShareStore(private val config: ConfigManager, private val paths: GsmPaths) {
-    fun export(includeUser: Boolean): ConfigShare = synchronized(config) {
-        val user = if (includeUser) readUser(userPaths(PortableSetup.entries)).filterValues { it != JsonNull } else emptyMap()
-        ConfigShare(ConfigShareCodec.configObject(config.exportText()), user)
+    private data class Snapshot(val config: String, val setups: Map<PortableSetup, String?>)
+
+    private var undoSnapshot: Snapshot? = null
+
+    fun export(includeSetups: Boolean): ConfigShare = synchronized(config) {
+        val setups = buildMap {
+            if (includeSetups) {
+                for (section in PortableSetup.entries) {
+                    val text = readSetup(section.resolve(paths)) ?: continue
+                    val value = section.validate(ConfigShareCodec.parseJson(text))
+                    if (value != JsonNull) put(section, value)
+                }
+            }
+        }
+        ConfigShare(ConfigShareCodec.configObject(config.exportText()), setups)
     }
 
     fun import(text: String, beforeApply: (Set<PortableSetup>) -> Unit = {}): Set<PortableSetup> = synchronized(config) {
         val next = ConfigShareCodec.decode(text)
-        beforeApply(next.user.keys)
-        val files = userPaths(next.user.keys)
+        val sections = next.setups.keys
+        beforeApply(sections)
+        val files = setupPaths(sections)
         val previous = snapshot(files)
-        val backup = backupPath()
-        val previousBackup = ConfigShareCodec.readFile(backup)
-        JsonFiles.writeAtomic(backup, "gsm-before-import-", ConfigShareCodec.encodeJson(previous, prettyPrint = false))
-        apply(next, previous, files) { JsonFiles.writeOrDelete(backup, "gsm-before-import-", previousBackup) }
-        next.user.keys
+        val setups = next.setups.mapValues { (_, value) -> value.takeUnless { it == JsonNull }?.toString() }
+        apply(Snapshot(next.config.toString(), setups), previous, files)
+        undoSnapshot = previous
+        sections
     }
 
     fun undo(beforeApply: (Set<PortableSetup>) -> Unit = {}): Set<PortableSetup> = synchronized(config) {
-        val text = ConfigShareCodec.readFile(backupPath()) ?: throw IllegalArgumentException("no import to undo")
-        val next = ConfigShareCodec.decode(text)
-        beforeApply(next.user.keys)
-        val files = userPaths(next.user.keys)
+        val next = undoSnapshot ?: throw IllegalArgumentException("no import to undo")
+        val sections = next.setups.keys
+        beforeApply(sections)
+        val files = setupPaths(sections)
         apply(next, snapshot(files), files)
-        next.user.keys
+        undoSnapshot = null
+        sections
     }
 
-    private fun backupPath(): Path =
-        paths.resolveFile(paths.beforeImportFile, paths.presetsDir.resolve("${ConfigPresetStore.LEGACY_BACKUP_NAME}.json"))
+    private fun setupPaths(sections: Set<PortableSetup>): Map<PortableSetup, Path> = sections.associateWith { it.resolve(paths) }
 
-    private fun userPaths(sections: Iterable<PortableSetup>): Map<PortableSetup, Path> = sections.associateWith { it.resolve(paths) }
-
-    private fun readUser(files: Map<PortableSetup, Path>): Map<PortableSetup, JsonElement> = files.mapValues { (section, path) ->
-        val text = ConfigShareCodec.readFile(path) ?: return@mapValues JsonNull
-        section.validate(ConfigShareCodec.parseJson(text))
+    private fun readSetup(path: Path): String? {
+        val bytes = try {
+            Files.newInputStream(path).use { it.readNBytes(MAX_JSON_BYTES + 1) }
+        } catch (_: NoSuchFileException) {
+            return null
+        }
+        require(bytes.size <= MAX_JSON_BYTES) { "saved setup is too big" }
+        return bytes.decodeToString(throwOnInvalidSequence = true)
     }
 
-    private fun snapshot(files: Map<PortableSetup, Path>): ConfigShare {
+    private fun snapshot(files: Map<PortableSetup, Path>): Snapshot {
         require(!config.loadFailed) { "reload the config before importing" }
-        return ConfigShare(ConfigShareCodec.configObject(config.exportText()), readUser(files))
-    }
-
-    private fun writeUser(path: Path, value: JsonElement) {
-        val content = value.takeUnless { it == JsonNull }?.toString()
-        JsonFiles.writeOrDelete(path, "gsm-user-setup-", content)
+        val setups = files.mapValues { (section, path) ->
+            readSetup(path)?.also { section.validate(ConfigShareCodec.parseJson(it)) }
+        }
+        return Snapshot(config.exportText(), setups)
     }
 
     private fun apply(
-        next: ConfigShare,
-        previous: ConfigShare,
+        next: Snapshot,
+        previous: Snapshot,
         files: Map<PortableSetup, Path>,
-        restoreBackup: () -> Unit = {},
     ) {
         val written = mutableListOf<PortableSetup>()
         var savingConfig = false
         try {
-            config.importText(next.settingsText())
+            config.importText(next.config)
             for ((section, path) in files) {
-                writeUser(path, next.user.getValue(section))
+                JsonFiles.writeOrDelete(path, "gsm-setup-", next.setups.getValue(section))
                 written.add(section)
             }
             savingConfig = true
             if (!config.save()) throw IOException(config.lastSaveError ?: "couldnt save config")
         } catch (error: Exception) {
             for (section in written.asReversed()) {
-                restore(error) { writeUser(files.getValue(section), previous.user.getValue(section)) }
+                restore(error) {
+                    JsonFiles.writeOrDelete(files.getValue(section), "gsm-setup-", previous.setups.getValue(section))
+                }
             }
             restore(error) {
-                config.importText(previous.settingsText())
+                config.importText(previous.config)
                 if (savingConfig && !config.save()) throw IOException(config.lastSaveError ?: "couldnt restore config")
             }
-            if (error.suppressed.isEmpty()) restore(error, restoreBackup)
             throw error
         }
     }
