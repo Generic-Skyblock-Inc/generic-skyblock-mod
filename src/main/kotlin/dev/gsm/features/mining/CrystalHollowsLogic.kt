@@ -1,5 +1,8 @@
 package dev.gsm.features.mining
 
+import dev.gsm.features.mining.MiningSuiteLogic.Crystal
+import dev.gsm.features.mining.MiningSuiteLogic.CrystalStatus
+import dev.gsm.features.mining.MiningSuiteLogic.NucleusTracker
 import dev.gsm.features.render.WaypointParser
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.cleanText
@@ -25,7 +28,16 @@ internal object CrystalHollowsLogic {
         UNKNOWN("Unknown", 0xFFFFFFFF.toInt(), emptySet()),
     }
 
-    data class Marker(val location: HollowsLocation, val position: Position, val verified: Boolean)
+    enum class MarkerSource(val verified: Boolean) {
+        COMPASS(false),
+        AREA(false),
+        SHARED(false),
+        CHAT(true);
+
+        fun replaces(existing: MarkerSource): Boolean = this > existing || this == COMPASS && existing == COMPASS
+    }
+
+    data class Marker(val location: HollowsLocation, val position: Position, val source: MarkerSource)
 
     data class SharedLocation(val location: HollowsLocation, val position: Position)
 
@@ -112,21 +124,10 @@ internal object CrystalHollowsLogic {
 
         operator fun get(location: HollowsLocation): Marker? = markers[location]
 
-        fun discover(location: HollowsLocation, position: Position): Boolean {
-            if (markers[location]?.verified == true) return false
-            put(Marker(location, position, verified = true))
-            return true
-        }
-
-        fun suggest(location: HollowsLocation, position: Position): Boolean {
-            if (location in markers) return false
-            put(Marker(location, position, verified = false))
-            return true
-        }
-
-        fun estimate(location: HollowsLocation, position: Position): Boolean {
-            if (markers[location]?.verified == true) return false
-            put(Marker(location, position, verified = false))
+        fun mark(location: HollowsLocation, position: Position, source: MarkerSource): Boolean {
+            val existing = markers[location]
+            if (existing != null && !source.replaces(existing.source)) return false
+            put(Marker(location, position, source))
             return true
         }
 
@@ -146,22 +147,25 @@ internal object CrystalHollowsLogic {
         }
     }
 
-    enum class Zone(val crystal: String?, val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val minZ: Int, val maxZ: Int) {
+    const val HEAT_TOP = 65
+    private const val QUADRANT_SPLIT = 513
+
+    enum class Zone(val crystal: Crystal?, val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val minZ: Int, val maxZ: Int) {
         CRYSTAL_NUCLEUS(null, 462, 564, 63, 181, 461, 565),
-        JUNGLE("Amethyst", 201, 513, 63, 189, 201, 513),
-        MITHRIL_DEPOSITS("Jade", 512, 824, 63, 189, 201, 513),
-        GOBLIN_HOLDOUT("Amber", 201, 513, 63, 189, 512, 824),
-        PRECURSOR_REMNANTS("Sapphire", 512, 824, 63, 189, 512, 824),
-        MAGMA_FIELDS("Topaz", 201, 824, 30, 64, 201, 824);
+        JUNGLE(Crystal.AMETHYST, 201, QUADRANT_SPLIT, HEAT_TOP, 189, 201, QUADRANT_SPLIT),
+        MITHRIL_DEPOSITS(Crystal.JADE, QUADRANT_SPLIT, 824, HEAT_TOP, 189, 201, QUADRANT_SPLIT),
+        GOBLIN_HOLDOUT(Crystal.AMBER, 201, QUADRANT_SPLIT, HEAT_TOP, 189, QUADRANT_SPLIT, 824),
+        PRECURSOR_REMNANTS(Crystal.SAPPHIRE, QUADRANT_SPLIT, 824, HEAT_TOP, 189, QUADRANT_SPLIT, 824),
+        MAGMA_FIELDS(Crystal.TOPAZ, 201, 824, 30, HEAT_TOP, 201, 824);
 
         fun contains(point: Vec3, horizontalMargin: Double = 0.0): Boolean =
-            point.x in minX - horizontalMargin..maxX + horizontalMargin &&
-                point.y in minY.toDouble()..maxY.toDouble() &&
-                point.z in minZ - horizontalMargin..maxZ + horizontalMargin
+            point.x >= minX - horizontalMargin && point.x < maxX + horizontalMargin &&
+                point.y >= minY && point.y < maxY &&
+                point.z >= minZ - horizontalMargin && point.z < maxZ + horizontalMargin
 
         companion object {
             fun of(point: Vec3): Zone = when {
-                point.y < MAGMA_FIELDS.maxY && MAGMA_FIELDS.contains(point) -> MAGMA_FIELDS
+                MAGMA_FIELDS.contains(point) -> MAGMA_FIELDS
                 CRYSTAL_NUCLEUS.contains(point) -> CRYSTAL_NUCLEUS
                 else -> listOf(JUNGLE, MITHRIL_DEPOSITS, GOBLIN_HOLDOUT, PRECURSOR_REMNANTS).firstOrNull { it.contains(point) }
                     ?: CRYSTAL_NUCLEUS
@@ -207,10 +211,8 @@ internal object CrystalHollowsLogic {
         }
     }
 
-    fun crystalFound(tabLines: List<String>, crystal: String): Boolean {
-        val row = tabLines.map(::cleanText).firstOrNull { it.startsWith("$crystal:", ignoreCase = true) } ?: return false
-        return !row.contains("Not Found", ignoreCase = true)
-    }
+    fun crystalFound(zone: Zone, nucleus: NucleusTracker): Boolean =
+        zone.crystal?.let { nucleus.status(it) != CrystalStatus.NOT_FOUND } ?: false
 
     fun hasKingsScent(tabLines: List<String>): Boolean = tabLines.any { cleanText(it).startsWith("King's Scent") }
 

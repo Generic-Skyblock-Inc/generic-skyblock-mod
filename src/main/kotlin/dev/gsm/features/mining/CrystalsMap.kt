@@ -2,6 +2,7 @@ package dev.gsm.features.mining
 
 import dev.gsm.features.mining.CrystalHollowsLogic.HollowsLocation
 import dev.gsm.features.mining.CrystalHollowsLogic.Marker
+import dev.gsm.features.mining.CrystalHollowsLogic.MarkerSource
 import dev.gsm.features.mining.CrystalHollowsLogic.Zone
 import dev.gsm.features.mining.MiningSuiteLogic.Crystal
 import dev.gsm.features.mining.MiningSuiteLogic.CrystalStatus
@@ -32,7 +33,6 @@ internal object CrystalsMap {
     private const val CRYSTAL_GAP = 2
     private const val LARGE_MARKER = 4
     private const val SMALL_MARKER = 2
-    private const val MAGMA_TOP = 64.0
     private const val BACKGROUND = 0xA0101010.toInt()
     private const val PLAYER_COLOR = 0xFFFFFFFF.toInt()
     private const val PLAYER_BORDER = 0xFF000000.toInt()
@@ -54,9 +54,7 @@ internal object CrystalsMap {
 
     val areas: List<Area> = listOf(Zone.JUNGLE, Zone.MITHRIL_DEPOSITS, Zone.GOBLIN_HOLDOUT, Zone.PRECURSOR_REMNANTS, Zone.CRYSTAL_NUCLEUS)
         .map { zone ->
-            val topLeft = pixel(zone.minX.toDouble(), zone.minZ.toDouble())
-            val bottomRight = pixel(zone.maxX.toDouble(), zone.maxZ.toDouble())
-            Area(zone, topLeft.x, topLeft.y, bottomRight.x + 1, bottomRight.y + 1)
+            Area(zone, edge(zone.minX), edge(zone.minZ), edge(zone.maxX), edge(zone.maxZ))
         }
 
     fun pixel(x: Double, z: Double): Pixel = Pixel(axis(x), axis(z))
@@ -68,13 +66,13 @@ internal object CrystalsMap {
         return Pixel((-sin(radians)).roundToInt(), cos(radians).roundToInt())
     }
 
-    fun inMagmaFields(player: PlayerDot): Boolean = player.y < MAGMA_TOP
+    fun inMagmaFields(player: PlayerDot): Boolean = player.y < CrystalHollowsLogic.HEAT_TOP
 
     val preview = State(
         markers = listOf(
-            Marker(HollowsLocation.MINES_OF_DIVAN, Position(700, 80, 300), verified = true),
-            Marker(HollowsLocation.JUNGLE_TEMPLE, Position(320, 110, 350), verified = false),
-            Marker(HollowsLocation.FAIRY_GROTTO, Position(400, 90, 650), verified = true),
+            Marker(HollowsLocation.MINES_OF_DIVAN, Position(700, 80, 300), MarkerSource.CHAT),
+            Marker(HollowsLocation.JUNGLE_TEMPLE, Position(320, 110, 350), MarkerSource.COMPASS),
+            Marker(HollowsLocation.FAIRY_GROTTO, Position(400, 90, 650), MarkerSource.CHAT),
         ),
         crystals = mapOf(Crystal.JADE to CrystalStatus.PLACED, Crystal.AMETHYST to CrystalStatus.FOUND),
         player = PlayerDot(560.0, 110.0, 420.0, 45f),
@@ -83,8 +81,11 @@ internal object CrystalsMap {
     fun content(state: State): HudContent =
         HudContent(emptyList(), customSize = size) { graphics, rect, scale, _ -> draw(graphics, rect, scale, state) }
 
-    private fun axis(coordinate: Double): Int =
-        ((coordinate - MIN_COORD) / (MAX_COORD - MIN_COORD) * MAP_SIZE).toInt().coerceIn(0, MAP_SIZE - 1)
+    private fun scaled(coordinate: Double): Double = (coordinate - MIN_COORD) / (MAX_COORD - MIN_COORD) * MAP_SIZE
+
+    private fun axis(coordinate: Double): Int = scaled(coordinate).toInt().coerceIn(0, MAP_SIZE - 1)
+
+    private fun edge(coordinate: Int): Int = scaled(coordinate.toDouble()).roundToInt().coerceIn(0, MAP_SIZE)
 
     private fun draw(graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, state: State) {
         val pose = graphics.pose()
@@ -114,7 +115,7 @@ internal object CrystalsMap {
         val markerSize = markerSize(marker.location)
         val left = center.x - markerSize / 2
         val top = center.y - markerSize / 2
-        if (marker.verified) graphics.fill(left, top, left + markerSize, top + markerSize, marker.location.color)
+        if (marker.source.verified) graphics.fill(left, top, left + markerSize, top + markerSize, marker.location.color)
         else graphics.outline(left - 1, top - 1, markerSize + 2, markerSize + 2, marker.location.color)
     }
 

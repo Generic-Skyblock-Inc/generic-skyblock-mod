@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FontDescription
 import net.minecraft.resources.Identifier
 import net.minecraft.util.ARGB
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -70,6 +71,9 @@ object HudManager {
     private val textMeasurements = mutableMapOf<HudWidget, HudTextMeasurementCache>()
     internal val registeredWidgets: Collection<HudWidget> get() = widgets.values.toList()
     private var subscription: AutoCloseable? = null
+    private var vanillaSidebarThisFrame: HudRect? = null
+    private var reservedSidebar: HudRect? = null
+    private val reservedRects = mutableMapOf<HudWidget, HudRect>()
 
     fun registerTextHud(feature: Feature, setting: HudElementSetting, linesProvider: () -> List<String>): HudWidget =
         registerTextHud(feature, setting, title = null, linesProvider = linesProvider)
@@ -89,9 +93,16 @@ object HudManager {
             if (!preview && lines.isEmpty()) null else HudText.lines(lines, title)
         }
 
-    fun registerCustomHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget {
+    fun registerCustomHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
+        add(HudWidget(feature, setting, HudLayoutRole.WIDGET, renderer))
+
+    fun registerSidebarHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
+        add(HudWidget(feature, setting, HudLayoutRole.SIDEBAR, renderer))
+
+    private fun add(widget: HudWidget): HudWidget {
+        val feature = widget.feature
+        val setting = widget.setting
         require(setting in feature.settings) { "HUD setting ${setting.id} does not belong to ${feature.id}" }
-        val widget = HudWidget(feature, setting, renderer)
         require(widgets.putIfAbsent(widget.id, widget) == null) { "HUD already registered for ${widget.id}" }
         return widget
     }
@@ -105,6 +116,32 @@ object HudManager {
         subscription?.close()
         subscription = null
         textMeasurements.clear()
+        reservedRects.clear()
+        reservedSidebar = null
+        vanillaSidebarThisFrame = null
+    }
+
+    @JvmStatic
+    fun recordVanillaSidebarFill(x0: Int, y0: Int, x1: Int, y1: Int) {
+        val fill = HudRect(minOf(x0, x1).toFloat(), minOf(y0, y1).toFloat(), abs(x1 - x0).toFloat(), abs(y1 - y0).toFloat())
+        vanillaSidebarThisFrame = vanillaSidebarThisFrame?.union(fill) ?: fill
+    }
+
+    internal fun arrange(placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?): List<Placement> {
+        reservedSidebar = vanillaSidebar?.let { HudLayoutMath.reserve(reservedSidebar, it) }
+        val reserved = placements.associate { it.widget to HudLayoutMath.reserve(reservedRects[it.widget], it.rect) }
+        reservedRects.clear()
+        reservedRects.putAll(reserved)
+        val (sidebars, flowing) = placements.partition { it.widget.layoutRole == HudLayoutRole.SIDEBAR }
+        val obstacles = listOfNotNull(reservedSidebar) + sidebars.map { reserved.getValue(it.widget) }
+        val slots = flowing.map { HudLayoutSlot(reserved.getValue(it.widget), HudPush.awayFrom(it.widget.setting.bounds.anchor)) }
+        val shifts = flowing.zip(HudLayoutMath.arrange(slots, obstacles, viewport)).associate { (placement, arranged) ->
+            placement.widget to arranged.y - reserved.getValue(placement.widget).y
+        }
+        return placements.map { placement ->
+            val shift = shifts[placement.widget] ?: 0f
+            if (shift == 0f) placement else placement.copy(rect = placement.rect.copy(y = placement.rect.y + shift))
+        }
     }
 
     internal data class Placement(
@@ -168,6 +205,8 @@ object HudManager {
     }
 
     private fun render(event: HudRenderEvent) {
+        val vanillaSidebar = vanillaSidebarThisFrame
+        vanillaSidebarThisFrame = null
         val client = Minecraft.getInstance()
         if (widgets.isEmpty() || client.gui.screen() is GsmHudEditorScreen) return
         val graphics = event.graphics
@@ -175,7 +214,8 @@ object HudManager {
         val guiH = graphics.guiHeight()
         if (guiW <= 0 || guiH <= 0) return
         val style = style()
-        for (placement in placements(HudSize(guiW.toFloat(), guiH.toFloat()), preview = false, style)) {
+        val viewport = HudSize(guiW.toFloat(), guiH.toFloat())
+        for (placement in arrange(placements(viewport, preview = false, style), viewport, vanillaSidebar)) {
             placement.draw(graphics, client.font, style)
         }
     }

@@ -13,7 +13,9 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.render.ContainerSearch
 import dev.gsm.features.render.ContainerSearchState
+import dev.gsm.features.render.SearchFocus
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.SlotAccess
 import dev.gsm.ui.skija.UiTheme
@@ -85,7 +87,9 @@ internal object StorageOverlay : Feature(
     private var scroll = 0
     private var layoutKey: LayoutKey? = null
     private var layout = StorageLayout.Layout(emptyList(), 0)
-    private val search = ContainerSearchState { listener, focused -> Minecraft.getInstance().onTextInputFocusChange(listener, focused) }
+    private val search = ContainerSearchState(SearchFocus.containers) { listener, focused ->
+        Minecraft.getInstance().onTextInputFocusChange(listener, focused)
+    }
     private var matches: StorageSearchMatches<StoragePage>? = null
     private var matchesKey: Triple<String, Int, Boolean>? = null
 
@@ -126,7 +130,9 @@ internal object StorageOverlay : Feature(
     fun renderOverlay(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int): Boolean {
         if (showsStorage(screen)) {
             draw(screen, graphics, mouseX, mouseY)
-            return livePage == null
+            if (livePage != null) return false
+            ContainerSearch.drawOverOverlay(screen, graphics)
+            return true
         }
         val overlay = ContainerOverlays.covering(screen) ?: return false
         overlay.draw(screen, graphics, mouseX, mouseY)
@@ -142,7 +148,7 @@ internal object StorageOverlay : Feature(
         return StorageOverlayTooltips.isPageIcon(stack.hoverName.string)
     }
 
-    private fun showsStorage(screen: AbstractContainerScreen<*>): Boolean = enabled && screen === overlayScreen
+    internal fun showsStorage(screen: AbstractContainerScreen<*>): Boolean = enabled && screen === overlayScreen
 
     private fun bind(screen: AbstractContainerScreen<*>) {
         val title = screen.title.string
@@ -156,6 +162,10 @@ internal object StorageOverlay : Feature(
             revealLive = page != null
             ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
                 if (!showsStorage(screen)) return@register true
+                if (ContainerSearch.claimClick(screen, event.x(), event.y())) {
+                    vanillaPress = false
+                    return@register false
+                }
                 vanillaPress = livePage != null && (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() != null
                 if (vanillaPress) {
                     if (search.active) search.toggleFocus()

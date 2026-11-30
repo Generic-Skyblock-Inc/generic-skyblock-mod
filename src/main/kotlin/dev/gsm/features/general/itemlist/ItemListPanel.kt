@@ -4,6 +4,7 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.render.ContainerSearchState
+import dev.gsm.features.render.SearchFocus
 import dev.gsm.ui.skija.UiTheme
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -29,7 +30,9 @@ internal class ItemListPanel(
         val entries: List<CatalogEntry>,
     )
 
-    val search = ContainerSearchState { listener, focused -> Minecraft.getInstance().onTextInputFocusChange(listener, focused) }
+    val search = ContainerSearchState(SearchFocus.containers) { listener, focused ->
+        Minecraft.getInstance().onTextInputFocusChange(listener, focused)
+    }
     private var catalog: ItemCatalog? = null
     private var filtered: Filtered? = null
     private var page = 0

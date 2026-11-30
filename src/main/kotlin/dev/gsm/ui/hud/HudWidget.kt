@@ -7,9 +7,12 @@ fun interface HudRenderer {
     fun prepare(preview: Boolean): HudContent?
 }
 
+enum class HudLayoutRole { WIDGET, SIDEBAR }
+
 class HudWidget internal constructor(
     val feature: Feature,
     val setting: HudElementSetting,
+    internal val layoutRole: HudLayoutRole = HudLayoutRole.WIDGET,
     internal val renderer: HudRenderer,
 ) {
     val id: String = "${feature.id}.${setting.id}"

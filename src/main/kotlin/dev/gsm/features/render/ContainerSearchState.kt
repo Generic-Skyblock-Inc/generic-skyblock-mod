@@ -7,7 +7,28 @@ import dev.gsm.util.InputUtil
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.gui.components.events.GuiEventListener
 
+internal class SearchFocus {
+    private var owner: ContainerSearchState? = null
+
+    fun heldByOther(state: ContainerSearchState): Boolean = owner != null && owner !== state
+
+    fun claim(state: ContainerSearchState) {
+        val previous = owner
+        owner = state
+        if (previous !== state) previous?.setFocused(false)
+    }
+
+    fun release(state: ContainerSearchState) {
+        if (owner === state) owner = null
+    }
+
+    companion object {
+        val containers = SearchFocus()
+    }
+}
+
 internal class ContainerSearchState(
+    private val focus: SearchFocus = SearchFocus(),
     private val onTextInputFocusChange: (GuiEventListener, Boolean) -> Unit = { _, _ -> },
 ) : GuiEventListener {
     var active = false
@@ -29,11 +50,11 @@ internal class ContainerSearchState(
     }
 
     fun handleKey(event: KeyPressEvent, focusBinding: String) {
-        if (event.consumed) return
+        if (event.consumed || focus.heldByOther(this)) return
         val key = event.key
         val control = key.hasControlDown()
         when {
-            !active && control && InputUtil.matchesKey(focusBinding, key) -> toggleFocus()
+            control && InputUtil.matchesKey(focusBinding, key) -> toggleFocus()
             key.key() == InputConstants.KEY_ESCAPE -> {
                 when {
                     active -> {
@@ -78,8 +99,12 @@ internal class ContainerSearchState(
 
     override fun setFocused(focused: Boolean) {
         if (active == focused) return
+        if (focused) focus.claim(this)
         active = focused
-        if (!active) rememberQuery()
+        if (!active) {
+            rememberQuery()
+            focus.release(this)
+        }
         onTextInputFocusChange(this, active)
     }
 

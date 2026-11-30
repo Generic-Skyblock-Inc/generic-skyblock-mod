@@ -53,7 +53,8 @@ internal object SkyBlockEvents : Feature(
 
     private fun onFishingCatch(catch: FishingCatch) {
         if (!GsmMod.skyBlock.inSkyBlock) return
-        val alert = RareFishingAlert.forCatch(catch, SeaCreatureAlerts.alertsFor(catch), shareRareScCoords.value) ?: return
+        val alert = RareFishingAlert.forCatch(catch, SeaCreatureAlerts.wantsAlert(catch.creature),
+            SeaCreatureAlerts.alertsFor(catch), shareRareScCoords.value) ?: return
         val position = Minecraft.getInstance().player?.blockPosition()
         val creature = catch.creature
         if (alert.popup) {
@@ -112,8 +113,8 @@ internal object SkyBlockEventAlerts {
 
 internal data class RareFishingAlert(val popup: Boolean, val share: Boolean) {
     companion object {
-        fun forCatch(catch: FishingCatch, fishingWillAlert: Boolean, shareCoordinates: Boolean): RareFishingAlert? {
-            if (!catch.rare || (fishingWillAlert && !shareCoordinates)) return null
+        fun forCatch(catch: FishingCatch, creatureWanted: Boolean, fishingWillAlert: Boolean, shareCoordinates: Boolean): RareFishingAlert? {
+            if (!catch.rare || !creatureWanted || (fishingWillAlert && !shareCoordinates)) return null
             return RareFishingAlert(popup = !fishingWillAlert, share = shareCoordinates)
         }
     }

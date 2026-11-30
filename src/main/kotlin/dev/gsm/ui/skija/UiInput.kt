@@ -32,7 +32,7 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         scroll = 0f
     }
 
-    fun focus(x: Float, content: UiRect, mono: Boolean = false) {
+    fun focus(x: Float, content: UiRect, mono: Boolean = false, size: Float = UiTheme.bodySize) {
         val at = x - content.x + scroll
         active = true
         selectAll = false
@@ -42,19 +42,37 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
             val middle = lower + (upper - lower) / 2
             val start = value.offsetByCodePoints(0, middle)
             val end = value.offsetByCodePoints(start, 1)
-            val left = SkijaFonts.measureWidth(value.substring(0, start), UiTheme.bodySize, mono)
-            val right = SkijaFonts.measureWidth(value.substring(0, end), UiTheme.bodySize, mono)
+            val left = SkijaFonts.measureWidth(value.substring(0, start), size, mono)
+            val right = SkijaFonts.measureWidth(value.substring(0, end), size, mono)
             if (at < (left + right) / 2) upper = middle else lower = middle + 1
         }
         caret = value.offsetByCodePoints(0, lower)
     }
 
-    fun draw(draw: UiDraw, box: UiRect, placeholder: String = "", icon: Boolean = false, mono: Boolean = false) {
-        draw.field(box, active)
+    fun draw(
+        draw: UiDraw,
+        box: UiRect,
+        placeholder: String = "",
+        icon: Boolean = false,
+        mono: Boolean = false,
+        prefix: String = "",
+        size: Float = UiTheme.bodySize,
+        quiet: Boolean = false,
+    ) {
+        if (quiet && !active && !draw.hovered(box)) {
+            draw.fill(box, UiTheme.input, UiTheme.controlRadius)
+            draw.border(box, UiTheme.divider)
+        } else {
+            draw.field(box, active)
+        }
         if (icon) draw.search(box.x + 13, box.cy, if (active) UiTheme.text else UiTheme.secondary)
-        val content = content(box, icon)
-        val advance = SkijaFonts.measureWidth(value.substring(0, caret), UiTheme.bodySize, mono)
-        val total = SkijaFonts.measureWidth(value, UiTheme.bodySize, mono)
+        if (prefix.isNotEmpty()) {
+            val prefixX = box.x + if (icon) 28f else 9f
+            draw.text(prefix, prefixX, box.cy, UiTheme.muted, size, mono = mono)
+        }
+        val content = content(box, icon, prefix, mono, size)
+        val advance = SkijaFonts.measureWidth(value.substring(0, caret), size, mono)
+        val total = SkijaFonts.measureWidth(value, size, mono)
         val visible = (content.w - 1).coerceAtLeast(0f)
         scroll = if (active) scroll.coerceIn(max(0f, advance - visible), advance)
             .coerceAtMost((total - visible).coerceAtLeast(0f)) else 0f
@@ -68,10 +86,10 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
                 draw.fill(UiRect(content.x, content.y + 3, total, (content.h - 6).coerceAtLeast(0f)), UiTheme.pressed, 3f)
             }
             if (value.isEmpty()) {
-                draw.text(placeholder, content.x, content.cy, UiTheme.muted, maxWidth = content.w, mono = mono)
+                draw.text(placeholder, content.x, content.cy, UiTheme.muted, size, maxWidth = content.w, mono = mono)
             } else {
                 val maxWidth = if (active) Float.POSITIVE_INFINITY else content.w
-                draw.text(value, content.x - scroll, content.cy, maxWidth = maxWidth, mono = mono)
+                draw.text(value, content.x - scroll, content.cy, size = size, maxWidth = maxWidth, mono = mono)
             }
             if (active && !selectAll && nowMs() / 500 % 2 == 0L) {
                 draw.line(caretX, content.cy - 6, caretX, content.cy + 6, UiTheme.text)
@@ -128,8 +146,15 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
     }
 
     companion object {
-        fun content(box: UiRect, icon: Boolean = false): UiRect {
-            val start = if (icon) 28f else 10f
+        fun content(
+            box: UiRect,
+            icon: Boolean = false,
+            prefix: String = "",
+            mono: Boolean = false,
+            size: Float = UiTheme.bodySize,
+        ): UiRect {
+            val base = if (icon) 28f else if (prefix.isNotEmpty()) 9f else 10f
+            val start = base + if (prefix.isNotEmpty()) SkijaFonts.measureWidth(prefix, size, mono) + 1f else 0f
             return UiRect(box.x + start, box.y, (box.w - start - 10).coerceAtLeast(0f), box.h)
         }
     }

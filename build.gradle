@@ -66,6 +66,12 @@ loom {
         if (name == 'clientGameTest' && project.hasProperty('gsm.graphicsBackend')) {
             programArgs '--graphicsBackend', project.property('gsm.graphicsBackend').toString()
         }
+        if (name == 'clientGameTest') {
+            project.properties.findAll { it.key.startsWith('gsm.perf') }.each { vmArg "-D${it.key}=${it.value}" }
+            if (project.hasProperty('gsm.perf.disableGsm')) {
+                vmArg '-Dfabric.debug.disableModIds=gsm'
+            }
+        }
     }
 }
 

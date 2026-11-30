@@ -1,0 +1,760 @@
+package dev.gsm.ui.screen
+
+import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.command.ShortcutRegistry
+import dev.gsm.command.ShortcutRegistry.Group
+import dev.gsm.features.general.AliasDraft
+import dev.gsm.features.general.AliasDrafts
+import dev.gsm.features.general.CommandAliases
+import dev.gsm.features.general.DraftProblem
+import dev.gsm.features.general.Shortcuts
+import dev.gsm.ui.skija.Direction
+import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.UiAnim
+import dev.gsm.ui.skija.UiDraw
+import dev.gsm.ui.skija.UiRect
+import dev.gsm.ui.skija.UiScroll
+import dev.gsm.ui.skija.UiTextInput
+import dev.gsm.ui.skija.UiTheme
+import io.github.humbleui.skija.PaintStrokeCap
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.CharacterEvent
+import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.input.MouseButtonEvent
+import org.slf4j.LoggerFactory
+import java.io.IOException
+import java.util.Locale
+import kotlin.math.ceil
+
+internal data class AliasSplitLayout(
+    val header: UiRect,
+    val leftPane: UiRect,
+    val rightPane: UiRect,
+)
+
+internal fun aliasSplitLayout(frame: UiRect): AliasSplitLayout {
+    val header = frame.copy(h = ALIAS_HEADER_HEIGHT)
+    val body = UiRect(frame.x, header.bottom, frame.w, (frame.h - ALIAS_HEADER_HEIGHT).coerceAtLeast(0f))
+    val leftWidth = (body.w * LEFT_PANE_SHARE).coerceIn(minOf(MIN_LEFT_PANE, body.w * 0.55f), MAX_LEFT_PANE)
+    val leftPane = UiRect(body.x, body.y, leftWidth, body.h)
+    val rightPane = UiRect(leftPane.right, body.y, (body.right - leftPane.right).coerceAtLeast(0f), body.h)
+    return AliasSplitLayout(header, leftPane, rightPane)
+}
+
+internal fun filterDefaultGroups(
+    groups: Map<Group, List<Pair<String, ShortcutRegistry.Shortcut>>>,
+    query: String,
+): List<Pair<Group, List<Pair<String, ShortcutRegistry.Shortcut>>>> {
+    val needle = query.trim().lowercase(Locale.ROOT)
+    if (needle.isEmpty()) return groups.entries.map { it.key to it.value }
+    return groups.entries.mapNotNull { (group, entries) ->
+        val matches = if (defaultGroupName(group).contains(needle)) {
+            entries
+        } else {
+            entries.filter { (name, shortcut) ->
+                name.contains(needle) ||
+                    defaultShortLabel(shortcut).contains(needle) ||
+                    shortcut.command.lowercase(Locale.ROOT).contains(needle)
+            }
+        }
+        matches.takeIf { it.isNotEmpty() }?.let { group to it }
+    }
+}
+
+internal fun defaultGroupName(group: Group): String = when (group) {
+    Group.INSTANCE -> "instances"
+    Group.WARP -> "warps"
+    Group.PARTY -> "party"
+    Group.MENU -> "menus"
+}
+
+internal fun defaultShortLabel(shortcut: ShortcutRegistry.Shortcut): String = when (shortcut.group) {
+    Group.INSTANCE -> instanceShortLabel(shortcut.command.removePrefix("joininstance "))
+    Group.WARP -> shortcut.command.removePrefix("warp ").replace('_', ' ')
+    Group.PARTY -> partyShortLabels[shortcut.command] ?: shortcut.command
+    Group.MENU -> shortcut.command
+}
+
+private val floorNames = listOf("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN")
+private val partyShortLabels = mapOf(
+    "party transfer" to "transfer",
+    "party settings allinvite" to "allinvite",
+    "pc !dt" to "downtime",
+)
+
+private fun instanceShortLabel(instance: String): String = when {
+    instance == "CATACOMBS_ENTRANCE" -> "entrance"
+    instance.startsWith("MASTER_CATACOMBS_FLOOR_") -> "master ${floorNames.indexOf(instance.substringAfterLast('_')) + 1}"
+    instance.startsWith("CATACOMBS_FLOOR_") -> "floor ${floorNames.indexOf(instance.substringAfterLast('_')) + 1}"
+    instance.startsWith("KUUDRA_") -> "kuudra ${instance.removePrefix("KUUDRA_").lowercase(Locale.ROOT)}"
+    else -> instance.lowercase(Locale.ROOT).replace('_', ' ')
+}
+
+private const val ALIAS_HEADER_HEIGHT = 48f
+private const val LEFT_PANE_SHARE = 0.565f
+private const val MIN_LEFT_PANE = 280f
+private const val MAX_LEFT_PANE = 520f
+
+internal class AliasEditorScreen(parent: Screen?) : GsmSkijaScreen("command aliases", parent) {
+    private enum class Field { NAME, COMMAND }
+    private class Inputs(val name: UiTextInput, val command: UiTextInput) {
+        fun of(field: Field) = if (field == Field.NAME) name else command
+    }
+    private data class Focus(val draft: AliasDraft, val field: Field, val before: String)
+    private data class Hit(val bounds: UiRect, val activate: (Float) -> Unit)
+
+    private val drafts = AliasDrafts(CommandAliases.aliases)
+    private val inputs = HashMap<AliasDraft, Inputs>()
+    private val filterInput = UiTextInput()
+    private val leftScroll = UiScroll()
+    private val rightScroll = UiScroll()
+    private val pinnedHits = mutableListOf<Hit>()
+    private val leftHits = mutableListOf<Hit>()
+    private val rightHits = mutableListOf<Hit>()
+    private val toggles = mutableMapOf<String, Float>()
+    private val expandedGroups = mutableSetOf(Group.WARP)
+    private var focus: Focus? = null
+    private var reveal: AliasDraft? = null
+    private var status: String? = null
+    private var tooltip: String? = null
+    private var closeBox = UiRect(0f, 0f, 0f, 0f)
+    private var leftViewport = closeBox
+    private var rightViewport = closeBox
+
+    init {
+        storeAction("could not read aliases") { drafts.load() }
+    }
+
+    internal override fun draw(draw: UiDraw, seconds: Float) {
+        keepTrailingRow()
+        val screen = UiRect(0f, 0f, uiWidth, uiHeight)
+        val frame = MenuCards.frame(screen)
+        val layout = aliasSplitLayout(frame)
+        val overridden = overriddenDefaults()
+
+        draw.shadow(frame, UiTheme.frameRadius)
+        draw.fill(frame, UiTheme.panel, UiTheme.frameRadius)
+        draw.clipped(frame, UiTheme.frameRadius) {
+            draw.fill(layout.rightPane, UiTheme.frame)
+        }
+        draw.divider(frame.x, frame.right, layout.header.bottom)
+        draw.rule(layout.rightPane.x, layout.rightPane.y, layout.rightPane.bottom)
+        draw.border(frame, UiTheme.outline, UiTheme.frameRadius)
+
+        pinnedHits.clear()
+        leftHits.clear()
+        rightHits.clear()
+        tooltip = null
+
+        drawHeader(draw, layout.header)
+        drawLeftPane(draw, layout.leftPane, seconds)
+        drawRightPane(draw, layout.rightPane, overridden, seconds)
+        tooltip?.let { draw.tooltip(it, screen) }
+    }
+
+    private fun drawHeader(draw: UiDraw, header: UiRect) {
+        val left = header.x + PANE_LEFT_PAD
+        closeBox = MenuCards.closeBox(header)
+        draw.close(closeBox)
+        draw.title("command aliases", left, header.cy, (closeBox.x - 10 - left).coerceAtLeast(0f))
+        status?.let { draw.text(it, left, header.bottom - 7, UiTheme.error, UiTheme.smallSize, closeBox.x - left) }
+    }
+
+    private fun drawLeftPane(draw: UiDraw, pane: UiRect, seconds: Float) {
+        val contentLeft = pane.x + PANE_LEFT_PAD
+        val contentRight = pane.right - maxOf(PANE_RIGHT_PAD, UiScroll.CONTENT_GUTTER)
+        val contentWidth = (contentRight - contentLeft).coerceAtLeast(0f)
+
+        val headBox = UiRect(contentLeft, pane.y + PANE_TOP_PAD, contentWidth, PANE_HEAD_HEIGHT)
+        drawPaneHeader(draw, headBox, "your aliases", "aliases on", CommandAliases.enabled, "feature:aliases", seconds) {
+            CommandAliases.enabled = !CommandAliases.enabled
+            saveConfig()
+        }
+
+        val nameW = nameFieldWidth(contentWidth)
+        val cmdX = contentLeft + nameW + ARROW_WIDTH
+        val colHeadY = headBox.bottom + 6f
+        draw.text("alias", contentLeft + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE)
+        draw.text("runs command", cmdX + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE)
+
+        val listTop = colHeadY + COL_HEAD_HEIGHT + 4f
+        leftViewport = UiRect(pane.x, listTop, pane.w, (pane.bottom - 10f - listTop).coerceAtLeast(0f))
+        val rows = drafts.drafts
+        val contentHeight = aliasListHeight(rows) + 4f
+        val origin = listTop - leftScroll.layout(leftViewport, contentHeight, seconds, trackInset = 4f)
+
+        draw.clipped(leftViewport) {
+            var y = origin
+            for (draft in rows.toList()) {
+                val isTrailing = draft === rows.last()
+                val problem = rowProblem(draft)
+                val blockHeight = ROW_HEIGHT + if (problem != null) ERROR_GAP + ERROR_HEIGHT else 0f
+                if (reveal === draft) {
+                    val top = y - origin
+                    leftScroll.reveal(top - ROW_GAP, top + blockHeight + ROW_GAP)
+                    reveal = null
+                }
+                drawAliasRow(draw, draft, contentLeft, y, contentWidth, nameW, isTrailing, problem)
+                y += blockHeight + ROW_GAP
+            }
+        }
+        leftScroll.draw(draw)
+    }
+
+    private fun drawAliasRow(
+        draw: UiDraw,
+        draft: AliasDraft,
+        left: Float,
+        y: Float,
+        width: Float,
+        nameW: Float,
+        isTrailing: Boolean,
+        problem: DraftProblem?,
+    ) {
+        val fields = inputsFor(draft)
+        val delete = UiRect(left + width - DELETE_SIZE, y + (ROW_HEIGHT - DELETE_SIZE) / 2, DELETE_SIZE, DELETE_SIZE)
+        val nameBox = UiRect(left, y, nameW, ROW_HEIGHT)
+        val arrowBox = UiRect(nameBox.right, y, ARROW_WIDTH, ROW_HEIGHT)
+        val cmdX = arrowBox.right
+        val cmdW = (delete.x - DELETE_GAP - cmdX).coerceAtLeast(0f)
+        val cmdBox = UiRect(cmdX, y, cmdW, ROW_HEIGHT)
+
+        val nameQuiet = isTrailing && fields.name.value.isEmpty()
+        val cmdQuiet = isTrailing && fields.command.value.isEmpty()
+        fields.name.draw(
+            draw,
+            nameBox,
+            if (isTrailing) "new alias" else "alias",
+            mono = true,
+            prefix = "/",
+            size = FIELD_FONT_SIZE,
+            quiet = nameQuiet,
+        )
+        drawArrow(draw, arrowBox, if (isTrailing) UiTheme.outline else UiTheme.muted)
+        fields.command.draw(
+            draw,
+            cmdBox,
+            if (isTrailing) "command to run" else "command",
+            mono = true,
+            size = FIELD_FONT_SIZE,
+            quiet = cmdQuiet,
+        )
+
+        val badField = when (problem) {
+            DraftProblem.BAD_NAME, DraftProblem.DUPLICATE -> nameBox
+            DraftProblem.NO_COMMAND -> cmdBox
+            null -> null
+        }
+        if (badField != null && problem != null) {
+            draw.fill(badField, ERROR_TINT, UiTheme.controlRadius)
+            draw.border(badField, UiTheme.error)
+            if (draw.hovered(badField)) tooltip = reason(problem)
+            draw.text(
+                reason(problem),
+                left + 4f,
+                y + ROW_HEIGHT + ERROR_GAP + ERROR_HEIGHT / 2,
+                UiTheme.error,
+                LABEL_SIZE,
+                width - 4f,
+            )
+        }
+
+        leftHit(nameBox) { x -> focusField(draft, Field.NAME, x, nameBox) }
+        leftHit(cmdBox) { x -> focusField(draft, Field.COMMAND, x, cmdBox) }
+        if (!isTrailing) {
+            draw.close(delete)
+            leftHit(delete) { deleteAlias(draft) }
+        }
+    }
+
+    private fun drawArrow(draw: UiDraw, box: UiRect, color: Int) {
+        val cx = box.cx
+        val cy = box.cy
+        draw.line(cx - 4f, cy, cx + 3.5f, cy, color, 1.3f, PaintStrokeCap.ROUND)
+        draw.line(cx + 0.8f, cy - 2.8f, cx + 3.8f, cy, color, 1.3f, PaintStrokeCap.ROUND)
+        draw.line(cx + 0.8f, cy + 2.8f, cx + 3.8f, cy, color, 1.3f, PaintStrokeCap.ROUND)
+    }
+
+    private fun drawRightPane(draw: UiDraw, pane: UiRect, overridden: Set<String>, seconds: Float) {
+        val pad = RIGHT_PANE_PAD
+        val innerLeft = pane.x + pad
+        val headWidth = (pane.w - pad * 2).coerceAtLeast(0f)
+
+        val headBox = UiRect(innerLeft, pane.y + PANE_TOP_PAD, headWidth, PANE_HEAD_HEIGHT)
+        drawPaneHeader(draw, headBox, "defaults", "defaults on", Shortcuts.enabled, "feature:shortcuts", seconds) {
+            Shortcuts.enabled = !Shortcuts.enabled
+            saveConfig()
+        }
+
+        val filterBox = UiRect(innerLeft, headBox.bottom + 8f, headWidth, FILTER_HEIGHT)
+        filterInput.draw(draw, filterBox, "filter defaults", icon = true, size = UiTheme.smallSize)
+        pinnedHits += Hit(filterBox) { x -> focusFilter(x, filterBox) }
+
+        val listTop = filterBox.bottom + 8f
+        rightViewport = UiRect(pane.x, listTop, pane.w, (pane.bottom - 10f - listTop).coerceAtLeast(0f))
+        val listRight = pane.right - maxOf(pad, UiScroll.CONTENT_GUTTER)
+        val listWidth = (listRight - innerLeft).coerceAtLeast(0f)
+
+        val filtering = filterInput.value.isNotBlank()
+        val groups = filterDefaultGroups(defaultsByGroup, filterInput.value)
+        val cols = if (listWidth >= DEFAULT_TWO_COL_MIN) 2 else 1
+        val contentHeight = defaultsContentHeight(groups, cols, filtering) + 4f
+        val origin = listTop - rightScroll.layout(rightViewport, contentHeight, seconds, trackInset = 4f)
+
+        draw.clipped(rightViewport) {
+            if (groups.isEmpty()) {
+                draw.text("no defaults match", innerLeft + 4f, origin + 14f, UiTheme.muted, UiTheme.smallSize, listWidth)
+                return@clipped
+            }
+            var y = origin
+            for ((group, entries) in groups) {
+                val expanded = filtering || group in expandedGroups
+                val groupHeight = groupBoxHeight(entries.size, cols, expanded)
+                val box = UiRect(innerLeft, y, listWidth, groupHeight)
+                if (rightViewport.intersects(box)) {
+                    drawDefaultGroup(draw, group, entries, box, cols, expanded, filtering, overridden, seconds)
+                }
+                y += groupHeight + GROUP_GAP
+            }
+        }
+        rightScroll.draw(draw)
+    }
+
+    private fun drawDefaultGroup(
+        draw: UiDraw,
+        group: Group,
+        entries: List<Pair<String, ShortcutRegistry.Shortcut>>,
+        box: UiRect,
+        cols: Int,
+        expanded: Boolean,
+        filtering: Boolean,
+        overridden: Set<String>,
+        seconds: Float,
+    ) {
+        draw.fill(box, UiTheme.panel, UiTheme.cardRadius)
+        draw.border(box, UiTheme.divider, UiTheme.cardRadius)
+
+        val head = box.copy(h = GROUP_HEADER_HEIGHT)
+        val toggleBox = UiRect(head.right - 10f - MINI_TOGGLE_W, head.cy - MINI_TOGGLE_H / 2, MINI_TOGGLE_W, MINI_TOGGLE_H)
+        val toggleHit = UiRect(toggleBox.x - 6f, head.y, MINI_TOGGLE_W + 16f, head.h)
+        val expandHit = UiRect(head.x, head.y, (toggleHit.x - head.x).coerceAtLeast(0f), head.h)
+
+        if (!filtering && draw.hovered(expandHit)) {
+            draw.fill(head, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.cardRadius)
+        }
+        draw.chevron(head.x + 13f, head.cy, if (expanded) Direction.DOWN else Direction.RIGHT, if (expanded) UiTheme.secondary else UiTheme.muted)
+
+        val name = defaultGroupName(group)
+        val nameX = head.x + 24f
+        draw.text(name, nameX, head.cy, if (expanded) UiTheme.text else UiTheme.secondary, UiTheme.smallSize, strong = true)
+        val countX = nameX + SkijaFonts.measureWidth(name, UiTheme.smallSize, strong = true) + 7f
+        val activeCount = entries.count { (alias, _) -> Shortcuts.isDefaultOn(alias) && alias !in overridden }
+        val countMax = (toggleHit.x - countX - 4f).coerceAtLeast(0f)
+        draw.text("$activeCount/${entries.size}", countX, head.cy + 0.5f, UiTheme.muted, 10.5f, countMax, mono = true)
+
+        val groupOn = Shortcuts.isGroupOn(group)
+        draw.toggle(toggleBox, animate("group:${group.name}", groupOn, seconds))
+        if (!Shortcuts.enabled) draw.fill(toggleBox, groupDimmedToggle, toggleBox.h / 2)
+
+        rightHit(toggleHit) {
+            blurAll()
+            Shortcuts.setGroupOn(group, !groupOn)
+            saveConfig()
+        }
+        if (!filtering) {
+            rightHit(expandHit) {
+                blurAll()
+                if (!expandedGroups.add(group)) expandedGroups.remove(group)
+            }
+        }
+
+        if (!expanded) return
+
+        val gridLeft = box.x + GROUP_INNER_PAD
+        val gridWidth = (box.w - GROUP_INNER_PAD * 2).coerceAtLeast(0f)
+        val cellWidth = (gridWidth - DEFAULT_GRID_GAP * (cols - 1)) / cols
+        val gridTop = head.bottom + 1f
+        val groupLive = Shortcuts.enabled && groupOn
+
+        for ((index, entry) in entries.withIndex()) {
+            val (alias, shortcut) = entry
+            val cell = UiRect(
+                gridLeft + (index % cols) * (cellWidth + DEFAULT_GRID_GAP),
+                gridTop + (index / cols) * (DEFAULT_CARD_H + DEFAULT_GRID_GAP),
+                cellWidth,
+                DEFAULT_CARD_H,
+            )
+            if (rightViewport.intersects(cell)) {
+                drawDefaultItem(draw, alias, shortcut, cell, groupLive, alias in overridden, seconds)
+            }
+        }
+    }
+
+    private fun drawDefaultItem(
+        draw: UiDraw,
+        name: String,
+        shortcut: ShortcutRegistry.Shortcut,
+        card: UiRect,
+        groupLive: Boolean,
+        overridden: Boolean,
+        seconds: Float,
+    ) {
+        val on = Shortcuts.isDefaultOn(name)
+        val over = !overridden && draw.hovered(card)
+        val bg = when {
+            overridden -> OVERRIDDEN_BG
+            over && draw.pressed -> UiTheme.pressed
+            over -> UiTheme.hover
+            else -> UiTheme.raised
+        }
+        draw.fill(card, bg, UiTheme.controlRadius)
+        draw.border(card, if (overridden) UiTheme.accent(0x4D) else UiTheme.divider, UiTheme.controlRadius)
+
+        val textRight: Float
+        if (overridden) {
+            val badgeText = "custom"
+            val badgeW = SkijaFonts.measureWidth(badgeText, BADGE_SIZE, strong = true) + 10f
+            val badge = UiRect(card.right - 7f - badgeW, card.cy - BADGE_H / 2, badgeW, BADGE_H)
+            draw.fill(badge, UiTheme.accent(0x26), UiTheme.markRadius)
+            draw.centered(badgeText, badge, UiTheme.accent, BADGE_SIZE, strong = true)
+            textRight = badge.x - 5f
+        } else {
+            val toggle = UiRect(card.right - 8f - MINI_TOGGLE_W, card.cy - MINI_TOGGLE_H / 2, MINI_TOGGLE_W, MINI_TOGGLE_H)
+            draw.toggle(toggle, animate("default:$name", on, seconds))
+            if (!groupLive) draw.fill(toggle, itemDimmedToggle, toggle.h / 2)
+            textRight = toggle.x - 6f
+        }
+
+        val textLeft = card.x + 8f
+        val textWidth = (textRight - textLeft).coerceAtLeast(0f)
+        val titleColor = if (groupLive && on && !overridden) UiTheme.text else UiTheme.secondary
+        draw.text("/$name", textLeft, card.y + 13.5f, titleColor, 11.5f, textWidth, mono = true, strong = true)
+        draw.text(defaultShortLabel(shortcut), textLeft, card.y + 26.5f, UiTheme.muted, 10f, textWidth)
+
+        if (draw.hovered(card)) {
+            tooltip = "/${shortcut.command}"
+        }
+        if (overridden) return
+        rightHit(card) {
+            blurAll()
+            Shortcuts.setDefaultOn(name, !on)
+            saveConfig()
+        }
+    }
+
+    private fun drawPaneHeader(
+        draw: UiDraw,
+        box: UiRect,
+        label: String,
+        toggleLabel: String,
+        on: Boolean,
+        key: String,
+        seconds: Float,
+        toggle: () -> Unit,
+    ) {
+        draw.text(label, box.x, box.cy, UiTheme.secondary, UiTheme.smallSize, box.w * 0.5f, strong = true)
+        val toggleBox = UiRect(box.right - PANE_TOGGLE_W, box.cy - PANE_TOGGLE_H / 2, PANE_TOGGLE_W, PANE_TOGGLE_H)
+        draw.toggle(toggleBox, animate(key, on, seconds))
+        draw.textRight(toggleLabel, toggleBox.x - 8f, box.cy, UiTheme.muted, 11.5f)
+        val hitBox = UiRect(toggleBox.x - 8f, box.y - 3f, PANE_TOGGLE_W + 14f, box.h + 6f)
+        pinnedHits += Hit(hitBox) {
+            blurAll()
+            toggle()
+        }
+    }
+
+    private fun overriddenDefaults(): Set<String> =
+        if (CommandAliases.enabled) drafts.drafts.mapNotNullTo(HashSet()) { it.saved?.name } else emptySet()
+
+    private fun rowProblem(draft: AliasDraft): DraftProblem? =
+        if (focus?.draft === draft) null else drafts.problem(draft)
+
+    private fun aliasListHeight(rows: List<AliasDraft>): Float {
+        if (rows.isEmpty()) return 0f
+        var height = 0f
+        for (draft in rows) {
+            height += ROW_HEIGHT + if (rowProblem(draft) != null) ERROR_GAP + ERROR_HEIGHT else 0f
+            height += ROW_GAP
+        }
+        return height - ROW_GAP
+    }
+
+    private fun defaultsContentHeight(
+        groups: List<Pair<Group, List<Pair<String, ShortcutRegistry.Shortcut>>>>,
+        cols: Int,
+        filtering: Boolean,
+    ): Float {
+        if (groups.isEmpty()) return 28f
+        var height = 0f
+        for ((group, entries) in groups) {
+            height += groupBoxHeight(entries.size, cols, filtering || group in expandedGroups) + GROUP_GAP
+        }
+        return height - GROUP_GAP
+    }
+
+    private fun groupBoxHeight(count: Int, cols: Int, expanded: Boolean): Float {
+        if (!expanded) return GROUP_HEADER_HEIGHT
+        val rows = ceil(count / cols.toFloat()).toInt().coerceAtLeast(1)
+        return GROUP_HEADER_HEIGHT + 1f + rows * DEFAULT_CARD_H + (rows - 1) * DEFAULT_GRID_GAP + GROUP_INNER_PAD
+    }
+
+    private fun nameFieldWidth(rowWidth: Float): Float =
+        (rowWidth * 0.285f).coerceIn(92f, 136f)
+
+    private fun animate(key: String, on: Boolean, seconds: Float): Float {
+        val target = if (on) 1f else 0f
+        val position = UiAnim.approach(toggles[key] ?: target, target, seconds)
+        toggles[key] = position
+        return position
+    }
+
+    private fun leftHit(box: UiRect, activate: (Float) -> Unit) {
+        if (leftViewport.intersects(box)) leftHits += Hit(box, activate)
+    }
+
+    private fun rightHit(box: UiRect, activate: (Float) -> Unit) {
+        if (rightViewport.intersects(box)) rightHits += Hit(box, activate)
+    }
+
+    private fun isBlankNew(draft: AliasDraft) = draft.saved == null && draft.name.isBlank() && draft.command.isBlank()
+
+    private fun keepTrailingRow() {
+        val rows = drafts.drafts
+        for (draft in rows.toList()) {
+            if (draft !== rows.last() && isBlankNew(draft) && focus?.draft !== draft) {
+                drafts.delete(draft)
+                inputs.remove(draft)
+            }
+        }
+        if (rows.lastOrNull()?.let(::isBlankNew) != true) drafts.add()
+    }
+
+    private fun inputsFor(draft: AliasDraft): Inputs =
+        inputs.getOrPut(draft) { Inputs(UiTextInput(draft.name), UiTextInput(draft.command)) }
+
+    private fun focusField(draft: AliasDraft, field: Field, x: Float, box: UiRect) {
+        filterInput.active = false
+        val current = focus
+        if (current == null || current.draft !== draft || current.field != field) {
+            blurDraft()
+            focus = Focus(draft, field, inputsFor(draft).of(field).value)
+        }
+        val prefix = if (field == Field.NAME) "/" else ""
+        val content = UiTextInput.content(box, prefix = prefix, mono = true, size = FIELD_FONT_SIZE)
+        inputsFor(draft).of(field).focus(x, content, mono = true, size = FIELD_FONT_SIZE)
+    }
+
+    private fun focusStart(draft: AliasDraft, field: Field) {
+        filterInput.active = false
+        val input = inputsFor(draft).of(field)
+        focus = Focus(draft, field, input.value)
+        input.active = true
+        reveal = draft
+    }
+
+    private fun focusFilter(x: Float, box: UiRect) {
+        blurDraft()
+        filterInput.focus(x, UiTextInput.content(box, icon = true, size = UiTheme.smallSize), size = UiTheme.smallSize)
+    }
+
+    private fun blurAll() {
+        filterInput.active = false
+        blurDraft()
+    }
+
+    private fun blurDraft() {
+        val current = focus ?: return
+        focus = null
+        inputsFor(current.draft).of(current.field).active = false
+        commit(current.draft)
+    }
+
+    private fun commit(draft: AliasDraft) {
+        if (draft !in drafts.drafts) return
+        storeAction("could not save aliases") {
+            if (drafts.commit(draft)) {
+                val fields = inputsFor(draft)
+                if (fields.name.value != draft.name) fields.name.replace(draft.name)
+                if (fields.command.value != draft.command) fields.command.replace(draft.command)
+            }
+        }
+    }
+
+    private fun sync(draft: AliasDraft) {
+        val fields = inputsFor(draft)
+        draft.name = fields.name.value
+        draft.command = fields.command.value
+    }
+
+    private fun deleteAlias(draft: AliasDraft) {
+        filterInput.active = false
+        val current = focus
+        if (current?.draft === draft) {
+            inputsFor(draft).of(current.field).active = false
+            focus = null
+        } else {
+            blurDraft()
+        }
+        storeAction("could not save aliases") {
+            drafts.delete(draft)
+            inputs.remove(draft)
+        }
+    }
+
+    private fun nextField(current: Focus): Pair<AliasDraft, Field>? {
+        if (current.field == Field.NAME) return current.draft to Field.COMMAND
+        val rows = drafts.drafts
+        val next = rows.getOrNull(rows.indexOf(current.draft) + 1) ?: return null
+        return next to Field.NAME
+    }
+
+    private fun reason(problem: DraftProblem): String = when (problem) {
+        DraftProblem.BAD_NAME -> "name can only use a-z 0-9 _ -"
+        DraftProblem.NO_COMMAND -> "needs a command"
+        DraftProblem.DUPLICATE -> "name already used"
+    }
+
+    private inline fun storeAction(failure: String, action: () -> Unit) {
+        try {
+            action()
+            status = null
+        } catch (error: IOException) {
+            logger.warn("Alias editor: $failure", error)
+            status = failure
+        } catch (error: IllegalArgumentException) {
+            logger.warn("Alias editor: $failure", error)
+            status = failure
+        }
+    }
+
+    override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        val x = toUi(event.x())
+        val y = toUi(event.y())
+        if (closeBox.contains(x, y)) {
+            onClose()
+            return true
+        }
+        if (leftScroll.click(x, y) || rightScroll.click(x, y)) return true
+        val hit = pinnedHits.lastOrNull { it.bounds.contains(x, y) }
+            ?: (if (leftViewport.contains(x, y)) leftHits.lastOrNull { it.bounds.contains(x, y) } else null)
+            ?: (if (rightViewport.contains(x, y)) rightHits.lastOrNull { it.bounds.contains(x, y) } else null)
+        if (hit == null) {
+            blurAll()
+            return false
+        }
+        hit.activate(x)
+        return true
+    }
+
+    override fun mouseScrolled(x: Double, y: Double, scrollX: Double, scrollY: Double): Boolean {
+        val px = toUi(x)
+        val py = toUi(y)
+        return leftScroll.wheel(px, py, scrollY) || rightScroll.wheel(px, py, scrollY)
+    }
+
+    override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        val y = toUi(event.y())
+        return leftScroll.drag(y) || rightScroll.drag(y)
+    }
+
+    override fun mouseReleased(event: MouseButtonEvent): Boolean =
+        event.button() == InputConstants.MOUSE_BUTTON_LEFT && (leftScroll.release() || rightScroll.release())
+
+    override fun keyPressed(event: KeyEvent): Boolean {
+        if (filterInput.active) {
+            if (event.isEscape) {
+                if (filterInput.value.isNotEmpty()) {
+                    filterInput.replace("")
+                    rightScroll.reset()
+                } else {
+                    filterInput.active = false
+                }
+                return true
+            }
+            val before = filterInput.value
+            if (filterInput.key(event)) {
+                if (before != filterInput.value) rightScroll.reset()
+                return true
+            }
+            return super.keyPressed(event)
+        }
+        val current = focus ?: return super.keyPressed(event)
+        val input = inputsFor(current.draft).of(current.field)
+        when {
+            event.isEscape -> {
+                input.replace(current.before)
+                input.active = false
+                focus = null
+                sync(current.draft)
+            }
+            event.isConfirmation -> blurDraft()
+            event.key() == InputConstants.KEY_TAB -> {
+                val next = nextField(current)
+                blurDraft()
+                if (next != null && next.first in drafts.drafts) focusStart(next.first, next.second)
+            }
+            input.key(event) -> sync(current.draft)
+            else -> return super.keyPressed(event)
+        }
+        return true
+    }
+
+    override fun charTyped(event: CharacterEvent): Boolean {
+        if (filterInput.active) {
+            if (!filterInput.type(event)) return false
+            rightScroll.reset()
+            return true
+        }
+        val current = focus ?: return false
+        if (!inputsFor(current.draft).of(current.field).type(event)) return false
+        sync(current.draft)
+        return true
+    }
+
+    override fun removed() {
+        blurAll()
+        leftScroll.release()
+        rightScroll.release()
+        super.removed()
+    }
+
+    private companion object {
+        val logger = LoggerFactory.getLogger(AliasEditorScreen::class.java)
+        val defaultsByGroup = ShortcutRegistry.builtIns.entries.groupBy({ it.value.group }, { it.key to it.value }).toSortedMap()
+        val itemDimmedToggle = UiTheme.raised and 0x00FFFFFF or (0xA0 shl 24)
+        val groupDimmedToggle = UiTheme.panel and 0x00FFFFFF or (0xA0 shl 24)
+        val OVERRIDDEN_BG = 0x8C1A1C20.toInt()
+        val ERROR_TINT = 0x12F2938C
+
+        const val PANE_LEFT_PAD = 18f
+        const val PANE_RIGHT_PAD = 14f
+        const val RIGHT_PANE_PAD = 14f
+        const val PANE_TOP_PAD = 12f
+        const val PANE_HEAD_HEIGHT = 20f
+        const val COL_HEAD_HEIGHT = 15f
+        const val ROW_HEIGHT = 30f
+        const val ROW_GAP = 7f
+        const val ARROW_WIDTH = 18f
+        const val DELETE_SIZE = 24f
+        const val DELETE_GAP = 6f
+        const val ERROR_GAP = 3f
+        const val ERROR_HEIGHT = 13f
+        const val FIELD_FONT_SIZE = 12f
+        const val LABEL_SIZE = 11f
+        const val PANE_TOGGLE_W = 32f
+        const val PANE_TOGGLE_H = 17f
+        const val FILTER_HEIGHT = 27f
+        const val GROUP_HEADER_HEIGHT = 28f
+        const val GROUP_GAP = 6f
+        const val GROUP_INNER_PAD = 8f
+        const val DEFAULT_GRID_GAP = 5f
+        const val DEFAULT_CARD_H = 38f
+        const val DEFAULT_TWO_COL_MIN = 240f
+        const val MINI_TOGGLE_W = 26f
+        const val MINI_TOGGLE_H = 14f
+        const val BADGE_SIZE = 9.5f
+        const val BADGE_H = 16f
+    }
+}

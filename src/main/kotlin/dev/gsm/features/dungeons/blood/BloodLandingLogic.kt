@@ -125,18 +125,25 @@ internal class BloodMobTracker(
     private val collectTicks: Long = DEFAULT_COLLECT_TICKS,
     private val lookaheadTicks: Int = DEFAULT_LOOKAHEAD_TICKS,
 ) {
-    private class Track(val firstTick: Long) {
-        val samples = mutableListOf<MotionSample>()
+    private class Track(val rest: MotionSample) {
+        val samples = mutableListOf(rest)
+        var moveStartTick: Long? = null
         var landing: Landing? = null
     }
 
     private val tracks = HashMap<Int, Track>()
 
     fun observe(id: Int, sample: MotionSample, isSolid: (Int, Int, Int) -> Boolean): Landing? {
-        val track = tracks.getOrPut(id) { Track(sample.tick) }
-        val collecting = track.samples.size < fitSamples && sample.tick - track.firstTick <= collectTicks
-        val last = track.samples.lastOrNull()
-        if (collecting && (last == null || last.x != sample.x || last.y != sample.y || last.z != sample.z)) {
+        val track = tracks.getOrPut(id) { Track(sample) }
+        val moveStartTick = track.moveStartTick
+            ?: sample.tick.takeIf { sample.movedFrom(track.rest) }?.also { track.moveStartTick = it }
+        if (moveStartTick == null) {
+            track.samples[0] = sample
+            return null
+        }
+        val collecting = track.samples.size < fitSamples && sample.tick - moveStartTick <= collectTicks
+        val last = track.samples.last()
+        if (collecting && (last.x != sample.x || last.y != sample.y || last.z != sample.z)) {
             track.samples += sample
             track.landing = BallisticFitter.fit(track.samples)?.let { BallisticFitter.landing(it, sample.tick, lookaheadTicks, isSolid) }
         }
@@ -153,9 +160,17 @@ internal class BloodMobTracker(
 
     fun clear() = tracks.clear()
 
+    private fun MotionSample.movedFrom(other: MotionSample): Boolean {
+        val dx = x - other.x
+        val dy = y - other.y
+        val dz = z - other.z
+        return dx * dx + dy * dy + dz * dz > MOVE_EPSILON * MOVE_EPSILON
+    }
+
     companion object {
         const val DEFAULT_FIT_SAMPLES = 6
         const val DEFAULT_COLLECT_TICKS = 20L
         const val DEFAULT_LOOKAHEAD_TICKS = 100
+        private const val MOVE_EPSILON = 0.01
     }
 }

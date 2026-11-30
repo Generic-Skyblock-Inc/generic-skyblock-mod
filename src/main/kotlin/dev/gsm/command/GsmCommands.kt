@@ -8,6 +8,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.DungeonWaypoints
 import dev.gsm.features.dungeons.routes.SecretRoutes
+import dev.gsm.features.general.CommandAliases
 import dev.gsm.features.general.ConfigTransfer
 import dev.gsm.features.general.PreviousServers
 import dev.gsm.features.general.Shortcuts
@@ -24,7 +25,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import org.slf4j.LoggerFactory
@@ -32,7 +32,6 @@ import java.io.IOException
 
 object GsmCommands {
     private val logger = LoggerFactory.getLogger(GsmCommands::class.java)
-    private val shortcuts by lazy { ShortcutRegistry(FabricLoader.getInstance().configDir.resolve("gsm/shortcuts.json")) }
     private val playerName = Regex("[A-Za-z0-9_]{1,16}")
     private val priceSeparators = Regex("[^a-z0-9]+")
 
@@ -186,11 +185,15 @@ object GsmCommands {
         priceSeparators.replace(stripFormatting(name).lowercase(), " ").trim()
 
     private fun aliasCommands() = literal("alias")
+        .executes { context ->
+            context.source.client.schedule(GsmUiBridge::openAliases)
+            1
+        }
         .then(literal("add").then(argument("name", StringArgumentType.word())
             .then(argument("command", StringArgumentType.greedyString()).executes { context ->
                 withAliases(context) {
                     val name = StringArgumentType.getString(context, "name")
-                    shortcuts.addAlias(name, StringArgumentType.getString(context, "command"))
+                    CommandAliases.aliases.addAlias(name, StringArgumentType.getString(context, "command"))
                     context.source.sendFeedback(Component.literal("Saved alias ${name.lowercase()}"))
                     1
                 }
@@ -198,14 +201,14 @@ object GsmCommands {
         .then(literal("remove").then(argument("name", StringArgumentType.word()).executes { context ->
             withAliases(context) {
                 val name = StringArgumentType.getString(context, "name")
-                if (!shortcuts.removeAlias(name)) return@withAliases commandError(context, "Unknown alias $name")
+                if (!CommandAliases.aliases.removeAlias(name)) return@withAliases commandError(context, "Unknown alias $name")
                 context.source.sendFeedback(Component.literal("Removed alias ${name.lowercase()}"))
                 1
             }
         }))
         .then(literal("list").executes { context ->
             withAliases(context) {
-                val aliases = shortcuts.listAliases()
+                val aliases = CommandAliases.aliases.listAliases()
                 if (aliases.isEmpty()) context.source.sendFeedback(Component.literal("No aliases"))
                 aliases.forEach { (name, command) -> context.source.sendFeedback(Component.literal("$name · /$command")) }
                 aliases.size
@@ -214,7 +217,7 @@ object GsmCommands {
         .then(literal("run").then(argument("name", StringArgumentType.word()).executes { context ->
             withAliases(context) {
                 val name = StringArgumentType.getString(context, "name")
-                val command = shortcuts.resolveAlias(name)
+                val command = CommandAliases.aliases.resolveAlias(name)
                     ?: return@withAliases commandError(context, "Unknown alias $name")
                 sendShortcut(context, command)
             }
@@ -233,7 +236,7 @@ object GsmCommands {
     }
 
     private fun shortcutCommand(name: String, shortcut: ShortcutRegistry.Shortcut): LiteralArgumentBuilder<FabricClientCommandSource> {
-        val command = literal(name).requires { GsmMod.skyBlock.onHypixel && Shortcuts.allows(shortcut.group) }
+        val command = literal(name).requires { GsmMod.skyBlock.onHypixel && Shortcuts.allows(name) }
         if (name != "pt") return command.executes { context -> sendShortcut(context, shortcut.command) }
         return command.then(argument("player", StringArgumentType.word()).executes { context ->
             val player = StringArgumentType.getString(context, "player")

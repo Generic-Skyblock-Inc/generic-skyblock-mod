@@ -96,17 +96,19 @@ internal object FishingParsers {
         "Something zips through the air - it's a Silkbreeze!" to "Silkbreeze",
         "A Giant Isopod was dredged up from the depths!" to "Giant Isopod",
     )
-    private val rareCreatures = setOf(
+    val rareCreatures = setOf(
         "Lord Jawbus", "Thunder", "Plhlegblast", "Yeti", "Ragnarok", "Grim Reaper", "Great White Shark",
         "Phantom Fisher", "Abyssal Miner", "Reindrake", "Carrot King", "Water Hydra", "Alligator", "Titanoboa",
         "Fiery Scuttler", "Wiki Tiki", "Blue Ringed Octopus", "The Loch Emperor", "Nessie", "Puddle Jumper",
-        "Frog Prince", "Silkbreeze", "Giant Isopod",
+        "Frog Prince", "Silkbreeze", "Giant Isopod", "Magma Pillar", "Nutcracker",
     )
+    private val singleHookCreatures = setOf("Puddle Jumper")
     private val creatureNames = catchMessages.values.associateBy { it.lowercase() } + mapOf(
         "sea emperor" to "The Loch Emperor",
         "the sea emperor" to "The Loch Emperor",
         "mithril grubber" to "Small Mithril Grubber",
     )
+    val seaCreatures: List<String> = creatureNames.values.distinct().sorted()
     private val commonCatch = Regex("""You (?:caught|reeled in|stumbled upon) an? (.+)[.!]""")
     private val nameplate = Regex("""(?:\[Lv\.?\s*[\d,]+]\s*)?[^\p{L}]*?(\p{L}[\p{L}' -]*?)(?:\s+([\d,.]+[kKmMbB]?)(?:/([\d,.]+[kKmMbB]?))?\s*[❤♥\p{Co}].*)?""")
     private const val CORRUPTED_PREFIX = "Corrupted "
@@ -175,6 +177,8 @@ internal object FishingParsers {
     fun isRareCreature(creature: String): Boolean = creature in rareCreatures
 
     fun isRare(creature: String): Boolean = isRareCreature(creature)
+
+    fun canBeDoubleHooked(creature: String): Boolean = creature !in singleHookCreatures
 
     fun shortCatch(creature: String, quantity: Int): String =
         if (quantity > 1) "double hook: $creature x$quantity" else "caught $creature"

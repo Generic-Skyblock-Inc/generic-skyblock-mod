@@ -16,10 +16,8 @@ import java.util.Locale
 
 internal class BloodCampHelper {
     private val tracker = BloodMobTracker()
-    private var tick = 0L
 
     fun update(level: ClientLevel, player: LocalPlayer, bloodTiles: Set<RoomTile>, teammates: Set<String>, tick: Long) {
-        this.tick = tick
         val present = HashSet<Int>()
         val pos = BlockPos.MutableBlockPos()
         for (entity in level.entitiesForRendering()) {
@@ -36,7 +34,7 @@ internal class BloodCampHelper {
         tracker.retain(present)
     }
 
-    fun render(event: WorldRenderEvent, level: ClientLevel, color: Int) {
+    fun render(event: WorldRenderEvent, level: ClientLevel, color: Int, tick: Long) {
         val pending = tracker.pending(tick)
         if (pending.isEmpty()) return
         val stroke = ARGB.opaque(color)
@@ -55,10 +53,7 @@ internal class BloodCampHelper {
         }
     }
 
-    fun clear() {
-        tracker.clear()
-        tick = 0L
-    }
+    fun clear() = tracker.clear()
 
     private companion object {
         const val FILL_ALPHA = 0x30

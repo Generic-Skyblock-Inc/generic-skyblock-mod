@@ -4,13 +4,17 @@ import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import java.nio.file.Path
+import java.util.Locale
 
 internal class ShortcutRegistry(private val path: Path) {
+    fun addAlias(name: String, command: String) = replaceAlias(null, name, command)
+
     @Synchronized
-    fun addAlias(name: String, command: String) {
+    fun replaceAlias(previousName: String?, name: String, command: String) {
         val key = aliasName(name)
         val clean = requireNotNull(sanitizeCommand(command)) { "Enter a command" }
-        saveAliases(readAliases() + (key to clean))
+        val kept = if (previousName == null) readAliases() else readAliases() - aliasName(previousName)
+        saveAliases(kept + (key to clean))
     }
 
     @Synchronized
@@ -42,12 +46,13 @@ internal class ShortcutRegistry(private val path: Path) {
     }
 
     private fun aliasName(name: String): String {
-        val key = name.lowercase()
-        require(key.matches(aliasPattern)) { "Use letters, numbers, underscores, or hyphens for the alias name" }
-        return key
+        require(isValidName(name)) { "Use letters, numbers, underscores, or hyphens for the alias name" }
+        return normalizeName(name)
     }
 
     enum class Group { INSTANCE, WARP, PARTY, MENU }
+
+    enum class AliasProblem { BAD_NAME, NO_COMMAND }
 
     data class Shortcut(val command: String, val group: Group)
 
@@ -59,8 +64,11 @@ internal class ShortcutRegistry(private val path: Path) {
             val entrance = Shortcut("joininstance CATACOMBS_ENTRANCE", Group.INSTANCE)
             put("f0", entrance)
             put("entrance", entrance)
-            listOf("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN").forEachIndexed { index, floor ->
+            val floors = listOf("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN")
+            floors.forEachIndexed { index, floor ->
                 put("f${index + 1}", Shortcut("joininstance CATACOMBS_FLOOR_$floor", Group.INSTANCE))
+            }
+            floors.forEachIndexed { index, floor ->
                 put("m${index + 1}", Shortcut("joininstance MASTER_CATACOMBS_FLOOR_$floor", Group.INSTANCE))
             }
             listOf("NORMAL", "HOT", "BURNING", "FIERY", "INFERNAL").forEachIndexed { index, tier ->
@@ -80,6 +88,16 @@ internal class ShortcutRegistry(private val path: Path) {
                 "wd" to "wardrobe", "eq" to "equipment", "bp" to "storage", "st" to "storage",
                 "ec" to "enderchest", "ab" to "abiphone", "sacks" to "sacks",
             ).forEach { (alias, command) -> put(alias, Shortcut(command, Group.MENU)) }
+        }
+
+        fun normalizeName(name: String): String = name.trim().lowercase(Locale.ROOT)
+
+        fun isValidName(name: String): Boolean = normalizeName(name).matches(aliasPattern)
+
+        fun problem(name: String, command: String): AliasProblem? = when {
+            !isValidName(name) -> AliasProblem.BAD_NAME
+            sanitizeCommand(command) == null -> AliasProblem.NO_COMMAND
+            else -> null
         }
 
         fun sanitizeCommand(command: String): String? = stripFormatting(command)

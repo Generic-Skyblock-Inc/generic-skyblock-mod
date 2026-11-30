@@ -384,7 +384,7 @@ internal object DungeonQol : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
-        if (bloodLanding.value) Minecraft.getInstance().level?.let { bloodCamp.render(event, it, bloodLandingColor.value) }
+        if (bloodLanding.value) Minecraft.getInstance().level?.let { bloodCamp.render(event, it, bloodLandingColor.value, tick) }
         val doorTargets = doors.filter { (_, kind) -> kind != DoorKind.BLOOD || !keys.bloodOpened }
         val teammates = if (classBoxes.value) DungeonState.teammates else emptyMap()
         val client = Minecraft.getInstance()

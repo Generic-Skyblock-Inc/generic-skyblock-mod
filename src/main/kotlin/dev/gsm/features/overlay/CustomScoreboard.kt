@@ -183,7 +183,7 @@ internal object CustomScoreboard : Feature(
             slayerStats.reset()
             tab = ScoreboardTabData()
         }
-        HudManager.registerCustomHud(this, display) { preview ->
+        HudManager.registerSidebarHud(this, display) { preview ->
             when {
                 preview -> render(ScoreboardLines.rows(previewData, options()))
                 !GsmMod.skyBlock.inSkyBlock || board == null || hiddenByScreen() -> null

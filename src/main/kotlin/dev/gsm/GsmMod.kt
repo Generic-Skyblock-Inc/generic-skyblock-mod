@@ -12,6 +12,8 @@ import dev.gsm.core.feature.FeatureRegistry
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.features.GsmFeatures
+import dev.gsm.features.general.AliasSlotMigration
+import dev.gsm.features.general.CommandAliases
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.ui.GsmUiInit
 import dev.gsm.ui.popup.PopupManager
@@ -60,11 +62,21 @@ class GsmMod : ClientModInitializer {
 
     private fun loadConfig(): Exception? = try {
         config.load()
+        migrateAliasSlots()
         null
     } catch (error: Exception) {
         if (error !is IOException && error !is IllegalArgumentException) throw error
         logger.warn("Could not load GSM config. Saving is paused until the config loads successfully.", error)
         error
+    }
+
+    private fun migrateAliasSlots() {
+        try {
+            AliasSlotMigration.run(config, CommandAliases.aliases)
+        } catch (error: Exception) {
+            if (error !is IOException && error !is IllegalArgumentException) throw error
+            logger.warn("Could not move command aliases to shortcuts.json", error)
+        }
     }
 
     companion object {

@@ -22,9 +22,11 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 
 internal object SeaCreatureAlerts : Feature(
-    "sea_creature_alert", "Sea Creature Alerts", "alerts for rare catches and double hooks", Category.FISHING,
+    "sea_creature_alert", "Sea Creature Alerts", "alerts for chosen catches and double hooks", Category.FISHING,
 ) {
-    private val rare = toggle("rare", "Rare creatures", true)
+    val defaultAlertCreatures = FishingParsers.rareCreatures + "Bloated Mithril Grubber"
+    private val rare = toggle("rare", "creature alerts", true)
+    private val creatures = multiSelect("creatures", "alert for", FishingParsers.seaCreatures, defaultAlertCreatures)
     private val double = toggle("double_hook", "Double hooks", true)
     private val party = toggle("party_chat", "Party chat share")
     private val sound = toggle("sound", "alert sound", true)
@@ -49,7 +51,9 @@ internal object SeaCreatureAlerts : Feature(
     private var ticks = 0
 
     fun alertsFor(catch: FishingCatch): Boolean =
-        enabled && ((catch.rare && rare.value) || (catch.quantity > 1 && double.value))
+        enabled && (wantsAlert(catch.creature) || (catch.quantity > 1 && double.value))
+
+    fun wantsAlert(creature: String): Boolean = rare.value && creature in creatures.value
 
     init {
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
@@ -64,7 +68,7 @@ internal object SeaCreatureAlerts : Feature(
             val doubled = catch.quantity > 1 && double.value
             ClientFeedback.sendTitle(catch.creature, if (doubled) "Double Hook!" else "")
             if (sound.value) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
-            if (catch.rare && rare.value && party.value) {
+            if (wantsAlert(catch.creature) && party.value) {
                 val player = Minecraft.getInstance().player ?: return@listen
                 val pos = player.blockPosition()
                 val coords = "[GSM] ${catch.creature} at ${ClientFeedback.formatCoords(pos.x, pos.y, pos.z)}"

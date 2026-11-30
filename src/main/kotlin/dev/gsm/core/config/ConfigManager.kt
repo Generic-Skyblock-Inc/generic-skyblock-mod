@@ -110,6 +110,22 @@ class ConfigManager(private val registry: FeatureRegistry, private val path: Pat
         return JsonObject(stored + ("features" to JsonObject(snapshot)))
     }
 
+    fun migrateRetiredSettings(feature: Feature, migrate: (Map<String, JsonElement>) -> Set<String>): Boolean {
+        require(registry[feature.id] === feature)
+        if (loadFailed) return false
+        val features = readFeatures(stored)
+        val record = features[feature.id] as? JsonObject ?: return false
+        val settings = record["settings"] as? JsonObject ?: return false
+        val declared = feature.settings.mapTo(HashSet(), SettingEntry::id)
+        val retired = settings.filterKeys { it !in declared }
+        if (retired.isEmpty()) return false
+        val migrated = migrate(retired).intersect(retired.keys)
+        if (migrated.isEmpty()) return false
+        val nextRecord = JsonObject(record + ("settings" to JsonObject(settings - migrated)))
+        stored = JsonObject(stored + ("features" to JsonObject(features + (feature.id to nextRecord))))
+        return save()
+    }
+
     fun resetFeature(feature: Feature) {
         require(registry[feature.id] === feature)
         feature.settings.filterIsInstance<Setting<*>>().forEach { it.reset() }

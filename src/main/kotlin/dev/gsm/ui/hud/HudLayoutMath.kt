@@ -14,11 +14,83 @@ data class HudSize(val width: Float, val height: Float) {
 data class HudRect(val x: Float, val y: Float, val width: Float, val height: Float) {
     val right get() = x + width
     val bottom get() = y + height
+
+    fun intersects(other: HudRect): Boolean =
+        x < other.right && other.x < right && y < other.bottom && other.y < bottom
+
+    fun contains(other: HudRect): Boolean =
+        other.x >= x && other.right <= right && other.y >= y && other.bottom <= bottom
+
+    fun contains(pointX: Float, pointY: Float): Boolean =
+        pointX >= x && pointX < right && pointY >= y && pointY < bottom
+
+    fun union(other: HudRect): HudRect {
+        val left = minOf(x, other.x)
+        val top = minOf(y, other.y)
+        return HudRect(left, top, maxOf(right, other.right) - left, maxOf(bottom, other.bottom) - top)
+    }
 }
+
+enum class HudPush {
+    DOWN, UP;
+
+    val opposite: HudPush get() = if (this == DOWN) UP else DOWN
+
+    companion object {
+        fun awayFrom(anchor: HudAnchor): HudPush = when (anchor) {
+            HudAnchor.BOTTOM_LEFT, HudAnchor.BOTTOM_CENTER, HudAnchor.BOTTOM_RIGHT -> UP
+            else -> DOWN
+        }
+    }
+}
+
+data class HudLayoutSlot(val rect: HudRect, val push: HudPush)
 
 data class HudSnap(val rect: HudRect, val guideX: Float?, val guideY: Float?)
 
 object HudLayoutMath {
+    const val WIDGET_GAP = 4f
+    const val RESERVE_SLACK = 12f
+
+    fun arrange(slots: List<HudLayoutSlot>, obstacles: List<HudRect>, viewport: HudSize, gap: Float = WIDGET_GAP): List<HudRect> {
+        val taken = obstacles.toMutableList()
+        val arranged = arrayOfNulls<HudRect>(slots.size)
+        val order = slots.indices.sortedWith(compareBy({ edgeDistance(slots[it], viewport) }, { it }))
+        for (index in order) {
+            val slot = slots[index]
+            val rect = freeSpot(slot.rect, slot.push, taken, viewport, gap)
+                ?: freeSpot(slot.rect, slot.push.opposite, taken, viewport, gap)
+                ?: slot.rect
+            arranged[index] = rect
+            taken += rect
+        }
+        return arranged.map(::checkNotNull)
+    }
+
+    fun reserve(previous: HudRect?, measured: HudRect, slack: Float = RESERVE_SLACK): HudRect =
+        if (previous != null && previous.contains(measured) &&
+            previous.width - measured.width <= slack && previous.height - measured.height <= slack
+        ) previous else measured
+
+    private fun edgeDistance(slot: HudLayoutSlot, viewport: HudSize): Float = when (slot.push) {
+        HudPush.DOWN -> slot.rect.y
+        HudPush.UP -> viewport.height - slot.rect.bottom
+    }
+
+    private fun freeSpot(start: HudRect, push: HudPush, taken: List<HudRect>, viewport: HudSize, gap: Float): HudRect? {
+        var rect = start
+        while (true) {
+            val blockers = taken.filter(rect::intersects)
+            if (blockers.isEmpty()) return rect
+            val y = when (push) {
+                HudPush.DOWN -> blockers.minOf { it.bottom } + gap
+                HudPush.UP -> blockers.maxOf { it.y } - gap - rect.height
+            }
+            if (y < 0f || y + rect.height > viewport.height) return null
+            rect = rect.copy(y = y)
+        }
+    }
+
     fun resolve(bounds: HudBounds, content: HudSize, viewport: HudSize): HudRect =
         clamp(raw(bounds, content, viewport), viewport)
 

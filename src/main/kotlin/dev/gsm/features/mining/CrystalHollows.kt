@@ -15,6 +15,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.CrystalHollowsLogic.CompassContext
 import dev.gsm.features.mining.CrystalHollowsLogic.HollowsLocation
+import dev.gsm.features.mining.CrystalHollowsLogic.MarkerSource
 import dev.gsm.features.mining.CrystalHollowsLogic.TrailOutcome
 import dev.gsm.features.mining.CrystalHollowsLogic.UseOutcome
 import dev.gsm.features.mining.CrystalHollowsLogic.Zone
@@ -104,7 +105,7 @@ internal object CrystalHollows : Feature(
         deaths.tick(position(player.blockPosition()))
         if (!markAreas.value) return
         val location = CrystalHollowsLogic.locationForArea(GsmMod.skyBlock.area) ?: return
-        record(store.discover(location, position(player.blockPosition())))
+        record(store.mark(location, position(player.blockPosition()), MarkerSource.AREA))
     }
 
     private fun onChat(raw: String) {
@@ -113,10 +114,12 @@ internal object CrystalHollows : Feature(
         if (deathWaypoint.value && DeathSpotTracker.isOwnDeath(raw)) markDeath()
         nucleus.updateChat(raw)
         if (markAreas.value && player != null) {
-            for (location in chatReader.read(raw)) record(store.discover(location, position(player.blockPosition())))
+            for (location in chatReader.read(raw)) record(store.mark(location, position(player.blockPosition()), MarkerSource.CHAT))
         }
         if (readChat.value) {
-            CrystalHollowsLogic.sharedLocation(raw, nowMs())?.let { shared -> record(store.suggest(shared.location, shared.position)) }
+            CrystalHollowsLogic.sharedLocation(raw, nowMs())?.let { shared ->
+                record(store.mark(shared.location, shared.position, MarkerSource.SHARED))
+            }
         }
     }
 
@@ -158,7 +161,7 @@ internal object CrystalHollows : Feature(
         val zone = Zone.of(outcome.firstStart)
         val tab = GsmMod.skyBlock.tabLines
         val context = CompassContext(
-            crystalFound = zone.crystal?.let { CrystalHollowsLogic.crystalFound(tab, it) } ?: false,
+            crystalFound = CrystalHollowsLogic.crystalFound(zone, nucleus),
             hasJungleKey = hasJungleKey(),
             hasKingsScent = CrystalHollowsLogic.hasKingsScent(tab),
         )
@@ -166,7 +169,7 @@ internal object CrystalHollows : Feature(
         val location = if (inZone) CrystalHollowsLogic.compassTarget(zone, context) else HollowsLocation.UNKNOWN
         val target = if (location == HollowsLocation.JUNGLE_TEMPLE) raw.add(CrystalHollowsLogic.jungleTempleDoorOffset) else raw
         val position = position(BlockPos.containing(target))
-        record(store.estimate(location, position))
+        record(store.mark(location, position, MarkerSource.COMPASS))
         ClientFeedback.sendClientMessage("Wishing compass: ${location.label} at $position")
     }
 

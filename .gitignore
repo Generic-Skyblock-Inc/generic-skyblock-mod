@@ -36,6 +36,11 @@ bin/
 Thumbs.db
 desktop.ini
 
+# python
+.venv/
+__pycache__/
+.pytest_cache/
+
 # java
 *.class
 *.log
@@ -50,6 +55,7 @@ local.properties
 # tests
 src/test/
 src/gametest/
+discord/tests/
 
 # agents
 CLAUDE.md

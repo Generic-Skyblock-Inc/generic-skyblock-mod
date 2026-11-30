@@ -212,6 +212,17 @@ internal class UiDraw(
         }
     }
 
+    fun tooltip(value: String, screen: UiRect) {
+        val size = UiTheme.smallSize
+        val width = SkijaFonts.measureWidth(value, size) + TOOLTIP_PADDING * 2
+        val below = mouseY + 16
+        val y = if (below + TOOLTIP_HEIGHT > screen.bottom - 6) mouseY - TOOLTIP_HEIGHT - 8 else below
+        val x = (mouseX + 12).coerceAtMost(screen.right - width - 6).coerceAtLeast(screen.x + 6)
+        val box = UiRect(x, y, width, TOOLTIP_HEIGHT)
+        panel(box, UiTheme.popup, UiTheme.controlRadius)
+        text(value, box.x + TOOLTIP_PADDING, box.cy, UiTheme.secondary, size)
+    }
+
     fun clipped(box: UiRect, radius: Float = 0f, block: () -> Unit) {
         canvas.save()
         try {
@@ -370,6 +381,8 @@ internal class UiDraw(
     companion object {
         const val SLIDER_INSET = 7f
         const val HINT_HEIGHT = 22f
+        private const val TOOLTIP_HEIGHT = 26f
+        private const val TOOLTIP_PADDING = 10f
         private const val SHADOW_SIGMA = 8f
         private const val SHADOW_OFFSET = 6f
         private const val SHADOW_COLOR = 0x66000000

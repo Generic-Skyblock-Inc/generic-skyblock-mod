@@ -1,0 +1,56 @@
+package dev.gsm.ui.screen
+
+import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.UiDraw
+import dev.gsm.ui.skija.UiRect
+import dev.gsm.ui.skija.UiTheme
+
+internal object MenuCards {
+    const val HEADER_HEIGHT = 56f
+    const val CARD_HEIGHT = 62f
+    const val CARD_GAP = 8f
+    const val CARD_PADDING = 14f
+    const val TWO_COLUMN_WIDTH = 520f
+    const val TOGGLE_HIT_MARGIN = 10f
+
+    fun frame(screen: UiRect): UiRect {
+        val width = minOf(920f, maxOf(screen.w * .9f, minOf(306f, screen.w - 12)))
+        val height = minOf(540f, maxOf(screen.h * .86f, minOf(196f, screen.h - 12)))
+        return UiRect((screen.w - width) / 2, (screen.h - height) / 2, width, height)
+    }
+
+    fun closeBox(header: UiRect): UiRect = UiRect(header.right - FeaturePane.PADDING - 22, header.cy - 14, 28f, 28f)
+
+    fun title(draw: UiDraw, label: String, summary: String, left: Float, cy: Float, right: Float) {
+        draw.title(label, left, cy, right - left)
+        val summaryX = left + SkijaFonts.measureWidth(label, UiTheme.titleSize, strong = true) + 12
+        draw.text(summary, summaryX, cy + 2.5f, UiTheme.muted, UiTheme.smallSize, right - summaryX)
+    }
+
+    fun columns(width: Float): Int = if (width >= TWO_COLUMN_WIDTH) 2 else 1
+
+    fun columnWidth(width: Float, columns: Int): Float = (width - CARD_GAP * (columns - 1)) / columns
+
+    fun surface(draw: UiDraw, card: UiRect, interactive: Boolean = true) {
+        val over = interactive && draw.hovered(card)
+        draw.card(card, if (over && draw.pressed) UiTheme.pressed else if (over) UiTheme.hover else UiTheme.raised)
+    }
+
+    fun text(draw: UiDraw, card: UiRect, title: String, subtitle: String, titleColor: Int, textRight: Float) {
+        val inner = card.x + CARD_PADDING
+        val width = textRight - inner - 6
+        draw.text(title, inner, card.y + 22, titleColor, maxWidth = width, strong = true)
+        draw.text(subtitle, inner, card.y + 40, UiTheme.muted, UiTheme.smallSize, width)
+    }
+
+    fun toggleHit(card: UiRect, trailing: Float = 0f): UiRect = UiRect(
+        card.right - CARD_PADDING - trailing - UiTheme.toggleWidth - TOGGLE_HIT_MARGIN, card.y,
+        UiTheme.toggleWidth + TOGGLE_HIT_MARGIN * 2, card.h,
+    )
+
+    fun toggle(draw: UiDraw, hit: UiRect, position: Float): UiRect {
+        val box = UiRect(hit.x + TOGGLE_HIT_MARGIN, hit.cy - UiTheme.toggleHeight / 2, UiTheme.toggleWidth, UiTheme.toggleHeight)
+        draw.toggle(box, position)
+        return box
+    }
+}

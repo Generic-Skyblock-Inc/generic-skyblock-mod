@@ -21,6 +21,8 @@ internal object Shortcuts : Feature(
     private val warpCommands = toggle("warp_commands", "Warp commands", true)
     private val partyShortcuts = toggle("party_shortcuts", "Party shortcuts", true)
     private val menuShortcuts = toggle("menu_shortcuts", "Menu shortcuts", true)
+    private val disabledDefaults = multiSelect("disabled_defaults", "turned off defaults", ShortcutRegistry.builtIns.keys.toList())
+        .describedAs("ticked ones dont run")
 
     private val keyWardrobe = group("Quick Keybinds") { keybind("key_wardrobe", "Wardrobe") }
     private val keyPets = group("Quick Keybinds") { keybind("key_pets", "Pets") }
@@ -75,11 +77,30 @@ internal object Shortcuts : Feature(
             command.value.isNotBlank() && InputUtil.matchesKey(key.value, event) && ShortcutIslands.allows(islands.value, island)
     }
 
-    fun allows(group: ShortcutRegistry.Group): Boolean = enabled && when (group) {
-        ShortcutRegistry.Group.INSTANCE -> instanceCommands.value
-        ShortcutRegistry.Group.WARP -> warpCommands.value
-        ShortcutRegistry.Group.PARTY -> partyShortcuts.value
-        ShortcutRegistry.Group.MENU -> menuShortcuts.value
+    fun allows(name: String): Boolean {
+        val shortcut = ShortcutRegistry.builtIns[name] ?: return false
+        return allows(shortcut.group) && isDefaultOn(name)
+    }
+
+    fun isDefaultOn(name: String): Boolean = name !in disabledDefaults.value
+
+    fun setDefaultOn(name: String, on: Boolean) {
+        disabledDefaults.value = if (on) disabledDefaults.value - name else disabledDefaults.value + name
+    }
+
+    fun allows(group: ShortcutRegistry.Group): Boolean = enabled && isGroupOn(group)
+
+    fun isGroupOn(group: ShortcutRegistry.Group): Boolean = groupToggle(group).value
+
+    fun setGroupOn(group: ShortcutRegistry.Group, on: Boolean) {
+        groupToggle(group).value = on
+    }
+
+    private fun groupToggle(group: ShortcutRegistry.Group): Setting<Boolean> = when (group) {
+        ShortcutRegistry.Group.INSTANCE -> instanceCommands
+        ShortcutRegistry.Group.WARP -> warpCommands
+        ShortcutRegistry.Group.PARTY -> partyShortcuts
+        ShortcutRegistry.Group.MENU -> menuShortcuts
     }
 
     private const val CUSTOM_KEYS = 3

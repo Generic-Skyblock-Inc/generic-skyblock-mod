@@ -1,48 +1,87 @@
 package dev.gsm.features.general
 
+import dev.gsm.command.ShortcutRegistry
+import dev.gsm.core.config.ConfigManager
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.nowMs
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
-import java.util.Locale
+import org.slf4j.LoggerFactory
+import java.io.IOException
 
 internal object CommandAliases : Feature(
     "command_aliases", "Command Aliases", "short commands you type that run a longer one", Category.CHAT,
 ) {
-    private const val SLOTS = 6
+    private val logger = LoggerFactory.getLogger(CommandAliases::class.java)
+    val aliases by lazy { ShortcutRegistry(FabricLoader.getInstance().configDir.resolve("gsm/shortcuts.json")) }
 
-    private val slots = (1..SLOTS).map { number ->
-        group("alias $number") {
-            text("alias_${number}_name", "alias").describedAs("without the slash, like dh") to
-                text("alias_${number}_command", "command").describedAs("like warp dungeon_hub, args you type get added")
-        }
+    init {
+        action("edit", "edit aliases") { Minecraft.getInstance().schedule(GsmUiBridge::openAliases) }
     }
 
     fun expand(command: String): String? {
         if (!enabled) return null
-        val aliases = slots.mapNotNull { (name, target) -> CommandAliasesLogic.alias(name.value, target.value) }
-        return CommandAliasesLogic.expand(command, aliases)
+        return try {
+            CommandAliasesLogic.expand(command, aliases)
+        } catch (error: IOException) {
+            logger.warn("Could not read command aliases", error)
+            null
+        } catch (error: IllegalArgumentException) {
+            logger.warn("Could not read command aliases", error)
+            null
+        }
     }
 }
 
 internal object CommandAliasesLogic {
-    data class Alias(val name: String, val command: String)
-
-    fun alias(name: String, command: String): Alias? {
-        val cleanName = name.trim().removePrefix("/").lowercase(Locale.ROOT)
-        val cleanCommand = command.trim().removePrefix("/").trim()
-        if (cleanName.isEmpty() || cleanName.any(Char::isWhitespace) || cleanCommand.isEmpty()) return null
-        return Alias(cleanName, cleanCommand)
-    }
-
-    fun expand(command: String, aliases: List<Alias>): String? {
+    fun expand(command: String, aliases: ShortcutRegistry): String? {
         val trimmed = command.trim()
-        val name = trimmed.substringBefore(' ').lowercase(Locale.ROOT)
-        val alias = aliases.firstOrNull { it.name == name } ?: return null
+        val name = trimmed.substringBefore(' ')
+        if (!ShortcutRegistry.isValidName(name)) return null
+        val target = aliases.resolveAlias(name) ?: return null
         val args = trimmed.substringAfter(' ', "").trim()
-        return if (args.isEmpty()) alias.command else "${alias.command} $args"
+        return if (args.isEmpty()) target else "$target $args"
     }
+}
+
+internal object AliasSlotMigration {
+    private val logger = LoggerFactory.getLogger(AliasSlotMigration::class.java)
+    private val slotKey = Regex("alias_(\\d+)_(name|command)")
+
+    fun run(config: ConfigManager, aliases: ShortcutRegistry): Boolean =
+        config.migrateRetiredSettings(CommandAliases) { retired -> migrate(retired, aliases) }
+
+    private fun migrate(retired: Map<String, JsonElement>, aliases: ShortcutRegistry): Set<String> {
+        val slots = retired.keys.mapNotNull { slotKey.matchEntire(it)?.groupValues?.get(1)?.toInt() }.distinct().sortedDescending()
+        val migrated = mutableSetOf<String>()
+        for (slot in slots) {
+            val keys = setOf("alias_${slot}_name", "alias_${slot}_command").filterTo(mutableSetOf()) { it in retired }
+            val name = text(retired["alias_${slot}_name"]).trim().removePrefix("/")
+            val command = text(retired["alias_${slot}_command"])
+            if (name.isBlank() && command.isBlank()) {
+                migrated += keys
+                continue
+            }
+            if (ShortcutRegistry.problem(name, command) != null) {
+                logger.warn("Left command alias slot {} in config.json, {} -> {} is not a valid alias", slot, name, command)
+                continue
+            }
+            val replaced = aliases.resolveAlias(name)
+            aliases.addAlias(name, command)
+            if (replaced != null && replaced != ShortcutRegistry.sanitizeCommand(command)) {
+                logger.warn("Command alias slot {} replaced alias {} -> {}", slot, name, replaced)
+            }
+            migrated += keys
+        }
+        return migrated
+    }
+
+    private fun text(element: JsonElement?): String = (element as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 }
 
 internal object TypedCommands {

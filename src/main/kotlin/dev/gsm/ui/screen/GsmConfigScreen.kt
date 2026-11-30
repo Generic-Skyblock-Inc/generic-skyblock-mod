@@ -62,14 +62,12 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
     }
 
     internal fun draw(draw: UiDraw, seconds: Float, screen: UiRect, features: List<Feature>, saveError: String?) {
-        val frameWidth = minOf(920f, maxOf(screen.w * .9f, minOf(306f, screen.w - 12)))
-        val frameHeight = minOf(540f, maxOf(screen.h * .86f, minOf(196f, screen.h - 12)))
-        val frame = UiRect((screen.w - frameWidth) / 2, (screen.h - frameHeight) / 2, frameWidth, frameHeight)
+        val frame = MenuCards.frame(screen)
         val sidebarWidth = (frame.w * .22f).coerceIn(minOf(112f, frame.w * .37f), 196f)
         val sidebar = UiRect(frame.x, frame.y, sidebarWidth, frame.h)
         val main = UiRect(sidebar.right, frame.y, frame.w - sidebarWidth, frame.h)
-        val header = main.copy(h = HEADER_HEIGHT)
-        val content = UiRect(main.x, header.bottom, main.w, (main.h - HEADER_HEIGHT).coerceAtLeast(0f))
+        val header = main.copy(h = MenuCards.HEADER_HEIGHT)
+        val content = UiRect(main.x, header.bottom, main.w, (main.h - MenuCards.HEADER_HEIGHT).coerceAtLeast(0f))
         draw.shadow(frame, UiTheme.frameRadius)
         draw.fill(frame, UiTheme.panel, UiTheme.frameRadius)
         draw.clipped(frame, UiTheme.frameRadius) { draw.fill(sidebar, UiTheme.frame) }
@@ -86,9 +84,9 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         val splitLayout = if (split) configSplitLayout(content) else null
 
         draw.withHoverSuppressed(featurePane.hasActivePopup) {
-            searchBox = UiRect(sidebar.x + SIDE_PADDING, frame.y + (HEADER_HEIGHT - 32) / 2, sidebar.w - SIDE_PADDING * 2, 32f)
+            searchBox = UiRect(sidebar.x + SIDE_PADDING, frame.y + (MenuCards.HEADER_HEIGHT - 32) / 2, sidebar.w - SIDE_PADDING * 2, 32f)
             search.draw(draw, searchBox, "Search", icon = true)
-            closeBox = UiRect(main.right - FeaturePane.PADDING - 22, header.cy - 14, 28f, 28f)
+            closeBox = MenuCards.closeBox(header)
             draw.close(closeBox)
             drawLocation(draw, header)
             saveError?.let { message ->
@@ -116,15 +114,13 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         if (feature == null) {
             backBox = UiRect(0f, 0f, 0f, 0f)
             val label = if (searching) "Search" else category.uiName
-            draw.title(label, left, header.cy, textRight - left)
             val toggleable = listed.filter { it.feature.toggleable }
             val summary = when {
                 searching -> if (listed.size == 1) "1 result" else "${listed.size} results"
                 toggleable.isEmpty() -> ""
                 else -> "${toggleable.count { it.feature.enabled }} of ${toggleable.size} on"
             }
-            val summaryX = left + SkijaFonts.measureWidth(label, UiTheme.titleSize, strong = true) + 12
-            draw.text(summary, summaryX, header.cy + 2.5f, UiTheme.muted, UiTheme.smallSize, textRight - summaryX)
+            MenuCards.title(draw, label, summary, left, header.cy, textRight)
             return
         }
         val crumb = feature.category.uiName
@@ -193,15 +189,15 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
     }
 
     private fun layoutCards(width: Float): List<Card> {
-        val columns = if (width >= TWO_COLUMN_WIDTH) 2 else 1
-        val cardWidth = (width - CARD_GAP * (columns - 1)) / columns
+        val columns = MenuCards.columns(width)
+        val cardWidth = MenuCards.columnWidth(width, columns)
         var top = 0f
         return listed.chunked(columns).flatMap { row ->
-            val height = if (row.all { it.summary.isEmpty() }) CARD_HEIGHT else CARD_HEIGHT + 17
+            val height = if (row.all { it.summary.isEmpty() }) MenuCards.CARD_HEIGHT else MenuCards.CARD_HEIGHT + 17
             val placed = row.mapIndexed { column, result ->
-                Card(result, UiRect(column * (cardWidth + CARD_GAP), top, cardWidth, height))
+                Card(result, UiRect(column * (cardWidth + MenuCards.CARD_GAP), top, cardWidth, height))
             }
-            top += height + CARD_GAP
+            top += height + MenuCards.CARD_GAP
             placed
         }
     }
@@ -213,7 +209,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
         val right = layout.cards.right
         contentViewport = layout.viewport
         cards = layoutCards(right - left)
-        val contentHeight = (cards.lastOrNull()?.box?.bottom ?: 0f) + CARD_GAP + 6
+        val contentHeight = (cards.lastOrNull()?.box?.bottom ?: 0f) + MenuCards.CARD_GAP + 6
         val top = contentViewport.y + 2 - contentScroll.layout(contentViewport, contentHeight, seconds, trackInset = UiTheme.frameRadius)
         draw.clipped(contentViewport) {
             if (listed.isEmpty()) {
@@ -227,26 +223,25 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
                 val (feature, _, matchingSettings) = placed.result
                 val card = placed.box.copy(x = left + placed.box.x, y = top + placed.box.y)
                 if (!contentViewport.intersects(card)) continue
-                val inner = card.x + CARD_PADDING
-                val innerRight = card.right - CARD_PADDING
+                val inner = card.x + MenuCards.CARD_PADDING
+                val innerRight = card.right - MenuCards.CARD_PADDING
                 val hasSettings = feature.settings.isNotEmpty()
                 val chevronColumn = if (split) 0f else CHEVRON_COLUMN
-                val toggleHit = UiRect(innerRight - chevronColumn - UiTheme.toggleWidth - 10, card.y, UiTheme.toggleWidth + 20, card.h)
+                val toggleHit = MenuCards.toggleHit(card, chevronColumn)
                 val overToggle = feature.toggleable && draw.hovered(toggleHit)
                 val over = draw.hovered(card) && !overToggle
                 val textRight = if (feature.toggleable) toggleHit.x else innerRight - chevronColumn
                 val textWidth = textRight - inner - 6
-                draw.card(card, if (over && draw.pressed) UiTheme.pressed else if (over) UiTheme.hover else UiTheme.raised)
+                MenuCards.surface(draw, card, interactive = !overToggle)
                 if (split && feature === shown) draw.fill(card, UiTheme.accent(ACTIVE_TINT), UiTheme.cardRadius)
                 if (!split && cursor == index) draw.border(card, UiTheme.accent, UiTheme.cardRadius)
                 val nameWidth = SkijaFonts.measureWidth(feature.name, UiTheme.bodySize, strong = true)
                 val nameColor = if (feature.enabled || !feature.toggleable) UiTheme.text else UiTheme.secondary
-                draw.text(feature.name, inner, card.y + 22, nameColor, maxWidth = textWidth, strong = true)
+                MenuCards.text(draw, card, feature.name, feature.description, nameColor, textRight)
                 if (searching) {
                     draw.text(feature.category.uiName, inner + nameWidth + 10, card.y + 22.5f, UiTheme.muted, UiTheme.smallSize,
                         textWidth - nameWidth - 10)
                 }
-                draw.text(feature.description, inner, card.y + 40, UiTheme.muted, UiTheme.smallSize, textWidth)
                 if (matchingSettings.isNotEmpty()) {
                     draw.text(matchingSettings, inner, card.y + 57, UiTheme.secondary, UiTheme.smallSize, textWidth)
                 }
@@ -255,8 +250,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
                     val target = if (feature.enabled) 1f else 0f
                     val position = UiAnim.approach(toggleAnimations[feature] ?: target, target, seconds)
                     toggleAnimations[feature] = position
-                    draw.toggle(UiRect(toggleHit.x + 10, toggleHit.cy - UiTheme.toggleHeight / 2,
-                        UiTheme.toggleWidth, UiTheme.toggleHeight), position)
+                    MenuCards.toggle(draw, toggleHit, position)
                     contentButtons += Button(toggleHit) { toggleFeature(feature) }
                 }
                 contentButtons += Button(card) { activate(feature) }
@@ -353,7 +347,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
             val current = if (split) listed.indexOfFirst { it.feature === shown }.takeIf { it >= 0 } else cursor
             val next = nextCursor(current, step, listed.size)
             if (split) selectFeature(listed[next].feature) else cursor = next
-            cards.getOrNull(next)?.let { contentScroll.reveal(it.box.y, it.box.bottom + CARD_GAP + 8) }
+            cards.getOrNull(next)?.let { contentScroll.reveal(it.box.y, it.box.bottom + MenuCards.CARD_GAP + 8) }
             return true
         }
         if (!event.isConfirmation) return false
@@ -428,10 +422,6 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null) : GsmSkija
     private companion object {
         const val SIDE_PADDING = 12f
         const val ACTIVE_TINT = 0x26
-        const val CARD_HEIGHT = 62f
-        const val CARD_GAP = 8f
-        const val CARD_PADDING = 14f
-        const val TWO_COLUMN_WIDTH = 520f
         const val CHEVRON_COLUMN = 18f
     }
 }
@@ -440,7 +430,6 @@ private var lastCategory = Category.GENERAL
 
 private const val LIST_CARD_WIDTH = 300f
 private const val SIDE_INSET = 8f
-private const val HEADER_HEIGHT = 56f
 private const val FOOTER_PADDING = 17f
 private const val MIN_SIDE_ROW_STEP = 34f
 private const val MAX_SIDE_ROW_STEP = 46f
@@ -448,12 +437,12 @@ private const val MAX_SIDE_ROW_STEP = 46f
 internal data class ConfigSidebarLayout(val viewport: UiRect, val rowStep: Float, val contentHeight: Float)
 
 internal fun configSidebarLayout(box: UiRect): ConfigSidebarLayout {
-    val available = (box.h - HEADER_HEIGHT - FOOTER_PADDING).coerceAtLeast(0f)
+    val available = (box.h - MenuCards.HEADER_HEIGHT - FOOTER_PADDING).coerceAtLeast(0f)
     val categoryCount = Category.entries.size
     val maxStep = (available / 3).coerceIn(24f, MAX_SIDE_ROW_STEP)
     val minStep = minOf(MIN_SIDE_ROW_STEP, maxStep)
     val step = floor((available - 8) / (categoryCount + 2)).coerceIn(minStep, maxStep)
-    val viewport = UiRect(box.x, box.y + HEADER_HEIGHT, box.w, (available - 2 * step).coerceAtLeast(0f))
+    val viewport = UiRect(box.x, box.y + MenuCards.HEADER_HEIGHT, box.w, (available - 2 * step).coerceAtLeast(0f))
     return ConfigSidebarLayout(viewport, step, categoryCount * step + 8)
 }
 

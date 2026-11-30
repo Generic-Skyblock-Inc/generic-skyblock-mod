@@ -28,9 +28,10 @@ internal class FishingCatchSequence {
             pendingDoubleHook = now
             return null
         }
-        if (FishingParsers.isTreasureCatch(line)) clear()
+        if (FishingParsers.isTreasureCatch(line) || FishingParsers.isVanquisher(line)) clear()
         val creature = FishingParsers.caughtCreature(line) ?: return null
-        val doubled = pendingDoubleHook?.let { now - it in 0..DOUBLE_HOOK_WINDOW_MS } == true
+        val doubled = FishingParsers.canBeDoubleHooked(creature) &&
+            pendingDoubleHook?.let { now - it in 0..DOUBLE_HOOK_WINDOW_MS } == true
         clear()
         return FishingCatch(creature, if (doubled) 2 else 1, FishingParsers.isRare(creature), now)
     }
