@@ -14,7 +14,7 @@ object GsmSettings : Feature(
     val menuScale = group(MENU) {
         stepper("menu_scale", "Scale", 0.9, 0.75..1.5, 0.05) { "${Math.round(it * 100)}%" }
     }
-    val accent = group(MENU) { color("accent_color", "Accent color", UiTheme.DEFAULT_ACCENT) }
+    val accent = group(MENU) { color("accent_color", "Accent color", UiTheme.DEFAULT_ACCENT, alpha = false) }
     private val hudFontChoice = group(HUD) { dropdown("hud_font", "Font", HudFont.entries.map(HudFont::label), HudFont.MINECRAFT.label) }
     val hudShadow = group(HUD) { toggle("hud_shadow", "Text shadow", true) }
     val skijaHudText = group(HUD) { toggle("skija_hud_text", "Skija HUD text", true) }

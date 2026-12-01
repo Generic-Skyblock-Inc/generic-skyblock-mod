@@ -15,7 +15,7 @@ object UiTheme {
     val divider = 0xFF22242A.toInt()
     val outline = 0xFF2E3138.toInt()
     val edge = 0xFF4B505A.toInt()
-    const val DEFAULT_ACCENT = 0xFF4A8CF7.toInt()
+    const val DEFAULT_ACCENT = 0xFF6489C5.toInt()
     private const val DARK_INK = 0xFF0C1016.toInt()
     var accent = DEFAULT_ACCENT
         set(value) {

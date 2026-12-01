@@ -136,6 +136,11 @@ class SliderSetting internal constructor(
     }
 }
 
+class ColorSetting internal constructor(
+    id: String, name: String, group: String?, default: Int, serializer: KSerializer<Int>, val alpha: Boolean,
+    visibleWhen: () -> Boolean = { true },
+) : Setting<Int>(id, name, group, SettingKind.COLOR, default, serializer, visibleWhen = visibleWhen)
+
 class ChoiceSetting<T> internal constructor(
     id: String, name: String, group: String?, kind: SettingKind, default: T,
     serializer: KSerializer<T>, options: List<String>, visibleWhen: () -> Boolean = { true }, normalize: (T) -> T,

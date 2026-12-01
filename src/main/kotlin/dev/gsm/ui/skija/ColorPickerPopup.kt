@@ -1,6 +1,7 @@
 package dev.gsm.ui.skija
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.core.config.ColorSetting
 import dev.gsm.core.config.Setting
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -10,11 +11,14 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal class ColorPickerPopup(private val setting: Setting<Int>, private val save: () -> Unit) {
-    private data class Controls(val saturationValue: UiRect, val hue: UiRect, val alpha: UiRect, val hex: UiRect)
+    private data class Controls(val saturationValue: UiRect, val hue: UiRect, val alpha: UiRect?, val hex: UiRect)
+
+    private val hasAlpha = (setting as? ColorSetting)?.alpha ?: true
+    private val opened = System.nanoTime()
 
     private val hsv = FloatArray(3)
     private var alpha = 0f
-    private val hexInput = UiTextInput(hex(setting.value))
+    private val hexInput = UiTextInput(hex(setting.value, hasAlpha))
     private var controls: Controls? = null
 
     val editingHex get() = hexInput.active
@@ -25,46 +29,47 @@ internal class ColorPickerPopup(private val setting: Setting<Int>, private val s
     }
 
     fun draw(draw: UiDraw, anchor: UiRect, screen: UiRect): UiRect {
-        val width = minOf(128f, (screen.w - 12).coerceAtLeast(0f))
-        val box = popupBounds(anchor, screen, width, (width - 16).coerceAtLeast(0f) + 75)
-        if (box.w <= 0 || box.h <= 0) {
+        val width = minOf(WIDTH, (screen.w - 12).coerceAtLeast(0f))
+        val alphaRow = if (hasAlpha) BAR + GAP else 0f
+        val height = PADDING * 2 + SV_HEIGHT + alphaRow + GAP + HEX_HEIGHT
+        val box = popupBounds(anchor, screen, width, height)
+        if (box.w <= BAR + GAP + PADDING * 2 || box.h <= 0) {
             controls = null
             return box
         }
-        draw.shadow(box)
-        draw.panel(box)
-
-        val spacing = minOf(1f, box.h / 100)
-        val inset = minOf(8f, box.w / 5)
-        val gap = 7f * spacing
-        val side = box.w - inset * 2
-        val sv = UiRect(box.x + inset, box.y + 8 * spacing, side, box.h - 75 * spacing)
-        val hueBar = UiRect(sv.x, sv.bottom + gap, side, 9f * spacing)
-        val alphaBar = UiRect(sv.x, hueBar.bottom + gap, side, 9f * spacing)
-        val hexBox = UiRect(sv.x, alphaBar.bottom + gap, side, 20f * spacing)
+        val sv = UiRect(box.x + PADDING, box.y + PADDING, box.w - PADDING * 2 - GAP - BAR, SV_HEIGHT)
+        val hueBar = UiRect(sv.right + GAP, sv.y, BAR, sv.h)
+        val alphaBar = if (hasAlpha) UiRect(sv.x, sv.bottom + GAP, hueBar.right - sv.x, BAR) else null
+        val hexBox = UiRect(sv.x, (alphaBar ?: sv).bottom + GAP, hueBar.right - sv.x, HEX_HEIGHT)
         controls = Controls(sv, hueBar, alphaBar, hexBox)
 
-        draw.clipped(box, UiTheme.panelRadius) {
+        draw.faded(screen, UiAnim.appear(opened)) {
+            draw.shadow(box)
+            draw.panel(box)
             val hueColor = Color.HSBtoRGB(hsv[0], 1f, 1f)
-            draw.gradient(sv, intArrayOf(-1, hueColor))
-            draw.gradient(sv, intArrayOf(0, 0xFF000000.toInt()), vertical = true)
-            val pointerX = sv.x + sv.w * hsv[1]
-            val pointerY = sv.y + sv.h * (1 - hsv[2])
-            draw.circle(pointerX, pointerY, 5f * spacing, UiTheme.frame)
-            draw.circle(pointerX, pointerY, 3.5f * spacing, UiTheme.text)
-
-            draw.gradient(hueBar, hueColors)
-            draw.swatch(alphaBar, 0)
-            draw.gradient(alphaBar, intArrayOf(ARGB.transparent(setting.value), ARGB.opaque(setting.value)))
-            for ((bar, position) in listOf(hueBar to hsv[0], alphaBar to alpha)) {
-                val mark = bar.x + bar.w * position
-                draw.circle(mark, bar.cy, 6f * spacing, UiTheme.frame)
-                draw.circle(mark, bar.cy, 4.5f * spacing, UiTheme.text)
+            draw.gradient(sv, intArrayOf(-1, hueColor), radius = UiTheme.controlRadius)
+            draw.gradient(sv, intArrayOf(0, 0xFF000000.toInt()), vertical = true, radius = UiTheme.controlRadius)
+            draw.gradient(hueBar, hueColors, vertical = true, radius = BAR / 2)
+            if (alphaBar != null) {
+                draw.clipped(alphaBar, BAR / 2) { draw.checker(alphaBar) }
+                draw.gradient(alphaBar, intArrayOf(ARGB.transparent(setting.value), ARGB.opaque(setting.value)), radius = BAR / 2)
             }
-            hexInput.draw(draw, hexBox, mono = true, size = hexSize(hexBox))
+
+            val opaque = ARGB.opaque(setting.value)
+            draw.handle(sv.x + sv.w * hsv[1], sv.y + sv.h * (1 - hsv[2]), HANDLE, opaque)
+            draw.handle(hueBar.cx, slide(hueBar.y, hueBar.h, hsv[0]), HANDLE, hueColor)
+            if (alphaBar != null) draw.handle(slide(alphaBar.x, alphaBar.w, alpha), alphaBar.cy, HANDLE, setting.value)
+
+            draw.field(hexBox, hexInput.active)
+            draw.swatch(UiRect(hexBox.x + 8, hexBox.cy - 7, 14f, 14f), if (hasAlpha) setting.value else opaque, 7f)
+            val field = UiRect(hexBox.x + HEX_TEXT_INSET, hexBox.y, hexBox.w - HEX_TEXT_INSET, hexBox.h)
+            hexInput.draw(draw, field, mono = true, size = UiTheme.smallSize, background = false)
         }
         return box
     }
+
+    private fun slide(start: Float, length: Float, position: Float) =
+        (start + length * position).coerceIn(start + HANDLE - 1, start + length - HANDLE + 1)
 
     fun click(x: Float, y: Float, beginDrag: ((Float, Float) -> Unit) -> Unit) {
         val (sv, hueBar, alphaBar, hexBox) = controls ?: return
@@ -74,21 +79,21 @@ internal class ColorPickerPopup(private val setting: Setting<Int>, private val s
                 val horizontal = ((px - area.x) / area.w).coerceIn(0f, 1f)
                 val vertical = ((py - area.y) / area.h).coerceIn(0f, 1f)
                 setting.value = update(horizontal, vertical)
-                hexInput.replace(hex(setting.value))
+                hexInput.replace(hex(setting.value, hasAlpha))
             }
         }
 
         when {
             hexBox.contains(x, y) -> {
-                val size = hexSize(hexBox)
-                hexInput.focus(x, UiTextInput.content(hexBox, mono = true, size = size), mono = true, size = size)
+                val field = UiRect(hexBox.x + HEX_TEXT_INSET, hexBox.y, hexBox.w - HEX_TEXT_INSET, hexBox.h)
+                hexInput.focus(x, UiTextInput.content(field, mono = true, size = UiTheme.smallSize), mono = true, size = UiTheme.smallSize)
             }
-            alphaBar.contains(x, y) -> startDrag(alphaBar) { amount, _ ->
+            alphaBar?.contains(x, y) == true -> startDrag(alphaBar) { amount, _ ->
                 alpha = amount
                 ARGB.color((alpha * 255).roundToInt(), setting.value)
             }
-            hueBar.contains(x, y) -> startDrag(hueBar) { hue, _ ->
-                hsv[0] = hue
+            hueBar.contains(x, y) -> startDrag(hueBar) { _, hue ->
+                hsv[0] = hue.coerceAtMost(.9999f)
                 hsvColor()
             }
             sv.contains(x, y) -> startDrag(sv) { saturation, vertical ->
@@ -102,7 +107,7 @@ internal class ColorPickerPopup(private val setting: Setting<Int>, private val s
 
     fun key(event: KeyEvent): Boolean {
         if (event.isEscape) {
-            hexInput.replace(hex(setting.value))
+            hexInput.replace(hex(setting.value, hasAlpha))
             hexInput.active = false
             return true
         }
@@ -127,7 +132,7 @@ internal class ColorPickerPopup(private val setting: Setting<Int>, private val s
         val parsed = digits.toUIntOrNull(16)?.toInt()
         val color = when (digits.length) {
             6 -> parsed?.let { ARGB.color(ARGB.alpha(setting.value), it) }
-            8 -> parsed
+            8 -> parsed?.let { if (hasAlpha) it else ARGB.color(ARGB.alpha(setting.value), it) }
             else -> null
         }
         if (color != null && setting.value != color) {
@@ -135,12 +140,10 @@ internal class ColorPickerPopup(private val setting: Setting<Int>, private val s
             setting.value = color
             save()
         }
-        hexInput.replace(hex(setting.value))
+        hexInput.replace(hex(setting.value, hasAlpha))
     }
 
     private fun hsvColor() = ARGB.color((alpha * 255).roundToInt(), Color.HSBtoRGB(hsv[0], hsv[1], hsv[2]))
-
-    private fun hexSize(box: UiRect) = minOf(UiTheme.bodySize, box.h * 0.65f)
 
     private fun restoreColor(argb: Int) {
         Color.RGBtoHSB(ARGB.red(argb), ARGB.green(argb), ARGB.blue(argb), hsv)
@@ -149,7 +152,16 @@ internal class ColorPickerPopup(private val setting: Setting<Int>, private val s
 
     companion object {
         private val hueColors = IntArray(7) { Color.HSBtoRGB(it / 6f, 1f, 1f) }
+        private const val WIDTH = 216f
+        private const val PADDING = 12f
+        private const val GAP = 10f
+        private const val BAR = 12f
+        private const val SV_HEIGHT = 128f
+        private const val HEX_HEIGHT = 28f
+        private const val HEX_TEXT_INSET = 22f
+        private const val HANDLE = 7f
 
-        fun hex(argb: Int): String = "#%08x".format(Locale.ROOT, argb)
+        fun hex(argb: Int, alpha: Boolean = true): String =
+            if (alpha) "#%08x".format(Locale.ROOT, argb) else "#%06x".format(Locale.ROOT, argb and 0xFFFFFF)
     }
 }

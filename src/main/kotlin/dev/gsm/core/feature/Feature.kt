@@ -2,6 +2,7 @@ package dev.gsm.core.feature
 
 import dev.gsm.core.config.ActionSetting
 import dev.gsm.core.config.ChoiceSetting
+import dev.gsm.core.config.ColorSetting
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.core.config.KeybindSetting
@@ -104,8 +105,9 @@ abstract class Feature(
         })
     }
 
-    protected fun color(id: String, name: String, default: Int, visibleWhen: () -> Boolean = { true }) =
-        add(Setting(id, name, settingGroup, SettingKind.COLOR, default, Int.serializer(), visibleWhen = visibleWhen))
+    protected fun color(
+        id: String, name: String, default: Int, visibleWhen: () -> Boolean = { true }, alpha: Boolean = default ushr 24 != 0,
+    ) = add(ColorSetting(id, name, settingGroup, default, Int.serializer(), alpha, visibleWhen))
 
     protected fun keybind(id: String, name: String, default: String = "", visibleWhen: () -> Boolean = { true }) =
         add(KeybindSetting(id, name, settingGroup, default, visibleWhen))

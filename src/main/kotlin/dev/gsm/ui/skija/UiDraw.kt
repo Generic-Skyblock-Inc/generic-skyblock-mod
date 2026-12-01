@@ -13,6 +13,7 @@ import io.github.humbleui.types.RRect
 import net.minecraft.client.Minecraft
 import net.minecraft.util.ARGB
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.round
@@ -121,6 +122,18 @@ internal class UiDraw(
         } else {
             fill(inner, color, innerRadius)
             border(edges, outline, radius)
+        }
+    }
+
+    fun faded(box: UiRect, alpha: Float, block: () -> Unit) {
+        if (alpha <= 0f) return
+        if (alpha >= 1f) return block()
+        val saveCount = canvas.saveCount
+        canvas.saveLayerAlpha(box.rect, (alpha * 255).roundToInt())
+        try {
+            block()
+        } finally {
+            canvas.restoreToCount(saveCount)
         }
     }
 
@@ -421,11 +434,32 @@ internal class UiDraw(
 
     fun swatch(box: UiRect, argb: Int, radius: Float = UiTheme.markRadius) {
         clipped(box, radius) {
-            fill(box, UiTheme.secondary)
-            fill(UiRect(box.x, box.y, box.w / 2, box.h), UiTheme.muted)
+            if (argb ushr 24 != 0xFF) checker(box)
             fill(box, argb)
         }
-        border(box, UiTheme.outline, radius)
+        border(box, 0x33FFFFFF, radius)
+    }
+
+    fun checker(box: UiRect, cell: Float = CHECKER_CELL) {
+        fill(box, CHECKER_LIGHT)
+        val columns = ceil(box.w / cell).toInt()
+        val rows = ceil(box.h / cell).toInt()
+        for (row in 0 until rows) for (column in (row % 2) until columns step 2) {
+            val x = box.x + column * cell
+            val y = box.y + row * cell
+            fill(UiRect(x, y, minOf(cell, box.right - x), minOf(cell, box.bottom - y)), CHECKER_DARK)
+        }
+    }
+
+    fun handle(x: Float, y: Float, radius: Float, argb: Int) {
+        circle(x, y, radius + 1f, HANDLE_SHADOW)
+        circle(x, y, radius, 0xFFFFFFFF.toInt())
+        if (argb ushr 24 != 0xFF) {
+            clipped(UiRect(x - radius + 2, y - radius + 2, radius * 2 - 4, radius * 2 - 4), radius - 2) {
+                checker(UiRect(x - radius, y - radius, radius * 2, radius * 2), 3f)
+            }
+        }
+        circle(x, y, radius - 2f, argb)
     }
 
     fun gradient(box: UiRect, colors: IntArray, vertical: Boolean = false, radius: Float = UiTheme.markRadius) {
@@ -445,6 +479,10 @@ internal class UiDraw(
     }
 
     companion object {
+        const val CHECKER_CELL = 4f
+        private const val CHECKER_LIGHT = 0xFF3A3D44.toInt()
+        private const val CHECKER_DARK = 0xFF26282D.toInt()
+        private const val HANDLE_SHADOW = 0x59000000
         const val SLIDER_INSET = 7f
         const val HINT_HEIGHT = 22f
         private const val TOOLTIP_HEIGHT = 26f
@@ -469,6 +507,13 @@ internal enum class Direction { UP, DOWN, LEFT, RIGHT }
 internal object UiAnim {
     fun seconds(previous: Long, now: Long) =
         if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceAtLeast(0f)
+
+    fun appear(since: Long, durationNanos: Long = POPUP_FADE_NANOS): Float {
+        val progress = 1f - ((System.nanoTime() - since) / durationNanos.toFloat()).coerceIn(0f, 1f)
+        return 1f - progress * progress * progress
+    }
+
+    private const val POPUP_FADE_NANOS = 140_000_000L
 
     fun approach(value: Float, target: Float, seconds: Float, rate: Float = 18f): Float =
         if (abs(value - target) < .05f) target else target + (value - target) * exp(-rate * seconds)

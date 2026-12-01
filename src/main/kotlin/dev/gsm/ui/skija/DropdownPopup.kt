@@ -14,6 +14,7 @@ internal class DropdownPopup(private val options: List<String>, private val curr
     private var rows = emptyList<Row>()
     private var rowArea = UiRect(0f, 0f, 0f, 0f)
     private val scrollLimit get() = (options.size - visible).coerceAtLeast(0)
+    private val opened = System.nanoTime()
 
     fun draw(draw: UiDraw, anchor: UiRect, screen: UiRect, minWidth: Float = 110f): UiRect {
         val screenRows = ((screen.h - 16) / ROW).toInt().coerceAtLeast(1)
@@ -24,28 +25,30 @@ internal class DropdownPopup(private val options: List<String>, private val curr
         val box = popupBounds(anchor, screen, maxOf(anchor.w, minWidth), maxOf(1, visible) * ROW + 8)
         rowArea = UiRect(box.x, box.y + 4, box.w, (box.h - 8).coerceAtLeast(0f))
         val rowHeight = minOf(ROW, rowArea.h / maxOf(1, visible))
-        draw.shadow(box)
-        draw.panel(box)
-        draw.clipped(rowArea) {
-            if (visible == 0) draw.text("no options", box.x + 12, rowArea.cy, UiTheme.muted, maxWidth = box.w - 24)
-            val selected = currentOption()
-            rows = options.drop(scroll).take(visible).mapIndexed { index, option ->
-                val row = UiRect(box.x + 4, rowArea.y + index * rowHeight, (box.w - 8).coerceAtLeast(0f), rowHeight)
-                val current = option == selected
-                if (scroll + index == focused || draw.hovered(row)) {
-                    draw.fill(row, UiTheme.pressed, UiTheme.controlRadius)
+        draw.faded(screen, UiAnim.appear(opened)) {
+            draw.shadow(box)
+            draw.panel(box)
+            draw.clipped(rowArea) {
+                if (visible == 0) draw.text("no options", box.x + 12, rowArea.cy, UiTheme.muted, maxWidth = box.w - 24)
+                val selected = currentOption()
+                rows = options.drop(scroll).take(visible).mapIndexed { index, option ->
+                    val row = UiRect(box.x + 4, rowArea.y + index * rowHeight, (box.w - 8).coerceAtLeast(0f), rowHeight)
+                    val current = option == selected
+                    if (scroll + index == focused || draw.hovered(row)) {
+                        draw.fill(row, UiTheme.pressed, UiTheme.controlRadius)
+                    }
+                    draw.text(settingOptionLabel(option), row.x + 8, row.cy, if (current) UiTheme.text else UiTheme.secondary, maxWidth = row.w - 30)
+                    if (current) draw.check(row.right - 12, row.cy, UiTheme.accent)
+                    Row(option, row)
                 }
-                draw.text(settingOptionLabel(option), row.x + 8, row.cy, if (current) UiTheme.text else UiTheme.secondary, maxWidth = row.w - 30)
-                if (current) draw.check(row.right - 12, row.cy, UiTheme.accent)
-                Row(option, row)
             }
-        }
-        if (visible > 0 && scrollLimit > 0) {
-            val viewport = rowArea
-            val contentHeight = viewport.h * options.size / visible
-            UiScroll.thumbLayout(viewport, contentHeight, viewport.h * scroll / visible,
-                thumbWidth = 2f, minThumbHeight = 0f)?.let {
-                draw.fill(it.thumb, UiTheme.edge, 1f)
+            if (visible > 0 && scrollLimit > 0) {
+                val viewport = rowArea
+                val contentHeight = viewport.h * options.size / visible
+                UiScroll.thumbLayout(viewport, contentHeight, viewport.h * scroll / visible,
+                    thumbWidth = 2f, minThumbHeight = 0f)?.let {
+                    draw.fill(it.thumb, UiTheme.edge, 1f)
+                }
             }
         }
         return box

@@ -3,6 +3,7 @@ package dev.gsm.ui.skija
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.core.config.ActionSetting
 import dev.gsm.core.config.ChoiceSetting
+import dev.gsm.core.config.ColorSetting
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.core.config.KeybindSetting
 import dev.gsm.core.config.Setting
@@ -13,6 +14,7 @@ import dev.gsm.util.InputUtil
 import io.github.humbleui.skija.PaintStrokeCap
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.util.ARGB
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -94,10 +96,12 @@ internal class SettingControls(
             }
             SettingKind.COLOR -> {
                 val color = setting.typed<Int>()
+                val alpha = (setting as? ColorSetting)?.alpha ?: true
                 popupTrigger(draw, control, setting)
-                draw.swatch(UiRect(control.x + 7, control.cy - 7, 14f, 14f), color.value)
-                draw.text(ColorPickerPopup.hex(color.value), control.x + 28, control.cy, UiTheme.secondary, UiTheme.smallSize,
-                    (control.w - 36).coerceAtLeast(0f), mono = true)
+                draw.swatch(UiRect(control.x + 8, control.cy - 7, 14f, 14f), if (alpha) color.value else ARGB.opaque(color.value), 7f)
+                draw.text(ColorPickerPopup.hex(color.value, alpha), control.x + 30, control.cy, UiTheme.text, UiTheme.smallSize,
+                    (control.w - 54).coerceAtLeast(0f), mono = true)
+                draw.chevron(control.right - 12, control.cy, if (popupSetting === setting) Direction.UP else Direction.DOWN)
             }
             SettingKind.KEYBIND -> {
                 val binding = setting as KeybindSetting
@@ -468,7 +472,7 @@ internal data class SettingRowLayout(
             SettingKind.TOGGLE -> ControlSize(UiTheme.toggleWidth, UiTheme.toggleWidth)
             SettingKind.KEYBIND, SettingKind.HUD -> ControlSize(100f, 74f)
             SettingKind.ACTION -> ControlSize(62f, 42f)
-            SettingKind.COLOR -> ControlSize(116f, 90f)
+            SettingKind.COLOR -> ControlSize(128f, 100f)
             else -> ControlSize(168f, 76f)
         }
 
