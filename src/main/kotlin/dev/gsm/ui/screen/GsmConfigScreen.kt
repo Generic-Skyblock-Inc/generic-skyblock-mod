@@ -18,6 +18,7 @@ import dev.gsm.ui.skija.UiScroll
 import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.icon
+import dev.gsm.util.ColorUtil
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -54,13 +55,15 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private var split = false
     private var cursor: Int? = null
     private var searchBox = UiRect(0f, 0f, 0f, 0f)
-    private var closeBox = searchBox
     private var backBox = searchBox
     private var sideViewport = searchBox
     private var contentViewport = searchBox
     private var hudButton = searchBox
     private var settingsButton = searchBox
-    private var initialized = false
+    private var brandBox = searchBox
+    private var searchWidth = HEADER_CONTROL
+    private var sidebarWidth: Float? = null
+    private var tooltip: String? = null
     private val searching get() = search.value.isNotBlank()
     private val listVisible get() = split || shown == null
     override val settingDragActive get() = featurePane.dragging
@@ -73,9 +76,13 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
 
     internal fun draw(draw: UiDraw, seconds: Float, screen: UiRect, features: List<Feature>, saveError: String?) {
         val frame = MenuCards.frame(screen)
-        val sidebarWidth = (frame.w * .22f).coerceIn(minOf(112f, frame.w * .37f), 196f)
-        val sidebar = UiRect(frame.x, frame.y, sidebarWidth, frame.h)
-        val main = UiRect(sidebar.right, frame.y, frame.w - sidebarWidth, frame.h)
+        val expandedWidth = (frame.w * .22f).coerceIn(minOf(112f, frame.w * .37f), MAX_SIDEBAR)
+        val targetWidth = if (sidebarCollapsed) COLLAPSED_SIDEBAR else expandedWidth
+        val width = sidebarWidth?.let { UiAnim.approach(it, targetWidth, seconds, SIDEBAR_ANIMATION_RATE) } ?: targetWidth
+        sidebarWidth = width
+        val collapse = ((expandedWidth - width) / (expandedWidth - COLLAPSED_SIDEBAR)).coerceIn(0f, 1f)
+        val sidebar = UiRect(frame.x, frame.y, width, frame.h)
+        val main = UiRect(sidebar.right, frame.y, frame.w - width, frame.h)
         val header = main.copy(h = MenuCards.HEADER_HEIGHT)
         val content = UiRect(main.x, header.bottom, main.w, (main.h - MenuCards.HEADER_HEIGHT).coerceAtLeast(0f))
         draw.shadow(frame, UiTheme.frameRadius)
@@ -94,16 +101,14 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         val splitLayout = if (split) configSplitLayout(content) else null
 
         draw.withHoverSuppressed(featurePane.hasActivePopup) {
-            searchBox = UiRect(sidebar.x + SIDE_PADDING, frame.y + (MenuCards.HEADER_HEIGHT - 32) / 2, sidebar.w - SIDE_PADDING * 2, 32f)
-            search.draw(draw, searchBox, "search", icon = true)
-            closeBox = MenuCards.closeBox(header)
-            draw.close(closeBox)
+            drawHeaderActions(draw, header, seconds)
+            drawBrand(draw, sidebar, header.cy, collapse, expandedWidth)
             drawLocation(draw, header)
             saveError?.let { message ->
                 val x = header.x + FeaturePane.PADDING
-                draw.text(message.lowercase().trimEnd('.'), x, header.bottom - 7, UiTheme.error, UiTheme.smallSize, closeBox.x - x)
+                draw.text(message.lowercase().trimEnd('.'), x, header.bottom - 7, UiTheme.error, UiTheme.smallSize, searchBox.x - 12 - x)
             }
-            drawSidebar(draw, sidebar, seconds)
+            drawSidebar(draw, sidebar, seconds, collapse)
             if (splitLayout != null && feature != null) {
                 drawResults(draw, splitLayout.list, seconds)
             } else if (feature == null) {
@@ -117,20 +122,78 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
             featurePane.draw(draw, feature, settings, pane, screen, seconds, drawOverlay = false)
             featurePane.overlay(draw)
         }
+        tooltip?.let { draw.tooltip(it, screen) }
+    }
+
+    private fun drawHeaderActions(draw: UiDraw, header: UiRect, seconds: Float) {
+        val size = HEADER_CONTROL
+        settingsButton = UiRect(header.right - FeaturePane.PADDING - size, header.cy - size / 2, size, size)
+        hudButton = settingsButton.copy(x = settingsButton.x - HEADER_GAP - size)
+        val expanded = search.active || search.value.isNotEmpty()
+        val openWidth = minOf(SEARCH_WIDTH, header.w * .4f).coerceAtLeast(size)
+        searchWidth = UiAnim.approach(searchWidth, if (expanded) openWidth else size, seconds, SEARCH_ANIMATION_RATE).coerceIn(size, openWidth)
+        val open = if (openWidth > size) (searchWidth - size) / (openWidth - size) else 1f
+        searchBox = UiRect(hudButton.x - HEADER_GAP - searchWidth, header.cy - size / 2, searchWidth, size)
+        val hovered = draw.hovered(searchBox)
+        if (hovered && open < 1f) {
+            draw.fill(searchBox, ColorUtil.scaleAlpha(if (draw.pressed) UiTheme.pressed else UiTheme.hover, 1f - open), UiTheme.controlRadius)
+        }
+        draw.faded(searchBox, open) { draw.fill(searchBox, UiTheme.input, UiTheme.controlRadius) }
+        val iconColor = if (search.active || hovered) UiTheme.text else UiTheme.secondary
+        draw.search(searchBox.x + size / 2 + (SEARCH_ICON_X - size / 2) * open, searchBox.cy, iconColor)
+        val field = UiRect(searchBox.x + SEARCH_TEXT_INSET, searchBox.y, searchBox.w - SEARCH_TEXT_INSET, searchBox.h)
+        val placeholderFits = UiTextInput.content(field).w >= SkijaFonts.measureWidth(SEARCH_PLACEHOLDER, UiTheme.bodySize)
+        draw.faded(searchBox, ((open - SEARCH_TEXT_DELAY) / (1f - SEARCH_TEXT_DELAY)).coerceIn(0f, 1f)) {
+            search.draw(draw, field, if (placeholderFits) SEARCH_PLACEHOLDER else "", background = false)
+        }
+        iconButton(draw, hudButton, UiIcon.HUD, active = false)
+        iconButton(draw, settingsButton, UiIcon.SETTINGS, active = selected === GsmSettings && !searching)
+        tooltip = when {
+            draw.hovered(hudButton) -> "hud editor"
+            draw.hovered(settingsButton) -> "settings"
+            !expanded && hovered -> "search"
+            else -> null
+        }
+    }
+
+    private fun drawBrand(draw: UiDraw, sidebar: UiRect, cy: Float, collapse: Float, expandedWidth: Float) {
+        brandBox = UiRect(sidebar.x + SIDE_INSET, cy - BRAND_HEIGHT / 2, sidebar.w - SIDE_INSET * 2, BRAND_HEIGHT)
+        draw.rowHover(brandBox, radius = UiTheme.cardRadius)
+        draw.clipped(brandBox) {
+            if (collapse < 1f) {
+                val room = expandedWidth - SIDE_INSET * 2 - BRAND_PADDING * 2
+                val natural = SkijaFonts.measureWidth(BRAND, UiTheme.modalTitleSize, strong = true)
+                val size = if (natural > room) floor(UiTheme.modalTitleSize * room / natural * 2) / 2 else UiTheme.modalTitleSize
+                draw.text(BRAND, brandBox.x + BRAND_PADDING, cy, ColorUtil.scaleAlpha(UiTheme.accent, 1f - collapse), size, strong = true)
+            }
+            if (collapse > 0f) {
+                val collapsedBox = brandBox.copy(w = COLLAPSED_SIDEBAR - SIDE_INSET * 2)
+                draw.centered(SHORT_BRAND, collapsedBox, ColorUtil.scaleAlpha(UiTheme.accent, collapse), UiTheme.modalTitleSize, strong = true)
+            }
+        }
+        if (draw.hovered(brandBox)) tooltip = if (sidebarCollapsed) "expand sidebar" else "collapse sidebar"
+    }
+
+    private fun iconButton(draw: UiDraw, box: UiRect, icon: UiIcon, active: Boolean) {
+        val hovered = draw.hovered(box)
+        when {
+            active -> draw.fill(box, UiTheme.accent(ACTIVE_TINT), UiTheme.controlRadius)
+            hovered -> draw.fill(box, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.controlRadius)
+        }
+        draw.icon(icon, box.cx, box.cy, if (active) UiTheme.accent else if (hovered) UiTheme.text else UiTheme.secondary)
     }
 
     private fun drawLocation(draw: UiDraw, header: UiRect) {
         val feature = shown.takeUnless { split }
         val left = header.x + FeaturePane.PADDING
-        val textRight = closeBox.x - 10
+        val textRight = searchBox.x - 12
         if (feature == null) {
             backBox = UiRect(0f, 0f, 0f, 0f)
             val label = if (searching) "search" else category.uiName.lowercase()
-            val toggleable = listed.filter { it.feature.toggleable }
             val summary = when {
-                searching -> if (listed.size == 1) "1 result" else "${listed.size} results"
-                toggleable.isEmpty() -> ""
-                else -> "${toggleable.count { it.feature.enabled }} of ${toggleable.size} on"
+                !searching -> ""
+                listed.size == 1 -> "1 result"
+                else -> "${listed.size} results"
             }
             MenuCards.title(draw, label, summary, left, header.cy, textRight)
             return
@@ -159,7 +222,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         resultsQuery = query
     }
 
-    private fun drawSidebar(draw: UiDraw, box: UiRect, seconds: Float) {
+    private fun drawSidebar(draw: UiDraw, box: UiRect, seconds: Float, collapse: Float) {
         sideButtons.clear()
         val layout = configSidebarLayout(box)
         val rowStep = layout.rowStep
@@ -168,37 +231,39 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         var y = sideViewport.y + 4 - sideScroll.layout(sideViewport, layout.contentHeight, seconds, trackInset = UiTheme.frameRadius)
         draw.clipped(sideViewport) {
             for (entry in Category.entries) {
-                val row = sideRow(box, y, rowStep)
+                val row = configSidebarRow(box, y, rowStep, scrolls = layout.contentHeight > sideViewport.h)
                 if (sideViewport.intersects(row)) {
                     val active = entry == category && !searching && !onSettings
                     val matches = if (searching) resultsByCategory[entry].orEmpty().count { it.visible } else 0
-                    navRow(draw, row, entry.icon, entry.uiName.lowercase(), active, if (matches > 0) "$matches" else "")
+                    val label = entry.uiName.lowercase()
+                    navRow(draw, row, entry.icon, label, active, if (matches > 0) "$matches" else "", box.x + COLLAPSED_SIDEBAR / 2, collapse)
+                    if (collapse > .5f && draw.hovered(row)) tooltip = label
                     sideButtons += Button(row) { openCategory(entry) }
                 }
                 y += rowStep
             }
         }
         sideScroll.draw(draw)
-        val footer = sideViewport.bottom
-        draw.divider(box.x + SIDE_PADDING, box.right - SIDE_PADDING, footer + 4)
-        hudButton = sideRow(box, footer + 9, rowStep)
-        settingsButton = sideRow(box, footer + 9 + rowStep, rowStep)
-        navRow(draw, hudButton, UiIcon.HUD, "hud editor", active = false, trailing = "")
-        navRow(draw, settingsButton, UiIcon.SETTINGS, "settings", active = onSettings, trailing = "")
     }
 
-    private fun sideRow(sidebar: UiRect, y: Float, step: Float) = configSidebarRow(sidebar, y, step)
 
-    private fun navRow(draw: UiDraw, row: UiRect, icon: UiIcon, label: String, active: Boolean, trailing: String) {
+    private fun navRow(
+        draw: UiDraw, row: UiRect, icon: UiIcon, label: String, active: Boolean, trailing: String, centerX: Float, collapse: Float,
+    ) {
         val hovered = draw.hovered(row)
         if (active) draw.fill(row, UiTheme.accent(ACTIVE_TINT), UiTheme.cardRadius) else draw.rowHover(row, radius = UiTheme.cardRadius)
         val color = if (active || hovered) UiTheme.text else UiTheme.secondary
-        val narrow = row.w < 112
-        val textX = row.x + if (narrow) 28 else 38
-        draw.icon(icon, row.x + if (narrow) 14 else 20, row.cy, if (active) UiTheme.accent else color)
-        val trailingX = if (trailing.isEmpty()) row.right - 10
-            else draw.textRight(trailing, row.right - 12, row.cy + .5f, UiTheme.muted, UiTheme.smallSize, mono = true)
-        draw.text(label, textX, row.cy, color, maxWidth = trailingX - textX - 6, strong = active)
+        val iconX = row.x + NAV_ICON_X
+        draw.icon(icon, iconX + (centerX - iconX) * collapse, row.cy, if (active) UiTheme.accent else color)
+        if (collapse >= 1f) return
+        val textX = row.x + NAV_TEXT_X
+        val fade = 1f - collapse
+        draw.clipped(row) {
+            val trailingX = if (trailing.isEmpty()) row.right - 10
+                else draw.textRight(trailing, row.right - 12, row.cy + .5f, ColorUtil.scaleAlpha(UiTheme.muted, fade), UiTheme.smallSize, mono = true)
+            val maxWidth = if (collapse > 0f) Float.POSITIVE_INFINITY else trailingX - textX - 6
+            draw.text(label, textX, row.cy, ColorUtil.scaleAlpha(color, fade), maxWidth = maxWidth, strong = active)
+        }
     }
 
     private fun layoutCards(width: Float): List<Card> {
@@ -247,7 +312,11 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 if (!split && cursor == index) draw.border(card, UiTheme.accent, UiTheme.cardRadius)
                 val name = feature.name.lowercase()
                 val nameWidth = SkijaFonts.measureWidth(name, UiTheme.bodySize, strong = true)
-                val nameColor = if (feature.enabled || !feature.toggleable) UiTheme.text else UiTheme.secondary
+                val enabledAmount = if (feature.toggleable) {
+                    val target = if (feature.enabled) 1f else 0f
+                    UiAnim.approach(toggleAnimations[feature] ?: target, target, seconds).also { toggleAnimations[feature] = it }
+                } else 1f
+                val nameColor = UiTheme.blend(UiTheme.secondary, UiTheme.text, enabledAmount)
                 MenuCards.text(draw, card, name, feature.description.lowercase().trimEnd('.'), nameColor, textRight)
                 if (searching) {
                     draw.text(feature.category.uiName.lowercase(), inner + nameWidth + 10, card.y + 22.5f, UiTheme.muted, UiTheme.smallSize,
@@ -259,10 +328,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 }
                 if (hasSettings && !split) draw.chevron(innerRight - 4, card.cy, Direction.RIGHT, if (over) UiTheme.text else UiTheme.muted)
                 if (feature.toggleable) {
-                    val target = if (feature.enabled) 1f else 0f
-                    val position = UiAnim.approach(toggleAnimations[feature] ?: target, target, seconds)
-                    toggleAnimations[feature] = position
-                    MenuCards.toggle(draw, toggleHit, position)
+                    MenuCards.toggle(draw, toggleHit, enabledAmount)
                     contentButtons += Button(toggleHit) { toggleFeature(feature) }
                 }
                 contentButtons += Button(card) { activate(feature) }
@@ -280,14 +346,18 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         if (searchBox.contains(x, y)) {
             featurePane.finish()
             search.focus(x, UiTextInput.content(searchBox, icon = true))
+            search.active = true
             return true
         }
         search.active = false
+        if (brandBox.contains(x, y)) {
+            sidebarCollapsed = !sidebarCollapsed
+            return true
+        }
         if (shown != null && featurePane.click(x, y)) {
             return true
         }
         when {
-            closeBox.contains(x, y) -> onClose()
             shown != null && backBox.contains(x, y) -> returnToList()
             hudButton.contains(x, y) -> minecraft.gui.setScreen(GsmHudEditorScreen(this))
             settingsButton.contains(x, y) -> openCategory(GsmSettings.category, GsmSettings)
@@ -333,7 +403,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         if (search.active) {
             if (event.isEscape && search.value.isEmpty()) {
                 search.active = false
-                return super.keyPressed(event)
+                return true
             }
             if (event.isEscape) {
                 search.replace("")
@@ -378,16 +448,10 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
 
     override fun charTyped(event: CharacterEvent): Boolean {
         if (shown != null && featurePane.type(event)) return true
+        if (!search.active && event.isAllowedChatCharacter && event.codepointAsString().isNotBlank()) search.active = true
         if (!search.type(event)) return false
         searchChanged()
         return true
-    }
-
-    override fun init() {
-        super.init()
-        if (initialized) return
-        initialized = true
-        if (selected == null) search.active = true
     }
 
     override fun removed() {
@@ -446,28 +510,45 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
 
     private companion object {
         const val SIDE_PADDING = 12f
+        const val SEARCH_WIDTH = 260f
+        const val HEADER_CONTROL = 32f
+        const val HEADER_GAP = 6f
+        const val SEARCH_ANIMATION_RATE = 16f
+        const val SEARCH_ICON_X = 13f
+        const val SEARCH_TEXT_INSET = 18f
+        const val SEARCH_TEXT_DELAY = .3f
+        const val SEARCH_PLACEHOLDER = "search"
+        const val SIDEBAR_ANIMATION_RATE = 16f
+        const val COLLAPSED_SIDEBAR = 64f
+        const val BRAND_PADDING = 12f
+        const val MAX_SIDEBAR = 208f
+        const val BRAND_HEIGHT = 36f
+        const val NAV_ICON_X = 20f
+        const val NAV_TEXT_X = 38f
+        const val SHORT_BRAND = "GSM"
+        const val BRAND = "Generic Skyblock Mod"
         const val ACTIVE_TINT = 0x26
         const val CHEVRON_COLUMN = 18f
     }
 }
 
 private var lastCategory = Category.GENERAL
+private var sidebarCollapsed = true
 
 private const val LIST_CARD_WIDTH = 300f
 private const val SIDE_INSET = 8f
-private const val FOOTER_PADDING = 17f
 private const val MIN_SIDE_ROW_STEP = 34f
 private const val MAX_SIDE_ROW_STEP = 46f
 
 internal data class ConfigSidebarLayout(val viewport: UiRect, val rowStep: Float, val contentHeight: Float)
 
 internal fun configSidebarLayout(box: UiRect): ConfigSidebarLayout {
-    val available = (box.h - MenuCards.HEADER_HEIGHT - FOOTER_PADDING).coerceAtLeast(0f)
+    val available = (box.h - MenuCards.HEADER_HEIGHT - SIDE_INSET).coerceAtLeast(0f)
     val categoryCount = Category.entries.size
     val maxStep = (available / 3).coerceIn(24f, MAX_SIDE_ROW_STEP)
     val minStep = minOf(MIN_SIDE_ROW_STEP, maxStep)
-    val step = floor((available - 8) / (categoryCount + 2)).coerceIn(minStep, maxStep)
-    val viewport = UiRect(box.x, box.y + MenuCards.HEADER_HEIGHT, box.w, (available - 2 * step).coerceAtLeast(0f))
+    val step = floor((available - 8) / categoryCount).coerceIn(minStep, maxStep)
+    val viewport = UiRect(box.x, box.y + MenuCards.HEADER_HEIGHT, box.w, available)
     return ConfigSidebarLayout(viewport, step, categoryCount * step + 8)
 }
 
@@ -500,8 +581,10 @@ internal fun configListLayout(box: UiRect): ConfigListLayout {
     return ConfigListLayout(viewport, cards)
 }
 
-internal fun configSidebarRow(sidebar: UiRect, y: Float, step: Float): UiRect =
-    UiRect(sidebar.x + SIDE_INSET, y + 2, (sidebar.w - SIDE_INSET - maxOf(SIDE_INSET, UiScroll.CONTENT_GUTTER)).coerceAtLeast(0f), (step - 4).coerceAtLeast(0f))
+internal fun configSidebarRow(sidebar: UiRect, y: Float, step: Float, scrolls: Boolean): UiRect {
+    val right = if (scrolls) maxOf(SIDE_INSET, UiScroll.CONTENT_GUTTER) else SIDE_INSET
+    return UiRect(sidebar.x + SIDE_INSET, y + 2, (sidebar.w - SIDE_INSET - right).coerceAtLeast(0f), (step - 4).coerceAtLeast(0f))
+}
 
 internal class DisplayedFeatureState<T>(private val finish: () -> Unit) {
     var current: T? = null

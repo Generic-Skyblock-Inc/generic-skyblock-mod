@@ -43,12 +43,11 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
             current = feature
             animation = if (feature.enabled) 1f else 0f
         }
-        val layout = featurePaneLayout(area, feature.toggleable, feature.description.isNotEmpty())
+        val layout = featurePaneLayout(area, feature.toggleable)
         val left = layout.header.x
         val cardWidth = layout.header.w
         val inner = layout.innerX
         val rowWidth = layout.rowWidth
-        val description = feature.description.lowercase().trimEnd('.')
         val header = layout.header
         draw.withHoverSuppressed(controls.hasPopup) {
             enableRow = if (feature.toggleable) header else UiRect(0f, 0f, 0f, 0f)
@@ -60,12 +59,7 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
                 val textWidth = (toggle.x - 12 - inner).coerceAtLeast(0f)
                 animation = UiAnim.approach(animation, if (feature.enabled) 1f else 0f, seconds)
                 draw.toggle(toggle, animation)
-                val labelY = if (description.isEmpty()) header.cy else header.cy - 8.5f
-                draw.text("enabled", inner, labelY, maxWidth = textWidth, strong = true)
-                if (description.isNotEmpty()) draw.text(description, inner, labelY + 17, UiTheme.muted, UiTheme.smallSize, textWidth)
-            } else if (description.isNotEmpty()) {
-                draw.card(header)
-                draw.text(description, inner, header.cy, UiTheme.secondary, maxWidth = rowWidth)
+                draw.text("enabled", inner, header.cy, maxWidth = textWidth, strong = true)
             }
 
             body = layout.body
@@ -173,15 +167,11 @@ internal data class FeaturePaneLayout(
     val trackInset: Float,
 )
 
-internal fun featurePaneLayout(area: UiRect, toggleable: Boolean, hasDescription: Boolean): FeaturePaneLayout {
+internal fun featurePaneLayout(area: UiRect, toggleable: Boolean): FeaturePaneLayout {
     val left = minOf(FeaturePane.PADDING, area.w)
     val right = maxOf(FeaturePane.PADDING, UiScroll.CONTENT_GUTTER)
     val cardWidth = (area.w - left - right).coerceAtLeast(0f)
-    val headerHeight = when {
-        toggleable && hasDescription -> 56f
-        toggleable || hasDescription -> 44f
-        else -> 0f
-    }
+    val headerHeight = if (toggleable) 44f else 0f
     val header = UiRect(area.x + left, area.y + 2, cardWidth, headerHeight)
     val bodyTop = if (headerHeight > 0f) header.bottom + FEATURE_CARD_GAP else area.y
     val body = UiRect(area.x, bodyTop, area.w, (area.bottom - bodyTop - 6).coerceAtLeast(0f))

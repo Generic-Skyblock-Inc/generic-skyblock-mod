@@ -32,6 +32,12 @@ object UiTheme {
 
     fun accent(alpha: Int): Int = accent and 0x00FFFFFF or (alpha shl 24)
 
+    fun blend(from: Int, to: Int, amount: Float): Int {
+        val t = amount.coerceIn(0f, 1f)
+        fun channel(shift: Int) = ((from ushr shift and 0xFF) + ((to ushr shift and 0xFF) - (from ushr shift and 0xFF)) * t).toInt()
+        return (channel(24) shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
     const val frameRadius = 14f
     const val panelRadius = 10f
     const val cardRadius = 8f

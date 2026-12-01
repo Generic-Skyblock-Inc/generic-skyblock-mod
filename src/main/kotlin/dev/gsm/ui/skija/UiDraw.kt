@@ -11,7 +11,6 @@ import io.github.humbleui.skija.Shader
 import io.github.humbleui.types.Rect
 import io.github.humbleui.types.RRect
 import net.minecraft.client.Minecraft
-import net.minecraft.util.ARGB
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -227,13 +226,13 @@ internal class UiDraw(
         return x
     }
 
-    fun title(value: String, x: Float, cy: Float, maxWidth: Float, size: Float = UiTheme.titleSize) {
+    fun title(value: String, x: Float, cy: Float, maxWidth: Float, size: Float = UiTheme.titleSize, color: Int = UiTheme.text) {
         if (value.isEmpty() || maxWidth <= 0f) return
         val label = SkijaFonts.prepare(value, size, strong = true)
         val fitted = if (label.width > maxWidth) (floor(size * maxWidth / label.width * 2) / 2).coerceAtLeast(10f) else size
         val fittedLabel = if (fitted == size) label else SkijaFonts.prepare(value, fitted, strong = true)
         val shown = (if (maxWidth.isFinite()) fittedLabel.fit(maxWidth) else fittedLabel) ?: return
-        drawLabel(shown, x, cy, UiTheme.text)
+        drawLabel(shown, x, cy, color)
     }
 
     fun centered(
@@ -407,11 +406,7 @@ internal class UiDraw(
     }
 
     fun toggle(box: UiRect, position: Float) {
-        fun blend(from: Int, to: Int): Int = ARGB.color(
-            (ARGB.red(from) + (ARGB.red(to) - ARGB.red(from)) * position).toInt(),
-            (ARGB.green(from) + (ARGB.green(to) - ARGB.green(from)) * position).toInt(),
-            (ARGB.blue(from) + (ARGB.blue(to) - ARGB.blue(from)) * position).toInt(),
-        )
+        fun blend(from: Int, to: Int): Int = UiTheme.blend(from, to, position)
 
         fill(box, blend(UiTheme.outline, UiTheme.accent), box.h / 2)
         val knob = box.h / 2 - 3
