@@ -43,6 +43,7 @@ internal object InventoryButtons : Feature(
     private data class Control(val button: InventoryButton, val box: InventoryButtonsLogic.Box)
     private val controls = WeakHashMap<AbstractContainerScreen<*>, List<Control>>()
     private var lastCommandAt: Long? = null
+    private var editor: InventoryButtonsEditor? = null
 
     val buttons: List<InventoryButton>
         get() = loaded ?: read().also { loaded = it }
@@ -54,11 +55,19 @@ internal object InventoryButtons : Feature(
     init {
         action("open_editor", "edit buttons") {
             val client = Minecraft.getInstance()
-            client.execute { client.gui.setScreen(InventoryButtonsEditor(client.gui.screen())) }
+            client.execute {
+                val player = client.player ?: return@execute ClientFeedback.sendActionbar("join a world to edit buttons")
+                editor = InventoryButtonsEditor(client.gui.screen())
+                client.gui.setScreen(InventoryScreen(player))
+            }
         }
         listen<ContainerRenderEvent>(GsmMod.events, priority = 10, handler = ::render)
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || screen is CreativeModeInventoryScreen) return@register
+            editor?.takeIf { screen is InventoryScreen && (it.screen == null || it.screen === screen) }?.let { session ->
+                session.attach(screen)
+                ScreenEvents.remove(screen).register { if (editor === session) editor = null }
+            }
             captureOverlayLeftClick(screen) { x, y ->
                 if (!shown(screen)) return@captureOverlayLeftClick false
                 val hit = controls[screen]?.lastOrNull { it.box.contains(x, y) } ?: return@captureOverlayLeftClick false
@@ -110,7 +119,7 @@ internal object InventoryButtons : Feature(
             (!onlyInventory.value || screen is InventoryScreen) && !StorageOverlay.hidesBackground(screen) &&
             Minecraft.getInstance().gui.screen() === screen
 
-    private fun frame(screen: AbstractContainerScreen<*>): InventoryButtonsLogic.Frame {
+    fun frame(screen: AbstractContainerScreen<*>): InventoryButtonsLogic.Frame {
         val access = screen as AbstractContainerScreenAccess
         return InventoryButtonsLogic.Frame(
             access.`gsm$getLeftPos`(), access.`gsm$getTopPos`(), access.`gsm$getImageWidth`(),
@@ -128,6 +137,10 @@ internal object InventoryButtons : Feature(
     private fun render(event: ContainerRenderEvent) {
         val screen = event.screen
         controls.remove(screen)
+        editor?.takeIf { it.screen === screen }?.let { session ->
+            session.render(event)
+            return
+        }
         if (!shown(screen)) return
         val frame = frame(screen)
         val occupied = occupiedOverlayBounds(screen).toMutableList()

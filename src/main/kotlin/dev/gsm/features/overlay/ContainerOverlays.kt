@@ -15,9 +15,11 @@ import dev.gsm.util.placeUnoccupiedPanel
 import dev.gsm.util.reserveOverlayBounds
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.fabricmc.fabric.api.event.Event
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.resources.Identifier
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 import java.util.WeakHashMap
@@ -54,14 +56,26 @@ internal class OverlayPresses {
     fun release(button: Int): Boolean = owned.remove(button)
 }
 
+internal val OVERLAY_CONTROLS_PHASE: Identifier = Identifier.fromNamespaceAndPath("gsm", "overlay_controls")
+
+internal fun <T : Any> Event<T>.registerBefore(phase: Identifier, later: List<Identifier>, listener: T) {
+    for (next in later) addPhaseOrdering(phase, next)
+    register(phase, listener)
+}
+
 internal fun captureOverlayLeftClick(screen: AbstractContainerScreen<*>, click: (Int, Int) -> Boolean) {
     val presses = OverlayPresses()
-    ScreenMouseEvents.allowMouseClick(screen).register { _, event ->
+    val later = listOf(Event.DEFAULT_PHASE)
+    ScreenMouseEvents.allowMouseClick(screen).registerBefore(OVERLAY_CONTROLS_PHASE, later, ScreenMouseEvents.AllowMouseClick { _, event ->
         val claimed = event.button() == InputConstants.MOUSE_BUTTON_LEFT && click(floor(event.x()).toInt(), floor(event.y()).toInt())
         !presses.press(event.button(), claimed)
-    }
-    ScreenMouseEvents.allowMouseRelease(screen).register { _, event -> !presses.release(event.button()) }
-    ScreenMouseEvents.allowMouseDrag(screen).register { _, event, _, _ -> !presses.owns(event.button()) }
+    })
+    ScreenMouseEvents.allowMouseRelease(screen).registerBefore(OVERLAY_CONTROLS_PHASE, later, ScreenMouseEvents.AllowMouseRelease { _, event ->
+        !presses.release(event.button())
+    })
+    ScreenMouseEvents.allowMouseDrag(screen).registerBefore(OVERLAY_CONTROLS_PHASE, later, ScreenMouseEvents.AllowMouseDrag { _, event, _, _ ->
+        !presses.owns(event.button())
+    })
 }
 
 internal class OverlayTarget {
