@@ -104,6 +104,9 @@ jobs:
           rm -rf -- "$assets"
           mkdir -p "$assets"
           cp -- "${jars[@]}" "$assets/"
+          for minecraft in 26.2 26.3; do
+            cp -- "$assets/gsm-$minecraft-$VERSION.jar" "$assets/gsm-$minecraft.jar"
+          done
           cd "$assets"
           sha256sum -- *.jar > SHA256SUMS.txt
 
