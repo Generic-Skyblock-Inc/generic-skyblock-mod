@@ -5,8 +5,8 @@
 ![minecraft](https://img.shields.io/badge/minecraft-26.2%20%7C%2026.3-62B47A?style=for-the-badge)
 [![license](https://img.shields.io/github/license/Generic-Skyblock-Inc/generic-skyblock-mod?style=for-the-badge)](LICENSE)
 
-[![download for 26.2](https://img.shields.io/badge/download-26.2-6489C5?style=for-the-badge&logo=github)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.2.jar)
-[![download for 26.3](https://img.shields.io/badge/download-26.3-6489C5?style=for-the-badge&logo=github)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.3.jar)
+[![download for 26.2](https://img.shields.io/badge/download-26.2-4A8CF7?style=for-the-badge&logo=github)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.2.jar)
+[![download for 26.3](https://img.shields.io/badge/download-26.3-4A8CF7?style=for-the-badge&logo=github)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.3.jar)
 
 ---
 
