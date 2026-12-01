@@ -36,7 +36,7 @@ import kotlin.math.floor
 import kotlin.math.sign
 
 internal object MuseumOverlay : Feature(
-    "museum_overlay", "museum overlay", "lists undonated items you carry and the cheapest missing ones", Category.ECONOMY,
+    "museum_overlay", "Museum Overlay", "lists undonated items you carry and the cheapest missing ones", Category.ECONOMY,
     islands = setOf(SkyBlockIsland.HUB),
 ) {
     private const val PANEL_BORDER = 0xFFB08A3E.toInt()

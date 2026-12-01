@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
 internal object FishingSpots : Feature(
-    "fishing_spots", "fishing spots", "hotspot radar and wormhole finder", Category.FISHING,
+    "fishing_spots", "Fishing Spots", "hotspot radar and wormhole finder", Category.FISHING,
     islands = setOf(
         SkyBlockIsland.HUB, SkyBlockIsland.SPIDERS_DEN, SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.THE_PARK,
         SkyBlockIsland.TORRHUS_CANYON, SkyBlockIsland.BACKWATER_BAYOU, SkyBlockIsland.LOTUS_ATOLL,

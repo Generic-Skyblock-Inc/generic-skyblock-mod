@@ -189,7 +189,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         val textRight = searchBox.x - 12
         if (feature == null) {
             backBox = UiRect(0f, 0f, 0f, 0f)
-            val label = if (searching) "search" else category.uiName.lowercase()
+            val label = if (searching) "Search" else category.uiName
             val summary = when {
                 !searching -> ""
                 listed.size == 1 -> "1 result"
@@ -198,7 +198,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
             MenuCards.title(draw, label, summary, left, header.cy, textRight)
             return
         }
-        val crumb = feature.category.uiName.lowercase()
+        val crumb = feature.category.uiName
         val crumbWidth = SkijaFonts.measureWidth(crumb, UiTheme.bodySize)
         val backWidth = minOf(crumbWidth + 36, ((textRight - left) * 0.48f).coerceAtLeast(24f))
         backBox = UiRect(left - 6, header.cy - 14, backWidth, 28f)
@@ -208,7 +208,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         draw.text(crumb, backBox.x + 24, header.cy + .5f, if (hovered) UiTheme.text else UiTheme.secondary, maxWidth = backBox.w - 28)
         val nameX = backBox.right + 10
         draw.rule(backBox.right + 2, header.cy - 8, header.cy + 8, UiTheme.outline)
-        draw.title(feature.name.lowercase(), nameX, header.cy, textRight - nameX)
+        draw.title(feature.name, nameX, header.cy, textRight - nameX)
     }
 
     private fun updateSearchResults(features: List<Feature>) {
@@ -235,7 +235,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 if (sideViewport.intersects(row)) {
                     val active = entry == category && !searching && !onSettings
                     val matches = if (searching) resultsByCategory[entry].orEmpty().count { it.visible } else 0
-                    val label = entry.uiName.lowercase()
+                    val label = entry.uiName
                     navRow(draw, row, entry.icon, label, active, if (matches > 0) "$matches" else "", box.x + COLLAPSED_SIDEBAR / 2, collapse)
                     if (collapse > .5f && draw.hovered(row)) tooltip = label
                     sideButtons += Button(row) { openCategory(entry) }
@@ -310,7 +310,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 MenuCards.surface(draw, card, interactive = !overToggle)
                 if (split && feature === shown) draw.fill(card, UiTheme.accent(ACTIVE_TINT), UiTheme.cardRadius)
                 if (!split && cursor == index) draw.border(card, UiTheme.accent, UiTheme.cardRadius)
-                val name = feature.name.lowercase()
+                val name = feature.name
                 val nameWidth = SkijaFonts.measureWidth(name, UiTheme.bodySize, strong = true)
                 val enabledAmount = if (feature.toggleable) {
                     val target = if (feature.enabled) 1f else 0f
@@ -319,7 +319,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 val nameColor = UiTheme.blend(UiTheme.secondary, UiTheme.text, enabledAmount)
                 MenuCards.text(draw, card, name, feature.description.lowercase().trimEnd('.'), nameColor, textRight)
                 if (searching) {
-                    draw.text(feature.category.uiName.lowercase(), inner + nameWidth + 10, card.y + 22.5f, UiTheme.muted, UiTheme.smallSize,
+                    draw.text(feature.category.uiName, inner + nameWidth + 10, card.y + 22.5f, UiTheme.muted, UiTheme.smallSize,
                         textWidth - nameWidth - 10)
                 }
                 val matchingSettings = placed.result.summary

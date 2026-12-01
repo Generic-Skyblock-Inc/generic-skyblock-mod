@@ -49,7 +49,7 @@ internal class PetWheelStore(resolvePath: () -> Path) {
 }
 
 internal object PetWheel : Feature(
-    "pet_wheel", "pet wheel", "opens pets and highlights the pet you picked", Category.GENERAL,
+    "pet_wheel", "Pet Wheel", "opens pets and highlights the pet you picked", Category.GENERAL,
 ) {
     private val wheelKey = keybind("wheel_key", "wheel key", "key.keyboard.g")
     private val favouriteKey = keybind("favourite_key", "favourite key", "key.keyboard.f")

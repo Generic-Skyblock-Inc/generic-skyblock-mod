@@ -28,7 +28,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal object CraftHelper : Feature(
-    "craft_helper", "craft helper", "track missing craft materials", Category.GENERAL,
+    "craft_helper", "Craft Helper", "track missing craft materials", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private const val REFRESH_TICKS = 10

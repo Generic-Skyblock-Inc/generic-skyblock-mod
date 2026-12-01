@@ -28,7 +28,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal object SecretPathfinding : Feature(
-    "secret_pathfinding", "secret pathfinding", "shows a path to the nearest secret waypoint",
+    "secret_pathfinding", "Secret Pathfinding", "shows a path to the nearest secret waypoint",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val pathColor = group("rendering") { color("path_color", "path", 0x55FFAA) }

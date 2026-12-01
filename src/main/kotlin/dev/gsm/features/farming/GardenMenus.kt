@@ -25,7 +25,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object GardenMenus : Feature(
-    "garden_menus", "garden menus", "shop prices and contest rewards",
+    "garden_menus", "Garden Menus", "shop prices and contest rewards",
     Category.FARMING,
 ) {
     private val skyMartPrices = toggle("skymart_prices", "SkyMart coins per copper", true)

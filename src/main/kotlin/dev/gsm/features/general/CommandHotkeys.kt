@@ -72,7 +72,7 @@ internal object CommandHotkeysLogic {
 }
 
 internal object CommandHotkeys : Feature(
-    "command_hotkeys", "command hotkeys", "keys that run a command", Category.GENERAL, defaultEnabled = true,
+    "command_hotkeys", "Command Hotkeys", "keys that run a command", Category.GENERAL, defaultEnabled = true,
 ) {
     private val logger = LoggerFactory.getLogger(CommandHotkeys::class.java)
     val store by lazy { HotkeyStore(GsmPaths.default.let { paths -> paths.resolveFile(paths.hotkeysFile) }) }

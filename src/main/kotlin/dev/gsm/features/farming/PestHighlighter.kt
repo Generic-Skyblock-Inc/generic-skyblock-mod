@@ -29,7 +29,7 @@ import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 
 internal object PestHighlighter : Feature(
-    "pest_highlighter", "pest highlighter", "outlines garden pests",
+    "pest_highlighter", "Pest Highlighter", "outlines garden pests",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val pestColor = color("pest_color", "Pest color", 0xB62F00)

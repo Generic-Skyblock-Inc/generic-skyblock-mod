@@ -33,7 +33,7 @@ import java.io.IOException
 import kotlin.math.abs
 
 internal object SlayerCarry : Feature(
-    "slayer_carry", "slayer carries", "counts bosses you kill for others", Category.SLAYERS,
+    "slayer_carry", "Slayer Carries", "counts bosses you kill for others", Category.SLAYERS,
 ) {
     private val carryHud = group("hud") {
         hud("carry_hud", "carries", HudBounds(x = -8f, y = 124f, anchor = HudAnchor.TOP_RIGHT),

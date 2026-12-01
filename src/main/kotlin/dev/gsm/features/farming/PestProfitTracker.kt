@@ -17,7 +17,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object PestProfitTracker : Feature(
-    "pest_profit_tracker", "pest profit tracker", "value of your pest drops", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+    "pest_profit_tracker", "Pest Profit Tracker", "value of your pest drops", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val display = hud("pest_profit", "pest profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
         "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",

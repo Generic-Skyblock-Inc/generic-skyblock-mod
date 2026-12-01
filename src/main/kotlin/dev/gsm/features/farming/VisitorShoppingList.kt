@@ -25,7 +25,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object VisitorShoppingList : Feature(
-    "visitor_shopping_list", "visitor shopping list", "visitor items you still need", Category.FARMING,
+    "visitor_shopping_list", "Visitor Shopping List", "visitor items you still need", Category.FARMING,
 ) {
     private val showPrices = toggle("show_prices", "show bazaar cost", true)
     private val showInventory = toggle("show_inventory", "subtract inventory", true)

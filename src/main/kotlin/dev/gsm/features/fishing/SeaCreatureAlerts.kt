@@ -24,7 +24,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 
 internal object SeaCreatureAlerts : Feature(
-    "sea_creature_alert", "sea creature alerts", "alerts for chosen catches and double hooks", Category.FISHING,
+    "sea_creature_alert", "Sea Creature Alerts", "alerts for chosen catches and double hooks", Category.FISHING,
 ) {
     val defaultAlertCreatures = FishingParsers.rareCreatures + "Bloated Mithril Grubber"
     private val rare = toggle("rare", "creature alerts", true)

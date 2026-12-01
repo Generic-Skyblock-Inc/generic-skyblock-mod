@@ -22,7 +22,7 @@ import net.minecraft.world.inventory.Slot
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
-internal object SlotBinding : Feature("slot_binding", "slot binding", "shift click swaps bound slots with the hotbar", Category.GENERAL) {
+internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift click swaps bound slots with the hotbar", Category.GENERAL) {
     private val bindKey = keybind("bind_key", "bind key").describedAs("press on an inventory slot then on a hotbar slot")
     private val boundColor = color("bound_color", "bound color", 0xFF55FF55.toInt())
     private val swapKey = group("hotbar swap") {

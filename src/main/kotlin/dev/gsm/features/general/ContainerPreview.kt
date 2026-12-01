@@ -32,7 +32,7 @@ import java.util.Optional
 import kotlin.math.ceil
 
 internal object ContainerPreview : Feature(
-    "container_preview", "container preview", "hover previews for backpacks, ender chest pages and compactors", Category.GENERAL,
+    "container_preview", "Container Preview", "hover previews for backpacks, ender chest pages and compactors", Category.GENERAL,
 ) {
     private val storagePages = group("show") { toggle("storage_pages", "backpacks and ender chest pages", true) }
     private val compactors = group("show") { toggle("compactors", "personal compactors", true) }

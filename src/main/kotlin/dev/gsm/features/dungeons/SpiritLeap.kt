@@ -44,7 +44,7 @@ internal fun leapDetail(entry: LeapTarget, opener: String?, compact: Boolean): S
 }
 
 internal object SpiritLeap : Feature(
-    "spirit_leap", "spirit leap", "custom leap menu with keybinds", Category.DUNGEONS,
+    "spirit_leap", "Spirit Leap", "custom leap menu with keybinds", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ), ContainerOverlay {
     private const val UNAVAILABLE_COLOR = 0xA15757

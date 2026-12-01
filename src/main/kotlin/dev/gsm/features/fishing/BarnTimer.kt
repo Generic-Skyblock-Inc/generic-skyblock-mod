@@ -18,7 +18,7 @@ import net.minecraft.world.phys.AABB
 import java.util.UUID
 
 internal object BarnTimer : Feature(
-    "barn_timer", "barn timer", "sea creature despawn timer and caps", Category.FISHING,
+    "barn_timer", "Barn Timer", "sea creature despawn timer and caps", Category.FISHING,
 ) {
     private val warning = slider("warning_seconds", "despawn warning (s)", 10.0, 0.0..60.0).describedAs("0 turns off the warning")
     private val personalCapAlert = toggle("personal_cap_alert", "personal cap alert")

@@ -24,7 +24,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 import java.util.Locale
 
-internal object Deployables : Feature("deployables", "deployable hud", "power orb, flare, umberella, totem and black hole timers", Category.GENERAL) {
+internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, umberella, totem and black hole timers", Category.GENERAL) {
     private val showBuffs = toggle("show_buffs", "show buffs", true)
     private val display = hud("hud", "deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
     private val known = mutableMapOf<Int, DeployableKind>()

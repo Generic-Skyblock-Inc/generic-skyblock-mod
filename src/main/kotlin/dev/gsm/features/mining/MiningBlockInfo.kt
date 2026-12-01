@@ -19,7 +19,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.world.item.ItemStack
 
 internal object MiningBlockInfo : Feature(
-    "mining_block_info", "mining block info", "breaking power and strength of mineable blocks", Category.MINING,
+    "mining_block_info", "Mining Block Info", "breaking power and strength of mineable blocks", Category.MINING,
     defaultEnabled = true, toggleable = false,
 ) {
     private val openKey = keybind("open_key", "open key")

@@ -20,7 +20,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object FishingTrackers : Feature(
-    "fishing_trackers", "fishing trackers", "catches since rare sea creatures and drops", Category.FISHING,
+    "fishing_trackers", "Fishing Trackers", "catches since rare sea creatures and drops", Category.FISHING,
 ) {
     private val shown = dropdown("shown", "tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO)
     private val view = dropdown("view", "treasure and magma core", listOf(SESSION, TOTAL), SESSION)

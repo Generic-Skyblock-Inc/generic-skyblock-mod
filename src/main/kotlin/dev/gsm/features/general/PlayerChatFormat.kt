@@ -4,7 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 
-internal object PlayerChatFormat : Feature("player_chat_format", "player chat format", "tidies ranks, levels and channel prefixes", Category.CHAT) {
+internal object PlayerChatFormat : Feature("player_chat_format", "Player Chat Format", "tidies ranks, levels and channel prefixes", Category.CHAT) {
     private val ranks = dropdown("ranks", "ranks", PlayerChatFormatLogic.RankStyle.entries.map { it.label }, PlayerChatFormatLogic.RankStyle.SHORT.label)
     private val hideLevel = toggle("hide_level", "hide skyblock level")
     private val levelColorName = toggle("level_color_name", "color names by skyblock level", true)

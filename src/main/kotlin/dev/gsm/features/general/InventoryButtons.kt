@@ -33,7 +33,7 @@ import java.io.IOException
 import java.util.WeakHashMap
 
 internal object InventoryButtons : Feature(
-    "inventory_buttons", "inventory buttons", "command buttons you place around menus", Category.GENERAL,
+    "inventory_buttons", "Inventory Buttons", "command buttons you place around menus", Category.GENERAL,
 ) {
     private val onlyInventory = toggle("only_inventory", "only in your inventory")
     private val logger = LoggerFactory.getLogger(InventoryButtons::class.java)

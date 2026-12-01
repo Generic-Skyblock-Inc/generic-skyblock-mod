@@ -31,7 +31,7 @@ import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 internal object FancyAuctionHouse : Feature(
-    "fancy_auction_house", "fancy auction house", "cleaner auction browser with prices, time left and bin tags", Category.ECONOMY,
+    "fancy_auction_house", "Fancy Auction House", "cleaner auction browser with prices, time left and bin tags", Category.ECONOMY,
 ), ContainerOverlay {
     private const val CARD_WIDTH = 116
     private const val CARD_HEIGHT = 32

@@ -40,7 +40,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object GardenSuite : Feature(
-    "garden_suite", "garden stats", "visitor prices and farming stats",
+    "garden_suite", "Garden Stats", "visitor prices and farming stats",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val gardenHud = group("Display") {

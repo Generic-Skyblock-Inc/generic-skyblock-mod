@@ -8,7 +8,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 
-internal object Zoom : Feature("zoom", "zoom", "hold a key to zoom in", Category.GENERAL) {
+internal object Zoom : Feature("zoom", "Zoom", "hold a key to zoom in", Category.GENERAL) {
     private val key = keybind("key", "zoom key", "key.keyboard.c")
     private val strength = slider("strength", "zoom amount", ZoomLogic.DEFAULT_ZOOM, ZoomLogic.MIN_ZOOM..ZoomLogic.MAX_ZOOM)
     private val scrollAdjust = toggle("scroll_adjust", "scroll to adjust", true)

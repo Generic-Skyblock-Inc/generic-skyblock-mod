@@ -19,7 +19,7 @@ import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.player.Player
 
 internal object DungeonCleanup : Feature(
-    "dungeon_cleanup", "dungeon cleanup", "hides dungeon chat spam and clutter", Category.DUNGEONS,
+    "dungeon_cleanup", "Dungeon Cleanup", "hides dungeon chat spam and clutter", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val hiddenMessages = multiSelect(

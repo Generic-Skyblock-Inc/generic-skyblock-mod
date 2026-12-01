@@ -8,7 +8,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.stripFormatting
 
 internal object PiggyBankHelper : Feature(
-    "piggy_bank_helper", "piggy bank repair", "click to grab pork when your piggy bank breaks", Category.GENERAL,
+    "piggy_bank_helper", "Piggy Bank Repair", "click to grab pork when your piggy bank breaks", Category.GENERAL,
 ) {
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->

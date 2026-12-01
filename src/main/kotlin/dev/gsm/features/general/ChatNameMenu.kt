@@ -25,7 +25,7 @@ import net.minecraft.util.FormattedCharSequence
 import kotlin.math.floor
 
 internal object ChatNameMenu : Feature(
-    "chat_name_menu", "chat name menu", "right click a name in chat for player actions", Category.CHAT,
+    "chat_name_menu", "Chat Name Menu", "right click a name in chat for player actions", Category.CHAT,
 ) {
     private val rightClick = toggle("right_click", "open with right click", true)
     private val menuKey = keybind("menu_key", "open menu key")

@@ -27,7 +27,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.network.chat.Component
 
 internal object PlotsWidget : Feature(
-    "plots_widget", "plot map", "plot map beside your inventory",
+    "plots_widget", "Plot Map", "plot map beside your inventory",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val counts = PlotsWidgetLogic.PestCounts()

@@ -41,7 +41,7 @@ import java.nio.ByteOrder
 import java.time.Duration
 
 internal object ChatImagePreview : Feature(
-    "chat_image_preview", "chat image preview", "hover an image link in chat to see it", Category.CHAT,
+    "chat_image_preview", "Chat Image Preview", "hover an image link in chat to see it", Category.CHAT,
 ) {
     private val hostsSetting = text("hosts", "allowed hosts", ChatImagePreviewLogic.DEFAULT_HOSTS)
         .describedAs("comma separated, only these get fetched")

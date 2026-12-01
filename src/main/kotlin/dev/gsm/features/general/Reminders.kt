@@ -36,7 +36,7 @@ import java.io.IOException
 import java.nio.file.Path
 import kotlin.math.abs
 
-internal object Reminders : Feature("reminders", "reminders", "timers for buffs, forge, auctions and your own", Category.GENERAL) {
+internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, forge, auctions and your own", Category.GENERAL) {
     private val logger = LoggerFactory.getLogger(Reminders::class.java)
     private val cookie = group("buffs") { toggle("booster_cookie", "booster cookie expiry", true) }
     private val godPotion = group("buffs") { toggle("god_potion", "god potion expiry", true) }

@@ -14,7 +14,7 @@ import net.minecraft.world.phys.AABB
 import kotlin.math.sqrt
 
 internal object LootshareRange : Feature(
-    "lootshare_range", "lootshare range", "30 block range around rare sea creatures", Category.FISHING,
+    "lootshare_range", "Lootshare Range", "30 block range around rare sea creatures", Category.FISHING,
 ) {
     private val inRangeColor = color("in_range_color", "in range color", 0xC055FF55.toInt())
     private val outOfRangeColor = color("out_of_range_color", "out of range color", 0xC0FFFFFF.toInt())

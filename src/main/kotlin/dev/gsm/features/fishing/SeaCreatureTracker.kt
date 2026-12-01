@@ -11,7 +11,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal object SeaCreatureTracker : Feature(
-    "sea_creature_tracker", "sea creature tracker", "counts sea creatures caught this session", Category.FISHING,
+    "sea_creature_tracker", "Sea Creature Tracker", "counts sea creatures caught this session", Category.FISHING,
 ) {
     private val countDoubleHooks = toggle("count_double_hooks", "count double hooks twice", true)
     private val showShare = toggle("show_share", "show percentages", true)

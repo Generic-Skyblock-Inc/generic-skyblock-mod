@@ -47,7 +47,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 internal object FishingHelpers : Feature(
-    "fishing_helpers", "fishing helpers", "bobber, bait, totem and lava fishing helpers", Category.FISHING,
+    "fishing_helpers", "Fishing Helpers", "bobber, bait, totem and lava fishing helpers", Category.FISHING,
 ) {
     private val geyserBox = group("Geyser") {
         toggle("geyser_box", "geyser box", true)

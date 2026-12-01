@@ -47,7 +47,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 internal object Greenhouse : Feature(
-    "greenhouse_helper", "greenhouse helper", "layout preview and greenhouse solvers",
+    "greenhouse_helper", "Greenhouse Helper", "layout preview and greenhouse solvers",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val mutationSpots = toggle("mutation_spots", "mutation spots", true)

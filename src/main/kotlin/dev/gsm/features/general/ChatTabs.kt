@@ -19,7 +19,7 @@ import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.network.chat.Component
 import java.util.WeakHashMap
 
-internal object ChatTabs : Feature("chat_tabs", "chat tabs", "party, guild, co-op, private and skyblock tabs above chat", Category.CHAT) {
+internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "party, guild, co-op, private and skyblock tabs above chat", Category.CHAT) {
     private val shownTabs = multiSelect("tabs", "tabs", ChatTab.selectable.map(ChatTab::label), ChatTab.selectable.mapTo(mutableSetOf(), ChatTab::label))
     private val routeMessages = toggle("route_messages", "send to the open tab")
         .describedAs("routes party, guild, co-op and private chat")

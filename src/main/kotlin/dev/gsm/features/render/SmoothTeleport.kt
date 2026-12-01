@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
 internal object SmoothTeleport : Feature(
-    "smooth_teleport", "smooth teleport", "smooth the camera during teleports", Category.RENDER,
+    "smooth_teleport", "Smooth Teleport", "smooth the camera during teleports", Category.RENDER,
 ) {
     private val logger = LoggerFactory.getLogger(SmoothTeleport::class.java)
     private val duration = slider("duration", "glide time (ms)", 100.0, 25.0..300.0)

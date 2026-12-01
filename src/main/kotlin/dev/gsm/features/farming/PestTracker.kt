@@ -19,7 +19,7 @@ import dev.gsm.util.nowMs
 import net.minecraft.sounds.SoundEvents
 
 internal object PestTracker : Feature(
-    "pest_tracker", "pest tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+    "pest_tracker", "Pest Tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val alert = toggle("spawn_alert", "spawn alert", true)
     private val cooldownAlert = toggle("cooldown_alert", "pest cooldown alert")

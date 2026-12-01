@@ -22,7 +22,7 @@ import java.util.EnumMap
 import java.util.Optional
 
 internal object TabHud : Feature(
-    "tab_hud", "tab hud", "show tab sections as hud widgets", Category.GENERAL,
+    "tab_hud", "Tab HUD", "show tab sections as hud widgets", Category.GENERAL,
 ) {
     private const val ALWAYS = "Always"
     private const val WHILE_HELD = "While holding Tab"

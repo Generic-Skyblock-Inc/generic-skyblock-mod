@@ -29,7 +29,7 @@ import kotlin.math.sign
 import kotlin.math.roundToInt
 
 internal object SearchOverlay : Feature(
-    "search_overlay", "search overlay", "item search with suggestions for auction house and bazaar search signs", Category.ECONOMY,
+    "search_overlay", "Search Overlay", "item search with suggestions for auction house and bazaar search signs", Category.ECONOMY,
 ) {
     private const val HISTORY_CAPACITY = 10
     private const val PANEL_WIDTH = 260

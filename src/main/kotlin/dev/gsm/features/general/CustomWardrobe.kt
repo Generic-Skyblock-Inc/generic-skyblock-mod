@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal object CustomWardrobe : Feature(
-    "custom_wardrobe", "custom wardrobe", "shows wardrobe sets as cards", Category.GENERAL,
+    "custom_wardrobe", "Custom Wardrobe", "shows wardrobe sets as cards", Category.GENERAL,
 ), ContainerOverlay {
     private const val NAV_SIZE = 16
     private const val NAV_GAP = 6

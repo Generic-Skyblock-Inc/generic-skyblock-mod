@@ -33,7 +33,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Player
 
 internal object ProfileViewer : Feature(
-    "profile_viewer", "profile viewer", "view profiles with /gsm pv [name]", Category.GENERAL,
+    "profile_viewer", "Profile Viewer", "view profiles with /gsm pv [name]", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val lookKey = keybind("look_key", "open for looked at player")

@@ -17,7 +17,7 @@ import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import java.util.Locale
 
-internal object SkillProgress : Feature("skill_progress", "skill progress", "skill xp rate from the actionbar", Category.GENERAL) {
+internal object SkillProgress : Feature("skill_progress", "Skill Progress", "skill xp rate from the actionbar", Category.GENERAL) {
     private val display = hud("hud", "skill progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("mining 45.2%", "xp/h: 1.2M", "level up: 14m", "session: 120K"))
     private val showEta = group("display") { toggle("show_eta", "show time to level", true) }

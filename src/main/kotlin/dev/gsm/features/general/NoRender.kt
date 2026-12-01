@@ -22,7 +22,7 @@ import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.entity.projectile.FireworkRocketEntity
 import net.minecraft.world.entity.player.Player
 
-internal object NoRender : Feature("no_render", "no render", "hides visual clutter", Category.RENDER) {
+internal object NoRender : Feature("no_render", "No Render", "hides visual clutter", Category.RENDER) {
     private val fireOverlay = group("overlays") { toggle("fire_overlay", "hide fire overlay") }
     private val lowFire = group("overlays") { toggle("low_fire", "low fire overlay") }
     private val statusEffects = group("overlays") { toggle("status_effects", "hide status effect icons") }
@@ -158,12 +158,12 @@ internal object NoRender : Feature("no_render", "no render", "hides visual clutt
 
 internal fun isBlankTooltip(lines: List<String>): Boolean = lines.all { stripFormatting(it).isBlank() }
 
-internal object Fullbright : Feature("fullbright", "fullbright", "lights up everything", Category.RENDER) {
+internal object Fullbright : Feature("fullbright", "Fullbright", "lights up everything", Category.RENDER) {
     @JvmStatic
     fun active(): Boolean = enabled
 }
 
-internal object Viewmodel : Feature("viewmodel", "viewmodel", "moves and scales your held item", Category.RENDER) {
+internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves and scales your held item", Category.RENDER) {
     private val offsetX = slider("offset_x", "offset x", 0.0, -1.0..1.0)
     private val offsetY = slider("offset_y", "offset y", 0.0, -1.0..1.0)
     private val offsetZ = slider("offset_z", "offset z", 0.0, -1.0..1.0)

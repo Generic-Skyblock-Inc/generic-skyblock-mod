@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal object WardrobeKeybinds : Feature(
-    "wardrobe_keybinds", "wardrobe keybinds", "equip armor, equipment and loadouts with keys", Category.GENERAL,
+    "wardrobe_keybinds", "Wardrobe Keybinds", "equip armor, equipment and loadouts with keys", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val equipKeys = WardrobeLogic.defaultEquipKeys.mapIndexed { index, key ->

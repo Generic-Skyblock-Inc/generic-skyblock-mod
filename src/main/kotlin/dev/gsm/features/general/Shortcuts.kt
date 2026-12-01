@@ -13,7 +13,7 @@ import dev.gsm.util.InputUtil
 import net.minecraft.client.Minecraft
 
 internal object Shortcuts : Feature(
-    "shortcuts", "shortcuts & commands", "default commands like /dh and /f7", Category.GENERAL, defaultEnabled = true,
+    "shortcuts", "Shortcuts & Commands", "default commands like /dh and /f7", Category.GENERAL, defaultEnabled = true,
 ) {
     private val instanceCommands = toggle("instance_commands", "instance commands", true, visibleWhen = { false })
     private val warpCommands = toggle("warp_commands", "warp commands", true, visibleWhen = { false })

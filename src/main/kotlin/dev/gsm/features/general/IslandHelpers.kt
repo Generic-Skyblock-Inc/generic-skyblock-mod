@@ -26,7 +26,7 @@ import java.io.IOException
 import java.nio.file.Path
 
 internal object IslandHelpers : Feature(
-    "island_helpers", "island helpers", "farming islands npc solvers and dicer titles", Category.FARMING,
+    "island_helpers", "Island Helpers", "farming islands npc solvers and dicer titles", Category.FARMING,
     setOf(SkyBlockIsland.FARMING_ISLANDS, SkyBlockIsland.GARDEN),
 ) {
     private val hikerSolver = group("farming islands") { toggle("hungry_hiker", "hungry hiker solver", true) }

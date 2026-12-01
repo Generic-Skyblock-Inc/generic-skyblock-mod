@@ -13,7 +13,7 @@ import dev.gsm.util.stripFormatting
 import net.minecraft.sounds.SoundEvents
 import java.util.Locale
 
-internal object WeatherAlert : Feature("weather_alert", "weather alert", "weather timer and start alerts", Category.GENERAL) {
+internal object WeatherAlert : Feature("weather_alert", "Weather Alert", "weather timer and start alerts", Category.GENERAL) {
     private val display = hud("hud", "weather timer", HudBounds(x = 8f, y = 146f), listOf("thunder: ends in 2:30"))
     private val alertStart = toggle("alert_start", "alert when it starts", true)
     private val alertSoon = toggle("alert_soon", "alert 30s before it starts")

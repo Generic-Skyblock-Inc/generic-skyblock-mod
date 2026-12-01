@@ -37,7 +37,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object TerminalSolver : Feature(
-    "terminal_solvers", "terminal solvers", "shows which slots to click", Category.DUNGEONS,
+    "terminal_solvers", "Terminal Solvers", "shows which slots to click", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ), ContainerOverlay {
     private const val CELL_GAP = 2

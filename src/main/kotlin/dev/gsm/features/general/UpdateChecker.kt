@@ -41,7 +41,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal object UpdateChecker : Feature(
-    "update_checker", "update checker", "tells you once when a new release is out", Category.GENERAL, defaultEnabled = true,
+    "update_checker", "Update Checker", "tells you once when a new release is out", Category.GENERAL, defaultEnabled = true,
 ) {
     private val logger = LoggerFactory.getLogger(UpdateChecker::class.java)
     private const val DEFAULT_UPDATE_URL = "https://genericskyblockmod.com"

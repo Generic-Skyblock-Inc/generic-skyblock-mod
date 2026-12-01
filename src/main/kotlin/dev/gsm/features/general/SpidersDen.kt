@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object SpidersDen : Feature(
-    "spiders_den", "spiders den", "relic waypoints and arachne altar", Category.GENERAL,
+    "spiders_den", "Spiders Den", "relic waypoints and arachne altar", Category.GENERAL,
     setOf(SkyBlockIsland.SPIDERS_DEN),
 ) {
     private val relicWaypoints = group("relics") { toggle("relic_waypoints", "relic waypoints", true) }

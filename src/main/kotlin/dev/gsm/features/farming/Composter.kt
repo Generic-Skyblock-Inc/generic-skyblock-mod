@@ -24,7 +24,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object Composter : Feature(
-    "composter", "composter", "composter levels and refill prices",
+    "composter", "Composter", "composter levels and refill prices",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val display = hud("composter_display", "composter", HudBounds(x = 0f, y = 68f, anchor = HudAnchor.TOP_CENTER), listOf(

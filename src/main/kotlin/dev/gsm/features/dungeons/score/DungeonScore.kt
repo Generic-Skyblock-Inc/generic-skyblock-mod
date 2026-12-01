@@ -20,7 +20,7 @@ import dev.gsm.util.formatDuration
 import net.minecraft.sounds.SoundEvents
 
 internal object DungeonScore : Feature(
-    "dungeon_score", "dungeon score", "shows the current run score", Category.DUNGEONS,
+    "dungeon_score", "Dungeon Score", "shows the current run score", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val position = hud(

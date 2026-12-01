@@ -15,7 +15,7 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.player.Player
 
 internal object PetItemLock : Feature(
-    "pet_item_lock", "pet item warning", "shows a warning when using a pet item", Category.GENERAL,
+    "pet_item_lock", "Pet Item Warning", "shows a warning when using a pet item", Category.GENERAL,
 ) {
     private var lastFeedbackAt: Long? = null
 

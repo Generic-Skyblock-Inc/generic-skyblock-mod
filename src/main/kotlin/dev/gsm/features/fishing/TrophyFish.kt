@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object TrophyFish : Feature(
-    "trophy_fish", "trophy fish", "trophy fish counts and alerts", Category.FISHING,
+    "trophy_fish", "Trophy Fish", "trophy fish counts and alerts", Category.FISHING,
 ) {
     private val discoveryAlert = toggle("discovery_alert", "discovery alert", true)
         .describedAs("open odgers trophy fish menu to sync counts")

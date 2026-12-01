@@ -28,7 +28,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal object StorageOverlay : Feature(
-    "storage_overlay", "storage overlay", "browse ender chest pages and backpacks", Category.GENERAL,
+    "storage_overlay", "Storage Overlay", "browse ender chest pages and backpacks", Category.GENERAL,
 ), ContainerOverlay {
     private const val TOP_BAR = ContainerOverlays.TOP_BAR
     private const val MARGIN = ContainerOverlays.MARGIN

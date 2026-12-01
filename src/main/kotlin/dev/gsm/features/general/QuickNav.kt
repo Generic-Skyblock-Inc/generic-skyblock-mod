@@ -29,7 +29,7 @@ import net.minecraft.world.item.Items
 import java.util.WeakHashMap
 
 internal object QuickNav : Feature(
-    "quick_nav", "quick nav", "row of command buttons above and below menus", Category.GENERAL,
+    "quick_nav", "Quick Nav", "row of command buttons above and below menus", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val buttons = List(QuickNavLogic.MAX_BUTTONS) { index ->

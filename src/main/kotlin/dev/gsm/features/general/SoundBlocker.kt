@@ -7,7 +7,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 
-internal object SoundBlocker : Feature("sound_blocker", "sound blocker", "mutes sounds you list", Category.GENERAL) {
+internal object SoundBlocker : Feature("sound_blocker", "Sound Blocker", "mutes sounds you list", Category.GENERAL) {
     private val sounds = text("sounds", "muted sounds").describedAs("sound ids, comma separated, * at the end matches a prefix")
     private val logSounds = toggle("log_sounds", "print sound ids in chat")
     private val recentlyLogged = mutableMapOf<String, Long>()

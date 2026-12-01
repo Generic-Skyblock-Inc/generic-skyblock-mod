@@ -57,7 +57,7 @@ internal data class ItemLookup(val query: String, val bazaarProduct: String?) {
 }
 
 internal object ItemList : Feature(
-    "item_list", "item list", "browse recipes and usages, drag its left edge to resize", Category.GENERAL,
+    "item_list", "Item List", "browse recipes and usages, drag its left edge to resize", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val toggleKey = keybind("toggle_key", "toggle list key", "key.keyboard.o")

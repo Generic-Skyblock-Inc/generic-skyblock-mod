@@ -18,7 +18,7 @@ import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
-internal object FishingItems : Feature("fishing_items", "fishing items", "fishing item labels and highlights", Category.FISHING) {
+internal object FishingItems : Feature("fishing_items", "Fishing Items", "fishing item labels and highlights", Category.FISHING) {
     private val bottleCharge = group("slot text") { toggle("bottle_charge", "bottle charge", true) }
     private val mobyDuck = group("slot text") { toggle("moby_duck", "moby-duck progress", true) }
     private val rodParts = group("slot text") { toggle("rod_parts", "rod parts", true) }

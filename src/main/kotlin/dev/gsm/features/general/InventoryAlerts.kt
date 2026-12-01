@@ -15,7 +15,7 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 
 internal object InventoryAlerts : Feature(
-    "inventory_alerts", "inventory alerts", "full inventory and minion warnings", Category.GENERAL,
+    "inventory_alerts", "Inventory Alerts", "full inventory and minion warnings", Category.GENERAL,
 ) {
     private val fullInventory = toggle("full_inventory", "full inventory warning", true)
     private val repeatFull = toggle("repeat_full", "repeat while full")

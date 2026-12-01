@@ -30,7 +30,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 internal object FarmingStats : Feature(
-    "farming_stats", "farming stats", "crop milestones, fortune and angles",
+    "farming_stats", "Farming Stats", "crop milestones, fortune and angles",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val milestoneHud = hud("crop_milestone", "Crop milestone", HudBounds(x = 8f, y = 134f), listOf(

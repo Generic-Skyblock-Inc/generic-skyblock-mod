@@ -23,7 +23,7 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.random.Random
 
-internal object GamblingHelper : Feature("gambling_helper", "gambling helper", "slot machine reveal for chest and corpse loot", Category.GENERAL) {
+internal object GamblingHelper : Feature("gambling_helper", "Gambling Helper", "slot machine reveal for chest and corpse loot", Category.GENERAL) {
     private val chestSpinMode = dropdown("chest_spin", "reward chest spin", GamblingLogic.ChestSpinMode.labels,
         GamblingLogic.ChestSpinMode.HIGH_TIER.label)
     private val vanguardCorpse = toggle("vanguard_corpse", "vanguard corpse spin", true)

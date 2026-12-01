@@ -62,7 +62,7 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 internal object CustomScoreboard : Feature(
-    "custom_scoreboard", "custom scoreboard", "customize the sidebar", Category.GENERAL,
+    "custom_scoreboard", "Custom Scoreboard", "customize the sidebar", Category.GENERAL,
 ) {
     private const val QUIVER_SLOT = 8
     private const val SCAN_INTERVAL_TICKS = 10

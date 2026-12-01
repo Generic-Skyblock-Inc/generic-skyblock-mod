@@ -4,7 +4,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import net.minecraft.client.Minecraft
 
-internal object StreamerMode : Feature("streamer_mode", "streamer mode", "hides your name and lobby id", Category.GENERAL) {
+internal object StreamerMode : Feature("streamer_mode", "Streamer Mode", "hides your name and lobby id", Category.GENERAL) {
     private val hideName = toggle("hide_name", "hide your name", true)
     private val alias = text("alias", "shown instead of your name", "you")
     private val hideLobby = toggle("hide_lobby", "hide lobby id", true)

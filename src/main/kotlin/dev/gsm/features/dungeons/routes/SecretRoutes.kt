@@ -47,7 +47,7 @@ import java.io.IOException
 import kotlin.math.floor
 
 internal object SecretRoutes : Feature(
-    "secret_routes", "secret routes", "records and shows a route for each room",
+    "secret_routes", "Secret Routes", "records and shows a route for each room",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val pathColor = group("colors") { color("path_color", "path", 0x55FFFF) }

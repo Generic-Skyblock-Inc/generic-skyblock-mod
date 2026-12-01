@@ -17,7 +17,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 
 internal object ThunderSparks : Feature(
-    "thunder_sparks", "thunder sparks", "highlights thunder sparks you can see", Category.FISHING, setOf(SkyBlockIsland.CRIMSON_ISLE),
+    "thunder_sparks", "Thunder Sparks", "highlights thunder sparks you can see", Category.FISHING, setOf(SkyBlockIsland.CRIMSON_ISLE),
 ) {
     private val sparkColor = color("color", "color", 0xFFFFFF55.toInt())
 

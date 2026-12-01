@@ -8,7 +8,7 @@ import dev.gsm.ui.popup.ToastCorner
 import net.minecraft.sounds.SoundEvents
 
 internal object PopupAlerts : Feature(
-    "popup_alerts", "popup alerts", "", Category.GENERAL,
+    "popup_alerts", "Popup Alerts", "", Category.GENERAL,
     defaultEnabled = true,
 ) {
     val toastsEnabled = toggle("toasts_enabled", "toasts", true)

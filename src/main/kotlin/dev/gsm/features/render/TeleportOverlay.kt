@@ -34,7 +34,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 internal object TeleportOverlay : Feature(
-    "teleport_overlay", "teleport overlay", "marks where your teleport lands", Category.RENDER,
+    "teleport_overlay", "Teleport Overlay", "marks where your teleport lands", Category.RENDER,
 ) {
     private val transmission = dropdown(
         "transmission", "aote and aotv", TransmissionOverlay.entries.map { it.label }, TransmissionOverlay.ETHERWARP.label,

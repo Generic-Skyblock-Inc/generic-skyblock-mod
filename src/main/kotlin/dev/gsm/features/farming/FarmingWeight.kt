@@ -24,7 +24,7 @@ import java.util.EnumMap
 import java.util.Locale
 
 internal object FarmingWeight : Feature(
-    "farming_weight", "farming weight", "farming weight from your collections", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+    "farming_weight", "Farming Weight", "farming weight from your collections", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val display = hud("farming_weight", "farming weight", HudBounds(x = 8f, y = 182f), listOf(
         "farming weight: 12,345.67", "wheat: 1,234.56", "bonus: 410.25", "session: +3.42",

@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.minecraft.client.Minecraft
 
 internal object ChatUtils : Feature(
-    "chat_utils", "chat utilities", "small chat helpers", Category.CHAT, defaultEnabled = true,
+    "chat_utils", "Chat Utilities", "small chat helpers", Category.CHAT, defaultEnabled = true,
 ) {
     private val autoGg = group("party") { toggle("auto_gg", "auto gg") }
     private val compactDuplicates = group("chat filters") { toggle("compact_duplicates", "compact duplicate messages") }

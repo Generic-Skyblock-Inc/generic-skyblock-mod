@@ -33,7 +33,7 @@ import java.util.Locale
 import kotlin.math.ceil
 
 internal object PartyFinder : Feature(
-    "party_finder", "party finder", "party requirements and missing classes", Category.DUNGEONS,
+    "party_finder", "Party Finder", "party requirements and missing classes", Category.DUNGEONS,
     defaultEnabled = true,
 ) {
     private val highlightJoinable = toggle("highlight_joinable", "mark joinable parties", true)

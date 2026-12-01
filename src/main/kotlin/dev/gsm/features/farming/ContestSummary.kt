@@ -20,7 +20,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object ContestSummary : Feature(
-    "jacob_contest_summary", "jacob contest summary", "contest results and personal bests", Category.FARMING,
+    "jacob_contest_summary", "Jacob Contest Summary", "contest results and personal bests", Category.FARMING,
 ) {
     private val chatSummary = toggle("chat_summary", "chat summary", true)
     private val popup = toggle("popup", "popup", true)

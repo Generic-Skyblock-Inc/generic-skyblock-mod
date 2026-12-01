@@ -19,7 +19,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 
-internal object ItemDataCopy : Feature("item_data_copy", "copy item data", "keys that copy the hovered item", Category.GENERAL) {
+internal object ItemDataCopy : Feature("item_data_copy", "Copy Item Data", "keys that copy the hovered item", Category.GENERAL) {
     private val keys = ItemDataKind.entries.associateWith { kind -> keybind(kind.id, kind.label) }
     private val idInTooltip = toggle("id_in_tooltip", "show skyblock id in tooltips")
 

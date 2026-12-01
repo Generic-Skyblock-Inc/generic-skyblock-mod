@@ -33,7 +33,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal object GardenVisitors : Feature(
-    "garden_visitors", "visitor helpers", "visitor stats and alerts",
+    "garden_visitors", "Visitor Helpers", "visitor stats and alerts",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val statsHud = hud("visitor_stats", "visitor stats", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf(

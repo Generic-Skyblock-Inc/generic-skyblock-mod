@@ -210,7 +210,7 @@ class GsmClickGuiScreen internal constructor(
         draw.border(whole, UiTheme.outline, UiTheme.panelRadius)
         val overHeader = draw.hovered(header)
         draw.icon(category.icon, header.x + 17, header.cy, if (overHeader) UiTheme.text else UiTheme.secondary)
-        draw.text(category.uiName.lowercase(), header.x + 33, header.cy, maxWidth = header.w - 56, strong = true)
+        draw.text(category.uiName, header.x + 33, header.cy, maxWidth = header.w - 56, strong = true)
         draw.chevron(header.right - 14, header.cy, if (collapsed) Direction.DOWN else Direction.UP,
             if (overHeader) UiTheme.secondary else UiTheme.muted)
         if (collapsed || body.h <= 0f) return panel
@@ -231,7 +231,7 @@ class GsmClickGuiScreen internal constructor(
                 val color = if (active || !feature.toggleable) UiTheme.text else UiTheme.secondary
                 val settings = settingsAffordance(feature, row)
                 val textRight = settings?.x ?: row.right
-                draw.text(feature.name.lowercase(), row.x + 22, row.cy, color, maxWidth = textRight - row.x - 28)
+                draw.text(feature.name, row.x + 22, row.cy, color, maxWidth = textRight - row.x - 28)
                 if (settings != null) {
                     draw.icon(UiIcon.SETTINGS, settings.cx, settings.cy, if (draw.hovered(settings)) UiTheme.text else UiTheme.muted, 12f)
                 }
@@ -253,7 +253,7 @@ class GsmClickGuiScreen internal constructor(
         draw.withHoverSuppressed(featurePane.hasActivePopup) {
             val icon = if (feature === GsmSettings) UiIcon.SETTINGS else feature.category.icon
             draw.icon(icon, titleX + 8, modal.y + MODAL_HEADER / 2, UiTheme.secondary)
-            draw.title(feature.name.lowercase(), titleX + 24, modal.y + MODAL_HEADER / 2, modalClose.x - titleX - 32, UiTheme.modalTitleSize)
+            draw.title(feature.name, titleX + 24, modal.y + MODAL_HEADER / 2, modalClose.x - titleX - 32, UiTheme.modalTitleSize)
             draw.close(modalClose)
         }
         val pane = UiRect(modal.x, modal.y + MODAL_HEADER, modal.w, (modal.h - MODAL_HEADER).coerceAtLeast(0f))

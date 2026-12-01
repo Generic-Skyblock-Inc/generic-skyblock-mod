@@ -21,7 +21,7 @@ import net.minecraft.world.inventory.Slot
 import java.lang.ref.WeakReference
 
 internal object MarketOverlay : Feature(
-    "market_overlay", "ah & bazaar overlays", "highlights auctions and orders with market values", Category.ECONOMY,
+    "market_overlay", "AH & Bazaar Overlays", "highlights auctions and orders with market values", Category.ECONOMY,
     defaultEnabled = true,
 ) {
     private val highlightAhDeals = group("auctions") { toggle("highlight_ah_deals", "highlight auction deals", true) }

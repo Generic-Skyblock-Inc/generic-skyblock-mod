@@ -14,7 +14,7 @@ import net.minecraft.client.Minecraft
 import java.util.concurrent.CompletableFuture
 
 internal object CommandCompletions : Feature(
-    "command_completions", "command completions", "tab completes /warp, /pv, /visit and /gfs", Category.CHAT, defaultEnabled = true,
+    "command_completions", "Command Completions", "tab completes /warp, /pv, /visit and /gfs", Category.CHAT, defaultEnabled = true,
 ) {
     private val warpRepo by lazy { SkyHanniRepo.constant("Warps", CommandCompletionsLogic::parseWarps) }
     private var itemIdsFrom: NeuRepoIndex? = null

@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 
 internal object ChatMentions : Feature(
-    "chat_mentions", "chat mentions", "highlight your name or other words in chat", Category.CHAT, defaultEnabled = true,
+    "chat_mentions", "Chat Mentions", "highlight your name or other words in chat", Category.CHAT, defaultEnabled = true,
 ) {
     private val ownName = toggle("own_name", "your name", true)
     private val words = text("words", "other words").describedAs("comma separated")

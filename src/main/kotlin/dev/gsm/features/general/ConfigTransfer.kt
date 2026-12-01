@@ -25,7 +25,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 internal object ConfigTransfer : Feature(
-    "config_transfer", "config transfer", "share your config", Category.GENERAL,
+    "config_transfer", "Config Transfer", "share your config", Category.GENERAL,
     defaultEnabled = true, toggleable = false,
 ) {
     private val logger = LoggerFactory.getLogger(ConfigTransfer::class.java)

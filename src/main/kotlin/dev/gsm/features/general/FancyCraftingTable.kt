@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal object FancyCraftingTable : Feature(
-    "fancy_crafting_table", "fancy crafting table", "cleaner layout for the craft item menu", Category.GENERAL,
+    "fancy_crafting_table", "Fancy Crafting Table", "cleaner layout for the craft item menu", Category.GENERAL,
 ), ContainerOverlay {
     private const val CELL = 18
     private const val RESULT_SIZE = 26

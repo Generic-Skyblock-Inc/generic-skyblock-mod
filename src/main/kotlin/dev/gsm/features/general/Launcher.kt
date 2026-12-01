@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object Launcher : Feature(
-    "launcher", "launcher", "search bar for features, warps and commands", Category.GENERAL, defaultEnabled = true,
+    "launcher", "Launcher", "search bar for features, warps and commands", Category.GENERAL, defaultEnabled = true,
 ) {
     val openKey = keybind("open_key", "open key", "key.keyboard.right.control")
     private val logger = LoggerFactory.getLogger(Launcher::class.java)
@@ -80,7 +80,7 @@ internal object Launcher : Feature(
         val settings = LaunchAction("settings", keepOpen = false) { GsmUiBridge.openFeature(feature) }
         val toggle = if (feature.toggleable) LaunchAction("toggle", keepOpen = true) { feature.enabled = !feature.enabled } else null
         return LaunchEntry(
-            "feature:${feature.id}", LaunchKind.FEATURE, feature.name.lowercase(), feature.category.uiName.lowercase(),
+            "feature:${feature.id}", LaunchKind.FEATURE, feature.name, feature.category.uiName,
             primary = toggle ?: settings,
             secondary = settings.takeIf { toggle != null && feature.settings.isNotEmpty() },
             keywords = listOf(feature.description.lowercase()) + feature.settings.map { it.name.lowercase() },

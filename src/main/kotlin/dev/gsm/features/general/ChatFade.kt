@@ -5,7 +5,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.util.nowMs
 import net.minecraft.client.multiplayer.chat.GuiMessage
 
-internal object ChatFade : Feature("chat_fade", "chat fade in", "new chat messages fade in smoothly", Category.CHAT) {
+internal object ChatFade : Feature("chat_fade", "Chat Fade In", "new chat messages fade in smoothly", Category.CHAT) {
     private val durationMs = slider("duration_ms", "fade time ms", 200.0, 50.0..1000.0)
     private val clock = ChatFadeClock()
 

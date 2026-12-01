@@ -21,7 +21,7 @@ import org.slf4j.LoggerFactory
 import java.util.WeakHashMap
 
 internal object AttributeOverlay : Feature(
-    "attribute_overlay", "attribute overlay", "show attributes on item slots", Category.RENDER,
+    "attribute_overlay", "Attribute Overlay", "show attributes on item slots", Category.RENDER,
 ) {
     private val minimumLevel = slider("minimum_level", "minimum level", 1.0, 1.0..10.0)
     private val scale = slider("scale", "text scale", 0.57, 0.4..0.8)

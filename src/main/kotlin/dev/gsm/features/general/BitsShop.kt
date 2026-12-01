@@ -14,7 +14,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
 internal object BitsShop : Feature(
-    "bits_shop_value", "Coins per Bit", "shows coins per bit in the bits and community shops", Category.ECONOMY,
+    "bits_shop_value", "Coins Per Bit", "shows coins per bit in the bits and community shops", Category.ECONOMY,
     defaultEnabled = true,
 ) {
     init {

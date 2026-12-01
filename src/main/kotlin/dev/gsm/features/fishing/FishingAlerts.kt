@@ -23,7 +23,7 @@ import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
 
-internal object FishingAlerts : Feature("fishing_alerts", "fishing alerts", "fishing reminders and warnings", Category.FISHING) {
+internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fishing reminders and warnings", Category.FISHING) {
     private val baitSack = group("gear") {
         toggle("bait_sack_disabled", "bait sack disabled", true).describedAs("open your bait sack once to sync")
     }

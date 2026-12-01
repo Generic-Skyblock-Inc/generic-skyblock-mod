@@ -21,7 +21,7 @@ import net.minecraft.world.item.ItemStack
 import java.util.WeakHashMap
 import kotlin.math.roundToLong
 
-internal object BestiaryTracker : Feature("bestiary_tracker", "bestiary tracker", "kills to the next bestiary tier", Category.GENERAL) {
+internal object BestiaryTracker : Feature("bestiary_tracker", "Bestiary Tracker", "kills to the next bestiary tier", Category.GENERAL) {
     private val menuBadges = toggle("menu_badges", "kills left in bestiary menu", true)
     private val maxRows = slider("max_rows", "max mobs shown", 3.0, 1.0..8.0)
     private val display = hud("hud", "bestiary tracker", HudBounds(x = 8f, y = 146f),

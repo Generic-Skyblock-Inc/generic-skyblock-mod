@@ -28,7 +28,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal object FishingStats : Feature(
-    "fishing_stats", "fishing stats", "fishing rates, festival sharks and personal bests", Category.FISHING,
+    "fishing_stats", "Fishing Stats", "fishing rates, festival sharks and personal bests", Category.FISHING,
 ) {
     private val efficiency = group("efficiency") { toggle("efficiency", "efficiency tracker", true) }
     private val efficiencyHud = group("efficiency") {

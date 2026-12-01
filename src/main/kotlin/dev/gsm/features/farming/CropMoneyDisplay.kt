@@ -20,7 +20,7 @@ import net.minecraft.client.Minecraft
 import java.util.EnumMap
 
 internal object CropMoneyDisplay : Feature(
-    "crop_money_per_hour", "crop money per hour", "coins per hour for each crop you farm", Category.FARMING,
+    "crop_money_per_hour", "Crop Money Per Hour", "coins per hour for each crop you farm", Category.FARMING,
     setOf(SkyBlockIsland.GARDEN),
 ) {
     private val display = hud("crop_money", "money per hour", HudBounds(x = 8f, y = 182f), listOf(

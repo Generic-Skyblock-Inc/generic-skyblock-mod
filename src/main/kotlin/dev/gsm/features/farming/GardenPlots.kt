@@ -27,7 +27,7 @@ import kotlin.math.floor
 import kotlin.math.sqrt
 
 internal object GardenPlots : Feature(
-    "garden_plots", "plot borders", "plot borders and pest waypoints",
+    "garden_plots", "Plot Borders", "plot borders and pest waypoints",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val currentBorder = toggle("current_border", "Current plot border", true)

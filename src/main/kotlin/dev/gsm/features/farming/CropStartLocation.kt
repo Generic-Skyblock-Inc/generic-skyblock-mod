@@ -25,7 +25,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 internal object CropStartLocation : Feature(
-    "crop_start_location", "crop start location", "marks where you started each crop", Category.FARMING,
+    "crop_start_location", "Crop Start Location", "marks where you started each crop", Category.FARMING,
     setOf(SkyBlockIsland.GARDEN),
 ) {
     private val mode = dropdown("mode", "show", Mode.entries.map { it.label }, Mode.BOTH.label)

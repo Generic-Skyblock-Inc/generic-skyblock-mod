@@ -28,7 +28,7 @@ import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
 
-internal object ChatTools : Feature("chat_tools", "chat tools", "copy, peek, search and timestamps", Category.CHAT) {
+internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, search and timestamps", Category.CHAT) {
     private val copyOnRightClick = group("copy") { toggle("copy_right_click", "right click to copy", true) }
     private val copyKey = group("copy") { keybind("copy_key", "copy hovered message key") }
     private val peekKey = group("peek") { keybind("peek_key", "peek chat key") }

@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 internal object CommandAliases : Feature(
-    "command_aliases", "command aliases", "short commands you type that run a longer one", Category.CHAT,
+    "command_aliases", "Command Aliases", "short commands you type that run a longer one", Category.CHAT,
 ) {
     private val logger = LoggerFactory.getLogger(CommandAliases::class.java)
     val aliases by lazy { ShortcutRegistry(GsmPaths.default.let { paths -> paths.resolveFile(paths.shortcutsFile) }) }

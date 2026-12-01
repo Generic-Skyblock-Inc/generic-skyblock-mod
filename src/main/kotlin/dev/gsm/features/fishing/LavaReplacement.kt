@@ -20,7 +20,7 @@ internal enum class LavaIsland(val label: String, val island: SkyBlockIsland) {
 }
 
 internal object LavaReplacement : Feature(
-    "lava_replacement", "lava replacement", "renders lava as water", Category.FISHING,
+    "lava_replacement", "Lava Replacement", "renders lava as water", Category.FISHING,
 ) {
     private val replacedIslands = multiSelect("islands", "islands", LavaIsland.entries.map { it.label }, setOf(LavaIsland.CRIMSON_ISLE.label))
     private val hideFog = toggle("hide_lava_fog", "hide lava fog", true)
