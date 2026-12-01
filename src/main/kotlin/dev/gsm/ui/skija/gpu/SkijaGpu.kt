@@ -88,11 +88,13 @@ internal sealed interface GpuSkijaBackend {
 }
 
 private class GlBackend : GpuSkijaBackend {
-    private val renderer = GlSkijaRenderer()
-    override fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit) =
-        renderer.render((target.texture as GlTexture).glId(), target.width, target.height, draw)
+    private val renderer = GlSkijaRenderer<GlTexture>()
+    override fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit) {
+        val texture = target.texture as GlTexture
+        renderer.render(texture, texture.glId(), target.width, target.height, draw)
+    }
 
-    fun releaseTarget(textureId: Int) = renderer.releaseTarget(textureId)
+    fun releaseTarget(texture: GlTexture) = renderer.releaseTarget(texture)
 
     override fun close(abandon: Boolean) = if (abandon) renderer.abandon() else renderer.close()
 }
@@ -241,7 +243,7 @@ internal object SkijaGpu {
             return
         }
         when (backend) {
-            is GlBackend -> (texture as? GlTexture)?.let { backend.releaseTarget(it.glId()) }
+            is GlBackend -> (texture as? GlTexture)?.let(backend::releaseTarget)
             is VulkanBackend -> (texture as? VulkanGpuTexture)?.let(backend::releaseTarget)
         }
     }

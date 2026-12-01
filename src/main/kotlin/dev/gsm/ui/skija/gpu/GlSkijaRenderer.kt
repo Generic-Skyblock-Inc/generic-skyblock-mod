@@ -22,19 +22,20 @@ import org.lwjgl.opengl.GL40C
 import org.lwjgl.opengl.GL43C
 import org.lwjgl.system.MemoryStack
 import java.nio.ByteBuffer
+import java.util.IdentityHashMap
 
-internal class GlSkijaRenderer : AutoCloseable {
+internal class GlSkijaRenderer<T : Any> : AutoCloseable {
     private var context: DirectContext? = null
-    private var target: GlTarget? = null
+    private val targets = IdentityHashMap<T, GlTarget>()
 
-    fun render(textureId: Int, width: Int, height: Int, draw: (Canvas) -> Unit) {
+    fun render(texture: T, textureId: Int, width: Int, height: Int, draw: (Canvas) -> Unit) {
         require(width > 0 && height > 0) { "Render target must not be empty: ${width}x$height" }
         val saved = GlStateSnapshot.capture()
         try {
             val skia = context ?: DirectContext.makeGL().also { context = it }
             GlStateSnapshot.neutralize()
             skia.resetGLAll()
-            val current = targetFor(skia, textureId, width, height)
+            val current = targetFor(skia, texture, textureId, width, height)
             val canvas = current.surface.canvas
             canvas.clear(0)
             val saveCount = canvas.saveCount
@@ -50,42 +51,56 @@ internal class GlSkijaRenderer : AutoCloseable {
         }
     }
 
-    private fun targetFor(skia: DirectContext, textureId: Int, width: Int, height: Int): GlTarget =
-        target?.takeIf { it.textureId == textureId && it.width == width && it.height == height } ?: run {
-            detachTarget()?.close()
-            GlTarget.create(skia, textureId, width, height).also { target = it }
+    private fun targetFor(skia: DirectContext, texture: T, textureId: Int, width: Int, height: Int): GlTarget =
+        targets[texture]?.takeIf { it.textureId == textureId && it.width == width && it.height == height } ?: run {
+            targets.remove(texture)?.close()
+            GlTarget.create(skia, textureId, width, height).also { targets[texture] = it }
         }
 
-    fun releaseTarget(textureId: Int) {
-        if (target?.textureId != textureId) return
+    fun releaseTarget(texture: T) {
+        if (texture !in targets) return
         val saved = GlStateSnapshot.capture()
         try {
-            detachTarget()?.close()
+            targets.remove(texture)?.close()
         } finally {
             saved.restore()
         }
     }
-
-    private fun detachTarget(): GlTarget? = target.also { target = null }
 
     fun abandon() {
         val skia = context
         context = null
         skia.use {
             it?.abandon()
-            detachTarget()?.releaseSkija()
+            releaseTargets(GlTarget::releaseSkija)
         }
     }
 
     override fun close() {
         val skia = context
-        val saved = if (skia != null || target != null) GlStateSnapshot.capture() else null
+        val saved = if (skia != null || targets.isNotEmpty()) GlStateSnapshot.capture() else null
         context = null
         try {
-            skia.use { detachTarget()?.close() }
+            skia.use { releaseTargets(GlTarget::close) }
         } finally {
             saved?.restore()
         }
+    }
+
+    private fun releaseTargets(release: (GlTarget) -> Unit) {
+        val iterator = targets.values.iterator()
+        var failure: Throwable? = null
+        while (iterator.hasNext()) {
+            val target = iterator.next()
+            iterator.remove()
+            try {
+                release(target)
+            } catch (error: Throwable) {
+                if (failure == null) failure = error
+                else if (failure !== error) failure.addSuppressed(error)
+            }
+        }
+        failure?.let { throw it }
     }
 
     private class GlTarget(
