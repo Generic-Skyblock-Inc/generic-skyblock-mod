@@ -58,7 +58,7 @@ internal class UiDraw(
     private val bounds: PaintBounds? = null,
 ) {
     private val paint = sharedPaint ?: Paint().setAntiAlias(true).also { sharedPaint = it }
-    private val hairline = floor(pixelsPerUnit).coerceAtLeast(1f) / pixelsPerUnit
+    val hairline = floor(pixelsPerUnit).coerceAtLeast(1f) / pixelsPerUnit
 
     fun hovered(box: UiRect) = !hover.suppressed && box.contains(mouseX, mouseY)
 
@@ -111,6 +111,19 @@ internal class UiDraw(
         }
     }
 
+    fun outlined(box: UiRect, color: Int, outline: Int, radius: Float = UiTheme.controlRadius) {
+        val edges = snap(box)
+        val inner = edges.inset(hairline)
+        val innerRadius = (radius - hairline).coerceAtLeast(0f)
+        if (color ushr 24 == 0xFF) {
+            fill(edges, outline, radius)
+            fill(inner, color, innerRadius)
+        } else {
+            fill(inner, color, innerRadius)
+            border(edges, outline, radius)
+        }
+    }
+
     fun shadow(box: UiRect, radius: Float = UiTheme.panelRadius) {
         val blur = shadowBlur ?: MaskFilter.makeBlur(FilterBlurMode.NORMAL, SHADOW_SIGMA).also { shadowBlur = it }
         painted(box.x, box.y + SHADOW_OFFSET, box.right, box.bottom + SHADOW_OFFSET, SHADOW_SIGMA * 3)
@@ -124,13 +137,11 @@ internal class UiDraw(
     }
 
     fun panel(box: UiRect, color: Int = UiTheme.popup, radius: Float = UiTheme.panelRadius) {
-        fill(box, color, radius)
-        border(box, UiTheme.outline, radius)
+        outlined(box, color, UiTheme.outline, radius)
     }
 
     fun card(box: UiRect, color: Int = UiTheme.raised) {
-        fill(box, color, UiTheme.cardRadius)
-        border(box, UiTheme.divider, UiTheme.cardRadius)
+        outlined(box, color, UiTheme.divider, UiTheme.cardRadius)
     }
 
     fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float = 1f, cap: PaintStrokeCap = PaintStrokeCap.BUTT) {
@@ -234,8 +245,7 @@ internal class UiDraw(
         while (shown.isNotEmpty() && width(shown) + padding * 2 > maxWidth) shown = shown.dropLast(1)
         if (shown.isEmpty()) return
         val strip = UiRect(cx - width(shown) / 2 - padding, cy - HINT_HEIGHT / 2, width(shown) + padding * 2, HINT_HEIGHT)
-        fill(strip, UiTheme.frame, strip.h / 2)
-        border(strip, UiTheme.outline, strip.h / 2)
+        outlined(strip, UiTheme.frame, UiTheme.outline, strip.h / 2)
         var x = strip.x + padding
         for (hint in shown) {
             text(hint.input, x, cy, UiTheme.secondary, size)
@@ -272,14 +282,14 @@ internal class UiDraw(
 
     fun face(box: UiRect, active: Boolean = false) {
         val over = hovered(box)
-        fill(box, if (over && pressed) UiTheme.pressed else if (over) UiTheme.hover else UiTheme.input, UiTheme.controlRadius)
-        border(box, if (active) UiTheme.accent else if (over) UiTheme.edge else UiTheme.outline)
+        outlined(box, if (over && pressed) UiTheme.pressed else if (over) UiTheme.hover else UiTheme.input,
+            if (active) UiTheme.accent else if (over) UiTheme.edge else UiTheme.outline)
     }
 
     fun button(box: UiRect, label: String, mono: Boolean = false, active: Boolean = false) {
         val over = hovered(box)
-        fill(box, if (over && pressed) UiTheme.pressed else if (over) UiTheme.selected else UiTheme.hover, UiTheme.controlRadius)
-        border(box, if (active) UiTheme.accent else if (over) UiTheme.edge else UiTheme.outline)
+        outlined(box, if (over && pressed) UiTheme.pressed else if (over) UiTheme.selected else UiTheme.hover,
+            if (active) UiTheme.accent else if (over) UiTheme.edge else UiTheme.outline)
         centered(label, box, if (over || active) UiTheme.text else UiTheme.secondary, if (mono) UiTheme.smallSize else UiTheme.bodySize, mono)
     }
 
@@ -290,8 +300,7 @@ internal class UiDraw(
     }
 
     fun field(box: UiRect, focused: Boolean) {
-        fill(box, UiTheme.input, UiTheme.controlRadius)
-        border(box, if (focused) UiTheme.accent else if (hovered(box)) UiTheme.edge else UiTheme.outline)
+        outlined(box, UiTheme.input, if (focused) UiTheme.accent else if (hovered(box)) UiTheme.edge else UiTheme.outline)
     }
 
     fun rowHover(box: UiRect, highlighted: Boolean = false, radius: Float = UiTheme.controlRadius) {
@@ -367,8 +376,7 @@ internal class UiDraw(
             fill(box, UiTheme.accent, UiTheme.markRadius)
             check(box.cx, box.cy, UiTheme.onAccent)
         } else {
-            fill(box, UiTheme.input, UiTheme.markRadius)
-            border(box, if (hovered(box)) UiTheme.secondary else UiTheme.edge, UiTheme.markRadius)
+            outlined(box, UiTheme.input, if (hovered(box)) UiTheme.secondary else UiTheme.edge, UiTheme.markRadius)
         }
     }
 

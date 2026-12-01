@@ -55,8 +55,7 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
         val height = PADDING + FIELD_HEIGHT + GAP + listHeight + FOOTER_HEIGHT
         panel = UiRect((screen.w - width) / 2, (screen.h * .2f).coerceAtMost(screen.h - height).coerceAtLeast(0f), width, height)
         draw.shadow(panel, UiTheme.frameRadius)
-        draw.fill(panel, UiTheme.panel, UiTheme.frameRadius)
-        draw.border(panel, UiTheme.outline, UiTheme.frameRadius)
+        draw.outlined(panel, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
 
         val field = UiRect(panel.x + PADDING, panel.y + PADDING, panel.w - PADDING * 2, FIELD_HEIGHT)
         search.draw(draw, field, placeholder(), icon = true)
@@ -149,8 +148,7 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
     private fun drawHint(draw: UiDraw, hint: UiHint, x: Float, cy: Float): Float {
         val keyWidth = SkijaFonts.measureWidth(hint.input, UiTheme.smallSize) + KEY_PADDING * 2
         val key = UiRect(x, cy - KEY_HEIGHT / 2, keyWidth, KEY_HEIGHT)
-        draw.fill(key, UiTheme.raised, UiTheme.markRadius)
-        draw.border(key, UiTheme.outline, UiTheme.markRadius)
+        draw.outlined(key, UiTheme.raised, UiTheme.outline, UiTheme.markRadius)
         draw.text(hint.input, key.x + KEY_PADDING, cy, UiTheme.secondary, UiTheme.smallSize)
         val labelX = key.right + 6
         draw.text(hint.effect, labelX, cy, UiTheme.muted, UiTheme.smallSize)

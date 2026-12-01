@@ -205,8 +205,8 @@ class GsmClickGuiScreen internal constructor(
         val (category, whole, header, body) = panel
         val x = header.x
         draw.shadow(whole)
-        draw.fill(whole, UiTheme.panel, UiTheme.panelRadius)
-        draw.clipped(whole, UiTheme.panelRadius) { draw.fill(header, UiTheme.raised) }
+        draw.outlined(whole, UiTheme.panel, UiTheme.outline, UiTheme.panelRadius)
+        draw.clipped(whole.inset(draw.hairline), UiTheme.panelRadius - draw.hairline) { draw.fill(header, UiTheme.raised) }
         draw.border(whole, UiTheme.outline, UiTheme.panelRadius)
         val overHeader = draw.hovered(header)
         draw.icon(category.icon, header.x + 17, header.cy, if (overHeader) UiTheme.text else UiTheme.secondary)
@@ -248,8 +248,7 @@ class GsmClickGuiScreen internal constructor(
         modalClose = UiRect(modal.right - FeaturePane.PADDING - 22, modal.y + (MODAL_HEADER - 28) / 2, 28f, 28f)
         draw.fill(screen, UiTheme.scrim)
         draw.shadow(modal, UiTheme.frameRadius)
-        draw.fill(modal, UiTheme.panel, UiTheme.frameRadius)
-        draw.border(modal, UiTheme.outline, UiTheme.frameRadius)
+        draw.outlined(modal, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
         val titleX = modal.x + FeaturePane.PADDING
         draw.withHoverSuppressed(featurePane.hasActivePopup) {
             val icon = if (feature === GsmSettings) UiIcon.SETTINGS else feature.category.icon

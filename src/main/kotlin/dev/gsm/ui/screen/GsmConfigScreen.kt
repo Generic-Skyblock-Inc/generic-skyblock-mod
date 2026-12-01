@@ -77,8 +77,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         val header = main.copy(h = MenuCards.HEADER_HEIGHT)
         val content = UiRect(main.x, header.bottom, main.w, (main.h - MenuCards.HEADER_HEIGHT).coerceAtLeast(0f))
         draw.shadow(frame, UiTheme.frameRadius)
-        draw.fill(frame, UiTheme.panel, UiTheme.frameRadius)
-        draw.clipped(frame, UiTheme.frameRadius) { draw.fill(sidebar, UiTheme.frame) }
+        draw.outlined(frame, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
+        draw.clipped(frame.inset(draw.hairline), UiTheme.frameRadius - draw.hairline) { draw.fill(sidebar, UiTheme.frame) }
         draw.rule(sidebar.right, frame.y, frame.bottom)
         draw.border(frame, UiTheme.outline, UiTheme.frameRadius)
 

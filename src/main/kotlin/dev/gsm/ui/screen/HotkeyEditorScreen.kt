@@ -78,7 +78,7 @@ internal class HotkeyEditorScreen(
         val body = UiRect(frame.x, header.bottom, frame.w, (frame.bottom - header.bottom).coerceAtLeast(0f))
 
         draw.shadow(frame, UiTheme.frameRadius)
-        draw.fill(frame, UiTheme.panel, UiTheme.frameRadius)
+        draw.outlined(frame, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
         draw.divider(frame.x, frame.right, header.bottom)
         draw.border(frame, UiTheme.outline, UiTheme.frameRadius)
 
@@ -208,8 +208,7 @@ internal class HotkeyEditorScreen(
     }
 
     private fun drawIslandGrid(draw: UiDraw, draft: HotkeyDraft, area: UiRect) {
-        draw.fill(area, UiTheme.frame, UiTheme.cardRadius)
-        draw.border(area, UiTheme.divider, UiTheme.cardRadius)
+        draw.outlined(area, UiTheme.frame, UiTheme.divider, UiTheme.cardRadius)
         val inner = area.inset(GRID_PAD)
         val cellWidth = gridCellWidth(inner.w)
         val columns = gridColumns(inner.w)

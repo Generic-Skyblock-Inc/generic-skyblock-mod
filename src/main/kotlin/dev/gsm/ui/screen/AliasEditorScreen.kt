@@ -138,8 +138,8 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         val overridden = overriddenDefaults()
 
         draw.shadow(frame, UiTheme.frameRadius)
-        draw.fill(frame, UiTheme.panel, UiTheme.frameRadius)
-        draw.clipped(frame, UiTheme.frameRadius) {
+        draw.outlined(frame, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
+        draw.clipped(frame.inset(draw.hairline), UiTheme.frameRadius - draw.hairline) {
             draw.fill(layout.rightPane, UiTheme.frame)
         }
         draw.divider(frame.x, frame.right, layout.header.bottom)
@@ -345,8 +345,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         overridden: Set<String>,
         seconds: Float,
     ) {
-        draw.fill(box, UiTheme.panel, UiTheme.cardRadius)
-        draw.border(box, UiTheme.divider, UiTheme.cardRadius)
+        draw.outlined(box, UiTheme.panel, UiTheme.divider, UiTheme.cardRadius)
 
         val head = box.copy(h = GROUP_HEADER_HEIGHT)
         val toggleBox = UiRect(head.right - 10f - MINI_TOGGLE_W, head.cy - MINI_TOGGLE_H / 2, MINI_TOGGLE_W, MINI_TOGGLE_H)
@@ -421,8 +420,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
             over -> UiTheme.hover
             else -> UiTheme.raised
         }
-        draw.fill(card, bg, UiTheme.controlRadius)
-        draw.border(card, if (overridden) UiTheme.accent(0x4D) else UiTheme.divider, UiTheme.controlRadius)
+        draw.outlined(card, bg, if (overridden) UiTheme.accent(0x4D) else UiTheme.divider, UiTheme.controlRadius)
 
         val textRight: Float
         if (overridden) {

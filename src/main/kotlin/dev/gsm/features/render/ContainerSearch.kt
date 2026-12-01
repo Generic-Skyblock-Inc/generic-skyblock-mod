@@ -81,7 +81,7 @@ internal object StorageSearchCarry {
 }
 
 internal object ContainerSearch : Feature(
-    "container_search", "container search", "search inventory and item list", Category.RENDER,
+    "container_search", "Container Search", "search inventory and item list", Category.RENDER,
     defaultEnabled = true,
 ) {
     private const val UNITS_PER_GUI = UiTheme.controlHeight / ContainerSearchBar.HEIGHT
@@ -371,8 +371,7 @@ internal object ContainerSearch : Feature(
         val box = UiRect(0f, 0f, ContainerSearchBar.WIDTH * UNITS_PER_GUI, UiTheme.controlHeight)
         val radius = box.h / 2
         if (look.active) draw.fill(box.inset(-FOCUS_RING), UiTheme.accent(0x40), radius + FOCUS_RING)
-        draw.fill(box, UiTheme.input, radius)
-        draw.border(box, if (look.active) UiTheme.accent else UiTheme.outline, radius)
+        draw.outlined(box, UiTheme.input, if (look.active) UiTheme.accent else UiTheme.outline, radius)
         draw.search(box.x + 16, box.cy, if (look.active) UiTheme.accent else UiTheme.secondary)
 
         var contentRight = box.right - 12

@@ -64,12 +64,10 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         prefix: String = "",
         size: Float = UiTheme.bodySize,
         quiet: Boolean = false,
+        background: Boolean = true,
     ) {
-        if (quiet && !active && !draw.hovered(box)) {
-            draw.fill(box, UiTheme.input, UiTheme.controlRadius)
-            draw.border(box, UiTheme.divider)
-        } else {
-            draw.field(box, active)
+        if (background) {
+            if (quiet && !active && !draw.hovered(box)) draw.outlined(box, UiTheme.input, UiTheme.divider) else draw.field(box, active)
         }
         draw.clipped(box) {
             if (icon) draw.search(box.x + 13, box.cy, if (active) UiTheme.text else UiTheme.secondary)
