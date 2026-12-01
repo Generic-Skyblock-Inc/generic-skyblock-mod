@@ -50,11 +50,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             }
         }
         placements = HudManager.arrangePreview(measured, viewport, drag?.setting)
-        val selectedPlacement = active()
-        for (placement in placements) {
-            if (placement !== selectedPlacement) placement.draw(graphics, font, style, dimmed = !placement.widget.feature.enabled)
-        }
-        selectedPlacement?.draw(graphics, font, style, dimmed = !selectedPlacement.widget.feature.enabled)
+        HudManager.drawPlacements(graphics, placements, font, style, preview = true, selected = active())
     }
 
     internal override fun draw(draw: UiDraw, seconds: Float) {

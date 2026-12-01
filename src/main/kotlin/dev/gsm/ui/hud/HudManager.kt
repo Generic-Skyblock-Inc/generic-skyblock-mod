@@ -8,6 +8,7 @@ import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Feature
 import dev.gsm.features.general.GsmSettings
+import dev.gsm.ui.skija.SkijaNatives
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -152,6 +153,10 @@ object HudManager {
 
     internal fun register() {
         check(subscriptions.isEmpty())
+        SkijaHudText.register {
+            clearPreparedContent()
+            textMeasurements.clear()
+        }
         subscriptions = listOf(
             GsmMod.events.subscribe<HudRenderEvent>(handler = ::render),
             GsmMod.events.subscribe<ClientTickEvent> { clearPreparedContent() },
@@ -167,6 +172,7 @@ object HudManager {
     internal fun close() {
         subscriptions.forEach(AutoCloseable::close)
         subscriptions = emptyList()
+        SkijaHudText.close()
         clearPreparedContent()
         contentContext = null
         textMeasurements.clear()
@@ -269,11 +275,14 @@ object HudManager {
         val size: HudSize,
         val rect: HudRect,
         val scale: Float,
-        private val measurement: HudTextMeasurement?,
+        val measurement: HudTextMeasurement?,
         val bounds: HudBounds = widget.setting.bounds,
     ) {
         fun layoutBounds(bounds: HudBounds): HudBounds =
             if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height)
+
+        fun textColor(color: Int, dimmed: Boolean): Int =
+            if (dimmed) ARGB.color(ARGB.alpha(color) * DIMMED_ALPHA / 255, color) else color
 
         fun draw(graphics: GuiGraphicsExtractor, font: Font, style: HudStyle, dimmed: Boolean = false) {
             content.drawCustom?.let { draw ->
@@ -289,8 +298,7 @@ object HudManager {
                     graphics.fill(0, 0, ceil(rect.width / scale).toInt(), ceil(rect.height / scale).toInt(), style.background)
                 }
                 for (span in checkNotNull(measurement).spans) {
-                    val color = if (dimmed) ARGB.color(ARGB.alpha(span.color) * DIMMED_ALPHA / 255, span.color) else span.color
-                    graphics.text(font, span.text, span.x, span.y, color, style.shadow)
+                    graphics.text(font, span.text, span.x, span.y, textColor(span.color, dimmed), style.shadow)
                 }
             } finally {
                 pose.popMatrix()
@@ -348,6 +356,26 @@ object HudManager {
         }
     }
 
+    internal fun drawPlacements(
+        graphics: GuiGraphicsExtractor, placements: List<Placement>, font: Font, style: HudStyle,
+        preview: Boolean = false, selected: Placement? = null,
+    ) {
+        val ordered = if (selected == null) placements else placements.filter { it !== selected } + selected
+        val trial = GsmSettings.skijaHudText.value && SkijaNatives.isReady
+        if (trial) {
+            SkijaHudText.render(graphics, font, style, ordered.filter { it.usesSkijaText() }, preview)
+        } else {
+            SkijaHudText.clearLayer()
+        }
+        for (placement in ordered) {
+            if (!trial || !placement.usesSkijaText()) {
+                placement.draw(graphics, font, style, dimmed = preview && !placement.widget.feature.enabled)
+            }
+        }
+    }
+
+    private fun Placement.usesSkijaText(): Boolean = !widget.everyFrame && content.drawCustom == null
+
     private fun render(event: HudRenderEvent) {
         val vanillaSidebar = vanillaSidebarThisFrame
         vanillaSidebarThisFrame = null
@@ -359,8 +387,6 @@ object HudManager {
         if (guiW <= 0 || guiH <= 0) return
         val style = style()
         val viewport = HudSize(guiW.toFloat(), guiH.toFloat())
-        for (placement in arrange(placements(viewport, preview = false, style), viewport, vanillaSidebar)) {
-            placement.draw(graphics, client.font, style)
-        }
+        drawPlacements(graphics, arrange(placements(viewport, preview = false, style), viewport, vanillaSidebar), client.font, style)
     }
 }

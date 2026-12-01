@@ -17,6 +17,7 @@ object GsmSettings : Feature(
     val accent = group(MENU) { color("accent_color", "Accent color", UiTheme.DEFAULT_ACCENT) }
     private val hudFontChoice = group(HUD) { dropdown("hud_font", "Font", HudFont.entries.map(HudFont::label), HudFont.MINECRAFT.label) }
     val hudShadow = group(HUD) { toggle("hud_shadow", "Text shadow", true) }
+    val skijaHudText = group(HUD) { toggle("skija_hud_text", "Skija HUD text", true) }
     val hudOpacity = group(HUD) { slider("hud_opacity", "Background opacity", 0.0, 0.0..1.0) }
 
     val usesClickGui get() = uiMode.value == CLICK_GUI_MODE
