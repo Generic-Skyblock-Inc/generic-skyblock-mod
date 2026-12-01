@@ -1,4 +1,4 @@
-# generic skyblock mod
+# Generic Skyblock Mod
 
 [![downloads](https://img.shields.io/github/downloads/Generic-Skyblock-Inc/generic-skyblock-mod/total?style=for-the-badge&logo=github&label=downloads)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases)
 [![latest release](https://img.shields.io/github/v/release/Generic-Skyblock-Inc/generic-skyblock-mod?style=for-the-badge&label=latest)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest)
