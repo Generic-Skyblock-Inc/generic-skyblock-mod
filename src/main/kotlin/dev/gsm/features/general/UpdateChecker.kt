@@ -45,8 +45,8 @@ internal object UpdateChecker : Feature(
 ) {
     private val logger = LoggerFactory.getLogger(UpdateChecker::class.java)
     private const val DEFAULT_UPDATE_URL = "https://genericskyblockmod.com"
-    private const val RELEASES_URL = "https://api.github.com/repos/Generic-Skyblock-Incorporated/generic-skyblock-mod/releases/latest"
-    private const val RELEASE_PAGE_PREFIX = "https://github.com/Generic-Skyblock-Incorporated/generic-skyblock-mod/"
+    private const val RELEASES_URL = "https://api.github.com/repos/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest"
+    private const val RELEASE_PAGE_PREFIX = "https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/"
     private const val MAX_METADATA_BYTES = 512 * 1024
     private const val MAX_JAR_BYTES = 25L * 1024 * 1024
     private val assetName = Regex("""^gsm-[0-9]+(?:\.[0-9]+)*-[0-9]+\.[0-9]+\.[0-9]+\.jar$""")
