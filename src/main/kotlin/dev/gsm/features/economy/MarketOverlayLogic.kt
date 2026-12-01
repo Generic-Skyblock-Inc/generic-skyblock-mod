@@ -29,7 +29,7 @@ internal object MarketOverlayLogic {
         val showStackValues: Boolean,
         val showUnitPrice: Boolean,
     )
-    data class Highlight(val color: Int, val label: String)
+    data class Highlight(val color: Int, val label: String, val badge: String = label)
     data class SlotAnalysis(val highlight: Highlight?, val tooltip: List<String>)
 
     class Cache {
@@ -177,8 +177,8 @@ internal object MarketOverlayLogic {
         val highlight = when (menu) {
             Menu.AUCTION -> if (settings.highlightDeals && listing?.kind == AuctionPriceKind.BIN && percent != null) {
                 when (classifyDeal(percent, settings.underpricedPct, settings.overpricedPct)) {
-                    Deal.UNDERPRICED -> Highlight(GREEN, "${percent.roundToInt()}%")
-                    Deal.OVERPRICED -> Highlight(RED, "+${percent.roundToInt()}%")
+                    Deal.UNDERPRICED -> Highlight(GREEN, "${percent.roundToInt()}%", "${-percent.roundToInt()}")
+                    Deal.OVERPRICED -> Highlight(RED, "+${percent.roundToInt()}%", "${percent.roundToInt()}")
                     Deal.FAIR -> null
                 }
             } else null

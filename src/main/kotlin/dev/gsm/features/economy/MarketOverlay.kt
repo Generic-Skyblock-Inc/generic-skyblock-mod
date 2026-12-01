@@ -85,8 +85,8 @@ internal object MarketOverlay : Feature(
             event.highlightSlot(slot, highlight.color)
             val stacked = slot.item.count > 1
             val x = slotScreenX(event.screen, slot)
-            val y = slotScreenY(event.screen, slot) + if (stacked) 3 else 8
-            drawFittedSlotBadge(event.graphics, x, y, highlight.label, -1, if (stacked) 0.55f else 0.65f)
+            val y = slotScreenY(event.screen, slot) + if (stacked) 0 else 6
+            drawFittedSlotBadge(event.graphics, x, y, highlight.badge, -1, if (stacked) 0.75f else 1f)
         }
     }
 
