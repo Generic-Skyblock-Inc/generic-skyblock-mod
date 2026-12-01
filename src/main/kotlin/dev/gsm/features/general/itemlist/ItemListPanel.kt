@@ -33,6 +33,9 @@ internal class ItemListPanel(
     private val setColumns: (Int) -> Unit,
     private val sort: () -> ItemSort,
     private val setSort: (ItemSort) -> Unit,
+    private val reversed: () -> Boolean,
+    private val setReversed: (Boolean) -> Unit,
+    private val prices: (ItemSort) -> SortPrices,
     private val searchLore: () -> Boolean,
     private val favourites: () -> Set<String>,
     private val externalSearch: () -> ContainerSearchState? = { null },
@@ -41,6 +44,8 @@ internal class ItemListPanel(
         val catalog: ItemCatalog,
         val query: String,
         val sort: ItemSort,
+        val reversed: Boolean,
+        val priceVersion: Long,
         val searchLore: Boolean,
         val favourites: Set<String>,
         val onlyFavourites: Boolean,
@@ -191,6 +196,7 @@ internal class ItemListPanel(
         }
         if (search.active) search.setFocused(false)
         PanelControl.entries.firstOrNull { current.controlBounds(it).contains(mouseX, mouseY) }?.let {
+            if (it == PanelControl.SORT && button == OverlayButton.RIGHT) setReversed(!reversed())
             if (button == OverlayButton.LEFT) when (it) {
                 PanelControl.PREVIOUS -> turnPage(-1)
                 PanelControl.NEXT -> turnPage(1)
@@ -261,14 +267,17 @@ internal class ItemListPanel(
     private fun entries(currentCatalog: ItemCatalog, activeSearch: ContainerSearchState): List<CatalogEntry> {
         val query = activeSearch.query
         val currentSort = sort()
+        val reverse = reversed()
+        val sortPrices = prices(currentSort)
         val lore = searchLore()
         val favourite = favourites()
         filtered?.takeIf {
-            it.catalog === currentCatalog && it.query == query && it.sort == currentSort && it.searchLore == lore && it.favourites === favourite && it.onlyFavourites == onlyFavourites
+            it.catalog === currentCatalog && it.query == query && it.sort == currentSort && it.reversed == reverse &&
+                it.priceVersion == sortPrices.version && it.searchLore == lore && it.favourites === favourite && it.onlyFavourites == onlyFavourites
         }?.let { return it.entries }
-        if (filtered?.query != query || filtered?.sort != currentSort || filtered?.onlyFavourites != onlyFavourites) firstItem = 0
-        val entries = currentCatalog.matching(activeSearch, currentSort, lore, favourite, onlyFavourites)
-        filtered = Filtered(currentCatalog, query, currentSort, lore, favourite, onlyFavourites, entries)
+        if (filtered?.query != query || filtered?.sort != currentSort || filtered?.reversed != reverse || filtered?.onlyFavourites != onlyFavourites) firstItem = 0
+        val entries = currentCatalog.matching(activeSearch, currentSort, lore, favourite, onlyFavourites, reverse, sortPrices)
+        filtered = Filtered(currentCatalog, query, currentSort, reverse, sortPrices.version, lore, favourite, onlyFavourites, entries)
         return entries
     }
 
@@ -295,11 +304,11 @@ internal class ItemListPanel(
                 if (available) UiTheme.text else UiTheme.muted, false)
             if (hovered) {
                 val hint = when (control) {
-                    PanelControl.SORT -> "sort: ${sort().label}"
-                    PanelControl.FAV -> "favourites only: ${if (onlyFavourites) "on" else "off"}"
-                    else -> "page $pageLabel"
+                    PanelControl.SORT -> listOf("sort: ${sort().label}, ${sort().orderLabel(reversed())}", "right click to reverse")
+                    PanelControl.FAV -> listOf("favourites only: ${if (onlyFavourites) "on" else "off"}")
+                    else -> listOf("page $pageLabel")
                 }
-                graphics.setComponentTooltipForNextFrame(font, listOf(Component.literal(hint)), mouseX, mouseY)
+                graphics.setComponentTooltipForNextFrame(font, hint.map(Component::literal), mouseX, mouseY)
             }
         }
         val available = layout.width - 2 * (ItemListLogic.PADDING + layout.pagerWidth + if (layout.compact) 0 else layout.controlWidth + 1)

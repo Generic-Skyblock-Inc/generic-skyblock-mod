@@ -3,6 +3,7 @@ package dev.gsm.features.general.itemlist
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.data.AvgBinWindow
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -68,6 +69,7 @@ internal object ItemList : Feature(
         "columns", "max columns", 14.0, ItemListLogic.MIN_COLUMNS.toDouble()..ItemListLogic.MAX_COLUMNS.toDouble(),
     )
     private val sort = dropdown("sort", "sort", ItemSort.entries.map { it.label }, ItemSort.NAME.label)
+    private val reverseSort = toggle("reverse_sort", "reverse sort")
     private val searchLore = toggle("search_lore", "search lore")
 
     private val logger = LoggerFactory.getLogger(ItemList::class.java)
@@ -91,6 +93,9 @@ internal object ItemList : Feature(
             setColumns = { maxColumns.value = it.toDouble() },
             sort = { ItemSort.entries.firstOrNull { it.label == sort.value } ?: ItemSort.NAME },
             setSort = { sort.value = it.label },
+            reversed = { reverseSort.value },
+            setReversed = { reverseSort.value = it },
+            prices = ::sortPrices,
             searchLore = { searchLore.value },
             favourites = { favouritesStore.favourites },
             externalSearch = ContainerSearch::sharedState,
@@ -123,6 +128,18 @@ internal object ItemList : Feature(
         tickListener = null
         shownOn = null
         hidePanel()
+    }
+
+    private var averageBins = SortPrices(-1, emptyMap())
+
+    private fun sortPrices(sort: ItemSort): SortPrices = when (sort) {
+        ItemSort.NAME, ItemSort.RARITY -> SortPrices.NONE
+        ItemSort.LOWEST_BIN -> GsmMod.prices.currentSnapshot().let { SortPrices(it.snapshotVersion, it.lowestBin) }
+        ItemSort.AVG_BIN -> {
+            val version = GsmMod.prices.binHistoryVersion
+            if (averageBins.version != version) averageBins = SortPrices(version, GsmMod.prices.averageLowestBins(AvgBinWindow.SEVEN_DAYS))
+            averageBins
+        }
     }
 
     fun hidePanel() {

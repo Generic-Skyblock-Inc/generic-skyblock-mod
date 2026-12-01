@@ -13,6 +13,20 @@ import kotlin.math.ceil
 internal enum class ItemSort(val label: String) {
     NAME("name"),
     RARITY("rarity"),
+    LOWEST_BIN("lowest bin"),
+    AVG_BIN("avg bin"),
+    ;
+
+    fun orderLabel(reversed: Boolean): String = when (this) {
+        NAME -> if (reversed) "z-a" else "a-z"
+        else -> if (reversed) "lowest first" else "highest first"
+    }
+}
+
+internal class SortPrices(val version: Long, val byId: Map<String, Double>) {
+    companion object {
+        val NONE = SortPrices(0, emptyMap())
+    }
 }
 
 internal class CatalogEntry(val item: NeuItem) {
@@ -28,13 +42,14 @@ internal class ItemCatalog(val index: NeuRepoIndex) {
 
     fun matching(
         query: ContainerSearchState, sort: ItemSort, lore: Boolean, favourites: Set<String>, onlyFavourites: Boolean,
+        reversed: Boolean = false, prices: SortPrices = SortPrices.NONE,
     ): List<CatalogEntry> {
         val matches = if (query.query.isBlank() && !onlyFavourites) entries else entries.filter { entry ->
             (!onlyFavourites || entry.item.id in favourites) &&
                 query.matchesPrepared(entry.searchName, if (lore) entry.searchLore else emptyList(), entry.rarity)
         }
-        if (sort == ItemSort.NAME && (favourites.isEmpty() || onlyFavourites)) return matches
-        return ItemListLogic.sorted(matches, sort, favourites)
+        if (sort == ItemSort.NAME && !reversed && (favourites.isEmpty() || onlyFavourites)) return matches
+        return ItemListLogic.sorted(matches, sort, favourites, reversed, prices.byId)
     }
 }
 
@@ -158,14 +173,27 @@ internal object ItemListLogic {
 
     fun rarityRank(rarity: String?): Int = rarities.indexOf(rarity)
 
-    fun sorted(entries: List<CatalogEntry>, sort: ItemSort, favourites: Set<String>): List<CatalogEntry> {
+    fun sorted(
+        entries: List<CatalogEntry>, sort: ItemSort, favourites: Set<String>,
+        reversed: Boolean = false, prices: Map<String, Double> = emptyMap(),
+    ): List<CatalogEntry> {
         val byName = compareBy<CatalogEntry>({ it.sortName }, { it.item.id })
+        fun Comparator<CatalogEntry>.inDirection() = if (reversed) reversed() else this
         val order = when (sort) {
-            ItemSort.NAME -> byName
-            ItemSort.RARITY -> compareByDescending<CatalogEntry> { it.rarityRank }.then(byName)
+            ItemSort.NAME -> byName.inDirection()
+            ItemSort.RARITY -> compareByDescending<CatalogEntry> { it.rarityRank }.inDirection().then(byName)
+            ItemSort.LOWEST_BIN, ItemSort.AVG_BIN -> {
+                val price = entries.associateWith { price(it.item.id, prices) }
+                compareBy<CatalogEntry> { price[it] == null }
+                    .then(compareByDescending<CatalogEntry> { price[it] }.inDirection())
+                    .then(byName)
+            }
         }
         return entries.sortedWith(compareBy<CatalogEntry> { it.item.id !in favourites }.then(order))
     }
+
+    private fun price(id: String, prices: Map<String, Double>): Double? =
+        NeuItemIds.marketCandidates(id).firstNotNullOfOrNull { candidate -> prices[candidate]?.takeIf { it > 0.0 && it.isFinite() } }
 
     fun page(total: Int, pageSize: Int, requested: Int): ItemPage {
         if (pageSize <= 0) return ItemPage(0, 1, IntRange.EMPTY)
