@@ -1,6 +1,7 @@
 package dev.gsm.ui.hud
 
 import com.google.gson.JsonParser
+import com.mojang.blaze3d.font.GlyphProvider
 import com.mojang.serialization.JsonOps
 import dev.gsm.ui.skija.SkijaSurface
 import io.github.humbleui.skija.BlendMode
@@ -10,11 +11,13 @@ import io.github.humbleui.skija.Font as SkijaFont
 import io.github.humbleui.skija.FontMgr
 import io.github.humbleui.skija.FontStyle
 import io.github.humbleui.skija.Image
+import io.github.humbleui.skija.ImageInfo
 import io.github.humbleui.skija.Paint
 import io.github.humbleui.skija.SamplingMode
 import io.github.humbleui.skija.Surface
 import io.github.humbleui.types.Rect
 import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys
 import net.minecraft.client.Minecraft
@@ -23,6 +26,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.font.FontOption
 import net.minecraft.client.gui.font.providers.BitmapProvider
 import net.minecraft.client.gui.font.providers.GlyphProviderDefinition
+import net.minecraft.client.gui.font.providers.UnihexProvider
 import net.minecraft.network.chat.FontDescription
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.PackType
@@ -43,10 +47,58 @@ internal object SkijaHudText {
 
     private data class FontKey(val id: Identifier, val options: Set<FontOption>, val generation: Long)
 
-    private data class Glyph(val source: Rect, val width: Float, val height: Float, val top: Float)
+    private val unihexGlyph = Class.forName("net.minecraft.client.gui.font.providers.UnihexProvider\$Glyph")
+    private val unihexParts = unihexGlyph.recordComponents.associate { it.name to it.accessor.apply { isAccessible = true } }
 
-    private class Atlas(val key: FontKey, val image: Image?, val glyphs: Map<Int, Glyph>) {
+    private class Glyph(val image: Image, val source: Rect, val width: Float, val height: Float, val top: Float, val offset: Float)
+
+    private class Atlas(
+        val key: FontKey, val image: Image?, private val sheetGlyphs: Map<Int, Glyph>,
+        private val unihexDefinitions: List<UnihexProvider.Definition>, private val resources: ResourceManager,
+    ) : AutoCloseable {
         val advances = Int2FloatOpenHashMap()
+        private val unihexGlyphs = Int2ObjectOpenHashMap<Glyph?>()
+        private val unihex: List<GlyphProvider> by lazy {
+            unihexDefinitions.mapNotNull { definition ->
+                try {
+                    definition.unpack().left().orElse(null)?.load(resources)
+                } catch (failure: Exception) {
+                    logger.debug("Could not load HUD unihex glyphs", failure)
+                    null
+                }
+            }
+        }
+
+        fun glyph(codepoint: Int): Glyph? {
+            sheetGlyphs[codepoint]?.let { return it }
+            if (unihexDefinitions.isEmpty()) return null
+            if (unihexGlyphs.containsKey(codepoint)) return unihexGlyphs.get(codepoint)
+            return rasterize(codepoint).also { unihexGlyphs.put(codepoint, it) }
+        }
+
+        private fun rasterize(codepoint: Int): Glyph? {
+            val glyph = unihex.firstNotNullOfOrNull { it.getGlyph(codepoint) } ?: return null
+            if (glyph.javaClass != unihexGlyph) return null
+            val contents = unihexParts.getValue("contents").invoke(glyph) as UnihexProvider.LineData
+            val left = unihexParts.getValue("left").invoke(glyph) as Int
+            val width = unihexParts.getValue("right").invoke(glyph) as Int - left + 1
+            if (width <= 0) return null
+            val pixels = ByteArray(width * 16 * 4)
+            for (row in 0 until 16) {
+                val line = contents.line(row)
+                for (column in 0 until width) {
+                    if (line ushr (31 - left - column) and 1 != 0) pixels.fill(-1, (row * width + column) * 4, (row * width + column + 1) * 4)
+                }
+            }
+            val image = Image.makeRasterFromBytes(ImageInfo.makeN32Premul(width, 16), pixels, width * 4L)
+            return Glyph(image, Rect.makeWH(width.toFloat(), 16f), width / 2f, 8f, 0f, .5f)
+        }
+
+        override fun close() {
+            image?.close()
+            unihexGlyphs.values.forEach { it?.image?.close() }
+            if (unihexDefinitions.isNotEmpty()) unihex.forEach(GlyphProvider::close)
+        }
     }
 
     private data class LayerKey(
@@ -91,7 +143,7 @@ internal object SkijaHudText {
             }
             val fontKey = FontKey((style.font as FontDescription.Resource).id, options, generation)
             val glyphs = atlas?.takeIf { it.key == fontKey } ?: buildAtlas(client.resourceManager, fontKey).also {
-                atlas?.image?.close()
+                atlas?.close()
                 atlas = it
             }
             val entries = placements.map { Entry(it, preview && !it.widget.feature.enabled) }
@@ -113,13 +165,13 @@ internal object SkijaHudText {
 
     fun close() {
         clearLayer()
-        atlas?.image?.close()
+        atlas?.close()
         atlas = null
     }
 
-    private fun bitmapProviders(
+    private fun glyphProviders(
         resources: ResourceManager, id: Identifier, options: Set<FontOption>, visiting: MutableSet<Identifier>,
-    ): List<BitmapProvider.Definition> {
+    ): List<GlyphProviderDefinition> {
         if (!visiting.add(id)) return emptyList()
         val definitionId = id.withPath { "font/$it.json" }
         val providers = buildList {
@@ -134,11 +186,11 @@ internal object SkijaHudText {
                 for (conditional in definitions) {
                     if (!conditional.filter().apply(options)) continue
                     val definition = conditional.definition()
-                    if (definition is BitmapProvider.Definition) {
+                    if (definition is BitmapProvider.Definition || definition is UnihexProvider.Definition) {
                         add(definition)
                     } else {
                         definition.unpack().right().ifPresent { reference ->
-                            addAll(bitmapProviders(resources, reference.id, options, visiting))
+                            addAll(glyphProviders(resources, reference.id, options, visiting))
                         }
                     }
                 }
@@ -151,7 +203,9 @@ internal object SkijaHudText {
     private fun buildAtlas(resources: ResourceManager, key: FontKey): Atlas {
         val sheets = linkedMapOf<Identifier, Image>()
         try {
-            val providers = bitmapProviders(resources, key.id, key.options, mutableSetOf())
+            val definitions = glyphProviders(resources, key.id, key.options, mutableSetOf())
+            val providers = definitions.filterIsInstance<BitmapProvider.Definition>()
+            val unihex = definitions.filterIsInstance<UnihexProvider.Definition>()
             for (provider in providers) {
                 val file = provider.file().withPath { "textures/$it" }
                 if (file in sheets) continue
@@ -162,7 +216,7 @@ internal object SkijaHudText {
                     logger.debug("Could not read HUD glyph sheet {}", file, failure)
                 }
             }
-            if (sheets.isEmpty()) return Atlas(key, null, emptyMap())
+            if (sheets.isEmpty()) return Atlas(key, null, emptyMap(), unihex, resources)
             val glyphs = mutableMapOf<Int, Glyph>()
             val offsets = mutableMapOf<Identifier, Int>()
             Surface.makeRasterN32Premul(sheets.values.maxOf { it.width }, sheets.values.sumOf { it.height }).use { packed ->
@@ -173,6 +227,7 @@ internal object SkijaHudText {
                     packed.canvas.drawImage(image, 0f, offset.toFloat())
                     offset += image.height
                 }
+                val packedImage = packed.makeImageSnapshot()
                 for (provider in providers) {
                     val file = provider.file().withPath { "textures/$it" }
                     val image = sheets[file] ?: continue
@@ -191,11 +246,11 @@ internal object SkijaHudText {
                                 (column * cellWidth).toFloat(), (imageY + row * cellHeight).toFloat(),
                                 cellWidth.toFloat(), cellHeight.toFloat(),
                             )
-                            glyphs[codepoint] = Glyph(source, width, height, top)
+                            glyphs[codepoint] = Glyph(packedImage, source, width, height, top, 1f)
                         }
                     }
                 }
-                return Atlas(key, packed.makeImageSnapshot(), glyphs)
+                return Atlas(key, packedImage, glyphs, unihex, resources)
             }
         } finally {
             sheets.values.forEach(Image::close)
@@ -231,10 +286,11 @@ internal object SkijaHudText {
                                 .also { atlas.advances.put(advanceKey, it) }
                         }
                         val display = if (format.isObfuscated && !Character.isWhitespace(codepoint)) '*'.code else codepoint
-                        val glyph = atlas.glyphs[display]
-                        val boldOffset = if (format.isBold) 1f else 0f
+                        val glyph = atlas.glyph(display)
+                        val offset = glyph?.offset ?: 1f
+                        val boldOffset = if (format.isBold) offset else 0f
                         if (style.shadow) {
-                            drawGlyph(glyph, display, x + 1f, y + 1f, ARGB.scaleRGB(color, .25f), boldOffset, format.isItalic)
+                            drawGlyph(glyph, display, x + offset, y + offset, ARGB.scaleRGB(color, .25f), boldOffset, format.isItalic)
                         }
                         drawGlyph(glyph, display, x, y, color, boldOffset, format.isItalic)
                         if (format.isUnderlined || format.isStrikethrough) {
@@ -253,8 +309,7 @@ internal object SkijaHudText {
 
         private fun drawGlyph(glyph: Glyph?, codepoint: Int, x: Float, y: Float, color: Int, boldOffset: Float, italic: Boolean) {
             if (Character.isWhitespace(codepoint) || Character.isSpaceChar(codepoint) || Character.isISOControl(codepoint)) return
-            val image = atlas.image
-            if (glyph == null || image == null) {
+            if (glyph == null) {
                 if (codepoint !in fallbackFonts) {
                     fallbackFonts[codepoint] = FontMgr.getDefault().matchFamilyStyleCharacter(null, FontStyle.NORMAL, emptyArray(), codepoint)
                         ?.use { SkijaFont(it, 9f) }
@@ -287,10 +342,10 @@ internal object SkijaHudText {
             }
             try {
                 val dest = Rect.makeXYWH(targetX, targetY, glyph.width, glyph.height)
-                canvas.drawImageRect(image, glyph.source, dest, SamplingMode.DEFAULT, ink, true)
+                canvas.drawImageRect(glyph.image, glyph.source, dest, SamplingMode.DEFAULT, ink, true)
                 if (boldOffset != 0f) {
                     val bold = Rect.makeXYWH(targetX + boldOffset, targetY, glyph.width, glyph.height)
-                    canvas.drawImageRect(image, glyph.source, bold, SamplingMode.DEFAULT, ink, true)
+                    canvas.drawImageRect(glyph.image, glyph.source, bold, SamplingMode.DEFAULT, ink, true)
                 }
             } finally {
                 if (italic) canvas.restore()
