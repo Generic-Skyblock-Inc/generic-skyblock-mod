@@ -232,8 +232,8 @@ internal object StorageOverlay : Feature(
         val height = screen.height
         val found = currentMatches(screen)
 
-        val current = currentLayout(screen, found)
         val pending = navigation.pending(nowMs())
+        val current = currentLayout(screen, found, pending)
         val unsearched = if (found == null) 0 else current.panels.count { !found.searched(it.page) }
         val hint = when {
             pending != null -> "opening ${pending.label.lowercase()}"
@@ -500,10 +500,13 @@ internal object StorageOverlay : Feature(
         }
     }
 
-    private fun currentLayout(screen: AbstractContainerScreen<*>, found: StorageSearchMatches<StoragePage>?): StorageLayout.Layout {
+    private fun currentLayout(
+        screen: AbstractContainerScreen<*>, found: StorageSearchMatches<StoragePage>?, opening: StoragePage?,
+    ): StorageLayout.Layout {
         val menu = screen.menu as ChestMenu
         val live = livePage
-        val known = if (live == null) menuAvailability(menu).also { knownAvailable = it } else liveAvailability(live)
+        val openingMask = opening?.let { 1 shl StoragePage.all.indexOf(it) } ?: 0
+        val known = if (live == null) (menuAvailability(menu) or openingMask).also { knownAvailable = it } else liveAvailability(live)
         val available = if (found == null) known else StoragePage.all.foldIndexed(0) { index, mask, page ->
             if (known and (1 shl index) != 0 && (page == live || !found.searched(page) || found.count(page) > 0)) mask or (1 shl index) else mask
         }
