@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-internal enum class ApiFailure { REQUEST, KEY_MALFORMED, KEY_REJECTED, RATE_LIMITED }
+internal enum class ApiFailure { REQUEST, KEY_MALFORMED, KEY_REJECTED, RATE_LIMITED, AUTH_FAILED }
 
 internal sealed interface ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>
@@ -279,7 +279,7 @@ internal class HypixelApi(
         hypixel("/v2/resources/skyblock/items", null, RESOURCE_TTL_MS, authenticated = false)
 
     suspend fun skyBlockCollections(): ApiResult<JsonObject> =
-        hypixel("/v2/resources/skyblock/collections", null, RESOURCE_TTL_MS, authenticated = false)
+        hypixelWithKey("", "/v2/resources/skyblock/collections", null, RESOURCE_TTL_MS, authenticated = false)
 
     suspend fun election(maxAgeMs: Long): ApiResult<JsonObject> =
         hypixelWithKey("", "/v2/resources/skyblock/election", null, maxAgeMs, authenticated = false)

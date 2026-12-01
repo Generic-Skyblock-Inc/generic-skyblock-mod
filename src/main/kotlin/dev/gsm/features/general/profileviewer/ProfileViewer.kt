@@ -10,8 +10,11 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmPvClient
+import dev.gsm.core.net.GsmPvResponse
 import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.HypixelKey
+import dev.gsm.core.net.MojangProfile
 import dev.gsm.core.net.then
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
@@ -22,10 +25,12 @@ import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
 import kotlinx.coroutines.Job
+import kotlinx.serialization.json.JsonObject
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
@@ -38,6 +43,11 @@ internal object ProfileViewer : Feature(
 ) {
     private val lookKey = keybind("look_key", "open for looked at player")
     private val cache = LoadedPlayerCache(MAX_CACHED_PLAYERS, HypixelApi.PROFILE_TTL_MS)
+    private val pvClient: GsmPvClient by lazy {
+        GsmPvClient.create().also { client ->
+            ClientLifecycleEvents.CLIENT_STOPPING.register { client.close() }
+        }
+    }
     private var pending: Job? = null
 
     init {
@@ -91,10 +101,10 @@ internal object ProfileViewer : Feature(
         pending = null
         val cached = cache.get(name, nowMs())
         val api = HypixelApiSettings.api
-        val initial = if (!enabled) ProfileLoad.Failed(name, "profile viewer is off") else cached?.let(ProfileLoad::Ready) ?: when (api.keyState()) {
-            HypixelKey.State.Missing -> ProfileLoad.Failed(name, MISSING_KEY)
-            HypixelKey.State.Malformed -> ProfileLoad.Failed(name, "check your key in hypixel api settings")
-            is HypixelKey.State.Present -> ProfileLoad.Loading(name)
+        val initial = when {
+            !enabled -> ProfileLoad.Failed(name, "profile viewer is off")
+            cached != null -> ProfileLoad.Ready(cached)
+            else -> ProfileLoad.Loading(name)
         }
         val screen = ProfileViewerScreen(initial, GsmMod.prices::currentSnapshot, NeuRepo::index, ItemValueTooltip::currentRules, ::open)
         client.gui.setScreen(screen)
@@ -109,7 +119,7 @@ internal object ProfileViewer : Feature(
             }
         }
         if (request == null) {
-            screen.load = ProfileLoad.Failed(name, "hypixel api unavailable")
+            screen.load = ProfileLoad.Failed(name, "profile viewer unavailable")
             return
         }
         pending = request
@@ -122,18 +132,56 @@ internal object ProfileViewer : Feature(
     }
 
     private suspend fun HypixelApi.loadPlayer(name: String): ApiResult<LoadedPlayer> =
-        mojangProfile(name).then { player ->
-            profiles(player.uuid).then { root ->
-                val profiles = ProfileParser.profiles(root, player.uuid)
-                val collections = if (profiles.any { it.collections != null }) {
-                    (skyBlockCollections() as? ApiResult.Ok)?.value?.let(ProfileCollections::definitions).orEmpty()
-                } else emptyList()
-                ApiResult.Ok(LoadedPlayer(player, profiles, collections))
-            }
-        }
+        ProfileLoader.load(
+            name = name,
+            fetchGsm = { pvClient.profile(it) },
+            hasPersonalKey = { keyState() is HypixelKey.State.Present },
+            fetchPersonal = { target ->
+                mojangProfile(target).then { player ->
+                    profiles(player.uuid).then { root ->
+                        ApiResult.Ok(player to ProfileParser.profiles(root, player.uuid))
+                    }
+                }
+            },
+            fetchCollections = { skyBlockCollections() },
+        )
 
     private const val MAX_CACHED_PLAYERS = 8
     private const val MISSING_KEY = "set a key in hypixel api settings"
+}
+
+internal object ProfileLoader {
+    suspend fun load(
+        name: String,
+        fetchGsm: suspend (String) -> ApiResult<GsmPvResponse>,
+        hasPersonalKey: () -> Boolean,
+        fetchPersonal: suspend (String) -> ApiResult<Pair<MojangProfile, List<ProfileData>>>,
+        fetchCollections: suspend () -> ApiResult<JsonObject>,
+    ): ApiResult<LoadedPlayer> {
+        val loaded: ApiResult<Pair<MojangProfile, List<ProfileData>>> = when (val primary = fetchGsm(name)) {
+            is ApiResult.Ok -> {
+                val root = JsonObject(mapOf("profiles" to primary.value.profiles))
+                val profiles = ProfileParser.profiles(root, primary.value.player.uuid)
+                ApiResult.Ok(primary.value.player to profiles)
+            }
+            ApiResult.NoKey -> if (hasPersonalKey()) fetchPersonal(name) else ApiResult.NoKey
+            is ApiResult.Failed -> {
+                if (shouldFallback(primary) && hasPersonalKey()) fetchPersonal(name) else primary
+            }
+        }
+        return loaded.then { (player, profiles) ->
+            val collections = if (profiles.any { it.collections != null }) {
+                (fetchCollections() as? ApiResult.Ok)?.value?.let(ProfileCollections::definitions).orEmpty()
+            } else emptyList()
+            ApiResult.Ok(LoadedPlayer(player, profiles, collections))
+        }
+    }
+
+    fun shouldFallback(failure: ApiResult.Failed): Boolean =
+        failure.kind != ApiFailure.RATE_LIMITED &&
+            !failure.reason.startsWith("unknown player") &&
+            failure.reason != "invalid name" &&
+            failure.reason != "closed"
 }
 
 internal class ProfileViewCache(private val rules: () -> ItemValueRules) {
@@ -164,6 +212,7 @@ internal object ProfileNames {
         ApiFailure.RATE_LIMITED -> "rate limited, try again in a minute"
         ApiFailure.KEY_REJECTED -> "hypixel rejected your api key"
         ApiFailure.KEY_MALFORMED -> "your api key looks wrong"
+        ApiFailure.AUTH_FAILED -> failure.reason.lowercase().ifBlank { "could not verify minecraft session" }
         ApiFailure.REQUEST -> when {
             failure.reason.startsWith("unknown player") -> "player not found"
             failure.reason == "not found" -> "no skyblock profiles"
