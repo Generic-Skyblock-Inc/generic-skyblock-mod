@@ -12,7 +12,7 @@ object GsmSettings : Feature(
     val uiMode = group(MENU) { dropdown("ui_mode", "UI Mode", listOf("Normal", CLICK_GUI_MODE), "Normal") }
     private val menuFontChoice = group(MENU) { dropdown("menu_font", "Font", UiFont.entries.map(UiFont::label), UiFont.INTER.label) }
     val menuScale = group(MENU) {
-        slider("menu_scale", "Scale", 1.0, 0.75..1.5).describedAs("on top of the size picked for your resolution")
+        stepper("menu_scale", "Scale", 0.9, 0.75..1.5, 0.05) { "${Math.round(it * 100)}%" }
     }
     val accent = group(MENU) { color("accent_color", "Accent color", UiTheme.DEFAULT_ACCENT) }
     private val hudFontChoice = group(HUD) { dropdown("hud_font", "Font", HudFont.entries.map(HudFont::label), HudFont.MINECRAFT.label) }

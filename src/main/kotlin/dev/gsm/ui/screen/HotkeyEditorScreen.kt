@@ -70,6 +70,8 @@ internal class HotkeyEditorScreen(
         drafts.load(saved)
     }
 
+    override fun uiScale() = framedMenuScale()
+
     internal override fun draw(draw: UiDraw, seconds: Float) {
         keepTrailingRow()
         val screen = UiRect(0f, 0f, uiWidth, uiHeight)

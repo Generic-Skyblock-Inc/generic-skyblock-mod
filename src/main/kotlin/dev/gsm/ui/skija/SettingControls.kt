@@ -10,6 +10,7 @@ import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.config.SettingKind
 import dev.gsm.core.config.SliderSetting
 import dev.gsm.util.InputUtil
+import io.github.humbleui.skija.PaintStrokeCap
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import java.util.Locale
@@ -84,7 +85,7 @@ internal class SettingControls(
                 draw.toggle(UiRect(control.x, control.cy - UiTheme.toggleHeight / 2, control.w, UiTheme.toggleHeight), smoothed)
                 hit(rowSurface(box), setting) { _, _ -> change(toggle, !toggle.value) }
             }
-            SettingKind.SLIDER -> slider(draw, setting as SliderSetting, control)
+            SettingKind.SLIDER -> (setting as SliderSetting).let { if (it.stepper) stepper(draw, it, control) else slider(draw, it, control) }
             SettingKind.DROPDOWN -> {
                 val choice = setting.choices<String>()
                 popupTrigger(draw, control, setting)
@@ -334,6 +335,30 @@ internal class SettingControls(
         }
     }
 
+    private fun stepper(draw: UiDraw, setting: SliderSetting, box: UiRect) {
+        val size = STEP_BUTTON
+        val minus = UiRect(box.x, box.cy - size / 2, size, size)
+        val plus = UiRect(box.right - size, minus.y, size, size)
+        val readout = UiRect(minus.right + 8, minus.y, (plus.x - minus.right - 16).coerceAtLeast(0f), size)
+        draw.outlined(readout, UiTheme.input, UiTheme.outline)
+        val label = setting.format?.invoke(setting.value) ?: String.format(Locale.ROOT, "%.2f", setting.value).trimEnd('0').trimEnd('.')
+        draw.centered(label, readout, UiTheme.text, UiTheme.smallSize, mono = true)
+        stepButton(draw, minus, setting, -1)
+        stepButton(draw, plus, setting, 1)
+    }
+
+    private fun stepButton(draw: UiDraw, box: UiRect, setting: SliderSetting, direction: Int) {
+        val next = setting.value + setting.step * direction
+        val enabled = if (direction < 0) setting.value > setting.range.start else setting.value < setting.range.endInclusive
+        val over = enabled && draw.hovered(box)
+        val fill = if (over && draw.pressed) UiTheme.pressed else if (over) UiTheme.selected else UiTheme.hover
+        draw.outlined(box, if (enabled) fill else UiTheme.input, if (over) UiTheme.edge else UiTheme.outline, box.h / 2)
+        val color = if (!enabled) UiTheme.muted else if (over) UiTheme.text else UiTheme.secondary
+        draw.line(box.cx - 4f, box.cy, box.cx + 4f, box.cy, color, 1.5f, PaintStrokeCap.ROUND)
+        if (direction > 0) draw.line(box.cx, box.cy - 4f, box.cx, box.cy + 4f, color, 1.5f, PaintStrokeCap.ROUND)
+        if (enabled) hit(box, setting) { _, _ -> change(setting, next) }
+    }
+
     private fun hit(box: UiRect, setting: SettingEntry, run: (Float, Float) -> Unit) {
         if (viewport.intersects(box)) hits += Hit(box, setting, run)
     }
@@ -354,7 +379,7 @@ internal class SettingControls(
     }
 
     private fun layout(setting: SettingEntry, box: UiRect) = SettingRowLayout.measure(
-        box, SettingRowLayout.controlSize(setting.kind), SkijaFonts.measureWidth(setting.name.lowercase(), UiTheme.bodySize),
+        box, if ((setting as? SliderSetting)?.stepper == true) STEPPER_SIZE else SettingRowLayout.controlSize(setting.kind), SkijaFonts.measureWidth(setting.name.lowercase(), UiTheme.bodySize),
         setting.description.isNotEmpty(),
     )
 
@@ -414,6 +439,8 @@ internal class SettingControls(
 
     companion object {
         fun rowSurface(box: UiRect) = UiRect(box.x - 8, box.y + 1, box.w + 16, box.h - 1)
+        private val STEPPER_SIZE = ControlSize(124f, 108f)
+        private const val STEP_BUTTON = 24f
     }
 }
 

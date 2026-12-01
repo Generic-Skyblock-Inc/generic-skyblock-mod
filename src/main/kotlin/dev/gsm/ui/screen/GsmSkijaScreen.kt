@@ -50,6 +50,9 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
     protected fun menuScale(): Float =
         UiScale.forWindow(minecraft.window.width, minecraft.window.height) * GsmSettings.menuScale.value.toFloat()
 
+    protected fun framedMenuScale(): Float =
+        MenuCards.scale(minecraft.window.width, minecraft.window.height, menuScale())
+
     private val inputScale get() = renderedScale ?: uiScale()
     protected val uiWidth get() = minecraft.window.width / inputScale
     protected val uiHeight get() = minecraft.window.height / inputScale

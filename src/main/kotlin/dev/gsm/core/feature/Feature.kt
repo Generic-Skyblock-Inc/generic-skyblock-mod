@@ -88,6 +88,11 @@ abstract class Feature(
         id: String, name: String, default: Double, range: ClosedFloatingPointRange<Double>, visibleWhen: () -> Boolean = { true },
     ) = add(SliderSetting(id, name, settingGroup, default, range, Double.serializer(), visibleWhen))
 
+    protected fun stepper(
+        id: String, name: String, default: Double, range: ClosedFloatingPointRange<Double>, step: Double,
+        visibleWhen: () -> Boolean = { true }, format: ((Double) -> String)? = null,
+    ) = add(SliderSetting(id, name, settingGroup, default, range, Double.serializer(), visibleWhen, step, format))
+
     protected fun dropdown(
         id: String, name: String, options: List<String>, default: String, visibleWhen: () -> Boolean = { true },
     ): ChoiceSetting<String> {

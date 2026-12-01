@@ -65,6 +65,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private val listVisible get() = split || shown == null
     override val settingDragActive get() = featurePane.dragging
 
+    override fun uiScale() = framedMenuScale()
+
     internal override fun draw(draw: UiDraw, seconds: Float) {
         draw(draw, seconds, UiRect(0f, 0f, uiWidth, uiHeight), GsmMod.features.features, GsmMod.config.lastSaveError)
     }

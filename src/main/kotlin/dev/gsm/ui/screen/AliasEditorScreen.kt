@@ -130,6 +130,8 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         storeAction("could not read aliases") { drafts.load() }
     }
 
+    override fun uiScale() = framedMenuScale()
+
     internal override fun draw(draw: UiDraw, seconds: Float) {
         keepTrailingRow()
         val screen = UiRect(0f, 0f, uiWidth, uiHeight)

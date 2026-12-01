@@ -122,12 +122,17 @@ private object KeybindSerializer : JsonTransformingSerializer<String>(String.ser
 class SliderSetting internal constructor(
     id: String, name: String, group: String?, default: Double, val range: ClosedFloatingPointRange<Double>,
     serializer: KSerializer<Double>, visibleWhen: () -> Boolean = { true },
+    val step: Double = 0.0, val format: ((Double) -> String)? = null,
 ) : Setting<Double>(id, name, group, SettingKind.SLIDER, default, serializer, {
     require(it.isFinite())
-    it.coerceIn(range)
+    val stepped = if (step > 0) range.start + Math.round((it - range.start) / step) * step else it
+    (Math.round(stepped * 1e9) / 1e9).coerceIn(range)
 }, visibleWhen) {
+    val stepper get() = step > 0
+
     init {
         require(range.start.isFinite() && range.endInclusive.isFinite() && !range.isEmpty())
+        require(step >= 0 && step.isFinite())
     }
 }
 
