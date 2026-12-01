@@ -25,12 +25,13 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
     private var previousFrame = 0L
     private var renderedScale: Float? = null
     protected open val settingDragActive get() = false
+    protected open val backgroundScrim get() = UiTheme.scrim
 
     final override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
         val now = System.nanoTime()
         val seconds = UiAnim.seconds(previousFrame, now)
         previousFrame = now
-        graphics.fill(0, 0, width, height, UiTheme.scrim)
+        graphics.fill(0, 0, width, height, backgroundScrim)
         SkijaFonts.select(GsmSettings.menuFont)
         UiTheme.accent = GsmSettings.accent.value
         extractUnderUi(graphics)

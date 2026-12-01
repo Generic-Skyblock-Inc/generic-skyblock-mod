@@ -164,7 +164,7 @@ internal class SettingControls(
             } else {
                 val menu = dropdown ?: return true
                 val option = menu.optionAt(x, y) ?: return true
-                choose(menu.setting, option)
+                choose(checkNotNull(popupSetting).choices(), option)
             }
         } else {
             dismissPopup()
@@ -230,7 +230,7 @@ internal class SettingControls(
         dropdown?.let { popup ->
             when {
                 event.isConfirmation -> {
-                    choose(popup.setting, popup.focusedOption)
+                    choose(checkNotNull(popupSetting).choices(), popup.focusedOption)
                     return true
                 }
                 event.key() == InputConstants.KEY_UP -> {

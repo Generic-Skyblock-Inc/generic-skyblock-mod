@@ -100,7 +100,7 @@ private class GlBackend : GpuSkijaBackend {
 }
 
 private class VulkanBackend(device: VulkanDevice) : GpuSkijaBackend {
-    private val renderer = VulkanSkijaRenderer(device)
+    private val renderer = VulkanSkijaRenderer.forBackend(device)
 
     override fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit) =
         renderer.render(target.texture as VulkanGpuTexture, batch, draw)

@@ -2,6 +2,7 @@ package dev.gsm.ui.hud
 
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.skyblock.SkyBlockIsland
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -44,7 +45,12 @@ enum class HudPush {
     }
 }
 
-data class HudLayoutSlot(val rect: HudRect, val push: HudPush)
+data class HudOccupant(val rect: HudRect, val islands: Set<SkyBlockIsland> = emptySet()) {
+    fun sharesScreenWith(otherIslands: Set<SkyBlockIsland>): Boolean =
+        islands.isEmpty() || otherIslands.isEmpty() || islands.any(otherIslands::contains)
+}
+
+data class HudLayoutSlot(val rect: HudRect, val push: HudPush, val islands: Set<SkyBlockIsland> = emptySet())
 
 data class HudSnap(val rect: HudRect, val guideX: Float?, val guideY: Float?)
 
@@ -53,10 +59,10 @@ object HudLayoutMath {
     const val RESERVE_SLACK = 12f
 
     fun arrange(slots: List<HudLayoutSlot>, obstacles: List<HudRect>, viewport: HudSize, gap: Float = WIDGET_GAP): List<HudRect> =
-        arrange(slots, obstacles, viewport, gap, priority = { 0 }, mayShiftColumns = { false })
+        arrange(slots, obstacles.map(::HudOccupant), viewport, gap, priority = { 0 }, mayShiftColumns = { false })
 
     internal fun arrange(
-        slots: List<HudLayoutSlot>, obstacles: List<HudRect>, viewport: HudSize, gap: Float,
+        slots: List<HudLayoutSlot>, obstacles: List<HudOccupant>, viewport: HudSize, gap: Float,
         priority: (Int) -> Int, mayShiftColumns: (Int) -> Boolean,
     ): List<HudRect> {
         val taken = obstacles.toMutableList()
@@ -65,12 +71,13 @@ object HudLayoutMath {
         for (index in order) {
             val slot = slots[index]
             val start = clamp(slot.rect, viewport)
-            val rect = freeSpot(start, slot.push, taken, viewport, gap)
-                ?: freeSpot(start, slot.push.opposite, taken, viewport, gap)
-                ?: (if (mayShiftColumns(index)) nextColumn(start, slot.push, taken, viewport, gap) else null)
+            val blockers = taken.filter { it.sharesScreenWith(slot.islands) }.map { it.rect }
+            val rect = freeSpot(start, slot.push, blockers, viewport, gap)
+                ?: freeSpot(start, slot.push.opposite, blockers, viewport, gap)
+                ?: (if (mayShiftColumns(index)) nextColumn(start, slot.push, blockers, viewport, gap) else null)
                 ?: start
             arranged[index] = rect
-            taken += rect
+            taken += HudOccupant(rect, slot.islands)
         }
         return arranged.map(::checkNotNull)
     }

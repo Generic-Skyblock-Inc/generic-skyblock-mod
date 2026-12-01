@@ -7,6 +7,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.general.GsmSettings
 import dev.gsm.ui.skija.SkijaNatives
 import net.minecraft.client.Minecraft
@@ -189,16 +190,19 @@ object HudManager {
         vanillaSidebarThisFrame = vanillaSidebarThisFrame?.union(fill) ?: fill
     }
 
-    internal fun arrange(placements: MutableList<Placement>, viewport: HudSize, vanillaSidebar: HudRect?): List<Placement> =
-        arrangeCached(placements, viewport, vanillaSidebar, pinned = null, preview = false)
+    private fun arrange(
+        placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, vanillaSidebar: HudRect?,
+    ): List<Placement> = arrangeCached(placements, viewport, guiScale, vanillaSidebar, pinned = null, preview = false)
 
-    internal fun arrangePreview(placements: MutableList<Placement>, viewport: HudSize, pinned: HudElementSetting?): List<Placement> =
-        arrangeCached(placements, viewport, vanillaSidebar = null, pinned, preview = true)
+    internal fun arrangePreview(
+        placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, pinned: HudElementSetting?,
+    ): List<Placement> = arrangeCached(placements, viewport, guiScale, vanillaSidebar = null, pinned, preview = true)
 
     private fun arrangeCached(
-        placements: MutableList<Placement>, viewport: HudSize, vanillaSidebar: HudRect?, pinned: HudElementSetting?, preview: Boolean,
+        placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, vanillaSidebar: HudRect?,
+        pinned: HudElementSetting?, preview: Boolean,
     ): List<Placement> {
-        val context = LayoutContext(viewport, Minecraft.getInstance().window.guiScale, vanillaSidebar, pinned, preview)
+        val context = LayoutContext(viewport, guiScale, vanillaSidebar, pinned, preview)
         val cached = lastLayout
         val rects = if (cached != null && cached.context == context && cached.items.size == placements.size &&
             placements.indices.all { cached.items[it].matches(placements[it]) }
@@ -243,20 +247,15 @@ object HudManager {
         reserved: (Placement) -> HudRect,
     ): List<HudRect> {
         val (fixed, flowing) = placements.partition {
-            it.widget.setting === pinned || (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.feature.enabled)
+            it.widget.setting === pinned || it.bounds != it.widget.setting.defaultValue ||
+                (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.feature.enabled)
         }
-        val obstacles = listOfNotNull(vanillaSidebar) + fixed.map(reserved)
-        val slots = flowing.map { HudLayoutSlot(reserved(it), HudPush.awayFrom(it.bounds.anchor)) }
+        val obstacles = listOfNotNull(vanillaSidebar).map(::HudOccupant) +
+            fixed.map { HudOccupant(reserved(it), it.widget.feature.islands) }
+        val slots = flowing.map { HudLayoutSlot(reserved(it), HudPush.awayFrom(it.bounds.anchor), it.widget.feature.islands) }
         val arranged = HudLayoutMath.arrange(slots, obstacles, viewport, HudLayoutMath.WIDGET_GAP,
-            priority = { index ->
-                val placement = flowing[index]
-                when {
-                    !placement.widget.feature.enabled -> 2
-                    placement.bounds == placement.widget.setting.defaultValue -> 1
-                    else -> 0
-                }
-            },
-            mayShiftColumns = { index -> flowing[index].bounds == flowing[index].widget.setting.defaultValue },
+            priority = { index -> if (flowing[index].widget.feature.enabled) 0 else 1 },
+            mayShiftColumns = { true },
         )
         val shifted = flowing.indices.associate { index ->
             val placement = flowing[index]
@@ -317,7 +316,9 @@ object HudManager {
         )
     }
 
-    internal fun placements(viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false): MutableList<Placement> {
+    internal fun placements(
+        viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false, islandFilter: SkyBlockIsland? = null,
+    ): MutableList<Placement> {
         val client = Minecraft.getInstance()
         val font = client.font
         val language = Language.getInstance()
@@ -332,7 +333,7 @@ object HudManager {
         val island = GsmMod.skyBlock.island.takeIf { GsmMod.skyBlock.inSkyBlock }
         return widgets.values.mapNotNullTo(ArrayList()) { widget ->
             val feature = widget.feature
-            if (enabledOnly && !feature.enabled) return@mapNotNullTo null
+            if (preview && !widget.matchesEditorFilters(enabledOnly, islandFilter)) return@mapNotNullTo null
             if (!preview && (!feature.enabled || (feature.islands.isNotEmpty() && island !in feature.islands))) {
                 preparedContent.remove(widget)
                 return@mapNotNullTo null
@@ -356,21 +357,32 @@ object HudManager {
         }
     }
 
+    internal data class DrawBatches(val atlas: List<Placement>, val native: List<Placement>)
+
+    internal fun partitionDrawBatches(
+        placements: List<Placement>, selected: Placement? = null, useSkijaText: Boolean = true,
+    ): DrawBatches {
+        val ordered = if (selected == null) placements else placements.filter { it !== selected } + selected
+        if (!useSkijaText) return DrawBatches(emptyList(), ordered)
+        val promoteSelected = selected != null && selected.usesSkijaText() &&
+            ordered.any { it !== selected && !it.usesSkijaText() && it.rect.intersects(selected.rect) }
+        val (atlas, native) = ordered.partition { it.usesSkijaText() && !(promoteSelected && it === selected) }
+        return DrawBatches(atlas, native)
+    }
+
     internal fun drawPlacements(
         graphics: GuiGraphicsExtractor, placements: List<Placement>, font: Font, style: HudStyle,
         preview: Boolean = false, selected: Placement? = null,
     ) {
-        val ordered = if (selected == null) placements else placements.filter { it !== selected } + selected
         val trial = GsmSettings.skijaHudText.value && SkijaNatives.isReady
+        val batches = partitionDrawBatches(placements, selected, useSkijaText = trial)
         if (trial) {
-            SkijaHudText.render(graphics, font, style, ordered.filter { it.usesSkijaText() }, preview)
+            SkijaHudText.render(graphics, font, style, batches.atlas, preview)
         } else {
             SkijaHudText.clearLayer()
         }
-        for (placement in ordered) {
-            if (!trial || !placement.usesSkijaText()) {
-                placement.draw(graphics, font, style, dimmed = preview && !placement.widget.feature.enabled)
-            }
+        for (placement in batches.native) {
+            placement.draw(graphics, font, style, dimmed = preview && !placement.widget.feature.enabled)
         }
     }
 
@@ -387,6 +399,7 @@ object HudManager {
         if (guiW <= 0 || guiH <= 0) return
         val style = style()
         val viewport = HudSize(guiW.toFloat(), guiH.toFloat())
-        drawPlacements(graphics, arrange(placements(viewport, preview = false, style), viewport, vanillaSidebar), client.font, style)
+        val placements = arrange(placements(viewport, preview = false, style), viewport, client.window.guiScale, vanillaSidebar)
+        drawPlacements(graphics, placements, client.font, style)
     }
 }

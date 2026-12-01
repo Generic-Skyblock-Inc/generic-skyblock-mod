@@ -12,7 +12,7 @@ drop the jar for your version in the mods folder
 
 right shift or `/gsm` opens the menu
 right control opens the launcher, search features, warps and commands
-`/gsm hud` lets you move hud stuff around
+`/gsm hud` lets you move hud widgets and filter them by island
 `/gsm pv [name]` shows someones skyblock profile
 `/gsm wp` waypoints, groups, import and export
 `/gsm config` opens config transfer

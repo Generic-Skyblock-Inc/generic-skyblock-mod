@@ -27,6 +27,7 @@ import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
+import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -189,7 +190,7 @@ internal object StorageStore {
         val client = Minecraft.getInstance()
         val uuid = client.player?.uuid ?: return false
         val ops = registryOps(client) ?: return false
-        val target = Profile(uuid, name)
+        val target = Profile(GsmPaths.default, uuid, name)
         profile = target
         worker.execute {
             try {
@@ -287,8 +288,11 @@ internal object StorageStore {
         }
     }
 
-    private class Profile(uuid: UUID, name: String) {
-        private val directory by lazy { GsmPaths.default.profileDir(uuid.toString(), name, "storage") }
+    internal class Profile(resolveDirectory: () -> Path) {
+        constructor(paths: GsmPaths, uuid: UUID, name: String) :
+            this({ paths.profileDir(uuid.toString(), name, "storage") })
+
+        private val directory by lazy(resolveDirectory)
         private val unreadablePages = mutableMapOf<StoragePage, Exception>()
         private var loaded = false
 

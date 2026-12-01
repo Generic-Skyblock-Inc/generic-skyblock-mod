@@ -25,7 +25,7 @@ import org.lwjgl.vulkan.VkQueue
 import org.lwjgl.vulkan.VkSubmitInfo
 import java.util.IdentityHashMap
 
-private data class VulkanHandles(
+internal data class VulkanHandles(
     val instance: VkInstance,
     val device: VkDevice,
     val queue: VkQueue,
@@ -33,25 +33,26 @@ private data class VulkanHandles(
     val apiVersion: Int,
 )
 
-internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
-    private val handles = backend.instance().vkInstance().let { instance ->
-        val queue = backend.graphicsQueue()
-        VulkanHandles(instance, backend.vkDevice(), queue.vkQueue(), queue.queueFamilyIndex(), instance.capabilities.apiVersion)
-    }
+internal data class VulkanRenderTexture(
+    val image: Long, val width: Int, val height: Int, val format: Int, val usage: Int, val mipLevels: Int, val layers: Int,
+)
+
+internal class VulkanSkijaRenderer<T : Any>(
+    private val handles: VulkanHandles,
+    private val describeTexture: (T) -> VulkanRenderTexture,
+    private val submitTextureInitialization: () -> Unit,
+) : AutoCloseable {
     private var context: DirectContext? = null
-    private val targets = IdentityHashMap<VulkanGpuTexture, Target>()
+    private val targets = IdentityHashMap<T, Target>()
     private val pending = linkedSetOf<Target>()
     private var initPending = false
     private var commandPool = VK10.VK_NULL_HANDLE
     private val slots = mutableListOf<Slot>()
     private var nextSlot = 0
 
-    fun render(texture: VulkanGpuTexture, batch: Boolean, draw: (Canvas) -> Unit) {
-        val width = texture.getWidth(0)
-        val height = texture.getHeight(0)
-        require(width > 0 && height > 0) { "Render target must not be empty: ${width}x$height" }
+    fun render(texture: T, batch: Boolean, draw: (Canvas) -> Unit) {
         val skia = context ?: createContext().also { context = it }
-        val current = targetFor(skia, texture, width, height)
+        val current = targets[texture] ?: createTarget(skia, texture)
         if (current in pending) submit()
         val canvas = current.surface.canvas
         pending += current
@@ -75,30 +76,27 @@ internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
         }
     }
 
-    private fun targetFor(skia: DirectContext, texture: VulkanGpuTexture, width: Int, height: Int): Target {
-        val image = texture.vkImage()
-        val current = targets[texture]
-        if (current != null && current.image == image && current.width == width && current.height == height) return current
-        releaseTarget(texture)
-        val format = texture.format
+    private fun createTarget(skia: DirectContext, texture: T): Target {
+        val info = describeTexture(texture)
+        require(info.width > 0 && info.height > 0) { "Render target must not be empty: ${info.width}x${info.height}" }
         val renderTarget = BackendRenderTarget.makeVulkan(
-            width, height, image, VK10.VK_IMAGE_TILING_OPTIMAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            VulkanConst.toVk(format), VulkanConst.textureUsageToVk(texture.usage(), format), 1, texture.mipLevels,
+            info.width, info.height, info.image, VK10.VK_IMAGE_TILING_OPTIMAL, VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            info.format, info.usage, 1, info.mipLevels,
         )
         val surface = try {
             checkNotNull(Surface.wrapBackendRenderTarget(skia, renderTarget, SurfaceOrigin.TOP_LEFT, ColorType.RGBA_8888, null)) {
-                "Skija cannot wrap Vulkan image $image"
+                "Skija cannot wrap Vulkan image ${info.image}"
             }
         } catch (failure: Throwable) {
             renderTarget.close()
             throw failure
         }
         initPending = true
-        return Target(image, width, height, texture.mipLevels, texture.depthOrLayers, renderTarget, surface)
+        return Target(info, renderTarget, surface)
             .also { targets[texture] = it }
     }
 
-    fun releaseTarget(texture: VulkanGpuTexture) {
+    fun releaseTarget(texture: T) {
         val current = targets[texture] ?: return
         try {
             if (current in pending) submit()
@@ -113,7 +111,7 @@ internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
         val skia = checkNotNull(context)
         try {
             if (initPending) {
-                backend.createCommandEncoder().submit()
+                submitTextureInitialization()
                 initPending = false
             }
             val slot = acquireSlot()
@@ -211,13 +209,13 @@ internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
                     .newLayout(transition.newLayout)
                     .srcQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
                     .dstQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
-                    .image(target.image)
+                    .image(target.info.image)
                     .subresourceRange()
                     .aspectMask(VK10.VK_IMAGE_ASPECT_COLOR_BIT)
                     .baseMipLevel(0)
-                    .levelCount(target.mipLevels)
+                    .levelCount(target.info.mipLevels)
                     .baseArrayLayer(0)
-                    .layerCount(target.layers)
+                    .layerCount(target.info.layers)
             }
             VK10.vkCmdPipelineBarrier(commandBuffer, transition.srcStage, transition.dstStage, 0, null, null, barriers)
             vkCheck(VK10.vkEndCommandBuffer(commandBuffer), "vkEndCommandBuffer")
@@ -228,6 +226,8 @@ internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
             vkCheck(VK10.vkQueueSubmit(handles.queue, submit, fence), "vkQueueSubmit")
         }
     }
+
+    override fun close() = close(abandon = false)
 
     fun close(abandon: Boolean) {
         val skia = context
@@ -264,7 +264,7 @@ internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
     private class Slot(val before: VkCommandBuffer, val after: VkCommandBuffer, val fence: Long)
 
     private class Target(
-        val image: Long, val width: Int, val height: Int, val mipLevels: Int, val layers: Int,
+        val info: VulkanRenderTexture,
         val renderTarget: BackendRenderTarget, val surface: Surface,
     ) : AutoCloseable {
         override fun close() = renderTarget.use { surface.close() }
@@ -291,10 +291,23 @@ internal class VulkanSkijaRenderer(private val backend: VulkanDevice) {
         ),
     }
 
-    private companion object {
-        const val SLOT_COUNT = 3
-        const val FENCE_TIMEOUT_NANOS = 5_000_000_000L
-        fun vkCheck(result: Int, call: String) {
+    companion object {
+        fun forBackend(backend: VulkanDevice): VulkanSkijaRenderer<VulkanGpuTexture> {
+            val instance = backend.instance().vkInstance()
+            val queue = backend.graphicsQueue()
+            val handles = VulkanHandles(instance, backend.vkDevice(), queue.vkQueue(), queue.queueFamilyIndex(), instance.capabilities.apiVersion)
+            return VulkanSkijaRenderer(handles, describeTexture = { texture ->
+                val format = texture.format
+                VulkanRenderTexture(
+                    texture.vkImage(), texture.getWidth(0), texture.getHeight(0), VulkanConst.toVk(format),
+                    VulkanConst.textureUsageToVk(texture.usage(), format), texture.mipLevels, texture.depthOrLayers,
+                )
+            }, submitTextureInitialization = { backend.createCommandEncoder().submit() })
+        }
+
+        private const val SLOT_COUNT = 3
+        private const val FENCE_TIMEOUT_NANOS = 5_000_000_000L
+        private fun vkCheck(result: Int, call: String) {
             if (result == VK10.VK_ERROR_DEVICE_LOST) throw GpuDeviceLossException("$call failed: Vulkan device lost")
             check(result == VK10.VK_SUCCESS) { "$call failed with VkResult $result" }
         }
