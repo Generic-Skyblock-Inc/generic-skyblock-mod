@@ -75,7 +75,8 @@ jobs:
       - name: Build
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./gradlew 26.2:build 26.3:build "-Pmod_version=$VERSION" --no-daemon --console=plain
+          RUNNER_TRACKING_ID: ""
+        run: ./gradlew 26.2:build 26.3:build "-Pmod_version=$VERSION" --build-cache --console=plain
 
       - name: Verify and collect jars
         env:
