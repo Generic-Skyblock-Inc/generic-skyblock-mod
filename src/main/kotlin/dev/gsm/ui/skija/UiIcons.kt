@@ -1,10 +1,23 @@
 package dev.gsm.ui.skija
 
 import dev.gsm.core.feature.Category
+import io.github.humbleui.skija.ColorAlphaType
+import io.github.humbleui.skija.ColorType
+import io.github.humbleui.skija.Image
+import io.github.humbleui.skija.ImageInfo
+import io.github.humbleui.skija.Paint
 import io.github.humbleui.skija.PaintMode
+import io.github.humbleui.skija.PaintStrokeCap
+import io.github.humbleui.skija.PaintStrokeJoin
 import io.github.humbleui.skija.Path
+import io.github.humbleui.skija.Surface
 
-internal enum class UiIcon(val pathData: String, val paintMode: PaintMode = PaintMode.STROKE) {
+internal enum class UiIcon(
+    val pathData: String, val paintMode: PaintMode = PaintMode.STROKE, val strokeWidth: Float = UiIcons.STROKE_WIDTH,
+) {
+    CLOSE("M4 4L20 20 M20 4L4 20", strokeWidth = 2.8f),
+    CHECK("M5 12.4L9.8 17.2 M9.8 17.2L19.2 6.8", strokeWidth = 3.2f),
+    ARROW_RIGHT("M4 12H19 M13.6 6.4L19.6 12 M13.6 17.6L19.6 12", strokeWidth = 2.6f),
     GENERAL(
         "M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 " +
         "M4 6l8 0 " +
@@ -107,13 +120,44 @@ internal object UiIcons {
     const val SIZE = 16f
     const val GRID = 24f
     const val STROKE_WIDTH = 2.25f
+    const val MAX_IMAGE_SIZE = 128
+
+    private data class ImageKey(val icon: UiIcon, val width: Int, val height: Int)
+
     private val paths = mutableMapOf<UiIcon, Path>()
+    private val images = object : LinkedHashMap<ImageKey, Image>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ImageKey, Image>): Boolean {
+            if (size <= 64) return false
+            eldest.value.close()
+            return true
+        }
+    }
 
     fun path(icon: UiIcon): Path = paths.getOrPut(icon) {
         checkNotNull(Path.makeFromSVGString(icon.pathData)) { "Invalid path for $icon" }
     }
 
+    fun image(icon: UiIcon, width: Int, height: Int): Image = images.getOrPut(ImageKey(icon, width, height)) {
+        val info = ImageInfo(width, height, ColorType.ALPHA_8, ColorAlphaType.PREMUL)
+        Surface.makeRaster(info).use { surface ->
+            val canvas = surface.canvas
+            canvas.clear(0)
+            canvas.scale(width / GRID, height / GRID)
+            Paint().use { paint ->
+                paint.isAntiAlias = true
+                paint.mode = icon.paintMode
+                paint.strokeWidth = icon.strokeWidth
+                paint.strokeCap = PaintStrokeCap.ROUND
+                paint.strokeJoin = PaintStrokeJoin.ROUND
+                canvas.drawPath(path(icon), paint)
+            }
+            surface.makeImageSnapshot()
+        }
+    }
+
     fun close() {
+        images.values.forEach(Image::close)
+        images.clear()
         paths.values.forEach(Path::close)
         paths.clear()
     }

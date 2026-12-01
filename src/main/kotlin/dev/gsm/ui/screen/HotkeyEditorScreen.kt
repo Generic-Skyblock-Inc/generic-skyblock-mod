@@ -11,12 +11,12 @@ import dev.gsm.features.general.ShortcutIslands
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.UiAnim
 import dev.gsm.ui.skija.UiDraw
+import dev.gsm.ui.skija.UiIcon
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiScroll
 import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.InputUtil
-import io.github.humbleui.skija.PaintStrokeCap
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -170,7 +170,7 @@ internal class HotkeyEditorScreen(
         mark(draw, Control(Part.KEY, draft), boxes.key)
         listHit(boxes.key) { startListening(draft) }
 
-        drawArrow(draw, boxes.arrow, if (isTrailing) UiTheme.outline else UiTheme.muted)
+        draw.icon(UiIcon.ARROW_RIGHT, boxes.arrow.cx, boxes.arrow.cy, if (isTrailing) UiTheme.outline else UiTheme.muted, 12f)
 
         input.draw(
             draw,
@@ -224,14 +224,6 @@ internal class HotkeyEditorScreen(
             mark(draw, button, cell)
             listHit(cell) { activate(button) }
         }
-    }
-
-    private fun drawArrow(draw: UiDraw, box: UiRect, color: Int) {
-        val cx = box.cx
-        val cy = box.cy
-        draw.line(cx - 4f, cy, cx + 3.5f, cy, color, 1.3f, PaintStrokeCap.ROUND)
-        draw.line(cx + 0.8f, cy - 2.8f, cx + 3.8f, cy, color, 1.3f, PaintStrokeCap.ROUND)
-        draw.line(cx + 0.8f, cy + 2.8f, cx + 3.8f, cy, color, 1.3f, PaintStrokeCap.ROUND)
     }
 
     private fun rowBoxes(left: Float, y: Float, width: Float): RowBoxes {

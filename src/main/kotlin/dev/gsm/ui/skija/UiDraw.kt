@@ -302,10 +302,28 @@ internal class UiDraw(
 
     fun icon(icon: UiIcon, cx: Float, cy: Float, color: Int, size: Float = UiIcons.SIZE) {
         val scale = size / UiIcons.GRID
-        painted(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2, UiIcons.STROKE_WIDTH * scale)
+        painted(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2, icon.strokeWidth * scale)
         paint.color = color
+        val m = canvas.localToDeviceAsMatrix33.mat
+        if (size > 0f && m[0] > 0f && m[4] > 0f && m[1] == 0f && m[3] == 0f &&
+            m[6] == 0f && m[7] == 0f && m[8] == 1f
+        ) {
+            val width = (size * m[0]).roundToInt()
+            val height = (size * m[4]).roundToInt()
+            if (width in 1..UiIcons.MAX_IMAGE_SIZE && height in 1..UiIcons.MAX_IMAGE_SIZE) {
+                val x = (round(cx * m[0] + m[2] - width / 2f) - m[2]) / m[0]
+                val y = (round(cy * m[4] + m[5] - height / 2f) - m[5]) / m[4]
+                canvas.drawImageRect(
+                    UiIcons.image(icon, width, height),
+                    Rect.makeWH(width.toFloat(), height.toFloat()),
+                    Rect.makeXYWH(x, y, width / m[0], height / m[4]),
+                    io.github.humbleui.skija.SamplingMode.LINEAR, paint, true,
+                )
+                return
+            }
+        }
         paint.mode = icon.paintMode
-        paint.strokeWidth = UiIcons.STROKE_WIDTH
+        paint.strokeWidth = icon.strokeWidth
         paint.strokeCap = PaintStrokeCap.ROUND
         paint.strokeJoin = PaintStrokeJoin.ROUND
         canvas.save()
@@ -325,8 +343,7 @@ internal class UiDraw(
         val over = hovered(box)
         if (over) fill(box, if (pressed) UiTheme.pressed else UiTheme.selected, UiTheme.controlRadius)
         val color = if (over) UiTheme.text else UiTheme.secondary
-        line(box.cx - 4f, box.cy - 4f, box.cx + 4f, box.cy + 4f, color, 1.4f, PaintStrokeCap.ROUND)
-        line(box.cx + 4f, box.cy - 4f, box.cx - 4f, box.cy + 4f, color, 1.4f, PaintStrokeCap.ROUND)
+        icon(UiIcon.CLOSE, box.cx, box.cy, color, 12f)
     }
 
     fun chevron(x: Float, y: Float, direction: Direction, color: Int = UiTheme.secondary) {
@@ -342,8 +359,7 @@ internal class UiDraw(
     }
 
     fun check(x: Float, y: Float, color: Int) {
-        line(x - 3.5f, y + .2f, x - 1.1f, y + 2.6f, color, 1.6f, PaintStrokeCap.ROUND)
-        line(x - 1.1f, y + 2.6f, x + 3.6f, y - 2.6f, color, 1.6f, PaintStrokeCap.ROUND)
+        icon(UiIcon.CHECK, x, y, color, 12f)
     }
 
     fun checkbox(box: UiRect, checked: Boolean) {
