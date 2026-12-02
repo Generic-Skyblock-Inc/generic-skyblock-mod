@@ -5,6 +5,7 @@ import dev.gsm.core.event.BlockOutlineEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.Minecraft
@@ -33,6 +34,7 @@ import net.minecraft.world.phys.shapes.VoxelShape
 import kotlin.math.ceil
 import kotlin.math.max
 
+@GsmFeature
 internal object TeleportOverlay : Feature(
     "teleport_overlay", "Teleport Overlay", "marks where your teleport lands", Category.RENDER,
 ) {

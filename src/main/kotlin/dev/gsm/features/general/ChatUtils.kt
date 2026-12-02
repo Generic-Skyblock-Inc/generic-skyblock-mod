@@ -7,11 +7,13 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.minecraft.client.Minecraft
 
+@GsmFeature
 internal object ChatUtils : Feature(
     "chat_utils", "Chat Utilities", "small chat helpers", Category.CHAT, defaultEnabled = true,
 ) {

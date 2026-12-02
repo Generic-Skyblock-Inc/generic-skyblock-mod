@@ -7,6 +7,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.PlayerTabOverlayAccess
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
@@ -21,6 +22,7 @@ import net.minecraft.network.chat.Style
 import java.util.EnumMap
 import java.util.Optional
 
+@GsmFeature
 internal object TabHud : Feature(
     "tab_hud", "Tab HUD", "show tab sections as hud widgets", Category.GENERAL,
 ) {

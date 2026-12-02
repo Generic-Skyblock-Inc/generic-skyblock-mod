@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MetalDetectorLogic.Outcome
@@ -23,6 +24,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 
+@GsmFeature
 internal object MetalDetector : Feature(
     "metal_detector", "Metal Detector Solver", "finds the divan treasure",
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),

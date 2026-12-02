@@ -7,6 +7,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.FancyAuctionHouseLogic
 import dev.gsm.util.ClientFeedback
@@ -44,6 +45,7 @@ internal class PricePaidStore(private val path: Path) {
     }
 }
 
+@GsmFeature
 internal object PricePaid : Feature(
     "price_paid", "Price Paid", "remembers what you paid for auction items and shows it in the tooltip", Category.ECONOMY,
     defaultEnabled = true,

@@ -5,6 +5,7 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.KuudraTracker.Phase
 import dev.gsm.features.crimson.KuudraTracker.SupplyPile
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.cubemob.MagmaCube
 import net.minecraft.world.phys.AABB
 
+@GsmFeature
 internal object KuudraSplits : Feature(
     "kuudra_splits", "Kuudra Splits", "phase splits HUD, alerts, fresh timer and supply times", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.KUUDRA), defaultEnabled = true,

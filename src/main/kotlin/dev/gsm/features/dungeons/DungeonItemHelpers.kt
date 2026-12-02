@@ -5,6 +5,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.highlightSlot
@@ -12,6 +13,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object DungeonItemHelpers : Feature(
     "dungeon_item_helpers", "Dungeon Item Helpers", "highlights items to salvage or sell", Category.DUNGEONS,
     defaultEnabled = true,

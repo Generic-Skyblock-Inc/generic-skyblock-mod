@@ -6,6 +6,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.SlotAccess
@@ -27,6 +28,7 @@ import net.minecraft.world.item.ItemStack
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object StorageOverlay : Feature(
     "storage_overlay", "Storage Overlay", "browse ender chest pages and backpacks", Category.GENERAL,
 ), ContainerOverlay {

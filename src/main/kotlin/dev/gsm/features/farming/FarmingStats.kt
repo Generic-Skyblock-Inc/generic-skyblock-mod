@@ -11,6 +11,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.FarmingStatsLogic.Milestone
@@ -29,6 +30,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 
+@GsmFeature
 internal object FarmingStats : Feature(
     "farming_stats", "Farming Stats", "crop milestones, fortune and angles",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

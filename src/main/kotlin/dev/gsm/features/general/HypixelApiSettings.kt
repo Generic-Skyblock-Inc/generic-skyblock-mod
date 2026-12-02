@@ -2,10 +2,12 @@ package dev.gsm.features.general
 
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.HypixelApi
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.client.Minecraft
 
+@GsmFeature(order = -1)
 internal object HypixelApiSettings : Feature(
     "hypixel_api", "Hypixel API", "your hypixel api key for museum and secrets", Category.GENERAL,
     defaultEnabled = true, toggleable = false,

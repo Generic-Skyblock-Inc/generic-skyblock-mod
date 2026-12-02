@@ -7,6 +7,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.FancyAuctionHouseLogic
 import dev.gsm.util.ClientFeedback
@@ -17,6 +18,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object DupeTracker : Feature(
     "dupe_tracker", "Dupe Tracker", "warns when the same item uuid shows up twice", Category.ECONOMY,
 ) {

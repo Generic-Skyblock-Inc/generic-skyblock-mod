@@ -8,6 +8,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.HypixelApiSettings
@@ -18,6 +19,7 @@ import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
+@GsmFeature
 internal object Mayor : Feature(
     "mayor", "Mayor & Election", "current mayor, perks and election timers", Category.EVENTS,
     defaultEnabled = true,

@@ -9,11 +9,13 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object ProfessorHelper : Feature(
     "professor_helper", "Professor Helper", "fire freeze timer for the f3 guardians", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,

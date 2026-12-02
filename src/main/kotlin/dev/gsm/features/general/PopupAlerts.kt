@@ -2,11 +2,13 @@ package dev.gsm.features.general
 
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.ui.popup.PopupState
 import dev.gsm.ui.popup.ToastCorner
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object PopupAlerts : Feature(
     "popup_alerts", "Popup Alerts", "", Category.GENERAL,
     defaultEnabled = true,

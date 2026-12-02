@@ -9,6 +9,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ColorUtil
@@ -25,6 +26,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.Slot
 
+@GsmFeature
 internal object ChestProfit : Feature(
     "chest_profit", "Chest Profit", "dungeon chest profit, croesus and kismet", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS, SkyBlockIsland.DUNGEON_HUB),

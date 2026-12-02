@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.overlay.ContainerOverlay
 import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayButton
@@ -19,6 +20,7 @@ import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
+@GsmFeature
 internal object CustomWardrobe : Feature(
     "custom_wardrobe", "Custom Wardrobe", "shows wardrobe sets as cards", Category.GENERAL,
 ), ContainerOverlay {

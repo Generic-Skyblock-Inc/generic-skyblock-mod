@@ -10,6 +10,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
@@ -22,6 +23,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object TerminalTimes : Feature(
     "terminal_times", "Terminal Times", "times f7 terminals and tracks pbs", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

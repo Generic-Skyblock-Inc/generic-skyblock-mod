@@ -12,6 +12,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GreenhouseExtrasLogic.Cell
@@ -46,6 +47,7 @@ import java.util.Optional
 import kotlin.math.abs
 import kotlin.math.floor
 
+@GsmFeature
 internal object Greenhouse : Feature(
     "greenhouse_helper", "Greenhouse Helper", "layout preview and greenhouse solvers",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

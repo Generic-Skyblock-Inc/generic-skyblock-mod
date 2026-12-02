@@ -16,6 +16,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
@@ -65,6 +66,7 @@ import java.io.IOException
 import java.util.Locale
 import java.util.Optional
 
+@GsmFeature
 internal object RiftHelpers : Feature(
     "rift_helpers", "Rift Helpers", "small rift helpers", Category.GENERAL,
     setOf(SkyBlockIsland.RIFT),

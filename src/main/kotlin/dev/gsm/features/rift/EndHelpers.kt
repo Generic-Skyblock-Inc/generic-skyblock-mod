@@ -13,6 +13,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.mining.MiningWaypointRender.Mark
@@ -53,6 +54,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.Locale
 
+@GsmFeature
 internal object EndHelpers : Feature(
     "end_helpers", "End Helpers", "small end helpers", Category.GENERAL,
     setOf(SkyBlockIsland.THE_END),

@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.WateringHelperLogic.Run
 import dev.gsm.features.farming.WateringHelperLogic.WaterLevel
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.ItemStack
 import java.util.Optional
 
+@GsmFeature
 internal object WateringHelper : Feature(
     "watering_helper", "Watering Helper", "clearer greenhouse water levels", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {

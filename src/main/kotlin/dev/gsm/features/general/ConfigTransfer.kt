@@ -4,13 +4,16 @@ import com.mojang.blaze3d.Blaze3D
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.dungeons.DungeonWaypoints
 import dev.gsm.features.dungeons.routes.SecretRoutes
 import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.render.Waypoints
+import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
 import kotlinx.serialization.SerializationException
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
@@ -24,6 +27,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
+@GsmFeature
 internal object ConfigTransfer : Feature(
     "config_transfer", "Config Transfer", "share your config", Category.GENERAL,
     defaultEnabled = true, toggleable = false,
@@ -41,9 +45,14 @@ internal object ConfigTransfer : Feature(
         action("open_folder", "open config folder") { report(::openFolder) }
     }
 
+    @GsmCommand
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> {
         fun operation(name: String, run: () -> String) = literal(name).executes { respond(it, run) }
         return literal("config")
+            .executes { context ->
+                context.source.client.schedule { GsmUiBridge.openFeature(this) }
+                1
+            }
             .then(operation("copy", ::copyCode))
             .then(operation("paste", ::paste))
             .then(operation("undo", ::undo))

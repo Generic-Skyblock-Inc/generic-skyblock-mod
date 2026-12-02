@@ -6,6 +6,7 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.fishing.FishingCatch
 import dev.gsm.features.fishing.SeaCreatureAlerts
 import dev.gsm.ui.hud.HudManager
@@ -15,6 +16,7 @@ import dev.gsm.util.formatDuration
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object SkyBlockEvents : Feature(
     "skyblock_events", "SkyBlock Events & Timers", "event times and rare catch alerts", Category.EVENTS,
     defaultEnabled = false,

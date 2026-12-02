@@ -10,6 +10,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.DungeonState
 import net.minecraft.world.entity.Entity
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.player.Player
 
+@GsmFeature
 internal object DungeonCleanup : Feature(
     "dungeon_cleanup", "Dungeon Cleanup", "hides dungeon chat spam and clutter", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

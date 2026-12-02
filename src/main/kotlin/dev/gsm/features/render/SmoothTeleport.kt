@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
@@ -18,6 +19,7 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
+@GsmFeature
 internal object SmoothTeleport : Feature(
     "smooth_teleport", "Smooth Teleport", "smooth the camera during teleports", Category.RENDER,
 ) {

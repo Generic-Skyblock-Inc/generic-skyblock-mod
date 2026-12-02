@@ -5,6 +5,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.nowMs
@@ -14,6 +15,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 
+@GsmFeature
 internal object InventoryAlerts : Feature(
     "inventory_alerts", "Inventory Alerts", "full inventory and minion warnings", Category.GENERAL,
 ) {

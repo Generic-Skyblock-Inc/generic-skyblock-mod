@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.SecretWaypointLogic.CollectedSecrets
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretRoom
@@ -41,6 +42,7 @@ import net.minecraft.world.level.saveddata.maps.MapId
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
+@GsmFeature
 internal object SecretWaypoints : Feature(
     "secret_waypoints", "Secret Waypoints", "marks secrets in your room until you get them",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,

@@ -10,6 +10,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.ui.hud.HudManager
@@ -23,6 +24,7 @@ import java.io.IOException
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object SackDisplay : Feature(
     "sack_display", "Sack Display", "shows chosen sack items and their value", Category.GENERAL,
 ) {

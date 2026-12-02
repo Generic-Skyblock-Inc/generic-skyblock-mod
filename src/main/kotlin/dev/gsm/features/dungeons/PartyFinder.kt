@@ -9,6 +9,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.HypixelKey
@@ -32,6 +33,7 @@ import net.minecraft.world.inventory.Slot
 import java.util.Locale
 import kotlin.math.ceil
 
+@GsmFeature
 internal object PartyFinder : Feature(
     "party_finder", "Party Finder", "party requirements and missing classes", Category.DUNGEONS,
     defaultEnabled = true,

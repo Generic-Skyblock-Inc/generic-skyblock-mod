@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -13,6 +14,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.HotmLogic.PerkState
 import dev.gsm.features.mining.HotmPresetsLogic.Toggle
@@ -34,6 +36,7 @@ import net.minecraft.network.chat.Component
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object HotmHelper : Feature(
     "hotm_helper", "HOTM Helper", "perk highlights and powder costs in the hotm menu", Category.MINING,
 ) {
@@ -130,6 +133,7 @@ internal object HotmHelper : Feature(
         }
     }
 
+    @GsmCommand
     fun presetCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("hotm")
         .executes { result(listPresets()) }
         .then(literal("save").then(nameArgument(suggestSaved = false).executes { result(savePreset(name(it))) }))

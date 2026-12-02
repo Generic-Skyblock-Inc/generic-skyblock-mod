@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
@@ -13,6 +14,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object BitsShop : Feature(
     "bits_shop_value", "Coins Per Bit", "shows coins per bit in the bits and community shops", Category.ECONOMY,
     defaultEnabled = true,

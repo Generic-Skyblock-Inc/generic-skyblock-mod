@@ -12,6 +12,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.blood.BloodCampHelper
 import dev.gsm.features.dungeons.run.DungeonDeathLog
@@ -55,6 +56,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 
+@GsmFeature
 internal object DungeonQol : Feature(
     "dungeon_qol", "Dungeon QoL", "small dungeon helpers", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

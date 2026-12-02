@@ -5,11 +5,13 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.highlightSlotAt
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object ItemRarity : Feature(
     "item_rarity", "Item Rarity", "tints item slots by rarity", Category.RENDER,
 ) {

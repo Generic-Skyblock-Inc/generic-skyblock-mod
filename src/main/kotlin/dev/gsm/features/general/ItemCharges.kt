@@ -10,6 +10,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.SkyBlockNumbers
@@ -34,6 +35,7 @@ import java.util.Locale
 import java.util.Optional
 import java.util.WeakHashMap
 
+@GsmFeature
 internal object ItemCharges : Feature("item_charges", "Item Charges", "ticker charges, sceptre hits and sword kills on slots", Category.GENERAL) {
     private val tickers = toggle("tickers", "ticker charges", true)
     private val sceptreHits = toggle("sceptre_hits", "implosion and sceptre hits", true)

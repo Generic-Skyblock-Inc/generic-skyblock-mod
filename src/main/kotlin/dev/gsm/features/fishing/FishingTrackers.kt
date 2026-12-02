@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ActiveClock
@@ -19,6 +20,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object FishingTrackers : Feature(
     "fishing_trackers", "Fishing Trackers", "catches since rare sea creatures and drops", Category.FISHING,
 ) {

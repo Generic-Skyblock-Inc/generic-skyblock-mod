@@ -6,6 +6,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
 import dev.gsm.features.crimson.CrimsonIsleParser.Tier
@@ -14,6 +15,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.nowMs
 
+@GsmFeature
 internal object TrophyFishSession : Feature(
     "trophy_fish_session", "Trophy Fish Session", "session trophy fish tracker and rare catch popups", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,

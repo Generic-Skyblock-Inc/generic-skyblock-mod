@@ -11,6 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.boss.TerminalTitles
 import dev.gsm.ui.hud.HudManager
@@ -23,6 +24,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.Vec3
 
+@GsmFeature
 internal object TerminalProgressHud : Feature(
     "terminal_progress_hud", "Terminal Progress", "which f7 terminals and devices are done",
     Category.DUNGEONS, setOf(SkyBlockIsland.CATACOMBS),

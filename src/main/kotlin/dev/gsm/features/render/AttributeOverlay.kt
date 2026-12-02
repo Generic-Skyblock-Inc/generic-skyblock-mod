@@ -5,6 +5,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.util.DeadlineRegex
 import dev.gsm.util.TimedMatch
@@ -20,6 +21,7 @@ import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 import java.util.WeakHashMap
 
+@GsmFeature
 internal object AttributeOverlay : Feature(
     "attribute_overlay", "Attribute Overlay", "show attributes on item slots", Category.RENDER,
 ) {

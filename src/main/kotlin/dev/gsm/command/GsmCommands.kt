@@ -4,15 +4,11 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import dev.gsm.GeneratedGsmRegistry
 import dev.gsm.GsmMod
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.dungeons.DungeonWaypoints
-import dev.gsm.features.dungeons.routes.SecretRoutes
 import dev.gsm.features.general.CommandAliases
-import dev.gsm.features.general.ConfigTransfer
-import dev.gsm.features.general.PreviousServers
 import dev.gsm.features.general.Shortcuts
-import dev.gsm.features.mining.HotmHelper
 import dev.gsm.features.render.RouteStep
 import dev.gsm.features.render.Waypoints
 import dev.gsm.features.render.WaypointFormat
@@ -37,64 +33,59 @@ object GsmCommands {
 
     fun register(reloadConfig: () -> Exception?) {
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            dispatcher.register(
-                literal("gsm")
-                    .executes { context ->
-                        context.source.client.schedule(GsmUiBridge::openMain)
-                        1
+            val gsm = literal("gsm")
+                .executes { context ->
+                    context.source.client.schedule(GsmUiBridge::openMain)
+                    1
+                }
+                .then(literal("clickgui").executes { context ->
+                    context.source.client.schedule(GsmUiBridge::openClickGui)
+                    1
+                })
+                .then(literal("hud").executes { context ->
+                    context.source.client.schedule(GsmUiBridge::openHud)
+                    1
+                })
+                .then(literal("status").executes { context ->
+                    val skyBlock = GsmMod.skyBlock
+                    val status = when {
+                        skyBlock.inSkyBlock -> "skyblock, ${skyBlock.island.displayName.lowercase()}"
+                        skyBlock.onHypixel -> "hypixel, not in skyblock"
+                        else -> "not on hypixel"
                     }
-                    .then(literal("clickgui").executes { context ->
-                        context.source.client.schedule(GsmUiBridge::openClickGui)
+                    context.source.sendFeedback(ClientFeedback.chatMessage(status))
+                    1
+                })
+                .then(literal("hotkey").executes { context ->
+                    context.source.client.schedule(GsmUiBridge::openHotkeys)
+                    1
+                })
+                .then(literal("coords").executes { context ->
+                    if (Shortcuts.sendCoordinates(context.source.client)) 1
+                    else commandError(context, "no player coordinates available")
+                })
+                .then(literal("reload").executes { context ->
+                    val error = reloadConfig()
+                    if (error == null) {
+                        context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
                         1
-                    })
-                    .then(literal("hud").executes { context ->
-                        context.source.client.schedule(GsmUiBridge::openHud)
-                        1
-                    })
-                    .then(literal("status").executes { context ->
-                        val skyBlock = GsmMod.skyBlock
-                        val status = when {
-                            skyBlock.inSkyBlock -> "skyblock, ${skyBlock.island.displayName.lowercase()}"
-                            skyBlock.onHypixel -> "hypixel, not in skyblock"
-                            else -> "not on hypixel"
-                        }
-                        context.source.sendFeedback(ClientFeedback.chatMessage(status))
-                        1
-                    })
-                    .then(waypointCommands())
-                    .then(PreviousServers.command())
-                    .then(ConfigTransfer.command().executes { context ->
-                        context.source.client.schedule { GsmUiBridge.openFeature(ConfigTransfer) }
-                        1
-                    })
-                    .then(DungeonWaypoints.command())
-                    .then(SecretRoutes.command())
-                    .then(HotmHelper.presetCommand())
-                    .then(dev.gsm.features.dungeons.termsim.TerminalSimulator.command())
-                    .then(calculatorCommand())
-                    .then(priceCommand())
-                    .then(aliasCommands())
-                    .then(literal("hotkey").executes { context ->
-                        context.source.client.schedule(GsmUiBridge::openHotkeys)
-                        1
-                    })
-                    .then(literal("coords").executes { context ->
-                        if (Shortcuts.sendCoordinates(context.source.client)) 1
-                        else commandError(context, "no player coordinates available")
-                    })
-                    .then(literal("reload").executes { context ->
-                        val error = reloadConfig()
-                        if (error == null) {
-                            context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
-                            1
-                        } else {
-                            context.source.sendError(Component.literal("couldnt reload gsm config"))
-                            0
-                        }
-                    }),
-            )
-            if (dispatcher.root.getChild("calc") == null) dispatcher.register(calculatorCommand())
-            if (dispatcher.root.getChild("price") == null) dispatcher.register(priceCommand())
+                    } else {
+                        context.source.sendError(Component.literal("couldnt reload gsm config"))
+                        0
+                    }
+                })
+            val commands = GeneratedGsmRegistry.commands()
+            for (entry in commands) {
+                gsm.then(entry.build())
+            }
+            dispatcher.register(gsm)
+            for (entry in commands) {
+                if (!entry.root) continue
+                val command = entry.build()
+                if (dispatcher.root.getChild(command.literal) == null) {
+                    dispatcher.register(command)
+                }
+            }
             for ((name, shortcut) in ShortcutRegistry.builtIns) {
                 if (name != shortcut.command && dispatcher.root.getChild(name) == null) {
                     dispatcher.register(shortcutCommand(name, shortcut))
@@ -103,7 +94,8 @@ object GsmCommands {
         }
     }
 
-    private fun calculatorCommand() = literal("calc")
+    @GsmCommand(root = true)
+    internal fun calculatorCommand() = literal("calc")
         .then(argument("expr", StringArgumentType.greedyString()).executes { context ->
             SkyBlockCalculator.evaluate(StringArgumentType.getString(context, "expr")).fold(
                 onSuccess = {
@@ -114,7 +106,8 @@ object GsmCommands {
             )
         })
 
-    private fun priceCommand() = literal("price")
+    @GsmCommand(root = true)
+    internal fun priceCommand() = literal("price")
         .then(argument("query", StringArgumentType.greedyString()).executes { context ->
             showPrice(context, StringArgumentType.getString(context, "query"))
         })
@@ -193,7 +186,8 @@ object GsmCommands {
     private fun normalizePriceName(name: String): String =
         priceSeparators.replace(stripFormatting(name).lowercase(), " ").trim()
 
-    private fun aliasCommands() = literal("alias")
+    @GsmCommand
+    internal fun aliasCommands() = literal("alias")
         .executes { context ->
             context.source.client.schedule(GsmUiBridge::openAliases)
             1
@@ -265,7 +259,8 @@ object GsmCommands {
         return 0
     }
 
-    private fun waypointCommands() = literal("wp")
+    @GsmCommand
+    internal fun waypointCommands() = literal("wp")
         .then(addWaypointCommand())
         .then(literal("clear").executes { context ->
             Waypoints.clear()

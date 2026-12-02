@@ -6,6 +6,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
@@ -16,6 +17,7 @@ import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 
+@GsmFeature
 internal object ThunderSparks : Feature(
     "thunder_sparks", "Thunder Sparks", "highlights thunder sparks you can see", Category.FISHING, setOf(SkyBlockIsland.CRIMSON_ISLE),
 ) {

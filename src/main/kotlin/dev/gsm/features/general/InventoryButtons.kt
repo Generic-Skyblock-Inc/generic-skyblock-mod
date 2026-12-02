@@ -5,6 +5,7 @@ import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.captureOverlayLeftClick
 import dev.gsm.mixin.AbstractContainerScreenAccess
@@ -32,6 +33,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.WeakHashMap
 
+@GsmFeature
 internal object InventoryButtons : Feature(
     "inventory_buttons", "Inventory Buttons", "command buttons you place around menus", Category.GENERAL,
 ) {

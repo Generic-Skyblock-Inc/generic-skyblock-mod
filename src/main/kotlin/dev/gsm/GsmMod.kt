@@ -15,7 +15,9 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.FeatureRegistry
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockState
-import dev.gsm.features.GsmFeatures
+import dev.gsm.features.crimson.KuudraRunState
+import dev.gsm.features.dungeons.DungeonState
+import dev.gsm.features.fishing.FishingCatch
 import dev.gsm.features.overlay.StorageStore
 import dev.gsm.features.general.AliasSlotMigration
 import dev.gsm.features.general.CommandAliases
@@ -41,8 +43,11 @@ import java.io.IOException
 class GsmMod : ClientModInitializer {
     override fun onInitializeClient() {
         SkijaNatives.start()
-        GsmFeatures.registerAll()
+        DungeonState.register(events, skyBlock)
+        KuudraRunState.register()
+        FishingCatch.register()
         StorageStore.register()
+        GeneratedGsmRegistry.features().forEach(features::register)
         loadConfig()
         GsmUiInit.register()
         PopupManager.register()

@@ -6,6 +6,7 @@ import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.features.farming.GardenSuiteLogic.JacobContest
@@ -19,6 +20,7 @@ import dev.gsm.util.stripFormatting
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object ContestSummary : Feature(
     "jacob_contest_summary", "Jacob Contest Summary", "contest results and personal bests", Category.FARMING,
 ) {

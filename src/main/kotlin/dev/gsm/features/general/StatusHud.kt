@@ -9,6 +9,7 @@ import dev.gsm.core.event.SkyBlockTextUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -25,6 +26,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
+@GsmFeature
 internal object StatusHud : Feature(
     "status_hud", "Status & Buffs HUD", "shows skyblock buffs, economy and system info", Category.GENERAL,
 ) {

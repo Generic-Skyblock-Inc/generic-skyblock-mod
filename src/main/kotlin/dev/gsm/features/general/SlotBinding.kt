@@ -7,6 +7,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
@@ -22,6 +23,7 @@ import net.minecraft.world.inventory.Slot
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift click swaps bound slots with the hotbar", Category.GENERAL) {
     private val bindKey = keybind("bind_key", "bind key").describedAs("press on an inventory slot then on a hotbar slot")
     private val boundColor = color("bound_color", "bound color", 0xFF55FF55.toInt())

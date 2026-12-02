@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.SackParser
@@ -18,6 +19,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.HoverEvent
 import net.minecraft.world.item.ItemStack
 
+@GsmFeature
 internal object ForagingTracker : Feature(
     "foraging_tracker", "Foraging Tracker", "foraging xp, logs and trees per hour", Category.FORAGING,
     defaultEnabled = true,

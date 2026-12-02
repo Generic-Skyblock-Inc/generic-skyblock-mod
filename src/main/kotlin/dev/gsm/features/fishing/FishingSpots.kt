@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ChatMessageFormat
 import dev.gsm.util.ClientFeedback
@@ -25,6 +26,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
+@GsmFeature
 internal object FishingSpots : Feature(
     "fishing_spots", "Fishing Spots", "hotspot radar and wormhole finder", Category.FISHING,
     islands = setOf(

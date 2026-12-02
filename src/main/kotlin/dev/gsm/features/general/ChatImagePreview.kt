@@ -3,6 +3,7 @@ package dev.gsm.features.general
 import com.mojang.blaze3d.platform.NativeImage
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.general.ChatImagePreviewLogic.PreviewSize
 import dev.gsm.ui.skija.SkijaNatives
 import io.github.humbleui.skija.Bitmap
@@ -40,6 +41,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Duration
 
+@GsmFeature
 internal object ChatImagePreview : Feature(
     "chat_image_preview", "Chat Image Preview", "hover an image link in chat to see it", Category.CHAT,
 ) {

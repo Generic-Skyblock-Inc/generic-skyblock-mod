@@ -3,6 +3,7 @@ package dev.gsm.features.general
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -14,6 +15,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.TextColor
 import net.minecraft.world.entity.EquipmentSlot
 
+@GsmFeature
 internal object ArmorHud : Feature(
     "armor_hud", "Armor HUD", "shows your armor and its stars", Category.RENDER,
 ) {

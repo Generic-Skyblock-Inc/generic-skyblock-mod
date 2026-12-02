@@ -9,6 +9,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuItem
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
@@ -57,6 +58,7 @@ internal data class ItemLookup(val query: String, val bazaarProduct: String?) {
     }
 }
 
+@GsmFeature
 internal object ItemList : Feature(
     "item_list", "Item List", "browse recipes and usages, drag its left edge to resize", Category.GENERAL,
     defaultEnabled = true,

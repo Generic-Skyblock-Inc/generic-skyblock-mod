@@ -5,6 +5,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.highlightSlot
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
+@GsmFeature
 internal object FishingItems : Feature("fishing_items", "Fishing Items", "fishing item labels and highlights", Category.FISHING) {
     private val bottleCharge = group("slot text") { toggle("bottle_charge", "bottle charge", true) }
     private val mobyDuck = group("slot text") { toggle("moby_duck", "moby-duck progress", true) }

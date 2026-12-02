@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.rift.ParkourRoute
@@ -16,6 +17,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
+@GsmFeature
 internal object DeepCavernsGuide : Feature(
     "deep_caverns_guide", "Deep Caverns Guide", "path down to the obsidian sanctuary",
     Category.MINING, setOf(SkyBlockIsland.DEEP_CAVERNS),

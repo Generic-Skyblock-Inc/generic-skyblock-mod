@@ -5,6 +5,7 @@ import dev.gsm.core.config.ConfigManager
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.nowMs
 import kotlinx.serialization.json.JsonElement
@@ -15,6 +16,7 @@ import net.minecraft.client.gui.screens.ChatScreen
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object CommandAliases : Feature(
     "command_aliases", "Command Aliases", "short commands you type that run a longer one", Category.CHAT,
 ) {

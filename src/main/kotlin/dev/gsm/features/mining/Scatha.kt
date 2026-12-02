@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.ScathaLogic.WormKind
 import dev.gsm.ui.hud.HudManager
@@ -19,6 +20,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 
+@GsmFeature
 internal object Scatha : Feature(
     "scatha", "Scatha Mining", "worm alerts and kill tracker", Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {

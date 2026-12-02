@@ -5,6 +5,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.general.PartyCommandsParser.Action
 import dev.gsm.features.general.PartyCommandsParser.Kind
 import dev.gsm.ui.popup.PopupManager
@@ -12,6 +13,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 
+@GsmFeature
 internal object PartyCommands : Feature(
     "party_commands", "Party Commands", "answers !dt, !coords, !ping and !help in party chat", Category.CHAT,
 ) {

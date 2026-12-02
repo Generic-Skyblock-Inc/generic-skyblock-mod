@@ -10,6 +10,7 @@ import dev.gsm.core.event.SkyBlockTextUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -22,6 +23,7 @@ import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object PuzzleTimers : Feature(
     "puzzle_timers", "Puzzle Timers", "times puzzles and tracks pbs", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

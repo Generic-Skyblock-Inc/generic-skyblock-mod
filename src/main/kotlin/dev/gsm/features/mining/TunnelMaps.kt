@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.render.WaypointParser.Position
@@ -18,6 +19,7 @@ import net.minecraft.util.ARGB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.floor
 
+@GsmFeature
 internal object TunnelMaps : Feature(
     "tunnel_maps", "Tunnel Maps", "routes to glacite tunnels spots", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS),

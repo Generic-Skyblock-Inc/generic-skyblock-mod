@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
@@ -33,6 +34,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.Blocks
 import java.time.Instant
 
+@GsmFeature
 internal object PuzzleSolver : Feature(
     "puzzle_solvers", "Puzzle Solvers", "puzzle answers and experiment hints", Category.DUNGEONS,
     islands = emptySet(),

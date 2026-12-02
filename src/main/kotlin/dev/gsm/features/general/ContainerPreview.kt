@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.StoragePage
@@ -31,6 +32,7 @@ import org.joml.Vector2i
 import java.util.Optional
 import kotlin.math.ceil
 
+@GsmFeature
 internal object ContainerPreview : Feature(
     "container_preview", "Container Preview", "hover previews for backpacks, ender chest pages and compactors", Category.GENERAL,
 ) {

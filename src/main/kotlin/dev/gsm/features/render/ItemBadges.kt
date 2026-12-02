@@ -5,6 +5,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.render.ItemBadgeLogic.Kind
 import dev.gsm.util.drawFittedSlotBadge
@@ -14,6 +15,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.world.item.ItemStack
 
+@GsmFeature
 internal object ItemBadges : Feature(
     "item_badges", "Item Slot Badges", "shows item levels, tiers and fuel on slots", Category.RENDER,
     defaultEnabled = true,

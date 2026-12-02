@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.HypixelApi
@@ -17,6 +18,7 @@ import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 
+@GsmFeature
 internal object PlayerSecrets : Feature(
     "player_secrets_tracker", "Player Secrets Tracker", "secrets each teammate found this run",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),

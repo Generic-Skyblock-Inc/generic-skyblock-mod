@@ -5,6 +5,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import net.minecraft.client.Minecraft
@@ -13,6 +14,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
+@GsmFeature
 internal object DiscordPresence : Feature(
     "discord_presence", "Discord Presence", "shows your island and purse, bits or area on discord", Category.GENERAL,
 ) {

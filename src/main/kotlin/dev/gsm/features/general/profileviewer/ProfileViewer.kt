@@ -4,10 +4,12 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.GsmPvClient
@@ -26,7 +28,6 @@ import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
 import kotlinx.coroutines.Job
 import kotlinx.serialization.json.JsonObject
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
@@ -37,6 +38,7 @@ import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Player
 
+@GsmFeature
 internal object ProfileViewer : Feature(
     "profile_viewer", "Profile Viewer", "view profiles with /gsm pv [name]", Category.GENERAL,
     defaultEnabled = true,
@@ -51,9 +53,6 @@ internal object ProfileViewer : Feature(
     private var pending: Job? = null
 
     init {
-        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            dispatcher.register(literal("gsm").then(command()))
-        }
         listen<KeyPressEvent>(GsmMod.events) { event ->
             if (event.consumed || !InputUtil.matchesKey(lookKey.value, event.key)) return@listen
             val client = Minecraft.getInstance()
@@ -72,7 +71,8 @@ internal object ProfileViewer : Feature(
         screen.load = ProfileLoad.Failed(loading.name, "profile viewer is off")
     }
 
-    private fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("pv")
+    @GsmCommand
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("pv")
         .executes { context -> openFromCommand(context, context.source.player.gameProfile.name()) }
         .then(argument("name", StringArgumentType.word())
             .suggests { _, builder -> SharedSuggestionProvider.suggest(onlineNames(), builder) }

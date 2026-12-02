@@ -9,6 +9,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AuctionHelpersLogic.OwnAuction
 import dev.gsm.features.economy.MarketOverlayLogic.AuctionStatus
@@ -32,6 +33,7 @@ import net.minecraft.sounds.SoundEvents
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object AuctionHelpers : Feature(
     "auction_helpers", "Auction Helpers", "underbid copying, outbid alerts and your auctions", Category.ECONOMY,
 ) {

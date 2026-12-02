@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.CommissionWaypointsLogic.MobInfo
@@ -22,6 +23,7 @@ import net.minecraft.util.ARGB
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.LivingEntity
 
+@GsmFeature
 internal object CommissionWaypoints : Feature(
     "commission_waypoints", "Commission Waypoints", "marks your active commissions", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.CRYSTAL_HOLLOWS),

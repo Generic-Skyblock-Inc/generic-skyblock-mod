@@ -10,6 +10,7 @@ import dev.gsm.core.config.SettingKind
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
@@ -17,6 +18,7 @@ import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object Launcher : Feature(
     "launcher", "Launcher", "search bar for features, warps and commands", Category.GENERAL, defaultEnabled = true,
 ) {

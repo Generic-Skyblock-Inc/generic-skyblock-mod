@@ -14,6 +14,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.slayers.SlayerBossLogic.Family
@@ -46,6 +47,7 @@ import net.minecraft.world.phys.Vec3
 import java.util.Locale
 import kotlin.math.abs
 
+@GsmFeature
 internal object SlayerHelpers : Feature(
     "slayer_helpers", "Slayer Helpers", "small slayer helpers", Category.SLAYERS,
 ) {

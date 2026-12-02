@@ -8,6 +8,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.BazaarOrderTrackerLogic.Order
 import dev.gsm.features.economy.BazaarOrderTrackerLogic.OrderKey
@@ -21,6 +22,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object BazaarOrderTracker : Feature(
     "bazaar_order_tracker", "Bazaar Order Tracker", "tracks your buy orders and sell offers", Category.ECONOMY,
 ) {

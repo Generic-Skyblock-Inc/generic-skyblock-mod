@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ColorUtil
@@ -28,6 +29,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.Locale
 
+@GsmFeature
 internal object Carnival : Feature(
     "carnival", "Carnival", "zombie shootout and fruit digging helpers", Category.EVENTS,
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,

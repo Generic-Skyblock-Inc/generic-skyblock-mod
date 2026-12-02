@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import net.minecraft.client.Minecraft
 
@@ -19,6 +20,7 @@ internal enum class LavaIsland(val label: String, val island: SkyBlockIsland) {
     }
 }
 
+@GsmFeature
 internal object LavaReplacement : Feature(
     "lava_replacement", "Lava Replacement", "renders lava as water", Category.FISHING,
 ) {

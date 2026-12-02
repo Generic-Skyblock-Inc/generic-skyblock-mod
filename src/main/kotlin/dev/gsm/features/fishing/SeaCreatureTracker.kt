@@ -5,11 +5,13 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object SeaCreatureTracker : Feature(
     "sea_creature_tracker", "Sea Creature Tracker", "counts sea creatures caught this session", Category.FISHING,
 ) {

@@ -2,7 +2,9 @@ package dev.gsm.features.general
 
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 
+@GsmFeature
 internal object TextReplacer : Feature("text_replacer", "Text Replacer", "swaps words in chat and other text", Category.GENERAL) {
     private val replacements = text("replacements", "replacements").describedAs("old=new, comma separated")
 

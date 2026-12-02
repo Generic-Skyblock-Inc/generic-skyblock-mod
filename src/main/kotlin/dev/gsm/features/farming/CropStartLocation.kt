@@ -10,6 +10,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.CropStartLogic.Mode
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
+@GsmFeature
 internal object CropStartLocation : Feature(
     "crop_start_location", "Crop Start Location", "marks where you started each crop", Category.FARMING,
     setOf(SkyBlockIsland.GARDEN),

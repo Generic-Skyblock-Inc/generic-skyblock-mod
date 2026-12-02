@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
@@ -23,6 +24,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
 
+@GsmFeature
 internal object InvincibilityHud : Feature(
     "invincibility_hud", "Invincibility Timers", "shows invincibility and cooldowns", Category.DUNGEONS,
     islands = emptySet(), defaultEnabled = true,

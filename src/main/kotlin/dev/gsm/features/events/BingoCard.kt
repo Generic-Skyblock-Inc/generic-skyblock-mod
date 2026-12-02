@@ -12,6 +12,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.EconomyStore
@@ -28,6 +29,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object BingoCard : Feature(
     "bingo_card", "Bingo Card", "tracks goals from your bingo card", Category.EVENTS,
     defaultEnabled = true,

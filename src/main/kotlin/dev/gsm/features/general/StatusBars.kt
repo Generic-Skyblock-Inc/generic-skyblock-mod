@@ -5,6 +5,7 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
@@ -28,6 +29,7 @@ internal fun fitStatusBarText(width: Int, left: Int, right: Int): StatusBarTextP
     return StatusBarTextPlacement(left, available.toFloat() / shadowedWidth)
 }
 
+@GsmFeature
 internal object StatusBars : Feature(
     "status_bars", "Status Bars", "styled health, mana, defense, xp, speed and air bars", Category.GENERAL,
 ) {

@@ -15,6 +15,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.events.DianaLogic.Creature
@@ -64,6 +65,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import kotlin.math.ceil
 
+@GsmFeature
 internal object Diana : Feature(
     "diana", "Diana Ritual", "tracks griffin burrows and alerts for rare mobs", Category.EVENTS,
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,

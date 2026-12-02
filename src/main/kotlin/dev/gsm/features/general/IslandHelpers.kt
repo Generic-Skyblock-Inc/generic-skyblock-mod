@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.IslandHelpersLogic.HikerRequest
@@ -25,6 +26,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
 
+@GsmFeature
 internal object IslandHelpers : Feature(
     "island_helpers", "Island Helpers", "farming islands npc solvers and dicer titles", Category.FARMING,
     setOf(SkyBlockIsland.FARMING_ISLANDS, SkyBlockIsland.GARDEN),

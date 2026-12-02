@@ -2,16 +2,19 @@ package dev.gsm.features.general
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object PreviousServers : Feature(
     "previous_servers", "Previous Servers", "remembers lobbies you visited", Category.GENERAL, defaultEnabled = true,
 ) {
@@ -33,6 +36,7 @@ internal object PreviousServers : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { history.leave(nowMs()) }
     }
 
+    @GsmCommand
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("servers").executes { context ->
         val now = nowMs()
         val visits = history.recent(now)

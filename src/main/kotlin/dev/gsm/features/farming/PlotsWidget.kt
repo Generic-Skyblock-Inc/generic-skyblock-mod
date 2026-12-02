@@ -8,6 +8,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.PlotsWidgetLogic.Bounds
 import dev.gsm.features.farming.PlotsWidgetLogic.Cell
@@ -26,6 +27,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object PlotsWidget : Feature(
     "plots_widget", "Plot Map", "plot map beside your inventory",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

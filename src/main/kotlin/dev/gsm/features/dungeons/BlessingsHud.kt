@@ -8,6 +8,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -16,6 +17,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import net.minecraft.util.ARGB
 
+@GsmFeature
 internal object BlessingsHud : Feature(
     "blessings_hud", "Dungeon Blessings", "shows active blessings", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = false,

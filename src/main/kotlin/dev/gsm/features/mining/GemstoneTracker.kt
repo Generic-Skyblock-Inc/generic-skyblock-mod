@@ -6,6 +6,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.general.SackParser
 import dev.gsm.features.mining.GemstoneTrackerLogic.Tier
 import dev.gsm.ui.hud.HudManager
@@ -14,6 +15,7 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.network.chat.HoverEvent
 
+@GsmFeature
 internal object GemstoneTracker : Feature(
     "gemstone_tracker", "Gemstone Money Tracker", "coins per hour from gemstones you mine", Category.MINING, glaciteIslands,
 ) {

@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -19,6 +20,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 
+@GsmFeature
 internal object FlowstateHelper : Feature(
     "flowstate_helper", "Flowstate Helper", "flowstate streak and speed bonus", Category.MINING, glaciteIslands,
 ) {

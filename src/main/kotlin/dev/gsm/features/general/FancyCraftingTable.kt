@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.overlay.ContainerOverlay
 import dev.gsm.features.overlay.ContainerOverlays
@@ -22,6 +23,7 @@ import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
+@GsmFeature
 internal object FancyCraftingTable : Feature(
     "fancy_crafting_table", "Fancy Crafting Table", "cleaner layout for the craft item menu", Category.GENERAL,
 ), ContainerOverlay {

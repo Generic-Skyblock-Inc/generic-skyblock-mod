@@ -6,6 +6,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.RoomPuzzleLogic.BoulderStep
 import dev.gsm.features.dungeons.RoomPuzzleLogic.Lever
@@ -30,6 +31,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
+@GsmFeature
 internal object RoomPuzzles : Feature(
     "room_puzzles", "Dungeon Room Puzzles", "solves the room puzzles",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,

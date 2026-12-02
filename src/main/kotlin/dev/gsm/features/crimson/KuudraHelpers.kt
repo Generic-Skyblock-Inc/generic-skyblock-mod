@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.crimson.KuudraTracker.Phase
@@ -30,6 +31,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object KuudraHelpers : Feature(
     "kuudra_helpers", "Kuudra Helpers", "small kuudra helpers", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.KUUDRA), defaultEnabled = true,

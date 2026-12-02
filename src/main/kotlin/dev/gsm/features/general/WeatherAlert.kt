@@ -6,6 +6,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.nowMs
@@ -13,6 +14,7 @@ import dev.gsm.util.stripFormatting
 import net.minecraft.sounds.SoundEvents
 import java.util.Locale
 
+@GsmFeature
 internal object WeatherAlert : Feature("weather_alert", "Weather Alert", "weather timer and start alerts", Category.GENERAL) {
     private val display = hud("hud", "weather timer", HudBounds(x = 8f, y = 146f), listOf("thunder: ends in 2:30"))
     private val alertStart = toggle("alert_start", "alert when it starts", true)

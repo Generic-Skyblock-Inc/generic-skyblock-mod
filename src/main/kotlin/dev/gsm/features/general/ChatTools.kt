@@ -3,15 +3,16 @@ package dev.gsm.features.general
 import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.ChatComponentAccess
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -28,6 +29,7 @@ import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
 
+@GsmFeature
 internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, search and timestamps", Category.CHAT) {
     private val copyOnRightClick = group("copy") { toggle("copy_right_click", "right click to copy", true) }
     private val copyKey = group("copy") { keybind("copy_key", "copy hovered message key") }
@@ -73,9 +75,6 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
                 !copyAt(click.x(), click.y(), client.window.guiScaledHeight)
             }
         }
-        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            dispatcher.register(literal("gsm").then(searchCommand()))
-        }
     }
 
     override fun onDisable() {
@@ -84,7 +83,8 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
         lastAdded = null
     }
 
-    private fun searchCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("chatsearch").executes { context ->
+    @GsmCommand
+    internal fun searchCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("chatsearch").executes { context ->
         context.source.client.schedule(::openSearch)
         1
     }

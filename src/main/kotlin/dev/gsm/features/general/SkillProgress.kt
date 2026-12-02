@@ -7,6 +7,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ShortTimeUnit
@@ -17,6 +18,7 @@ import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import java.util.Locale
 
+@GsmFeature
 internal object SkillProgress : Feature("skill_progress", "Skill Progress", "skill xp rate from the actionbar", Category.GENERAL) {
     private val display = hud("hud", "skill progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("mining 45.2%", "xp/h: 1.2M", "level up: 14m", "session: 120K"))

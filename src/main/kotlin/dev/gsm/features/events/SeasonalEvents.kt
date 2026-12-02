@@ -9,6 +9,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
@@ -23,6 +24,7 @@ import net.minecraft.sounds.SoundEvents
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object SeasonalEvents : Feature(
     "seasonal_events", "Seasonal Events", "spooky, winter, cake and raffle helpers", Category.EVENTS,
     defaultEnabled = true,

@@ -9,6 +9,7 @@ import dev.gsm.core.config.normalizeKeybind
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
@@ -71,6 +72,7 @@ internal object CommandHotkeysLogic {
     }
 }
 
+@GsmFeature
 internal object CommandHotkeys : Feature(
     "command_hotkeys", "Command Hotkeys", "keys that run a command", Category.GENERAL, defaultEnabled = true,
 ) {

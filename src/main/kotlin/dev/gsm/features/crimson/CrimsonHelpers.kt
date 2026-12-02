@@ -14,6 +14,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
@@ -53,6 +54,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.UUID
 
+@GsmFeature
 internal object CrimsonHelpers : Feature(
     "crimson_helpers", "Crimson Helpers", "small crimson isle helpers", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,

@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.HypixelKey
@@ -23,6 +24,7 @@ import java.text.NumberFormat
 import java.util.EnumMap
 import java.util.Locale
 
+@GsmFeature
 internal object FarmingWeight : Feature(
     "farming_weight", "Farming Weight", "farming weight from your collections", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {

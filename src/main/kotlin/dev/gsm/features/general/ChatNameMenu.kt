@@ -5,6 +5,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.general.profileviewer.ProfileNames
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -24,6 +25,7 @@ import net.minecraft.network.chat.Style
 import net.minecraft.util.FormattedCharSequence
 import kotlin.math.floor
 
+@GsmFeature
 internal object ChatNameMenu : Feature(
     "chat_name_menu", "Chat Name Menu", "right click a name in chat for player actions", Category.CHAT,
 ) {

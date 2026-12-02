@@ -7,11 +7,13 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.features.slayers.CrimsonArmorStacksLogic.Stack
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
 
+@GsmFeature
 internal object CrimsonArmorStacks : Feature(
     "crimson_armor_stacks", "Crimson Armor Stacks", "dominus, hydra strike, arcane vision and fervor stacks", Category.SLAYERS,
 ) {

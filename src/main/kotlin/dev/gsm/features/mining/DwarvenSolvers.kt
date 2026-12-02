@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
@@ -14,6 +15,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.core.BlockPos
 
+@GsmFeature
 internal object DwarvenSolvers : Feature(
     "dwarven_solvers", "Dwarven Solvers", "fetchur and puzzler solvers", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES), defaultEnabled = true,

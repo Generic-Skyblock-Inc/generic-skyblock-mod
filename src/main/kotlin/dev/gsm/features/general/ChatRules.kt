@@ -6,6 +6,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.DeadlineRegex
@@ -16,6 +17,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import java.util.regex.PatternSyntaxException
 
+@GsmFeature
 internal object ChatRules : Feature(
     "chat_rules", "Chat Rules", "hides, replaces or alerts on messages that match your rules", Category.CHAT,
 ) {

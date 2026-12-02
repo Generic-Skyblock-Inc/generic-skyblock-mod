@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.KingTalismanLogic.Row
 import dev.gsm.ui.hud.HudManager
@@ -16,6 +17,7 @@ import dev.gsm.util.ClientFeedback
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
+@GsmFeature
 internal object KingTalisman : Feature(
     "king_talisman", "King Talisman Helper", "tracks which dwarven kings you have talked to",
     Category.MINING, setOf(SkyBlockIsland.DWARVEN_MINES),

@@ -7,6 +7,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 import java.util.UUID
 
+@GsmFeature
 internal object BarnTimer : Feature(
     "barn_timer", "Barn Timer", "sea creature despawn timer and caps", Category.FISHING,
 ) {

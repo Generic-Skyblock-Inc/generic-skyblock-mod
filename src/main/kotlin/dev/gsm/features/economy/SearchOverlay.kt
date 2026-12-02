@@ -6,6 +6,7 @@ import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.render.ContainerSearch
@@ -28,6 +29,7 @@ import kotlin.math.floor
 import kotlin.math.sign
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object SearchOverlay : Feature(
     "search_overlay", "Search Overlay", "item search with suggestions for auction house and bazaar search signs", Category.ECONOMY,
 ) {

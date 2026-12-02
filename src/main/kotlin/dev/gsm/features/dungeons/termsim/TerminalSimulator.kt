@@ -2,6 +2,7 @@ package dev.gsm.features.dungeons.termsim
 
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.features.dungeons.TerminalType
 import dev.gsm.util.JsonStore
@@ -38,6 +39,7 @@ internal object TerminalSimulator {
     private var saveBlocked = false
     val records by lazy { TermSimRecords(loadRecords()) }
 
+    @GsmCommand
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("termsim")
         .executes { context ->
             context.source.client.schedule { open(null) }

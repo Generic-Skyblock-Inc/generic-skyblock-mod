@@ -13,6 +13,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.foraging.HuntingLogic.FusionAction
@@ -60,6 +61,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
+@GsmFeature
 internal object HuntingHelpers : Feature(
     "hunting_helpers", "Hunting Helpers", "small hunting helpers", Category.HUNTING,
     defaultEnabled = true,

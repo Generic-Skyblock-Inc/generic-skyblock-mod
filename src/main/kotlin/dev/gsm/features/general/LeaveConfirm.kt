@@ -3,9 +3,11 @@ package dev.gsm.features.general
 import dev.gsm.GsmMod
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import java.util.Locale
 
+@GsmFeature
 internal object LeaveConfirm : Feature(
     "leave_confirm", "Leave Confirmation", "makes you type guild leave and coop commands twice", Category.CHAT,
     defaultEnabled = true,

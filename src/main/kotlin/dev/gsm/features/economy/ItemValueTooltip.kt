@@ -7,6 +7,7 @@ import dev.gsm.core.data.PriceService.BazaarPrice
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
@@ -23,6 +24,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
+@GsmFeature
 internal object ItemValueTooltip : Feature(
     "item_value_tooltip", "Item Value", "shows market prices on items", Category.ECONOMY,
 ) {

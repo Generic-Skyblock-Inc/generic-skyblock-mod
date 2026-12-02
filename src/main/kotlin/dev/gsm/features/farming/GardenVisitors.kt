@@ -12,6 +12,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenVisitorsLogic.Accepted
@@ -32,6 +33,7 @@ import net.minecraft.world.item.Items
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object GardenVisitors : Feature(
     "garden_visitors", "Visitor Helpers", "visitor stats and alerts",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

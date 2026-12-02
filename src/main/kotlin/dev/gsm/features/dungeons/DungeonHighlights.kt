@@ -6,6 +6,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
@@ -49,6 +50,7 @@ internal enum class DungeonHighlightKind(val priority: Int) {
     }
 }
 
+@GsmFeature
 internal object DungeonHighlights : Feature(
     "dungeon_highlights", "Dungeon Highlights", "marks dungeon mobs and keys", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,

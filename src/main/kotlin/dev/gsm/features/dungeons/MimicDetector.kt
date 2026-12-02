@@ -6,6 +6,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -17,6 +18,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.ChestBlockEntity
 import net.minecraft.world.level.chunk.status.ChunkStatus
 
+@GsmFeature
 internal object MimicDetector : Feature(
     "mimic_detector", "Mimic Detector", "shows mimic and prince kills", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

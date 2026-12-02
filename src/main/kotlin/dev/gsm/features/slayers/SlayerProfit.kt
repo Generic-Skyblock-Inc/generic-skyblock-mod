@@ -11,6 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.slayers.SlayerBossLogic.FightUpdate
 import dev.gsm.features.slayers.SlayerProfitLogic.Ledger
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.AABB
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object SlayerProfit : Feature(
     "slayer_profit", "Slayer Profit", "drops and their value per boss", Category.SLAYERS,
 ) {

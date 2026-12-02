@@ -10,6 +10,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.HypixelKey
@@ -35,6 +36,7 @@ import net.minecraft.world.item.ItemStack
 import kotlin.math.floor
 import kotlin.math.sign
 
+@GsmFeature
 internal object MuseumOverlay : Feature(
     "museum_overlay", "Museum Overlay", "lists undonated items you carry and the cheapest missing ones", Category.ECONOMY,
     islands = setOf(SkyBlockIsland.HUB),

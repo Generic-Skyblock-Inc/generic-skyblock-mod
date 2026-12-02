@@ -6,6 +6,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.crimson.KuudraChestProfit
@@ -18,6 +19,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object ChestValue : Feature(
     "chest_value", "Chest Value", "total value of the open container", Category.ECONOMY,
 ) {

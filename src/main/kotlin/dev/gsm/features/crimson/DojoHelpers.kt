@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudText
@@ -37,6 +38,7 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import java.util.Locale
 
+@GsmFeature
 internal object DojoHelpers : Feature(
     "dojo_helpers", "Dojo Helpers", "solves the dojo tests", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,

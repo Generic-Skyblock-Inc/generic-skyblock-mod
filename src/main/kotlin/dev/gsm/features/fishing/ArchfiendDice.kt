@@ -6,6 +6,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
@@ -54,6 +55,7 @@ internal object DiceRolls {
     }
 }
 
+@GsmFeature
 internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "archfiend dice profit", Category.CRIMSON) {
     private val view = dropdown("view", "show", listOf(SESSION, TOTAL), SESSION)
     private val display = hud("tracker", "archfiend dice", HudBounds(x = 8f, y = 66f), listOf(

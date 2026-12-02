@@ -10,6 +10,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
@@ -26,6 +27,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object GardenHud : Feature(
     "garden_hud", "Garden HUD", "visitors, composter, jacob contest and farming rates",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,

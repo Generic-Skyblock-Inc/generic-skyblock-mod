@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuItem
 import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.render.ContainerSearch
@@ -19,6 +20,7 @@ import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
+@GsmFeature
 internal object WikiLookup : Feature(
     "wiki_lookup", "Wiki Lookup", "opens the wiki page of the hovered item", Category.GENERAL, defaultEnabled = true,
 ) {

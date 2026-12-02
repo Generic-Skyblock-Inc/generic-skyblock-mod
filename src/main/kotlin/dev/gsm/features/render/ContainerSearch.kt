@@ -10,6 +10,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.itemlist.RecipeScreen
 import dev.gsm.features.overlay.ContainerOverlays
@@ -72,6 +73,7 @@ internal object ContainerSearchBar {
     }
 }
 
+@GsmFeature
 internal object ContainerSearch : Feature(
     "container_search", "Container Search", "search inventory and item list", Category.RENDER,
     defaultEnabled = true,

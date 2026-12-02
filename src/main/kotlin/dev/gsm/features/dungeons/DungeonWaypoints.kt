@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -10,6 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -33,6 +35,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object DungeonWaypoints : Feature(
     "dungeon_waypoints", "Dungeon Waypoints", "your own waypoints saved per room",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
@@ -131,6 +134,7 @@ internal object DungeonWaypoints : Feature(
         editMode = false
     }
 
+    @GsmCommand
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> {
         val types = literal("type")
         for (type in DungeonWaypointType.entries) {

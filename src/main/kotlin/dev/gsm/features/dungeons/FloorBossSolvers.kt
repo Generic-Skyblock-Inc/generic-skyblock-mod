@@ -12,6 +12,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.boss.GuardianHealthParser
 import dev.gsm.features.dungeons.boss.StormTimers
@@ -36,6 +37,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.function.Predicate
 
+@GsmFeature
 internal object FloorBossSolvers : Feature(
     "floor_boss_solvers", "Floor Boss Solvers & Timers", "boss highlights and countdowns", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,

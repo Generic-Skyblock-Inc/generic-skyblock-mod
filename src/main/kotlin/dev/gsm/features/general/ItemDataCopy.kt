@@ -5,6 +5,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
@@ -19,6 +20,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 
+@GsmFeature
 internal object ItemDataCopy : Feature("item_data_copy", "Copy Item Data", "keys that copy the hovered item", Category.GENERAL) {
     private val keys = ItemDataKind.entries.associateWith { kind -> keybind(kind.id, kind.label) }
     private val idInTooltip = toggle("id_in_tooltip", "show skyblock id in tooltips")

@@ -2,10 +2,12 @@ package dev.gsm.features.general
 
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudFont
 import dev.gsm.ui.skija.UiFont
 import dev.gsm.ui.skija.UiTheme
 
+@GsmFeature(order = -2)
 object GsmSettings : Feature(
     "gsm_settings", "GSM Settings", "menu and hud look", Category.GENERAL, defaultEnabled = true, toggleable = false,
 ) {

@@ -7,6 +7,7 @@ import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
@@ -48,6 +49,7 @@ import java.io.IOException
 
 internal enum class LockStyle(val label: String) { PADLOCK("padlock"), TINT("tint") }
 
+@GsmFeature
 internal object SlotLock : Feature(
     "slot_lock", "Slot Lock", "protects locked inventory slots", Category.GENERAL,
 ) {

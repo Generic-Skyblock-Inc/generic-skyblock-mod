@@ -15,6 +15,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.foraging.ForagingLogic.Facing
@@ -57,6 +58,7 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 
+@GsmFeature
 internal object ForagingHelpers : Feature(
     "foraging_helpers", "Foraging Helpers", "tree, temple and foraging helpers", Category.FORAGING,
     defaultEnabled = true,

@@ -5,6 +5,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.ChatComponentAccess
 import dev.gsm.mixin.ChatScreenAccess
 import dev.gsm.util.ClientFeedback
@@ -19,6 +20,7 @@ import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.network.chat.Component
 import java.util.WeakHashMap
 
+@GsmFeature
 internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "party, guild, co-op, private and skyblock tabs above chat", Category.CHAT) {
     private val shownTabs = multiSelect("tabs", "tabs", ChatTab.selectable.map(ChatTab::label), ChatTab.selectable.mapTo(mutableSetOf(), ChatTab::label))
     private val routeMessages = toggle("route_messages", "send to the open tab")

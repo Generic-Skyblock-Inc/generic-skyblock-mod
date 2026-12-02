@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.SignSubmitEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.AbstractSignEditScreenAccess
 import dev.gsm.ui.hud.HudText
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -12,6 +13,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen
 
+@GsmFeature
 internal object InputCalculator : Feature(
     "input_calculator", "Input Calculator", "does math typed into bazaar and ah signs", Category.GENERAL,
     defaultEnabled = true,

@@ -4,11 +4,13 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.general.SackParser
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 
+@GsmFeature
 internal object SackValue : Feature(
     "sack_value", "Sack Value", "coin value of sack changes in chat", Category.ECONOMY,
 ) {

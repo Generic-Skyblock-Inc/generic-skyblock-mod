@@ -4,9 +4,11 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.stripFormatting
 
+@GsmFeature
 internal object PiggyBankHelper : Feature(
     "piggy_bank_helper", "Piggy Bank Repair", "click to grab pork when your piggy bank breaks", Category.GENERAL,
 ) {

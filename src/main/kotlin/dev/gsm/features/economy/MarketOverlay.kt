@@ -5,6 +5,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.MarketOverlayLogic.Menu
 import dev.gsm.util.chestSlots
@@ -20,6 +21,7 @@ import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.Slot
 import java.lang.ref.WeakReference
 
+@GsmFeature
 internal object MarketOverlay : Feature(
     "market_overlay", "AH & Bazaar Overlays", "highlights auctions and orders with market values", Category.ECONOMY,
     defaultEnabled = true,

@@ -9,6 +9,7 @@ import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
@@ -22,6 +23,7 @@ import net.minecraft.world.InteractionResult
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
 
+@GsmFeature
 internal object ItemCooldowns : Feature("item_cooldowns", "Item Cooldowns", "ability cooldowns on your items", Category.GENERAL) {
     private val slotOverlay = group("display") { toggle("slot_overlay", "show on item slots", true) }
     private val display = hud("hud", "item cooldowns", HudBounds(x = 0f, y = -64f, anchor = HudAnchor.BOTTOM_CENTER),

@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.render.IslandModes
 import dev.gsm.ui.skija.UiTheme
@@ -18,6 +19,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.world.item.ItemStack
 
+@GsmFeature
 internal object MiningBlockInfo : Feature(
     "mining_block_info", "Mining Block Info", "breaking power and strength of mineable blocks", Category.MINING,
     defaultEnabled = true, toggleable = false,

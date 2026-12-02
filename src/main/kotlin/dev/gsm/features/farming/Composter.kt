@@ -10,6 +10,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.ComposterLogic.Levels
 import dev.gsm.features.farming.ComposterLogic.Supply
@@ -23,6 +24,7 @@ import net.minecraft.network.chat.Component
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object Composter : Feature(
     "composter", "Composter", "composter levels and refill prices",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

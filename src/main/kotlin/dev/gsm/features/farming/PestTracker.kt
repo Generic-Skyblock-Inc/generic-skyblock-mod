@@ -10,6 +10,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
@@ -18,6 +19,7 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object PestTracker : Feature(
     "pest_tracker", "Pest Tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {

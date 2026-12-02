@@ -15,6 +15,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
@@ -54,6 +55,7 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 
+@GsmFeature
 internal object RiftAreaHelpers : Feature(
     "rift_area_helpers", "Rift Area Helpers", "more rift area helpers", Category.GENERAL,
     setOf(SkyBlockIsland.RIFT),

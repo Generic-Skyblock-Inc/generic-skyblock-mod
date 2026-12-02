@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.features.fishing.FishingHelpersLogic
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 import java.util.Locale
 
+@GsmFeature
 internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, umberella, totem and black hole timers", Category.GENERAL) {
     private val showBuffs = toggle("show_buffs", "show buffs", true)
     private val display = hud("hud", "deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))

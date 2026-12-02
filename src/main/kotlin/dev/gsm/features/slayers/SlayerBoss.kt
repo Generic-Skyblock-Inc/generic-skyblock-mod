@@ -11,6 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.slayers.SlayerBossLogic.Attunement
 import dev.gsm.features.slayers.SlayerBossLogic.Demon
 import dev.gsm.features.slayers.SlayerBossLogic.DemonTag
@@ -59,6 +60,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
+@GsmFeature
 internal object SlayerBoss : Feature(
     "slayer_boss", "Slayer Boss Helper", "boss fight helpers and rng meter", Category.SLAYERS,
     defaultEnabled = true,

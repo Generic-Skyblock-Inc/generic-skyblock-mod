@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -17,6 +18,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object PetHud : Feature(
     "pet_hud", "Pet Display", "shows your equipped pet", Category.GENERAL, defaultEnabled = true,
 ) {

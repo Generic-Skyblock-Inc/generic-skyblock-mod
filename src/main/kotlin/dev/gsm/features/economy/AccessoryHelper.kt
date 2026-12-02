@@ -6,6 +6,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
@@ -22,6 +23,7 @@ import net.minecraft.network.chat.Component
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object AccessoryHelper : Feature(
     "accessory_helper", "Accessory Helper", "magical power and cheapest missing accessories", Category.ECONOMY,
 ) {

@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.ui.hud.HudManager
@@ -22,6 +23,7 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 
+@GsmFeature
 internal object ChocolateFactoryStats : Feature(
     "chocolate_factory_stats", "Chocolate Factory Stats", "hud with chocolate, production and prestige progress", Category.EVENTS,
     defaultEnabled = true,

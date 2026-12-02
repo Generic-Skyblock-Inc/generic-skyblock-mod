@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.fishing.FishingParsers
 import dev.gsm.features.fishing.fishingPetRarity
@@ -12,6 +13,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object RareDropPopups : Feature(
     "rare_drop_popup", "Rare Drop Popups", "shows rare drops and their value", Category.CHAT, defaultEnabled = true,
 ) {

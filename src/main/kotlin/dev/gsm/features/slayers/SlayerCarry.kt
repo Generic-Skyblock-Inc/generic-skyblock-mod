@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
@@ -14,12 +15,12 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
@@ -32,6 +33,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import kotlin.math.abs
 
+@GsmFeature
 internal object SlayerCarry : Feature(
     "slayer_carry", "Slayer Carries", "counts bosses you kill for others", Category.SLAYERS,
 ) {
@@ -63,9 +65,6 @@ internal object SlayerCarry : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { leaveWorld() }
         HudManager.registerTextHud(this, carryHud, "carries") {
             if (!GsmMod.skyBlock.inSkyBlock) emptyList() else loadedBook()?.let(SlayerCarryLogic::lines).orEmpty()
-        }
-        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            dispatcher.register(literal("gsm").then(command()))
         }
     }
 
@@ -151,7 +150,8 @@ internal object SlayerCarry : Feature(
         }
     }
 
-    private fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("carry")
+    @GsmCommand
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("carry")
         .executes(::list)
         .then(literal("add").then(argument("name", StringArgumentType.word())
             .then(argument("count", IntegerArgumentType.integer(1, MAX_CARRIES))

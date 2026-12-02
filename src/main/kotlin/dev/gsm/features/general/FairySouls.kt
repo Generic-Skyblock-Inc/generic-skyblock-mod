@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuCoordinate
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.overlay.StorageProfileSelector
@@ -21,6 +22,7 @@ import net.minecraft.util.ARGB
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object FairySouls : Feature(
     "fairy_souls", "Fairy Souls", "marks fairy souls you havent found", Category.GENERAL,
 ) {

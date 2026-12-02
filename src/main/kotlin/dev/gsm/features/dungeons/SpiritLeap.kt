@@ -8,6 +8,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.ContainerOverlay
@@ -43,6 +44,7 @@ internal fun leapDetail(entry: LeapTarget, opener: String?, compact: Boolean): S
     }
 }
 
+@GsmFeature
 internal object SpiritLeap : Feature(
     "spirit_leap", "Spirit Leap", "custom leap menu with keybinds", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

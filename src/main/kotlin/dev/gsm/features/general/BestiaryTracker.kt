@@ -7,6 +7,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.SkyBlockNumbers
@@ -21,6 +22,7 @@ import net.minecraft.world.item.ItemStack
 import java.util.WeakHashMap
 import kotlin.math.roundToLong
 
+@GsmFeature
 internal object BestiaryTracker : Feature("bestiary_tracker", "Bestiary Tracker", "kills to the next bestiary tier", Category.GENERAL) {
     private val menuBadges = toggle("menu_badges", "kills left in bestiary menu", true)
     private val maxRows = slider("max_rows", "max mobs shown", 3.0, 1.0..8.0)

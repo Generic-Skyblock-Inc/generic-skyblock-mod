@@ -6,6 +6,7 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.DungeonProgress
 import dev.gsm.features.dungeons.DungeonScore as CalculatedScore
@@ -19,6 +20,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object DungeonScore : Feature(
     "dungeon_score", "Dungeon Score", "shows the current run score", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

@@ -5,6 +5,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.FancyAuctionHouseLogic.RenderedSlot
 import dev.gsm.features.overlay.ContainerOverlay
@@ -30,6 +31,7 @@ import net.minecraft.world.item.Items
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object FancyAuctionHouse : Feature(
     "fancy_auction_house", "Fancy Auction House", "cleaner auction browser with prices, time left and bin tags", Category.ECONOMY,
 ), ContainerOverlay {

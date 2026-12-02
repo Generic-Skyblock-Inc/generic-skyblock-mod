@@ -9,6 +9,7 @@ import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
@@ -20,6 +21,7 @@ import kotlin.math.abs
 internal val glaciteIslands = setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.CRYSTAL_HOLLOWS,
     SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT)
 
+@GsmFeature
 internal object GlaciteCold : Feature(
     "glacite_cold", "Glacite Cold", "cold and mineshaft alerts", Category.MINING, glaciteIslands,
 ) {

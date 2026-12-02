@@ -4,11 +4,13 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.NameTagRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Player
 import java.util.TreeMap
 
+@GsmFeature
 internal object TeammateNameTags : Feature(
     "teammate_name_tags", "Class Name Tags", "colors teammate tags by class", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS),

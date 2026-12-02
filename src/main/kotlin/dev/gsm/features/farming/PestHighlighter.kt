@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
@@ -28,6 +29,7 @@ import net.minecraft.util.ARGB
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 
+@GsmFeature
 internal object PestHighlighter : Feature(
     "pest_highlighter", "Pest Highlighter", "outlines garden pests",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

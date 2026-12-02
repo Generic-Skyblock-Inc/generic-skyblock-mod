@@ -12,6 +12,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MineshaftLogic.CorpseType
@@ -35,6 +36,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object Mineshaft : Feature(
     "mineshaft", "Glacite Mineshaft", "shaft type and corpse finder", Category.MINING,
     setOf(SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT),

@@ -8,6 +8,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
@@ -16,6 +17,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.TextColor
 
+@GsmFeature
 internal object FishingProfit : Feature(
     "fishing_profit", "Fishing Profit", "value of your fishing loot", Category.FISHING,
 ) {

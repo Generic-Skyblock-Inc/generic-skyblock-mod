@@ -4,9 +4,11 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.SoundPlayCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 
+@GsmFeature
 internal object SoundBlocker : Feature("sound_blocker", "Sound Blocker", "mutes sounds you list", Category.GENERAL) {
     private val sounds = text("sounds", "muted sounds").describedAs("sound ids, comma separated, * at the end matches a prefix")
     private val logSounds = toggle("log_sounds", "print sound ids in chat")

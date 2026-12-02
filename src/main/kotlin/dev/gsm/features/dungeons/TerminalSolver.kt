@@ -8,6 +8,7 @@ import dev.gsm.core.event.SoundPlayCheck
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.overlay.ContainerOverlay
 import dev.gsm.features.overlay.ContainerOverlays
@@ -36,6 +37,7 @@ import net.minecraft.world.item.Items
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object TerminalSolver : Feature(
     "terminal_solvers", "Terminal Solvers", "shows which slots to click", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),

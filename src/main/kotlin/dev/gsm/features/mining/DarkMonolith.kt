@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.foraging.BlockHighlightScanner
 import dev.gsm.util.ClientFeedback
@@ -22,6 +23,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 
+@GsmFeature
 internal object DarkMonolith : Feature(
     "dark_monolith", "Dark Monolith", "highlights and alerts for dark monoliths", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES), defaultEnabled = true,

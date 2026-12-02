@@ -5,10 +5,12 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 
+@GsmFeature
 internal object ActionbarHud : Feature(
     "actionbar_hud", "Actionbar HUD", "shows health, defense and mana", Category.GENERAL,
 ) {

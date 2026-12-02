@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.CropMoneyLogic.PriceSource
@@ -19,6 +20,7 @@ import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import java.util.EnumMap
 
+@GsmFeature
 internal object CropMoneyDisplay : Feature(
     "crop_money_per_hour", "Crop Money Per Hour", "coins per hour for each crop you farm", Category.FARMING,
     setOf(SkyBlockIsland.GARDEN),

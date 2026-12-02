@@ -2,6 +2,7 @@ package dev.gsm.features.dungeons.routes
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -10,6 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.DungeonRoomTracker
 import dev.gsm.features.dungeons.DungeonState
@@ -46,6 +48,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import kotlin.math.floor
 
+@GsmFeature
 internal object SecretRoutes : Feature(
     "secret_routes", "Secret Routes", "records and shows a route for each room",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
@@ -171,6 +174,7 @@ internal object SecretRoutes : Feature(
         lastFeet = null
     }
 
+    @GsmCommand
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("routes")
         .executes { result(showStatus()) }
         .then(literal("record").executes { result(toggleRecording()) })

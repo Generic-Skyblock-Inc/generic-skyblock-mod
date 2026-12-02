@@ -5,6 +5,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.util.chestSlots
 import dev.gsm.util.stripFormatting
@@ -16,6 +17,7 @@ import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
+@GsmFeature
 internal object WardrobeKeybinds : Feature(
     "wardrobe_keybinds", "Wardrobe Keybinds", "equip armor, equipment and loadouts with keys", Category.GENERAL,
     defaultEnabled = true,

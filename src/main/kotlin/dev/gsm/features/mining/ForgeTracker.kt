@@ -8,6 +8,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.mining.MiningSuiteLogic.ForgeStatus
 import dev.gsm.features.mining.MiningSuiteLogic.SkyMallPerk
 import dev.gsm.ui.hud.HudContent
@@ -17,6 +18,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatShortDuration
 import dev.gsm.util.nowMs
 
+@GsmFeature
 internal object ForgeTracker : Feature(
     "forge_tracker", "Forge & Sky Mall", "forge slots, ready alerts and sky mall perk", Category.MINING,
     glaciteIslands, defaultEnabled = true,

@@ -12,6 +12,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
@@ -45,6 +46,7 @@ import java.util.UUID
 import java.util.function.Predicate
 import kotlin.math.abs
 
+@GsmFeature
 internal object WitherDragons : Feature(
     "wither_dragons", "M7 Dragons & Relics", "dragon spawns and relic cauldrons", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,

@@ -11,6 +11,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerQuestLogic.LevelProgress
@@ -26,6 +27,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.Locale
 
+@GsmFeature
 internal object SlayerHud : Feature(
     "slayer_tracker", "Slayer Tracker", "quest progress and boss times", Category.SLAYERS,
 ) {

@@ -8,6 +8,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
@@ -53,6 +54,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object DungeonMap : Feature(
     "dungeon_map", "Dungeon Map", "live map of the run", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,

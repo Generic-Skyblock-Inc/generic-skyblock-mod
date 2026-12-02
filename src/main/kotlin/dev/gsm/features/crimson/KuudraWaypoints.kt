@@ -5,6 +5,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.KuudraTracker.Phase
 import dev.gsm.features.crimson.KuudraTracker.SupplyPile
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.Vec3
 import kotlin.math.cos
 import kotlin.math.sin
 
+@GsmFeature
 internal object KuudraWaypoints : Feature(
     "kuudra_waypoints", "Kuudra Waypoints", "supply drop and build pile highlights", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.KUUDRA), defaultEnabled = true,

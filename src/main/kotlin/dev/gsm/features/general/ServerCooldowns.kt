@@ -6,11 +6,13 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 
+@GsmFeature
 internal object ServerCooldowns : Feature(
     "server_cooldowns", "Server Cooldowns", "queue and kick cooldown timers", Category.GENERAL,
 ) {

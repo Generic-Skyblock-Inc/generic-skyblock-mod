@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object Waypoints : Feature(
     "waypoints", "Waypoints", "marks shared coordinates", Category.RENDER,
 ) {

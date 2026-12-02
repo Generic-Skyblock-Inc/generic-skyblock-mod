@@ -13,6 +13,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MiningWaypointRender
@@ -41,6 +42,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object Hoppity : Feature(
     "hoppity", "Hoppity & Chocolate Factory", "tracks chocolate eggs and factory upgrades", Category.EVENTS,
     defaultEnabled = true,

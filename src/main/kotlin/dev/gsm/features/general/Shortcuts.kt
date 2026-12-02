@@ -6,12 +6,14 @@ import dev.gsm.core.config.Setting
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import net.minecraft.client.Minecraft
 
+@GsmFeature
 internal object Shortcuts : Feature(
     "shortcuts", "Shortcuts & Commands", "default commands like /dh and /f7", Category.GENERAL, defaultEnabled = true,
 ) {

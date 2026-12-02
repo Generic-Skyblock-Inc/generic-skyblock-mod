@@ -6,11 +6,13 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import java.util.Locale
 
+@GsmFeature
 internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active effects from the tab list", Category.GENERAL) {
     private val display = hud("hud", "effect timers", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
         listOf("haste iii: 2:41", "god potion: 23:59:10"))

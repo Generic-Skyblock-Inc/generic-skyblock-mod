@@ -6,6 +6,7 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
@@ -27,6 +28,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object CraftHelper : Feature(
     "craft_helper", "Craft Helper", "track missing craft materials", Category.GENERAL,
     defaultEnabled = true,

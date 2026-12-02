@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -14,6 +15,7 @@ import net.minecraft.core.particles.ParticleType
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.util.ARGB
 
+@GsmFeature
 internal object HealingCircle : Feature(
     "healing_circle", "Healing Circle", "outlines healer circles", Category.DUNGEONS, setOf(SkyBlockIsland.CATACOMBS),
 ) {

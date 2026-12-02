@@ -5,6 +5,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
@@ -40,6 +41,7 @@ import kotlin.concurrent.thread
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
+@GsmFeature
 internal object UpdateChecker : Feature(
     "update_checker", "Update Checker", "tells you once when a new release is out", Category.GENERAL, defaultEnabled = true,
 ) {

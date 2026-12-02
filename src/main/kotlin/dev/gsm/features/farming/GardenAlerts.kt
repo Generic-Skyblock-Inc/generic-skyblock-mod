@@ -7,11 +7,13 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.GardenSuiteLogic.JacobContest
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 
+@GsmFeature
 internal object GardenAlerts : Feature(
     "garden_alerts", "Garden Alerts", "full visitor queue, jacob contest and empty composter alerts",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,

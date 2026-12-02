@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenPlotsLogic.PlotArea
@@ -26,6 +27,7 @@ import org.slf4j.LoggerFactory
 import kotlin.math.floor
 import kotlin.math.sqrt
 
+@GsmFeature
 internal object GardenPlots : Feature(
     "garden_plots", "Plot Borders", "plot borders and pest waypoints",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

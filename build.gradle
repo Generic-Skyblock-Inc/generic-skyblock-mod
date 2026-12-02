@@ -96,6 +96,212 @@ kotlin {
     compilerOptions.jvmTarget = JvmTarget.JVM_21
 }
 
+def gsmRegistrySourceDir = stonecutter.current.isActive
+    ? rootProject.layout.projectDirectory.dir('src/main/kotlin')
+    : layout.buildDirectory.dir('generated/stonecutter/main/kotlin')
+def gsmRegistryOutputDir = layout.buildDirectory.dir('generated/gsm/main/kotlin')
+
+def generateGsmRegistry = tasks.register('generateGsmRegistry') {
+    def sourceDir = gsmRegistrySourceDir
+    def outputDir = gsmRegistryOutputDir
+    if (!stonecutter.current.isActive) {
+        dependsOn('stonecutterGenerate')
+    }
+    inputs.dir(sourceDir)
+    outputs.dir(outputDir)
+    doLast {
+        def root = sourceDir instanceof org.gradle.api.provider.Provider ? sourceDir.get().asFile : sourceDir.asFile
+        def features = []
+        def commands = []
+        def pkgPattern = ~/^\s*package\s+([A-Za-z0-9_.]+)/
+        def featureAnnPattern = ~/@GsmFeature(?:\s*\(([^)]*)\))?/
+        def commandAnnPattern = ~/@GsmCommand(?:\s*\(([^)]*)\))?/
+        def objectPattern = ~/\b(?:(?:public|internal|private|protected)\s+)*object\s+([A-Za-z_][A-Za-z0-9_]*)\b/
+        def funPattern = ~/\b(?:(?:public|internal|private|protected)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)/
+        def orderPattern = ~/(?:order\s*=\s*)?(-?\d+)/
+        def rootArgPattern = ~/(?:root\s*=\s*)?(true|false)/
+
+        def stripCode = { String src ->
+            def out = new StringBuilder(src.length())
+            int i = 0
+            int n = src.length()
+            while (i < n) {
+                char c = src.charAt(i)
+                char next = (i + 1 < n) ? src.charAt(i + 1) : (char) 0
+                if (c == '/' && next == '/') {
+                    while (i < n && src.charAt(i) != '\n') i++
+                } else if (c == '/' && next == '*') {
+                    int depth = 1
+                    i += 2
+                    while (i < n && depth > 0) {
+                        char a = src.charAt(i)
+                        char b = (i + 1 < n) ? src.charAt(i + 1) : (char) 0
+                        if (a == '/' && b == '*') { depth++; i += 2 }
+                        else if (a == '*' && b == '/') { depth--; i += 2 }
+                        else {
+                            if (a == '\n') out.append('\n')
+                            i++
+                        }
+                    }
+                } else if (c == '"' && i + 2 < n && src.charAt(i + 1) == '"' && src.charAt(i + 2) == '"') {
+                    out.append(' ')
+                    i += 3
+                    while (i < n) {
+                        if (src.charAt(i) == '"' && i + 2 < n && src.charAt(i + 1) == '"' && src.charAt(i + 2) == '"') {
+                            i += 3
+                            break
+                        }
+                        if (src.charAt(i) == '\n') out.append('\n')
+                        i++
+                    }
+                } else if (c == '"') {
+                    out.append(' ')
+                    i++
+                    while (i < n) {
+                        char sc = src.charAt(i)
+                        if (sc == '\\' && i + 1 < n) { i += 2; continue }
+                        i++
+                        if (sc == '"') break
+                    }
+                } else if (c == '\'') {
+                    out.append(' ')
+                    i++
+                    while (i < n) {
+                        char sc = src.charAt(i)
+                        if (sc == '\\' && i + 1 < n) { i += 2; continue }
+                        i++
+                        if (sc == '\'') break
+                    }
+                } else {
+                    out.append(c)
+                    i++
+                }
+            }
+            out.toString()
+        }
+
+        if (root.exists()) {
+            root.eachFileRecurse { File file ->
+                if (!file.isFile() || !file.name.endsWith('.kt')) return
+                def raw = file.getText('UTF-8')
+                if (!raw.contains('@GsmFeature') && !raw.contains('@GsmCommand')) return
+                def cleaned = stripCode(raw)
+                def pkgMatcher = (cleaned =~ pkgPattern)
+                def pkg = pkgMatcher.find() ? pkgMatcher.group(1) : ''
+                def lines = cleaned.readLines()
+                def stack = []
+                int depth = 0
+                Integer pendingFeatureOrder = null
+                Boolean pendingCommandRoot = null
+
+                for (String line : lines) {
+                    def trimmed = line.trim()
+                    if (trimmed.isEmpty()) continue
+
+                    def fm = (trimmed =~ featureAnnPattern)
+                    if (fm.find()) {
+                        def args = fm.group(1)
+                        int order = 0
+                        if (args != null) {
+                            def om = (args =~ orderPattern)
+                            if (om.find()) order = om.group(1).toInteger()
+                        }
+                        pendingFeatureOrder = order
+                    }
+
+                    def cm = (trimmed =~ commandAnnPattern)
+                    if (cm.find()) {
+                        def args = cm.group(1)
+                        boolean isRoot = false
+                        if (args != null) {
+                            def rm = (args =~ rootArgPattern)
+                            if (rm.find()) isRoot = Boolean.parseBoolean(rm.group(1))
+                        }
+                        pendingCommandRoot = isRoot
+                    }
+
+                    def objMatch = (trimmed =~ objectPattern)
+                    if (objMatch.find() && !trimmed.contains('companion object') && !trimmed.contains('data object')) {
+                        def name = objMatch.group(1)
+                        def ownerPrefix = stack.isEmpty()
+                            ? (pkg.isEmpty() ? '' : "${pkg}.")
+                            : "${stack[-1].fqName}."
+                        def fqName = "${ownerPrefix}${name}"
+                        if (pendingFeatureOrder != null) {
+                            features << [fqName: fqName, order: pendingFeatureOrder]
+                            pendingFeatureOrder = null
+                        }
+                        stack << [fqName: fqName, depth: depth + 1, opened: false]
+                    }
+
+                    if (pendingCommandRoot != null) {
+                        def funMatch = (trimmed =~ funPattern)
+                        if (funMatch.find()) {
+                            def funName = funMatch.group(1)
+                            def owner = stack.isEmpty()
+                                ? (pkg.isEmpty() ? '' : "${pkg}.")
+                                : "${stack[-1].fqName}."
+                            commands << [call: "${owner}${funName}()", root: pendingCommandRoot]
+                            pendingCommandRoot = null
+                        }
+                    }
+
+                    for (int ci = 0; ci < line.length(); ci++) {
+                        char ch = line.charAt(ci)
+                        if (ch == '{') {
+                            depth++
+                            if (!stack.isEmpty() && !stack[-1].opened && depth >= stack[-1].depth) {
+                                stack[-1].opened = true
+                            }
+                        } else if (ch == '}') {
+                            depth--
+                            while (!stack.isEmpty() && stack[-1].opened && depth < stack[-1].depth) {
+                                stack.pop()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        features.sort { it.fqName }
+        commands.sort { it.call }
+
+        def outFile = new File(outputDir.get().asFile, 'dev/gsm/GeneratedGsmRegistry.kt')
+        outFile.parentFile.mkdirs()
+        def orderedEntries = features.findAll { it.order != 0 }
+        def sb = new StringBuilder()
+        sb.append("package dev.gsm\n\n")
+        sb.append("import com.mojang.brigadier.builder.LiteralArgumentBuilder\n")
+        sb.append("import dev.gsm.core.feature.Feature\n")
+        sb.append("import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource\n\n")
+        sb.append("internal object GeneratedGsmRegistry {\n")
+        sb.append("    data class CommandEntry(\n")
+        sb.append("        val root: Boolean,\n")
+        sb.append("        val build: () -> LiteralArgumentBuilder<FabricClientCommandSource>,\n")
+        sb.append("    )\n\n")
+        sb.append("    private val featureOrders: Map<Feature, Int> = mapOf(\n")
+        orderedEntries.each { f ->
+            sb.append("        ${f.fqName} to ${f.order},\n")
+        }
+        sb.append("    )\n\n")
+        sb.append("    fun features(): List<Feature> = listOf(\n")
+        features.each { f ->
+            sb.append("        ${f.fqName},\n")
+        }
+        sb.append("    ).sortedWith(compareBy({ featureOrders[it] ?: 0 }, { it.name.lowercase() }))\n\n")
+        sb.append("    fun commands(): List<CommandEntry> = listOf(\n")
+        commands.each { c ->
+            sb.append("        CommandEntry(${c.root}) { ${c.call} },\n")
+        }
+        sb.append("    )\n")
+        sb.append("}\n")
+        outFile.setText(sb.toString(), 'UTF-8')
+    }
+}
+
+sourceSets.main.kotlin.srcDir(generateGsmRegistry)
+
 def testsRequested = gradle.startParameter.taskNames.any { it.tokenize(':').last() in ['test', 'testClasses', 'compileTestKotlin'] }
 
 tasks.named('test') {

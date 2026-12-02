@@ -2,6 +2,7 @@ package dev.gsm.features.fishing
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
@@ -10,12 +11,12 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ActiveClock
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import dev.gsm.util.perHour
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
@@ -27,6 +28,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@GsmFeature
 internal object FishingStats : Feature(
     "fishing_stats", "Fishing Stats", "fishing rates, festival sharks and personal bests", Category.FISHING,
 ) {
@@ -65,7 +67,6 @@ internal object FishingStats : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { resetSession() }
         HudManager.registerTextHud(this, efficiencyHud, "efficiency", ::efficiencyLines)
         HudManager.registerTextHud(this, festivalHud, ::festivalLines)
-        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ -> dispatcher.register(literal("gsm").then(command())) }
     }
 
     override fun onDisable() = resetSession()
@@ -147,7 +148,8 @@ internal object FishingStats : Feature(
 
     private fun sharkBreakdown(): String = FestivalSharks.SHARKS.joinToString(" ") { numbers.format(sharks.count(it)) }
 
-    private fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("fishingpb").executes { context ->
+    @GsmCommand
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("fishingpb").executes { context ->
         val data = FishingProfiles.current()
         if (data == null) {
             context.source.sendError(Component.literal("profile not known yet"))

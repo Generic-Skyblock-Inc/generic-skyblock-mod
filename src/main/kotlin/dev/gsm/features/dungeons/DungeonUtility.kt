@@ -10,6 +10,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.DungeonUtilityLogic.RagnarockTracker.Phase
@@ -47,6 +48,7 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 
+@GsmFeature
 internal object DungeonUtility : Feature(
     "dungeon_utility", "Dungeon Combat & Secret Utils", "ability timers and a secret chime",
     Category.DUNGEONS, islands = emptySet(), defaultEnabled = true,

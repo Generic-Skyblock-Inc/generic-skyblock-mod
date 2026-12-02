@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
 import dev.gsm.ui.hud.HudText
@@ -18,6 +19,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.sounds.SoundEvents
 
+@GsmFeature
 internal object VanquisherAlert : Feature(
     "vanquisher_alert", "Vanquisher Alert", "spawn alert, waypoint and party coords", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,

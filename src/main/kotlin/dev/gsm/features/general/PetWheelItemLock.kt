@@ -6,6 +6,7 @@ import dev.gsm.core.event.EntityInteractEvent
 import dev.gsm.core.event.ItemUseEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
@@ -14,6 +15,7 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.player.Player
 
+@GsmFeature
 internal object PetItemLock : Feature(
     "pet_item_lock", "Pet Item Warning", "shows a warning when using a pet item", Category.GENERAL,
 ) {

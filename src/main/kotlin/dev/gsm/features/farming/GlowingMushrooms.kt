@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -23,6 +24,7 @@ internal object GlowingMushroomLogic {
     fun inCave(area: String?): Boolean = area == CAVE_AREA
 }
 
+@GsmFeature
 internal object GlowingMushrooms : Feature(
     "glowing_mushrooms", "Glowing Mushrooms", "highlights glowing mushrooms in the mushroom cave", Category.FARMING,
     setOf(SkyBlockIsland.FARMING_ISLANDS),

@@ -7,6 +7,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -15,6 +16,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import java.util.Locale
 
+@GsmFeature
 internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from time updates", Category.GENERAL) {
     private val display = hud("hud", "lag meter", HudBounds(x = -8f, y = -24f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("server tps: 19.9"))

@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
@@ -16,6 +17,7 @@ import dev.gsm.util.formatCoins
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object PestProfitTracker : Feature(
     "pest_profit_tracker", "Pest Profit Tracker", "value of your pest drops", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {

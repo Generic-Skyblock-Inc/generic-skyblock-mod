@@ -7,6 +7,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -22,6 +23,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.item.ItemStack
 import kotlin.math.roundToLong
 
+@GsmFeature
 internal object ItemPickupLog : Feature(
     "item_pickup_log", "Item Pickup Log", "lists items added to or removed from your inventory", Category.GENERAL,
 ) {

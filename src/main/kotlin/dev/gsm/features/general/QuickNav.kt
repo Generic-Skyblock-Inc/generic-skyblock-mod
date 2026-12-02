@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.captureOverlayLeftClick
 import dev.gsm.mixin.AbstractContainerScreenAccess
@@ -28,6 +29,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import java.util.WeakHashMap
 
+@GsmFeature
 internal object QuickNav : Feature(
     "quick_nav", "Quick Nav", "row of command buttons above and below menus", Category.GENERAL,
     defaultEnabled = true,

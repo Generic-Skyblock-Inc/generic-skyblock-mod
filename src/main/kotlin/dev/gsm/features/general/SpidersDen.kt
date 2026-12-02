@@ -11,6 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.general.SpidersDenLogic.RelicChat
@@ -29,6 +30,7 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object SpidersDen : Feature(
     "spiders_den", "Spiders Den", "relic waypoints and arachne altar", Category.GENERAL,
     setOf(SkyBlockIsland.SPIDERS_DEN),

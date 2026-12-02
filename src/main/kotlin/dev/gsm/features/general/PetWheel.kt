@@ -10,6 +10,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.render.ContainerSearch
@@ -48,6 +49,7 @@ internal class PetWheelStore(resolvePath: () -> Path) {
     fun save(pets: List<PetWheelPet>) = data.save(PetWheelFile(pets))
 }
 
+@GsmFeature
 internal object PetWheel : Feature(
     "pet_wheel", "Pet Wheel", "opens pets and highlights the pet you picked", Category.GENERAL,
 ) {

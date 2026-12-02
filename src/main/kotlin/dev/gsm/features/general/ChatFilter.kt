@@ -4,8 +4,10 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.stripFormatting
 
+@GsmFeature
 internal object ChatFilter : Feature(
     "chat_filter", "Chat Filter", "hide selected skyblock messages", Category.CHAT,
 ) {

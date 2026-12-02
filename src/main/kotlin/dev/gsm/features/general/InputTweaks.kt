@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
@@ -21,6 +22,7 @@ import net.minecraft.network.chat.TextColor
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
 
+@GsmFeature
 internal object InputTweaks : Feature(
     "input_tweaks", "Input Tweaks", "small menu input fixes", Category.GENERAL,
 ) {

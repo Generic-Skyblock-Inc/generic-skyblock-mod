@@ -6,6 +6,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ClientFeedback
@@ -31,6 +32,7 @@ internal object MouseLockLogic {
     fun toggled(current: MouseMode, pressed: MouseMode): MouseMode = if (current == pressed) MouseMode.FREE else pressed
 }
 
+@GsmFeature
 internal object FarmingMouseLock : Feature(
     "farming_mouse_lock", "Farming Mouse Lock", "lock or slow your mouse while farming",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),

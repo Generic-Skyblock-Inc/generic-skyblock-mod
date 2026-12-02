@@ -7,6 +7,7 @@ import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MiningLoot
 import dev.gsm.mixin.AbstractContainerScreenAccess
@@ -23,6 +24,7 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.random.Random
 
+@GsmFeature
 internal object GamblingHelper : Feature("gambling_helper", "Gambling Helper", "slot machine reveal for chest and corpse loot", Category.GENERAL) {
     private val chestSpinMode = dropdown("chest_spin", "reward chest spin", GamblingLogic.ChestSpinMode.labels,
         GamblingLogic.ChestSpinMode.HIGH_TIER.label)

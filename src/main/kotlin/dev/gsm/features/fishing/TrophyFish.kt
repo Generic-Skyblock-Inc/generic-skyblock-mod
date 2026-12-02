@@ -12,6 +12,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageProfileSelector
@@ -29,6 +30,7 @@ import net.minecraft.world.entity.player.Inventory
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object TrophyFish : Feature(
     "trophy_fish", "Trophy Fish", "trophy fish counts and alerts", Category.FISHING,
 ) {

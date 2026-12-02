@@ -11,6 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.render.WaypointParser
 import dev.gsm.ui.hud.HudManager
@@ -24,6 +25,7 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.level.block.Blocks
 
+@GsmFeature
 internal object MiningEvents : Feature(
     "mining_events", "Mining Events", "event timers, alerts, raffle and ghast pings", Category.MINING,
     glaciteIslands, defaultEnabled = true,

@@ -9,6 +9,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenMenusLogic.Bracket
 import dev.gsm.mixin.AbstractContainerScreenAccess
@@ -24,6 +25,7 @@ import net.minecraft.network.chat.Component
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object GardenMenus : Feature(
     "garden_menus", "Garden Menus", "shop prices and contest rewards",
     Category.FARMING,

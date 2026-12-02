@@ -3,6 +3,7 @@ package dev.gsm.features.economy
 import dev.gsm.GsmMod
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.nowMs
@@ -23,6 +24,7 @@ import net.minecraft.world.inventory.Slot
 import com.mojang.blaze3d.platform.InputConstants
 import kotlin.math.floor
 
+@GsmFeature
 internal object BazaarQuickQuantities : Feature(
     "bazaar_quick_quantities", "Bazaar Quick Quantities", "preset amount buttons for bazaar custom amounts", Category.ECONOMY,
 ) {

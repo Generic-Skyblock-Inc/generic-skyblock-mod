@@ -2,12 +2,14 @@ package dev.gsm.features.general
 
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.InputUtil
 import net.minecraft.client.Minecraft
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 
+@GsmFeature
 internal object Zoom : Feature("zoom", "Zoom", "hold a key to zoom in", Category.GENERAL) {
     private val key = keybind("key", "zoom key", "key.keyboard.c")
     private val strength = slider("strength", "zoom amount", ZoomLogic.DEFAULT_ZOOM, ZoomLogic.MIN_ZOOM..ZoomLogic.MAX_ZOOM)

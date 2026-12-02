@@ -5,10 +5,12 @@ import dev.gsm.core.event.NameTagRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.decoration.ArmorStand
 import kotlin.math.roundToInt
 
+@GsmFeature
 internal object CompactDamage : Feature(
     "compact_damage", "Compact Damage", "shortens damage numbers like 1,234,567 to 1.23M", Category.RENDER,
 ) {
@@ -35,6 +37,7 @@ internal object CompactDamage : Feature(
     }
 }
 
+@GsmFeature
 internal object MobHealthBars : Feature(
     "mob_health_bars", "Mob Health Bars", "shows mob health as a bar in the name tag", Category.RENDER,
 ) {

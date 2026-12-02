@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.MiningSuiteLogic.Crystal
 import dev.gsm.features.mining.MiningSuiteLogic.CrystalStatus
@@ -19,6 +20,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 
+@GsmFeature
 internal object CrystalNucleus : Feature(
     "crystal_nucleus", "Crystal Nucleus", "crystal status and nucleus run profit", Category.MINING,
     setOf(SkyBlockIsland.CRYSTAL_HOLLOWS), defaultEnabled = true,

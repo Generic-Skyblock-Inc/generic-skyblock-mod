@@ -8,12 +8,14 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.JsonStore
@@ -21,7 +23,6 @@ import dev.gsm.util.stripFormatting
 import dev.gsm.util.sumDurationTokens
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
@@ -36,6 +37,7 @@ import java.io.IOException
 import java.nio.file.Path
 import kotlin.math.abs
 
+@GsmFeature
 internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, forge, auctions and your own", Category.GENERAL) {
     private val logger = LoggerFactory.getLogger(Reminders::class.java)
     private val cookie = group("buffs") { toggle("booster_cookie", "booster cookie expiry", true) }
@@ -86,9 +88,6 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
                 ScreenEvents.remove(screen).register { if (enabled && GsmMod.skyBlock.inSkyBlock) capture(screen) }
             }
         }
-        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            dispatcher.register(literal("gsm").then(command()))
-        }
     }
 
     override fun onEnable() {
@@ -128,7 +127,8 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
         save()
     }
 
-    private fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("remind")
+    @GsmCommand
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("remind")
         .then(literal("list").executes(::listReminders))
         .then(literal("clear").executes { context ->
             updateCustom(context, "cleared your reminders", book::clearCustom)

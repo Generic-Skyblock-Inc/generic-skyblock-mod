@@ -5,6 +5,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import dev.gsm.GsmMod
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.SkyHanniRepo
@@ -13,6 +14,7 @@ import kotlinx.serialization.Serializable
 import net.minecraft.client.Minecraft
 import java.util.concurrent.CompletableFuture
 
+@GsmFeature
 internal object CommandCompletions : Feature(
     "command_completions", "Command Completions", "tab completes /warp, /pv, /visit and /gfs", Category.CHAT, defaultEnabled = true,
 ) {

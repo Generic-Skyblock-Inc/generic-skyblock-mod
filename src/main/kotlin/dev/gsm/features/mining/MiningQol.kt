@@ -4,9 +4,11 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.SoundPlayCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import net.minecraft.client.Minecraft
 
+@GsmFeature
 internal object MiningQol : Feature(
     "mining_qol", "Mining QoL & Fixes", "high heat mute, break reset and gemstone fixes", Category.MINING,
     glaciteIslands, defaultEnabled = true,

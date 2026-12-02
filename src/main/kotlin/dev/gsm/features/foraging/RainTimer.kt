@@ -9,11 +9,13 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.FarmingStatsLogic
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
 
+@GsmFeature
 internal object RainTimer : Feature(
     "rain_timer", "Rain Timer", "time left on park rain", Category.FORAGING, setOf(SkyBlockIsland.THE_PARK),
 ) {

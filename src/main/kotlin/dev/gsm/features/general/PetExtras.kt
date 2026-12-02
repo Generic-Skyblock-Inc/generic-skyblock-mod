@@ -5,6 +5,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.chestSlots
@@ -14,6 +15,7 @@ import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 
+@GsmFeature
 internal object PetExtras : Feature(
     "pet_extras", "Pet Extras", "active pet highlight and pet exp, candy and item value in tooltips", Category.GENERAL,
     defaultEnabled = true,

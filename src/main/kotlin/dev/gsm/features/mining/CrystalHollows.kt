@@ -12,6 +12,7 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.CrystalHollowsLogic.CompassContext
@@ -43,6 +44,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
+@GsmFeature
 internal object CrystalHollows : Feature(
     "crystal_hollows", "Crystal Hollows Waypoints", "hollows waypoints and compass solver",
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),

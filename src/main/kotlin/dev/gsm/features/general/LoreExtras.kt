@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.RepoData
 import dev.gsm.core.repo.repoCacheDir
 import dev.gsm.core.repo.SkyHanniRepo
@@ -21,6 +22,7 @@ import net.minecraft.world.item.ItemStack
 import java.time.ZonedDateTime
 import java.util.Locale
 
+@GsmFeature
 internal object LoreExtras : Feature("lore_extras", "Lore Extras", "extra info on item tooltips", Category.GENERAL) {
     private val enchantColors = group("enchant colors") { toggle("enchant_colors", "color enchants by tier", true) }
     private val perfectColor = group("enchant colors") { color("perfect_color", "max level", 0xFFFFAA00.toInt()) }

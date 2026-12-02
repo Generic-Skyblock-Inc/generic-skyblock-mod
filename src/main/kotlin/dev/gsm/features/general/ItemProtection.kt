@@ -7,6 +7,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
@@ -33,6 +34,7 @@ import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object ItemProtection : Feature(
     "item_protection", "Item Protection", "stops protected items from being sold, salvaged, traded or dropped", Category.GENERAL,
     defaultEnabled = true,

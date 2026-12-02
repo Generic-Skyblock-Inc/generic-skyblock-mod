@@ -13,6 +13,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.events.Mayor
@@ -63,6 +64,7 @@ import kotlin.math.ceil
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
+@GsmFeature
 internal object CustomScoreboard : Feature(
     "custom_scoreboard", "Custom Scoreboard", "customize the sidebar", Category.GENERAL,
 ) {

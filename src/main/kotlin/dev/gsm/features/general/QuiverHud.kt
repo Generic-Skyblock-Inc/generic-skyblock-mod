@@ -7,6 +7,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -23,6 +24,7 @@ import net.minecraft.world.item.Items
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object QuiverHud : Feature("quiver_hud", "Quiver", "arrows left in your quiver", Category.GENERAL) {
     private val display = hud("hud", "quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
         listOf("quiver: flint arrow x1,234"))

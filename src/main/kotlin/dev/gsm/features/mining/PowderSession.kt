@@ -8,12 +8,14 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.MiningSuiteLogic.Powder
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 
+@GsmFeature
 internal object PowderSession : Feature(
     "powder_session", "Powder Session", "powder rates and chest loot tracker", Category.MINING,
     glaciteIslands, defaultEnabled = true,

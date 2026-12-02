@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.CrimsonIsleParser.BossPhase
 import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
@@ -17,6 +18,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.nowMs
 
+@GsmFeature
 internal object CrimsonBosses : Feature(
     "crimson_bosses", "Crimson Bosses & Dailies", "boss respawn timers, alerts, dailies and volcano", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,

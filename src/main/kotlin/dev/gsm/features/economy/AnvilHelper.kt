@@ -5,6 +5,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AnvilHelperLogic.Book
 import dev.gsm.features.economy.AnvilHelperLogic.Outcome
@@ -19,6 +20,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.item.ItemStack
 
+@GsmFeature
 internal object AnvilHelper : Feature(
     "anvil_helper", "Anvil Helper", "shows if combining enchanted books is worth it", Category.ECONOMY,
 ) {

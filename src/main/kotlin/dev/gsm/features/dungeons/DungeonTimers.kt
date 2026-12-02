@@ -10,6 +10,7 @@ import dev.gsm.core.event.SoundEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.score.DungeonScore as ScoreHud
@@ -21,6 +22,7 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
 import java.util.Locale
 
+@GsmFeature
 internal object DungeonTimers : Feature(
     "dungeon_timers", "Dungeon Timers", "class cooldowns, key, run and requeue timers", Category.DUNGEONS,
 ) {

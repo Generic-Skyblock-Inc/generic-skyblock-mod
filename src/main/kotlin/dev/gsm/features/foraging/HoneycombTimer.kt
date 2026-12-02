@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.foraging.HoneycombTimerLogic.Honeycomb
 import dev.gsm.util.ClientFeedback
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
+@GsmFeature
 internal object HoneycombTimer : Feature(
     "honeycomb_timer", "Honeycomb Timer", "remembers critter honeycomb timers", Category.HUNTING,
 ) {

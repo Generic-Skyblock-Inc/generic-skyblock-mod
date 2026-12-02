@@ -5,6 +5,7 @@ import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.drawSidePanel
 import dev.gsm.features.farming.GardenMenusLogic
@@ -16,6 +17,7 @@ import dev.gsm.util.stripFormatting
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 
+@GsmFeature
 internal object ChocolateShopPrice : Feature(
     "chocolate_shop_price", "Chocolate Shop Price", "coins per million chocolate in the chocolate shop", Category.EVENTS,
     defaultEnabled = true,

@@ -10,6 +10,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudText
@@ -27,6 +28,7 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
+@GsmFeature
 internal object PowderChests : Feature(
     "powder_chests", "Treasure Chest Highlight", "highlights treasure chests while powder mining",
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),

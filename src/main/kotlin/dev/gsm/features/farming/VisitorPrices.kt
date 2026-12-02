@@ -8,6 +8,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.GardenSuiteLogic.Recommendation
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorOffer
@@ -26,6 +27,7 @@ import net.minecraft.world.item.ItemStack
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object VisitorPrices : Feature(
     "visitor_prices", "Visitor Offer Prices", "visitor offer profit panel and accept advice",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,

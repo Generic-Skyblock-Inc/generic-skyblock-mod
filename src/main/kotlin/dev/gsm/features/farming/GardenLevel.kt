@@ -9,6 +9,7 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
@@ -18,6 +19,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import java.text.NumberFormat
 import java.util.Locale
 
+@GsmFeature
 internal object GardenLevel : Feature(
     "garden_level", "Garden Level", "garden level and xp", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {

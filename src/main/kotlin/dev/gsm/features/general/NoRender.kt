@@ -6,6 +6,7 @@ import dev.gsm.core.event.ParticleSpawnCheck
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.toasts.RecipeToast
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.entity.projectile.FireworkRocketEntity
 import net.minecraft.world.entity.player.Player
 
+@GsmFeature
 internal object NoRender : Feature("no_render", "No Render", "hides visual clutter", Category.RENDER) {
     private val fireOverlay = group("overlays") { toggle("fire_overlay", "hide fire overlay") }
     private val lowFire = group("overlays") { toggle("low_fire", "low fire overlay") }
@@ -158,11 +160,13 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
 
 internal fun isBlankTooltip(lines: List<String>): Boolean = lines.all { stripFormatting(it).isBlank() }
 
+@GsmFeature
 internal object Fullbright : Feature("fullbright", "Fullbright", "lights up everything", Category.RENDER) {
     @JvmStatic
     fun active(): Boolean = enabled
 }
 
+@GsmFeature
 internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves and scales your held item", Category.RENDER) {
     private val offsetX = slider("offset_x", "offset x", 0.0, -1.0..1.0)
     private val offsetY = slider("offset_y", "offset y", 0.0, -1.0..1.0)

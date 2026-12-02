@@ -5,6 +5,7 @@ import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ItemUseEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
@@ -15,6 +16,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 
+@GsmFeature
 internal object PowerOrbLock : Feature(
     "power_orb_lock", "Power Orb Warning", "warns when another power orb already covers you", Category.GENERAL,
 ) {
