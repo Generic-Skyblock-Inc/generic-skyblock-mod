@@ -4,7 +4,6 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.feature.Feature
-import dev.gsm.features.general.GsmSettings
 import dev.gsm.ui.skija.SettingControls
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.UiDraw
@@ -14,11 +13,9 @@ import dev.gsm.ui.skija.UiTheme
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 
-internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudElementSetting) -> Unit) {
+internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
     private val scroll = UiScroll()
-    private val controls = SettingControls({ GsmSkijaScreen.saveConfig() }, editHud) { choice ->
-        if (choice === GsmSettings.uiMode) applyUiMode()
-    }
+    private val controls = SettingControls({ GsmSkijaScreen.saveConfig() }, editHud)
     private var current: Feature? = null
     private var reset = UiRect(0f, 0f, 0f, 0f)
     private var body = reset
@@ -105,7 +102,6 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
         if (feature.settings.isNotEmpty() && body.contains(x, y) && reset.contains(x, y)) {
             GsmMod.config.resetFeature(feature)
             GsmSkijaScreen.saveConfig()
-            if (feature === GsmSettings) applyUiMode()
             return true
         }
         return false

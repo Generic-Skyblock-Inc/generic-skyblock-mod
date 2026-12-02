@@ -40,7 +40,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private val search = UiTextInput(query)
     private val sideScroll = UiScroll()
     private val contentScroll = UiScroll()
-    private val featurePane = FeaturePane(::applyUiMode) { minecraft.gui.setScreen(GsmHudEditorScreen(this, it)) }
+    private val featurePane = FeaturePane { minecraft.gui.setScreen(GsmHudEditorScreen(this, it)) }
     private val sideButtons = mutableListOf<Button>()
     private val contentButtons = mutableListOf<Button>()
     private val toggleAnimations = mutableMapOf<Feature, Float>()

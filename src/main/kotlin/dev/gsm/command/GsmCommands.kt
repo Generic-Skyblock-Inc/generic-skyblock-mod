@@ -38,10 +38,6 @@ object GsmCommands {
                     context.source.client.schedule(GsmUiBridge::openMain)
                     1
                 }
-                .then(literal("clickgui").executes { context ->
-                    context.source.client.schedule(GsmUiBridge::openClickGui)
-                    1
-                })
                 .then(literal("hud").executes { context ->
                     context.source.client.schedule(GsmUiBridge::openHud)
                     1

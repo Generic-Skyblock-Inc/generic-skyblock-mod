@@ -11,7 +11,6 @@ import dev.gsm.ui.skija.UiTheme
 object GsmSettings : Feature(
     "gsm_settings", "GSM Settings", "menu and hud look", Category.GENERAL, defaultEnabled = true, toggleable = false,
 ) {
-    val uiMode = group(MENU) { dropdown("ui_mode", "UI Mode", listOf("Normal", CLICK_GUI_MODE), "Normal") }
     private val menuFontChoice = group(MENU) { dropdown("menu_font", "Font", UiFont.entries.map(UiFont::label), UiFont.INTER.label) }
     val menuScale = group(MENU) {
         stepper("menu_scale", "Scale", 0.9, 0.75..1.5, 0.05) { "${Math.round(it * 100)}%" }
@@ -22,11 +21,9 @@ object GsmSettings : Feature(
     val skijaHudText = group(HUD) { toggle("skija_hud_text", "Skija HUD text", true) }
     val hudOpacity = group(HUD) { slider("hud_opacity", "Background opacity", 0.0, 0.0..1.0) }
 
-    val usesClickGui get() = uiMode.value == CLICK_GUI_MODE
     val menuFont get() = UiFont.entries.first { it.label == menuFontChoice.value }
     val hudFont get() = HudFont.entries.first { it.label == hudFontChoice.value }
 
     private const val MENU = "Menu"
     private const val HUD = "HUD"
-    private const val CLICK_GUI_MODE = "ClickGUI"
 }

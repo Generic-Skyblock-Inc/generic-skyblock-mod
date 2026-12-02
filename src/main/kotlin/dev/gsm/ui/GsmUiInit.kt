@@ -3,7 +3,7 @@ package dev.gsm.ui
 import dev.gsm.ui.hud.GsmHudEditorScreen
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.screen.AliasEditorScreen
-import dev.gsm.ui.screen.GsmClickGuiScreen
+import dev.gsm.ui.screen.GsmConfigScreen
 import dev.gsm.ui.screen.GsmSkijaScreen
 import dev.gsm.ui.screen.HotkeyEditorScreen
 import dev.gsm.ui.screen.LauncherScreen
@@ -19,10 +19,7 @@ import net.minecraft.client.Minecraft
 internal object GsmUiInit {
     fun register() {
         GsmUiBridge.mainMenu = {
-            openWhenSkijaReady { it.gui.setScreen(GsmSkijaScreen.menuScreen(it.gui.screen())) }
-        }
-        GsmUiBridge.clickGui = {
-            openWhenSkijaReady { it.gui.setScreen(GsmClickGuiScreen(it.gui.screen())) }
+            openWhenSkijaReady { it.gui.setScreen(GsmConfigScreen(it.gui.screen())) }
         }
         GsmUiBridge.hudEditor = {
             openWhenSkijaReady { it.gui.setScreen(GsmHudEditorScreen(it.gui.screen())) }
@@ -37,7 +34,7 @@ internal object GsmUiInit {
             openWhenSkijaReady { it.gui.setScreen(LauncherScreen(it.gui.screen())) }
         }
         GsmUiBridge.feature = { feature, query ->
-            openWhenSkijaReady { it.gui.setScreen(GsmSkijaScreen.menuScreen(it.gui.screen(), feature, query)) }
+            openWhenSkijaReady { it.gui.setScreen(GsmConfigScreen(it.gui.screen(), feature, query)) }
         }
         HudManager.register()
         ClientLifecycleEvents.CLIENT_STOPPING.register {

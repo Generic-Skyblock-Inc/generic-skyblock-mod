@@ -1,7 +1,6 @@
 package dev.gsm.ui.screen
 
 import dev.gsm.GsmMod
-import dev.gsm.core.feature.Feature
 import dev.gsm.features.general.GsmSettings
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaSurface
@@ -72,12 +71,6 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
         if (canClose()) minecraft.gui.setScreen(parent)
     }
 
-    protected fun applyUiMode() {
-        if (GsmSettings.usesClickGui != (this is GsmClickGuiScreen)) {
-            minecraft.gui.setScreen(menuScreen(parent))
-        }
-    }
-
     override fun removed() {
         previousFrame = 0
         renderedScale = null
@@ -92,9 +85,6 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
         private val logger = LoggerFactory.getLogger(GsmSkijaScreen::class.java)
 
         internal fun closeSurface() = surface.close()
-
-        internal fun menuScreen(parent: Screen?, focus: Feature? = null, query: String = ""): GsmSkijaScreen =
-            if (GsmSettings.usesClickGui) GsmClickGuiScreen(parent, null, focus, query) else GsmConfigScreen(parent, focus, query)
 
         internal fun saveConfig(): Boolean = try {
             GsmMod.config.save()

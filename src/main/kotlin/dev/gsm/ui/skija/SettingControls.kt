@@ -23,7 +23,6 @@ import kotlin.math.round
 internal class SettingControls(
     private val save: () -> Unit,
     private val editHud: (HudElementSetting) -> Unit,
-    private val selectChoice: (ChoiceSetting<String>) -> Unit = {},
 ) {
     private data class Hit(val box: UiRect, val setting: SettingEntry, val run: (Float, Float) -> Unit)
     private data class TextEdit(val setting: Setting<String>, val input: UiTextInput)
@@ -432,7 +431,6 @@ internal class SettingControls(
     private fun choose(setting: ChoiceSetting<String>, option: String) {
         change(setting, option)
         dismissPopup()
-        selectChoice(setting)
     }
 
     @Suppress("UNCHECKED_CAST")

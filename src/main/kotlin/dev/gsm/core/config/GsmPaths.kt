@@ -68,7 +68,6 @@ class GsmPaths(val root: Path) {
     val bingoCardFile: Path = worldDir.resolve("bingo-card.json")
 
     val miscDir: Path = dataDir.resolve("misc")
-    val uiLayoutFile: Path = miscDir.resolve("ui-layout.json")
     val lockedSlotsFile: Path = miscDir.resolve("locked-slots.json")
     val slotBindingsFile: Path = miscDir.resolve("slot-bindings.json")
     val protectedItemsFile: Path = miscDir.resolve("protected-items.json")
@@ -91,7 +90,6 @@ class GsmPaths(val root: Path) {
             add(file, "user")
         }
         put(localConfigFile.toAbsolutePath().normalize(), listOf(legacyLocalConfigFile))
-        add(uiLayoutFile, "local")
         for (file in listOf(
             terminalPbsFile, puzzlePbsFile, termSimPbsFile, auctionsFile, accessoriesFile, pricePaidFile, searchHistoryFile,
             gardenFile, trophyFishFile, honeycombsFile, riftProgressFile, riftRemindersFile, dragonsFile, zealotsFile,
