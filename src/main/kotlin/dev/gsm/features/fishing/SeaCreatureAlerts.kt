@@ -11,7 +11,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.crimson.CrimsonIsle
+import dev.gsm.features.crimson.VanquisherAlert
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
@@ -78,7 +78,7 @@ internal object SeaCreatureAlerts : Feature(
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && vanquisher.value && GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE &&
-                FishingParsers.isVanquisher(event.plain) && !CrimsonIsle.vanquisherAlertActive
+                FishingParsers.isVanquisher(event.plain) && !VanquisherAlert.active
             ) {
                 ClientFeedback.sendTitle("Vanquisher", "Crimson Isle")
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)

@@ -110,11 +110,16 @@ import dev.gsm.features.general.ContainerPreview
 import dev.gsm.features.general.UpdateChecker
 import dev.gsm.features.general.StreamerMode
 import dev.gsm.GsmMod
+import dev.gsm.features.crimson.CrimsonBosses
 import dev.gsm.features.crimson.CrimsonHelpers
-import dev.gsm.features.crimson.CrimsonIsle
 import dev.gsm.features.crimson.DojoHelpers
-import dev.gsm.features.crimson.Kuudra
+import dev.gsm.features.crimson.KuudraChestProfitOverlay
 import dev.gsm.features.crimson.KuudraHelpers
+import dev.gsm.features.crimson.KuudraRunState
+import dev.gsm.features.crimson.KuudraSplits
+import dev.gsm.features.crimson.KuudraWaypoints
+import dev.gsm.features.crimson.TrophyFishSession
+import dev.gsm.features.crimson.VanquisherAlert
 import dev.gsm.features.dungeons.BlessingsHud
 import dev.gsm.features.dungeons.ChestProfit
 import dev.gsm.features.dungeons.DeviceSolvers
@@ -157,11 +162,13 @@ import dev.gsm.features.events.Diana
 import dev.gsm.features.events.Hoppity
 import dev.gsm.features.events.SkyBlockEvents
 import dev.gsm.features.farming.ContestSummary
-import dev.gsm.features.farming.GardenSuite
+import dev.gsm.features.farming.GardenAlerts
+import dev.gsm.features.farming.GardenHud
 import dev.gsm.features.farming.Greenhouse
 import dev.gsm.features.farming.PestHighlighter
 import dev.gsm.features.farming.PestTracker
 import dev.gsm.features.farming.PlotsWidget
+import dev.gsm.features.farming.VisitorPrices
 import dev.gsm.features.farming.VisitorShoppingList
 import dev.gsm.features.fishing.BarnTimer
 import dev.gsm.features.fishing.FishingCatch
@@ -199,13 +206,19 @@ import dev.gsm.features.general.WardrobeKeybinds
 import dev.gsm.features.general.WikiLookup
 import dev.gsm.features.mining.CommissionWaypoints
 import dev.gsm.features.mining.CrystalHollows
+import dev.gsm.features.mining.CrystalNucleus
+import dev.gsm.features.mining.DarkMonolith
+import dev.gsm.features.mining.DwarvenSolvers
+import dev.gsm.features.mining.ForgeTracker
 import dev.gsm.features.mining.FossilSolver
 import dev.gsm.features.mining.GlaciteCold
 import dev.gsm.features.mining.MetalDetector
 import dev.gsm.features.mining.Mineshaft
-import dev.gsm.features.mining.MiningSuite
+import dev.gsm.features.mining.MiningEvents
+import dev.gsm.features.mining.MiningQol
 import dev.gsm.features.mining.PickaxeAbility
 import dev.gsm.features.mining.PowderChests
+import dev.gsm.features.mining.PowderSession
 import dev.gsm.features.mining.TunnelMaps
 import dev.gsm.features.overlay.CustomScoreboard
 import dev.gsm.features.overlay.StorageOverlay
@@ -303,8 +316,13 @@ object GsmFeatures {
         features.register(PlayerSecrets)
         features.register(DungeonCleanup)
 
-        features.register(Kuudra)
-        features.register(CrimsonIsle)
+        KuudraRunState.register()
+        features.register(KuudraSplits)
+        features.register(KuudraWaypoints)
+        features.register(KuudraChestProfitOverlay)
+        features.register(TrophyFishSession)
+        features.register(CrimsonBosses)
+        features.register(VanquisherAlert)
         features.register(KuudraHelpers)
         features.register(DojoHelpers)
         features.register(CrimsonHelpers)
@@ -320,7 +338,13 @@ object GsmFeatures {
 
         features.register(GlaciteCold)
         features.register(PickaxeAbility)
-        features.register(MiningSuite)
+        features.register(ForgeTracker)
+        features.register(CrystalNucleus)
+        features.register(PowderSession)
+        features.register(MiningEvents)
+        features.register(DwarvenSolvers)
+        features.register(DarkMonolith)
+        features.register(MiningQol)
         features.register(CrystalHollows)
         features.register(CommissionWaypoints)
         features.register(FossilSolver)
@@ -332,7 +356,9 @@ object GsmFeatures {
         features.register(HotmHelper)
 
         features.register(PestTracker)
-        features.register(GardenSuite)
+        features.register(GardenHud)
+        features.register(GardenAlerts)
+        features.register(VisitorPrices)
         features.register(VisitorShoppingList)
         features.register(ContestSummary)
         features.register(PlotsWidget)

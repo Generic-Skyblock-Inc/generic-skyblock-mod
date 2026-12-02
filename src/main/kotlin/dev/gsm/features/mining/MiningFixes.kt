@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.state.BlockState
 internal object MiningFixes {
     @JvmStatic
     fun keepsBreakProgress(current: ItemStack, started: ItemStack): Boolean =
-        MiningSuite.breakResetFixOn && GsmMod.skyBlock.inSkyBlock && MiningFixesLogic.keepsBreakProgress(current, started)
+        MiningQol.breakResetFixOn && GsmMod.skyBlock.inSkyBlock && MiningFixesLogic.keepsBreakProgress(current, started)
 
     @JvmStatic
     fun serverBlockChanged(level: ClientLevel, pos: BlockPos, before: BlockState) {
@@ -33,5 +33,5 @@ internal object MiningFixes {
     }
 
     private fun gemstoneFixActive(): Boolean =
-        MiningSuite.gemstoneDesyncFixOn && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island in MiningFixesLogic.gemstoneIslands
+        MiningQol.gemstoneDesyncFixOn && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island in MiningFixesLogic.gemstoneIslands
 }

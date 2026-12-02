@@ -1,0 +1,130 @@
+package dev.gsm.features.mining
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.render.WaypointParser
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatDuration
+import dev.gsm.util.nowMs
+import net.fabricmc.fabric.api.event.player.UseBlockCallback
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.level.block.Blocks
+
+internal object MiningEvents : Feature(
+    "mining_events", "Mining Events", "event timers, alerts, raffle and ghast pings", Category.MINING,
+    glaciteIslands, defaultEnabled = true,
+) {
+    private val eventHud = hud(
+        "mining_events", "mining events", HudBounds(x = 0f, y = 48f, anchor = HudAnchor.TOP_CENTER),
+        listOf("2x powder: 12:03 left", "next: raffle in 00:20"),
+    )
+    private val miningEventAlerts = toggle("mining_event_alerts", "mining event alerts", true)
+    private val powderGhastPing = toggle("powder_ghast_ping", "powder ghast ping", true)
+    private val raffleWarning = group("Raffle") { toggle("raffle_warning", "raffle ending warning", true) }
+    private val raffleWaypoint = group("Raffle") { toggle("raffle_waypoint", "raffle box waypoint", true) }
+
+    private val events = MiningSuiteLogic.EventSchedule()
+    private val raffle = MiningSuiteLogic.RaffleTracker()
+
+    init {
+        listen<TabListUpdateEvent>(GsmMod.events) { events.updateTab(it.lines, nowMs()) }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar) updateChat(event.plain)
+        }
+        listen<ClientTickEvent>(GsmMod.events) { tickRaffle() }
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::renderRaffleBox)
+        UseBlockCallback.EVENT.register { _, level, _, hit ->
+            if (level is ClientLevel && raffleActive() && raffleWaypoint.value && level.getBlockState(hit.blockPos).`is`(Blocks.JUKEBOX)) {
+                val pos = hit.blockPos
+                raffle.jukeboxUsed(MiningSuiteLogic.Position(pos.x, pos.y, pos.z))
+            }
+            InteractionResult.PASS
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerTextHud(this, eventHud, "Mining events", ::eventDisplay)
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island in islands) events.updateTab(GsmMod.skyBlock.tabLines, nowMs())
+    }
+
+    override fun onDisable() = clear()
+
+    private fun updateChat(line: String) {
+        if (GsmMod.skyBlock.island == SkyBlockIsland.DWARVEN_MINES && raffleWaypoint.value) raffle.chat(line)
+        events.updateChat(line, nowMs())
+        if (powderGhastPing.value && GsmMod.skyBlock.island == SkyBlockIsland.DWARVEN_MINES) {
+            MiningSuiteLogic.powderGhastArea(line)?.let { area ->
+                PopupManager.banner(
+                    "powder ghast", area.lowercase(), GHAST_COLOR,
+                    sound = SoundEvents.NOTE_BLOCK_PLING.value(),
+                    tag = "mining_suite_powder_ghast",
+                )
+            }
+        }
+        if (miningEventAlerts.value) {
+            MiningSuiteLogic.miningAnnouncement(line)?.let { PopupManager.banner(it.title, it.subtitle) }
+        }
+    }
+
+    private fun raffleActive(): Boolean =
+        enabled && GsmMod.skyBlock.island == SkyBlockIsland.DWARVEN_MINES && events.active?.name == MiningSuiteLogic.RAFFLE
+
+    private fun tickRaffle() {
+        val now = nowMs()
+        events.expire(now)
+        val active = events.active?.takeIf { raffleActive() }
+        if (active == null) {
+            raffle.end()
+            return
+        }
+        if (!raffleWarning.value) return
+        val secondsLeft = (active.at - now + 999) / 1_000
+        if (raffle.warning(secondsLeft) == null) return
+        ClientFeedback.sendTitle("raffle ends in ${secondsLeft}s", fadeIn = 0, stay = 30, fadeOut = 10)
+        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+    }
+
+    private fun renderRaffleBox(event: WorldRenderEvent) {
+        if (!raffleWaypoint.value || !raffleActive()) return
+        val (x, y, z) = raffle.box ?: return
+        MiningWaypointRender.render(
+            event,
+            listOf(MiningWaypointRender.Mark(WaypointParser.Position(x, y, z), "raffle box", RAFFLE_COLOR)),
+            MiningWaypointRender.Style.BOX,
+            beacon = false,
+        )
+    }
+
+    private fun eventDisplay(): List<String> {
+        val now = nowMs()
+        events.expire(now)
+        return buildList {
+            events.active?.let { add("${it.name.lowercase()}: ${formatDuration(it.at - now + 999)} left") }
+            events.upcoming?.let { add("next: ${it.name.lowercase()} in ${formatDuration(it.at - now + 999)}") }
+        }
+    }
+
+    private fun clear() {
+        events.clear()
+        raffle.end()
+    }
+
+    private const val RAFFLE_COLOR = 0xFFFFAA00.toInt()
+    private const val GHAST_COLOR = 0xFFFF5555.toInt()
+}
