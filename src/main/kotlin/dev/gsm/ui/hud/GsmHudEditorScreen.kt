@@ -172,17 +172,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private fun drawWidgetFrame(draw: UiDraw, rect: UiRect, selected: Boolean) {
         val frame = rect.inset(-3f)
         draw.fill(frame, if (selected) UiTheme.accent(0x19) else 0x15090A0C, UiTheme.markRadius)
-        draw.border(frame, if (selected) UiTheme.accent(0xB8) else UiTheme.secondary, UiTheme.markRadius)
-        if (!selected) return
-        val length = minOf(6f, frame.w / 3f, frame.h / 3f)
-        for (x in listOf(frame.x + 1f, frame.right - 1f)) {
-            val endX = x + if (x < frame.cx) length else -length
-            for (y in listOf(frame.y + 1f, frame.bottom - 1f)) {
-                val endY = y + if (y < frame.cy) length else -length
-                draw.line(x, y, endX, y, UiTheme.accent)
-                draw.line(x, y, x, endY, UiTheme.accent)
-            }
-        }
+        draw.border(frame, if (selected) UiTheme.accent else UiTheme.secondary, UiTheme.markRadius)
     }
 
     private fun drawToolbar(draw: UiDraw, toolbar: HudToolbarLayout) {
