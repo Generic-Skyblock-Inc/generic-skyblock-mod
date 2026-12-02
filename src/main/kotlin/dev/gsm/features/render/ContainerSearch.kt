@@ -15,7 +15,6 @@ import dev.gsm.features.general.itemlist.RecipeScreen
 import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayPresses
 import dev.gsm.features.overlay.StorageOverlay
-import dev.gsm.features.overlay.StoragePage
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager
@@ -73,13 +72,6 @@ internal object ContainerSearchBar {
     }
 }
 
-internal object StorageSearchCarry {
-    fun isStorage(title: String): Boolean = StoragePage.fromTitle(title) != null || StoragePage.isStorageMenu(title)
-
-    fun keepsQuery(keepAcrossScreens: Boolean, leftStorage: Boolean, openedTitle: String): Boolean =
-        keepAcrossScreens || leftStorage && isStorage(openedTitle)
-}
-
 internal object ContainerSearch : Feature(
     "container_search", "Container Search", "search inventory and item list", Category.RENDER,
     defaultEnabled = true,
@@ -103,8 +95,6 @@ internal object ContainerSearch : Feature(
     private var raster: BarRaster? = null
     private var currentScreen: Screen? = null
     private var shownBar: HudRect? = null
-    private var leftStorage = false
-    private var keepQueryForRecipe = false
 
     private data class BarLook(
         val query: String, val active: Boolean, val badge: String, val caret: Int = 0,
@@ -128,14 +118,12 @@ internal object ContainerSearch : Feature(
             }
             state.handleKey(event, focusKey.value, takeFocus = true)
         }
-        GsmMod.events.subscribe<ClientTickEvent> { event -> if (leftStorage || keepQueryForRecipe) dropCarriedQueryAfterClose(event.client) }
-        GsmMod.events.subscribe<ServerDisconnectEvent> {
-            state.reset(keepQuery = false)
-            leftStorage = false
-            keepQueryForRecipe = false
+        GsmMod.events.subscribe<ClientTickEvent> { event ->
+            if (!searchesIn(event.client.gui.screen())) state.reset(keepQueryAcrossScreens.value)
         }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { state.reset(keepQuery = false) }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
-            if (screen is AbstractContainerScreen<*> || screen is RecipeScreen) bindInput(screen)
+            if (searchesIn(screen)) bindInput(screen)
         }
         HudManager.registerCustomHud(this, bar) { preview ->
             if (!preview || !SkijaNatives.isReady) return@registerCustomHud null
@@ -149,8 +137,6 @@ internal object ContainerSearch : Feature(
     override fun onDisable() {
         state.reset(keepQuery = false)
         shownBar = null
-        leftStorage = false
-        keepQueryForRecipe = false
         raster = null
         surface.close()
     }
@@ -165,10 +151,6 @@ internal object ContainerSearch : Feature(
     internal val searchesLore: Boolean get() = searchLore.value
 
     internal fun sharedState(): ContainerSearchState? = if (enabled && SkijaNatives.isReady) state else null
-
-    internal fun keepQueryForNextScreen() {
-        keepQueryForRecipe = true
-    }
 
     internal fun matches(stack: ItemStack): Boolean {
         val item = SkyBlockItemUtil.metadata(stack)
@@ -228,21 +210,12 @@ internal object ContainerSearch : Feature(
         if (enabled && screen === currentScreen) drawBar(screen, graphics, matchCount)
     }
 
+    private fun searchesIn(screen: Screen?): Boolean = screen is AbstractContainerScreen<*> || screen is RecipeScreen
+
     private fun bindInput(screen: Screen) {
-        if (screen !== currentScreen) {
-            val keep = keepQueryForRecipe || when (screen) {
-                is AbstractContainerScreen<*> -> StorageSearchCarry.keepsQuery(keepQueryAcrossScreens.value, leftStorage, screen.title.string)
-                else -> keepQueryAcrossScreens.value
-            }
-            state.reset(keep)
-            leftStorage = false
-            keepQueryForRecipe = false
-            currentScreen = screen
-        }
+        currentScreen = screen
         ScreenEvents.remove(screen).register {
             if (screen === currentScreen) {
-                leftStorage = screen is AbstractContainerScreen<*> && StorageSearchCarry.isStorage(screen.title.string)
-                state.reset(keepQueryAcrossScreens.value || leftStorage || keepQueryForRecipe)
                 currentScreen = null
                 shownBar = null
             }
@@ -263,14 +236,6 @@ internal object ContainerSearch : Feature(
             if (event.isAllowedChatCharacter) state.appendText(event.codepointAsString())
             false
         }
-    }
-
-    private fun dropCarriedQueryAfterClose(client: Minecraft) {
-        val screen = client.gui.screen()
-        if (screen is AbstractContainerScreen<*> || screen is RecipeScreen) return
-        leftStorage = false
-        keepQueryForRecipe = false
-        if (!keepQueryAcrossScreens.value) state.reset(keepQuery = false)
     }
 
     private fun render(event: ContainerRenderEvent) {

@@ -170,7 +170,6 @@ internal object ItemList : Feature(
     }
 
     fun openRecipes(query: RecipeQuery, from: Screen, open: (NeuRepoIndex, RecipeQuery) -> Unit = { index, it ->
-        ContainerSearch.keepQueryForNextScreen()
         Minecraft.getInstance().gui.setScreen(RecipeScreen(index, it, from))
     }) {
         val index = NeuRepo.index ?: return ClientFeedback.sendActionbar("item repo is still loading")

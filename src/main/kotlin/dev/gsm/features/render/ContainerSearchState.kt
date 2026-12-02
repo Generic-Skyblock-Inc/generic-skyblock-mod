@@ -64,7 +64,7 @@ internal class ContainerSearchState(
 
     fun reset(keepQuery: Boolean) {
         if (active) toggleFocus()
-        if (!keepQuery) clear()
+        if (!keepQuery && query.isNotEmpty()) clear()
         slots.clear()
     }
 

@@ -65,7 +65,6 @@ internal class RecipeScreen(
 
     override fun onClose() {
         val origin = parent.takeUnless { it is AbstractContainerScreen<*> && minecraft.player?.containerMenu !== it.menu }
-        if (origin is AbstractContainerScreen<*>) ContainerSearch.keepQueryForNextScreen()
         minecraft.gui.setScreen(origin)
     }
 
