@@ -10,6 +10,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.general.GsmSettings
 import dev.gsm.ui.skija.SkijaNatives
+import dev.gsm.ui.skija.UiFont
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -28,13 +29,14 @@ enum class HudFont(val label: String, internal val description: FontDescription)
 }
 
 internal data class HudStyle(
-    val font: FontDescription, val shadow: Boolean, val background: Int,
+    val hudFont: HudFont, val menuFont: UiFont, val font: FontDescription, val shadow: Boolean, val background: Int,
     val forceUnicode: Boolean, val japaneseGlyphVariants: Boolean,
 ) {
+    val usesVectorFont: Boolean get() = hudFont == HudFont.UNICODE && SkijaNatives.isReady
     fun component(text: String): Component = Component.literal(text).withStyle { it.withFont(font) }
 }
 
-internal data class MeasuredHudSpan(val text: Component, val x: Int, val y: Int, val color: Int)
+internal data class MeasuredHudSpan(val text: Component, val x: Float, val y: Float, val color: Int)
 
 internal data class HudTextMeasurement(val size: HudSize, val spans: List<MeasuredHudSpan>)
 
@@ -47,7 +49,7 @@ internal class HudTextMeasurementCache {
     private var last: Entry? = null
 
     inline fun measure(
-        content: HudContent, style: HudStyle, fontIdentity: Any, language: Language, widthOf: (Component) -> Int,
+        content: HudContent, style: HudStyle, fontIdentity: Any, language: Language, widthOf: (Component) -> Float,
     ): HudTextMeasurement {
         val cached = last
         if (cached != null && cached.fontIdentity === fontIdentity && cached.language === language &&
@@ -57,11 +59,11 @@ internal class HudTextMeasurementCache {
             return cached.measurement
         }
 
-        var widestLine = 0
+        var widestLine = 0f
         val spans = buildList {
             content.lines.forEachIndexed { index, line ->
-                var x = HudText.PADDING
-                val y = HudText.PADDING + index * HudText.LINE_HEIGHT
+                var x = HudText.PADDING.toFloat()
+                val y = (HudText.PADDING + index * HudText.LINE_HEIGHT).toFloat()
                 for (span in line.spans) {
                     val text = style.component(span.text)
                     add(MeasuredHudSpan(text, x, y, span.color))
@@ -71,7 +73,7 @@ internal class HudTextMeasurementCache {
             }
         }
         val height = (content.lines.size * HudText.LINE_HEIGHT - 1).coerceAtLeast(0)
-        val size = content.customSize ?: HudSize(widestLine + HudText.PADDING * 2f, height + HudText.PADDING * 2f)
+        val size = content.customSize ?: HudSize(ceil(widestLine) + HudText.PADDING * 2f, height + HudText.PADDING * 2f)
         return HudTextMeasurement(size, spans).also { last = Entry(content, style, fontIdentity, language, it) }
     }
 }
@@ -297,7 +299,7 @@ object HudManager {
                     graphics.fill(0, 0, ceil(rect.width / scale).toInt(), ceil(rect.height / scale).toInt(), style.background)
                 }
                 for (span in checkNotNull(measurement).spans) {
-                    graphics.text(font, span.text, span.x, span.y, textColor(span.color, dimmed), style.shadow)
+                    graphics.text(font, span.text, span.x.roundToInt(), span.y.roundToInt(), textColor(span.color, dimmed), style.shadow)
                 }
             } finally {
                 pose.popMatrix()
@@ -307,8 +309,11 @@ object HudManager {
 
     internal fun style(): HudStyle {
         val options = Minecraft.getInstance().options
+        val hudFont = GsmSettings.hudFont
         return HudStyle(
-            font = GsmSettings.hudFont.description,
+            hudFont = hudFont,
+            menuFont = GsmSettings.menuFont,
+            font = hudFont.description,
             shadow = GsmSettings.hudShadow.value,
             background = ARGB.color((GsmSettings.hudOpacity.value * 255).roundToInt(), 0),
             forceUnicode = options.forceUnicodeFont().get(),
@@ -331,6 +336,11 @@ object HudManager {
             contentContext = context
         }
         val island = GsmMod.skyBlock.island.takeIf { GsmMod.skyBlock.inSkyBlock }
+        val widthOf: (Component) -> Float = if (style.usesVectorFont) {
+            { SkijaHudText.measureVectorWidth(it, style.menuFont) }
+        } else {
+            { font.width(it).toFloat() }
+        }
         return widgets.values.mapNotNullTo(ArrayList()) { widget ->
             val feature = widget.feature
             if (preview && !widget.matchesEditorFilters(enabledOnly, islandFilter)) return@mapNotNullTo null
@@ -349,7 +359,7 @@ object HudManager {
                 else -> widget.renderer.prepare(false).also { preparedContent[widget] = it }
             } ?: return@mapNotNullTo null
             val measurement = if (content.drawCustom == null || content.customSize == null) {
-                textMeasurements.getOrPut(widget, ::HudTextMeasurementCache).measure(content, style, font, language, font::width)
+                textMeasurements.getOrPut(widget, ::HudTextMeasurementCache).measure(content, style, font, language, widthOf)
             } else null
             val size = content.customSize ?: checkNotNull(measurement).size
             val layoutBounds = if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height)
@@ -360,13 +370,13 @@ object HudManager {
     internal data class DrawBatches(val atlas: List<Placement>, val native: List<Placement>)
 
     internal fun partitionDrawBatches(
-        placements: List<Placement>, selected: Placement? = null, useSkijaText: Boolean = true,
+        placements: List<Placement>, selected: Placement? = null, useSkijaText: Boolean = true, vectorFont: Boolean = false,
     ): DrawBatches {
         val ordered = if (selected == null) placements else placements.filter { it !== selected } + selected
         if (!useSkijaText) return DrawBatches(emptyList(), ordered)
-        val promoteSelected = selected != null && selected.usesSkijaText() &&
-            ordered.any { it !== selected && !it.usesSkijaText() && it.rect.intersects(selected.rect) }
-        val (atlas, native) = ordered.partition { it.usesSkijaText() && !(promoteSelected && it === selected) }
+        val promoteSelected = !vectorFont && selected != null && selected.usesSkijaText(vectorFont) &&
+            ordered.any { it !== selected && !it.usesSkijaText(vectorFont) && it.rect.intersects(selected.rect) }
+        val (atlas, native) = ordered.partition { it.usesSkijaText(vectorFont) && !(promoteSelected && it === selected) }
         return DrawBatches(atlas, native)
     }
 
@@ -374,8 +384,8 @@ object HudManager {
         graphics: GuiGraphicsExtractor, placements: List<Placement>, font: Font, style: HudStyle,
         preview: Boolean = false, selected: Placement? = null,
     ) {
-        val trial = GsmSettings.skijaHudText.value && SkijaNatives.isReady
-        val batches = partitionDrawBatches(placements, selected, useSkijaText = trial)
+        val trial = (GsmSettings.skijaHudText.value || style.usesVectorFont) && SkijaNatives.isReady
+        val batches = partitionDrawBatches(placements, selected, useSkijaText = trial, vectorFont = style.usesVectorFont)
         if (trial) {
             SkijaHudText.render(graphics, font, style, batches.atlas, preview)
         } else {
@@ -386,7 +396,8 @@ object HudManager {
         }
     }
 
-    private fun Placement.usesSkijaText(): Boolean = !widget.everyFrame && content.drawCustom == null
+    private fun Placement.usesSkijaText(vectorFont: Boolean): Boolean =
+        content.drawCustom == null && (vectorFont || !widget.everyFrame)
 
     private fun render(event: HudRenderEvent) {
         val vanillaSidebar = vanillaSidebarThisFrame

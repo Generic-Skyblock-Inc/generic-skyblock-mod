@@ -43,6 +43,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.hud.HudStyle
+import dev.gsm.ui.hud.SkijaHudText
 import dev.gsm.util.InputUtil
 import dev.gsm.util.chestSlots
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
@@ -58,6 +59,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.util.ARGB
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import kotlin.math.ceil
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
@@ -324,10 +326,22 @@ internal object CustomScoreboard : Feature(
         val key = RenderKey(rows, frame, appearance, client.font, style, Language.getInstance())
         if (key == renderKey) return renderContent
         val font = client.font
-        val layout = ScoreboardLayout.layout(rows, frame) { font.width(style.component(it)) }
+        val layout = ScoreboardLayout.layout(rows, frame) {
+            val component = style.component(it)
+            if (style.usesVectorFont) ceil(SkijaHudText.measureVectorWidth(component, style.menuFont)).toInt()
+            else font.width(component)
+        }
         val texts = layout.spans.map { style.component(it.span.text) }
         val content = HudContent(emptyList(), HudSize(layout.width.toFloat(), layout.height.toFloat())) { graphics, rect, scale, dimmed ->
-            draw(graphics, font, rect, scale, dimmed, layout, texts, appearance, style.shadow)
+            if (style.usesVectorFont) {
+                val spans = layout.spans.mapIndexed { index, placed ->
+                    val color = if (dimmed) ARGB.color(DIMMED_ALPHA, placed.span.color) else placed.span.color
+                    SkijaHudText.ScoreboardSpan(texts[index], placed.x.toFloat(), placed.y.toFloat(), color)
+                }
+                SkijaHudText.renderScoreboard(graphics, rect, scale, layout.width, layout.height, appearance.background, appearance.outline, spans, style, dimmed)
+            } else {
+                draw(graphics, font, rect, scale, dimmed, layout, texts, appearance, style.shadow)
+            }
         }
         renderKey = key
         renderContent = content

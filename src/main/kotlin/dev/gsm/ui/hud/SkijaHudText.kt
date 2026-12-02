@@ -3,16 +3,21 @@ package dev.gsm.ui.hud
 import com.google.gson.JsonParser
 import com.mojang.blaze3d.font.GlyphProvider
 import com.mojang.serialization.JsonOps
+import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaSurface
+import dev.gsm.ui.skija.UiFont
 import io.github.humbleui.skija.BlendMode
 import io.github.humbleui.skija.Canvas
 import io.github.humbleui.skija.ColorFilter
 import io.github.humbleui.skija.Font as SkijaFont
+import io.github.humbleui.skija.FontEdging
+import io.github.humbleui.skija.FontHinting
 import io.github.humbleui.skija.FontMgr
 import io.github.humbleui.skija.FontStyle
 import io.github.humbleui.skija.Image
 import io.github.humbleui.skija.ImageInfo
 import io.github.humbleui.skija.Paint
+import io.github.humbleui.skija.PaintMode
 import io.github.humbleui.skija.SamplingMode
 import io.github.humbleui.skija.Surface
 import io.github.humbleui.types.Rect
@@ -27,6 +32,7 @@ import net.minecraft.client.gui.font.FontOption
 import net.minecraft.client.gui.font.providers.BitmapProvider
 import net.minecraft.client.gui.font.providers.GlyphProviderDefinition
 import net.minecraft.client.gui.font.providers.UnihexProvider
+import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FontDescription
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.PackType
@@ -38,14 +44,23 @@ import org.slf4j.LoggerFactory
 import kotlin.math.ceil
 
 internal object SkijaHudText {
+    private const val VECTOR_FONT_SIZE = 9f
+    private const val VECTOR_SHADOW_OFFSET = .7f
+
     private val logger = LoggerFactory.getLogger(SkijaHudText::class.java)
     private val surface = SkijaSurface("hud_text")
+    private val scoreboardSurface = SkijaSurface("scoreboard_text")
     private val providerList = GlyphProviderDefinition.Conditional.CODEC.listOf()
     private var generation = 0L
     private var atlas: Atlas? = null
     private var frame: Frame? = null
+    private var scoreboardKey: Any? = null
 
     private data class FontKey(val id: Identifier, val options: Set<FontOption>, val generation: Long)
+    private data class FallbackKey(val codepoint: Int, val bold: Boolean)
+    private class FallbackEntry(val font: SkijaFont, val baselineOffset: Float)
+
+    private val vectorFallbacks = mutableMapOf<FallbackKey, FallbackEntry?>()
 
     private val unihexGlyph = Class.forName("net.minecraft.client.gui.font.providers.UnihexProvider\$Glyph")
     private val unihexParts = unihexGlyph.recordComponents.associate { it.name to it.accessor.apply { isAccessible = true } }
@@ -107,12 +122,21 @@ internal object SkijaHudText {
 
     private data class Entry(val placement: HudManager.Placement, val dimmed: Boolean) {
         fun matches(current: HudManager.Placement, preview: Boolean): Boolean =
-            placement.widget === current.widget && placement.content === current.content &&
+            placement.widget === current.widget &&
+                (placement.content === current.content || placement.content == current.content) &&
                 placement.measurement === current.measurement && placement.rect == current.rect &&
                 placement.scale == current.scale && dimmed == (preview && !current.widget.feature.enabled)
     }
 
     private data class Frame(val key: LayerKey, val entries: List<Entry>)
+
+    private data class ScoreboardRenderKey(
+        val width: Int, val height: Int, val pixelWidth: Int, val pixelHeight: Int, val guiScale: Int,
+        val scale: Float, val menuFont: UiFont, val shadow: Boolean, val background: Int?, val outline: Int?,
+        val dimmed: Boolean, val spans: List<ScoreboardSpan>,
+    )
+
+    internal data class ScoreboardSpan(val text: Component, val x: Float, val y: Float, val color: Int)
 
     fun register(invalidateMeasurements: () -> Unit) {
         val id = Identifier.fromNamespaceAndPath("gsm", "hud_text")
@@ -123,6 +147,15 @@ internal object SkijaHudText {
             invalidateMeasurements()
         })
         loader.addListenerOrdering(ResourceReloaderKeys.Client.FONTS, id)
+    }
+
+    fun measureVectorWidth(component: Component, menuFont: UiFont): Float {
+        SkijaFonts.select(menuFont)
+        var width = 0f
+        forEachVectorRun(component, -1) { text, font, _, _, _, _, _ ->
+            width += font?.measureTextWidth(text) ?: (text.codePointCount(0, text.length) * 4f)
+        }
+        return width
     }
 
     fun render(
@@ -137,20 +170,30 @@ internal object SkijaHudText {
         if (previous == null || previous.key != key || previous.entries.size != placements.size ||
             placements.indices.any { !previous.entries[it].matches(placements[it], preview) }
         ) {
-            val options = buildSet {
-                if (style.forceUnicode) add(FontOption.UNIFORM)
-                if (style.japaneseGlyphVariants) add(FontOption.JAPANESE_VARIANTS)
-            }
-            val fontKey = FontKey((style.font as FontDescription.Resource).id, options, generation)
-            val glyphs = atlas?.takeIf { it.key == fontKey } ?: buildAtlas(client.resourceManager, fontKey).also {
-                atlas?.close()
-                atlas = it
-            }
             val entries = placements.map { Entry(it, preview && !it.widget.feature.enabled) }
-            surface.update(key.width, key.height) { canvas ->
-                canvas.scale(key.guiScale.toFloat(), key.guiScale.toFloat())
-                Painter(canvas, font, glyphs).use { painter ->
-                    for ((placement, dimmed) in entries) painter.draw(placement, style, dimmed)
+            if (style.usesVectorFont) {
+                SkijaFonts.select(style.menuFont)
+                surface.update(key.width, key.height) { canvas ->
+                    canvas.scale(key.guiScale.toFloat(), key.guiScale.toFloat())
+                    VectorPainter(canvas).use { painter ->
+                        for ((placement, dimmed) in entries) painter.draw(placement, style, dimmed)
+                    }
+                }
+            } else {
+                val options = buildSet {
+                    if (style.forceUnicode) add(FontOption.UNIFORM)
+                    if (style.japaneseGlyphVariants) add(FontOption.JAPANESE_VARIANTS)
+                }
+                val fontKey = FontKey((style.font as FontDescription.Resource).id, options, generation)
+                val glyphs = atlas?.takeIf { it.key == fontKey } ?: buildAtlas(client.resourceManager, fontKey).also {
+                    atlas?.close()
+                    atlas = it
+                }
+                surface.update(key.width, key.height) { canvas ->
+                    canvas.scale(key.guiScale.toFloat(), key.guiScale.toFloat())
+                    Painter(canvas, font, glyphs).use { painter ->
+                        for ((placement, dimmed) in entries) painter.draw(placement, style, dimmed)
+                    }
                 }
             }
             frame = Frame(key, entries)
@@ -158,15 +201,218 @@ internal object SkijaHudText {
         surface.blit(graphics, 0f, 0f, key.guiScale)
     }
 
+    fun renderScoreboard(
+        graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, width: Int, height: Int,
+        background: Int?, outline: Int?, spans: List<ScoreboardSpan>, style: HudStyle, dimmed: Boolean,
+    ) {
+        val window = Minecraft.getInstance().window
+        val guiScale = window.guiScale
+        val pixelWidth = ceil(rect.width * guiScale).toInt()
+        val pixelHeight = ceil(rect.height * guiScale).toInt()
+        if (pixelWidth <= 0 || pixelHeight <= 0 || guiScale <= 0) return
+
+        val key = ScoreboardRenderKey(
+            width, height, pixelWidth, pixelHeight, guiScale, scale, style.menuFont, style.shadow,
+            background.takeUnless { dimmed }, outline, dimmed, spans,
+        )
+        if (scoreboardKey != key) {
+            SkijaFonts.select(style.menuFont)
+            scoreboardSurface.update(pixelWidth, pixelHeight) { canvas ->
+                canvas.scale(guiScale * scale, guiScale * scale)
+                VectorPainter(canvas).use { painter ->
+                    painter.drawBox(width.toFloat(), height.toFloat(), background.takeUnless { dimmed }, outline)
+                    for (span in spans) {
+                        painter.drawSpan(span.text, span.x, span.y, span.color, style.shadow)
+                    }
+                }
+            }
+            scoreboardKey = key
+        }
+        scoreboardSurface.blit(graphics, rect.x, rect.y, guiScale)
+    }
+
     fun clearLayer() {
         frame = null
         surface.close()
+        scoreboardKey = null
+        scoreboardSurface.close()
     }
 
     fun close() {
         clearLayer()
         atlas?.close()
         atlas = null
+        vectorFallbacks.values.forEach { it?.font?.close() }
+        vectorFallbacks.clear()
+    }
+
+    private fun vectorFallback(codepoint: Int, bold: Boolean): FallbackEntry? =
+        vectorFallbacks.getOrPut(FallbackKey(codepoint, bold)) {
+            val style = if (bold) FontStyle.BOLD else FontStyle.NORMAL
+            val typeface = FontMgr.getDefault().matchFamilyStyleCharacter(null, style, emptyArray(), codepoint)
+                ?: return@getOrPut null
+            typeface.use {
+                val font = SkijaFont(it, VECTOR_FONT_SIZE)
+                    .setEdging(FontEdging.ANTI_ALIAS)
+                    .setSubpixel(true)
+                    .setMetricsLinear(true)
+                    .setHinting(FontHinting.NONE)
+                val metrics = font.metrics
+                FallbackEntry(font, (metrics.ascent + metrics.descent + metrics.leading) / 2f)
+            }
+        }
+
+    private fun forEachVectorRun(
+        component: Component, baseColor: Int,
+        action: (text: String, font: SkijaFont?, baselineOffset: Float, color: Int, italic: Boolean, underlined: Boolean, strikethrough: Boolean) -> Unit,
+    ) {
+        val buffer = StringBuilder()
+        var runColor = baseColor
+        var runBold = false
+        var runItalic = false
+        var runUnderlined = false
+        var runStrikethrough = false
+        var hasRun = false
+
+        fun flush() {
+            if (buffer.isEmpty()) return
+            val entry = SkijaFonts.entry(VECTOR_FONT_SIZE, mono = false, strong = runBold)
+            action(buffer.toString(), entry.font, entry.baselineOffset, runColor, runItalic, runUnderlined, runStrikethrough)
+            buffer.setLength(0)
+        }
+
+        component.visualOrderText.accept { _, format, codepoint ->
+            val color = format.color?.let { ARGB.color(ARGB.alpha(baseColor), it.value) } ?: baseColor
+            val display = if (format.isObfuscated && !Character.isWhitespace(codepoint)) '*'.code else codepoint
+            val bold = format.isBold
+            val italic = format.isItalic
+            val underlined = format.isUnderlined
+            val strikethrough = format.isStrikethrough
+
+            val primary = SkijaFonts.entry(VECTOR_FONT_SIZE, mono = false, strong = bold)
+            val isSpace = Character.isWhitespace(display) || Character.isSpaceChar(display)
+            val inPrimary = isSpace || primary.font.getUTF32Glyph(display).toInt() != 0
+            if (!inPrimary) {
+                flush()
+                val fallback = vectorFallback(display, bold)
+                action(
+                    Character.toString(display),
+                    fallback?.font,
+                    fallback?.baselineOffset ?: primary.baselineOffset,
+                    color, italic, underlined, strikethrough,
+                )
+                return@accept true
+            }
+            if (hasRun && (color != runColor || bold != runBold || italic != runItalic ||
+                    underlined != runUnderlined || strikethrough != runStrikethrough)
+            ) {
+                flush()
+            }
+            runColor = color
+            runBold = bold
+            runItalic = italic
+            runUnderlined = underlined
+            runStrikethrough = strikethrough
+            hasRun = true
+            buffer.appendCodePoint(display)
+            true
+        }
+        flush()
+    }
+
+    private class VectorPainter(val canvas: Canvas) : AutoCloseable {
+        private val paint = Paint().apply { isAntiAlias = true }
+
+        fun draw(placement: HudManager.Placement, style: HudStyle, dimmed: Boolean) {
+            val rect = placement.rect
+            val scale = placement.scale
+            canvas.save()
+            try {
+                canvas.translate(rect.x, rect.y)
+                canvas.scale(scale, scale)
+                if (ARGB.alpha(style.background) > 0 && !dimmed) {
+                    paint.mode = PaintMode.FILL
+                    paint.color = style.background
+                    canvas.drawRect(Rect.makeWH(ceil(rect.width / scale), ceil(rect.height / scale)), paint)
+                }
+                for (span in checkNotNull(placement.measurement).spans) {
+                    val base = placement.textColor(span.color, dimmed)
+                    if (ARGB.alpha(base) == 0) continue
+                    drawSpan(span.text, span.x, span.y, base, style.shadow)
+                }
+            } finally {
+                canvas.restore()
+            }
+        }
+
+        fun drawBox(width: Float, height: Float, background: Int?, outline: Int?) {
+            if (background != null) {
+                paint.mode = PaintMode.FILL
+                paint.color = background
+                canvas.drawRect(Rect.makeWH(width, height), paint)
+            }
+            if (outline != null) {
+                paint.mode = PaintMode.STROKE
+                paint.strokeWidth = 1f
+                paint.color = outline
+                canvas.drawRect(Rect.makeXYWH(.5f, .5f, (width - 1f).coerceAtLeast(0f), (height - 1f).coerceAtLeast(0f)), paint)
+                paint.mode = PaintMode.FILL
+            }
+        }
+
+        fun drawSpan(component: Component, startX: Float, y: Float, baseColor: Int, shadow: Boolean) {
+            var x = startX
+            forEachVectorRun(component, baseColor) { text, font, baselineOffset, color, italic, underlined, strikethrough ->
+                val width = font?.measureTextWidth(text) ?: (text.codePointCount(0, text.length) * 4f)
+                val baseline = y + 4.5f - baselineOffset
+                if (font == null) {
+                    paint.mode = PaintMode.FILL
+                    paint.color = color
+                    canvas.drawRect(Rect.makeXYWH(x, y + 1f, width, 7f), paint)
+                } else {
+                    paint.mode = PaintMode.FILL
+                    if (italic) {
+                        canvas.save()
+                        canvas.translate(x, baseline)
+                        canvas.skew(-.22f, 0f)
+                        try {
+                            if (shadow) {
+                                paint.color = ARGB.scaleRGB(color, .25f)
+                                canvas.drawString(text, VECTOR_SHADOW_OFFSET, VECTOR_SHADOW_OFFSET, font, paint)
+                            }
+                            paint.color = color
+                            canvas.drawString(text, 0f, 0f, font, paint)
+                        } finally {
+                            canvas.restore()
+                        }
+                    } else {
+                        if (shadow) {
+                            paint.color = ARGB.scaleRGB(color, .25f)
+                            canvas.drawString(text, x + VECTOR_SHADOW_OFFSET, baseline + VECTOR_SHADOW_OFFSET, font, paint)
+                        }
+                        paint.color = color
+                        canvas.drawString(text, x, baseline, font, paint)
+                    }
+                }
+                if (underlined) drawRule(x, x + width, y + 8.5f, color, shadow)
+                if (strikethrough) drawRule(x, x + width, y + 4.5f, color, shadow)
+                x += width
+            }
+        }
+
+        private fun drawRule(left: Float, right: Float, y: Float, color: Int, shadow: Boolean) {
+            paint.mode = PaintMode.FILL
+            if (shadow) {
+                paint.color = ARGB.scaleRGB(color, .25f)
+                canvas.drawRect(Rect.makeLTRB(left + VECTOR_SHADOW_OFFSET, y + VECTOR_SHADOW_OFFSET, right + VECTOR_SHADOW_OFFSET, y + .8f + VECTOR_SHADOW_OFFSET), paint)
+            }
+            paint.color = color
+            canvas.drawRect(Rect.makeLTRB(left, y, right, y + .8f), paint)
+        }
+
+        override fun close() {
+            paint.close()
+        }
     }
 
     private fun glyphProviders(
