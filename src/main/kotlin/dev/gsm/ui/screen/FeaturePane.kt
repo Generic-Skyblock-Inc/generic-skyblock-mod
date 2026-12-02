@@ -7,7 +7,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.features.general.GsmSettings
 import dev.gsm.ui.skija.SettingControls
 import dev.gsm.ui.skija.SkijaFonts
-import dev.gsm.ui.skija.UiAnim
 import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiScroll
@@ -21,10 +20,8 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
         if (choice === GsmSettings.uiMode) applyUiMode()
     }
     private var current: Feature? = null
-    private var enableRow = UiRect(0f, 0f, 0f, 0f)
-    private var reset = enableRow
-    private var body = enableRow
-    private var animation = 0f
+    private var reset = UiRect(0f, 0f, 0f, 0f)
+    private var body = reset
     val hasActivePopup: Boolean get() = controls.hasPopup
     val dragging get() = controls.dragging
 
@@ -41,27 +38,13 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
             finish()
             scroll.reset()
             current = feature
-            animation = if (feature.enabled) 1f else 0f
         }
-        val layout = featurePaneLayout(area, feature.toggleable)
-        val left = layout.header.x
-        val cardWidth = layout.header.w
+        val layout = featurePaneLayout(area)
+        val left = layout.left
+        val cardWidth = layout.cardWidth
         val inner = layout.innerX
         val rowWidth = layout.rowWidth
-        val header = layout.header
         draw.withHoverSuppressed(controls.hasPopup) {
-            enableRow = if (feature.toggleable) header else UiRect(0f, 0f, 0f, 0f)
-            if (feature.toggleable) {
-                val over = draw.hovered(header)
-                draw.card(header, if (over && draw.pressed) UiTheme.pressed else if (over) UiTheme.hover else UiTheme.raised)
-                val toggle = UiRect(header.right - FEATURE_CARD_PADDING - UiTheme.toggleWidth, header.cy - UiTheme.toggleHeight / 2,
-                    UiTheme.toggleWidth, UiTheme.toggleHeight)
-                val textWidth = (toggle.x - 12 - inner).coerceAtLeast(0f)
-                animation = UiAnim.approach(animation, if (feature.enabled) 1f else 0f, seconds)
-                draw.toggle(toggle, animation)
-                draw.text("enabled", inner, header.cy, maxWidth = textWidth, strong = true)
-            }
-
             body = layout.body
             val visible = feature.settings.filterTo(mutableSetOf()) { it.visibleWhen() }
             val shown = settings.filter(visible::contains)
@@ -119,14 +102,13 @@ internal class FeaturePane(private val applyUiMode: () -> Unit, editHud: (HudEle
         val feature = current ?: return false
         if (controls.click(x, y)) return true
         if (scroll.click(x, y)) return true
-        when {
-            enableRow.contains(x, y) -> feature.enabled = !feature.enabled
-            feature.settings.isNotEmpty() && body.contains(x, y) && reset.contains(x, y) -> GsmMod.config.resetFeature(feature)
-            else -> return false
+        if (feature.settings.isNotEmpty() && body.contains(x, y) && reset.contains(x, y)) {
+            GsmMod.config.resetFeature(feature)
+            GsmSkijaScreen.saveConfig()
+            if (feature === GsmSettings) applyUiMode()
+            return true
         }
-        GsmSkijaScreen.saveConfig()
-        if (feature === GsmSettings) applyUiMode()
-        return true
+        return false
     }
 
     fun wheel(x: Float, y: Float, amount: Double) = controls.wheel(x, y, amount) || scroll.wheel(x, y, amount)
@@ -160,21 +142,21 @@ private const val FEATURE_CARD_PADDING = 14f
 private const val FEATURE_CARD_GAP = 8f
 
 internal data class FeaturePaneLayout(
-    val header: UiRect,
+    val left: Float,
+    val cardWidth: Float,
     val body: UiRect,
     val innerX: Float,
     val rowWidth: Float,
     val trackInset: Float,
 )
 
-internal fun featurePaneLayout(area: UiRect, toggleable: Boolean): FeaturePaneLayout {
-    val left = minOf(FeaturePane.PADDING, area.w)
+internal fun featurePaneLayout(area: UiRect): FeaturePaneLayout {
+    val leftInset = minOf(FeaturePane.PADDING, area.w)
     val right = maxOf(FeaturePane.PADDING, UiScroll.CONTENT_GUTTER)
-    val cardWidth = (area.w - left - right).coerceAtLeast(0f)
-    val headerHeight = if (toggleable) 44f else 0f
-    val header = UiRect(area.x + left, area.y + 2, cardWidth, headerHeight)
-    val bodyTop = if (headerHeight > 0f) header.bottom + FEATURE_CARD_GAP else area.y
-    val body = UiRect(area.x, bodyTop, area.w, (area.bottom - bodyTop - 6).coerceAtLeast(0f))
+    val cardWidth = (area.w - leftInset - right).coerceAtLeast(0f)
+    val left = area.x + leftInset
+    val bodyTop = area.y + 4f
+    val body = UiRect(area.x, bodyTop, area.w, (area.bottom - bodyTop - 6f).coerceAtLeast(0f))
     val innerInset = minOf(FEATURE_CARD_PADDING, cardWidth / 2)
-    return FeaturePaneLayout(header, body, header.x + innerInset, (cardWidth - innerInset * 2).coerceAtLeast(0f), UiTheme.frameRadius)
+    return FeaturePaneLayout(left, cardWidth, body, left + innerInset, (cardWidth - innerInset * 2).coerceAtLeast(0f), UiTheme.frameRadius)
 }

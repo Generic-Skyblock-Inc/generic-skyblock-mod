@@ -34,6 +34,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     }
     private data class Button(val bounds: UiRect, val activate: () -> Unit)
     private data class Card(val result: SearchResult, val box: UiRect)
+    private data class SearchSection(val category: Category, val header: UiRect, val results: List<SearchResult>, val collapsed: Boolean)
+    private data class CardLayout(val sections: List<SearchSection>, val cards: List<Card>, val contentHeight: Float)
 
     private val search = UiTextInput(query)
     private val sideScroll = UiScroll()
@@ -42,6 +44,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private val sideButtons = mutableListOf<Button>()
     private val contentButtons = mutableListOf<Button>()
     private val toggleAnimations = mutableMapOf<Feature, Float>()
+    private val collapsedSearchCategories = mutableSetOf<Category>()
     private var resultsQuery: String? = null
     private var resultsSource = emptyList<Feature>()
     private var results = emptyList<SearchResult>()
@@ -55,6 +58,10 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private var split = false
     private var cursor: Int? = null
     private var searchBox = UiRect(0f, 0f, 0f, 0f)
+    private var searchFieldBox = searchBox
+    private var searchClearBox = searchBox
+    private var modalBox = searchBox
+    private var modalCloseBox = searchBox
     private var backBox = searchBox
     private var sideViewport = searchBox
     private var contentViewport = searchBox
@@ -65,6 +72,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private var sidebarWidth: Float? = null
     private var tooltip: String? = null
     private val searching get() = search.value.isNotBlank()
+    private val searchModalOpen get() = searching && shown != null
     private val listVisible get() = split || shown == null
     override val settingDragActive get() = featurePane.dragging
 
@@ -99,11 +107,14 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         displayedFeature.show(feature)
         val settings = listed.firstOrNull { it.feature === feature }?.settings.orEmpty()
         val splitLayout = if (split) configSplitLayout(content) else null
+        val searchModal = feature.takeIf { searching && it != null }
+        val nonSplitFeature = feature.takeIf { !searching && !split }
+        val modalOpen = searchModal != null
 
-        draw.withHoverSuppressed(featurePane.hasActivePopup) {
+        draw.withHoverSuppressed(modalOpen || featurePane.hasActivePopup) {
             drawHeaderActions(draw, header, seconds)
             drawBrand(draw, sidebar, header.cy, collapse, expandedWidth)
-            drawLocation(draw, header)
+            drawLocation(draw, header, nonSplitFeature)
             saveError?.let { message ->
                 val x = header.x + FeaturePane.PADDING
                 draw.text(message.lowercase().trimEnd('.'), x, header.bottom - 7, UiTheme.error, UiTheme.smallSize, searchBox.x - 12 - x)
@@ -111,18 +122,24 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
             drawSidebar(draw, sidebar, seconds, collapse)
             if (splitLayout != null && feature != null) {
                 drawResults(draw, splitLayout.list, seconds)
-            } else if (feature == null) {
+            } else if (searching || nonSplitFeature == null) {
                 drawResults(draw, content, seconds)
             } else {
                 contentButtons.clear()
             }
         }
-        if (feature != null) {
-            val pane = splitLayout?.pane ?: content
-            featurePane.draw(draw, feature, settings, pane, screen, seconds, drawOverlay = false)
-            featurePane.overlay(draw)
+        if (searchModal != null) {
+            drawSearchModal(draw, searchModal, settings, frame, screen, seconds)
+        } else {
+            modalBox = UiRect(0f, 0f, 0f, 0f)
+            modalCloseBox = modalBox
+            if (feature != null) {
+                val pane = splitLayout?.pane ?: content
+                featurePane.draw(draw, feature, settings, pane, screen, seconds, drawOverlay = false)
+                featurePane.overlay(draw)
+            }
         }
-        tooltip?.let { draw.tooltip(it, screen) }
+        if (!modalOpen) tooltip?.let { draw.tooltip(it, screen) }
     }
 
     private fun drawHeaderActions(draw: UiDraw, header: UiRect, seconds: Float) {
@@ -138,19 +155,27 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         if (hovered && open < 1f) {
             draw.fill(searchBox, ColorUtil.scaleAlpha(if (draw.pressed) UiTheme.pressed else UiTheme.hover, 1f - open), UiTheme.controlRadius)
         }
-        draw.faded(searchBox, open) { draw.fill(searchBox, UiTheme.input, UiTheme.controlRadius) }
+        draw.faded(searchBox, open) {
+            draw.fill(searchBox, UiTheme.input, UiTheme.controlRadius)
+            if (search.active) draw.border(searchBox, UiTheme.accent(0x90), UiTheme.controlRadius)
+        }
         val iconColor = if (search.active || hovered) UiTheme.text else UiTheme.secondary
         draw.search(searchBox.x + size / 2 + (SEARCH_ICON_X - size / 2) * open, searchBox.cy, iconColor)
-        val field = UiRect(searchBox.x + SEARCH_TEXT_INSET, searchBox.y, searchBox.w - SEARCH_TEXT_INSET, searchBox.h)
-        val placeholderFits = UiTextInput.content(field).w >= SkijaFonts.measureWidth(SEARCH_PLACEHOLDER, UiTheme.bodySize)
+        val showClear = search.value.isNotEmpty() && open > .7f
+        searchClearBox = if (showClear) UiRect(searchBox.right - 26f, searchBox.cy - 11f, 22f, 22f) else UiRect(0f, 0f, 0f, 0f)
+        val trailingInset = if (showClear) 28f else 0f
+        searchFieldBox = UiRect(searchBox.x + SEARCH_TEXT_INSET, searchBox.y, (searchBox.w - SEARCH_TEXT_INSET - trailingInset).coerceAtLeast(0f), searchBox.h)
+        val placeholderFits = UiTextInput.content(searchFieldBox).w >= SkijaFonts.measureWidth(SEARCH_PLACEHOLDER, UiTheme.bodySize)
         draw.faded(searchBox, ((open - SEARCH_TEXT_DELAY) / (1f - SEARCH_TEXT_DELAY)).coerceIn(0f, 1f)) {
-            search.draw(draw, field, if (placeholderFits) SEARCH_PLACEHOLDER else "", background = false)
+            search.draw(draw, searchFieldBox, if (placeholderFits) SEARCH_PLACEHOLDER else "", background = false)
+            if (showClear) draw.close(searchClearBox)
         }
         iconButton(draw, hudButton, UiIcon.HUD, active = false)
         iconButton(draw, settingsButton, UiIcon.SETTINGS, active = selected === GsmSettings && !searching)
         tooltip = when {
             draw.hovered(hudButton) -> "hud editor"
             draw.hovered(settingsButton) -> "settings"
+            showClear && draw.hovered(searchClearBox) -> "clear search"
             !expanded && hovered -> "search"
             else -> null
         }
@@ -183,8 +208,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         draw.icon(icon, box.cx, box.cy, if (active) UiTheme.accent else if (hovered) UiTheme.text else UiTheme.secondary)
     }
 
-    private fun drawLocation(draw: UiDraw, header: UiRect) {
-        val feature = shown.takeUnless { split }
+    private fun drawLocation(draw: UiDraw, header: UiRect, feature: Feature?) {
         val left = header.x + FeaturePane.PADDING
         val textRight = searchBox.x - 12
         if (feature == null) {
@@ -235,8 +259,9 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 if (sideViewport.intersects(row)) {
                     val active = entry == category && !searching && !onSettings
                     val matches = if (searching) resultsByCategory[entry].orEmpty().count { it.visible } else 0
+                    val dimmed = searching && matches == 0
                     val label = entry.uiName
-                    navRow(draw, row, entry.icon, label, active, if (matches > 0) "$matches" else "", box.x + COLLAPSED_SIDEBAR / 2, collapse)
+                    navRow(draw, row, entry.icon, label, active, if (matches > 0) "$matches" else "", box.x + COLLAPSED_SIDEBAR / 2, collapse, dimmed)
                     if (collapse > .5f && draw.hovered(row)) tooltip = label
                     sideButtons += Button(row) { openCategory(entry) }
                 }
@@ -248,36 +273,63 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
 
 
     private fun navRow(
-        draw: UiDraw, row: UiRect, icon: UiIcon, label: String, active: Boolean, trailing: String, centerX: Float, collapse: Float,
+        draw: UiDraw, row: UiRect, icon: UiIcon, label: String, active: Boolean, trailing: String, centerX: Float, collapse: Float, dimmed: Boolean,
     ) {
         val hovered = draw.hovered(row)
         if (active) draw.fill(row, UiTheme.accent(ACTIVE_TINT), UiTheme.cardRadius) else draw.rowHover(row, radius = UiTheme.cardRadius)
-        val color = if (active || hovered) UiTheme.text else UiTheme.secondary
+        val alpha = if (dimmed && !hovered) .4f else 1f
+        val baseColor = if (active || hovered) UiTheme.text else UiTheme.secondary
+        val color = ColorUtil.scaleAlpha(baseColor, alpha)
         val iconX = row.x + NAV_ICON_X
         draw.icon(icon, iconX + (centerX - iconX) * collapse, row.cy, if (active) UiTheme.accent else color)
         if (collapse >= 1f) return
         val textX = row.x + NAV_TEXT_X
-        val fade = 1f - collapse
+        val fade = (1f - collapse) * alpha
         draw.clipped(row) {
             val trailingX = if (trailing.isEmpty()) row.right - 10
                 else draw.textRight(trailing, row.right - 12, row.cy + .5f, ColorUtil.scaleAlpha(UiTheme.muted, fade), UiTheme.smallSize, mono = true)
             val maxWidth = if (collapse > 0f) Float.POSITIVE_INFINITY else trailingX - textX - 6
-            draw.text(label, textX, row.cy, ColorUtil.scaleAlpha(color, fade), maxWidth = maxWidth, strong = active)
+            draw.text(label, textX, row.cy, ColorUtil.scaleAlpha(baseColor, fade), maxWidth = maxWidth, strong = active)
         }
     }
 
-    private fun layoutCards(width: Float): List<Card> {
+    private fun layoutCards(width: Float): CardLayout {
         val columns = MenuCards.columns(width)
         val cardWidth = MenuCards.columnWidth(width, columns)
-        var top = 0f
-        return listed.chunked(columns).flatMap { row ->
-            val height = if (row.all { it.matchedSettings.isEmpty() }) MenuCards.CARD_HEIGHT else MenuCards.CARD_HEIGHT + 17
-            val placed = row.mapIndexed { column, result ->
-                Card(result, UiRect(column * (cardWidth + MenuCards.CARD_GAP), top, cardWidth, height))
+        if (!searching) {
+            var top = 0f
+            val placed = listed.chunked(columns).flatMap { row ->
+                val height = MenuCards.CARD_HEIGHT
+                val items = row.mapIndexed { column, result ->
+                    Card(result, UiRect(column * (cardWidth + MenuCards.CARD_GAP), top, cardWidth, height))
+                }
+                top += height + MenuCards.CARD_GAP
+                items
             }
-            top += height + MenuCards.CARD_GAP
-            placed
+            val height = placed.lastOrNull()?.let { it.box.bottom + MenuCards.CARD_GAP + 6 } ?: 0f
+            return CardLayout(emptyList(), placed, height)
         }
+        val sections = mutableListOf<SearchSection>()
+        val placed = mutableListOf<Card>()
+        var top = 0f
+        val grouped = listed.groupBy { it.feature.category }
+        for ((cat, group) in grouped) {
+            val collapsed = cat in collapsedSearchCategories
+            val header = UiRect(0f, top, width, SEARCH_SECTION_HEIGHT)
+            sections += SearchSection(cat, header, group, collapsed)
+            top += SEARCH_SECTION_HEIGHT + if (collapsed) SEARCH_COLLAPSED_GAP else SEARCH_HEADER_GAP
+            if (!collapsed) {
+                for (row in group.chunked(columns)) {
+                    for ((column, result) in row.withIndex()) {
+                        placed += Card(result, UiRect(column * (cardWidth + MenuCards.CARD_GAP), top, cardWidth, MenuCards.CARD_HEIGHT))
+                    }
+                    top += MenuCards.CARD_HEIGHT + MenuCards.CARD_GAP
+                }
+                top += SEARCH_SECTION_GAP - MenuCards.CARD_GAP
+            }
+        }
+        val height = if (sections.isEmpty()) 0f else (top + 6f).coerceAtLeast(0f)
+        return CardLayout(sections, placed, height)
     }
 
     private fun drawResults(draw: UiDraw, box: UiRect, seconds: Float) {
@@ -286,13 +338,36 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         val left = layout.cards.x
         val right = layout.cards.right
         contentViewport = layout.viewport
-        cards = layoutCards(right - left)
-        val contentHeight = cards.lastOrNull()?.let { it.box.bottom + MenuCards.CARD_GAP + 6 } ?: 0f
-        val top = contentViewport.y + 2 - contentScroll.layout(contentViewport, contentHeight, seconds, trackInset = UiTheme.frameRadius)
+        val cardLayout = layoutCards(right - left)
+        cards = cardLayout.cards
+        val top = contentViewport.y + 2 - contentScroll.layout(contentViewport, cardLayout.contentHeight, seconds, trackInset = UiTheme.frameRadius)
         draw.clipped(contentViewport) {
             if (listed.isEmpty()) {
-                val message = if (searching) "no matches" else "no features in this category"
-                draw.text(message, left, top + 18, UiTheme.secondary, maxWidth = right - left)
+                val message = if (searching) "no matches for \"${search.value.trim()}\"" else "no features in this category"
+                draw.centered(message, contentViewport.copy(y = contentViewport.cy - 18f, h = 18f), UiTheme.secondary)
+                if (searching) {
+                    draw.centered("try a module, setting, or category name", contentViewport.copy(y = contentViewport.cy + 2f, h = 16f), UiTheme.muted, UiTheme.smallSize)
+                }
+            }
+            for (section in cardLayout.sections) {
+                val header = section.header.copy(x = left + section.header.x, y = top + section.header.y)
+                if (!contentViewport.intersects(header)) continue
+                val hovered = draw.hovered(header)
+                if (hovered) draw.fill(header, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.controlRadius)
+                draw.chevron(header.x + 9f, header.cy, if (section.collapsed) Direction.RIGHT else Direction.DOWN, if (hovered) UiTheme.text else UiTheme.muted)
+                draw.icon(section.category.icon, header.x + 25f, header.cy, if (hovered) UiTheme.text else UiTheme.secondary)
+                val label = section.category.uiName
+                val labelX = header.x + 39f
+                val count = "${section.results.size}"
+                val countWidth = SkijaFonts.measureWidth(count, UiTheme.smallSize, mono = true)
+                val maxLabelWidth = (header.right - labelX - countWidth - 20f).coerceAtLeast(0f)
+                draw.text(label, labelX, header.cy, if (hovered) UiTheme.text else UiTheme.secondary, maxWidth = maxLabelWidth, strong = true)
+                val labelWidth = minOf(SkijaFonts.measureWidth(label, UiTheme.bodySize, strong = true), maxLabelWidth)
+                val countX = labelX + labelWidth + 8f
+                draw.text(count, countX, header.cy + .5f, UiTheme.muted, UiTheme.smallSize, mono = true)
+                val ruleStart = countX + countWidth + 10f
+                if (ruleStart < header.right - 8f) draw.divider(ruleStart, header.right - 4f, header.cy)
+                contentButtons += Button(header) { toggleSearchCategory(section.category) }
             }
             for ((index, placed) in cards.withIndex()) {
                 val feature = placed.result.feature
@@ -306,25 +381,23 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 val overToggle = feature.toggleable && draw.hovered(toggleHit)
                 val over = draw.hovered(card) && !overToggle
                 val textRight = if (feature.toggleable) toggleHit.x else innerRight - chevronColumn
-                val textWidth = textRight - inner - 6
+                val textWidth = (textRight - inner - 6).coerceAtLeast(0f)
                 MenuCards.surface(draw, card, interactive = !overToggle)
                 if (split && feature === shown) draw.fill(card, UiTheme.accent(ACTIVE_TINT), UiTheme.cardRadius)
                 if (!split && cursor == index) draw.border(card, UiTheme.accent, UiTheme.cardRadius)
                 val name = feature.name
-                val nameWidth = SkijaFonts.measureWidth(name, UiTheme.bodySize, strong = true)
                 val enabledAmount = if (feature.toggleable) {
                     val target = if (feature.enabled) 1f else 0f
                     UiAnim.approach(toggleAnimations[feature] ?: target, target, seconds).also { toggleAnimations[feature] = it }
                 } else 1f
                 val nameColor = UiTheme.blend(UiTheme.secondary, UiTheme.text, enabledAmount)
-                MenuCards.text(draw, card, name, feature.description.lowercase().trimEnd('.'), nameColor, textRight)
-                if (searching) {
-                    draw.text(feature.category.uiName, inner + nameWidth + 10, card.y + 22.5f, UiTheme.muted, UiTheme.smallSize,
-                        textWidth - nameWidth - 10)
-                }
-                val matchingSettings = placed.result.summary
-                if (matchingSettings.isNotEmpty()) {
-                    draw.text(matchingSettings, inner, card.y + 57, UiTheme.secondary, UiTheme.smallSize, textWidth)
+                val matchingSettings = if (searching) placed.result.summary else ""
+                val description = feature.description.lowercase().trimEnd('.')
+                if (searching && matchingSettings.isNotEmpty()) {
+                    draw.text(name, inner, card.y + MenuCards.CARD_TITLE_Y, nameColor, maxWidth = textWidth, strong = true)
+                    draw.text(matchingSettings, inner, card.y + MenuCards.CARD_SUBTITLE_Y, UiTheme.secondary, UiTheme.smallSize, textWidth)
+                } else {
+                    MenuCards.text(draw, card, name, description, nameColor, textRight)
                 }
                 if (hasSettings && !split) draw.chevron(innerRight - 4, card.cy, Direction.RIGHT, if (over) UiTheme.text else UiTheme.muted)
                 if (feature.toggleable) {
@@ -337,15 +410,54 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         contentScroll.draw(draw)
     }
 
+    private fun drawSearchModal(
+        draw: UiDraw, feature: Feature, settings: List<SettingEntry>, frame: UiRect, screen: UiRect, seconds: Float,
+    ) {
+        val modalWidth = minOf(MODAL_WIDTH, frame.w - 48f).coerceAtLeast(240f)
+        val modalHeight = minOf(MODAL_HEIGHT, frame.h - 48f).coerceAtLeast(200f)
+        modalBox = UiRect(frame.cx - modalWidth / 2f, frame.cy - modalHeight / 2f, modalWidth, modalHeight)
+        modalCloseBox = UiRect(modalBox.right - FeaturePane.PADDING - 22f, modalBox.y + (MODAL_HEADER - 28f) / 2f, 28f, 28f)
+        draw.fill(frame, UiTheme.scrim, UiTheme.frameRadius)
+        draw.shadow(modalBox, UiTheme.frameRadius)
+        draw.outlined(modalBox, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
+        val titleX = modalBox.x + FeaturePane.PADDING
+        draw.withHoverSuppressed(featurePane.hasActivePopup) {
+            val icon = if (feature === GsmSettings) UiIcon.SETTINGS else feature.category.icon
+            draw.icon(icon, titleX + 8f, modalBox.y + MODAL_HEADER / 2f, UiTheme.secondary)
+            draw.title(feature.name, titleX + 24f, modalBox.y + MODAL_HEADER / 2f, modalCloseBox.x - titleX - 32f, UiTheme.modalTitleSize)
+            draw.close(modalCloseBox)
+        }
+        draw.divider(modalBox.x + 1f, modalBox.right - 1f, modalBox.y + MODAL_HEADER)
+        val pane = UiRect(modalBox.x, modalBox.y + MODAL_HEADER, modalBox.w, (modalBox.h - MODAL_HEADER).coerceAtLeast(0f))
+        featurePane.draw(draw, feature, settings, pane, screen, seconds, drawOverlay = false)
+        featurePane.overlay(draw)
+    }
+
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean =
         click(toUi(event.x()), toUi(event.y()), event.button())
 
     internal fun click(x: Float, y: Float, button: Int): Boolean {
+        if (searchModalOpen) {
+            if (modalBox.w == 0f) return true
+            if (featurePane.clickPopup(x, y, button)) return true
+            if (!modalBox.contains(x, y) || (button == InputConstants.MOUSE_BUTTON_LEFT && modalCloseBox.contains(x, y))) {
+                returnToList()
+            } else if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+                featurePane.click(x, y)
+            }
+            return true
+        }
         if (shown != null && featurePane.clickPopup(x, y, button)) return true
         if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
+        if (search.value.isNotEmpty() && searchClearBox.contains(x, y)) {
+            search.replace("")
+            search.active = false
+            searchChanged()
+            return true
+        }
         if (searchBox.contains(x, y)) {
             featurePane.finish()
-            search.focus(x, UiTextInput.content(searchBox, icon = true))
+            search.focus(x, UiTextInput.content(searchFieldBox))
             search.active = true
             return true
         }
@@ -379,6 +491,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     override fun mouseScrolled(x: Double, y: Double, scrollX: Double, scrollY: Double): Boolean {
         val px = toUi(x)
         val py = toUi(y)
+        if (searchModalOpen) return featurePane.wheel(px, py, scrollY)
         return (shown != null && featurePane.wheel(px, py, scrollY)) || sideScroll.wheel(px, py, scrollY) ||
             (listVisible && resultsQuery == search.value && contentScroll.wheel(px, py, scrollY))
     }
@@ -386,6 +499,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
         val y = toUi(event.y())
+        if (searchModalOpen) return featurePane.drag(toUi(event.x()), y)
         return (shown != null && featurePane.drag(toUi(event.x()), y)) || sideScroll.drag(y) || contentScroll.drag(y)
     }
 
@@ -398,6 +512,14 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
+        if (searchModalOpen) {
+            if (featurePane.key(event)) return true
+            if (event.isEscape) {
+                returnToList()
+                return true
+            }
+            return true
+        }
         if (shown != null && featurePane.key(event)) return true
         if (listVisible && resultsQuery == search.value && moveCursor(event)) return true
         if (search.active) {
@@ -433,20 +555,22 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
             InputConstants.KEY_UP -> -1
             else -> 0
         }
-        if (step != 0 && listed.isNotEmpty()) {
-            val current = if (split) listed.indexOfFirst { it.feature === shown }.takeIf { it >= 0 } else cursor
-            val next = nextCursor(current, step, listed.size)
-            if (split) selectFeature(listed[next].feature) else cursor = next
+        val navigable = if (split) listed else cards.map(Card::result)
+        if (step != 0 && navigable.isNotEmpty()) {
+            val current = if (split) navigable.indexOfFirst { it.feature === shown }.takeIf { it >= 0 } else cursor
+            val next = nextCursor(current, step, navigable.size)
+            if (split) selectFeature(navigable[next].feature) else cursor = next
             cards.getOrNull(next)?.let { contentScroll.reveal(it.box.y, it.box.bottom + MenuCards.CARD_GAP + 8) }
             return true
         }
         if (!event.isConfirmation) return false
-        val target = cursor?.let(listed::getOrNull) ?: listed.singleOrNull()?.takeIf { searching } ?: return false
+        val target = cursor?.let(navigable::getOrNull) ?: navigable.singleOrNull()?.takeIf { searching } ?: return false
         activate(target.feature)
         return true
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
+        if (searchModalOpen) return featurePane.type(event)
         if (shown != null && featurePane.type(event)) return true
         if (!search.active && event.isAllowedChatCharacter && event.codepointAsString().isNotBlank()) search.active = true
         if (!search.type(event)) return false
@@ -463,7 +587,13 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         super.removed()
     }
 
+    private fun toggleSearchCategory(category: Category) {
+        if (!collapsedSearchCategories.add(category)) collapsedSearchCategories.remove(category)
+        cursor = null
+    }
+
     private fun searchChanged() {
+        if (!searching) collapsedSearchCategories.clear()
         selectCategory(category)
     }
 
@@ -471,6 +601,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         if (search.value.isNotEmpty()) {
             search.replace("")
         }
+        collapsedSearchCategories.clear()
         selectCategory(next, focus)
     }
 
@@ -503,7 +634,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private fun selectFeature(feature: Feature) {
         if (!split) search.active = false
         if (shown !== feature) displayedFeature.show(null)
-        category = feature.category
+        if (!searching) category = feature.category
         selected = feature
         featurePane.resetScroll()
     }
@@ -518,6 +649,13 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         const val SEARCH_TEXT_INSET = 18f
         const val SEARCH_TEXT_DELAY = .3f
         const val SEARCH_PLACEHOLDER = "search"
+        const val SEARCH_SECTION_HEIGHT = 26f
+        const val SEARCH_HEADER_GAP = 6f
+        const val SEARCH_COLLAPSED_GAP = 4f
+        const val SEARCH_SECTION_GAP = 14f
+        const val MODAL_WIDTH = 580f
+        const val MODAL_HEIGHT = 500f
+        const val MODAL_HEADER = 50f
         const val SIDEBAR_ANIMATION_RATE = 16f
         const val COLLAPSED_SIDEBAR = 64f
         const val BRAND_PADDING = 12f
@@ -535,7 +673,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
 private var lastCategory = Category.GENERAL
 private var sidebarCollapsed = true
 
-private const val LIST_CARD_WIDTH = 300f
+private const val LIST_CARD_WIDTH = 350f
 private const val SIDE_INSET = 8f
 private const val MIN_SIDE_ROW_STEP = 34f
 private const val MAX_SIDE_ROW_STEP = 46f
@@ -552,7 +690,7 @@ internal fun configSidebarLayout(box: UiRect): ConfigSidebarLayout {
     return ConfigSidebarLayout(viewport, step, categoryCount * step + 8)
 }
 
-internal const val LIST_WITH_SETTINGS_MIN_WIDTH = 640f
+internal const val LIST_WITH_SETTINGS_MIN_WIDTH = 690f
 
 internal fun showsListWithSettings(contentWidth: Float, searching: Boolean, featureCount: Int): Boolean =
     !searching && featureCount > 0 && contentWidth >= LIST_WITH_SETTINGS_MIN_WIDTH

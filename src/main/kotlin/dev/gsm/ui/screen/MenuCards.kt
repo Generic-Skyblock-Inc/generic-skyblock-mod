@@ -7,14 +7,16 @@ import dev.gsm.ui.skija.UiTheme
 
 internal object MenuCards {
     const val HEADER_HEIGHT = 56f
-    const val CARD_HEIGHT = 62f
+    const val CARD_HEIGHT = 52f
+    const val CARD_TITLE_Y = 18f
+    const val CARD_SUBTITLE_Y = 34f
     const val CARD_GAP = 8f
     const val CARD_PADDING = 14f
     const val TWO_COLUMN_WIDTH = 520f
     const val TOGGLE_HIT_MARGIN = 10f
-    const val FRAME_WIDTH = 940f
-    const val FRAME_HEIGHT = 600f
-    const val FRAME_PIXEL_WIDTH = 1250f
+    const val FRAME_WIDTH = 990f
+    const val FRAME_HEIGHT = 620f
+    const val FRAME_PIXEL_WIDTH = 1317f
     const val FRAME_SCREEN_MARGIN = 40f
 
     fun frame(screen: UiRect): UiRect {
@@ -57,8 +59,12 @@ internal object MenuCards {
     fun text(draw: UiDraw, card: UiRect, title: String, subtitle: String, titleColor: Int, textRight: Float) {
         val inner = card.x + CARD_PADDING
         val width = textRight - inner - 6
-        draw.text(title, inner, card.y + 22, titleColor, maxWidth = width, strong = true)
-        draw.text(subtitle, inner, card.y + 40, UiTheme.muted, UiTheme.smallSize, width)
+        if (subtitle.isEmpty()) {
+            draw.text(title, inner, card.cy, titleColor, maxWidth = width, strong = true)
+            return
+        }
+        draw.text(title, inner, card.y + CARD_TITLE_Y, titleColor, maxWidth = width, strong = true)
+        draw.text(subtitle, inner, card.y + CARD_SUBTITLE_Y, UiTheme.muted, UiTheme.smallSize, width)
     }
 
     fun toggleHit(card: UiRect, trailing: Float = 0f): UiRect = UiRect(
