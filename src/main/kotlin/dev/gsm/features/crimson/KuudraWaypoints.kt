@@ -32,10 +32,10 @@ internal object KuudraWaypoints : Feature(
     private const val GIANT_MAX_Y = 67
     private const val SUPPLY_Y = 75.0
 
-    private val supplyWaypoints = toggle("supply_waypoints", "supply waypoints", true)
-    private val supplyColor = color("supply_color", "supply waypoint color", 0xFFFFD36C.toInt())
-    private val buildPiles = toggle("build_piles", "build pile progress", true)
-    private val pileColor = color("pile_color", "build pile color", 0xFFFF5555.toInt())
+    private val supplyWaypoints = toggle("supply_waypoints", "Supply Waypoints", true)
+    private val supplyColor = color("supply_color", "Supply Waypoint Color", 0xFFFFD36C.toInt())
+    private val buildPiles = toggle("build_piles", "Build Pile Progress", true)
+    private val pileColor = color("pile_color", "Build Pile Color", 0xFFFF5555.toInt())
 
     private data class Marker(val position: BlockPos, val label: String)
 

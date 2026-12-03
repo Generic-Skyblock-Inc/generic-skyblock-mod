@@ -39,14 +39,14 @@ internal object PuzzleSolver : Feature(
     "puzzle_solvers", "Puzzle Solvers", "puzzle answers and experiment hints", Category.DUNGEONS,
     islands = emptySet(),
 ) {
-    private val weirdos = toggle("three_weirdos", "three weirdos", true)
-    private val weirdosTitle = toggle("weirdos_title", "three weirdos title")
-    private val weirdosChest = toggle("weirdos_chest", "highlight weirdos chest", true)
-    private val weirdosColor = color("weirdos_color", "weirdos chest color", 0x55FF55)
-    private val quiz = toggle("quiz", "dungeon quiz", true)
-    private val quizHighlight = toggle("quiz_highlight", "highlight quiz answer", true)
-    private val quizColor = color("quiz_color", "quiz answer color", 0x55FF55)
-    private val experiments = toggle("experiments", "experimentation table", true)
+    private val weirdos = toggle("three_weirdos", "Three Weirdos", true)
+    private val weirdosTitle = toggle("weirdos_title", "Three Weirdos Title")
+    private val weirdosChest = toggle("weirdos_chest", "Highlight Weirdos Chest", true)
+    private val weirdosColor = color("weirdos_color", "Weirdos Chest Color", 0x55FF55)
+    private val quiz = toggle("quiz", "Dungeon Quiz", true)
+    private val quizHighlight = toggle("quiz_highlight", "Highlight Quiz Answer", true)
+    private val quizColor = color("quiz_color", "Quiz Answer Color", 0x55FF55)
+    private val experiments = toggle("experiments", "Experimentation Table", true)
 
     private val experimentTitle = Regex("""(Chronomatron|Ultrasequencer) \([^)]+\)""")
     private val statuePrefix = "[STATUE] Oruo the Omniscient:"

@@ -39,13 +39,13 @@ internal object TeleportOverlay : Feature(
     "teleport_overlay", "Teleport Overlay", "marks where your teleport lands", Category.RENDER,
 ) {
     private val transmission = dropdown(
-        "transmission", "aote and aotv", TransmissionOverlay.entries.map { it.label }, TransmissionOverlay.ETHERWARP.label,
+        "transmission", "AOTE and AOTV", TransmissionOverlay.entries.map { it.label }, TransmissionOverlay.ETHERWARP.label,
     )
-    private val witherImpact = toggle("wither_impact", "wither impact", true)
-    private val sinseeker = toggle("sinseeker_scythe", "sinseeker scythe", true)
-    private val leech = toggle("aspect_of_the_leech", "aspect of the leech", true)
-    private val tint = color("color", "color", 0xFF7DD3FC.toInt())
-    private val failTint = color("fail_color", "fail color", 0xFFF87171.toInt())
+    private val witherImpact = toggle("wither_impact", "Wither Impact", true)
+    private val sinseeker = toggle("sinseeker_scythe", "Sinseeker Scythe", true)
+    private val leech = toggle("aspect_of_the_leech", "Aspect of the Leech", true)
+    private val tint = color("color", "Color", 0xFF7DD3FC.toInt())
+    private val failTint = color("fail_color", "Fail Color", 0xFFF87171.toInt())
 
     init {
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)

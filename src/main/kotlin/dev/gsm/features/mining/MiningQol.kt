@@ -13,10 +13,10 @@ internal object MiningQol : Feature(
     "mining_qol", "Mining QoL & Fixes", "high heat mute, break reset and gemstone fixes", Category.MINING,
     glaciteIslands, defaultEnabled = true,
 ) {
-    private val muteHighHeat = toggle("mute_high_heat", "mute high heat panting")
-    private val breakResetFix = toggle("break_reset_fix", "break reset fix")
+    private val muteHighHeat = toggle("mute_high_heat", "Mute High Heat Panting")
+    private val breakResetFix = toggle("break_reset_fix", "Break Reset Fix")
         .describedAs("keeps break progress when your drill updates")
-    private val gemstoneDesyncFix = toggle("gemstone_desync_fix", "gemstone desync fix")
+    private val gemstoneDesyncFix = toggle("gemstone_desync_fix", "Gemstone Desync Fix")
         .describedAs("fixes gemstone panes next to mined gems")
 
     val breakResetFixOn: Boolean get() = enabled && breakResetFix.value

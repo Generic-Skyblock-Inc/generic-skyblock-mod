@@ -24,16 +24,16 @@ import net.minecraft.world.item.ItemStack
 
 @GsmFeature
 internal object InputTweaks : Feature(
-    "input_tweaks", "Input Tweaks", "small menu input fixes", Category.GENERAL,
+    "input_tweaks", "Input Tweaks", "cursor memory, scrollable tooltips, middle click and page scroll", Category.GENERAL,
 ) {
-    private val saveCursor = toggle("save_cursor", "keep cursor between menus", true)
-    private val cursorWindow = slider("cursor_window", "cursor memory (ms)", 500.0, 100.0..3000.0)
-    private val middleClick = toggle("middle_click_fix", "middle click in skyblock menus", true)
-    private val scrollTooltips = toggle("scroll_tooltips", "scrollable tooltips", true)
-    private val tooltipScale = slider("tooltip_scale", "tooltip scale", 1.0, 0.5..1.5)
-    private val pageScroll = toggle("page_scroll", "scroll to change page").describedAs("in skyblock menus")
-    private val invertPageScroll = toggle("invert_page_scroll", "invert page scroll")
-    private val noHotbarWrap = toggle("no_hotbar_wrap", "no hotbar scroll wrap").describedAs("stops at the first and last slot")
+    private val saveCursor = toggle("save_cursor", "Keep Cursor Between Menus", true)
+    private val cursorWindow = slider("cursor_window", "Cursor Memory (ms)", 500.0, 100.0..3000.0)
+    private val middleClick = toggle("middle_click_fix", "Middle Click in SkyBlock Menus", true)
+    private val scrollTooltips = toggle("scroll_tooltips", "Scrollable Tooltips", true)
+    private val tooltipScale = slider("tooltip_scale", "Tooltip Scale", 1.0, 0.5..1.5)
+    private val pageScroll = toggle("page_scroll", "Scroll to Change Page").describedAs("in skyblock menus")
+    private val invertPageScroll = toggle("invert_page_scroll", "Invert Page Scroll")
+    private val noHotbarWrap = toggle("no_hotbar_wrap", "No Hotbar Scroll Wrap").describedAs("stops at the first and last slot")
     private val cursor = CursorMemory()
     private val tooltip = TooltipScroll()
     private val pageGate = PageScrollGate()

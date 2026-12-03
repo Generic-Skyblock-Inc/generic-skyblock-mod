@@ -35,14 +35,14 @@ internal object ConfigTransfer : Feature(
     private val logger = LoggerFactory.getLogger(ConfigTransfer::class.java)
     private val paths get() = GsmPaths.default
     private val shares by lazy { ConfigShareStore(GsmMod.config, paths) }
-    private val includeSetups = toggle("include_setups", "include saved setups").storedLocally()
+    private val includeSetups = toggle("include_setups", "Include Saved Setups").storedLocally()
         .describedAs("adds aliases, buttons, favourites, waypoints and routes")
 
     init {
-        action("copy", "copy share code") { report(::copyCode) }
-        action("paste", "paste from clipboard") { report(::paste) }
-        action("undo_import", "undo last import") { report(::undo) }
-        action("open_folder", "open config folder") { report(::openFolder) }
+        action("copy", "Copy Share Code") { report(::copyCode) }
+        action("paste", "Paste from Clipboard") { report(::paste) }
+        action("undo_import", "Undo Last Import") { report(::undo) }
+        action("open_folder", "Open Config Folder") { report(::openFolder) }
     }
 
     @GsmCommand

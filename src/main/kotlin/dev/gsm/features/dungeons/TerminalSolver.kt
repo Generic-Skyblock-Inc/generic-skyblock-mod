@@ -45,16 +45,16 @@ internal object TerminalSolver : Feature(
     private const val CELL_GAP = 2
     private const val CELL_UNIT = 18
     private const val HOVER_TINT = 0x40FFFFFF
-    private val clickSound = group("sounds") { toggle("click_sound", "correct click sound", true) }
-    private val completeSound = group("sounds") { toggle("complete_sound", "terminal done sound", true) }
+    private val clickSound = group("Sounds") { toggle("click_sound", "Correct Click Sound", true) }
+    private val completeSound = group("Sounds") { toggle("complete_sound", "Terminal Done Sound", true) }
     private val solvedTerminals = multiSelect(
-        "solved_terminals", "solved terminals", TerminalType.entries.map(TerminalType::label),
+        "solved_terminals", "Solved Terminals", TerminalType.entries.map(TerminalType::label),
         TerminalType.entries.mapTo(mutableSetOf(), TerminalType::label),
     )
-    private val solutionColor = color("solution_color", "solution color", ColorUtil.withAlpha(TerminalHintStyle.DEFAULT_COLOR, 0xFF))
-    private val orderNumbers = toggle("order_numbers", "click in order numbers", true)
-    private val customGui = group("custom gui") { toggle("custom_gui", "custom terminal gui") }
-    private val customGuiSize = group("custom gui") { slider("custom_gui_size", "gui size", 1.5, 1.0..3.0) }
+    private val solutionColor = color("solution_color", "Solution Color", ColorUtil.withAlpha(TerminalHintStyle.DEFAULT_COLOR, 0xFF))
+    private val orderNumbers = toggle("order_numbers", "Click in Order Numbers", true)
+    private val customGui = group("Custom GUI") { toggle("custom_gui", "Custom Terminal GUI") }
+    private val customGuiSize = group("Custom GUI") { slider("custom_gui_size", "GUI Size", 1.5, 1.0..3.0) }
     private val hypixelClickSound by lazy { SoundEvents.NOTE_BLOCK_PLING.value().location() }
     private val target = OverlayTarget()
     private var currentScreen: AbstractContainerScreen<*>? = null

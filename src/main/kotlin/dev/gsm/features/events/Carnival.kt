@@ -34,13 +34,13 @@ internal object Carnival : Feature(
     "carnival", "Carnival", "zombie shootout and fruit digging helpers", Category.EVENTS,
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
-    private val shootoutHighlight = group("Zombie Shootout") { toggle("shootout_highlight", "highlight zombies", true) }
-    private val shootoutHighestOnly = group("Zombie Shootout") { toggle("shootout_highest_only", "only best zombies") }
-    private val shootoutTimers = group("Zombie Shootout") { toggle("shootout_timers", "zombie timers", true) }
+    private val shootoutHighlight = group("Zombie Shootout") { toggle("shootout_highlight", "Highlight Zombies", true) }
+    private val shootoutHighestOnly = group("Zombie Shootout") { toggle("shootout_highest_only", "Only Best Zombies") }
+    private val shootoutTimers = group("Zombie Shootout") { toggle("shootout_timers", "Zombie Timers", true) }
     private val fruitHud = group("Fruit Digging") {
-        hud("fruit_digging_hud", "Fruit digging", HudBounds(x = 8f, y = 8f), listOf("dig: C4, 12% bomb", "left: mango 10, apple 8"))
+        hud("fruit_digging_hud", "Fruit Digging", HudBounds(x = 8f, y = 8f), listOf("dig: C4, 12% bomb", "left: mango 10, apple 8"))
     }
-    private val fruitSolver = group("Fruit Digging") { toggle("fruit_solver", "fruit digging solver", true) }
+    private val fruitSolver = group("Fruit Digging") { toggle("fruit_solver", "Fruit Digging Solver", true) }
 
     private data class Target(val zombie: Zombie, val type: CarnivalLogic.ZombieType, val seenAt: Long)
 

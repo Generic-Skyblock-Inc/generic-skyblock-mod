@@ -43,7 +43,7 @@ internal object ProfileViewer : Feature(
     "profile_viewer", "Profile Viewer", "view profiles with /gsm pv [name]", Category.GENERAL,
     defaultEnabled = true,
 ) {
-    private val lookKey = keybind("look_key", "open for looked at player")
+    private val lookKey = keybind("look_key", "Open for Looked at Player")
     private val cache = LoadedPlayerCache(MAX_CACHED_PLAYERS, HypixelApi.PROFILE_TTL_MS)
     private val pvClient: GsmPvClient by lazy {
         GsmPvClient.create().also { client ->

@@ -36,8 +36,8 @@ import kotlin.math.ceil
 internal object ContainerPreview : Feature(
     "container_preview", "Container Preview", "hover previews for backpacks, ender chest pages and compactors", Category.GENERAL,
 ) {
-    private val storagePages = group("show") { toggle("storage_pages", "backpacks and ender chest pages", true) }
-    private val compactors = group("show") { toggle("compactors", "personal compactors", true) }
+    private val storagePages = group("Show") { toggle("storage_pages", "Backpacks and Ender Chest Pages", true) }
+    private val compactors = group("Show") { toggle("compactors", "Personal Compactors", true) }
     private val compactorContents = HashMap<String, List<ItemStack>>()
 
     val capturesStorage: Boolean get() = enabled && storagePages.value

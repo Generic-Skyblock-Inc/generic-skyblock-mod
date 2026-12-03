@@ -28,11 +28,11 @@ internal object Mayor : Feature(
         hud("mayor_hud", "Mayor", HudBounds(x = -8f, y = 170f, anchor = HudAnchor.TOP_RIGHT),
             listOf("mayor: Diana", " Mythological Ritual", "minister: Paul, EZPZ", "election opens: 2d 4h"))
     }
-    private val showPerks = group("Display") { toggle("show_perks", "show perks", true) }
+    private val showPerks = group("Display") { toggle("show_perks", "Show Perks", true) }
     private val jerryTimer = group("Jerry") {
-        toggle("hidden_jerry_timer", "hidden jerry timer", true).describedAs("6 minute cooldown after a hidden jerry")
+        toggle("hidden_jerry_timer", "Hidden Jerry Timer", true).describedAs("6 minute cooldown after a hidden jerry")
     }
-    private val perkpocalypseAlert = group("Jerry") { toggle("perkpocalypse_alert", "perkpocalypse switch alert", true) }
+    private val perkpocalypseAlert = group("Jerry") { toggle("perkpocalypse_alert", "Perkpocalypse Switch Alert", true) }
 
     private var snapshot: MayorLogic.Snapshot? = null
     internal val currentSnapshot: MayorLogic.Snapshot? get() = snapshot

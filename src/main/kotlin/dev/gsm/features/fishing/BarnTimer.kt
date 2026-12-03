@@ -22,12 +22,12 @@ import java.util.UUID
 internal object BarnTimer : Feature(
     "barn_timer", "Barn Timer", "sea creature despawn timer and caps", Category.FISHING,
 ) {
-    private val warning = slider("warning_seconds", "despawn warning (s)", 10.0, 0.0..60.0).describedAs("0 turns off the warning")
-    private val personalCapAlert = toggle("personal_cap_alert", "personal cap alert")
+    private val warning = slider("warning_seconds", "Despawn Warning (s)", 10.0, 0.0..60.0).describedAs("0 turns off the warning")
+    private val personalCapAlert = toggle("personal_cap_alert", "Personal Cap Alert")
         .describedAs("${SeaCreatureCapWatch.PERSONAL_CAP} of your sea creatures nearby")
-    private val globalCapAlert = toggle("global_cap_alert", "global cap alert")
+    private val globalCapAlert = toggle("global_cap_alert", "Global Cap Alert")
         .describedAs("${SeaCreatureCapWatch.GLOBAL_CAP} sea creatures nearby")
-    private val display = hud("timer", "barn timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("despawn in: 04:32", "yours: 10, others nearby: 2"))
+    private val display = hud("timer", "Barn Timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("despawn in: 04:32", "yours: 10, others nearby: 2"))
     private data class Catch(val name: String, val at: Long)
     private data class Seen(var first: Long, var last: Long, var confirmed: Boolean, var warned: Boolean = false)
 

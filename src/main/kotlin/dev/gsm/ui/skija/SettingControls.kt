@@ -72,7 +72,7 @@ internal class SettingControls(
         val layout = layout(setting, box)
         val control = layout.control
         if (setting.kind == SettingKind.TOGGLE && viewport.contains(draw.mouseX, draw.mouseY)) draw.rowHover(rowSurface(box))
-        draw.text(setting.name.lowercase(), layout.label.x, layout.nameY, maxWidth = layout.label.w)
+        draw.text(setting.name, layout.label.x, layout.nameY, maxWidth = layout.label.w)
         if (setting.description.isNotEmpty()) {
             draw.text(setting.description.lowercase().trimEnd('.'), layout.label.x, layout.descriptionY, UiTheme.muted, UiTheme.smallSize, layout.label.w)
         }
@@ -105,7 +105,7 @@ internal class SettingControls(
             SettingKind.KEYBIND -> {
                 val binding = setting as KeybindSetting
                 val capturing = listening === binding
-                draw.button(control, if (capturing) "press a key" else InputUtil.displayName(binding.value).lowercase(), mono = !capturing,
+                draw.button(control, if (capturing) "Press a Key" else InputUtil.displayName(binding.value), mono = !capturing,
                     active = capturing)
                 hit(control, setting) { _, _ -> listening = binding }
             }
@@ -125,11 +125,11 @@ internal class SettingControls(
                 }
             }
             SettingKind.HUD -> {
-                draw.button(control, "edit position")
+                draw.button(control, "Edit Position")
                 hit(control, setting) { _, _ -> editHud(setting as HudElementSetting) }
             }
             SettingKind.ACTION -> {
-                draw.button(control, "run")
+                draw.button(control, "Run")
                 hit(control, setting) { _, _ ->
                     (setting as ActionSetting).run()
                     save()
@@ -281,7 +281,7 @@ internal class SettingControls(
     }
 
     private fun multiSelect(draw: UiDraw, choice: ChoiceSetting<Set<String>>, box: UiRect) {
-        draw.text(choice.name.lowercase(), box.x, box.y + 14, maxWidth = box.w)
+        draw.text(choice.name, box.x, box.y + 14, maxWidth = box.w)
         if (choice.description.isNotEmpty()) {
             draw.text(choice.description.lowercase().trimEnd('.'), box.x, box.y + 31, UiTheme.muted, UiTheme.smallSize, box.w)
         }
@@ -290,7 +290,7 @@ internal class SettingControls(
             val active = label in choice.value
             val over = draw.hovered(cell)
             draw.checkbox(UiRect(cell.x, cell.cy - 8, 16f, 16f), active)
-            draw.text(label, cell.x + 24, cell.cy, if (active || over) UiTheme.text else UiTheme.secondary, maxWidth = (cell.w - 24).coerceAtLeast(0f))
+            draw.text(settingOptionLabel(label), cell.x + 24, cell.cy, if (active || over) UiTheme.text else UiTheme.secondary, maxWidth = (cell.w - 24).coerceAtLeast(0f))
             hit(cell, choice) { _, _ ->
                 val next = if (active) choice.value - label else choice.value + label
                 change(choice, next)
@@ -382,13 +382,13 @@ internal class SettingControls(
     }
 
     private fun layout(setting: SettingEntry, box: UiRect) = SettingRowLayout.measure(
-        box, if ((setting as? SliderSetting)?.stepper == true) STEPPER_SIZE else SettingRowLayout.controlSize(setting.kind), SkijaFonts.measureWidth(setting.name.lowercase(), UiTheme.bodySize),
+        box, if ((setting as? SliderSetting)?.stepper == true) STEPPER_SIZE else SettingRowLayout.controlSize(setting.kind), SkijaFonts.measureWidth(setting.name, UiTheme.bodySize),
         setting.description.isNotEmpty(),
     )
 
     private fun optionLayout(options: List<String>, area: UiRect): List<Pair<String, UiRect>> {
         if (options.isEmpty()) return emptyList()
-        val widest = options.maxOf { SkijaFonts.measureWidth(it, UiTheme.bodySize) } + 24
+        val widest = options.maxOf { SkijaFonts.measureWidth(settingOptionLabel(it), UiTheme.bodySize) } + 24
         val columns = (area.w / (widest + 20)).toInt().coerceIn(1, options.size)
         val cellWidth = minOf(widest + 20, area.w)
         return options.mapIndexed { index, option ->
@@ -449,9 +449,73 @@ internal class SettingControls(
 internal data class ControlSize(val preferred: Float, val minimum: Float)
 
 private val enumOption = Regex("[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
+private val minorWords = setOf("a", "an", "and", "at", "by", "for", "from", "in", "of", "on", "or", "per", "the", "to", "with")
+private val optionAcronyms = mapOf(
+    "ah" to "AH",
+    "aote" to "AOTE",
+    "aotv" to "AOTV",
+    "api" to "API",
+    "bin" to "BIN",
+    "co-op" to "Co-op",
+    "coop" to "Co-op",
+    "fps" to "FPS",
+    "gsm" to "GSM",
+    "hotm" to "HOTM",
+    "hud" to "HUD",
+    "huds" to "HUDs",
+    "irl" to "IRL",
+    "mvp" to "MVP",
+    "npc" to "NPC",
+    "npcs" to "NPCs",
+    "pb" to "PB",
+    "pbs" to "PBs",
+    "qol" to "QoL",
+    "rgb" to "RGB",
+    "rng" to "RNG",
+    "skyblock" to "SkyBlock",
+    "tnt" to "TNT",
+    "tps" to "TPS",
+    "uuid" to "UUID",
+    "vip" to "VIP",
+    "xp" to "XP",
+)
 
-internal fun settingOptionLabel(option: String): String =
-    (if (enumOption.matches(option)) option.replace('_', ' ') else option).lowercase()
+internal fun settingOptionLabel(option: String): String {
+    if (option.isEmpty()) return option
+    val fromEnum = enumOption.matches(option)
+    if (!fromEnum && '_' in option) return option
+    val raw = if (fromEnum) option.replace('_', ' ') else option
+    val words = raw.split(' ')
+    return words.mapIndexed { index, word ->
+        formatOptionWord(word, isEdge = index == 0 || index == words.lastIndex, fromEnum = fromEnum)
+    }.joinToString(" ")
+}
+
+private fun formatOptionWord(word: String, isEdge: Boolean, fromEnum: Boolean): String {
+    if (word.isEmpty()) return word
+    val start = word.indexOfFirst { it.isLetterOrDigit() }
+    if (start < 0) return word
+    val end = word.indexOfLast { it.isLetterOrDigit() } + 1
+    val prefix = word.substring(0, start)
+    val core = word.substring(start, end)
+    val suffix = word.substring(end)
+    return prefix + formatOptionCore(core, isEdge, fromEnum) + suffix
+}
+
+private fun formatOptionCore(core: String, isEdge: Boolean, fromEnum: Boolean): String {
+    val lower = core.lowercase(Locale.ROOT)
+    optionAcronyms[lower]?.let { return it }
+    if (core[0].isDigit()) return if (fromEnum) lower else core
+    if (!isEdge && lower in minorWords) return lower
+    if ('-' in core) {
+        val parts = core.split('-')
+        return parts.mapIndexed { index, part ->
+            formatOptionCore(part, isEdge = index == 0 || index == parts.lastIndex, fromEnum = fromEnum)
+        }.joinToString("-")
+    }
+    if (!fromEnum && (core[0].isUpperCase() && core.any { it.isLowerCase() } || core.all { it.isUpperCase() || it.isDigit() })) return core
+    return lower.replaceFirstChar { it.uppercaseChar() }
+}
 
 internal data class SettingRowLayout(
     val label: UiRect,

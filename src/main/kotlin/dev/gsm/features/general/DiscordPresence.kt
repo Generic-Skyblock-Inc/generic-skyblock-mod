@@ -20,10 +20,10 @@ internal object DiscordPresence : Feature(
 ) {
     private const val UPDATE_TICKS = 40
 
-    private val applicationId = text("application_id", "Discord application id").describedAs("from discord.com/developers")
-    private val secondLine = dropdown("second_line", "Second line", PresenceLine.entries.map(PresenceLine::label), PresenceLine.PURSE.label)
-    private val customText = text("custom_text", "custom text").describedAs("shown when second line is custom text")
-    private val showTimer = toggle("show_timer", "show time played", true)
+    private val applicationId = text("application_id", "Discord Application ID").describedAs("from discord.com/developers")
+    private val secondLine = dropdown("second_line", "Second Line", PresenceLine.entries.map(PresenceLine::label), PresenceLine.PURSE.label)
+    private val customText = text("custom_text", "Custom Text").describedAs("shown when second line is custom text")
+    private val showTimer = toggle("show_timer", "Show Time Played", true)
 
     private val worker = DiscordPresenceWorker()
     private var ticks = 0

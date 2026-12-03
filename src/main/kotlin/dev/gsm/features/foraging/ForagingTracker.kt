@@ -24,10 +24,10 @@ internal object ForagingTracker : Feature(
     "foraging_tracker", "Foraging Tracker", "foraging xp, logs and trees per hour", Category.FORAGING,
     defaultEnabled = true,
 ) {
-    private val display = hud("tracker_hud", "foraging tracker", HudBounds(x = 8f, y = 76f), listOf(
+    private val display = hud("tracker_hud", "Foraging Tracker", HudBounds(x = 8f, y = 76f), listOf(
         "foraging xp: 412K (1.2M/hr)", "logs: 18.4K (52K/hr)", "log value: 210K (610K/hr)", "trees: 31 (4.2 whole)",
     ))
-    private val onlyHoldingAxe = toggle("only_holding_axe", "only show while holding an axe")
+    private val onlyHoldingAxe = toggle("only_holding_axe", "Only Show While Holding an Axe")
 
     private val session = ForagingSession()
     private val trackedIslands = ForagingLogic.skyBlockIslands + setOf(SkyBlockIsland.HUB, SkyBlockIsland.THE_PARK)
@@ -35,7 +35,7 @@ internal object ForagingTracker : Feature(
     private var ticks = 0
 
     init {
-        action("reset_session", "reset foraging tracker") {
+        action("reset_session", "Reset Foraging Tracker") {
             session.reset()
             inventoryLogs = null
         }

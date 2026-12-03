@@ -8,7 +8,7 @@ import net.minecraft.client.multiplayer.chat.GuiMessage
 
 @GsmFeature
 internal object ChatFade : Feature("chat_fade", "Chat Fade In", "new chat messages fade in smoothly", Category.CHAT) {
-    private val durationMs = slider("duration_ms", "fade time ms", 200.0, 50.0..1000.0)
+    private val durationMs = slider("duration_ms", "Fade Time (ms)", 200.0, 50.0..1000.0)
     private val clock = ChatFadeClock()
 
     override fun onDisable() = clock.clear()

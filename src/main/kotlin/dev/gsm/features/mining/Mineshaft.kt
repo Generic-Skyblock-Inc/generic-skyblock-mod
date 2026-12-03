@@ -55,7 +55,7 @@ internal object Mineshaft : Feature(
         ))
     }
     private val profitHud = group(CORPSES) {
-        hud("corpse_profit", "Corpse profit", HudBounds(x = -8f, y = 148f, anchor = HudAnchor.TOP_RIGHT), listOf(
+        hud("corpse_profit", "Corpse Profit", HudBounds(x = -8f, y = 148f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "corpses: 6 (3 lapis, 2 umber, 1 vanguard)",
             "loot: 4.2M",
             "keys: -1.1M (3 used)",
@@ -63,21 +63,21 @@ internal object Mineshaft : Feature(
             "glacite powder: 12.4K",
         ))
     }
-    private val showStats = group(STATS) { toggle("show_stats", "Show shaft stats", true).describedAs("saved per profile") }
+    private val showStats = group(STATS) { toggle("show_stats", "Show Shaft Stats", true).describedAs("saved per profile") }
     private val pityTypes = group(STATS) {
-        multiSelect("pity_types", "Shafts since", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label))
+        multiSelect("pity_types", "Shafts Since", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label))
     }
-    private val announceType = group(ALERTS) { toggle("announce_type", "Say shaft type in chat", true) }
+    private val announceType = group(ALERTS) { toggle("announce_type", "Say Shaft Type in Chat", true) }
     private val titleTypes = group(ALERTS) {
-        multiSelect("title_types", "Title for shafts", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label))
+        multiSelect("title_types", "Title for Shafts", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label))
     }
     private val corpseWaypoints = group(CORPSES) {
-        toggle("corpse_waypoints", "Corpse waypoints", true).describedAs("marks corpses once youve seen them")
+        toggle("corpse_waypoints", "Corpse Waypoints", true).describedAs("marks corpses once youve seen them")
     }
     private val corpseChat = group(CORPSES) {
-        toggle("corpse_chat", "corpse share links", true).describedAs("prefills party chat with the coords")
+        toggle("corpse_chat", "Corpse Share Links", true).describedAs("prefills party chat with the coords")
     }
-    private val beacon = group(CORPSES) { toggle("beacon", "Beacon line") }
+    private val beacon = group(CORPSES) { toggle("beacon", "Beacon Line") }
 
     private val logger = LoggerFactory.getLogger(Mineshaft::class.java)
     private val locator = MineshaftLogic.CorpseLocator()
@@ -95,8 +95,8 @@ internal object Mineshaft : Feature(
     private var marks = emptyList<Mark>()
 
     init {
-        group(STATS) { action("reset_stats", "Reset shaft stats", ::resetStats).describedAs("for the current profile") }
-        group(CORPSES) { action("reset_corpse_profit", "Reset corpse profit") { corpseProfit.reset() } }
+        group(STATS) { action("reset_stats", "Reset Shaft Stats", ::resetStats).describedAs("for the current profile") }
+        group(CORPSES) { action("reset_corpse_profit", "Reset Corpse Profit") { corpseProfit.reset() } }
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }

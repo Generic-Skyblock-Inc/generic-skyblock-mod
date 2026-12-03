@@ -25,12 +25,12 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import kotlin.math.floor
 
-class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: String = "") : GsmSkijaScreen("generic skyblock mod", parent) {
+class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: String = "") : GsmSkijaScreen("Generic Skyblock Mod", parent) {
     private data class SearchResult(
         val feature: Feature, val settings: List<SettingEntry>, val matchedSettings: List<SettingEntry>,
     ) {
         val visible get() = matchedSettings.isEmpty() || matchedSettings.any { it.visibleWhen() }
-        val summary get() = matchedSettings.asSequence().filter { it.visibleWhen() }.joinToString(", ") { it.name.lowercase() }
+        val summary get() = matchedSettings.asSequence().filter { it.visibleWhen() }.joinToString(", ") { it.name }
     }
     private data class Button(val bounds: UiRect, val activate: () -> Unit)
     private data class Card(val result: SearchResult, val box: UiRect)
@@ -173,10 +173,10 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         iconButton(draw, hudButton, UiIcon.HUD, active = false)
         iconButton(draw, settingsButton, UiIcon.SETTINGS, active = selected === GsmSettings && !searching)
         tooltip = when {
-            draw.hovered(hudButton) -> "hud editor"
-            draw.hovered(settingsButton) -> "settings"
-            showClear && draw.hovered(searchClearBox) -> "clear search"
-            !expanded && hovered -> "search"
+            draw.hovered(hudButton) -> "HUD Editor"
+            draw.hovered(settingsButton) -> "Settings"
+            showClear && draw.hovered(searchClearBox) -> "Clear Search"
+            !expanded && hovered -> "Search"
             else -> null
         }
     }
@@ -196,7 +196,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
                 draw.centered(SHORT_BRAND, collapsedBox, ColorUtil.scaleAlpha(UiTheme.accent, collapse), UiTheme.modalTitleSize, strong = true)
             }
         }
-        if (draw.hovered(brandBox)) tooltip = if (sidebarCollapsed) "expand sidebar" else "collapse sidebar"
+        if (draw.hovered(brandBox)) tooltip = if (sidebarCollapsed) "Expand Sidebar" else "Collapse Sidebar"
     }
 
     private fun iconButton(draw: UiDraw, box: UiRect, icon: UiIcon, active: Boolean) {
@@ -648,7 +648,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         const val SEARCH_ICON_X = 13f
         const val SEARCH_TEXT_INSET = 18f
         const val SEARCH_TEXT_DELAY = .3f
-        const val SEARCH_PLACEHOLDER = "search"
+        const val SEARCH_PLACEHOLDER = "Search"
         const val SEARCH_SECTION_HEIGHT = 26f
         const val SEARCH_HEADER_GAP = 6f
         const val SEARCH_COLLAPSED_GAP = 4f

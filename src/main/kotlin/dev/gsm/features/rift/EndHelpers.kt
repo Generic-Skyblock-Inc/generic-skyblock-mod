@@ -56,26 +56,26 @@ import java.util.Locale
 
 @GsmFeature
 internal object EndHelpers : Feature(
-    "end_helpers", "End Helpers", "small end helpers", Category.GENERAL,
+    "end_helpers", "End Helpers", "ender nodes, zealots, protector and dragon tracker", Category.GENERAL,
     setOf(SkyBlockIsland.THE_END),
 ) {
     private val enderNodes = group(NODES) {
-        toggle("ender_nodes", "Ender node helper", true).describedAs("marks mineable ender nodes")
+        toggle("ender_nodes", "Ender Node Helper", true).describedAs("marks mineable ender nodes")
     }
-    private val nodeColor = group(NODES) { color("node_color", "Node color", 0xFF55FFFF.toInt()) }
-    private val zealotCounter = group(ZEALOTS) { toggle("zealot_counter", "Zealot counter", true) }
-    private val specialZealots = group(ZEALOTS) { toggle("special_zealots", "Highlight special zealots", true) }
-    private val specialColor = group(ZEALOTS) { color("special_color", "Special zealot color", 0xFFFF55FF.toInt()) }
-    private val protector = group(PROTECTOR) { toggle("protector_tracker", "Protector tracker", true) }
+    private val nodeColor = group(NODES) { color("node_color", "Node Color", 0xFF55FFFF.toInt()) }
+    private val zealotCounter = group(ZEALOTS) { toggle("zealot_counter", "Zealot Counter", true) }
+    private val specialZealots = group(ZEALOTS) { toggle("special_zealots", "Highlight Special Zealots", true) }
+    private val specialColor = group(ZEALOTS) { color("special_color", "Special Zealot Color", 0xFFFF55FF.toInt()) }
+    private val protector = group(PROTECTOR) { toggle("protector_tracker", "Protector Tracker", true) }
     private val protectorWaypoint = group(PROTECTOR) {
-        toggle("protector_waypoint", "Waypoint when imminent", true)
+        toggle("protector_waypoint", "Waypoint When Imminent", true)
     }
     private val dragonInfo = group(DRAGONS) {
-        toggle("dragon_info", "Dragon fight info", true).describedAs("health, your damage, place and weight")
+        toggle("dragon_info", "Dragon Fight Info", true).describedAs("health, your damage, place and weight")
     }
-    private val dragonProfit = group(DRAGONS) { toggle("dragon_profit", "Dragon profit tracker", true) }
-    private val dragonWeightChat = group(DRAGONS) { toggle("dragon_weight_chat", "Weight in chat", true) }
-    private val superiorAlert = group(DRAGONS) { toggle("superior_alert", "Superior dragon alert", true) }
+    private val dragonProfit = group(DRAGONS) { toggle("dragon_profit", "Dragon Profit Tracker", true) }
+    private val dragonWeightChat = group(DRAGONS) { toggle("dragon_weight_chat", "Weight in Chat", true) }
+    private val superiorAlert = group(DRAGONS) { toggle("superior_alert", "Superior Dragon Alert", true) }
     private val display = hud("end_hud", "The End", HudBounds(x = 8f, y = 8f), listOf(
         "Zealots since eye: 112", "Zealot kills: 4,210", "Kills per eye: 381.8", "Protector: stage 3", "Location: Center",
         "Old Dragon: 4,824,217 hp", "Damage: 1.2M, #2", "Weight: ~412", "Dragons: 14, +38.2M", "Since rare drop: 6",
@@ -110,8 +110,8 @@ internal object EndHelpers : Feature(
     private var specials = emptyList<Enderman>()
 
     init {
-        group(ZEALOTS) { action("reset_zealots", "Reset zealot counter") { resetStats() } }
-        group(DRAGONS) { action("reset_dragons", "Reset dragon tracker") { resetDragonStats() } }
+        group(ZEALOTS) { action("reset_zealots", "Reset Zealot Counter") { resetStats() } }
+        group(DRAGONS) { action("reset_dragons", "Reset Dragon Tracker") { resetDragonStats() } }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<ScoreboardUpdateEvent>(GsmMod.events) { dragonFight.onScoreboard(it.lines) }

@@ -25,20 +25,20 @@ internal object Waypoints : Feature(
     "waypoints", "Waypoints", "marks shared coordinates", Category.RENDER,
 ) {
     private val fromChat = group(CHAT) {
-        toggle("read_chat", "Chat waypoints", true).describedAs("marks coordinates people send in chat")
+        toggle("read_chat", "Chat Waypoints", true).describedAs("marks coordinates people send in chat")
     }
-    private val ttl = group(CHAT) { slider("chat_lifetime", "Chat lifetime (s)", 60.0, 5.0..300.0) }
-    private val maxDistance = group(LOOK) { slider("max_distance", "Render distance", 256.0, 32.0..512.0) }
-    private val beacon = group(LOOK) { toggle("beacon", "Beacon line") }
-    private val tint = group(LOOK) { color("color", "Waypoint color", 0xFF8AD5AF.toInt()) }
-    private val removeOnArrival = toggle("remove_on_arrival", "remove when you reach it")
-    private val showGroups = group(GROUPS) { toggle("show_groups", "Show saved groups", true) }
-    private val numberGroupPoints = group(GROUPS) { toggle("number_points", "number group waypoints") }
-    private val routeReach = group(ROUTES) { slider("route_reach", "next point distance", 3.0, 1.0..10.0) }
+    private val ttl = group(CHAT) { slider("chat_lifetime", "Chat Lifetime (s)", 60.0, 5.0..300.0) }
+    private val maxDistance = group(LOOK) { slider("max_distance", "Render Distance", 256.0, 32.0..512.0) }
+    private val beacon = group(LOOK) { toggle("beacon", "Beacon Line") }
+    private val tint = group(LOOK) { color("color", "Waypoint Color", 0xFF8AD5AF.toInt()) }
+    private val removeOnArrival = toggle("remove_on_arrival", "Remove When You Reach It")
+    private val showGroups = group(GROUPS) { toggle("show_groups", "Show Saved Groups", true) }
+    private val numberGroupPoints = group(GROUPS) { toggle("number_points", "Number Group Waypoints") }
+    private val routeReach = group(ROUTES) { slider("route_reach", "Next Point Distance", 3.0, 1.0..10.0) }
         .describedAs("how close you get before an ordered route moves on")
-    private val nextPointKey = group(ROUTES) { keybind("next_point_key", "next point key") }
-    private val previousPointKey = group(ROUTES) { keybind("previous_point_key", "previous point key") }
-    private val nearestPointKey = group(ROUTES) { keybind("nearest_point_key", "skip to nearest point key") }
+    private val nextPointKey = group(ROUTES) { keybind("next_point_key", "Next Point Key") }
+    private val previousPointKey = group(ROUTES) { keybind("previous_point_key", "Previous Point Key") }
+    private val nearestPointKey = group(ROUTES) { keybind("nearest_point_key", "Skip to Nearest Point Key") }
     private val routes = WaypointRoutes()
     private val logger = LoggerFactory.getLogger(Waypoints::class.java)
     private val store by lazy { WaypointGroupStore(GsmPaths.default.let { paths -> paths.resolveFile(paths.waypointGroupsFile) }) }

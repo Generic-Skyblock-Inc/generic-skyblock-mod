@@ -24,11 +24,11 @@ internal object WardrobeKeybinds : Feature(
 ) {
     private val equipKeys = WardrobeLogic.defaultEquipKeys.mapIndexed { index, key ->
         val digit = index + 1
-        keybind("equip_$digit", "equip slot $digit", key)
+        keybind("equip_$digit", "Equip Slot $digit", key)
     }
-    private val previousPage = keybind("previous_page", "previous page", WardrobeLogic.DEFAULT_PREVIOUS_KEY)
-    private val nextPage = keybind("next_page", "next page", WardrobeLogic.DEFAULT_NEXT_KEY)
-    private val preventUnequip = toggle("prevent_unequip", "dont unequip with keys")
+    private val previousPage = keybind("previous_page", "Previous Page", WardrobeLogic.DEFAULT_PREVIOUS_KEY)
+    private val nextPage = keybind("next_page", "Next Page", WardrobeLogic.DEFAULT_NEXT_KEY)
+    private val preventUnequip = toggle("prevent_unequip", "Don't Unequip with Keys")
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 25) { event ->
             val client = Minecraft.getInstance()

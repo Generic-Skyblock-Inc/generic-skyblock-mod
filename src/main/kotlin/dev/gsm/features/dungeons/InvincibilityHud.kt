@@ -29,16 +29,16 @@ internal object InvincibilityHud : Feature(
     "invincibility_hud", "Invincibility Timers", "shows invincibility and cooldowns", Category.DUNGEONS,
     islands = emptySet(), defaultEnabled = true,
 ) {
-    private val display = hud("hud", "Invincibility timers", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
-    private val hideWhenIdle = toggle("hide_when_idle", "Hide when idle", true)
-    private val announceProcInParty = toggle("announce_proc_in_party", "Announce procs in party chat")
-    private val procAlert = toggle("proc_alert", "proc alert", true)
+    private val display = hud("hud", "Invincibility Timers", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
+    private val hideWhenIdle = toggle("hide_when_idle", "Hide When Idle", true)
+    private val announceProcInParty = toggle("announce_proc_in_party", "Announce Procs in Party Chat")
+    private val procAlert = toggle("proc_alert", "Proc Alert", true)
     private val shownItems = multiSelect(
-        "shown_items", "shown items", InvincibilityItem.entries.map(InvincibilityItem::label),
+        "shown_items", "Shown Items", InvincibilityItem.entries.map(InvincibilityItem::label),
         InvincibilityItem.entries.mapTo(mutableSetOf(), InvincibilityItem::label),
     )
-    private val dungeonsOnly = toggle("dungeons_only", "only in dungeons")
-    private val bossOnly = toggle("boss_only", "only in boss")
+    private val dungeonsOnly = toggle("dungeons_only", "Only in Dungeons")
+    private val bossOnly = toggle("boss_only", "Only in Boss")
     private val tracker = InvincibilityTracker()
 
     init {

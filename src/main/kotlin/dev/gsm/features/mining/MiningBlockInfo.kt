@@ -24,10 +24,10 @@ internal object MiningBlockInfo : Feature(
     "mining_block_info", "Mining Block Info", "breaking power and strength of mineable blocks", Category.MINING,
     defaultEnabled = true, toggleable = false,
 ) {
-    private val openKey = keybind("open_key", "open key")
+    private val openKey = keybind("open_key", "Open Key")
 
     init {
-        action("open", "open block list") { open() }
+        action("open", "Open Block List") { open() }
         listen<KeyPressEvent>(GsmMod.events) { event ->
             if (event.consumed || Minecraft.getInstance().gui.screen() != null) return@listen
             if (!InputUtil.matchesKey(openKey.value, event.key)) return@listen

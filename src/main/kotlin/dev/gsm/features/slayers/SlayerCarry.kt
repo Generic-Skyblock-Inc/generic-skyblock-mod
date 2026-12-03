@@ -37,14 +37,14 @@ import kotlin.math.abs
 internal object SlayerCarry : Feature(
     "slayer_carry", "Slayer Carries", "counts bosses you kill for others", Category.SLAYERS,
 ) {
-    private val carryHud = group("hud") {
-        hud("carry_hud", "carries", HudBounds(x = -8f, y = 124f, anchor = HudAnchor.TOP_RIGHT),
+    private val carryHud = group("HUD") {
+        hud("carry_hud", "Carries", HudBounds(x = -8f, y = 124f, anchor = HudAnchor.TOP_RIGHT),
             listOf("steve: 3/5, 32.1s avg, paid 1.5M/2.5M", "alex: 2 kills, 41.0s avg", "last: steve 28.4s"))
     }
-    private val countStrangers = toggle("count_strangers", "count bosses of people not on the list", true)
-    private val tradePayments = toggle("trade_payments", "add traded coins as payment", true)
+    private val countStrangers = toggle("count_strangers", "Count Bosses of People Not on the List", true)
+    private val tradePayments = toggle("trade_payments", "Add Traded Coins as Payment", true)
         .describedAs("coins from a trade with a client count as paid")
-    private val doneAlert = toggle("done_alert", "popup when a carry is done", true)
+    private val doneAlert = toggle("done_alert", "Popup When a Carry Is Done", true)
 
     private val logger = LoggerFactory.getLogger("GSM Slayer Carries")
     private val store by lazy { SlayerCarryStore(with(GsmPaths.default) { resolveFile(slayerCarriesFile) }) }
@@ -55,7 +55,7 @@ internal object SlayerCarry : Feature(
     private var ticks = 0
 
     init {
-        action("clear", "clear carries") {
+        action("clear", "Clear Carries") {
             loadedBook()?.clear()
             save()
         }

@@ -44,7 +44,7 @@ internal object FancyAuctionHouse : Feature(
     private const val MARGIN = ContainerOverlays.MARGIN
     private const val TOP_BAR = ContainerOverlays.TOP_BAR
 
-    private val maxColumns = slider("columns", "max listings per row", 6.0, 1.0..8.0)
+    private val maxColumns = slider("columns", "Max Listings per Row", 6.0, 1.0..8.0)
 
     private class Parsed(val metadata: SkyBlockItemUtil.Metadata, val listing: AuctionListing?, val identity: ListingIdentity)
 

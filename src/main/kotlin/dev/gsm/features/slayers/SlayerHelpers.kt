@@ -49,31 +49,31 @@ import kotlin.math.abs
 
 @GsmFeature
 internal object SlayerHelpers : Feature(
-    "slayer_helpers", "Slayer Helpers", "small slayer helpers", Category.SLAYERS,
+    "slayer_helpers", "Slayer Helpers", "maddox calls, blaze attunements, chat and sound mutes", Category.SLAYERS,
 ) {
     private const val SCAN_INTERVAL_TICKS = 3
     private const val LAZER_TEXT_COLOR = 0xFF55FFFF.toInt()
     private const val REWARD_COLOR = 0xFF55FF55.toInt()
 
-    private val lazerTimer = group("Voidgloom") { toggle("lazer_timer", "Lazer phase timer", true) }
+    private val lazerTimer = group("Voidgloom") { toggle("lazer_timer", "Lazer Phase Timer", true) }
     private val attunementHighlights = group("Inferno") {
-        toggle("attunement_highlights", "Attunement highlights", true).describedAs("colours the boss and demons by dagger attunement")
+        toggle("attunement_highlights", "Attunement Highlights", true).describedAs("colours the boss and demons by dagger attunement")
     }
-    private val hideAttunementSpam = group("Inferno") { toggle("hide_attunement_spam", "hide attunement and hellion chat") }
-    private val maddoxOnFail = group("Maddox") { toggle("call_maddox_on_fail", "Call Maddox on quest fail", true) }
-    private val maddoxOnKill = group("Maddox") { toggle("call_maddox_on_kill", "call maddox after a kill") }
-    private val hideMinibossSpawnChat = group("Chat") { toggle("hide_miniboss_spawn_chat", "hide miniboss spawn messages") }
-    private val hideSvenPups = group("Sven") { toggle("hide_sven_pup_names", "hide sven pup nametags") }
-    private val hideBossParticles = group("Boss") { toggle("hide_boss_particles", "hide particles during your boss") }
+    private val hideAttunementSpam = group("Inferno") { toggle("hide_attunement_spam", "Hide Attunement and Hellion Chat") }
+    private val maddoxOnFail = group("Maddox") { toggle("call_maddox_on_fail", "Call Maddox on Quest Fail", true) }
+    private val maddoxOnKill = group("Maddox") { toggle("call_maddox_on_kill", "Call Maddox After a Kill") }
+    private val hideMinibossSpawnChat = group("Chat") { toggle("hide_miniboss_spawn_chat", "Hide Miniboss Spawn Messages") }
+    private val hideSvenPups = group("Sven") { toggle("hide_sven_pup_names", "Hide Sven Pup Nametags") }
+    private val hideBossParticles = group("Boss") { toggle("hide_boss_particles", "Hide Particles During Your Boss") }
     private val questWarning = group("Quest") {
-        toggle("quest_warning", "quest warning", true).describedAs("warns when you hit slayer mobs without the right quest")
+        toggle("quest_warning", "Quest Warning", true).describedAs("warns when you hit slayer mobs without the right quest")
     }
-    private val rewardHighlight = group("Menus") { toggle("unclaimed_rewards", "Highlight unclaimed slayer rewards", true) }
+    private val rewardHighlight = group("Menus") { toggle("unclaimed_rewards", "Highlight Unclaimed Slayer Rewards", true) }
     private val mutedSounds = mapOf(
-        Family.SVEN to group("Sounds") { toggle("mute_wolf_sounds", "mute wolf sounds") },
-        Family.TARANTULA to group("Sounds") { toggle("mute_spider_sounds", "mute spider sounds") },
-        Family.INFERNO to group("Sounds") { toggle("mute_blaze_sounds", "mute blaze sounds") },
-        Family.VOIDGLOOM to group("Sounds") { toggle("mute_enderman_sounds", "mute enderman sounds") },
+        Family.SVEN to group("Sounds") { toggle("mute_wolf_sounds", "Mute Wolf Sounds") },
+        Family.TARANTULA to group("Sounds") { toggle("mute_spider_sounds", "Mute Spider Sounds") },
+        Family.INFERNO to group("Sounds") { toggle("mute_blaze_sounds", "Mute Blaze Sounds") },
+        Family.VOIDGLOOM to group("Sounds") { toggle("mute_enderman_sounds", "Mute Enderman Sounds") },
     )
 
     private data class LazerTarget(val boss: LivingEntity, val remainingMs: Long)

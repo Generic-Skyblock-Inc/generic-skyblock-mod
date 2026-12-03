@@ -32,12 +32,12 @@ internal object GardenPlots : Feature(
     "garden_plots", "Plot Borders", "plot borders and pest waypoints",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val currentBorder = toggle("current_border", "Current plot border", true)
-    private val infestedBorders = toggle("infested_borders", "Infested plot borders", true)
-    private val pestFinder = toggle("pest_finder", "infested plot waypoints", true)
-    private val vacuumGuess = toggle("vacuum_guess", "vacuum trail waypoint", true)
-    private val borderColor = color("border_color", "Border color", 0x55FFFF)
-    private val infestedColor = color("infested_color", "Infested color", 0xFF5555)
+    private val currentBorder = toggle("current_border", "Current Plot Border", true)
+    private val infestedBorders = toggle("infested_borders", "Infested Plot Borders", true)
+    private val pestFinder = toggle("pest_finder", "Infested Plot Waypoints", true)
+    private val vacuumGuess = toggle("vacuum_guess", "Vacuum Trail Waypoint", true)
+    private val borderColor = color("border_color", "Border Color", 0x55FFFF)
+    private val infestedColor = color("infested_color", "Infested Color", 0xFF5555)
 
     private val logger = LoggerFactory.getLogger("GSM Garden Plots")
     private val particleTap = ParticlePacketTap(logger, "vacuum")

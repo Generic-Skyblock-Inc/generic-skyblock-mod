@@ -23,10 +23,10 @@ import net.minecraft.sounds.SoundEvents
 internal object PestTracker : Feature(
     "pest_tracker", "Pest Tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val alert = toggle("spawn_alert", "spawn alert", true)
-    private val cooldownAlert = toggle("cooldown_alert", "pest cooldown alert")
-    private val sprayExpiredAlert = toggle("spray_expired_alert", "spray expired alert")
-    private val display = hud("pests", "pests and sprays", HudBounds(x = 8f, y = 96f),
+    private val alert = toggle("spawn_alert", "Spawn Alert", true)
+    private val cooldownAlert = toggle("cooldown_alert", "Pest Cooldown Alert")
+    private val sprayExpiredAlert = toggle("spray_expired_alert", "Spray Expired Alert")
+    private val display = hud("pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f),
         listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"))
     private val sprays = GardenSprays()
     private var currentPlot: GardenParsers.PlotPests? = null

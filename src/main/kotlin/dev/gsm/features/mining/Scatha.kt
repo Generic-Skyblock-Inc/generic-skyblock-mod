@@ -24,9 +24,9 @@ import net.minecraft.world.entity.decoration.ArmorStand
 internal object Scatha : Feature(
     "scatha", "Scatha Mining", "worm alerts and kill tracker", Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
-    private val spawnAlert = toggle("spawn_alert", "Worm spawn alert", true)
-    private val cooldownAlert = toggle("cooldown_alert", "Cooldown over alert", true)
-    private val petDropAlert = toggle("pet_drop_alert", "Pet drop alert", true)
+    private val spawnAlert = toggle("spawn_alert", "Worm Spawn Alert", true)
+    private val cooldownAlert = toggle("cooldown_alert", "Cooldown Over Alert", true)
+    private val petDropAlert = toggle("pet_drop_alert", "Pet Drop Alert", true)
     private val display = hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 144f), listOf(
         "cooldown: 00:12",
         "worms: 12 (10 killed)",
@@ -39,7 +39,7 @@ internal object Scatha : Feature(
     private var ticks = 0
 
     init {
-        action("reset", "Reset scatha tracker") { tracker.reset() }
+        action("reset", "Reset Scatha Tracker") { tracker.reset() }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }

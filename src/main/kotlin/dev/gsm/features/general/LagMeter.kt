@@ -18,9 +18,9 @@ import java.util.Locale
 
 @GsmFeature
 internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from time updates", Category.GENERAL) {
-    private val display = hud("hud", "lag meter", HudBounds(x = -8f, y = -24f, anchor = HudAnchor.BOTTOM_RIGHT),
+    private val display = hud("hud", "Lag Meter", HudBounds(x = -8f, y = -24f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("server tps: 19.9"))
-    private val stallAfter = slider("stall_ms", "show lag after (ms)", 1500.0, 500.0..10_000.0)
+    private val stallAfter = slider("stall_ms", "Show Lag After (ms)", 1500.0, 500.0..10_000.0)
     private val meter = ServerTickMeter()
 
     init {

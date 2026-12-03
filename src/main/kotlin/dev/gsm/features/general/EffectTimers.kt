@@ -14,9 +14,9 @@ import java.util.Locale
 
 @GsmFeature
 internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active effects from the tab list", Category.GENERAL) {
-    private val display = hud("hud", "effect timers", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
+    private val display = hud("hud", "Effect Timers", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
         listOf("haste iii: 2:41", "god potion: 23:59:10"))
-    private val maxEffects = slider("max_effects", "max effects", 8.0, 1.0..20.0)
+    private val maxEffects = slider("max_effects", "Max Effects", 8.0, 1.0..20.0)
     private val book = EffectBook()
 
     init {

@@ -12,9 +12,9 @@ import kotlin.math.roundToInt
 
 @GsmFeature
 internal object CompactDamage : Feature(
-    "compact_damage", "Compact Damage", "shortens damage numbers like 1,234,567 to 1.23M", Category.RENDER,
+    "compact_damage", "Compact Damage", "shortens damage numbers like 1,234,567 to 1.23m", Category.RENDER,
 ) {
-    private val precision = slider("precision", "Significant digits", 3.0, 1.0..6.0)
+    private val precision = slider("precision", "Significant Digits", 3.0, 1.0..6.0)
     private val cache = EntityLabelCache()
     private var digits = 3
     private val transform: (Component) -> Component? = { CompactDamageLogic.compact(it, digits) }
@@ -41,9 +41,9 @@ internal object CompactDamage : Feature(
 internal object MobHealthBars : Feature(
     "mob_health_bars", "Mob Health Bars", "shows mob health as a bar in the name tag", Category.RENDER,
 ) {
-    private val segments = slider("segments", "Bar length", 20.0, 5.0..40.0)
-    private val keepNumbers = toggle("keep_numbers", "Keep health numbers", true)
-    private val skipFullHealth = toggle("skip_full_health", "no bar at full health")
+    private val segments = slider("segments", "Bar Length", 20.0, 5.0..40.0)
+    private val keepNumbers = toggle("keep_numbers", "Keep Health Numbers", true)
+    private val skipFullHealth = toggle("skip_full_health", "No Bar at Full Health")
     private val cache = EntityLabelCache()
     private var length = 20
     private var numbers = true

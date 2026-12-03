@@ -26,22 +26,22 @@ internal object GlaciteCold : Feature(
     "glacite_cold", "Glacite Cold", "cold and mineshaft alerts", Category.MINING, glaciteIslands,
 ) {
     private val coldDisplay = group(DISPLAY) {
-        hud("cold", "cold", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER))
+        hud("cold", "Cold", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER))
     }
-    private val coldOverlay = group(DISPLAY) { toggle("cold_overlay", "cold overlay") }
-    private val coldOverlayStart = group(DISPLAY) { slider("cold_overlay_start", "overlay start (%)", 25.0, 0.0..99.0) }
-    private val coldOverlayOpacity = group(DISPLAY) { slider("cold_overlay_opacity", "overlay max opacity (%)", 60.0, 1.0..100.0) }
-    private val commissions = group(DISPLAY) { toggle("show_commissions", "Show commissions") }
-    private val hideDoneCommissions = group(DISPLAY) { toggle("hide_done_commissions", "Hide done commissions") }
+    private val coldOverlay = group(DISPLAY) { toggle("cold_overlay", "Cold Overlay") }
+    private val coldOverlayStart = group(DISPLAY) { slider("cold_overlay_start", "Overlay Start (%)", 25.0, 0.0..99.0) }
+    private val coldOverlayOpacity = group(DISPLAY) { slider("cold_overlay_opacity", "Overlay Max Opacity (%)", 60.0, 1.0..100.0) }
+    private val commissions = group(DISPLAY) { toggle("show_commissions", "Show Commissions") }
+    private val hideDoneCommissions = group(DISPLAY) { toggle("hide_done_commissions", "Hide Done Commissions") }
     private val commissionDisplay = group(DISPLAY) {
-        hud("commissions", "commissions", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT),
+        hud("commissions", "Commissions", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Titanium Miner: 62%", "Glacite Walker Slayer: DONE"))
     }
-    private val coldWarning = group(ALERTS) { toggle("cold_alert", "Cold alert", true) }
+    private val coldWarning = group(ALERTS) { toggle("cold_alert", "Cold Alert", true) }
     private val threshold = group(ALERTS) {
-        slider("cold_threshold", "cold alert threshold", -75.0, -100.0..-1.0)
+        slider("cold_threshold", "Cold Alert Threshold", -75.0, -100.0..-1.0)
     }
-    private val mineshaft = group(ALERTS) { toggle("mineshaft_alert", "Mineshaft alert", true) }
+    private val mineshaft = group(ALERTS) { toggle("mineshaft_alert", "Mineshaft Alert", true) }
     private var warned = false
 
     init {

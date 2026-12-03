@@ -37,7 +37,7 @@ import java.util.WeakHashMap
 internal object InventoryButtons : Feature(
     "inventory_buttons", "Inventory Buttons", "command buttons you place around menus", Category.GENERAL,
 ) {
-    private val onlyInventory = toggle("only_inventory", "only in your inventory")
+    private val onlyInventory = toggle("only_inventory", "Only in Your Inventory")
     private val logger = LoggerFactory.getLogger(InventoryButtons::class.java)
     private val store by lazy { InventoryButtonStore(GsmPaths.default.let { paths -> paths.resolveFile(paths.inventoryButtonsFile) }) }
     private val icons = HashMap<String, ItemStack>()
@@ -55,7 +55,7 @@ internal object InventoryButtons : Feature(
     }
 
     init {
-        action("open_editor", "edit buttons") {
+        action("open_editor", "Edit Buttons") {
             val client = Minecraft.getInstance()
             client.execute {
                 val player = client.player ?: return@execute ClientFeedback.sendActionbar("join a world to edit buttons")

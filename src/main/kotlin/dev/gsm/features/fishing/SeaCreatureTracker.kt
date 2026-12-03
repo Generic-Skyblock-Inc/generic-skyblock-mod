@@ -15,17 +15,17 @@ import kotlin.math.roundToInt
 internal object SeaCreatureTracker : Feature(
     "sea_creature_tracker", "Sea Creature Tracker", "counts sea creatures caught this session", Category.FISHING,
 ) {
-    private val countDoubleHooks = toggle("count_double_hooks", "count double hooks twice", true)
-    private val showShare = toggle("show_share", "show percentages", true)
-    private val maxRows = slider("max_rows", "rows shown", 10.0, 1.0..40.0)
-    private val display = hud("tracker", "sea creatures", HudBounds(x = 8f, y = 8f), listOf(
+    private val countDoubleHooks = toggle("count_double_hooks", "Count Double Hooks Twice", true)
+    private val showShare = toggle("show_share", "Show Percentages", true)
+    private val maxRows = slider("max_rows", "Rows Shown", 10.0, 1.0..40.0)
+    private val display = hud("tracker", "Sea Creatures", HudBounds(x = 8f, y = 8f), listOf(
         "Sea Walker: 12 (40%)", "Night Squid: 9 (30%)", "Sea Guardian: 9 (30%)", "Total: 30",
     ))
     private val counts = SeaCreatureCounts()
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
 
     init {
-        action("reset_session", "reset session", counts::reset)
+        action("reset_session", "Reset Session", counts::reset)
         listen<FishingCatch>(GsmMod.events) { catch ->
             counts.record(catch.creature, if (countDoubleHooks.value) catch.quantity else 1)
         }

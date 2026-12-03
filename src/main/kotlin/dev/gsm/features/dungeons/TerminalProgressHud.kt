@@ -32,24 +32,24 @@ internal object TerminalProgressHud : Feature(
     private const val LABEL_SCAN_TICKS = 4L
     private val waypointKindLabels = GoldorTaskKind.entries.map { it.label.lowercase() }
     private val progressHud = hud(
-        "terminal_progress", "Terminal progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+        "terminal_progress", "Terminal Progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("Section 2/4, 4/8", "Terminals 3/5: Alice, Bob", "Device 0/1", "Levers 1/2: Carl", "Gate: closed"),
     )
-    private val customTitles = group("titles") { toggle("custom_titles", "custom terminal titles") }
-    private val ownTitlesOnly = group("titles") { toggle("own_titles_only", "only my titles") }
-    private val replacedKinds = group("titles") {
-        multiSelect("replaced_kinds", "replace titles for", TerminalTitles.kinds, TerminalTitles.kinds.toSet())
+    private val customTitles = group("Titles") { toggle("custom_titles", "Custom Terminal Titles") }
+    private val ownTitlesOnly = group("Titles") { toggle("own_titles_only", "Only My Titles") }
+    private val replacedKinds = group("Titles") {
+        multiSelect("replaced_kinds", "Replace Titles For", TerminalTitles.kinds, TerminalTitles.kinds.toSet())
     }
-    private val titleFormat = group("titles") {
-        text("title_format", "title format", TerminalTitles.DEFAULT_FORMAT)
+    private val titleFormat = group("Titles") {
+        text("title_format", "Title Format", TerminalTitles.DEFAULT_FORMAT)
             .describedAs("{name} {action} {type} {current} {total}, & for colors")
     }
-    private val inactiveWaypoints = group("waypoints") { toggle("inactive_waypoints", "inactive waypoints", true) }
-    private val waypointKinds = group("waypoints") {
-        multiSelect("waypoint_kinds", "show waypoints for", waypointKindLabels, waypointKindLabels.toSet())
+    private val inactiveWaypoints = group("Waypoints") { toggle("inactive_waypoints", "Inactive Waypoints", true) }
+    private val waypointKinds = group("Waypoints") {
+        multiSelect("waypoint_kinds", "Show Waypoints For", waypointKindLabels, waypointKindLabels.toSet())
     }
-    private val waypointColor = group("waypoints") { color("waypoint_color", "waypoint color", 0xFFFFFF55.toInt()) }
-    private val hideHypixelLabels = group("waypoints") { toggle("hide_hypixel_labels", "hide hypixel labels") }
+    private val waypointColor = group("Waypoints") { color("waypoint_color", "Waypoint Color", 0xFFFFFF55.toInt()) }
+    private val hideHypixelLabels = group("Waypoints") { toggle("hide_hypixel_labels", "Hide Hypixel Labels") }
     private val tracker = GoldorTaskTracker()
     private val waypoints = GoldorWaypointTracker()
     private var run = -1

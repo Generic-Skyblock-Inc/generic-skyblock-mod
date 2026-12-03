@@ -21,12 +21,12 @@ import net.minecraft.network.chat.TextColor
 internal object FishingProfit : Feature(
     "fishing_profit", "Fishing Profit", "value of your fishing loot", Category.FISHING,
 ) {
-    private val display = hud("profit", "Fishing profit", HudBounds(x = 8f, y = 182f),
+    private val display = hud("profit", "Fishing Profit", HudBounds(x = 8f, y = 182f),
         listOf("Session: 12:36", "Drops: 7", "Loot value: 4.2M", "Coins/hr: 20M"))
     private val drops = linkedMapOf<String?, Long>()
     private val activity = FishingActivity()
     init {
-        action("reset_session", "Reset session", ::reset)
+        action("reset_session", "Reset Session", ::reset)
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
         GsmMod.events.subscribe<WorldChangeEvent> { activity.leaveWorld() }
         listen<ClientTickEvent>(GsmMod.events) {

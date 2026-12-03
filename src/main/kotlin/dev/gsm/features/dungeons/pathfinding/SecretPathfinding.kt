@@ -33,8 +33,8 @@ internal object SecretPathfinding : Feature(
     "secret_pathfinding", "Secret Pathfinding", "shows a path to the nearest secret waypoint",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val pathColor = group("rendering") { color("path_color", "path", 0x55FFAA) }
-    private val lineWidth = group("rendering") { slider("line_width", "line width", 2.0, 1.0..5.0) }
+    private val pathColor = group("Rendering") { color("path_color", "Path", 0x55FFAA) }
+    private val lineWidth = group("Rendering") { slider("line_width", "Line Width", 2.0, 1.0..5.0) }
     private const val MAX_EXPANDED = 20_000
     private const val CAPTURE_CELLS_PER_TICK = 32_768
     private const val REFRESH_TICKS = 20L

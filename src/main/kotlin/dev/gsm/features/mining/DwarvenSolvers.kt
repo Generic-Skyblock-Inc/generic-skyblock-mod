@@ -20,8 +20,8 @@ internal object DwarvenSolvers : Feature(
     "dwarven_solvers", "Dwarven Solvers", "fetchur and puzzler solvers", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES), defaultEnabled = true,
 ) {
-    private val fetchurSolver = toggle("fetchur_solver", "fetchur solver", true)
-    private val puzzlerSolver = toggle("puzzler_solver", "puzzler solver", true)
+    private val fetchurSolver = toggle("fetchur_solver", "Fetchur Solver", true)
+    private val puzzlerSolver = toggle("puzzler_solver", "Puzzler Solver", true)
 
     @Volatile
     private var puzzlerTarget: BlockPos? = null

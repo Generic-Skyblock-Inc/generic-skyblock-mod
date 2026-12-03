@@ -15,19 +15,19 @@ import net.minecraft.client.Minecraft
 
 @GsmFeature
 internal object ChatUtils : Feature(
-    "chat_utils", "Chat Utilities", "small chat helpers", Category.CHAT, defaultEnabled = true,
+    "chat_utils", "Chat Utilities", "auto gg, message stacking, emotes and party tools", Category.CHAT, defaultEnabled = true,
 ) {
-    private val autoGg = group("party") { toggle("auto_gg", "auto gg") }
-    private val compactDuplicates = group("chat filters") { toggle("compact_duplicates", "compact duplicate messages") }
-    private val stackDuplicates = group("chat filters") {
-        toggle("stack_duplicates", "stack repeats with a count") { compactDuplicates.value }
+    private val autoGg = group("Party") { toggle("auto_gg", "Auto GG") }
+    private val compactDuplicates = group("Chat Filters") { toggle("compact_duplicates", "Compact Duplicate Messages") }
+    private val stackDuplicates = group("Chat Filters") {
+        toggle("stack_duplicates", "Stack Repeats with a Count") { compactDuplicates.value }
     }
-    private val hideJoinLeaveSpam = group("chat filters") { toggle("hide_join_leave_spam", "hide join and leave messages") }
-    private val hideEmptyLines = group("when chat filter is off") { toggle("hide_empty_lines", "hide empty lines") }
-    private val hideWatchdog = group("when chat filter is off") { toggle("hide_watchdog", "hide watchdog messages") }
-    private val hideTips = group("when chat filter is off") { toggle("hide_tips", "hide tip messages") }
-    private val emotes = group("sending") {
-        toggle("emote_shortcuts", "emote shortcuts").describedAs(":yes: :star: :shrug: and the other mvp++ emotes")
+    private val hideJoinLeaveSpam = group("Chat Filters") { toggle("hide_join_leave_spam", "Hide Join and Leave Messages") }
+    private val hideEmptyLines = group("When Chat Filter Is Off") { toggle("hide_empty_lines", "Hide Empty Lines") }
+    private val hideWatchdog = group("When Chat Filter Is Off") { toggle("hide_watchdog", "Hide Watchdog Messages") }
+    private val hideTips = group("When Chat Filter Is Off") { toggle("hide_tips", "Hide Tip Messages") }
+    private val emotes = group("Sending") {
+        toggle("emote_shortcuts", "Emote Shortcuts").describedAs(":yes: :star: :shrug: and the other mvp++ emotes")
     }
     private val ggCooldown = ChatCooldown()
     private val duplicates = ChatDuplicateFilter()

@@ -22,10 +22,10 @@ import java.util.WeakHashMap
 
 @GsmFeature
 internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "party, guild, co-op, private and skyblock tabs above chat", Category.CHAT) {
-    private val shownTabs = multiSelect("tabs", "tabs", ChatTab.selectable.map(ChatTab::label), ChatTab.selectable.mapTo(mutableSetOf(), ChatTab::label))
-    private val routeMessages = toggle("route_messages", "send to the open tab")
+    private val shownTabs = multiSelect("tabs", "Tabs", ChatTab.selectable.map(ChatTab::label), ChatTab.selectable.mapTo(mutableSetOf(), ChatTab::label))
+    private val routeMessages = toggle("route_messages", "Send to the Open Tab")
         .describedAs("routes party, guild, co-op and private chat")
-    private val followChatChannel = toggle("follow_chat_channel", "follow /chat channel")
+    private val followChatChannel = toggle("follow_chat_channel", "Follow /chat Channel")
     private val state = ChatTabState()
     private val channels = WeakHashMap<Component, ChatChannel>()
 

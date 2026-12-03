@@ -22,14 +22,14 @@ import java.util.EnumMap
 
 @GsmFeature
 internal object CropMoneyDisplay : Feature(
-    "crop_money_per_hour", "Crop Money Per Hour", "coins per hour for each crop you farm", Category.FARMING,
+    "crop_money_per_hour", "Crop Money per Hour", "coins per hour for each crop you farm", Category.FARMING,
     setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("crop_money", "money per hour", HudBounds(x = 8f, y = 182f), listOf(
+    private val display = hud("crop_money", "Money per Hour", HudBounds(x = 8f, y = 182f), listOf(
         "1. wheat: 8.6M +1.2M <", "2. carrot: 7.4M", "3. cocoa beans: 6.1M",
     ))
-    private val priceSource = dropdown("price_source", "price", PriceSource.entries.map { it.label }, PriceSource.SELL_OFFER.label)
-    private val rows = slider("rows", "crops shown", 5.0, 1.0..13.0)
+    private val priceSource = dropdown("price_source", "Price", PriceSource.entries.map { it.label }, PriceSource.SELL_OFFER.label)
+    private val rows = slider("rows", "Crops Shown", 5.0, 1.0..13.0)
 
     private val speeds = FarmingStatsLogic.CropSpeeds()
     private val rareDrops = EnumMap<Crop, MutableMap<String, Long>>(Crop::class.java)
@@ -54,7 +54,7 @@ internal object CropMoneyDisplay : Feature(
             drops[name] = (drops[name] ?: 0L) + 1
         }
         listen<ClientTickEvent>(GsmMod.events) { if (ticks++ % SCAN_TICKS == 0) tick(it.client) }
-        action("reset", "reset crop speeds") {
+        action("reset", "Reset Crop Speeds") {
             clear()
             GardenProfileStore.update { it.copy(cropsPerHour = emptyMap()) }
         }

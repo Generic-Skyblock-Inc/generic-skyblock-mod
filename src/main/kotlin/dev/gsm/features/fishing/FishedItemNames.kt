@@ -21,7 +21,7 @@ import net.minecraft.world.phys.AABB
 internal object FishedItemNames : Feature(
     "fished_item_names", "Fished Item Names", "shows what you just fished above the item", Category.FISHING,
 ) {
-    private val showBaits = toggle("show_baits", "show baits")
+    private val showBaits = toggle("show_baits", "Show Baits")
 
     private data class Label(val entity: ItemEntity, val text: String, val color: Int)
 

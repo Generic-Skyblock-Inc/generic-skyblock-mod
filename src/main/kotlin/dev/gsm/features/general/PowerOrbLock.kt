@@ -20,7 +20,7 @@ import net.minecraft.world.phys.AABB
 internal object PowerOrbLock : Feature(
     "power_orb_lock", "Power Orb Warning", "warns when another power orb already covers you", Category.GENERAL,
 ) {
-    private val minSeconds = slider("min_seconds", "warn above seconds", 10.0, 0.0..60.0)
+    private val minSeconds = slider("min_seconds", "Warn Above Seconds", 10.0, 0.0..60.0)
         .describedAs("warns while the active orb has this much time left")
     private var lastFeedbackAt: Long? = null
 

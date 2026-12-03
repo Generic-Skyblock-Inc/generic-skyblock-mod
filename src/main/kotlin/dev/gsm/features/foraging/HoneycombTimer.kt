@@ -27,7 +27,7 @@ import java.io.IOException
 internal object HoneycombTimer : Feature(
     "honeycomb_timer", "Honeycomb Timer", "remembers critter honeycomb timers", Category.HUNTING,
 ) {
-    private val color = color("honeycomb_color", "marker color", 0xFF55FF55.toInt())
+    private val color = color("honeycomb_color", "Marker Color", 0xFF55FF55.toInt())
 
     private val logger = LoggerFactory.getLogger("GSM Honeycomb Timer")
     private val store by lazy { HoneycombStore(GsmPaths.default.run { resolveFile(honeycombsFile) }) }

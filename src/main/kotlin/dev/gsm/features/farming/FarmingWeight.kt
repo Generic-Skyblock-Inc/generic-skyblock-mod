@@ -28,7 +28,7 @@ import java.util.Locale
 internal object FarmingWeight : Feature(
     "farming_weight", "Farming Weight", "farming weight from your collections", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("farming_weight", "farming weight", HudBounds(x = 8f, y = 182f), listOf(
+    private val display = hud("farming_weight", "Farming Weight", HudBounds(x = 8f, y = 182f), listOf(
         "farming weight: 12,345.67", "wheat: 1,234.56", "bonus: 410.25", "session: +3.42",
     ))
 
@@ -62,7 +62,7 @@ internal object FarmingWeight : Feature(
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         listen<ClientTickEvent>(GsmMod.events) { if (ticks++ % SCAN_TICKS == 0) tick(it.client) }
-        action("refresh", "refresh weight") { load = null }
+        action("refresh", "Refresh Weight") { load = null }
         HudManager.registerTextHud(this, display, ::lines)
     }
 

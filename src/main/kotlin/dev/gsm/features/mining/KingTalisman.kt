@@ -22,14 +22,14 @@ internal object KingTalisman : Feature(
     "king_talisman", "King Talisman Helper", "tracks which dwarven kings you have talked to",
     Category.MINING, setOf(SkyBlockIsland.DWARVEN_MINES),
 ) {
-    private val hud = hud("king_hud", "King talisman", HudBounds(x = 8f, y = 144f), listOf(
+    private val hud = hud("king_hud", "King Talisman", HudBounds(x = 8f, y = 144f), listOf(
         "next king: Erren in 12m",
     ))
 
     private var checkedScreen: AbstractContainerScreen<*>? = null
 
     init {
-        action("reset_kings", "Reset kings") { resetKings() }.describedAs("for the current profile")
+        action("reset_kings", "Reset Kings") { resetKings() }.describedAs("for the current profile")
         listen<TabListUpdateEvent>(GsmMod.events) { MiningProfileStore.observeTab(it.lines) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen

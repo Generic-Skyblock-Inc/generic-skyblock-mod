@@ -21,7 +21,7 @@ internal object PowderSession : Feature(
     glaciteIslands, defaultEnabled = true,
 ) {
     private val powderHud = hud(
-        "powder_hud", "powder session", HudBounds(x = 8f, y = 96f),
+        "powder_hud", "Powder Session", HudBounds(x = 8f, y = 96f),
         listOf(
             "Mithril: +2,500 (5,000/hr)",
             "Gemstone: +15,000 (30,000/hr)",
@@ -32,13 +32,13 @@ internal object PowderSession : Feature(
             "fine ruby gemstone: 4",
         ),
     )
-    private val chestLootRows = slider("chest_loot_rows", "chest loot rows", 3.0, 0.0..10.0)
+    private val chestLootRows = slider("chest_loot_rows", "Chest Loot Rows", 3.0, 0.0..10.0)
 
     private val powder = MiningSuiteLogic.PowderSession()
     private val chestRewards = MiningSuiteLogic.ChestRewards()
 
     init {
-        action("reset_session", "reset powder session") {
+        action("reset_session", "Reset Powder Session") {
             powder.reset(nowMs())
             chestRewards.reset()
         }

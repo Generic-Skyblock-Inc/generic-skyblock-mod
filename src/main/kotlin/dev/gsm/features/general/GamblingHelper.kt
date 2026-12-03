@@ -26,10 +26,10 @@ import kotlin.random.Random
 
 @GsmFeature
 internal object GamblingHelper : Feature("gambling_helper", "Gambling Helper", "slot machine reveal for chest and corpse loot", Category.GENERAL) {
-    private val chestSpinMode = dropdown("chest_spin", "reward chest spin", GamblingLogic.ChestSpinMode.labels,
+    private val chestSpinMode = dropdown("chest_spin", "Reward Chest Spin", GamblingLogic.ChestSpinMode.labels,
         GamblingLogic.ChestSpinMode.HIGH_TIER.label)
-    private val vanguardCorpse = toggle("vanguard_corpse", "vanguard corpse spin", true)
-    private val spinSeconds = slider("spin_seconds", "spin time", 3.0, 1.0..10.0)
+    private val vanguardCorpse = toggle("vanguard_corpse", "Vanguard Corpse Spin", true)
+    private val spinSeconds = slider("spin_seconds", "Spin Time", 3.0, 1.0..10.0)
     private val vanguardParser = VanguardLootParser()
     private var chestSpin: ChestSpin? = null
     private var corpseSpin: CorpseSpin? = null

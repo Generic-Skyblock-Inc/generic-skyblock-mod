@@ -7,10 +7,10 @@ import dev.gsm.core.feature.GsmFeature
 
 @GsmFeature
 internal object PlayerChatFormat : Feature("player_chat_format", "Player Chat Format", "tidies ranks, levels and channel prefixes", Category.CHAT) {
-    private val ranks = dropdown("ranks", "ranks", PlayerChatFormatLogic.RankStyle.entries.map { it.label }, PlayerChatFormatLogic.RankStyle.SHORT.label)
-    private val hideLevel = toggle("hide_level", "hide skyblock level")
-    private val levelColorName = toggle("level_color_name", "color names by skyblock level", true)
-    private val compactPrefixes = toggle("compact_prefixes", "short party and guild prefixes", true)
+    private val ranks = dropdown("ranks", "Ranks", PlayerChatFormatLogic.RankStyle.entries.map { it.label }, PlayerChatFormatLogic.RankStyle.SHORT.label)
+    private val hideLevel = toggle("hide_level", "Hide SkyBlock Level")
+    private val levelColorName = toggle("level_color_name", "Color Names by SkyBlock Level", true)
+    private val compactPrefixes = toggle("compact_prefixes", "Short Party and Guild Prefixes", true)
 
     fun edits(plain: String): List<PlayerChatFormatLogic.Edit> {
         if (!enabled || !GsmMod.skyBlock.onHypixel) return emptyList()

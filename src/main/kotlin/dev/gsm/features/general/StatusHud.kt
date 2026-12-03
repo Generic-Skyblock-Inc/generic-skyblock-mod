@@ -34,21 +34,21 @@ internal object StatusHud : Feature(
     private val systemHud = group("System Info") {
         hud("system_hud", "System Info", HudBounds(x = -8f, y = -56f, anchor = HudAnchor.BOTTOM_RIGHT))
     }
-    private val showPurse = group("Buffs & Economy") { toggle("show_purse", "Show purse", true) }
-    private val showBits = group("Buffs & Economy") { toggle("show_bits", "Show bits", true) }
+    private val showPurse = group("Buffs & Economy") { toggle("show_purse", "Show Purse", true) }
+    private val showBits = group("Buffs & Economy") { toggle("show_bits", "Show Bits", true) }
     private val showCookie = group("Buffs & Economy") { toggle("show_cookie", "Show Booster Cookie", true) }
     private val showGodPot = group("Buffs & Economy") { toggle("show_god_pot", "Show God Potion", true) }
-    private val showArea = group("Buffs & Economy") { toggle("show_area", "Show island and area", true) }
+    private val showArea = group("Buffs & Economy") { toggle("show_area", "Show Island and Area", true) }
     private val showFps = group("System Info") { toggle("show_fps", "Show FPS", true) }
-    private val showPing = group("System Info") { toggle("show_ping", "Show ping", true) }
-    private val showCoords = group("System Info") { toggle("show_coords", "Show coordinates", true) }
-    private val showFacing = group("System Info") { toggle("show_facing", "Show facing", true) }
-    private val showTps = group("System Info") { toggle("show_tps", "Show client TPS", true) }
-    private val showCps = group("System Info") { toggle("show_cps", "show clicks per second") }
-    private val showDay = group("System Info") { toggle("show_day", "server day").describedAs("how long the lobby has been up") }
-    private val showClock = group("System Info") { toggle("show_clock", "real time clock") }
+    private val showPing = group("System Info") { toggle("show_ping", "Show Ping", true) }
+    private val showCoords = group("System Info") { toggle("show_coords", "Show Coordinates", true) }
+    private val showFacing = group("System Info") { toggle("show_facing", "Show Facing", true) }
+    private val showTps = group("System Info") { toggle("show_tps", "Show Client TPS", true) }
+    private val showCps = group("System Info") { toggle("show_cps", "Show Clicks per Second") }
+    private val showDay = group("System Info") { toggle("show_day", "Server Day").describedAs("how long the lobby has been up") }
+    private val showClock = group("System Info") { toggle("show_clock", "Real Time Clock") }
     private val clockFormat = group("System Info") {
-        dropdown("clock_format", "clock format", StatusClock.entries.map(StatusClock::label), StatusClock.H24.label)
+        dropdown("clock_format", "Clock Format", StatusClock.entries.map(StatusClock::label), StatusClock.H24.label)
     }
 
     private val purseFormat = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }

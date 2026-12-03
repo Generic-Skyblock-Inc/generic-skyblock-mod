@@ -72,55 +72,55 @@ internal object CustomScoreboard : Feature(
     private const val SCAN_INTERVAL_TICKS = 10
     private const val DIMMED_ALPHA = 0x70
 
-    private val display = hud("hud", "custom scoreboard", HudBounds(x = -4f, y = 0f, anchor = HudAnchor.CENTER_RIGHT))
-    private val entries = multiSelect("entries", "entries", ScoreboardEntry.entries.map { it.label },
+    private val display = hud("hud", "Custom Scoreboard", HudBounds(x = -4f, y = 0f, anchor = HudAnchor.CENTER_RIGHT))
+    private val entries = multiSelect("entries", "Entries", ScoreboardEntry.entries.map { it.label },
         ScoreboardEntry.entries.filter { it.shownByDefault }.mapTo(linkedSetOf()) { it.label })
-    private val order = text("order", "line order").describedAs("comma separated entries")
-    private val customTitle = text("custom_title", "custom title").describedAs("use & for colors")
-    private val compactPurse = toggle("compact_purse", "compact purse")
-    private val gaps = toggle("gaps", "gaps between groups", true)
-    private val hideVanilla = toggle("hide_vanilla", "hide vanilla sidebar", true)
+    private val order = text("order", "Line Order").describedAs("comma separated entries")
+    private val customTitle = text("custom_title", "Custom Title").describedAs("use & for colors")
+    private val compactPurse = toggle("compact_purse", "Compact Purse")
+    private val gaps = toggle("gaps", "Gaps Between Groups", true)
+    private val hideVanilla = toggle("hide_vanilla", "Hide Vanilla Sidebar", true)
 
     private val numberFormat = group("Numbers") {
-        dropdown("number_format", "number format", NumberFormatStyle.entries.map { it.label }, NumberFormatStyle.LONG.label)
+        dropdown("number_format", "Number Format", NumberFormatStyle.entries.map { it.label }, NumberFormatStyle.LONG.label)
     }
     private val numberDisplay = group("Numbers") {
-        dropdown("number_display", "number style", NumberDisplay.entries.map { it.label }, NumberDisplay.LABEL_FIRST.label)
+        dropdown("number_display", "Number Style", NumberDisplay.entries.map { it.label }, NumberDisplay.LABEL_FIRST.label)
     }
-    private val hideZero = group("Numbers") { toggle("hide_zero", "hide zero values") }
+    private val hideZero = group("Numbers") { toggle("hide_zero", "Hide Zero Values") }
 
-    private val time24h = group("Lines") { toggle("time_24h", "24h irl time") }
-    private val profileName = group("Lines") { toggle("profile_name", "profile name instead of type") }
-    private val magicalPower = group("Lines") { toggle("magical_power", "magical power next to power", true) }
-    private val arrowPercent = group("Lines") { toggle("arrow_percent", "arrows as percent") }
-    private val mayorTimer = group("Lines") { toggle("mayor_timer", "time until next mayor", true) }
-    private val mayorPerks = group("Lines") { toggle("mayor_perks", "mayor perks", true) }
-    private val minister = group("Lines") { toggle("minister", "minister", true) }
+    private val time24h = group("Lines") { toggle("time_24h", "24h IRL Time") }
+    private val profileName = group("Lines") { toggle("profile_name", "Profile Name Instead of Type") }
+    private val magicalPower = group("Lines") { toggle("magical_power", "Magical Power Next to Power", true) }
+    private val arrowPercent = group("Lines") { toggle("arrow_percent", "Arrows as Percent") }
+    private val mayorTimer = group("Lines") { toggle("mayor_timer", "Time Until Next Mayor", true) }
+    private val mayorPerks = group("Lines") { toggle("mayor_perks", "Mayor Perks", true) }
+    private val minister = group("Lines") { toggle("minister", "Minister", true) }
     private val partyEverywhere = group("Lines") {
-        toggle("party_everywhere", "party everywhere", true).describedAs("otherwise limited to dungeon hub, crimson and mines")
+        toggle("party_everywhere", "Party Everywhere", true).describedAs("otherwise limited to dungeon hub, crimson and mines")
     }
-    private val partyLimit = group("Lines") { slider("party_limit", "max party members", 5.0, 1.0..10.0) }
+    private val partyLimit = group("Lines") { slider("party_limit", "Max Party Members", 5.0, 1.0..10.0) }
 
-    private val background = group("Appearance") { toggle("background", "background") }
-    private val backgroundColor = group("Appearance") { color("background_color", "background color", 0x80000000.toInt()) }
-    private val outline = group("Appearance") { toggle("outline", "outline") }
-    private val outlineColor = group("Appearance") { color("outline_color", "outline color", 0xFF32A1DB.toInt()) }
-    private val padding = group("Appearance") { slider("padding", "padding", 2.0, 0.0..10.0) }
+    private val background = group("Appearance") { toggle("background", "Background") }
+    private val backgroundColor = group("Appearance") { color("background_color", "Background Color", 0x80000000.toInt()) }
+    private val outline = group("Appearance") { toggle("outline", "Outline") }
+    private val outlineColor = group("Appearance") { color("outline_color", "Outline Color", 0xFF32A1DB.toInt()) }
+    private val padding = group("Appearance") { slider("padding", "Padding", 2.0, 0.0..10.0) }
     private val titleAlign = group("Appearance") {
-        dropdown("title_align", "title alignment", ScoreboardAlign.entries.map { it.label }, ScoreboardAlign.CENTER.label)
+        dropdown("title_align", "Title Alignment", ScoreboardAlign.entries.map { it.label }, ScoreboardAlign.CENTER.label)
     }
     private val lineAlign = group("Appearance") {
-        dropdown("line_align", "line alignment", ScoreboardAlign.entries.map { it.label }, ScoreboardAlign.LEFT.label)
+        dropdown("line_align", "Line Alignment", ScoreboardAlign.entries.map { it.label }, ScoreboardAlign.LEFT.label)
     }
 
-    private val hideInChat = group("Visibility") { toggle("hide_chat", "hide when chat is open") }
-    private val hideInF3 = group("Visibility") { toggle("hide_f3", "hide when f3 is open") }
-    private val hideInTab = group("Visibility") { toggle("hide_tab", "hide when tab is held") }
-    private val toggleKey = group("Visibility") { keybind("toggle_key", "show or hide key") }
+    private val hideInChat = group("Visibility") { toggle("hide_chat", "Hide When Chat Is Open") }
+    private val hideInF3 = group("Visibility") { toggle("hide_f3", "Hide When F3 Is Open") }
+    private val hideInTab = group("Visibility") { toggle("hide_tab", "Hide When Tab Is Held") }
+    private val toggleKey = group("Visibility") { keybind("toggle_key", "Show or Hide Key") }
 
     private val prefixes = group("Prefixes") {
         ScoreboardPrefix.entries.associateWith { prefix ->
-            text("prefix_${prefix.id}", prefix.default.lowercase()).describedAs("blank keeps ${prefix.default}, & for colors")
+            text("prefix_${prefix.id}", prefix.default).describedAs("blank keeps ${prefix.default}, & for colors")
         }
     }
 

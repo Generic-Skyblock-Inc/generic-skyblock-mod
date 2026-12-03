@@ -50,28 +50,28 @@ import net.minecraft.world.phys.Vec3
 
 @GsmFeature
 internal object DungeonUtility : Feature(
-    "dungeon_utility", "Dungeon Combat & Secret Utils", "ability timers and a secret chime",
+    "dungeon_utility", "Dungeon Combat & Secrets", "ragnarock, gyro, tactical insertion and secret chime",
     Category.DUNGEONS, islands = emptySet(), defaultEnabled = true,
 ) {
-    private val ragTimer = group("Ragnarock") { toggle("ragnarock_timer", "Ragnarock timer", true) }
-    private val ragPopup = group("Ragnarock") { toggle("ragnarock_popup", "Strength buff popup", true) }
-    private val ragCancelAlert = group("Ragnarock") { toggle("ragnarock_cancel_alert", "cancelled cast popup") }
-    private val gyroTimer = group("Gyrokinetic Wand") { toggle("gyro_timer", "Gyro cooldown", true) }
-    private val gyroPreview = group("Gyrokinetic Wand") { toggle("gyro_preview", "Radius preview", true) }
-    private val gyroReadyColor = group("Gyrokinetic Wand") { color("gyro_ready_color", "Ready color", 0x55FF55) }
-    private val gyroCooldownColor = group("Gyrokinetic Wand") { color("gyro_cooldown_color", "Cooldown color", 0xFFAA33) }
-    private val secretChime = group("Secret Chime") { toggle("secret_chime", "Secret chime", true) }
-    private val secretPitch = group("Secret Chime") { slider("secret_pitch", "Chime pitch", 1.35, 0.5..2.0) }
-    private val secretBoxes = group("secret boxes") { toggle("secret_boxes", "highlight clicked secrets", true) }
-    private val secretBoxColor = group("secret boxes") { color("secret_box_color", "box color", 0xFFFFAA00.toInt()) }
-    private val lockedBoxColor = group("secret boxes") { color("locked_box_color", "locked chest color", 0xFFFF5555.toInt()) }
-    private val secretBoxSeconds = group("secret boxes") { slider("secret_box_seconds", "seconds shown", 7.0, 1.0..30.0) }
-    private val tacTimer = group("tactical insertion") { toggle("tac_timer", "teleport back timer", true) }
-    private val tacStartBox = group("tactical insertion") { toggle("tac_start_box", "mark start block") }
-    private val tacBoxColor = group("tactical insertion") { color("tac_box_color", "start block color", 0xFF55FFFF.toInt()) }
-    private val breakerCharges = group("dungeonbreaker") { toggle("breaker_charges", "dungeonbreaker charges", true) }
+    private val ragTimer = group("Ragnarock") { toggle("ragnarock_timer", "Ragnarock Timer", true) }
+    private val ragPopup = group("Ragnarock") { toggle("ragnarock_popup", "Strength Buff Popup", true) }
+    private val ragCancelAlert = group("Ragnarock") { toggle("ragnarock_cancel_alert", "Cancelled Cast Popup") }
+    private val gyroTimer = group("Gyrokinetic Wand") { toggle("gyro_timer", "Gyro Cooldown", true) }
+    private val gyroPreview = group("Gyrokinetic Wand") { toggle("gyro_preview", "Radius Preview", true) }
+    private val gyroReadyColor = group("Gyrokinetic Wand") { color("gyro_ready_color", "Ready Color", 0x55FF55) }
+    private val gyroCooldownColor = group("Gyrokinetic Wand") { color("gyro_cooldown_color", "Cooldown Color", 0xFFAA33) }
+    private val secretChime = group("Secret Chime") { toggle("secret_chime", "Secret Chime", true) }
+    private val secretPitch = group("Secret Chime") { slider("secret_pitch", "Chime Pitch", 1.35, 0.5..2.0) }
+    private val secretBoxes = group("Secret Boxes") { toggle("secret_boxes", "Highlight Clicked Secrets", true) }
+    private val secretBoxColor = group("Secret Boxes") { color("secret_box_color", "Box Color", 0xFFFFAA00.toInt()) }
+    private val lockedBoxColor = group("Secret Boxes") { color("locked_box_color", "Locked Chest Color", 0xFFFF5555.toInt()) }
+    private val secretBoxSeconds = group("Secret Boxes") { slider("secret_box_seconds", "Seconds Shown", 7.0, 1.0..30.0) }
+    private val tacTimer = group("Tactical Insertion") { toggle("tac_timer", "Teleport Back Timer", true) }
+    private val tacStartBox = group("Tactical Insertion") { toggle("tac_start_box", "Mark Start Block") }
+    private val tacBoxColor = group("Tactical Insertion") { color("tac_box_color", "Start Block Color", 0xFF55FFFF.toInt()) }
+    private val breakerCharges = group("Dungeonbreaker") { toggle("breaker_charges", "Dungeonbreaker Charges", true) }
     private val utilityHud = group("HUD") {
-        hud("utility_hud", "Utility cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT))
+        hud("utility_hud", "Utility Cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT))
     }
 
     private const val RAG_AXE = "RAGNAROCK_AXE"

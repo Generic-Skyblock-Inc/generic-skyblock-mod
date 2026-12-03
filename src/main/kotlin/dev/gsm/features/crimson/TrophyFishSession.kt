@@ -23,14 +23,14 @@ internal object TrophyFishSession : Feature(
     private const val GOLD = 0xFFFFAA00.toInt()
 
     private val trophyHud = hud(
-        "trophy_hud", "trophy fish session", HudBounds(x = 8f, y = 8f),
+        "trophy_hud", "Trophy Fish Session", HudBounds(x = 8f, y = 8f),
         listOf(
             "Session total: 9", "Diamond: 1   Gold: 1", "Silver: 3   Bronze: 4",
             "Last catch: Blobfish (Diamond)", "Unique fish: 5", "Since Golden Fish / Diamond: 0",
         ),
     )
-    private val hideEmptyTrophyHud = toggle("hide_empty_trophy_hud", "hide when empty", true)
-    private val trophyFishPopups = toggle("trophy_fish_popups", "gold and diamond alerts", true)
+    private val hideEmptyTrophyHud = toggle("hide_empty_trophy_hud", "Hide When Empty", true)
+    private val trophyFishPopups = toggle("trophy_fish_popups", "Gold and Diamond Alerts", true)
 
     private val parser = CrimsonIsleParser()
 

@@ -29,23 +29,23 @@ internal object SeaCreatureAlerts : Feature(
     "sea_creature_alert", "Sea Creature Alerts", "alerts for chosen catches and double hooks", Category.FISHING,
 ) {
     val defaultAlertCreatures = FishingParsers.rareCreatures + "Bloated Mithril Grubber"
-    private val rare = toggle("rare", "creature alerts", true)
-    private val creatures = multiSelect("creatures", "alert for", FishingParsers.seaCreatures, defaultAlertCreatures)
-    private val double = toggle("double_hook", "double hook alerts", true)
-    private val party = toggle("party_chat", "prefill party message")
-    private val sound = toggle("sound", "alert sound", true)
-    private val othersRare = toggle("others_rare", "nearby rare creatures from others")
+    private val rare = toggle("rare", "Creature Alerts", true)
+    private val creatures = multiSelect("creatures", "Alert For", FishingParsers.seaCreatures, defaultAlertCreatures)
+    private val double = toggle("double_hook", "Double Hook Alerts", true)
+    private val party = toggle("party_chat", "Prefill Party Message")
+    private val sound = toggle("sound", "Alert Sound", true)
+    private val othersRare = toggle("others_rare", "Nearby Rare Creatures from Others")
     private val catchChat = group("Chat") {
-        dropdown("catch_chat", "catch message", CatchChat.entries.map { it.label }, CatchChat.NORMAL.label)
+        dropdown("catch_chat", "Catch Message", CatchChat.entries.map { it.label }, CatchChat.NORMAL.label)
     }
 
-    private val vanquisher = toggle("vanquisher", "vanquisher alert")
+    private val vanquisher = toggle("vanquisher", "Vanquisher Alert")
 
-    private val killTime = group("Own rare creatures") { toggle("kill_time", "kill time in chat", true) }
-    private val healthHud = group("Own rare creatures") {
-        hud("own_health", "own sea creature hp", HudBounds(x = 0f, y = 42f, anchor = HudAnchor.TOP_CENTER), listOf("Lord Jawbus: 69M/100M, 00:42"))
+    private val killTime = group("Own Rare Creatures") { toggle("kill_time", "Kill Time in Chat", true) }
+    private val healthHud = group("Own Rare Creatures") {
+        hud("own_health", "Own Sea Creature HP", HudBounds(x = 0f, y = 42f, anchor = HudAnchor.TOP_CENTER), listOf("Lord Jawbus: 69M/100M, 00:42"))
     }
-    private val healthRows = group("Own rare creatures") { slider("health_rows", "creatures shown", 5.0, 1.0..20.0) }
+    private val healthRows = group("Own Rare Creatures") { slider("health_rows", "Creatures Shown", 5.0, 1.0..20.0) }
 
     private enum class CatchChat(val label: String) { NORMAL("normal"), SHORT("short"), HIDDEN("hidden") }
 

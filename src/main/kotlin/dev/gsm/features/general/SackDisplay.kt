@@ -32,10 +32,10 @@ internal object SackDisplay : Feature(
 
     private val display = hud("hud", "Sack Display", HudBounds(x = 8f, y = 114f),
         listOf("Enchanted Coal: 1,280 (2.9K)", "Hard Stone: 52,331 (1.1K)", "Total: 4K"))
-    private val chosenItems = text("items", "items (comma separated)")
+    private val chosenItems = text("items", "Items (comma separated)")
         .describedAs("blank shows the most valuable")
-    private val maxItems = slider("max_items", "max items shown", 10.0, 1.0..30.0)
-    private val showValue = toggle("show_value", "show value", true)
+    private val maxItems = slider("max_items", "Max Items Shown", 10.0, 1.0..30.0)
+    private val showValue = toggle("show_value", "Show Value", true)
 
     private val logger = LoggerFactory.getLogger(SackDisplay::class.java)
     private val profiles = StorageProfileSelector()
@@ -49,7 +49,7 @@ internal object SackDisplay : Feature(
     private var lastSaveAt = 0L
 
     init {
-        action("clear", "Clear sack data") { clearProfile() }.describedAs("for the current profile")
+        action("clear", "Clear Sack Data") { clearProfile() }.describedAs("for the current profile")
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }

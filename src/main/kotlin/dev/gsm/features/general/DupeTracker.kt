@@ -22,7 +22,7 @@ import net.minecraft.network.chat.Component
 internal object DupeTracker : Feature(
     "dupe_tracker", "Dupe Tracker", "warns when the same item uuid shows up twice", Category.ECONOMY,
 ) {
-    private val alert = toggle("alert", "actionbar alert", true)
+    private val alert = toggle("alert", "Actionbar Alert", true)
     private val sellers = DupeTrackerLogic.ListingSellers(SELLER_WINDOW_MS)
     private val alerted = HashSet<String>()
     private var screen: AbstractContainerScreen<*>? = null

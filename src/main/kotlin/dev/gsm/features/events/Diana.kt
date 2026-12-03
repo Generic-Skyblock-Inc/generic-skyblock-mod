@@ -71,47 +71,47 @@ internal object Diana : Feature(
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
     private val dianaHud = group("Display") {
-        hud("diana_hud", "diana tracker", HudBounds(x = 8f, y = 8f), listOf(
+        hud("diana_hud", "Diana Tracker", HudBounds(x = 8f, y = 8f), listOf(
             "chain: 2/4", "burrows: 12", "mobs: 23", "minos inquisitor: 1 (4 since)", "griffin feather x3: 45K",
             "minos relic x1: 1.2M", "coins: 340K", "profit: 1.6M", "per burrow: 133K",
         ))
     }
-    private val showLoot = group("Display") { toggle("show_loot", "show loot in tracker", true) }
-    private val mobPercentages = group("Display") { toggle("mob_percentages", "show rare mob percentages") }
-    private val highlightRareMobs = group("Display") { toggle("highlight_inquisitor", "highlight rare mobs", true) }
-    private val rareMobColor = group("Display") { color("inquisitor_color", "rare mob color", 0xFFFF6060.toInt()) }
+    private val showLoot = group("Display") { toggle("show_loot", "Show Loot in Tracker", true) }
+    private val mobPercentages = group("Display") { toggle("mob_percentages", "Show Rare Mob Percentages") }
+    private val highlightRareMobs = group("Display") { toggle("highlight_inquisitor", "Highlight Rare Mobs", true) }
+    private val rareMobColor = group("Display") { color("inquisitor_color", "Rare Mob Color", 0xFFFF6060.toInt()) }
 
-    private val burrowWaypoints = group("Burrows") { toggle("burrow_waypoints", "burrow waypoints", true) }
-    private val spadeGuess = group("Burrows") { toggle("spade_guess", "spade guess", true) }
-    private val arrowGuess = group("Burrows") { toggle("arrow_guess", "arrow guess", true) }
-    private val beacon = group("Burrows") { toggle("beacon", "beacon line", true) }
-    private val useSpadeReminder = group("Burrows") { toggle("use_spade_reminder", "use spade reminder", true) }
-    private val startColor = group("Burrows") { color("start_color", "start color", 0xFF55FF55.toInt()) }
-    private val mobColor = group("Burrows") { color("mob_color", "mob color", 0xFFFF5555.toInt()) }
-    private val treasureColor = group("Burrows") { color("treasure_color", "treasure color", 0xFFFFAA00.toInt()) }
-    private val guessColor = group("Burrows") { color("guess_color", "guess color", 0xFFFFFFFF.toInt()) }
-    private val warpKey = group("Burrows") { keybind("warp_key", "warp to guess key") }
-    private val warps = group("Burrows") { multiSelect("warps", "warps you have", DianaWarps.names, DianaWarps.names.toSet()) }
-    private val clearOnWorldChange = group("Burrows") { toggle("clear_on_world_change", "clear burrows on every world change") }
+    private val burrowWaypoints = group("Burrows") { toggle("burrow_waypoints", "Burrow Waypoints", true) }
+    private val spadeGuess = group("Burrows") { toggle("spade_guess", "Spade Guess", true) }
+    private val arrowGuess = group("Burrows") { toggle("arrow_guess", "Arrow Guess", true) }
+    private val beacon = group("Burrows") { toggle("beacon", "Beacon Line", true) }
+    private val useSpadeReminder = group("Burrows") { toggle("use_spade_reminder", "Use Spade Reminder", true) }
+    private val startColor = group("Burrows") { color("start_color", "Start Color", 0xFF55FF55.toInt()) }
+    private val mobColor = group("Burrows") { color("mob_color", "Mob Color", 0xFFFF5555.toInt()) }
+    private val treasureColor = group("Burrows") { color("treasure_color", "Treasure Color", 0xFFFFAA00.toInt()) }
+    private val guessColor = group("Burrows") { color("guess_color", "Guess Color", 0xFFFFFFFF.toInt()) }
+    private val warpKey = group("Burrows") { keybind("warp_key", "Warp to Guess Key") }
+    private val warps = group("Burrows") { multiSelect("warps", "Warps You Have", DianaWarps.names, DianaWarps.names.toSet()) }
+    private val clearOnWorldChange = group("Burrows") { toggle("clear_on_world_change", "Clear Burrows on Every World Change") }
 
-    private val rareMobAlert = group("Alerts") { toggle("inquisitor_alert", "rare mob popup", true) }
-    private val griffinWarning = group("Alerts") { toggle("griffin_warning", "griffin pet warning", true) }
-    private val sphinxAnswer = group("Alerts") { toggle("sphinx_answer", "sphinx answer", true) }
-    private val hideCommonMobChat = group("Chat") { toggle("hide_common_mob_chat", "hide common mob dig messages") }
+    private val rareMobAlert = group("Alerts") { toggle("inquisitor_alert", "Rare Mob Popup", true) }
+    private val griffinWarning = group("Alerts") { toggle("griffin_warning", "Griffin Pet Warning", true) }
+    private val sphinxAnswer = group("Alerts") { toggle("sphinx_answer", "Sphinx Answer", true) }
+    private val hideCommonMobChat = group("Chat") { toggle("hide_common_mob_chat", "Hide Common Mob Dig Messages") }
     private val muteSpade = group("Sounds") {
-        toggle("mute_spade", "mute spade sounds").describedAs("mutes the spade dings and bugged music")
+        toggle("mute_spade", "Mute Spade Sounds").describedAs("mutes the spade dings and bugged music")
     }
 
     private val shareRareMobCoords = group("Party Chat") {
-        toggle("share_inquisitor_coords", "share rare mob coordinates", default = false)
+        toggle("share_inquisitor_coords", "Share Rare Mob Coordinates", default = false)
             .describedAs("click the chat message to send your coords to party")
     }
-    private val partyMobWaypoints = group("Party Chat") { toggle("party_mob_waypoints", "waypoints for shared rare mobs", true) }
+    private val partyMobWaypoints = group("Party Chat") { toggle("party_mob_waypoints", "Waypoints for Shared Rare Mobs", true) }
     private val sharedMobTypes = group("Party Chat") {
-        multiSelect("shared_mob_types", "mobs to share", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
+        multiSelect("shared_mob_types", "Mobs to Share", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
     }
     private val receivedMobTypes = group("Party Chat") {
-        multiSelect("received_mob_types", "mobs to show from party", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
+        multiSelect("received_mob_types", "Mobs to Show from Party", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
     }
 
     private val SPADES = setOf("ANCESTRAL_SPADE", "ARCHAIC_SPADE", "DEIFIC_SPADE")
@@ -147,8 +147,8 @@ internal object Diana : Feature(
     private var marks = emptyList<MiningWaypointRender.Mark>()
 
     init {
-        group("Burrows") { action("clear", "clear burrows") { clearBurrows() } }
-        group("Display") { action("reset_tracker", "reset tracker") { session = DianaLogic.Session() } }
+        group("Burrows") { action("clear", "Clear Burrows") { clearBurrows() } }
+        group("Display") { action("reset_tracker", "Reset Tracker") { session = DianaLogic.Session() } }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
             if (hideCommonMobChat.value && DianaLogic.isCommonMobDig(check.message.plain)) check.hide()

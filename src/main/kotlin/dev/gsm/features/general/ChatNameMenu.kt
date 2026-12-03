@@ -29,10 +29,10 @@ import kotlin.math.floor
 internal object ChatNameMenu : Feature(
     "chat_name_menu", "Chat Name Menu", "right click a name in chat for player actions", Category.CHAT,
 ) {
-    private val rightClick = toggle("right_click", "open with right click", true)
-    private val menuKey = keybind("menu_key", "open menu key")
+    private val rightClick = toggle("right_click", "Open with Right Click", true)
+    private val menuKey = keybind("menu_key", "Open Menu Key")
     private val shownActions = multiSelect(
-        "actions", "actions", NameAction.entries.map(NameAction::label), NameAction.entries.mapTo(mutableSetOf(), NameAction::label),
+        "actions", "Actions", NameAction.entries.map(NameAction::label), NameAction.entries.mapTo(mutableSetOf(), NameAction::label),
     )
     private var menu: OpenMenu? = null
 

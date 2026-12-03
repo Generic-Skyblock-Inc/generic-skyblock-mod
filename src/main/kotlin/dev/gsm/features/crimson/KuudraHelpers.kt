@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
 
 @GsmFeature
 internal object KuudraHelpers : Feature(
-    "kuudra_helpers", "Kuudra Helpers", "small kuudra helpers", Category.CRIMSON,
+    "kuudra_helpers", "Kuudra Helpers", "pearl lineups, safe spots, hitbox and fight alerts", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.KUUDRA), defaultEnabled = true,
 ) {
     private const val KUUDRA_SIZE = 30
@@ -45,28 +45,28 @@ internal object KuudraHelpers : Feature(
     private const val SPOT_LABEL_RANGE_SQ = 48.0 * 48.0
     private const val AIM_MARKER_SIZE = 0.12
 
-    private val pearlWaypoints = group("Pearls") { toggle("pearl_waypoints", "Pearl lineups", true) }
+    private val pearlWaypoints = group("Pearls") { toggle("pearl_waypoints", "Pearl Lineups", true) }
     private val hideFarPearls = group("Pearls") {
-        toggle("hide_far_pearls", "Only closest lineup", true).describedAs("only shows targets for the pre spot youre nearest to")
+        toggle("hide_far_pearls", "Only Closest Lineup", true).describedAs("only shows targets for the pre spot youre nearest to")
     }
     private val dynamicPearls = group("Pearls") {
-        toggle("dynamic_pearls", "Dynamic pearl aim", false).describedAs("aim markers that land on the drop off")
+        toggle("dynamic_pearls", "Dynamic Pearl Aim", false).describedAs("aim markers that land on the drop off")
     }
     private val cratePriority = group("Pearls") {
-        toggle("crate_priority", "Crate priority", true).describedAs("tells you which crate to grab when someone has no pre")
+        toggle("crate_priority", "Crate Priority", true).describedAs("tells you which crate to grab when someone has no pre")
     }
-    private val safeSpots = group("Waypoints") { toggle("safe_spots", "Safe and pearl spots", false) }
-    private val kuudraHighlight = group("Highlight") { toggle("kuudra_highlight", "Kuudra hitbox", true) }
-    private val kuudraColor = group("Highlight") { color("kuudra_color", "Kuudra color", 0xFFF7510F.toInt()) }
+    private val safeSpots = group("Waypoints") { toggle("safe_spots", "Safe and Pearl Spots", false) }
+    private val kuudraHighlight = group("Highlight") { toggle("kuudra_highlight", "Kuudra Hitbox", true) }
+    private val kuudraColor = group("Highlight") { color("kuudra_color", "Kuudra Color", 0xFFF7510F.toInt()) }
     private val arrowPoisonWarning = group("Alerts") {
-        toggle("arrow_poison_warning", "Arrow poison warning", true).describedAs("checks for toxic arrow poison at run start and before dps")
+        toggle("arrow_poison_warning", "Arrow Poison Warning", true).describedAs("checks for toxic arrow poison at run start and before dps")
     }
-    private val arrowPoisonMinimum = group("Alerts") { slider("arrow_poison_minimum", "Low arrow poison below", 32.0, 1.0..256.0) }
+    private val arrowPoisonMinimum = group("Alerts") { slider("arrow_poison_minimum", "Low Arrow Poison Below", 32.0, 1.0..256.0) }
     private val dangerWarning = group("Alerts") {
-        toggle("danger_warning", "Danger warning", true).describedAs("warns when standing over a tentacle slam")
+        toggle("danger_warning", "Danger Warning", true).describedAs("warns when standing over a tentacle slam")
     }
-    private val lowHealthWarning = group("Alerts") { toggle("low_health_warning", "Low health warning", true) }
-    private val lowHealthPercent = group("Alerts") { slider("low_health_percent", "Low health below %", 30.0, 5.0..90.0) }
+    private val lowHealthWarning = group("Alerts") { toggle("low_health_warning", "Low Health Warning", true) }
+    private val lowHealthPercent = group("Alerts") { slider("low_health_percent", "Low Health Below %", 30.0, 5.0..90.0) }
 
     private val tracker = KuudraTracker()
     private val terracottaColors: Map<Block, DyeColor> = DyeColor.entries.associateBy { Blocks.DYED_TERRACOTTA.pick(it) }

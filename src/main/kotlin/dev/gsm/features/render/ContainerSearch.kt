@@ -82,14 +82,14 @@ internal object ContainerSearch : Feature(
     private const val SURFACE_PADDING = 2f
     private const val FOCUS_RING = 2.5f
 
-    private val dimNonMatches = toggle("dim_non_matches", "dim non matches", true)
-    private val searchLore = toggle("search_lore", "search lore", true)
-    private val searchPlayerInventory = toggle("search_player_inventory", "search player inventory", true)
-    private val keepQueryAcrossScreens = toggle("keep_query_across_screens", "keep search between screens")
-    private val matchColor = color("match_color", "match color", 0xFF72DDB3.toInt())
-    private val dimAlpha = slider("dim_alpha", "dim opacity", 0.62, 0.2..0.85)
-    private val focusKey = keybind("focus_key", "search key", "key.keyboard.f").describedAs("hold ctrl")
-    private val bar = hud("bar", "search bar", ContainerSearchBar.defaultBounds)
+    private val dimNonMatches = toggle("dim_non_matches", "Dim Non Matches", true)
+    private val searchLore = toggle("search_lore", "Search Lore", true)
+    private val searchPlayerInventory = toggle("search_player_inventory", "Search Player Inventory", true)
+    private val keepQueryAcrossScreens = toggle("keep_query_across_screens", "Keep Search Between Screens")
+    private val matchColor = color("match_color", "Match Color", 0xFF72DDB3.toInt())
+    private val dimAlpha = slider("dim_alpha", "Dim Opacity", 0.62, 0.2..0.85)
+    private val focusKey = keybind("focus_key", "Search Key", "key.keyboard.f").describedAs("hold ctrl")
+    private val bar = hud("bar", "Search Bar", ContainerSearchBar.defaultBounds)
     private val state = ContainerSearchState(SearchFocus.containers) { listener, focused ->
         Minecraft.getInstance().onTextInputFocusChange(listener, focused)
     }

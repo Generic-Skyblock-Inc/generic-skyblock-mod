@@ -31,17 +31,17 @@ import kotlin.math.floor
 
 @GsmFeature
 internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, search and timestamps", Category.CHAT) {
-    private val copyOnRightClick = group("copy") { toggle("copy_right_click", "right click to copy", true) }
-    private val copyKey = group("copy") { keybind("copy_key", "copy hovered message key") }
-    private val peekKey = group("peek") { keybind("peek_key", "peek chat key") }
-    private val searchKey = group("search") { keybind("search_key", "open chat search key") }
-    private val timestamps = group("timestamps") { toggle("timestamps", "show timestamps") }
-    private val timestampFormat = group("timestamps") {
-        dropdown("timestamp_format", "format", TimestampFormat.entries.map(TimestampFormat::label), TimestampFormat.H24.label)
+    private val copyOnRightClick = group("Copy") { toggle("copy_right_click", "Right Click to Copy", true) }
+    private val copyKey = group("Copy") { keybind("copy_key", "Copy Hovered Message Key") }
+    private val peekKey = group("Peek") { keybind("peek_key", "Peek Chat Key") }
+    private val searchKey = group("Search") { keybind("search_key", "Open Chat Search Key") }
+    private val timestamps = group("Timestamps") { toggle("timestamps", "Show Timestamps") }
+    private val timestampFormat = group("Timestamps") {
+        dropdown("timestamp_format", "Format", TimestampFormat.entries.map(TimestampFormat::label), TimestampFormat.H24.label)
     }
-    private val timestampSeconds = group("timestamps") { toggle("timestamp_seconds", "show seconds") }
-    private val historyLines = group("history") { slider("history_lines", "chat history lines", VANILLA_HISTORY.toDouble(), 100.0..2000.0) }
-    private val keepOnDisconnect = group("history") { toggle("keep_on_disconnect", "keep chat when you leave a server") }
+    private val timestampSeconds = group("Timestamps") { toggle("timestamp_seconds", "Show Seconds") }
+    private val historyLines = group("History") { slider("history_lines", "Chat History Lines", VANILLA_HISTORY.toDouble(), 100.0..2000.0) }
+    private val keepOnDisconnect = group("History") { toggle("keep_on_disconnect", "Keep Chat When You Leave a Server") }
     internal val history = ChatHistory(HISTORY_SIZE)
     private val stacker = ChatStacker(STACK_WINDOW_MS)
     private val rawText = WeakHashMap<Component, String>()
@@ -50,7 +50,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
     private var peekKeyCode = InputConstants.UNKNOWN.value
 
     init {
-        action("open_search", "open chat search") { openSearch() }
+        action("open_search", "Open Chat Search") { openSearch() }
         GsmMod.events.subscribe<KeyPressEvent>(priority = 10, enabledCheck = { enabled }) { event ->
             val client = Minecraft.getInstance()
             val screen = client.gui.screen()

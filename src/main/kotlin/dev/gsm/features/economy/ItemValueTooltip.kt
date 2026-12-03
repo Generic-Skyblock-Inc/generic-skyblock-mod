@@ -28,17 +28,17 @@ import java.util.Locale
 internal object ItemValueTooltip : Feature(
     "item_value_tooltip", "Item Value", "shows market prices on items", Category.ECONOMY,
 ) {
-    private val bazaar = toggle("bazaar", "bazaar", true)
-    private val lowestBin = toggle("lowest_bin", "lowest bin", true)
-    private val avgBin = toggle("avg_bin", "avg bin", true).describedAs("1d 3d and 7d average from gsm price history")
-    private val stackTotal = toggle("stack_total", "stack total", true)
-    private val npcSellPrice = toggle("npc_sell_price", "npc sell price", true)
-    private val craftCost = toggle("craft_cost", "craft cost", true)
-    private val estimatedValue = toggle("estimated_value", "estimated value", true)
-    private val valueBreakdown = toggle("value_breakdown", "value breakdown", true).describedAs("hold shift to show")
-    private val obtainedDate = toggle("obtained_date", "obtained date", true)
-    private val itemAge = toggle("item_age", "item age")
-    private val onlyOnShift = toggle("only_on_shift", "only while holding shift")
+    private val bazaar = toggle("bazaar", "Bazaar", true)
+    private val lowestBin = toggle("lowest_bin", "Lowest BIN", true)
+    private val avgBin = toggle("avg_bin", "Avg BIN", true).describedAs("1d 3d and 7d average from gsm price history")
+    private val stackTotal = toggle("stack_total", "Stack Total", true)
+    private val npcSellPrice = toggle("npc_sell_price", "NPC Sell Price", true)
+    private val craftCost = toggle("craft_cost", "Craft Cost", true)
+    private val estimatedValue = toggle("estimated_value", "Estimated Value", true)
+    private val valueBreakdown = toggle("value_breakdown", "Value Breakdown", true).describedAs("hold shift to show")
+    private val obtainedDate = toggle("obtained_date", "Obtained Date", true)
+    private val itemAge = toggle("item_age", "Item Age")
+    private val onlyOnShift = toggle("only_on_shift", "Only While Holding Shift")
 
     private val valueRules = SkyHanniRepo.constant("Items", ItemValueRules::parseItems)
     private val stackingEnchants = SkyHanniRepo.constant("Enchants", ItemValueRules::parseStackingEnchants)

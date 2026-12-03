@@ -43,16 +43,16 @@ internal object AuctionHelpers : Feature(
     private const val OUTBID_COLOR = 0xFFFF5555.toInt()
     private const val EXPIRED_COLOR = 0xFFFFAA00.toInt()
 
-    private val autoCopyUnderbid = group("underbid") { toggle("auto_copy_underbid", "copy underbid price", true) }
+    private val autoCopyUnderbid = group("Underbid") { toggle("auto_copy_underbid", "Copy Underbid Price", true) }
         .describedAs("copies lowest bin minus one for the auction item")
-    private val copyKey = group("underbid") { keybind("copy_underbid_key", "copy underbid key") }
-    private val fillPriceSign = group("underbid") { toggle("fill_price_sign", "fill auction price sign", true) }
-    private val outbidAlert = group("Alerts") { toggle("outbid_alert", "Outbid alert", true) }
-    private val soldAlert = group("Alerts") { toggle("sold_alert", "Sold alert", true) }
-    private val expiredAlert = group("Alerts") { toggle("expired_alert", "Expired alert", true) }
+    private val copyKey = group("Underbid") { keybind("copy_underbid_key", "Copy Underbid Key") }
+    private val fillPriceSign = group("Underbid") { toggle("fill_price_sign", "Fill Auction Price Sign", true) }
+    private val outbidAlert = group("Alerts") { toggle("outbid_alert", "Outbid Alert", true) }
+    private val soldAlert = group("Alerts") { toggle("sold_alert", "Sold Alert", true) }
+    private val expiredAlert = group("Alerts") { toggle("expired_alert", "Expired Alert", true) }
     private val display = hud("hud", "Your Auctions", HudBounds(x = 8f, y = 104f),
         listOf("Hyperion 950M 11h 4m", "Wither Relic 12.5M sold"))
-    private val maxLines = slider("max_lines", "Max lines", 8.0, 1.0..20.0)
+    private val maxLines = slider("max_lines", "Max Lines", 8.0, 1.0..20.0)
 
     private val store by lazy {
         EconomyStore(

@@ -26,8 +26,8 @@ internal object VanquisherAlert : Feature(
 ) {
     private const val VANQUISHER_LIFETIME_MS = 60_000L
 
-    private val waypoint = toggle("vanquisher_waypoint", "vanquisher waypoint", true)
-    private val shareVanquisherCoords = toggle("share_vanquisher_coords", "share coords in party chat", default = false)
+    private val waypoint = toggle("vanquisher_waypoint", "Vanquisher Waypoint", true)
+    private val shareVanquisherCoords = toggle("share_vanquisher_coords", "Share Coords in Party Chat", default = false)
 
     val active: Boolean
         get() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE

@@ -48,22 +48,22 @@ internal object Hoppity : Feature(
     defaultEnabled = true,
 ) {
     private val hoppityHud = group("Egg Hunt") {
-        hud("hoppity_hud", "Chocolate eggs", HudBounds(x = 8f, y = 124f), listOf("Uncollected: Lunch", "Collected: Breakfast"))
+        hud("hoppity_hud", "Chocolate Eggs", HudBounds(x = 8f, y = 124f), listOf("Uncollected: Lunch", "Collected: Breakfast"))
     }
-    private val eggSpawnAlerts = group("Egg Hunt") { toggle("egg_spawn_alerts", "Egg spawn popups", true) }
+    private val eggSpawnAlerts = group("Egg Hunt") { toggle("egg_spawn_alerts", "Egg Spawn Popups", true) }
     private val eggLocator = group("Egg Hunt") {
-        toggle("egg_locator", "egg locator waypoint", true)
+        toggle("egg_locator", "Egg Locator Waypoint", true)
     }
     private val eggFinder = group("Egg Hunt") {
-        toggle("egg_finder", "visible egg waypoints", true)
+        toggle("egg_finder", "Visible Egg Waypoints", true)
     }
-    private val compactChat = group("Chat") { toggle("compact_chat", "compact hoppity chat") }
-    private val callWarning = group("Chat") { toggle("call_warning", "hoppity call warning", true) }
-    private val eventSummary = group("Summary") { toggle("event_summary", "summary when the hunt ends", true) }
-    private val factoryBestUpgrade = group("Chocolate Factory") { toggle("factory_best_upgrade", "Highlight best upgrade", true) }
-    private val strayRabbitAlert = group("Chocolate Factory") { toggle("stray_rabbit_alert", "Stray rabbit alert", true) }
-    private val strayRabbitSound = group("Chocolate Factory") { toggle("stray_rabbit_sound", "stray rabbit sound", true) }
-    private val timeTowerReminder = group("Chocolate Factory") { toggle("time_tower_reminder", "time tower reminder", true) }
+    private val compactChat = group("Chat") { toggle("compact_chat", "Compact Hoppity Chat") }
+    private val callWarning = group("Chat") { toggle("call_warning", "Hoppity Call Warning", true) }
+    private val eventSummary = group("Summary") { toggle("event_summary", "Summary When the Hunt Ends", true) }
+    private val factoryBestUpgrade = group("Chocolate Factory") { toggle("factory_best_upgrade", "Highlight Best Upgrade", true) }
+    private val strayRabbitAlert = group("Chocolate Factory") { toggle("stray_rabbit_alert", "Stray Rabbit Alert", true) }
+    private val strayRabbitSound = group("Chocolate Factory") { toggle("stray_rabbit_sound", "Stray Rabbit Sound", true) }
+    private val timeTowerReminder = group("Chocolate Factory") { toggle("time_tower_reminder", "Time Tower Reminder", true) }
 
     private data class LocatorGuess(val position: BlockPos, val expiresAt: Long)
 
@@ -89,7 +89,7 @@ internal object Hoppity : Feature(
     private var ticks = 0
 
     init {
-        group("Summary") { action("show_summary", "show summary") { showSummary() } }
+        group("Summary") { action("show_summary", "Show Summary") { showSummary() } }
         listen<ChatReceiveCheck>(GsmMod.events, handler = ::filterChat)
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderFactory)

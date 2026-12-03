@@ -16,13 +16,13 @@ internal object DungeonRunStats : Feature(
     "dungeon_run_stats", "Dungeon Run Stats", "class milestone and essence for the run", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val milestones = group("milestone") { toggle("milestone", "class milestone", true) }
-    private val milestoneHud = group("milestone") {
-        hud("milestone_hud", "class milestone", HudBounds(x = 8f, y = 208f), listOf("mage milestone: 3/9"))
+    private val milestones = group("Milestone") { toggle("milestone", "Class Milestone", true) }
+    private val milestoneHud = group("Milestone") {
+        hud("milestone_hud", "Class Milestone", HudBounds(x = 8f, y = 208f), listOf("mage milestone: 3/9"))
     }
-    private val essence = group("essence") { toggle("essence", "essence this run", true) }
-    private val essenceHud = group("essence") {
-        hud("essence_hud", "essence", HudBounds(x = 8f, y = 208f),
+    private val essence = group("Essence") { toggle("essence", "Essence This Run", true) }
+    private val essenceHud = group("Essence") {
+        hud("essence_hud", "Essence", HudBounds(x = 8f, y = 208f),
             listOf("wither essence: 14", "undead essence: 6", "bonus wither found: 2"))
     }
 

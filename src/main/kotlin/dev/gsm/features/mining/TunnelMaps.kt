@@ -24,12 +24,12 @@ internal object TunnelMaps : Feature(
     "tunnel_maps", "Tunnel Maps", "routes to glacite tunnels spots", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS),
 ) {
-    private val target = dropdown("target", "target", TunnelMapsLogic.targets, TunnelMapsLogic.COMMISSION)
+    private val target = dropdown("target", "Target", TunnelMapsLogic.targets, TunnelMapsLogic.COMMISSION)
         .describedAs("uses your first unfinished gemstone commission")
-    private val nextSpot = keybind("next_spot", "next spot key")
-    private val gemstoneColors = toggle("gemstone_colors", "gemstone path colors", true)
-    private val pathColor = color("path_color", "path color", ARGB.opaque(DEFAULT_COLOR))
-    private val pathWidth = slider("path_width", "path width", 3.0, 1.0..8.0)
+    private val nextSpot = keybind("next_spot", "Next Spot Key")
+    private val gemstoneColors = toggle("gemstone_colors", "Gemstone Path Colors", true)
+    private val pathColor = color("path_color", "Path Color", ARGB.opaque(DEFAULT_COLOR))
+    private val pathWidth = slider("path_width", "Path Width", 3.0, 1.0..8.0)
 
     private val graph by lazy {
         val text = checkNotNull(TunnelMaps::class.java.getResourceAsStream(GRAPH_RESOURCE)) { "Missing $GRAPH_RESOURCE" }

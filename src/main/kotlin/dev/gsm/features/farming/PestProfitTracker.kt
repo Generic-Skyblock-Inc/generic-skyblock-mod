@@ -21,11 +21,11 @@ import java.util.Locale
 internal object PestProfitTracker : Feature(
     "pest_profit_tracker", "Pest Profit Tracker", "value of your pest drops", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("pest_profit", "pest profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
+    private val display = hud("pest_profit", "Pest Profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
         "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
     ))
-    private val rows = slider("rows", "items shown", 8.0, 1.0..30.0)
-    private val hideChat = toggle("hide_chat", "hide pest drop chat")
+    private val rows = slider("rows", "Items Shown", 8.0, 1.0..30.0)
+    private val hideChat = toggle("hide_chat", "Hide Pest Drop Chat")
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
 
@@ -45,7 +45,7 @@ internal object PestProfitTracker : Feature(
                 GardenProfileStore.update { it.copy(pestProfit = PestProfitLogic.recordSpray(it.pestProfit, spray.bait, spray.amount)) }
             }
         }
-        action("reset", "reset pest profit") { GardenProfileStore.update { it.copy(pestProfit = PestProfitStats()) } }
+        action("reset", "Reset Pest Profit") { GardenProfileStore.update { it.copy(pestProfit = PestProfitStats()) } }
         HudManager.registerTextHud(this, display, ::lines)
     }
 

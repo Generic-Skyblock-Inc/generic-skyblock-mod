@@ -29,10 +29,10 @@ internal object MetalDetector : Feature(
     "metal_detector", "Metal Detector Solver", "finds the divan treasure",
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
-    private val beacon = toggle("beacon", "Beacon line", true)
-    private val foundAlert = toggle("found_alert", "show title when treasure is located", true)
-    private val timeTaken = toggle("time_taken", "Show time taken")
-    private val muteDetector = toggle("mute_detector", "Mute metal detector")
+    private val beacon = toggle("beacon", "Beacon Line", true)
+    private val foundAlert = toggle("found_alert", "Show Title When Treasure Is Located", true)
+    private val timeTaken = toggle("time_taken", "Show Time Taken")
+    private val muteDetector = toggle("mute_detector", "Mute Metal Detector")
 
     private val solver = MetalDetectorLogic.Solver()
     private var center: Position? = null

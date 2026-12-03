@@ -59,47 +59,47 @@ internal object DungeonMap : Feature(
     "dungeon_map", "Dungeon Map", "live map of the run", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val mapHud = hud("map_hud", "dungeon map", HudBounds(x = 8f, y = 8f))
-    private val mapSize = slider("map_size", "map size", 136.0, 96.0..220.0)
-    private val showScoreFooter = toggle("show_score_footer", "score footer", true)
-    private val showPlayerArrows = toggle("show_player_arrows", "player arrows", true)
-    private val showRoomLabels = toggle("show_room_labels", "room labels", true)
-    private val roomText = dropdown("room_text", "room text", RoomTextMode.entries.map { it.label }, RoomTextMode.NAME_AND_SECRETS.label)
-    private val hideInBoss = toggle("hide_in_boss", "hide in boss")
-    private val bossPeekKey = keybind("boss_peek_key", "hold to show in boss")
-    private val backgroundAlpha = slider("background_alpha", "background opacity", 0.72, 0.2..0.95)
-    private val showBorder = toggle("show_border", "border", true)
-    private val showCheckmarks = toggle("show_checkmarks", "checkmarks", true)
-    private val checkmarkScale = slider("checkmark_scale", "checkmark size", 1.0, 0.5..2.0)
-    private val roomTextScale = slider("room_text_scale", "room text size", 1.0, 0.5..1.5)
-    private val doorWidth = slider("door_width", "door width", 0.38, 0.2..0.7)
-    private val markerScale = group("players") { slider("marker_scale", "marker size", 1.0, 0.5..2.0) }
-    private val playerHeads = group("players") { toggle("player_heads", "player heads", true) }
-    private val playerNames = group("players") {
-        dropdown("player_names", "player names", PlayerNameMode.entries.map { it.label }, PlayerNameMode.HOLDING_LEAP.label)
+    private val mapHud = hud("map_hud", "Dungeon Map", HudBounds(x = 8f, y = 8f))
+    private val mapSize = slider("map_size", "Map Size", 136.0, 96.0..220.0)
+    private val showScoreFooter = toggle("show_score_footer", "Score Footer", true)
+    private val showPlayerArrows = toggle("show_player_arrows", "Player Arrows", true)
+    private val showRoomLabels = toggle("show_room_labels", "Room Labels", true)
+    private val roomText = dropdown("room_text", "Room Text", RoomTextMode.entries.map { it.label }, RoomTextMode.NAME_AND_SECRETS.label)
+    private val hideInBoss = toggle("hide_in_boss", "Hide in Boss")
+    private val bossPeekKey = keybind("boss_peek_key", "Hold to Show in Boss")
+    private val backgroundAlpha = slider("background_alpha", "Background Opacity", 0.72, 0.2..0.95)
+    private val showBorder = toggle("show_border", "Border", true)
+    private val showCheckmarks = toggle("show_checkmarks", "Checkmarks", true)
+    private val checkmarkScale = slider("checkmark_scale", "Checkmark Size", 1.0, 0.5..2.0)
+    private val roomTextScale = slider("room_text_scale", "Room Text Size", 1.0, 0.5..1.5)
+    private val doorWidth = slider("door_width", "Door Width", 0.38, 0.2..0.7)
+    private val markerScale = group("Players") { slider("marker_scale", "Marker Size", 1.0, 0.5..2.0) }
+    private val playerHeads = group("Players") { toggle("player_heads", "Player Heads", true) }
+    private val playerNames = group("Players") {
+        dropdown("player_names", "Player Names", PlayerNameMode.entries.map { it.label }, PlayerNameMode.HOLDING_LEAP.label)
     }
-    private val nameScale = group("players") { slider("name_scale", "name size", 1.0, 0.5..2.0) }
-    private val classColoredNames = group("players") { toggle("class_colored_names", "class colored names") }
-    private val selfColor = group("players") { color("self_color", "you", 0xFFFFFF) }
-    private val teammateColor = group("players") { color("teammate_color", "teammates", 0x9BD9F5) }
-    private val roomColors = group("room colors") {
+    private val nameScale = group("Players") { slider("name_scale", "Name Size", 1.0, 0.5..2.0) }
+    private val classColoredNames = group("Players") { toggle("class_colored_names", "Class Colored Names") }
+    private val selfColor = group("Players") { color("self_color", "You", 0xFFFFFF) }
+    private val teammateColor = group("Players") { color("teammate_color", "Teammates", 0x9BD9F5) }
+    private val roomColors = group("Room Colors") {
         mapOf(
-            RoomType.ENTRANCE to color("entrance_color", "entrance", 0x36784F),
-            RoomType.NORMAL to color("normal_color", "normal", 0x785443),
-            RoomType.BLOOD to color("blood_color", "blood", 0xA12F3A),
-            RoomType.FAIRY to color("fairy_color", "fairy", 0xA95178),
-            RoomType.PUZZLE to color("puzzle_color", "puzzle", 0x76519F),
-            RoomType.TRAP to color("trap_color", "trap", 0x9F612E),
-            RoomType.YELLOW to color("yellow_color", "miniboss", 0x8A702A),
-            RoomType.UNEXPLORED to color("unexplored_color", "unexplored", 0x515761),
+            RoomType.ENTRANCE to color("entrance_color", "Entrance", 0x36784F),
+            RoomType.NORMAL to color("normal_color", "Normal", 0x785443),
+            RoomType.BLOOD to color("blood_color", "Blood", 0xA12F3A),
+            RoomType.FAIRY to color("fairy_color", "Fairy", 0xA95178),
+            RoomType.PUZZLE to color("puzzle_color", "Puzzle", 0x76519F),
+            RoomType.TRAP to color("trap_color", "Trap", 0x9F612E),
+            RoomType.YELLOW to color("yellow_color", "Miniboss", 0x8A702A),
+            RoomType.UNEXPLORED to color("unexplored_color", "Unexplored", 0x515761),
         )
     }
-    private val doorColors = group("door colors") {
+    private val doorColors = group("Door Colors") {
         mapOf(
-            DoorType.NORMAL to color("normal_door_color", "normal", 0x8A7567),
-            DoorType.WITHER to color("wither_door_color", "wither", 0x0A0B0E),
-            DoorType.BLOOD to color("blood_door_color", "blood", 0xE84750),
-            DoorType.ENTRANCE to color("entrance_door_color", "entrance", 0x68C87F),
+            DoorType.NORMAL to color("normal_door_color", "Normal", 0x8A7567),
+            DoorType.WITHER to color("wither_door_color", "Wither", 0x0A0B0E),
+            DoorType.BLOOD to color("blood_door_color", "Blood", 0xE84750),
+            DoorType.ENTRANCE to color("entrance_door_color", "Entrance", 0x68C87F),
         )
     }
 

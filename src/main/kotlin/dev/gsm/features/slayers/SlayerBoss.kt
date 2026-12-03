@@ -77,27 +77,27 @@ internal object SlayerBoss : Feature(
     private const val KILLER_SPRING_COLOR = 0xFFFF8A3D.toInt()
 
     private val bossHud = group("HUD") {
-        hud("boss_hud", "Slayer boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
+        hud("boss_hud", "Slayer Boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "attunement: auric, firedust ✔",
                 "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"))
     }
-    private val spawnAndKillPopups = group("Alerts") { toggle("spawn_and_kill_popups", "Spawn and kill popups", true) }
-    private val highlightBoss = group("World Highlights") { toggle("highlight_boss", "Boss highlight", true) }
-    private val bossColor = group("World Highlights") { color("boss_color", "Boss color", 0xFFFF5252.toInt()) }
-    private val highlightMiniboss = group("World Highlights") { toggle("highlight_miniboss", "Miniboss highlight and alert", true) }
-    private val questMinibossesOnly = group("World Highlights") { toggle("quest_minibosses_only", "only minibosses of your quest") }
-    private val voidgloomHelpers = group("World Highlights") { toggle("voidgloom_helpers", "Voidgloom helpers", true) }
-    private val beaconColor = group("World Highlights") { color("beacon_color", "Beacon color", 0xFF49F5FF.toInt()) }
-    private val blazeHelpers = group("World Highlights") { toggle("blaze_helpers", "Blaze helpers", true) }
-    private val vampireHelpers = group("World Highlights") { toggle("vampire_helpers", "Vampire helpers", true) }
-    private val eggSacHits = group("Tarantula") { toggle("egg_sac_hits", "egg sac hits", true) }
-    private val hatchlingAlert = group("Tarantula") { toggle("hatchling_alert", "hatchling alert", true) }
-    private val firePitsWarning = group("Inferno") { toggle("fire_pits_warning", "fire pits warning", true) }
-    private val demonHud = group("Inferno") { toggle("demon_hud", "demon hp and timer", true) }
-    private val daggerHint = group("Inferno") { toggle("dagger_hint", "dagger to use", true) }
-    private val holyIceAlert = group("Riftstalker") { toggle("holy_ice_alert", "holy ice indicator", true) }
-    private val holyIceDelay = group("Riftstalker") { slider("holy_ice_delay", "holy ice delay ms", 250.0, 0.0..1_500.0) }
-    private val killerSprings = group("Riftstalker") { toggle("killer_spring_highlight", "killer spring highlight", true) }
+    private val spawnAndKillPopups = group("Alerts") { toggle("spawn_and_kill_popups", "Spawn and Kill Popups", true) }
+    private val highlightBoss = group("World Highlights") { toggle("highlight_boss", "Boss Highlight", true) }
+    private val bossColor = group("World Highlights") { color("boss_color", "Boss Color", 0xFFFF5252.toInt()) }
+    private val highlightMiniboss = group("World Highlights") { toggle("highlight_miniboss", "Miniboss Highlight and Alert", true) }
+    private val questMinibossesOnly = group("World Highlights") { toggle("quest_minibosses_only", "Only Minibosses of Your Quest") }
+    private val voidgloomHelpers = group("World Highlights") { toggle("voidgloom_helpers", "Voidgloom Helpers", true) }
+    private val beaconColor = group("World Highlights") { color("beacon_color", "Beacon Color", 0xFF49F5FF.toInt()) }
+    private val blazeHelpers = group("World Highlights") { toggle("blaze_helpers", "Blaze Helpers", true) }
+    private val vampireHelpers = group("World Highlights") { toggle("vampire_helpers", "Vampire Helpers", true) }
+    private val eggSacHits = group("Tarantula") { toggle("egg_sac_hits", "Egg Sac Hits", true) }
+    private val hatchlingAlert = group("Tarantula") { toggle("hatchling_alert", "Hatchling Alert", true) }
+    private val firePitsWarning = group("Inferno") { toggle("fire_pits_warning", "Fire Pits Warning", true) }
+    private val demonHud = group("Inferno") { toggle("demon_hud", "Demon HP and Timer", true) }
+    private val daggerHint = group("Inferno") { toggle("dagger_hint", "Dagger to Use", true) }
+    private val holyIceAlert = group("Riftstalker") { toggle("holy_ice_alert", "Holy Ice Indicator", true) }
+    private val holyIceDelay = group("Riftstalker") { slider("holy_ice_delay", "Holy Ice Delay (ms)", 250.0, 0.0..1_500.0) }
+    private val killerSprings = group("Riftstalker") { toggle("killer_spring_highlight", "Killer Spring Highlight", true) }
 
     private enum class Highlight {
         BOSS, MINIBOSS, BEACON, NUKEKUBI, FIRE_PILLAR, ICHOR, STEAK, KILLER_SPRING

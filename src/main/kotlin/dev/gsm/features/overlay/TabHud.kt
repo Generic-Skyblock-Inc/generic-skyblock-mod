@@ -41,13 +41,13 @@ internal object TabHud : Feature(
         "Election:", " Diana", " Ends In: 1d 3h",
     ).map { line -> listOf(HudSpan(line, if (line.startsWith(" ")) HudText.WHITE else HudText.YELLOW)) }
 
-    private val shownWidgets = multiSelect("widgets", "widgets", TabCategory.entries.map { it.label },
+    private val shownWidgets = multiSelect("widgets", "Widgets", TabCategory.entries.map { it.label },
         TabCategory.entries.filter { it != TabCategory.PLAYERS }.mapTo(linkedSetOf()) { it.label })
-    private val visibility = dropdown("visibility", "show", listOf(ALWAYS, WHILE_HELD), ALWAYS)
-    private val hideVanilla = toggle("hide_vanilla", "hide vanilla tab list", true)
+    private val visibility = dropdown("visibility", "Show", listOf(ALWAYS, WHILE_HELD), ALWAYS)
+    private val hideVanilla = toggle("hide_vanilla", "Hide Vanilla Tab List", true)
 
     private val widgets = TabCategory.entries.associateWithTo(EnumMap(TabCategory::class.java)) { category ->
-        group("widgets") { hud(category.name.lowercase(), category.label, defaultBounds(category)) }
+        group("Widgets") { hud(category.name.lowercase(), category.label, defaultBounds(category)) }
     }
     private val contents = EnumMap<TabCategory, HudContent>(TabCategory::class.java)
     private val previews = TabCategory.entries.associateWithTo(EnumMap(TabCategory::class.java)) { category ->

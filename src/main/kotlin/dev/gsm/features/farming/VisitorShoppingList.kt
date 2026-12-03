@@ -29,11 +29,11 @@ import java.util.Locale
 internal object VisitorShoppingList : Feature(
     "visitor_shopping_list", "Visitor Shopping List", "visitor items you still need", Category.FARMING,
 ) {
-    private val showPrices = toggle("show_prices", "show bazaar cost", true)
-    private val showInventory = toggle("show_inventory", "subtract inventory", true)
-    private val showNewVisitors = toggle("show_new_visitors", "show unopened visitors", true)
-    private val outsideGarden = toggle("outside_garden", "show outside the garden")
-    private val display = hud("shopping_list", "visitor shopping list", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT), listOf(
+    private val showPrices = toggle("show_prices", "Show Bazaar Cost", true)
+    private val showInventory = toggle("show_inventory", "Subtract Inventory", true)
+    private val showNewVisitors = toggle("show_new_visitors", "Show Unopened Visitors", true)
+    private val outsideGarden = toggle("outside_garden", "Show Outside the Garden")
+    private val display = hud("shopping_list", "Visitor Shopping List", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT), listOf(
         "Enchanted Potato: x320, 96k", "Wheat: x1,536, 4.6k (have 512)", "total: 100.6k", "unopened: Jerry",
     ))
     private val book = VisitorShoppingBook()

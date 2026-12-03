@@ -29,16 +29,16 @@ internal object Composter : Feature(
     "composter", "Composter", "composter levels and refill prices",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("composter_display", "composter", HudBounds(x = 0f, y = 68f, anchor = HudAnchor.TOP_CENTER), listOf(
+    private val display = hud("composter_display", "Composter", HudBounds(x = 0f, y = 68f, anchor = HudAnchor.TOP_CENTER), listOf(
         "Organic Matter: 120k/190k", "Fuel: 50k/190k", "Time Left: 3m 20s", "Stored Compost: 12", "Empty in: 2h 30m",
     ))
-    private val overlay = toggle("overlay", "refill prices in menu", true)
-    private val lowAlert = group("Low alert") { toggle("low_alert", "low composter alert") }
-    private val lowOrganicMatter = group("Low alert") {
-        slider("low_organic_matter", "organic matter below (k)", 20.0, 1.0..300.0)
+    private val overlay = toggle("overlay", "Refill Prices in Menu", true)
+    private val lowAlert = group("Low Alert") { toggle("low_alert", "Low Composter Alert") }
+    private val lowOrganicMatter = group("Low Alert") {
+        slider("low_organic_matter", "Organic Matter Below (k)", 20.0, 1.0..300.0)
     }
-    private val lowFuel = group("Low alert") { slider("low_fuel", "fuel below (k)", 20.0, 1.0..300.0) }
-    private val muteNoises = toggle("mute_composter_sounds", "mute composter sounds")
+    private val lowFuel = group("Low Alert") { slider("low_fuel", "Fuel Below (k)", 20.0, 1.0..300.0) }
+    private val muteNoises = toggle("mute_composter_sounds", "Mute Composter Sounds")
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var composter: GardenSuiteLogic.Composter? = null

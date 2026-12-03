@@ -27,8 +27,8 @@ import java.util.Locale
 
 @GsmFeature
 internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, umberella, totem and black hole timers", Category.GENERAL) {
-    private val showBuffs = toggle("show_buffs", "show buffs", true)
-    private val display = hud("hud", "deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
+    private val showBuffs = toggle("show_buffs", "Show Buffs", true)
+    private val display = hud("hud", "Deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
     private val known = mutableMapOf<Int, DeployableKind>()
     private var active = emptyList<DeployableSighting>()
     private var ticks = 0

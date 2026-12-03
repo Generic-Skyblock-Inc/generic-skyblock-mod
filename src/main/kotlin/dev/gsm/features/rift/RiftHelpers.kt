@@ -68,58 +68,58 @@ import java.util.Optional
 
 @GsmFeature
 internal object RiftHelpers : Feature(
-    "rift_helpers", "Rift Helpers", "small rift helpers", Category.GENERAL,
+    "rift_helpers", "Rift Helpers", "enigma souls, dance room, effigies, parkour and vampire", Category.GENERAL,
     setOf(SkyBlockIsland.RIFT),
 ) {
-    private val souls = group(SOULS) { toggle("enigma_souls", "Enigma soul waypoints", true) }
-    private val showFound = group(SOULS) { toggle("show_found", "Show found souls") }
-    private val missingColor = group(SOULS) { color("missing_color", "Missing color", 0xFF55FF55.toInt()) }
-    private val foundColor = group(SOULS) { color("found_color", "Found color", 0xFFFF5555.toInt()) }
-    private val soulMenu = group(SOULS) { toggle("soul_menu", "sync souls from rift guide", true) }
+    private val souls = group(SOULS) { toggle("enigma_souls", "Enigma Soul Waypoints", true) }
+    private val showFound = group(SOULS) { toggle("show_found", "Show Found Souls") }
+    private val missingColor = group(SOULS) { color("missing_color", "Missing Color", 0xFF55FF55.toInt()) }
+    private val foundColor = group(SOULS) { color("found_color", "Found Color", 0xFFFF5555.toInt()) }
+    private val soulMenu = group(SOULS) { toggle("soul_menu", "Sync Souls from Rift Guide", true) }
     private val mirrorverse = group(MIRRORVERSE) {
-        toggle("mirrorverse_waypoints", "Parkour routes", true).describedAs("marks the lava maze, upside down and turbulator blocks")
+        toggle("mirrorverse_waypoints", "Parkour Routes", true).describedAs("marks the lava maze, upside down and turbulator blocks")
     }
-    private val danceRoom = group(MIRRORVERSE) { toggle("dance_room", "Dance room instructions", true) }
+    private val danceRoom = group(MIRRORVERSE) { toggle("dance_room", "Dance Room Instructions", true) }
     private val danceHud = group(MIRRORVERSE) {
-        hud("dance_hud", "Dance room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Now: Sneak + Jump", "Next: Jump", "Then: Sneak"))
+        hud("dance_hud", "Dance Room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Now: Sneak + Jump", "Next: Jump", "Then: Sneak"))
     }
-    private val routeColor = group(MIRRORVERSE) { color("route_color", "Route color", 0xFFFF5555.toInt()) }
+    private val routeColor = group(MIRRORVERSE) { color("route_color", "Route Color", 0xFFFF5555.toInt()) }
     private val craftingRoom = group(MIRRORVERSE) {
-        toggle("crafting_room", "Crafting room mirror", true).describedAs("boxes where the mirrored mobs really are")
+        toggle("crafting_room", "Crafting Room Mirror", true).describedAs("boxes where the mirrored mobs really are")
     }
-    private val effigies = group(CHATEAU) { toggle("effigy_waypoints", "Blood effigy waypoints", true) }
-    private val healing = group(CHATEAU) { toggle("healing_alert", "Low health alert", true) }
-    private val healingThreshold = group(CHATEAU) { slider("healing_threshold", "Alert below (hearts)", 4.0, 1.0..20.0) }
+    private val effigies = group(CHATEAU) { toggle("effigy_waypoints", "Blood Effigy Waypoints", true) }
+    private val healing = group(CHATEAU) { toggle("healing_alert", "Low Health Alert", true) }
+    private val healingThreshold = group(CHATEAU) { slider("healing_threshold", "Alert Below (hearts)", 4.0, 1.0..20.0) }
     private val maniaFloor = group(CHATEAU) {
-        toggle("mania_floor", "Mania floor check", true).describedAs("shows if youre on green terracotta")
+        toggle("mania_floor", "Mania Floor Check", true).describedAs("shows if youre on green terracotta")
     }
-    private val maniaHud = group(CHATEAU) { hud("mania_hud", "Mania floor", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Mania: on green")) }
+    private val maniaHud = group(CHATEAU) { hud("mania_hud", "Mania Floor", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Mania: on green")) }
     private val blobbercyst = group(COLOSSEUM) { toggle("blobbercyst", "Highlight Blobbercyst", true) }
-    private val riftTimer = group(INFO) { toggle("rift_timer", "Rift timer", true) }
-    private val riftTimerMax = group(INFO) { toggle("rift_timer_max", "show highest time seen", true) }
-    private val motes = group(INFO) { toggle("motes_display", "Motes and session gain", true) }
-    private val ubikReminder = group(INFO) { toggle("ubik_reminder", "ubiks cube reminder", true) }
+    private val riftTimer = group(INFO) { toggle("rift_timer", "Rift Timer", true) }
+    private val riftTimerMax = group(INFO) { toggle("rift_timer_max", "Show Highest Time Seen", true) }
+    private val motes = group(INFO) { toggle("motes_display", "Motes and Session Gain", true) }
+    private val ubikReminder = group(INFO) { toggle("ubik_reminder", "Ubiks Cube Reminder", true) }
     private val riftHud = group(INFO) {
-        hud("rift_hud", "Rift info", HudBounds(x = 8f, y = 8f), listOf(
+        hud("rift_hud", "Rift Info", HudBounds(x = 8f, y = 8f), listOf(
             "Rift time: 6m 59s / 8m 0s (87%)", "+30s", "Motes: 137,242", "Session: +12,450 (31,125/h)", "Ubik: 1h 12m",
             "Timite: 1.4s",
         ))
     }
     private val kloon = group(WEST_VILLAGE) {
-        toggle("kloon_hacking", "Kloon hacking helper", true).describedAs("marks the right buttons and terminal color")
+        toggle("kloon_hacking", "Kloon Hacking Helper", true).describedAs("marks the right buttons and terminal color")
     }
-    private val verminCounter = group(WEST_VILLAGE) { toggle("vermin_counter", "Vermin counter", true) }
-    private val guntherRace = group(WEST_VILLAGE) { toggle("gunther_race", "Gunther race path", true) }
-    private val raceColor = group(WEST_VILLAGE) { color("race_color", "Race path color", 0xFF55FFFF.toInt()) }
+    private val verminCounter = group(WEST_VILLAGE) { toggle("vermin_counter", "Vermin Counter", true) }
+    private val guntherRace = group(WEST_VILLAGE) { toggle("gunther_race", "Gunther Race Path", true) }
+    private val raceColor = group(WEST_VILLAGE) { color("race_color", "Race Path Color", 0xFF55FFFF.toInt()) }
     private val agaricusCap = group(DREADFARM) {
-        toggle("agaricus_cap", "Agaricus cap timer", true).describedAs("look at a brown agaricus cap with the farming wand")
+        toggle("agaricus_cap", "Agaricus Cap Timer", true).describedAs("look at a brown agaricus cap with the farming wand")
     }
-    private val livingMetal = group(LIVING_CAVE) { toggle("living_metal", "Living metal helper", true) }
-    private val timite = group(MOUNTAINTOP) { toggle("timite_timer", "Timite evolve timer", true) }
-    private val larvas = group(WYLD_WOODS) { toggle("larva_highlight", "Larva highlight", true) }
-    private val odonatas = group(WYLD_WOODS) { toggle("odonata_highlight", "Odonata highlight", true) }
-    private val shyWarning = group(WYLD_WOODS) { toggle("shy_warning", "Shy crux warning", true) }
-    private val wyldColor = group(WYLD_WOODS) { color("wyld_color", "Highlight color", 0xFFFFAA00.toInt()) }
+    private val livingMetal = group(LIVING_CAVE) { toggle("living_metal", "Living Metal Helper", true) }
+    private val timite = group(MOUNTAINTOP) { toggle("timite_timer", "Timite Evolve Timer", true) }
+    private val larvas = group(WYLD_WOODS) { toggle("larva_highlight", "Larva Highlight", true) }
+    private val odonatas = group(WYLD_WOODS) { toggle("odonata_highlight", "Odonata Highlight", true) }
+    private val shyWarning = group(WYLD_WOODS) { toggle("shy_warning", "Shy Crux Warning", true) }
+    private val wyldColor = group(WYLD_WOODS) { color("wyld_color", "Highlight Color", 0xFFFFAA00.toInt()) }
 
     private val logger = LoggerFactory.getLogger("GSM Rift")
     private val routes: List<List<Position>> =
@@ -179,10 +179,10 @@ internal object RiftHelpers : Feature(
 
     init {
         group(SOULS) {
-            action("mark_nearest_found", "Mark nearest found") { markNearest(asFound = true) }
-            action("mark_nearest_missing", "Mark nearest missing") { markNearest(asFound = false) }
-            action("mark_all_found", "Mark all found") { markAll(asFound = true) }
-            action("mark_all_missing", "Mark all missing") { markAll(asFound = false) }
+            action("mark_nearest_found", "Mark Nearest Found") { markNearest(asFound = true) }
+            action("mark_nearest_missing", "Mark Nearest Missing") { markNearest(asFound = false) }
+            action("mark_all_found", "Mark All Found") { markAll(asFound = true) }
+            action("mark_all_missing", "Mark All Missing") { markAll(asFound = false) }
         }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->

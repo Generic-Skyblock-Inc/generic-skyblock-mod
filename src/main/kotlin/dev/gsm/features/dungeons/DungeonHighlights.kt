@@ -55,19 +55,19 @@ internal object DungeonHighlights : Feature(
     "dungeon_highlights", "Dungeon Highlights", "marks dungeon mobs and keys", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val highlightStarred = toggle("highlight_starred", "starred mobs and fels", true)
-    private val highlightMinibosses = toggle("highlight_minibosses", "minibosses", true)
-    private val highlightKeys = toggle("highlight_keys", "dropped keys", true)
-    private val keyToast = toggle("key_toast", "key drop popup", true)
-    private val highlightBats = toggle("highlight_bats", "secret bats", true)
-    private val highlightSkeletonMasters = toggle("highlight_skeleton_masters", "skeleton masters")
-    private val filled = toggle("filled", "filled boxes", true)
-    private val starredColor = color("starred_color", "starred mob color", 0xFFFFD36C.toInt())
-    private val minibossColor = color("miniboss_color", "miniboss color", 0xFFDC85FF.toInt())
-    private val keyColor = color("key_color", "wither key color", 0xFF58DDEB.toInt())
-    private val bloodKeyColor = color("blood_key_color", "blood key color", 0xFFF45762.toInt())
-    private val batColor = color("bat_color", "bat color", 0xFFC9FF59.toInt())
-    private val skeletonMasterColor = color("skeleton_master_color", "skeleton master color", 0xFFFF8A3D.toInt())
+    private val highlightStarred = toggle("highlight_starred", "Starred Mobs and Fels", true)
+    private val highlightMinibosses = toggle("highlight_minibosses", "Minibosses", true)
+    private val highlightKeys = toggle("highlight_keys", "Dropped Keys", true)
+    private val keyToast = toggle("key_toast", "Key Drop Popup", true)
+    private val highlightBats = toggle("highlight_bats", "Secret Bats", true)
+    private val highlightSkeletonMasters = toggle("highlight_skeleton_masters", "Skeleton Masters")
+    private val filled = toggle("filled", "Filled Boxes", true)
+    private val starredColor = color("starred_color", "Starred Mob Color", 0xFFFFD36C.toInt())
+    private val minibossColor = color("miniboss_color", "Miniboss Color", 0xFFDC85FF.toInt())
+    private val keyColor = color("key_color", "Wither Key Color", 0xFF58DDEB.toInt())
+    private val bloodKeyColor = color("blood_key_color", "Blood Key Color", 0xFFF45762.toInt())
+    private val batColor = color("bat_color", "Bat Color", 0xFFC9FF59.toInt())
+    private val skeletonMasterColor = color("skeleton_master_color", "Skeleton Master Color", 0xFFFF8A3D.toInt())
 
     @Volatile
     private var highlights = emptyMap<LivingEntity, DungeonHighlightKind>()

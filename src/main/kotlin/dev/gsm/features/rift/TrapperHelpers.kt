@@ -48,16 +48,16 @@ internal object TrapperHelpers : Feature(
     "trapper_helpers", "Trapper Helpers", "finds trevors animal and times the cooldown", Category.FARMING,
     setOf(SkyBlockIsland.FARMING_ISLANDS),
 ) {
-    private val highlight = toggle("highlight_animal", "Highlight animal", true)
-    private val animalColor = color("animal_color", "Animal color", 0xFF55FF55.toInt())
-    private val rarityColors = toggle("rarity_colors", "color by rarity")
-    private val areaWaypoint = toggle("area_waypoint", "area waypoint", true)
-    private val acceptPrompt = toggle("accept_prompt", "click to accept quest", true)
-    private val callTrevor = toggle("call_trevor", "click to call trevor", true)
-    private val readyAlert = toggle("ready_alert", "new animal alert", true)
-    private val animalDiedAlert = toggle("animal_died_alert", "Animal died alert", true)
-    private val peltTracker = toggle("pelt_tracker", "Session pelts", true)
-    private val totalTracker = toggle("total_tracker", "all time tracker", true)
+    private val highlight = toggle("highlight_animal", "Highlight Animal", true)
+    private val animalColor = color("animal_color", "Animal Color", 0xFF55FF55.toInt())
+    private val rarityColors = toggle("rarity_colors", "Color by Rarity")
+    private val areaWaypoint = toggle("area_waypoint", "Area Waypoint", true)
+    private val acceptPrompt = toggle("accept_prompt", "Click to Accept Quest", true)
+    private val callTrevor = toggle("call_trevor", "Click to Call Trevor", true)
+    private val readyAlert = toggle("ready_alert", "New Animal Alert", true)
+    private val animalDiedAlert = toggle("animal_died_alert", "Animal Died Alert", true)
+    private val peltTracker = toggle("pelt_tracker", "Session Pelts", true)
+    private val totalTracker = toggle("total_tracker", "All Time Tracker", true)
     private val display = hud("trapper_hud", "Trapper", HudBounds(x = 8f, y = 8f), listOf(
         "Trapper: active", "Animal: TRACKABLE", "Area: Desert Mountain 85m NE", "Height: y 92",
         "total pelts: 1,240", "total quests: 96, kills 90, died 6", "trackable 40, untrackable 30, elusive 2",
@@ -81,7 +81,7 @@ internal object TrapperHelpers : Feature(
     private var target: LivingEntity? = null
 
     init {
-        action("reset_tracker", "reset all time tracker", ::resetTotals)
+        action("reset_tracker", "Reset All Time Tracker", ::resetTotals)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event) }
         GsmMod.events.subscribe<TabListUpdateEvent>(enabledCheck = { enabled }) { event -> profiles.tab(event.lines)?.let { profile = it } }
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->

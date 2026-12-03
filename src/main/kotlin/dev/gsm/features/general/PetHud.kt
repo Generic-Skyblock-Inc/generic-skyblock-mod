@@ -24,9 +24,9 @@ internal object PetHud : Feature(
 ) {
     private val display = hud("hud", "Pet Display", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("Pet: [Lvl 100] Golden Dragon"))
-    private val showLevel = group("Display") { toggle("show_level", "Show level", true) }
-    private val showAutopetTag = group("Display") { toggle("show_autopet_tag", "Show Autopet tag", true) }
-    private val warnNoPet = group("Display") { toggle("warn_no_pet", "Warn when no pet is equipped", true) }
+    private val showLevel = group("Display") { toggle("show_level", "Show Level", true) }
+    private val showAutopetTag = group("Display") { toggle("show_autopet_tag", "Show Autopet Tag", true) }
+    private val warnNoPet = group("Display") { toggle("warn_no_pet", "Warn When No Pet Is Equipped", true) }
     private val tracker = PetTracker()
 
     init {

@@ -25,9 +25,9 @@ import java.util.WeakHashMap
 internal object AttributeOverlay : Feature(
     "attribute_overlay", "Attribute Overlay", "show attributes on item slots", Category.RENDER,
 ) {
-    private val minimumLevel = slider("minimum_level", "minimum level", 1.0, 1.0..10.0)
-    private val scale = slider("scale", "text scale", 0.57, 0.4..0.8)
-    private val rollColors = toggle("good_roll_colors", "color good rolls", true)
+    private val minimumLevel = slider("minimum_level", "Minimum Level", 1.0, 1.0..10.0)
+    private val scale = slider("scale", "Text Scale", 0.57, 0.4..0.8)
+    private val rollColors = toggle("good_roll_colors", "Color Good Rolls", true)
     private val goodRolls = SkyHanniRepo.constant("AttributeGoodRolls", AttributeOverlayLogic.GoodRolls::parse)
     private val cache = WeakHashMap<ItemStack, Cached>()
 

@@ -34,25 +34,25 @@ import kotlin.math.roundToInt
 
 @GsmFeature
 internal object WorldPuzzles : Feature(
-    "world_puzzles", "Dungeon World Puzzles", "shows the next moves", Category.DUNGEONS,
+    "world_puzzles", "Dungeon World Puzzles", "blaze, tic tac toe and ice path solvers", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val blaze = group("blaze") { toggle("blaze", "blaze solver", true) }
-    private val blazeOrder = group("blaze") {
-        dropdown("blaze_order", "blaze order", listOf("Auto", "Higher", "Lower"), "Auto")
+    private val blaze = group("Blaze") { toggle("blaze", "Blaze Solver", true) }
+    private val blazeOrder = group("Blaze") {
+        dropdown("blaze_order", "Blaze Order", listOf("Auto", "Higher", "Lower"), "Auto")
     }
-    private val invertBlaze = group("blaze") { toggle("blaze_invert", "invert order") }
-    private val blazeCount = group("blaze") { slider("blaze_count", "blazes shown", 2.0, 1.0..10.0) }
-    private val blazeLine = group("blaze") { toggle("blaze_line", "line to second blaze", true) }
-    private val blazeLabel = group("blaze") { toggle("blaze_label", "next label", true) }
-    private val blazeDoneParty = group("blaze") { toggle("blaze_done_party", "say blaze done in party chat") }
-    private val ticTacToe = group("tic tac toe") { toggle("tic_tac_toe", "tic tac toe solver", true) }
-    private val icePath = group("ice path") { toggle("ice_path", "ice path solver", true) }
-    private val nextColor = group("colors") { color("next_color", "next blaze", 0x55FF55) }
-    private val secondColor = group("colors") { color("second_color", "second blaze and line", 0xFFFF55) }
-    private val otherColor = group("colors") { color("other_color", "later blazes", 0xFFFFFF) }
-    private val buttonColor = group("colors") { color("button_color", "tic tac toe move", 0x55FF55) }
-    private val iceColor = group("colors") { color("ice_color", "ice path route", 0x55FFFF) }
+    private val invertBlaze = group("Blaze") { toggle("blaze_invert", "Invert Order") }
+    private val blazeCount = group("Blaze") { slider("blaze_count", "Blazes Shown", 2.0, 1.0..10.0) }
+    private val blazeLine = group("Blaze") { toggle("blaze_line", "Line to Second Blaze", true) }
+    private val blazeLabel = group("Blaze") { toggle("blaze_label", "Next Label", true) }
+    private val blazeDoneParty = group("Blaze") { toggle("blaze_done_party", "Say Blaze Done in Party Chat") }
+    private val ticTacToe = group("Tic Tac Toe") { toggle("tic_tac_toe", "Tic Tac Toe Solver", true) }
+    private val icePath = group("Ice Path") { toggle("ice_path", "Ice Path Solver", true) }
+    private val nextColor = group("Colors") { color("next_color", "Next Blaze", 0x55FF55) }
+    private val secondColor = group("Colors") { color("second_color", "Second Blaze and Line", 0xFFFF55) }
+    private val otherColor = group("Colors") { color("other_color", "Later Blazes", 0xFFFFFF) }
+    private val buttonColor = group("Colors") { color("button_color", "Tic Tac Toe Move", 0x55FF55) }
+    private val iceColor = group("Colors") { color("ice_color", "Ice Path Route", 0x55FFFF) }
     private const val LOWER_BLAZE_ROOF_Y = 83
     private const val HIGHER_BLAZE_ROOF_Y = 133
     private const val ICE_PATH_ROOF_Y = 100

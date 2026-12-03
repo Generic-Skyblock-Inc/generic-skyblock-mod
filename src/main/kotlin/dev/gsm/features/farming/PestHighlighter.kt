@@ -34,10 +34,10 @@ internal object PestHighlighter : Feature(
     "pest_highlighter", "Pest Highlighter", "outlines garden pests",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val pestColor = color("pest_color", "Pest color", 0xB62F00)
-    private val contest = toggle("contest", "Contest crop color", true).describedAs("green for pests of the jacob crop")
-    private val vinyl = toggle("vinyl", "Vinyl color", true).describedAs("aqua for pests your vinyl attracts")
-    private val stereoHelper = toggle("stereo_helper", "Stereo Harmony helper", true)
+    private val pestColor = color("pest_color", "Pest Color", 0xB62F00)
+    private val contest = toggle("contest", "Contest Crop Color", true).describedAs("green for pests of the jacob crop")
+    private val vinyl = toggle("vinyl", "Vinyl Color", true).describedAs("aqua for pests your vinyl attracts")
+    private val stereoHelper = toggle("stereo_helper", "Stereo Harmony Helper", true)
         .describedAs("marks vinyls for the jacob crop")
 
     private data class Tracked(val stand: ArmorStand, val pest: Pest)

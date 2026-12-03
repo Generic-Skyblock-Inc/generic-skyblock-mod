@@ -26,20 +26,20 @@ import net.minecraft.world.phys.AABB
 
 @GsmFeature
 internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fishing reminders and warnings", Category.FISHING) {
-    private val baitSack = group("gear") {
-        toggle("bait_sack_disabled", "bait sack disabled", true).describedAs("open your bait sack once to sync")
+    private val baitSack = group("Gear") {
+        toggle("bait_sack_disabled", "Bait Sack Disabled", true).describedAs("open your bait sack once to sync")
     }
-    private val noArmor = group("gear") { toggle("no_fishing_armor", "no fishing armor", true) }
-    private val chumReady = group("gear") { toggle("chum_bucket_ready", "chum bucket full", true) }
-    private val chumPickedUp = group("gear") { toggle("chum_bucket_picked_up", "chum bucket picked up") }
-    private val saltExpired = group("gear") { toggle("salt_expired", "salt expired", true) }
-    private val dayNight = group("world") { toggle("day_night", "day and night start") }
-    private val dayNightFishingOnly = group("world") { toggle("day_night_fishing_only", "only while fishing", true) }
-    private val outOfAir = group("world") { toggle("out_of_air", "out of air", true) }
-    private val nessie = group("world") { toggle("nessie_destination", "nessie destination", true) }
-    private val reindrake = group("world") { toggle("any_reindrake", "any reindrake") }
-    private val petMaxed = group("pets") { toggle("pet_maxed", "pet maxed", true) }
-    private val petPrice = group("pets") { toggle("pet_maxed_price", "maxed pet price", true) }
+    private val noArmor = group("Gear") { toggle("no_fishing_armor", "No Fishing Armor", true) }
+    private val chumReady = group("Gear") { toggle("chum_bucket_ready", "Chum Bucket Full", true) }
+    private val chumPickedUp = group("Gear") { toggle("chum_bucket_picked_up", "Chum Bucket Picked Up") }
+    private val saltExpired = group("Gear") { toggle("salt_expired", "Salt Expired", true) }
+    private val dayNight = group("World") { toggle("day_night", "Day and Night Start") }
+    private val dayNightFishingOnly = group("World") { toggle("day_night_fishing_only", "Only While Fishing", true) }
+    private val outOfAir = group("World") { toggle("out_of_air", "Out of Air", true) }
+    private val nessie = group("World") { toggle("nessie_destination", "Nessie Destination", true) }
+    private val reindrake = group("World") { toggle("any_reindrake", "Any Reindrake") }
+    private val petMaxed = group("Pets") { toggle("pet_maxed", "Pet Maxed", true) }
+    private val petPrice = group("Pets") { toggle("pet_maxed_price", "Maxed Pet Price", true) }
 
     private val armorWarning = ArmorWarning()
     private val dayNightWatch = DayNightWatch()

@@ -39,12 +39,12 @@ internal object SlayerProfit : Feature(
     private const val SESSION = "Session"
     private const val TOTAL = "Total"
 
-    private val display = hud("profit", "Slayer profit", HudBounds(x = 8f, y = 86f),
+    private val display = hud("profit", "Slayer Profit", HudBounds(x = 8f, y = 86f),
         listOf("Voidgloom Seraph IV (Session)", "Bosses: 12", "Null Sphere x412: 1.1M", "Summoning Eye x1: 1.9M",
             "drop value: 3.0M", "per boss: 250k"))
     private val mode = dropdown("mode", "Show", listOf(SESSION, TOTAL), SESSION)
-    private val groundLabels = group("Items on ground") { toggle("ground_labels", "Label valuable drops", true) }
-    private val minimumLabelValue = group("Items on ground") { slider("minimum_value", "Minimum value", 50_000.0, 0.0..5_000_000.0) }
+    private val groundLabels = group("Items on Ground") { toggle("ground_labels", "Label Valuable Drops", true) }
+    private val minimumLabelValue = group("Items on Ground") { slider("minimum_value", "Minimum Value", 50_000.0, 0.0..5_000_000.0) }
 
     private data class GroundLabel(val item: ItemEntity, val text: String)
 
@@ -64,8 +64,8 @@ internal object SlayerProfit : Feature(
     private var labels = emptyList<GroundLabel>()
 
     init {
-        action("reset_session", "Reset session", session::clear)
-        action("reset_totals", "Reset totals") {
+        action("reset_session", "Reset Session", session::clear)
+        action("reset_totals", "Reset Totals") {
             totals.clear()
             totalsDirty = true
             saveTotals()

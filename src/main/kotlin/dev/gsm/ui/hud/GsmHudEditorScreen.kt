@@ -25,7 +25,7 @@ import net.minecraft.network.chat.Component
 import java.util.Locale
 import kotlin.math.roundToInt
 
-class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = null) : GsmSkijaScreen("hud editor", parent) {
+class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = null) : GsmSkijaScreen("HUD Editor", parent) {
     override fun uiScale() = minecraft.window.guiScale.toFloat()
     override val backgroundScrim get() = 0x36090A0C
 
@@ -45,7 +45,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private var snap: HudSnap? = null
     private var enabledOnly = rememberedEnabledOnly
     private var islandFilter = rememberedIslandFilter
-    private val islandsByLabel = hudEditorIslands(HudManager.registeredWidgets).associateBy { it.displayName.lowercase() }
+    private val islandsByLabel = hudEditorIslands(HudManager.registeredWidgets).associateBy { it.displayName }
     private var islandDropdown: DropdownPopup? = null
     private var islandPopupBox: UiRect? = null
     private var shortcutsOpen = false
@@ -185,12 +185,12 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
                     if (box.w >= 18f) draw.chevron(box.right - 10f, box.cy, Direction.DOWN)
                     draw.text(islandFilterLabel(), box.x + 9f, box.cy, maxWidth = box.w - 27f)
                 }
-                HudDockAction.FILTER -> draw.button(box, if (enabledOnly) "enabled" else "all huds", active = enabledOnly)
+                HudDockAction.FILTER -> draw.button(box, if (enabledOnly) "Enabled" else "All HUDs", active = enabledOnly)
                 HudDockAction.GRID -> drawIconButton(draw, box, UiIcon.GRID, active = gridVisible)
                 HudDockAction.UNDO -> drawIconButton(draw, box, UiIcon.UNDO, enabled = undo.isNotEmpty())
                 HudDockAction.RESET -> drawIconButton(draw, box, UiIcon.RESET)
                 HudDockAction.HELP -> draw.button(box, "?", active = shortcutsOpen)
-                HudDockAction.DONE -> draw.primaryButton(box, "done")
+                HudDockAction.DONE -> draw.primaryButton(box, "Done")
             }
         }
     }
@@ -218,7 +218,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             when (action) {
                 HudInspectorAction.SMALLER -> draw.button(box, "−")
                 HudInspectorAction.LARGER -> draw.button(box, "+")
-                HudInspectorAction.TOGGLE -> draw.button(box, if (enabled) "on" else "off", active = enabled)
+                HudInspectorAction.TOGGLE -> draw.button(box, if (enabled) "On" else "Off", active = enabled)
                 HudInspectorAction.SETTINGS -> drawIconButton(draw, box, UiIcon.SETTINGS)
             }
         }
@@ -231,16 +231,16 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             HudDockAction.ISLAND -> islandFilterLabel().takeIf {
                 SkijaFonts.measureWidth(it, UiTheme.bodySize) > toolbar[HudDockAction.ISLAND].w - 27f
             }
-            HudDockAction.FILTER -> if (enabledOnly) "show all widgets" else "show enabled widgets"
-            HudDockAction.GRID -> "toggle grid"
-            HudDockAction.UNDO -> "undo"
-            HudDockAction.RESET -> if (islandFilter == null) "reset all widgets" else "reset visible widgets"
-            HudDockAction.HELP -> "shortcuts"
+            HudDockAction.FILTER -> if (enabledOnly) "Show All Widgets" else "Show Enabled Widgets"
+            HudDockAction.GRID -> "Toggle Grid"
+            HudDockAction.UNDO -> "Undo"
+            HudDockAction.RESET -> if (islandFilter == null) "Reset All Widgets" else "Reset Visible Widgets"
+            HudDockAction.HELP -> "Shortcuts"
             HudDockAction.DONE, null -> when (widgetAction) {
-                HudInspectorAction.SMALLER -> "scale down"
-                HudInspectorAction.LARGER -> "scale up"
-                HudInspectorAction.TOGGLE -> "toggle widget"
-                HudInspectorAction.SETTINGS -> "settings"
+                HudInspectorAction.SMALLER -> "Scale Down"
+                HudInspectorAction.LARGER -> "Scale Up"
+                HudInspectorAction.TOGGLE -> "Toggle Widget"
+                HudInspectorAction.SETTINGS -> "Settings"
                 null -> null
             }
         } ?: return
@@ -295,7 +295,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private fun placementName(placement: HudManager.Placement): String {
         val feature = placement.widget.feature
         val name = if (feature.settings.count { it is HudElementSetting } > 1) placement.widget.setting.name else feature.name
-        return name.lowercase().trimEnd('.')
+        return name.trimEnd('.')
     }
 
     private fun placementDetail(placement: HudManager.Placement): String {
@@ -584,7 +584,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         shortcutsOffset = (shortcutsOffset + rows).coerceIn(0, (shortcuts.size - shortcutsCapacity).coerceAtLeast(0))
     }
 
-    private fun islandFilterLabel() = islandFilter?.displayName?.lowercase() ?: ALL_ISLANDS
+    private fun islandFilterLabel() = islandFilter?.displayName ?: ALL_ISLANDS
 
     private fun openIslandDropdown() {
         islandDropdown = DropdownPopup(listOf(ALL_ISLANDS) + islandsByLabel.keys, ::islandFilterLabel)
@@ -730,7 +730,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private companion object {
         var rememberedEnabledOnly = true
         var rememberedIslandFilter: SkyBlockIsland? = null
-        const val ALL_ISLANDS = "all islands"
+        const val ALL_ISLANDS = "All Islands"
         const val ISLAND_POPUP_WIDTH = 180f
         const val saveFailure = "couldnt save hud changes"
         const val gridStep = 16f

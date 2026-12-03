@@ -56,29 +56,29 @@ import java.util.UUID
 
 @GsmFeature
 internal object CrimsonHelpers : Feature(
-    "crimson_helpers", "Crimson Helpers", "small crimson isle helpers", Category.CRIMSON,
+    "crimson_helpers", "Crimson Isle Helpers", "ashfang, matriarch, reputation, rescue and npcs", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
     private const val SCAN_RANGE = 64.0
     private const val ENTITY_SCAN_INTERVAL = 5
 
     private val matriarchHelper = group("Matriarch") {
-        toggle("matriarch_helper", "Heavy pearl highlight", true)
+        toggle("matriarch_helper", "Heavy Pearl Highlight", true)
     }
-    private val pearlColor = group("Matriarch") { color("pearl_color", "Pearl color", 0xFF7EFF29.toInt()) }
+    private val pearlColor = group("Matriarch") { color("pearl_color", "Pearl Color", 0xFF7EFF29.toInt()) }
     private val ashfangFreeze = group("Ashfang") {
-        toggle("ashfang_freeze", "Freeze timer", true).describedAs("cryogenic blast freeze countdown")
+        toggle("ashfang_freeze", "Freeze Timer", true).describedAs("cryogenic blast freeze countdown")
     }
     private val ashfangReset = group("Ashfang") {
-        toggle("ashfang_reset", "Next reset timer", true).describedAs("counts down to the next ashfang reset")
+        toggle("ashfang_reset", "Next Reset Timer", true).describedAs("counts down to the next ashfang reset")
     }
     private val ashfangHud = group("Ashfang") {
         hud("ashfang_hud", "Ashfang HUD", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Ashfang freeze: 2.4s", "Ashfang reset: 31.7s"))
     }
-    private val blazingSouls = group("Ashfang") { toggle("ashfang_blazing_souls", "Blazing soul highlight", true) }
-    private val gravityOrbs = group("Ashfang") { toggle("ashfang_gravity_orbs", "Gravity orb highlight", true) }
+    private val blazingSouls = group("Ashfang") { toggle("ashfang_blazing_souls", "Blazing Soul Highlight", true) }
+    private val gravityOrbs = group("Ashfang") { toggle("ashfang_gravity_orbs", "Gravity Orb Highlight", true) }
     private val reputationHelper = group("Reputation") {
-        toggle("reputation_helper", "Reputation helper", false).describedAs("reputation and daily quest status from the tab list")
+        toggle("reputation_helper", "Reputation Helper", false).describedAs("reputation and daily quest status from the tab list")
     }
     private val reputationHud = group("Reputation") {
         hud("reputation_hud", "Reputation HUD", HudBounds(x = 8f, y = 86f), listOf(
@@ -87,31 +87,31 @@ internal object CrimsonHelpers : Feature(
         ))
     }
     private val questWaypoints = group("Reputation") {
-        toggle("quest_waypoints", "Quest waypoints", true).describedAs("marks where to do your accepted daily quests")
+        toggle("quest_waypoints", "Quest Waypoints", true).describedAs("marks where to do your accepted daily quests")
     }
-    private val hideReadyQuests = group("Reputation") { toggle("hide_ready_quests", "hide finished quests") }
-    private val dailyMinibosses = group("Reputation") { toggle("daily_minibosses", "Daily minibosses", true) }
-    private val dailyKuudra = group("Reputation") { toggle("daily_kuudra", "Daily kuudra tiers", true) }
+    private val hideReadyQuests = group("Reputation") { toggle("hide_ready_quests", "Hide Finished Quests") }
+    private val dailyMinibosses = group("Reputation") { toggle("daily_minibosses", "Daily Minibosses", true) }
+    private val dailyKuudra = group("Reputation") { toggle("daily_kuudra", "Daily Kuudra Tiers", true) }
     private val rescueRoute = group("Rescue Mission") {
-        toggle("rescue_route", "Hostage route", true).describedAs("open the rescue quest on the town board first so the tier is known")
+        toggle("rescue_route", "Hostage Route", true).describedAs("open the rescue quest on the town board first so the tier is known")
     }
-    private val rescueVariant = group("Rescue Mission") { dropdown("rescue_variant", "S rank route", listOf("1", "2"), "1") }
-    private val rescueColor = group("Rescue Mission") { color("rescue_color", "Route color", 0xFFFFFF55.toInt()) }
+    private val rescueVariant = group("Rescue Mission") { dropdown("rescue_variant", "S Rank Route", listOf("1", "2"), "1") }
+    private val rescueColor = group("Rescue Mission") { color("rescue_color", "Route Color", 0xFFFFFF55.toInt()) }
     private val npcSackHints = group("NPCs") {
-        toggle("npc_sack_hints", "Sack hints", true).describedAs("click to get what pablo, sirih or avorius ask for from sacks")
+        toggle("npc_sack_hints", "Sack Hints", true).describedAs("click to get what pablo, sirih or avorius ask for from sacks")
     }
     private val vesuviusSolver = group("Vesuvius") {
-        toggle("vesuvius_solver", "Vesuvius chest profit", true).describedAs("marks unopened runs and the best kuudra chest")
+        toggle("vesuvius_solver", "Vesuvius Chest Profit", true).describedAs("marks unopened runs and the best kuudra chest")
     }
-    private val keyPriceTooltip = group("Vesuvius") { toggle("key_price_tooltip", "Kuudra key cost tooltip", true) }
-    private val kuudraPetBonus = group("Vesuvius") { slider("kuudra_pet_bonus", "kuudra pet essence bonus %", 0.0, 0.0..20.0) }
-    private val lavaLeechBonus = group("Vesuvius") { slider("lava_leech_bonus", "lava leech essence bonus %", 0.0, 0.0..13.0) }
+    private val keyPriceTooltip = group("Vesuvius") { toggle("key_price_tooltip", "Kuudra Key Cost Tooltip", true) }
+    private val kuudraPetBonus = group("Vesuvius") { slider("kuudra_pet_bonus", "Kuudra Pet Essence Bonus %", 0.0, 0.0..20.0) }
+    private val lavaLeechBonus = group("Vesuvius") { slider("lava_leech_bonus", "Lava Leech Essence Bonus %", 0.0, 0.0..13.0) }
     internal val kuudraEssenceMultiplier: Double
         get() = KuudraChestProfit.essenceMultiplier(kuudraPetBonus.value, lavaLeechBonus.value)
     private val sulphurSkitterBox = group("Fishing") {
-        toggle("sulphur_skitter_box", "Sulphur skitter box", false).describedAs("shows the fishing area around the nearest sponge")
+        toggle("sulphur_skitter_box", "Sulphur Skitter Box", false).describedAs("shows the fishing area around the nearest sponge")
     }
-    private val skitterColor = group("Fishing") { color("skitter_color", "skitter box color", SKITTER_COLOR) }
+    private val skitterColor = group("Fishing") { color("skitter_color", "Skitter Box Color", SKITTER_COLOR) }
 
     private val ashfang = AshfangTimers()
     private val reputation = ReputationTracker()

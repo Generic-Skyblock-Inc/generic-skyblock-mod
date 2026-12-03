@@ -59,7 +59,7 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
             draw.clipped(body) {
                 for ((group, entries) in groups) {
                     if (group != null) {
-                        draw.text(group.lowercase(), left + 2, y + GROUP_HEIGHT / 2 + 1, UiTheme.secondary, UiTheme.smallSize, cardWidth - 4, strong = true)
+                        draw.text(group, left + 2, y + GROUP_HEIGHT / 2 + 1, UiTheme.secondary, UiTheme.smallSize, cardWidth - 4, strong = true)
                         y += GROUP_HEIGHT
                     }
                     val groupHeight = entries.sumOf { checkNotNull(heights[it]).toDouble() }.toFloat() + CARD_INSET * 2
@@ -126,7 +126,7 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
 
     companion object {
         const val PADDING = 18f
-        private const val RESET_LABEL = "reset to defaults"
+        private const val RESET_LABEL = "Reset to Defaults"
         private const val RESET_ROW_HEIGHT = 40f
         private const val GROUP_HEIGHT = 30f
         private const val NOTE_HEIGHT = 30f

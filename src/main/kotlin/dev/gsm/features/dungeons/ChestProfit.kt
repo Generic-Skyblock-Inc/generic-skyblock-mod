@@ -33,17 +33,17 @@ internal object ChestProfit : Feature(
 ) {
     private val chestTypes = setOf("Wood", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock")
 
-    private val croesusRunStates = group("Croesus") { toggle("croesus_run_states", "mark opened runs", true) }
-    private val croesusProfit = group("Croesus") { toggle("croesus_profit", "croesus chest profit", true) }
-    private val croesusSummary = group("Croesus") { toggle("croesus_summary", "unclaimed value summary", true) }
-    private val rewardChestProfit = group("reward chests") { toggle("reward_chest_profit", "reward chest profit", true) }
-    private val countEssence = toggle("count_essence", "count essence value", true)
+    private val croesusRunStates = group("Croesus") { toggle("croesus_run_states", "Mark Opened Runs", true) }
+    private val croesusProfit = group("Croesus") { toggle("croesus_profit", "Croesus Chest Profit", true) }
+    private val croesusSummary = group("Croesus") { toggle("croesus_summary", "Unclaimed Value Summary", true) }
+    private val rewardChestProfit = group("Reward Chests") { toggle("reward_chest_profit", "Reward Chest Profit", true) }
+    private val countEssence = toggle("count_essence", "Count Essence Value", true)
     private val binPricing = dropdown(
-        "bin_pricing", "bin price", ChestProfitCalculator.BinPricing.entries.map { it.label }, ChestProfitCalculator.BinPricing.LOWEST.label,
+        "bin_pricing", "BIN Price", ChestProfitCalculator.BinPricing.entries.map { it.label }, ChestProfitCalculator.BinPricing.LOWEST.label,
     ).describedAs("price for items not on bazaar")
-    private val rerollHelper = group("Kismet") { toggle("reroll_helper", "reroll helper", true) }
+    private val rerollHelper = group("Kismet") { toggle("reroll_helper", "Reroll Helper", true) }
     private val expectedRerollProfit = group("Kismet") {
-        slider("expected_reroll_profit", "expected reroll profit", 5.0, 0.0..500.0)
+        slider("expected_reroll_profit", "Expected Reroll Profit", 5.0, 0.0..500.0)
             .describedAs("average profit of a fresh roll in millions")
     }
 

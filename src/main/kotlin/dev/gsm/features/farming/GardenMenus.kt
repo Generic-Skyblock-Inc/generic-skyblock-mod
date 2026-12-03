@@ -30,11 +30,11 @@ internal object GardenMenus : Feature(
     "garden_menus", "Garden Menus", "shop prices and contest rewards",
     Category.FARMING,
 ) {
-    private val skyMartPrices = toggle("skymart_prices", "SkyMart coins per copper", true)
-    private val anitaPrices = toggle("anita_prices", "Anita coins per medal", true)
-    private val contestTargets = toggle("contest_targets", "contest fortune and time", true)
-    private val zorroReminder = toggle("zorro_protection", "zorro cape reminder", true)
-    private val rowsShown = slider("rows_shown", "shop rows", 10.0, 1.0..30.0)
+    private val skyMartPrices = toggle("skymart_prices", "SkyMart Coins per Copper", true)
+    private val anitaPrices = toggle("anita_prices", "Anita Coins per Medal", true)
+    private val contestTargets = toggle("contest_targets", "Contest Fortune and Time", true)
+    private val zorroReminder = toggle("zorro_protection", "Zorro Cape Reminder", true)
+    private val rowsShown = slider("rows_shown", "Shop Rows", 10.0, 1.0..30.0)
 
     private data class ShopRow(val name: String, val value: Double)
     private data class ShopCache(

@@ -37,11 +37,11 @@ import java.util.WeakHashMap
 
 @GsmFeature
 internal object ItemCharges : Feature("item_charges", "Item Charges", "ticker charges, sceptre hits and sword kills on slots", Category.GENERAL) {
-    private val tickers = toggle("tickers", "ticker charges", true)
-    private val sceptreHits = toggle("sceptre_hits", "implosion and sceptre hits", true)
-    private val swordKills = toggle("sword_kills", "sword kills", true)
-    private val soulflow = toggle("soulflow", "soulflow hud", true)
-    private val soulflowHud = hud("soulflow_hud", "soulflow", HudBounds(x = -8f, y = -40f, anchor = HudAnchor.BOTTOM_RIGHT),
+    private val tickers = toggle("tickers", "Ticker Charges", true)
+    private val sceptreHits = toggle("sceptre_hits", "Implosion and Sceptre Hits", true)
+    private val swordKills = toggle("sword_kills", "Sword Kills", true)
+    private val soulflow = toggle("soulflow", "Soulflow HUD", true)
+    private val soulflowHud = hud("soulflow_hud", "Soulflow", HudBounds(x = -8f, y = -40f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("soulflow: 12,345"))
     private var tickerMark: ChargeMark? = null
     private var sceptreMark: ChargeMark? = null

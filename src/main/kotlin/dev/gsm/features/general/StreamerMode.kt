@@ -7,9 +7,9 @@ import net.minecraft.client.Minecraft
 
 @GsmFeature
 internal object StreamerMode : Feature("streamer_mode", "Streamer Mode", "hides your name and lobby id", Category.GENERAL) {
-    private val hideName = toggle("hide_name", "hide your name", true)
-    private val alias = text("alias", "shown instead of your name", "you")
-    private val hideLobby = toggle("hide_lobby", "hide lobby id", true)
+    private val hideName = toggle("hide_name", "Hide Your Name", true)
+    private val alias = text("alias", "Shown Instead of Your Name", "you")
+    private val hideLobby = toggle("hide_lobby", "Hide Lobby ID", true)
 
     @JvmStatic
     fun replace(text: String): String {

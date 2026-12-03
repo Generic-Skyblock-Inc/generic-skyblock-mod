@@ -31,10 +31,10 @@ internal object FossilSolver : Feature(
     "fossil_solver", "Fossil Excavator Solver", "highlights likely fossil tiles", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS),
 ) {
-    private val showChances = toggle("show_chances", "shade tiles by fossil chance", true)
-    private val showPanel = toggle("show_panel", "Info panel", true)
-    private val hideDirtTooltips = toggle("hide_dirt_tooltips", "Hide dirt tooltips")
-    private val profitHud = hud("excavator_profit", "excavator profit", HudBounds(x = 8f, y = 160f), listOf(
+    private val showChances = toggle("show_chances", "Shade Tiles by Fossil Chance", true)
+    private val showPanel = toggle("show_panel", "Info Panel", true)
+    private val hideDirtTooltips = toggle("hide_dirt_tooltips", "Hide Dirt Tooltips")
+    private val profitHud = hud("excavator_profit", "Excavator Profit", HudBounds(x = 8f, y = 160f), listOf(
         "excavations: 8",
         "loot: 2.1M",
         "scrap: -480K",
@@ -50,7 +50,7 @@ internal object FossilSolver : Feature(
     private var solution: Solution? = null
 
     init {
-        action("reset_profit", "Reset excavator profit") { profit.reset() }
+        action("reset_profit", "Reset Excavator Profit") { profit.reset() }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
         listen<TooltipEvent>(GsmMod.events) { event ->
             if (!hideDirtTooltips.value) return@listen

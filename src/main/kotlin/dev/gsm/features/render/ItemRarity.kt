@@ -16,8 +16,8 @@ internal object ItemRarity : Feature(
     "item_rarity", "Item Rarity", "tints item slots by rarity", Category.RENDER,
 ) {
     private val opacity = slider("opacity", "Opacity", 0.28, 0.1..0.65)
-    private val border = toggle("border", "Show border")
-    private val hotbar = toggle("hotbar", "show on hotbar", true)
+    private val border = toggle("border", "Show Border")
+    private val hotbar = toggle("hotbar", "Show on Hotbar", true)
     private val colors = mapOf(
         "COMMON" to 0xFFFFFF, "UNCOMMON" to 0x55FF55, "RARE" to 0x5555FF,
         "EPIC" to 0xAA00AA, "LEGENDARY" to 0xFFAA00, "MYTHIC" to 0xFF55FF,

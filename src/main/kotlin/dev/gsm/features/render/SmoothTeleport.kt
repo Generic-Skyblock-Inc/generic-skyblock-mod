@@ -24,7 +24,7 @@ internal object SmoothTeleport : Feature(
     "smooth_teleport", "Smooth Teleport", "smooth the camera during teleports", Category.RENDER,
 ) {
     private val logger = LoggerFactory.getLogger(SmoothTeleport::class.java)
-    private val duration = slider("duration", "glide time (ms)", 100.0, 25.0..300.0)
+    private val duration = slider("duration", "Glide Time (ms)", 100.0, 25.0..300.0)
     private val glide = CameraGlide()
     private val recentUse = TeleportUseWindow(USE_WINDOW_MS)
     private var pending: Vec3? = null

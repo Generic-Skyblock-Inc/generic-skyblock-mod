@@ -52,15 +52,15 @@ internal object Greenhouse : Feature(
     "greenhouse_helper", "Greenhouse Helper", "layout preview and greenhouse solvers",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val mutationSpots = toggle("mutation_spots", "mutation spots", true)
+    private val mutationSpots = toggle("mutation_spots", "Mutation Spots", true)
     private val growthReminder = group("Growth Stage") {
-        toggle("growth_reminder", "growth reminder", true).describedAs("open crop diagnostics to sync the timer")
+        toggle("growth_reminder", "Growth Reminder", true).describedAs("open crop diagnostics to sync the timer")
     }
     private val growthHud = group("Growth Stage") {
-        hud("growth_stage", "Growth stage timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Next growth stage: 1h 12m"))
+        hud("growth_stage", "Growth Stage Timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Next growth stage: 1h 12m"))
     }
-    private val phantomleafSolver = group("Solvers") { toggle("phantomleaf_solver", "Phantomleaf solver", true) }
-    private val dnaSolver = group("Solvers") { toggle("dna_solver", "DNA analyzer solver", true).describedAs("highlights the next swap") }
+    private val phantomleafSolver = group("Solvers") { toggle("phantomleaf_solver", "Phantomleaf Solver", true) }
+    private val dnaSolver = group("Solvers") { toggle("dna_solver", "DNA Analyzer Solver", true).describedAs("highlights the next swap") }
 
     @Volatile
     private var preview: Preview? = null
@@ -82,12 +82,12 @@ internal object Greenhouse : Feature(
 
     init {
         group("Layout") {
-            action("paste", "paste layout") { paste() }
+            action("paste", "Paste Layout") { paste() }
                 .describedAs("paste a skyshards or skymutations link")
-            action("rotate_left", "Rotate left") { transform(Layout::rotatedLeft) }
-            action("rotate_right", "Rotate right") { transform(Layout::rotatedRight) }
+            action("rotate_left", "Rotate Left") { transform(Layout::rotatedLeft) }
+            action("rotate_right", "Rotate Right") { transform(Layout::rotatedRight) }
             action("mirror", "Mirror") { transform(Layout::mirrored) }
-            action("clear", "Clear layout") { clearLayout() }
+            action("clear", "Clear Layout") { clearLayout() }
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
             if (ticks++ % SCAN_TICKS != 0) return@listen

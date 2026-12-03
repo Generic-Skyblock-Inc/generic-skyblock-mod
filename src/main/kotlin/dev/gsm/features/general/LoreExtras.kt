@@ -24,18 +24,18 @@ import java.util.Locale
 
 @GsmFeature
 internal object LoreExtras : Feature("lore_extras", "Lore Extras", "extra info on item tooltips", Category.GENERAL) {
-    private val enchantColors = group("enchant colors") { toggle("enchant_colors", "color enchants by tier", true) }
-    private val perfectColor = group("enchant colors") { color("perfect_color", "max level", 0xFFFFAA00.toInt()) }
-    private val greatColor = group("enchant colors") { color("great_color", "above good", 0xFF55FFFF.toInt()) }
-    private val goodColor = group("enchant colors") { color("good_color", "good", 0xFF5555FF.toInt()) }
-    private val poorColor = group("enchant colors") { color("poor_color", "below good", 0xFFAAAAAA.toInt()) }
-    private val ultimateColor = group("enchant colors") { color("ultimate_color", "ultimate", 0xFFFF55FF.toInt()) }
-    private val boldPerfect = group("enchant colors") { toggle("bold_perfect", "bold max level", true) }
-    private val arabicLevels = group("enchant colors") { toggle("arabic_levels", "levels as numbers") }
-    private val countdownEnds = toggle("countdown_ends", "show when countdowns end").describedAs("adds the end time under lines like ends in")
-    private val dyeHex = toggle("dye_hex", "dye hex on armor", true)
-    private val missingEnchants = group("missing enchants") { toggle("missing_enchants", "show missing enchants", true) }
-    private val missingOnShift = group("missing enchants") { toggle("missing_on_shift", "only while holding shift", true) }
+    private val enchantColors = group("Enchant Colors") { toggle("enchant_colors", "Color Enchants by Tier", true) }
+    private val perfectColor = group("Enchant Colors") { color("perfect_color", "Max Level", 0xFFFFAA00.toInt()) }
+    private val greatColor = group("Enchant Colors") { color("great_color", "Above Good", 0xFF55FFFF.toInt()) }
+    private val goodColor = group("Enchant Colors") { color("good_color", "Good", 0xFF5555FF.toInt()) }
+    private val poorColor = group("Enchant Colors") { color("poor_color", "Below Good", 0xFFAAAAAA.toInt()) }
+    private val ultimateColor = group("Enchant Colors") { color("ultimate_color", "Ultimate", 0xFFFF55FF.toInt()) }
+    private val boldPerfect = group("Enchant Colors") { toggle("bold_perfect", "Bold Max Level", true) }
+    private val arabicLevels = group("Enchant Colors") { toggle("arabic_levels", "Levels as Numbers") }
+    private val countdownEnds = toggle("countdown_ends", "Show When Countdowns End").describedAs("adds the end time under lines like ends in")
+    private val dyeHex = toggle("dye_hex", "Dye Hex on Armor", true)
+    private val missingEnchants = group("Missing Enchants") { toggle("missing_enchants", "Show Missing Enchants", true) }
+    private val missingOnShift = group("Missing Enchants") { toggle("missing_on_shift", "Only While Holding Shift", true) }
 
     private val enchantCatalog = SkyHanniRepo.constant("Enchants", EnchantCatalog::parse)
     private val neuConstants = RepoData(NEU_RAW_URL) { repoCacheDir.resolve("neu-constants") }

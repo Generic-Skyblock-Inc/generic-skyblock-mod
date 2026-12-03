@@ -23,17 +23,17 @@ internal object DungeonBoss : Feature(
     "dungeon_boss", "Dungeon Boss & Alerts", "dungeon alerts and goldor progress", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val bloodAlerts = toggle("blood_alerts", "blood alerts", true)
-    private val keyAlerts = toggle("key_alerts", "key alerts", true)
-    private val bossPhaseAlerts = toggle("boss_phase_alerts", "boss phase alerts", true)
-    private val phaseTimesInChat = toggle("phase_times_chat", "phase times in chat")
+    private val bloodAlerts = toggle("blood_alerts", "Blood Alerts", true)
+    private val keyAlerts = toggle("key_alerts", "Key Alerts", true)
+    private val bossPhaseAlerts = toggle("boss_phase_alerts", "Boss Phase Alerts", true)
+    private val phaseTimesInChat = toggle("phase_times_chat", "Phase Times in Chat")
     private val goldorHud = hud(
-        "goldor_hud", "goldor progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+        "goldor_hud", "Goldor Progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("goldor 2/4, 4/8"),
     )
-    private val announceLeap = toggle("announce_leap", "announce leaps in party chat")
-    private val announceBloodReady = toggle("announce_blood_ready", "announce blood in party chat")
-    private val bossBarHealthNumbers = toggle("boss_bar_health", "boss bar health", true)
+    private val announceLeap = toggle("announce_leap", "Announce Leaps in Party Chat")
+    private val announceBloodReady = toggle("announce_blood_ready", "Announce Blood in Party Chat")
+    private val bossBarHealthNumbers = toggle("boss_bar_health", "Boss Bar Health", true)
     private val tracker = DungeonBossTracker()
     private val bloodAnnouncements = mutableSetOf<DungeonBossMessage>()
     private var run = DungeonState.run

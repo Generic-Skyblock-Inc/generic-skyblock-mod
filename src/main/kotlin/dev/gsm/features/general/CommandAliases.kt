@@ -24,7 +24,7 @@ internal object CommandAliases : Feature(
     val aliases by lazy { ShortcutRegistry(GsmPaths.default.let { paths -> paths.resolveFile(paths.shortcutsFile) }) }
 
     init {
-        action("edit", "edit aliases") { Minecraft.getInstance().schedule(GsmUiBridge::openAliases) }
+        action("edit", "Edit Aliases") { Minecraft.getInstance().schedule(GsmUiBridge::openAliases) }
     }
 
     fun expand(command: String): String? {

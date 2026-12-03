@@ -84,7 +84,7 @@ internal object CommandHotkeys : Feature(
         get() = loaded ?: read().also { loaded = it }
 
     init {
-        action("edit", "edit hotkeys") { Minecraft.getInstance().schedule(GsmUiBridge::openHotkeys) }
+        action("edit", "Edit Hotkeys") { Minecraft.getInstance().schedule(GsmUiBridge::openHotkeys) }
         listen<KeyPressEvent>(GsmMod.events) { event ->
             val client = Minecraft.getInstance()
             if (client.gui.screen() != null) return@listen

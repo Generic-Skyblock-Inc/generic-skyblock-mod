@@ -63,47 +63,47 @@ internal object ForagingHelpers : Feature(
     "foraging_helpers", "Foraging Helpers", "tree, temple and foraging helpers", Category.FORAGING,
     defaultEnabled = true,
 ) {
-    private val treeFelledAlert = group("Trees") { toggle("tree_felled_alert", "Tree felled alert") }
+    private val treeFelledAlert = group("Trees") { toggle("tree_felled_alert", "Tree Felled Alert") }
     private val sweepOverlay = group("Trees") {
-        toggle("sweep_overlay", "sweep overlay", true)
+        toggle("sweep_overlay", "Sweep Overlay", true)
     }
-    private val sweepOverlayColor = group("Trees") { color("sweep_overlay_color", "Sweep overlay color", 0xFFFF9600.toInt()) }
-    private val sweepDetails = group("Trees") { toggle("sweep_details", "Sweep details", true) }
-    private val hideSweepChat = group("Trees") { toggle("hide_sweep_chat", "hide sweep details chat") }
+    private val sweepOverlayColor = group("Trees") { color("sweep_overlay_color", "Sweep Overlay Color", 0xFFFF9600.toInt()) }
+    private val sweepDetails = group("Trees") { toggle("sweep_details", "Sweep Details", true) }
+    private val hideSweepChat = group("Trees") { toggle("hide_sweep_chat", "Hide Sweep Details Chat") }
     private val sweepDetailsHud = group("Trees") {
-        hud("sweep_details_hud", "Sweep details", HudBounds(x = 8f, y = 8f), listOf(
+        hud("sweep_details_hud", "Sweep Details", HudBounds(x = 8f, y = 8f), listOf(
             "Fig Tree", "Toughness: 3.5", "Sweep: 157.5 (210)", "Logs: 12", "Wrong style: -25%",
         ))
     }
-    private val treeProgress = group("Trees") { toggle("tree_progress", "Tree break progress", true) }
-    private val treeProgressAxeOnly = group("Trees") { toggle("tree_progress_axe_only", "only show tree progress with an axe") }
-    private val muteTreeBreaking = group("Trees") { toggle("mute_tree_breaking", "Mute tree breaking") }
+    private val treeProgress = group("Trees") { toggle("tree_progress", "Tree Break Progress", true) }
+    private val treeProgressAxeOnly = group("Trees") { toggle("tree_progress_axe_only", "Only Show Tree Progress with an Axe") }
+    private val muteTreeBreaking = group("Trees") { toggle("mute_tree_breaking", "Mute Tree Breaking") }
     private val treeProgressHud = group("Trees") {
-        hud("tree_progress_hud", "Tree break progress", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Fig Tree: 37%"))
+        hud("tree_progress_hud", "Tree Break Progress", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Fig Tree: 37%"))
     }
-    private val forestTempleSolver = group("Galatea") { toggle("forest_temple_solver", "Forest Temple solver", true) }
-    private val tunerSolver = group("Galatea") { toggle("tuner_solver", "Tuner solver", true) }
+    private val forestTempleSolver = group("Galatea") { toggle("forest_temple_solver", "Forest Temple Solver", true) }
+    private val tunerSolver = group("Galatea") { toggle("tuner_solver", "Tuner Solver", true) }
     private val lushlilacHighlight = group("Galatea") { toggle("lushlilac_highlight", "Highlight Lushlilac", true) }
     private val seaLumiesHighlight = group("Galatea") { toggle("sea_lumies_highlight", "Highlight Sea Lumies", true) }
     private val seaLumiesMinimum = group("Galatea") { slider("sea_lumies_minimum", "Minimum Sea Lumies", 3.0, 1.0..4.0) }
-    private val silencePhantoms = group("Galatea") { toggle("silence_phantoms", "silence phantoms") }
+    private val silencePhantoms = group("Galatea") { toggle("silence_phantoms", "Silence Phantoms") }
     private val muteFusionMachine = group("Galatea") {
-        toggle("mute_fusion_machine", "Mute fusion machine").describedAs("mutes firework blasts on galatea")
+        toggle("mute_fusion_machine", "Mute Fusion Machine").describedAs("mutes firework blasts on galatea")
     }
-    private val desertTempleSolver = group("Torrhus Canyon") { toggle("desert_temple_solver", "Desert Temple solver", true) }
+    private val desertTempleSolver = group("Torrhus Canyon") { toggle("desert_temple_solver", "Desert Temple Solver", true) }
     private val honeyhiveHighlight = group("Torrhus Canyon") { toggle("honeyhive_highlight", "Highlight Honeyhives", true) }
     private val veilshroomHighlight = group("Torrhus Canyon") {
         toggle("ruby_veilshroom_highlight", "Highlight Ruby Veilshrooms", true)
     }
-    private val honeyhiveReminder = group("Torrhus Canyon") { toggle("honeyhive_reminder", "Honeyhive reminder", true) }
+    private val honeyhiveReminder = group("Torrhus Canyon") { toggle("honeyhive_reminder", "Honeyhive Reminder", true) }
     private val honeyhiveCooldown = group("Torrhus Canyon") {
-        slider("honeyhive_cooldown", "Honeyhive cooldown (min)", 60.0, 10.0..120.0)
+        slider("honeyhive_cooldown", "Honeyhive Cooldown (min)", 60.0, 10.0..120.0)
     }
-    private val queenBeeAlert = group("Torrhus Canyon") { toggle("queen_bee_alert", "Queen bee alert", true) }
-    private val hotfLevels = group("Heart of the Forest") { toggle("hotf_levels", "Perk levels", true) }
-    private val hotfHighlight = group("Heart of the Forest") { toggle("hotf_highlight", "Highlight affordable perks", true) }
+    private val queenBeeAlert = group("Torrhus Canyon") { toggle("queen_bee_alert", "Queen Bee Alert", true) }
+    private val hotfLevels = group("Heart of the Forest") { toggle("hotf_levels", "Perk Levels", true) }
+    private val hotfHighlight = group("Heart of the Forest") { toggle("hotf_highlight", "Highlight Affordable Perks", true) }
     private val hotfReminderToggle = group("Heart of the Forest") {
-        toggle("hotf_reminder", "Perk upgrade reminder", true).describedAs("open heart of the forest to load costs")
+        toggle("hotf_reminder", "Perk Upgrade Reminder", true).describedAs("open heart of the forest to load costs")
     }
 
     private enum class HighlightBlock(val color: Int) {

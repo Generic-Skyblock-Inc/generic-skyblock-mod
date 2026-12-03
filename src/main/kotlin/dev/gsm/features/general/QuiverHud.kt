@@ -26,14 +26,14 @@ import java.util.Locale
 
 @GsmFeature
 internal object QuiverHud : Feature("quiver_hud", "Quiver", "arrows left in your quiver", Category.GENERAL) {
-    private val display = hud("hud", "quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
+    private val display = hud("hud", "Quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
         listOf("quiver: flint arrow x1,234"))
-    private val poisonDisplay = hud("poison_hud", "arrow poison", HudBounds(x = 0f, y = -92f, anchor = HudAnchor.BOTTOM_CENTER),
+    private val poisonDisplay = hud("poison_hud", "Arrow Poison", HudBounds(x = 0f, y = -92f, anchor = HudAnchor.BOTTOM_CENTER),
         listOf("toxic poison x64", "twilight poison x32"))
-    private val showPoison = toggle("arrow_poison", "arrow poison hud", true).describedAs("toxic and twilight poison in your inventory")
-    private val onlyWithBow = toggle("only_with_bow", "only while holding a bow", true)
-    private val noArrowsAlert = toggle("no_arrows_alert", "no arrows alert", true)
-    private val lowArrowsAlert = toggle("low_arrows_alert", "low arrows alert", true)
+    private val showPoison = toggle("arrow_poison", "Arrow Poison HUD", true).describedAs("toxic and twilight poison in your inventory")
+    private val onlyWithBow = toggle("only_with_bow", "Only While Holding a Bow", true)
+    private val noArrowsAlert = toggle("no_arrows_alert", "No Arrows Alert", true)
+    private val lowArrowsAlert = toggle("low_arrows_alert", "Low Arrows Alert", true)
     private val countFormat = NumberFormat.getIntegerInstance(Locale.US)
     private val previewContents = QuiverContents("Flint Arrow", 1234)
     private var quiver: QuiverContents? = null

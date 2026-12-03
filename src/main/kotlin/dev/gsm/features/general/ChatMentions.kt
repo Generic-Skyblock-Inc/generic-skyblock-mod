@@ -13,12 +13,12 @@ import net.minecraft.sounds.SoundEvents
 internal object ChatMentions : Feature(
     "chat_mentions", "Chat Mentions", "highlight your name or other words in chat", Category.CHAT, defaultEnabled = true,
 ) {
-    private val ownName = toggle("own_name", "your name", true)
-    private val words = text("words", "other words").describedAs("comma separated")
-    private val highlight = toggle("highlight", "highlight", true)
-    private val highlightColor = color("highlight_color", "highlight color", 0xFFFFAA00.toInt())
-    private val sound = toggle("sound", "mention sound")
-    private val toast = toggle("toast", "mention popup")
+    private val ownName = toggle("own_name", "Your Name", true)
+    private val words = text("words", "Other Words").describedAs("comma separated")
+    private val highlight = toggle("highlight", "Highlight", true)
+    private val highlightColor = color("highlight_color", "Highlight Color", 0xFFFFAA00.toInt())
+    private val sound = toggle("sound", "Mention Sound")
+    private val toast = toggle("toast", "Mention Popup")
     private val matcher = MentionMatcher()
 
     fun onMessage(plain: String): List<IntRange> {

@@ -40,14 +40,14 @@ internal object PickaxeAbility : Feature(
     "pickaxe_ability", "Pickaxe Ability", "pickaxe cooldown and drill fuel", Category.MINING,
     glaciteIslands + setOf(SkyBlockIsland.GOLD_MINE, SkyBlockIsland.DEEP_CAVERNS),
 ) {
-    private val alert = toggle("ready_alert", "Ready alert", true)
-    private val display = hud("cooldown", "Pickaxe cooldown", HudBounds(x = -8f, y = 98f, anchor = HudAnchor.TOP_RIGHT))
-    private val fuelDisplay = hud("drill_fuel", "Drill fuel", HudBounds(x = -8f, y = 112f, anchor = HudAnchor.TOP_RIGHT))
-    private val pickobulusPreview = toggle("pickobulus_preview", "pickobulus range preview")
-    private val precisionMining = toggle("precision_mining", "Highlight precision mining spot")
-    private val crosshairCooldown = toggle("crosshair_cooldown", "cooldown bar under crosshair")
-    private val crosshairColor = color("crosshair_color", "crosshair bar color", 0xFFBB362C.toInt())
-    private val fuelBar = toggle("fuel_bar", "drill fuel as durability bar", true)
+    private val alert = toggle("ready_alert", "Ready Alert", true)
+    private val display = hud("cooldown", "Pickaxe Cooldown", HudBounds(x = -8f, y = 98f, anchor = HudAnchor.TOP_RIGHT))
+    private val fuelDisplay = hud("drill_fuel", "Drill Fuel", HudBounds(x = -8f, y = 112f, anchor = HudAnchor.TOP_RIGHT))
+    private val pickobulusPreview = toggle("pickobulus_preview", "Pickobulus Range Preview")
+    private val precisionMining = toggle("precision_mining", "Highlight Precision Mining Spot")
+    private val crosshairCooldown = toggle("crosshair_cooldown", "Cooldown Bar Under Crosshair")
+    private val crosshairColor = color("crosshair_color", "Crosshair Bar Color", 0xFFBB362C.toInt())
+    private val fuelBar = toggle("fuel_bar", "Drill Fuel as Durability Bar", true)
     private val cooldowns = PickaxeCooldowns()
     private var inventoryMetadata: SkyBlockItemUtil.Metadata? = null
     private var fuel: MiningParsers.Fuel? = null

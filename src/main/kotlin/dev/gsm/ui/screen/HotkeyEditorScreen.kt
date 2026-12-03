@@ -29,7 +29,7 @@ internal class HotkeyEditorScreen(
     parent: Screen?,
     loadHotkeys: () -> List<Hotkey> = CommandHotkeys::load,
     private val writeHotkeys: (List<Hotkey>) -> Unit = CommandHotkeys::save,
-) : GsmSkijaScreen("command hotkeys", parent) {
+) : GsmSkijaScreen("Command Hotkeys", parent) {
     private enum class Part { COMMAND, KEY, ISLANDS, ISLAND, DELETE, ENABLE, CLOSE }
     private data class Control(val part: Part, val draft: HotkeyDraft? = null, val island: String? = null)
     private var control: Control? = null
@@ -98,7 +98,7 @@ internal class HotkeyEditorScreen(
         closeBox = MenuCards.closeBox(header)
         draw.close(closeBox)
         mark(draw, Control(Part.CLOSE), closeBox)
-        draw.title("command hotkeys", left, header.cy, (closeBox.x - 10 - left).coerceAtLeast(0f))
+        draw.title("Command Hotkeys", left, header.cy, (closeBox.x - 10 - left).coerceAtLeast(0f))
         status?.let { draw.text(it, left, header.bottom - 7, UiTheme.error, UiTheme.smallSize, closeBox.x - left) }
     }
 
@@ -112,9 +112,9 @@ internal class HotkeyEditorScreen(
 
         val colHeadY = head.bottom + 6f + COL_HEAD_HEIGHT / 2
         val columns = rowBoxes(left, 0f, width)
-        draw.text("key", columns.key.x + 4f, colHeadY, UiTheme.muted, LABEL_SIZE, columns.key.w - 4f)
-        draw.text("command", columns.command.x + 4f, colHeadY, UiTheme.muted, LABEL_SIZE, columns.command.w - 4f)
-        draw.text("only on", columns.islands.x + 4f, colHeadY, UiTheme.muted, LABEL_SIZE, columns.islands.w - 4f)
+        draw.text("Key", columns.key.x + 4f, colHeadY, UiTheme.muted, LABEL_SIZE, columns.key.w - 4f)
+        draw.text("Command", columns.command.x + 4f, colHeadY, UiTheme.muted, LABEL_SIZE, columns.command.w - 4f)
+        draw.text("Only On", columns.islands.x + 4f, colHeadY, UiTheme.muted, LABEL_SIZE, columns.islands.w - 4f)
 
         val listTop = head.bottom + 6f + COL_HEAD_HEIGHT + 4f
         viewport = UiRect(pane.x, listTop, pane.w, (pane.bottom - 10f - listTop).coerceAtLeast(0f))
@@ -149,7 +149,7 @@ internal class HotkeyEditorScreen(
     private fun drawPaneHeader(draw: UiDraw, box: UiRect, seconds: Float) {
         val toggleBox = UiRect(box.right - PANE_TOGGLE_W, box.cy - PANE_TOGGLE_H / 2, PANE_TOGGLE_W, PANE_TOGGLE_H)
         draw.rowHover(box)
-        draw.text("your hotkeys", box.x + 4f, box.cy, UiTheme.secondary, UiTheme.smallSize, toggleBox.x - box.x - 12f, strong = true)
+        draw.text("Your Hotkeys", box.x + 4f, box.cy, UiTheme.secondary, UiTheme.smallSize, toggleBox.x - box.x - 12f, strong = true)
         val target = if (CommandHotkeys.enabled) 1f else 0f
         val position = UiAnim.approach(featureToggle ?: target, target, seconds)
         featureToggle = position
@@ -164,9 +164,9 @@ internal class HotkeyEditorScreen(
 
         val capturing = listening === draft
         val keyLabel = when {
-            capturing -> "press a key"
-            draft.key.isEmpty() -> "set key"
-            else -> InputUtil.displayName(draft.key).lowercase()
+            capturing -> "Press a Key"
+            draft.key.isEmpty() -> "Set Key"
+            else -> InputUtil.displayName(draft.key)
         }
         draw.button(boxes.key, keyLabel, mono = !capturing && draft.key.isNotEmpty(), active = capturing)
         mark(draw, Control(Part.KEY, draft), boxes.key)
@@ -187,7 +187,7 @@ internal class HotkeyEditorScreen(
         listHit(boxes.command) { x -> focusCommand(draft, x, boxes.command) }
 
         draw.button(boxes.islands, islandsLabel(draft.islands), active = expanded === draft)
-        if (draft.islands.size > 1 && draw.hovered(boxes.islands)) tooltip = draft.islands.joinToString(", ").lowercase()
+        if (draft.islands.size > 1 && draw.hovered(boxes.islands)) tooltip = draft.islands.joinToString(", ")
         val selector = Control(Part.ISLANDS, draft)
         mark(draw, selector, boxes.islands)
         listHit(boxes.islands) { activate(selector) }
@@ -221,7 +221,7 @@ internal class HotkeyEditorScreen(
             val checked = island in draft.islands
             draw.rowHover(cell)
             draw.checkbox(UiRect(cell.x + 6f, cell.cy - 7f, 14f, 14f), checked)
-            draw.text(island.lowercase(), cell.x + 26f, cell.cy, if (checked) UiTheme.text else UiTheme.secondary, UiTheme.smallSize, cell.w - 30f)
+            draw.text(island, cell.x + 26f, cell.cy, if (checked) UiTheme.text else UiTheme.secondary, UiTheme.smallSize, cell.w - 30f)
             mark(draw, button, cell)
             listHit(cell) { activate(button) }
         }
@@ -239,9 +239,9 @@ internal class HotkeyEditorScreen(
     }
 
     private fun islandsLabel(islands: Set<String>): String = when (islands.size) {
-        0 -> "everywhere"
-        1 -> islands.single().lowercase()
-        else -> "${islands.size} islands"
+        0 -> "Everywhere"
+        1 -> islands.single()
+        else -> "${islands.size} Islands"
     }
 
     private fun blockHeight(draft: HotkeyDraft, width: Float): Float =
@@ -250,7 +250,7 @@ internal class HotkeyEditorScreen(
             (if (expanded === draft) GRID_GAP + gridHeight(width) else 0f)
 
     private fun gridCellWidth(width: Float): Float =
-        minOf(width, ShortcutIslands.options.maxOf { SkijaFonts.measureWidth(it.lowercase(), UiTheme.smallSize) } + 40f)
+        minOf(width, ShortcutIslands.options.maxOf { SkijaFonts.measureWidth(it, UiTheme.smallSize) } + 40f)
 
     private fun gridColumns(width: Float): Int = (width / gridCellWidth(width)).toInt().coerceAtLeast(1)
 

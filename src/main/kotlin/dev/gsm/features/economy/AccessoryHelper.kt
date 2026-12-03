@@ -50,7 +50,7 @@ internal object AccessoryHelper : Feature(
             if (++ticks % UPDATE_INTERVAL == 0) update(event.client.gui.screen() as? AbstractContainerScreen<*>)
         }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
-        action("clear", "Clear saved accessories") {
+        action("clear", "Clear Saved Accessories") {
             pages = emptyMap()
             store.save(emptyMap())
             summaryKey = null

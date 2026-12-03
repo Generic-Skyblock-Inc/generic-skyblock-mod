@@ -43,10 +43,10 @@ internal object StatusBars : Feature(
     private const val TEXT = 0xFFFFFFFF.toInt()
     private val size = HudSize(WIDTH.toFloat(), HEIGHT.toFloat())
 
-    private val hideVanilla = toggle("hide_vanilla", "Hide vanilla bars", true)
+    private val hideVanilla = toggle("hide_vanilla", "Hide Vanilla Bars", true)
         .describedAs("hearts, hunger, armor, air and xp in skyblock")
     private val shown = StatusBarKind.entries.associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
-        group(BARS) { toggle("show_${kind.id}", "${kind.label} bar", true) }
+        group(BARS) { toggle("show_${kind.id}", "${kind.label} Bar", true) }
     }
     private val huds = StatusBarKind.entries.associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
         group(BARS) { hud(kind.id, "${kind.label} bar", defaultBounds(kind)) }

@@ -37,11 +37,11 @@ internal object FarmingMouseLock : Feature(
     "farming_mouse_lock", "Farming Mouse Lock", "lock or slow your mouse while farming",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val lockKey = keybind("lock_key", "Lock mouse key")
-    private val reduceKey = keybind("reduce_key", "Reduce sensitivity key")
-    private val reducedPercent = slider("reduced_percent", "Reduced sensitivity %", 25.0, 1.0..90.0)
-    private val autoReduce = toggle("auto_reduce", "Reduce while holding a farming tool")
-    private val groundOnly = toggle("ground_only", "only lock on ground")
+    private val lockKey = keybind("lock_key", "Lock Mouse Key")
+    private val reduceKey = keybind("reduce_key", "Reduce Sensitivity Key")
+    private val reducedPercent = slider("reduced_percent", "Reduced Sensitivity %", 25.0, 1.0..90.0)
+    private val autoReduce = toggle("auto_reduce", "Reduce While Holding a Farming Tool")
+    private val groundOnly = toggle("ground_only", "Only Lock on Ground")
 
     @Volatile
     private var manual = MouseMode.FREE

@@ -20,16 +20,16 @@ import java.util.Locale
 
 @GsmFeature
 internal object SkillProgress : Feature("skill_progress", "Skill Progress", "skill xp rate from the actionbar", Category.GENERAL) {
-    private val display = hud("hud", "skill progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+    private val display = hud("hud", "Skill Progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("mining 45.2%", "xp/h: 1.2M", "level up: 14m", "session: 120K"))
-    private val showEta = group("display") { toggle("show_eta", "show time to level", true) }
-    private val showSession = group("display") { toggle("show_session", "show session xp", true) }
-    private val skyBlockXpInChat = group("skyblock xp") { toggle("skyblock_xp_chat", "skyblock xp in chat", true) }
+    private val showEta = group("Display") { toggle("show_eta", "Show Time to Level", true) }
+    private val showSession = group("Display") { toggle("show_session", "Show Session XP", true) }
+    private val skyBlockXpInChat = group("SkyBlock XP") { toggle("skyblock_xp_chat", "SkyBlock XP in Chat", true) }
     private val tracker = SkillRateTracker(IDLE_MS)
     private val skyBlockXp = SkyBlockXpRelay(SKYBLOCK_XP_REPEAT_MS)
 
     init {
-        action("reset", "reset session") { tracker.reset() }
+        action("reset", "Reset Session") { tracker.reset() }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) return@listen
             val now = nowMs()

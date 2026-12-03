@@ -26,10 +26,10 @@ internal object ChestValue : Feature(
     private const val HEADER_BORDER = 0xDF171C20.toInt()
     private const val HEADER_ALPHA = 0xDF
 
-    private val showUnpriced = toggle("show_unpriced", "Show unpriced item count", true)
-    private val topItems = slider("top_items", "top items shown", 0.0, 0.0..10.0)
-    private val minimumValue = slider("minimum_value", "hide below", 0.0, 0.0..10_000_000.0)
-    private val inDungeons = toggle("in_dungeons", "show in dungeons", true)
+    private val showUnpriced = toggle("show_unpriced", "Show Unpriced Item Count", true)
+    private val topItems = slider("top_items", "Top Items Shown", 0.0, 0.0..10.0)
+    private val minimumValue = slider("minimum_value", "Hide Below", 0.0, 0.0..10_000_000.0)
+    private val inDungeons = toggle("in_dungeons", "Show in Dungeons", true)
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var header: List<Component>? = null
 

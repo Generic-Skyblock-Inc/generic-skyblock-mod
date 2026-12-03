@@ -35,24 +35,24 @@ internal object FarmingStats : Feature(
     "farming_stats", "Farming Stats", "crop milestones, fortune and angles",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val milestoneHud = hud("crop_milestone", "Crop milestone", HudBounds(x = 8f, y = 134f), listOf(
+    private val milestoneHud = hud("crop_milestone", "Crop Milestone", HudBounds(x = 8f, y = 134f), listOf(
         "Wheat 34: 45.2%", "Progress: 22,600/50,000", "Next in: 1h 12m", "Speed: 520,000/h",
     ))
-    private val bestCropsHud = hud("best_crops", "next crop milestones", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
+    private val bestCropsHud = hud("best_crops", "Next Crop Milestones", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "1. Wheat 34: 1h 12m", "2. Carrot 30: 2h 40m", "3. Potato 29: 5h 3m",
     ))
-    private val bestCropCount = slider("best_crop_count", "crops shown", 5.0, 1.0..13.0)
-    private val fortuneHud = hud("farming_fortune", "Farming fortune", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf(
+    private val bestCropCount = slider("best_crop_count", "Crops Shown", 5.0, 1.0..13.0)
+    private val fortuneHud = hud("farming_fortune", "Farming Fortune", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "Farming Fortune: 1,250", "Wheat Fortune: 210", "Total: 1,460",
     ))
-    private val anglesHud = hud("yaw_pitch", "Yaw and pitch", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf(
+    private val anglesHud = hud("yaw_pitch", "Yaw and Pitch", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf(
         "Yaw: 90.00", "Pitch: 0.00", "Wheat angle: 90 / 0",
     ))
-    private val angleHints = toggle("angle_hints", "crop angle hints", true)
-    private val rareCropsHud = group("Rare crops") {
-        hud("rare_crops", "rare crops", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("Cropie: 12, 380k", "Squash: 3, 420k", "Total: 800k"))
+    private val angleHints = toggle("angle_hints", "Crop Angle Hints", true)
+    private val rareCropsHud = group("Rare Crops") {
+        hud("rare_crops", "Rare Crops", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("Cropie: 12, 380k", "Squash: 3, 420k", "Total: 800k"))
     }
-    private val hideRareCropChat = group("Rare crops") { toggle("hide_rare_crop_chat", "hide rare crop chat") }
+    private val hideRareCropChat = group("Rare Crops") { toggle("hide_rare_crop_chat", "Hide Rare Crop Chat") }
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val decimals = NumberFormat.getNumberInstance(Locale.US).apply {
@@ -84,7 +84,7 @@ internal object FarmingStats : Feature(
             observeProfile()
             FarmingStatsLogic.rareCrop(event.plain)?.let { rareCrops[it] = (rareCrops[it] ?: 0) + 1 }
         }
-        action("reset_rare_crops", "reset rare crops", rareCrops::clear)
+        action("reset_rare_crops", "Reset Rare Crops", rareCrops::clear)
         HudManager.registerTextHud(this, rareCropsHud, "Rare crops", ::rareCropLines)
         GsmMod.events.subscribe<WorldChangeEvent> {
             speeds.pause()

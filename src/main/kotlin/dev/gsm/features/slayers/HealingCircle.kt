@@ -19,7 +19,7 @@ import net.minecraft.util.ARGB
 internal object HealingCircle : Feature(
     "healing_circle", "Healing Circle", "outlines healer circles", Category.DUNGEONS, setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val color = color("circle_color", "Circle color", 0xFF55FF55.toInt())
+    private val color = color("circle_color", "Circle Color", 0xFF55FF55.toInt())
 
     private val tracker = HealingCircleLogic.Tracker()
     private val circleParticles = setOf<ParticleType<*>>(ParticleTypes.HAPPY_VILLAGER, ParticleTypes.MYCELIUM)

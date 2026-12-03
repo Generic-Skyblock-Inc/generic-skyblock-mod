@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack
 @GsmFeature
 internal object ItemDataCopy : Feature("item_data_copy", "Copy Item Data", "keys that copy the hovered item", Category.GENERAL) {
     private val keys = ItemDataKind.entries.associateWith { kind -> keybind(kind.id, kind.label) }
-    private val idInTooltip = toggle("id_in_tooltip", "show skyblock id in tooltips")
+    private val idInTooltip = toggle("id_in_tooltip", "Show SkyBlock ID in Tooltips")
 
     init {
         listen<TooltipEvent>(GsmMod.events, priority = TOOLTIP_PRIORITY) { event ->
@@ -40,7 +40,7 @@ internal object ItemDataCopy : Feature("item_data_copy", "Copy Item Data", "keys
             event.consume()
             val text = extract(kind, slot.item)
             if (text == null) {
-                PopupManager.toast("nothing to copy", kind.label, tag = "item_data_copy")
+                PopupManager.toast("nothing to copy", kind.label.lowercase(), tag = "item_data_copy")
                 return@listen
             }
             Minecraft.getInstance().keyboardHandler.clipboard = text
@@ -62,9 +62,9 @@ internal object ItemDataCopy : Feature("item_data_copy", "Copy Item Data", "keys
 }
 
 internal enum class ItemDataKind(val id: String, val label: String, val shortLabel: String) {
-    ID("copy_id_key", "copy skyblock id", "id"),
-    NAME("copy_name_key", "copy name", "name"),
-    LORE("copy_lore_key", "copy lore", "lore"),
-    DATA("copy_data_key", "copy custom data", "custom data"),
-    SKULL("copy_skull_key", "copy skull texture", "skull texture"),
+    ID("copy_id_key", "Copy SkyBlock ID", "id"),
+    NAME("copy_name_key", "Copy Name", "name"),
+    LORE("copy_lore_key", "Copy Lore", "lore"),
+    DATA("copy_data_key", "Copy Custom Data", "custom data"),
+    SKULL("copy_skull_key", "Copy Skull Texture", "skull texture"),
 }

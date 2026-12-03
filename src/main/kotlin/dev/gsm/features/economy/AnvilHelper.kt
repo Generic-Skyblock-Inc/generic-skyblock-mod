@@ -30,8 +30,8 @@ internal object AnvilHelper : Feature(
     private const val MATCH = 0x55FFFF
     private const val HEADER_BORDER = 0xDF171C20.toInt()
 
-    private val showValue = toggle("show_value", "Show combine value", true)
-    private val highlightMatches = toggle("highlight_matches", "Highlight matching books", true)
+    private val showValue = toggle("show_value", "Show Combine Value", true)
+    private val highlightMatches = toggle("highlight_matches", "Highlight Matching Books", true)
         .describedAs("books that combine with the one in the anvil, or pairs in your inventory")
 
     private data class State(val header: Component?, val resultColor: Int?, val matches: Set<Int>)

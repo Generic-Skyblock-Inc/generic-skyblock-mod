@@ -33,36 +33,36 @@ import net.minecraft.world.phys.Vec3
 
 @GsmFeature
 internal object RoomPuzzles : Feature(
-    "room_puzzles", "Dungeon Room Puzzles", "solves the room puzzles",
+    "room_puzzles", "Dungeon Room Puzzles", "water board, teleport maze, boulder, ice fill and creeper beams",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val water = group("water board") { toggle("water_board", "water board solver", true) }
-    private val waterOptimized = group("water board") { toggle("water_optimized", "optimized solutions") }
-    private val waterTracer = group("water board") { toggle("water_tracer", "next lever tracer", true) }
-    private val waterFirstColor = group("water board") { color("water_first_color", "next lever", 0x55FF55) }
-    private val waterSecondColor = group("water board") { color("water_second_color", "lever after", 0xFFAA00) }
-    private val waterPath = group("water board") { toggle("water_path", "water path", true) }
-    private val waterPreview = group("water board") { toggle("water_preview", "path after next lever", true) }
-    private val waterPathColor = group("water board") { color("water_path_color", "water path color", 0x55AAFF) }
-    private val maze = group("teleport maze") { toggle("tp_maze", "teleport maze solver", true) }
-    private val mazeTracer = group("teleport maze") { toggle("tp_maze_tracer", "best pad tracer", true) }
-    private val mazeFilled = group("teleport maze") { toggle("tp_maze_filled", "filled pads", true) }
-    private val mazeOneColor = group("teleport maze") { color("tp_maze_one_color", "only pad", 0x55FF55) }
-    private val mazeManyColor = group("teleport maze") { color("tp_maze_many_color", "possible pads", 0xFFAA00) }
-    private val mazeVisitedColor = group("teleport maze") { color("tp_maze_visited_color", "used pads", 0xFF5555) }
-    private val mazeTracerColor = group("teleport maze") { color("tp_maze_tracer_color", "tracer", 0x55FFFF) }
-    private val beams = group("creeper beams") { toggle("creeper_beams", "creeper beams solver", true) }
-    private val beamLines = group("creeper beams") { toggle("creeper_beams_lines", "lines between pairs") }
-    private val beamFilled = group("creeper beams") { toggle("creeper_beams_filled", "filled boxes", true) }
-    private val boulder = group("boulder") { toggle("boulder", "boulder solver", true) }
-    private val boulderAll = group("boulder") { toggle("boulder_all", "show all clicks") }
-    private val boulderFilled = group("boulder") { toggle("boulder_filled", "filled boxes") }
-    private val boulderColor = group("boulder") { color("boulder_color", "click", 0x55FF55) }
-    private val iceFill = group("ice fill") { toggle("ice_fill", "ice fill solver", true) }
-    private val iceFillOptimized = group("ice fill") { toggle("ice_fill_optimized", "optimized patterns") }
-    private val iceFillColor = group("ice fill") { color("ice_fill_color", "route", 0xFF55FF) }
+    private val water = group("Water Board") { toggle("water_board", "Water Board Solver", true) }
+    private val waterOptimized = group("Water Board") { toggle("water_optimized", "Optimized Solutions") }
+    private val waterTracer = group("Water Board") { toggle("water_tracer", "Next Lever Tracer", true) }
+    private val waterFirstColor = group("Water Board") { color("water_first_color", "Next Lever", 0x55FF55) }
+    private val waterSecondColor = group("Water Board") { color("water_second_color", "Lever After", 0xFFAA00) }
+    private val waterPath = group("Water Board") { toggle("water_path", "Water Path", true) }
+    private val waterPreview = group("Water Board") { toggle("water_preview", "Path After Next Lever", true) }
+    private val waterPathColor = group("Water Board") { color("water_path_color", "Water Path Color", 0x55AAFF) }
+    private val maze = group("Teleport Maze") { toggle("tp_maze", "Teleport Maze Solver", true) }
+    private val mazeTracer = group("Teleport Maze") { toggle("tp_maze_tracer", "Best Pad Tracer", true) }
+    private val mazeFilled = group("Teleport Maze") { toggle("tp_maze_filled", "Filled Pads", true) }
+    private val mazeOneColor = group("Teleport Maze") { color("tp_maze_one_color", "Only Pad", 0x55FF55) }
+    private val mazeManyColor = group("Teleport Maze") { color("tp_maze_many_color", "Possible Pads", 0xFFAA00) }
+    private val mazeVisitedColor = group("Teleport Maze") { color("tp_maze_visited_color", "Used Pads", 0xFF5555) }
+    private val mazeTracerColor = group("Teleport Maze") { color("tp_maze_tracer_color", "Tracer", 0x55FFFF) }
+    private val beams = group("Creeper Beams") { toggle("creeper_beams", "Creeper Beams Solver", true) }
+    private val beamLines = group("Creeper Beams") { toggle("creeper_beams_lines", "Lines Between Pairs") }
+    private val beamFilled = group("Creeper Beams") { toggle("creeper_beams_filled", "Filled Boxes", true) }
+    private val boulder = group("Boulder") { toggle("boulder", "Boulder Solver", true) }
+    private val boulderAll = group("Boulder") { toggle("boulder_all", "Show All Clicks") }
+    private val boulderFilled = group("Boulder") { toggle("boulder_filled", "Filled Boxes") }
+    private val boulderColor = group("Boulder") { color("boulder_color", "Click", 0x55FF55) }
+    private val iceFill = group("Ice Fill") { toggle("ice_fill", "Ice Fill Solver", true) }
+    private val iceFillOptimized = group("Ice Fill") { toggle("ice_fill_optimized", "Optimized Patterns") }
+    private val iceFillColor = group("Ice Fill") { color("ice_fill_color", "Route", 0xFF55FF) }
     init {
-        action("reset", "reset solvers") { clear() }
+        action("reset", "Reset Solvers") { clear() }
     }
 
     private const val IDENTIFY_INTERVAL = 20L

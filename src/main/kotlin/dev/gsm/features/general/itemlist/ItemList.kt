@@ -63,16 +63,16 @@ internal object ItemList : Feature(
     "item_list", "Item List", "browse recipes and usages, drag its left edge to resize", Category.GENERAL,
     defaultEnabled = true,
 ) {
-    private val toggleKey = keybind("toggle_key", "toggle list key", "key.keyboard.o")
-    private val recipeKey = keybind("recipe_key", "recipe key", "key.keyboard.r")
-    private val usageKey = keybind("usage_key", "usage key", "key.keyboard.u")
-    private val favouriteKey = keybind("favourite_key", "favourite key", "key.keyboard.f")
+    private val toggleKey = keybind("toggle_key", "Toggle List Key", "key.keyboard.o")
+    private val recipeKey = keybind("recipe_key", "Recipe Key", "key.keyboard.r")
+    private val usageKey = keybind("usage_key", "Usage Key", "key.keyboard.u")
+    private val favouriteKey = keybind("favourite_key", "Favourite Key", "key.keyboard.f")
     private val maxColumns = slider(
-        "columns", "max columns", 14.0, ItemListLogic.MIN_COLUMNS.toDouble()..ItemListLogic.MAX_COLUMNS.toDouble(),
+        "columns", "Max Columns", 14.0, ItemListLogic.MIN_COLUMNS.toDouble()..ItemListLogic.MAX_COLUMNS.toDouble(),
     )
-    private val sort = dropdown("sort", "sort", ItemSort.entries.map { it.label }, ItemSort.NAME.label)
-    private val reverseSort = toggle("reverse_sort", "reverse sort")
-    private val searchLore = toggle("search_lore", "search lore")
+    private val sort = dropdown("sort", "Sort", ItemSort.entries.map { it.label }, ItemSort.NAME.label)
+    private val reverseSort = toggle("reverse_sort", "Reverse Sort")
+    private val searchLore = toggle("search_lore", "Search Lore")
 
     private val logger = LoggerFactory.getLogger(ItemList::class.java)
     private val lazyFavouritesStore = lazy {

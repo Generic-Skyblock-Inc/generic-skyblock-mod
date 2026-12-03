@@ -21,7 +21,7 @@ import net.minecraft.world.phys.AABB
 internal object ThunderSparks : Feature(
     "thunder_sparks", "Thunder Sparks", "highlights thunder sparks you can see", Category.FISHING, setOf(SkyBlockIsland.CRIMSON_ISLE),
 ) {
-    private val sparkColor = color("color", "color", 0xFFFFFF55.toInt())
+    private val sparkColor = color("color", "Color", 0xFFFFFF55.toInt())
 
     private var sparks = emptyList<ArmorStand>()
     private var ticks = 0

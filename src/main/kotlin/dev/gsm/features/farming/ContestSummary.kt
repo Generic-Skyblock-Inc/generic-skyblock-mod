@@ -24,9 +24,9 @@ import java.util.Locale
 internal object ContestSummary : Feature(
     "jacob_contest_summary", "Jacob Contest Summary", "contest results and personal bests", Category.FARMING,
 ) {
-    private val chatSummary = toggle("chat_summary", "chat summary", true)
-    private val popup = toggle("popup", "popup", true)
-    private val personalBest = toggle("personal_best", "personal best gain", true)
+    private val chatSummary = toggle("chat_summary", "Chat Summary", true)
+    private val popup = toggle("popup", "Popup", true)
+    private val personalBest = toggle("personal_best", "Personal Best Gain", true)
     private val tracker = ContestSummaryTracker()
     private val personalBests = PersonalBestTracker()
     private val numbers = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }

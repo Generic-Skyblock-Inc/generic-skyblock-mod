@@ -14,7 +14,7 @@ import dev.gsm.util.formatCoins
 internal object SackValue : Feature(
     "sack_value", "Sack Value", "coin value of sack changes in chat", Category.ECONOMY,
 ) {
-    private val minimumValue = slider("minimum_value", "hide below (coins)", 0.0, 0.0..1_000_000.0)
+    private val minimumValue = slider("minimum_value", "Hide Below (coins)", 0.0, 0.0..1_000_000.0)
 
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)

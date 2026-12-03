@@ -32,16 +32,16 @@ import java.io.IOException
 
 @GsmFeature
 internal object SpidersDen : Feature(
-    "spiders_den", "Spiders Den", "relic waypoints and arachne altar", Category.GENERAL,
+    "spiders_den", "Spider's Den", "relic waypoints and arachne altar", Category.GENERAL,
     setOf(SkyBlockIsland.SPIDERS_DEN),
 ) {
-    private val relicWaypoints = group("relics") { toggle("relic_waypoints", "relic waypoints", true) }
-    private val showFoundRelics = group("relics") { toggle("show_found_relics", "show found relics") }
-    private val arachneAltar = group("arachne") {
-        toggle("arachne_altar", "arachne altar waypoint", true).describedAs("shows the altar once someone places a calling")
+    private val relicWaypoints = group("Relics") { toggle("relic_waypoints", "Relic Waypoints", true) }
+    private val showFoundRelics = group("Relics") { toggle("show_found_relics", "Show Found Relics") }
+    private val arachneAltar = group("Arachne") {
+        toggle("arachne_altar", "Arachne Altar Waypoint", true).describedAs("shows the altar once someone places a calling")
     }
-    private val denHud = group("hud") {
-        hud("spiders_den_hud", "spiders den", HudBounds(x = 8f, y = 8f),
+    private val denHud = group("HUD") {
+        hud("spiders_den_hud", "Spider's Den", HudBounds(x = 8f, y = 8f),
             listOf("relics: 12/28", "arachne callings: 2/4", "[Lv500] Arachne 17.6M/20M❤"))
     }
 
@@ -57,7 +57,7 @@ internal object SpidersDen : Feature(
     private var ticks = 0
 
     init {
-        group("relics") { action("reset_relics", "reset found relics") { resetRelics() } }
+        group("Relics") { action("reset_relics", "Reset Found Relics") { resetRelics() } }
         GsmMod.events.subscribe<TabListUpdateEvent> { event -> profiles.tab(event.lines)?.let(::profileChanged) }
         GsmMod.events.subscribe<ChatMessageEvent> { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::profileChanged)

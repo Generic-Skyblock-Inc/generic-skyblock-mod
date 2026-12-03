@@ -35,8 +35,8 @@ internal object QuickNav : Feature(
     defaultEnabled = true,
 ) {
     private val buttons = List(QuickNavLogic.MAX_BUTTONS) { index ->
-        val row = if (index < QuickNavLogic.PER_ROW) "top row" else "bottom row"
-        group(row) { text("button_${index + 1}", "button ${index + 1}", QuickNavLogic.defaults.getOrElse(index) { "" }) }
+        val row = if (index < QuickNavLogic.PER_ROW) "Top Row" else "Bottom Row"
+        group(row) { text("button_${index + 1}", "Button ${index + 1}", QuickNavLogic.defaults.getOrElse(index) { "" }) }
             .describedAs("item id then command, like ender_chest /storage")
     }
     private val icons = HashMap<String, ItemStack>()

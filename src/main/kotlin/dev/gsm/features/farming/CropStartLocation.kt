@@ -30,10 +30,10 @@ internal object CropStartLocation : Feature(
     "crop_start_location", "Crop Start Location", "marks where you started each crop", Category.FARMING,
     setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val mode = dropdown("mode", "show", Mode.entries.map { it.label }, Mode.BOTH.label)
-    private val setKey = keybind("set_key", "set start here")
-    private val startColor = color("start_color", "start color", 0xFFFFFFFF.toInt())
-    private val lastFarmedColor = color("last_farmed_color", "last farmed color", 0xFFFF55FF.toInt())
+    private val mode = dropdown("mode", "Show", Mode.entries.map { it.label }, Mode.BOTH.label)
+    private val setKey = keybind("set_key", "Set Start Here")
+    private val startColor = color("start_color", "Start Color", 0xFFFFFFFF.toInt())
+    private val lastFarmedColor = color("last_farmed_color", "Last Farmed Color", 0xFFFF55FF.toInt())
 
     private val speeds = FarmingStatsLogic.CropSpeeds()
     private val lastFarmed = LastFarmedSpots(REVEAL_DISTANCE)
@@ -55,7 +55,7 @@ internal object CropStartLocation : Feature(
             event.consume()
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        action("clear", "clear start locations") { GardenProfileStore.update { it.copy(cropStartLocations = emptyMap()) } }
+        action("clear", "Clear Start Locations") { GardenProfileStore.update { it.copy(cropStartLocations = emptyMap()) } }
     }
 
     override fun onDisable() = clear()

@@ -33,12 +33,12 @@ internal object ChocolateFactoryStats : Feature(
         ChocolateFactoryStatsLogic.Line.entries.filter { it.defaultShown }.map { it.label }.toSet(),
     )
     private val statsHud = hud(
-        "stats_hud", "Chocolate factory stats", HudBounds(x = 8f, y = 66f),
+        "stats_hud", "Chocolate Factory Stats", HudBounds(x = 8f, y = 66f),
         listOf("Chocolate: 1.2B", "Per second: 85.3K", "Prestige: 62%", "Time to prestige: 3h 12m"),
     )
-    private val barnWarning = group("Alerts") { toggle("barn_warning", "barn almost full warning", true) }
-    private val barnWarningSpace = group("Alerts") { slider("barn_warning_space", "warn at free barn space", 2.0, 0.0..20.0) }
-    private val upgradeReadyAlert = group("Alerts") { toggle("upgrade_ready_alert", "best upgrade affordable alert") }
+    private val barnWarning = group("Alerts") { toggle("barn_warning", "Barn Almost Full Warning", true) }
+    private val barnWarningSpace = group("Alerts") { slider("barn_warning_space", "Warn at Free Barn Space", 2.0, 0.0..20.0) }
+    private val upgradeReadyAlert = group("Alerts") { toggle("upgrade_ready_alert", "Best Upgrade Affordable Alert") }
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
     private var snapshot: ChocolateFactoryStatsLogic.Snapshot? = null

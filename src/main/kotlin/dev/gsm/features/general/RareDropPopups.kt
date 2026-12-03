@@ -17,10 +17,10 @@ import net.minecraft.sounds.SoundEvents
 internal object RareDropPopups : Feature(
     "rare_drop_popup", "Rare Drop Popups", "shows rare drops and their value", Category.CHAT, defaultEnabled = true,
 ) {
-    private val showChatValue = group("Display") { toggle("show_chat_value", "Show value in chat") }
-    private val announceInParty = group("Party") { toggle("announce_in_party", "Announce in party") }
+    private val showChatValue = group("Display") { toggle("show_chat_value", "Show Value in Chat") }
+    private val announceInParty = group("Party") { toggle("announce_in_party", "Announce in Party") }
     private val minAnnounceValue = group("Party") {
-        slider("min_announce_value", "Minimum announce value", 10_000_000.0, 0.0..1_000_000_000.0)
+        slider("min_announce_value", "Minimum Announce Value", 10_000_000.0, 0.0..1_000_000_000.0)
     }
 
     init {

@@ -25,8 +25,8 @@ import java.util.Locale
 
 @GsmFeature
 internal object ItemCooldowns : Feature("item_cooldowns", "Item Cooldowns", "ability cooldowns on your items", Category.GENERAL) {
-    private val slotOverlay = group("display") { toggle("slot_overlay", "show on item slots", true) }
-    private val display = hud("hud", "item cooldowns", HudBounds(x = 0f, y = -64f, anchor = HudAnchor.BOTTOM_CENTER),
+    private val slotOverlay = group("Display") { toggle("slot_overlay", "Show on Item Slots", true) }
+    private val display = hud("hud", "Item Cooldowns", HudBounds(x = 0f, y = -64f, anchor = HudAnchor.BOTTOM_CENTER),
         listOf("instant transmission: 2.4s"))
     private val tracker = AbilityCooldownTracker()
 

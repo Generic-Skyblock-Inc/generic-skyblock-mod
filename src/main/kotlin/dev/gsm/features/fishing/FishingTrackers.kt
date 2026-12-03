@@ -24,10 +24,10 @@ import java.util.Locale
 internal object FishingTrackers : Feature(
     "fishing_trackers", "Fishing Trackers", "catches since rare sea creatures and drops", Category.FISHING,
 ) {
-    private val shown = dropdown("shown", "tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO)
-    private val view = dropdown("view", "treasure and magma core", listOf(SESSION, TOTAL), SESSION)
-    private val catchMessages = toggle("catch_messages", "catch messages", true)
-    private val display = hud("tracker", "fishing tracker", HudBounds(x = 8f, y = 66f), listOf(
+    private val shown = dropdown("shown", "Tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO)
+    private val view = dropdown("view", "Treasure and Magma Core", listOf(SESSION, TOTAL), SESSION)
+    private val catchMessages = toggle("catch_messages", "Catch Messages", true)
+    private val display = hud("tracker", "Fishing Tracker", HudBounds(x = 8f, y = 66f), listOf(
         "Titanoboa: 12 since last, avg 340", "Titanoboa Shed: 5, 223 Titanoboa since last",
     ))
 
@@ -43,7 +43,7 @@ internal object FishingTrackers : Feature(
     private var ticks = 0
 
     init {
-        action("reset_shown", "reset shown tracker", ::resetShown)
+        action("reset_shown", "Reset Shown Tracker", ::resetShown)
         listen<FishingCatch>(GsmMod.events, handler = ::caught)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) chat(event.plain) }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }

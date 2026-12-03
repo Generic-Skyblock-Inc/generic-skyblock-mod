@@ -32,19 +32,19 @@ import java.util.Locale
 internal object FishingStats : Feature(
     "fishing_stats", "Fishing Stats", "fishing rates, festival sharks and personal bests", Category.FISHING,
 ) {
-    private val efficiency = group("efficiency") { toggle("efficiency", "efficiency tracker", true) }
-    private val efficiencyHud = group("efficiency") {
-        hud("efficiency_hud", "fishing efficiency", HudBounds(x = 8f, y = 124f), listOf(
+    private val efficiency = group("Efficiency") { toggle("efficiency", "Efficiency Tracker", true) }
+    private val efficiencyHud = group("Efficiency") {
+        hud("efficiency_hud", "Fishing Efficiency", HudBounds(x = 8f, y = 124f), listOf(
             "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
         ))
     }
-    private val festival = group("festival") { toggle("festival", "festival shark tracker", true) }
-    private val festivalSummary = group("festival") { toggle("festival_summary", "summary when it ends", true) }
-    private val festivalHud = group("festival") {
-        hud("festival_hud", "festival sharks", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("sharks: 500 (50 100 150 200)"))
+    private val festival = group("Festival") { toggle("festival", "Festival Shark Tracker", true) }
+    private val festivalSummary = group("Festival") { toggle("festival_summary", "Summary When It Ends", true) }
+    private val festivalHud = group("Festival") {
+        hud("festival_hud", "Festival Sharks", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("sharks: 500 (50 100 150 200)"))
     }
-    private val records = group("personal bests") {
-        toggle("personal_bests", "track personal bests", true).describedAs("see them with /gsm fishingpb")
+    private val records = group("Personal Bests") {
+        toggle("personal_bests", "Track Personal Bests", true).describedAs("see them with /gsm fishingpb")
     }
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
@@ -59,7 +59,7 @@ internal object FishingStats : Feature(
     private var fishedAt: Long? = null
 
     init {
-        action("reset_efficiency", "reset efficiency", ::resetEfficiency)
+        action("reset_efficiency", "Reset Efficiency", ::resetEfficiency)
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<FishingCatch>(GsmMod.events, handler = ::caught)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) chat(event.plain) }

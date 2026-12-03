@@ -42,27 +42,27 @@ internal object DeviceSolvers : Feature(
     "device_solvers", "Device Solvers", "solves the goldor devices", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val simonSays = group("Simon Says") { toggle("simon_says", "Simon Says solver", true) }
-    private val simonNextColor = group("Simon Says") { color("simon_next_color", "Next button", 0x7F55FF55) }
-    private val simonSecondColor = group("Simon Says") { color("simon_second_color", "Second button", 0x7FFFAA00) }
-    private val simonLaterColor = group("Simon Says") { color("simon_later_color", "Later buttons", 0x7FFF5555) }
-    private val simonAnnounce = group("Simon Says") { toggle("simon_announce", "Announce progress in party chat") }
-    private val arrowAlign = group("Arrow Align") { toggle("arrow_align", "Arrow Align solver", true) }
-    private val arrowsDevice = group("Arrows Device") { toggle("arrows_device", "Arrows Device solver", true) }
-    private val arrowsCompleteAlert = group("Arrows Device") { toggle("arrows_complete_alert", "Device complete alert", true) }
-    private val arrowsMarkedColor = group("Arrows Device") { color("arrows_marked_color", "Hit blocks", 0x7F55FFFF) }
-    private val arrowsTargetColor = group("Arrows Device") { color("arrows_target_color", "Target block", 0x7FFF55FF) }
-    private val arrowsAims = group("Arrows Device") { toggle("arrows_aims", "Show aim positions") }
+    private val simonSays = group("Simon Says") { toggle("simon_says", "Simon Says Solver", true) }
+    private val simonNextColor = group("Simon Says") { color("simon_next_color", "Next Button", 0x7F55FF55) }
+    private val simonSecondColor = group("Simon Says") { color("simon_second_color", "Second Button", 0x7FFFAA00) }
+    private val simonLaterColor = group("Simon Says") { color("simon_later_color", "Later Buttons", 0x7FFF5555) }
+    private val simonAnnounce = group("Simon Says") { toggle("simon_announce", "Announce Progress in Party Chat") }
+    private val arrowAlign = group("Arrow Align") { toggle("arrow_align", "Arrow Align Solver", true) }
+    private val arrowsDevice = group("Arrows Device") { toggle("arrows_device", "Arrows Device Solver", true) }
+    private val arrowsCompleteAlert = group("Arrows Device") { toggle("arrows_complete_alert", "Device Complete Alert", true) }
+    private val arrowsMarkedColor = group("Arrows Device") { color("arrows_marked_color", "Hit Blocks", 0x7F55FFFF) }
+    private val arrowsTargetColor = group("Arrows Device") { color("arrows_target_color", "Target Block", 0x7FFF55FF) }
+    private val arrowsAims = group("Arrows Device") { toggle("arrows_aims", "Show Aim Positions") }
     private val arrowsAimColors = group("Arrows Device") {
         listOf(
-            color("arrows_first_aim_color", "First aim", 0x7F55FF55),
-            color("arrows_second_aim_color", "Second aim", 0x7FFFAA00),
-            color("arrows_third_aim_color", "Third aim", 0x7FFF5555),
+            color("arrows_first_aim_color", "First Aim", 0x7F55FF55),
+            color("arrows_second_aim_color", "Second Aim", 0x7FFFAA00),
+            color("arrows_third_aim_color", "Third Aim", 0x7FFF5555),
         )
     }
 
-    private val lightsOn = group("Lights On") { toggle("lights_on", "lights on solver", true) }
-    private val lightsOnColor = group("Lights On") { color("lights_on_color", "lever color", 0xBFFF5555.toInt()) }
+    private val lightsOn = group("Lights On") { toggle("lights_on", "Lights on Solver", true) }
+    private val lightsOnColor = group("Lights On") { color("lights_on_color", "Lever Color", 0xBFFF5555.toInt()) }
 
     init {
         group("Arrows Device") { action("arrows_reset", "Reset Arrows Device") { arrows.clear() } }

@@ -21,15 +21,15 @@ import net.minecraft.world.item.Items
 
 @GsmFeature
 internal object FishingItems : Feature("fishing_items", "Fishing Items", "fishing item labels and highlights", Category.FISHING) {
-    private val bottleCharge = group("slot text") { toggle("bottle_charge", "bottle charge", true) }
-    private val mobyDuck = group("slot text") { toggle("moby_duck", "moby-duck progress", true) }
-    private val rodParts = group("slot text") { toggle("rod_parts", "rod parts", true) }
-    private val trashBooks = group("highlights") { toggle("trash_books", "trash enchanted books") }
-    private val trashBookNames = group("highlights") {
-        text("trash_book_names", "trash book names", "Corruption I").describedAs("comma separated, like Corruption I,Frail VI")
+    private val bottleCharge = group("Slot Text") { toggle("bottle_charge", "Bottle Charge", true) }
+    private val mobyDuck = group("Slot Text") { toggle("moby_duck", "Moby-Duck Progress", true) }
+    private val rodParts = group("Slot Text") { toggle("rod_parts", "Rod Parts", true) }
+    private val trashBooks = group("Highlights") { toggle("trash_books", "Trash Enchanted Books") }
+    private val trashBookNames = group("Highlights") {
+        text("trash_book_names", "Trash Book Names", "Corruption I").describedAs("comma separated, like Corruption I,Frail VI")
     }
-    private val katWrongPets = group("highlights") {
-        toggle("kat_wrong_pets", "wrong pets at kat", true).describedAs("epic megalodon")
+    private val katWrongPets = group("Highlights") {
+        toggle("kat_wrong_pets", "Wrong Pets at Kat", true).describedAs("epic megalodon")
     }
 
     init {

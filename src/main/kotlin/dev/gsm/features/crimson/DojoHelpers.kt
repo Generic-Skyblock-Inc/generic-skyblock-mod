@@ -63,7 +63,7 @@ internal object DojoHelpers : Feature(
     private val swiftnessHelper = toggle("swiftness_helper", "Swiftness", true).describedAs("marks the next wool block")
     private val controlHelper = toggle("control_helper", "Control", true).describedAs("predicts where to look")
     private val tenacityHelper = toggle("tenacity_helper", "Tenacity", true).describedAs("shows fireball paths and landing spots")
-    private val rankDisplay = toggle("rank_display", "ranks and next belt", true)
+    private val rankDisplay = toggle("rank_display", "Ranks and Next Belt", true)
 
     private data class RankPanel(val screen: AbstractContainerScreen<*>, val lines: List<Component>)
 

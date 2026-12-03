@@ -35,12 +35,12 @@ internal object BingoCard : Feature(
     defaultEnabled = true,
 ) {
     private val cardHud = hud(
-        "card_hud", "Bingo card", HudBounds(x = 8f, y = 8f),
+        "card_hud", "Bingo Card", HudBounds(x = 8f, y = 8f),
         listOf("personal: 7/20 done", " Lucky Looter: Gain Magic Find", "community", " Operation: Ore: top 2.5%"),
     )
-    private val showDone = toggle("show_done", "show done goals")
-    private val goalTips = toggle("goal_tips", "goal guides in tooltips", true)
-    private val difficultyColors = toggle("difficulty_colors", "difficulty colors on the card", true)
+    private val showDone = toggle("show_done", "Show Done Goals")
+    private val goalTips = toggle("goal_tips", "Goal Guides in Tooltips", true)
+    private val difficultyColors = toggle("difficulty_colors", "Difficulty Colors on the Card", true)
 
     private val tips = SkyHanniRepo.constant("Bingo", BingoCardLogic::parseTips)
     private val store by lazy {

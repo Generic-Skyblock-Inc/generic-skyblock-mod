@@ -39,14 +39,14 @@ internal object ItemProtection : Feature(
     "item_protection", "Item Protection", "stops protected items from being sold, salvaged, traded or dropped", Category.GENERAL,
     defaultEnabled = true,
 ) {
-    private val key = keybind("protect_key", "Protect item key", "key.keyboard.v")
-    private val protectStarred = group("auto protect") { toggle("protect_starred", "starred items") }
-    private val protectRecombobulated = group("auto protect") { toggle("protect_recombobulated", "recombobulated items") }
-    private val valueThresholdMillions = group("value protection") {
-        slider("value_threshold_millions", "protect items worth over (millions)", 0.0, 0.0..1000.0)
+    private val key = keybind("protect_key", "Protect Item Key", "key.keyboard.v")
+    private val protectStarred = group("Auto Protect") { toggle("protect_starred", "Starred Items") }
+    private val protectRecombobulated = group("Auto Protect") { toggle("protect_recombobulated", "Recombobulated Items") }
+    private val valueThresholdMillions = group("Value Protection") {
+        slider("value_threshold_millions", "Protect Items Worth Over (millions)", 0.0, 0.0..1000.0)
             .describedAs("0 is off, sell salvage or drop again within 3s to confirm")
     }
-    private val noGhostPlace = toggle("no_ghost_place", "dont place ability items")
+    private val noGhostPlace = toggle("no_ghost_place", "Don't Place Ability Items")
         .describedAs("stops ghost blocks from heads and blocks like the flower of truth or power orbs")
     private val store by lazy { ItemProtectionStore(with(GsmPaths.default) { resolveFile(protectedItemsFile) }) }
     private val logger = LoggerFactory.getLogger(ItemProtection::class.java)

@@ -11,7 +11,7 @@ import dev.gsm.util.stripFormatting
 internal object ChatFilter : Feature(
     "chat_filter", "Chat Filter", "hide selected skyblock messages", Category.CHAT,
 ) {
-    private val hide = multiSelect("hide", "hide messages", ChatSpam.entries.map(ChatSpam::label),
+    private val hide = multiSelect("hide", "Hide Messages", ChatSpam.entries.map(ChatSpam::label),
         ChatSpam.entries.filter(ChatSpam::hiddenByDefault).mapTo(mutableSetOf(), ChatSpam::label))
 
     init {

@@ -20,10 +20,10 @@ internal object InputCalculator : Feature(
 ) {
     private const val PREVIEW_Y = 55
 
-    private val replaceInput = toggle("replace_input", "Submit the result", true)
+    private val replaceInput = toggle("replace_input", "Submit the Result", true)
         .describedAs("replaces the expression with its value when the sign closes")
     private val closeWithEnter = toggle("close_with_enter", "Close with Enter", true)
-    private val requireEquals = toggle("require_equals", "only when it starts with =")
+    private val requireEquals = toggle("require_equals", "Only When It Starts with =")
 
     init {
         listen<SignSubmitEvent>(GsmMod.events, handler = ::submit)

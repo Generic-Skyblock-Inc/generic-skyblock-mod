@@ -21,21 +21,21 @@ import net.minecraft.world.phys.AABB
 
 @GsmFeature
 internal object KuudraSplits : Feature(
-    "kuudra_splits", "Kuudra Splits", "phase splits HUD, alerts, fresh timer and supply times", Category.CRIMSON,
+    "kuudra_splits", "Kuudra Splits", "phase splits hud, alerts, fresh timer and supply times", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.KUUDRA), defaultEnabled = true,
 ) {
     private const val ARENA_SCAN_RANGE = 80.0
     private const val KUUDRA_SIZE = 30
 
     private val hudPosition = hud(
-        "splits_position", "kuudra splits", HudBounds(x = 8f, y = 8f),
+        "splits_position", "Kuudra Splits", HudBounds(x = 8f, y = 8f),
         listOf("Phase: Build, 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72%, 3 building", "FRESH 8.2s, 2 active"),
     )
-    private val phaseAlerts = group("Alerts") { toggle("phase_alerts", "phase alerts", true) }
-    private val freshTimer = group("Alerts") { toggle("fresh_timer", "fresh tools timer", true) }
-    private val supplyTimes = group("Alerts") { toggle("supply_times", "supply pickup times in chat", true) }
-    private val announceFresh = group("Party") { toggle("announce_fresh", "share fresh tools in party") }
-    private val announceSupplyTime = group("Party") { toggle("announce_supply_time", "share your supply time in party") }
+    private val phaseAlerts = group("Alerts") { toggle("phase_alerts", "Phase Alerts", true) }
+    private val freshTimer = group("Alerts") { toggle("fresh_timer", "Fresh Tools Timer", true) }
+    private val supplyTimes = group("Alerts") { toggle("supply_times", "Supply Pickup Times in Chat", true) }
+    private val announceFresh = group("Party") { toggle("announce_fresh", "Share Fresh Tools in Party") }
+    private val announceSupplyTime = group("Party") { toggle("announce_supply_time", "Share Your Supply Time in Party") }
 
     private val tracker get() = KuudraRunState.tracker
     private var scanDelay = 0

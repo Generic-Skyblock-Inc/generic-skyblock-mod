@@ -22,22 +22,22 @@ internal object SkyBlockEvents : Feature(
     defaultEnabled = false,
 ) {
     private val eventsHud = group("Display") {
-        hud("events_hud", "SkyBlock events", HudBounds(x = -8f, y = 132f, anchor = HudAnchor.TOP_RIGHT),
+        hud("events_hud", "SkyBlock Events", HudBounds(x = -8f, y = 132f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Year 1, Early Spring 1, 00:00", "Dark Auction: 01:45", "Jacob's Farming Contest: 21:45"))
     }
-    private val darkAuctionAlert = group("Event Alerts") { toggle("dark_auction_alert", "Dark Auction popup", true) }
-    private val jacobCountdownAlert = group("Event Alerts") { toggle("jacob_countdown_alert", "Farming contest popup") }
+    private val darkAuctionAlert = group("Event Alerts") { toggle("dark_auction_alert", "Dark Auction Popup", true) }
+    private val jacobCountdownAlert = group("Event Alerts") { toggle("jacob_countdown_alert", "Farming Contest Popup") }
     private val otherEventAlerts = group("Event Alerts") {
-        multiSelect("other_event_alerts", "other event popups", SkyBlockEventAlerts.otherEvents.map { it.displayName })
+        multiSelect("other_event_alerts", "Other Event Popups", SkyBlockEventAlerts.otherEvents.map { it.displayName })
     }
-    private val alertLeadMinutes = group("Event Alerts") { slider("alert_lead_minutes", "popup lead time (min)", 2.0, 1.0..30.0) }
-    private val alertSound = group("Event Alerts") { toggle("alert_sound", "popup sound") }
+    private val alertLeadMinutes = group("Event Alerts") { slider("alert_lead_minutes", "Popup Lead Time (min)", 2.0, 1.0..30.0) }
+    private val alertSound = group("Event Alerts") { toggle("alert_sound", "Popup Sound") }
     private val hudEvents = group("Display") {
-        multiSelect("hud_events", "events shown", SkyBlockCalendar.Event.entries.map { it.displayName },
+        multiSelect("hud_events", "Events Shown", SkyBlockCalendar.Event.entries.map { it.displayName },
             SkyBlockCalendar.Event.entries.map { it.displayName }.toSet())
     }
     private val shareRareScCoords = group("Party Chat") {
-        toggle("share_rare_sc_coords", "Share rare catch coordinates").describedAs("sends your coordinates in party chat")
+        toggle("share_rare_sc_coords", "Share Rare Catch Coordinates").describedAs("sends your coordinates in party chat")
     }
 
     private val notified = mutableMapOf<SkyBlockCalendar.Event, Long>()

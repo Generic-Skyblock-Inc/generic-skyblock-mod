@@ -63,26 +63,26 @@ internal object WitherDragons : Feature(
     private val logger = LoggerFactory.getLogger(WitherDragons::class.java)
 
     private val dragonHud = group("HUD") {
-        hud("dragon_hud", "Dragons and relics", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+        hud("dragon_hud", "Dragons and Relics", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
             listOf("red dragon 2.40s, priority", "relics spawn in 1.50s"))
     }
     private val dragonOrder = group("Dragons") {
-        text("priority_order", "priority order", defaultDragonOrder.joinToString(", ") { it.label.lowercase() })
+        text("priority_order", "Priority Order", defaultDragonOrder.joinToString(", ") { it.label.lowercase() })
     }
-    private val splitDragons = group("Dragons") { toggle("split_dragons", "Split dragon priority") }
-    private val statueWaypoints = group("Dragons") { toggle("statue_waypoints", "Statue waypoints", true) }
-    private val iceSprayAlerts = group("Dragons") { toggle("ice_spray_alerts", "Ice Spray alerts", true) }
-    private val spawnAlert = group("Dragons") { toggle("spawn_alert", "priority dragon popup", true) }
-    private val killTimes = group("Dragons") { toggle("kill_times", "dragon kill times in chat", true) }
-    private val dragonHealth = group("Dragons") { toggle("dragon_health", "dragon health", true) }
+    private val splitDragons = group("Dragons") { toggle("split_dragons", "Split Dragon Priority") }
+    private val statueWaypoints = group("Dragons") { toggle("statue_waypoints", "Statue Waypoints", true) }
+    private val iceSprayAlerts = group("Dragons") { toggle("ice_spray_alerts", "Ice Spray Alerts", true) }
+    private val spawnAlert = group("Dragons") { toggle("spawn_alert", "Priority Dragon Popup", true) }
+    private val killTimes = group("Dragons") { toggle("kill_times", "Dragon Kill Times in Chat", true) }
+    private val dragonHealth = group("Dragons") { toggle("dragon_health", "Dragon Health", true) }
     private val arrowHits = group("Dragons") {
-        toggle("arrow_hits", "arrow hits", true).describedAs("counts hits while one dragon is alive")
+        toggle("arrow_hits", "Arrow Hits", true).describedAs("counts hits while one dragon is alive")
     }
     private val slashAlert = group("Dragons") {
-        toggle("dimensional_slash_alert", "dimensional slash alert", true).describedAs("title when youre inside a slash zone")
+        toggle("dimensional_slash_alert", "Dimensional Slash Alert", true).describedAs("title when youre inside a slash zone")
     }
-    private val cauldronWaypoints = group("Relics") { toggle("cauldron_waypoints", "Cauldron waypoints", true) }
-    private val relicSpawnTimer = group("Relics") { toggle("relic_spawn_timer", "Relic spawn timer", true) }
+    private val cauldronWaypoints = group("Relics") { toggle("cauldron_waypoints", "Cauldron Waypoints", true) }
+    private val relicSpawnTimer = group("Relics") { toggle("relic_spawn_timer", "Relic Spawn Timer", true) }
 
     private data class LivingDragon(val entity: EnderDragon, val since: Long, var sprayed: Boolean = false, var arrowHits: Int = 0)
     private data class HeldRelic(val player: String, val pickedAt: Long)

@@ -15,7 +15,7 @@ internal object TeammateNameTags : Feature(
     "teammate_name_tags", "Class Name Tags", "colors teammate tags by class", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val classPrefix = toggle("class_prefix", "Class letter")
+    private val classPrefix = toggle("class_prefix", "Class Letter")
     private var source: Map<String, DungeonClass>? = null
     private var prefixed = false
     private var classes: Map<String, DungeonClass> = emptyMap()

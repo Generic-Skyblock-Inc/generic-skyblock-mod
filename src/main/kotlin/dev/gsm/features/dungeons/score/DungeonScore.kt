@@ -26,24 +26,24 @@ internal object DungeonScore : Feature(
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val position = hud(
-        "position", "score hud", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
+        "position", "Score HUD", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("floor: f7", "score: 298/300", "skill: 98", "explore: 95", "speed: 100", "bonus: 5",
             "secrets: 28 (87.5%)", "crypts: 5/5", "mimic: pending", "prince: pending", "bat: pending"),
     )
-    private val showSplits = toggle("show_splits", "show splits").describedAs("adds blood and boss times")
-    private val showNeeded = toggle("show_needed", "secrets needed").describedAs("for max secret score and 300")
-    private val hideInBoss = toggle("hide_in_boss", "hide in boss")
-    private val paul = group(SCORE) { toggle("paul", "paul +10").describedAs("use when ezpz is active") }
-    private val spirit = group(SCORE) { toggle("spirit", "spirit pet").describedAs("first death costs one point") }
-    private val alertS = group(ALERTS) { toggle("alert_s", "270 s alert", true) }
-    private val messageS = group(ALERTS) { text("message_s", "270 alert text", "270 score") }
-    private val alertSPlus = group(ALERTS) { toggle("alert_s_plus", "300 s+ alert", true) }
-    private val messageSPlus = group(ALERTS) { text("message_s_plus", "300 alert text", "300 score") }
-    private val alertSound = group(ALERTS) { toggle("alert_sound", "alert sound", true) }
-    private val alertTime = group(ALERTS) { toggle("alert_time", "score milestone time in chat") }
-    private val announce = group(ALERTS) { toggle("party_chat", "announce in party chat") }
+    private val showSplits = toggle("show_splits", "Show Splits").describedAs("adds blood and boss times")
+    private val showNeeded = toggle("show_needed", "Secrets Needed").describedAs("for max secret score and 300")
+    private val hideInBoss = toggle("hide_in_boss", "Hide in Boss")
+    private val paul = group(SCORE) { toggle("paul", "Paul +10").describedAs("use when ezpz is active") }
+    private val spirit = group(SCORE) { toggle("spirit", "Spirit Pet").describedAs("first death costs one point") }
+    private val alertS = group(ALERTS) { toggle("alert_s", "270 S Alert", true) }
+    private val messageS = group(ALERTS) { text("message_s", "270 Alert Text", "270 score") }
+    private val alertSPlus = group(ALERTS) { toggle("alert_s_plus", "300 S+ Alert", true) }
+    private val messageSPlus = group(ALERTS) { text("message_s_plus", "300 Alert Text", "300 score") }
+    private val alertSound = group(ALERTS) { toggle("alert_sound", "Alert Sound", true) }
+    private val alertTime = group(ALERTS) { toggle("alert_time", "Score Milestone Time in Chat") }
+    private val announce = group(ALERTS) { toggle("party_chat", "Announce in Party Chat") }
     private val bloodDoneWarning = group(ALERTS) {
-        toggle("blood_done_warning", "blood done reminder", true).describedAs("shows whats left when blood clears")
+        toggle("blood_done_warning", "Blood Done Reminder", true).describedAs("shows whats left when blood clears")
     }
 
     private data class ScoreAlert(val message: String, val elapsedSeconds: Int)
@@ -159,6 +159,6 @@ internal object DungeonScore : Feature(
         return "needed: ${needed.forMaxSecretScore} ($forSPlus for 300)"
     }
 
-    private const val SCORE = "score"
-    private const val ALERTS = "alerts"
+    private const val SCORE = "Score"
+    private const val ALERTS = "Alerts"
 }

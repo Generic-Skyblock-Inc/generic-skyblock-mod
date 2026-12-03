@@ -12,7 +12,7 @@ internal object LeaveConfirm : Feature(
     "leave_confirm", "Leave Confirmation", "makes you type guild leave and coop commands twice", Category.CHAT,
     defaultEnabled = true,
 ) {
-    private val guarded = multiSelect("guarded", "guarded commands", LeaveConfirmLogic.Guard.entries.map { it.label },
+    private val guarded = multiSelect("guarded", "Guarded Commands", LeaveConfirmLogic.Guard.entries.map { it.label },
         LeaveConfirmLogic.Guard.entries.mapTo(mutableSetOf()) { it.label })
     private val confirmations = RepeatConfirmation(CONFIRM_WINDOW_MS)
 

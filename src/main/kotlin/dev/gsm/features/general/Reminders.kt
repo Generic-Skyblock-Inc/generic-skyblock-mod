@@ -40,14 +40,14 @@ import kotlin.math.abs
 @GsmFeature
 internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, forge, auctions and your own", Category.GENERAL) {
     private val logger = LoggerFactory.getLogger(Reminders::class.java)
-    private val cookie = group("buffs") { toggle("booster_cookie", "booster cookie expiry", true) }
-    private val godPotion = group("buffs") { toggle("god_potion", "god potion expiry", true) }
-    private val buffLead = group("buffs") { slider("buff_lead_minutes", "warn minutes early", 0.0, 0.0..180.0) }
-    private val forge = group("timers") { toggle("forge", "forge ready", true) }
-    private val auctions = group("timers") { toggle("auctions", "auction ended", true) }
-    private val auctionSold = group("timers") { toggle("auction_sold", "auction sold popup", true) }
-    private val stonksAuction = group("timers") { toggle("stonks_auction", "stonks auction ended", true) }
-    private val enchantedCloak = group("timers") { toggle("enchanted_cloak", "enchanted cloak ready", true) }
+    private val cookie = group("Buffs") { toggle("booster_cookie", "Booster Cookie Expiry", true) }
+    private val godPotion = group("Buffs") { toggle("god_potion", "God Potion Expiry", true) }
+    private val buffLead = group("Buffs") { slider("buff_lead_minutes", "Warn Minutes Early", 0.0, 0.0..180.0) }
+    private val forge = group("Timers") { toggle("forge", "Forge Ready", true) }
+    private val auctions = group("Timers") { toggle("auctions", "Auction Ended", true) }
+    private val auctionSold = group("Timers") { toggle("auction_sold", "Auction Sold Popup", true) }
+    private val stonksAuction = group("Timers") { toggle("stonks_auction", "Stonks Auction Ended", true) }
+    private val enchantedCloak = group("Timers") { toggle("enchanted_cloak", "Enchanted Cloak Ready", true) }
     private val book = ReminderBook()
     private val buffs = listOf(
         BuffWatch(ReminderParsers.Buff.BOOSTER_COOKIE, "booster cookie") { cookie.value },

@@ -33,7 +33,7 @@ internal object GardenHud : Feature(
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val gardenHud = hud(
-        "garden_hud", "garden and jacob", HudBounds(x = 8f, y = 8f),
+        "garden_hud", "Garden and Jacob", HudBounds(x = 8f, y = 8f),
         listOf(
             "Visitors: 4/5", "Next visitor: 01:20", "Composter: 03:50 left", "Jacob: Carrot, 15:14",
             "Medal: Gold, 18,000 target", "Farming Fortune: 810", "Crops/hr: 580,000", "Coins/hr: 5.3M",

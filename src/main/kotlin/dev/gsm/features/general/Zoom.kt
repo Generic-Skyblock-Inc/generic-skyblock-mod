@@ -11,11 +11,11 @@ import kotlin.math.ln
 
 @GsmFeature
 internal object Zoom : Feature("zoom", "Zoom", "hold a key to zoom in", Category.GENERAL) {
-    private val key = keybind("key", "zoom key", "key.keyboard.c")
-    private val strength = slider("strength", "zoom amount", ZoomLogic.DEFAULT_ZOOM, ZoomLogic.MIN_ZOOM..ZoomLogic.MAX_ZOOM)
-    private val scrollAdjust = toggle("scroll_adjust", "scroll to adjust", true)
-    private val smooth = toggle("smooth", "smooth zoom", true)
-    private val cinematic = toggle("cinematic_camera", "cinematic camera while zoomed", true)
+    private val key = keybind("key", "Zoom Key", "key.keyboard.c")
+    private val strength = slider("strength", "Zoom Amount", ZoomLogic.DEFAULT_ZOOM, ZoomLogic.MIN_ZOOM..ZoomLogic.MAX_ZOOM)
+    private val scrollAdjust = toggle("scroll_adjust", "Scroll to Adjust", true)
+    private val smooth = toggle("smooth", "Smooth Zoom", true)
+    private val cinematic = toggle("cinematic_camera", "Cinematic Camera While Zoomed", true)
     private val zoom = ZoomLogic()
     private var lastFrameNanos = 0L
     private var forcedSmoothCamera = false

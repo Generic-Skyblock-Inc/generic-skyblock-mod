@@ -18,14 +18,14 @@ internal object DungeonItemHelpers : Feature(
     "dungeon_item_helpers", "Dungeon Item Helpers", "highlights items to salvage or sell", Category.DUNGEONS,
     defaultEnabled = true,
 ) {
-    private val salvage = group("Salvage") { toggle("salvage_highlight", "Highlight items to salvage", true) }
+    private val salvage = group("Salvage") { toggle("salvage_highlight", "Highlight Items to Salvage", true) }
     private val salvageMaxPrice = group("Salvage") {
-        slider("salvage_max_price_k", "Max item value (k coins)", 100.0, 10.0..1_000.0)
+        slider("salvage_max_price_k", "Max Item Value (k coins)", 100.0, 10.0..1_000.0)
     }
-    private val highlightColor = group("Salvage") { color("highlight_color", "salvage color", 0xFFFFFF00.toInt()) }
-    private val sellable = group("Sell") { toggle("sellable_highlight", "Highlight items to NPC sell", true) }
-    private val sellColor = group("Sell") { color("sell_color", "sell color", 0xFFFFFF00.toInt()) }
-    private val qualityTooltip = group("tooltip") { toggle("quality_tooltip", "quality and floor in tooltip", true) }
+    private val highlightColor = group("Salvage") { color("highlight_color", "Salvage Color", 0xFFFFFF00.toInt()) }
+    private val sellable = group("Sell") { toggle("sellable_highlight", "Highlight Items to NPC Sell", true) }
+    private val sellColor = group("Sell") { color("sell_color", "Sell Color", 0xFFFFFF00.toInt()) }
+    private val qualityTooltip = group("Tooltip") { toggle("quality_tooltip", "Quality and Floor in Tooltip", true) }
 
     init {
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events, priority = -50, handler = ::render)

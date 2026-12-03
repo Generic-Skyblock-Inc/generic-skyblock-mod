@@ -36,10 +36,10 @@ internal object CraftHelper : Feature(
     private const val REFRESH_TICKS = 10
     private const val BOLD = "§l"
 
-    private val display = hud("hud", "craft helper", HudBounds(x = 8f, y = 8f))
-    private val countSacks = toggle("count_sacks", "count sacks", true).describedAs("requires sack display")
-    private val countStorage = toggle("count_storage", "count storage", true).describedAs("requires storage overlay")
-    private val maxRows = slider("max_rows", "max rows", 10.0, 1.0..30.0)
+    private val display = hud("hud", "Craft Helper", HudBounds(x = 8f, y = 8f))
+    private val countSacks = toggle("count_sacks", "Count Sacks", true).describedAs("requires sack display")
+    private val countStorage = toggle("count_storage", "Count Storage", true).describedAs("requires storage overlay")
+    private val maxRows = slider("max_rows", "Max Rows", 10.0, 1.0..30.0)
 
     private val logger = LoggerFactory.getLogger(CraftHelper::class.java)
     private val amounts = NumberFormat.getIntegerInstance(Locale.US)
@@ -57,7 +57,7 @@ internal object CraftHelper : Feature(
     val tracked: TrackedCraft? get() = store.tracked
 
     init {
-        action("untrack", "stop tracking") { untrack() }
+        action("untrack", "Stop Tracking") { untrack() }
         listen<ClientTickEvent>(GsmMod.events) { refresh() }
         HudManager.registerCustomHud(this, display) { preview ->
             when {

@@ -14,7 +14,7 @@ import dev.gsm.ui.hud.HudText
 internal object ActionbarHud : Feature(
     "actionbar_hud", "Actionbar HUD", "shows health, defense and mana", Category.GENERAL,
 ) {
-    private val display = hud("stats", "Actionbar stats", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER))
+    private val display = hud("stats", "Actionbar Stats", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER))
 
     init {
         HudManager.registerCustomHud(this, display) { preview ->

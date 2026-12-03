@@ -30,30 +30,30 @@ internal object SeasonalEvents : Feature(
     defaultEnabled = true,
 ) {
     private val spookyHud = group("Spooky") {
-        hud("spooky_hud", "Primal fear", HudBounds(x = 8f, y = 152f), listOf("primal fear: 2m 10s"))
+        hud("spooky_hud", "Primal Fear", HudBounds(x = 8f, y = 152f), listOf("primal fear: 2m 10s"))
     }
-    private val primalFearAlert = group("Spooky") { toggle("primal_fear_alert", "primal fear ready alert", true) }
+    private val primalFearAlert = group("Spooky") { toggle("primal_fear_alert", "Primal Fear Ready Alert", true) }
     private val mathSolver = group("Spooky") {
-        toggle("math_solver", "quick maths solver", true).describedAs("click the answer to put it in chat")
+        toggle("math_solver", "Quick Maths Solver", true).describedAs("click the answer to put it in chat")
     }
-    private val spookyChestAlert = group("Spooky") { toggle("spooky_chest_alert", "spooky chest alert", true) }
-    private val spookyChestSound = group("Spooky") { toggle("spooky_chest_sound", "spooky chest sound", true) }
+    private val spookyChestAlert = group("Spooky") { toggle("spooky_chest_alert", "Spooky Chest Alert", true) }
+    private val spookyChestSound = group("Spooky") { toggle("spooky_chest_sound", "Spooky Chest Sound", true) }
     private val winterHud = group("Winter") {
         hud("winter_hud", "Winter", HudBounds(x = 8f, y = 152f), listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K, 12K/h"))
     }
-    private val jyrreTimer = group("Winter") { toggle("jyrre_timer", "jyrre timer", true) }
-    private val jyrreExpiredAlert = group("Winter") { toggle("jyrre_expired_alert", "jyrre expired alert", true) }
-    private val frozenTreasure = group("Winter") { toggle("frozen_treasure", "frozen treasure tracker", true) }
+    private val jyrreTimer = group("Winter") { toggle("jyrre_timer", "Jyrre Timer", true) }
+    private val jyrreExpiredAlert = group("Winter") { toggle("jyrre_expired_alert", "Jyrre Expired Alert", true) }
+    private val frozenTreasure = group("Winter") { toggle("frozen_treasure", "Frozen Treasure Tracker", true) }
     private val cakesHud = group("Cakes") {
-        hud("cakes_hud", "Century cakes", HudBounds(x = 8f, y = 152f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"))
+        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"))
     }
-    private val newYearCakeReminder = group("Cakes") { toggle("new_year_cake_reminder", "new year cake reminder", true) }
+    private val newYearCakeReminder = group("Cakes") { toggle("new_year_cake_reminder", "New Year Cake Reminder", true) }
     private val newYearCakeHelper = group("Cakes") {
-        toggle("new_year_cake_helper", "new year cake auction helper", true).describedAs("green for years you dont own yet")
+        toggle("new_year_cake_helper", "New Year Cake Auction Helper", true).describedAs("green for years you dont own yet")
     }
-    private val centuryCakeAlert = group("Cakes") { toggle("century_cake_alert", "century cake expired alert", true) }
-    private val raffleReminder = group("Century Raffle") { toggle("raffle_reminder", "century raffle reminder", true) }
-    private val raffleTasks = group("Century Raffle") { toggle("raffle_tasks", "highlight raffle tasks", true) }
+    private val centuryCakeAlert = group("Cakes") { toggle("century_cake_alert", "Century Cake Expired Alert", true) }
+    private val raffleReminder = group("Century Raffle") { toggle("raffle_reminder", "Century Raffle Reminder", true) }
+    private val raffleTasks = group("Century Raffle") { toggle("raffle_tasks", "Highlight Raffle Tasks", true) }
 
     private val logger = LoggerFactory.getLogger("GSM Seasonal Events")
     private val cakeStore by lazy { CakeStore(GsmPaths.default.run { resolveFile(cakesFile) }) }
@@ -71,7 +71,7 @@ internal object SeasonalEvents : Feature(
     private var ticks = 0
 
     init {
-        group("Winter") { action("reset_frozen_treasure", "reset frozen treasure tracker") { treasures.reset() } }
+        group("Winter") { action("reset_frozen_treasure", "Reset Frozen Treasure Tracker") { treasures.reset() } }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::onContainer)

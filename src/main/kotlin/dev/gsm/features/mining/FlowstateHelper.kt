@@ -24,7 +24,7 @@ import net.minecraft.world.phys.HitResult
 internal object FlowstateHelper : Feature(
     "flowstate_helper", "Flowstate Helper", "flowstate streak and speed bonus", Category.MINING, glaciteIslands,
 ) {
-    private val hud = hud("flowstate_hud", "flowstate", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf(
+    private val hud = hud("flowstate_hud", "Flowstate", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf(
         "streak: 123/200",
         "speed: +369",
         "time left: 7s",

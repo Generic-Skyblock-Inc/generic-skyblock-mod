@@ -53,10 +53,10 @@ internal class PetWheelStore(resolvePath: () -> Path) {
 internal object PetWheel : Feature(
     "pet_wheel", "Pet Wheel", "opens pets and highlights the pet you picked", Category.GENERAL,
 ) {
-    private val wheelKey = keybind("wheel_key", "wheel key", "key.keyboard.g")
-    private val favouriteKey = keybind("favourite_key", "favourite key", "key.keyboard.f")
+    private val wheelKey = keybind("wheel_key", "Wheel Key", "key.keyboard.g")
+    private val favouriteKey = keybind("favourite_key", "Favourite Key", "key.keyboard.f")
         .describedAs("hover a pet in /pets")
-    private val highlightFavourites = toggle("highlight_favourites", "highlight favourites in pets menu", true)
+    private val highlightFavourites = toggle("highlight_favourites", "Highlight Favourites in Pets Menu", true)
     private val logger = LoggerFactory.getLogger(PetWheel::class.java)
     private val petInfoJson = Json { ignoreUnknownKeys = true }
     private val profiles = StorageProfileSelector()

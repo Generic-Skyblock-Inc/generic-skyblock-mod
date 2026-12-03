@@ -25,7 +25,7 @@ import net.minecraft.client.input.MouseButtonEvent
 internal fun launcherShortcutNumber(key: Int): Int? =
     if (key in InputConstants.KEY_1..InputConstants.KEY_9) key - InputConstants.KEY_1 + 1 else null
 
-class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScreen("launcher", parent) {
+class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScreen("Launcher", parent) {
     private val entries = Launcher.entries()
     private val hereLabel = Launcher.hereLabel()
     private val search = UiTextInput()
@@ -122,7 +122,7 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
     }
 
     private fun placeholder(): String =
-        if (hereLabel != null) "search features, warps, /commands, $hereLabel" else "search features, warps, /commands"
+        if (hereLabel != null) "search features, warps, /commands, ${hereLabel.lowercase()}" else "search features, warps, /commands"
 
     private fun drawFooter(draw: UiDraw, footer: UiRect) {
         val entry = items.getOrNull(selected)?.entry

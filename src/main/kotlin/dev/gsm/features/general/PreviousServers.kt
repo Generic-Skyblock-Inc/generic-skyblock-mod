@@ -18,8 +18,8 @@ import net.minecraft.network.chat.Component
 internal object PreviousServers : Feature(
     "previous_servers", "Previous Servers", "remembers lobbies you visited", Category.GENERAL, defaultEnabled = true,
 ) {
-    private val warnRejoin = toggle("warn_rejoin", "Warn on rejoin", true).describedAs("tells you when you join a lobby you were in")
-    private val window = slider("warn_window", "Warn window (min)", 30.0, 1.0..240.0)
+    private val warnRejoin = toggle("warn_rejoin", "Warn on Rejoin", true).describedAs("tells you when you join a lobby you were in")
+    private val window = slider("warn_window", "Warn Window (min)", 30.0, 1.0..240.0)
     private val history = ServerHistory()
 
     init {

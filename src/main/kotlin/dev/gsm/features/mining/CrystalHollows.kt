@@ -50,19 +50,19 @@ internal object CrystalHollows : Feature(
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
     private val markAreas = group(WAYPOINTS) {
-        toggle("mark_areas", "mark visited areas and npcs", true)
+        toggle("mark_areas", "Mark Visited Areas and NPCs", true)
     }
     private val readChat = group(WAYPOINTS) {
-        toggle("read_chat", "mark coords from chat", true)
+        toggle("read_chat", "Mark Coords from Chat", true)
     }
-    private val beacon = group(WAYPOINTS) { toggle("beacon", "Beacon line") }
+    private val beacon = group(WAYPOINTS) { toggle("beacon", "Beacon Line") }
     private val deathWaypoint = group(WAYPOINTS) {
-        toggle("death_waypoint", "death waypoint", true)
+        toggle("death_waypoint", "Death Waypoint", true)
     }
-    private val compassSolver = group(COMPASS) { toggle("wishing_compass", "Wishing compass solver", true) }
-    private val areaWalls = group(AREAS) { toggle("area_walls", "outline the current zone") }
-    private val nucleusBarriers = group(AREAS) { toggle("nucleus_barriers", "Nucleus barriers") }
-    private val mapHud = group(MAP) { hud("crystals_map", "Crystals map", HudBounds(x = 8f, y = 40f, anchor = HudAnchor.CENTER_LEFT)) }
+    private val compassSolver = group(COMPASS) { toggle("wishing_compass", "Wishing Compass Solver", true) }
+    private val areaWalls = group(AREAS) { toggle("area_walls", "Outline the Current Zone") }
+    private val nucleusBarriers = group(AREAS) { toggle("nucleus_barriers", "Nucleus Barriers") }
+    private val mapHud = group(MAP) { hud("crystals_map", "Crystals Map", HudBounds(x = 8f, y = 40f, anchor = HudAnchor.CENTER_LEFT)) }
 
     private val logger = LoggerFactory.getLogger("GSM Crystal Hollows")
     private val store = CrystalHollowsLogic.LocationStore()
@@ -82,7 +82,7 @@ internal object CrystalHollows : Feature(
     private val nucleus = MiningSuiteLogic.NucleusTracker()
 
     init {
-        group(WAYPOINTS) { action("clear", "Clear waypoints") { clearWaypoints() } }
+        group(WAYPOINTS) { action("clear", "Clear Waypoints") { clearWaypoints() } }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<TabListUpdateEvent>(GsmMod.events) { nucleus.updateTab(it.lines) }

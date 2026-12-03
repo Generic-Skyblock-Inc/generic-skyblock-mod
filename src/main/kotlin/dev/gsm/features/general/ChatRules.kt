@@ -24,23 +24,23 @@ internal object ChatRules : Feature(
     private const val CUSTOM_RULES = 3
     private const val NOTIFICATIONS = 3
 
-    private val builtIn = multiSelect("built_in", "built-in filters", ChatRulesLogic.BuiltIn.entries.map { it.label },
+    private val builtIn = multiSelect("built_in", "Built-In Filters", ChatRulesLogic.BuiltIn.entries.map { it.label },
         ChatRulesLogic.BuiltIn.entries.mapTo(mutableSetOf()) { it.label })
         .describedAs("public player chat only")
-    private val builtInHubOnly = toggle("built_in_hub_only", "built-in filters only in the hub", true)
+    private val builtInHubOnly = toggle("built_in_hub_only", "Built-In Filters Only in the Hub", true)
     private val customRules = (1..CUSTOM_RULES).map { number ->
-        group("rule $number") {
-            text("rule_${number}_pattern", "regex pattern") to
-                text("rule_${number}_replacement", "replacement").describedAs("blank hides the message, & for colors")
+        group("Rule $number") {
+            text("rule_${number}_pattern", "Regex Pattern") to
+                text("rule_${number}_replacement", "Replacement").describedAs("blank hides the message, & for colors")
         }
     }
     private val notificationSlots = (1..NOTIFICATIONS).map { number ->
-        group("notification $number") {
+        group("Notification $number") {
             NotificationSlot(
-                text("notify_${number}_pattern", "match text"),
-                toggle("notify_${number}_regex", "regex"),
-                text("notify_${number}_title", "title").describedAs("blank shows the match text, & for colors"),
-                toggle("notify_${number}_sound", "sound", true),
+                text("notify_${number}_pattern", "Match Text"),
+                toggle("notify_${number}_regex", "Regex"),
+                text("notify_${number}_title", "Title").describedAs("blank shows the match text, & for colors"),
+                toggle("notify_${number}_sound", "Sound", true),
             )
         }
     }

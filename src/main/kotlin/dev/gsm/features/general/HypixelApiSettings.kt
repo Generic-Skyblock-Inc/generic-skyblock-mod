@@ -14,7 +14,7 @@ internal object HypixelApiSettings : Feature(
 ) {
     const val MISSING_KEY_HINT = "set a hypixel api key in gsm settings"
 
-    private val key = text("api_key", "API key")
+    private val key = text("api_key", "API Key")
         .storedLocally()
         .describedAs("from developer.hypixel.net, only sent to api.hypixel.net")
 

@@ -40,31 +40,31 @@ internal object DungeonWaypoints : Feature(
     "dungeon_waypoints", "Dungeon Waypoints", "your own waypoints saved per room",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val placeType = group("placing") {
-        dropdown("type", "waypoint type", DungeonWaypointType.entries.map { it.label }, DungeonWaypointType.NORMAL.label)
+    private val placeType = group("Placing") {
+        dropdown("type", "Waypoint Type", DungeonWaypointType.entries.map { it.label }, DungeonWaypointType.NORMAL.label)
     }
-    private val placeFilled = group("placing") { toggle("filled", "filled") }
-    private val typeColors = group("colors") {
+    private val placeFilled = group("Placing") { toggle("filled", "Filled") }
+    private val typeColors = group("Colors") {
         mapOf(
-            DungeonWaypointType.NORMAL to color("normal_color", "normal", 0xFF5555),
-            DungeonWaypointType.SECRET to color("secret_color", "secret", 0x5555FF),
-            DungeonWaypointType.ETHERWARP to color("etherwarp_color", "etherwarp", 0xFFAA00),
+            DungeonWaypointType.NORMAL to color("normal_color", "Normal", 0xFF5555),
+            DungeonWaypointType.SECRET to color("secret_color", "Secret", 0x5555FF),
+            DungeonWaypointType.ETHERWARP to color("etherwarp_color", "Etherwarp", 0xFFAA00),
         )
     }
-    private val editKey = group("keys") { keybind("edit_key", "toggle edit mode") }
-    private val addKey = group("keys") { keybind("add_key", "add waypoint") }
-    private val removeKey = group("keys") { keybind("remove_key", "remove nearest waypoint") }
-    private val cycleKey = group("keys") { keybind("cycle_key", "cycle waypoint type") }
-    private val labels = group("rendering") { toggle("labels", "labels", true) }
-    private val hideUsed = group("rendering") { toggle("hide_used", "hide used secret and etherwarp waypoints", true) }
-    private val labelScale = group("rendering") { slider("label_scale", "label size", 1.0, 0.5..3.0) }
+    private val editKey = group("Keys") { keybind("edit_key", "Toggle Edit Mode") }
+    private val addKey = group("Keys") { keybind("add_key", "Add Waypoint") }
+    private val removeKey = group("Keys") { keybind("remove_key", "Remove Nearest Waypoint") }
+    private val cycleKey = group("Keys") { keybind("cycle_key", "Cycle Waypoint Type") }
+    private val labels = group("Rendering") { toggle("labels", "Labels", true) }
+    private val hideUsed = group("Rendering") { toggle("hide_used", "Hide Used Secret and Etherwarp Waypoints", true) }
+    private val labelScale = group("Rendering") { slider("label_scale", "Label Size", 1.0, 0.5..3.0) }
 
     init {
-        group("pack") {
-            action("export", "copy pack to clipboard") { exportPack(asJson = false) }
-            action("export_json", "copy pack as json") { exportPack(asJson = true) }
-            action("import", "import pack from clipboard") { importPack() }
-            action("clear_room", "clear current room") { clearRoom() }
+        group("Pack") {
+            action("export", "Copy Pack to Clipboard") { exportPack(asJson = false) }
+            action("export_json", "Copy Pack as JSON") { exportPack(asJson = true) }
+            action("import", "Import Pack from Clipboard") { importPack() }
+            action("clear_room", "Clear Current Room") { clearRoom() }
         }
     }
 

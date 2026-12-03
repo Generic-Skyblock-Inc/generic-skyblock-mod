@@ -23,11 +23,11 @@ internal object ForgeTracker : Feature(
     "forge_tracker", "Forge & Sky Mall", "forge slots, ready alerts and sky mall perk", Category.MINING,
     glaciteIslands, defaultEnabled = true,
 ) {
-    private val forgeHud = hud("forge_hud", "forge and sky mall", HudBounds(x = 8f, y = 8f))
-    private val forgeReadyAlerts = toggle("forge_ready_alerts", "forge ready alerts", true)
-    private val skyMallAlerts = toggle("sky_mall_alerts", "sky mall alerts", true)
+    private val forgeHud = hud("forge_hud", "Forge and Sky Mall", HudBounds(x = 8f, y = 8f))
+    private val forgeReadyAlerts = toggle("forge_ready_alerts", "Forge Ready Alerts", true)
+    private val skyMallAlerts = toggle("sky_mall_alerts", "Sky Mall Alerts", true)
     private val skyMallAlertPerks = multiSelect(
-        "sky_mall_alert_perks", "sky mall alert perks",
+        "sky_mall_alert_perks", "Sky Mall Alert Perks",
         SkyMallPerk.entries.map(SkyMallPerk::label),
         SkyMallPerk.entries.map(SkyMallPerk::label).toSet(),
     )

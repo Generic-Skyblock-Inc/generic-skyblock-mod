@@ -16,10 +16,10 @@ import java.util.Locale
 
 @GsmFeature
 internal object WeatherAlert : Feature("weather_alert", "Weather Alert", "weather timer and start alerts", Category.GENERAL) {
-    private val display = hud("hud", "weather timer", HudBounds(x = 8f, y = 146f), listOf("thunder: ends in 2:30"))
-    private val alertStart = toggle("alert_start", "alert when it starts", true)
-    private val alertSoon = toggle("alert_soon", "alert 30s before it starts")
-    private val events = multiSelect("events", "alert for", WeatherParser.events, WeatherParser.events.toSet())
+    private val display = hud("hud", "Weather Timer", HudBounds(x = 8f, y = 146f), listOf("thunder: ends in 2:30"))
+    private val alertStart = toggle("alert_start", "Alert When It Starts", true)
+    private val alertSoon = toggle("alert_soon", "Alert 30s Before It Starts")
+    private val events = multiSelect("events", "Alert For", WeatherParser.events, WeatherParser.events.toSet())
     private val watch = WeatherWatch()
 
     init {

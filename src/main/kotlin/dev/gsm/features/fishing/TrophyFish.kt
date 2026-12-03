@@ -34,15 +34,15 @@ import java.io.IOException
 internal object TrophyFish : Feature(
     "trophy_fish", "Trophy Fish", "trophy fish counts and alerts", Category.FISHING,
 ) {
-    private val discoveryAlert = toggle("discovery_alert", "discovery alert", true)
+    private val discoveryAlert = toggle("discovery_alert", "Discovery Alert", true)
         .describedAs("open odgers trophy fish menu to sync counts")
-    private val compactChat = toggle("compact_chat", "compact chat")
-    private val rarityAlerts = multiSelect("rarity_alerts", "catch alert", TrophyRarity.entries.map { it.label },
+    private val compactChat = toggle("compact_chat", "Compact Chat")
+    private val rarityAlerts = multiSelect("rarity_alerts", "Catch Alert", TrophyRarity.entries.map { it.label },
         setOf(TrophyRarity.DIAMOND.label))
-    private val hideRepeats = multiSelect("hide_repeats", "hide repeat catches", TrophyRarity.entries.map { it.label })
-    private val tooltipCounts = toggle("tooltip_counts", "caught counts in tooltip", true)
-    private val showUncaught = toggle("show_uncaught", "show uncaught fish")
-    private val display = hud("tracker", "trophy fish", HudBounds(x = 8f, y = 8f), listOf(
+    private val hideRepeats = multiSelect("hide_repeats", "Hide Repeat Catches", TrophyRarity.entries.map { it.label })
+    private val tooltipCounts = toggle("tooltip_counts", "Caught Counts in Tooltip", true)
+    private val showUncaught = toggle("show_uncaught", "Show Uncaught Fish")
+    private val display = hud("tracker", "Trophy Fish", HudBounds(x = 8f, y = 8f), listOf(
         "Blobfish 120 41 6 1", "Gusher 98 30 2 0", "Golden Fish 3 1 0 0",
     ))
 

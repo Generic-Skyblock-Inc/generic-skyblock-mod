@@ -24,11 +24,11 @@ internal object CrimsonBosses : Feature(
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
     private val bossHud = hud(
-        "boss_hud", "bosses and dailies", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
+        "boss_hud", "Bosses and Dailies", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
         listOf("Bladesoul: Respawn in ~01:42", "Faction Quests: 2/5", "Heavy Pearls: 1/3", "Volcano: EXPLOSIVE"),
     )
-    private val volcanoExplosivity = toggle("volcano_explosivity", "volcano explosivity", true)
-    private val bossAlerts = toggle("boss_alerts", "boss alerts", true)
+    private val volcanoExplosivity = toggle("volcano_explosivity", "Volcano Explosivity", true)
+    private val bossAlerts = toggle("boss_alerts", "Boss Alerts", true)
 
     private val parser = CrimsonIsleParser()
 

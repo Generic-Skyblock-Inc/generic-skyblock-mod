@@ -23,16 +23,16 @@ internal object MimicDetector : Feature(
     "mimic_detector", "Mimic Detector", "shows mimic and prince kills", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val title = toggle("title", "title alert", true)
-    private val announce = toggle("party_chat", "announce in party chat")
-    private val mimicText = text("mimic_text", "mimic message", DungeonBonus.MIMIC.label)
-    private val princeText = text("prince_text", "prince message", DungeonBonus.PRINCE.label)
-    private val batAlerts = toggle("bat_alerts", "secret bat kills too")
-    private val batText = text("bat_text", "bat message", DungeonBonus.BAT.label)
-    private val trappedChests = group("trapped chests") {
-        toggle("trapped_chests", "highlight trapped chests", true).describedAs("until the mimic is dead")
+    private val title = toggle("title", "Title Alert", true)
+    private val announce = toggle("party_chat", "Announce in Party Chat")
+    private val mimicText = text("mimic_text", "Mimic Message", DungeonBonus.MIMIC.label)
+    private val princeText = text("prince_text", "Prince Message", DungeonBonus.PRINCE.label)
+    private val batAlerts = toggle("bat_alerts", "Secret Bat Kills Too")
+    private val batText = text("bat_text", "Bat Message", DungeonBonus.BAT.label)
+    private val trappedChests = group("Trapped Chests") {
+        toggle("trapped_chests", "Highlight Trapped Chests", true).describedAs("until the mimic is dead")
     }
-    private val trappedColor = group("trapped chests") { color("trapped_color", "color", 0xFF5555) }
+    private val trappedColor = group("Trapped Chests") { color("trapped_color", "Color", 0xFF5555) }
 
     private const val SCAN_INTERVAL = 10
     private const val SCAN_CHUNK_RADIUS = 3

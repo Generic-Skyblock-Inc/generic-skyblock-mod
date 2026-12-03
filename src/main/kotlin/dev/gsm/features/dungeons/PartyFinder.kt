@@ -38,18 +38,18 @@ internal object PartyFinder : Feature(
     "party_finder", "Party Finder", "party requirements and missing classes", Category.DUNGEONS,
     defaultEnabled = true,
 ) {
-    private val highlightJoinable = toggle("highlight_joinable", "mark joinable parties", true)
-    private val highlightMissingClasses = toggle("highlight_missing_classes", "mark parties missing your class", true)
-    private val showSlotBadges = toggle("show_slot_badges", "slot badges", true)
-    private val minCataFilter = slider("min_cata_filter", "minimum cata requirement", 0.0, 0.0..50.0)
-    private val excludeKeywords = text("exclude_keywords", "exclude notes with", "carry")
+    private val highlightJoinable = toggle("highlight_joinable", "Mark Joinable Parties", true)
+    private val highlightMissingClasses = toggle("highlight_missing_classes", "Mark Parties Missing Your Class", true)
+    private val showSlotBadges = toggle("show_slot_badges", "Slot Badges", true)
+    private val minCataFilter = slider("min_cata_filter", "Minimum Cata Requirement", 0.0, 0.0..50.0)
+    private val excludeKeywords = text("exclude_keywords", "Exclude Notes With", "carry")
         .describedAs("separate words or phrases with commas")
-    private val joinPopup = toggle("join_popup", "join popup", true)
-    private val minJoinClassLevel = slider("min_join_class_level", "warn below class level", 0.0, 0.0..50.0)
-    private val joinStats = toggle("join_stats", "print joiner stats", true)
+    private val joinPopup = toggle("join_popup", "Join Popup", true)
+    private val minJoinClassLevel = slider("min_join_class_level", "Warn Below Class Level", 0.0, 0.0..50.0)
+    private val joinStats = toggle("join_stats", "Print Joiner Stats", true)
         .describedAs("requires a hypixel api key")
-    private val minJoinerCata = slider("min_joiner_cata", "warn below cata", 0.0, 0.0..50.0)
-    private val minJoinerSecrets = slider("min_joiner_secrets_k", "warn below secrets (k)", 0.0, 0.0..200.0)
+    private val minJoinerCata = slider("min_joiner_cata", "Warn Below Cata", 0.0, 0.0..50.0)
+    private val minJoinerSecrets = slider("min_joiner_secrets_k", "Warn Below Secrets (k)", 0.0, 0.0..200.0)
 
     private var selectedClass: DungeonClass? = null
     private var keyHintShown = false

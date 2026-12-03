@@ -53,23 +53,23 @@ internal object SecretRoutes : Feature(
     "secret_routes", "Secret Routes", "records and shows a route for each room",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val pathColor = group("colors") { color("path_color", "path", 0x55FFFF) }
-    private val secretColor = group("colors") { color("secret_color", "secret", 0x55FF55) }
-    private val warpColor = group("colors") { color("warp_color", "etherwarp and aotv", 0xFFAA00) }
-    private val recordColor = group("colors") { color("record_color", "recording", 0xFF5555) }
-    private val lineWidth = group("rendering") { slider("line_width", "line width", 2.0, 1.0..5.0) }
-    private val labels = group("rendering") { toggle("labels", "step labels", true) }
-    private val recordKey = group("keys") { keybind("record_key", "start or stop recording") }
-    private val undoKey = group("keys") { keybind("undo_key", "remove last recorded step") }
-    private val skipKey = group("keys") { keybind("skip_key", "skip step") }
-    private val resetKey = group("keys") { keybind("reset_key", "restart room route") }
-    private val roomKey = group("keys") { keybind("room_key", "toggle route for this room") }
+    private val pathColor = group("Colors") { color("path_color", "Path", 0x55FFFF) }
+    private val secretColor = group("Colors") { color("secret_color", "Secret", 0x55FF55) }
+    private val warpColor = group("Colors") { color("warp_color", "Etherwarp and AOTV", 0xFFAA00) }
+    private val recordColor = group("Colors") { color("record_color", "Recording", 0xFF5555) }
+    private val lineWidth = group("Rendering") { slider("line_width", "Line Width", 2.0, 1.0..5.0) }
+    private val labels = group("Rendering") { toggle("labels", "Step Labels", true) }
+    private val recordKey = group("Keys") { keybind("record_key", "Start or Stop Recording") }
+    private val undoKey = group("Keys") { keybind("undo_key", "Remove Last Recorded Step") }
+    private val skipKey = group("Keys") { keybind("skip_key", "Skip Step") }
+    private val resetKey = group("Keys") { keybind("reset_key", "Restart Room Route") }
+    private val roomKey = group("Keys") { keybind("room_key", "Toggle Route for This Room") }
 
     init {
-        group("routes") {
-            action("export", "copy routes as json") { exportRoutes() }
-            action("import", "import routes from clipboard") { importRoutes() }
-            action("clear_room", "delete current room route") { clearRoom() }
+        group("Routes") {
+            action("export", "Copy Routes as JSON") { exportRoutes() }
+            action("import", "Import Routes from Clipboard") { importRoutes() }
+            action("clear_room", "Delete Current Room Route") { clearRoom() }
         }
     }
 

@@ -33,14 +33,14 @@ internal object VisitorPrices : Feature(
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val maxCoinsPerCopper = slider(
-        "max_coins_per_copper", "max coins per copper",
+        "max_coins_per_copper", "Max Coins per Copper",
         GardenSuiteLogic.DEFAULT_MAX_COINS_PER_COPPER, 1_000.0..25_000.0,
     )
     private val copperValueCoins = slider(
-        "copper_value_coins", "coins per copper",
+        "copper_value_coins", "Coins per Copper",
         GardenSuiteLogic.DEFAULT_COPPER_VALUE, 1_000.0..15_000.0,
     )
-    private val rareRewardWarning = toggle("rare_reward_warning", "rare reward warning", true)
+    private val rareRewardWarning = toggle("rare_reward_warning", "Rare Reward Warning", true)
 
     private data class OfferOverlay(
         val recommendation: Recommendation?,

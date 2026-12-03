@@ -19,18 +19,18 @@ import net.minecraft.network.chat.HoverEvent
 internal object GemstoneTracker : Feature(
     "gemstone_tracker", "Gemstone Money Tracker", "coins per hour from gemstones you mine", Category.MINING, glaciteIslands,
 ) {
-    private val hud = hud("gemstone_hud", "Gemstone money", HudBounds(x = 8f, y = 182f), listOf(
+    private val hud = hud("gemstone_hud", "Gemstone Money", HudBounds(x = 8f, y = 182f), listOf(
         "made: 1.2M",
         "per hour: 3.4M",
         "uptime: 21:15",
         "pristine: 640K (1.8M/h), 37 procs",
     ))
-    private val sellAs = dropdown("sell_as", "Price as", Tier.entries.map(Tier::label), Tier.FINE.label)
+    private val sellAs = dropdown("sell_as", "Price As", Tier.entries.map(Tier::label), Tier.FINE.label)
 
     private val session = GemstoneTrackerLogic.Session()
 
     init {
-        action("reset", "Reset tracker") { session.reset() }
+        action("reset", "Reset Tracker") { session.reset() }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event) }
         GsmMod.events.subscribe<ServerDisconnectEvent> { session.reset() }
         HudManager.registerTextHud(this, hud, "Gemstone money", ::hudLines)

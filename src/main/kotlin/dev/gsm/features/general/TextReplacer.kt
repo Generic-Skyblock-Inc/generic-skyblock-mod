@@ -6,7 +6,7 @@ import dev.gsm.core.feature.GsmFeature
 
 @GsmFeature
 internal object TextReplacer : Feature("text_replacer", "Text Replacer", "swaps words in chat and other text", Category.GENERAL) {
-    private val replacements = text("replacements", "replacements").describedAs("old=new, comma separated")
+    private val replacements = text("replacements", "Replacements").describedAs("old=new, comma separated")
 
     @Volatile
     private var parsed = TextReplacerLogic.Parsed("", emptyList())

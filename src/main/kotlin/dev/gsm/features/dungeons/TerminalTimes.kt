@@ -28,16 +28,16 @@ internal object TerminalTimes : Feature(
     "terminal_times", "Terminal Times", "times f7 terminals and tracks pbs", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val solveTimes = group("Times") { toggle("solve_times", "Terminal solve times", true) }
-    private val sectionSplits = group("Times") { toggle("section_splits", "Section splits in chat", true) }
+    private val solveTimes = group("Times") { toggle("solve_times", "Terminal Solve Times", true) }
+    private val sectionSplits = group("Times") { toggle("section_splits", "Section Splits in Chat", true) }
     private val splitsHud = group("Times") {
-        hud("splits_hud", "Terminal splits", HudBounds(x = 8f, y = 160f),
+        hud("splits_hud", "Terminal Splits", HudBounds(x = 8f, y = 160f),
             listOf("Section 3: 8.42s", "Phase: 31.70s", "S1: 11.20s", "S2: 12.08s"))
     }
 
     init {
         group("Times") {
-            action("reset_bests", "Reset terminal PBs") {
+            action("reset_bests", "Reset Terminal PBs") {
                 if (!loadBests()) {
                     ClientFeedback.sendClientMessage("couldnt read terminal pbs, nothing reset")
                     return@action
@@ -49,9 +49,9 @@ internal object TerminalTimes : Feature(
         }
     }
 
-    private val melodyAnnounce = group("Melody") { toggle("melody_announce", "Announce melody in party chat") }
-    private val melodyMessage = group("Melody") { text("melody_message", "Melody message", "Melody") }
-    private val melodyProgress = group("Melody") { toggle("melody_progress", "Announce melody progress") }
+    private val melodyAnnounce = group("Melody") { toggle("melody_announce", "Announce Melody in Party Chat") }
+    private val melodyMessage = group("Melody") { text("melody_message", "Melody Message", "Melody") }
+    private val melodyProgress = group("Melody") { toggle("melody_progress", "Announce Melody Progress") }
 
     private val logger = LoggerFactory.getLogger(TerminalTimes::class.java)
     private val bests = TerminalBestsStore { with(GsmPaths.default) { resolveFile(terminalPbsFile) } }

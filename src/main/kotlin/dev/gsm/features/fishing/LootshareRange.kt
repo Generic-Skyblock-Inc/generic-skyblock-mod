@@ -18,8 +18,8 @@ import kotlin.math.sqrt
 internal object LootshareRange : Feature(
     "lootshare_range", "Lootshare Range", "30 block range around rare sea creatures", Category.FISHING,
 ) {
-    private val inRangeColor = color("in_range_color", "in range color", 0xC055FF55.toInt())
-    private val outOfRangeColor = color("out_of_range_color", "out of range color", 0xC0FFFFFF.toInt())
+    private val inRangeColor = color("in_range_color", "In Range Color", 0xC055FF55.toInt())
+    private val outOfRangeColor = color("out_of_range_color", "Out of Range Color", 0xC0FFFFFF.toInt())
 
     private val tracker = LootshareCircles()
     private var circles = emptyList<LootshareCircles.Circle>()

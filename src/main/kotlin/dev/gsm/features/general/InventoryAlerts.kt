@@ -19,10 +19,10 @@ import net.minecraft.world.entity.decoration.ArmorStand
 internal object InventoryAlerts : Feature(
     "inventory_alerts", "Inventory Alerts", "full inventory and minion warnings", Category.GENERAL,
 ) {
-    private val fullInventory = toggle("full_inventory", "full inventory warning", true)
-    private val repeatFull = toggle("repeat_full", "repeat while full")
-    private val minionFull = toggle("minion_full", "minion full warning", true)
-    private val minionStopped = toggle("minion_stopped", "minion stopped warning", true)
+    private val fullInventory = toggle("full_inventory", "Full Inventory Warning", true)
+    private val repeatFull = toggle("repeat_full", "Repeat While Full")
+    private val minionFull = toggle("minion_full", "Minion Full Warning", true)
+    private val minionStopped = toggle("minion_stopped", "Minion Stopped Warning", true)
     private val inventoryWatch = FullInventoryWatch()
     private val minionWatch = MinionHologramWatch()
     private var ticks = 0

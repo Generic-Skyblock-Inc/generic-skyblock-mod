@@ -26,9 +26,9 @@ internal object CrystalNucleus : Feature(
     setOf(SkyBlockIsland.CRYSTAL_HOLLOWS), defaultEnabled = true,
 ) {
     private val nucleusHud = hud("nucleus_hud", "Crystal Nucleus", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
-    private val nucleusProfit = toggle("nucleus_profit", "nucleus run profit", true)
+    private val nucleusProfit = toggle("nucleus_profit", "Nucleus Run Profit", true)
     private val professorPayment = dropdown(
-        "professor_payment", "professor payment",
+        "professor_payment", "Professor Payment",
         ProfessorPayment.entries.map(ProfessorPayment::label),
         ProfessorPayment.ROBOT_PARTS.label,
     )
@@ -37,7 +37,7 @@ internal object CrystalNucleus : Feature(
     private val nucleusRuns = MiningSuiteLogic.NucleusRuns()
 
     init {
-        action("reset_nucleus_profit", "reset nucleus profit") { nucleusRuns.reset() }
+        action("reset_nucleus_profit", "Reset Nucleus Profit") { nucleusRuns.reset() }
         listen<TabListUpdateEvent>(GsmMod.events) { nucleus.updateTab(it.lines) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen

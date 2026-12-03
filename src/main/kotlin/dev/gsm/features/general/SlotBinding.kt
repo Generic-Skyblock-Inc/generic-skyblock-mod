@@ -25,13 +25,13 @@ import java.io.IOException
 
 @GsmFeature
 internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift click swaps bound slots with the hotbar", Category.GENERAL) {
-    private val bindKey = keybind("bind_key", "bind key").describedAs("press on an inventory slot then on a hotbar slot")
-    private val boundColor = color("bound_color", "bound color", 0xFF55FF55.toInt())
-    private val swapKey = group("hotbar swap") {
-        keybind("swap_key", "swap key").describedAs("swaps the hovered slot with the hotbar slot below it")
+    private val bindKey = keybind("bind_key", "Bind Key").describedAs("press on an inventory slot then on a hotbar slot")
+    private val boundColor = color("bound_color", "Bound Color", 0xFF55FF55.toInt())
+    private val swapKey = group("Hotbar Swap") {
+        keybind("swap_key", "Swap Key").describedAs("swaps the hovered slot with the hotbar slot below it")
     }
-    private val lastColumnSlot = group("hotbar swap") {
-        slider("last_column_slot", "hotbar slot for the last column", DEFAULT_LAST_COLUMN_SLOT, 1.0..8.0)
+    private val lastColumnSlot = group("Hotbar Swap") {
+        slider("last_column_slot", "Hotbar Slot for the Last Column", DEFAULT_LAST_COLUMN_SLOT, 1.0..8.0)
     }
     private val store by lazy { SlotBindingStore(with(GsmPaths.default) { resolveFile(slotBindingsFile) }) }
     private val logger = LoggerFactory.getLogger(SlotBinding::class.java)

@@ -48,12 +48,12 @@ internal fun filterDefaultGroups(
     val needle = query.trim().lowercase(Locale.ROOT)
     if (needle.isEmpty()) return groups.entries.map { it.key to it.value }
     return groups.entries.mapNotNull { (group, entries) ->
-        val matches = if (defaultGroupName(group).contains(needle)) {
+        val matches = if (defaultGroupName(group).lowercase(Locale.ROOT).contains(needle)) {
             entries
         } else {
             entries.filter { (name, shortcut) ->
                 name.contains(needle) ||
-                    defaultShortLabel(shortcut).contains(needle) ||
+                    defaultShortLabel(shortcut).lowercase(Locale.ROOT).contains(needle) ||
                     shortcut.command.lowercase(Locale.ROOT).contains(needle)
             }
         }
@@ -62,40 +62,43 @@ internal fun filterDefaultGroups(
 }
 
 internal fun defaultGroupName(group: Group): String = when (group) {
-    Group.INSTANCE -> "instances"
-    Group.WARP -> "warps"
-    Group.PARTY -> "party"
-    Group.MENU -> "menus"
+    Group.INSTANCE -> "Instances"
+    Group.WARP -> "Warps"
+    Group.PARTY -> "Party"
+    Group.MENU -> "Menus"
 }
 
 internal fun defaultShortLabel(shortcut: ShortcutRegistry.Shortcut): String = when (shortcut.group) {
     Group.INSTANCE -> instanceShortLabel(shortcut.command.removePrefix("joininstance "))
-    Group.WARP -> shortcut.command.removePrefix("warp ").replace('_', ' ')
-    Group.PARTY -> partyShortLabels[shortcut.command] ?: shortcut.command
-    Group.MENU -> shortcut.command
+    Group.WARP -> titleCaseWords(shortcut.command.removePrefix("warp ").replace('_', ' '))
+    Group.PARTY -> partyShortLabels[shortcut.command] ?: titleCaseWords(shortcut.command)
+    Group.MENU -> titleCaseWords(shortcut.command)
 }
 
 private val floorNames = listOf("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN")
 private val partyShortLabels = mapOf(
-    "party transfer" to "transfer",
-    "party settings allinvite" to "allinvite",
-    "pc !dt" to "downtime",
+    "party transfer" to "Transfer",
+    "party settings allinvite" to "Allinvite",
+    "pc !dt" to "Downtime",
 )
 
 private fun instanceShortLabel(instance: String): String = when {
-    instance == "CATACOMBS_ENTRANCE" -> "entrance"
-    instance.startsWith("MASTER_CATACOMBS_FLOOR_") -> "master ${floorNames.indexOf(instance.substringAfterLast('_')) + 1}"
-    instance.startsWith("CATACOMBS_FLOOR_") -> "floor ${floorNames.indexOf(instance.substringAfterLast('_')) + 1}"
-    instance.startsWith("KUUDRA_") -> "kuudra ${instance.removePrefix("KUUDRA_").lowercase(Locale.ROOT)}"
-    else -> instance.lowercase(Locale.ROOT).replace('_', ' ')
+    instance == "CATACOMBS_ENTRANCE" -> "Entrance"
+    instance.startsWith("MASTER_CATACOMBS_FLOOR_") -> "Master ${floorNames.indexOf(instance.substringAfterLast('_')) + 1}"
+    instance.startsWith("CATACOMBS_FLOOR_") -> "Floor ${floorNames.indexOf(instance.substringAfterLast('_')) + 1}"
+    instance.startsWith("KUUDRA_") -> "Kuudra ${titleCaseWords(instance.removePrefix("KUUDRA_").lowercase(Locale.ROOT))}"
+    else -> titleCaseWords(instance.lowercase(Locale.ROOT).replace('_', ' '))
 }
+
+private fun titleCaseWords(text: String): String =
+    text.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercaseChar() } }
 
 private const val ALIAS_HEADER_HEIGHT = 48f
 private const val LEFT_PANE_SHARE = 0.565f
 private const val MIN_LEFT_PANE = 280f
 private const val MAX_LEFT_PANE = 520f
 
-internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = CommandAliases.aliases) : GsmSkijaScreen("command aliases", parent) {
+internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = CommandAliases.aliases) : GsmSkijaScreen("Command Aliases", parent) {
     private enum class Field { NAME, COMMAND }
     private class Inputs(val name: UiTextInput, val command: UiTextInput) {
         fun of(field: Field) = if (field == Field.NAME) name else command
@@ -164,7 +167,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         closeBox = MenuCards.closeBox(header)
         draw.close(closeBox)
         mark(draw, Control(Part.CLOSE), closeBox)
-        draw.title("command aliases", left, header.cy, (closeBox.x - 10 - left).coerceAtLeast(0f))
+        draw.title("Command Aliases", left, header.cy, (closeBox.x - 10 - left).coerceAtLeast(0f))
         status?.let { draw.text(it, left, header.bottom - 7, UiTheme.error, UiTheme.smallSize, closeBox.x - left) }
     }
 
@@ -174,14 +177,14 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         val contentWidth = (contentRight - contentLeft).coerceAtLeast(0f)
 
         val headBox = UiRect(contentLeft, pane.y + PANE_TOP_PAD, contentWidth, PANE_HEAD_HEIGHT)
-        drawPaneHeader(draw, headBox, "your aliases", CommandAliases.enabled, Part.ALIASES, seconds)
+        drawPaneHeader(draw, headBox, "Your Aliases", CommandAliases.enabled, Part.ALIASES, seconds)
 
         val nameW = nameFieldWidth(contentWidth)
         val cmdX = contentLeft + nameW + ARROW_WIDTH
         val colHeadY = headBox.bottom + 6f
-        draw.text("alias", contentLeft + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, nameW - 4f)
+        draw.text("Alias", contentLeft + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, nameW - 4f)
         val commandWidth = contentRight - cmdX - DELETE_SIZE - DELETE_GAP
-        draw.text("command", cmdX + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, commandWidth - 4f)
+        draw.text("Command", cmdX + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, commandWidth - 4f)
 
         val listTop = colHeadY + COL_HEAD_HEIGHT + 4f
         leftViewport = UiRect(pane.x, listTop, pane.w, (pane.bottom - 10f - listTop).coerceAtLeast(0f))
@@ -292,7 +295,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         val headWidth = (pane.w - pad * 2).coerceAtLeast(0f)
 
         val headBox = UiRect(innerLeft, pane.y + PANE_TOP_PAD, headWidth, PANE_HEAD_HEIGHT)
-        drawPaneHeader(draw, headBox, "defaults", Shortcuts.enabled, Part.DEFAULTS, seconds)
+        drawPaneHeader(draw, headBox, "Defaults", Shortcuts.enabled, Part.DEFAULTS, seconds)
 
         val filterBox = UiRect(innerLeft, headBox.bottom + 8f, headWidth, FILTER_HEIGHT)
         filterInput.draw(draw, filterBox, "filter defaults", icon = true, size = UiTheme.smallSize)
@@ -426,7 +429,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
 
         val textRight: Float
         if (overridden) {
-            val badgeText = "custom"
+            val badgeText = "Custom"
             val badgeW = SkijaFonts.measureWidth(badgeText, BADGE_SIZE, strong = true) + 10f
             val badge = UiRect(card.right - 7f - badgeW, card.cy - BADGE_H / 2, badgeW, BADGE_H)
             draw.fill(badge, UiTheme.accent(0x26), UiTheme.markRadius)

@@ -34,8 +34,8 @@ internal object PowderChests : Feature(
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
     private val color = color("color", "Color", 0xFFFFAA00.toInt())
-    private val lockPickHelper = toggle("lock_pick_helper", "highlight lock pick spot", true)
-    private val chestTimer = toggle("chest_timer", "chest despawn timer", true)
+    private val lockPickHelper = toggle("lock_pick_helper", "Highlight Lock Pick Spot", true)
+    private val chestTimer = toggle("chest_timer", "Chest Despawn Timer", true)
 
     private val logger = LoggerFactory.getLogger("GSM Treasure Chests")
     private val particleTap = ParticlePacketTap(logger, "treasure chest")

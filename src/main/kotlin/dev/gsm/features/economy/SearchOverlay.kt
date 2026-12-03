@@ -42,10 +42,10 @@ internal object SearchOverlay : Feature(
     private val priceWait = Duration.ofMinutes(1).toNanos()
     private val signHandoff = Duration.ofSeconds(12).toNanos()
 
-    private val inAuctionHouse = toggle("auction_house", "auction house search", true)
-    private val inBazaar = toggle("bazaar", "bazaar search", true)
-    private val maxSuggestions = slider("suggestions", "suggestions", 8.0, 1.0..15.0)
-    private val lookupKey = keybind("market_lookup_key", "search hovered item key").describedAs("opens the bazaar or auction search for it")
+    private val inAuctionHouse = toggle("auction_house", "Auction House Search", true)
+    private val inBazaar = toggle("bazaar", "Bazaar Search", true)
+    private val maxSuggestions = slider("suggestions", "Suggestions", 8.0, 1.0..15.0)
+    private val lookupKey = keybind("market_lookup_key", "Search Hovered Item Key").describedAs("opens the bazaar or auction search for it")
 
     private enum class RowKind { SUGGESTION, RECENT }
 
@@ -81,7 +81,7 @@ internal object SearchOverlay : Feature(
     private var nameCache: NameCache? = null
 
     init {
-        action("clear_history", "clear recent searches") { clearHistory() }
+        action("clear_history", "Clear Recent Searches") { clearHistory() }
         listen<KeyPressEvent>(GsmMod.events, priority = 18) { event ->
             if (event.consumed || ContainerSearch.screenTakesText() || !InputUtil.matchesKey(lookupKey.value, event.key)) return@listen
             if (!GsmMod.skyBlock.inSkyBlock) return@listen

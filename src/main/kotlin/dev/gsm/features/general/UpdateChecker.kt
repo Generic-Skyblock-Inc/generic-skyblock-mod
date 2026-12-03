@@ -66,11 +66,11 @@ internal object UpdateChecker : Feature(
     private var announced: String? = null
     private var staged: StagedUpdate? = null
     private val json = Json { ignoreUnknownKeys = true }
-    private val autoUpdate = toggle("auto_update", "auto update", default = false)
+    private val autoUpdate = toggle("auto_update", "Auto Update", default = false)
         .describedAs("download verified updates automatically and install on exit")
 
     init {
-        action("check_now", "check now") { checkNow() }
+        action("check_now", "Check Now") { checkNow() }
         GsmMod.events.subscribe<WorldChangeEvent>(enabledCheck = { enabled }) { event ->
             if (event.current != null && !checked) {
                 checked = true

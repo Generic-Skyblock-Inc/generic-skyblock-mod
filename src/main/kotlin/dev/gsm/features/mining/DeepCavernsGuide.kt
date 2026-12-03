@@ -22,8 +22,8 @@ internal object DeepCavernsGuide : Feature(
     "deep_caverns_guide", "Deep Caverns Guide", "path down to the obsidian sanctuary",
     Category.MINING, setOf(SkyBlockIsland.DEEP_CAVERNS),
 ) {
-    private val autoStart = toggle("auto_start", "Start when lifts are locked", true)
-    private val lookAhead = slider("look_ahead", "Look ahead", 3.0, 1.0..10.0)
+    private val autoStart = toggle("auto_start", "Start When Lifts Are Locked", true)
+    private val lookAhead = slider("look_ahead", "Look Ahead", 3.0, 1.0..10.0)
 
     private val routeFile = SkyHanniRepo.constant("DeepCavernsParkour", DeepCavernsLogic::parseRoute)
 
@@ -32,8 +32,8 @@ internal object DeepCavernsGuide : Feature(
     private var checkedScreen: AbstractContainerScreen<*>? = null
 
     init {
-        action("start", "Start guide") { startGuide() }
-        action("stop", "Stop guide") { stopGuide() }
+        action("start", "Start Guide") { startGuide() }
+        action("stop", "Stop Guide") { stopGuide() }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && autoStart.value && GsmMod.skyBlock.area == DeepCavernsLogic.START_AREA &&
                 DeepCavernsLogic.isLiftLocked(event.plain)

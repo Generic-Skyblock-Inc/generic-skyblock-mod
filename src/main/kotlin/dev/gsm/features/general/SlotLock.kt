@@ -53,9 +53,9 @@ internal enum class LockStyle(val label: String) { PADLOCK("padlock"), TINT("tin
 internal object SlotLock : Feature(
     "slot_lock", "Slot Lock", "protects locked inventory slots", Category.GENERAL,
 ) {
-    private val key = keybind("lock_key", "lock slot key", "key.keyboard.l")
-    private val style = dropdown("lock_style", "lock style", LockStyle.entries.map(LockStyle::label), LockStyle.PADLOCK.label)
-    private val lockColor = color("lock_color", "lock color", 0xFFEBB673.toInt())
+    private val key = keybind("lock_key", "Lock Slot Key", "key.keyboard.l")
+    private val style = dropdown("lock_style", "Lock Style", LockStyle.entries.map(LockStyle::label), LockStyle.PADLOCK.label)
+    private val lockColor = color("lock_color", "Lock Color", 0xFFEBB673.toInt())
     private val locks by lazy { SlotLockStore(with(GsmPaths.default) { resolveFile(lockedSlotsFile) }) }
     private val logger = LoggerFactory.getLogger(SlotLock::class.java)
     private var loaded = false

@@ -58,61 +58,61 @@ import net.minecraft.world.phys.AABB
 
 @GsmFeature
 internal object DungeonQol : Feature(
-    "dungeon_qol", "Dungeon QoL", "small dungeon helpers", Category.DUNGEONS,
+    "dungeon_qol", "Dungeon QoL", "crypts, doors, blood camp, rooms and teammate alerts", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val roomCellOrder = compareBy(DungeonMapCell::x, DungeonMapCell::y)
-    private val cryptReminder = group("Crypts") { toggle("crypt_reminder", "Crypt reminder", true) }
+    private val cryptReminder = group("Crypts") { toggle("crypt_reminder", "Crypt Reminder", true) }
     private val cryptTrigger = group("Crypts") {
-        dropdown("crypt_trigger", "Remind at", CryptTrigger.entries.map { it.label }, CryptTrigger.RUN_TIME.label)
+        dropdown("crypt_trigger", "Remind At", CryptTrigger.entries.map { it.label }, CryptTrigger.RUN_TIME.label)
     }
-    private val cryptDelay = group("Crypts") { slider("crypt_delay", "Run time (seconds)", 300.0, 30.0..900.0) }
-    private val cryptMessage = group("Crypts") { text("crypt_message", "Reminder text", "{crypts}/5 crypts") }
-    private val cryptPartyChat = group("Crypts") { toggle("crypt_party_chat", "Send in party chat") }
-    private val doorHighlight = group("Doors") { toggle("door_highlight", "Highlight wither and blood doors", true) }
-    private val lockedDoorColor = group("Doors") { color("locked_door_color", "No key color", 0xFFFF5555.toInt()) }
-    private val openableDoorColor = group("Doors") { color("openable_door_color", "Has key color", 0xFF55FF55.toInt()) }
-    private val watcherTimer = group("Blood Camp") { toggle("watcher_timer", "Watcher move timer", true) }
-    private val watcherAlert = group("Blood Camp") { toggle("watcher_alert", "Kill mobs alert", true) }
+    private val cryptDelay = group("Crypts") { slider("crypt_delay", "Run Time (seconds)", 300.0, 30.0..900.0) }
+    private val cryptMessage = group("Crypts") { text("crypt_message", "Reminder Text", "{crypts}/5 crypts") }
+    private val cryptPartyChat = group("Crypts") { toggle("crypt_party_chat", "Send in Party Chat") }
+    private val doorHighlight = group("Doors") { toggle("door_highlight", "Highlight Wither and Blood Doors", true) }
+    private val lockedDoorColor = group("Doors") { color("locked_door_color", "No Key Color", 0xFFFF5555.toInt()) }
+    private val openableDoorColor = group("Doors") { color("openable_door_color", "Has Key Color", 0xFF55FF55.toInt()) }
+    private val watcherTimer = group("Blood Camp") { toggle("watcher_timer", "Watcher Move Timer", true) }
+    private val watcherAlert = group("Blood Camp") { toggle("watcher_alert", "Kill Mobs Alert", true) }
     private val watcherHud = group("Blood Camp") {
-        hud("watcher_hud", "watcher move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("watcher moves in 1.20s"))
+        hud("watcher_hud", "Watcher Move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("watcher moves in 1.20s"))
     }
     private val bloodLanding = group("Blood Camp") {
-        toggle("blood_landing", "mob landing spots").describedAs("shows where and when watcher mobs land")
+        toggle("blood_landing", "Mob Landing Spots").describedAs("shows where and when watcher mobs land")
     }
-    private val bloodLandingColor = group("Blood Camp") { color("blood_landing_color", "landing color", 0xFFFF5555.toInt()) }
-    private val classBoxes = group("Teammates") { toggle("class_boxes", "Class colored teammate boxes") }
-    private val dupeClassAlert = group("Teammates") { toggle("dupe_class_alert", "duplicate class alert", true) }
-    private val lowHealthAlert = group("Teammates") { toggle("low_health_alert", "low health teammate alert") }
-    private val roomClearedAlert = group("rooms") { toggle("room_cleared_alert", "room cleared alert") }
-    private val roomSecretsAlert = group("rooms") { toggle("room_secrets_alert", "all secrets found alert") }
-    private val rareRoomAlert = group("rooms") { toggle("rare_room_alert", "rare room alert", true) }
+    private val bloodLandingColor = group("Blood Camp") { color("blood_landing_color", "Landing Color", 0xFFFF5555.toInt()) }
+    private val classBoxes = group("Teammates") { toggle("class_boxes", "Class Colored Teammate Boxes") }
+    private val dupeClassAlert = group("Teammates") { toggle("dupe_class_alert", "Duplicate Class Alert", true) }
+    private val lowHealthAlert = group("Teammates") { toggle("low_health_alert", "Low Health Teammate Alert") }
+    private val roomClearedAlert = group("Rooms") { toggle("room_cleared_alert", "Room Cleared Alert") }
+    private val roomSecretsAlert = group("Rooms") { toggle("room_secrets_alert", "All Secrets Found Alert") }
+    private val rareRoomAlert = group("Rooms") { toggle("rare_room_alert", "Rare Room Alert", true) }
         .describedAs("trinity, tomioka and duncan")
-    private val roomSplits = group("rooms") { toggle("room_splits", "room splits in chat at boss") }
-    private val roomTimeHud = group("rooms") {
-        hud("room_time_hud", "room time", HudBounds(x = 8f, y = 208f), listOf("trinity: 12s"))
+    private val roomSplits = group("Rooms") { toggle("room_splits", "Room Splits in Chat at Boss") }
+    private val roomTimeHud = group("Rooms") {
+        hud("room_time_hud", "Room Time", HudBounds(x = 8f, y = 208f), listOf("trinity: 12s"))
     }
-    private val roomInfo = group("rooms") { toggle("room_info", "current room name and secrets") }
-    private val roomInfoHud = group("rooms") {
-        hud("room_info_hud", "current room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("museum", "secrets: 2/5"))
+    private val roomInfo = group("Rooms") { toggle("room_info", "Current Room Name and Secrets") }
+    private val roomInfoHud = group("Rooms") {
+        hud("room_info_hud", "Current Room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("museum", "secrets: 2/5"))
     }
-    private val deathCounter = group("Teammates") { toggle("death_counter", "deaths per player") }
+    private val deathCounter = group("Teammates") { toggle("death_counter", "Deaths per Player") }
     private val deathHud = group("Teammates") {
-        hud("death_hud", "deaths", HudBounds(x = 8f, y = 208f), listOf("steve: 2", "alex: 1"))
+        hud("death_hud", "Deaths", HudBounds(x = 8f, y = 208f), listOf("steve: 2", "alex: 1"))
     }
-    private val tankRange = group("tank") { toggle("tank_range", "tank range ring") }
-    private val tankRangeColor = group("tank") { color("tank_range_color", "ring color", 0xFF80C985.toInt()) }
-    private val tankProtectedBoxes = group("tank") { toggle("tank_protected_boxes", "box teammates in tank range") }
-    private val tankRangeHud = group("tank") {
-        hud("tank_range_hud", "tank range", HudBounds(x = 8f, y = 208f),
+    private val tankRange = group("Tank") { toggle("tank_range", "Tank Range Ring") }
+    private val tankRangeColor = group("Tank") { color("tank_range_color", "Ring Color", 0xFF80C985.toInt()) }
+    private val tankProtectedBoxes = group("Tank") { toggle("tank_protected_boxes", "Box Teammates in Tank Range") }
+    private val tankRangeHud = group("Tank") {
+        hud("tank_range_hud", "Tank Range", HudBounds(x = 8f, y = 208f),
             listOf("steve: alex, jeb", "out: notch"))
     }
-    private val startWarning = group("start") {
-        toggle("start_confirm", "warn before starting without a full party", true)
+    private val startWarning = group("Start") {
+        toggle("start_confirm", "Warn Before Starting Without a Full Party", true)
     }
-    private val anyKeyClosesChest = group("secret chests") { toggle("any_key_closes_chest", "any key closes secret chests") }
-    private val runSummary = group("run end") { toggle("run_summary", "compact run summary", true) }
-    private val hideHypixelSummary = group("run end") { toggle("hide_hypixel_summary", "hide hypixel summary") }
+    private val anyKeyClosesChest = group("Secret Chests") { toggle("any_key_closes_chest", "Any Key Closes Secret Chests") }
+    private val runSummary = group("Run End") { toggle("run_summary", "Compact Run Summary", true) }
+    private val hideHypixelSummary = group("Run End") { toggle("hide_hypixel_summary", "Hide Hypixel Summary") }
 
     private val redTerracotta = Blocks.DYED_TERRACOTTA.pick(DyeColor.RED)
     private val crypts = CryptReminder()

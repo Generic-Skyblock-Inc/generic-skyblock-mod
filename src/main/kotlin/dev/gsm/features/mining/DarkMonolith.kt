@@ -28,8 +28,8 @@ internal object DarkMonolith : Feature(
     "dark_monolith", "Dark Monolith", "highlights and alerts for dark monoliths", Category.MINING,
     setOf(SkyBlockIsland.DWARVEN_MINES), defaultEnabled = true,
 ) {
-    private val highlight = toggle("dark_monolith", "highlight dark monolith", true)
-    private val title = toggle("dark_monolith_title", "dark monolith title", true)
+    private val highlight = toggle("dark_monolith", "Highlight Dark Monolith", true)
+    private val title = toggle("dark_monolith_title", "Dark Monolith Title", true)
 
     private val monolithScanner = BlockHighlightScanner<Unit>(radiusChunks = 3, chunksPerTick = 2)
     private var titledMonolith: BlockPos? = null

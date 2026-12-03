@@ -31,14 +31,14 @@ internal object IslandHelpers : Feature(
     "island_helpers", "Island Helpers", "farming islands npc solvers and dicer titles", Category.FARMING,
     setOf(SkyBlockIsland.FARMING_ISLANDS, SkyBlockIsland.GARDEN),
 ) {
-    private val hikerSolver = group("farming islands") { toggle("hungry_hiker", "hungry hiker solver", true) }
-    private val treasureSolver = group("farming islands") {
-        toggle("treasure_hunter", "treasure hunter waypoint", true).describedAs("learns each clue the first time you dig it up")
+    private val hikerSolver = group("Farming Islands") { toggle("hungry_hiker", "Hungry Hiker Solver", true) }
+    private val treasureSolver = group("Farming Islands") {
+        toggle("treasure_hunter", "Treasure Hunter Waypoint", true).describedAs("learns each clue the first time you dig it up")
     }
-    private val theodolite = group("farming islands") {
-        toggle("theodolite", "theodolite height range", true).describedAs("narrows trevors animal height over readings")
+    private val theodolite = group("Farming Islands") {
+        toggle("theodolite", "Theodolite Height Range", true).describedAs("narrows trevors animal height over readings")
     }
-    private val hideDicerTitles = group("garden") { toggle("hide_dicer_titles", "hide dicer drop titles") }
+    private val hideDicerTitles = group("Garden") { toggle("hide_dicer_titles", "Hide Dicer Drop Titles") }
 
     private val logger = LoggerFactory.getLogger("GSM Island Helpers")
     private val treasureFile by lazy { TreasureSpotFile(GsmPaths.default.run { resolveFile(treasureHunterFile) }) }

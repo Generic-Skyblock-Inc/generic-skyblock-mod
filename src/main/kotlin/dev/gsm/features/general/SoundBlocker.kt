@@ -10,8 +10,8 @@ import dev.gsm.util.nowMs
 
 @GsmFeature
 internal object SoundBlocker : Feature("sound_blocker", "Sound Blocker", "mutes sounds you list", Category.GENERAL) {
-    private val sounds = text("sounds", "muted sounds").describedAs("sound ids, comma separated, * at the end matches a prefix")
-    private val logSounds = toggle("log_sounds", "print sound ids in chat")
+    private val sounds = text("sounds", "Muted Sounds").describedAs("sound ids, comma separated, * at the end matches a prefix")
+    private val logSounds = toggle("log_sounds", "Print Sound IDs in Chat")
     private val recentlyLogged = mutableMapOf<String, Long>()
 
     @Volatile

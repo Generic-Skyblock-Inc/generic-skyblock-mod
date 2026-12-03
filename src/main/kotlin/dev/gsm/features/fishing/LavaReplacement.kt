@@ -24,10 +24,10 @@ internal enum class LavaIsland(val label: String, val island: SkyBlockIsland) {
 internal object LavaReplacement : Feature(
     "lava_replacement", "Lava Replacement", "renders lava as water", Category.FISHING,
 ) {
-    private val replacedIslands = multiSelect("islands", "islands", LavaIsland.entries.map { it.label }, setOf(LavaIsland.CRIMSON_ISLE.label))
-    private val hideFog = toggle("hide_lava_fog", "hide lava fog", true)
-    private val tint = toggle("tint", "tint water color")
-    private val tintColor = color("tint_color", "tint color", 0xFF3F76E4.toInt())
+    private val replacedIslands = multiSelect("islands", "Islands", LavaIsland.entries.map { it.label }, setOf(LavaIsland.CRIMSON_ISLE.label))
+    private val hideFog = toggle("hide_lava_fog", "Hide Lava Fog", true)
+    private val tint = toggle("tint", "Tint Water Color")
+    private val tintColor = color("tint_color", "Tint Color", 0xFF3F76E4.toInt())
 
     init {
         GsmMod.events.subscribe<ClientTickEvent> { update(it.client) }

@@ -29,7 +29,7 @@ internal object GlowingMushrooms : Feature(
     "glowing_mushrooms", "Glowing Mushrooms", "highlights glowing mushrooms in the mushroom cave", Category.FARMING,
     setOf(SkyBlockIsland.FARMING_ISLANDS),
 ) {
-    private val color = color("color", "color", 0xFF00FF00.toInt())
+    private val color = color("color", "Color", 0xFF00FF00.toInt())
     private val mushrooms = linkedSetOf<BlockPos>()
 
     init {

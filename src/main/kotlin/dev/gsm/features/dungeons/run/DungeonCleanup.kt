@@ -25,14 +25,14 @@ internal object DungeonCleanup : Feature(
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val hiddenMessages = multiSelect(
-        "hidden_messages", "hide messages", DungeonChatSpam.entries.map(DungeonChatSpam::label),
+        "hidden_messages", "Hide Messages", DungeonChatSpam.entries.map(DungeonChatSpam::label),
         DungeonChatSpam.entries.mapTo(mutableSetOf(), DungeonChatSpam::label),
     )
     private val hiddenClutter = multiSelect(
-        "hidden_clutter", "hide clutter", DungeonClutter.entries.map(DungeonClutter::label),
+        "hidden_clutter", "Hide Clutter", DungeonClutter.entries.map(DungeonClutter::label),
         DungeonClutter.entries.mapTo(mutableSetOf(), DungeonClutter::label),
     )
-    private val cleanEnd = toggle("clean_end", "clean end", true)
+    private val cleanEnd = toggle("clean_end", "Clean End", true)
         .describedAs("hides mobs and particles after the boss dies")
 
     private const val CLUTTER_CACHE_TICKS = 20

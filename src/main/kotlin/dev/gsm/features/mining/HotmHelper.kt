@@ -40,12 +40,12 @@ import java.util.Locale
 internal object HotmHelper : Feature(
     "hotm_helper", "HOTM Helper", "perk highlights and powder costs in the hotm menu", Category.MINING,
 ) {
-    private val highlightPerks = toggle("highlight_perks", "Highlight perks", true)
-    private val showLevels = toggle("show_levels", "Show perk levels", true)
-    private val highlightTokens = toggle("highlight_tokens", "Highlight tokens", true)
-    private val powderTooltip = toggle("powder_tooltip", "Powder cost in tooltip", true)
+    private val highlightPerks = toggle("highlight_perks", "Highlight Perks", true)
+    private val showLevels = toggle("show_levels", "Show Perk Levels", true)
+    private val highlightTokens = toggle("highlight_tokens", "Highlight Tokens", true)
+    private val powderTooltip = toggle("powder_tooltip", "Powder Cost in Tooltip", true)
     private val presetHighlights = group(PRESETS) {
-        toggle("preset_highlights", "Preset highlights", true).describedAs("/gsm hotm save or load a perk layout")
+        toggle("preset_highlights", "Preset Highlights", true).describedAs("/gsm hotm save or load a perk layout")
     }
 
     private val layout = HotmPresetsLogic.Layout()

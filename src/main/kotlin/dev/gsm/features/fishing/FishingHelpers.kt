@@ -52,60 +52,60 @@ internal object FishingHelpers : Feature(
     "fishing_helpers", "Fishing Helpers", "bobber, bait, totem and lava fishing helpers", Category.FISHING,
 ) {
     private val geyserBox = group("Geyser") {
-        toggle("geyser_box", "geyser box", true)
+        toggle("geyser_box", "Geyser Box", true)
     }
-    private val geyserOnlyFishing = group("Geyser") { toggle("geyser_only_fishing", "only while fishing") }
-    private val geyserColor = group("Geyser") { color("geyser_color", "geyser color", 0x60FF5500) }
+    private val geyserOnlyFishing = group("Geyser") { toggle("geyser_only_fishing", "Only While Fishing") }
+    private val geyserColor = group("Geyser") { color("geyser_color", "Geyser Color", 0x60FF5500) }
     private val hideGeyserParticles = group("Geyser") {
-        toggle("hide_geyser_particles", "hide geyser clouds").describedAs("while your bobber is in the geyser")
+        toggle("hide_geyser_particles", "Hide Geyser Clouds").describedAs("while your bobber is in the geyser")
     }
 
-    private val goldenFishTimer = group("Golden Fish") { toggle("golden_fish_timer", "Golden Fish timer", true) }
+    private val goldenFishTimer = group("Golden Fish") { toggle("golden_fish_timer", "Golden Fish Timer", true) }
     private val goldenFishHighlight = group("Golden Fish") {
-        toggle("golden_fish_highlight", "highlight golden fish", true)
+        toggle("golden_fish_highlight", "Highlight Golden Fish", true)
     }
-    private val goldfinLevel = group("Golden Fish") { slider("goldfin_level", "goldfin level", 0.0, 0.0..10.0) }
-    private val goldenFishSpawnAlert = group("Golden Fish") { toggle("golden_fish_spawn_alert", "spawn alert", true) }
-    private val throwWarning = group("Golden Fish") { toggle("throw_warning", "recast warning", true) }
-    private val throwWarningSeconds = group("Golden Fish") { slider("throw_warning_seconds", "recast warning (s)", 20.0, 0.0..60.0) }
+    private val goldfinLevel = group("Golden Fish") { slider("goldfin_level", "Goldfin Level", 0.0, 0.0..10.0) }
+    private val goldenFishSpawnAlert = group("Golden Fish") { toggle("golden_fish_spawn_alert", "Spawn Alert", true) }
+    private val throwWarning = group("Golden Fish") { toggle("throw_warning", "Recast Warning", true) }
+    private val throwWarningSeconds = group("Golden Fish") { slider("throw_warning_seconds", "Recast Warning (s)", 20.0, 0.0..60.0) }
     private val goldenFishHud = group("Golden Fish") {
-        hud("golden_fish_hud", "Golden Fish timer", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
+        hud("golden_fish_hud", "Golden Fish Timer", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "Can spawn in: 03:20", "Last throw: 00:40 (02:20 left)", "Last Golden Fish: 09:12 ago",
         ))
     }
 
-    private val totemOverlay = group("Totem of Corruption") { toggle("totem_overlay", "Totem overlay", true) }
-    private val totemOwnOnly = group("Totem of Corruption") { toggle("totem_own_only", "only your totems") }
-    private val totemMaxDistance = group("Totem of Corruption") { slider("totem_max_distance", "Overlay distance", 16.0, 1.0..100.0) }
-    private val totemRange = group("Totem of Corruption") { toggle("totem_range", "Show totem range", true) }
-    private val totemColor = group("Totem of Corruption") { color("totem_color", "Totem range color", 0xC0AA00AA.toInt()) }
-    private val totemWarningSeconds = group("Totem of Corruption") { slider("totem_warning_seconds", "expiry warning (s)", 10.0, 0.0..60.0) }
-    private val hideTotemParticles = group("Totem of Corruption") { toggle("totem_hide_particles", "hide totem particles") }
+    private val totemOverlay = group("Totem of Corruption") { toggle("totem_overlay", "Totem Overlay", true) }
+    private val totemOwnOnly = group("Totem of Corruption") { toggle("totem_own_only", "Only Your Totems") }
+    private val totemMaxDistance = group("Totem of Corruption") { slider("totem_max_distance", "Overlay Distance", 16.0, 1.0..100.0) }
+    private val totemRange = group("Totem of Corruption") { toggle("totem_range", "Show Totem Range", true) }
+    private val totemColor = group("Totem of Corruption") { color("totem_color", "Totem Range Color", 0xC0AA00AA.toInt()) }
+    private val totemWarningSeconds = group("Totem of Corruption") { slider("totem_warning_seconds", "Expiry Warning (s)", 10.0, 0.0..60.0) }
+    private val hideTotemParticles = group("Totem of Corruption") { toggle("totem_hide_particles", "Hide Totem Particles") }
     private val totemHud = group("Totem of Corruption") {
         hud("totem_hud", "Totem of Corruption", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), listOf("totem: 02:30, Steve"))
     }
 
-    private val bobberTimer = group("Bobber") { toggle("bobber_timer", "bobber timer", true) }
-    private val startOnLiquid = group("Bobber") { toggle("start_on_liquid", "start when bobber lands") }
-    private val biteTitle = group("Bobber") { toggle("bite_title", "title on bite") }
-    private val biteSound = group("Bobber") { toggle("bite_sound", "sound on bite") }
+    private val bobberTimer = group("Bobber") { toggle("bobber_timer", "Bobber Timer", true) }
+    private val startOnLiquid = group("Bobber") { toggle("start_on_liquid", "Start When Bobber Lands") }
+    private val biteTitle = group("Bobber") { toggle("bite_title", "Title on Bite") }
+    private val biteSound = group("Bobber") { toggle("bite_sound", "Sound on Bite") }
     private val bobberHud = group("Bobber") {
-        hud("bobber_hud", "bobber", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("bobber: 12.4s", "fish: !!!"))
+        hud("bobber_hud", "Bobber", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("bobber: 12.4s", "fish: !!!"))
     }
 
-    private val baitDisplay = group("Bait") { toggle("bait_display", "current bait", true) }
-    private val noBaitWarning = group("Bait") { toggle("no_bait_warning", "no bait warning", true) }
-    private val baitChangeWarning = group("Bait") { toggle("bait_change_warning", "bait change warning", true) }
+    private val baitDisplay = group("Bait") { toggle("bait_display", "Current Bait", true) }
+    private val noBaitWarning = group("Bait") { toggle("no_bait_warning", "No Bait Warning", true) }
+    private val baitChangeWarning = group("Bait") { toggle("bait_change_warning", "Bait Change Warning", true) }
     private val baitHud = group("Bait") {
-        hud("bait_hud", "bait", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("bait: Carrot Bait x412"))
+        hud("bait_hud", "Bait", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("bait: Carrot Bait x412"))
     }
 
-    private val hideOthersBobbers = group("Hide") { toggle("hide_others_bobbers", "hide other players bobbers") }
-    private val hideChumBuckets = group("Hide") { toggle("hide_chum_buckets", "hide other players chum buckets") }
-    private val muteBanshee = group("Hide") { toggle("mute_banshee", "mute banshee screams") }
-    private val muteJadeDragon = group("Hide") { toggle("mute_jade_dragon", "mute jade dragon") }
-    private val muteReindrakeGifts = group("Hide") { toggle("mute_reindrake_gifts", "mute reindrake gifts") }
-    private val hideTadgang = group("Hide") { toggle("hide_tadgang_nametags", "hide tadgang nametags") }
+    private val hideOthersBobbers = group("Hide") { toggle("hide_others_bobbers", "Hide Other Players Bobbers") }
+    private val hideChumBuckets = group("Hide") { toggle("hide_chum_buckets", "Hide Other Players Chum Buckets") }
+    private val muteBanshee = group("Hide") { toggle("mute_banshee", "Mute Banshee Screams") }
+    private val muteJadeDragon = group("Hide") { toggle("mute_jade_dragon", "Mute Jade Dragon") }
+    private val muteReindrakeGifts = group("Hide") { toggle("mute_reindrake_gifts", "Mute Reindrake Gifts") }
+    private val hideTadgang = group("Hide") { toggle("hide_tadgang_nametags", "Hide Tadgang Nametags") }
 
     private val logger = LoggerFactory.getLogger("GSM Fishing Helpers")
     private val particleTap = ParticlePacketTap(logger, "geyser")

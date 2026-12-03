@@ -33,20 +33,20 @@ internal object HuntingTracker : Feature(
     "hunting_tracker", "Hunting Tracker", "shard tracker, safari checklist and attribute info", Category.HUNTING,
     defaultEnabled = true,
 ) {
-    private val shardTracker = group("Shard Tracker") { toggle("shard_tracker", "track shard drops", true) }
-    private val shardRows = group("Shard Tracker") { slider("shard_rows", "shard rows", 5.0, 0.0..20.0) }
+    private val shardTracker = group("Shard Tracker") { toggle("shard_tracker", "Track Shard Drops", true) }
+    private val shardRows = group("Shard Tracker") { slider("shard_rows", "Shard Rows", 5.0, 0.0..20.0) }
     private val shardHud = group("Shard Tracker") {
-        hud("shard_hud", "shard tracker", HudBounds(x = -8f, y = 12f, anchor = HudAnchor.TOP_RIGHT), listOf(
+        hud("shard_hud", "Shard Tracker", HudBounds(x = -8f, y = 12f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "Bluebird: 14 (42K)", "Parakeet: 6 (31K)", "shards: 20 (96/hr)", "profit: 73K (350K/hr)",
         ))
     }
-    private val safariChecklist = group("Safari") { toggle("safari_checklist", "safari shard checklist", true) }
+    private val safariChecklist = group("Safari") { toggle("safari_checklist", "Safari Shard Checklist", true) }
     private val safariHud = group("Safari") {
-        hud("safari_hud", "safari shards", HudBounds(x = 8f, y = 134f), listOf(
+        hud("safari_hud", "Safari Shards", HudBounds(x = 8f, y = 134f), listOf(
             "Cavern: 7/9", "  Rockmite: 4/10 (18 to max)", "  Gemzie: ?", "Forest: 9/9",
         ))
     }
-    private val attributeTooltip = group("Tooltips") { toggle("attribute_tooltip", "attribute tooltips", true) }
+    private val attributeTooltip = group("Tooltips") { toggle("attribute_tooltip", "Attribute Tooltips", true) }
 
     private val logger = LoggerFactory.getLogger("GSM Hunting Tracker")
     private val store by lazy { ShardProgressStore(GsmPaths.default.run { resolveFile(shardProgressFile) }) }
@@ -61,7 +61,7 @@ internal object HuntingTracker : Feature(
     private var pendingFusion: ShardFusion? = null
 
     init {
-        group("Shard Tracker") { action("reset_shards", "reset shard tracker") { session.reset() } }
+        group("Shard Tracker") { action("reset_shards", "Reset Shard Tracker") { session.reset() } }
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }

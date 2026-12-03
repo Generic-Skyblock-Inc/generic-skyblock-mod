@@ -38,18 +38,18 @@ internal object GardenVisitors : Feature(
     "garden_visitors", "Visitor Helpers", "visitor stats and alerts",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val statsHud = hud("visitor_stats", "visitor stats", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf(
+    private val statsHud = hud("visitor_stats", "Visitor Stats", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf(
         "Accepted: 120, denied: 4", "Copper: 12,345", "Farming XP: 1.2M", "Rarity: 60 uncommon, 40 rare, 12 legendary",
         "Overgrown Grass: 3", "Charmed here: Jerry",
     ))
-    private val dropLines = slider("drop_lines", "drops shown", 6.0, 0.0..20.0)
-    private val compactChat = toggle("compact_chat", "compact reward chat")
+    private val dropLines = slider("drop_lines", "Drops Shown", 6.0, 0.0..20.0)
+    private val compactChat = toggle("compact_chat", "Compact Reward Chat")
     private val rarityAlert = multiSelect(
-        "alert_rarities", "arrival alerts", VisitorRarity.entries.map { it.label },
+        "alert_rarities", "Arrival Alerts", VisitorRarity.entries.map { it.label },
         setOf(VisitorRarity.LEGENDARY.label, VisitorRarity.MYTHIC.label, VisitorRarity.SPECIAL.label),
     )
-    private val charmedAlert = toggle("charmed_alert", "charmed visitor alert", true)
-    private val hideDialogue = toggle("hide_dialogue", "hide visitor chat")
+    private val charmedAlert = toggle("charmed_alert", "Charmed Visitor Alert", true)
+    private val hideDialogue = toggle("hide_dialogue", "Hide Visitor Chat")
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var session: Accepted? = null
@@ -59,7 +59,7 @@ internal object GardenVisitors : Feature(
     private val charmed = linkedSetOf<String>()
 
     init {
-        action("reset_stats", "reset visitor stats") { GardenProfileStore.update { it.copy(visitors = VisitorStats()) } }
+        action("reset_stats", "Reset Visitor Stats") { GardenProfileStore.update { it.copy(visitors = VisitorStats()) } }
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
             if (check.message.actionbar) return@listen
             val plain = check.message.plain

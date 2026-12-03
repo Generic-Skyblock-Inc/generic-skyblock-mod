@@ -26,26 +26,26 @@ import java.util.Locale
 internal object DungeonTimers : Feature(
     "dungeon_timers", "Dungeon Timers", "class cooldowns, key, run and requeue timers", Category.DUNGEONS,
 ) {
-    private val abilities = group("class abilities") { toggle("ability_cooldowns", "class ability cooldowns", true) }
-    private val abilityHud = group("class abilities") {
-        hud("ability_hud", "class abilities", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER), listOf("guided sheep: 12.4s"))
+    private val abilities = group("Class Abilities") { toggle("ability_cooldowns", "Class Ability Cooldowns", true) }
+    private val abilityHud = group("Class Abilities") {
+        hud("ability_hud", "Class Abilities", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER), listOf("guided sheep: 12.4s"))
     }
-    private val springBoots = group("spring boots") { toggle("spring_boots", "spring boots charge", true) }
-    private val springHud = group("spring boots") {
-        hud("spring_hud", "spring boots", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("spring: 54% (33 blocks)"))
+    private val springBoots = group("Spring Boots") { toggle("spring_boots", "Spring Boots Charge", true) }
+    private val springHud = group("Spring Boots") {
+        hud("spring_hud", "Spring Boots", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("spring: 54% (33 blocks)"))
     }
-    private val keyTimer = group("keys") { toggle("key_timer", "key held timer", true) }
-    private val keyHud = group("keys") {
-        hud("key_hud", "key timer", HudBounds(x = -8f, y = 120f, anchor = HudAnchor.TOP_RIGHT), listOf("wither key: 14s"))
+    private val keyTimer = group("Keys") { toggle("key_timer", "Key Held Timer", true) }
+    private val keyHud = group("Keys") {
+        hud("key_hud", "Key Timer", HudBounds(x = -8f, y = 120f, anchor = HudAnchor.TOP_RIGHT), listOf("wither key: 14s"))
     }
-    private val runTimer = group("run timer") { toggle("run_timer", "real and in game time", true) }
-    private val runHud = group("run timer") {
-        hud("run_hud", "run timer", HudBounds(x = 8f, y = 160f),
+    private val runTimer = group("Run Timer") { toggle("run_timer", "Real and in Game Time", true) }
+    private val runHud = group("Run Timer") {
+        hud("run_hud", "Run Timer", HudBounds(x = 8f, y = 160f),
             listOf("real: 5:12.3", "in game: 5:08", "lag: 3.3s", "solo 300: 4:55.1"))
     }
-    private val requeue = group("requeue") { toggle("requeue_cooldown", "requeue cooldown", true) }
-    private val requeueHud = group("requeue") {
-        hud("requeue_hud", "requeue cooldown", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf("requeue: 24s"))
+    private val requeue = group("Requeue") { toggle("requeue_cooldown", "Requeue Cooldown", true) }
+    private val requeueHud = group("Requeue") {
+        hud("requeue_hud", "Requeue Cooldown", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf("requeue: 24s"))
     }
 
     private val catacombs = setOf(SkyBlockIsland.CATACOMBS)

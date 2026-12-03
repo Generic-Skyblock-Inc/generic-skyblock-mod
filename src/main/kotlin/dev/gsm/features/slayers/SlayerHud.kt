@@ -31,13 +31,13 @@ import java.util.Locale
 internal object SlayerHud : Feature(
     "slayer_tracker", "Slayer Tracker", "quest progress and boss times", Category.SLAYERS,
 ) {
-    private val alert = toggle("spawn_alert", "Boss spawn alert", true)
-    private val bossSoonAlert = group("Spawn") { toggle("boss_soon_alert", "boss spawning soon alert", true) }
-    private val bossSoonPercent = group("Spawn") { slider("boss_soon_percent", "alert at quest percent", 90.0, 50.0..99.0) }
-    private val cocoonAlert = group("Cocoon") { toggle("cocoon_alert", "cocoon alert", true) }
-    private val killTimes = group("Times") { toggle("kill_time_message", "kill time message", true) }
-    private val spawnTimes = group("Times") { toggle("spawn_time_message", "spawn time message") }
-    private val display = hud("slayer", "Slayer quest", HudBounds(x = 8f, y = 8f),
+    private val alert = toggle("spawn_alert", "Boss Spawn Alert", true)
+    private val bossSoonAlert = group("Spawn") { toggle("boss_soon_alert", "Boss Spawning Soon Alert", true) }
+    private val bossSoonPercent = group("Spawn") { slider("boss_soon_percent", "Alert at Quest Percent", 90.0, 50.0..99.0) }
+    private val cocoonAlert = group("Cocoon") { toggle("cocoon_alert", "Cocoon Alert", true) }
+    private val killTimes = group("Times") { toggle("kill_time_message", "Kill Time Message", true) }
+    private val spawnTimes = group("Times") { toggle("spawn_time_message", "Spawn Time Message") }
+    private val display = hud("slayer", "Slayer Quest", HudBounds(x = 8f, y = 8f),
         listOf("Quest: Voidgloom Seraph IV", "left: 1.2k xp, ~4 kills", "Boss: 00:17", "Last kill: 00:31", "pb: 28.4s",
             "lvl 7 in 120,000 xp, ~240 bosses", "Bosses: 6"))
 

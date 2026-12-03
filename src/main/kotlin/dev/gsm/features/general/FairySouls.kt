@@ -26,10 +26,10 @@ import java.io.IOException
 internal object FairySouls : Feature(
     "fairy_souls", "Fairy Souls", "marks fairy souls you havent found", Category.GENERAL,
 ) {
-    private val showFound = toggle("show_found", "Show found souls")
-    private val missingColor = color("missing_color", "Missing color", 0xFFB000FF.toInt())
-    private val foundColor = color("found_color", "Found color", 0xFF55FF55.toInt())
-    private val maxDistance = slider("max_distance", "Render distance", 160.0, 16.0..512.0)
+    private val showFound = toggle("show_found", "Show Found Souls")
+    private val missingColor = color("missing_color", "Missing Color", 0xFFB000FF.toInt())
+    private val foundColor = color("found_color", "Found Color", 0xFF55FF55.toInt())
+    private val maxDistance = slider("max_distance", "Render Distance", 160.0, 16.0..512.0)
     private val logger = LoggerFactory.getLogger(FairySouls::class.java)
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
@@ -40,10 +40,10 @@ internal object FairySouls : Feature(
     private var book: FairySoulBook? = null
 
     init {
-        action("mark_nearest_found", "Mark nearest found") { markNearest(asFound = true) }
-        action("mark_nearest_missing", "Mark nearest missing") { markNearest(asFound = false) }
-        action("mark_island_found", "Mark island found") { markIsland(asFound = true) }
-        action("reset_island", "Reset island") { markIsland(asFound = false) }
+        action("mark_nearest_found", "Mark Nearest Found") { markNearest(asFound = true) }
+        action("mark_nearest_missing", "Mark Nearest Missing") { markNearest(asFound = false) }
+        action("mark_island_found", "Mark Island Found") { markIsland(asFound = true) }
+        action("reset_island", "Reset Island") { markIsland(asFound = false) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && FairySoulsLogic.isCollect(event.plain)) markNearest(asFound = true, quiet = true)
         }

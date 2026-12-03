@@ -59,29 +59,29 @@ internal object FloorBossSolvers : Feature(
     }
 
     private val bossTimerHud = group("HUD") {
-        hud("boss_timer_hud", "Boss timers", HudBounds(x = 0f, y = 56f, anchor = HudAnchor.TOP_CENTER),
+        hud("boss_timer_hud", "Boss Timers", HudBounds(x = 0f, y = 56f, anchor = HudAnchor.TOP_CENTER),
             listOf("storm pad: 0.75s (15t)", "goldor death tick: 1.50s (30t)", "core entrance: 3/5"))
     }
     private val timerFormat = group("HUD") {
-        dropdown("timer_format", "timer format", BossTimerFormat.entries.map { it.label }, BossTimerFormat.SECONDS_AND_TICKS.label)
+        dropdown("timer_format", "Timer Format", BossTimerFormat.entries.map { it.label }, BossTimerFormat.SECONDS_AND_TICKS.label)
     }
-    private val guardianHealth = group("F3 / M3") { toggle("guardian_health", "guardian health", true) }
-    private val spiritBearTimer = group("F4 / M4") { toggle("spirit_bear_timer", "Spirit Bear timer", true) }
-    private val spiritBearKills = group("F4 / M4") { toggle("spirit_bear_kills", "spirit bear kill count", true) }
-    private val spiritBowBox = group("F4 / M4") { toggle("spirit_bow_box", "spirit bow box", true) }
-    private val spiritBowTimer = group("F4 / M4") { toggle("spirit_bow_timer", "spirit bow timer", true) }
-    private val lividHighlight = group("F5 / M5") { toggle("livid_highlight", "Livid highlight", true) }
-    private val lividColor = group("F5 / M5") { color("livid_color", "livid color", 0xFFFF55FF.toInt()) }
-    private val lividTitle = group("F5 / M5") { toggle("livid_title", "show correct livid name") }
-    private val lividIceSpray = group("F5 / M5") { toggle("livid_ice_spray", "Ice Spray reminder", true) }
-    private val hideWrongLivids = group("F5 / M5") { toggle("hide_wrong_livids", "hide wrong livids") }
-    private val terracottaTimers = group("F6 / M6") { toggle("terracotta_timers", "Terracotta timers", true) }
-    private val giantHp = group("F6 / M6") { toggle("giant_hp_labels", "giant hp at their feet", true) }
-    private val maxorTimers = group("F7 / M7") { toggle("maxor_timers", "Maxor crystals", true) }
-    private val stormTimers = group("F7 / M7") { toggle("storm_timers", "Storm timers", true) }
-    private val goldorTimers = group("F7 / M7") { toggle("goldor_timers", "Goldor clock and Core counter", true) }
-    private val necronTimer = group("F7 / M7") { toggle("necron_timer", "Necron DPS timer", true) }
-    private val stormPadTimer = group("F7 / M7") { toggle("storm_pad_timer", "storm pad and lightning", true) }
+    private val guardianHealth = group("F3 / M3") { toggle("guardian_health", "Guardian Health", true) }
+    private val spiritBearTimer = group("F4 / M4") { toggle("spirit_bear_timer", "Spirit Bear Timer", true) }
+    private val spiritBearKills = group("F4 / M4") { toggle("spirit_bear_kills", "Spirit Bear Kill Count", true) }
+    private val spiritBowBox = group("F4 / M4") { toggle("spirit_bow_box", "Spirit Bow Box", true) }
+    private val spiritBowTimer = group("F4 / M4") { toggle("spirit_bow_timer", "Spirit Bow Timer", true) }
+    private val lividHighlight = group("F5 / M5") { toggle("livid_highlight", "Livid Highlight", true) }
+    private val lividColor = group("F5 / M5") { color("livid_color", "Livid Color", 0xFFFF55FF.toInt()) }
+    private val lividTitle = group("F5 / M5") { toggle("livid_title", "Show Correct Livid Name") }
+    private val lividIceSpray = group("F5 / M5") { toggle("livid_ice_spray", "Ice Spray Reminder", true) }
+    private val hideWrongLivids = group("F5 / M5") { toggle("hide_wrong_livids", "Hide Wrong Livids") }
+    private val terracottaTimers = group("F6 / M6") { toggle("terracotta_timers", "Terracotta Timers", true) }
+    private val giantHp = group("F6 / M6") { toggle("giant_hp_labels", "Giant HP at Their Feet", true) }
+    private val maxorTimers = group("F7 / M7") { toggle("maxor_timers", "Maxor Crystals", true) }
+    private val stormTimers = group("F7 / M7") { toggle("storm_timers", "Storm Timers", true) }
+    private val goldorTimers = group("F7 / M7") { toggle("goldor_timers", "Goldor Clock and Core Counter", true) }
+    private val necronTimer = group("F7 / M7") { toggle("necron_timer", "Necron DPS Timer", true) }
+    private val stormPadTimer = group("F7 / M7") { toggle("storm_pad_timer", "Storm Pad and Lightning", true) }
 
     private data class PotLabel(val position: BlockPos, val text: String, val color: Int, val ticks: Int)
     private data class CoreCount(val inside: Int, val total: Int)

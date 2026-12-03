@@ -22,7 +22,7 @@ import java.io.IOException
 internal object Launcher : Feature(
     "launcher", "Launcher", "search bar for features, warps and commands", Category.GENERAL, defaultEnabled = true,
 ) {
-    val openKey = keybind("open_key", "open key", "key.keyboard.right.control")
+    val openKey = keybind("open_key", "Open Key", "key.keyboard.right.control")
     private val logger = LoggerFactory.getLogger(Launcher::class.java)
     private val store by lazy { LaunchUses(with(GsmPaths.default) { resolveFile(launcherFile) }) }
     private var loadedUses: Map<String, Int>? = null
@@ -58,7 +58,7 @@ internal object Launcher : Feature(
         }
     }
 
-    fun hereLabel(): String? = GsmMod.skyBlock.takeIf { it.inSkyBlock }?.island?.displayName?.lowercase()
+    fun hereLabel(): String? = GsmMod.skyBlock.takeIf { it.inSkyBlock }?.island?.displayName
 
     fun commandEntry(command: String): LaunchEntry? {
         val clean = ShortcutRegistry.sanitizeCommand(command) ?: return null
@@ -101,8 +101,8 @@ internal object Launcher : Feature(
             else -> open
         }
         return LaunchEntry(
-            "setting:${feature.id}.${setting.id}", LaunchKind.SETTING, setting.name.lowercase(),
-            listOfNotNull(feature.name, setting.group).joinToString(", ").lowercase(),
+            "setting:${feature.id}.${setting.id}", LaunchKind.SETTING, setting.name,
+            listOfNotNull(feature.name, setting.group).joinToString(", "),
             primary = primary,
             secondary = open.takeIf { primary !== open },
             keywords = listOf(setting.description.lowercase(), feature.description.lowercase()),
@@ -117,13 +117,13 @@ internal object Launcher : Feature(
         if (setting.kind == SettingKind.TOGGLE && setting is Setting<*>) setting as Setting<Boolean> else null
 
     private fun pages() = listOf(
-        page("menu", "gsm menu", GsmUiBridge::openMain),
-        page("hud", "hud editor", GsmUiBridge::openHud),
-        page("aliases", "edit aliases", GsmUiBridge::openAliases),
+        page("menu", "GSM Menu", GsmUiBridge::openMain),
+        page("hud", "HUD Editor", GsmUiBridge::openHud),
+        page("aliases", "Edit Aliases", GsmUiBridge::openAliases),
     )
 
     private fun page(id: String, title: String, open: () -> Unit) =
-        LaunchEntry("page:$id", LaunchKind.PAGE, title, "menu", LaunchAction("open", keepOpen = false, open))
+        LaunchEntry("page:$id", LaunchKind.PAGE, title, "Menu", LaunchAction("open", keepOpen = false, open))
 
     private fun aliases(): List<LaunchEntry> {
         val aliases = try {

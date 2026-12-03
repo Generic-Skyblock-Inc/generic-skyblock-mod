@@ -20,10 +20,10 @@ internal object PetExtras : Feature(
     "pet_extras", "Pet Extras", "active pet highlight and pet exp, candy and item value in tooltips", Category.GENERAL,
     defaultEnabled = true,
 ) {
-    private val activeHighlight = toggle("active_highlight", "highlight active pet", true)
-    private val expProgress = toggle("exp_progress", "exp to next and max level", true)
-    private val candyCount = toggle("candy_count", "pet candy used", true)
-    private val heldItemValue = toggle("held_item_value", "pet item value", true)
+    private val activeHighlight = toggle("active_highlight", "Highlight Active Pet", true)
+    private val expProgress = toggle("exp_progress", "Exp to Next and Max Level", true)
+    private val candyCount = toggle("candy_count", "Pet Candy Used", true)
+    private val heldItemValue = toggle("held_item_value", "Pet Item Value", true)
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::highlightActive)

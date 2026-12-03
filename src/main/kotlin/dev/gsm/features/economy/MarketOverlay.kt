@@ -26,17 +26,17 @@ internal object MarketOverlay : Feature(
     "market_overlay", "AH & Bazaar Overlays", "highlights auctions and orders with market values", Category.ECONOMY,
     defaultEnabled = true,
 ) {
-    private val highlightAhDeals = group("auctions") { toggle("highlight_ah_deals", "highlight auction deals", true) }
-    private val underpricedThresholdPct = group("auctions") {
-        slider("underpriced_threshold_pct", "underpriced threshold (%)", 10.0, 5.0..50.0)
+    private val highlightAhDeals = group("Auctions") { toggle("highlight_ah_deals", "Highlight Auction Deals", true) }
+    private val underpricedThresholdPct = group("Auctions") {
+        slider("underpriced_threshold_pct", "Underpriced Threshold (%)", 10.0, 5.0..50.0)
     }
-    private val overpricedThresholdPct = group("auctions") {
-        slider("overpriced_threshold_pct", "overpriced threshold (%)", 20.0, 10.0..100.0)
+    private val overpricedThresholdPct = group("Auctions") {
+        slider("overpriced_threshold_pct", "Overpriced Threshold (%)", 20.0, 10.0..100.0)
     }
-    private val highlightOrders = toggle("highlight_orders", "highlight order status", true)
-    private val showFlipMarginTooltip = group("tooltips") { toggle("show_flip_margin_tooltip", "show price differences", true) }
-    private val showStackValuesTooltip = group("tooltips") { toggle("show_stack_values_tooltip", "show stack values", true) }
-    private val showUnitPriceTooltip = group("tooltips") { toggle("show_unit_price_tooltip", "show price per unit", true) }
+    private val highlightOrders = toggle("highlight_orders", "Highlight Order Status", true)
+    private val showFlipMarginTooltip = group("Tooltips") { toggle("show_flip_margin_tooltip", "Show Price Differences", true) }
+    private val showStackValuesTooltip = group("Tooltips") { toggle("show_stack_values_tooltip", "Show Stack Values", true) }
+    private val showUnitPriceTooltip = group("Tooltips") { toggle("show_unit_price_tooltip", "Show Price per Unit", true) }
     private val cache = MarketOverlayLogic.Cache()
     private var currentScreen = WeakReference<AbstractContainerScreen<*>>(null)
     private val screenTitle = { checkNotNull(currentScreen.get()).title.string }

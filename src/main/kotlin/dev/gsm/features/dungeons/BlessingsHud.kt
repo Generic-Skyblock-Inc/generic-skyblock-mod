@@ -22,21 +22,21 @@ internal object BlessingsHud : Feature(
     "blessings_hud", "Dungeon Blessings", "shows active blessings", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = false,
 ) {
-    private val display = hud("hud", "blessings", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
-    private val hideWhenEmpty = toggle("hide_when_empty", "hide when empty", true)
-    private val showRomanNumerals = toggle("show_roman_numerals", "roman numerals", true)
+    private val display = hud("hud", "Blessings", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
+    private val hideWhenEmpty = toggle("hide_when_empty", "Hide When Empty", true)
+    private val showRomanNumerals = toggle("show_roman_numerals", "Roman Numerals", true)
     private val shown = multiSelect(
-        "shown", "blessings shown", DungeonBlessing.entries.map(DungeonBlessing::label),
+        "shown", "Blessings Shown", DungeonBlessing.entries.map(DungeonBlessing::label),
         DungeonBlessing.entries.mapTo(mutableSetOf(), DungeonBlessing::label),
     )
-    private val colored = group("colors") { toggle("colored", "colored", true) }
-    private val colors = group("colors") {
+    private val colored = group("Colors") { toggle("colored", "Colored", true) }
+    private val colors = group("Colors") {
         mapOf(
-            DungeonBlessing.POWER to color("power_color", "power", 0xAA0000),
-            DungeonBlessing.WISDOM to color("wisdom_color", "wisdom", 0x55FFFF),
-            DungeonBlessing.LIFE to color("life_color", "life", 0xFF5555),
-            DungeonBlessing.STONE to color("stone_color", "stone", 0xAAAAAA),
-            DungeonBlessing.TIME to color("time_color", "time", 0xAA00AA),
+            DungeonBlessing.POWER to color("power_color", "Power", 0xAA0000),
+            DungeonBlessing.WISDOM to color("wisdom_color", "Wisdom", 0x55FFFF),
+            DungeonBlessing.LIFE to color("life_color", "Life", 0xFF5555),
+            DungeonBlessing.STONE to color("stone_color", "Stone", 0xAAAAAA),
+            DungeonBlessing.TIME to color("time_color", "Time", 0xAA00AA),
         )
     }
     private val preview = mapOf(

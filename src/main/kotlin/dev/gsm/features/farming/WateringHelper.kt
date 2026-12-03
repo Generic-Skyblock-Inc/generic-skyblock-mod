@@ -26,8 +26,8 @@ import java.util.Optional
 internal object WateringHelper : Feature(
     "watering_helper", "Watering Helper", "clearer greenhouse water levels", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val waterLabels = toggle("water_labels", "Water level labels", true)
-    private val hideParticles = toggle("hide_watering_particles", "Hide watering can particles")
+    private val waterLabels = toggle("water_labels", "Water Level Labels", true)
+    private val hideParticles = toggle("hide_watering_particles", "Hide Watering Can Particles")
 
     private class WaterBar(val stand: ArmorStand, val level: WaterLevel)
 

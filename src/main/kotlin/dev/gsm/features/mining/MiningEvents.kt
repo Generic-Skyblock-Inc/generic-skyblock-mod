@@ -31,13 +31,13 @@ internal object MiningEvents : Feature(
     glaciteIslands, defaultEnabled = true,
 ) {
     private val eventHud = hud(
-        "mining_events", "mining events", HudBounds(x = 0f, y = 48f, anchor = HudAnchor.TOP_CENTER),
+        "mining_events", "Mining Events", HudBounds(x = 0f, y = 48f, anchor = HudAnchor.TOP_CENTER),
         listOf("2x powder: 12:03 left", "next: raffle in 00:20"),
     )
-    private val miningEventAlerts = toggle("mining_event_alerts", "mining event alerts", true)
-    private val powderGhastPing = toggle("powder_ghast_ping", "powder ghast ping", true)
-    private val raffleWarning = group("Raffle") { toggle("raffle_warning", "raffle ending warning", true) }
-    private val raffleWaypoint = group("Raffle") { toggle("raffle_waypoint", "raffle box waypoint", true) }
+    private val miningEventAlerts = toggle("mining_event_alerts", "Mining Event Alerts", true)
+    private val powderGhastPing = toggle("powder_ghast_ping", "Powder Ghast Ping", true)
+    private val raffleWarning = group("Raffle") { toggle("raffle_warning", "Raffle Ending Warning", true) }
+    private val raffleWaypoint = group("Raffle") { toggle("raffle_waypoint", "Raffle Box Waypoint", true) }
 
     private val events = MiningSuiteLogic.EventSchedule()
     private val raffle = MiningSuiteLogic.RaffleTracker()

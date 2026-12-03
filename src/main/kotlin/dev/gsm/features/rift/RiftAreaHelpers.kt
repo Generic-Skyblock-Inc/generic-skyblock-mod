@@ -57,33 +57,33 @@ import kotlin.math.floor
 
 @GsmFeature
 internal object RiftAreaHelpers : Feature(
-    "rift_area_helpers", "Rift Area Helpers", "more rift area helpers", Category.GENERAL,
+    "rift_area_helpers", "Rift Areas", "berberis, volt, sun gecko, kloon, motes and crux talisman", Category.GENERAL,
     setOf(SkyBlockIsland.RIFT),
 ) {
     private val berberis = group(DREADFARM) {
-        toggle("wilted_berberis", "wilted berberis helper", true).describedAs("hold the farming wand")
+        toggle("wilted_berberis", "Wilted Berberis Helper", true).describedAs("hold the farming wand")
     }
-    private val voltMood = group(DREADFARM) { toggle("volt_mood", "volt mood highlight", true) }
-    private val voltLightning = group(DREADFARM) { toggle("volt_lightning", "volt lightning range", true) }
-    private val livingMetalSuit = group(LIVING_CAVE) { toggle("living_metal_suit", "living metal suit progress", true) }
-    private val sunGecko = group(MOUNTAINTOP) { toggle("sun_gecko", "sun gecko helper", true) }
-    private val splatterHearts = group(CHATEAU) { toggle("splatter_hearts", "splatter hearts", true) }
-    private val killZone = group(COLOSSEUM) { toggle("kill_zone", "kill zone warning", true) }
-    private val tentacles = group(COLOSSEUM) { toggle("tentacle_hits", "tentacle hits", true) }
+    private val voltMood = group(DREADFARM) { toggle("volt_mood", "Volt Mood Highlight", true) }
+    private val voltLightning = group(DREADFARM) { toggle("volt_lightning", "Volt Lightning Range", true) }
+    private val livingMetalSuit = group(LIVING_CAVE) { toggle("living_metal_suit", "Living Metal Suit Progress", true) }
+    private val sunGecko = group(MOUNTAINTOP) { toggle("sun_gecko", "Sun Gecko Helper", true) }
+    private val splatterHearts = group(CHATEAU) { toggle("splatter_hearts", "Splatter Hearts", true) }
+    private val killZone = group(COLOSSEUM) { toggle("kill_zone", "Kill Zone Warning", true) }
+    private val tentacles = group(COLOSSEUM) { toggle("tentacle_hits", "Tentacle Hits", true) }
     private val kloonWaypoints = group(WEST_VILLAGE) {
-        toggle("kloon_waypoints", "kloon terminal waypoints", true).describedAs("wear the visor to see unfinished terminals")
+        toggle("kloon_waypoints", "Kloon Terminal Waypoints", true).describedAs("wear the visor to see unfinished terminals")
     }
-    private val motesOrbs = group(INFO) { toggle("motes_orbs", "motes orbs", true) }
-    private val punchcard = group(INFO) { toggle("punchcard", "punchcard tracker", true) }
-    private val cruxDisplay = group(INFO) { toggle("crux_display", "crux talisman progress", true) }
-    private val cruxTooltip = group(INFO) { toggle("crux_tooltip", "crux talisman tooltip", true) }
+    private val motesOrbs = group(INFO) { toggle("motes_orbs", "Motes Orbs", true) }
+    private val punchcard = group(INFO) { toggle("punchcard", "Punchcard Tracker", true) }
+    private val cruxDisplay = group(INFO) { toggle("crux_display", "Crux Talisman Progress", true) }
+    private val cruxTooltip = group(INFO) { toggle("crux_tooltip", "Crux Talisman Tooltip", true) }
     private val areaHud = group(INFO) {
-        hud("rift_area_hud", "rift areas", HudBounds(x = 8f, y = 76f), listOf(
+        hud("rift_area_hud", "Rift Areas", HudBounds(x = 8f, y = 76f), listOf(
             "sun gecko 180/250❤", "combo 4/10 x2", "combo timer 3.1s", "back to the arena 1.8s", "punchcard: 7/20",
         ))
     }
     private val progressHud = group(INFO) {
-        hud("rift_progress_hud", "rift progress", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT), listOf(
+        hud("rift_progress_hud", "Rift Progress", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "crux: 3/7 maxed, shy 12 kills to go", "shy 3, 88/100", "living metal suit 62%", "helmet 80%",
         ))
     }
@@ -137,7 +137,7 @@ internal object RiftAreaHelpers : Feature(
     private var livingMetalLines = emptyList<String>()
 
     init {
-        group(WEST_VILLAGE) { action("reset_kloon", "reset kloon terminals", ::resetKloon) }
+        group(WEST_VILLAGE) { action("reset_kloon", "Reset Kloon Terminals", ::resetKloon) }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ScoreboardUpdateEvent>(GsmMod.events) { event ->

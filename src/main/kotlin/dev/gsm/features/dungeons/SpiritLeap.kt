@@ -54,21 +54,23 @@ internal object SpiritLeap : Feature(
     private const val STRIPE_WIDTH = 3
     private const val BADGE_SIZE = 12
 
-    private val announce = toggle("party_chat", "announce in party chat")
-    private val announceMessage = text("party_message", "party message", SpiritLeapLogic.DEFAULT_LEAP_MESSAGE)
+    private val announce = toggle("party_chat", "Announce in Party Chat")
+    private val announceMessage = text("party_message", "Party Message", SpiritLeapLogic.DEFAULT_LEAP_MESSAGE)
         .describedAs("{name} is the player")
-    private val keepVanilla = toggle("vanilla_menu", "keep vanilla menu")
-    private val showDoorOpener = toggle("door_opener", "mark last door opener", true)
-    private val mapLeap = toggle("map_leap", "click teammates on the map to leap", true)
-    private val layoutMode = dropdown("layout", "layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label)
-    private val sortMode = dropdown("sort", "sort order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
-    private val customOrder = text("custom_order", "custom order", "a b m h t")
+    private val keepVanilla = toggle("vanilla_menu", "Keep Vanilla Menu")
+    private val showDoorOpener = toggle("door_opener", "Mark Last Door Opener", true)
+    private val mapLeap = toggle("map_leap", "Click Teammates on the Map to Leap", true)
+    private val layoutMode = dropdown("layout", "Layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label)
+    private val sortMode = dropdown("sort", "Sort Order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
+    private val customOrder = text("custom_order", "Custom Order", "a b m h t")
         .describedAs("player names or classes in order")
     private val slotKeys = (1..4).map { slot ->
-        group("keybinds") { keybind("slot_$slot", "slot $slot", "key.keyboard.$slot") }
+        group("Keybinds") { keybind("slot_$slot", "Slot $slot", "key.keyboard.$slot") }
     }
     private val classKeys = DungeonClass.entries.associateWith { dungeonClass ->
-        group("keybinds") { keybind("class_${dungeonClass.name.lowercase()}", dungeonClass.name.lowercase()) }
+        group("Keybinds") {
+            keybind("class_${dungeonClass.name.lowercase()}", dungeonClass.name.lowercase().replaceFirstChar { it.uppercaseChar() })
+        }
     }
     private val target = OverlayTarget()
     private var currentScreen: AbstractContainerScreen<*>? = null

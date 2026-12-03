@@ -28,14 +28,14 @@ internal object PuzzleTimers : Feature(
     "puzzle_timers", "Puzzle Timers", "times puzzles and tracks pbs", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val timers = toggle("puzzle_times", "puzzle solve times", true)
-    private val draftPrompt = toggle("draft_prompt", "architects first draft prompt on fail", true)
-    private val draftAnnounce = toggle("draft_announce", "announce draft use in party chat")
-    private val puzzleHud = hud("puzzle_hud", "puzzle status", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
-    private val showPlayers = toggle("show_players", "player names in hud", true).describedAs("who solved or failed each puzzle")
+    private val timers = toggle("puzzle_times", "Puzzle Solve Times", true)
+    private val draftPrompt = toggle("draft_prompt", "Architects First Draft Prompt on Fail", true)
+    private val draftAnnounce = toggle("draft_announce", "Announce Draft Use in Party Chat")
+    private val puzzleHud = hud("puzzle_hud", "Puzzle Status", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
+    private val showPlayers = toggle("show_players", "Player Names in HUD", true).describedAs("who solved or failed each puzzle")
 
     init {
-        action("reset_bests", "reset puzzle pbs") {
+        action("reset_bests", "Reset Puzzle PBs") {
             if (!loadBests()) {
                 ClientFeedback.sendClientMessage("couldnt read puzzle pbs, nothing reset")
                 return@action

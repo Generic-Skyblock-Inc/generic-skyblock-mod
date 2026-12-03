@@ -24,8 +24,8 @@ import java.nio.charset.StandardCharsets
 internal object WikiLookup : Feature(
     "wiki_lookup", "Wiki Lookup", "opens the wiki page of the hovered item", Category.GENERAL, defaultEnabled = true,
 ) {
-    private val key = keybind("key", "lookup key", "key.keyboard.f1")
-    private val wiki = dropdown("wiki", "wiki", WikiLookupLogic.Wiki.entries.map { it.label }, WikiLookupLogic.Wiki.OFFICIAL.label)
+    private val key = keybind("key", "Lookup Key", "key.keyboard.f1")
+    private val wiki = dropdown("wiki", "Wiki", WikiLookupLogic.Wiki.entries.map { it.label }, WikiLookupLogic.Wiki.OFFICIAL.label)
 
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 20) { event ->

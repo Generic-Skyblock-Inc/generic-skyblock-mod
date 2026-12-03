@@ -46,8 +46,8 @@ internal object MuseumOverlay : Feature(
     private const val MAX_PANEL_WIDTH = 220
     private const val FAILED_RETRY_MS = 60_000L
 
-    private val cheapestCount = slider("cheapest_count", "cheapest missing items shown", 5.0, 1.0..15.0)
-    private val donatedTooltip = toggle("donated_tooltip", "museum status in tooltips", true)
+    private val cheapestCount = slider("cheapest_count", "Cheapest Missing Items Shown", 5.0, 1.0..15.0)
+    private val donatedTooltip = toggle("donated_tooltip", "Museum Status in Tooltips", true)
         .describedAs("after opening your museum once")
 
     private data class Request(val uuid: String, val profile: String?)

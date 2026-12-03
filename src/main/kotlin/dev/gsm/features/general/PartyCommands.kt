@@ -24,7 +24,7 @@ internal object PartyCommands : Feature(
             Kind.DOWNTIME to toggle("downtime", "Downtime", true),
             Kind.COORDINATES to toggle("coordinates", "Coordinates", true),
             Kind.PING to toggle("ping", "Ping", true),
-            Kind.FPS to toggle("fps", "fps"),
+            Kind.FPS to toggle("fps", "FPS"),
             Kind.HELP to toggle("help", "Help", true),
         )
     }

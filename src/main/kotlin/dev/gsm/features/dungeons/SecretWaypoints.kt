@@ -47,30 +47,30 @@ internal object SecretWaypoints : Feature(
     "secret_waypoints", "Secret Waypoints", "marks secrets in your room until you get them",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val shown = group("secrets") {
+    private val shown = group("Secrets") {
         mapOf(
-            SecretType.CHEST to toggle("chests", "chests", true),
-            SecretType.ITEM to toggle("items", "items", true),
-            SecretType.BAT to toggle("bats", "bats", true),
-            SecretType.LEVER to toggle("levers", "levers", true),
-            SecretType.ESSENCE to toggle("essence", "wither essence", true),
-            SecretType.REDSTONE_KEY to toggle("redstone_keys", "redstone keys", true),
+            SecretType.CHEST to toggle("chests", "Chests", true),
+            SecretType.ITEM to toggle("items", "Items", true),
+            SecretType.BAT to toggle("bats", "Bats", true),
+            SecretType.LEVER to toggle("levers", "Levers", true),
+            SecretType.ESSENCE to toggle("essence", "Wither Essence", true),
+            SecretType.REDSTONE_KEY to toggle("redstone_keys", "Redstone Keys", true),
         )
     }
-    private val colors = group("colors") {
+    private val colors = group("Colors") {
         mapOf(
-            SecretType.CHEST to color("chest_color", "chest", 0xFFB040),
-            SecretType.ITEM to color("item_color", "item", 0x4F8CFF),
-            SecretType.BAT to color("bat_color", "bat", 0x9CFF57),
-            SecretType.LEVER to color("lever_color", "lever", 0xF5E050),
-            SecretType.ESSENCE to color("essence_color", "wither essence", 0xB070FF),
-            SecretType.REDSTONE_KEY to color("redstone_key_color", "redstone key", 0xFF4F4F),
+            SecretType.CHEST to color("chest_color", "Chest", 0xFFB040),
+            SecretType.ITEM to color("item_color", "Item", 0x4F8CFF),
+            SecretType.BAT to color("bat_color", "Bat", 0x9CFF57),
+            SecretType.LEVER to color("lever_color", "Lever", 0xF5E050),
+            SecretType.ESSENCE to color("essence_color", "Wither Essence", 0xB070FF),
+            SecretType.REDSTONE_KEY to color("redstone_key_color", "Redstone Key", 0xFF4F4F),
         )
     }
-    private val labels = group("rendering") { toggle("labels", "labels", true) }
-    private val distance = group("rendering") { toggle("distance", "distance in labels") }
-    private val filled = group("rendering") { toggle("filled", "filled boxes", true) }
-    private val lineWidth = group("rendering") { slider("line_width", "line width", 2.0, 1.0..5.0) }
+    private val labels = group("Rendering") { toggle("labels", "Labels", true) }
+    private val distance = group("Rendering") { toggle("distance", "Distance in Labels") }
+    private val filled = group("Rendering") { toggle("filled", "Filled Boxes", true) }
+    private val lineWidth = group("Rendering") { slider("line_width", "Line Width", 2.0, 1.0..5.0) }
     private const val SCAN_INTERVAL = 5L
     private const val MAP_SLOT = 8
     private const val FILL_ALPHA = 0x30

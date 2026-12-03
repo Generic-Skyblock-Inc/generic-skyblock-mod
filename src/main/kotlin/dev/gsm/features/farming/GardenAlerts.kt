@@ -18,9 +18,9 @@ internal object GardenAlerts : Feature(
     "garden_alerts", "Garden Alerts", "full visitor queue, jacob contest and empty composter alerts",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
-    private val visitorFullAlert = toggle("visitor_full_alert", "full visitor queue alert", true)
-    private val jacobAlerts = toggle("jacob_alerts", "jacob contest alert", true)
-    private val composterAlerts = toggle("composter_alerts", "composter empty alert", true)
+    private val visitorFullAlert = toggle("visitor_full_alert", "Full Visitor Queue Alert", true)
+    private val jacobAlerts = toggle("jacob_alerts", "Jacob Contest Alert", true)
+    private val composterAlerts = toggle("composter_alerts", "Composter Empty Alert", true)
 
     private var lastVisitorCount: Int? = null
     private var composterWasEmpty: Boolean? = null

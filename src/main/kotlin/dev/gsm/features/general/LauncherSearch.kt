@@ -63,11 +63,11 @@ internal object LauncherSearch {
         val shown = frequent.mapTo(HashSet()) { it.id }
         fun rest(filter: (LaunchEntry) -> Boolean) = entries.filter { it.id !in shown && filter(it) }
         return listOf(
-            "frequent" to frequent,
-            (hereLabel ?: "here") to rest { it.here && it.kind == LaunchKind.FEATURE }.sortedBy { it.title },
-            "menus" to rest { it.kind == LaunchKind.PAGE },
-            "aliases" to rest { it.kind == LaunchKind.ALIAS },
-            "warps and shortcuts" to rest { it.kind == LaunchKind.SHORTCUT },
+            "Frequent" to frequent,
+            (hereLabel ?: "Here") to rest { it.here && it.kind == LaunchKind.FEATURE }.sortedBy { it.title },
+            "Menus" to rest { it.kind == LaunchKind.PAGE },
+            "Aliases" to rest { it.kind == LaunchKind.ALIAS },
+            "Warps & Shortcuts" to rest { it.kind == LaunchKind.SHORTCUT },
         )
     }
 

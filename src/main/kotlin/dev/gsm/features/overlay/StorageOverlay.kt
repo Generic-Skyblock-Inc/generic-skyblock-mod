@@ -41,11 +41,11 @@ internal object StorageOverlay : Feature(
     private const val MATCH_FILL_ALPHA = 0x50
     private const val DIM_ALPHA = 0xB0
 
-    private val maxColumns = slider("columns", "max pages per row", 4.0, 1.0..8.0)
-    private val scrollSpeed = group("scrolling") { slider("scroll_speed", "scroll speed", 24.0, 8.0..96.0) }
-    private val invertScroll = group("scrolling") { toggle("invert_scroll", "invert scroll") }
-    private val keepScroll = group("scrolling") { toggle("keep_scroll", "keep scroll position") }
-    private val hideMenuTooltips = toggle("hide_menu_tooltips", "hide page tooltips in vanilla view")
+    private val maxColumns = slider("columns", "Max Pages per Row", 4.0, 1.0..8.0)
+    private val scrollSpeed = group("Scrolling") { slider("scroll_speed", "Scroll Speed", 24.0, 8.0..96.0) }
+    private val invertScroll = group("Scrolling") { toggle("invert_scroll", "Invert Scroll") }
+    private val keepScroll = group("Scrolling") { toggle("keep_scroll", "Keep Scroll Position") }
+    private val hideMenuTooltips = toggle("hide_menu_tooltips", "Hide Page Tooltips in Vanilla View")
 
     private data class LayoutKey(
         val width: Int, val height: Int, val top: Int, val columns: Int, val available: Int, val version: Int, val live: StoragePage?, val liveRows: Int,
@@ -70,7 +70,7 @@ internal object StorageOverlay : Feature(
 
     init {
         ContainerOverlays.register(this)
-        action("clear_cache", "clear cached storage") { StorageStore.clear() }.describedAs("current profile")
+        action("clear_cache", "Clear Cached Storage") { StorageStore.clear() }.describedAs("current profile")
         listen<TooltipEvent>(GsmMod.events) { event -> if (hidesMenuTooltip(event.stack)) event.lines.clear() }
         listen<ContainerRenderEvent>(GsmMod.events) { renderLive(it) }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }

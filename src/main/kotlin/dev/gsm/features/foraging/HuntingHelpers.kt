@@ -63,36 +63,36 @@ import org.slf4j.LoggerFactory
 
 @GsmFeature
 internal object HuntingHelpers : Feature(
-    "hunting_helpers", "Hunting Helpers", "small hunting helpers", Category.HUNTING,
+    "hunting_helpers", "Hunting Helpers", "shard mob highlights, lasso, fusion and hunting menus", Category.HUNTING,
     defaultEnabled = true,
 ) {
     private val hideonleaf = group("Galatea") { toggle("highlight_hideonleaf", "Highlight Hideonleaf", true) }
-    private val hideonleafColor = group("Galatea") { color("hideonleaf_color", "Hideonleaf color", 0xFFFED83D.toInt()) }
+    private val hideonleafColor = group("Galatea") { color("hideonleaf_color", "Hideonleaf Color", 0xFFFED83D.toInt()) }
     private val shellwise = group("Galatea") { toggle("highlight_shellwise", "Highlight Shellwise", true) }
-    private val shellwiseColor = group("Galatea") { color("shellwise_color", "Shellwise color", 0xFFF9801D.toInt()) }
+    private val shellwiseColor = group("Galatea") { color("shellwise_color", "Shellwise Color", 0xFFF9801D.toInt()) }
     private val coralot = group("Galatea") { toggle("highlight_coralot", "Highlight Coralot", true) }
-    private val coralotColor = group("Galatea") { color("coralot_color", "Coralot color", 0xFF3C44AA.toInt()) }
+    private val coralotColor = group("Galatea") { color("coralot_color", "Coralot Color", 0xFF3C44AA.toInt()) }
     private val invisibug = group("Galatea") { toggle("highlight_invisibug", "Highlight Invisibug", true) }
-    private val invisibugColor = group("Galatea") { color("invisibug_color", "Invisibug color", 0xFFFF5555.toInt()) }
+    private val invisibugColor = group("Galatea") { color("invisibug_color", "Invisibug Color", 0xFFFF5555.toInt()) }
     private val birries = group("Galatea") { toggle("highlight_birries", "Highlight Birries", true) }
-    private val birriesColor = group("Galatea") { color("birries_color", "Birries color", 0xFF55FF55.toInt()) }
+    private val birriesColor = group("Galatea") { color("birries_color", "Birries Color", 0xFF55FF55.toInt()) }
     private val hideonsun = group("Torrhus Canyon") { toggle("highlight_hideonsun", "Highlight Hideonsun", true) }
-    private val hideonsunColor = group("Torrhus Canyon") { color("hideonsun_color", "Hideonsun color", 0xFF169C9C.toInt()) }
+    private val hideonsunColor = group("Torrhus Canyon") { color("hideonsun_color", "Hideonsun Color", 0xFF169C9C.toInt()) }
     private val blueJay = group("Torrhus Canyon") { toggle("highlight_blue_jay", "Highlight Blue Jay", true) }
-    private val blueJayColor = group("Torrhus Canyon") { color("blue_jay_color", "Blue Jay color", 0xFF5E7C16.toInt()) }
+    private val blueJayColor = group("Torrhus Canyon") { color("blue_jay_color", "Blue Jay Color", 0xFF5E7C16.toInt()) }
     private val cinderbat = group("Crimson Isle") { toggle("highlight_cinderbat", "Highlight Cinderbat", true) }
-    private val cinderbatColor = group("Crimson Isle") { color("cinderbat_color", "Cinderbat color", 0xFF00FF00.toInt()) }
-    private val lasso = group("Lasso") { toggle("lasso_timer", "Lasso reel timer", true) }
-    private val lassoReelAlert = group("Lasso") { toggle("lasso_reel_alert", "Reel alert", true) }
-    private val lassoHud = group("Lasso") { hud("lasso_hud", "lasso", HudBounds(x = 0f, y = 38f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%")) }
+    private val cinderbatColor = group("Crimson Isle") { color("cinderbat_color", "Cinderbat Color", 0xFF00FF00.toInt()) }
+    private val lasso = group("Lasso") { toggle("lasso_timer", "Lasso Reel Timer", true) }
+    private val lassoReelAlert = group("Lasso") { toggle("lasso_reel_alert", "Reel Alert", true) }
+    private val lassoHud = group("Lasso") { hud("lasso_hud", "Lasso", HudBounds(x = 0f, y = 38f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%")) }
     private val huntingBox = group("Menus") {
-        toggle("hunting_box_helper", "highlight upgradable shards", true)
+        toggle("hunting_box_helper", "Highlight Upgradable Shards", true)
     }
-    private val attributeLevels = group("Menus") { toggle("attribute_levels", "Attribute menu levels", true) }
-    private val repeatFusionKey = group("Fusion") { keybind("repeat_fusion_key", "Repeat fusion key") }
-    private val confirmFusionKey = group("Fusion") { keybind("confirm_fusion_key", "Confirm fusion key") }
-    private val capsuleLabels = group("Labels") { toggle("critter_capsule_labels", "Critter capsule labels", true) }
-    private val floorDropLabels = group("Labels") { toggle("floor_drop_labels", "Floor drop labels", true) }
+    private val attributeLevels = group("Menus") { toggle("attribute_levels", "Attribute Menu Levels", true) }
+    private val repeatFusionKey = group("Fusion") { keybind("repeat_fusion_key", "Repeat Fusion Key") }
+    private val confirmFusionKey = group("Fusion") { keybind("confirm_fusion_key", "Confirm Fusion Key") }
+    private val capsuleLabels = group("Labels") { toggle("critter_capsule_labels", "Critter Capsule Labels", true) }
+    private val floorDropLabels = group("Labels") { toggle("floor_drop_labels", "Floor Drop Labels", true) }
 
     private class WorldLabel(val anchor: Entity?, val position: Vec3, val text: String, val color: Int) {
         fun positionAt(tickDelta: Float): Vec3 = anchor?.getPosition(tickDelta)?.add(0.0, anchor.bbHeight + LABEL_LIFT, 0.0) ?: position

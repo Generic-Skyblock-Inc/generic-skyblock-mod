@@ -34,11 +34,11 @@ internal object FishingSpots : Feature(
         SkyBlockIsland.TORRHUS_CANYON, SkyBlockIsland.BACKWATER_BAYOU, SkyBlockIsland.LOTUS_ATOLL,
     ),
 ) {
-    private val hotspotFound = group("Hotspots") { toggle("hotspot_found", "found alert", true) }
-    private val hotspotGone = group("Hotspots") { toggle("hotspot_gone", "gone alert", true) }
-    private val hotspotWaypoint = group("Hotspots") { toggle("hotspot_waypoint", "waypoint", true) }
+    private val hotspotFound = group("Hotspots") { toggle("hotspot_found", "Found Alert", true) }
+    private val hotspotGone = group("Hotspots") { toggle("hotspot_gone", "Gone Alert", true) }
+    private val hotspotWaypoint = group("Hotspots") { toggle("hotspot_waypoint", "Waypoint", true) }
     private val wormholeFinder = group("Wormholes") {
-        toggle("wormhole_finder", "wormhole finder", true).describedAs("marks wormholes on lotus atoll")
+        toggle("wormhole_finder", "Wormhole Finder", true).describedAs("marks wormholes on lotus atoll")
     }
 
     private val logger = LoggerFactory.getLogger("GSM Fishing Spots")

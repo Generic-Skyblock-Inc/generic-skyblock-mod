@@ -25,34 +25,34 @@ import net.minecraft.world.entity.player.Player
 
 @GsmFeature
 internal object NoRender : Feature("no_render", "No Render", "hides visual clutter", Category.RENDER) {
-    private val fireOverlay = group("overlays") { toggle("fire_overlay", "hide fire overlay") }
-    private val lowFire = group("overlays") { toggle("low_fire", "low fire overlay") }
-    private val statusEffects = group("overlays") { toggle("status_effects", "hide status effect icons") }
-    private val hurtCam = group("overlays") { toggle("hurt_cam", "no hurt cam") }
-    private val nausea = group("overlays") { toggle("nausea", "hide nausea and portal wobble") }
-    private val blindness = group("overlays") { toggle("blindness", "hide blindness") }
-    private val darkness = group("overlays") { toggle("darkness", "hide darkness") }
-    private val waterOverlay = group("overlays") { toggle("water_overlay", "hide underwater overlay") }
-    private val instantWaterFog = group("overlays") { toggle("instant_water_fog", "instant water fog").describedAs("no underwater fog fade in") }
-    private val inWallOverlay = group("overlays") { toggle("in_wall_overlay", "hide in wall overlay") }
-    private val heldItemName = group("overlays") { toggle("held_item_name", "hide held item name") }
-    private val ownArmor = group("armor") { toggle("own_armor", "hide own armor") }
-    private val othersArmor = group("armor") { toggle("others_armor", "hide other players armor") }
-    private val stuckArrows = group("armor") { toggle("stuck_arrows", "hide stuck arrows and stingers") }
-    private val lightning = group("world") { toggle("lightning", "hide lightning") }
-    private val explosions = group("world") { toggle("explosions", "hide explosions") }
-    private val expOrbs = group("world") { toggle("exp_orbs", "hide exp orbs") }
-    private val fallingBlocks = group("world") { toggle("falling_blocks", "hide falling blocks") }
-    private val fireworks = group("world") { toggle("fireworks", "hide fireworks") }
-    private val dyingMobs = group("world") { toggle("dying_mobs", "hide dying mobs") }
-    private val entityFire = group("world") { toggle("entity_fire", "hide fire on entities") }
-    private val fireParticles = group("particles") { toggle("fire_particles", "hide flame and smoke particles") }
-    private val portalParticles = group("particles") { toggle("portal_particles", "hide portal particles") }
-    private val emptyTooltips = group("menus") { toggle("empty_tooltips", "hide blank tooltips").describedAs("menu filler like glass panes") }
-    private val inventoryEffects = group("menus") { toggle("inventory_effects", "hide effects in inventory") }
-    private val recipeBookButton = group("menus") { toggle("recipe_book_button", "hide recipe book button") }
-    private val tutorialToasts = group("toasts") { toggle("tutorial_toasts", "hide tutorial and recipe toasts") }
-    private val chatWarningToast = group("toasts") { toggle("chat_warning_toast", "hide insecure chat toast") }
+    private val fireOverlay = group("Overlays") { toggle("fire_overlay", "Hide Fire Overlay") }
+    private val lowFire = group("Overlays") { toggle("low_fire", "Low Fire Overlay") }
+    private val statusEffects = group("Overlays") { toggle("status_effects", "Hide Status Effect Icons") }
+    private val hurtCam = group("Overlays") { toggle("hurt_cam", "No Hurt Cam") }
+    private val nausea = group("Overlays") { toggle("nausea", "Hide Nausea and Portal Wobble") }
+    private val blindness = group("Overlays") { toggle("blindness", "Hide Blindness") }
+    private val darkness = group("Overlays") { toggle("darkness", "Hide Darkness") }
+    private val waterOverlay = group("Overlays") { toggle("water_overlay", "Hide Underwater Overlay") }
+    private val instantWaterFog = group("Overlays") { toggle("instant_water_fog", "Instant Water Fog").describedAs("no underwater fog fade in") }
+    private val inWallOverlay = group("Overlays") { toggle("in_wall_overlay", "Hide in Wall Overlay") }
+    private val heldItemName = group("Overlays") { toggle("held_item_name", "Hide Held Item Name") }
+    private val ownArmor = group("Armor") { toggle("own_armor", "Hide Own Armor") }
+    private val othersArmor = group("Armor") { toggle("others_armor", "Hide Other Players Armor") }
+    private val stuckArrows = group("Armor") { toggle("stuck_arrows", "Hide Stuck Arrows and Stingers") }
+    private val lightning = group("World") { toggle("lightning", "Hide Lightning") }
+    private val explosions = group("World") { toggle("explosions", "Hide Explosions") }
+    private val expOrbs = group("World") { toggle("exp_orbs", "Hide Exp Orbs") }
+    private val fallingBlocks = group("World") { toggle("falling_blocks", "Hide Falling Blocks") }
+    private val fireworks = group("World") { toggle("fireworks", "Hide Fireworks") }
+    private val dyingMobs = group("World") { toggle("dying_mobs", "Hide Dying Mobs") }
+    private val entityFire = group("World") { toggle("entity_fire", "Hide Fire on Entities") }
+    private val fireParticles = group("Particles") { toggle("fire_particles", "Hide Flame and Smoke Particles") }
+    private val portalParticles = group("Particles") { toggle("portal_particles", "Hide Portal Particles") }
+    private val emptyTooltips = group("Menus") { toggle("empty_tooltips", "Hide Blank Tooltips").describedAs("menu filler like glass panes") }
+    private val inventoryEffects = group("Menus") { toggle("inventory_effects", "Hide Effects in Inventory") }
+    private val recipeBookButton = group("Menus") { toggle("recipe_book_button", "Hide Recipe Book Button") }
+    private val tutorialToasts = group("Toasts") { toggle("tutorial_toasts", "Hide Tutorial and Recipe Toasts") }
+    private val chatWarningToast = group("Toasts") { toggle("chat_warning_toast", "Hide Insecure Chat Toast") }
     private val explosionParticles = setOf(
         ParticleTypes.EXPLOSION, ParticleTypes.EXPLOSION_EMITTER, ParticleTypes.GUST, ParticleTypes.GUST_EMITTER_LARGE,
     )
@@ -168,10 +168,10 @@ internal object Fullbright : Feature("fullbright", "Fullbright", "lights up ever
 
 @GsmFeature
 internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves and scales your held item", Category.RENDER) {
-    private val offsetX = slider("offset_x", "offset x", 0.0, -1.0..1.0)
-    private val offsetY = slider("offset_y", "offset y", 0.0, -1.0..1.0)
-    private val offsetZ = slider("offset_z", "offset z", 0.0, -1.0..1.0)
-    private val itemScale = slider("scale", "scale", 1.0, 0.1..2.0)
+    private val offsetX = slider("offset_x", "Offset X", 0.0, -1.0..1.0)
+    private val offsetY = slider("offset_y", "Offset Y", 0.0, -1.0..1.0)
+    private val offsetZ = slider("offset_z", "Offset Z", 0.0, -1.0..1.0)
+    private val itemScale = slider("scale", "Scale", 1.0, 0.1..2.0)
 
     @JvmStatic
     fun active(): Boolean = enabled

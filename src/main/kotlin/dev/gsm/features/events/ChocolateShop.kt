@@ -22,7 +22,7 @@ internal object ChocolateShopPrice : Feature(
     "chocolate_shop_price", "Chocolate Shop Price", "coins per million chocolate in the chocolate shop", Category.EVENTS,
     defaultEnabled = true,
 ) {
-    private val rowsShown = slider("rows_shown", "rows shown", 10.0, 1.0..30.0)
+    private val rowsShown = slider("rows_shown", "Rows Shown", 10.0, 1.0..30.0)
 
     private data class PanelCache(
         val screen: AbstractContainerScreen<*>, val stateId: Int, val priceVersion: Long, val rows: Int, val lines: List<Component>,
