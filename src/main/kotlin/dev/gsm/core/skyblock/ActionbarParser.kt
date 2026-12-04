@@ -24,6 +24,8 @@ object ActionbarParser {
     private val mana = Regex("""$RATIO\s*[✎\uE003]""")
     private val overflow = Regex("""$START$NUMBER\s*[ʬ\uE017]""")
     private val secrets = Regex("""$RATIO\s+Secrets\b""", RegexOption.IGNORE_CASE)
+    private val segmentGap = Regex(""" {3,}""")
+    private const val SEGMENT_SEPARATOR = "     "
 
     fun parse(text: String): Stats {
         val plain = if ('§' in text) formatting.replace(text, "") else text
@@ -41,6 +43,17 @@ object ActionbarParser {
             overflowMana = overflow.find(plain).number(),
             secrets = if (found != null && total != null && found <= total) Secrets(found, total) else null,
         )
+    }
+
+    fun withoutStats(text: String): String {
+        val segments = text.split(segmentGap)
+        val kept = segments.filterNot(::isStatSegment)
+        return if (kept.size == segments.size) text else kept.joinToString(SEGMENT_SEPARATOR)
+    }
+
+    private fun isStatSegment(segment: String): Boolean {
+        val plain = formatting.replace(segment, "")
+        return health.containsMatchIn(plain) || defense.containsMatchIn(plain) || mana.containsMatchIn(plain)
     }
 
     private fun MatchResult?.number(group: Int = 1): Int? =

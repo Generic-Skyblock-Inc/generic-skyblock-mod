@@ -9,12 +9,14 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.general.GsmSettings
+import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.UiFont
 import dev.gsm.ui.skija.roundedFill
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.locale.Language
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FontDescription
@@ -407,7 +409,9 @@ object HudManager {
         val vanillaSidebar = vanillaSidebarThisFrame
         vanillaSidebarThisFrame = null
         val client = Minecraft.getInstance()
-        if (widgets.isEmpty() || client.gui.screen() is GsmHudEditorScreen) return
+        val screen = client.gui.screen()
+        if (widgets.isEmpty() || screen is GsmHudEditorScreen) return
+        if (screen is AbstractContainerScreen<*> && StorageOverlay.hidesBackground(screen)) return
         val graphics = event.graphics
         val guiW = graphics.guiWidth()
         val guiH = graphics.guiHeight()

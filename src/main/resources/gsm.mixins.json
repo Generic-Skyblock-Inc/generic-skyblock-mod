@@ -25,6 +25,7 @@
     "SoundEngineMixin",
     "ParticleEngineMixin",
     "HudTitleMixin",
+    "ActionbarStatsMixin",
     "HudSidebarAreaMixin",
     "BossHealthOverlayMixin",
     "EntityRenderDispatcherMixin",

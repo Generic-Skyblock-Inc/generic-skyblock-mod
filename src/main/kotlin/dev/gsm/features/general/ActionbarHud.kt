@@ -6,15 +6,25 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import net.minecraft.network.chat.Component
 
 @GsmFeature
 internal object ActionbarHud : Feature(
-    "actionbar_hud", "Actionbar HUD", "shows health, defense and mana", Category.GENERAL,
+    "actionbar_hud", "Actionbar HUD", "moves health, defense and mana out of the action bar", Category.GENERAL,
 ) {
     private val display = hud("stats", "Actionbar Stats", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER))
+
+    @JvmStatic
+    fun withoutStats(message: Component): Component {
+        if (!enabled || !GsmMod.skyBlock.inSkyBlock) return message
+        val text = message.string
+        val remaining = ActionbarParser.withoutStats(text)
+        return if (remaining == text) message else Component.literal(remaining)
+    }
 
     init {
         HudManager.registerCustomHud(this, display) { preview ->
