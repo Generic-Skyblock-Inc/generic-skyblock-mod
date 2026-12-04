@@ -5,7 +5,10 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.features.overlay.OVERLAY_CONTROLS_PHASE
 import dev.gsm.features.overlay.OverlayPresses
 import dev.gsm.features.overlay.registerBefore
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
+import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.InputUtil
 import dev.gsm.util.occupiedOverlayBounds
@@ -82,7 +85,7 @@ internal class InventoryButtonsEditor(private val returnTo: Screen?) {
             val box = InventoryButtonsLogic.box(button, frame)
             InventoryButtons.drawButton(graphics, button, box, box.contains(event.mouseX, event.mouseY), selected = index == selected)
         }
-        blocked?.let { box -> graphics.outline(box.x, box.y, InventoryButtonsLogic.SIZE, InventoryButtonsLogic.SIZE, UiTheme.error) }
+        blocked?.let { box -> graphics.roundedOutline(box.x, box.y, InventoryButtonsLogic.SIZE, InventoryButtonsLogic.SIZE, UiTheme.error, RoundedBoxes.CONTROL_RADIUS) }
         val hint = when {
             saveFailed -> "couldnt save buttons, try again"
             blocked != null -> "that spot is taken"
@@ -91,7 +94,7 @@ internal class InventoryButtonsEditor(private val returnTo: Screen?) {
         }
         val font = Minecraft.getInstance().font
         val hintY = MARGIN + FIELD_HEIGHT + HINT_GAP
-        graphics.fill(MARGIN - HINT_PADDING, hintY - HINT_PADDING, MARGIN + font.width(hint) + HINT_PADDING, hintY + font.lineHeight + HINT_PADDING, HINT_BACKING)
+        graphics.roundedFill(MARGIN - HINT_PADDING, hintY - HINT_PADDING, MARGIN + font.width(hint) + HINT_PADDING, hintY + font.lineHeight + HINT_PADDING, HINT_BACKING)
         graphics.text(font, hint, MARGIN, hintY, UiTheme.text, false)
     }
 

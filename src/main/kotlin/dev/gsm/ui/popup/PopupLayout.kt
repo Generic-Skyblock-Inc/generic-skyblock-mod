@@ -1,36 +1,18 @@
 package dev.gsm.ui.popup
 
 import dev.gsm.ui.skija.UiAnim
-import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiTheme
-import dev.gsm.util.ColorUtil.scaleAlpha
 import dev.gsm.util.stripFormatting
-import io.github.humbleui.skija.Canvas
-import io.github.humbleui.skija.FilterBlurMode
-import io.github.humbleui.skija.MaskFilter
-import io.github.humbleui.skija.Paint
-import io.github.humbleui.types.RRect
-import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.ceil
-import kotlin.math.roundToInt
+import kotlin.math.floor
 
-internal fun interface PopupTextMeasurer {
-    fun measure(text: String, size: Float, strong: Boolean): Float
-}
+internal enum class PopupTextRole { TITLE, SUBTITLE }
 
-internal data class PopupRenderSignature(
-    val entryId: Long,
-    val width: Float,
-    val height: Float,
-    val pixelsPerUnit: Float,
-    val themeAccent: Int,
-    val fontGeneration: Long,
-    val alphaStep: Int,
-    val progressPixels: Int,
-) {
-    fun needsRaster(previous: PopupRenderSignature?): Boolean = this != previous
+internal interface PopupTypography {
+    fun padX(style: PopupStyle): Float
+    fun width(text: String, style: PopupStyle, role: PopupTextRole): Float
+    fun height(style: PopupStyle, titleLines: Int, subtitleLines: Int): Float
 }
 
 internal class PopupMotion {
@@ -54,6 +36,13 @@ internal class PopupMotion {
     }
 }
 
+internal data class PopupStyleMetrics(
+    val centered: Boolean,
+    val maxWidth: Float,
+    val stackGap: Float,
+    val slide: Float,
+)
+
 internal data class PopupPlacement(
     val entry: PopupEntry,
     val box: UiRect,
@@ -61,148 +50,52 @@ internal data class PopupPlacement(
     val subtitleLines: List<String>,
     val alpha: Float,
     val remainingFraction: Float,
-    val titleSize: Float,
-    val subtitleSize: Float,
 ) {
-    val opaqueAccent: Int get() = entry.accentColor or 0xFF000000.toInt()
-    val alphaStep: Int get() = (alpha * 255f).roundToInt().coerceIn(0, 255)
-
-    fun progressPixels(pixelsPerUnit: Float): Int =
-        (remainingFraction * box.w * pixelsPerUnit).roundToInt().coerceAtLeast(0)
-
-    fun drawCard(draw: UiDraw) {
-        val card = UiRect(0f, 0f, box.w, box.h)
-        val radius = UiTheme.cardRadius
-        PopupLayout.drawShadow(draw.canvas, card, radius, alpha)
-        draw.fill(card, scaleAlpha(UiTheme.panel, alpha), radius)
-        val fillW = card.w * remainingFraction
-        if (fillW > 0.5f) {
-            draw.clipped(card, radius) {
-                draw.fill(
-                    UiRect(0f, card.h - PopupLayout.PROGRESS_HEIGHT, fillW, PopupLayout.PROGRESS_HEIGHT),
-                    scaleAlpha(opaqueAccent, alpha),
-                )
-            }
-        }
-        draw.border(card, scaleAlpha(UiTheme.outline, alpha), radius)
-        drawContent(draw, card)
-    }
-
-    private fun drawContent(draw: UiDraw, card: UiRect) {
-        val titleColor = scaleAlpha(UiTheme.text, alpha)
-        val subColor = scaleAlpha(UiTheme.muted, alpha)
-        if (entry.style == PopupStyle.TOAST) {
-            val textX = PopupLayout.TOAST_PAD_X
-            val textW = (card.w - PopupLayout.TOAST_PAD_X * 2f).coerceAtLeast(1f)
-            var lineTop = PopupLayout.TOAST_PAD_TOP
-            for (line in titleLines) {
-                draw.text(line, textX, lineTop + PopupLayout.TOAST_TITLE_LINE / 2f, titleColor, titleSize, maxWidth = textW, strong = true)
-                lineTop += PopupLayout.TOAST_TITLE_LINE
-            }
-            if (subtitleLines.isNotEmpty()) {
-                lineTop += PopupLayout.TITLE_SUB_GAP
-                for (line in subtitleLines) {
-                    draw.text(line, textX, lineTop + PopupLayout.TOAST_SUB_LINE / 2f, subColor, subtitleSize, maxWidth = textW)
-                    lineTop += PopupLayout.TOAST_SUB_LINE
-                }
-            }
-        } else {
-            val innerW = (card.w - PopupLayout.BANNER_PAD_X * 2f).coerceAtLeast(1f)
-            val textBox = UiRect(PopupLayout.BANNER_PAD_X, 0f, innerW, 0f)
-            var lineTop = PopupLayout.BANNER_PAD_TOP
-            for (line in titleLines) {
-                draw.centered(line, textBox.copy(y = lineTop, h = PopupLayout.BANNER_TITLE_LINE), titleColor, titleSize, strong = true)
-                lineTop += PopupLayout.BANNER_TITLE_LINE
-            }
-            if (subtitleLines.isNotEmpty()) {
-                lineTop += PopupLayout.TITLE_SUB_GAP
-                for (line in subtitleLines) {
-                    draw.centered(line, textBox.copy(y = lineTop, h = PopupLayout.BANNER_SUB_LINE), subColor, subtitleSize)
-                    lineTop += PopupLayout.BANNER_SUB_LINE
-                }
-            }
-        }
-    }
-
-    fun drawFallback(graphics: GuiGraphicsExtractor, font: Font) {
-        val x0 = box.x.roundToInt()
-        val y0 = box.y.roundToInt()
-        val x1 = ceil(box.right).toInt()
-        val y1 = ceil(box.bottom).toInt()
-        graphics.fill(x0, y0, x1, y1, scaleAlpha(UiTheme.panel, alpha))
-        val fillRight = x0 + ((x1 - x0) * remainingFraction).roundToInt()
-        if (fillRight > x0) {
-            graphics.fill(x0, (y1 - 2).coerceAtLeast(y0), fillRight, y1, scaleAlpha(opaqueAccent, alpha))
-        }
-
-        val padX = if (entry.style == PopupStyle.TOAST) PopupLayout.TOAST_PAD_X else PopupLayout.BANNER_PAD_X
-        val padTop = if (entry.style == PopupStyle.TOAST) PopupLayout.TOAST_PAD_TOP else PopupLayout.BANNER_PAD_TOP
-        val titleLine = if (entry.style == PopupStyle.TOAST) PopupLayout.TOAST_TITLE_LINE else PopupLayout.BANNER_TITLE_LINE
-        val subLine = if (entry.style == PopupStyle.TOAST) PopupLayout.TOAST_SUB_LINE else PopupLayout.BANNER_SUB_LINE
-        val textW = (box.w - padX * 2f).toInt().coerceAtLeast(1)
-
-        fun drawLine(value: String, cy: Float, color: Int) {
-            val shown = font.plainSubstrByWidth(value, textW)
-            val drawX = if (entry.style == PopupStyle.BANNER) {
-                (box.cx - font.width(shown) / 2f).roundToInt()
-            } else {
-                (box.x + padX).roundToInt()
-            }
-            graphics.text(font, shown, drawX, (cy - font.lineHeight / 2f).roundToInt(), scaleAlpha(color, alpha), false)
-        }
-
-        var lineTop = box.y + padTop
-        for (line in titleLines) {
-            drawLine(line, lineTop + titleLine / 2f, UiTheme.text)
-            lineTop += titleLine
-        }
-        if (subtitleLines.isNotEmpty()) {
-            lineTop += PopupLayout.TITLE_SUB_GAP
-            for (line in subtitleLines) {
-                drawLine(line, lineTop + subLine / 2f, UiTheme.muted)
-                lineTop += subLine
-            }
-        }
-    }
+    val metrics: PopupStyleMetrics get() = PopupLayout.metrics(entry.style)
+    val titleColor: Int get() = PopupLayout.readable(entry.accentColor or 0xFF000000.toInt())
 }
 
+internal data class PopupPlacements(val banners: List<PopupPlacement>, val toasts: List<PopupPlacement>)
+
 internal object PopupLayout {
-    const val EDGE_MARGIN = 14f
-    const val BOTTOM_MARGIN = 56f
-    const val STACK_GAP = 8f
-    const val TOAST_WIDTH = 248f
-    const val BANNER_MIN_WIDTH = 220f
-    const val BANNER_MAX_WIDTH = 380f
-    const val TOAST_SLIDE = 24f
-    const val BANNER_SLIDE = 10f
-    const val SHADOW_PAD_X = 24f
-    const val SHADOW_PAD_TOP = 18f
-    const val SHADOW_PAD_BOTTOM = 30f
-    const val PROGRESS_HEIGHT = 2f
-    const val TOAST_PAD_X = 14f
-    const val TOAST_PAD_TOP = 10f
-    const val TOAST_PAD_BOTTOM = 11f
-    const val TOAST_TITLE_LINE = 17f
-    const val TOAST_SUB_LINE = 16f
-    const val BANNER_PAD_X = 18f
-    const val BANNER_PAD_TOP = 11f
-    const val BANNER_PAD_BOTTOM = 11f
-    const val BANNER_TITLE_LINE = 19f
-    const val BANNER_SUB_LINE = 15f
-    const val TITLE_SUB_GAP = 2f
-    private const val MAX_SUBTITLE_LINES = 2
+    const val EDGE_MARGIN = 7f
+    const val BOTTOM_MARGIN = 28f
+    const val MIN_WIDTH = 24f
+    private const val DARK_LUMINANCE = 80
+    private const val DARK_LIFT = .35f
+
+    val TOAST = PopupStyleMetrics(centered = false, maxWidth = 200f, stackGap = 2f, slide = 10f)
+    val BANNER = PopupStyleMetrics(centered = true, maxWidth = 280f, stackGap = 3f, slide = 5f)
+    val TOAST_SLOT = PopupSlot(150f, SkijaPopupMetrics.TOAST.height(1, 1))
+    val BANNER_SLOT = PopupSlot(120f, SkijaPopupMetrics.BANNER.height(1, 1))
+
+    private val previews = mapOf(
+        PopupStyle.TOAST to ("toasts" to "new alerts stack from here"),
+        PopupStyle.BANNER to ("banners" to "big alerts show here"),
+    )
+    private const val PREVIEW_REMAINING = .6f
+    private const val MAX_LINES = 2
     private const val MIN_VISIBLE_ALPHA = 0.004f
-    private const val SHADOW_SIGMA = 8f
-    private const val SHADOW_OFFSET = 6f
-    private const val SHADOW_COLOR = 0x66000000
     private val whitespace = Regex("\\s+")
 
-    private var shadowPaint: Paint? = null
-    private var shadowBlur: MaskFilter? = null
+    fun metrics(style: PopupStyle): PopupStyleMetrics = when (style) {
+        PopupStyle.TOAST -> TOAST
+        PopupStyle.BANNER -> BANNER
+    }
+
+    fun slot(style: PopupStyle): PopupSlot = when (style) {
+        PopupStyle.TOAST -> TOAST_SLOT
+        PopupStyle.BANNER -> BANNER_SLOT
+    }
+
+    fun readable(argb: Int): Int {
+        val luminance = ((argb shr 16 and 0xFF) * 299 + (argb shr 8 and 0xFF) * 587 + (argb and 0xFF) * 114) / 1000
+        return if (luminance < DARK_LUMINANCE) UiTheme.blend(argb, UiTheme.text, DARK_LIFT) else argb
+    }
 
     fun cleanText(raw: String): String = stripFormatting(raw).replace(whitespace, " ").trim()
 
-    fun wrapLines(text: String, maxWidth: Float, maxLines: Int = MAX_SUBTITLE_LINES, measure: (String) -> Float): List<String> {
+    fun wrapLines(text: String, maxWidth: Float, maxLines: Int = MAX_LINES, measure: (String) -> Float): List<String> {
         if (text.isEmpty() || maxWidth <= 0f || maxLines <= 0) return emptyList()
         if (measure(text) <= maxWidth) return listOf(text)
         if (maxLines == 1) return listOf(truncate(text, maxWidth, measure))
@@ -272,85 +165,72 @@ internal object PopupLayout {
     fun place(
         active: List<PopupEntry>,
         nowMs: Long,
-        viewportW: Float,
-        viewportH: Float,
-        corner: ToastCorner,
-        bannerYOffset: Float,
-        measurer: PopupTextMeasurer,
+        bannerAnchor: PopupAnchor,
+        toastAnchor: PopupAnchor,
+        typography: PopupTypography,
         motion: PopupMotion? = null,
         dtSeconds: Float = 0f,
-    ): List<PopupPlacement> {
-        val availableWidth = viewportW - 2 * EDGE_MARGIN
-        if (availableWidth <= TOAST_PAD_X * 2f) return emptyList()
-
+        bannerToToast: Float = 1f,
+    ): PopupPlacements {
         val newestFirst = active.asReversed()
         val (banners, toasts) = newestFirst.partition { it.style == PopupStyle.BANNER }
-        val bannerSpecs = banners.map { measureCard(it, availableWidth, measurer) }
-        val toastSpecs = toasts.map { measureCard(it, availableWidth, measurer) }
-
-        val totalBannerHeight = (bannerSpecs.sumOf { (it.height + STACK_GAP).toDouble() }.toFloat() - STACK_GAP).coerceAtLeast(0f)
-        val bannerTop = bannerYOffset.coerceIn(EDGE_MARGIN, (viewportH - totalBannerHeight - EDGE_MARGIN).coerceAtLeast(EDGE_MARGIN))
-
-        val right = corner == ToastCorner.TOP_RIGHT || corner == ToastCorner.BOTTOM_RIGHT
-        val bottom = corner == ToastCorner.BOTTOM_LEFT || corner == ToastCorner.BOTTOM_RIGHT
-        val settledBannerBoxes = mutableListOf<UiRect>()
         val activeKeys = mutableSetOf<Any>()
+        val settledBanners = mutableListOf<UiRect>()
+        val stack = Stack(nowMs, typography, motion, dtSeconds, activeKeys)
+        val bannerPlacements = stack.place(banners, bannerAnchor, PopupStyle.BANNER, emptyList(), settledBanners)
+        val obstacles = settledBanners.map { it.scaled(bannerToToast) }
+        val toastPlacements = stack.place(toasts, toastAnchor, PopupStyle.TOAST, obstacles, null)
+        motion?.prune(activeKeys)
+        return PopupPlacements(bannerPlacements, toastPlacements)
+    }
 
-        val result = buildList {
-            var targetBannerY = bannerTop
-            for (spec in bannerSpecs) {
-                if (targetBannerY + spec.height > viewportH - EDGE_MARGIN) break
-                val entry = spec.entry
-                val alpha = entry.alpha(nowMs)
-                val slideOffset = entry.slideOffset(nowMs)
-                val x = (viewportW - spec.width) / 2f
-                val animatedY = motion?.resolveY(entry.slotKey, targetBannerY, dtSeconds) ?: targetBannerY
-                activeKeys += entry.slotKey
-                val y = (animatedY - BANNER_SLIDE * slideOffset).coerceAtLeast(EDGE_MARGIN)
-                settledBannerBoxes += UiRect(x, targetBannerY, spec.width, spec.height)
-                if (alpha > MIN_VISIBLE_ALPHA) {
-                    add(
-                        PopupPlacement(
-                            entry, UiRect(x, y, spec.width, spec.height), spec.titleLines, spec.subtitleLines,
-                            alpha, entry.remainingFraction(nowMs), spec.titleSize, spec.subtitleSize,
-                        ),
-                    )
-                }
-                targetBannerY += spec.height + STACK_GAP
-            }
-
-            val toastBottom = viewportH - (if (bottom) BOTTOM_MARGIN else EDGE_MARGIN)
-            var nextEdge = if (bottom) toastBottom else EDGE_MARGIN
-            for (spec in toastSpecs) {
-                val entry = spec.entry
-                val settledX = if (right) viewportW - EDGE_MARGIN - spec.width else EDGE_MARGIN
-                var targetY = if (bottom) nextEdge - spec.height else nextEdge
-                for (banner in if (bottom) settledBannerBoxes.asReversed() else settledBannerBoxes) {
-                    if (settledX < banner.right + STACK_GAP && settledX + spec.width > banner.x - STACK_GAP &&
-                        targetY < banner.bottom + STACK_GAP && targetY + spec.height > banner.y - STACK_GAP
-                    ) {
-                        targetY = if (bottom) banner.y - STACK_GAP - spec.height else banner.bottom + STACK_GAP
+    private class Stack(
+        val nowMs: Long, val typography: PopupTypography, val motion: PopupMotion?, val dtSeconds: Float, val activeKeys: MutableSet<Any>,
+    ) {
+        fun place(
+            entries: List<PopupEntry>, anchor: PopupAnchor, style: PopupStyle, obstacles: List<UiRect>, settled: MutableList<UiRect>?,
+        ): List<PopupPlacement> {
+            val metrics = metrics(style)
+            val available = anchor.viewportW - 2 * EDGE_MARGIN
+            if (available <= 2 * typography.padX(style)) return emptyList()
+            val down = anchor.growth == StackGrowth.DOWN
+            val ordered = if (down) obstacles.sortedBy { it.y } else obstacles.sortedByDescending { it.bottom }
+            val side = anchor.entrySide
+            val gap = metrics.stackGap
+            var edge = anchor.firstEdge
+            return buildList {
+                for (entry in entries) {
+                    val spec = measureCard(entry, available, typography)
+                    val x = floor(anchor.x(spec.width))
+                    var targetY = floor(anchor.top(edge, spec.height))
+                    for (other in ordered) {
+                        if (x < other.right + gap && x + spec.width > other.x - gap &&
+                            targetY < other.bottom + gap && targetY + spec.height > other.y - gap
+                        ) {
+                            targetY = if (down) other.bottom + gap else other.y - gap - spec.height
+                        }
                     }
+                    if (!anchor.fits(targetY, spec.height)) continue
+                    settled?.add(UiRect(x, targetY, spec.width, spec.height))
+                    val alpha = entry.alpha(nowMs)
+                    val offset = metrics.slide * entry.slideOffset(nowMs)
+                    val y = (motion?.resolveY(entry.slotKey, targetY, dtSeconds) ?: targetY) + side.dy * offset
+                    activeKeys += entry.slotKey
+                    if (alpha > MIN_VISIBLE_ALPHA) add(spec.placement(UiRect(x + side.dx * offset, y, spec.width, spec.height), alpha, nowMs))
+                    edge = anchor.nextEdge(targetY, spec.height, gap)
                 }
-                if (targetY < EDGE_MARGIN || targetY + spec.height > toastBottom) continue
-                val alpha = entry.alpha(nowMs)
-                val slideOffset = entry.slideOffset(nowMs)
-                val x = settledX + (if (right) TOAST_SLIDE else -TOAST_SLIDE) * slideOffset
-                val y = motion?.resolveY(entry.slotKey, targetY, dtSeconds) ?: targetY
-                activeKeys += entry.slotKey
-                if (alpha > MIN_VISIBLE_ALPHA) {
-                    add(
-                        PopupPlacement(
-                            entry, UiRect(x, y, spec.width, spec.height), spec.titleLines, spec.subtitleLines,
-                            alpha, entry.remainingFraction(nowMs), spec.titleSize, spec.subtitleSize,
-                        ),
-                    )
-                }
-                nextEdge = if (bottom) targetY - STACK_GAP else targetY + spec.height + STACK_GAP
             }
         }
-        motion?.prune(activeKeys)
-        return result
+    }
+
+    fun previewId(style: PopupStyle): Long = -1L - style.ordinal
+
+    fun preview(style: PopupStyle, x: Float, y: Float, alpha: Float, accentColor: Int, typography: PopupTypography): PopupPlacement {
+        val (title, subtitle) = previews.getValue(style)
+        val slot = slot(style)
+        val entry = PopupEntry(previewId(style), style, title, subtitle, accentColor, 0L, 1L, null)
+        val spec = measureCard(entry, slot.width, typography)
+        return PopupPlacement(entry, UiRect(x, y, slot.width, spec.height), spec.titleLines, spec.subtitleLines, alpha, PREVIEW_REMAINING)
     }
 
     private data class MeasuredCard(
@@ -359,57 +239,22 @@ internal object PopupLayout {
         val subtitleLines: List<String>,
         val width: Float,
         val height: Float,
-        val titleSize: Float,
-        val subtitleSize: Float,
-    )
-
-    private fun measureCard(entry: PopupEntry, availableWidth: Float, measurer: PopupTextMeasurer): MeasuredCard {
-        val title = cleanText(entry.title)
-        val subtitle = cleanText(entry.subtitle)
-        val isToast = entry.style == PopupStyle.TOAST
-        val padTop = if (isToast) TOAST_PAD_TOP else BANNER_PAD_TOP
-        val padBottom = if (isToast) TOAST_PAD_BOTTOM else BANNER_PAD_BOTTOM
-        val titleSize = if (isToast) UiTheme.bodySize else 15f
-        val subtitleSize = UiTheme.smallSize
-        val titleLine = if (isToast) TOAST_TITLE_LINE else BANNER_TITLE_LINE
-        val subLine = if (isToast) TOAST_SUB_LINE else BANNER_SUB_LINE
-
-        val width: Float
-        val titleLines: List<String>
-        val subtitleLines: List<String>
-        if (isToast) {
-            width = minOf(TOAST_WIDTH, availableWidth)
-            val maxTextW = (width - TOAST_PAD_X * 2f).coerceAtLeast(1f)
-            titleLines = wrapLines(title, maxTextW, MAX_SUBTITLE_LINES) { measurer.measure(it, titleSize, true) }
-            subtitleLines = wrapLines(subtitle, maxTextW, MAX_SUBTITLE_LINES) { measurer.measure(it, subtitleSize, false) }
-        } else {
-            val minW = minOf(BANNER_MIN_WIDTH, availableWidth)
-            val maxW = minOf(BANNER_MAX_WIDTH, availableWidth)
-            val maxTextW = (maxW - BANNER_PAD_X * 2f).coerceAtLeast(1f)
-            titleLines = wrapLines(title, maxTextW, MAX_SUBTITLE_LINES) { measurer.measure(it, titleSize, true) }
-            subtitleLines = wrapLines(subtitle, maxTextW, MAX_SUBTITLE_LINES) { measurer.measure(it, subtitleSize, false) }
-            val titleW = titleLines.maxOfOrNull { measurer.measure(it, titleSize, true) } ?: 0f
-            val subtitleW = subtitleLines.maxOfOrNull { measurer.measure(it, subtitleSize, false) } ?: 0f
-            width = (BANNER_PAD_X * 2f + maxOf(titleW, subtitleW)).coerceIn(minW, maxW)
-        }
-        val titleCount = titleLines.size.coerceAtLeast(1)
-        val contentH = titleCount * titleLine + if (subtitleLines.isEmpty()) 0f else TITLE_SUB_GAP + subtitleLines.size * subLine
-        val height = padTop + contentH + padBottom
-        return MeasuredCard(entry, titleLines, subtitleLines, width, height, titleSize, subtitleSize)
+    ) {
+        fun placement(box: UiRect, alpha: Float, nowMs: Long) =
+            PopupPlacement(entry, box, titleLines, subtitleLines, alpha, entry.remainingFraction(nowMs))
     }
 
-    internal fun drawShadow(canvas: Canvas, box: UiRect, radius: Float, alpha: Float) {
-        val paint = shadowPaint ?: Paint().setAntiAlias(true).also { shadowPaint = it }
-        val blur = shadowBlur ?: MaskFilter.makeBlur(FilterBlurMode.NORMAL, SHADOW_SIGMA).also { shadowBlur = it }
-        paint.color = scaleAlpha(SHADOW_COLOR, alpha)
-        paint.maskFilter = blur
-        canvas.drawRRect(RRect.makeXYWH(box.x, box.y + SHADOW_OFFSET, box.w, box.h, radius), paint)
-    }
-
-    internal fun closeResources() {
-        shadowPaint?.close()
-        shadowPaint = null
-        shadowBlur?.close()
-        shadowBlur = null
+    private fun measureCard(entry: PopupEntry, availableWidth: Float, typography: PopupTypography): MeasuredCard {
+        val style = entry.style
+        val maxW = metrics(style).maxWidth.coerceAtMost(availableWidth)
+        val padX = typography.padX(style)
+        val maxTextW = (maxW - 2 * padX).coerceAtLeast(1f)
+        fun titleWidth(text: String) = typography.width(text, style, PopupTextRole.TITLE)
+        fun subtitleWidth(text: String) = typography.width(text, style, PopupTextRole.SUBTITLE)
+        val titleLines = wrapLines(cleanText(entry.title), maxTextW, MAX_LINES, ::titleWidth)
+        val subtitleLines = wrapLines(cleanText(entry.subtitle), maxTextW, MAX_LINES, ::subtitleWidth)
+        val textW = maxOf(titleLines.maxOfOrNull(::titleWidth) ?: 0f, subtitleLines.maxOfOrNull(::subtitleWidth) ?: 0f)
+        val width = (ceil(textW) + 2 * padX).coerceIn(minOf(MIN_WIDTH, maxW), floor(maxW))
+        return MeasuredCard(entry, titleLines, subtitleLines, width, typography.height(style, titleLines.size, subtitleLines.size))
     }
 }

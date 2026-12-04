@@ -50,7 +50,7 @@ internal object DiscordPresence : Feature(
         val id = applicationId.value.trim()
         if (!DiscordPresenceLogic.validApplicationId(id)) {
             if (warnedId != id && Minecraft.getInstance().player != null) {
-                ClientFeedback.sendClientMessage("discord presence needs a valid discord application id")
+                ClientFeedback.sendClientError("discord presence needs a valid discord application id")
                 warnedId = id
             }
             worker.publish(null)

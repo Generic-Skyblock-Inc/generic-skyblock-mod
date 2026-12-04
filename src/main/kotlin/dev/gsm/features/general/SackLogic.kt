@@ -13,8 +13,8 @@ internal object SackParser {
     private val changeLine = Regex("""^([+-][\d,]+) (.+) \((.+)\)$""")
     private val sackTitle = Regex("""^.+ Sack$""")
     private val storedLine = Regex("""^Stored: ([\d,.]+[kKmMbB]?)/\S+$""")
-    private val gemstoneItem = Regex("""^(?:(?:Rough|Flawed|Fine) )?(.+) Gemstones?$""")
-    private val gemstoneLine = Regex("""^(Rough|Flawed|Fine): ([\d,]+)(?: \(.*\))?$""")
+    private val gemstoneItem = Regex("""^(?:. )?(?:(?:Rough|Flawed|Fine) )?([^ ]+) Gemstones?$""")
+    private val gemstoneLine = Regex("""^(Rough|Flawed|Fine): (\d+(?:\.\d+)?(?:,\d+)*[kKmM]?)(?: \(\d+(?:\.\d+)?(?:,\d+)*[kKmM]?\))?$""")
     private val gemstoneName = Regex("""^(Rough|Flawed|Fine|Flawless|Perfect) (\w+) Gemstone$""")
 
     fun isSackMessage(plain: String): Boolean = stripFormatting(plain).trim().startsWith("[Sacks]")
@@ -45,7 +45,7 @@ internal object SackParser {
         val gem = gemstoneItem.matchEntire(name)?.groupValues?.get(1) ?: return emptyList()
         return lore.mapNotNull { line ->
             val match = gemstoneLine.matchEntire(stripFormatting(line).trim()) ?: return@mapNotNull null
-            val amount = SkyBlockNumbers.parseGroupedLong(match.groupValues[2]) ?: return@mapNotNull null
+            val amount = SkyBlockNumbers.parseCompactNumber(match.groupValues[2])?.toLong() ?: return@mapNotNull null
             Stored("${match.groupValues[1]} $gem Gemstone", amount)
         }
     }

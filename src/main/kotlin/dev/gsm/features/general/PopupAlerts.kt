@@ -1,22 +1,41 @@
 package dev.gsm.features.general
 
+import dev.gsm.core.config.ConfigManager
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.popup.PopupHud
+import dev.gsm.ui.popup.PopupLayout
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.ui.popup.PopupState
-import dev.gsm.ui.popup.ToastCorner
+import dev.gsm.ui.popup.PopupStyle
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import net.minecraft.sounds.SoundEvents
+import java.util.Locale
 
 @GsmFeature
 internal object PopupAlerts : Feature(
     "popup_alerts", "Popup Alerts", "toast and banner alert style and position", Category.GENERAL,
     defaultEnabled = true,
 ) {
+    private const val RETIRED_TOAST_CORNER = "toast_corner"
+    private const val RETIRED_BANNER_Y_OFFSET = "banner_y_offset"
+    private val legacyDefaultBannerOffsets = setOf(12.0, 16.0)
+    private const val DEFAULT_BANNER_TOP = 8f
+    private const val TOAST_MARGIN = PopupLayout.EDGE_MARGIN
+    private const val TOAST_BOTTOM_MARGIN = PopupLayout.BOTTOM_MARGIN
+
     val toastsEnabled = toggle("toasts_enabled", "Toasts", true)
     val bannersEnabled = toggle("banners_enabled", "Banners", true)
-    val toastCorner = dropdown("toast_corner", "Toast Corner", ToastCorner.entries.map(ToastCorner::label), ToastCorner.TOP_RIGHT.label)
-    val bannerYOffset = slider("banner_y_offset", "Banner Y Offset", 16.0, 0.0..240.0)
+    val toastPosition = hud(
+        "toast_position", "Toast Position", HudBounds(x = -TOAST_MARGIN, y = -TOAST_BOTTOM_MARGIN, anchor = HudAnchor.BOTTOM_RIGHT),
+    )
+    val bannerPosition = hud(
+        "banner_position", "Banner Position", HudBounds(y = DEFAULT_BANNER_TOP, anchor = HudAnchor.TOP_CENTER),
+    )
     val scale = slider("scale", "Scale", 1.0, 0.7..1.5)
     val durationSec = slider("duration_sec", "Duration in Seconds", 3.5, 2.0..8.0)
     val maxToasts = slider("max_toasts", "Max Toasts", PopupState.DEFAULT_MAX_TOASTS.toDouble(), 1.0..5.0)
@@ -38,6 +57,39 @@ internal object PopupAlerts : Feature(
 
     val testBanner = action("test_banner", "Test Banner") {
         PopupManager.banner("test banner", "popup preview", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "popup_alerts:test_banner")
+    }
+
+    internal val retiredPositions = ConfigManager.RetiredMigration(this) { retired ->
+        val corner = (retired[RETIRED_TOAST_CORNER] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val toastBounds = corner?.let(::legacyToastBounds)
+        if (toastBounds != null && toastPosition.bounds == toastPosition.defaultValue) toastPosition.bounds = toastBounds
+        val offset = (retired[RETIRED_BANNER_Y_OFFSET] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
+        val bannerBounds = offset?.let(::legacyBannerBounds)
+        if (bannerBounds != null && bannerPosition.bounds == bannerPosition.defaultValue) bannerPosition.bounds = bannerBounds
+        setOf(RETIRED_TOAST_CORNER, RETIRED_BANNER_Y_OFFSET)
+    }
+
+    init {
+        for ((style, setting) in listOf(PopupStyle.TOAST to toastPosition, PopupStyle.BANNER to bannerPosition)) {
+            PopupHud.register(
+                this, setting, PopupLayout.slot(style),
+                drawPreview = { graphics, rect, alpha -> PopupManager.drawPreview(style, graphics, rect, alpha) },
+                guiPerUnit = PopupHud::tooltipGuiPerUnit,
+            )
+        }
+    }
+
+    internal fun legacyToastBounds(corner: String): HudBounds? = when (corner.trim().lowercase(Locale.ROOT).replace('_', ' ')) {
+        "top right", "bottom right" -> toastPosition.defaultValue
+        "top left" -> HudBounds(x = TOAST_MARGIN, y = TOAST_MARGIN)
+        "bottom left" -> HudBounds(x = TOAST_MARGIN, y = -TOAST_BOTTOM_MARGIN, anchor = HudAnchor.BOTTOM_LEFT)
+        else -> null
+    }
+
+    internal fun legacyBannerBounds(offset: Double): HudBounds? = when {
+        !offset.isFinite() -> null
+        offset in legacyDefaultBannerOffsets -> bannerPosition.defaultValue
+        else -> bannerPosition.defaultValue.copy(y = (offset.toFloat() * PopupHud.REFERENCE_GUI_PER_UNIT).coerceAtLeast(PopupLayout.EDGE_MARGIN))
     }
 
     override fun onDisable() = PopupManager.clear()

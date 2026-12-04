@@ -8,6 +8,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.captureOverlayLeftClick
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerPanelBounds
@@ -99,8 +100,8 @@ internal object QuickNav : Feature(
             val current = QuickNavLogic.isCurrent(entry.command, title)
             val hover = tab.contains(event.mouseX, event.mouseY)
             if (hover) hovered = entry
-            graphics.fill(tab.x, tab.y, tab.x + tab.width, tab.y + tab.height, if (hover) UiTheme.hover else UiTheme.raised)
-            graphics.outline(tab.x, tab.y, tab.width, tab.height, if (current) UiTheme.accent else UiTheme.outline)
+            RoundedBoxes.outlined(graphics, tab.x, tab.y, tab.x + tab.width, tab.y + tab.height, if (hover) UiTheme.hover else UiTheme.raised,
+                if (current) UiTheme.accent else UiTheme.outline, RoundedBoxes.CONTROL_RADIUS)
             val inset = (tab.width - 16) / 2
             graphics.item(icon(entry.itemId), tab.x + inset, tab.y + inset)
         }
@@ -156,7 +157,7 @@ internal object QuickNavLogic {
         "pets" to PetExtrasLogic.PETS_MENU_TITLE,
         "storage" to """(?:Rift )?Storage(?: \(\d+/\d+\))?""",
         "sacks" to "Sack of Sacks",
-        "accessories" to """Accessory Bag(?: \(\d+/\d+\))?""",
+        "accessories" to """(?:\(\d+/\d+\) )?Accessory Bag(?: \(\d+/\d+\))?""",
         "ah" to auctionTitle,
         "bz" to "(?:Co-op )?Bazaar .*",
         "craft" to "Craft Item",

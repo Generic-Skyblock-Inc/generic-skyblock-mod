@@ -3,6 +3,7 @@ package dev.gsm.util
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.InventoryButtonsScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -261,8 +262,7 @@ private fun drawPanel(
     val lineHeight = font.lineHeight + PANEL_LINE_GAP
     val (x, y, width, height) = bounds
     val background = ColorUtil.withAlpha(0x171C20, bgAlpha)
-    graphics.fill(x, y, x + width, y + height, background)
-    graphics.outline(x, y, width, height, borderColor)
+    RoundedBoxes.outlined(graphics, x, y, x + width, y + height, background, borderColor)
     if (bounds.textWidth <= 0 || bounds.textHeight <= 0) return
     graphics.enableScissor(x + PANEL_PADDING, y + PANEL_PADDING, x + width - PANEL_PADDING, y + height - PANEL_PADDING)
     try {

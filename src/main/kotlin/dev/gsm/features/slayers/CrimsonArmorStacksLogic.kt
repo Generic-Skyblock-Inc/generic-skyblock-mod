@@ -8,6 +8,7 @@ internal object CrimsonArmorStacksLogic {
         HYDRA_STRIKE("hydra strike", '⁑'),
         ARCANE_VISION("arcane vision", 'Ѫ'),
         FERVOR("fervor", '҉'),
+        SPIRIT("spirit", '⚶'),
     }
 
     const val STALE_MS = 3_000L

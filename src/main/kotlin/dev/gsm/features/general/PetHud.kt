@@ -59,14 +59,14 @@ internal object PetHud : Feature(
 
     private fun render(status: PetTracker.Status): HudContent? {
         val pet = status.pet ?: return if (warnNoPet.value) {
-            HudText.row(listOf(HudSpan("No Pet Equipped", HudText.RED)))
+            HudText.row(listOf(HudSpan("No Pet Equipped", HudText.BAD)))
         } else null
         val spans = buildList {
-            add(HudSpan("Pet: ", HudText.GRAY))
-            if (showLevel.value && pet.level != null) add(HudSpan("[Lvl ${pet.level}] ", HudText.GRAY))
-            add(HudSpan(pet.name, pet.color ?: HudText.WHITE))
+            add(HudSpan("Pet: ", HudText.LABEL))
+            if (showLevel.value && pet.level != null) add(HudSpan("[Lvl ${pet.level}] ", HudText.LABEL))
+            add(HudSpan(pet.name, pet.color ?: HudText.VALUE))
             if (showAutopetTag.value && status.source == PetTracker.SwapSource.AUTOPET) {
-                add(HudSpan(" (Autopet)", HudText.AQUA))
+                add(HudSpan(" (Autopet)", HudText.MUTED))
             }
         }
         return HudContent(listOf(HudLine(spans)))

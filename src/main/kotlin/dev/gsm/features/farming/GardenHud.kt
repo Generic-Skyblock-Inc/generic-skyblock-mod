@@ -114,7 +114,7 @@ internal object GardenHud : Feature(
                 val shortage = composter.shortage
                 val timeLeft = composter.timeLeft?.let { if (it.any(Char::isDigit)) "$it left" else it }
                 val status = shortage ?: timeLeft ?: composter.status ?: "Unknown"
-                addAll(HudText.value("Composter", status, if (shortage == null) HudText.YELLOW else HudText.RED).lines)
+                addAll(HudText.value("Composter", status, if (shortage == null) HudText.VALUE else HudText.BAD).lines)
             }
             currentTab?.spray?.takeUnless { PestTracker.enabled }?.let { add(HudText.labelled("Spray: ${it.name}, ${formatDuration(it.timeLeftMillis)}")) }
             contest?.let { current ->

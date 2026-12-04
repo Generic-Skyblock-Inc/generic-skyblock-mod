@@ -72,7 +72,10 @@ internal object DianaLogic {
     private const val CLEARED = "Poof! You have cleared your griffin burrows!"
     private val sphinxOption = Regex("""([ABC])\) (.+)""")
     private val sharedCoords = Regex(
-        """Party > (?:\[[^\]]+] )?(\w{1,16}): x: (-?\d+),? y: (-?\d+),? z: (-?\d+)\s*\|?\s*(.*)""",
+        """(?:Party > )?(?:\[[^\]]+] |[^\w\s\[] )*(\w{1,16}): x: (-?\d+),? y: (-?\d+),? z: (-?\d+)\s*\|?\s*(.*)""",
+    )
+    private val inquisitorCoords = Regex(
+        """(?:Party > )?(?:\[[^\]]+] |[^\w\s\[] )*(\w{1,16}): A MINOS INQUISITOR has spawned near \[.*] at Coords (-?\d+) (-?\d+) (-?\d+)""",
     )
     private val creaturesByName = Creature.entries.associateBy(Creature::displayName)
     private val rareMobName = Regex(
@@ -144,12 +147,23 @@ internal object DianaLogic {
     }
 
     fun sharedMob(raw: String): SharedMob? {
-        val match = sharedCoords.matchEntire(stripFormatting(raw).trim()) ?: return null
+        val text = stripFormatting(raw).trim()
+        inquisitorCoords.matchEntire(text)?.let { match ->
+            val (player, x, y, z) = match.destructured
+            return sharedMob(player, Creature.MINOS_INQUISITOR, x, y, z)
+        }
+        val match = sharedCoords.matchEntire(text) ?: return null
         val (player, x, y, z, label) = match.destructured
-        val creature = Creature.entries.filter(Creature::rare).firstOrNull { label.contains(it.displayName, ignoreCase = true) }
-            ?: return null
-        return SharedMob(player, creature, x.toIntOrNull() ?: return null, y.toIntOrNull() ?: return null, z.toIntOrNull() ?: return null)
+        val creature = if (label.isBlank()) {
+            Creature.MINOS_INQUISITOR
+        } else {
+            Creature.entries.filter(Creature::rare).firstOrNull { label.contains(it.displayName, ignoreCase = true) } ?: return null
+        }
+        return sharedMob(player, creature, x, y, z)
     }
+
+    private fun sharedMob(player: String, creature: Creature, x: String, y: String, z: String): SharedMob? =
+        SharedMob(player, creature, x.toIntOrNull() ?: return null, y.toIntOrNull() ?: return null, z.toIntOrNull() ?: return null)
 
     class RareMobScan {
         private var ticksUntilScan = 0

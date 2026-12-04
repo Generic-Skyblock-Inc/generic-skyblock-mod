@@ -88,7 +88,7 @@ internal object PlayerSecrets : Feature(
                 is ApiResult.Ok -> {
                     val results = tracked.endCounted(result.value)
                     val summary = PlayerSecretsLogic.chatLine(results)
-                    if (sendChat.value) ClientFeedback.sendClientMessage(summary)
+                    if (sendChat.value) ClientFeedback.sendClientMessage(summary, results.map { it.name })
                     if (partyChat.value) ClientFeedback.sendPartyChat(summary)
                 }
                 ApiResult.NoKey -> tracked.fail(HypixelApiSettings.MISSING_KEY_HINT)
@@ -103,7 +103,7 @@ internal object PlayerSecrets : Feature(
         val key = (api.keyState() as? HypixelKey.State.Present)?.value
         if (key == notifiedRejectedKey) return
         notifiedRejectedKey = key
-        ClientFeedback.sendClientMessage(KEY_REJECTED_MESSAGE)
+        ClientFeedback.sendClientError(KEY_REJECTED_MESSAGE)
     }
 
     private fun hudLines(): List<String> {

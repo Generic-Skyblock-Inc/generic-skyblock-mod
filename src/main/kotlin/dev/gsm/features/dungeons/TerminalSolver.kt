@@ -15,6 +15,7 @@ import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -98,11 +99,6 @@ internal object TerminalSolver : Feature(
         enabled && customGui.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.shows(screen) &&
             terminalFor(screen) != null
 
-    override fun isDismissed(screen: AbstractContainerScreen<*>) =
-        enabled && customGui.value && target.isDismissed(screen) && terminalFor(screen) != null
-
-    override fun restore(screen: AbstractContainerScreen<*>) = target.restore(screen)
-
     override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
         val type = TerminalType.fromTitle(screen.title.string) ?: return null
         val index = customGuiLayout(screen, type).slotAt(mouseX, mouseY) ?: return null
@@ -117,13 +113,15 @@ internal object TerminalSolver : Feature(
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         val type = TerminalType.fromTitle(screen.title.string) ?: return
         val solver = terminalFor(screen) ?: return
-        ContainerOverlays.drawFrame(graphics, screen, screen.title.string, "click the highlighted slots", mouseX, mouseY)
+        ContainerOverlays.drawBackdrop(graphics, screen)
         val slots = screen.chestSlots()
         val hints = solver.hints(slots, screen.menu.stateId).associateBy { it.index }
         val layout = customGuiLayout(screen, type)
         val padding = TerminalGridLayout.PADDING
-        graphics.fill(layout.x - padding, layout.y - padding, layout.x + layout.width + padding, layout.y + layout.height + padding, UiTheme.panel)
-        graphics.outline(layout.x - padding, layout.y - padding, layout.width + 2 * padding, layout.height + 2 * padding, UiTheme.outline)
+        RoundedBoxes.outlined(
+            graphics, layout.x - padding, layout.y - padding, layout.x + layout.width + padding, layout.y + layout.height + padding,
+            UiTheme.panel, UiTheme.outline,
+        )
         val font = Minecraft.getInstance().font
         for (cell in layout.cells) {
             val slot = slots.getOrNull(cell.slot)?.let(::terminalSlot)
@@ -136,16 +134,12 @@ internal object TerminalSolver : Feature(
     }
 
     private fun customGuiLayout(screen: AbstractContainerScreen<*>, type: TerminalType): TerminalGridLayout {
-        val top = ContainerOverlays.TOP_BAR
+        val top = ContainerOverlays.MARGIN
         val cell = (CELL_UNIT * customGuiSize.value).roundToInt()
         return TerminalGridLayout.centered(TerminalGrid.of(type), 0, top, screen.width, screen.height - top, cell, CELL_GAP)
     }
 
     private fun clickCustomGui(screen: AbstractContainerScreen<*>, click: OverlayClick) {
-        if (ContainerOverlays.hitsVanillaButton(screen, click.x, click.y)) {
-            target.dismiss(screen)
-            return
-        }
         val type = TerminalType.fromTitle(screen.title.string) ?: return
         val solver = terminalFor(screen) ?: return
         val index = customGuiLayout(screen, type).slotAt(click.x, click.y) ?: return
@@ -276,7 +270,7 @@ internal fun terminalSlot(slot: Slot): TerminalSlot? {
 internal fun itemPath(item: ItemStack): String = BuiltInRegistries.ITEM.getKey(item.item).path
 
 private fun markedByGlint(item: ItemStack): Boolean =
-    item.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) == true && !glintsByDefault(item.item)
+    item.hasFoil() && !glintsByDefault(item.item)
 
 private fun glintsByDefault(item: Item): Boolean =
     item == Items.GOLDEN_APPLE || item.components().has(DataComponents.ENCHANTMENT_GLINT_OVERRIDE)

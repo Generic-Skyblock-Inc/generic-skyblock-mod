@@ -95,9 +95,9 @@ internal object DungeonUtility : Feature(
         it.adultSounds().deathSound().value().location()
     }.toSet()
     private val hudPreview = HudContent(listOf(
-        timerLine("Ragnarock", "Casting", 47, HudText.YELLOW),
-        timerLine("Gyro", null, 365, HudText.YELLOW),
-        timerLine("Tac", null, 42, HudText.AQUA),
+        timerLine("Ragnarock", "Casting", 47, HudText.WARN),
+        timerLine("Gyro", null, 365, HudText.WARN),
+        timerLine("Tac", null, 42, HudText.WARN),
         breakerLine(BreakerCharges(14, 20)),
     ))
 
@@ -321,13 +321,13 @@ internal object DungeonUtility : Feature(
         val rows = buildList {
             if (ragTimer.value) ragnarock.timer(tick)?.let { timer ->
                 add(when (timer.phase) {
-                    Phase.CAST -> timerLine("Ragnarock", "Casting", timer.remainingTicks, HudText.YELLOW)
-                    Phase.BUFF -> timerLine("Ragnarock", "Strength", timer.remainingTicks, HudText.GREEN)
+                    Phase.CAST -> timerLine("Ragnarock", "Casting", timer.remainingTicks, HudText.WARN)
+                    Phase.BUFF -> timerLine("Ragnarock", "Strength", timer.remainingTicks, HudText.GOOD)
                 })
             }
             val cooldown = gyro.remaining(tick)
-            if (gyroTimer.value && cooldown > 0) add(timerLine("Gyro", null, cooldown, HudText.YELLOW))
-            if (tacTimer.value) tactical.remaining(tick)?.let { add(timerLine("Tac", null, it, HudText.AQUA)) }
+            if (gyroTimer.value && cooldown > 0) add(timerLine("Gyro", null, cooldown, HudText.WARN))
+            if (tacTimer.value) tactical.remaining(tick)?.let { add(timerLine("Tac", null, it, HudText.WARN)) }
             breaker?.takeIf { !it.full || holdingBreaker }?.let { add(breakerLine(it)) }
         }
         currentHud = if (rows.isEmpty()) null else HudContent(rows)
@@ -337,15 +337,15 @@ internal object DungeonUtility : Feature(
         val tenths = (ticks + 1) / 2
         val duration = "${tenths / 10}.${tenths % 10}s"
         val timer = if (phase == null) duration else "$phase $duration"
-        return HudLine(listOf(HudSpan("$label: ", HudText.GRAY), HudSpan(timer, tint)))
+        return HudLine(listOf(HudSpan("$label: ", HudText.LABEL), HudSpan(timer, tint)))
     }
 
     private fun breakerLine(charges: BreakerCharges): HudLine {
         val spans = mutableListOf(
-            HudSpan("breaker: ", HudText.GRAY),
-            HudSpan("${charges.current}/${charges.max}", if (charges.full) HudText.GREEN else HudText.YELLOW),
+            HudSpan("breaker: ", HudText.LABEL),
+            HudSpan("${charges.current}/${charges.max}", if (charges.full) HudText.GOOD else HudText.WARN),
         )
-        if (!charges.full) spans += HudSpan(" full in ${charges.secondsToFull}s", HudText.GRAY)
+        if (!charges.full) spans += HudSpan(" full in ${charges.secondsToFull}s", HudText.MUTED)
         return HudLine(spans)
     }
 

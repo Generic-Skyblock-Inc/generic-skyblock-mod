@@ -88,16 +88,16 @@ internal object InvincibilityHud : Feature(
 
     private fun timerLine(source: InvincibilitySource, remaining: InvincibilityTracker.Remaining): HudLine =
         HudLine(buildList {
-            add(HudSpan("${source.label}: ", HudText.GRAY))
+            add(HudSpan("${source.label}: ", HudText.LABEL))
             if (remaining.invincibilityMs > 0) {
-                add(HudSpan("INVULN ${(remaining.invincibilityMs + 999) / 1_000}s", HudText.GREEN))
-                if (remaining.cooldownMs > 0) add(HudSpan(", ", HudText.GRAY))
+                add(HudSpan("INVULN ${(remaining.invincibilityMs + 999) / 1_000}s", HudText.GOOD))
+                if (remaining.cooldownMs > 0) add(HudSpan(", ", HudText.LABEL))
             }
             if (remaining.cooldownMs > 0) {
-                val color = if (remaining.invincibilityMs > 0) HudText.YELLOW else HudText.RED
+                val color = if (remaining.invincibilityMs > 0) HudText.WARN else HudText.BAD
                 add(HudSpan("CD ${formatDuration(remaining.cooldownMs + 999)}", color))
             } else if (remaining.invincibilityMs == 0L) {
-                add(HudSpan("READY", HudText.GREEN))
+                add(HudSpan("READY", HudText.GOOD))
             }
         })
 }

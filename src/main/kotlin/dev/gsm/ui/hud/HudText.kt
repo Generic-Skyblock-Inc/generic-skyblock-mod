@@ -28,28 +28,44 @@ object HudText {
     const val GREEN = 0xFF55FF55.toInt()
     const val AQUA = 0xFF55FFFF.toInt()
     const val YELLOW = 0xFFFFFF55.toInt()
+
+    const val TITLE = 0xFF55FFFF.toInt()
+    const val LABEL = 0xFFAAAAAA.toInt()
+    const val VALUE = 0xFFFFFFFF.toInt()
+    const val MUTED = 0xFF8C8C8C.toInt()
+    const val GOOD = 0xFF55FF55.toInt()
+    const val WARN = 0xFFFFE04D.toInt()
+    const val BAD = 0xFFFF5F5F.toInt()
+    const val COINS = 0xFFFFAA00.toInt()
+
+    internal const val MIN_UNSHADOWED_BACKGROUND_OPACITY = 0.75
     private const val BOLD = "§l"
     private const val LABEL_SEPARATOR = ": "
     private const val ROW_GAP = "   "
 
-    fun lines(lines: List<String>, title: String? = null, titleColor: Int = AQUA): HudContent =
+    fun keepsShadow(shadowSetting: Boolean, backgroundOpacity: Double): Boolean =
+        shadowSetting || backgroundOpacity < MIN_UNSHADOWED_BACKGROUND_OPACITY
+
+    fun title(text: String): HudLine = HudLine(listOf(HudSpan(BOLD + text, TITLE)))
+
+    fun lines(lines: List<String>, title: String? = null): HudContent =
         HudContent(buildList {
-            if (title != null) add(HudLine(listOf(HudSpan(BOLD + title, titleColor))))
+            if (title != null) add(title(title))
             lines.forEach { add(labelled(it)) }
         })
 
     fun value(label: String, value: String, valueColor: Int): HudContent =
-        HudContent(listOf(HudLine(listOf(HudSpan(label + LABEL_SEPARATOR, GRAY), HudSpan(value, valueColor)))))
+        HudContent(listOf(HudLine(listOf(HudSpan(label + LABEL_SEPARATOR, LABEL), HudSpan(value, valueColor)))))
 
     fun row(items: List<HudSpan>): HudContent =
         HudContent(listOf(HudLine(items.flatMapIndexed { index, item ->
-            if (index == 0) listOf(item) else listOf(HudSpan(ROW_GAP, WHITE), item)
+            if (index == 0) listOf(item) else listOf(HudSpan(ROW_GAP, VALUE), item)
         })))
 
     internal fun labelled(line: String): HudLine {
         val split = line.indexOf(LABEL_SEPARATOR)
-        if (split <= 0) return HudLine(listOf(HudSpan(line, WHITE)))
+        if (split <= 0) return HudLine(listOf(HudSpan(line, VALUE)))
         val labelEnd = split + LABEL_SEPARATOR.length
-        return HudLine(listOf(HudSpan(line.substring(0, labelEnd), GRAY), HudSpan(line.substring(labelEnd), YELLOW)))
+        return HudLine(listOf(HudSpan(line.substring(0, labelEnd), LABEL), HudSpan(line.substring(labelEnd), VALUE)))
     }
 }

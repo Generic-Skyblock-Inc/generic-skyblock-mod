@@ -8,6 +8,7 @@ import kotlin.math.sqrt
 internal object MetalDetectorLogic {
     private val treasure = Regex("""TREASURE: (\d+(?:\.\d+)?)m""")
     private val keeper = Regex("""Keeper of (\w+)""")
+    private val treasureFound = Regex("""^You found .+ with your Metal Detector!$""")
 
     private val keeperOffsets = mapOf(
         "Diamond" to Position(33, 0, 3),
@@ -41,8 +42,7 @@ internal object MetalDetectorLogic {
         return keeperBlock + offset
     }
 
-    fun isTreasureFound(raw: String): Boolean =
-        stripFormatting(raw).trim().startsWith("You found a treasure chest!", ignoreCase = true)
+    fun isTreasureFound(raw: String): Boolean = treasureFound.matches(stripFormatting(raw).trim())
 
     fun chestSpots(center: Position): List<Position> = chestOffsets.map { center + it }
 

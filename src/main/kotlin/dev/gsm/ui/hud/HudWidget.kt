@@ -8,7 +8,7 @@ fun interface HudRenderer {
     fun prepare(preview: Boolean): HudContent?
 }
 
-enum class HudLayoutRole { WIDGET, SIDEBAR }
+enum class HudLayoutRole { WIDGET, SIDEBAR, OVERLAY }
 
 class HudWidget internal constructor(
     val feature: Feature,

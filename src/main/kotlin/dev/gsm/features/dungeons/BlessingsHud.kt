@@ -32,11 +32,11 @@ internal object BlessingsHud : Feature(
     private val colored = group("Colors") { toggle("colored", "Colored", true) }
     private val colors = group("Colors") {
         mapOf(
-            DungeonBlessing.POWER to color("power_color", "Power", 0xAA0000),
+            DungeonBlessing.POWER to color("power_color", "Power", 0xFF8040),
             DungeonBlessing.WISDOM to color("wisdom_color", "Wisdom", 0x55FFFF),
             DungeonBlessing.LIFE to color("life_color", "Life", 0xFF5555),
             DungeonBlessing.STONE to color("stone_color", "Stone", 0xAAAAAA),
-            DungeonBlessing.TIME to color("time_color", "Time", 0xAA00AA),
+            DungeonBlessing.TIME to color("time_color", "Time", 0xD080FF),
         )
     }
     private val preview = mapOf(
@@ -71,18 +71,18 @@ internal object BlessingsHud : Feature(
     }
 
     private fun content(active: Map<DungeonBlessing, BlessingLevel>, inEditor: Boolean): HudContent? {
-        val title = HudLine(listOf(HudSpan("§lblessings", HudText.AQUA)))
+        val title = HudText.title("blessings")
         val selected = shown.value
         val lines = DungeonBlessing.entries.mapNotNull { kind ->
             val level = active[kind]?.takeIf { kind.label in selected } ?: return@mapNotNull null
             val displayLevel = if (showRomanNumerals.value) level.roman else level.value.toString()
-            val color = if (colored.value) ARGB.opaque(colors.getValue(kind).value) else HudText.WHITE
+            val color = if (colored.value) ARGB.opaque(colors.getValue(kind).value) else HudText.VALUE
             HudLine(listOf(HudSpan("${kind.label} $displayLevel", color)))
         }
         return when {
             lines.isNotEmpty() -> HudContent(listOf(title) + lines)
             hideWhenEmpty.value && !inEditor -> null
-            else -> HudContent(listOf(title, HudLine(listOf(HudSpan("no blessings", HudText.GRAY)))))
+            else -> HudContent(listOf(title, HudLine(listOf(HudSpan("no blessings", HudText.MUTED)))))
         }
     }
 }

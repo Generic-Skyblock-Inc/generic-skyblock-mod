@@ -39,12 +39,12 @@ internal object TerminalTimes : Feature(
         group("Times") {
             action("reset_bests", "Reset Terminal PBs") {
                 if (!loadBests()) {
-                    ClientFeedback.sendClientMessage("couldnt read terminal pbs, nothing reset")
+                    ClientFeedback.sendClientError("couldnt read terminal pbs, nothing reset")
                     return@action
                 }
                 bests.clear()
                 val saved = saveBests()
-                ClientFeedback.sendClientMessage(if (saved) "terminal pbs reset" else "couldnt save terminal pbs")
+                if (saved) ClientFeedback.sendClientMessage("terminal pbs reset") else ClientFeedback.sendClientError("couldnt save terminal pbs")
             }
         }
     }

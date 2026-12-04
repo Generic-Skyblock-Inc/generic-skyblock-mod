@@ -88,12 +88,12 @@ internal object SlayerBossLogic {
         register(Family.BLOODFIEND, listOf("Riftstalker Bloodfiend", "Bloodfiend"))
     }
     private val mobPattern = Regex(
-        """^[^\p{L}\p{N}]*(?:Lv\.?\s*\d+]\s*)?(${mobs.keys.joinToString("|", transform = Regex::escape)})\b(?:\s+(VI|IV|V|III|II|I)\b)?""",
+        """^[^\p{L}\p{N}]*(?:Lv\.?\s*\d+][^\p{L}\p{N}]*)?(${mobs.keys.joinToString("|", transform = Regex::escape)})\b(?:\s+(VI|IV|V|III|II|I)\b)?""",
     )
     private val namedSpawn = Regex("""SLAYER BOSS! The .+ spawned!""")
     private const val HP_VALUE = "[0-9][0-9,]*(?:\\.[0-9]+)?[kKmMbB]?"
     private val healthPattern = Regex("""(?<![\w.,/])($HP_VALUE)(?:\s*/\s*($HP_VALUE))?\s*❤""")
-    private val hitsPattern = Regex("""\b(\d+)\s+Hits\b""", RegexOption.IGNORE_CASE)
+    private val hitsPattern = Regex("""\b(\d+)\s+Hits?\b""", RegexOption.IGNORE_CASE)
     private val pillarPattern = Regex("""(\d+)s\s+(\d+)\s+hits""", RegexOption.IGNORE_CASE)
     private val eggSacPattern = Regex("""(\d+)s\s+(\d+)/(\d+)""")
     private val twinclawsTimerPattern = Regex("""\bTWINCLAWS\b\D*(\d+(?:\.\d+)?)s\b""")

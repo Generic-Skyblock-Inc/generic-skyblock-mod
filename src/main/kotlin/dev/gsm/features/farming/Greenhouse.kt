@@ -228,7 +228,7 @@ internal object Greenhouse : Feature(
         }
         val decoded = GreenhouseLogic.decode(client.keyboardHandler.clipboard)
         if (decoded == null) {
-            ClientFeedback.sendClientMessage("greenhouse: clipboard has no valid layout")
+            ClientFeedback.sendClientError("greenhouse: clipboard has no valid layout")
             return
         }
         layout = decoded

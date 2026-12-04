@@ -11,7 +11,9 @@ import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractSignEditScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -253,8 +255,7 @@ internal object SearchOverlay : Feature(
         val bottom = minOf(screen.height, bounds.rowsY + rows.size * ROW_HEIGHT + PADDING)
         graphics.nextStratum()
         graphics.fill(0, 0, screen.width, screen.height, UiTheme.frame)
-        graphics.fill(bounds.x, bounds.y, bounds.x + bounds.width, bottom, UiTheme.panel)
-        graphics.outline(bounds.x, bounds.y, bounds.width, bottom - bounds.y, UiTheme.outline)
+        RoundedBoxes.outlined(graphics, bounds.x, bounds.y, bounds.x + bounds.width, bottom, UiTheme.panel, UiTheme.outline)
         val title = "${current.location.label.lowercase()} search"
         graphics.text(font, title, bounds.x + PADDING, bounds.y + PADDING, UiTheme.text, false)
         val hintX = bounds.x + 2 * PADDING + font.width(title)
@@ -264,8 +265,9 @@ internal object SearchOverlay : Feature(
         }
 
         val inputRight = bounds.searchX - 4
-        graphics.fill(bounds.x + PADDING, bounds.inputY, inputRight, bounds.inputY + INPUT_HEIGHT, UiTheme.input)
-        graphics.outline(bounds.x + PADDING, bounds.inputY, inputRight - bounds.x - PADDING, INPUT_HEIGHT, UiTheme.accent)
+        RoundedBoxes.outlined(
+            graphics, bounds.x + PADDING, bounds.inputY, inputRight, bounds.inputY + INPUT_HEIGHT, UiTheme.input, UiTheme.accent, RoundedBoxes.CONTROL_RADIUS,
+        )
         val textY = bounds.inputY + (INPUT_HEIGHT - font.lineHeight) / 2 + 1
         val textWidth = (inputRight - bounds.x - 2 * PADDING - 6).coerceAtLeast(0)
         val editor = current.editor
@@ -284,8 +286,8 @@ internal object SearchOverlay : Feature(
         if (System.currentTimeMillis() / 500 % 2 == 0L) graphics.fill(caretX, textY - 1, caretX + 1, textY + font.lineHeight, UiTheme.text)
         val searchHovered = mouseX in bounds.searchX until bounds.x + bounds.width - PADDING &&
             mouseY in bounds.inputY until bounds.inputY + INPUT_HEIGHT
-        graphics.fill(bounds.searchX, bounds.inputY, bounds.x + bounds.width - PADDING, bounds.inputY + INPUT_HEIGHT,
-            if (searchHovered) UiTheme.hover else UiTheme.raised)
+        graphics.roundedFill(bounds.searchX, bounds.inputY, bounds.x + bounds.width - PADDING, bounds.inputY + INPUT_HEIGHT,
+            if (searchHovered) UiTheme.hover else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
         graphics.text(font, SEARCH_LABEL, bounds.searchX + 5, textY, if (searchHovered) UiTheme.text else UiTheme.secondary, false)
 
         val hint = when {
@@ -303,8 +305,8 @@ internal object SearchOverlay : Feature(
         for (placed in rows) {
             val hovered = mouseX in bounds.x + PADDING until bounds.x + bounds.width - PADDING && mouseY in placed.y until placed.y + ROW_HEIGHT
             if (hovered || placed.index == current.selected) {
-                graphics.fill(bounds.x + PADDING, placed.y, bounds.x + bounds.width - PADDING, placed.y + ROW_HEIGHT,
-                    if (placed.index == current.selected) UiTheme.selected else UiTheme.hover)
+                graphics.roundedFill(bounds.x + PADDING, placed.y, bounds.x + bounds.width - PADDING, placed.y + ROW_HEIGHT,
+                    if (placed.index == current.selected) UiTheme.selected else UiTheme.hover, RoundedBoxes.CONTROL_RADIUS)
             }
             val kind = if (placed.row.kind == RowKind.RECENT) "recent" else ""
             graphics.text(font, kind, right - font.width(kind) - 4, placed.y + 3, UiTheme.muted, false)

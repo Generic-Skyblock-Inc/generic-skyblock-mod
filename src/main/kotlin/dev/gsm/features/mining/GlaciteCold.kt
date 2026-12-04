@@ -65,7 +65,7 @@ internal object GlaciteCold : Feature(
         listen<HudRenderEvent>(GsmMod.events, handler = ::renderColdOverlay)
         HudManager.registerCustomHud(this, coldDisplay) { preview ->
             val cold = (if (preview) -62 else GsmMod.skyBlock.cold) ?: return@registerCustomHud null
-            val color = if (-abs(cold) <= threshold.value) HudText.RED else HudText.AQUA
+            val color = if (-abs(cold) <= threshold.value) HudText.BAD else HudText.AQUA
             HudText.value("Cold", "❄ $cold", color)
         }
         HudManager.registerTextHud(this, commissionDisplay, "commissions") {

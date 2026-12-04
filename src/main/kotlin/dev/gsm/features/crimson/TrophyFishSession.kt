@@ -46,7 +46,8 @@ internal object TrophyFishSession : Feature(
         if (event.actionbar) return
         val notice = parser.observeChat(event.plain, nowMs()) as? ChatNotice.TrophyCatch ?: return
         if (trophyFishPopups.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
-            val subtitle = if (notice.isNew) "${notice.tier.label}, First catch" else notice.tier.label
+            val tier = notice.tier.label.lowercase()
+            val subtitle = if (notice.isNew) "$tier, first catch" else tier
             val color = if (notice.tier == Tier.DIAMOND) HudText.AQUA else GOLD
             PopupManager.toast(notice.name, subtitle, color)
         }

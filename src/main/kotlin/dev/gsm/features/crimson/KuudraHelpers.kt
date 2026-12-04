@@ -123,7 +123,11 @@ internal object KuudraHelpers : Feature(
     private fun announceCrate(missingPile: PearlLineup) {
         if (!cratePriority.value || tracker.phase != Phase.SUPPLIES) return
         val pre = preSpot ?: return
-        PopupManager.banner(CratePriority.advice(pre, missingPile), "no ${missingPile.label.lowercase()}", HudText.YELLOW,
+        showCratePriority(pre, missingPile)
+    }
+
+    internal fun showCratePriority(pre: PreSpot, missingPile: PearlLineup) {
+        PopupManager.banner(CratePriority.advice(pre, missingPile), "no ${missingPile.label.lowercase()}", HudText.WARN,
             sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_crate_priority")
     }
 
@@ -133,13 +137,16 @@ internal object KuudraHelpers : Feature(
         val count = player.inventory.nonEquipmentItems.sumOf { stack ->
             if (!stack.isEmpty && SkyBlockItemUtil.metadata(stack).id == KuudraWarnings.TOXIC_ARROW_POISON) stack.count else 0
         }
-        val title = when (KuudraWarnings.arrowPoison(count, arrowPoisonMinimum.value.roundToInt())) {
-            ArrowPoisonStatus.NONE -> "No Arrow Poison!"
-            ArrowPoisonStatus.LOW -> "Low on Arrow Poison!"
+        showArrowPoison(KuudraWarnings.arrowPoison(count, arrowPoisonMinimum.value.roundToInt()), count)
+    }
+
+    internal fun showArrowPoison(status: ArrowPoisonStatus, count: Int) {
+        val (title, subtitle, color) = when (status) {
+            ArrowPoisonStatus.NONE -> Triple("No Arrow Poison!", "$count Toxic Arrow Poison", HudText.BAD)
+            ArrowPoisonStatus.LOW -> Triple("Low on Arrow Poison!", "$count Toxic Arrow Poison", HudText.WARN)
             ArrowPoisonStatus.ENOUGH -> return
         }
-        PopupManager.banner(title, "$count Toxic Arrow Poison", HudText.GREEN, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
-            tag = "kuudra_arrow_poison")
+        PopupManager.banner(title, subtitle, color, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_arrow_poison")
     }
 
     private fun onTick(event: ClientTickEvent) {
@@ -162,7 +169,7 @@ internal object KuudraHelpers : Feature(
             dangerScanDelay = DANGER_SCAN_INTERVAL - 1
             val color = if (dangerWarning.value && tracker.phase != Phase.NONE) dangerBelow(player.blockPosition()) { level.getBlockState(it).block } else null
             if (color != null && !dangerShown) {
-                PopupManager.banner("DANGER!", "Move off the slam", ARGB.opaque(color.textColor),
+                PopupManager.banner("DANGER!", "Move off the slam", HudText.BAD,
                     durationMs = 1_500L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_danger")
             }
             dangerShown = color != null
@@ -187,7 +194,7 @@ internal object KuudraHelpers : Feature(
         val threshold = lowHealthPercent.value
         if (KuudraWarnings.isLowHealth(state.health, state.maxHealth, threshold)) {
             if (lowHealthArmed) {
-                PopupManager.banner("Low health", "${state.health}/${state.maxHealth}", HudText.RED,
+                PopupManager.banner("Low health", "${state.health}/${state.maxHealth}", HudText.BAD,
                     durationMs = 2_000L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_low_health")
             }
             lowHealthArmed = false

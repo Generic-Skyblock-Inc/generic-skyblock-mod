@@ -7,7 +7,9 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.render.IslandModes
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.InputUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -100,7 +102,7 @@ internal class MiningBlockInfoScreen(private val parent: Screen?) : Screen(Compo
         val powerX = right - STATS_WIDTH
         for ((row, block) in shown.drop(scroll).take(visibleRows).withIndex()) {
             val y = listTop + row * ROW_HEIGHT
-            if (mouseY in y until y + ROW_HEIGHT && mouseX in MARGIN until right) graphics.fill(MARGIN, y, right, y + ROW_HEIGHT, UiTheme.hover)
+            if (mouseY in y until y + ROW_HEIGHT && mouseX in MARGIN until right) graphics.roundedFill(MARGIN, y, right, y + ROW_HEIGHT, UiTheme.hover, RoundedBoxes.CONTROL_RADIUS)
             block.blockIds.firstNotNullOfOrNull(::icon)?.let { graphics.item(it, MARGIN + 2, y + 1) }
             graphics.text(font, block.name, MARGIN + 22, y + 2, UiTheme.text, false)
             val where = if (block.everywhere) "everywhere" else block.islands.joinToString { IslandModes.displayName(it).lowercase() }

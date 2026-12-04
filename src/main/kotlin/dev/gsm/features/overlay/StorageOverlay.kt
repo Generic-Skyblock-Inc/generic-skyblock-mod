@@ -10,7 +10,9 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.SlotAccess
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.dimSlot
 import dev.gsm.util.nowMs
@@ -32,9 +34,7 @@ import kotlin.math.roundToInt
 internal object StorageOverlay : Feature(
     "storage_overlay", "Storage Overlay", "browse ender chest pages and backpacks", Category.GENERAL,
 ), ContainerOverlay {
-    private const val TOP_BAR = ContainerOverlays.TOP_BAR
     private const val MARGIN = ContainerOverlays.MARGIN
-    private const val PAGE_TOP = TOP_BAR + 4
     private const val INVENTORY_LABEL = "inventory"
     private const val HIDDEN_SLOT = -100_000
     private const val PLACEHOLDER_ROWS = 1
@@ -45,7 +45,7 @@ internal object StorageOverlay : Feature(
     private val scrollSpeed = group("Scrolling") { slider("scroll_speed", "Scroll Speed", 24.0, 8.0..96.0) }
     private val invertScroll = group("Scrolling") { toggle("invert_scroll", "Invert Scroll") }
     private val keepScroll = group("Scrolling") { toggle("keep_scroll", "Keep Scroll Position") }
-    private val hideMenuTooltips = toggle("hide_menu_tooltips", "Hide Page Tooltips in Vanilla View")
+    private val hideMenuTooltips = toggle("hide_menu_tooltips", "Hide Vanilla Page Tooltips")
 
     private data class LayoutKey(
         val width: Int, val height: Int, val top: Int, val columns: Int, val available: Int, val version: Int, val live: StoragePage?, val liveRows: Int,
@@ -55,7 +55,6 @@ internal object StorageOverlay : Feature(
 
     private val pages get() = StorageStore.pages
     private var overlayScreen: AbstractContainerScreen<*>? = null
-    private var dismissedScreen: AbstractContainerScreen<*>? = null
     private var navigation = StorageNavigation()
     private var livePage: StoragePage? = null
     private var revealLive = false
@@ -82,7 +81,6 @@ internal object StorageOverlay : Feature(
     override fun onDisable() {
         overlayScreen?.let(::restoreSlots)
         overlayScreen = null
-        dismissedScreen = null
         livePage = null
     }
 
@@ -129,15 +127,6 @@ internal object StorageOverlay : Feature(
 
     override fun covers(screen: AbstractContainerScreen<*>) = showsStorage(screen)
 
-    override fun isDismissed(screen: AbstractContainerScreen<*>) =
-        screen === dismissedScreen && enabled && GsmMod.skyBlock.inSkyBlock && hasRoom(screen, StoragePage.fromTitle(screen.title.string))
-
-    override fun restore(screen: AbstractContainerScreen<*>) {
-        if (!isDismissed(screen)) return
-        dismissedScreen = null
-        activate(screen, StoragePage.fromTitle(screen.title.string))
-    }
-
     private fun activate(screen: AbstractContainerScreen<*>, page: StoragePage?) {
         if (overlayScreen !== screen) {
             if (page == null && !keepScroll.value) scroll = 0
@@ -159,10 +148,8 @@ internal object StorageOverlay : Feature(
             livePage = null
         }
         if ((page != null || StoragePage.isStorageMenu(title)) && enabled && GsmMod.skyBlock.inSkyBlock && hasRoom && StorageStore.prepare()) {
-            if (screen !== dismissedScreen) {
-                if (overlayScreen !== screen) navigation = StorageNavigation()
-                activate(screen, page)
-            }
+            if (overlayScreen !== screen) navigation = StorageNavigation()
+            activate(screen, page)
             var grab: Int? = null
             var searchPress = false
             ContainerOverlays.captureInput(screen, this, { click ->
@@ -199,7 +186,6 @@ internal object StorageOverlay : Feature(
                 overlayScreen = null
                 livePage = null
             }
-            if (dismissedScreen === screen) dismissedScreen = null
         }
     }
 
@@ -236,14 +222,7 @@ internal object StorageOverlay : Feature(
 
         val pending = navigation.pending(nowMs())
         val current = currentLayout(screen, found, pending)
-        val unsearched = if (found == null) 0 else current.panels.count { !found.searched(it.page) }
-        val hint = when {
-            pending != null -> "opening ${pending.label.lowercase()}"
-            unsearched == 1 -> "1 unsearched page"
-            unsearched > 1 -> "$unsearched unsearched pages"
-            else -> ""
-        }
-        ContainerOverlays.drawFrame(graphics, screen, "storage", hint, mouseX, mouseY)
+        ContainerOverlays.drawBackdrop(graphics, screen)
         val live = livePage
         val ready = live != null && storageSlotsReady(screen.menu as ChestMenu)
         val inventoryTop = inventoryTop(screen)
@@ -304,7 +283,7 @@ internal object StorageOverlay : Feature(
     }
 
     private fun contentTop(screen: AbstractContainerScreen<*>): Int =
-        StorageLayout.contentTop(PAGE_TOP, screen.height, ContainerSearch.storageBarRect(screen))
+        StorageLayout.contentTop(MARGIN, screen.height, ContainerSearch.storageBarRect(screen))
 
     private fun contentBottom(screen: AbstractContainerScreen<*>): Int =
         StorageLayout.contentBottom(screen.height, ContainerSearch.storageBarRect(screen))
@@ -338,16 +317,17 @@ internal object StorageOverlay : Feature(
 
     private fun drawScrollbar(graphics: GuiGraphicsExtractor, bar: StorageLayout.Scrollbar) {
         val thumb = bar.thumbTop(scroll)
-        graphics.fill(bar.x, bar.top, bar.x + 3, bar.top + bar.height, UiTheme.raised)
-        graphics.fill(bar.x, thumb, bar.x + 3, thumb + bar.thumbHeight, UiTheme.muted)
+        graphics.roundedFill(bar.x, bar.top, bar.x + 3, bar.top + bar.height, UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
+        graphics.roundedFill(bar.x, thumb, bar.x + 3, thumb + bar.thumbHeight, UiTheme.muted, RoundedBoxes.CONTROL_RADIUS)
     }
 
     private fun drawInventoryPanel(graphics: GuiGraphicsExtractor, left: Int, top: Int) {
         val font = Minecraft.getInstance().font
         val gridX = left + StorageLayout.PADDING
         val gridY = top + StorageLayout.HEADER
-        graphics.fill(left, top, left + StorageLayout.PANEL_WIDTH, top + StorageLayout.INVENTORY_HEIGHT, UiTheme.panel)
-        graphics.outline(left, top, StorageLayout.PANEL_WIDTH, StorageLayout.INVENTORY_HEIGHT, UiTheme.outline)
+        RoundedBoxes.outlined(
+            graphics, left, top, left + StorageLayout.PANEL_WIDTH, top + StorageLayout.INVENTORY_HEIGHT, UiTheme.panel, UiTheme.outline,
+        )
         graphics.text(font, INVENTORY_LABEL, gridX, top + 2, UiTheme.secondary, false)
         drawGrid(graphics, gridX, gridY, 3)
         drawGrid(graphics, gridX, gridY + 3 * StorageLayout.CELL + StorageLayout.HOTBAR_GAP, 1)
@@ -410,13 +390,12 @@ internal object StorageOverlay : Feature(
         val font = Minecraft.getInstance().font
         val right = panel.x + StorageLayout.PANEL_WIDTH
         val bottom = panel.y + panel.height
-        graphics.fill(panel.x, panel.y, right, bottom, UiTheme.panel)
         val border = when {
             live || pending -> UiTheme.accent
             hovered -> UiTheme.secondary
             else -> UiTheme.outline
         }
-        graphics.outline(panel.x, panel.y, StorageLayout.PANEL_WIDTH, panel.height, border)
+        RoundedBoxes.outlined(graphics, panel.x, panel.y, right, bottom, UiTheme.panel, border)
         val label = panel.page.label.lowercase()
         val title = when {
             pending -> "$label (opening)"
@@ -541,13 +520,6 @@ internal object StorageOverlay : Feature(
     }
 
     private fun click(screen: AbstractContainerScreen<*>, x: Int, y: Int) {
-        if (ContainerOverlays.hitsVanillaButton(screen, x, y)) {
-            restoreSlots(screen)
-            overlayScreen = null
-            livePage = null
-            dismissedScreen = screen
-            return
-        }
         if (!pageViewport(screen).contains(x.toDouble(), y.toDouble())) return
         val panel = layout.panels.firstOrNull { it.contains(x, y + renderedScroll) } ?: return
         val live = livePage
@@ -568,7 +540,6 @@ internal object StorageOverlay : Feature(
 
     private fun reset() {
         overlayScreen = null
-        dismissedScreen = null
         livePage = null
         resetAvailability()
         slotHomes.clear()

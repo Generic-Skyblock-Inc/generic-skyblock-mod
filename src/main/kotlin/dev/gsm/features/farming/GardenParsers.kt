@@ -40,6 +40,8 @@ internal object GardenParsers {
     private val cooldown = Regex("""Cooldown: (.+)""")
     private val repellent = Regex("""Repellent: (.+?) \(([^()]+)\)""")
     private const val PEST_WIDGET_LINES = 10
+    private const val COOLDOWN_READY = "READY"
+    private const val COOLDOWN_MAX_PESTS = "MAX PESTS"
     private val plotSeparators = Regex(""",\s*|\s+and\s+""")
 
     fun spawn(raw: String): Spawn? {
@@ -96,9 +98,10 @@ internal object GardenParsers {
     }
 
     fun pestCooldown(raw: List<String>): PestCooldown? = pestWidget(raw).firstNotNullOfOrNull { line ->
-        when (val value = cooldown.matchEntire(line)?.groupValues?.get(1) ?: return@firstNotNullOfOrNull null) {
-            "READY" -> PestCooldown.Ready
-            "MAX PESTS" -> PestCooldown.MaxPests
+        val value = cooldown.matchEntire(line)?.groupValues?.get(1) ?: return@firstNotNullOfOrNull null
+        when {
+            value.startsWith(COOLDOWN_READY) -> PestCooldown.Ready
+            value.startsWith(COOLDOWN_MAX_PESTS) -> PestCooldown.MaxPests
             else -> GardenSuiteLogic.duration(value)?.let {
                 if (it == 0L) PestCooldown.Ready else PestCooldown.Waiting(it)
             }

@@ -24,6 +24,7 @@ import dev.gsm.features.economy.ItemValueRules
 import dev.gsm.features.economy.ItemValueTooltip
 import dev.gsm.features.economy.MarketPrices
 import dev.gsm.features.general.HypixelApiSettings
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
 import kotlinx.coroutines.Job
@@ -35,7 +36,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
-import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Player
 
 @GsmFeature
@@ -80,11 +80,11 @@ internal object ProfileViewer : Feature(
 
     private fun openFromCommand(context: CommandContext<FabricClientCommandSource>, name: String): Int {
         if (!enabled) {
-            context.source.sendError(Component.literal("turn on profile viewer first"))
+            context.source.sendError(ClientFeedback.chatError("turn on profile viewer first"))
             return 0
         }
         if (!ProfileNames.valid(name)) {
-            context.source.sendError(Component.literal("thats not a valid player name"))
+            context.source.sendError(ClientFeedback.chatError("thats not a valid player name"))
             return 0
         }
         context.source.client.schedule { open(name) }

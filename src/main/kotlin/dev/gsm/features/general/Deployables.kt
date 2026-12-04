@@ -11,6 +11,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.fishing.FishingHelpersLogic
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
@@ -26,7 +27,7 @@ import net.minecraft.world.phys.AABB
 import java.util.Locale
 
 @GsmFeature
-internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, umberella, totem and black hole timers", Category.GENERAL) {
+internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, lantern, umberella, totem and black hole timers", Category.GENERAL) {
     private val showBuffs = toggle("show_buffs", "Show Buffs", true)
     private val display = hud("hud", "Deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
     private val known = mutableMapOf<Int, DeployableKind>()
@@ -58,8 +59,10 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
 
     private fun scan(player: LocalPlayer) {
         val level = player.level()
+        val island = GsmMod.skyBlock.island
+        val scanSize = if (island == SkyBlockIsland.MINESHAFT) SHAFT_SCAN_SIZE else SCAN_SIZE
         val stands = level.getEntitiesOfClass(ArmorStand::class.java,
-            AABB.ofSize(player.position(), SCAN_SIZE, SCAN_SIZE, SCAN_SIZE)) { it.isAlive }
+            AABB.ofSize(player.position(), scanSize, scanSize, scanSize)) { it.isAlive }
         known.keys.retainAll(stands.mapTo(HashSet()) { it.id })
         val labels = stands.mapNotNull { stand -> stand.customName?.string?.let { Label(stand, stripFormatting(it)) } }
         val skulls = SkyHanniRepo.skulls.value
@@ -67,13 +70,13 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
         val sightings = stands.mapNotNull { stand ->
             val name = stand.customName?.string?.let(::stripFormatting)
             val kind = known[stand.id] ?: identify(stand, name, labels, skulls, playerName)
-                ?.takeIf { player.hasLineOfSight(stand) }
+                ?.takeIf { it.coversWholeShaft(island) || player.hasLineOfSight(stand) }
                 ?.also { known[stand.id] = it }
                 ?: return@mapNotNull null
             val seconds = remainingSeconds(kind, stand, name, labels) ?: return@mapNotNull null
             DeployableSighting(kind, seconds, stand.position().distanceTo(player.position()))
         }
-        active = DeployablesLogic.active(sightings)
+        active = DeployablesLogic.active(sightings, island)
     }
 
     private fun identify(
@@ -103,20 +106,22 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
         val kind = sighting.kind
         add(HudLine(listOf(
             HudSpan("${kind.label.lowercase(Locale.ROOT)}: ", kind.color),
-            HudSpan(DeployablesLogic.formatSeconds(sighting.secondsLeft), HudText.YELLOW),
+            HudSpan(DeployablesLogic.formatSeconds(sighting.secondsLeft), HudText.VALUE),
         )))
-        if (showBuffs.value) add(HudLine(listOf(HudSpan(" ${kind.buffs}", HudText.GRAY))))
+        if (showBuffs.value) add(HudLine(listOf(HudSpan(" ${kind.buffs}", HudText.MUTED))))
     }
 
     private val PREVIEW = listOf(DeployableSighting(DeployableKind.PLASMAFLUX, 34, 4.0), DeployableSighting(DeployableKind.SOS_FLARE, 152, 12.0))
     private const val SCAN_TICKS = 10
     private const val SCAN_SIZE = 90.0
+    private const val SHAFT_SCAN_SIZE = 256.0
 }
 
-internal enum class DeployableGroup { POWER_ORB, FLARE, UMBERELLA, TOTEM, BLACK_HOLE }
+internal enum class DeployableGroup { POWER_ORB, FLARE, LANTERN, UMBERELLA, TOTEM, BLACK_HOLE }
 
 internal enum class DeployableKind(
     val label: String, val group: DeployableGroup, val tier: Int, val range: Double, val color: Int, val buffs: String,
+    private val buffsWholeShaft: Boolean = false,
 ) {
     RADIANT("Radiant", DeployableGroup.POWER_ORB, 1, 18.0, GREEN, "+25 health regen"),
     MANA_FLUX("Mana Flux", DeployableGroup.POWER_ORB, 2, 18.0, BLUE, "+50 health regen, +50% mana regen, +10 strength"),
@@ -126,14 +131,26 @@ internal enum class DeployableKind(
     ALERT_FLARE("Alert Flare", DeployableGroup.FLARE, 2, 40.0, BLUE, "+50% mana regen, +15 vitality, +20 true defense, +10 ferocity"),
     SOS_FLARE("SOS Flare", DeployableGroup.FLARE, 3, 40.0, PURPLE,
         "+125% mana regen, +25 vitality, +30 true defense, +10 ferocity, +5 attack speed"),
+    DWARVEN_LANTERN("Dwarven Lantern", DeployableGroup.LANTERN, 1, 30.0, WHITE, "+20 mining speed"),
+    MITHRIL_LANTERN("Mithril Lantern", DeployableGroup.LANTERN, 2, 30.0, GREEN, "+40 mining speed, +10 mining fortune"),
+    TITANIUM_LANTERN("Titanium Lantern", DeployableGroup.LANTERN, 3, 30.0, BLUE,
+        "+60 mining speed, +15 mining fortune, +5 heat resistance"),
+    GLACITE_LANTERN("Glacite Lantern", DeployableGroup.LANTERN, 4, 30.0, PURPLE,
+        "+80 mining speed, +20 mining fortune, +10 heat resistance, +5 cold resistance", buffsWholeShaft = true),
     UMBERELLA("Umberella", DeployableGroup.UMBERELLA, 1, 30.0, BLUE, "+5 trophy chance, doubled in rain"),
     TOTEM_OF_CORRUPTION("Totem of Corruption", DeployableGroup.TOTEM, 1, 30.0, PURPLE, "sea creatures are corrupted"),
     BLACK_HOLE("Black Hole", DeployableGroup.BLACK_HOLE, 1, 20.0, PURPLE, "pulls low hp mobs in"),
+    ;
+
+    fun coversWholeShaft(island: SkyBlockIsland): Boolean = buffsWholeShaft && island == SkyBlockIsland.MINESHAFT
+
+    fun reaches(distance: Double, island: SkyBlockIsland): Boolean = coversWholeShaft(island) || distance <= range
 }
 
+private const val WHITE = 0xFFFFFFFF.toInt()
 private const val GREEN = 0xFF55FF55.toInt()
-private const val BLUE = 0xFF5555FF.toInt()
-private const val PURPLE = 0xFFAA00AA.toInt()
+private const val BLUE = 0xFF7F8CFF.toInt()
+private const val PURPLE = 0xFFC060F0.toInt()
 private const val PINK = 0xFFFF55FF.toInt()
 
 internal data class DeployableSighting(val kind: DeployableKind, val secondsLeft: Int, val distance: Double)
@@ -146,6 +163,7 @@ internal object DeployablesLogic {
     private val timedName = Regex("""^(.+?)\s+(\d+)s$""")
     private val timedKinds = listOf(
         DeployableKind.RADIANT, DeployableKind.MANA_FLUX, DeployableKind.OVERFLUX, DeployableKind.PLASMAFLUX,
+        DeployableKind.DWARVEN_LANTERN, DeployableKind.MITHRIL_LANTERN, DeployableKind.TITANIUM_LANTERN, DeployableKind.GLACITE_LANTERN,
         DeployableKind.UMBERELLA, DeployableKind.BLACK_HOLE,
     )
     private val flareTextures = listOf(
@@ -166,8 +184,8 @@ internal object DeployablesLogic {
     fun flareRemainingSeconds(tickCount: Int): Int? =
         (FLARE_LIFETIME_SECONDS - tickCount / TICKS_PER_SECOND).takeIf { it > 0 }
 
-    fun active(sightings: List<DeployableSighting>): List<DeployableSighting> = sightings
-        .filter { it.secondsLeft > 0 && it.distance <= it.kind.range }
+    fun active(sightings: List<DeployableSighting>, island: SkyBlockIsland): List<DeployableSighting> = sightings
+        .filter { it.secondsLeft > 0 && it.kind.reaches(it.distance, island) }
         .groupBy { it.kind.group }
         .values
         .map { group -> group.maxWith(compareBy<DeployableSighting>({ it.kind.tier }, { it.secondsLeft })) }

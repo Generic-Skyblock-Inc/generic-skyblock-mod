@@ -19,6 +19,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.containerBounds
 import dev.gsm.util.occupiedOverlayBounds
 import dev.gsm.util.reserveOverlayBounds
@@ -272,8 +273,7 @@ internal object MuseumOverlay : Feature(
         val bounds = panel.bounds
         reserveOverlayBounds(screen, bounds)
         val (x, y, width, height) = bounds
-        graphics.fill(x, y, x + width, y + height, 0xE6171C20.toInt())
-        graphics.outline(x, y, width, height, PANEL_BORDER)
+        RoundedBoxes.outlined(graphics, x, y, x + width, y + height, 0xE6171C20.toInt(), PANEL_BORDER)
         val right = x + width - PANEL_PADDING
         for (i in 0 until panel.count) {
             val row = lines[panel.first + i]

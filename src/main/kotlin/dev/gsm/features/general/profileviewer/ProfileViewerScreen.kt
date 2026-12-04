@@ -5,7 +5,9 @@ import dev.gsm.core.data.PriceService
 import dev.gsm.core.repo.NeuLeveling
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.economy.ItemValueRules
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -106,8 +108,7 @@ internal class ProfileViewerScreen(
 
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
         super.extractRenderState(graphics, mouseX, mouseY, a)
-        graphics.fill(panel.x, panel.y, panel.right, panel.bottom, UiTheme.panel)
-        graphics.outline(panel.x, panel.y, panel.width, panel.height, UiTheme.outline)
+        RoundedBoxes.outlined(graphics, panel.x, panel.y, panel.right, panel.bottom, UiTheme.panel, UiTheme.outline)
         scrollLimit = 0
         inventoryPageCount = 0
         scrollArea = body
@@ -169,12 +170,12 @@ internal class ProfileViewerScreen(
 
     private fun drawButton(graphics: GuiGraphicsExtractor, button: Button, hovered: Boolean) {
         val area = button.area
-        graphics.fill(area.x, area.y, area.right, area.bottom, when {
+        graphics.roundedFill(area.x, area.y, area.right, area.bottom, when {
             button.selected -> UiTheme.selected
             hovered -> UiTheme.hover
             else -> UiTheme.raised
-        })
-        if (button.selected) graphics.fill(area.x, area.bottom - 1, area.right, area.bottom, UiTheme.accent)
+        }, RoundedBoxes.CONTROL_RADIUS)
+        if (button.selected) graphics.fill(area.x + UNDERLINE_INSET, area.bottom - 1, area.right - UNDERLINE_INSET, area.bottom, UiTheme.accent)
         val color = if (button.selected || hovered) UiTheme.text else UiTheme.secondary
         val label = fitText(button.label, area.width - 4)
         graphics.text(font, label, area.x + (area.width - font.width(label)) / 2, area.y + 3, color, false)
@@ -562,8 +563,8 @@ internal class ProfileViewerScreen(
             draws += { graphics ->
                 val barY = rowY + LINE
                 val filled = if (level.maxed) width else (width * level.progress).roundToInt()
-                graphics.fill(x, barY, x + width, barY + BAR, UiTheme.input)
-                graphics.fill(x, barY, x + filled, barY + BAR, if (level.maxed) MAXED_COLOR else UiTheme.accent)
+                graphics.roundedFill(x, barY, x + width, barY + BAR, UiTheme.input, RoundedBoxes.CONTROL_RADIUS)
+                graphics.roundedFill(x, barY, x + filled, barY + BAR, if (level.maxed) MAXED_COLOR else UiTheme.accent, RoundedBoxes.CONTROL_RADIUS)
             }
             y += LINE + BAR + 4
         }
@@ -590,6 +591,7 @@ internal class ProfileViewerScreen(
         const val BUTTON_HEIGHT = 14
         const val LINE = 11
         const val BAR = 3
+        const val UNDERLINE_INSET = RoundedBoxes.CONTROL_RADIUS.toInt()
         const val SCROLL_STEP = 22
         const val INVENTORY_COLUMNS = 9
         val MAXED_COLOR = 0xFFE0B341.toInt()

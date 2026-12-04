@@ -73,7 +73,7 @@ internal object ItemProtection : Feature(
         listen<ClientTickEvent>(GsmMod.events) { event ->
             if (storeState == StoreState.UNREADABLE && event.client.player != null && GsmMod.skyBlock.inSkyBlock) {
                 storeState = StoreState.UNREADABLE_REPORTED
-                ClientFeedback.sendClientMessage("item protection off, couldnt read protected-items.json")
+                ClientFeedback.sendClientError("item protection off, couldnt read protected-items.json")
             }
         }
     }

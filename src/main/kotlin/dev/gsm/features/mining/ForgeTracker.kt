@@ -85,20 +85,20 @@ internal object ForgeTracker : Feature(
         val now = nowMs()
         if (slots.isEmpty() && perk == null) return null
         return HudContent(buildList {
-            if (slots.isNotEmpty()) addAll(HudText.lines(emptyList(), "Forge").lines)
+            if (slots.isNotEmpty()) add(HudText.title("Forge"))
             for (slot in slots) {
                 val label = "${slot.number}) ${slot.item}"
                 val row = when (val status = slot.status) {
-                    ForgeStatus.Ready -> HudText.value(label, "Ready", HudText.GREEN)
+                    ForgeStatus.Ready -> HudText.value(label, "Ready", HudText.GOOD)
                     is ForgeStatus.Running -> {
                         val remaining = if (preview) null else forgeDeadlines[slot.number]?.minus(now)
                         val display = remaining?.let { formatShortDuration((it.coerceAtLeast(0) + 999) / 1_000) } ?: status.remaining
-                        HudText.value(label, display, HudText.YELLOW)
+                        HudText.value(label, display, HudText.WARN)
                     }
                 }
                 addAll(row.lines)
             }
-            if (perk != null) addAll(HudText.value("Sky Mall", perk, HudText.AQUA).lines)
+            if (perk != null) addAll(HudText.value("Sky Mall", perk, HudText.VALUE).lines)
         })
     }
 

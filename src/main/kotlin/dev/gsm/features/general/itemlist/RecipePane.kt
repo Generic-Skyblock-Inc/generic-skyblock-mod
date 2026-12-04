@@ -6,6 +6,9 @@ import dev.gsm.core.repo.NeuRecipe
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.general.WikiLookup
 import dev.gsm.features.general.crafthelper.CraftHelper
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
+import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ClientFeedback
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.ui.skija.UiTheme
@@ -113,8 +116,7 @@ internal class RecipePane(
         }
         val selected = history.current.kind
         for (tab in tabs) if (tab.action != selected) drawTab(graphics, tab, false, mouseX, mouseY)
-        graphics.fill(x, panelTop, x + width, y + height, UiTheme.panel)
-        graphics.outline(x, panelTop, width, height - TAB_HEIGHT, UiTheme.outline)
+        drawPanel(graphics)
         tabs.firstOrNull { it.action == selected }?.let { drawTab(graphics, it, true, mouseX, mouseY) }
         for (button in headerButtons) button.draw(graphics, font, mouseX, mouseY, enabled = available(button.action))
         val textY = panelTop + PADDING + 3
@@ -297,19 +299,33 @@ internal class RecipePane(
         refresh()
     }
 
+    private fun drawPanel(graphics: GuiGraphicsExtractor) {
+        RoundedBoxes.outlined(graphics, x, panelTop, x + width, y + height, UiTheme.panel, UiTheme.outline)
+        if (tabs.isEmpty()) return
+        graphics.fill(x, panelTop, x + PANEL_CORNER, panelTop + PANEL_CORNER, UiTheme.panel)
+        graphics.fill(x, panelTop, x + PANEL_CORNER, panelTop + 1, UiTheme.outline)
+        graphics.fill(x, panelTop + 1, x + 1, panelTop + PANEL_CORNER, UiTheme.outline)
+    }
+
     private fun drawTab(graphics: GuiGraphicsExtractor, tab: RecipeButton<RecipeKind>, selected: Boolean, mouseX: Int, mouseY: Int) {
         val top = if (selected) tab.y else tab.y + 3
         val bottom = if (selected) panelTop + 1 else panelTop
+        val right = tab.x + tab.width
         val color = when {
             selected -> UiTheme.panel
             tab.contains(mouseX, mouseY) -> UiTheme.hover
             else -> UiTheme.raised
         }
-        graphics.fill(tab.x, top, tab.x + tab.width, bottom, color)
-        if (selected) {
-            graphics.fill(tab.x, top, tab.x + tab.width, top + 1, UiTheme.accent)
-            graphics.fill(tab.x, top, tab.x + 1, bottom, UiTheme.outline)
-            graphics.fill(tab.x + tab.width - 1, top, tab.x + tab.width, bottom, UiTheme.outline)
+        val roundedBottom = bottom + TAB_CORNER
+        graphics.enableScissor(tab.x, top, right, bottom)
+        try {
+            graphics.roundedFill(tab.x, top, right, roundedBottom, color, RoundedBoxes.CONTROL_RADIUS)
+            if (selected) {
+                graphics.roundedOutline(tab.x, top, tab.width, roundedBottom - top, UiTheme.outline, RoundedBoxes.CONTROL_RADIUS)
+                graphics.fill(tab.x + TAB_CORNER, top, right - TAB_CORNER, top + 1, UiTheme.accent)
+            }
+        } finally {
+            graphics.disableScissor()
         }
         graphics.item(icon(tab.action), tab.x + (tab.width - 16) / 2, top + (bottom - top - 16) / 2)
     }
@@ -336,7 +352,7 @@ internal class RecipePane(
         val view = placedView.view
         val left = placedView.x
         val top = placedView.y - recipeScroll
-        graphics.fill(left, top, left + RecipeLayouts.WIDTH, top + view.height, UiTheme.raised)
+        graphics.roundedFill(left, top, left + RecipeLayouts.WIDTH, top + view.height, UiTheme.raised)
         graphics.text(font, view.kind.label, left + 4, top + 2, UiTheme.muted, false)
         view.arrow?.let { drawArrow(graphics, left + it.x, top + it.y) }
         for (text in view.texts) {
@@ -387,6 +403,8 @@ internal class RecipePane(
         const val WIDTH = RecipeLayouts.WIDTH + 2 * PADDING
         private const val TAB_WIDTH = 26
         private const val TAB_HEIGHT = 24
+        private const val TAB_CORNER = RoundedBoxes.CONTROL_RADIUS.toInt()
+        private const val PANEL_CORNER = RoundedBoxes.PANEL_RADIUS.toInt()
         private const val HEADER_GAP = 4
         private const val CRAFT_BUTTON = 12
         private const val GAP = 6

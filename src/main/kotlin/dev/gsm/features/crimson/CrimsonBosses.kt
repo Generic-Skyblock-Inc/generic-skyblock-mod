@@ -64,8 +64,10 @@ internal object CrimsonBosses : Feature(
         if (event.actionbar) return
         val notice = parser.observeChat(event.plain, nowMs()) as? ChatNotice.BossUpdate ?: return
         if (bossAlerts.value) {
-            val color = if (notice.phase == BossPhase.DEFEATED) HudText.GREEN else HudText.RED
-            PopupManager.banner(notice.boss.label, notice.phase.label, color, tag = "crimson_isle:${notice.boss.name}")
+            val color = if (notice.phase == BossPhase.DEFEATED) HudText.GOOD else HudText.WARN
+            PopupManager.banner(
+                notice.boss.label, notice.phase.label, color, tag = "crimson_isle:${notice.boss.name}",
+            )
         }
     }
 

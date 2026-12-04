@@ -35,7 +35,7 @@ internal object PartyFinderParser {
     private val blockedDungeonLevel = pattern("""Requires (?:Dungeon|Catacombs) Level\s+(\d+).*""")
     private val classLevel = pattern("""Class Level Required:\s*(\d+)""")
     private val membersHeader = pattern("""Members\s*:""")
-    private val member = pattern("""(?:\[[^]]+]\s+)*(\w{1,16}):\s*(Archer|Berserk(?:er)?|Mage|Healer|Tank)\s*\((?:(?:Lvl\.?|Level)\s+)?(\d+)\)""")
+    private val member = pattern("""(?:\[[^]]+]\s+)*(\w{1,16}):\s*(Archer|Berserk(?:er)?|Mage|Healer|Tank)\s*\(.*?(\d+).*?\)""")
     private val full = pattern("""(?:(?:This )?Party(?: is(?: already)?)?\s+)?Full[.!]?""")
     private val blocked = pattern("""Requires .+|You (?:do not|don't) meet the requirements?[.!]?|Complete previous floor first[.!]?""")
     private val classSelector = pattern("""View and select a dungeon class\.""")

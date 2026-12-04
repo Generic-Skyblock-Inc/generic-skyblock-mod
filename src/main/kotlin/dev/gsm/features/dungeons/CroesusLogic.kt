@@ -180,7 +180,7 @@ internal object CroesusLogic {
             val rarity = petRarities[colorBefore(legacyLine, match.groupValues[1])] ?: return emptyList()
             return listOfNotNull(SkyBlockItemUtil.petMarketId(SkyBlockNumbers.normalizeItemId(match.groupValues[1]), rarity))
         }
-        shard.matchEntire(name)?.let { return listOf("SHARD_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}") }
+        shard.matchEntire(name)?.let { return listOfNotNull(SkyBlockItemUtil.shardBazaarId(it.groupValues[1])) }
         itemAliases[name]?.let { return listOf(it) }
         val base = name.removePrefix("Shiny ")
         val id = itemAliases[base] ?: SkyBlockNumbers.normalizeItemId(base)

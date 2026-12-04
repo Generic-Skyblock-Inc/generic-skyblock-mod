@@ -12,7 +12,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.minecraft.network.chat.Component
 
 @GsmFeature
 internal object PreviousServers : Feature(
@@ -40,10 +39,10 @@ internal object PreviousServers : Feature(
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("servers").executes { context ->
         val now = nowMs()
         val visits = history.recent(now)
-        if (visits.isEmpty()) context.source.sendFeedback(Component.literal("no lobbies yet"))
+        if (visits.isEmpty()) context.source.sendFeedback(ClientFeedback.chatMessage("no lobbies yet"))
         for (visit in visits) {
             val time = if (visit.id == history.current) "here now" else "${PreviousServersLogic.ago(now - visit.lastSeenAt)} ago"
-            context.source.sendFeedback(Component.literal("${visit.id}, $time"))
+            context.source.sendFeedback(ClientFeedback.chatMessage("${visit.id}, $time"))
         }
         visits.size
     }

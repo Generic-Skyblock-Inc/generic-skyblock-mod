@@ -17,7 +17,10 @@ import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.features.render.ContainerSearch
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
+import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.chestSlots
@@ -119,11 +122,6 @@ internal object SpiritLeap : Feature(
         enabled && !keepVanilla.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.shows(screen) &&
             SpiritLeapLogic.isLeapMenu(screen.title.string)
 
-    override fun isDismissed(screen: AbstractContainerScreen<*>) =
-        enabled && !keepVanilla.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.isDismissed(screen)
-
-    override fun restore(screen: AbstractContainerScreen<*>) = target.restore(screen)
-
     override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
         val targets = sortedTargets(screen)
         val marker = if (mapLeapActive(screen)) DungeonMap.teammateAt(screen.width, screen.height, mouseX.toDouble(), mouseY.toDouble()) else null
@@ -179,13 +177,13 @@ internal object SpiritLeap : Feature(
     }
 
     private fun tiles(screen: AbstractContainerScreen<*>, count: Int): List<LeapTile> {
-        val top = ContainerOverlays.TOP_BAR
+        val top = ContainerOverlays.MARGIN
         val area = LeapArea(0, top, screen.width, screen.height - top)
         return SpiritLeapLogic.layout(count, LeapLayout.fromLabel(layoutMode.value), area)
     }
 
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        ContainerOverlays.drawFrame(graphics, screen, screen.title.string, "click or press a key to leap", mouseX, mouseY)
+        ContainerOverlays.drawBackdrop(graphics, screen)
         val targets = sortedTargets(screen)
         if (targets.isEmpty()) {
             graphics.centeredText(Minecraft.getInstance().font, "no teammates", screen.width / 2, screen.height / 2, UiTheme.muted)
@@ -206,9 +204,9 @@ internal object SpiritLeap : Feature(
         val classColor = (entry.dungeonClass?.color ?: 0x7D828B) or 0xFF000000.toInt()
         val right = tile.x + tile.width
         val bottom = tile.y + tile.height
-        graphics.fill(tile.x, tile.y, right, bottom, if (hovered && entry.canLeap) UiTheme.hover else UiTheme.raised)
-        graphics.fill(tile.x, tile.y, tile.x + STRIPE_WIDTH, bottom, classColor)
-        graphics.outline(tile.x, tile.y, tile.width, tile.height, if (hovered && entry.canLeap) classColor else UiTheme.outline)
+        graphics.roundedFill(tile.x, tile.y, right, bottom, if (hovered && entry.canLeap) UiTheme.hover else UiTheme.raised)
+        graphics.roundedFill(tile.x, tile.y, tile.x + STRIPE_WIDTH, bottom, classColor)
+        graphics.roundedOutline(tile.x, tile.y, tile.width, tile.height, if (hovered && entry.canLeap) classColor else UiTheme.outline)
 
         val headX = tile.x + STRIPE_WIDTH + 5
         val headY = tile.y + (tile.height - 16) / 2
@@ -218,7 +216,7 @@ internal object SpiritLeap : Feature(
         val textX = badgeX + BADGE_SIZE + 5
         val nameY = if (compact) tile.y + (tile.height - 8) / 2 else tile.y + 10
         val badgeY = nameY - 2
-        graphics.fill(badgeX, badgeY, badgeX + BADGE_SIZE, badgeY + BADGE_SIZE, classColor)
+        graphics.roundedFill(badgeX, badgeY, badgeX + BADGE_SIZE, badgeY + BADGE_SIZE, classColor, RoundedBoxes.CONTROL_RADIUS)
         val letter = SpiritLeapLogic.classLetter(entry.dungeonClass)
         graphics.text(font, letter, badgeX + (BADGE_SIZE - font.width(letter) + 1) / 2, badgeY + 2, UiTheme.inkOn(classColor), false)
 
@@ -230,7 +228,7 @@ internal object SpiritLeap : Feature(
         graphics.text(font, font.plainSubstrByWidth(entry.name, nameWidth), textX, nameY, if (entry.canLeap) UiTheme.text else UiTheme.muted, false)
         if (keyLabel.isNotEmpty()) graphics.text(font, keyLabel, right - 4 - font.width(keyLabel), nameY, UiTheme.muted, false)
 
-        if (!entry.canLeap) graphics.fill(tile.x + 1, tile.y + 1, right - 1, bottom - 1, UNAVAILABLE_TINT)
+        if (!entry.canLeap) graphics.roundedFill(tile.x + 1, tile.y + 1, right - 1, bottom - 1, UNAVAILABLE_TINT, RoundedBoxes.CONTROL_RADIUS)
         val detailColor = if (entry.canLeap) UiTheme.secondary else UiTheme.error
         if (compact && detail.isNotEmpty()) {
             graphics.text(font, detail, right - 4 - keyWidth - font.width(detail), nameY, detailColor, false)
@@ -241,10 +239,6 @@ internal object SpiritLeap : Feature(
     }
 
     private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {
-        if (ContainerOverlays.hitsVanillaButton(screen, click.x, click.y)) {
-            target.dismiss(screen)
-            return
-        }
         if (click.button != OverlayButton.LEFT) return
         val targets = sortedTargets(screen)
         val index = SpiritLeapLogic.tileAt(tiles(screen, targets.size), click.x, click.y) ?: return

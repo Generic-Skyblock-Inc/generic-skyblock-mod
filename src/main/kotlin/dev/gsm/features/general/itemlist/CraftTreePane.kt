@@ -9,7 +9,9 @@ import dev.gsm.features.general.crafthelper.TrackedCraft
 import dev.gsm.features.general.crafthelper.TreeRow
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.formatCoins
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
@@ -59,7 +61,7 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
         for (offset in 0 until minOf(visibleRows, lines.size - scroll)) {
             val line = lines[scroll + offset]
             val y = rowsTop + offset * ROW
-            if (line === hovered) graphics.fill(left, y, right, y + ROW, UiTheme.hover)
+            if (line === hovered) graphics.roundedFill(left, y, right, y + ROW, UiTheme.hover, RoundedBoxes.CONTROL_RADIUS)
             if (line.row.expandable) graphics.text(font, if (line.row.key in expanded) "-" else "+", line.x + 1, y + 5, UiTheme.secondary, false)
             graphics.item(RepoItemStacks.stack(index, line.row.node.itemId), line.x + 8, y + 1)
             graphics.text(font, line.count, line.countX, y + 5, countColor(line.row.node), false)

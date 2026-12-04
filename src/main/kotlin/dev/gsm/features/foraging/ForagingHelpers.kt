@@ -442,18 +442,18 @@ internal object ForagingHelpers : Feature(
         if (!sweepDetails.value || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in sweepIslands) return null
         val details = sweepTracker.visible(nowMs()) ?: return null
         return HudContent(buildList {
-            addAll(HudText.lines(emptyList(), "Sweep Details").lines)
-            details.tree?.let { addAll(HudText.value("Tree", it, HudText.GREEN).lines) }
-            details.toughness?.let { addAll(HudText.value("Toughness", it, HudText.WHITE).lines) }
+            add(HudText.title("Sweep Details"))
+            details.tree?.let { addAll(HudText.value("Tree", it, HudText.VALUE).lines) }
+            details.toughness?.let { addAll(HudText.value("Toughness", it, HudText.VALUE).lines) }
             val sweep = if (details.effectiveSweep < details.maxSweep) {
                 "${formatSweep(details.effectiveSweep)} (${formatSweep(details.maxSweep)})"
             } else formatSweep(details.maxSweep)
-            val sweepColor = if (details.effectiveSweep < details.maxSweep) HudText.RED else HudText.GREEN
+            val sweepColor = if (details.effectiveSweep < details.maxSweep) HudText.BAD else HudText.GOOD
             addAll(HudText.value("Sweep", sweep, sweepColor).lines)
-            details.logs?.let { addAll(HudText.value("Logs", it, HudText.GREEN).lines) }
-            details.throwPenalty?.let { addAll(HudText.value("Axe throw", "$it%", HudText.RED).lines) }
-            details.stylePenalty?.let { addAll(HudText.value("Wrong style", "$it%", HudText.RED).lines) }
-            details.correctStyle?.let { addAll(HudText.value("Use", it, HudText.YELLOW).lines) }
+            details.logs?.let { addAll(HudText.value("Logs", it, HudText.VALUE).lines) }
+            details.throwPenalty?.let { addAll(HudText.value("Axe throw", "$it%", HudText.BAD).lines) }
+            details.stylePenalty?.let { addAll(HudText.value("Wrong style", "$it%", HudText.BAD).lines) }
+            details.correctStyle?.let { addAll(HudText.value("Use", it, HudText.WARN).lines) }
         })
     }
 

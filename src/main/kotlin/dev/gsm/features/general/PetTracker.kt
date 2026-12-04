@@ -88,7 +88,7 @@ internal class PetTracker {
 
     private companion object {
         val manualSwap = Regex("""You (?<action>summoned|despawned) your (?:\[Lvl (?<level>\d+)] )?(?<name>.+?)(?: ✦)?!""")
-        val autopetSwap = Regex("""Autopet equipped your \[Lvl (?<level>\d+)] (?<name>.+?)(?: ✦)?!(?: VIEW RULE)?""")
+        val autopetSwap = Regex("""Autopet equipped your \[Lvl (?<level>\d+)] (?:\[\d+✦] )?(?<name>.+?)(?: ✦)?!(?: VIEW RULE(?: \(\d+\))?)?""")
         val tabPet = Regex("""\[Lvl (?<level>\d+(?:,\d{3})*)] (?:\[\d+✦] )?(?<name>.+?)(?: ✦)?""")
         val legacyColors = intArrayOf(
             0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,

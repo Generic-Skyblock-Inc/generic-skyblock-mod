@@ -5,6 +5,7 @@ import com.mojang.authlib.GameProfile
 import com.mojang.authlib.properties.Property
 import com.mojang.authlib.properties.PropertyMap
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.InputUtil
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -39,8 +40,7 @@ internal class PetWheelScreen(
             val x = centerX + center.x.roundToInt() - TILE / 2
             val y = centerY + center.y.roundToInt() - TILE / 2
             val active = index == hovered
-            graphics.fill(x, y, x + TILE, y + TILE, if (active) UiTheme.hover else UiTheme.panel)
-            graphics.outline(x, y, TILE, TILE, if (active) rarityColor(pet) else UiTheme.outline)
+            RoundedBoxes.outlined(graphics, x, y, x + TILE, y + TILE, if (active) UiTheme.hover else UiTheme.panel, if (active) rarityColor(pet) else UiTheme.outline)
             pose.pushMatrix()
             try {
                 pose.translate((x + (TILE - ICON) / 2).toFloat(), (y + (TILE - ICON) / 2).toFloat())

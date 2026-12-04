@@ -379,15 +379,23 @@ internal object MiningSuiteLogic {
         }
     }
 
-    private val heatLine = Regex("""Heat: (\d+)♨?""")
+    sealed interface Heat {
+        data class Level(val value: Int) : Heat
+        data object Immune : Heat
+    }
 
-    fun heat(scoreboard: List<String>): Int? =
-        scoreboard.firstNotNullOfOrNull { heatLine.matchEntire(cleanText(it))?.groupValues?.get(1)?.toIntOrNull() }
+    private val heatLine = Regex("""Heat: (?:(\d+)|IMMUNE)♨?""")
+
+    fun heat(scoreboard: List<String>): Heat? = scoreboard.firstNotNullOfOrNull { line ->
+        val match = heatLine.matchEntire(cleanText(line)) ?: return@firstNotNullOfOrNull null
+        val level = match.groupValues[1]
+        if (level.isEmpty()) Heat.Immune else level.toIntOrNull()?.let(Heat::Level)
+    }
 
     fun isMonolithLooted(raw: String): Boolean = cleanText(raw).startsWith("MONOLITH! You found a mysterious Dark Monolith")
 
-    fun isHighHeatPant(id: String, heat: Int?, y: Double): Boolean =
-        id == WOLF_PANT && y <= MAGMA_FIELDS_TOP && (heat ?: 0) >= HIGH_HEAT
+    fun isHighHeatPant(id: String, heat: Heat?, y: Double): Boolean =
+        id == WOLF_PANT && y <= MAGMA_FIELDS_TOP && heat is Heat.Level && heat.value >= HIGH_HEAT
 
     fun miningAnnouncement(raw: String): MiningAnnouncement? {
         for (line in raw.lineSequence().map { cleanText(it).trimStart('-', '▬', '━').trimStart() }) {

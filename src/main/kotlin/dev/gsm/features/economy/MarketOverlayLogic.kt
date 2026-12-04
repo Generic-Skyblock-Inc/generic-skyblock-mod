@@ -75,7 +75,10 @@ internal object MarketOverlayLogic {
     private const val DECIMAL = "$INTEGER(?:\\.[0-9]+)?"
     private const val FILL_AMOUNT = "$DECIMAL[kKmM]?"
     private val auctionTitle = Regex("Auctions Browser|Co-op Auction House|Auction House|Your Bids|BIN Auction View|Auction View|Auctions:.*")
-    private val bazaarTitle = Regex("Bazaar ➜(?: .*)?|Your Bazaar Orders|Co-op Bazaar Orders|Order options|Confirm Buy Order|Confirm Instant Buy|Confirm Sell Offer")
+    private val bazaarTitle = Regex(
+        "Bazaar ➜(?: .*)?|Your Bazaar Orders|Co-op Bazaar Orders|Order options|Confirm Buy Order|Confirm Instant Buy|Confirm Sell Offer|" +
+            "How many do you want\\?|How much do you want to pay\\?|At what price are you selling\\?",
+    )
     private val auctionPrice = Regex("(Buy it now|Top bid|Starting bid): ($INTEGER) coins", RegexOption.IGNORE_CASE)
     private val listedBazaarPrice = Regex("Price per unit: ($DECIMAL) coins", RegexOption.IGNORE_CASE)
     private val eachBazaarPrice = Regex("(?<![0-9.,])($DECIMAL) coins each\\b", RegexOption.IGNORE_CASE)

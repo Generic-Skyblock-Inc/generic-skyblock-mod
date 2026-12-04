@@ -85,7 +85,7 @@ internal object ArmorHud : Feature(
             val item = equipped[slot.ordinal]
             when {
                 item != null -> armorLine(slot, item.displayName, item.rarity, item.stars)
-                emptySlots -> HudLine(listOf(HudSpan("${slot.label}: Empty", HudText.GRAY)))
+                emptySlots -> HudLine(listOf(HudSpan("${slot.label}: ", HudText.LABEL), HudSpan("Empty", HudText.MUTED)))
                 else -> null
             }
         })
@@ -95,9 +95,9 @@ internal object ArmorHud : Feature(
     private fun armorLine(slot: ArmorSlot, itemName: String, rarity: String?, stars: Int): HudLine {
         val fullName = trailingStars.replace(itemName, "").trimEnd()
         val name = if (style.compactNames) fullName.removeSuffix(" ${slot.label}") else fullName
-        val color = rarityColors[rarity] ?: HudText.WHITE
+        val color = rarityColors[rarity] ?: HudText.VALUE
         return HudLine(buildList {
-            if (style.compactNames) add(HudSpan("${slot.label.first()}: ", HudText.GRAY))
+            if (style.compactNames) add(HudSpan("${slot.label.first()}: ", HudText.LABEL))
             add(HudSpan(name, color))
             if (style.showStars && stars > 0) {
                 val text = if (stars <= 5) "✪".repeat(stars) else "$stars✪"

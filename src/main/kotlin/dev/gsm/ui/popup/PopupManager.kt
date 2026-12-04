@@ -7,32 +7,21 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.features.general.GsmSettings
 import dev.gsm.features.general.PopupAlerts
-import dev.gsm.ui.skija.SkijaFonts
-import dev.gsm.ui.skija.SkijaNatives
-import dev.gsm.ui.skija.SkijaSurface
 import dev.gsm.ui.skija.UiAnim
-import dev.gsm.ui.skija.UiDraw
-import dev.gsm.ui.skija.UiScale
-import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.UiRect
 import dev.gsm.util.ClientFeedback
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.sounds.SoundEvent
-import org.slf4j.LoggerFactory
 import java.util.concurrent.TimeUnit
-import kotlin.math.ceil
-import kotlin.math.round
 import kotlin.math.roundToInt
 
 object PopupManager {
-    private val logger = LoggerFactory.getLogger(PopupManager::class.java)
     private val state = PopupState()
     private val motion = PopupMotion()
-    private val surfaces = mutableMapOf<Long, PopupSurface>()
     private var subscriptions = emptyList<AutoCloseable>()
     private var screenHookRegistered = false
-    private var useSkija = true
     private var lastFrameNanos = 0L
 
     fun toast(
@@ -49,7 +38,7 @@ object PopupManager {
         Minecraft.getInstance().execute {
             state.clear()
             motion.clear()
-            closeSurfaces()
+            SkijaPopups.retain(emptySet())
             lastFrameNanos = 0L
         }
     }
@@ -79,10 +68,8 @@ object PopupManager {
         subscriptions = emptyList()
         state.clear()
         motion.clear()
-        closeSurfaces()
-        PopupLayout.closeResources()
+        SkijaPopups.close()
         lastFrameNanos = 0L
-        useSkija = true
     }
 
     private fun defaultDurationMs() = (PopupAlerts.durationSec.value * 1_000).toLong()
@@ -116,14 +103,14 @@ object PopupManager {
         if (!PopupAlerts.enabled) {
             state.clear()
             motion.clear()
-            closeSurfaces()
+            SkijaPopups.retain(emptySet())
             lastFrameNanos = 0L
             return emptyList()
         }
         state.discardInactive(now, ::isStyleEnabled)
         state.setToastLimit(PopupAlerts.maxToasts.value.roundToInt(), now)
         val entries = state.active(now)
-        closeSurfaces(entries.mapTo(mutableSetOf(), PopupEntry::id))
+        SkijaPopups.retain(entries.mapTo(mutableSetOf(), PopupEntry::id))
         motion.prune(entries.mapTo(mutableSetOf(), PopupEntry::slotKey))
         if (entries.isEmpty()) {
             motion.clear()
@@ -140,114 +127,61 @@ object PopupManager {
 
         val client = Minecraft.getInstance()
         val window = client.window
-        val guiScale = window.guiScale
-        if (window.width <= 0 || window.height <= 0 || guiScale <= 0) return
+        if (window.width <= 0 || window.height <= 0 || window.guiScale <= 0) return
 
         val dt = UiAnim.seconds(lastFrameNanos, nowNanos).coerceAtMost(0.1f)
         lastFrameNanos = nowNanos
 
-        val pixelsPerUnit = UiScale.forWindow(window.width, window.height) * PopupAlerts.scale.value.toFloat()
-        val viewportW = window.width / pixelsPerUnit
-        val viewportH = window.height / pixelsPerUnit
-        val corner = ToastCorner.parse(PopupAlerts.toastCorner.value)
-        val bannerYOffset = PopupAlerts.bannerYOffset.value.toFloat()
+        val toastBounds = PopupAlerts.toastPosition.bounds
+        val bannerBounds = PopupAlerts.bannerPosition.bounds
+        val guiPerUnit = PopupHud.tooltipGuiPerUnit()
+        val bannerAnchor = PopupHud.anchor(bannerBounds, PopupLayout.BANNER_SLOT, window, guiPerUnit)
+        val toastAnchor = PopupHud.anchor(toastBounds, PopupLayout.TOAST_SLOT, window, guiPerUnit)
+        val bannerToToast = bannerBounds.scale / toastBounds.scale
+        val bannerGuiPerUnit = guiPerUnit * bannerBounds.scale
+        val toastGuiPerUnit = guiPerUnit * toastBounds.scale
 
-        if (useSkija && SkijaNatives.isReady) {
+        if (SkijaPopups.available) {
             try {
-                SkijaFonts.select(GsmSettings.menuFont)
-                UiTheme.accent = GsmSettings.accent.value
-                val skijaMeasurer = PopupTextMeasurer { text, size, strong -> SkijaFonts.measureWidth(text, size, strong = strong) }
-                val placements = PopupLayout.place(active, now, viewportW, viewportH, corner, bannerYOffset, skijaMeasurer, motion, dt)
-                closeSurfaces(placements.mapTo(mutableSetOf()) { it.entry.id })
-                if (placements.isEmpty()) return
+                SkijaPopups.selectFont()
+                val placements = PopupLayout.place(active, now, bannerAnchor, toastAnchor, SkijaPopups.typography, motion, dt, bannerToToast)
+                if (placements.banners.isEmpty() && placements.toasts.isEmpty()) return
                 if (aboveScreen) graphics.nextStratum()
-                val regions = placements.map { renderRegion(it, pixelsPerUnit) }
-                for ((surface, leftPx, topPx) in regions) {
-                    surface.blit(graphics, leftPx / guiScale, topPx / guiScale, guiScale)
-                }
+                SkijaPopups.draw(graphics, placements.banners, bannerGuiPerUnit)
+                SkijaPopups.draw(graphics, placements.toasts, toastGuiPerUnit)
                 return
             } catch (failure: RuntimeException) {
-                disableSkija(failure)
+                SkijaPopups.disable(failure)
             } catch (failure: LinkageError) {
-                disableSkija(failure)
+                SkijaPopups.disable(failure)
             }
         }
 
-        val fallbackMeasurer = PopupTextMeasurer { text, size, _ -> client.font.width(text) * (size / 9f) }
-        val placements = PopupLayout.place(active, now, viewportW, viewportH, corner, bannerYOffset, fallbackMeasurer, motion, dt)
-        if (placements.isEmpty()) return
+        val placements = PopupLayout.place(active, now, bannerAnchor, toastAnchor, TooltipTypography.of(client.font), motion, dt, bannerToToast)
+        if (placements.banners.isEmpty() && placements.toasts.isEmpty()) return
         if (aboveScreen) graphics.nextStratum()
-
-        val guiFactor = pixelsPerUnit / guiScale
-        val pose = graphics.pose()
-        pose.pushMatrix()
-        try {
-            pose.scale(guiFactor, guiFactor)
-            for (popup in placements) popup.drawFallback(graphics, client.font)
-        } finally {
-            pose.popMatrix()
-        }
+        TooltipPopups.draw(graphics, placements.banners, bannerGuiPerUnit, client.font)
+        TooltipPopups.draw(graphics, placements.toasts, toastGuiPerUnit, client.font)
     }
 
-    private data class RenderedRegion(val surface: SkijaSurface, val leftPx: Float, val topPx: Float)
-
-    private class PopupSurface(val surface: SkijaSurface) {
-        var signature: PopupRenderSignature? = null
-    }
-
-    private fun renderRegion(popup: PopupPlacement, pixelsPerUnit: Float): RenderedRegion {
-        val box = popup.box
-        val padLeftPx = ceil(PopupLayout.SHADOW_PAD_X * pixelsPerUnit).toInt()
-        val padTopPx = ceil(PopupLayout.SHADOW_PAD_TOP * pixelsPerUnit).toInt()
-        val padRightPx = padLeftPx
-        val padBottomPx = ceil(PopupLayout.SHADOW_PAD_BOTTOM * pixelsPerUnit).toInt()
-        val id = popup.entry.id
-        val cached = surfaces.getOrPut(id) { PopupSurface(SkijaSurface("popup/$id")) }
-        val signature = PopupRenderSignature(
-            entryId = id,
-            width = box.w,
-            height = box.h,
-            pixelsPerUnit = pixelsPerUnit,
-            themeAccent = UiTheme.accent,
-            fontGeneration = SkijaFonts.generation,
-            alphaStep = popup.alphaStep,
-            progressPixels = popup.progressPixels(pixelsPerUnit),
-        )
-        if (signature.needsRaster(cached.signature)) {
-            val width = ceil(box.w * pixelsPerUnit).toInt() + padLeftPx + padRightPx
-            val height = ceil(box.h * pixelsPerUnit).toInt() + padTopPx + padBottomPx
-            cached.surface.update(width, height) { canvas ->
-                canvas.translate(padLeftPx.toFloat(), padTopPx.toFloat())
-                canvas.scale(pixelsPerUnit, pixelsPerUnit)
-                popup.drawCard(UiDraw(canvas, 0f, 0f, pixelsPerUnit = pixelsPerUnit))
+    internal fun drawPreview(style: PopupStyle, graphics: GuiGraphicsExtractor, rect: UiRect, alpha: Float) {
+        if (rect.w <= 0f) return
+        val guiPerUnit = rect.w / PopupLayout.slot(style).width
+        val x = rect.x / guiPerUnit
+        val y = rect.y / guiPerUnit
+        val accent = GsmSettings.accent.value
+        if (SkijaPopups.available) {
+            try {
+                SkijaPopups.selectFont()
+                SkijaPopups.drawPreview(graphics, PopupLayout.preview(style, x, y, alpha, accent, SkijaPopups.typography), guiPerUnit)
+                return
+            } catch (failure: RuntimeException) {
+                SkijaPopups.disable(failure)
+            } catch (failure: LinkageError) {
+                SkijaPopups.disable(failure)
             }
-            cached.signature = signature
         }
-        val leftPx = round(box.x * pixelsPerUnit) - padLeftPx
-        val topPx = round(box.y * pixelsPerUnit) - padTopPx
-        return RenderedRegion(cached.surface, leftPx, topPx)
-    }
-
-    private fun closeSurfaces(keep: Set<Long> = emptySet()) {
-        val iterator = surfaces.iterator()
-        while (iterator.hasNext()) {
-            val (id, popup) = iterator.next()
-            if (id in keep) continue
-            iterator.remove()
-            popup.surface.close()
-        }
-    }
-
-    private fun disableSkija(failure: Throwable) {
-        useSkija = false
-        try {
-            closeSurfaces()
-            PopupLayout.closeResources()
-        } catch (cleanup: RuntimeException) {
-            failure.addSuppressed(cleanup)
-        } catch (cleanup: LinkageError) {
-            failure.addSuppressed(cleanup)
-        }
-        logger.warn("Could not render GSM popups with Skija. Using Minecraft's HUD renderer.", failure)
+        val font = Minecraft.getInstance().font
+        TooltipPopups.draw(graphics, listOf(PopupLayout.preview(style, x, y, alpha, accent, TooltipTypography.of(font))), guiPerUnit, font)
     }
 }

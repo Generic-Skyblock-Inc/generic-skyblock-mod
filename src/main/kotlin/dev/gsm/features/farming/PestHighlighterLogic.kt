@@ -40,6 +40,9 @@ internal object PestHighlighterLogic {
     private val byTexture = Pest.entries.flatMap { pest -> pest.textures.map { it to pest } }.toMap()
     private val byName = Pest.entries.associateBy { it.displayName }
     private val texturePattern = Regex("""textures\.minecraft\.net/texture/([a-f0-9]+)""")
+    private val nametagPattern = Regex(
+        """(?:\[Lv\d+]\s*)?(?:[^\w\s]+\s+)?(\p{L}[\p{L} ]*?)(?:\s+ᛤ)?\s+[\d,.]+[kKmMbB]?(?:/[\d,.]+[kKmMbB]?)?\s*❤""",
+    )
     private val vinylPest = Regex("""^When playing, (.+?) Pests.*""")
     private val vinyls = mapOf(
         "VINYL_PRETTY_FLY" to Crop.WHEAT,
@@ -65,6 +68,11 @@ internal object PestHighlighterLogic {
         }
         val hash = texturePattern.find(decoded)?.groupValues?.get(1) ?: return null
         return byTexture[hash]
+    }
+
+    fun pestFromNametag(raw: String): Pest? {
+        val name = nametagPattern.matchEntire(cleanText(raw))?.groupValues?.get(1) ?: return null
+        return Pest.entries.firstOrNull { it.displayName.equals(name, ignoreCase = true) }
     }
 
     fun vinylCrop(vinylId: String?): Crop? = vinylId?.let(vinyls::get)

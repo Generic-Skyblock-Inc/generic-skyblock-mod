@@ -3,6 +3,7 @@ package dev.gsm.features.mining
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.stripFormatting
+import kotlin.math.abs
 
 internal object CommissionWaypointsLogic {
     enum class Region { DWARVEN, GLACITE }
@@ -51,6 +52,10 @@ internal object CommissionWaypointsLogic {
 
     data class MobInfo(val type: String, val name: String, val maxHealth: Float)
 
+    private fun MobInfo.hasBaseHealth(base: Float): Boolean = mayorHealthMultipliers.any { mayor ->
+        mobHealthMultipliers.any { mob -> abs(maxHealth - base.toDouble() * mayor * mob) < HEALTH_TOLERANCE }
+    }
+
     private class MobRule(val commission: String, val matches: (MobInfo) -> Boolean)
 
     private val mobRules = listOf(
@@ -59,12 +64,12 @@ internal object CommissionWaypointsLogic {
         MobRule("Star Sentry Puncher") { it.name == "Crystal Sentry" },
         MobRule("Glacite Walker Slayer") { it.name == "Ice Walker" },
         MobRule("Treasure Hoarder Puncher") { it.name in treasureHoarderNames },
-        MobRule("Automaton Slayer") { it.type == "iron_golem" && it.maxHealth in automatonHealth },
+        MobRule("Automaton Slayer") { it.type == "iron_golem" && automatonHealth.any { base -> it.hasBaseHealth(base) } },
         MobRule("Team Treasurite Member Slayer") { it.name == "Team Treasurite" },
-        MobRule("Corleone Slayer") { it.name == "Team Treasurite" && it.maxHealth == CORLEONE_HEALTH },
-        MobRule("Yog Slayer") { it.type == "magma_cube" && it.maxHealth == YOG_HEALTH },
-        MobRule("Thyst Slayer") { it.type == "endermite" && it.maxHealth == THYST_HEALTH },
-        MobRule("Sludge Slayer") { it.type == "slime" && it.maxHealth in sludgeHealth },
+        MobRule("Corleone Slayer") { it.name == "Team Treasurite" && it.hasBaseHealth(CORLEONE_HEALTH) },
+        MobRule("Yog Slayer") { it.type == "magma_cube" && it.hasBaseHealth(YOG_HEALTH) },
+        MobRule("Thyst Slayer") { it.type == "endermite" && it.hasBaseHealth(THYST_HEALTH) },
+        MobRule("Sludge Slayer") { it.type == "slime" && sludgeHealth.any { base -> it.hasBaseHealth(base) } },
     )
 
     fun activeMobCommissions(commissions: Map<String, String>): Set<String> = mobRules.map { it.commission }
@@ -100,6 +105,9 @@ internal object CommissionWaypointsLogic {
     private val treasureHoarderNames = setOf("Treasure Hoarder", "Treasure Hunter", "Treasuer Hunter")
     private val automatonHealth = setOf(15_000f, 20_000f)
     private val sludgeHealth = setOf(5_000f, 10_000f, 25_000f)
+    private val mayorHealthMultipliers = listOf(1.0, 1.1, 2.0)
+    private val mobHealthMultipliers = listOf(1.0, 3.0, 4.0, 12.0)
+    private const val HEALTH_TOLERANCE = 1.0
     private const val CORLEONE_HEALTH = 1_000_000f
     private const val YOG_HEALTH = 35_000f
     private const val THYST_HEALTH = 5_000f

@@ -46,7 +46,10 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver", "arrows left in your
             if (++ticks % SCAN_INTERVAL_TICKS != 0) return@listen
             val stack = event.client.player?.inventory?.getItem(QUIVER_SLOT) ?: return@listen
             val lore = stack.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
-            QuiverParser.contents(stack.hoverName.string, lore)?.let { quiver = it }
+            QuiverParser.contents(stack.hoverName.string, lore)?.let { contents ->
+                if (QuiverParser.droppedLow(quiver, contents)) lowAlert(contents.count)
+                quiver = contents
+            }
             poison = if (showPoison.value) {
                 ArrowPoison.count(event.client.player?.inventory?.nonEquipmentItems.orEmpty().map { SkyBlockItemUtil.metadata(it).id to it.count })
             } else {
@@ -57,7 +60,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver", "arrows left in your
             if (event.actionbar) return@listen
             when (val warning = QuiverParser.warning(event.plain)) {
                 QuiverWarning.Empty -> if (noArrowsAlert.value) alert("no arrows left", "refill your quiver")
-                is QuiverWarning.Low -> if (lowArrowsAlert.value) alert("low arrows", "${countFormat.format(warning.left)} left")
+                is QuiverWarning.Low -> lowAlert(warning.left)
                 null -> {}
             }
         }
@@ -82,8 +85,12 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver", "arrows left in your
 
     private fun poisonLine(kind: ArrowPoison, count: Int) = HudLine(listOf(
         HudSpan(kind.label, kind.color),
-        HudSpan(" x${countFormat.format(count)}", HudText.WHITE),
+        HudSpan(" x${countFormat.format(count)}", HudText.VALUE),
     ))
+
+    private fun lowAlert(left: Int) {
+        if (lowArrowsAlert.value) alert("low arrows", "${countFormat.format(left)} left")
+    }
 
     private fun alert(title: String, subtitle: String) =
         PopupManager.banner(title, subtitle, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "quiver_hud:arrows")
@@ -91,17 +98,17 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver", "arrows left in your
     private fun holdingBow(): Boolean = Minecraft.getInstance().player?.mainHandItem?.`is`(Items.BOW) == true
 
     private fun line(contents: QuiverContents) = HudLine(listOf(
-        HudSpan("quiver: ", HudText.GRAY),
-        HudSpan(contents.arrow.lowercase(Locale.ROOT), HudText.WHITE),
+        HudSpan("quiver: ", HudText.LABEL),
+        HudSpan(contents.arrow.lowercase(Locale.ROOT), HudText.VALUE),
         HudSpan(" x${countFormat.format(contents.count)}", countColor(contents.count)),
     ))
 
     private fun countColor(count: Int): Int {
         val fraction = count.toDouble() / QuiverParser.CAPACITY
         return when {
-            fraction >= 0.5 -> HudText.GREEN
-            fraction >= 0.15 -> HudText.YELLOW
-            else -> HudText.RED
+            fraction >= 0.5 -> HudText.GOOD
+            !QuiverParser.isLow(count) -> HudText.WARN
+            else -> HudText.BAD
         }
     }
 
@@ -136,15 +143,21 @@ internal sealed interface QuiverWarning {
 
 internal object QuiverParser {
     const val CAPACITY = 2880
+    private const val LOW_FRACTION = 0.15
     private val remaining = Regex("""^Arrows Remaining: ([\d,]+)""")
-    private val empty = Regex("""^You don't have any more Arrows left in your Quiver!$""")
-    private val low = Regex("""^You only have ([\d,]+) Arrows left in your Quiver!$""")
+    private val empty = Regex("""^QUIVER! You have run out of .+s!$""")
+    private val low = Regex("""^QUIVER! You only have ([\d,]+) (?:.+ )?arrows? left[!.]?$""", RegexOption.IGNORE_CASE)
 
     fun contents(name: String, lore: List<String>): QuiverContents? {
         val count = lore.firstNotNullOfOrNull { remaining.find(stripFormatting(it).trim()) }
             ?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt) ?: return null
         return QuiverContents(stripFormatting(name).trim(), count)
     }
+
+    fun isLow(count: Int): Boolean = count < CAPACITY * LOW_FRACTION
+
+    fun droppedLow(previous: QuiverContents?, current: QuiverContents): Boolean =
+        previous != null && previous.arrow == current.arrow && !isLow(previous.count) && isLow(current.count) && current.count > 0
 
     fun warning(message: String): QuiverWarning? {
         val text = stripFormatting(message).trim()

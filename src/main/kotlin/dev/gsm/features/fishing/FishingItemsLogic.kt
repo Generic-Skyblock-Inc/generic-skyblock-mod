@@ -13,7 +13,7 @@ internal object FishingSlotText {
     )
     private const val MOBY_DUCK = "Moby-Duck"
     private const val MOBY_DUCK_SECONDS = 300.0 * 60 * 60
-    private val rodPart = Regex("""^[ථꨃ࿉] (Hook NONE|Line NONE|Sinker NONE|.+ Hook|.+ Line|.+ Sinker)$""")
+    private val rodPart = Regex("""^\S (Hook NONE|Line NONE|Sinker NONE|.+ Hook|.+ Line|.+ Sinker)$""")
     private const val NONE_SUFFIX = " NONE"
     const val CHARGE_KEY = "thunder_charge"
     const val MOBY_DUCK_KEY = "seconds_held"

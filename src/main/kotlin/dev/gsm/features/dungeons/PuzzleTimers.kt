@@ -37,12 +37,12 @@ internal object PuzzleTimers : Feature(
     init {
         action("reset_bests", "Reset Puzzle PBs") {
             if (!loadBests()) {
-                ClientFeedback.sendClientMessage("couldnt read puzzle pbs, nothing reset")
+                ClientFeedback.sendClientError("couldnt read puzzle pbs, nothing reset")
                 return@action
             }
             bests.clear()
             val saved = saveBests()
-            ClientFeedback.sendClientMessage(if (saved) "puzzle pbs reset" else "couldnt save puzzle pbs")
+            if (saved) ClientFeedback.sendClientMessage("puzzle pbs reset") else ClientFeedback.sendClientError("couldnt save puzzle pbs")
         }
     }
 
@@ -108,25 +108,23 @@ internal object PuzzleTimers : Feature(
     }
 
     private fun hudContent(puzzles: List<PuzzleHudRow>, solvers: Map<String, String>): HudContent = HudContent(buildList {
-        add(HudLine(listOf(HudSpan("§lpuzzles", HudText.AQUA))))
+        add(HudText.title("puzzles"))
         for (puzzle in puzzles) {
             val (mark, color) = when (puzzle.state) {
-                PuzzleState.SOLVED -> "✔" to HudText.GREEN
-                PuzzleState.FAILED -> "✖" to HudText.RED
-                PuzzleState.PENDING -> "✦" to PENDING_COLOR
+                PuzzleState.SOLVED -> "✔" to HudText.GOOD
+                PuzzleState.FAILED -> "✖" to HudText.BAD
+                PuzzleState.PENDING -> "✦" to HudText.WARN
             }
-            val spans = mutableListOf(HudSpan("${puzzle.name} ", HudText.GRAY), HudSpan(mark, color))
-            puzzle.elapsedMs?.let { spans += HudSpan(" ${it / 1000}s", HudText.YELLOW) }
+            val spans = mutableListOf(HudSpan("${puzzle.name} ", HudText.LABEL), HudSpan(mark, color))
+            puzzle.elapsedMs?.let { spans += HudSpan(" ${it / 1000}s", HudText.VALUE) }
             if (showPlayers.value && puzzle.state != PuzzleState.PENDING) {
-                solvers[puzzle.name]?.let { spans += HudSpan(" $it", HudText.GRAY) }
+                solvers[puzzle.name]?.let { spans += HudSpan(" $it", HudText.MUTED) }
             }
             add(HudLine(spans))
         }
     })
 
     private fun inBoss(): Boolean = DungeonState.progress?.bossEntered != false
-
-    private const val PENDING_COLOR = 0xFFFFAA00.toInt()
 
     private fun recordSolve(solve: PuzzleSolve) {
         loadBests()

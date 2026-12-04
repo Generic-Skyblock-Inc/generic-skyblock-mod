@@ -41,7 +41,7 @@ internal class StyledText private constructor(val text: String, private val styl
 }
 
 internal object CompactDamageLogic {
-    private val damage = Regex("""([✧✯]?)(\d{1,3}(?:,\d{3})+|\d+)([✧✯]?)([❤+⚔☄♞]?)""")
+    private val damage = Regex("""([✧✯]?)(\d{1,3}(?:,\d{3})+|\d+)([✧✯]?)([⚔+✧❤♞☄✷ﬗ✯]*)""")
     private val units = arrayOf("k", "M", "B", "T", "Q")
     private val thousand = BigDecimal.valueOf(1_000)
 

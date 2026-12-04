@@ -61,13 +61,13 @@ internal object CrystalNucleus : Feature(
     private fun nucleusDisplay(preview: Boolean): HudContent? {
         if (!preview && GsmMod.skyBlock.island != SkyBlockIsland.CRYSTAL_HOLLOWS) return null
         return HudContent(buildList {
-            addAll(HudText.lines(emptyList(), "Crystal Nucleus").lines)
+            add(HudText.title("Crystal Nucleus"))
             for (crystal in Crystal.entries) {
                 val status = if (preview) CrystalStatus.entries[crystal.ordinal % CrystalStatus.entries.size] else nucleus.status(crystal)
                 val color = when (status) {
-                    CrystalStatus.NOT_FOUND -> HudText.RED
-                    CrystalStatus.FOUND -> HudText.YELLOW
-                    CrystalStatus.PLACED -> HudText.GREEN
+                    CrystalStatus.NOT_FOUND -> HudText.BAD
+                    CrystalStatus.FOUND -> HudText.WARN
+                    CrystalStatus.PLACED -> HudText.GOOD
                 }
                 addAll(HudText.value(crystal.label, status.label, color).lines)
             }

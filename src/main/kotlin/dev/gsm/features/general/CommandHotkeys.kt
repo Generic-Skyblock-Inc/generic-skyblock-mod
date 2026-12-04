@@ -90,7 +90,7 @@ internal object CommandHotkeys : Feature(
             if (client.gui.screen() != null) return@listen
             val hotkey = matching(event.key) ?: return@listen
             val command = CommandAliases.expand(hotkey.command) ?: hotkey.command
-            if (!ShortcutRegistry.sendServerCommand(command)) ClientFeedback.sendClientMessage("couldnt run hotkey")
+            if (!ShortcutRegistry.sendServerCommand(command)) ClientFeedback.sendClientError("couldnt run hotkey")
         }
     }
 

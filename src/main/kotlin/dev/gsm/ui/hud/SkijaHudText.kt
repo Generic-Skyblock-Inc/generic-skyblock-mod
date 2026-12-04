@@ -3,6 +3,7 @@ package dev.gsm.ui.hud
 import com.google.gson.JsonParser
 import com.mojang.blaze3d.font.GlyphProvider
 import com.mojang.serialization.JsonOps
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaSurface
 import dev.gsm.ui.skija.UiFont
@@ -20,6 +21,7 @@ import io.github.humbleui.skija.Paint
 import io.github.humbleui.skija.PaintMode
 import io.github.humbleui.skija.SamplingMode
 import io.github.humbleui.skija.Surface
+import io.github.humbleui.types.RRect
 import io.github.humbleui.types.Rect
 import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
@@ -45,7 +47,7 @@ import kotlin.math.ceil
 
 internal object SkijaHudText {
     private const val VECTOR_FONT_SIZE = 9f
-    private const val VECTOR_SHADOW_OFFSET = .7f
+    private const val VECTOR_SHADOW_OFFSET = 1f
 
     private val logger = LoggerFactory.getLogger(SkijaHudText::class.java)
     private val surface = SkijaSurface("hud_text")
@@ -333,7 +335,7 @@ internal object SkijaHudText {
                 if (ARGB.alpha(style.background) > 0 && !dimmed) {
                     paint.mode = PaintMode.FILL
                     paint.color = style.background
-                    canvas.drawRect(Rect.makeWH(ceil(rect.width / scale), ceil(rect.height / scale)), paint)
+                    canvas.drawRRect(roundedBox(ceil(rect.width / scale), ceil(rect.height / scale)), paint)
                 }
                 for (span in checkNotNull(placement.measurement).spans) {
                     val base = placement.textColor(span.color, dimmed)
@@ -349,13 +351,13 @@ internal object SkijaHudText {
             if (background != null) {
                 paint.mode = PaintMode.FILL
                 paint.color = background
-                canvas.drawRect(Rect.makeWH(width, height), paint)
+                canvas.drawRRect(roundedBox(width, height), paint)
             }
             if (outline != null) {
                 paint.mode = PaintMode.STROKE
                 paint.strokeWidth = 1f
                 paint.color = outline
-                canvas.drawRect(Rect.makeXYWH(.5f, .5f, (width - 1f).coerceAtLeast(0f), (height - 1f).coerceAtLeast(0f)), paint)
+                canvas.drawRRect(roundedBox((width - 1f).coerceAtLeast(0f), (height - 1f).coerceAtLeast(0f), .5f), paint)
                 paint.mode = PaintMode.FILL
             }
         }
@@ -505,6 +507,7 @@ internal object SkijaHudText {
 
     private class Painter(val canvas: Canvas, val font: Font, val atlas: Atlas) : AutoCloseable {
         private val solid = Paint()
+        private val backdrop = Paint().apply { isAntiAlias = true }
         private val inks = mutableMapOf<Int, Paint>()
         private val fallbackFonts = mutableMapOf<Int, SkijaFont?>()
 
@@ -516,8 +519,8 @@ internal object SkijaHudText {
                 canvas.translate(rect.x, rect.y)
                 canvas.scale(scale, scale)
                 if (ARGB.alpha(style.background) > 0 && !dimmed) {
-                    solid.color = style.background
-                    canvas.drawRect(Rect.makeWH(ceil(rect.width / scale), ceil(rect.height / scale)), solid)
+                    backdrop.color = style.background
+                    canvas.drawRRect(roundedBox(ceil(rect.width / scale), ceil(rect.height / scale)), backdrop)
                 }
                 for (span in checkNotNull(placement.measurement).spans) {
                     val base = placement.textColor(span.color, dimmed)
@@ -609,8 +612,12 @@ internal object SkijaHudText {
 
         override fun close() {
             solid.close()
+            backdrop.close()
             inks.values.forEach(Paint::close)
             fallbackFonts.values.forEach { it?.close() }
         }
     }
 }
+
+private fun roundedBox(width: Float, height: Float, inset: Float = 0f): RRect =
+    RRect.makeXYWH(inset, inset, width, height, (RoundedBoxes.PANEL_RADIUS - inset).coerceIn(0f, minOf(width, height) / 2))

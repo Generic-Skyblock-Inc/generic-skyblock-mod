@@ -34,7 +34,7 @@ internal enum class ChatSpam(val label: String, val hiddenByDefault: Boolean = t
 }
 
 private val cooldown = Regex("""(?:This ability is on cooldown(?: for \d+(?:\.\d+)?s)?[.!]|No more charges, next one in [\d.]+s!|Please wait [\d.]+ seconds? (?:before using this ability again|to use this ability)!?|You can(?:not|'t) use this ability for [\d.]+s!?)""")
-private val autopet = Regex("""Autopet equipped your \[Lvl \d+] .+! VIEW RULE""")
+private val autopet = Regex("""Autopet equipped your \[Lvl \d+] .+! VIEW RULE(?: \(\d+\))?""")
 private val tip = Regex("""You tipped \d+ players? in \d+(?: different)? games?!""")
 private val combo = Regex("""\+[\d,]+ Kill Combo(?: \+[\d,]+(?:% . Magic Find| coins per kill|\s?[☯\p{Co}] Combat Wisdom))?|(?:Your Kill Combo has expired! You reached a )?[\d,]+ Kill Combo!""")
 private val watchdog = Regex("""\[WATCHDOG ANNOUNCEMENT](?:\s.*)?|Watchdog has banned [\d,]+ players? in the last \d+ days?\.|Staff have banned an additional [\d,]+ in the last \d+ days?\.|Blacklisted modifications are a bannable offense!""")
@@ -44,7 +44,7 @@ private val heal = Regex("""You healed yourself for [\d,.]+ health!|\w{1,16} hea
 private val abilityDamage = Regex("""Your [A-Z][\w' ]+ hit [\d,]+ enem(?:y|ies) for [\d,.]+ damage\.""")
 private val teleportPad = Regex("""Warped from the .+ Teleport Pad to the .+ Teleport Pad!|This Teleport Pad does not have a destination set!""")
 private val dailyBuff = Regex("""New day! Your (?:Sky Mall|Lottery|Beekeeper) buff changed!|New buff: .+|You can disable this messaging by toggling (?:Sky Mall|Lottery|BeeKeeper) in your /hot[mf]!""")
-private val showOff = Regex("""(?:\[\d+]\s+)?(?:[^\w\s\[]\s+)?(?:\[[A-Z+]+]\s+)?\w{1,16} (?:is holding|is wearing|is friends with a|has) \[.+]""")
+private val showOff = Regex("""(?:\[\d+]\s+)?(?:[^\w\s\[]\s+)?(?:\[[A-Z+]+]\s+)?\w{1,16}(?: [^\w\s\[\]]+)* (?:is holding|is wearing|is friends with a|has) \[.+]""")
 private val profile = Regex("""You are playing on profile: .+|Profile ID: [0-9a-f-]+|Your profile was changed to: .+|Welcome to Hypixel SkyBlock!""")
 private val warping = Regex("""Sending to server \S+\.\.\.|Warping(?: you to your SkyBlock island)?\.\.\.|Request join for .+""")
 private val guildExp = Regex("""You earned [\d,]+ GEXP(?: \+ [\d,]+ Event EXP)? from playing SkyBlock!""")

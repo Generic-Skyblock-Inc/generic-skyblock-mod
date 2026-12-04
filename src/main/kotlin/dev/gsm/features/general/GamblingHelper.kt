@@ -11,6 +11,8 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MiningLoot
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
@@ -112,14 +114,13 @@ internal object GamblingHelper : Feature("gambling_helper", "Gambling Helper", "
         val access = screen as AbstractContainerScreenAccess
         val left = access.`gsm$getLeftPos`() + GRID_LEFT
         val top = access.`gsm$getTopPos`() + GRID_TOP
-        graphics.fill(left, top, left + GRID_WIDTH, top + GRID_HEIGHT, PANEL_COLOR)
-        graphics.outline(left, top, GRID_WIDTH, GRID_HEIGHT, BORDER_COLOR)
+        RoundedBoxes.outlined(graphics, left, top, left + GRID_WIDTH, top + GRID_HEIGHT, PANEL_COLOR, BORDER_COLOR)
         val centerY = top + GRID_HEIGHT / 2 - ITEM_SIZE / 2
         graphics.enableScissor(left + 1, top + 1, left + GRID_WIDTH - 1, top + GRID_HEIGHT - 1)
         try {
             spin.machine.reels.forEachIndexed { index, reel ->
                 val x = left + GRID_WIDTH / 2 - ITEM_SIZE / 2 + (index - 1) * REEL_SPACING
-                graphics.fill(x - 2, top + 2, x + ITEM_SIZE + 2, top + GRID_HEIGHT - 2, REEL_COLOR)
+                graphics.roundedFill(x - 2, top + 2, x + ITEM_SIZE + 2, top + GRID_HEIGHT - 2, REEL_COLOR, RoundedBoxes.CONTROL_RADIUS)
                 val position = reel.position(elapsed)
                 val base = floor(position).toInt()
                 val offset = ((position - base) * ITEM_STEP).toInt()
@@ -148,8 +149,7 @@ internal object GamblingHelper : Feature("gambling_helper", "Gambling Helper", "
         val font = Minecraft.getInstance().font
         val width = maxOf(font.width(text), font.width(CORPSE_TITLE)) + 2 * CORPSE_PADDING
         val height = 2 * font.lineHeight + 3 * CORPSE_PADDING
-        graphics.fill(centerX - width / 2, y, centerX + width / 2, y + height, PANEL_COLOR)
-        graphics.outline(centerX - width / 2, y, width, height, BORDER_COLOR)
+        RoundedBoxes.outlined(graphics, centerX - width / 2, y, centerX + width / 2, y + height, PANEL_COLOR, BORDER_COLOR)
         drawCentered(graphics, CORPSE_TITLE, centerX, y + CORPSE_PADDING, TITLE_COLOR)
         val color = if (spin.machine.settled(elapsed)) WINNER_COLOR else SPINNING_COLOR
         drawCentered(graphics, text, centerX, y + 2 * CORPSE_PADDING + font.lineHeight, color)

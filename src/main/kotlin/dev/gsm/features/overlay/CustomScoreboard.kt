@@ -45,6 +45,8 @@ import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.hud.HudStyle
 import dev.gsm.ui.hud.SkijaHudText
+import dev.gsm.ui.skija.roundedFill
+import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.InputUtil
 import dev.gsm.util.chestSlots
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
@@ -359,8 +361,8 @@ internal object CustomScoreboard : Feature(
         try {
             pose.translate(rect.x, rect.y)
             pose.scale(scale, scale)
-            if (!dimmed) appearance.background?.let { graphics.fill(0, 0, layout.width, layout.height, it) }
-            appearance.outline?.let { graphics.outline(0, 0, layout.width, layout.height, it) }
+            if (!dimmed) appearance.background?.let { graphics.roundedFill(0, 0, layout.width, layout.height, it) }
+            appearance.outline?.let { graphics.roundedOutline(0, 0, layout.width, layout.height, it) }
             layout.spans.forEachIndexed { index, placed ->
                 val color = if (dimmed) ARGB.color(DIMMED_ALPHA, placed.span.color) else placed.span.color
                 graphics.text(font, texts[index], placed.x, placed.y, color, shadow)

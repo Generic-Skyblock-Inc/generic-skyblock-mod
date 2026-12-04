@@ -285,8 +285,8 @@ internal object HuntingHelpers : Feature(
     private fun lassoDisplay(preview: Boolean): HudContent? {
         if (!preview && (!lasso.value || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in ForagingLogic.skyBlockIslands)) return null
         val percent = if (preview) 45 else lassoPercent ?: return null
-        return if (percent == 0) HudText.value("lasso", "reel", HudText.GREEN)
-        else HudText.value("lasso", "wait $percent%", HudText.YELLOW)
+        return if (percent == 0) HudText.value("lasso", "reel", HudText.GOOD)
+        else HudText.value("lasso", "wait $percent%", HudText.WARN)
     }
 
     private fun render(event: WorldRenderEvent) {

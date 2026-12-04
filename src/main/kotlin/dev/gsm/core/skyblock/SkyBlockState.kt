@@ -3,6 +3,7 @@ package dev.gsm.core.skyblock
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.hypixel.HypixelLocation
 import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
 
@@ -42,6 +43,8 @@ class SkyBlockState {
     var cold: Int? = null
         private set
     var commissions: Map<String, String> = emptyMap()
+        private set
+    var hypixelLocation: HypixelLocation? = null
         private set
 
     private var scoreboardTitle = ""
@@ -88,6 +91,11 @@ class SkyBlockState {
             tabCommissions.any { (name, progress) -> name.equals(completed, ignoreCase = true) && progress.equals("DONE", true) }
         }
         refreshCommissions()
+    }
+
+    internal fun onHypixelLocation(location: HypixelLocation) {
+        onHypixel = true
+        hypixelLocation = location
     }
 
     internal fun onChat(event: ChatMessageEvent, time: Long = nowMs()) {
@@ -148,6 +156,7 @@ class SkyBlockState {
     internal fun reset(hypixel: Boolean = false) {
         onHypixel = hypixel
         inSkyBlock = false
+        hypixelLocation = null
         scoreboardTitle = ""
         scoreboardObjective = null
         scoreboardLines = emptyList()
@@ -157,14 +166,16 @@ class SkyBlockState {
 
     private fun refreshLocation() {
         val wasInSkyBlock = inSkyBlock
-        inSkyBlock = onHypixel && (scoreboardObjective == SKYBLOCK_OBJECTIVE ||
-            skyBlockTitle.containsMatchIn(cleanText(scoreboardTitle)))
+        val server = hypixelLocation
+        inSkyBlock = onHypixel && (server?.inSkyBlock ?: (scoreboardObjective == SKYBLOCK_OBJECTIVE ||
+            skyBlockTitle.containsMatchIn(cleanText(scoreboardTitle))))
         if (!inSkyBlock) {
             if (wasInSkyBlock) clearSkyBlock()
             return
         }
         val location = SkyBlockIsland.location(scoreboardLines, tabLines)
-        if (island != location.island) {
+        val nextIsland = HypixelIslandModes.resolve(server?.mode, location.island)
+        if (island != nextIsland) {
             chatCold = null
             cold = null
             tabCommissions = emptyMap()
@@ -172,7 +183,7 @@ class SkyBlockState {
             commissions = emptyMap()
             secrets = null
         }
-        island = location.island
+        island = nextIsland
         area = location.area
         dungeonFloor = location.floor
     }

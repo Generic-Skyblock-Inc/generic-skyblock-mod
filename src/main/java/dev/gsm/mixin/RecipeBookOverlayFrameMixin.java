@@ -14,9 +14,4 @@ abstract class RecipeBookOverlayFrameMixin {
     private void gsm$beginOverlayFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
         ContainerOverlays.beginFrame((AbstractRecipeBookScreen<?>) (Object) this);
     }
-
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("TAIL"))
-    private void gsm$drawRestoreChip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
-        ContainerOverlays.drawRestoreChip((AbstractRecipeBookScreen<?>) (Object) this, graphics, mouseX, mouseY);
-    }
 }

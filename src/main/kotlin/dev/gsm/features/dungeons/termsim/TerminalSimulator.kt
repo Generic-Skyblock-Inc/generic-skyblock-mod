@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.features.dungeons.TerminalType
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.JsonStore
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -13,7 +14,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
-import net.minecraft.network.chat.Component
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
@@ -51,7 +51,7 @@ internal object TerminalSimulator {
                 val name = StringArgumentType.getString(context, "terminal")
                 val mode = TermSimMode.parse(name)
                 if (mode == null) {
-                    context.source.sendError(Component.literal("unknown terminal $name"))
+                    context.source.sendError(ClientFeedback.chatError("unknown terminal $name"))
                     0
                 } else {
                     context.source.client.schedule { open(mode) }

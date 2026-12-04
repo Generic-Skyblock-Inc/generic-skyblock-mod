@@ -13,7 +13,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.itemlist.RecipeScreen
-import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayPresses
 import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.ui.hud.HudContent
@@ -162,8 +161,7 @@ internal object ContainerSearch : Feature(
     internal fun storageBarRect(screen: AbstractContainerScreen<*>): HudRect? {
         if (!enabled || !SkijaNatives.isReady) return null
         val preferred = ContainerSearchBar.rect(bar.bounds, viewport(screen))
-        val header = ContainerPanelBounds(0, 0, screen.width, ContainerOverlays.TOP_BAR)
-        return ContainerSearchBar.place(preferred, screen.width, screen.height, listOf(header))
+        return ContainerSearchBar.place(preferred, screen.width, screen.height, emptyList())
     }
 
     internal fun recipeBarRect(screen: Screen, occupied: List<ContainerPanelBounds> = emptyList()): HudRect? {

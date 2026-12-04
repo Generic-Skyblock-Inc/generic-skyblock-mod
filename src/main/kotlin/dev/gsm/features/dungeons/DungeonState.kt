@@ -11,6 +11,9 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntityEvent
+import net.minecraft.world.entity.monster.zombie.Zombie
 
 internal enum class DungeonClass(val color: Int) {
     ARCHER(0xDCA656), BERSERK(0xDC7775), MAGE(0x78AFE6), HEALER(0xD88BBC), TANK(0x80C985),
@@ -42,10 +45,12 @@ internal object DungeonState {
     private var knownPuzzles = 0
     private var startedAt: Long? = null
     private var endedAt: Long? = null
+    private var bus: EventBus? = null
 
     private val startCountdown = Regex("""(?:Dungeon starts in|Starting in) ([1-4]) seconds?\.""")
     private val cleared = Regex("""Cleared: (\d+(?:\.\d+)?)%(?: \(\d+\))?(?: [A-S]\+?)?""")
     private val elapsed = Regex("""(?:Time|Time Elapsed):\s*(?:(\d+)h\s*)?(?:(\d+)m\s*)?(\d+)s""")
+    private val defeatedIn = Regex("""☠ Defeated .+ in (?:(\d+)h\s*)?(?:(\d+)m\s*)?(\d+)s(?:\s*\(NEW RECORD!\))?""")
     private val teamRow = Regex(
         """^(?:\[[^]]+]\s+)*([A-Za-z0-9_]{1,16})\s+.*?\((Archer|Berserk(?:er)?|Mage|Healer|Tank|Dead)(?:\s+[IVXLCDM0-9]+)?\)""",
         RegexOption.IGNORE_CASE,
@@ -58,6 +63,7 @@ internal object DungeonState {
     private val batMessage = Regex("""Bat (?:killed|slain|dead)[!.]?""", RegexOption.IGNORE_CASE)
 
     fun register(events: EventBus, skyBlock: SkyBlockState) {
+        bus = events
         val catacombs = setOf(SkyBlockIsland.CATACOMBS)
         events.subscribe<SkyBlockTextUpdateEvent> { onTextUpdate(skyBlock, it) }
         events.subscribe<ChatMessageEvent>(islandScope = catacombs) {
@@ -123,7 +129,7 @@ internal object DungeonState {
         val rows = lines.map { it.trim() }
         var state = progress ?: return
         for (line in rows) {
-            val time = readElapsed(line)
+            val time = readElapsed(elapsed, line)
             if (time != null && !finished) {
                 if (time > 0 && startedAt == null) startedAt = nowMs() - time * 1000L
                 scoreboardSeconds = maxOf(scoreboardSeconds, time)
@@ -187,22 +193,33 @@ internal object DungeonState {
             finish()
             return
         }
-        if (line.startsWith("Time Elapsed:")) {
-            readElapsed(line)?.let {
+        if (DungeonBossParser.completesRun(line)) {
+            readElapsed(defeatedIn, line)?.let {
                 progress = (progress ?: state).copy(elapsedSeconds = it)
                 scoreboardSeconds = it
-                finish()
             }
+            finish()
         }
         if (line == "A Prince falls. +1 Bonus Score") markBonus(events, DungeonBonus.PRINCE)
         if (line == "A Bat has been slain. +1 Bonus Score") markBonus(events, DungeonBonus.BAT)
-        if (line == "Mimic killed!" || line == "Mimic dead!") markBonus(events, DungeonBonus.MIMIC)
         val message = party.matchEntire(line)?.groupValues?.get(1)
         if (message != null) {
             if (mimicMessage.matches(message)) markBonus(events, DungeonBonus.MIMIC, reportedByParty = true)
             if (princeMessage.matches(message)) markBonus(events, DungeonBonus.PRINCE, reportedByParty = true)
             if (batMessage.matches(message)) markBonus(events, DungeonBonus.BAT, reportedByParty = true)
         }
+    }
+
+    @JvmStatic
+    fun onEntityEvent(entity: Entity, eventId: Byte) {
+        if (eventId == EntityEvent.DEATH && entity is Zombie && entity.isBaby) onBabyZombieDeath()
+    }
+
+    internal fun onBabyZombieDeath() {
+        val events = bus ?: return
+        val state = progress ?: return
+        if (finished || state.bossEntered) return
+        markBonus(events, DungeonBonus.MIMIC)
     }
 
     private fun markBonus(events: EventBus, bonus: DungeonBonus, reportedByParty: Boolean = false) {
@@ -237,8 +254,8 @@ internal object DungeonState {
     private fun readCount(line: String, prefix: String): Int? =
         if (line.startsWith(prefix)) line.removePrefix(prefix).toIntOrNull() else null
 
-    private fun readElapsed(line: String): Int? {
-        val match = elapsed.matchEntire(line) ?: return null
+    private fun readElapsed(pattern: Regex, line: String): Int? {
+        val match = pattern.matchEntire(line) ?: return null
         val (hours, minutes, seconds) = match.destructured
         return (hours.toIntOrNull() ?: 0) * 3600 + (minutes.toIntOrNull() ?: 0) * 60 + (seconds.toIntOrNull() ?: 0)
     }

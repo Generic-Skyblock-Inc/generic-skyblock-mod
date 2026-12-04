@@ -5,7 +5,7 @@ import dev.gsm.util.stripFormatting
 
 internal object RainTimerLogic {
     const val ADDED_RAIN_MS = 60_000L
-    private val tabRain = Regex("""^\s*Rain:\s*(.+?)\s*$""")
+    private val tabRain = Regex("""^\s*(?:Rain|Thunder):\s*(.+?)\s*$""")
     private const val NO_RAIN = "No rain!"
     private const val RAIN_ADDED = "You added a minute of rain!"
 

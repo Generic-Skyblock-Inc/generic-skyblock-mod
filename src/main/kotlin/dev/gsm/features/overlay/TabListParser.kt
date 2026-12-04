@@ -23,6 +23,7 @@ internal object TabListParser {
     private const val PLAYERS = "Players"
     private const val BOLD = "§l"
     private val playersColumn = Regex("""(?:Players|Coop|Party) \(\d+\)|Island""")
+    private val guestsHeader = Regex("""Guests \(\d+\)""")
     private val infoColumn = Regex("""(?:Account )?Info""")
     private val eventSections = setOf("Event", "Events", "Election", "Fire Sales", "Fire Sale")
 
@@ -36,6 +37,10 @@ internal object TabListParser {
             if (trimmed.isEmpty()) continue
             if (playersColumn.matches(trimmed)) {
                 readingPlayers = true
+                current = sections.getOrPut(PLAYERS) { MutableSection(PLAYERS, emptyList()) }
+                continue
+            }
+            if (guestsHeader.matches(trimmed)) {
                 current = sections.getOrPut(PLAYERS) { MutableSection(PLAYERS, emptyList()) }
                 continue
             }

@@ -21,15 +21,17 @@ internal object AccessoryHelperLogic {
         "COMMON" to 3, "UNCOMMON" to 5, "RARE" to 8, "EPIC" to 12, "LEGENDARY" to 16, "MYTHIC" to 22,
         "SPECIAL" to 0, "VERY SPECIAL" to 5,
     )
-    private val bagTitle = Regex("Accessory Bag(?: \\((\\d+)/(\\d+)\\))?")
+    private val bagTitle = Regex("(?:\\((?<prefixPage>\\d+)/(?<prefixPages>\\d+)\\) )?Accessory Bag(?: \\((?<suffixPage>\\d+)/(?<suffixPages>\\d+)\\))?")
     private val rarityLine = Regex("(VERY SPECIAL|UNCOMMON|COMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL) (?:DUNGEON )?(?:ACCESSORY|HATCESSORY)")
 
     data class BagPage(val page: Int, val pages: Int)
 
     fun bagPage(title: String): BagPage? {
         val match = bagTitle.matchEntire(stripFormatting(title).trim()) ?: return null
-        val page = match.groupValues[1].toIntOrNull() ?: 1
-        val pages = match.groupValues[2].toIntOrNull() ?: 1
+        val groups = match.groups
+        if (groups["prefixPage"] != null && groups["suffixPage"] != null) return null
+        val page = (groups["prefixPage"] ?: groups["suffixPage"])?.value?.toInt() ?: 1
+        val pages = (groups["prefixPages"] ?: groups["suffixPages"])?.value?.toInt() ?: 1
         return if (page in 1..pages) BagPage(page, pages) else null
     }
 

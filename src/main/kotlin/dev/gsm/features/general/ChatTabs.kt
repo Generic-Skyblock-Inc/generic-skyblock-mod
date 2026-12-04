@@ -8,6 +8,8 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.ChatComponentAccess
 import dev.gsm.mixin.ChatScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
@@ -135,7 +137,7 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "party, guild, co-o
                 hovered -> HOVERED_BACKGROUND
                 else -> BACKGROUND
             }
-            graphics.fill(range.first, top, range.last + 1, top + TAB_HEIGHT, background)
+            graphics.roundedFill(range.first, top, range.last + 1, top + TAB_HEIGHT, background, RoundedBoxes.CONTROL_RADIUS)
             val textColor = if (selected) SELECTED_TEXT else TEXT
             graphics.text(font, tab.label, range.first + PADDING, top + 2, textColor, false)
             val unread = state.unread(tab)

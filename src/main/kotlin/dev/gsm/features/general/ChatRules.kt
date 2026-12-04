@@ -99,7 +99,7 @@ internal object ChatRules : Feature(
             try {
                 ChatRulesLogic.compile(pattern, replacement)
             } catch (error: PatternSyntaxException) {
-                ClientFeedback.sendClientMessage("invalid pattern in chat rule ${index + 1}: ${error.description}")
+                ClientFeedback.sendClientError("invalid pattern in chat rule ${index + 1}: ${error.description}")
                 null
             }
         }
@@ -114,7 +114,7 @@ internal object ChatRules : Feature(
             try {
                 ChatRulesLogic.compileNotification(input)
             } catch (error: PatternSyntaxException) {
-                ClientFeedback.sendClientMessage("notification ${index + 1} has an invalid pattern: ${error.description}")
+                ClientFeedback.sendClientError("notification ${index + 1} has an invalid pattern: ${error.description}")
                 null
             }
         }
@@ -125,7 +125,7 @@ internal object ChatRules : Feature(
         if (slow.isEmpty()) return
         notifications = notifications - slow.toSet()
         for (notification in slow) {
-            ClientFeedback.sendClientMessage("paused notification /${notification.pattern.pattern}/ until edited")
+            ClientFeedback.sendClientError("paused notification /${notification.pattern.pattern}/ until edited")
         }
     }
 
@@ -133,7 +133,7 @@ internal object ChatRules : Feature(
         if (slow.isEmpty()) return
         compiled = compiled - slow.toSet()
         for (rule in slow) {
-            ClientFeedback.sendClientMessage("paused chat rule /${rule.pattern.pattern}/ until edited")
+            ClientFeedback.sendClientError("paused chat rule /${rule.pattern.pattern}/ until edited")
         }
     }
 

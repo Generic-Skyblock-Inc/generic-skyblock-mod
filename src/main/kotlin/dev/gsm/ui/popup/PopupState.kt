@@ -2,19 +2,6 @@ package dev.gsm.ui.popup
 
 enum class PopupStyle { TOAST, BANNER }
 
-enum class ToastCorner(val label: String) {
-    TOP_RIGHT("top right"),
-    TOP_LEFT("top left"),
-    BOTTOM_RIGHT("bottom right"),
-    BOTTOM_LEFT("bottom left");
-
-    companion object {
-        fun parse(value: String): ToastCorner =
-            entries.firstOrNull { it.name.equals(value, ignoreCase = true) || it.label.equals(value, ignoreCase = true) }
-                ?: TOP_RIGHT
-    }
-}
-
 data class PopupEntry(
     val id: Long,
     val style: PopupStyle,

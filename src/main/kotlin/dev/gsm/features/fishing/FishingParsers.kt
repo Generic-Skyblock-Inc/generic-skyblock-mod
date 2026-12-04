@@ -76,6 +76,7 @@ internal object FishingParsers {
         "A swampy mass of slime emerges, the Bayou Sludge!" to "Bayou Sludge",
         "A long snout breaks the surface of the water. It's an Alligator!" to "Alligator",
         "A massive Titanoboa surfaces. Its body stretches as far as the eye can see." to "Titanoboa",
+        "A massive Titanoboa surfaces. It's body stretches as far as the eye can see." to "Titanoboa",
         "You've caused a disturbance in the loch. Could it be... Nessie?" to "Nessie",
         "The Loch Emperor arises from the depths." to "The Loch Emperor",
         "A gang of Liltads!" to "Tadgang",
@@ -110,7 +111,7 @@ internal object FishingParsers {
     )
     val seaCreatures: List<String> = creatureNames.values.distinct().sorted()
     private val commonCatch = Regex("""You (?:caught|reeled in|stumbled upon) an? (.+)[.!]""")
-    private val nameplate = Regex("""(?:\[Lv\.?\s*[\d,]+]\s*)?[^\p{L}]*?(\p{L}[\p{L}' -]*?)(?:\s+([\d,.]+[kKmMbB]?)(?:/([\d,.]+[kKmMbB]?))?\s*[❤♥\p{Co}].*)?""")
+    private val nameplate = Regex("""(?:\[Lv\.?\s*[\d,]+]\s*)?[^\p{L}]*?(\p{L}[\p{L}' -]*?)(?:\s+ᛤ)?(?:\s+([\d,.]+[kKmMbB]?)(?:/([\d,.]+[kKmMbB]?))?\s*[❤♥\p{Co}].*)?""")
     private const val CORRUPTED_PREFIX = "Corrupted "
 
     private val rareDrop = Regex("""(?:VERY |CRAZY )?RARE DROP!\s+(.+?)(?:\s+\(\+[\d,.]+%? .*?Magic Find\))?""")
@@ -250,7 +251,7 @@ internal object FishingParsers {
         val id = rareItemIds[name] ?: treasureItemIds[name]
             ?: name.takeIf { it.startsWith("Music Disc - ") }?.removePrefix("Music Disc - ")?.let(musicDiscIds::get)
             ?: essence.matchEntire(name)?.let { "ESSENCE_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}" }
-            ?: shard.matchEntire(name)?.let { "SHARD_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}" }
+            ?: shard.matchEntire(name)?.let { SkyBlockItemUtil.shardBazaarId(it.groupValues[1]) }
             ?: SkyBlockNumbers.normalizeItemId(name)
         return id.takeIf(String::isNotEmpty)?.let { Drop(it, amount) }
     }

@@ -1,5 +1,8 @@
 package dev.gsm.core.event
 
+import dev.gsm.core.hypixel.HypixelLocation
+import dev.gsm.core.hypixel.HypixelModApi
+import dev.gsm.core.hypixel.HypixelServer
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.mixin.PlayerTabOverlayAccess
@@ -15,7 +18,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
-import net.minecraft.client.multiplayer.resolver.ServerAddress
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
@@ -31,12 +33,14 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
     private var worldIsland: SkyBlockIsland? = null
     private var worldServer: String? = null
     private var ticksUntilRead = 0
+    private var hypixelLocationPending = false
     private var previousSidebar = ScoreboardUpdateEvent("", emptyList())
     private var previousObjectiveName: String? = null
     private var previousTab = TabListUpdateEvent(emptyList())
     private val sidebarOrder = compareByDescending(PlayerScoreEntry::value).thenBy(String.CASE_INSENSITIVE_ORDER, PlayerScoreEntry::owner)
 
     fun register() {
+        HypixelModApi.register(::onHypixelLocation)
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register { client, level -> changeLevel(client, level) }
         ClientPlayConnectionEvents.JOIN.register { _, _, client ->
             val hypixel = onHypixel(client)
@@ -110,10 +114,13 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
         events.post(WorldChangeEvent(previous, level))
     }
 
-    private fun onHypixel(client: Minecraft): Boolean {
-        val ip = client.currentServer?.ip ?: return false
-        val host = ServerAddress.parseString(ip).host.trimEnd('.').lowercase()
-        return host == "hypixel.net" || host.endsWith(".hypixel.net")
+    private fun onHypixel(client: Minecraft): Boolean =
+        HypixelServer.matches(client.currentServer?.ip, client.connection?.serverBrand())
+
+    private fun onHypixelLocation(location: HypixelLocation) {
+        skyBlock.onHypixelLocation(location)
+        hypixelLocationPending = true
+        ticksUntilRead = 0
     }
 
     private fun reset(hypixel: Boolean) {
@@ -125,6 +132,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
         previousObjectiveName = null
         previousTab = TabListUpdateEvent(emptyList())
         ticksUntilRead = 0
+        hypixelLocationPending = false
     }
 
     private fun allowChat(message: Component, actionbar: Boolean): Boolean {
@@ -174,7 +182,8 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
     internal fun updateText(sidebar: ScoreboardUpdateEvent, tab: TabListUpdateEvent, objectiveName: String? = null) {
         val sidebarChanged = sidebar != previousSidebar || objectiveName != previousObjectiveName
         val tabChanged = tab != previousTab
-        if (!sidebarChanged && !tabChanged) return
+        if (!sidebarChanged && !tabChanged && !hypixelLocationPending) return
+        hypixelLocationPending = false
 
         val wasInSkyBlock = skyBlock.inSkyBlock
         val previousIsland = skyBlock.island

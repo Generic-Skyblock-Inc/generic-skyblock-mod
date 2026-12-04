@@ -109,7 +109,7 @@ internal object StatusHud : Feature(
         val lines = buildList {
             if (showPurse.value) {
                 val purse = if (preview) 12_345_678.9 else state.purse ?: status?.purse
-                add(line("Purse", purse?.let(purseFormat::format), HudText.YELLOW))
+                add(line("Purse", purse?.let(purseFormat::format), HudText.COINS))
             }
             if (showBits.value) {
                 val bits = if (preview) 2_450L else state.bits ?: status?.bits
@@ -180,12 +180,12 @@ internal object StatusHud : Feature(
 
     private fun buffLine(label: String, buff: PlayerStatusParser.Buff?, warning: Duration): HudLine = when (buff) {
         null -> line(label, null)
-        PlayerStatusParser.Buff.Inactive -> line(label, "Inactive", HudText.RED)
-        is PlayerStatusParser.Buff.Active -> line(label, buff.text, if (buff.remaining < warning) HudText.RED else HudText.GREEN)
+        PlayerStatusParser.Buff.Inactive -> line(label, "Inactive", HudText.BAD)
+        is PlayerStatusParser.Buff.Active -> line(label, buff.text, if (buff.remaining < warning) HudText.BAD else HudText.GOOD)
     }
 
-    private fun line(label: String, value: String?, color: Int = HudText.WHITE): HudLine =
-        HudLine(listOf(HudSpan("$label: ", HudText.GRAY), HudSpan(value ?: "Unknown", if (value == null) HudText.GRAY else color)))
+    private fun line(label: String, value: String?, color: Int = HudText.VALUE): HudLine =
+        HudLine(listOf(HudSpan("$label: ", HudText.LABEL), HudSpan(value ?: "Unknown", if (value == null) HudText.MUTED else color)))
 }
 
 internal class ClickRateTracker {

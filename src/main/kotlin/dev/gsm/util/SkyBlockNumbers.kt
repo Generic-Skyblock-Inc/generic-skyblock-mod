@@ -1,5 +1,7 @@
 package dev.gsm.util
 
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+
 object SkyBlockNumbers {
     private val decimalNumber = Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)")
     private val groupedInteger = Regex("""[+-]?[0-9]{1,3}(?:(?:,\h*+|\h++)[0-9]{3})++""")
@@ -79,8 +81,8 @@ object SkyBlockNumbers {
 
         val essence = essenceName.matchEntire(name)?.groupValues?.get(1)?.let(::itemId)
         if (!essence.isNullOrEmpty()) return listOf("ESSENCE_$essence", id)
-        val shard = shardName.matchEntire(name)?.groupValues?.get(1)?.let(::itemId)
-        if (!shard.isNullOrEmpty()) return listOf("SHARD_$shard", id)
+        val shard = shardName.matchEntire(name)?.groupValues?.get(1)?.let(SkyBlockItemUtil::shardBazaarId)
+        if (shard != null) return listOf(shard, id)
         return if (enchantment == null) listOf(id) else listOf(id, enchantment)
     }
 

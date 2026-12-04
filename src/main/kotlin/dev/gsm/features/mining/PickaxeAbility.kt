@@ -17,6 +17,8 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -84,25 +86,25 @@ internal object PickaxeAbility : Feature(
             val shown = (if (preview) MiningParsers.Fuel(2_850, 3_000) else fuel) ?: return@registerCustomHud null
             val ratio = shown.current.toDouble() / shown.capacity
             val tint = when {
-                ratio <= LOW_FUEL -> HudText.RED
-                ratio <= HALF_FUEL -> HudText.YELLOW
-                else -> HudText.GREEN
+                ratio <= LOW_FUEL -> HudText.BAD
+                ratio <= HALF_FUEL -> HudText.WARN
+                else -> HudText.GOOD
             }
             HudText.value("fuel", "${formatCoins(shown.current.toDouble())}/${formatCoins(shown.capacity.toDouble())}", tint)
         }
         HudManager.registerCustomHud(this, display) { preview ->
-            if (preview) return@registerCustomHud HudText.value("Mining Speed Boost", "~00:45", HudText.YELLOW)
+            if (preview) return@registerCustomHud HudText.value("Mining Speed Boost", "~00:45", HudText.WARN)
             val now = nowMs()
             val (name, timer) = cooldowns.display(now) ?: return@registerCustomHud null
             timer
-                ?: return@registerCustomHud HudText.value(name, "Ready", HudText.GREEN)
+                ?: return@registerCustomHud HudText.value(name, "Ready", HudText.GOOD)
             val left = timer.until?.minus(now)
             val status = when {
                 left == null -> formatDuration(now - timer.started) + " elapsed"
                 left <= 0 -> "Ready"
                 else -> (if (timer.reported) "" else "~") + formatDuration(left + 999)
             }
-            val tint = if (left != null && left <= 0) HudText.GREEN else HudText.YELLOW
+            val tint = if (left != null && left <= 0) HudText.GOOD else HudText.WARN
             HudText.value(name, status, tint)
         }
     }
@@ -122,8 +124,10 @@ internal object PickaxeAbility : Feature(
         val left = graphics.guiWidth() / 2 - CROSSHAIR_BAR_WIDTH / 2
         val top = graphics.guiHeight() / 2 + CROSSHAIR_BAR_OFFSET
         val filled = (CROSSHAIR_BAR_WIDTH * progress).toInt()
-        graphics.fill(left - 1, top - 1, left + CROSSHAIR_BAR_WIDTH + 1, top + CROSSHAIR_BAR_HEIGHT + 1, CROSSHAIR_BAR_BACKGROUND)
-        graphics.fill(left, top, left + filled, top + CROSSHAIR_BAR_HEIGHT, crosshairColor.value)
+        graphics.roundedFill(
+            left - 1, top - 1, left + CROSSHAIR_BAR_WIDTH + 1, top + CROSSHAIR_BAR_HEIGHT + 1, CROSSHAIR_BAR_BACKGROUND, RoundedBoxes.CONTROL_RADIUS,
+        )
+        graphics.roundedFill(left, top, left + filled, top + CROSSHAIR_BAR_HEIGHT, crosshairColor.value, RoundedBoxes.CONTROL_RADIUS)
     }
 
     private fun tick(client: Minecraft) {

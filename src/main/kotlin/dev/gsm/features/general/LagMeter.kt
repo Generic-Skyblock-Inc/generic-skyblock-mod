@@ -44,8 +44,8 @@ internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from ti
             val silent = meter.sinceLastUpdate(now)
             if (silent != null && silent >= stallAfter.value) {
                 add(HudLine(listOf(
-                    HudSpan("no server tick: ", HudText.GRAY),
-                    HudSpan(String.format(Locale.ROOT, "%.1fs", silent / 1000.0), HudText.RED),
+                    HudSpan("no server tick: ", HudText.LABEL),
+                    HudSpan(String.format(Locale.ROOT, "%.1fs", silent / 1000.0), HudText.BAD),
                 )))
             }
         }
@@ -53,14 +53,14 @@ internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from ti
     }
 
     private fun tpsLine(tps: Double) = HudLine(listOf(
-        HudSpan("server tps: ", HudText.GRAY),
+        HudSpan("server tps: ", HudText.LABEL),
         HudSpan(String.format(Locale.ROOT, "%.1f", tps), tpsColor(tps)),
     ))
 
     private fun tpsColor(tps: Double): Int = when {
-        tps >= GOOD_TPS -> HudText.GREEN
-        tps >= OKAY_TPS -> HudText.YELLOW
-        else -> HudText.RED
+        tps >= GOOD_TPS -> HudText.GOOD
+        tps >= OKAY_TPS -> HudText.WARN
+        else -> HudText.BAD
     }
 
     private const val PREVIEW_TPS = 19.9

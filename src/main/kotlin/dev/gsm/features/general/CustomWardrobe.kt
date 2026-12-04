@@ -10,7 +10,9 @@ import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.slotStack
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
@@ -64,10 +66,6 @@ internal object CustomWardrobe : Feature(
         }
     }
 
-    override fun isDismissed(screen: AbstractContainerScreen<*>) = enabled && target.isDismissed(screen)
-
-    override fun restore(screen: AbstractContainerScreen<*>) = target.restore(screen)
-
     override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
         val cards = CustomWardrobeLogic.layout(screen.width, top())
         val card = cards.firstOrNull { it.contains(mouseX, mouseY) }
@@ -88,7 +86,7 @@ internal object CustomWardrobe : Feature(
 
     private fun isPane(stack: ItemStack): Boolean = stack.item in panes
 
-    private fun top(): Int = ContainerOverlays.TOP_BAR + 8
+    private fun top(): Int = ContainerOverlays.MARGIN
 
     private fun navButtons(screen: AbstractContainerScreen<*>, cards: List<WardrobeCard>): List<NavButton> {
         val y = (cards.maxOfOrNull { it.y + it.height } ?: top()) + NAV_GAP
@@ -101,7 +99,7 @@ internal object CustomWardrobe : Feature(
 
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         val font = Minecraft.getInstance().font
-        ContainerOverlays.drawFrame(graphics, screen, screen.title.string, "click a set to equip", mouseX, mouseY)
+        ContainerOverlays.drawBackdrop(graphics, screen)
         val page = CustomWardrobeLogic.page(screen.title.string)
         val cards = CustomWardrobeLogic.layout(screen.width, top())
         for (card in cards) {
@@ -112,8 +110,7 @@ internal object CustomWardrobe : Feature(
                 WardrobeSlotState.LOCKED -> UiTheme.error
                 else -> if (hovered) UiTheme.accent else UiTheme.outline
             }
-            graphics.fill(card.x, card.y, card.x + card.width, card.y + card.height, if (hovered) UiTheme.hover else UiTheme.raised)
-            graphics.outline(card.x, card.y, card.width, card.height, border)
+            RoundedBoxes.outlined(graphics, card.x, card.y, card.x + card.width, card.y + card.height, if (hovered) UiTheme.hover else UiTheme.raised, border)
             val label = CustomWardrobeLogic.slotNumber(page, card.index).toString()
             graphics.text(font, label, card.x + (card.width - font.width(label)) / 2, card.y + 2, UiTheme.secondary, false)
             val pieceX = card.x + (card.width - CustomWardrobeLogic.PIECE_SIZE) / 2
@@ -132,7 +129,7 @@ internal object CustomWardrobe : Feature(
         val nav = navButtons(screen, cards)
         for (button in nav) {
             val hovered = button.contains(mouseX, mouseY)
-            graphics.fill(button.x, button.y, button.x + NAV_SIZE, button.y + NAV_SIZE, if (hovered) UiTheme.hover else UiTheme.raised)
+            graphics.roundedFill(button.x, button.y, button.x + NAV_SIZE, button.y + NAV_SIZE, if (hovered) UiTheme.hover else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
             graphics.text(font, button.nav.glyph, button.x + (NAV_SIZE - font.width(button.nav.glyph)) / 2, button.y + 4,
                 if (hovered) UiTheme.text else UiTheme.secondary, false)
         }
@@ -145,10 +142,6 @@ internal object CustomWardrobe : Feature(
     }
 
     private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {
-        if (ContainerOverlays.hitsVanillaButton(screen, click.x, click.y)) {
-            target.dismiss(screen)
-            return
-        }
         if (click.button != OverlayButton.LEFT || !screen.menu.carried.isEmpty) return
         val cards = CustomWardrobeLogic.layout(screen.width, top())
         navButtons(screen, cards).firstOrNull { it.contains(click.x, click.y) }?.let {

@@ -51,7 +51,7 @@ internal object GsmUiInit {
         when (SkijaNatives.state) {
             SkijaNatives.State.Ready -> open(Minecraft.getInstance())
             SkijaNatives.State.Pending -> ClientFeedback.sendClientMessage("menu still loading, try again in a moment")
-            is SkijaNatives.State.Unavailable -> ClientFeedback.sendClientMessage("menu unavailable, skija natives failed to load")
+            is SkijaNatives.State.Unavailable -> ClientFeedback.sendClientError("menu unavailable, skija natives failed to load")
         }
     }
 }

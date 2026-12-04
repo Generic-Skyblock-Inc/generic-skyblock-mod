@@ -29,7 +29,6 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.component.DataComponents
-import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.inventory.ChestMenu
 import org.slf4j.LoggerFactory
@@ -138,17 +137,17 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
                 val millis = ReminderDurationArgument.get(context, "time")
                 val text = StringArgumentType.getString(context, "text").trim()
                 if (text.isEmpty()) {
-                    context.source.sendError(Component.literal("use /gsm remind <time like 1h30m> <text>"))
+                    context.source.sendError(ClientFeedback.chatError("use /gsm remind <time like 1h30m> <text>"))
                     return@executes 0
                 }
                 if (!enabled) {
-                    context.source.sendError(Component.literal("turn on reminders first"))
+                    context.source.sendError(ClientFeedback.chatError("turn on reminders first"))
                     return@executes 0
                 }
                 val now = System.currentTimeMillis()
                 val dueAt = ReminderParsers.deadlineAfter(now, millis)
                 if (dueAt == null) {
-                    context.source.sendError(Component.literal("reminder time is too far away"))
+                    context.source.sendError(ClientFeedback.chatError("reminder time is too far away"))
                     return@executes 0
                 }
                 updateCustom(context, "reminding you in ${ReminderParsers.formatRemaining(millis)}") {
@@ -158,33 +157,33 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
 
     private fun updateCustom(context: CommandContext<FabricClientCommandSource>, message: String, change: () -> Unit): Int {
         if (!ensureLoaded()) {
-            context.source.sendError(Component.literal("couldnt read reminders"))
+            context.source.sendError(ClientFeedback.chatError("couldnt read reminders"))
             return 0
         }
         val previous = book.all()
         change()
         if (!save()) {
             book.load(previous)
-            context.source.sendError(Component.literal("couldnt save reminders"))
+            context.source.sendError(ClientFeedback.chatError("couldnt save reminders"))
             return 0
         }
-        context.source.sendFeedback(Component.literal(message))
+        context.source.sendFeedback(ClientFeedback.chatMessage(message))
         return 1
     }
 
     private fun listReminders(context: CommandContext<FabricClientCommandSource>): Int {
         if (!ensureLoaded()) {
-            context.source.sendError(Component.literal("couldnt read reminders"))
+            context.source.sendError(ClientFeedback.chatError("couldnt read reminders"))
             return 0
         }
         val now = System.currentTimeMillis()
         val pending = book.all().sortedBy(Reminder::dueAt)
         if (pending.isEmpty()) {
-            context.source.sendFeedback(Component.literal("no reminders"))
+            context.source.sendFeedback(ClientFeedback.chatMessage("no reminders"))
             return 1
         }
         for (reminder in pending) {
-            context.source.sendFeedback(Component.literal("${ReminderParsers.formatRemaining(reminder.dueAt - now)}, ${reminder.label}"))
+            context.source.sendFeedback(ClientFeedback.chatMessage("${ReminderParsers.formatRemaining(reminder.dueAt - now)}, ${reminder.label}"))
         }
         return 1
     }

@@ -11,6 +11,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.general.GsmSettings
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.UiFont
+import dev.gsm.ui.skija.roundedFill
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -146,6 +147,9 @@ object HudManager {
     fun registerSidebarHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
         add(HudWidget(feature, setting, HudLayoutRole.SIDEBAR, renderer, everyFrame = true))
 
+    fun registerOverlayHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
+        add(HudWidget(feature, setting, HudLayoutRole.OVERLAY, renderer, everyFrame = false))
+
     private fun add(widget: HudWidget): HudWidget {
         val feature = widget.feature
         val setting = widget.setting
@@ -248,7 +252,7 @@ object HudManager {
         placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?, pinned: HudElementSetting?,
         reserved: (Placement) -> HudRect,
     ): List<HudRect> {
-        val (fixed, flowing) = placements.partition {
+        val (fixed, flowing) = placements.filter { it.widget.layoutRole != HudLayoutRole.OVERLAY }.partition {
             it.widget.setting === pinned || it.bounds != it.widget.setting.defaultValue ||
                 (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.feature.enabled)
         }
@@ -296,7 +300,7 @@ object HudManager {
                 pose.translate(rect.x, rect.y)
                 pose.scale(scale, scale)
                 if (ARGB.alpha(style.background) > 0 && !dimmed) {
-                    graphics.fill(0, 0, ceil(rect.width / scale).toInt(), ceil(rect.height / scale).toInt(), style.background)
+                    graphics.roundedFill(0, 0, ceil(rect.width / scale).toInt(), ceil(rect.height / scale).toInt(), style.background)
                 }
                 for (span in checkNotNull(measurement).spans) {
                     graphics.text(font, span.text, span.x.roundToInt(), span.y.roundToInt(), textColor(span.color, dimmed), style.shadow)
@@ -314,7 +318,7 @@ object HudManager {
             hudFont = hudFont,
             menuFont = GsmSettings.menuFont,
             font = hudFont.description,
-            shadow = GsmSettings.hudShadow.value,
+            shadow = HudText.keepsShadow(GsmSettings.hudShadow.value, GsmSettings.hudOpacity.value),
             background = ARGB.color((GsmSettings.hudOpacity.value * 255).roundToInt(), 0),
             forceUnicode = options.forceUnicodeFont().get(),
             japaneseGlyphVariants = options.japaneseGlyphVariants().get(),

@@ -14,6 +14,7 @@ import dev.gsm.features.farming.PlotsWidgetLogic.Bounds
 import dev.gsm.features.farming.PlotsWidgetLogic.Cell
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.drawFittedSlotBadge
@@ -89,8 +90,7 @@ internal object PlotsWidget : Feature(
         val cells = PlotsWidgetLogic.cells(infested(), counts.known, sprays, currentPlot?.name)
         val graphics = event.graphics
         val font = Minecraft.getInstance().font
-        graphics.fill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, ColorUtil.withAlpha(PANEL, 0xE6))
-        graphics.outline(bounds.x, bounds.y, bounds.width, bounds.height, BORDER)
+        RoundedBoxes.outlined(graphics, bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, ColorUtil.withAlpha(PANEL, 0xE6), BORDER)
         graphics.text(font, "plots", bounds.x + PlotsWidgetLogic.PADDING, bounds.y + PlotsWidgetLogic.PADDING, HudText.WHITE, false)
         val hovered = PlotsWidgetLogic.cellAt(bounds, event.mouseX.toDouble(), event.mouseY.toDouble())
         for (cell in cells) drawCell(graphics, bounds, cell, cell.index == hovered, now)

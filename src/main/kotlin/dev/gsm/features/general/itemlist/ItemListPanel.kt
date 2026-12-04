@@ -7,7 +7,9 @@ import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.render.ContainerSearchState
 import dev.gsm.features.render.SearchFocus
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ContainerPanelBounds
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -130,10 +132,9 @@ internal class ItemListPanel(
         val buildFailed = catalogBuild?.catalog?.isCompletedExceptionally == true
         val font = client.font
         graphics.nextStratum()
-        graphics.fill(current.x, current.y, current.x + current.width, current.y + current.height, PANEL_COLOR)
-        graphics.outline(current.x, current.y, current.width, current.height, UiTheme.outline)
+        RoundedBoxes.outlined(graphics, current.x, current.y, current.x + current.width, current.y + current.height, PANEL_COLOR, UiTheme.outline)
         val gripHovered = resizing || current.edgeContains(mouseX, mouseY)
-        graphics.fill(current.x, current.y + 1, current.x + 2, current.y + current.height - 1, if (gripHovered) UiTheme.accent else UiTheme.edge)
+        graphics.roundedFill(current.x, current.y + GRIP_INSET, current.x + 2, current.y + current.height - GRIP_INSET, if (gripHovered) UiTheme.accent else UiTheme.edge, RoundedBoxes.CONTROL_RADIUS)
         if (gripHovered) graphics.requestCursor(CursorTypes.RESIZE_EW)
         if (index == null || catalog == null) {
             visible = emptyList()
@@ -298,8 +299,8 @@ internal class ItemListPanel(
                 PanelControl.FAV -> if (bounds.width >= font.width("fav") + 2) "fav" else "f"
             }
             val selected = control == PanelControl.FAV && onlyFavourites
-            graphics.fill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
-                if (selected) UiTheme.selected else if (available && hovered) UiTheme.hover else UiTheme.raised)
+            graphics.roundedFill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
+                if (selected) UiTheme.selected else if (available && hovered) UiTheme.hover else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
             graphics.text(font, label, bounds.x + (bounds.width - font.width(label)) / 2, bounds.y + 2,
                 if (available) UiTheme.text else UiTheme.muted, false)
             if (hovered) {
@@ -332,8 +333,8 @@ internal class ItemListPanel(
         val left = layout.x + ItemListLogic.PADDING
         val right = layout.x + layout.width - ItemListLogic.PADDING
         val top = layout.searchY
-        graphics.fill(left, top, right, top + ItemListLogic.SEARCH_HEIGHT, UiTheme.input)
-        graphics.outline(left, top, right - left, ItemListLogic.SEARCH_HEIGHT, if (search.active) UiTheme.accent else UiTheme.edge)
+        RoundedBoxes.outlined(graphics, left, top, right, top + ItemListLogic.SEARCH_HEIGHT, UiTheme.input,
+            if (search.active) UiTheme.accent else UiTheme.edge, RoundedBoxes.CONTROL_RADIUS)
         val prompt = search.query.isEmpty()
         val count = if (layout.columns > 2) matches.toString() else ""
         val textWidth = (right - left - 6 - if (count.isEmpty()) 0 else font.width(count) + 4).coerceAtLeast(0)
@@ -357,5 +358,6 @@ internal class ItemListPanel(
     private companion object {
         val logger = LoggerFactory.getLogger(ItemListPanel::class.java)
         val PANEL_COLOR = UiTheme.panel and 0x00FFFFFF or (0xD8 shl 24)
+        const val GRIP_INSET = RoundedBoxes.PANEL_RADIUS.toInt()
     }
 }

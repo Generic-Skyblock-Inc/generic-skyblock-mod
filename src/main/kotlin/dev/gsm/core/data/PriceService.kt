@@ -2,6 +2,7 @@ package dev.gsm.core.data
 
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.net.BoundedBody
+import dev.gsm.core.net.GsmBackendUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,7 @@ class PriceService internal constructor(
 ) : AutoCloseable {
     constructor() : this(
         "https://api.hypixel.net/v2/skyblock/bazaar",
-        listOf("https://moulberry.codes/lowestbin.json", "https://hysky.de/api/auctions/lowestbins"),
+        listOf("${GsmBackendUrl.resolve()}/api/prices/lowestbin", "https://api.eliteskyblock.com/resources/auctions/neu"),
         BinHistoryStore({ GsmPaths.default.run { resolveFile(binHistoryFile) } }),
     )
 

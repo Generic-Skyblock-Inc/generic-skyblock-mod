@@ -55,7 +55,7 @@ internal object VanquisherAlert : Feature(
         if (parser.observeChat(event.plain, now) != ChatNotice.Vanquisher) return
         val position = Minecraft.getInstance().player?.blockPosition()
         PopupManager.banner(
-            "Vanquisher", "Spawning nearby", HudText.RED,
+            "Vanquisher", "Spawning nearby", HudText.WARN,
             sound = SoundEvents.PLAYER_LEVELUP,
             tag = "crimson_isle:vanquisher",
         )

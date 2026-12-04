@@ -28,6 +28,7 @@ import net.minecraft.core.component.DataComponents
 import net.minecraft.util.ARGB
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.item.ItemStack
 
 @GsmFeature
 internal object PestHighlighter : Feature(
@@ -73,9 +74,15 @@ internal object PestHighlighter : Feature(
         contestCrop = GardenSuiteLogic.jacobContest(GsmMod.skyBlock.scoreboardLines)?.crop
         val activeContest = contestCrop.takeIf { contest.value }
         val vinylCrop = PestHighlighterLogic.vinylCrop(playingVinyl).takeIf { vinyl.value }
-        val found = level.entitiesForRendering().mapNotNull { entity ->
-            val stand = entity as? ArmorStand ?: return@mapNotNull null
-            pestOf(stand)?.let { Tracked(stand, it) }
+        val stands = level.entitiesForRendering().filterIsInstance<ArmorStand>()
+        val nametags = stands.mapNotNull { stand ->
+            stand.customName?.string?.let(PestHighlighterLogic::pestFromNametag)?.let { Tracked(stand, it) }
+        }
+        val found = stands.mapNotNull { stand ->
+            val head = stand.getItemBySlot(EquipmentSlot.HEAD)
+            if (head.isEmpty) return@mapNotNull null
+            val pest = pestFromHead(head) ?: nearestNametag(stand, nametags) ?: return@mapNotNull null
+            Tracked(stand, pest)
         }
         tracked = found
         colors = found.map { it.pest }.distinct().associateWith { pest ->
@@ -87,12 +94,15 @@ internal object PestHighlighter : Feature(
         }
     }
 
-    private fun pestOf(stand: ArmorStand): Pest? {
-        val head = stand.getItemBySlot(EquipmentSlot.HEAD)
-        if (head.isEmpty) return null
+    private fun pestFromHead(head: ItemStack): Pest? {
         val profile = head.get(DataComponents.PROFILE)?.partialProfile() ?: return null
         return profile.properties().get("textures").firstNotNullOfOrNull { PestHighlighterLogic.pestFromTexture(it.value()) }
     }
+
+    private fun nearestNametag(stand: ArmorStand, nametags: List<Tracked>): Pest? =
+        nametags.minByOrNull { it.stand.distanceToSqr(stand) }
+            ?.takeIf { it.stand.distanceToSqr(stand) <= NAMETAG_RANGE * NAMETAG_RANGE }
+            ?.pest
 
     private fun render(event: WorldRenderEvent) {
         val current = tracked
@@ -146,6 +156,7 @@ internal object PestHighlighter : Feature(
 
     private const val SCAN_TICKS = 10
     private const val BOX_INFLATE = 0.25
+    private const val NAMETAG_RANGE = 3.0
     private const val CONTEST_COLOR = 0x55FF55
     private const val VINYL_COLOR = 0x00AAAA
     private const val PLAYING_COLOR = 0xFFFF55

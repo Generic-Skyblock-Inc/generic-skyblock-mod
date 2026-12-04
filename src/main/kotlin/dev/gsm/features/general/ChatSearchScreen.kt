@@ -1,6 +1,8 @@
 package dev.gsm.features.general
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
@@ -57,7 +59,7 @@ internal class ChatSearchScreen(private val parent: Screen?) : Screen(Component.
         for ((row, entry) in shown.withIndex()) {
             val y = listTop + row * ROW_HEIGHT
             if (scroll + row == selected || (mouseY in y until y + ROW_HEIGHT && mouseX in MARGIN until right)) {
-                graphics.fill(MARGIN, y, right, y + ROW_HEIGHT, HOVER)
+                graphics.roundedFill(MARGIN, y, right, y + ROW_HEIGHT, HOVER, RoundedBoxes.CONTROL_RADIUS)
             }
             val stamp = TIME.format(entry.time)
             graphics.text(font, stamp, MARGIN + 2, y + 1, MUTED, false)

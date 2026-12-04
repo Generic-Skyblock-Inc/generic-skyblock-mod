@@ -20,8 +20,8 @@ internal object MiningParsers {
     private val ready = Regex("""(.+?) is now available!""")
     val baseCooldownSeconds = mapOf(
         "Mining Speed Boost" to 120, "Pickobulus" to 60, "Tunnel Vision" to 120,
-        "Maniac Miner" to 120, "Gemstone Infusion" to 120, "Sheer Force" to 120,
-        "Anomalous Desire" to 120,
+        "Maniac Miner" to 60, "Gemstone Infusion" to 140, "Sheer Force" to 120,
+        "Anomalous Desire" to 120, "Vein Seeker" to 60, "Hazardous Miner" to 140,
     )
 
     fun isMineshaftSpawn(raw: String): Boolean =

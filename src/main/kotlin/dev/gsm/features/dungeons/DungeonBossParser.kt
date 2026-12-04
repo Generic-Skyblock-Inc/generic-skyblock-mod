@@ -35,7 +35,7 @@ internal object DungeonBossParser {
     private val keyPickup = Regex("""RIGHT CLICK on (the BLOOD DOOR|a WITHER door) to open it\. This key can only be used to open 1 door!""")
     private val doorOpened = Regex("""(?:\[[^]\r\n]+]\s+)?(\w+) opened a (WITHER|Blood) door!""")
     private val leap = Regex("""You have teleported to ([A-Za-z0-9_]{1,16})!""")
-    private val runCompleted = Regex("""Time Elapsed:\s*(?:\d+h\s*)?(?:\d+m\s*)?\d+s""")
+    private val runCompleted = Regex("""☠ Defeated .+|Team Score: \d+ \([A-Za-z+]{1,2}\)(?:\s*\(NEW RECORD!\))?""")
     private val blessing = Regex("""\bBlessing of (Power|Life|Wisdom|Stone|Time) ([IVX]+)\b""")
     private val blessingsByName = DungeonBlessing.entries.associateBy(DungeonBlessing::label)
 
@@ -64,6 +64,8 @@ internal object DungeonBossParser {
         leap.matchEntire(line)?.let { return DungeonBossMessage.Leap(it.groupValues[1]) }
         return DungeonBossMessage.RunCompleted.takeIf { runCompleted.matches(line) }
     }
+
+    fun completesRun(raw: String): Boolean = runCompleted.matches(stripFormatting(raw).trim())
 
     fun isDefeat(raw: String): Boolean = when (stripFormatting(raw).trim()) {
         "☠ Defeat ☠", "DEFEAT" -> true

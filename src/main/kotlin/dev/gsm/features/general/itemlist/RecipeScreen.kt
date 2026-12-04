@@ -6,7 +6,9 @@ import dev.gsm.core.repo.NeuItem
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.features.render.ContainerSearchBar
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerPanelBounds
 import kotlin.math.ceil
@@ -30,14 +32,15 @@ internal class RecipeButton<T>(val action: T, val x: Int, val y: Int, val width:
             hovered -> UiTheme.hover
             else -> UiTheme.raised
         }
-        graphics.fill(x, y, x + width, y + height, background)
-        if (selected) graphics.fill(x, y + height - 1, x + width, y + height, UiTheme.accent)
+        graphics.roundedFill(x, y, x + width, y + height, background, RoundedBoxes.CONTROL_RADIUS)
+        if (selected) graphics.fill(x + UNDERLINE_INSET, y + height - 1, x + width - UNDERLINE_INSET, y + height, UiTheme.accent)
         val textY = y + (height - font.lineHeight + 1) / 2
         graphics.text(font, label, x + (width - font.width(label)) / 2, textY, if (!enabled) UiTheme.muted else if (selected || hovered) UiTheme.text else UiTheme.secondary, false)
     }
 
     companion object {
         const val HEIGHT = 14
+        const val UNDERLINE_INSET = RoundedBoxes.CONTROL_RADIUS.toInt()
     }
 }
 

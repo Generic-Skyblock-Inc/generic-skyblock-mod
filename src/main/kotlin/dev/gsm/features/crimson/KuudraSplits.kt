@@ -81,7 +81,7 @@ internal object KuudraSplits : Feature(
 
     private fun onSupplyPickup(pickup: KuudraTracker.SupplyPickup) {
         val time = splitTime(pickup.elapsedMs)
-        if (supplyTimes.value) ClientFeedback.sendClientMessage(KuudraSupplyTimes.chatLine(pickup, time))
+        if (supplyTimes.value) ClientFeedback.sendClientMessage(KuudraSupplyTimes.chatLine(pickup, time), listOf(pickup.player))
         if (announceSupplyTime.value && pickup.own) ClientFeedback.sendPartyChat(KuudraSupplyTimes.partyLine(pickup, time))
     }
 

@@ -32,7 +32,7 @@ internal object SackValue : Feature(
                 .firstNotNullOfOrNull { id -> EconomyPrices.sellValue(snapshot, id, npc?.price(id)) }
         }
         val line = SackValueLogic.message(totals, minimumValue.value) ?: return
-        val incomplete = if (totals.unpriced > 0) " §8(${totals.unpriced} unpriced)" else ""
+        val incomplete = if (totals.unpriced > 0) " (${totals.unpriced} unpriced)" else ""
         ClientFeedback.sendClientMessage(line + incomplete)
     }
 }
@@ -65,9 +65,9 @@ internal object SackValueLogic {
         val greatest = maxOf(totals.added, totals.removed)
         if (greatest <= 0.0 || greatest < minimum) return null
         val parts = buildList {
-            if (totals.added > 0.0) add("§a+${formatCoins(totals.added)}")
-            if (totals.removed > 0.0) add("§c-${formatCoins(totals.removed)}")
+            if (totals.added > 0.0) add("+${formatCoins(totals.added)}")
+            if (totals.removed > 0.0) add("-${formatCoins(totals.removed)}")
         }
-        return "§7sacks ${parts.joinToString("§7, ")} §7coins"
+        return "sacks ${parts.joinToString(", ")} coins"
     }
 }

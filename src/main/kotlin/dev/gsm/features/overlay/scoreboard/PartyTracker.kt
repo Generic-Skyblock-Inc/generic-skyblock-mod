@@ -15,7 +15,7 @@ internal class PartyTracker {
 
     private val rules: List<Rule> = buildList {
         disbands.forEach { add(Rule(it) { _, _ -> clearParty() }) }
-        add(Rule(Regex("""You have joined $MEMBER['’]s party!""")) { host, own ->
+        add(Rule(Regex("""You have joined $MEMBER['’]s? party!""")) { host, own ->
             clearParty()
             leader = host
             members += host
@@ -25,7 +25,7 @@ internal class PartyTracker {
             if (members.isEmpty()) members += own
             members += names(list, ',')
         })
-        add(Rule(Regex("""(?:Party Finder > )?$MEMBER joined the (?:party\.|dungeon group!.*)""")) { name, own ->
+        add(Rule(Regex("""(?:Party Finder > )?$MEMBER joined the (?:party\.|dungeon group!.*|group! \(Combat Level \d+\))""")) { name, own ->
             if (members.isEmpty()) {
                 leader = own
                 members += own

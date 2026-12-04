@@ -23,21 +23,36 @@ object ClientFeedback {
 
     const val CHAT_PREFIX = "[gsm] "
 
-    fun sendClientMessage(text: String) = onClient {
-        player?.sendSystemMessage(chatMessage(text))
+    fun sendClientMessage(text: String, names: Collection<String> = emptyList()) = onClient {
+        player?.sendSystemMessage(chatMessage(text, names))
+    }
+
+    fun sendClientError(text: String) = onClient {
+        player?.sendSystemMessage(chatError(text))
     }
 
     fun sendClickable(text: String, command: String) = onClient {
-        player?.sendSystemMessage(chatMessage(text, ClickEvent.RunCommand(command), command))
+        player?.sendSystemMessage(format(text, ChatMessageFormat.Tone.INFO, emptyList(), ClickEvent.RunCommand(command), command))
     }
 
     fun prefillChat(text: String, command: String) = onClient {
-        player?.sendSystemMessage(chatMessage(text, ClickEvent.SuggestCommand(command), command))
+        player?.sendSystemMessage(format(text, ChatMessageFormat.Tone.INFO, emptyList(), ClickEvent.SuggestCommand(command), command))
     }
 
-    fun chatMessage(text: String, click: ClickEvent? = null, hover: String? = null): MutableComponent {
+    fun chatMessage(text: String, names: Collection<String> = emptyList()): MutableComponent =
+        format(text, ChatMessageFormat.Tone.INFO, names, null, null)
+
+    fun chatError(text: String): MutableComponent = format(text, ChatMessageFormat.Tone.ERROR, emptyList(), null, null)
+
+    private fun format(
+        text: String,
+        tone: ChatMessageFormat.Tone,
+        names: Collection<String>,
+        click: ClickEvent?,
+        hover: String?,
+    ): MutableComponent {
         val body = Component.empty()
-        for (span in ChatMessageFormat.spans(text)) {
+        for (span in ChatMessageFormat.spans(text, tone, names)) {
             body.append(Component.literal(span.text).withStyle(span.kind.color))
         }
         if (click != null) {
@@ -50,9 +65,9 @@ object ClientFeedback {
     }
 
     private fun chatPrefix(): MutableComponent =
-        Component.literal("[").withStyle(ChatFormatting.DARK_GRAY)
+        Component.literal("[").withStyle(ChatFormatting.GRAY)
             .append(Component.literal("gsm").withColor(UiTheme.accent and 0xFFFFFF))
-            .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY))
+            .append(Component.literal("] ").withStyle(ChatFormatting.GRAY))
 
     fun sendPartyChat(message: String) {
         val plain = stripFormatting(message).trim()

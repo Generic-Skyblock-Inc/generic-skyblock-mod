@@ -10,6 +10,8 @@ import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ColorUtil
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
@@ -37,6 +39,7 @@ internal object StatusBars : Feature(
     private const val WIDTH = 89
     private const val HEIGHT = 9
     private const val ICON_WIDTH = 10
+    private const val INNER_RADIUS = RoundedBoxes.CONTROL_RADIUS - 1f
     private const val DIMMED_ALPHA = 0x70
     private const val BORDER = 0xFF101010.toInt()
     private const val TRACK = 0xFF3A3A3A.toInt()
@@ -124,8 +127,8 @@ internal object StatusBars : Feature(
             pose.translate(rect.x, rect.y)
             pose.scale(scale, scale)
             graphics.text(font, style.component(kind.icon), 0, 1, tint(kind.fill), style.shadow)
-            graphics.fill(ICON_WIDTH, 0, WIDTH, HEIGHT, tint(BORDER))
-            graphics.fill(ICON_WIDTH + 1, 1, WIDTH - 1, HEIGHT - 1, tint(TRACK))
+            graphics.roundedFill(ICON_WIDTH, 0, WIDTH, HEIGHT, tint(BORDER), RoundedBoxes.CONTROL_RADIUS)
+            graphics.roundedFill(ICON_WIDTH + 1, 1, WIDTH - 1, HEIGHT - 1, tint(TRACK), INNER_RADIUS)
             drawFill(graphics, reading.fill, kind.fill, ::tint)
             kind.overflow?.let { if (reading.overflowFill > 0f) drawFill(graphics, reading.overflowFill, it, ::tint) }
 
@@ -150,9 +153,12 @@ internal object StatusBars : Feature(
         val width = (inner * fraction).roundToInt()
         if (width <= 0) return
         val left = ICON_WIDTH + 1
-        graphics.fill(left, 1, left + width, HEIGHT - 1, tint(color))
-        graphics.fill(left, 1, left + width, 2, tint(shade(color, 1.35f)))
-        graphics.fill(left, HEIGHT - 2, left + width, HEIGHT - 1, tint(shade(color, 0.7f)))
+        graphics.roundedFill(left, 1, left + width, HEIGHT - 1, tint(color), INNER_RADIUS)
+        val lineLeft = left + 1
+        val lineRight = left + width - 1
+        if (lineRight <= lineLeft) return
+        graphics.fill(lineLeft, 1, lineRight, 2, tint(shade(color, 1.35f)))
+        graphics.fill(lineLeft, HEIGHT - 2, lineRight, HEIGHT - 1, tint(shade(color, 0.7f)))
     }
 
     private fun shade(color: Int, factor: Float): Int {

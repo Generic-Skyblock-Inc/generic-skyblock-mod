@@ -10,6 +10,9 @@ import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
+import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ColorUtil
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.cos
@@ -93,7 +96,7 @@ internal object CrystalsMap {
         try {
             pose.translate(rect.x, rect.y)
             pose.scale(scale, scale)
-            graphics.fill(0, 0, size.width.toInt(), size.height.toInt(), BACKGROUND)
+            graphics.roundedFill(0, 0, size.width.toInt(), size.height.toInt(), BACKGROUND)
             pose.translate(PADDING.toFloat(), PADDING.toFloat())
             drawAreas(graphics)
             for (marker in state.markers) drawMarker(graphics, marker)
@@ -140,8 +143,8 @@ internal object CrystalsMap {
             val color = crystalColors.getValue(crystal)
             val status = crystals[crystal] ?: CrystalStatus.NOT_FOUND
             val fill = if (status == CrystalStatus.NOT_FOUND) ColorUtil.withAlpha(color, NOT_FOUND_ALPHA) else color
-            graphics.fill(left, top, left + CRYSTAL_DOT, top + CRYSTAL_DOT, fill)
-            if (status == CrystalStatus.PLACED) graphics.outline(left, top, CRYSTAL_DOT, CRYSTAL_DOT, PLAYER_COLOR)
+            graphics.roundedFill(left, top, left + CRYSTAL_DOT, top + CRYSTAL_DOT, fill, RoundedBoxes.CONTROL_RADIUS)
+            if (status == CrystalStatus.PLACED) graphics.roundedOutline(left, top, CRYSTAL_DOT, CRYSTAL_DOT, PLAYER_COLOR, RoundedBoxes.CONTROL_RADIUS)
         }
     }
 }

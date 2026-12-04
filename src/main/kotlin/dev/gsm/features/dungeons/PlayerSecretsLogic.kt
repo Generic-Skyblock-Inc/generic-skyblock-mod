@@ -90,5 +90,5 @@ internal object PlayerSecretsLogic {
     }
 
     fun chatLine(results: List<SecretResult>): String =
-        "Secrets this run: " + results.joinToString(", ") { "${it.name} ${it.found ?: "?"}" }
+        "secrets this run: " + results.joinToString(", ") { "${it.name} ${it.found ?: "?"}" }
 }

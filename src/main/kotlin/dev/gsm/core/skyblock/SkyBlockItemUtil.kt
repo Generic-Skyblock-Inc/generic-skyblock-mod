@@ -1,5 +1,6 @@
 package dev.gsm.core.skyblock
 
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -34,6 +35,15 @@ object SkyBlockItemUtil {
     private val petTiers = listOf("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE",
         "SPECIAL", "VERY_SPECIAL", "ULTIMATE")
     private val petJson = Json { ignoreUnknownKeys = true }
+    private val shardItemName = Regex("""^(?:BUY |SELL )?(.+?)(?: Shard(?: x[\d,]+)?)?$""")
+    private val renamedShardBazaarIds = mapOf(
+        "Bogged" to "SHARD_SEA_ARCHER", "Lotusfish" to "SHARD_LOTUS_FISH", "Inkling" to "SHARD_NIGHT_SQUID",
+        "Loch Emperor" to "SHARD_SEA_EMPEROR", "Inferno Demonlord" to "SHARD_BURNINGSOUL",
+        "End Stone Protector" to "SHARD_ENDSTONE_PROTECTOR", "Cinderbat" to "SHARD_CINDER_BAT", "Beetle" to "SHARD_CROPEETLE",
+        "Abyssal Lanternfish" to "SHARD_ABYSSAL_LANTERN", "Seashine" to "SHARD_SEA_SHINE", "Wither Spectre" to "SHARD_WITHER_SPECTER",
+        "Field Mouse" to "SHARD_PEST", "Zealot Bruiser" to "SHARD_BRUISER", "Stridersurfer" to "SHARD_STRIDER_SURFER",
+        "Earthworm" to "SHARD_TERMITE", "Flipflopper" to "SHARD_FLIP_FLOPPER", "Packrat" to "SHARD_PACKRAT_SKULL",
+    )
 
     @Serializable
     private data class PetInfo(val type: String, val tier: String, val heldItem: String? = null)
@@ -64,7 +74,7 @@ object SkyBlockItemUtil {
             id = id,
             marketId = when (id) {
                 "ENCHANTED_BOOK" -> custom.singleLevel("enchantments")?.let { (name, level) -> "ENCHANTMENT_${name}_$level" }
-                "ATTRIBUTE_SHARD" -> custom.singleLevel("attributes")?.let { (name, level) -> "ATTRIBUTE_SHARD_${name};$level" }
+                "ATTRIBUTE_SHARD" -> shardBazaarId(name)
                 "PET" -> pet?.let { petMarketId(it.type, it.tier) }
                 else -> id
             },
@@ -80,6 +90,12 @@ object SkyBlockItemUtil {
         )
         cache[stack] = Cached(stack.immutableComponents(), metadata)
         return metadata
+    }
+
+    fun shardBazaarId(itemName: String): String? {
+        val shard = shardItemName.matchEntire(stripFormatting(itemName).trim())?.groupValues?.get(1) ?: return null
+        renamedShardBazaarIds[shard]?.let { return it }
+        return SkyBlockNumbers.normalizeItemId(shard).takeIf(String::isNotEmpty)?.let { "SHARD_$it" }
     }
 
     private fun readRarity(line: String): String? {

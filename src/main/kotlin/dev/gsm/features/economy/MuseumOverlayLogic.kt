@@ -108,6 +108,8 @@ internal object MuseumParser {
 }
 
 internal object MuseumOverlayLogic {
+    private val museumMenuTitle = Regex("""^(?:Your Museum|Museum(?: (?!.*\b(?:Rewards|Appraisal)\b).+)?)$""")
+
     data class Pick(val entry: MuseumEntry, val price: Double?)
 
     data class Summary(val owned: List<Pick>, val cheapest: List<Pick>, val remaining: List<Pick>, val missing: Int)
@@ -168,5 +170,5 @@ internal object MuseumOverlayLogic {
         return total
     }
 
-    fun isMuseumMenu(title: String): Boolean = "Museum" in stripFormatting(title)
+    fun isMuseumMenu(title: String): Boolean = museumMenuTitle.matches(stripFormatting(title).trim())
 }

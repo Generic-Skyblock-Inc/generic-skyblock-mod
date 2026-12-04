@@ -142,7 +142,7 @@ internal object PetWheel : Feature(
         }
         val (pets, outcome) = PetWheelLogic.toggle(current.pets, pet)
         if (outcome != PetWheelToggle.FULL && !save(current, pets)) {
-            ClientFeedback.sendClientMessage("couldnt save pet wheel favourites")
+            ClientFeedback.sendClientError("couldnt save pet wheel favourites")
             return true
         }
         when (outcome) {

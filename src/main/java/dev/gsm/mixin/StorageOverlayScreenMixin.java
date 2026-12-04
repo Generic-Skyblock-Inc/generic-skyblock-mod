@@ -16,6 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class StorageOverlayScreenMixin {
     @Shadow protected Slot hoveredSlot;
 
+    @Shadow protected abstract void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY);
+
     @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("HEAD"), cancellable = true)
     private void gsm$drawStorageOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
         AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
@@ -23,12 +25,12 @@ abstract class StorageOverlayScreenMixin {
         if (StorageOverlay.renderOverlay(screen, graphics, mouseX, mouseY)) {
             hoveredSlot = null;
             callback.cancel();
+        } else if (StorageOverlay.showsLivePage(screen)) {
+            screen.extractContents(graphics, mouseX, mouseY, delta);
+            screen.extractCarriedItem(graphics, mouseX, mouseY);
+            extractTooltip(graphics, mouseX, mouseY);
+            callback.cancel();
         }
-    }
-
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("TAIL"))
-    private void gsm$drawRestoreChip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
-        ContainerOverlays.drawRestoreChip((AbstractContainerScreen<?>) (Object) this, graphics, mouseX, mouseY);
     }
 
     @Inject(method = "extractLabels(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V", at = @At("HEAD"), cancellable = true)

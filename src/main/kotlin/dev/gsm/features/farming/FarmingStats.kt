@@ -199,13 +199,13 @@ internal object FarmingStats : Feature(
         if (ranked.isEmpty()) return null
         val lines = ranked.mapIndexed { index, entry ->
             val tier = milestones[entry.crop]?.tier
-            val color = if (entry.crop == heldCrop) HudText.YELLOW else HudText.WHITE
+            val color = if (entry.crop == heldCrop) HudText.VALUE else HudText.LABEL
             HudLine(listOf(
                 HudSpan("${index + 1}. ${entry.crop.displayName} $tier: ", color),
-                HudSpan(FarmingStatsLogic.span(entry.millisToNext), HudText.AQUA),
+                HudSpan(FarmingStatsLogic.span(entry.millisToNext), HudText.VALUE),
             ))
         }
-        return HudContent(HudText.lines(emptyList(), "Best crops").lines + lines)
+        return HudContent(listOf(HudText.title("Best crops")) + lines)
     }
 
     private fun fortuneContent(): HudContent? {
@@ -246,11 +246,11 @@ internal object FarmingStats : Feature(
     }
 
     private fun angleLine(label: String, value: Float, offset: Float): HudLine {
-        val color = if (abs(offset) <= ANGLE_TOLERANCE) HudText.GREEN else HudText.RED
+        val color = if (abs(offset) <= ANGLE_TOLERANCE) HudText.GOOD else HudText.BAD
         val sign = if (offset > 0) "+" else ""
         return HudLine(listOf(
-            HudSpan("$label: ", HudText.GRAY),
-            HudSpan(decimals.format(value), HudText.WHITE),
+            HudSpan("$label: ", HudText.LABEL),
+            HudSpan(decimals.format(value), HudText.VALUE),
             HudSpan(" ($sign${decimals.format(offset)})", color),
         ))
     }

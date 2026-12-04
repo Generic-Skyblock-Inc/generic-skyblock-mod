@@ -19,6 +19,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
@@ -26,7 +27,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
-import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 import org.slf4j.LoggerFactory
@@ -195,16 +195,16 @@ internal object SlayerCarry : Feature(
     private fun list(context: CommandContext<FabricClientCommandSource>): Int {
         val lines = loadedBook()?.let(SlayerCarryLogic::lines).orEmpty()
         if (lines.isEmpty()) return reply(context, "no carries, add one with /gsm carry add <name> <count> [price]")
-        lines.forEach { context.source.sendFeedback(Component.literal(it)) }
+        lines.forEach { context.source.sendFeedback(ClientFeedback.chatMessage(it)) }
         return 1
     }
 
     private fun reply(context: CommandContext<FabricClientCommandSource>, text: String, error: Boolean = false): Int {
         if (error) {
-            context.source.sendError(Component.literal(text))
+            context.source.sendError(ClientFeedback.chatError(text))
             return 0
         }
-        context.source.sendFeedback(Component.literal(text))
+        context.source.sendFeedback(ClientFeedback.chatMessage(text))
         return 1
     }
 

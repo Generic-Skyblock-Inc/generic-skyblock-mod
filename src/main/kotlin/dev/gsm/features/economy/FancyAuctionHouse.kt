@@ -14,7 +14,9 @@ import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.formatCoins
 import dev.gsm.util.slotStack
@@ -42,7 +44,6 @@ internal object FancyAuctionHouse : Feature(
     private const val CONTROL_HEIGHT = 16
     private const val SCROLL_STEP = 20
     private const val MARGIN = ContainerOverlays.MARGIN
-    private const val TOP_BAR = ContainerOverlays.TOP_BAR
 
     private val maxColumns = slider("columns", "Max Listings per Row", 6.0, 1.0..8.0)
 
@@ -133,7 +134,7 @@ internal object FancyAuctionHouse : Feature(
             item.listing != null || stack.item !in panes && !FancyAuctionHouseLogic.loadingItem(name) && !FancyAuctionHouseLogic.emptyItem(name)
         }
         return filled.mapIndexed { index, slot ->
-            Card(slot, x0 + index % columns * (CARD_WIDTH + GAP), TOP_BAR + GAP + index / columns * (CARD_HEIGHT + GAP), identity(screen.slotStack(slot)))
+            Card(slot, x0 + index % columns * (CARD_WIDTH + GAP), MARGIN + index / columns * (CARD_HEIGHT + GAP), identity(screen.slotStack(slot)))
         }
     }
 
@@ -150,7 +151,10 @@ internal object FancyAuctionHouse : Feature(
                 val option = FancyAuctionHouseLogic.selectedOption(lore(screen, slot))
                 add(slot to if (option == null) name else "$name: ${option.lowercase()}")
             }
-            if (!screen.slotStack(FancyAuctionHouseLogic.SEARCH).isEmpty) add(FancyAuctionHouseLogic.SEARCH to "search")
+            if (!screen.slotStack(FancyAuctionHouseLogic.SEARCH).isEmpty) {
+                val filter = FancyAuctionHouseLogic.searchFilter(lore(screen, FancyAuctionHouseLogic.SEARCH))
+                add(FancyAuctionHouseLogic.SEARCH to if (filter == null) "search" else "search: $filter")
+            }
             if (screen.slotStack(FancyAuctionHouseLogic.RESET_FILTERS).`is`(Items.ANVIL)) add(FancyAuctionHouseLogic.RESET_FILTERS to "reset")
             if (!screen.slotStack(FancyAuctionHouseLogic.BACK).isEmpty) add(FancyAuctionHouseLogic.BACK to "back")
         }
@@ -174,10 +178,9 @@ internal object FancyAuctionHouse : Feature(
 
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         val font = Minecraft.getInstance().font
-        val filter = FancyAuctionHouseLogic.searchFilter(lore(screen, FancyAuctionHouseLogic.SEARCH))
-        ContainerOverlays.drawFrame(graphics, screen, screen.title.string, filter?.let { "filtered: $it" } ?: "click a listing to open it", mouseX, mouseY)
+        ContainerOverlays.drawBackdrop(graphics, screen)
         val controls = controls(screen)
-        val viewTop = TOP_BAR + GAP
+        val viewTop = MARGIN
         val viewBottom = (controls.first().bounds.y - GAP).coerceAtLeast(viewTop)
         val rendered = mutableListOf<RenderedSlot>()
 
@@ -190,8 +193,10 @@ internal object FancyAuctionHouse : Feature(
             if (tabHeight < 16 || y + tabHeight > viewBottom) continue
             val selected = FancyAuctionHouseLogic.isSelectedCategory(lore(screen, slot))
             val inside = mouseX in MARGIN until MARGIN + TAB_SIZE && mouseY in y until y + tabHeight
-            graphics.fill(MARGIN, y, MARGIN + TAB_SIZE, y + tabHeight, if (inside) UiTheme.hover else UiTheme.panel)
-            graphics.outline(MARGIN, y, TAB_SIZE, tabHeight, if (selected) UiTheme.accent else UiTheme.outline)
+            RoundedBoxes.outlined(
+                graphics, MARGIN, y, MARGIN + TAB_SIZE, y + tabHeight,
+                if (inside) UiTheme.hover else UiTheme.panel, if (selected) UiTheme.accent else UiTheme.outline, RoundedBoxes.CONTROL_RADIUS,
+            )
             graphics.item(stack, MARGIN + 3, y + (tabHeight - 16) / 2)
             rendered += RenderedSlot(slot, ContainerPanelBounds(MARGIN, y, TAB_SIZE, tabHeight), identity(stack), stack.count)
         }
@@ -225,7 +230,7 @@ internal object FancyAuctionHouse : Feature(
             val (x, y, width, height) = control.bounds
             val inside = control.active && control.bounds.contains(mouseX, mouseY)
             if (control.slot != null) {
-                graphics.fill(x, y, x + width, y + height, if (inside) UiTheme.hover else UiTheme.raised)
+                graphics.roundedFill(x, y, x + width, y + height, if (inside) UiTheme.hover else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
                 if (control.active) {
                     val stack = screen.slotStack(control.slot)
                     rendered += RenderedSlot(control.slot, control.bounds, identity(stack), stack.count)
@@ -246,8 +251,10 @@ internal object FancyAuctionHouse : Feature(
         graphics: GuiGraphicsExtractor, stack: ItemStack, x: Int, y: Int, hovered: Boolean, highlight: MarketOverlayLogic.Highlight?,
     ) {
         val font = Minecraft.getInstance().font
-        graphics.fill(x, y, x + CARD_WIDTH, y + CARD_HEIGHT, if (hovered) UiTheme.hover else UiTheme.panel)
-        graphics.outline(x, y, CARD_WIDTH, CARD_HEIGHT, if (hovered) UiTheme.accent else UiTheme.outline)
+        RoundedBoxes.outlined(
+            graphics, x, y, x + CARD_WIDTH, y + CARD_HEIGHT,
+            if (hovered) UiTheme.hover else UiTheme.panel, if (hovered) UiTheme.accent else UiTheme.outline,
+        )
         graphics.item(stack, x + 4, y + (CARD_HEIGHT - 16) / 2)
         graphics.itemDecorations(font, stack, x + 4, y + (CARD_HEIGHT - 16) / 2)
         val textX = x + 24
@@ -270,10 +277,6 @@ internal object FancyAuctionHouse : Feature(
     }
 
     private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {
-        if (ContainerOverlays.hitsVanillaButton(screen, click.x, click.y)) {
-            target.dismiss(screen)
-            return
-        }
         val hit = FancyAuctionHouseLogic.hit(frame, click.x, click.y) ?: return
         if (matches(screen, hit)) ContainerOverlays.clickSlot(screen, hit.slot, click.button)
     }
@@ -287,13 +290,5 @@ internal object FancyAuctionHouse : Feature(
         if (!covers(screen)) return null
         val hit = FancyAuctionHouseLogic.hit(frame, mouseX, mouseY) ?: return null
         return screen.slotStack(hit.slot).takeIf { matches(screen, hit) }
-    }
-
-    override fun isDismissed(screen: AbstractContainerScreen<*>): Boolean =
-        enabled && GsmMod.skyBlock.inSkyBlock && target.isDismissed(screen)
-
-    override fun restore(screen: AbstractContainerScreen<*>) {
-        frame = emptyList()
-        target.restore(screen)
     }
 }

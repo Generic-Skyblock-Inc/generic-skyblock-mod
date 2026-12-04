@@ -438,7 +438,7 @@ internal object Diana : Feature(
         val name = creature.displayName.lowercase()
         if (rareMobAlert.value) {
             PopupManager.banner(
-                "$name!",
+                name,
                 subtitle = "after $mobsSince mobs",
                 accentColor = rareMobColor.value,
                 sound = SoundEvents.EXPERIENCE_ORB_PICKUP,

@@ -19,7 +19,6 @@ import kotlinx.serialization.SerializationException
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
-import net.minecraft.network.chat.Component
 import net.minecraft.util.Util
 import org.slf4j.LoggerFactory
 import java.awt.GraphicsEnvironment
@@ -112,12 +111,13 @@ internal object ConfigTransfer : Feature(
 
     private fun respond(context: CommandContext<FabricClientCommandSource>, action: () -> String): Int {
         val (message, ok) = attempt(action)
-        if (ok) context.source.sendFeedback(Component.literal(message)) else context.source.sendError(Component.literal(message))
+        if (ok) context.source.sendFeedback(ClientFeedback.chatMessage(message)) else context.source.sendError(ClientFeedback.chatError(message))
         return if (ok) 1 else 0
     }
 
     private fun report(action: () -> String) {
-        ClientFeedback.sendClientMessage(attempt(action).first)
+        val (message, ok) = attempt(action)
+        if (ok) ClientFeedback.sendClientMessage(message) else ClientFeedback.sendClientError(message)
     }
 
     private fun attempt(action: () -> String): Pair<String, Boolean> = try {

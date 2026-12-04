@@ -172,10 +172,10 @@ internal object TrophyFish : Feature(
         val active = activeCounts() ?: return null
         val rows = TrophyFishType.entries.filter { showUncaught.value || active.total(it) > 0 }
         if (rows.isEmpty()) return null
-        return HudContent(HudText.lines(emptyList(), "Trophy Fish").lines + rows.map { fish ->
-            HudLine(listOf(HudSpan(fish.displayName, HudText.WHITE)) + TrophyRarity.entries.map { rarity ->
+        return HudContent(listOf(HudText.title("Trophy Fish")) + rows.map { fish ->
+            HudLine(listOf(HudSpan(fish.displayName, HudText.VALUE)) + TrophyRarity.entries.map { rarity ->
                 val amount = active.count(fish, rarity)
-                HudSpan(" $amount", if (amount == 0) HudText.GRAY else rarity.color)
+                HudSpan(" $amount", if (amount == 0) HudText.MUTED else rarity.color)
             })
         })
     }

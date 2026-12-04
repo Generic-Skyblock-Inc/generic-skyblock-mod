@@ -1,5 +1,6 @@
 package dev.gsm.features.crimson
 
+import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlin.math.roundToInt
@@ -299,7 +300,7 @@ internal object KuudraChestProfit {
     private fun rewardPrice(reward: Reward, name: String, price: (String) -> Double?): Double? {
         reward.marketId?.let(price)?.let { return it }
         val shardMatch = shard.matchEntire(name)
-        if (shardMatch != null) return price("SHARD_${SkyBlockNumbers.normalizeItemId(shardMatch.groupValues[1])}")
+        if (shardMatch != null) return SkyBlockItemUtil.shardBazaarId(shardMatch.groupValues[1])?.let(price)
         val bookMatch = book.matchEntire(name) ?: if (name == "Enchanted Book") {
             reward.lore.firstNotNullOfOrNull { book.matchEntire("Enchanted Book ${stripFormatting(it).trim()}") }
         } else null

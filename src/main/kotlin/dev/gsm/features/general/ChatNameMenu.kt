@@ -8,6 +8,8 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.general.profileviewer.ProfileNames
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.stripFormatting
@@ -171,7 +173,7 @@ internal object ChatNameMenu : Feature(
         val open = menu ?: return
         val layout = open.layout
         val font = Minecraft.getInstance().font
-        graphics.fill(layout.x, layout.y, layout.right, layout.bottom, BACKGROUND)
+        graphics.roundedFill(layout.x, layout.y, layout.right, layout.bottom, BACKGROUND)
         graphics.fill(layout.x, layout.y + NameMenuLayout.ROW_HEIGHT - 1, layout.right, layout.y + NameMenuLayout.ROW_HEIGHT, DIVIDER)
         graphics.text(font, open.target.name, layout.x + NameMenuLayout.PADDING, layout.y + TEXT_OFFSET, NAME_TEXT, false)
         val hovered = layout.rowAt(mouseX.toDouble(), mouseY.toDouble())
@@ -182,7 +184,7 @@ internal object ChatNameMenu : Feature(
         }
         open.actions.forEachIndexed { row, action ->
             val top = layout.rowTop(row)
-            if (row == open.selected) graphics.fill(layout.x, top, layout.right, top + NameMenuLayout.ROW_HEIGHT, HOVERED_BACKGROUND)
+            if (row == open.selected) graphics.roundedFill(layout.x, top, layout.right, top + NameMenuLayout.ROW_HEIGHT, HOVERED_BACKGROUND, RoundedBoxes.CONTROL_RADIUS)
             graphics.text(font, action.label, layout.x + NameMenuLayout.PADDING, top + TEXT_OFFSET, ACTION_TEXT, false)
         }
     }
@@ -267,7 +269,8 @@ internal object ChatNameMenuLogic {
     private val notices = listOf(
         Regex("""^$rankOrLevel(\w{1,16}) has invited you to join"""),
         Regex("""^$rankOrLevel(\w{1,16}) joined the party\."""),
-        Regex("""^Party Finder > (\w{1,16}) joined the dungeon group!"""),
+        Regex("""^Party Finder > (\w{1,16}) joined the (?:dungeon )?group!"""),
+        Regex("""^You have joined $rankOrLevel(\w{1,16})['’]s? party!"""),
         Regex("""^Friend request from $rankOrLevel(\w{1,16})"""),
         Regex("""^(?:Friend|Guild) > (\w{1,16}) (?:joined|left)\."""),
     )

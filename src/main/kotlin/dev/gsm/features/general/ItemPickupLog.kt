@@ -99,10 +99,10 @@ internal object ItemPickupLog : Feature(
         return HudContent(visible.map { (entry, opacity) ->
             val gained = entry.direction == ItemPickupHistory.Direction.GAINED
             val sign = if (gained) "+" else "-"
-            val amountColor = if (gained) HudText.GREEN else HudText.RED
+            val amountColor = if (gained) HudText.GOOD else HudText.BAD
             HudLine(listOf(
                 HudSpan("$sign${entry.amount} ", fade(amountColor, opacity)),
-                HudSpan(entry.name, fade(HudText.WHITE, opacity)),
+                HudSpan(entry.name, fade(HudText.VALUE, opacity)),
             ))
         })
     }

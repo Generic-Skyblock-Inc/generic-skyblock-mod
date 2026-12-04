@@ -34,7 +34,6 @@ internal object CraftHelper : Feature(
     defaultEnabled = true,
 ) {
     private const val REFRESH_TICKS = 10
-    private const val BOLD = "§l"
 
     private val display = hud("hud", "Craft Helper", HudBounds(x = 8f, y = 8f))
     private val countSacks = toggle("count_sacks", "Count Sacks", true).describedAs("requires sack display")
@@ -155,34 +154,34 @@ internal object CraftHelper : Feature(
         val root = summary.root
         val title = "${RepoItemStacks.displayName(index, root.itemId)} x${amounts.format(root.needed)}"
         val lines = buildList {
-            add(HudLine(listOf(HudSpan(BOLD + title, HudText.AQUA))))
+            add(HudText.title(title))
             if (summary.done) {
-                add(HudLine(listOf(HudSpan("done", HudText.GREEN))))
+                add(HudLine(listOf(HudSpan("done", HudText.GOOD))))
                 return@buildList
             }
             val limit = maxRows.value.roundToInt()
             summary.materials.take(limit).forEach { add(materialLine(RepoItemStacks.displayName(index, it.itemId), it)) }
             val hidden = summary.materials.size - limit
-            if (hidden > 0) add(HudLine(listOf(HudSpan("+$hidden more", HudText.GRAY))))
+            if (hidden > 0) add(HudLine(listOf(HudSpan("+$hidden more", HudText.MUTED))))
             add(totalLine(summary.total, summary.unpriced))
         }
         return HudContent(lines)
     }
 
     private fun materialLine(name: String, material: Material): HudLine = HudLine(buildList {
-        add(HudSpan("$name ", HudText.GRAY))
+        add(HudSpan("$name ", HudText.LABEL))
         val complete = material.missing == 0L
-        add(HudSpan("${amounts.format(material.owned)}/${amounts.format(material.needed)}", if (complete) HudText.GREEN else HudText.RED))
-        if (!complete) add(HudSpan(" ${material.cost?.let(::formatCoins) ?: "?"}", HudText.YELLOW))
+        add(HudSpan("${amounts.format(material.owned)}/${amounts.format(material.needed)}", if (complete) HudText.GOOD else HudText.BAD))
+        if (!complete) add(HudSpan(" ${material.cost?.let(::formatCoins) ?: "?"}", HudText.COINS))
     })
 
     private fun totalLine(total: Double, unpriced: Int): HudLine {
         val suffix = if (unpriced > 0) " +$unpriced unpriced" else ""
-        return HudLine(listOf(HudSpan("total: ", HudText.GRAY), HudSpan(formatCoins(total) + suffix, HudText.YELLOW)))
+        return HudLine(listOf(HudSpan("total: ", HudText.LABEL), HudSpan(formatCoins(total) + suffix, HudText.COINS)))
     }
 
     private fun previewContent(): HudContent = HudContent(listOf(
-        HudLine(listOf(HudSpan(BOLD + "Hyperion x1", HudText.AQUA))),
+        HudText.title("Hyperion x1"),
         materialLine("Wither Catalyst", Material("WITHER_CATALYST", 24, 3, 600_000.0)),
         materialLine("Necron's Handle", Material("NECRON_HANDLE", 1, 0, 300_000_000.0)),
         materialLine("Enchanted Iron", Material("ENCHANTED_IRON", 640, 640, 500.0)),

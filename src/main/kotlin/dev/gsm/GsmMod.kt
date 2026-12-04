@@ -23,6 +23,8 @@ import dev.gsm.features.general.AliasSlotMigration
 import dev.gsm.features.general.CommandAliases
 import dev.gsm.features.general.CommandHotkeys
 import dev.gsm.features.general.HotkeySlotMigration
+import dev.gsm.features.general.PopupAlerts
+import dev.gsm.features.general.RareDropPopups
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.ui.GsmUiInit
 import dev.gsm.ui.popup.PopupManager
@@ -84,6 +86,8 @@ class GsmMod : ClientModInitializer {
             config.migrateRetiredSettings(listOf(
                 AliasSlotMigration.migration { CommandAliases.aliases },
                 HotkeySlotMigration.migration { CommandHotkeys.store },
+                PopupAlerts.retiredPositions,
+                RareDropPopups.retiredYOffset,
             ))
         }
         CommandHotkeys.reloadHotkeys()

@@ -10,6 +10,7 @@ import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.captureOverlayLeftClick
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.InventoryButtonsScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerPanelBounds
@@ -99,8 +100,8 @@ internal object InventoryButtons : Feature(
 
     fun drawButton(graphics: GuiGraphicsExtractor, button: InventoryButton, box: InventoryButtonsLogic.Box, hovered: Boolean, selected: Boolean) {
         val size = InventoryButtonsLogic.SIZE
-        graphics.fill(box.x, box.y, box.x + size, box.y + size, if (hovered) UiTheme.hover else UiTheme.raised)
-        graphics.outline(box.x, box.y, size, size, if (selected) UiTheme.accent else UiTheme.outline)
+        RoundedBoxes.outlined(graphics, box.x, box.y, box.x + size, box.y + size, if (hovered) UiTheme.hover else UiTheme.raised,
+            if (selected) UiTheme.accent else UiTheme.outline, RoundedBoxes.CONTROL_RADIUS)
         graphics.item(icon(button.icon), box.x + 1, box.y + 1)
     }
 

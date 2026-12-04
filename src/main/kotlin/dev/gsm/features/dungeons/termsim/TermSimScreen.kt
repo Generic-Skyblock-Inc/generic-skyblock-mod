@@ -7,6 +7,7 @@ import dev.gsm.features.dungeons.TerminalGridLayout
 import dev.gsm.features.dungeons.TerminalSlot
 import dev.gsm.features.dungeons.TerminalType
 import dev.gsm.features.overlay.OverlayButton
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
@@ -122,8 +123,10 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
         }
         val layout = layout(board.type)
         val padding = TerminalGridLayout.PADDING
-        graphics.fill(layout.x - padding, layout.y - padding, layout.x + layout.width + padding, layout.y + layout.height + padding, UiTheme.panel)
-        graphics.outline(layout.x - padding, layout.y - padding, layout.width + 2 * padding, layout.height + 2 * padding, UiTheme.outline)
+        RoundedBoxes.outlined(
+            graphics, layout.x - padding, layout.y - padding, layout.x + layout.width + padding, layout.y + layout.height + padding,
+            UiTheme.panel, UiTheme.outline,
+        )
         var hovered: ItemStack? = null
         for (cell in layout.cells) {
             val slot = board.slot(cell.slot)

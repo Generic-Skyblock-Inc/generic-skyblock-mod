@@ -178,19 +178,20 @@ internal object PartyFinder : Feature(
                     val profile = result.value
                     ClientFeedback.sendClientMessage(
                         profile?.let { PartyJoinStats.chatLine(joined, it) } ?: "${joined.player}, no skyblock profile",
+                        listOf(joined.player),
                     )
                     val requirements = JoinerRequirements(minJoinerCata.value, (minJoinerSecrets.value * 1_000).toLong())
                     val shortfalls = profile?.let { PartyJoinStats.shortfalls(it, requirements) }.orEmpty()
                     if (shortfalls.isNotEmpty()) {
-                        ClientFeedback.sendClientMessage("${joined.player} below reqs: ${shortfalls.joinToString(", ")}")
+                        ClientFeedback.sendClientMessage("${joined.player} below reqs: ${shortfalls.joinToString(", ")}", listOf(joined.player))
                     }
                 }
                 ApiResult.NoKey -> Unit
                 is ApiResult.Failed -> if (result.kind == ApiFailure.KEY_REJECTED) {
-                    if (!rejectedKeyShown) ClientFeedback.sendClientMessage("hypixel rejected your api key, set a new one in gsm settings")
+                    if (!rejectedKeyShown) ClientFeedback.sendClientError("hypixel rejected your api key, set a new one in gsm settings")
                     rejectedKeyShown = true
                 } else {
-                    ClientFeedback.sendClientMessage("${joined.player}, stats failed: ${result.reason}")
+                    ClientFeedback.sendClientError("${joined.player}, stats failed: ${result.reason}")
                 }
             }
         }

@@ -20,7 +20,6 @@ import dev.gsm.util.perHour
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
-import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import java.text.NumberFormat
 import java.time.Instant
@@ -152,14 +151,14 @@ internal object FishingStats : Feature(
     internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("fishingpb").executes { context ->
         val data = FishingProfiles.current()
         if (data == null) {
-            context.source.sendError(Component.literal("profile not known yet"))
+            context.source.sendError(ClientFeedback.chatError("profile not known yet"))
             return@executes 0
         }
-        context.source.sendFeedback(Component.literal("fishing personal bests"))
+        context.source.sendFeedback(ClientFeedback.chatMessage("fishing personal bests"))
         for (record in FishingRecord.entries) {
             val best = data.records[record.key]
             val at = best?.at?.let { " (${dates.format(Instant.ofEpochMilli(it))})" }.orEmpty()
-            context.source.sendFeedback(Component.literal("${record.label}: ${numbers.format(best?.amount ?: 0)}$at"))
+            context.source.sendFeedback(ClientFeedback.chatMessage("${record.label}: ${numbers.format(best?.amount ?: 0)}$at"))
         }
         1
     }

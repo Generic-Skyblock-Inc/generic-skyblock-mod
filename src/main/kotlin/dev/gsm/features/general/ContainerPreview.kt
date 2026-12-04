@@ -10,6 +10,7 @@ import dev.gsm.features.overlay.StorageOverlay
 import dev.gsm.features.overlay.StoragePage
 import dev.gsm.features.overlay.StorageStore
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.occupiedOverlayBounds
 import dev.gsm.util.placeUnoccupiedPanel
@@ -149,8 +150,7 @@ internal object ContainerPreview : Feature(
         try {
             pose.translate(x.toFloat(), y.toFloat())
             pose.scale(scale)
-            graphics.fill(0, 0, width, height, BACKGROUND)
-            graphics.outline(0, 0, width, height, BORDER)
+            RoundedBoxes.outlined(graphics, 0, 0, width, height, BACKGROUND, BORDER)
             val font = Minecraft.getInstance().font
             for ((index, stack) in items.withIndex()) {
                 if (stack.isEmpty) continue

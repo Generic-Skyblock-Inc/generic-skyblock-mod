@@ -40,14 +40,12 @@ internal enum class ServerCooldown(val label: String, val durationMs: Long) {
 }
 
 internal object ServerCooldownParser {
-    private val kickMessages = setOf(
-        "A kick occurred in your connection, so you were put in the SkyBlock lobby!",
-        "You were kicked while joining that server!",
-    )
+    private val kickMessage =
+        Regex("""You were kicked while joining that server!|An? (?:kick|exception) occurred in your connection, so you were put in the SkyBlock [lL]obby!""")
 
     fun cooldownFor(message: String, playerName: String): ServerCooldown? {
         val lines = stripFormatting(message).lines().map(String::trim)
-        if (lines.any { it in kickMessages }) return ServerCooldown.KICK
+        if (lines.any(kickMessage::matches)) return ServerCooldown.KICK
         if (playerName.isEmpty()) return null
         val queued = Regex("""^(?:\[[^\]]+] )?${Regex.escape(playerName)} (?:entered|queued for) .+!$""")
         return if (lines.any(queued::matches)) ServerCooldown.QUEUE else null

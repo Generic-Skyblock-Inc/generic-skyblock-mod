@@ -1,5 +1,6 @@
 package dev.gsm.features.foraging
 
+import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ActiveClock
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.SortedMapStore
@@ -223,16 +224,8 @@ internal object ShardChat {
 }
 
 internal object ShardMarket {
-    private val bazaarIds = mapOf(
-        "Bogged" to "SHARD_SEA_ARCHER", "Lotusfish" to "SHARD_LOTUS_FISH", "Inkling" to "SHARD_NIGHT_SQUID",
-        "Loch Emperor" to "SHARD_SEA_EMPEROR", "Inferno Demonlord" to "SHARD_BURNINGSOUL",
-        "End Stone Protector" to "SHARD_ENDSTONE_PROTECTOR", "Cinderbat" to "SHARD_CINDER_BAT", "Beetle" to "SHARD_CROPEETLE",
-        "Abyssal Lanternfish" to "SHARD_ABYSSAL_LANTERN", "Seashine" to "SHARD_SEA_SHINE", "Wither Spectre" to "SHARD_WITHER_SPECTER",
-        "Field Mouse" to "SHARD_PEST", "Zealot Bruiser" to "SHARD_BRUISER", "Stridersurfer" to "SHARD_STRIDER_SURFER",
-        "Earthworm" to "SHARD_TERMITE", "Flipflopper" to "SHARD_FLIP_FLOPPER", "Packrat" to "SHARD_PACKRAT_SKULL",
-    )
-
-    fun bazaarId(shard: String): String = bazaarIds[shard] ?: SkyBlockNumbers.candidateMarketIds("$shard Shard").first()
+    fun bazaarId(shard: String): String =
+        requireNotNull(SkyBlockItemUtil.shardBazaarId(shard)) { "not a shard name: $shard" }
 }
 
 internal class ShardSession {
