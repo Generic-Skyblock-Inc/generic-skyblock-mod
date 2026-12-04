@@ -12,6 +12,7 @@ import dev.gsm.core.repo.NeuItemOverlay
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.NpcSellPrices
+import dev.gsm.features.render.TexturepackRemover
 import dev.gsm.util.formatCoins
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
@@ -28,17 +29,20 @@ import java.util.UUID
 internal object RepoItemStacks {
     private const val TEXTURES = "textures"
     private var cachedIndex: NeuRepoIndex? = null
+    private var cachedVanilla: TexturepackRemover.Items? = null
     private val stacks = HashMap<String, ItemStack>()
 
     fun stack(index: NeuRepoIndex, id: String): ItemStack {
-        if (cachedIndex !== index) {
+        val vanilla = TexturepackRemover.current()
+        if (cachedIndex !== index || cachedVanilla !== vanilla) {
             cachedIndex = index
+            cachedVanilla = vanilla
             stacks.clear()
         }
         return stacks.getOrPut(id) {
             when {
                 id == NeuIngredient.COINS -> ItemStack(Items.GOLD_NUGGET)
-                else -> index.item(id)?.let { build(it, index.itemOverlays[it.id]) } ?: ItemStack(Items.BARRIER)
+                else -> index.item(id)?.let { build(it, index.itemOverlays[it.id], vanilla) } ?: ItemStack(Items.BARRIER)
             }
         }
     }
@@ -98,12 +102,16 @@ internal object RepoItemStacks {
     private fun label(label: String, value: String, color: ChatFormatting): Component =
         Component.literal("$label: ").withStyle(ChatFormatting.GRAY).append(Component.literal(value).withStyle(color))
 
-    private fun build(item: NeuItem, overlay: NeuItemOverlay?): ItemStack {
+    private fun build(item: NeuItem, overlay: NeuItemOverlay?, vanilla: TexturepackRemover.Items?): ItemStack {
         val type = itemType(overlay?.minecraftId ?: LegacyItemIds.modernPath(item.minecraftId, item.damage))
         val stack = ItemStack(type)
-        overlay?.itemModel?.let { stack.set(DataComponents.ITEM_MODEL, it) }
+        val replacement = vanilla?.takeIf { overlay?.itemModel?.namespace == TexturepackRemover.HYPIXEL_NAMESPACE }?.let { TexturepackRemover.entry(it, item.id) }
+        (replacement?.model ?: overlay?.itemModel)?.let { stack.set(DataComponents.ITEM_MODEL, it) }
         val texture = item.skullTexture
-        if (texture != null && type == Items.PLAYER_HEAD) stack.set(DataComponents.PROFILE, profile(texture))
+        when {
+            replacement?.profile != null -> stack.set(DataComponents.PROFILE, replacement.profile)
+            texture != null && type == Items.PLAYER_HEAD -> stack.set(DataComponents.PROFILE, profile(texture))
+        }
         if (item.glint) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
         return stack
     }

@@ -79,7 +79,11 @@
     "TypedCommandMixin",
     "BreakResetFixMixin",
     "GemstoneBlockUpdateMixin",
-    "HypixelModApiPayloadMixin"
+    "HypixelModApiPayloadMixin",
+    "TexturepackRemoverModelMixin",
+    "TexturepackRemoverHeadMixin",
+    "TexturepackRemoverTooltipMixin",
+    "TexturepackRemoverPackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

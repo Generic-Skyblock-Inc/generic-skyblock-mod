@@ -24,6 +24,7 @@ import dev.gsm.features.economy.ItemValueRules
 import dev.gsm.features.economy.ItemValueTooltip
 import dev.gsm.features.economy.MarketPrices
 import dev.gsm.features.general.HypixelApiSettings
+import dev.gsm.features.render.TexturepackRemover
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
@@ -188,13 +189,16 @@ internal class ProfileViewCache(private val rules: () -> ItemValueRules) {
     private val views = HashMap<String, ProfileView>()
     private var priceSnapshot: PriceService.Snapshot? = null
     private var repository: NeuRepoIndex? = null
+    private var texturepackRemover: TexturepackRemover.Items? = null
 
     fun clear() = views.clear()
 
     fun get(data: ProfileData, collections: List<CollectionDefinition>, prices: PriceService.Snapshot, repo: NeuRepoIndex?): ProfileView {
-        if (prices !== priceSnapshot || repo !== repository) {
+        val vanilla = TexturepackRemover.current()
+        if (prices !== priceSnapshot || repo !== repository || vanilla !== texturepackRemover) {
             priceSnapshot = prices
             repository = repo
+            texturepackRemover = vanilla
             clear()
         }
         return views.getOrPut(data.profileId) {
