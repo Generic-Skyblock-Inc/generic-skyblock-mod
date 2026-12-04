@@ -3,7 +3,6 @@ package dev.gsm.features.dungeons
 import dev.gsm.util.stripFormatting
 
 data class QuizOption(val letter: Char, val text: String)
-data class NumberedExperimentSlot(val index: Int, val number: Int)
 
 object PuzzleSolvers {
     private val npcLine = Regex("""\[NPC] ([A-Za-z][A-Za-z' -]*): (.+)""")
@@ -99,88 +98,7 @@ object PuzzleSolvers {
         }
     }
 
-    fun numberedSlot(index: Int, hoverName: String): NumberedExperimentSlot? =
-        stripFormatting(hoverName).trim().toIntOrNull()?.takeIf { it in 1..36 }
-            ?.let { NumberedExperimentSlot(index, it) }
-
-    fun ultrasequencer(slots: Collection<NumberedExperimentSlot>): List<Int> {
-        val sorted = slots.sortedBy(NumberedExperimentSlot::number)
-        if (sorted.withIndex().any { (index, slot) -> slot.number != index + 1 }) return emptyList()
-        return sorted.map(NumberedExperimentSlot::index)
-    }
-
-    fun chronomatronColor(item: String): String? =
-        chronoMaterials.firstOrNull(item::endsWith)?.let { item.removeSuffix(it).takeIf(String::isNotEmpty) }
-
-    private val chronoMaterials = listOf("_terracotta", "_stained_glass", "_stained_glass_pane")
-
     private fun normalize(text: String): String =
         whitespace.replace(stripFormatting(text).lowercase().replace('’', '\'').trim(), " ")
             .trimEnd('!', '.', '?')
-}
-
-internal enum class ExperimentPhase { REMEMBER, REPLAY, INACTIVE }
-
-internal class ExperimentPattern(private val chronomatron: Boolean) {
-    private var phase = ExperimentPhase.INACTIVE
-    private val colors = mutableListOf<String>()
-    private var previousColors = emptyList<String>()
-    private var lastFlash: String? = null
-    private var replayBoard = emptyMap<String, Int>()
-    private var numbered = emptyList<Int>()
-    private var expectedNumbers = 0
-    private var played = 0
-
-    val nextSlot: Int?
-        get() = if (phase != ExperimentPhase.REPLAY) null else {
-            if (chronomatron) colors.getOrNull(played)?.let(replayBoard::get) else numbered.getOrNull(played)
-        }
-
-    fun observe(
-        nextPhase: ExperimentPhase,
-        flash: String? = null,
-        numbers: List<NumberedExperimentSlot> = emptyList(),
-        board: Map<String, Int> = emptyMap(),
-    ) {
-        if (nextPhase != phase) {
-            when (nextPhase) {
-                ExperimentPhase.INACTIVE -> {
-                    colors.clear()
-                    previousColors = emptyList()
-                    numbered = emptyList()
-                    expectedNumbers = 0
-                }
-                ExperimentPhase.REMEMBER -> {
-                    previousColors = colors.toList()
-                    colors.clear()
-                    expectedNumbers = if (numbered.isEmpty()) 0 else numbered.size + 1
-                    numbered = emptyList()
-                }
-                ExperimentPhase.REPLAY -> {
-                    if (phase != ExperimentPhase.REMEMBER ||
-                        previousColors.isNotEmpty() &&
-                        (colors.size != previousColors.size + 1 || colors.take(previousColors.size) != previousColors)
-                    ) colors.clear()
-                    if (phase != ExperimentPhase.REMEMBER || numbered.size < expectedNumbers) numbered = emptyList()
-                    played = 0
-                }
-            }
-            phase = nextPhase
-            lastFlash = null
-        }
-        if (phase == ExperimentPhase.REPLAY) replayBoard = board
-        if (phase != ExperimentPhase.REMEMBER) return
-        if (chronomatron) {
-            if (flash != null && flash != lastFlash) colors.add(flash)
-            lastFlash = flash
-        } else {
-            expectedNumbers = maxOf(expectedNumbers, numbers.maxOfOrNull(NumberedExperimentSlot::number) ?: 0)
-            val shown = PuzzleSolvers.ultrasequencer(numbers)
-            if (shown.size >= expectedNumbers) numbered = shown
-        }
-    }
-
-    fun played(slot: Int) {
-        if (nextSlot == slot) played++
-    }
 }

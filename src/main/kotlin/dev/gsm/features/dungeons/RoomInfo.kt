@@ -1,0 +1,141 @@
+package dev.gsm.features.dungeons
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.run.DungeonMapReader
+import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
+import dev.gsm.features.dungeons.run.LevelRoomIdentifier
+import dev.gsm.features.dungeons.run.RareRoomAlerts
+import dev.gsm.features.dungeons.run.RoomClearWatcher
+import dev.gsm.features.dungeons.run.RoomInfoLines
+import dev.gsm.features.dungeons.run.RoomSecretsWatcher
+import dev.gsm.features.dungeons.run.RoomSplitLog
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.sounds.SoundEvents
+
+@GsmFeature
+internal object RoomInfo : Feature(
+    "room_info", "Room Info", "room alerts, splits and current room", Category.DUNGEONS,
+    setOf(SkyBlockIsland.CATACOMBS),
+) {
+    private val roomCellOrder = compareBy(DungeonMapCell::x, DungeonMapCell::y)
+    private val roomClearedAlert = toggle("room_cleared_alert", "Room Cleared Alert")
+    private val roomSecretsAlert = toggle("room_secrets_alert", "All Secrets Found Alert")
+    private val rareRoomAlert = toggle("rare_room_alert", "Rare Room Alert", true).describedAs("trinity, tomioka and duncan")
+    private val roomSplits = toggle("room_splits", "Room Splits in Chat at Boss")
+    private val roomTimeHud = hud("room_time_hud", "Room Time", HudBounds(x = 8f, y = 208f), listOf("trinity: 12s"))
+    private val roomInfo = toggle("room_info", "Current Room Name and Secrets")
+    private val roomInfoHud =
+        hud("room_info_hud", "Current Room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("museum", "secrets: 2/5"))
+
+    private val mapReader = DungeonMapReader()
+    private val roomClears = RoomClearWatcher()
+    private val roomSecrets = RoomSecretsWatcher()
+    private val rooms = IdentifiedRoomTracker(ROOM_IDENTIFY_RETRY_TICKS)
+    private val rareRooms = RareRoomAlerts()
+    private val splitLog = RoomSplitLog()
+    private var splitsPrinted = false
+    private var tick = 0L
+    private var run = -1
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerTextHud(this, roomTimeHud) {
+            val room = splitLog.currentRoom?.takeIf { roomSplits.value } ?: return@registerTextHud emptyList()
+            val spent = DungeonState.realElapsedMs()?.let(splitLog::currentSpentMs) ?: return@registerTextHud emptyList()
+            listOf("${room.lowercase()}: ${spent / 1000}s")
+        }
+        HudManager.registerTextHud(this, roomInfoHud) {
+            if (!roomInfo.value || DungeonState.progress?.bossEntered != false) return@registerTextHud emptyList()
+            val secrets = GsmMod.skyBlock.secrets
+            RoomInfoLines.lines(rooms.current?.name, secrets?.found, secrets?.total)
+        }
+    }
+
+    override fun onDisable() = clear()
+
+    private fun clear() {
+        mapReader.clear()
+        roomClears.clear()
+        roomSecrets.clear()
+        rooms.clear()
+        rareRooms.clear()
+        splitLog.clear()
+        splitsPrinted = false
+    }
+
+    private fun syncRun() {
+        if (run == DungeonState.run) return
+        run = DungeonState.run
+        clear()
+    }
+
+    private fun onTick(event: ClientTickEvent) {
+        syncRun()
+        tick++
+        val progress = DungeonState.progress ?: return
+        if (DungeonState.runFinished) return
+        val player = event.client.player ?: return
+        val level = event.client.level ?: return
+        if (!progress.bossEntered) checkRooms(level, player) else if (roomSplits.value) printRoomSplits()
+    }
+
+    private fun checkRooms(level: ClientLevel, player: LocalPlayer) {
+        val tile = RoomTile.at(player.blockX, player.blockZ)
+        val cell = DungeonMapCell(tile.x, tile.z)
+        val mapRooms = if (roomClearedAlert.value || roomSecretsAlert.value) mapReader.rooms(level, player) else emptyList()
+        if (roomClearedAlert.value) {
+            val cleared = roomClears.observe(mapRooms, cell)
+            if (cleared != null) roomBanner(if (cleared == RoomCheckmark.GREEN) "room done" else "room cleared")
+        }
+        if (roomSecretsAlert.value) {
+            val roomKey = mapRooms.firstOrNull { cell in it.cells }?.cells?.minWithOrNull(roomCellOrder)
+            if (roomSecrets.observe(roomKey, GsmMod.skyBlock.secrets)) roomBanner("all secrets found")
+        }
+        if ((rareRoomAlert.value || roomSplits.value || roomInfo.value) && tile.inGrid) {
+            val room = rooms.update(tile, tick) { LevelRoomIdentifier.identify(level, it) }
+            if (room != null && rareRoomAlert.value && rareRooms.shouldAlert(room.name)) {
+                PopupManager.banner(room.name.lowercase(), "rare room", RARE_ROOM_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value())
+                ClientFeedback.sendClientMessage("rare room: ${room.name.lowercase()}")
+            }
+        }
+        if (roomSplits.value) {
+            val runMs = DungeonState.realElapsedMs()?.takeIf { it > 0 } ?: return
+            splitLog.observe(rooms.current?.name?.takeIf { tile.inGrid }, runMs)
+        }
+    }
+
+    private fun printRoomSplits() {
+        if (splitsPrinted) return
+        splitsPrinted = true
+        val runMs = DungeonState.realElapsedMs() ?: return
+        val splits = splitLog.finish(runMs)
+        if (splits.isEmpty()) return
+        ClientFeedback.sendClientMessage("room splits")
+        splits.forEach { ClientFeedback.sendClientMessage(RoomSplitLog.format(it)) }
+    }
+
+    private fun roomBanner(title: String) {
+        PopupManager.banner(title, "", ROOM_COLOR, durationMs = ROOM_BANNER_MS, sound = SoundEvents.NOTE_BLOCK_CHIME.value(), tag = ROOM_TAG)
+    }
+
+    private const val ROOM_IDENTIFY_RETRY_TICKS = 20L
+    private const val ROOM_BANNER_MS = 2_000L
+    private const val ROOM_TAG = "dungeon_room_alert"
+    private const val ROOM_COLOR = 0xFF55FF55.toInt()
+    private const val RARE_ROOM_COLOR = 0xFFFF55FF.toInt()
+}

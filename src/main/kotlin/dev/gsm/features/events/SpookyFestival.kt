@@ -1,0 +1,92 @@
+package dev.gsm.features.events
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.nowMs
+import net.minecraft.sounds.SoundEvents
+
+@GsmFeature
+internal object SpookyFestival : Feature(
+    "spooky_festival", "Spooky Festival", "primal fear timer, quick maths and chest alerts", Category.EVENTS,
+    defaultEnabled = true,
+) {
+    private val spookyHud = hud("spooky_hud", "Primal Fear", HudBounds(x = 8f, y = 152f), listOf("primal fear: 2m 10s"))
+    private val primalFearAlert = toggle("primal_fear_alert", "Primal Fear Ready Alert", true)
+    private val mathSolver = toggle("math_solver", "Quick Maths Solver", true).describedAs("click the answer to put it in chat")
+    private val spookyChestAlert = toggle("spooky_chest_alert", "Spooky Chest Alert", true)
+    private val spookyChestSound = toggle("spooky_chest_sound", "Spooky Chest Sound", true)
+
+    private var primalFearAt: Long? = null
+    private var primalFearNotified = false
+
+    init {
+        listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
+        listen<ClientTickEvent>(GsmMod.events) {
+            if (GsmMod.skyBlock.inSkyBlock) tickPrimalFear(nowMs())
+        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            clearTimers()
+        }
+        HudManager.registerTextHud(this, spookyHud, ::hudLines)
+    }
+
+    override fun onDisable() = clearTimers()
+
+    private fun clearTimers() {
+        primalFearAt = null
+        primalFearNotified = false
+    }
+
+    private fun onChat(event: ChatMessageEvent) {
+        if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return
+        val plain = event.plain
+        if (SpookyLogic.isPrimalFearSpawn(plain)) {
+            primalFearAt = nowMs()
+            primalFearNotified = false
+            return
+        }
+        SpookyLogic.mathQuestion(plain)?.let { question ->
+            if (mathSolver.value) showMathAnswer(question)
+            return
+        }
+        val chest = SpookyLogic.chest(plain) ?: return
+        if (!spookyChestAlert.value) return
+        ClientFeedback.sendTitle(chest.title, stay = 30)
+        if (spookyChestSound.value) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 1.5f)
+    }
+
+    private fun showMathAnswer(question: String) {
+        val answer = SpookyLogic.solve(question) ?: return
+        ClientFeedback.prefillChat("quick maths: $answer (click to put it in chat)", answer.toString())
+    }
+
+    private fun tickPrimalFear(now: Long) {
+        val spawnedAt = primalFearAt ?: return
+        val readyAt = SpookyLogic.primalFearReadyAt(spawnedAt, SpookyLogic.fear(GsmMod.skyBlock.tabLines))
+        if (now - readyAt > PRIMAL_FEAR_FORGET_MS) {
+            primalFearAt = null
+            return
+        }
+        if (now < readyAt || primalFearNotified) return
+        primalFearNotified = true
+        if (primalFearAlert.value) PopupManager.toast("primal fear ready", "", sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "spooky_primal_fear")
+    }
+
+    private fun hudLines(): List<String> {
+        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
+        val spawnedAt = primalFearAt ?: return emptyList()
+        val left = SpookyLogic.primalFearReadyAt(spawnedAt, SpookyLogic.fear(GsmMod.skyBlock.tabLines)) - nowMs()
+        return listOf("primal fear: ${if (left > 0) formatRemaining(left) else "ready"}")
+    }
+
+    private const val PRIMAL_FEAR_FORGET_MS = 20 * 60_000L
+}

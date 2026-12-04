@@ -1,0 +1,183 @@
+package dev.gsm.features.farming
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.farming.FarmingStatsLogic.Milestone
+import dev.gsm.features.farming.GardenSuiteLogic.Crop
+import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
+import dev.gsm.util.chestSlots
+import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import java.text.NumberFormat
+import java.util.Locale
+
+@GsmFeature
+internal object CropMilestones : Feature(
+    "crop_milestones", "Crop Milestones", "crop milestone progress and time to the next tier",
+    Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+) {
+    private val milestoneHud = hud("crop_milestone", "Crop Milestone", HudBounds(x = 8f, y = 134f), listOf(
+        "Wheat 34: 45.2%", "Progress: 22,600/50,000", "Next in: 1h 12m", "Speed: 520,000/h",
+    ))
+    private val bestCropsHud = hud("best_crops", "Next Crop Milestones", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
+        "1. Wheat 34: 1h 12m", "2. Carrot 30: 2h 40m", "3. Potato 29: 5h 3m",
+    ))
+    private val bestCropCount = slider("best_crop_count", "Crops Shown", 5.0, 1.0..13.0)
+
+    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
+    private val decimals = NumberFormat.getNumberInstance(Locale.US).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }
+    private val speeds = FarmingStatsLogic.CropSpeeds()
+    private val milestones = FarmingStatsLogic.MilestoneBook()
+    private val heldTool = HeldToolSampler()
+    private var lastCrop: Crop? = null
+    private var readMenuState: Pair<AbstractContainerScreen<*>, Int>? = null
+    private var profileName: String? = null
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
+        listen<TabListUpdateEvent>(GsmMod.events) {
+            GardenProfileStore.observeTab(it.lines)
+            observeProfile()
+            observeTab(it.lines)
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (event.actionbar) return@listen
+            GardenProfileStore.observeChat(event.plain)
+            observeProfile()
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            speeds.pause()
+            clearTracking()
+            GardenProfileStore.worldChanged()
+        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerCustomHud(this, milestoneHud) { preview -> if (preview) HudText.lines(milestoneHud.previewLines) else milestoneContent() }
+        HudManager.registerCustomHud(this, bestCropsHud) { preview ->
+            if (preview) HudText.lines(bestCropsHud.previewLines, "Best crops") else bestCropsContent()
+        }
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
+        GardenProfileStore.observeTab(GsmMod.skyBlock.tabLines)
+        observeProfile()
+        observeTab(GsmMod.skyBlock.tabLines)
+    }
+
+    override fun onDisable() = clear()
+
+    internal fun cropSpeed(crop: Crop): Double? = speeds.perHour(crop)
+
+    private fun tick(client: Minecraft) {
+        val tool = heldTool.sample(client) ?: return
+        readMilestoneMenu(client.gui.screen() as? AbstractContainerScreen<*>)
+        val crop = tool.crop
+        if (crop != null) lastCrop = crop
+        val gain = speeds.observe(tool, nowMs())
+        if (crop != null && gain > 0) thresholds(crop)?.let { milestones.add(crop, gain, it) }
+    }
+
+    private fun observeProfile() {
+        val profile = GardenProfileStore.profileName ?: return
+        if (profileName != null && profileName != profile) clear()
+        profileName = profile
+    }
+
+    private fun observeTab(lines: List<String>) {
+        for (entry in FarmingStatsLogic.tabMilestones(lines)) {
+            thresholds(entry.crop)?.let { milestones.observeTab(entry, it) }
+        }
+    }
+
+    private fun readMilestoneMenu(screen: AbstractContainerScreen<*>?) {
+        if (screen == null || screen.title.string != MILESTONE_MENU) {
+            readMenuState = null
+            return
+        }
+        val state = screen to screen.menu.stateId
+        if (state == readMenuState) return
+        readMenuState = state
+        for (slot in screen.chestSlots()) {
+            if (slot.item.isEmpty) continue
+            val entry = FarmingStatsLogic.menuMilestone(SkyBlockItemUtil.metadata(slot.item).lore) ?: continue
+            thresholds(entry.crop)?.let { milestones.observeTotal(entry.crop, entry.total, it) }
+        }
+    }
+
+    private fun thresholds(crop: Crop): List<Long>? = GardenRepo.data?.milestones?.get(crop)
+
+    private fun milestoneContent(): HudContent? {
+        val crop = heldTool.crop ?: lastCrop ?: return null
+        val milestone = milestones[crop]
+        val speed = speeds.perHour(crop)
+        val lines = buildList {
+            if (milestone == null) {
+                add(HudText.labelled("${crop.displayName}: open crop milestones"))
+            } else {
+                add(HudText.labelled("${crop.displayName} ${milestone.tier}: ${progressText(milestone)}"))
+                milestone.needed?.let { add(HudText.labelled("Progress: ${numbers.format(milestone.progress)}/${numbers.format(it)}")) }
+                timeToNext(milestone, speed)?.let { add(HudText.labelled("Next in: $it")) }
+            }
+            speed?.let { add(HudText.labelled("Speed: ${numbers.format(it)}/h")) }
+        }
+        return HudContent(lines)
+    }
+
+    private fun progressText(milestone: Milestone): String =
+        milestone.fraction?.let { "${decimals.format(it * 100)}%" } ?: "max"
+
+    private fun timeToNext(milestone: Milestone, perHour: Double?): String? {
+        val remaining = milestone.remaining ?: return null
+        val speed = perHour?.takeIf { it > 0 } ?: return null
+        return FarmingStatsLogic.span((remaining / speed * 3_600_000).toLong())
+    }
+
+    private fun bestCropsContent(): HudContent? {
+        val ranked = FarmingStatsLogic.rankByTimeToNext(milestones.all, speeds.all())
+            .take(bestCropCount.value.toInt())
+        if (ranked.isEmpty()) return null
+        val lines = ranked.mapIndexed { index, entry ->
+            val tier = milestones[entry.crop]?.tier
+            val color = if (entry.crop == heldTool.crop) HudText.VALUE else HudText.LABEL
+            HudLine(listOf(
+                HudSpan("${index + 1}. ${entry.crop.displayName} $tier: ", color),
+                HudSpan(FarmingStatsLogic.span(entry.millisToNext), HudText.VALUE),
+            ))
+        }
+        return HudContent(listOf(HudText.title("Best crops")) + lines)
+    }
+
+    private fun clearTracking() {
+        milestones.reset()
+        heldTool.clear()
+        lastCrop = null
+        readMenuState = null
+    }
+
+    private fun clear() {
+        clearTracking()
+        speeds.reset()
+        profileName = null
+    }
+
+    private const val MILESTONE_MENU = "Crop Milestones"
+}

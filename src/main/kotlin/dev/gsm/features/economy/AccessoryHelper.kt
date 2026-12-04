@@ -25,7 +25,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object AccessoryHelper : Feature(
-    "accessory_helper", "Accessory Helper", "magical power and cheapest missing accessories", Category.ECONOMY,
+    "accessory_helper", "Accessories", "magical power and cheapest missing accessories", Category.ECONOMY,
 ) {
     private const val UPDATE_INTERVAL = 10
 

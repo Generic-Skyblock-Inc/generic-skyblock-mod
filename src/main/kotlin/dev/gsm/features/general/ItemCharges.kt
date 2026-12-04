@@ -1,19 +1,14 @@
 package dev.gsm.features.general
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
-import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.ui.hud.HudManager
-import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
@@ -30,24 +25,17 @@ import net.minecraft.network.chat.Style
 import net.minecraft.network.chat.TextColor
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.CustomData
-import java.text.NumberFormat
-import java.util.Locale
 import java.util.Optional
 import java.util.WeakHashMap
 
 @GsmFeature
-internal object ItemCharges : Feature("item_charges", "Item Charges", "ticker charges, sceptre hits and sword kills on slots", Category.GENERAL) {
+internal object ItemCharges : Feature("item_charge_badges", "Item Charges", "ticker charges, sceptre hits and sword kills on slots", Category.GENERAL) {
     private val tickers = toggle("tickers", "Ticker Charges", true)
     private val sceptreHits = toggle("sceptre_hits", "Implosion and Sceptre Hits", true)
     private val swordKills = toggle("sword_kills", "Sword Kills", true)
-    private val soulflow = toggle("soulflow", "Soulflow HUD", true)
-    private val soulflowHud = hud("soulflow_hud", "Soulflow", HudBounds(x = -8f, y = -40f, anchor = HudAnchor.BOTTOM_RIGHT),
-        listOf("soulflow: 12,345"))
     private var tickerMark: ChargeMark? = null
     private var sceptreMark: ChargeMark? = null
-    private var soulflowAmount: Long? = null
     private val killCache = WeakHashMap<ItemStack, SwordKills>()
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val legacyCodes = "0123456789abcdef".mapNotNull { code ->
         ChatFormatting.getByCode(code)?.let(TextColor::fromLegacyFormat)?.let { it.value to code }
     }.toMap()
@@ -69,9 +57,6 @@ internal object ItemCharges : Feature("item_charges", "Item Charges", "ticker ch
                 }
             }
         }
-        listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            ItemChargeParser.soulflow(event.lines)?.let { soulflowAmount = it }
-        }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             if (!GsmMod.skyBlock.inSkyBlock) return@listen
             val now = nowMs()
@@ -83,10 +68,6 @@ internal object ItemCharges : Feature("item_charges", "Item Charges", "ticker ch
         }
         listen<HudRenderEvent>(GsmMod.events) { event -> if (GsmMod.skyBlock.inSkyBlock) drawHotbar(event.graphics) }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, soulflowHud) {
-            val amount = soulflowAmount
-            if (!soulflow.value || amount == null || !GsmMod.skyBlock.inSkyBlock) emptyList() else listOf("soulflow: ${numbers.format(amount)}")
-        }
     }
 
     override fun onDisable() = clear()
@@ -94,7 +75,6 @@ internal object ItemCharges : Feature("item_charges", "Item Charges", "ticker ch
     private fun clear() {
         tickerMark = null
         sceptreMark = null
-        soulflowAmount = null
         killCache.clear()
     }
 
@@ -179,7 +159,6 @@ internal object ItemChargeParser {
     private const val SPENT_COLORS = "726"
     private const val COLOR_CODES = "0123456789abcdef"
     private val sceptre = Regex("""Your (?:Implosion|Spirit Sceptre) hit (\d+) enem(?:y|ies) for [\d,.]+ damage\.""")
-    private val soulflowLine = Regex("""^Soulflow: ([\d,]+)""")
 
     fun tickers(legacy: String): TickerCharges? {
         var color: Char? = null
@@ -204,8 +183,4 @@ internal object ItemChargeParser {
     }
 
     fun sceptreHits(line: String): Int? = sceptre.find(stripFormatting(line))?.groupValues?.get(1)?.toIntOrNull()
-
-    fun soulflow(lines: List<String>): Long? = lines.firstNotNullOfOrNull { line ->
-        soulflowLine.find(stripFormatting(line).trim())?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)
-    }
 }

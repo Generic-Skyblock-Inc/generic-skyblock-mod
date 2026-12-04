@@ -15,7 +15,7 @@ import net.minecraft.client.Minecraft
 
 @GsmFeature
 internal object Shortcuts : Feature(
-    "shortcuts", "Shortcuts & Commands", "default commands like /dh and /f7", Category.GENERAL, defaultEnabled = true,
+    "shortcuts", "Default Shortcuts", "default commands like /dh and /f7", Category.GENERAL, defaultEnabled = true,
 ) {
     private val instanceCommands = toggle("instance_commands", "Instance Commands", true, visibleWhen = { false })
     private val warpCommands = toggle("warp_commands", "Warp Commands", true, visibleWhen = { false })

@@ -14,9 +14,9 @@ import net.minecraft.network.chat.Component
 
 @GsmFeature
 internal object ActionbarHud : Feature(
-    "actionbar_hud", "Actionbar HUD", "moves health, defense and mana out of the action bar", Category.GENERAL,
+    "actionbar_hud", "Action Bar Stats", "moves health, defense and mana out of the action bar", Category.GENERAL,
 ) {
-    private val display = hud("stats", "Actionbar Stats", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER))
+    private val display = hud("stats", "Action Bar Stats", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER))
 
     @JvmStatic
     fun withoutStats(message: Component): Component {

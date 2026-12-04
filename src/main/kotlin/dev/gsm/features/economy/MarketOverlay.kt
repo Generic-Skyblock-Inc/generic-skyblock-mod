@@ -24,7 +24,7 @@ import java.lang.ref.WeakReference
 
 @GsmFeature
 internal object MarketOverlay : Feature(
-    "market_overlay", "AH & Bazaar Overlays", "highlights auctions and orders with market values", Category.ECONOMY,
+    "market_overlay", "AH and Bazaar Highlights", "highlights auctions and orders with market values", Category.ECONOMY,
     defaultEnabled = true,
 ) {
     private const val BADGE_SCALE = 0.7f

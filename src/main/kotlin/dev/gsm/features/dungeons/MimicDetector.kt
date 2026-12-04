@@ -20,7 +20,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
 
 @GsmFeature
 internal object MimicDetector : Feature(
-    "mimic_detector", "Mimic Detector", "shows mimic and prince kills", Category.DUNGEONS,
+    "mimic_detector", "Mimic and Prince", "shows mimic and prince kills", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val title = toggle("title", "Title Alert", true)

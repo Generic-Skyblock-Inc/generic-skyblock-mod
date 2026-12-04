@@ -10,7 +10,7 @@ internal enum class CryptTrigger(val label: String) {
     }
 }
 
-internal class CryptReminder {
+internal class CryptReminderState {
     private var reminded = false
 
     fun shouldRemind(trigger: CryptTrigger, delaySeconds: Int, progress: DungeonProgress): Boolean {

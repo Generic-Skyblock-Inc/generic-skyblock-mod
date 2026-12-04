@@ -22,7 +22,7 @@ import net.minecraft.world.phys.HitResult
 
 @GsmFeature
 internal object FlowstateHelper : Feature(
-    "flowstate_helper", "Flowstate Helper", "flowstate streak and speed bonus", Category.MINING, glaciteIslands,
+    "flowstate_helper", "Flowstate", "flowstate streak and speed bonus", Category.MINING, glaciteIslands,
 ) {
     private val hud = hud("flowstate_hud", "Flowstate", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf(
         "streak: 123/200",

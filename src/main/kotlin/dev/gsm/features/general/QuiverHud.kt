@@ -25,7 +25,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @GsmFeature
-internal object QuiverHud : Feature("quiver_hud", "Quiver", "arrows left in your quiver", Category.GENERAL) {
+internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in your quiver", Category.GENERAL) {
     private val display = hud("hud", "Quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
         listOf("quiver: flint arrow x1,234"))
     private val poisonDisplay = hud("poison_hud", "Arrow Poison", HudBounds(x = 0f, y = -92f, anchor = HudAnchor.BOTTOM_CENTER),

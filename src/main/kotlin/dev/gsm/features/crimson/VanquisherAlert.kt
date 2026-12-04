@@ -29,9 +29,6 @@ internal object VanquisherAlert : Feature(
     private val waypoint = toggle("vanquisher_waypoint", "Vanquisher Waypoint", true)
     private val shareVanquisherCoords = toggle("share_vanquisher_coords", "Share Coords in Party Chat", default = false)
 
-    val active: Boolean
-        get() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE
-
     private val parser = CrimsonIsleParser()
     private data class VanquisherMarker(val position: BlockPos, val expiresAtMs: Long)
 

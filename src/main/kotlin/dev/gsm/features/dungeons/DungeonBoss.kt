@@ -1,8 +1,6 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
-import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -12,7 +10,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.boss.BossBarHealth
-import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
@@ -20,17 +17,13 @@ import dev.gsm.util.nowMs
 
 @GsmFeature
 internal object DungeonBoss : Feature(
-    "dungeon_boss", "Dungeon Boss & Alerts", "dungeon alerts and goldor progress", Category.DUNGEONS,
+    "dungeon_boss", "Dungeon Alerts", "blood, key and boss phase alerts", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private val bloodAlerts = toggle("blood_alerts", "Blood Alerts", true)
     private val keyAlerts = toggle("key_alerts", "Key Alerts", true)
     private val bossPhaseAlerts = toggle("boss_phase_alerts", "Boss Phase Alerts", true)
     private val phaseTimesInChat = toggle("phase_times_chat", "Phase Times in Chat")
-    private val goldorHud = hud(
-        "goldor_hud", "Goldor Progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("goldor 2/4, 4/8"),
-    )
     private val announceLeap = toggle("announce_leap", "Announce Leaps in Party Chat")
     private val announceBloodReady = toggle("announce_blood_ready", "Announce Blood in Party Chat")
     private val bossBarHealthNumbers = toggle("boss_bar_health", "Boss Bar Health", true)
@@ -52,10 +45,6 @@ internal object DungeonBoss : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, goldorHud, title = "goldor progress") {
-            val progress = tracker.goldor ?: return@registerTextHud emptyList()
-            listOf("goldor ${progress.stage}/${progress.stages}, ${progress.completed}/${progress.total}")
-        }
     }
 
     override fun onDisable() = clear()
@@ -88,11 +77,11 @@ internal object DungeonBoss : Feature(
                 PopupManager.toast("${message.key.label} door opened", message.player.orEmpty(), tag = "dungeon_door_${message.key.name}")
             }
             is DungeonBossMessage.PhaseStarted -> enterPhase(message.phase)
-            is DungeonBossMessage.Terminal -> tracker.goldor?.observe(message)
-            DungeonBossMessage.GateDestroyed -> if (tracker.goldor != null && bossPhaseAlerts.value) {
+            is DungeonBossMessage.Terminal -> Unit
+            DungeonBossMessage.GateDestroyed -> if (tracker.phase == DungeonBossPhase.GOLDOR && bossPhaseAlerts.value) {
                 PopupManager.toast("Goldor gate opened")
             }
-            DungeonBossMessage.CoreOpening -> if (tracker.goldor?.openCore() == true && bossPhaseAlerts.value) {
+            DungeonBossMessage.CoreOpening -> if (tracker.openCore() && bossPhaseAlerts.value) {
                 PopupManager.banner("Core opening")
             }
             is DungeonBossMessage.Leap -> if (announceLeap.value && !SpiritLeap.announcesLeaps()) {

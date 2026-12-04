@@ -67,6 +67,7 @@ internal object Mineshaft : Feature(
     private val pityTypes = group(STATS) {
         multiSelect("pity_types", "Shafts Since", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label))
     }
+    private val portalAlert = group(ALERTS) { toggle("mineshaft_alert", "Mineshaft Alert") }
     private val announceType = group(ALERTS) { toggle("announce_type", "Say Shaft Type in Chat", true) }
     private val titleTypes = group(ALERTS) {
         multiSelect("title_types", "Title for Shafts", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label))
@@ -104,6 +105,12 @@ internal object Mineshaft : Feature(
             profiles.tab(event.lines)?.let(::changeProfile)
         }
         GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }, handler = ::onTick)
+        GsmMod.events.subscribe<ChatMessageEvent>(islandScope = glaciteIslands, enabledCheck = { enabled }) { event ->
+            if (!event.actionbar && portalAlert.value && MiningParsers.isMineshaftSpawn(event.plain)) {
+                ClientFeedback.sendTitle("Glacite Mineshaft")
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            }
+        }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
             if (GsmMod.skyBlock.island == SkyBlockIsland.MINESHAFT && corpseWaypoints.value) {

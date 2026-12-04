@@ -28,7 +28,7 @@ import net.minecraft.world.inventory.Slot
 
 @GsmFeature
 internal object ChestProfit : Feature(
-    "chest_profit", "Chest Profit", "dungeon chest profit, croesus and kismet", Category.DUNGEONS,
+    "chest_profit", "Dungeon Chest Profit", "dungeon chest profit, croesus and kismet", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS, SkyBlockIsland.DUNGEON_HUB),
 ) {
     private val chestTypes = setOf("Wood", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock")

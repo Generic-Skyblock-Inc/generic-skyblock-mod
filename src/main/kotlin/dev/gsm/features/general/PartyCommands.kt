@@ -37,7 +37,7 @@ internal object PartyCommands : Feature(
             if (event.actionbar || !GsmMod.skyBlock.onHypixel) return@subscribe
             downtime.updateParty(event.plain)
             if (!GsmMod.skyBlock.inSkyBlock) return@subscribe
-            if (ChatUtilsParser.isRunEnd(event.plain)) remindDowntime()
+            if (RunEndParser.isRunEnd(event.plain)) remindDowntime()
 
             val message = PartyCommandsParser.parse(event.plain) ?: return@subscribe
             val client = Minecraft.getInstance()

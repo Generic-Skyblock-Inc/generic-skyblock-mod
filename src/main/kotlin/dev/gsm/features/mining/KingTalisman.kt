@@ -19,7 +19,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
 @GsmFeature
 internal object KingTalisman : Feature(
-    "king_talisman", "King Talisman Helper", "tracks which dwarven kings you have talked to",
+    "king_talisman", "King Talisman", "tracks which dwarven kings you have talked to",
     Category.MINING, setOf(SkyBlockIsland.DWARVEN_MINES),
 ) {
     private val hud = hud("king_hud", "King Talisman", HudBounds(x = 8f, y = 144f), listOf(

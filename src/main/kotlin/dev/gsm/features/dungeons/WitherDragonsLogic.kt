@@ -83,6 +83,10 @@ internal fun parseRelicPickup(line: String): RelicPickup? {
     return RelicPickup(player, WitherDragon.entries.first { it.label == color })
 }
 
+internal fun endsM7Boss(line: String, message: DungeonBossMessage?): Boolean =
+    line.startsWith("☠ Defeated ") || DungeonBossParser.isDefeat(line) || DungeonState.progress?.abandoned == true ||
+        message == DungeonBossMessage.RunCompleted
+
 internal fun arrowCount(hits: Int): String = if (hits == 1) "1 arrow" else "$hits arrows"
 
 internal fun dragonKillMessage(dragon: WitherDragon, aliveTicks: Int, arrowHits: Int?): String {

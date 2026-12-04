@@ -22,7 +22,7 @@ import net.minecraft.world.item.ItemStack
 
 @GsmFeature
 internal object AnvilHelper : Feature(
-    "anvil_helper", "Anvil Helper", "shows if combining enchanted books is worth it", Category.ECONOMY,
+    "anvil_helper", "Anvil Book Value", "shows if combining enchanted books is worth it", Category.ECONOMY,
 ) {
     private const val UPDATE_INTERVAL = 5
     private const val GOOD = 0x55FF55

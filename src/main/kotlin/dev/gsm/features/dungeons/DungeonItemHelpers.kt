@@ -15,7 +15,7 @@ import net.minecraft.network.chat.Component
 
 @GsmFeature
 internal object DungeonItemHelpers : Feature(
-    "dungeon_item_helpers", "Dungeon Item Helpers", "highlights items to salvage or sell", Category.DUNGEONS,
+    "dungeon_item_helpers", "Salvage and Sell", "highlights items to salvage or sell", Category.DUNGEONS,
     defaultEnabled = true,
 ) {
     private val salvage = group("Salvage") { toggle("salvage_highlight", "Highlight Items to Salvage", true) }

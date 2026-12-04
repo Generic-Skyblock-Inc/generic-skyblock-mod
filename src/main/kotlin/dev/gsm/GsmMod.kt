@@ -19,6 +19,7 @@ import dev.gsm.features.crimson.KuudraRunState
 import dev.gsm.features.dungeons.DungeonState
 import dev.gsm.features.fishing.FishingCatch
 import dev.gsm.features.overlay.StorageStore
+import dev.gsm.features.featureMoves
 import dev.gsm.features.general.AliasSlotMigration
 import dev.gsm.features.general.CommandAliases
 import dev.gsm.features.general.CommandHotkeys
@@ -107,7 +108,7 @@ class GsmMod : ClientModInitializer {
         val features = FeatureRegistry()
         val config by lazy {
             val paths = GsmPaths.default
-            ConfigManager(features, paths.configFile, paths.localConfigFile)
+            ConfigManager(features, paths.configFile, paths.localConfigFile, featureMoves)
         }
         val prices = PriceService()
 

@@ -1,208 +1,185 @@
 package dev.gsm.features.crimson
 
+import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
-import dev.gsm.features.crimson.CrimsonIsleParser.Boss
-import dev.gsm.features.crimson.KuudraChestProfit.Key
-import dev.gsm.features.crimson.ReputationTracker.Faction
-import dev.gsm.features.render.WaypointParser.Position
-import dev.gsm.util.JsonStore
-import dev.gsm.util.SkyBlockNumbers
-import dev.gsm.util.stripFormatting
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import java.nio.file.Path
+import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.mining.MiningWaypointRender
+import dev.gsm.features.mining.MiningWaypointRender.Mark
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
+import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.util.UUID
-import kotlin.math.floor
 
-@Serializable
-internal data class DailyBossesData(
-    val quests: Set<String> = emptySet(),
-    val minibosses: Set<Boss> = emptySet(),
-    val kuudra: Set<Key> = emptySet(),
-)
-
-internal class DailyBosses(initial: DailyBossesData = DailyBossesData()) {
-    var data = initial
-        private set
-
-    fun onChat(raw: String): Boolean {
-        val line = stripFormatting(raw).trim()
-        val boss = Boss.entries.firstOrNull { line == "${it.label.uppercase()} DOWN!" } ?: return false
-        if (boss in data.minibosses) return false
-        data = data.copy(minibosses = data.minibosses + boss)
-        return true
-    }
-
-    fun kuudraComplete(tier: Key): Boolean {
-        if (tier in data.kuudra) return false
-        data = data.copy(kuudra = data.kuudra + tier)
-        return true
-    }
-
-    fun questsSeen(names: Set<String>): Boolean {
-        if (names.isEmpty() || names == data.quests) return false
-        data = if (data.quests.isNotEmpty() && data.quests.none(names::contains)) DailyBossesData(quests = names) else data.copy(quests = names)
-        return true
-    }
-
-    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<String> = buildList {
-        if (showMinibosses) {
-            add("Minibosses: ${data.minibosses.size}/${Boss.entries.size}")
-            Boss.entries.filterNot(data.minibosses::contains).forEach { add(" ${it.label}: todo") }
-        }
-        if (showKuudra) {
-            add("Kuudra: ${data.kuudra.size}/${Key.entries.size}")
-            Key.entries.filterNot(data.kuudra::contains).forEach { add(" ${tierName(it)}: todo") }
-        }
-    }
-
-    private fun tierName(key: Key): String = "T${key.ordinal + 1} ${key.name.lowercase().replaceFirstChar(Char::uppercase)}"
-}
-
-internal class DailyBossesStore(path: Path) : JsonStore<DailyBossesData>(
-    path, "gsm-crimson-dailies-", DailyBossesData.serializer(), DailyBossesData(), { it == DailyBossesData() },
+@GsmFeature
+internal object CrimsonReputation : Feature(
+    "crimson_reputation", "Crimson Reputation", "reputation hud, quest waypoints, daily bosses and npc sack hints", Category.CRIMSON,
+    islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
-    constructor(paths: GsmPaths, uuid: UUID) :
-        this(paths.accountFile(uuid.toString(), "crimson-dailies", "crimson-dailies"))
-}
+    private const val QUEST_SCAN_INTERVAL = 5
+    private const val QUEST_COLOR = 0xFFFFFFFF.toInt()
 
-internal class ReputationQuestCatalog private constructor(private val locations: Map<String, Position>) {
-    fun locationOf(questName: String): Position? {
-        val name = stripFormatting(questName).trim()
-        kuudraQuest.matchEntire(name)?.let { return locations["KUUDRA:${it.groupValues[1].lowercase()}"] }
-        val base = name.substringBefore(" Rank ")
-        return locations[base.lowercase()]
-    }
+    private val reputationHelper =
+        toggle("reputation_helper", "Reputation Helper", false).describedAs("reputation and daily quest status from the tab list")
+    private val reputationHud = hud("reputation_hud", "Reputation HUD", HudBounds(x = 8f, y = 86f), listOf(
+        "Barbarian Reputation: 19,130", "Quests ready: 2/5", "Rescue Mission: ready", "Slugfish: todo",
+        "Minibosses: 3/5", " Ashfang: todo", "Kuudra: 4/5", " T5 Infernal: todo",
+    ))
+    private val questWaypoints = toggle("quest_waypoints", "Quest Waypoints", true).describedAs("marks where to do your accepted daily quests")
+    private val hideReadyQuests = toggle("hide_ready_quests", "Hide Finished Quests")
+    private val dailyMinibosses = toggle("daily_minibosses", "Daily Minibosses", true)
+    private val dailyKuudra = toggle("daily_kuudra", "Daily Kuudra Tiers", true)
+    private val npcSackHints =
+        toggle("npc_sack_hints", "Sack Hints", true).describedAs("click to get what pablo, sirih or avorius ask for from sacks")
 
-    companion object {
-        private val kuudraQuest = Regex("""Kill Kuudra (\w+) Tier""")
+    private val reputation = ReputationTracker()
+    private val questCatalog = SkyHanniRepo.constant("CrimsonIsleReputation", ReputationQuestCatalog::parse)
+    private val npcHintAt = mutableMapOf<CrimsonNpc, Long>()
+    private var questScanDelay = 0
 
-        fun parse(content: String): ReputationQuestCatalog {
-            val root = SkyHanniRepo.json.parseToJsonElement(content).jsonObject
-            val locations = buildMap {
-                for ((category, quests) in root) {
-                    for ((name, quest) in quests.jsonObject) {
-                        val position = quest.jsonObject["location"]?.let(::position) ?: continue
-                        val key = if (category == "KUUDRA") "KUUDRA:${name.lowercase()}" else name.lowercase()
-                        put(key, position)
-                    }
-                }
-            }
-            require(locations.isNotEmpty()) { "No crimson quest locations" }
-            return ReputationQuestCatalog(locations)
+    @Volatile
+    private var questMarks = emptyList<Mark>()
+
+    init {
+        listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
+        listen<TabListUpdateEvent>(GsmMod.events) { updateTab(it.lines) }
+        listen<ClientTickEvent>(GsmMod.events) { updateQuestMarks() }
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::renderQuestMarks)
+        GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            clearWorld()
+            CrimsonDailies.forget()
         }
-
-        private fun position(element: JsonElement): Position? {
-            val parts = element.jsonArray.mapNotNull { it.jsonPrimitive.content.toDoubleOrNull() }
-            if (parts.size != 3 || parts.any { !it.isFinite() }) return null
-            return Position(floor(parts[0]).toInt(), floor(parts[1]).toInt(), floor(parts[2]).toInt())
-        }
-    }
-}
-
-internal class RescueRoutes private constructor(private val routes: Map<Faction, Map<String, List<Position>>>) {
-    fun route(faction: Faction, tier: String): List<Position>? = routes[faction]?.get(tier)
-
-    companion object {
-        fun parse(content: String): RescueRoutes {
-            val root = SkyHanniRepo.json.parseToJsonElement(content).jsonObject
-            val routes = mapOf(Faction.BARBARIAN to "barb", Faction.MAGE to "mage").mapValues { (_, key) ->
-                root[key]?.jsonObject?.mapValues { (_, points) -> points.jsonArray.map { point(it) } }.orEmpty()
-            }
-            require(routes.values.any { it.isNotEmpty() }) { "No rescue mission routes" }
-            return RescueRoutes(routes)
-        }
-
-        internal fun point(element: JsonElement): Position {
-            val text = element.jsonPrimitive.content
-            val parts = text.split(':').map { it.trim().toDouble() }
-            require(parts.size == 3 && parts.all { it.isFinite() }) { "Bad route point: $text" }
-            return Position(floor(parts[0]).toInt(), floor(parts[1]).toInt(), floor(parts[2]).toInt())
+        HudManager.registerTextHud(this, reputationHud, title = "Reputation") {
+            val quests = if (reputationHelper.value) reputation.hudLines(hideReadyQuests.value) else emptyList()
+            quests + CrimsonDailies.hudLines(dailyMinibosses.value, dailyKuudra.value)
         }
     }
-}
 
-internal class RescueMission {
-    enum class Event { START, CAUGHT, STOP }
-
-    var tier: String? = null
-        private set
-
-    fun readMenu(title: String, centerItemName: String?): Boolean {
-        if (stripFormatting(title).trim() != MENU_TITLE || centerItemName == null) return false
-        val letter = tierLine.matchEntire(stripFormatting(centerItemName).trim())?.groupValues?.get(1) ?: return false
-        tier = tierLetters[letter] ?: return false
-        return true
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE) updateTab(GsmMod.skyBlock.tabLines)
     }
 
-    fun routeKey(sVariant: String): String? = tier?.let { if (it == "S") "S$sVariant" else it }
-
-    fun onChat(raw: String): Event? = when (stripFormatting(raw).trim()) {
-        AGENT_START -> Event.START
-        CAUGHT -> Event.CAUGHT
-        TIMEOUT, AFRAID, RAN_AWAY -> Event.STOP
-        else -> null
+    override fun onDisable() {
+        clearWorld()
     }
 
-    fun reset() {
-        tier = null
+    private fun updateTab(lines: List<String>) {
+        reputation.updateTab(lines)
+        if (reputation.questWidgetFound) CrimsonDailies.questsSeen(reputation.quests.mapTo(mutableSetOf()) { it.name })
     }
 
-    private companion object {
-        const val MENU_TITLE = "Rescue"
-        const val AGENT_START = "[NPC] Undercover Agent: Here's what you need to do."
-        const val CAUGHT = "The guards captured you and threw you out."
-        const val TIMEOUT = "You took too long and the agents found someone else."
-        const val AFRAID = "[NPC] Undercover Agent: It's too dangerous for you?"
-        const val RAN_AWAY = "You left the area and failed your rescue mission."
-        val tierLine = Regex("""(\S) Rescue Mission""")
-        val tierLetters = mapOf("Ⓢ" to "S", "Ⓐ" to "A", "Ⓑ" to "B", "Ⓒ" to "C", "Ⓓ" to "D")
+    private fun clearWorld() {
+        reputation.reset()
+        npcHintAt.clear()
+        questScanDelay = 0
+        questMarks = emptyList()
     }
-}
 
-internal enum class CrimsonNpc(val label: String, val cooldownMs: Long, val faction: Faction?) {
-    PABLO("Pablo", 300_000L, null),
-    SIRIH("Sirih", 60_000L, Faction.BARBARIAN),
-    AVORIUS("Avorius", 15_000L, Faction.MAGE),
-}
+    private fun onChat(event: ChatMessageEvent) {
+        if (event.actionbar) return
+        reputation.onChat(event.plain)
+        CrimsonDailies.onChat(event.plain)
+        CrimsonNpcRequests.parse(event.plain)?.let(::onNpcRequest)
+    }
 
-internal data class NpcRequest(val npc: CrimsonNpc, val itemName: String, val itemId: String)
-
-internal object CrimsonNpcRequests {
-    private val pablo = listOf(
-        Regex("""\[NPC] Pablo: (?:✆ )?Are you available\? I desperately need an? ([\w ]+) today\."""),
-        Regex("""\[NPC] Pablo: (?:✆ )?Bring me that ([\w ]+) as soon as you can!"""),
-        Regex("""\[NPC] Pablo: (?:✆ )?Could you bring me an? ([\w ]+)\?"""),
-        Regex("""\[NPC] Pablo: (?:✆ )?I really need an? ([\w ]+) today, do you have one you could spare\?"""),
-    )
-    private val sirih = Regex("""\[NPC] Sirih:(?: ✆)? Oink[.?]""")
-    private val avorius = setOf(
-        "[NPC] Avorius: I am quite thirsty all the time, it's a rare condition.",
-        "[NPC] Avorius: There is no sunlight either, it would be quite accommodating for a Vampire.",
-        "[NPC] Avorius: Why are you looking at me that way? I am not a Vampire, you are!",
-    )
-
-    fun parse(raw: String): NpcRequest? {
-        val line = stripFormatting(raw).trim()
-        pablo.firstNotNullOfOrNull { it.matchEntire(line) }?.let { match ->
-            val flower = match.groupValues[1].trim()
-            return NpcRequest(CrimsonNpc.PABLO, flower, SkyBlockNumbers.normalizeItemId(flower))
+    private fun onNpcRequest(request: NpcRequest) {
+        if (!npcSackHints.value) return
+        val faction = reputation.faction
+        if (request.npc.faction != null && faction != null && faction != request.npc.faction) return
+        val now = nowMs()
+        val last = npcHintAt[request.npc]
+        if (last != null && now - last < request.npc.cooldownMs) return
+        val player = Minecraft.getInstance().player ?: return
+        val carried = player.inventory.nonEquipmentItems.any { stack ->
+            !stack.isEmpty && (SkyBlockItemUtil.metadata(stack).id == request.itemId || request.itemName in stack.hoverName.string)
         }
-        if (sirih.matches(line)) return NpcRequest(CrimsonNpc.SIRIH, "Sulphur", "SULPHUR_ORE")
-        if (line in avorius) return NpcRequest(CrimsonNpc.AVORIUS, "Cup of Blood", "CUP_OF_BLOOD")
-        return null
+        if (carried) return
+        npcHintAt[request.npc] = now
+        ClientFeedback.prefillChat("${request.npc.label.lowercase()} wants ${request.itemName.lowercase()}, click to grab it from sacks",
+            CrimsonNpcRequests.sackCommand(request))
     }
 
-    fun sackCommand(request: NpcRequest): String = "/gfs ${request.itemId} 1"
+    private fun updateQuestMarks() {
+        if (questScanDelay-- > 0) return
+        questScanDelay = QUEST_SCAN_INTERVAL - 1
+        questMarks = if (questWaypoints.value) findQuestMarks() else emptyList()
+    }
+
+    private fun findQuestMarks(): List<Mark> {
+        val catalog = questCatalog.value ?: return emptyList()
+        return reputation.quests.filter { it.status == ReputationTracker.Status.ACCEPTED }.mapNotNull { quest ->
+            catalog.locationOf(quest.name)?.let { Mark(it, quest.name, QUEST_COLOR) }
+        }.distinctBy { it.position }
+    }
+
+    private fun renderQuestMarks(event: WorldRenderEvent) {
+        val marks = questMarks
+        if (marks.isNotEmpty()) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon = true)
+    }
 }
 
-internal object VolcanoStatus {
-    private val volcano = Regex("""^Volcano: (\S+)""")
+internal object CrimsonDailies {
+    private val logger = LoggerFactory.getLogger("GSM Crimson")
+    private var owner: UUID? = null
+    private var store: DailyBossesStore? = null
+    private var bosses: DailyBosses? = null
 
-    fun parse(tabLines: List<String>): String? =
-        tabLines.firstNotNullOfOrNull { volcano.find(stripFormatting(it).trim())?.groupValues?.get(1) }
+    fun onChat(message: String) = update { it.onChat(message) }
+
+    fun kuudraComplete(tier: KuudraChestProfit.Key) = update { it.kuudraComplete(tier) }
+
+    fun questsSeen(names: Set<String>) = update { it.questsSeen(names) }
+
+    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<String> =
+        if (!showMinibosses && !showKuudra) emptyList() else loaded()?.hudLines(showMinibosses, showKuudra).orEmpty()
+
+    fun forget() {
+        owner = null
+        store = null
+        bosses = null
+    }
+
+    private fun update(change: (DailyBosses) -> Boolean) {
+        val current = loaded() ?: return
+        if (!change(current)) return
+        try {
+            store?.save(current.data)
+        } catch (error: IOException) {
+            logger.warn("Could not save crimson dailies", error)
+        }
+    }
+
+    private fun loaded(): DailyBosses? {
+        val uuid = Minecraft.getInstance().player?.uuid ?: return null
+        if (owner == uuid) return bosses
+        forget()
+        owner = uuid
+        bosses = try {
+            val next = DailyBossesStore(GsmPaths.default, uuid).also { store = it }
+            DailyBosses(next.load())
+        } catch (corrupt: IllegalArgumentException) {
+            logger.warn("Crimson dailies were corrupt, starting fresh", corrupt)
+            DailyBosses()
+        } catch (unreadable: IOException) {
+            logger.warn("Could not read crimson dailies, tracking this session only", unreadable)
+            store = null
+            DailyBosses()
+        }
+        return bosses
+    }
 }

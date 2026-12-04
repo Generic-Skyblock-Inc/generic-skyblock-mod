@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack
 
 @GsmFeature
 internal object ItemBadges : Feature(
-    "item_badges", "Item Slot Badges", "shows item levels, tiers and fuel on slots", Category.RENDER,
+    "item_badges", "Slot Text", "shows item levels, tiers and fuel on slots", Category.RENDER,
     defaultEnabled = true,
 ) {
     private val badgeToggles = arrayOf(

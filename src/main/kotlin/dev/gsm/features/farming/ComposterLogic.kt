@@ -103,3 +103,19 @@ internal class ComposterLowWatch {
 
     fun clear() = low.clear()
 }
+
+internal class ComposterEmptyWatch {
+    private var wasEmpty: Boolean? = null
+
+    fun update(composter: GardenSuiteLogic.Composter): String? {
+        val shortage = composter.shortage
+        val newlyEmpty = shortage?.takeIf { wasEmpty == false }
+        val reported = composter.status != null || composter.timeLeft != null || composter.fuel != null || composter.organicMatter != null
+        if (shortage != null || reported) wasEmpty = shortage != null
+        return newlyEmpty
+    }
+
+    fun clear() {
+        wasEmpty = null
+    }
+}

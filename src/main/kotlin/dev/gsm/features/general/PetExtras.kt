@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack
 
 @GsmFeature
 internal object PetExtras : Feature(
-    "pet_extras", "Pet Extras", "active pet highlight and pet exp, candy and item value in tooltips", Category.GENERAL,
+    "pet_extras", "Pet Tooltips", "active pet highlight and pet exp, candy and item value in tooltips", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val activeHighlight = toggle("active_highlight", "Highlight Active Pet", true)

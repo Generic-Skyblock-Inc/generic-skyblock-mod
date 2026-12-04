@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory
 
 @GsmFeature
 internal object PowderChests : Feature(
-    "powder_chests", "Treasure Chest Highlight", "highlights treasure chests while powder mining",
+    "powder_chests", "Powder Chests", "highlights treasure chests while powder mining",
     Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
     private val color = color("color", "Color", 0xFFFFAA00.toInt())

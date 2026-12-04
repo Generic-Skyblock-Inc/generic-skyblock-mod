@@ -13,8 +13,11 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.mining.MiningSuiteLogic.SkyMallPerk
 import dev.gsm.features.render.WaypointParser
+import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
@@ -27,7 +30,7 @@ import net.minecraft.world.level.block.Blocks
 
 @GsmFeature
 internal object MiningEvents : Feature(
-    "mining_events", "Mining Events", "event timers, alerts, raffle and ghast pings", Category.MINING,
+    "mining_events", "Mining Events", "event timers, alerts, raffle, ghast pings and sky mall", Category.MINING,
     glaciteIslands, defaultEnabled = true,
 ) {
     private val eventHud = hud(
@@ -38,9 +41,19 @@ internal object MiningEvents : Feature(
     private val powderGhastPing = toggle("powder_ghast_ping", "Powder Ghast Ping", true)
     private val raffleWarning = group("Raffle") { toggle("raffle_warning", "Raffle Ending Warning", true) }
     private val raffleWaypoint = group("Raffle") { toggle("raffle_waypoint", "Raffle Box Waypoint", true) }
+    private val skyMallHud = group("Sky Mall") { hud("sky_mall_hud", "Sky Mall", HudBounds(x = 8f, y = 8f)) }
+    private val skyMallAlerts = group("Sky Mall") { toggle("sky_mall_alerts", "Sky Mall Alerts", true) }
+    private val skyMallAlertPerks = group("Sky Mall") {
+        multiSelect(
+            "sky_mall_alert_perks", "Sky Mall Alert Perks",
+            SkyMallPerk.entries.map(SkyMallPerk::label),
+            SkyMallPerk.entries.map(SkyMallPerk::label).toSet(),
+        )
+    }
 
     private val events = MiningSuiteLogic.EventSchedule()
     private val raffle = MiningSuiteLogic.RaffleTracker()
+    private var skyMallPerk: String? = null
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { events.updateTab(it.lines, nowMs()) }
@@ -59,6 +72,7 @@ internal object MiningEvents : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerTextHud(this, eventHud, "Mining events", ::eventDisplay)
+        HudManager.registerCustomHud(this, skyMallHud, ::skyMallDisplay)
     }
 
     override fun onEnable() {
@@ -70,6 +84,7 @@ internal object MiningEvents : Feature(
     private fun updateChat(line: String) {
         if (GsmMod.skyBlock.island == SkyBlockIsland.DWARVEN_MINES && raffleWaypoint.value) raffle.chat(line)
         events.updateChat(line, nowMs())
+        MiningSuiteLogic.skymallPerk(line)?.let(::updateSkyMall)
         if (powderGhastPing.value && GsmMod.skyBlock.island == SkyBlockIsland.DWARVEN_MINES) {
             MiningSuiteLogic.powderGhastArea(line)?.let { area ->
                 PopupManager.banner(
@@ -81,6 +96,14 @@ internal object MiningEvents : Feature(
         }
         if (miningEventAlerts.value) {
             MiningSuiteLogic.miningAnnouncement(line)?.let { PopupManager.banner(it.title, it.subtitle) }
+        }
+    }
+
+    private fun updateSkyMall(perk: String) {
+        skyMallPerk = perk
+        val kind = SkyMallPerk.of(perk)
+        if (skyMallAlerts.value && (kind == null || kind.label in skyMallAlertPerks.value)) {
+            PopupManager.banner("Sky Mall", perk, tag = "mining_suite_sky_mall")
         }
     }
 
@@ -122,9 +145,15 @@ internal object MiningEvents : Feature(
         }
     }
 
+    private fun skyMallDisplay(preview: Boolean): HudContent? {
+        val perk = if (preview) "+50 Mining Fortune" else skyMallPerk ?: return null
+        return HudText.value("Sky Mall", perk, HudText.VALUE)
+    }
+
     private fun clear() {
         events.clear()
         raffle.end()
+        skyMallPerk = null
     }
 
     private const val RAFFLE_COLOR = 0xFFFFAA00.toInt()

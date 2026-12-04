@@ -15,13 +15,18 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.crimson.CrimsonIsleParser
+import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
+import dev.gsm.features.crimson.CrimsonIsleParser.Tier
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
@@ -32,19 +37,39 @@ import java.io.IOException
 
 @GsmFeature
 internal object TrophyFish : Feature(
-    "trophy_fish", "Trophy Fish", "trophy fish counts and alerts", Category.FISHING,
+    "trophy_fish_tracker", "Trophy Fish", "trophy fish counts, alerts and session tracker", Category.FISHING,
+    defaultEnabled = true,
 ) {
-    private val discoveryAlert = toggle("discovery_alert", "Discovery Alert", true)
-        .describedAs("open odgers trophy fish menu to sync counts")
-    private val compactChat = toggle("compact_chat", "Compact Chat")
-    private val rarityAlerts = multiSelect("rarity_alerts", "Catch Alert", TrophyRarity.entries.map { it.label },
-        setOf(TrophyRarity.DIAMOND.label))
-    private val hideRepeats = multiSelect("hide_repeats", "Hide Repeat Catches", TrophyRarity.entries.map { it.label })
-    private val tooltipCounts = toggle("tooltip_counts", "Caught Counts in Tooltip", true)
-    private val showUncaught = toggle("show_uncaught", "Show Uncaught Fish")
-    private val display = hud("tracker", "Trophy Fish", HudBounds(x = 8f, y = 8f), listOf(
-        "Blobfish 120 41 6 1", "Gusher 98 30 2 0", "Golden Fish 3 1 0 0",
-    ))
+    private val profileCounts = group("Counts") {
+        toggle("profile_counts", "Track Counts").describedAs("saved per profile")
+    }
+    private val discoveryAlert = group("Counts") {
+        toggle("discovery_alert", "Discovery Alert", true).describedAs("open odgers trophy fish menu to sync counts")
+    }
+    private val compactChat = group("Counts") { toggle("compact_chat", "Compact Chat") }
+    private val rarityAlerts = group("Counts") {
+        multiSelect("rarity_alerts", "Catch Alert", TrophyRarity.entries.map { it.label }, setOf(TrophyRarity.DIAMOND.label))
+    }
+    private val hideRepeats = group("Counts") {
+        multiSelect("hide_repeats", "Hide Repeat Catches", TrophyRarity.entries.map { it.label })
+    }
+    private val tooltipCounts = group("Counts") { toggle("tooltip_counts", "Caught Counts in Tooltip", true) }
+    private val showUncaught = group("Counts") { toggle("show_uncaught", "Show Uncaught Fish") }
+    private val display = group("Counts") {
+        hud("tracker", "Trophy Fish", HudBounds(x = 8f, y = 8f), listOf(
+            "Blobfish 120 41 6 1", "Gusher 98 30 2 0", "Golden Fish 3 1 0 0",
+        ))
+    }
+
+    private val sessionTracker = group("Session") { toggle("session_tracker", "Session Tracker", true) }
+    private val sessionHud = group("Session") {
+        hud("trophy_hud", "Trophy Fish Session", HudBounds(x = 8f, y = 8f), listOf(
+            "Session total: 9", "Diamond: 1   Gold: 1", "Silver: 3   Bronze: 4",
+            "Last catch: Blobfish (Diamond)", "Unique fish: 5", "Since Golden Fish / Diamond: 0",
+        ))
+    }
+    private val hideEmptySession = group("Session") { toggle("hide_empty_trophy_hud", "Hide When Empty", true) }
+    private val sessionAlerts = group("Session") { toggle("trophy_fish_popups", "Gold and Diamond Alerts", true) }
 
     private val logger = LoggerFactory.getLogger("GSM Trophy Fish")
     private val store by lazy { TrophyFishStore(GsmPaths.default.run { resolveFile(trophyFishFile) }) }
@@ -55,6 +80,7 @@ internal object TrophyFish : Feature(
     private var profile: String? = null
     private var activeKey: String? = null
     private var ticks = 0
+    private val session = CrimsonIsleParser()
 
     init {
         GsmMod.events.subscribe<ChatMessageEvent> { event ->
@@ -82,8 +108,41 @@ internal object TrophyFish : Feature(
             loadFailed = false
             activeKey = null
             counts.clear()
+            session.reset()
         }
+        listen<ChatMessageEvent>(GsmMod.events, handler = ::sessionChat)
         HudManager.registerCustomHud(this, display, ::hud)
+        HudManager.registerTextHud(this, sessionHud, "Trophy Fish", ::sessionLines)
+    }
+
+    override fun onDisable() = session.reset()
+
+    private fun onCrimsonIsle() = GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE
+
+    private fun sessionChat(event: ChatMessageEvent) {
+        if (event.actionbar || !sessionTracker.value || !onCrimsonIsle()) return
+        val notice = session.observeChat(event.plain, nowMs()) as? ChatNotice.TrophyCatch ?: return
+        if (sessionAlerts.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
+            val tier = notice.tier.label.lowercase()
+            val subtitle = if (notice.isNew) "$tier, first catch" else tier
+            val color = if (notice.tier == Tier.DIAMOND) HudText.AQUA else GOLD_POPUP_COLOR
+            PopupManager.toast(notice.name, subtitle, color)
+        }
+    }
+
+    private fun sessionLines(): List<String> {
+        if (!sessionTracker.value || !onCrimsonIsle()) return emptyList()
+        val total = session.totalCatches
+        if (total == 0 && hideEmptySession.value) return emptyList()
+        val last = session.lastCatch?.let { "${it.name} (${it.tier.label})" } ?: "-"
+        return listOf(
+            "Session total: $total",
+            "Diamond: ${session.catches(Tier.DIAMOND)}   Gold: ${session.catches(Tier.GOLD)}",
+            "Silver: ${session.catches(Tier.SILVER)}   Bronze: ${session.catches(Tier.BRONZE)}",
+            "Last catch: $last",
+            "Unique fish: ${session.uniqueFish.size}",
+            "Since Golden Fish / Diamond: ${session.catchesSinceGoldenFishOrDiamond}",
+        )
     }
 
     private fun caught(catch: TrophyCatch) {
@@ -131,6 +190,7 @@ internal object TrophyFish : Feature(
     }
 
     private fun activeCounts(): TrophyFishCounts? {
+        if (!profileCounts.value) return null
         val name = profile ?: profiles.tab(GsmMod.skyBlock.tabLines)?.also { profile = it } ?: return null
         val player = Minecraft.getInstance().player ?: return null
         val key = "${player.uuid}/$name"
@@ -168,7 +228,7 @@ internal object TrophyFish : Feature(
 
     private fun hud(preview: Boolean): HudContent? {
         if (preview) return HudText.lines(display.previewLines, "Trophy Fish")
-        if (GsmMod.skyBlock.island != SkyBlockIsland.CRIMSON_ISLE) return null
+        if (!onCrimsonIsle()) return null
         val active = activeCounts() ?: return null
         val rows = TrophyFishType.entries.filter { showUncaught.value || active.total(it) > 0 }
         if (rows.isEmpty()) return null
@@ -181,4 +241,5 @@ internal object TrophyFish : Feature(
     }
 
     private const val ODGER_SCAN_TICKS = 10
+    private const val GOLD_POPUP_COLOR = 0xFFFFAA00.toInt()
 }

@@ -6,7 +6,6 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ParticlePacketTap
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -21,13 +20,9 @@ import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
-import dev.gsm.util.chestSlots
-import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
-import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -37,14 +32,13 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.decoration.ArmorStand
-import net.minecraft.world.item.ItemStack
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
 @GsmFeature
 internal object Hoppity : Feature(
-    "hoppity", "Hoppity & Chocolate Factory", "tracks chocolate eggs and factory upgrades", Category.EVENTS,
+    "hoppitys_hunt", "Hoppity's Hunt", "chocolate egg tracking and waypoints", Category.EVENTS,
     defaultEnabled = true,
 ) {
     private val hoppityHud = group("Egg Hunt") {
@@ -60,39 +54,30 @@ internal object Hoppity : Feature(
     private val compactChat = group("Chat") { toggle("compact_chat", "Compact Hoppity Chat") }
     private val callWarning = group("Chat") { toggle("call_warning", "Hoppity Call Warning", true) }
     private val eventSummary = group("Summary") { toggle("event_summary", "Summary When the Hunt Ends", true) }
-    private val factoryBestUpgrade = group("Chocolate Factory") { toggle("factory_best_upgrade", "Highlight Best Upgrade", true) }
-    private val strayRabbitAlert = group("Chocolate Factory") { toggle("stray_rabbit_alert", "Stray Rabbit Alert", true) }
-    private val strayRabbitSound = group("Chocolate Factory") { toggle("stray_rabbit_sound", "Stray Rabbit Sound", true) }
-    private val timeTowerReminder = group("Chocolate Factory") { toggle("time_tower_reminder", "Time Tower Reminder", true) }
 
     private data class LocatorGuess(val position: BlockPos, val expiresAt: Long)
 
     private val logger = LoggerFactory.getLogger("GSM Hoppity")
     private val particleTap = ParticlePacketTap(logger, "hoppity egg locator")
     private val eggs = HoppityLogic.EggTracker()
-    private val factory = ChocolateFactory.SnapshotCache()
     private val compact = HoppityChat.CompactChat()
     private val summary = HoppityChat.SummaryTracker()
     private val summaryStore by lazy { HoppitySummaryStore(GsmPaths.default.run { resolveFile(hoppitySummaryFile) }) }
     private val trail = EggLocatorTrail()
     private var summaryLoaded = false
     private var summaryLoadTried = false
-    private var visibleRabbits = emptyMap<Int, ChocolateFactory.StrayRabbit>()
-    private var towerAlertMenu: Any? = null
     private var locatorGuess: LocatorGuess? = null
     private val eggStands = mutableMapOf<Int, BlockPos>()
     private val collectedStands = mutableSetOf<Int>()
     private var marks = emptyList<MiningWaypointRender.Mark>()
     private var callEndsAt: Long? = null
     private var nextCallSoundAt = 0L
-    private var timeTowerEndsAt: Long? = null
     private var ticks = 0
 
     init {
         group("Summary") { action("show_summary", "Show Summary") { showSummary() } }
         listen<ChatReceiveCheck>(GsmMod.events, handler = ::filterChat)
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
-        listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderFactory)
         listen<WorldRenderEvent>(GsmMod.events) { event ->
             if (GsmMod.skyBlock.inSkyBlock) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, false)
         }
@@ -114,21 +99,13 @@ internal object Hoppity : Feature(
         eggs.clear()
         compact.clear()
         summary.clearPending()
-        timeTowerEndsAt = null
         clearWorld()
     }
 
     private fun clearWorld() {
-        clearFactory()
         particleTap.detach()
         clearEggMarks()
         callEndsAt = null
-    }
-
-    private fun clearFactory() {
-        factory.clear()
-        visibleRabbits = emptyMap()
-        towerAlertMenu = null
     }
 
     private fun locatorActive() = enabled && eggLocator.value && GsmMod.skyBlock.inSkyBlock &&
@@ -155,7 +132,6 @@ internal object Hoppity : Feature(
             is HoppityChat.Message.EggFound -> eggCollected()
             HoppityChat.Message.CallStarted -> if (callWarning.value) startCall()
             HoppityChat.Message.CallAnswered -> callEndsAt = null
-            is HoppityChat.Message.TimeTower -> timeTowerEndsAt = nowMs() + message.durationMs
             else -> Unit
         }
         loadSummary()
@@ -188,10 +164,8 @@ internal object Hoppity : Feature(
         val now = nowMs()
         val wallNow = System.currentTimeMillis()
         val inHunt = eggs.updateHunt(wallNow)
-        updateFactory(client.gui.screen() as? AbstractContainerScreen<*>)
         compact.expire(now)?.let(ClientFeedback::sendClientMessage)
         tickCall(now)
-        tickTimeTower(now)
         if (!GsmMod.skyBlock.inSkyBlock || !inHunt) {
             particleTap.detach()
             if (GsmMod.skyBlock.inSkyBlock) reportSummary(wallNow)
@@ -226,15 +200,6 @@ internal object Hoppity : Feature(
         eggStands.clear()
         collectedStands.clear()
         marks = emptyList()
-    }
-
-    private fun tickTimeTower(now: Long) {
-        val endsAt = timeTowerEndsAt ?: return
-        if (now < endsAt) return
-        timeTowerEndsAt = null
-        if (timeTowerReminder.value && GsmMod.skyBlock.inSkyBlock) {
-            PopupManager.toast("time tower ended", "", accentColor = GOLD_ARGB, tag = "hoppity_time_tower")
-        }
     }
 
     private fun loadSummary() {
@@ -349,61 +314,7 @@ internal object Hoppity : Feature(
         }
     }
 
-    private fun updateFactory(screen: AbstractContainerScreen<*>?) {
-        if (screen == null || !GsmMod.skyBlock.inSkyBlock ||
-            (!factoryBestUpgrade.value && !strayRabbitAlert.value && !timeTowerReminder.value) ||
-            stripFormatting(screen.title.string) != ChocolateFactory.TITLE
-        ) {
-            clearFactory()
-            return
-        }
-        val previous = factory.get(screen)
-        if (previous == null) visibleRabbits = emptyMap()
-        val slots = screen.chestSlots()
-        val snapshot = factory.update(screen, slots.size) { index ->
-            slots[index].takeIf { it.isActive }?.item ?: ItemStack.EMPTY
-        }
-        if (timeTowerReminder.value && snapshot.readyTowerSlot != null && towerAlertMenu !== screen) {
-            towerAlertMenu = screen
-            PopupManager.toast("time tower ready", "", accentColor = GOLD_ARGB, tag = "hoppity_time_tower")
-        }
-        val rabbits = if (strayRabbitAlert.value) snapshot.strayRabbits else emptyMap()
-        if (rabbits === visibleRabbits) return
-        for ((index, rabbit) in rabbits) {
-            if (visibleRabbits[index] == rabbit) continue
-            val subtitle = if (rabbit == ChocolateFactory.StrayRabbit.GOLDEN) rabbit.label else ""
-            val sound = if (strayRabbitSound.value) SoundEvents.NOTE_BLOCK_PLING.value() else null
-            PopupManager.toast("Stray Rabbit!", subtitle, accentColor = GOLD_ARGB, sound = sound, tag = "hoppity_stray_$index")
-        }
-        visibleRabbits = rabbits
-    }
-
-    private fun renderFactory(event: ContainerRenderEvent) {
-        val snapshot = factory.get(event.screen) ?: return
-        val slots = event.screen.chestSlots()
-        val best = snapshot.analysis.best
-        if (factoryBestUpgrade.value && best != null) {
-            val slot = slots.getOrNull(best.slot)
-            if (slot != null && slot.isActive && factory.matchesSlot(best.slot, slot.item)) {
-                event.highlightSlot(slot, GREEN, "BEST")
-            }
-        }
-        val tower = snapshot.readyTowerSlot
-        if (timeTowerReminder.value && tower != null) {
-            val slot = slots.getOrNull(tower)
-            if (slot != null && slot.isActive && factory.matchesSlot(tower, slot.item)) event.highlightSlot(slot, GOLD, "USE")
-        }
-        if (!strayRabbitAlert.value) return
-        for (index in snapshot.strayRabbits.keys) {
-            val slot = slots.getOrNull(index) ?: continue
-            if (slot.isActive && factory.matchesSlot(index, slot.item)) event.highlightSlot(slot, GOLD, fillAlpha = 0x65)
-        }
-    }
-
     private const val EGG_LOCATOR = "EGGLOCATOR"
-    private const val GREEN = 0x55FF55
-    private const val GOLD = 0xFFD34E
-    private const val GOLD_ARGB = 0xFFFFD34E.toInt()
     private const val LOCATOR_COLOR = 0x55FF55
     private const val FINDER_COLOR = 0xFF77E1
     private const val GUESS_MS = 120_000L

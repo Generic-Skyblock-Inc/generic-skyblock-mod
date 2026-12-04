@@ -126,7 +126,7 @@ internal object GardenMenus : Feature(
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
         if (!GardenMenusLogic.isYourContests(screen.title.string)) return
         val brackets = GardenMenusLogic.contestBrackets(SkyBlockItemUtil.metadata(event.stack).lore) ?: return
-        val speed = FarmingStats.cropSpeed(brackets.crop)
+        val speed = CropMilestones.cropSpeed(brackets.crop)
         event.lines.add(Component.empty())
         event.lines.add(panelLine("Needed at 20 bps${if (speed != null) ", time at your speed" else ""}", HudText.AQUA))
         for (bracket in Bracket.entries) {

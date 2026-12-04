@@ -2,8 +2,13 @@ package dev.gsm.features.rift
 
 import dev.gsm.util.JsonStore
 import kotlinx.serialization.Serializable
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.world.level.ClipContext
+import net.minecraft.world.phys.HitResult
+import net.minecraft.world.phys.Vec3
 import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.math.floor
@@ -184,3 +189,8 @@ internal data class ZealotStats(val totalKills: Int = 0, val sinceLastEye: Int =
 
 internal class ZealotStatsStore(path: Path) :
     JsonStore<ZealotStats>(path, "gsm-zealots-", ZealotStats.serializer(), ZealotStats(), { it == ZealotStats() })
+
+internal fun canSeeBlock(level: ClientLevel, player: LocalPlayer, pos: BlockPos): Boolean {
+    val hit = level.clip(ClipContext(player.eyePosition, Vec3.atCenterOf(pos), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player))
+    return hit.type == HitResult.Type.MISS || hit.blockPos == pos
+}

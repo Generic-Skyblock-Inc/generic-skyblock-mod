@@ -54,6 +54,7 @@ internal enum class UiIcon(
     ),
     FORAGING("M12 21v-5 M6 17h12l-4-5h3l-5-8-5 8h3z"),
     HUNTING("M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M12 3v4 M12 17v4 M3 12h4 M17 12h4"),
+    RIFT("M12 4a8 8 0 1 0 8 8 M12 8a4 4 0 1 1 -4 4 M12 12h.01"),
     SLAYERS(
         "M4.5 17.25 9 7.5 M9 19.75 14.5 4.5 M15.25 17.25 19.5 7.75",
     ),
@@ -116,6 +117,7 @@ internal val Category.icon
         Category.RENDER -> UiIcon.RENDER
         Category.CHAT -> UiIcon.CHAT
         Category.CRIMSON -> UiIcon.CRIMSON
+        Category.RIFT -> UiIcon.RIFT
         Category.EVENTS -> UiIcon.EVENTS
     }
 

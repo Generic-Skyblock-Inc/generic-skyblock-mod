@@ -3,7 +3,6 @@ package dev.gsm.features.fishing
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
-import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -11,8 +10,6 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.crimson.VanquisherAlert
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
@@ -33,13 +30,13 @@ internal object SeaCreatureAlerts : Feature(
     private val creatures = multiSelect("creatures", "Alert For", FishingParsers.seaCreatures, defaultAlertCreatures)
     private val double = toggle("double_hook", "Double Hook Alerts", true)
     private val party = toggle("party_chat", "Prefill Party Message")
+    private val shareCoordinates = toggle("share_rare_sc_coords", "Share Rare Catch Coordinates")
+        .describedAs("sends your coordinates in party chat")
     private val sound = toggle("sound", "Alert Sound", true)
     private val othersRare = toggle("others_rare", "Nearby Rare Creatures from Others")
     private val catchChat = group("Chat") {
         dropdown("catch_chat", "Catch Message", CatchChat.entries.map { it.label }, CatchChat.NORMAL.label)
     }
-
-    private val vanquisher = toggle("vanquisher", "Vanquisher Alert")
 
     private val killTime = group("Own Rare Creatures") { toggle("kill_time", "Kill Time in Chat", true) }
     private val healthHud = group("Own Rare Creatures") {
@@ -57,6 +54,8 @@ internal object SeaCreatureAlerts : Feature(
         enabled && (wantsAlert(catch.creature) || (catch.quantity > 1 && double.value))
 
     fun wantsAlert(creature: String): Boolean = rare.value && creature in creatures.value
+
+    fun sharesCoordinates(catch: FishingCatch): Boolean = shareCoordinates.value && catch.rare && wantsAlert(catch.creature)
 
     init {
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
@@ -78,14 +77,7 @@ internal object SeaCreatureAlerts : Feature(
                 ClientFeedback.prefillChat("${catch.creature.lowercase()}, click to share coords", "/pc $share")
             }
         }
-        listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && vanquisher.value && GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE &&
-                FishingParsers.isVanquisher(event.plain) && !VanquisherAlert.active
-            ) {
-                ClientFeedback.sendTitle("Vanquisher", "Crimson Isle")
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
-            }
-        }
+        listen<FishingCatch>(GsmMod.events, handler = ::sendCoordinates)
         listen<ClientTickEvent>(GsmMod.events) { if (++ticks % OWN_SCAN_TICKS == 0) trackOwn(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
@@ -97,6 +89,12 @@ internal object SeaCreatureAlerts : Feature(
     private fun clear() {
         own.clear()
         others.clear()
+    }
+
+    private fun sendCoordinates(catch: FishingCatch) {
+        if (!GsmMod.skyBlock.inSkyBlock || !sharesCoordinates(catch)) return
+        val position = Minecraft.getInstance().player?.blockPosition() ?: return
+        ClientFeedback.sendPartyChat(ClientFeedback.formatCoords(position.x, position.y, position.z, "${catch.creature}!"))
     }
 
     private fun catchChatMode(): CatchChat = CatchChat.entries.firstOrNull { it.label == catchChat.value } ?: CatchChat.NORMAL

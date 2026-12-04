@@ -21,7 +21,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
 @GsmFeature
 internal object Mayor : Feature(
-    "mayor", "Mayor & Election", "current mayor, perks and election timers", Category.EVENTS,
+    "mayor", "Mayor", "current mayor, perks and election timers", Category.EVENTS,
     defaultEnabled = true,
 ) {
     private val mayorHud = group("Display") {

@@ -5,6 +5,7 @@ import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.stripFormatting
 
 @GsmFeature
@@ -13,14 +14,29 @@ internal object ChatFilter : Feature(
 ) {
     private val hide = multiSelect("hide", "Hide Messages", ChatSpam.entries.map(ChatSpam::label),
         ChatSpam.entries.filter(ChatSpam::hiddenByDefault).mapTo(mutableSetOf(), ChatSpam::label))
+    private val hideJoinLeave = toggle("hide_join_leave_spam", "Hide Join and Leave Messages")
+    private val publicChatSpam = group("Public Chat") {
+        multiSelect("built_in", "Hide Spam", PublicChatSpam.entries.map(PublicChatSpam::label),
+            PublicChatSpam.entries.mapTo(mutableSetOf(), PublicChatSpam::label))
+    }
+    private val publicChatSpamHubOnly = group("Public Chat") { toggle("built_in_hub_only", "Only in the Hub", true) }
 
     init {
-        GsmMod.events.subscribe<ChatReceiveCheck>(enabledCheck = { enabled || ChatUtils.usesSpamFilter }) { event ->
-            if (event.message.actionbar) return@subscribe
-            val spam = classifyChatSpam(event.message.plain) ?: return@subscribe
-            val hidden = if (enabled) spam.label in hide.value else ChatUtils.hidesSpam(spam)
+        listen<ChatReceiveCheck>(GsmMod.events) { event ->
+            if (event.message.actionbar) return@listen
+            val line = event.message.plain
+            val spam = classifyChatSpam(line)
+            val hidden = spam != null && spam.label in hide.value ||
+                hideJoinLeave.value && isJoinLeaveMessage(line) ||
+                hidesPublicChatSpam(line)
             if (hidden) event.hide()
         }
+    }
+
+    fun hidesPublicChatSpam(line: String): Boolean {
+        if (!enabled) return false
+        if (publicChatSpamHubOnly.value && GsmMod.skyBlock.island != SkyBlockIsland.HUB) return false
+        return isPublicChatSpam(line, PublicChatSpam.entries.filter { it.label in publicChatSpam.value })
     }
 }
 
@@ -31,6 +47,12 @@ internal enum class ChatSpam(val label: String, val hiddenByDefault: Boolean = t
     TELEPORT_PAD("teleport pads", false), DAILY_BUFFS("sky mall, lottery and beekeeper", false),
     SHOW_OFF("show off", false), PROFILE("profile and welcome", false), WARPING("warping", false),
     GUILD_EXP("guild exp", false), STASH("stash", false), DEATHS("deaths", false), SACKS("sack changes", false),
+}
+
+internal enum class PublicChatSpam(val label: String, val pattern: Regex) {
+    TRADE_ADS("Trade ads", Regex("""\b(?:selling|buying|wt[sb]|trading)\b|/visit\b|\bvisit me\b|/ah\b|\bmy ah\b|\b(?:/p|party) me\b""", RegexOption.IGNORE_CASE)),
+    LOWBALLING("Lowballing", Regex("""\blow ?b(?:all(?:ing|er)?)?\b|\blbing\b""", RegexOption.IGNORE_CASE)),
+    GUILD_RECRUITING("Guild recruiting", Regex("""\bguild\b.*\b(?:recruit(?:ing)?|looking for members|apply)\b|\brecruiting\b""", RegexOption.IGNORE_CASE)),
 }
 
 private val cooldown = Regex("""(?:This ability is on cooldown(?: for \d+(?:\.\d+)?s)?[.!]|No more charges, next one in [\d.]+s!|Please wait [\d.]+ seconds? (?:before using this ability again|to use this ability)!?|You can(?:not|'t) use this ability for [\d.]+s!?)""")
@@ -52,6 +74,9 @@ private const val STASH_PART = """(?:You have [\d,]+ (?:items?|materials?) stash
 private val stash = Regex("""$STASH_PART(?:\s+$STASH_PART)*+""")
 private val death = Regex("""☠ .+""")
 private val sacks = Regex("""\[Sacks] [+-][\d,]+ items?(?:, -[\d,]+ items?)?\. \(Last \d+s\.\)""")
+
+private val joinLeave = Regex("""(?:Friend|Guild) > (?:\[[^]]+]\s*)?\w{1,16} (?:joined|left)\.""")
+private val publicChat = Regex("""^(?:\[\d+]\s+)?(?:[^\w\s\[]\s+)?(?:\[[A-Z+]+]\s+)?\w{1,16}(?:\s+[^\w\s:]{1,3})?:\s(.+)$""")
 
 internal fun classifyChatSpam(raw: String): ChatSpam? {
     val line = stripFormatting(raw).trim()
@@ -76,4 +101,18 @@ internal fun classifyChatSpam(raw: String): ChatSpam? {
         sacks.matches(line) -> ChatSpam.SACKS
         else -> null
     }
+}
+
+internal fun isJoinLeaveMessage(line: String): Boolean = joinLeave.matches(stripFormatting(line).trim())
+
+internal fun publicChatBody(line: String): String? {
+    val clean = stripFormatting(line).trim()
+    if (clean.startsWith("[NPC]")) return null
+    return publicChat.matchEntire(clean)?.groupValues?.get(1)
+}
+
+internal fun isPublicChatSpam(line: String, active: Collection<PublicChatSpam>): Boolean {
+    if (active.isEmpty()) return false
+    val body = publicChatBody(line) ?: return false
+    return active.any { it.pattern.containsMatchIn(body) }
 }

@@ -131,7 +131,7 @@ internal object GardenHud : Feature(
                     add(HudText.labelled("Medal: $value"))
                 }
             }
-            (currentTab?.farmingFortune ?: sidebarFortune)?.takeUnless { FarmingStats.enabled }?.let {
+            (currentTab?.farmingFortune ?: sidebarFortune)?.takeUnless { FarmingFortune.enabled }?.let {
                 add(HudText.labelled("Farming Fortune: ${amounts.format(it)}"))
             }
             val bazaar = GsmMod.prices.currentSnapshot().bazaar

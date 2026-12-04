@@ -17,7 +17,7 @@ import net.minecraft.sounds.SoundEvents
 
 @GsmFeature
 internal object ProfessorHelper : Feature(
-    "professor_helper", "Professor Helper", "fire freeze timer for the f3 guardians", Category.DUNGEONS,
+    "professor_helper", "Fire Freeze Timer", "fire freeze timer for the f3 guardians", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private val fireFreezeHud = hud(

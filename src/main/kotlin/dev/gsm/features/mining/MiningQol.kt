@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft
 
 @GsmFeature
 internal object MiningQol : Feature(
-    "mining_qol", "Mining QoL & Fixes", "high heat mute, break reset and gemstone fixes", Category.MINING,
+    "mining_qol", "Mining Fixes", "high heat mute, break reset and gemstone fixes", Category.MINING,
     glaciteIslands, defaultEnabled = true,
 ) {
     private val muteHighHeat = toggle("mute_high_heat", "Mute High Heat Panting")

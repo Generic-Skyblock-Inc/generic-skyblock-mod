@@ -2,12 +2,33 @@ package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.DungeonPuzzles.beamFilled
+import dev.gsm.features.dungeons.DungeonPuzzles.beamLines
+import dev.gsm.features.dungeons.DungeonPuzzles.beams
+import dev.gsm.features.dungeons.DungeonPuzzles.boulder
+import dev.gsm.features.dungeons.DungeonPuzzles.boulderAll
+import dev.gsm.features.dungeons.DungeonPuzzles.boulderColor
+import dev.gsm.features.dungeons.DungeonPuzzles.boulderFilled
+import dev.gsm.features.dungeons.DungeonPuzzles.iceFill
+import dev.gsm.features.dungeons.DungeonPuzzles.iceFillColor
+import dev.gsm.features.dungeons.DungeonPuzzles.iceFillOptimized
+import dev.gsm.features.dungeons.DungeonPuzzles.maze
+import dev.gsm.features.dungeons.DungeonPuzzles.mazeFilled
+import dev.gsm.features.dungeons.DungeonPuzzles.mazeManyColor
+import dev.gsm.features.dungeons.DungeonPuzzles.mazeOneColor
+import dev.gsm.features.dungeons.DungeonPuzzles.mazeTracer
+import dev.gsm.features.dungeons.DungeonPuzzles.mazeTracerColor
+import dev.gsm.features.dungeons.DungeonPuzzles.mazeVisitedColor
+import dev.gsm.features.dungeons.DungeonPuzzles.water
+import dev.gsm.features.dungeons.DungeonPuzzles.waterFirstColor
+import dev.gsm.features.dungeons.DungeonPuzzles.waterOptimized
+import dev.gsm.features.dungeons.DungeonPuzzles.waterPath
+import dev.gsm.features.dungeons.DungeonPuzzles.waterPathColor
+import dev.gsm.features.dungeons.DungeonPuzzles.waterPreview
+import dev.gsm.features.dungeons.DungeonPuzzles.waterSecondColor
+import dev.gsm.features.dungeons.DungeonPuzzles.waterTracer
 import dev.gsm.features.dungeons.RoomPuzzleLogic.BoulderStep
 import dev.gsm.features.dungeons.RoomPuzzleLogic.Lever
 import dev.gsm.features.dungeons.RoomPuzzleLogic.RoomPuzzle
@@ -31,40 +52,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
-@GsmFeature
-internal object RoomPuzzles : Feature(
-    "room_puzzles", "Dungeon Room Puzzles", "water board, teleport maze, boulder, ice fill and creeper beams",
-    Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
-) {
-    private val water = group("Water Board") { toggle("water_board", "Water Board Solver", true) }
-    private val waterOptimized = group("Water Board") { toggle("water_optimized", "Optimized Solutions") }
-    private val waterTracer = group("Water Board") { toggle("water_tracer", "Next Lever Tracer", true) }
-    private val waterFirstColor = group("Water Board") { color("water_first_color", "Next Lever", 0x55FF55) }
-    private val waterSecondColor = group("Water Board") { color("water_second_color", "Lever After", 0xFFAA00) }
-    private val waterPath = group("Water Board") { toggle("water_path", "Water Path", true) }
-    private val waterPreview = group("Water Board") { toggle("water_preview", "Path After Next Lever", true) }
-    private val waterPathColor = group("Water Board") { color("water_path_color", "Water Path Color", 0x55AAFF) }
-    private val maze = group("Teleport Maze") { toggle("tp_maze", "Teleport Maze Solver", true) }
-    private val mazeTracer = group("Teleport Maze") { toggle("tp_maze_tracer", "Best Pad Tracer", true) }
-    private val mazeFilled = group("Teleport Maze") { toggle("tp_maze_filled", "Filled Pads", true) }
-    private val mazeOneColor = group("Teleport Maze") { color("tp_maze_one_color", "Only Pad", 0x55FF55) }
-    private val mazeManyColor = group("Teleport Maze") { color("tp_maze_many_color", "Possible Pads", 0xFFAA00) }
-    private val mazeVisitedColor = group("Teleport Maze") { color("tp_maze_visited_color", "Used Pads", 0xFF5555) }
-    private val mazeTracerColor = group("Teleport Maze") { color("tp_maze_tracer_color", "Tracer", 0x55FFFF) }
-    private val beams = group("Creeper Beams") { toggle("creeper_beams", "Creeper Beams Solver", true) }
-    private val beamLines = group("Creeper Beams") { toggle("creeper_beams_lines", "Lines Between Pairs") }
-    private val beamFilled = group("Creeper Beams") { toggle("creeper_beams_filled", "Filled Boxes", true) }
-    private val boulder = group("Boulder") { toggle("boulder", "Boulder Solver", true) }
-    private val boulderAll = group("Boulder") { toggle("boulder_all", "Show All Clicks") }
-    private val boulderFilled = group("Boulder") { toggle("boulder_filled", "Filled Boxes") }
-    private val boulderColor = group("Boulder") { color("boulder_color", "Click", 0x55FF55) }
-    private val iceFill = group("Ice Fill") { toggle("ice_fill", "Ice Fill Solver", true) }
-    private val iceFillOptimized = group("Ice Fill") { toggle("ice_fill_optimized", "Optimized Patterns") }
-    private val iceFillColor = group("Ice Fill") { color("ice_fill_color", "Route", 0xFF55FF) }
-    init {
-        action("reset", "Reset Solvers") { clear() }
-    }
-
+internal object RoomPuzzles {
     private const val IDENTIFY_INTERVAL = 20L
     private const val SCAN_INTERVAL = 5L
     private const val MAZE_PAD_HEIGHT = 0.8125
@@ -104,20 +92,21 @@ internal object RoomPuzzles : Feature(
     private var boulderRun: Boulder? = null
     private var iceFillRun: IceFill? = null
 
-    init {
-        listen<ClientTickEvent>(GsmMod.events) { event ->
-            if (run != DungeonState.run) clear()
-            if (!inPuzzleArea()) {
-                if (currentTile != null) clear()
-                return@listen
-            }
-            val player = event.client.player ?: return@listen
-            val level = event.client.level ?: return@listen
-            tick++
-            track(level, player)
-            lastPosition = player.position()
-            lastBox = player.boundingBox
+    fun onTick(event: ClientTickEvent) {
+        if (run != DungeonState.run) clear()
+        if (!inPuzzleArea()) {
+            if (currentTile != null) clear()
+            return
         }
+        val player = event.client.player ?: return
+        val level = event.client.level ?: return
+        tick++
+        track(level, player)
+        lastPosition = player.position()
+        lastBox = player.boundingBox
+    }
+
+    fun registerInputCallbacks() {
         ClientTickEvents.START_CLIENT_TICK.register { client ->
             val player = client.player
             if (player != null && active() && maze.value) checkTeleport(player)
@@ -128,18 +117,14 @@ internal object RoomPuzzles : Feature(
             }
             InteractionResult.PASS
         }
-        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
     }
 
-    override fun onDisable() = clear()
-
-    private fun active() = enabled && run == DungeonState.run &&
+    private fun active() = DungeonPuzzles.enabled && run == DungeonState.run &&
         GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && inPuzzleArea()
 
     private fun inPuzzleArea() = !DungeonState.runFinished && DungeonState.progress?.bossEntered != true
 
-    private fun clear() {
+    fun clear() {
         run = DungeonState.run
         tick = 0
         rooms.clear()
@@ -293,7 +278,7 @@ internal object RoomPuzzles : Feature(
     private fun blockId(level: ClientLevel, pos: BlockPos): String =
         BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).block).toString()
 
-    private fun render(event: WorldRenderEvent) {
+    fun render(event: WorldRenderEvent) {
         if (!active()) return
         val room = current ?: return
         val player = Minecraft.getInstance().player ?: return

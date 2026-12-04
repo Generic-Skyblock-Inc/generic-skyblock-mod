@@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component
 
 @GsmFeature
 internal object MinionHelper : Feature(
-    "minion_helper", "Minion Helper", "profit estimate and next upgrade cost in the minion menu", Category.ECONOMY,
+    "minion_helper", "Minion Profit", "profit estimate and next upgrade cost in the minion menu", Category.ECONOMY,
 ) {
     private const val UPDATE_INTERVAL = 10
     private const val MINION_SLOT = 4

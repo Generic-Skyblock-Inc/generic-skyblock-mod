@@ -40,7 +40,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object DojoHelpers : Feature(
-    "dojo_helpers", "Dojo Helpers", "solves the dojo tests", Category.CRIMSON,
+    "dojo_helpers", "Dojo", "solves the dojo tests", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
     private const val MOB_RANGE = 50.0

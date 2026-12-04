@@ -1,0 +1,85 @@
+package dev.gsm.features.fishing
+
+import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.feature.Category
+import dev.gsm.core.feature.Feature
+import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.item.Items
+import java.text.NumberFormat
+import java.util.Locale
+
+@GsmFeature
+internal object FishingBait : Feature(
+    "fishing_bait", "Fishing Bait", "current bait and bait warnings", Category.FISHING,
+) {
+    private val currentBait = toggle("bait_display", "Current Bait", true)
+    private val noBaitWarning = toggle("no_bait_warning", "No Bait Warning", true)
+    private val changeWarning = toggle("bait_change_warning", "Bait Change Warning", true)
+    private val display = hud("bait_hud", "Bait", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("bait: Carrot Bait x412"))
+
+    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
+    private val bait = BaitWatch()
+    private val casts = BobberWatch()
+    private var ticks = 0
+
+    init {
+        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        HudManager.registerTextHud(this, display, ::lines)
+    }
+
+    override fun onDisable() = clear()
+
+    private fun tick(client: Minecraft) {
+        if (client.level == null) return
+        val player = client.player ?: return
+        val now = nowMs()
+        if (++ticks % SCAN_TICKS == 0) read(player, now)
+        val hook = player.fishing?.takeIf { it.isAlive }
+        val cast = casts.update(hook?.id, null, now).cast
+        if (cast && noBaitWarning.value && GsmMod.skyBlock.inSkyBlock && bait.cast(now) != null) {
+            ClientFeedback.sendTitle("no bait")
+            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+            ClientFeedback.sendClientMessage("youre not using any bait")
+        }
+    }
+
+    private fun read(player: LocalPlayer, now: Long) {
+        val holdingRod = GsmMod.skyBlock.inSkyBlock && player.mainHandItem.`is`(Items.FISHING_ROD)
+        val stack = player.inventory.getItem(SLOT)
+        val current = if (stack.isEmpty) null else SkyBlockItemUtil.metadata(stack).let { Bait.read(it.displayName, it.lore) }
+        val warning = bait.observe(holdingRod, current, now) as? BaitWatch.Warning.Changed ?: return
+        if (!changeWarning.value) return
+        ClientFeedback.sendTitle("bait changed", warning.to)
+        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+        ClientFeedback.sendClientMessage("bait changed: ${warning.from} -> ${warning.to}")
+    }
+
+    private fun lines(): List<String> {
+        if (!currentBait.value || !bait.knowsBait(nowMs())) return emptyList()
+        val current = bait.current ?: return listOf("bait: none")
+        return listOf("bait: ${current.name} x${numbers.format(current.remaining)}")
+    }
+
+    private fun clear() {
+        bait.clear()
+        casts.clear()
+        ticks = 0
+    }
+
+    private const val SCAN_TICKS = 10
+    private const val SLOT = 8
+}

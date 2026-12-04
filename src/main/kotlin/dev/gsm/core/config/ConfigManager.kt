@@ -19,6 +19,7 @@ class ConfigManager @JvmOverloads constructor(
     private val registry: FeatureRegistry,
     path: Path,
     localPath: Path = path.resolveSibling("local.json"),
+    private val moves: ConfigMoves = ConfigMoves.none,
 ) {
     private val shared = ConfigFile(path, Scope.SHARED, "config")
     private val local = ConfigFile(localPath, Scope.LOCAL, "local config")
@@ -99,7 +100,7 @@ class ConfigManager @JvmOverloads constructor(
         require(!loadFailed) { "reload the config before importing" }
         val root = prettyJson.parseToJsonElement(text).requireObject("config")
         val features = registry.features
-        val savedFeatures = readFeatures(root, features)
+        val savedFeatures = moves.apply(readFeatures(root, features))
         require(root.isEmpty() || (savedFeatures !== root && root.size == 1 && savedFeatures.isEmpty()) ||
             features.any { it.id in savedFeatures }) {
             "not a gsm config"
@@ -113,7 +114,7 @@ class ConfigManager @JvmOverloads constructor(
         var damagedRecord = false
         val loaded = JsonFiles.readRecoverable(path) { content, markCorrupt ->
             val root = prettyJson.parseToJsonElement(content).requireObject(label)
-            val records = readRecords(features, readFeatures(root, features)) {
+            val records = readRecords(features, moves.apply(readFeatures(root, features))) {
                 damagedRecord = true
                 markCorrupt()
             }

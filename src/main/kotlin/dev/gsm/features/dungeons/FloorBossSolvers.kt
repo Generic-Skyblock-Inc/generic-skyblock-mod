@@ -39,7 +39,7 @@ import java.util.function.Predicate
 
 @GsmFeature
 internal object FloorBossSolvers : Feature(
-    "floor_boss_solvers", "Floor Boss Solvers & Timers", "boss highlights and countdowns", Category.DUNGEONS,
+    "floor_boss_solvers", "Floor Bosses", "boss highlights and countdowns", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private const val ARENA_RADIUS = 44

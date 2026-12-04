@@ -98,9 +98,8 @@ internal class DungeonBossTracker {
 
     var phase: DungeonBossPhase? = null
         private set
-    var goldor: GoldorProgress? = null
-        private set
 
+    private var coreOpened = false
     private var startedAt = 0L
     private var finished = false
     private val splits = mutableMapOf<DungeonBossPhase, PhaseSplit>()
@@ -121,21 +120,27 @@ internal class DungeonBossTracker {
         val split = previous?.takeIf { next.ordinal == it.ordinal + 1 }?.let { recordSplit(it, now) }
         phase = next
         startedAt = now
-        goldor = if (next == DungeonBossPhase.GOLDOR) GoldorProgress() else null
+        coreOpened = false
         return PhaseTransition(split)
+    }
+
+    fun openCore(): Boolean {
+        if (phase != DungeonBossPhase.GOLDOR || coreOpened) return false
+        coreOpened = true
+        return true
     }
 
     fun finish(expected: DungeonBossPhase, now: Long): PhaseSplit? {
         if (finished || phase != expected) return null
         finished = true
         phase = null
-        goldor = null
+        coreOpened = false
         return recordSplit(expected, now)
     }
 
     fun clear() {
         phase = null
-        goldor = null
+        coreOpened = false
         startedAt = 0
         finished = false
         run = null
@@ -144,39 +149,4 @@ internal class DungeonBossTracker {
 
     private fun recordSplit(phase: DungeonBossPhase, now: Long): PhaseSplit =
         PhaseSplit(phase, (now - startedAt).coerceAtLeast(0)).also { splits[phase] = it }
-}
-
-internal class GoldorProgress {
-    var stage = 1
-        private set
-    var completed = 0
-        private set
-    var coreOpening = false
-        private set
-
-    val stages: Int get() = stageTotals.size
-    val total: Int get() = stageTotals[stage - 1]
-    private var lastTerminal: DungeonBossMessage.Terminal? = null
-
-    fun observe(terminal: DungeonBossMessage.Terminal) {
-        if (coreOpening || terminal == lastTerminal || terminal.total != total || terminal.completed !in (completed + 1)..total) return
-        lastTerminal = terminal
-        completed = terminal.completed
-        if (completed == total && stage < stages) {
-            stage++
-            completed = 0
-        }
-    }
-
-    fun openCore(): Boolean {
-        if (coreOpening) return false
-        coreOpening = true
-        stage = stages
-        completed = total
-        return true
-    }
-
-    private companion object {
-        val stageTotals = listOf(7, 8, 7, 7)
-    }
 }

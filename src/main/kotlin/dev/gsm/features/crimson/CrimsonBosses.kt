@@ -20,7 +20,8 @@ import dev.gsm.util.nowMs
 
 @GsmFeature
 internal object CrimsonBosses : Feature(
-    "crimson_bosses", "Crimson Bosses & Dailies", "boss respawn timers, alerts, dailies and volcano", Category.CRIMSON,
+    "crimson_bosses", "Crimson Bosses", "boss respawn timers, alerts, dailies and volcano",
+    Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
     private val bossHud = hud(

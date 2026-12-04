@@ -1,0 +1,352 @@
+package dev.gsm.features.events
+
+import dev.gsm.features.farming.GardenMenusLogic
+import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatCoins
+import dev.gsm.util.stripFormatting
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+
+internal object ChocolateFactoryLogic {
+    enum class TowerStatus { ACTIVE, INACTIVE }
+    enum class StrayRabbit(val label: String) {
+        STRAY("Stray Rabbit"),
+        GOLDEN("Golden Rabbit"),
+    }
+
+    data class SlotLore(val index: Int, val name: String, val lore: List<String>)
+
+    data class Upgrade(val slot: Int, val cost: BigDecimal, val deltaProduction: BigDecimal) {
+        val paybackSeconds: BigDecimal get() = cost.divide(deltaProduction, MathContext.DECIMAL128)
+    }
+
+    data class Analysis(
+        val chocolate: BigDecimal?,
+        val production: BigDecimal?,
+        val towerStatus: TowerStatus?,
+        val upgrades: List<Upgrade>,
+    ) {
+        val best: Upgrade? get() = upgrades.firstOrNull()
+    }
+
+    data class ChocolateFactorySnapshot(val analysis: Analysis, val strayRabbits: Map<Int, StrayRabbit>, val readyTowerSlot: Int?)
+
+    class SnapshotCache {
+        private var menu: Any? = null
+        private var previousItems = emptyList<ItemStack>()
+        private var snapshot: ChocolateFactorySnapshot? = null
+
+        fun update(menu: Any, size: Int, itemAt: (Int) -> ItemStack): ChocolateFactorySnapshot {
+            val current = get(menu)
+            if (current != null && size == previousItems.size && previousItems.indices.all { index ->
+                    ItemStack.matches(previousItems[index], itemAt(index))
+                }) return current
+
+            val items = List(size) { itemAt(it).copy() }
+            val lore = items.mapIndexedNotNull { index, item ->
+                if (item.isEmpty) return@mapIndexedNotNull null
+                SlotLore(index, item.hoverName.string, item.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty())
+            }
+            val rabbits = buildMap {
+                for (slot in lore) {
+                    if (slot.index !in straySlots || !items[slot.index].`is`(Items.PLAYER_HEAD)) continue
+                    strayRabbit(slot.name)?.let { put(slot.index, it) }
+                }
+            }
+            val next = ChocolateFactorySnapshot(analyze(lore), rabbits, readyTowerSlot(lore))
+            this.menu = menu
+            previousItems = items
+            snapshot = next
+            return next
+        }
+
+        fun get(menu: Any): ChocolateFactorySnapshot? = snapshot.takeIf { this.menu === menu }
+
+        fun matchesSlot(index: Int, item: ItemStack): Boolean =
+            previousItems.getOrNull(index)?.let { ItemStack.matches(it, item) } == true
+
+        fun clear() {
+            menu = null
+            previousItems = emptyList()
+            snapshot = null
+        }
+    }
+
+    const val TITLE = "Chocolate Factory"
+    val straySlots = 0..26
+
+    private const val INTEGER = """\d+(?:,\d{3})*"""
+    private const val DECIMAL = """$INTEGER(?:\.\d+)?"""
+    private val balance = Regex("""($INTEGER) Chocolate""")
+    private val production = Regex("""(?<![+\d.,])($DECIMAL) Chocolate per second""")
+    private val cost = Regex("""\bCost:?\s+($INTEGER) Chocolate\b""")
+    private val status = Regex("""\bStatus: (ACTIVE|INACTIVE)\b""")
+    private val towerCharges = Regex("""\bCharges: (\d+)/\d+""")
+    private val totalMultiplier = Regex("""\bTotal Multiplier: ($DECIMAL)x\b""")
+    private val flatGain = Regex("""\+\s*($DECIMAL) Chocolate(?:/s| per second)\b""")
+    private val bareGain = Regex("""\+\s*($DECIMAL)""")
+    private val multiplierGain = Regex("""\+\s*($DECIMAL)x Chocolate per second\b""")
+
+    fun readyTowerSlot(slots: List<SlotLore>): Int? = slots.firstOrNull { slot ->
+        val lore = slot.lore.map { stripFormatting(it).trim() }
+        val charges = lore.firstNotNullOfOrNull { towerCharges.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        charges != null && charges > 0 && lore.any { status.find(it)?.groupValues?.get(1) == TowerStatus.INACTIVE.name }
+    }?.index
+
+    fun strayRabbit(raw: String): StrayRabbit? {
+        val name = stripFormatting(raw).trim()
+        return when {
+            name == "Golden Rabbit" || name.startsWith("Golden Rabbit - ") -> StrayRabbit.GOLDEN
+            name == "CLICK ME!" || name == "Stray Rabbit" -> StrayRabbit.STRAY
+            else -> null
+        }
+    }
+
+    fun analyze(slots: List<SlotLore>): Analysis {
+        val cleanSlots = slots.map { slot ->
+            slot.copy(name = stripFormatting(slot.name).trim(), lore = slot.lore.map { stripFormatting(it).trim() })
+        }
+        val dashboard = cleanSlots.filter { cost.valueIn(it.lore) == null }
+        val dashboardLines = (dashboard.filter { it.index == PRODUCTION_SLOT } + dashboard.filter { it.index != PRODUCTION_SLOT })
+            .flatMap { listOf(it.name) + it.lore }
+        val chocolate = dashboardLines.firstNotNullOfOrNull { balance.matchEntire(it)?.groupValues?.get(1)?.asDecimal() }
+        val cps = production.valueIn(dashboardLines)
+        val multiplier = totalMultiplier.valueIn(dashboardLines)?.takeIf { it.signum() > 0 }
+        val tower = cleanSlots.firstNotNullOfOrNull { slot ->
+            slot.lore.firstNotNullOfOrNull { status.find(it)?.groupValues?.get(1)?.let(TowerStatus::valueOf) }
+        }
+        val upgrades = cleanSlots.mapNotNull { slot -> upgrade(slot, cps, multiplier) }
+            .sortedWith { first, second ->
+                val byPayback = (first.cost * second.deltaProduction).compareTo(second.cost * first.deltaProduction)
+                if (byPayback == 0) first.slot.compareTo(second.slot) else byPayback
+            }
+        return Analysis(chocolate, cps, tower, upgrades)
+    }
+
+    private fun upgrade(slot: SlotLore, production: BigDecimal?, multiplier: BigDecimal?): Upgrade? {
+        val price = cost.valueIn(slot.lore) ?: return null
+        val flat = flatGain.valuesIn(slot.lore).ifEmpty {
+            slot.lore.mapNotNull { bareGain.matchEntire(it)?.groupValues?.get(1)?.asDecimal() }
+        }
+        val boosts = multiplierGain.valuesIn(slot.lore)
+        val delta = when {
+            flat.isNotEmpty() -> increase(flat) * (multiplier ?: BigDecimal.ONE)
+            boosts.isNotEmpty() && production != null && multiplier != null ->
+                production.divide(multiplier, MathContext.DECIMAL128) * increase(boosts)
+            else -> return null
+        }
+        return Upgrade(slot.index, price, delta).takeIf { delta.signum() > 0 }
+    }
+
+    private fun increase(values: List<BigDecimal>): BigDecimal = when (values.size) {
+        1 -> values.single()
+        else -> values[1] - values[0]
+    }
+
+    private fun Regex.valueIn(lines: List<String>): BigDecimal? = lines.firstNotNullOfOrNull { line ->
+        find(line)?.groupValues?.get(1)?.asDecimal()
+    }
+
+    private fun Regex.valuesIn(lines: List<String>): List<BigDecimal> = lines.flatMap { line ->
+        findAll(line).mapNotNull { it.groupValues[1].asDecimal() }.toList()
+    }
+
+    private fun String.asDecimal(): BigDecimal? = replace(",", "").toBigDecimalOrNull()
+
+    private const val PRODUCTION_SLOT = 45
+}
+
+internal object ChocolateFactoryStatsLogic {
+    enum class Line(val label: String, val defaultShown: Boolean = true) {
+        CHOCOLATE("Chocolate"),
+        PER_SECOND("Per second"),
+        PER_HOUR("Per hour", defaultShown = false),
+        THIS_PRESTIGE("This prestige"),
+        ALL_TIME("All-time"),
+        PRESTIGE("Prestige progress"),
+        TIME_TO_PRESTIGE("Time to prestige"),
+        MULTIPLIER("Multiplier"),
+        BARN("Barn"),
+        TIME_TOWER("Time tower"),
+        LEADERBOARD("Leaderboard", defaultShown = false),
+        BEST_UPGRADE("Time to best upgrade"),
+        HITMAN("hitman"),
+        HITMAN_FULL("hitman full in"),
+        HITMAN_COST("hitman slot cost", defaultShown = false),
+    }
+
+    data class Ratio(val current: Int, val max: Int)
+
+    data class Stats(
+        val chocolate: BigDecimal? = null,
+        val perSecond: BigDecimal? = null,
+        val allTime: BigDecimal? = null,
+        val thisPrestige: BigDecimal? = null,
+        val prestigeLevel: Int? = null,
+        val prestigeCost: BigDecimal? = null,
+        val multiplier: BigDecimal? = null,
+        val barn: Ratio? = null,
+        val towerCharges: Ratio? = null,
+        val towerStatus: ChocolateFactoryLogic.TowerStatus? = null,
+        val leaderboard: Long? = null,
+        val bestUpgradeCost: BigDecimal? = null,
+        val hitman: ChocolateHitman.Status? = null,
+    )
+
+    data class Snapshot(val stats: Stats, val capturedAt: Long)
+
+    private const val INTEGER = """\d+(?:,\d{3})*"""
+    private val allTime = Regex("""All-time Chocolate: ($INTEGER)""")
+    private val thisPrestige = Regex("""Chocolate this Prestige: ($INTEGER)""")
+    private val prestigeCost = Regex("""Requires (\S+) Chocolate this\b""")
+    private val prestigeName = Regex("""^Chocolate Factory ([IVXL]+)$""")
+    private val multiplier = Regex("""Total Multiplier: (\d+(?:\.\d+)?)x""")
+    private val barn = Regex("""Your Barn: (\d+)/(\d+) Rabbits""")
+    private val charges = Regex("""Charges: (\d+)/(\d+)""")
+    private val leaderboard = Regex("""You are #($INTEGER)""")
+
+    fun parse(slots: List<ChocolateFactoryLogic.SlotLore>): Stats {
+        val clean = slots.map { slot ->
+            slot.copy(name = stripFormatting(slot.name).trim(), lore = slot.lore.map { stripFormatting(it).trim() })
+        }
+        val analysis = ChocolateFactoryLogic.analyze(clean)
+        val lines = clean.flatMap { it.lore }
+        return Stats(
+            chocolate = analysis.chocolate,
+            perSecond = analysis.production,
+            allTime = allTime.first(lines)?.groupValues?.get(1)?.let(::decimal),
+            thisPrestige = thisPrestige.first(lines)?.groupValues?.get(1)?.let(::decimal),
+            prestigeLevel = clean.firstNotNullOfOrNull { prestigeName.matchEntire(it.name)?.groupValues?.get(1) }
+                ?.let(SkyBlockNumbers::parseRomanNumeral),
+            prestigeCost = prestigeCost.first(lines)?.groupValues?.get(1)
+                ?.let(SkyBlockNumbers::parseCompactNumber)?.takeIf { it > 0.0 }?.toBigDecimal(),
+            multiplier = multiplier.first(lines)?.groupValues?.get(1)?.toBigDecimalOrNull(),
+            barn = barn.first(lines)?.ratio(),
+            towerCharges = charges.first(lines)?.ratio(),
+            towerStatus = analysis.towerStatus,
+            leaderboard = leaderboard.first(lines)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong),
+            bestUpgradeCost = analysis.best?.cost,
+            hitman = ChocolateHitman.parse(lines),
+        )
+    }
+
+    fun extrapolate(value: BigDecimal, perSecond: BigDecimal?, elapsedMillis: Long): BigDecimal {
+        if (perSecond == null || elapsedMillis <= 0) return value
+        return value + perSecond * BigDecimal(elapsedMillis).divide(BigDecimal(1000), MathContext.DECIMAL64)
+    }
+
+    fun millisUntil(target: BigDecimal?, current: BigDecimal?, perSecond: BigDecimal?): Long? {
+        if (target == null || current == null) return null
+        val missing = target - current
+        if (missing.signum() <= 0) return 0
+        if (perSecond == null || perSecond.signum() <= 0) return null
+        val millis = missing.multiply(BigDecimal(1000)).divide(perSecond, 0, RoundingMode.CEILING)
+        return millis.takeIf { it <= BigDecimal(Long.MAX_VALUE) }?.toLong()
+    }
+
+    fun barnNearlyFull(barn: Ratio, freeSpaceWarning: Int): Boolean = barn.max - barn.current <= freeSpaceWarning
+
+    fun affordableUpgrade(snapshot: Snapshot, now: Long): BigDecimal? {
+        val stats = snapshot.stats
+        val cost = stats.bestUpgradeCost ?: return null
+        val chocolate = stats.chocolate ?: return null
+        val elapsed = (now - snapshot.capturedAt).coerceAtLeast(0)
+        return cost.takeIf { extrapolate(chocolate, stats.perSecond, elapsed) >= it }
+    }
+
+    fun formatTime(millis: Long?): String = if (millis == null) "never" else formatRemaining(millis)
+
+    fun lines(snapshot: Snapshot, now: Long, selected: Set<Line>, hitmanSlotCosts: List<Long> = emptyList()): List<String> {
+        val stats = snapshot.stats
+        val elapsed = (now - snapshot.capturedAt).coerceAtLeast(0)
+        val rate = stats.perSecond
+        val chocolate = stats.chocolate?.let { extrapolate(it, rate, elapsed) }
+        val prestigeProgress = (stats.thisPrestige ?: stats.allTime)?.let { extrapolate(it, rate, elapsed) }
+        return buildList {
+            for (line in Line.entries) {
+                if (line !in selected) continue
+                val text = when (line) {
+                    Line.CHOCOLATE -> chocolate?.let { "Chocolate: ${amount(it)}" }
+                    Line.PER_SECOND -> rate?.let { "Per second: ${amount(it)}" }
+                    Line.PER_HOUR -> rate?.let { "Per hour: ${amount(it * BigDecimal(3_600))}" }
+                    Line.THIS_PRESTIGE -> stats.thisPrestige?.takeIf { stats.prestigeLevel != 1 }
+                        ?.let { "This prestige: ${amount(extrapolate(it, rate, elapsed))}" }
+                    Line.ALL_TIME -> stats.allTime?.let { "All-time: ${amount(extrapolate(it, rate, elapsed))}" }
+                    Line.PRESTIGE -> percent(prestigeProgress, stats.prestigeCost)?.let { progress ->
+                        val level = stats.prestigeLevel?.let { " (${SkyBlockNumbers.toRomanNumeral(it)})" }.orEmpty()
+                        "Prestige$level: $progress"
+                    }
+                    Line.TIME_TO_PRESTIGE -> stats.prestigeCost?.let {
+                        "Time to prestige: ${formatTime(millisUntil(it, prestigeProgress, rate))}"
+                    }
+                    Line.MULTIPLIER -> stats.multiplier?.let { "Multiplier: ${it.stripTrailingZeros().toPlainString()}x" }
+                    Line.BARN -> stats.barn?.let { "Barn: ${it.current}/${it.max}" }
+                    Line.TIME_TOWER -> stats.towerCharges?.let { charges ->
+                        val status = when (stats.towerStatus) {
+                            ChocolateFactoryLogic.TowerStatus.ACTIVE -> " active"
+                            else -> ""
+                        }
+                        "Time tower: ${charges.current}/${charges.max}$status"
+                    }
+                    Line.LEADERBOARD -> stats.leaderboard?.let { "Leaderboard: #$it" }
+                    Line.BEST_UPGRADE -> stats.bestUpgradeCost?.let {
+                        "Best upgrade in: ${formatTime(millisUntil(it, chocolate, rate))}"
+                    }
+                    Line.HITMAN -> stats.hitman?.let { "hitman: ${it.availableEggs} eggs, ${it.purchasedSlots}/${it.maxSlots} slots" }
+                    Line.HITMAN_FULL -> stats.hitman?.takeIf { HoppityLogic.huntYear(now) != null }?.let { hitmanFillText(ChocolateHitman.fillTime(it, snapshot.capturedAt), now) }
+                    Line.HITMAN_COST -> stats.hitman?.let { hitman ->
+                        ChocolateHitman.remainingSlotCost(hitmanSlotCosts, hitman.purchasedSlots)?.let {
+                            "hitman slots left: ${hitman.maxSlots - hitman.purchasedSlots}, ${amount(BigDecimal(it))} coins"
+                        }
+                    }
+                }
+                if (text != null) add(text)
+            }
+        }
+    }
+
+    private fun hitmanFillText(fill: ChocolateHitman.FillTime, now: Long): String = when (fill) {
+        ChocolateHitman.FillTime.Full -> "hitman full"
+        ChocolateHitman.FillTime.AfterHunt -> "hitman wont fill before the hunt ends"
+        is ChocolateHitman.FillTime.At -> "hitman full in: ${formatRemaining(fill.wallMs - now)}"
+    }
+
+    private fun percent(progress: BigDecimal?, cost: BigDecimal?): String? {
+        if (progress == null || cost == null || cost.signum() <= 0) return null
+        val ratio = progress.divide(cost, MathContext.DECIMAL64).coerceAtMost(BigDecimal.ONE)
+        return "${(ratio * BigDecimal(100)).setScale(0, RoundingMode.FLOOR).toPlainString()}%"
+    }
+
+    private fun amount(value: BigDecimal): String = formatCoins(value.toDouble())
+
+    private fun decimal(text: String): BigDecimal? = text.replace(",", "").toBigDecimalOrNull()
+
+    private fun Regex.first(lines: List<String>): MatchResult? = lines.firstNotNullOfOrNull { find(it) }
+
+    private fun MatchResult.ratio(): Ratio? {
+        val current = groupValues[1].toIntOrNull() ?: return null
+        val max = groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return Ratio(current, max)
+    }
+}
+
+internal object ChocolateShopLogic {
+    const val TITLE = "Chocolate Shop"
+    private const val CHOCOLATE = "Chocolate"
+    private const val PER_MILLION = 1_000_000.0
+
+    data class Offer(val name: String, val chocolate: Long, val coinsPerMillion: Double)
+
+    fun offer(name: String, lore: List<String>, itemValue: Double, priceOf: (String) -> Double?): Offer? {
+        val costs = GardenMenusLogic.costs(lore)
+        val chocolate = costs.firstOrNull { it.name.equals(CHOCOLATE, ignoreCase = true) }?.count ?: return null
+        val other = costs.filterNot { it.name.equals(CHOCOLATE, ignoreCase = true) }
+            .sumOf { cost -> (priceOf(cost.name) ?: 0.0) * cost.count }
+        val perChocolate = GardenMenusLogic.perUnit(itemValue, other, chocolate) ?: return null
+        return Offer(name, chocolate, perChocolate * PER_MILLION)
+    }
+}

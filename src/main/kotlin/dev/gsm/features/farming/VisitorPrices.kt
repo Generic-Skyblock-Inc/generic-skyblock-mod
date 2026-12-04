@@ -29,7 +29,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object VisitorPrices : Feature(
-    "visitor_prices", "Visitor Offer Prices", "visitor offer profit panel and accept advice",
+    "visitor_prices", "Visitor Profit", "visitor offer profit panel and accept advice",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val maxCoinsPerCopper = slider(

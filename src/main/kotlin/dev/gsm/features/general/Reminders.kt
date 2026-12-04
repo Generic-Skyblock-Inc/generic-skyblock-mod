@@ -9,14 +9,12 @@ import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
-import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.JsonStore
 import dev.gsm.util.stripFormatting
@@ -26,36 +24,22 @@ import kotlinx.serialization.builtins.ListSerializer
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import net.minecraft.core.component.DataComponents
-import net.minecraft.sounds.SoundEvents
-import net.minecraft.world.inventory.ChestMenu
-import org.slf4j.LoggerFactory
-import java.io.IOException
 import java.nio.file.Path
 import kotlin.math.abs
 
 @GsmFeature
-internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, forge, auctions and your own", Category.GENERAL) {
-    private val logger = LoggerFactory.getLogger(Reminders::class.java)
+internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, stonks auction, cloak and your own", Category.GENERAL) {
     private val cookie = group("Buffs") { toggle("booster_cookie", "Booster Cookie Expiry", true) }
     private val godPotion = group("Buffs") { toggle("god_potion", "God Potion Expiry", true) }
     private val buffLead = group("Buffs") { slider("buff_lead_minutes", "Warn Minutes Early", 0.0, 0.0..180.0) }
-    private val forge = group("Timers") { toggle("forge", "Forge Ready", true) }
-    private val auctions = group("Timers") { toggle("auctions", "Auction Ended", true) }
-    private val auctionSold = group("Timers") { toggle("auction_sold", "Auction Sold Popup", true) }
     private val stonksAuction = group("Timers") { toggle("stonks_auction", "Stonks Auction Ended", true) }
     private val enchantedCloak = group("Timers") { toggle("enchanted_cloak", "Enchanted Cloak Ready", true) }
-    private val book = ReminderBook()
     private val buffs = listOf(
         BuffWatch(ReminderParsers.Buff.BOOSTER_COOKIE, "booster cookie") { cookie.value },
         BuffWatch(ReminderParsers.Buff.GOD_POTION, "god potion") { godPotion.value },
     )
-    private val store by lazy { ReminderStore(with(GsmPaths.default) { resolveFile(remindersFile) }) }
-    private enum class LoadState { UNLOADED, LOADED, FAILED }
+    private val book = ReminderSchedule.book
 
-    private var loadState = LoadState.UNLOADED
     private var ticks = 0
 
     init {
@@ -63,67 +47,34 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
             if (++ticks % CHECK_INTERVAL_TICKS == 0) fireDue(System.currentTimeMillis())
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            if (!ensureLoaded()) return@listen
+            if (!ReminderSchedule.ensureLoaded()) return@listen
             val now = System.currentTimeMillis()
             var changed = false
             for (watch in buffs) {
                 if (watch.allowed()) changed = watch.update(ReminderParsers.buffState(event.lines, watch.buff), now, leadMs(), book) || changed
             }
-            if (changed) save()
+            if (changed) ReminderSchedule.save()
             fireDue(now)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
-            if (auctionSold.value) ReminderParsers.auctionSale(event.plain)?.let { sale ->
-                PopupManager.toast("auction sold", "${sale.item}, ${sale.price} coins", sound = SoundEvents.NOTE_BLOCK_PLING.value())
-            }
             if (enchantedCloak.value) ReminderParsers.cloakReminder(event.plain, System.currentTimeMillis())?.let { reminder ->
-                if (!ensureLoaded()) return@listen
-                if (book.schedule(reminder)) save()
+                if (!ReminderSchedule.ensureLoaded()) return@listen
+                if (book.schedule(reminder)) ReminderSchedule.save()
             }
         }
-        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
-            if (screen is AbstractContainerScreen<*> && screen.menu is ChestMenu) {
-                ScreenEvents.remove(screen).register { if (enabled && GsmMod.skyBlock.inSkyBlock) capture(screen) }
-            }
-        }
+        ReminderSchedule.watchContainer(ReminderParsers.ContainerKind.STONKS) { enabled && stonksAuction.value }
     }
 
-    override fun onEnable() {
-        if (loadState == LoadState.FAILED) loadState = LoadState.UNLOADED
-        ensureLoaded()
-    }
+    override fun onEnable() = ReminderSchedule.retryLoad()
 
     private fun leadMs(): Long = (buffLead.value * 60_000).toLong()
 
-    private fun capture(screen: AbstractContainerScreen<*>) {
-        val kind = ReminderParsers.containerKind(screen.title.string) ?: return
-        val allowed = when (kind) {
-            ReminderParsers.ContainerKind.FORGE -> forge.value
-            ReminderParsers.ContainerKind.AUCTIONS -> auctions.value
-            ReminderParsers.ContainerKind.STONKS -> stonksAuction.value
-        }
-        if (!allowed || !ensureLoaded()) return
-        val menu = screen.menu as ChestMenu
-        val now = System.currentTimeMillis()
-        val slots = (0 until menu.rowCount * 9).map { index ->
-            val stack = menu.slots[index].item
-            val lore = stack.get(DataComponents.LORE)?.lines()?.map { stripFormatting(it.string) }.orEmpty()
-            ReminderParsers.SlotText(stripFormatting(stack.hoverName.string), lore)
-        }
-        if (book.replaceGroup(kind.idPrefix, ReminderParsers.containerReminders(kind, slots, now))) save()
-    }
-
     private fun fireDue(now: Long) {
-        if (!ensureLoaded()) return
-        val due = book.takeDue(now)
-        if (due.isEmpty()) return
-        for (reminder in due) {
+        for (reminder in ReminderSchedule.takeDue(now) { !ReminderParsers.ContainerKind.FORGE.owns(it) }) {
             buffs.firstOrNull { it.id == reminder.id }?.fired(now)
-            PopupManager.toast("reminder", reminder.label, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "reminders:${reminder.id}")
-            ClientFeedback.sendClientMessage(reminder.label)
+            ReminderSchedule.announce(reminder)
         }
-        save()
     }
 
     @GsmCommand
@@ -156,13 +107,13 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
             }))
 
     private fun updateCustom(context: CommandContext<FabricClientCommandSource>, message: String, change: () -> Unit): Int {
-        if (!ensureLoaded()) {
+        if (!ReminderSchedule.ensureLoaded()) {
             context.source.sendError(ClientFeedback.chatError("couldnt read reminders"))
             return 0
         }
         val previous = book.all()
         change()
-        if (!save()) {
+        if (!ReminderSchedule.save()) {
             book.load(previous)
             context.source.sendError(ClientFeedback.chatError("couldnt save reminders"))
             return 0
@@ -172,7 +123,7 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     }
 
     private fun listReminders(context: CommandContext<FabricClientCommandSource>): Int {
-        if (!ensureLoaded()) {
+        if (!ReminderSchedule.ensureLoaded()) {
             context.source.sendError(ClientFeedback.chatError("couldnt read reminders"))
             return 0
         }
@@ -186,32 +137,6 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
             context.source.sendFeedback(ClientFeedback.chatMessage("${ReminderParsers.formatRemaining(reminder.dueAt - now)}, ${reminder.label}"))
         }
         return 1
-    }
-
-    private fun ensureLoaded(): Boolean {
-        if (loadState != LoadState.UNLOADED) return loadState == LoadState.LOADED
-        try {
-            book.load(store.load())
-        } catch (error: Exception) {
-            if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error
-            loadState = LoadState.FAILED
-            logger.warn("Could not read reminders", error)
-            return false
-        }
-        loadState = LoadState.LOADED
-        return true
-    }
-
-    private fun save(): Boolean {
-        if (loadState != LoadState.LOADED) return false
-        try {
-            store.save(book.all())
-        } catch (error: Exception) {
-            if (error !is IOException && error !is SecurityException) throw error
-            logger.warn("Could not save reminders", error)
-            return false
-        }
-        return true
     }
 
     private const val CHECK_INTERVAL_TICKS = 20
@@ -266,8 +191,8 @@ internal class ReminderBook {
         return changed
     }
 
-    fun takeDue(now: Long): List<Reminder> {
-        val due = pending.values.filter { it.dueAt <= now }
+    fun takeDue(now: Long, owned: (Reminder) -> Boolean): List<Reminder> {
+        val due = pending.values.filter { it.dueAt <= now && owned(it) }
         for (reminder in due) pending.remove(reminder.id)
         return due
     }
@@ -326,11 +251,13 @@ internal object ReminderParsers {
         data class Active(val remainingMs: Long) : BuffState
     }
 
-    enum class ContainerKind(val idPrefix: String) { FORGE("forge:"), AUCTIONS("auction:"), STONKS("stonks:") }
+    enum class ContainerKind(val idPrefix: String) {
+        FORGE("forge:"), STONKS("stonks:");
+
+        fun owns(reminder: Reminder): Boolean = reminder.id.startsWith(idPrefix)
+    }
 
     data class SlotText(val name: String, val lore: List<String>)
-
-    data class Sale(val buyer: String, val item: String, val price: String)
 
     private val durationToken = Regex(
         """(\d+)\s*(years?|y|days?|d|hours?|h|minutes?|m|seconds?|s)(?![a-z])""", RegexOption.IGNORE_CASE,
@@ -339,13 +266,10 @@ internal object ReminderParsers {
     private val godPotion = Regex("""God Potion(?::| active!)\s*(.+)""")
     private val stonksEnds = Regex("""Auction ends in:?\s*(.+)""")
     private val timeWarp = Regex("""TIME WARP! You have successfully warped time for your (.+?)!""")
-    private val sale = Regex("""\[Auction] (\w{1,16}) bought (.+) for ([\d,.]+) coins(?: CLICK)?""")
     private const val COOKIE_HEADER = "Cookie Buff"
     private const val COOKIE_INACTIVE = "Not active!"
     private const val FORGE_TITLE = "The Forge"
     private const val FORGE_REMAINING = "Time Remaining:"
-    private const val AUCTION_REMAINING = "Ends in:"
-    private const val AUCTIONS_TITLE = "Manage Auctions"
     private const val STONKS_TITLE = "Stonks Auction"
     private const val STONKS_BID_SLOT = 11
     private const val STONKS_ID = "stonks:next"
@@ -384,23 +308,19 @@ internal object ReminderParsers {
         val clean = stripFormatting(title).trim()
         return when {
             clean == FORGE_TITLE -> ContainerKind.FORGE
-            clean == AUCTIONS_TITLE -> ContainerKind.AUCTIONS
             clean == STONKS_TITLE -> ContainerKind.STONKS
             else -> null
         }
     }
 
+    fun forgeReadyLabel(item: String): String = "forge ready: $item"
+
     fun containerReminders(kind: ContainerKind, slots: List<SlotText>, now: Long): List<Reminder> = when (kind) {
-        ContainerKind.FORGE -> timedSlots(slots, FORGE_REMAINING, now) { index, slot, dueAt ->
-            Reminder("${kind.idPrefix}$index", "forge ready: ${slot.name}", dueAt)
-        }
-        ContainerKind.AUCTIONS -> {
-            val seen = mutableSetOf<String>()
-            timedSlots(slots, AUCTION_REMAINING, now) { index, slot, dueAt ->
-                val base = "${kind.idPrefix}${slot.name}"
-                val id = if (seen.add(base)) base else "${kind.idPrefix}$index:${slot.name}"
-                Reminder(id, "auction ended: ${slot.name}", dueAt)
-            }
+        ContainerKind.FORGE -> slots.mapIndexedNotNull { index, slot ->
+            val remaining = slot.lore.firstOrNull { it.startsWith(FORGE_REMAINING) }?.removePrefix(FORGE_REMAINING)?.let(::duration)
+                ?: return@mapIndexedNotNull null
+            val dueAt = deadlineAfter(now, remaining) ?: return@mapIndexedNotNull null
+            Reminder("${kind.idPrefix}$index", forgeReadyLabel(slot.name), dueAt)
         }
         ContainerKind.STONKS -> listOfNotNull(
             slots.getOrNull(STONKS_BID_SLOT)?.lore?.firstNotNullOfOrNull { stonksEnds.find(it)?.groupValues?.get(1) }
@@ -408,22 +328,9 @@ internal object ReminderParsers {
         )
     }
 
-    private inline fun timedSlots(slots: List<SlotText>, marker: String, now: Long, build: (Int, SlotText, Long) -> Reminder): List<Reminder> =
-        slots.mapIndexedNotNull { index, slot ->
-            val remaining = slot.lore.firstOrNull { it.startsWith(marker) }?.removePrefix(marker)?.let(::duration)
-                ?: return@mapIndexedNotNull null
-            val dueAt = deadlineAfter(now, remaining) ?: return@mapIndexedNotNull null
-            build(index, slot, dueAt)
-        }
-
     fun cloakReminder(line: String, now: Long): Reminder? {
         val boost = timeWarp.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.lowercase() ?: return null
         return Reminder("$CLOAK_PREFIX$boost", "enchanted cloak ready: $boost", now + CLOAK_COOLDOWN_MS)
-    }
-
-    fun auctionSale(line: String): Sale? {
-        val match = sale.matchEntire(stripFormatting(line).trim()) ?: return null
-        return Sale(match.groupValues[1], match.groupValues[2], match.groupValues[3])
     }
 
     fun formatRemaining(millis: Long): String {

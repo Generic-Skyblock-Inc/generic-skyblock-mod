@@ -1,13 +1,21 @@
 package dev.gsm.features.dungeons
 
-import dev.gsm.GsmMod
 import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.DungeonPuzzles.blaze
+import dev.gsm.features.dungeons.DungeonPuzzles.blazeCount
+import dev.gsm.features.dungeons.DungeonPuzzles.blazeDoneParty
+import dev.gsm.features.dungeons.DungeonPuzzles.blazeLabel
+import dev.gsm.features.dungeons.DungeonPuzzles.blazeLine
+import dev.gsm.features.dungeons.DungeonPuzzles.blazeOrder
+import dev.gsm.features.dungeons.DungeonPuzzles.icePath
+import dev.gsm.features.dungeons.DungeonPuzzles.icePathColor
+import dev.gsm.features.dungeons.DungeonPuzzles.invertBlaze
+import dev.gsm.features.dungeons.DungeonPuzzles.laterBlazeColor
+import dev.gsm.features.dungeons.DungeonPuzzles.nextBlazeColor
+import dev.gsm.features.dungeons.DungeonPuzzles.secondBlazeColor
+import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToe
+import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToeColor
 import dev.gsm.features.dungeons.WorldPuzzleLogic.BlazeOrder
 import dev.gsm.features.dungeons.WorldPuzzleLogic.IceCell
 import dev.gsm.util.ClientFeedback
@@ -32,27 +40,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.roundToInt
 
-@GsmFeature
-internal object WorldPuzzles : Feature(
-    "world_puzzles", "Dungeon World Puzzles", "blaze, tic tac toe and ice path solvers", Category.DUNGEONS,
-    islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
-) {
-    private val blaze = group("Blaze") { toggle("blaze", "Blaze Solver", true) }
-    private val blazeOrder = group("Blaze") {
-        dropdown("blaze_order", "Blaze Order", listOf("Auto", "Higher", "Lower"), "Auto")
-    }
-    private val invertBlaze = group("Blaze") { toggle("blaze_invert", "Invert Order") }
-    private val blazeCount = group("Blaze") { slider("blaze_count", "Blazes Shown", 2.0, 1.0..10.0) }
-    private val blazeLine = group("Blaze") { toggle("blaze_line", "Line to Second Blaze", true) }
-    private val blazeLabel = group("Blaze") { toggle("blaze_label", "Next Label", true) }
-    private val blazeDoneParty = group("Blaze") { toggle("blaze_done_party", "Say Blaze Done in Party Chat") }
-    private val ticTacToe = group("Tic Tac Toe") { toggle("tic_tac_toe", "Tic Tac Toe Solver", true) }
-    private val icePath = group("Ice Path") { toggle("ice_path", "Ice Path Solver", true) }
-    private val nextColor = group("Colors") { color("next_color", "Next Blaze", 0x55FF55) }
-    private val secondColor = group("Colors") { color("second_color", "Second Blaze and Line", 0xFFFF55) }
-    private val otherColor = group("Colors") { color("other_color", "Later Blazes", 0xFFFFFF) }
-    private val buttonColor = group("Colors") { color("button_color", "Tic Tac Toe Move", 0x55FF55) }
-    private val iceColor = group("Colors") { color("ice_color", "Ice Path Route", 0x55FFFF) }
+internal object WorldPuzzles {
     private const val LOWER_BLAZE_ROOF_Y = 83
     private const val HIGHER_BLAZE_ROOF_Y = 133
     private const val ICE_PATH_ROOF_Y = 100
@@ -111,35 +99,29 @@ internal object WorldPuzzles : Feature(
     private var iceStart: IceCell? = null
     private var iceRoute = emptyList<Vec3>()
 
-    init {
-        listen<ClientTickEvent>(GsmMod.events) { event ->
-            if (run != DungeonState.run) clear()
-            if (!inPuzzleArea()) {
-                if (currentTile != null) clear()
-                return@listen
-            }
-            val player = event.client.player ?: return@listen
-            val level = event.client.level ?: return@listen
-            val position = player.position()
-            val tile = Tile.at(player.blockPosition())
-            if (currentTile != tile) {
-                clear()
-                currentTile = tile
-            }
-            tick++
-            if (blaze.value && tick % 3 == 0L) scanBlazes(level, position)
-            if (ticTacToe.value && tick % 4 == 0L) scanBoard(level, position)
-            if (icePath.value && tick % 5 == 0L) scanIcePath(level, position)
+    fun onTick(event: ClientTickEvent) {
+        if (run != DungeonState.run) clear()
+        if (!inPuzzleArea()) {
+            if (currentTile != null) clear()
+            return
         }
-        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        val player = event.client.player ?: return
+        val level = event.client.level ?: return
+        val position = player.position()
+        val tile = Tile.at(player.blockPosition())
+        if (currentTile != tile) {
+            clear()
+            currentTile = tile
+        }
+        tick++
+        if (blaze.value && tick % 3 == 0L) scanBlazes(level, position)
+        if (ticTacToe.value && tick % 4 == 0L) scanBoard(level, position)
+        if (icePath.value && tick % 5 == 0L) scanIcePath(level, position)
     }
-
-    override fun onDisable() = clear()
 
     private fun inPuzzleArea() = !DungeonState.runFinished && DungeonState.progress?.bossEntered != true
 
-    private fun clear() {
+    fun clear() {
         run = DungeonState.run
         currentTile = null
         tick = 0
@@ -349,7 +331,7 @@ internal object WorldPuzzles : Feature(
 
     private fun scanArea(center: Vec3, radius: Double) = AABB.ofSize(center, radius * 2, radius * 2, radius * 2)
 
-    private fun render(event: WorldRenderEvent) {
+    fun render(event: WorldRenderEvent) {
         if (!inPuzzleArea() || run != DungeonState.run) return
         val targets = blazeTargets.takeIf { blaze.value }
         val buttons = buttonBoxes.takeIf { ticTacToe.value }.orEmpty()
@@ -359,25 +341,26 @@ internal object WorldPuzzles : Feature(
             if (targets != null) {
                 for ((index, box) in targets.boxes.withIndex()) {
                     val tint = ARGB.opaque(when (index) {
-                        0 -> nextColor.value
-                        1 -> secondColor.value
-                        else -> otherColor.value
+                        0 -> nextBlazeColor.value
+                        1 -> secondBlazeColor.value
+                        else -> laterBlazeColor.value
                     })
                     WorldRenderUtil.emitBox(this, box, tint)
                 }
                 if (blazeLabel.value) {
-                    addText(targets.labelPosition, "next", TextGizmo.Style.forColorAndCentered(ARGB.opaque(nextColor.value)).withScale(1f))
+                    val style = TextGizmo.Style.forColorAndCentered(ARGB.opaque(nextBlazeColor.value)).withScale(1f)
+                    addText(targets.labelPosition, "next", style)
                 }
                 if (blazeLine.value && targets.tracer.isNotEmpty()) {
-                    WorldRenderUtil.emitPolyline(this, targets.tracer, ARGB.opaque(secondColor.value))
+                    WorldRenderUtil.emitPolyline(this, targets.tracer, ARGB.opaque(secondBlazeColor.value))
                 }
             }
             if (buttons.isNotEmpty()) {
-                val tint = ARGB.opaque(buttonColor.value)
+                val tint = ARGB.opaque(ticTacToeColor.value)
                 for (pos in buttons) WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, tint)
             }
             if (route.size >= 2) {
-                val tint = ARGB.opaque(iceColor.value)
+                val tint = ARGB.opaque(icePathColor.value)
                 WorldRenderUtil.emitPolyline(this, route, tint)
             }
         }

@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.StatusHud;
+import dev.gsm.features.general.SystemInfoHud;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.input.MouseButtonInfo;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +19,6 @@ abstract class ClickRateMixin {
         )
     )
     private void gsm$countClick(long window, MouseButtonInfo info, int action, CallbackInfo callback) {
-        StatusHud.onMouseButton(info.button(), action);
+        SystemInfoHud.onMouseButton(info.button(), action);
     }
 }

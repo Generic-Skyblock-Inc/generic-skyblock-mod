@@ -16,7 +16,6 @@ import dev.gsm.features.farming.ComposterLogic.Levels
 import dev.gsm.features.farming.ComposterLogic.Supply
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
-import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -33,23 +32,16 @@ internal object Composter : Feature(
         "Organic Matter: 120k/190k", "Fuel: 50k/190k", "Time Left: 3m 20s", "Stored Compost: 12", "Empty in: 2h 30m",
     ))
     private val overlay = toggle("overlay", "Refill Prices in Menu", true)
-    private val lowAlert = group("Low Alert") { toggle("low_alert", "Low Composter Alert") }
-    private val lowOrganicMatter = group("Low Alert") {
-        slider("low_organic_matter", "Organic Matter Below (k)", 20.0, 1.0..300.0)
-    }
-    private val lowFuel = group("Low Alert") { slider("low_fuel", "Fuel Below (k)", 20.0, 1.0..300.0) }
     private val muteNoises = toggle("mute_composter_sounds", "Mute Composter Sounds")
 
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var composter: GardenSuiteLogic.Composter? = null
     private var readUpgrades: Pair<AbstractContainerScreen<*>, Int>? = null
-    private val lowWatch = ComposterLowWatch()
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             GardenProfileStore.observeTab(event.lines)
             composter = GardenSuiteLogic.tab(event.lines).composter
-            composter?.let(::checkLow)
         }
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) GardenProfileStore.observeChat(it.plain) }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderMenu)
@@ -59,7 +51,6 @@ internal object Composter : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> {
             composter = null
             readUpgrades = null
-            lowWatch.clear()
             GardenProfileStore.worldChanged()
         }
         HudManager.registerTextHud(this, display, "Composter", ::lines)
@@ -73,21 +64,6 @@ internal object Composter : Feature(
     override fun onDisable() {
         composter = null
         readUpgrades = null
-        lowWatch.clear()
-    }
-
-    private fun checkLow(current: GardenSuiteLogic.Composter) {
-        val levels = mapOf(
-            ComposterLowWatch.Resource.ORGANIC_MATTER to ComposterLogic.amount(current.organicMatter),
-            ComposterLowWatch.Resource.FUEL to ComposterLogic.amount(current.fuel),
-        )
-        val limits = mapOf(
-            ComposterLowWatch.Resource.ORGANIC_MATTER to lowOrganicMatter.value * 1_000,
-            ComposterLowWatch.Resource.FUEL to lowFuel.value * 1_000,
-        )
-        val low = lowWatch.update(levels, limits)
-        if (!lowAlert.value || low.isEmpty()) return
-        PopupManager.toast("composter low", low.joinToString(" and ") { it.label }, HudText.YELLOW)
     }
 
     private fun levels(): Levels? =

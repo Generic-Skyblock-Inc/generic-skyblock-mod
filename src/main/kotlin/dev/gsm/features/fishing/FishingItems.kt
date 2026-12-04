@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 @GsmFeature
-internal object FishingItems : Feature("fishing_items", "Fishing Items", "fishing item labels and highlights", Category.FISHING) {
+internal object FishingItems : Feature("fishing_items", "Fishing Slot Text", "fishing item labels and highlights", Category.FISHING) {
     private val bottleCharge = group("Slot Text") { toggle("bottle_charge", "Bottle Charge", true) }
     private val mobyDuck = group("Slot Text") { toggle("moby_duck", "Moby-Duck Progress", true) }
     private val rodParts = group("Slot Text") { toggle("rod_parts", "Rod Parts", true) }

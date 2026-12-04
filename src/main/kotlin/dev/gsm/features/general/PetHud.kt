@@ -20,9 +20,9 @@ import net.minecraft.network.chat.Component
 
 @GsmFeature
 internal object PetHud : Feature(
-    "pet_hud", "Pet Display", "shows your equipped pet", Category.GENERAL, defaultEnabled = true,
+    "pet_hud", "Pet HUD", "shows your equipped pet", Category.GENERAL, defaultEnabled = true,
 ) {
-    private val display = hud("hud", "Pet Display", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
+    private val display = hud("hud", "Pet", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("Pet: [Lvl 100] Golden Dragon"))
     private val showLevel = group("Display") { toggle("show_level", "Show Level", true) }
     private val showAutopetTag = group("Display") { toggle("show_autopet_tag", "Show Autopet Tag", true) }

@@ -22,7 +22,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object FishingTrackers : Feature(
-    "fishing_trackers", "Fishing Trackers", "catches since rare sea creatures and drops", Category.FISHING,
+    "fishing_trackers", "Catches Since", "catches since rare sea creatures and drops", Category.FISHING,
 ) {
     private val shown = dropdown("shown", "Tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO)
     private val view = dropdown("view", "Treasure and Magma Core", listOf(SESSION, TOTAL), SESSION)

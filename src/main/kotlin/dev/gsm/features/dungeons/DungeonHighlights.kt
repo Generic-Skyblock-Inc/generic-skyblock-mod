@@ -1,7 +1,9 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
@@ -13,6 +15,8 @@ import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.stripFormatting
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.util.ARGB
 import net.minecraft.util.Mth
@@ -21,6 +25,8 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.ambient.Bat
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.DyeColor
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import java.util.UUID
 
@@ -52,7 +58,7 @@ internal enum class DungeonHighlightKind(val priority: Int) {
 
 @GsmFeature
 internal object DungeonHighlights : Feature(
-    "dungeon_highlights", "Dungeon Highlights", "marks dungeon mobs and keys", Category.DUNGEONS,
+    "dungeon_highlights", "Dungeon Highlights", "marks dungeon mobs, keys and doors", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private val highlightStarred = toggle("highlight_starred", "Starred Mobs and Fels", true)
@@ -68,18 +74,29 @@ internal object DungeonHighlights : Feature(
     private val bloodKeyColor = color("blood_key_color", "Blood Key Color", 0xFFF45762.toInt())
     private val batColor = color("bat_color", "Bat Color", 0xFFC9FF59.toInt())
     private val skeletonMasterColor = color("skeleton_master_color", "Skeleton Master Color", 0xFFFF8A3D.toInt())
+    private val doorHighlight = group("Doors") { toggle("door_highlight", "Highlight Wither and Blood Doors") }
+    private val lockedDoorColor = group("Doors") { color("locked_door_color", "No Key Color", 0xFFFF5555.toInt()) }
+    private val openableDoorColor = group("Doors") { color("openable_door_color", "Has Key Color", 0xFF55FF55.toInt()) }
 
     @Volatile
     private var highlights = emptyMap<LivingEntity, DungeonHighlightKind>()
     private val announcedKeys = mutableSetOf<UUID>()
     private val names = mutableMapOf<LivingEntity, ClassifiedName>()
     private var ticksUntilScan = 0
+    private val redTerracotta = Blocks.DYED_TERRACOTTA.pick(DyeColor.RED)
+    private val keys = DungeonKeyTracker()
+    private var doors = emptyMap<DoorSpot, DoorKind>()
+    private var ticksUntilDoorScan = 0
     private var run = -1
 
     init {
         listen<ClientTickEvent>(GsmMod.events, handler = ::scan)
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar) observeKeys(event.plain)
+        }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clearDoors() }
     }
 
     override fun onDisable() = clear()
@@ -89,13 +106,57 @@ internal object DungeonHighlights : Feature(
         names.clear()
         announcedKeys.clear()
         ticksUntilScan = 0
+        clearDoors()
+    }
+
+    private fun clearDoors() {
+        keys.clear()
+        doors = emptyMap()
+        ticksUntilDoorScan = 0
+    }
+
+    private fun syncRun() {
+        if (run == DungeonState.run) return
+        run = DungeonState.run
+        clear()
+    }
+
+    private fun observeKeys(line: String) {
+        syncRun()
+        if (!DungeonState.runFinished) keys.observe(line)
+    }
+
+    private fun updateDoors(event: ClientTickEvent) {
+        val progress = DungeonState.progress ?: return
+        if (DungeonState.runFinished || !doorHighlight.value || progress.bossEntered) {
+            doors = emptyMap()
+            return
+        }
+        val level = event.client.level ?: return
+        if (ticksUntilDoorScan-- > 0) return
+        ticksUntilDoorScan = DOOR_SCAN_INTERVAL - 1
+        doors = scanDoors(level)
+    }
+
+    private fun scanDoors(level: ClientLevel): Map<DoorSpot, DoorKind> = buildMap {
+        val pos = BlockPos.MutableBlockPos()
+        for (spot in DungeonDoorGrid.spots) {
+            for (y in DungeonDoorGrid.FLOOR_Y until DungeonDoorGrid.FLOOR_Y + 2) {
+                val state = level.getBlockState(pos.set(spot.x, y, spot.z))
+                val kind = when {
+                    state.`is`(Blocks.COAL_BLOCK) -> DoorKind.WITHER
+                    state.`is`(redTerracotta) -> DoorKind.BLOOD
+                    else -> continue
+                }
+                put(spot, kind)
+                break
+            }
+        }
     }
 
     private fun scan(event: ClientTickEvent) {
-        if (run != DungeonState.run) {
-            run = DungeonState.run
-            clear()
-        }
+        syncRun()
+        updateDoors(event)
         if (!highlightStarred.value && !highlightMinibosses.value && !highlightKeys.value && !highlightBats.value &&
             !highlightSkeletonMasters.value
         ) {
@@ -209,10 +270,24 @@ internal object DungeonHighlights : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
+        if (run != DungeonState.run) return
         val targets = highlights
-        if (targets.isEmpty() || run != DungeonState.run) return
+        val doorTargets = if (DungeonState.runFinished) {
+            emptyMap()
+        } else {
+            doors.filter { (_, kind) -> kind != DoorKind.BLOOD || !keys.bloodOpened }
+        }
+        if (targets.isEmpty() && doorTargets.isEmpty()) return
         val fill = filled.value
         WorldRenderUtil.drawGizmos(event.context) {
+            for ((spot, kind) in doorTargets) {
+                val color = ARGB.opaque(if (keys.hasKey(kind)) openableDoorColor.value else lockedDoorColor.value)
+                val box = AABB(
+                    spot.x - 1.0, DungeonDoorGrid.FLOOR_Y.toDouble(), spot.z - 1.0,
+                    spot.x + 2.0, (DungeonDoorGrid.FLOOR_Y + DungeonDoorGrid.HEIGHT).toDouble(), spot.z + 2.0,
+                )
+                WorldRenderUtil.emitBox(this, box, color, ColorUtil.withAlpha(color, DOOR_FILL_ALPHA))
+            }
             for ((entity, kind) in targets) {
                 if (!entity.isAlive || !isShown(kind)) continue
                 val color = tint(kind)
@@ -239,6 +314,8 @@ internal object DungeonHighlights : Feature(
     private data class MobColumn(val x: Int, val z: Int)
 
     private const val SCAN_INTERVAL = 4
+    private const val DOOR_SCAN_INTERVAL = 10
+    private const val DOOR_FILL_ALPHA = 0x30
     private const val RANGE = 64.0
     private const val TAG_RANGE = 0.7
 }

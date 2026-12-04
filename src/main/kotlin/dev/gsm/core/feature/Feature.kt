@@ -29,6 +29,7 @@ enum class Category(val uiName: String) {
     RENDER("Render"),
     CHAT("Chat"),
     CRIMSON("Crimson"),
+    RIFT("Rift"),
     EVENTS("Events"),
     FORAGING("Foraging"),
     HUNTING("Hunting"),

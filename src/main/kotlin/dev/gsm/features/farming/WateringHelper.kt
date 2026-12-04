@@ -24,7 +24,7 @@ import java.util.Optional
 
 @GsmFeature
 internal object WateringHelper : Feature(
-    "watering_helper", "Watering Helper", "clearer greenhouse water levels", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+    "watering_helper", "Greenhouse Watering", "clearer greenhouse water levels", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val waterLabels = toggle("water_labels", "Water Level Labels", true)
     private val hideParticles = toggle("hide_watering_particles", "Hide Watering Can Particles")

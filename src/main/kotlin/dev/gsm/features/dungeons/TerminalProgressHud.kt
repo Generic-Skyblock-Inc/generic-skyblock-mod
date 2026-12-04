@@ -26,8 +26,8 @@ import net.minecraft.world.phys.Vec3
 
 @GsmFeature
 internal object TerminalProgressHud : Feature(
-    "terminal_progress_hud", "Terminal Progress", "which f7 terminals and devices are done",
-    Category.DUNGEONS, setOf(SkyBlockIsland.CATACOMBS),
+    "terminal_progress", "Terminal Progress", "which f7 terminals and devices are done",
+    Category.DUNGEONS, setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private const val LABEL_SCAN_TICKS = 4L
     private val waypointKindLabels = GoldorTaskKind.entries.map { it.label.lowercase() }
@@ -44,7 +44,7 @@ internal object TerminalProgressHud : Feature(
         text("title_format", "Title Format", TerminalTitles.DEFAULT_FORMAT)
             .describedAs("{name} {action} {type} {current} {total}, & for colors")
     }
-    private val inactiveWaypoints = group("Waypoints") { toggle("inactive_waypoints", "Inactive Waypoints", true) }
+    private val inactiveWaypoints = group("Waypoints") { toggle("inactive_waypoints", "Inactive Waypoints") }
     private val waypointKinds = group("Waypoints") {
         multiSelect("waypoint_kinds", "Show Waypoints For", waypointKindLabels, waypointKindLabels.toSet())
     }

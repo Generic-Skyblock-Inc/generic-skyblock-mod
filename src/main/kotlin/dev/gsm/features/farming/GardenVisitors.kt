@@ -35,7 +35,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object GardenVisitors : Feature(
-    "garden_visitors", "Visitor Helpers", "visitor stats and alerts",
+    "garden_visitors", "Visitor Stats", "visitor stats and alerts",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val statsHud = hud("visitor_stats", "Visitor Stats", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf(

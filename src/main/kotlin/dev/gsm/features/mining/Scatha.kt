@@ -22,7 +22,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 
 @GsmFeature
 internal object Scatha : Feature(
-    "scatha", "Scatha Mining", "worm alerts and kill tracker", Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
+    "scatha", "Scatha", "worm alerts and kill tracker", Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
     private val spawnAlert = toggle("spawn_alert", "Worm Spawn Alert", true)
     private val cooldownAlert = toggle("cooldown_alert", "Cooldown Over Alert", true)

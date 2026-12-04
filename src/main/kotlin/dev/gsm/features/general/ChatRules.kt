@@ -7,7 +7,6 @@ import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.DeadlineRegex
 import dev.gsm.util.TimedMatch
@@ -24,10 +23,6 @@ internal object ChatRules : Feature(
     private const val CUSTOM_RULES = 3
     private const val NOTIFICATIONS = 3
 
-    private val builtIn = multiSelect("built_in", "Built-In Filters", ChatRulesLogic.BuiltIn.entries.map { it.label },
-        ChatRulesLogic.BuiltIn.entries.mapTo(mutableSetOf()) { it.label })
-        .describedAs("public player chat only")
-    private val builtInHubOnly = toggle("built_in_hub_only", "Built-In Filters Only in the Hub", true)
     private val customRules = (1..CUSTOM_RULES).map { number ->
         group("Rule $number") {
             text("rule_${number}_pattern", "Regex Pattern") to
@@ -68,10 +63,7 @@ internal object ChatRules : Feature(
         listen<ChatReceiveCheck>(GsmMod.events) { event ->
             if (replaying || event.message.actionbar) return@listen
             val line = event.message.plain
-            if (hiddenByBuiltIn(line)) {
-                event.hide()
-                return@listen
-            }
+            if (ChatFilter.hidesPublicChatSpam(line)) return@listen
             val outcome = ChatRulesLogic.apply(line, rules())
             disableSlowRules(outcome.timedOut)
             when (val action = outcome.action) {
@@ -83,12 +75,6 @@ internal object ChatRules : Feature(
                 }
             }
         }
-    }
-
-    private fun hiddenByBuiltIn(line: String): Boolean {
-        if (builtInHubOnly.value && GsmMod.skyBlock.island != SkyBlockIsland.HUB) return false
-        val active = ChatRulesLogic.BuiltIn.entries.filter { it.label in builtIn.value }
-        return ChatRulesLogic.hiddenByBuiltIn(line, active)
     }
 
     private fun rules(): List<ChatRulesLogic.Rule> {
@@ -149,12 +135,6 @@ internal object ChatRules : Feature(
 }
 
 internal object ChatRulesLogic {
-    enum class BuiltIn(val label: String, val pattern: Regex) {
-        TRADE_ADS("Trade ads", Regex("""\b(?:selling|buying|wt[sb]|trading)\b|/visit\b|\bvisit me\b|/ah\b|\bmy ah\b|\b(?:/p|party) me\b""", RegexOption.IGNORE_CASE)),
-        LOWBALLING("Lowballing", Regex("""\blow ?b(?:all(?:ing|er)?)?\b|\blbing\b""", RegexOption.IGNORE_CASE)),
-        GUILD_RECRUITING("Guild recruiting", Regex("""\bguild\b.*\b(?:recruit(?:ing)?|looking for members|apply)\b|\brecruiting\b""", RegexOption.IGNORE_CASE)),
-    }
-
     sealed interface Action {
         data object Hide : Action
         data class Replace(val text: String) : Action
@@ -173,20 +153,7 @@ internal object ChatRulesLogic {
     private const val MAX_MATCH_LENGTH = 1024
     private const val MATCH_TIMEOUT_NANOS = 5_000_000L
 
-    private val publicChat = Regex("""^(?:\[\d+]\s+)?(?:[^\w\s\[]\s+)?(?:\[[A-Z+]+]\s+)?\w{1,16}(?:\s+[^\w\s:]{1,3})?:\s(.+)$""")
     private val colorCode = Regex("""&([0-9a-fk-or])""", RegexOption.IGNORE_CASE)
-
-    fun publicChatBody(line: String): String? {
-        val clean = stripFormatting(line).trim()
-        if (clean.startsWith("[NPC]")) return null
-        return publicChat.matchEntire(clean)?.groupValues?.get(1)
-    }
-
-    fun hiddenByBuiltIn(line: String, active: Collection<BuiltIn>): Boolean {
-        if (active.isEmpty()) return false
-        val body = publicChatBody(line) ?: return false
-        return active.any { it.pattern.containsMatchIn(body) }
-    }
 
     fun compile(pattern: String, replacement: String): Rule? {
         if (pattern.isBlank()) return null

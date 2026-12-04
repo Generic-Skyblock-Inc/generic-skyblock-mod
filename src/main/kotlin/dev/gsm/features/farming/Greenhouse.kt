@@ -49,7 +49,7 @@ import kotlin.math.floor
 
 @GsmFeature
 internal object Greenhouse : Feature(
-    "greenhouse_helper", "Greenhouse Helper", "layout preview and greenhouse solvers",
+    "greenhouse_helper", "Greenhouse", "layout preview and greenhouse solvers",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val mutationSpots = toggle("mutation_spots", "Mutation Spots", true)

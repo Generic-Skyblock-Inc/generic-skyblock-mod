@@ -118,7 +118,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
     }
 
     private fun stackAndStamp(chat: ChatComponentAccess, contents: Component, plain: String): Component {
-        val stacking = ChatUtils.stacksDuplicates
+        val stacking = CompactChat.stacksDuplicates
         if (!stacking && !(enabled && timestamps.value)) return contents
         var shown = contents
         if (stacking) {

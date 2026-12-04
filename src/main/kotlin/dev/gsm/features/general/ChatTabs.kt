@@ -226,7 +226,7 @@ internal object ChatTabsLogic {
             partyChat.containsMatchIn(line) -> ChatChannel.PARTY
             privateMessage.containsMatchIn(line) -> ChatChannel.PRIVATE
             coopChat.containsMatchIn(line) -> ChatChannel.COOP
-            ChatRulesLogic.publicChatBody(line) != null -> ChatChannel.PUBLIC
+            publicChatBody(line) != null -> ChatChannel.PUBLIC
             partyNotice.matches(line) -> ChatChannel.PARTY
             else -> ChatChannel.SKYBLOCK
         }

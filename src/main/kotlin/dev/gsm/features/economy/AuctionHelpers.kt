@@ -35,7 +35,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object AuctionHelpers : Feature(
-    "auction_helpers", "Auction Helpers", "underbid copying, outbid alerts and your auctions", Category.ECONOMY,
+    "auction_helpers", "Your Auctions", "underbid copying, auction alerts and your auctions", Category.ECONOMY,
 ) {
     private const val CREATE_BIN_ITEM_SLOT = 13
     private const val MENU_READ_INTERVAL = 10
