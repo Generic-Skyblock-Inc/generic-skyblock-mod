@@ -35,6 +35,7 @@ internal class CatalogEntry(val item: NeuItem) {
     val sortName = ItemListLogic.displayName(item, rarity).lowercase()
     val searchName = "${item.plainName} $sortName ${item.id} ${item.id.replace('_', ' ').replace(';', ' ')}"
     val searchLore by lazy(LazyThreadSafetyMode.NONE) { item.lore.map(::stripFormatting) }
+    val marketIds: List<String> = NeuItemIds.marketCandidates(item.id)
 }
 
 internal class ItemCatalog(val index: NeuRepoIndex) {
@@ -178,22 +179,27 @@ internal object ItemListLogic {
         reversed: Boolean = false, prices: Map<String, Double> = emptyMap(),
     ): List<CatalogEntry> {
         val byName = compareBy<CatalogEntry>({ it.sortName }, { it.item.id })
-        fun Comparator<CatalogEntry>.inDirection() = if (reversed) reversed() else this
-        val order = when (sort) {
-            ItemSort.NAME -> byName.inDirection()
-            ItemSort.RARITY -> compareByDescending<CatalogEntry> { it.rarityRank }.inDirection().then(byName)
-            ItemSort.LOWEST_BIN, ItemSort.AVG_BIN -> {
-                val price = entries.associateWith { price(it.item.id, prices) }
-                compareBy<CatalogEntry> { price[it] == null }
-                    .then(compareByDescending<CatalogEntry> { price[it] }.inDirection())
-                    .then(byName)
-            }
+        fun <T> Comparator<T>.inDirection() = if (reversed) reversed() else this
+        val favouritesFirst = compareBy<CatalogEntry> { it.item.id !in favourites }
+        return when (sort) {
+            ItemSort.NAME -> entries.sortedWith(favouritesFirst.then(byName.inDirection()))
+            ItemSort.RARITY -> entries.sortedWith(favouritesFirst.then(compareByDescending<CatalogEntry> { it.rarityRank }.inDirection()).then(byName))
+            ItemSort.LOWEST_BIN, ItemSort.AVG_BIN -> entries
+                .map { PricedEntry(it, price(it, prices)) }
+                .sortedWith(
+                    compareBy<PricedEntry, CatalogEntry>(favouritesFirst) { it.entry }
+                        .thenBy { it.price == null }
+                        .then(compareByDescending<PricedEntry> { it.price }.inDirection())
+                        .then(compareBy(byName) { it.entry }),
+                )
+                .map { it.entry }
         }
-        return entries.sortedWith(compareBy<CatalogEntry> { it.item.id !in favourites }.then(order))
     }
 
-    private fun price(id: String, prices: Map<String, Double>): Double? =
-        NeuItemIds.marketCandidates(id).firstNotNullOfOrNull { candidate -> prices[candidate]?.takeIf { it > 0.0 && it.isFinite() } }
+    private class PricedEntry(val entry: CatalogEntry, val price: Double?)
+
+    private fun price(entry: CatalogEntry, prices: Map<String, Double>): Double? =
+        entry.marketIds.firstNotNullOfOrNull { candidate -> prices[candidate]?.takeIf { it > 0.0 && it.isFinite() } }
 
     fun page(total: Int, pageSize: Int, requested: Int): ItemPage {
         if (pageSize <= 0) return ItemPage(0, 1, IntRange.EMPTY)

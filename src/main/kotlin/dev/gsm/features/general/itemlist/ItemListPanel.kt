@@ -164,8 +164,8 @@ internal class ItemListPanel(
                 hoveredId = entry.item.id
             }
         }
-        graphics.nextStratum()
         for ((cell, entry) in visible.withIndex()) {
+            if (cell % current.columns == 0) graphics.nextStratum()
             graphics.item(RepoItemStacks.stack(index, entry.item.id), current.cellX(cell) + 1, current.cellY(cell) + 1)
         }
         if (visible.isEmpty()) drawStatus(graphics, current, if (index.items.isEmpty()) "repo is empty" else "no matching items")
