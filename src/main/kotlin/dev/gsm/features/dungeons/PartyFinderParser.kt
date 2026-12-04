@@ -5,9 +5,12 @@ import dev.gsm.util.stripFormatting
 internal object PartyFinderParser {
     enum class Availability { OPEN, REQUIREMENTS, FULL }
 
+    enum class Activity(val capacity: Int) { DUNGEON(5), KUUDRA(4) }
+
     data class Member(val player: String, val dungeonClass: DungeonClass, val level: Int)
 
     data class Party(
+        val activity: Activity,
         val floor: String?,
         val note: String,
         val requiredCatacombsLevel: Int,
@@ -15,8 +18,12 @@ internal object PartyFinderParser {
         val members: List<Member>,
         val availability: Availability,
     ) {
-        val missingClasses = classOrder.filter { dungeonClass -> members.none { it.dungeonClass == dungeonClass } }
-        val averageClassLevel = members.takeIf { it.isNotEmpty() }?.map(Member::level)?.average()
+        val missingClasses = if (activity == Activity.DUNGEON) {
+            classOrder.filter { dungeonClass -> members.none { it.dungeonClass == dungeonClass } }
+        } else {
+            emptyList()
+        }
+        val averageClassLevel = members.takeIf { activity == Activity.DUNGEON && it.isNotEmpty() }?.map(Member::level)?.average()
         val joinable get() = availability == Availability.OPEN
 
         fun matchesFilter(minCataLevel: Double, excludeNoteKeywords: List<String>): Boolean =
@@ -27,7 +34,6 @@ internal object PartyFinderParser {
 
     data class Join(val player: String, val className: String, val level: Int)
 
-    const val PARTY_CAPACITY = 5
     private val classOrder = listOf(DungeonClass.MAGE, DungeonClass.ARCHER, DungeonClass.BERSERK, DungeonClass.HEALER, DungeonClass.TANK)
     private val floor = pattern("""Floor:\s*(.+)|((?:Floor\s+)?Entrance|Floor\s+[IVX\d]+)""")
     private val note = pattern("""Note:\s*(.*)""")
@@ -56,12 +62,14 @@ internal object PartyFinderParser {
         }
         if (lines.none(membersHeader::matches) && (floorName == null || members.isEmpty())) return null
 
+        val activity = if (floorName == null) Activity.KUUDRA else Activity.DUNGEON
         val availability = when {
-            members.size >= PARTY_CAPACITY || lines.any(full::matches) -> Availability.FULL
+            members.size >= activity.capacity || lines.any(full::matches) -> Availability.FULL
             lines.any(blocked::matches) -> Availability.REQUIREMENTS
             else -> Availability.OPEN
         }
         return Party(
+            activity,
             floorName,
             lines.firstNotNullOfOrNull { note.matchEntire(it)?.groupValues?.get(1) }.orEmpty(),
             readLevel(lines, catacombsLevel) ?: readLevel(lines, blockedDungeonLevel) ?: 0,

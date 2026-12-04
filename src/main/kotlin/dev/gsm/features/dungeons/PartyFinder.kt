@@ -229,13 +229,17 @@ internal class PartyFinderFilter(val minimum: Double, val rawKeywords: String) {
 }
 
 internal class PartyFinderListing(val party: PartyFinderParser.Party) {
-    val topBadge = if (party.requiredCatacombsLevel > 0) "C${party.requiredCatacombsLevel}"
-        else "${party.members.size}/${PartyFinderParser.PARTY_CAPACITY}"
+    val topBadge = when {
+        party.requiredCatacombsLevel > 0 -> "C${party.requiredCatacombsLevel}"
+        party.members.isEmpty() -> ""
+        else -> "${party.members.size}/${party.activity.capacity}"
+    }
     val missingBadge = party.missingClasses.joinToString("") { it.name.take(1) }
 
     private var lastFilter: PartyFinderFilter? = null
     private var lastMatch = false
     private val tooltipPrefix by lazy {
+        if (party.activity != PartyFinderParser.Activity.DUNGEON) return@lazy Component.empty()
         val average = party.averageClassLevel?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "-"
         val missing = party.missingClasses.joinToString(", ") { it.name.lowercase().replaceFirstChar(Char::uppercaseChar) }
         Component.literal("Avg class $average, Missing ${missing.ifEmpty { "none" }}, ").withStyle(ChatFormatting.GRAY)
