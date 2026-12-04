@@ -1,6 +1,7 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.features.slayers.SlayerBossLogic.Family
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatDuration
 import dev.gsm.util.stripFormatting
@@ -33,6 +34,7 @@ internal object SlayerQuestLogic {
     private val fifthTierNames = setOf("Atoned Horror", "Conjoined Brood")
     private val standardXp = intArrayOf(5, 25, 100, 500, 1_500)
     private val vampireXp = intArrayOf(10, 25, 60, 120, 150)
+    private val tierColors = listOf(HudText.GREEN, HudText.YELLOW, HudText.RED, 0xFFAA0000.toInt(), 0xFFAA00AA.toInt())
 
     fun progress(raw: String): Progress? {
         val text = stripFormatting(raw).trim()
@@ -62,6 +64,8 @@ internal object SlayerQuestLogic {
         SkyBlockNumbers.parseRomanNumeral(numeral)?.takeIf { it in 1..5 }?.let { return it }
         return 5.takeIf { bossTitle in fifthTierNames }
     }
+
+    fun tierColor(bossTitle: String): Int? = tier(bossTitle)?.let { tierColors.getOrNull(it - 1) }
 
     fun xpPerBoss(family: Family, tier: Int): Int? =
         (if (family == Family.BLOODFIEND) vampireXp else standardXp).getOrNull(tier - 1)

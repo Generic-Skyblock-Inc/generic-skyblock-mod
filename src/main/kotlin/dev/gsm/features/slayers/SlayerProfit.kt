@@ -15,7 +15,10 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.slayers.SlayerBossLogic.FightUpdate
 import dev.gsm.features.slayers.SlayerProfitLogic.Ledger
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
@@ -84,7 +87,7 @@ internal object SlayerProfit : Feature(
             attribution.reset()
             inventory.reset()
         }
-        HudManager.registerTextHud(this, display, ::hudLines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onEnable() {
@@ -219,7 +222,7 @@ internal object SlayerProfit : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val boss = attribution.current(nowMs()) ?: attribution.last ?: return emptyList()
         val ledger = if (mode.value == TOTAL) totals else session
@@ -228,17 +231,38 @@ internal object SlayerProfit : Feature(
         val prices = GsmMod.prices.snapshot
         val valuation = SlayerProfitLogic.value(tally, prices::unitPrice)
         return buildList {
-            add("$boss (${mode.value})")
-            add("Bosses: ${tally.bosses}")
+            add(headerLine(boss, mode.value))
+            add(HudText.line("Bosses", tally.bosses.toString()))
             for (line in valuation.lines.take(HUD_ITEM_LINES)) {
-                add("${SlayerProfitLogic.displayName(line.id)} x${line.amount}: ${line.value?.let(::formatCoins) ?: "?"}")
+                add(itemLine(SlayerProfitLogic.displayName(line.id), line.amount, line.value?.let(::formatCoins)))
             }
-            if (valuation.lines.size > HUD_ITEM_LINES) add("+${valuation.lines.size - HUD_ITEM_LINES} more")
-            val unpriced = if (valuation.unpriced > 0) " (${valuation.unpriced} unpriced)" else ""
-            add("drop value: ${formatCoins(valuation.total)}$unpriced")
-            valuation.perBoss(tally.bosses)?.let { add("per boss: ${formatCoins(it)}") }
+            if (valuation.lines.size > HUD_ITEM_LINES) add(HudText.text("+${valuation.lines.size - HUD_ITEM_LINES} more", HudText.MUTED))
+            add(dropValueLine(formatCoins(valuation.total), valuation.unpriced))
+            valuation.perBoss(tally.bosses)?.let { add(HudText.line("per boss", formatCoins(it), HudText.COINS)) }
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        headerLine("Voidgloom Seraph IV", SESSION),
+        HudText.line("Bosses", "12"),
+        itemLine("Null Sphere", 412, "1.1M"),
+        itemLine("Summoning Eye", 1, "1.9M"),
+        dropValueLine("3.0M", 0),
+        HudText.line("per boss", "250k", HudText.COINS),
+    )
+
+    private fun headerLine(boss: String, mode: String): HudLine = HudLine(listOf(
+        HudSpan(boss, SlayerQuestLogic.tierColor(boss) ?: HudText.AQUA),
+        HudSpan(" ($mode)", HudText.MUTED),
+    ))
+
+    private fun itemLine(name: String, amount: Long, value: String?): HudLine =
+        if (value == null) HudText.line("$name x$amount", "?", HudText.MUTED) else HudText.line("$name x$amount", value, HudText.COINS)
+
+    private fun dropValueLine(total: String, unpriced: Long): HudLine = HudLine(buildList {
+        addAll(HudText.line("drop value", total, HudText.COINS).spans)
+        if (unpriced > 0) add(HudSpan(" ($unpriced unpriced)", HudText.MUTED))
+    })
 
     private fun leaveWorld() {
         recordGains(inventory.flush())

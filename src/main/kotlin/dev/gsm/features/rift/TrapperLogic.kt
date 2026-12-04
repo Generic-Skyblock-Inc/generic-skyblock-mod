@@ -1,5 +1,8 @@
 package dev.gsm.features.rift
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.cleanText
 import kotlinx.serialization.Serializable
@@ -21,6 +24,22 @@ internal object TrapperLogic {
     )
 
     fun rarityColor(rarity: String?): Int? = rarity?.let { rarityColors[it.uppercase(Locale.ROOT)] }
+
+    fun peltsLine(label: String, pelts: Long, perHour: Int?): HudLine {
+        val line = HudText.line(label, String.format(Locale.ROOT, "%,d", pelts), HudText.AQUA)
+        val rate = perHour?.let { HudSpan(String.format(Locale.ROOT, " (%,d/h)", it), HudText.MUTED) }
+        return HudLine(line.spans + listOfNotNull(rate))
+    }
+
+    fun questsLine(label: String, quests: Int, kills: Int, died: Int): HudLine = HudLine(HudText.line(label, quests.toString()).spans + listOf(
+        HudSpan(", kills $kills", HudText.GOOD),
+        HudSpan(", died $died", HudText.BAD),
+    ))
+
+    fun raritiesLine(counts: List<Pair<String, Int>>): HudLine = HudLine(counts.flatMapIndexed { index, (rarity, amount) ->
+        val span = HudSpan("${rarity.lowercase(Locale.ROOT)} $amount", rarityColor(rarity) ?: HudText.VALUE)
+        if (index == 0) listOf(span) else listOf(HudSpan(", ", HudText.LABEL), span)
+    })
 
     enum class MobArea(val label: String, val x: Int, val y: Int, val z: Int) {
         OASIS("Oasis", 126, 77, -456),
@@ -178,12 +197,11 @@ internal class TrapperSession {
         return (pelts * HOUR_MS / elapsed).toInt()
     }
 
-    fun lines(now: Long): List<String> {
+    fun lines(now: Long): List<HudLine> {
         if (quests == 0 && pelts == 0) return emptyList()
-        val rate = peltsPerHour(now)?.let { String.format(Locale.ROOT, " (%,d/h)", it) }.orEmpty()
         return listOf(
-            String.format(Locale.ROOT, "Pelts: %,d%s", pelts, rate),
-            "Quests: $quests, kills $kills, died $selfKills",
+            TrapperLogic.peltsLine("Pelts", pelts.toLong(), peltsPerHour(now)),
+            TrapperLogic.questsLine("Quests", quests, kills, selfKills),
         )
     }
 
@@ -249,13 +267,13 @@ internal class TrapperTracker {
         questRarity = null
     }
 
-    fun lines(): List<String> {
+    fun lines(): List<HudLine> {
         if (totals == TrapperTotals()) return emptyList()
         val ordered = totals.animals.entries.sortedBy { (rarity, _) -> RARITIES.indexOf(rarity).let { if (it < 0) RARITIES.size else it } }
         return buildList {
-            add(String.format(Locale.ROOT, "total pelts: %,d", totals.pelts))
-            add("total quests: ${totals.quests}, kills ${totals.kills}, died ${totals.selfKills}")
-            if (ordered.isNotEmpty()) add(ordered.joinToString(", ") { (rarity, amount) -> "${rarity.lowercase(Locale.ROOT)} $amount" })
+            add(TrapperLogic.peltsLine("total pelts", totals.pelts, null))
+            add(TrapperLogic.questsLine("total quests", totals.quests, totals.kills, totals.selfKills))
+            if (ordered.isNotEmpty()) add(TrapperLogic.raritiesLine(ordered.map { it.key to it.value }))
         }
     }
 

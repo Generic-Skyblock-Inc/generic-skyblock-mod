@@ -1,6 +1,9 @@
 package dev.gsm.features.rift
 
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.JsonStore
 import dev.gsm.util.ShortTimeUnit
@@ -25,6 +28,18 @@ internal object RiftDurations {
     }
 
     fun format(ms: Long): String = formatShortDuration(ms.coerceAtLeast(0) / 1000, largest = ShortTimeUnit.HOURS)
+}
+
+internal object RiftHudColors {
+    const val MOTES = 0xFFFF55FF.toInt()
+    private const val HIGH_PERCENT = 50.0
+    private const val LOW_PERCENT = 25.0
+
+    fun percent(percent: Double): Int = when {
+        percent >= HIGH_PERCENT -> HudText.GOOD
+        percent >= LOW_PERCENT -> HudText.WARN
+        else -> HudText.BAD
+    }
 }
 
 internal class RiftTimer {
@@ -53,17 +68,10 @@ internal class RiftTimer {
         return true
     }
 
-    fun lines(now: Long, showMax: Boolean): List<String> {
+    fun lines(now: Long, showMax: Boolean): List<HudLine> {
         val current = currentMs ?: return emptyList()
         while (changes.isNotEmpty() && now - changes.first().atMs > CHANGE_VISIBLE_MS) changes.removeFirst()
-        val head = buildString {
-            append("Rift time: ").append(RiftDurations.format(current))
-            if (showMax && maxMs > 0) {
-                append(" / ").append(RiftDurations.format(maxMs))
-                append(String.format(Locale.ROOT, " (%.0f%%)", current * 100.0 / maxMs))
-            }
-        }
-        return listOf(head) + changes.map { (if (it.deltaMs > 0) "+" else "-") + RiftDurations.format(abs(it.deltaMs)) }
+        return listOf(timeLine(current, maxMs.takeIf { showMax && it > 0 })) + changes.map { changeLine(it.deltaMs) }
     }
 
     fun reset() {
@@ -73,11 +81,25 @@ internal class RiftTimer {
         changes.clear()
     }
 
-    private companion object {
-        const val TICK_MS = 1_000L
-        const val MIN_CHANGE_MS = 2_000L
-        const val CHANGE_VISIBLE_MS = 4_000L
-        val actionbarTime = Regex("""((?:\d+[hms]\s*)+)ф Left""")
+    companion object {
+        private const val TICK_MS = 1_000L
+        private const val MIN_CHANGE_MS = 2_000L
+        private const val CHANGE_VISIBLE_MS = 4_000L
+        private val actionbarTime = Regex("""((?:\d+[hms]\s*)+)ф Left""")
+
+        fun timeLine(current: Long, max: Long?): HudLine {
+            val line = HudText.line("Rift time", RiftDurations.format(current), HudText.AQUA)
+            if (max == null) return line
+            val percent = current * 100.0 / max
+            return HudLine(line.spans + listOf(
+                HudSpan(" / ${RiftDurations.format(max)}", HudText.MUTED),
+                HudSpan(String.format(Locale.ROOT, " (%.0f%%)", percent), RiftHudColors.percent(percent)),
+            ))
+        }
+
+        fun changeLine(deltaMs: Long): HudLine =
+            if (deltaMs > 0) HudText.text("+" + RiftDurations.format(deltaMs), HudText.GOOD)
+            else HudText.text("-" + RiftDurations.format(abs(deltaMs)), HudText.BAD)
     }
 }
 
@@ -115,13 +137,9 @@ internal class MotesSession {
         return gained * 3_600_000 / elapsed
     }
 
-    fun lines(now: Long): List<String> = buildList {
-        motes?.let { add("Motes: ${String.format(Locale.ROOT, "%,d", it)}") }
-        val gained = gained()
-        if (gained != null) {
-            val rate = perHour(now)?.let { " (${String.format(Locale.ROOT, "%,d", it)}/h)" }.orEmpty()
-            add("Session: +${String.format(Locale.ROOT, "%,d", gained)}$rate")
-        }
+    fun lines(now: Long): List<HudLine> = buildList {
+        motes?.let { add(motesLine(it)) }
+        gained()?.let { add(sessionLine(it, perHour(now))) }
     }
 
     fun reset() {
@@ -131,10 +149,18 @@ internal class MotesSession {
         startedAtMs = null
     }
 
-    private companion object {
-        const val MIN_RATE_MS = 60_000L
-        val sidebarMotes = Regex("""Motes: ([\d,]+)""")
-        val lifetimeMotes = Regex("""Lifetime Motes: ([\d,]+)""")
+    companion object {
+        private const val MIN_RATE_MS = 60_000L
+        private val sidebarMotes = Regex("""Motes: ([\d,]+)""")
+        private val lifetimeMotes = Regex("""Lifetime Motes: ([\d,]+)""")
+
+        fun motesLine(motes: Long): HudLine = HudText.line("Motes", String.format(Locale.ROOT, "%,d", motes), RiftHudColors.MOTES)
+
+        fun sessionLine(gained: Long, perHour: Long?): HudLine {
+            val session = HudText.line("Session", "+${String.format(Locale.ROOT, "%,d", gained)}", RiftHudColors.MOTES)
+            val rate = perHour?.let { HudSpan(" (${String.format(Locale.ROOT, "%,d", it)}/h)", HudText.MUTED) }
+            return HudLine(session.spans + listOfNotNull(rate))
+        }
     }
 }
 
@@ -317,10 +343,11 @@ internal class VerminCounter {
         return vermin
     }
 
-    fun lines(): List<String> {
+    fun lines(): List<HudLine> {
         if (total == 0) return emptyList()
         val parts = Vermin.entries.mapNotNull { vermin -> counts[vermin]?.let { "${vermin.label} $it" } }
-        return listOf("Vermin: $total, ${parts.joinToString(", ")}")
+        return listOf(HudLine(HudText.line("Vermin", total.toString(), HudText.GOOD).spans +
+            HudSpan(", ${parts.joinToString(", ")}", HudText.MUTED)))
     }
 
     fun reset() = counts.clear()

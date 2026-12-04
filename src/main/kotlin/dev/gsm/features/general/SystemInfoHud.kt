@@ -76,14 +76,17 @@ internal object SystemInfoHud : Feature(
         val player = client.player
         if (!preview && player == null) return null
         val lines = buildList {
-            if (showFps.value) add(statusLine("FPS", (if (preview) 144 else client.fps).toString()))
+            if (showFps.value) {
+                val fps = if (preview) 144 else client.fps
+                add(statusLine("FPS", fps.toString(), fpsColor(fps)))
+            }
             if (showPing.value) {
                 val ping = if (preview) 42 else player?.let { client.connection?.getPlayerInfo(it.uuid)?.latency }
-                add(statusLine("Ping", ping?.let { "$it ms" }))
+                add(statusLine("Ping", ping?.let { "$it ms" }, ping?.let(::pingColor) ?: HudText.VALUE))
             }
             if (showCoords.value) {
                 val coords = if (preview) "-24 72 112" else player?.blockPosition()?.let { "${it.x} ${it.y} ${it.z}" }
-                add(statusLine("XYZ", coords))
+                add(statusLine("XYZ", coords, HudText.AQUA))
             }
             if (showFacing.value) {
                 val facing = if (preview) "North" else player?.direction?.getName()?.replaceFirstChar(Char::uppercase)
@@ -91,7 +94,7 @@ internal object SystemInfoHud : Feature(
             }
             if (showTps.value) {
                 val rate = if (preview) 20.0 else tps.rate
-                add(statusLine("Client TPS", rate?.let(tpsFormat::format)))
+                add(statusLine("Client TPS", rate?.let(tpsFormat::format), rate?.let(LagMeter::tpsColor) ?: HudText.VALUE))
             }
             if (showCps.value) {
                 val now = nowMs()
@@ -109,6 +112,23 @@ internal object SystemInfoHud : Feature(
         }
         return lines.takeIf { it.isNotEmpty() }?.let(::HudContent)
     }
+
+    private fun fpsColor(fps: Int): Int = when {
+        fps >= GOOD_FPS -> HudText.GOOD
+        fps >= OKAY_FPS -> HudText.WARN
+        else -> HudText.BAD
+    }
+
+    private fun pingColor(ping: Int): Int = when {
+        ping <= GOOD_PING_MS -> HudText.GOOD
+        ping <= OKAY_PING_MS -> HudText.WARN
+        else -> HudText.BAD
+    }
+
+    private const val GOOD_FPS = 60
+    private const val OKAY_FPS = 30
+    private const val GOOD_PING_MS = 100
+    private const val OKAY_PING_MS = 200
 }
 
 internal fun statusLine(label: String, value: String?, color: Int = HudText.VALUE): HudLine =

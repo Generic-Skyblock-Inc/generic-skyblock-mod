@@ -10,7 +10,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ActiveClock
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
@@ -52,7 +55,7 @@ internal object FishingTrackers : Feature(
             leaveWorld()
             selectProfile(null)
         }
-        HudManager.registerTextHud(this, display) { lines(nowMs()) }
+        HudManager.registerLineHud(this, display, preview = ::previewLines) { lines(nowMs()) }
     }
 
     override fun onDisable() = leaveWorld()
@@ -190,7 +193,7 @@ internal object FishingTrackers : Feature(
         return FishingArea.of(island)?.let(TrackerChoice::Area) ?: TrackerChoice.Treasure
     }
 
-    private fun lines(now: Long): List<String> {
+    private fun lines(now: Long): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || fishedAt?.let { now - it <= VISIBLE_AFTER_FISHING_MS } != true) return emptyList()
         val data = sessionProfile ?: return emptyList()
         val wall = System.currentTimeMillis()
@@ -201,45 +204,71 @@ internal object FishingTrackers : Feature(
         }
     }
 
-    private fun areaLines(area: FishingArea, counts: AreaCounts, now: Long): List<String> = buildList {
-        add(area.label)
+    private fun previewLines(): List<HudLine> = listOf(
+        creatureLine("Titanoboa", 12, 340, null),
+        dropLine("Titanoboa Shed", 5, 223, "Titanoboa", null),
+    )
+
+    private fun areaLines(area: FishingArea, counts: AreaCounts, now: Long): List<HudLine> = buildList {
+        add(HudText.text(area.label, HudText.AQUA))
         for (creature in area.creatures) {
             val counter = counts.creatures[creature.name] ?: CatchCounter()
-            val average = counter.average?.let(numbers::format) ?: "-"
-            val last = counter.lastAt?.let { ", ${formatAgo(now - it)} ago" }.orEmpty()
-            add("${creature.name}: ${numbers.format(counter.since)} since last, avg $average$last")
+            add(creatureLine(creature.name, counter.since, counter.average, counter.lastAt?.let { now - it }))
         }
         for (drop in area.drops) {
             val counter = counts.drops[drop.item] ?: DropCounter()
-            val last = counter.lastAt?.let { ", ${formatAgo(now - it)} ago" }.orEmpty()
-            add("${drop.item}: ${numbers.format(counter.count)}, ${numbers.format(counter.since)} ${drop.source} since last$last")
+            add(dropLine(drop.item, counter.count, counter.since, drop.source, counter.lastAt?.let { now - it }))
         }
     }
 
-    private fun treasureLines(counts: TreasureCounts, dye: DropCounter, now: Long): List<String> {
+    private fun creatureLine(name: String, since: Int, average: Int?, agoMs: Long?): HudLine = HudLine(
+        HudText.line(name, numbers.format(since), HudText.AQUA).spans +
+            HudSpan(" since last, avg ${average?.let(numbers::format) ?: "-"}${lastSuffix(agoMs)}", HudText.MUTED),
+    )
+
+    private fun dropLine(item: String, count: Int, since: Int, source: String, agoMs: Long?): HudLine = HudLine(
+        HudText.line(item, numbers.format(count), if (count > 0) HudText.GOOD else HudText.MUTED).spans +
+            HudSpan(", ${numbers.format(since)} $source since last${lastSuffix(agoMs)}", HudText.MUTED),
+    )
+
+    private fun lastSuffix(agoMs: Long?): String = agoMs?.let { ", ${formatAgo(it)} ago" }.orEmpty()
+
+    private fun treasureLines(counts: TreasureCounts, dye: DropCounter, now: Long): List<HudLine> {
         val total = counts.total
-        fun share(amount: Int) = if (total == 0) "" else " (${String.format(Locale.US, "%.1f", amount * 100.0 / total)}%)"
+        fun tierLine(label: String, amount: Int, color: Int): HudLine {
+            val line = HudText.line(label, numbers.format(amount), color)
+            if (total == 0) return line
+            return HudLine(line.spans + HudSpan(" (${String.format(Locale.US, "%.1f", amount * 100.0 / total)}%)", HudText.MUTED))
+        }
+        val rngMeter = counts.rngMeterPercent
         return buildList {
-            add("treasure ${view.value}")
-            add("good: ${numbers.format(counts.good)}${share(counts.good)}")
-            add("great: ${numbers.format(counts.great)}${share(counts.great)}")
-            add("outstanding: ${numbers.format(counts.outstanding)}${share(counts.outstanding)}")
-            add("musical: ${numbers.format(counts.musical)}${share(counts.musical)}")
-            add("total: ${numbers.format(total)}")
-            add("Treasure Dye: ${numbers.format(dye.count)}")
-            add("  last ${dye.lastAt?.let { formatAgo(now - it) + " ago" } ?: "-"}, ${numbers.format(dye.since)} treasures ago")
-            add("rng meter: ${String.format(Locale.US, "%.2f", counts.rngMeterPercent)}%")
+            add(HudText.text("treasure ${view.value}", HudText.AQUA))
+            add(tierLine("good", counts.good, GOOD_CATCH_COLOR))
+            add(tierLine("great", counts.great, GREAT_CATCH_COLOR))
+            add(tierLine("outstanding", counts.outstanding, OUTSTANDING_CATCH_COLOR))
+            add(tierLine("musical", counts.musical, HudText.AQUA))
+            add(HudText.line("total", numbers.format(total)))
+            add(HudText.line("Treasure Dye", numbers.format(dye.count), if (dye.count > 0) HudText.GOOD else HudText.MUTED))
+            val last = dye.lastAt?.let { formatAgo(now - it) + " ago" } ?: "-"
+            add(HudText.text("  last $last, ${numbers.format(dye.since)} treasures ago", HudText.MUTED))
+            val meterColor = if (rngMeter >= FULL_RNG_METER_PERCENT) HudText.GOOD else HudText.WARN
+            add(HudText.line("rng meter", "${String.format(Locale.US, "%.2f", rngMeter)}%", meterColor))
         }
     }
 
-    private fun magmaLines(counts: MagmaCoreCounts): List<String> {
+    private fun magmaLines(counts: MagmaCoreCounts): List<HudLine> {
         val elapsed = counts.elapsedMs
-        fun rate(amount: Int) = perHour(amount, elapsed)?.let { " (${numbers.format(it)}/h)" }.orEmpty()
+        fun rateLine(label: String, amount: Int, color: Int): HudLine {
+            val line = HudText.line(label, numbers.format(amount), color)
+            val rate = perHour(amount, elapsed) ?: return line
+            return HudLine(line.spans + HudSpan(" (${numbers.format(rate)}/h)", HudText.MUTED))
+        }
+        val header = HudText.text("magma core ${view.value}", HudText.AQUA)
         return listOf(
-            "magma core ${view.value}${if (magmaClock.running) "" else " (paused)"}",
-            "sea creatures: ${numbers.format(counts.creatures)}${rate(counts.creatures)}",
-            "magma cores: ${numbers.format(counts.cores)}${rate(counts.cores)}",
-            "time: ${formatAgo(elapsed)}",
+            if (magmaClock.running) header else HudLine(header.spans + HudSpan(" (paused)", HudText.WARN)),
+            rateLine("sea creatures", counts.creatures, HudText.VALUE),
+            rateLine("magma cores", counts.cores, HudText.GOOD),
+            HudText.line("time", formatAgo(elapsed)),
         )
     }
 
@@ -274,6 +303,10 @@ internal object FishingTrackers : Feature(
     }
 
     private const val AUTO = "auto"
+    private const val GOOD_CATCH_COLOR = 0xFFFFAA00.toInt()
+    private const val GREAT_CATCH_COLOR = 0xFFAA00AA.toInt()
+    private const val OUTSTANDING_CATCH_COLOR = 0xFFFF55FF.toInt()
+    private const val FULL_RNG_METER_PERCENT = 100.0
     private const val TREASURE = "treasure"
     private const val MAGMA_CORE = "magma core"
     private const val SESSION = "session"

@@ -14,7 +14,10 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.CropMoneyLogic.PriceSource
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -58,7 +61,7 @@ internal object CropMoneyDisplay : Feature(
             clear()
             GardenProfileStore.update { it.copy(cropsPerHour = emptyMap()) }
         }
-        HudManager.registerTextHud(this, display, "money per hour", ::lines)
+        HudManager.registerLineHud(this, display, "money per hour", preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() {
@@ -83,7 +86,7 @@ internal object CropMoneyDisplay : Feature(
         GardenProfileStore.update { data -> data.copy(cropsPerHour = data.cropsPerHour + measured.mapKeys { it.key.name }) }
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         val stored = GardenProfileStore.current()?.cropsPerHour.orEmpty()
         val measured = speeds.all()
         val snapshot = GsmMod.prices.currentSnapshot()
@@ -97,13 +100,34 @@ internal object CropMoneyDisplay : Feature(
             CropMoneyLogic.money(crop, perHour, prices, fortune, rarePerHour(crop)) { prices.of(GardenSuiteLogic.bazaarId(it)) }
         }
         val ranked = CropMoneyLogic.rank(entries)
-        if (ranked.isEmpty()) return if (entries.isEmpty()) listOf("farm a crop to add it") else listOf("prices unavailable")
+        if (ranked.isEmpty()) {
+            return if (entries.isEmpty()) listOf(HudText.text("farm a crop to add it", HudText.MUTED))
+            else listOf(HudText.text("prices unavailable", HudText.BAD))
+        }
         return ranked.take(rows.value.toInt()).mapIndexed { index, money ->
-            val marker = if (money.crop == heldCrop) " <" else ""
-            val extra = money.byProductCoins.takeIf { it > 0 }?.let { " +${formatCoins(it)}" }.orEmpty()
-            "${index + 1}. ${money.crop.displayName.lowercase()}: ${formatCoins(money.cropCoins ?: 0.0)}$extra$marker"
+            moneyLine(
+                index + 1,
+                money.crop.displayName.lowercase(),
+                formatCoins(money.cropCoins ?: 0.0),
+                money.byProductCoins.takeIf { it > 0 }?.let(::formatCoins),
+                money.crop == heldCrop,
+            )
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        moneyLine(1, "wheat", "8.6M", "1.2M", held = true),
+        moneyLine(2, "carrot", "7.4M", null, held = false),
+        moneyLine(3, "cocoa beans", "6.1M", null, held = false),
+    )
+
+    private fun moneyLine(rank: Int, crop: String, coins: String, byProductCoins: String?, held: Boolean): HudLine = HudLine(buildList {
+        add(HudSpan("$rank. ", HudText.MUTED))
+        add(HudSpan("$crop: ", if (held) HudText.AQUA else HudText.LABEL))
+        add(HudSpan(coins, HudText.COINS))
+        byProductCoins?.let { add(HudSpan(" +$it", HudText.MUTED)) }
+        if (held) add(HudSpan(" <", HudText.AQUA))
+    })
 
     private fun rarePerHour(crop: Crop): Map<String, Double> {
         val hours = speeds.activeHours(crop) ?: return emptyMap()

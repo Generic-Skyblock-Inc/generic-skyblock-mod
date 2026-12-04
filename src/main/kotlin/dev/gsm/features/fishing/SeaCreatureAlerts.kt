@@ -10,7 +10,10 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
@@ -81,7 +84,11 @@ internal object SeaCreatureAlerts : Feature(
         listen<ClientTickEvent>(GsmMod.events) { if (++ticks % OWN_SCAN_TICKS == 0) trackOwn(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, healthHud, ::healthLines)
+        HudManager.registerLineHud(
+            this, healthHud,
+            preview = { listOf(healthLine("Lord Jawbus", 69_000_000.0, 100_000_000.0, 42_000L)) },
+            lines = ::healthLines,
+        )
     }
 
     override fun onDisable() = clear()
@@ -127,15 +134,33 @@ internal object SeaCreatureAlerts : Feature(
         }
     }
 
-    private fun healthLines(): List<String> {
+    private fun healthLines(): List<HudLine> {
         val now = nowMs()
         return own.visible.take(healthRows.value.toInt()).map { creature ->
-            val health = creature.health?.let(::formatCoins) ?: "?"
-            val max = creature.maxHealth?.let { "/${formatCoins(it)}" }.orEmpty()
-            "${creature.creature}: $health$max, ${formatDuration(now - creature.spawnedAt)}"
+            healthLine(creature.creature, creature.health, creature.maxHealth, now - creature.spawnedAt)
+        }
+    }
+
+    private fun healthLine(creature: String, health: Double?, maxHealth: Double?, aliveMs: Long): HudLine = HudLine(listOf(
+        HudSpan("$creature: ", HudText.LABEL),
+        HudSpan(health?.let(::formatCoins) ?: "?", healthColor(health, maxHealth)),
+        HudSpan(maxHealth?.let { "/${formatCoins(it)}" }.orEmpty(), HudText.VALUE),
+        HudSpan(", ${formatDuration(aliveMs)}", HudText.MUTED),
+    ))
+
+    private fun healthColor(health: Double?, maxHealth: Double?): Int {
+        if (health == null) return HudText.MUTED
+        if (maxHealth == null || maxHealth <= 0.0) return HudText.VALUE
+        val fraction = health / maxHealth
+        return when {
+            fraction > HIGH_HEALTH -> HudText.GOOD
+            fraction > LOW_HEALTH -> HudText.WARN
+            else -> HudText.BAD
         }
     }
 
     private const val OWN_SCAN_TICKS = 5
+    private const val HIGH_HEALTH = 0.5
+    private const val LOW_HEALTH = 0.25
     private const val OWN_SCAN_SIZE = 64.0
 }

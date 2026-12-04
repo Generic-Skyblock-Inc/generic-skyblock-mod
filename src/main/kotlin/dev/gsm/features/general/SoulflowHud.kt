@@ -8,7 +8,9 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import java.text.NumberFormat
@@ -26,11 +28,15 @@ internal object SoulflowHud : Feature("soulflow_hud", "Soulflow HUD", "soulflow 
             SoulflowParser.amount(event.lines)?.let { amount = it }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { amount = null }
-        HudManager.registerTextHud(this, hud) {
+        HudManager.registerLineHud(this, hud, preview = { listOf(soulflowLine(12_345)) }) {
             val shown = amount
-            if (shown == null || !GsmMod.skyBlock.inSkyBlock) emptyList() else listOf("soulflow: ${numbers.format(shown)}")
+            if (shown == null || !GsmMod.skyBlock.inSkyBlock) emptyList() else listOf(soulflowLine(shown))
         }
     }
+
+    private fun soulflowLine(amount: Long): HudLine = HudText.line("soulflow", numbers.format(amount), SOULFLOW_COLOR)
+
+    private const val SOULFLOW_COLOR = 0xFF00AAAA.toInt()
 
     override fun onDisable() {
         amount = null

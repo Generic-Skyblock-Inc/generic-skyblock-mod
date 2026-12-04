@@ -75,23 +75,23 @@ internal object CrystalNucleus : Feature(
         })
     }
 
-    private fun nucleusProfitLines(preview: Boolean): List<HudLine> {
-        val lines = if (preview) listOf("runs: 3", "loot: 12M", "cost: -3M", "profit: 9M (3M/run)") else nucleusRunLines()
-        return lines.map(HudText::labelled)
-    }
+    private fun nucleusProfitLines(preview: Boolean): List<HudLine> =
+        if (preview) profitLines(3, MiningLoot.Valuation(12_000_000.0, 0), 3_000_000.0) else nucleusRunLines()
 
-    private fun nucleusRunLines(): List<String> {
+    private fun nucleusRunLines(): List<HudLine> {
         val runs = nucleusRuns.runs
         if (runs == 0L) return emptyList()
         val payment = ProfessorPayment.entries.first { it.label == professorPayment.value }
-        val loot = nucleusRuns.loot.value(MiningLoot::unitPrice)
-        val cost = nucleusRuns.cost(payment, MiningLoot::costPrice)
+        return profitLines(runs, nucleusRuns.loot.value(MiningLoot::unitPrice), nucleusRuns.cost(payment, MiningLoot::costPrice))
+    }
+
+    private fun profitLines(runs: Long, loot: MiningLoot.Valuation, cost: Double): List<HudLine> {
         val profit = loot.total - cost
         return listOf(
-            "runs: $runs",
-            "loot: ${formatCoins(loot.total)}" + if (loot.unpriced > 0) " (${loot.unpriced} unpriced)" else "",
-            "cost: -${formatCoins(cost)}",
-            "profit: ${formatCoins(profit)} (${formatCoins(profit / runs)}/run)",
+            HudText.line("runs", runs.toString()),
+            MiningProfitLines.loot(loot.total, loot.unpriced),
+            MiningProfitLines.cost("cost", cost),
+            MiningProfitLines.profit(profit, "${formatCoins(profit / runs)}/run"),
         )
     }
 

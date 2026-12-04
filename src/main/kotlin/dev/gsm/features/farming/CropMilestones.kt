@@ -70,10 +70,8 @@ internal object CropMilestones : Feature(
             GardenProfileStore.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerCustomHud(this, milestoneHud) { preview -> if (preview) HudText.lines(milestoneHud.previewLines) else milestoneContent() }
-        HudManager.registerCustomHud(this, bestCropsHud) { preview ->
-            if (preview) HudText.lines(bestCropsHud.previewLines, "Best crops") else bestCropsContent()
-        }
+        HudManager.registerCustomHud(this, milestoneHud) { preview -> if (preview) milestonePreview() else milestoneContent() }
+        HudManager.registerCustomHud(this, bestCropsHud) { preview -> if (preview) bestCropsPreview() else bestCropsContent() }
     }
 
     override fun onEnable() {
@@ -131,16 +129,40 @@ internal object CropMilestones : Feature(
         val speed = speeds.perHour(crop)
         val lines = buildList {
             if (milestone == null) {
-                add(HudText.labelled("${crop.displayName}: open crop milestones"))
+                add(HudText.line(crop.displayName, "open crop milestones", HudText.WARN))
             } else {
-                add(HudText.labelled("${crop.displayName} ${milestone.tier}: ${progressText(milestone)}"))
-                milestone.needed?.let { add(HudText.labelled("Progress: ${numbers.format(milestone.progress)}/${numbers.format(it)}")) }
-                timeToNext(milestone, speed)?.let { add(HudText.labelled("Next in: $it")) }
+                add(tierLine("${crop.displayName} ${milestone.tier}", progressText(milestone), milestone.fraction == null))
+                milestone.needed?.let { add(progressLine(numbers.format(milestone.progress), numbers.format(it))) }
+                timeToNext(milestone, speed)?.let { add(nextInLine(it)) }
             }
-            speed?.let { add(HudText.labelled("Speed: ${numbers.format(it)}/h")) }
+            speed?.let { add(speedLine(numbers.format(it))) }
         }
         return HudContent(lines)
     }
+
+    private fun milestonePreview(): HudContent = HudContent(listOf(
+        tierLine("Wheat 34", "45.2%", maxed = false),
+        progressLine("22,600", "50,000"),
+        nextInLine("1h 12m"),
+        speedLine("520,000"),
+    ))
+
+    private fun tierLine(cropTier: String, progress: String, maxed: Boolean): HudLine =
+        HudText.line(cropTier, progress, if (maxed) HudText.GOOD else HudText.WARN)
+
+    private fun progressLine(progress: String, needed: String): HudLine = HudLine(listOf(
+        HudSpan("Progress: ", HudText.LABEL),
+        HudSpan(progress, HudText.WARN),
+        HudSpan("/$needed", HudText.VALUE),
+    ))
+
+    private fun nextInLine(time: String): HudLine = HudText.line("Next in", time, HudText.AQUA)
+
+    private fun speedLine(perHour: String): HudLine = HudLine(listOf(
+        HudSpan("Speed: ", HudText.LABEL),
+        HudSpan(perHour, HudText.VALUE),
+        HudSpan("/h", HudText.MUTED),
+    ))
 
     private fun progressText(milestone: Milestone): String =
         milestone.fraction?.let { "${decimals.format(it * 100)}%" } ?: "max"
@@ -157,14 +179,23 @@ internal object CropMilestones : Feature(
         if (ranked.isEmpty()) return null
         val lines = ranked.mapIndexed { index, entry ->
             val tier = milestones[entry.crop]?.tier
-            val color = if (entry.crop == heldTool.crop) HudText.VALUE else HudText.LABEL
-            HudLine(listOf(
-                HudSpan("${index + 1}. ${entry.crop.displayName} $tier: ", color),
-                HudSpan(FarmingStatsLogic.span(entry.millisToNext), HudText.VALUE),
-            ))
+            bestCropLine(index + 1, "${entry.crop.displayName} $tier", FarmingStatsLogic.span(entry.millisToNext), entry.crop == heldTool.crop)
         }
-        return HudContent(listOf(HudText.title("Best crops")) + lines)
+        return HudContent(listOf(HudText.title(BEST_CROPS_TITLE)) + lines)
     }
+
+    private fun bestCropsPreview(): HudContent = HudContent(listOf(
+        HudText.title(BEST_CROPS_TITLE),
+        bestCropLine(1, "Wheat 34", "1h 12m", held = true),
+        bestCropLine(2, "Carrot 30", "2h 40m", held = false),
+        bestCropLine(3, "Potato 29", "5h 3m", held = false),
+    ))
+
+    private fun bestCropLine(rank: Int, cropTier: String, time: String, held: Boolean): HudLine = HudLine(listOf(
+        HudSpan("$rank. ", HudText.MUTED),
+        HudSpan("$cropTier: ", if (held) HudText.VALUE else HudText.LABEL),
+        HudSpan(time, HudText.AQUA),
+    ))
 
     private fun clearTracking() {
         milestones.reset()
@@ -180,4 +211,5 @@ internal object CropMilestones : Feature(
     }
 
     private const val MILESTONE_MENU = "Crop Milestones"
+    private const val BEST_CROPS_TITLE = "Best crops"
 }

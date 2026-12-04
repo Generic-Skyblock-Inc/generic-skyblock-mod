@@ -12,7 +12,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -43,7 +46,7 @@ internal object GardenLevel : Feature(
             GardenProfileStore.update { data -> data.gardenExperience?.let { data.copy(gardenExperience = it + gain) } ?: data }
         }
         listen<ClientTickEvent>(GsmMod.events) { readMenu(it.client) }
-        HudManager.registerTextHud(this, display, ::lines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() {
@@ -68,14 +71,30 @@ internal object GardenLevel : Feature(
         readMenuState = state
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         val tiers = GardenRepo.data?.gardenExp ?: return emptyList()
-        val exp = GardenProfileStore.current()?.gardenExperience ?: return listOf("garden level: open your desk")
+        val exp = GardenProfileStore.current()?.gardenExperience
+            ?: return listOf(HudText.line("garden level", "open your desk", HudText.WARN))
         val level = GardenLevelLogic.level(tiers, exp) ?: return emptyList()
-        val overflow = if (level.overflow) " (overflow)" else ""
         return listOf(
-            "garden level ${level.level}$overflow",
-            "xp: ${numbers.format(level.progress)}/${numbers.format(level.needed)} (${percent.format(level.fraction * 100)}%)",
+            levelLine(level.level, level.overflow),
+            xpLine(numbers.format(level.progress), numbers.format(level.needed), percent.format(level.fraction * 100)),
         )
     }
+
+    private fun previewLines(): List<HudLine> = listOf(levelLine(12, overflow = false), xpLine("1,230", "2,500", "49.2"))
+
+    private fun levelLine(level: Int, overflow: Boolean): HudLine = HudLine(buildList {
+        add(HudSpan("garden level ", HudText.LABEL))
+        add(HudSpan(level.toString(), GARDEN_COLOR))
+        if (overflow) add(HudSpan(" (overflow)", HudText.MUTED))
+    })
+
+    private fun xpLine(progress: String, needed: String, percent: String): HudLine = HudLine(listOf(
+        HudSpan("xp: ", HudText.LABEL),
+        HudSpan("$progress/$needed", HudText.AQUA),
+        HudSpan(" ($percent%)", HudText.MUTED),
+    ))
+
+    private const val GARDEN_COLOR = 0xFF55FF55.toInt()
 }

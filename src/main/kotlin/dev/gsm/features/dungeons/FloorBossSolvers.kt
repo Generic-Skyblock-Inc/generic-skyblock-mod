@@ -16,7 +16,9 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.boss.GuardianHealthParser
 import dev.gsm.features.dungeons.boss.StormTimers
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.WorldRenderUtil
@@ -96,7 +98,7 @@ internal object FloorBossSolvers : Feature(
     private val floorSeven = FloorSevenTimers()
     private val storm = StormTimers()
     private var professorStarted = false
-    private var guardianLines = emptyList<String>()
+    private var guardianLines = emptyList<HudLine>()
     private var run = DungeonState.run
     private var now = 0L
     private var completed = false
@@ -111,7 +113,7 @@ internal object FloorBossSolvers : Feature(
     private var maxor: WitherBoss? = null
     private var maxorDamageable = false
     private var coreCount: CoreCount? = null
-    private var hudLines = emptyList<String>()
+    private var hudLines = emptyList<HudLine>()
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
@@ -125,13 +127,8 @@ internal object FloorBossSolvers : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerCustomHud(this, bossTimerHud) { preview ->
-            val lines = when {
-                preview -> bossTimerHud.previewLines
-                run == DungeonState.run -> hudLines
-                else -> emptyList()
-            }
-            if (lines.isEmpty()) null else HudText.lines(lines)
+        HudManager.registerLineHud(this, bossTimerHud, preview = ::previewLines) {
+            if (run == DungeonState.run) hudLines else emptyList()
         }
     }
 
@@ -391,14 +388,16 @@ internal object FloorBossSolvers : Feature(
         hudLines = buildList {
             if (guardianHealth.value) addAll(guardianLines)
             if (spiritBearTimer.value) addTimer("spirit bear", spiritBear.remaining(now))
-            if (spiritBearKills.value && spiritBear.remaining(now) == null) bearKills?.let { add("spirit bear kills: $it") }
+            if (spiritBearKills.value && spiritBear.remaining(now) == null) {
+                bearKills?.let { add(HudText.line("spirit bear kills", it)) }
+            }
             if (spiritBowTimer.value) addTimer("spirit bow", spiritBow.remaining(now))
             if (lividIceSpray.value) addTimer("ice spray livid", ticksLeft(lividIceSprayAt, now))
             if (terracottaTimers.value) addTimer("terracotta wake-up", potLabels.minOfOrNull { it.ticks })
             if (maxorTimers.value) {
                 addTimer("maxor crystals respawn", floorSeven.crystalsRemaining(now))
                 val pickers = floorSeven.crystalPickers
-                if (pickers.isNotEmpty()) add("crystal pickups: ${pickers.joinToString(", ")}")
+                if (pickers.isNotEmpty()) add(HudText.line("crystal pickups", pickers.joinToString(", ")))
             }
             if (stormPadTimer.value) {
                 addTimer("storm pad", storm.padRemaining(now))
@@ -411,15 +410,24 @@ internal object FloorBossSolvers : Feature(
             }
             if (goldorTimers.value) {
                 addTimer("goldor death tick", floorSeven.goldorRemaining(now))
-                if (floorSeven.coreOpen) coreCount?.let { add("core entrance: ${it.inside}/${it.total}") }
+                if (floorSeven.coreOpen) coreCount?.let { add(coreLine(it.inside, it.total)) }
             }
             if (necronTimer.value) addTimer("necron dps", floorSeven.necronRemaining(now))
         }
     }
 
-    private fun MutableList<String>.addTimer(label: String, ticks: Int?) {
-        if (ticks != null) add("$label: ${BossTimerFormat.fromLabel(timerFormat.value).format(ticks)}")
+    private fun MutableList<HudLine>.addTimer(label: String, ticks: Int?) {
+        if (ticks != null) add(timerLine(label, ticks))
     }
+
+    private fun previewLines(): List<HudLine> =
+        listOf(timerLine("storm pad", 15), timerLine("goldor death tick", 30), coreLine(3, 5))
+
+    private fun timerLine(label: String, ticks: Int): HudLine =
+        HudLine(listOf(HudSpan("$label: ", HudText.LABEL)) + BossTimerFormat.fromLabel(timerFormat.value).spans(ticks))
+
+    private fun coreLine(inside: Int, total: Int): HudLine =
+        HudText.line("core entrance", "$inside/$total", HudText.progressColor(inside, total))
 
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || completed) return

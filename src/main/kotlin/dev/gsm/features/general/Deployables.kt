@@ -106,7 +106,7 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
         val kind = sighting.kind
         add(HudLine(listOf(
             HudSpan("${kind.label.lowercase(Locale.ROOT)}: ", kind.color),
-            HudSpan(DeployablesLogic.formatSeconds(sighting.secondsLeft), HudText.VALUE),
+            HudSpan(DeployablesLogic.formatSeconds(sighting.secondsLeft), HudText.AQUA),
         )))
         if (showBuffs.value) add(HudLine(listOf(HudSpan(" ${kind.buffs}", HudText.MUTED))))
     }

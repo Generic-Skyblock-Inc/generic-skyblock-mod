@@ -10,7 +10,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -38,7 +41,7 @@ internal object FishingBait : Feature(
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, display, ::lines)
+        HudManager.registerLineHud(this, display, preview = { listOf(baitLine("Carrot Bait", 412)) }, lines = ::lines)
     }
 
     override fun onDisable() = clear()
@@ -68,11 +71,14 @@ internal object FishingBait : Feature(
         ClientFeedback.sendClientMessage("bait changed: ${warning.from} -> ${warning.to}")
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         if (!currentBait.value || !bait.knowsBait(nowMs())) return emptyList()
-        val current = bait.current ?: return listOf("bait: none")
-        return listOf("bait: ${current.name} x${numbers.format(current.remaining)}")
+        val current = bait.current ?: return listOf(HudText.line("bait", "none", HudText.BAD))
+        return listOf(baitLine(current.name, current.remaining))
     }
+
+    private fun baitLine(name: String, remaining: Int): HudLine =
+        HudLine(HudText.line("bait", name, HudText.GOOD).spans + HudSpan(" x${numbers.format(remaining)}", HudText.MUTED))
 
     private fun clear() {
         bait.clear()

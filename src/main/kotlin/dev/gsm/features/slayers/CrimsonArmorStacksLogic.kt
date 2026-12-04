@@ -1,5 +1,7 @@
 package dev.gsm.features.slayers
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 
 internal object CrimsonArmorStacksLogic {
@@ -12,6 +14,7 @@ internal object CrimsonArmorStacksLogic {
     }
 
     const val STALE_MS = 3_000L
+    const val STACK_COLOR = 0xFFFFAA00.toInt()
     private val bySymbol = Stack.entries.associateBy(Stack::symbol)
     private val stackPattern = Regex("""(?<![\d,.])(\d{1,3})\s*([${Stack.entries.joinToString("") { it.symbol.toString() }}])""")
 
@@ -23,5 +26,5 @@ internal object CrimsonArmorStacksLogic {
         }
         .toMap()
 
-    fun line(stack: Stack, count: Int): String = "${stack.label}: $count ${stack.symbol}"
+    fun line(stack: Stack, count: Int): HudLine = HudText.line(stack.label, "$count ${stack.symbol}", STACK_COLOR)
 }

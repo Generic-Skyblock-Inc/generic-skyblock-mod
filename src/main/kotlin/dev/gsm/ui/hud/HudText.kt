@@ -4,7 +4,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 
 data class HudSpan(val text: String, val color: Int)
 
-data class HudLine(val spans: List<HudSpan>)
+data class HudLine(val spans: List<HudSpan>) {
+    val text: String get() = spans.joinToString("") { it.text }
+}
 
 data class HudContent(
     val lines: List<HudLine>,
@@ -54,8 +56,14 @@ object HudText {
             lines.forEach { add(labelled(it)) }
         })
 
-    fun value(label: String, value: String, valueColor: Int): HudContent =
-        HudContent(listOf(HudLine(listOf(HudSpan(label + LABEL_SEPARATOR, LABEL), HudSpan(value, valueColor)))))
+    fun value(label: String, value: String, valueColor: Int): HudContent = HudContent(listOf(line(label, value, valueColor)))
+
+    fun line(label: String, value: String, valueColor: Int = VALUE): HudLine =
+        HudLine(listOf(HudSpan(label + LABEL_SEPARATOR, LABEL), HudSpan(value, valueColor)))
+
+    fun progressColor(done: Int, total: Int): Int = if (done >= total) GOOD else WARN
+
+    fun text(text: String, color: Int): HudLine = HudLine(listOf(HudSpan(text, color)))
 
     fun row(items: List<HudSpan>): HudContent =
         HudContent(listOf(HudLine(items.flatMapIndexed { index, item ->

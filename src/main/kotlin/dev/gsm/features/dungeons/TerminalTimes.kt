@@ -12,7 +12,9 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.nowMs
@@ -74,7 +76,7 @@ internal object TerminalTimes : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, splitsHud, everyFrame = true, linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, splitsHud, everyFrame = true, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clear()
@@ -181,15 +183,25 @@ internal object TerminalTimes : Feature(
         ClientFeedback.sendClientMessage("terminals: $times, total ${formatTerminalSeconds(done.totalMillis)}")
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         val now = nowMs()
         val phase = sections.phaseElapsed(now) ?: return emptyList()
         return buildList {
-            sections.sectionElapsed(now)?.let { add("Section ${sections.sections.size + 1}: ${formatTerminalSeconds(it)}") }
-            add("Phase: ${formatTerminalSeconds(phase)}")
-            sections.sections.forEachIndexed { index, millis -> add("S${index + 1}: ${formatTerminalSeconds(millis)}") }
+            sections.sectionElapsed(now)?.let { add(runningSectionLine(sections.sections.size + 1, it)) }
+            add(phaseLine(phase))
+            sections.sections.forEachIndexed { index, millis -> add(splitLine(index + 1, millis)) }
         }
     }
+
+    private fun previewLines(): List<HudLine> =
+        listOf(runningSectionLine(3, 8_420), phaseLine(31_700), splitLine(1, 11_200), splitLine(2, 12_080))
+
+    private fun runningSectionLine(number: Int, millis: Long): HudLine =
+        HudText.line("Section $number", formatTerminalSeconds(millis), HudText.WARN)
+
+    private fun phaseLine(millis: Long): HudLine = HudText.line("Phase", formatTerminalSeconds(millis), HudText.AQUA)
+
+    private fun splitLine(number: Int, millis: Long): HudLine = HudText.line("S$number", formatTerminalSeconds(millis))
 
     private fun loadBests(): Boolean {
         val error = bests.load()

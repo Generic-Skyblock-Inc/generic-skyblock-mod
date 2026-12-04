@@ -18,6 +18,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.foraging.ForagingLogic.SweepTree
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
@@ -94,10 +95,11 @@ internal object TreeProgress : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, sweepDetailsHud, ::sweepDetailsDisplay)
-        HudManager.registerTextHud(this, treeProgressHud) {
-            if (GsmMod.skyBlock.island !in ForagingLogic.skyBlockIslands) return@registerTextHud emptyList()
-            treeProgressValue?.takeIf { treeProgress.value }?.let { listOf("${it.tree}: ${it.progress}") }.orEmpty()
-        }
+        HudManager.registerLineHud(
+            this, treeProgressHud,
+            preview = { listOf(treeProgressLine(ForagingLogic.TreeProgress("Fig Tree", "37%"))) },
+            lines = ::treeProgressLines,
+        )
     }
 
     override fun onDisable() = clear()
@@ -209,28 +211,46 @@ internal object TreeProgress : Feature(
     private fun helixBirch(level: ClientLevel, coord: BlockCoord): Boolean =
         level.getBlockState(coord.toBlockPos()).block in helixBirchLogs
 
-    private fun sweepDetailsDisplay(preview: Boolean): HudContent? {
-        if (preview) return HudText.lines(sweepDetailsHud.previewLines, "Sweep Details")
-        if (!sweepDetails.value) return null
-        val details = sweepTracker.visible(nowMs()) ?: return null
-        return HudContent(buildList {
-            add(HudText.title("Sweep Details"))
-            details.tree?.let { addAll(HudText.value("Tree", it, HudText.VALUE).lines) }
-            details.toughness?.let { addAll(HudText.value("Toughness", it, HudText.VALUE).lines) }
-            val sweep = if (details.effectiveSweep < details.maxSweep) {
-                "${formatSweep(details.effectiveSweep)} (${formatSweep(details.maxSweep)})"
-            } else formatSweep(details.maxSweep)
-            val sweepColor = if (details.effectiveSweep < details.maxSweep) HudText.BAD else HudText.GOOD
-            addAll(HudText.value("Sweep", sweep, sweepColor).lines)
-            details.logs?.let { addAll(HudText.value("Logs", it, HudText.VALUE).lines) }
-            details.throwPenalty?.let { addAll(HudText.value("Axe throw", "$it%", HudText.BAD).lines) }
-            details.stylePenalty?.let { addAll(HudText.value("Wrong style", "$it%", HudText.BAD).lines) }
-            details.correctStyle?.let { addAll(HudText.value("Use", it, HudText.WARN).lines) }
-        })
+    private fun treeProgressLines(): List<HudLine> {
+        if (GsmMod.skyBlock.island !in ForagingLogic.skyBlockIslands) return emptyList()
+        return treeProgressValue?.takeIf { treeProgress.value }?.let { listOf(treeProgressLine(it)) }.orEmpty()
     }
+
+    private fun treeProgressLine(progress: ForagingLogic.TreeProgress): HudLine {
+        val percent = progress.progress.removeSuffix("%").toDoubleOrNull() ?: 0.0
+        val color = if (percent >= TREE_DONE_PERCENT) HudText.GOOD else HudText.WARN
+        return HudText.line(progress.tree, progress.progress, color)
+    }
+
+    private fun sweepDetailsDisplay(preview: Boolean): HudContent? {
+        if (preview) return sweepDetailsContent(previewSweepDetails)
+        if (!sweepDetails.value) return null
+        return sweepTracker.visible(nowMs())?.let(::sweepDetailsContent)
+    }
+
+    private fun sweepDetailsContent(details: SweepDetailsTracker.Details): HudContent = HudContent(buildList {
+        add(HudText.title("Sweep Details"))
+        details.tree?.let { add(HudText.line("Tree", it)) }
+        details.toughness?.let { add(HudText.line("Toughness", it)) }
+        val sweep = if (details.effectiveSweep < details.maxSweep) {
+            "${formatSweep(details.effectiveSweep)} (${formatSweep(details.maxSweep)})"
+        } else formatSweep(details.maxSweep)
+        val sweepColor = if (details.effectiveSweep < details.maxSweep) HudText.BAD else HudText.GOOD
+        add(HudText.line("Sweep", sweep, sweepColor))
+        details.logs?.let { add(HudText.line("Logs", it)) }
+        details.throwPenalty?.let { add(HudText.line("Axe throw", "$it%", HudText.BAD)) }
+        details.stylePenalty?.let { add(HudText.line("Wrong style", "$it%", HudText.BAD)) }
+        details.correctStyle?.let { add(HudText.line("Use", it, HudText.WARN)) }
+    })
+
+    private val previewSweepDetails = SweepDetailsTracker.Details(
+        maxSweep = 210.0, effectiveSweep = 157.5, tree = "Fig Tree", toughness = "3.5", logs = "12",
+        throwPenalty = null, stylePenalty = -25, correctStyle = null,
+    )
 
     private fun formatSweep(value: Double): String = if (value % 1.0 == 0.0) value.toInt().toString() else "%.1f".format(java.util.Locale.ROOT, value)
 
     private const val TREE_SCAN_INTERVAL = 4
+    private const val TREE_DONE_PERCENT = 100.0
     private const val TREE_SCAN_RANGE = 24.0
 }

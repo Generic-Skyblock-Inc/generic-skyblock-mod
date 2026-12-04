@@ -57,7 +57,7 @@ internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from ti
         HudSpan(String.format(Locale.ROOT, "%.1f", tps), tpsColor(tps)),
     ))
 
-    private fun tpsColor(tps: Double): Int = when {
+    fun tpsColor(tps: Double): Int = when {
         tps >= GOOD_TPS -> HudText.GOOD
         tps >= OKAY_TPS -> HudText.WARN
         else -> HudText.BAD

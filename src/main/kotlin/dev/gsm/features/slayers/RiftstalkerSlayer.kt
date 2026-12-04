@@ -6,6 +6,8 @@ import dev.gsm.features.slayers.SlayerBossLogic.MECHANIC_RANGE
 import dev.gsm.features.slayers.SlayerBossLogic.Mechanic
 import dev.gsm.features.slayers.SlayerFight.Highlight
 import dev.gsm.features.slayers.SlayerFight.Shape
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import net.minecraft.sounds.SoundEvents
 import java.util.Locale
@@ -84,8 +86,8 @@ internal object RiftstalkerSlayer : SlayerFightFeature(
         holyIce.reset()
     }
 
-    override fun bossHudLines(): List<String> = buildList {
-        if (SlayerFight.activeBoss != null && Mechanic.MANIA in vampirePhases) add("Phase: MANIA")
-        twinclawsSeconds?.let { add(String.format(Locale.ROOT, "twinclaws: %.1fs", it)) }
+    override fun bossHudLines(): List<HudLine> = buildList {
+        if (SlayerFight.activeBoss != null && Mechanic.MANIA in vampirePhases) add(HudText.line("Phase", "MANIA", HudText.BAD))
+        twinclawsSeconds?.let { add(HudText.line("twinclaws", String.format(Locale.ROOT, "%.1fs", it), HudText.AQUA)) }
     }
 }

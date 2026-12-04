@@ -9,7 +9,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawFittedSlotBadge
@@ -47,7 +50,7 @@ internal object BestiaryTracker : Feature("bestiary_tracker", "Bestiary Tracker"
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
-        HudManager.registerTextHud(this, display) {
+        HudManager.registerLineHud(this, display, preview = ::previewLines) {
             if (!GsmMod.skyBlock.inSkyBlock) emptyList() else hudLines(nowMs())
         }
     }
@@ -57,14 +60,21 @@ internal object BestiaryTracker : Feature("bestiary_tracker", "Bestiary Tracker"
         menuCache.clear()
     }
 
-    private fun hudLines(now: Long): List<String> = tracker.shown(now, maxRows.value.toInt()).map { mob ->
+    private fun hudLines(now: Long): List<HudLine> = tracker.shown(now, maxRows.value.toInt()).map { mob ->
         val entry = mob.entry
         val rate = mob.killsPerHour(now)
-        val stats = if (rate == null) "..." else {
-            val eta = mob.millisToNextTier(now)?.let(ReminderParsers::formatRemaining) ?: "--"
-            "${formatCoins(rate)}/h, $eta"
-        }
-        "${entry.mob} ${entry.tier}: ${formatCoins(entry.current.toDouble())}/${formatCoins(entry.max.toDouble())}, $stats"
+        val eta = rate?.let { mob.millisToNextTier(now)?.let(ReminderParsers::formatRemaining) ?: "--" }
+        val progress = "${formatCoins(entry.current.toDouble())}/${formatCoins(entry.max.toDouble())}"
+        mobLine("${entry.mob} ${entry.tier}", progress, entry.maxed, rate?.let(::formatCoins), eta)
+    }
+
+    private fun previewLines(): List<HudLine> = listOf(mobLine("Ghost 15", "18,000/20,000", false, "2.7K", "45m"))
+
+    private fun mobLine(label: String, progress: String, maxed: Boolean, rate: String?, eta: String?): HudLine {
+        val counts = HudText.line(label, progress, if (maxed) HudText.GOOD else HudText.WARN)
+        val stats = if (rate == null || eta == null) listOf(HudSpan(", ...", HudText.MUTED))
+        else listOf(HudSpan(", $rate/h, ", HudText.MUTED), HudSpan(eta, HudText.AQUA))
+        return HudLine(counts.spans + stats)
     }
 
     private fun menuBadge(stack: ItemStack): String? {

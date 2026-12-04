@@ -11,6 +11,9 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.rift.RiftLogic.Area
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -59,10 +62,15 @@ internal object Colosseum : Feature(
 
     override fun onDisable() = clearWorld()
 
-    internal fun killZoneLines(now: Long): List<String> {
+    internal fun killZoneLines(now: Long): List<HudLine> {
         val deadline = killDeadlineMs?.takeIf { enabled && killZone.value && it > now } ?: return emptyList()
-        return listOf(String.format(Locale.ROOT, "back to the arena %.1fs", (deadline - now) / 1000.0))
+        return listOf(killZoneLine(deadline - now))
     }
+
+    internal fun killZoneLine(leftMs: Long): HudLine = HudLine(listOf(
+        HudSpan("back to the arena ", HudText.BAD),
+        HudSpan(String.format(Locale.ROOT, "%.1fs", leftMs / 1000.0), HudText.WARN),
+    ))
 
     private fun clearWorld() {
         tentacleHits.reset()

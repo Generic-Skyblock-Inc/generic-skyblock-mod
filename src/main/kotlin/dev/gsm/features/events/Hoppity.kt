@@ -17,6 +17,7 @@ import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -90,7 +91,7 @@ internal object Hoppity : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, hoppityHud, ::hudLines)
+        HudManager.registerLineHud(this, hoppityHud, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clear()
@@ -301,18 +302,21 @@ internal object Hoppity : Feature(
 
     private fun BlockPos.toMark() = Position(x, y, z)
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val meals = HoppityLogic.Meal.entries.groupBy { eggs[it] }
         val available = meals[HoppityLogic.EggStatus.AVAILABLE].orEmpty()
         val collected = meals[HoppityLogic.EggStatus.COLLECTED].orEmpty()
-        if (available.isEmpty() && collected.isEmpty()) return emptyList()
-        fun labels(group: List<HoppityLogic.Meal>) = group.joinToString(", ") { it.displayName }.ifEmpty { "-" }
         return buildList {
-            if (available.isNotEmpty()) add("uncollected: ${labels(available)}")
-            if (collected.isNotEmpty()) add("collected: ${labels(collected)}")
+            if (available.isNotEmpty()) add(HoppityLogic.eggLine("uncollected", available, collected = false))
+            if (collected.isNotEmpty()) add(HoppityLogic.eggLine("collected", collected, collected = true))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        HoppityLogic.eggLine("uncollected", listOf(HoppityLogic.Meal.LUNCH), collected = false),
+        HoppityLogic.eggLine("collected", listOf(HoppityLogic.Meal.BREAKFAST), collected = true),
+    )
 
     private const val EGG_LOCATOR = "EGGLOCATOR"
     private const val LOCATOR_COLOR = 0x55FF55

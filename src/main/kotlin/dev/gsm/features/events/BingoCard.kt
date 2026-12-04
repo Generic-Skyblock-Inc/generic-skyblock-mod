@@ -20,7 +20,9 @@ import dev.gsm.features.events.BingoCardLogic.Card
 import dev.gsm.features.events.BingoCardLogic.Cards
 import dev.gsm.features.events.BingoCardLogic.Goal
 import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.stripFormatting
@@ -75,7 +77,7 @@ internal object BingoCard : Feature(
             card = null
             clearScreen()
         }
-        HudManager.registerTextHud(this, cardHud, title = "Bingo Card", linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, cardHud, title = "Bingo Card", preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clearScreen()
@@ -127,11 +129,18 @@ internal object BingoCard : Feature(
 
     private fun currentCard(): Card? = card?.takeIf { it.month == BingoCardLogic.month(System.currentTimeMillis()) }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val current = currentCard() ?: return emptyList()
         return BingoCardLogic.hudLines(current, tips.value, showDone.value)
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        BingoCardLogic.personalLine(7, 20),
+        BingoCardLogic.goalLine("Lucky Looter", "Gain Magic Find", HudText.VALUE),
+        BingoCardLogic.COMMUNITY_LINE,
+        BingoCardLogic.goalLine("Operation: Ore", "top 2.5%", HudText.AQUA),
+    )
 
     private fun render(event: ContainerRenderEvent) {
         if (!difficultyColors.value || event.screen !== visibleScreen) return

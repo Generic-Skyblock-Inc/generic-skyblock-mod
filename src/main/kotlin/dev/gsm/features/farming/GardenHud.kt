@@ -17,7 +17,9 @@ import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.features.farming.GardenSuiteLogic.JacobContest
 import dev.gsm.features.general.SackParser
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
@@ -105,43 +107,89 @@ internal object GardenHud : Feature(
     }
 
     private fun hudContent(preview: Boolean): HudContent? {
-        if (preview) return HudText.lines(gardenHud.previewLines)
+        if (preview) return previewContent()
         val currentTab = tab
         val lines = buildList {
-            currentTab?.visitors?.let { add(HudText.labelled("Visitors: $it/${GardenSuiteLogic.VISITOR_CAPACITY}")) }
-            currentTab?.nextVisitor?.let { add(HudText.labelled("Next visitor: $it")) }
-            currentTab?.composter?.takeUnless { Composter.enabled }?.let { composter ->
-                val shortage = composter.shortage
-                val timeLeft = composter.timeLeft?.let { if (it.any(Char::isDigit)) "$it left" else it }
-                val status = shortage ?: timeLeft ?: composter.status ?: "Unknown"
-                addAll(HudText.value("Composter", status, if (shortage == null) HudText.VALUE else HudText.BAD).lines)
-            }
-            currentTab?.spray?.takeUnless { PestTracker.enabled }?.let { add(HudText.labelled("Spray: ${it.name}, ${formatDuration(it.timeLeftMillis)}")) }
+            currentTab?.visitors?.let { add(visitorsLine(it)) }
+            currentTab?.nextVisitor?.let { add(nextVisitorLine(it)) }
+            currentTab?.composter?.takeUnless { Composter.enabled }?.let { add(composterLine(it)) }
+            currentTab?.spray?.takeUnless { PestTracker.enabled }?.let { add(sprayLine(it.name, formatDuration(it.timeLeftMillis))) }
             contest?.let { current ->
-                val time = current.timeLeftMillis?.let { ", ${formatDuration(it)}" }.orEmpty()
-                add(HudText.labelled("Jacob: ${current.crop.displayName}$time"))
-                current.collected?.let { add(HudText.labelled("Collected: ${amounts.format(it)}")) }
-                current.medal?.let { medal ->
-                    val value = buildString {
-                        append(medal.name)
-                        medal.percentile?.let { append(", top ${amounts.format(it)}%") }
-                        medal.target?.let { append(", ${amounts.format(it)} target") }
-                        medal.delta?.let { append(", ${if (it > 0) "+" else ""}${amounts.format(it)}") }
-                    }
-                    add(HudText.labelled("Medal: $value"))
-                }
+                add(jacobLine(current.crop.displayName, current.timeLeftMillis?.let(::formatDuration)))
+                current.collected?.let { add(HudText.line("Collected", amounts.format(it))) }
+                current.medal?.let { add(medalLine(it)) }
             }
             (currentTab?.farmingFortune ?: sidebarFortune)?.takeUnless { FarmingFortune.enabled }?.let {
-                add(HudText.labelled("Farming Fortune: ${amounts.format(it)}"))
+                add(fortuneLine(amounts.format(it)))
             }
             val bazaar = GsmMod.prices.currentSnapshot().bazaar
             farming.rates { bazaar[it]?.sellPrice }?.let {
-                add(HudText.labelled("Crops/hr: ${amounts.format(it.cropsPerHour)}"))
-                it.coinsPerHour?.let { coins -> add(HudText.labelled("coins/h: ${formatCoins(coins)}")) }
+                add(cropsPerHourLine(amounts.format(it.cropsPerHour)))
+                it.coinsPerHour?.let { coins -> add(coinsPerHourLine("coins/h", formatCoins(coins))) }
             }
         }
         return lines.takeIf { it.isNotEmpty() }?.let(::HudContent)
     }
+
+    private fun previewContent(): HudContent = HudContent(listOf(
+        visitorsLine(4),
+        nextVisitorLine("01:20"),
+        HudText.line("Composter", "03:50 left", HudText.AQUA),
+        jacobLine("Carrot", "15:14"),
+        medalLine(GardenSuiteLogic.JacobMedal("Gold", null, 18_000, null)),
+        fortuneLine("810"),
+        cropsPerHourLine("580,000"),
+        coinsPerHourLine("Coins/hr", "5.3M"),
+    ))
+
+    private fun visitorsLine(visitors: Int): HudLine =
+        HudText.line("Visitors", "$visitors/${GardenSuiteLogic.VISITOR_CAPACITY}", HudText.progressColor(visitors, GardenSuiteLogic.VISITOR_CAPACITY))
+
+    private fun nextVisitorLine(time: String): HudLine = HudText.line("Next visitor", time, HudText.AQUA)
+
+    private fun composterLine(composter: GardenSuiteLogic.Composter): HudLine {
+        val shortage = composter.shortage
+        val timeLeft = composter.timeLeft?.let { if (it.any(Char::isDigit)) "$it left" else it }
+        return when {
+            shortage != null -> HudText.line("Composter", shortage, HudText.BAD)
+            timeLeft != null -> HudText.line("Composter", timeLeft, HudText.AQUA)
+            composter.status != null -> HudText.line("Composter", composter.status)
+            else -> HudText.line("Composter", "Unknown", HudText.MUTED)
+        }
+    }
+
+    private fun sprayLine(name: String, time: String): HudLine = HudLine(listOf(
+        HudSpan("Spray: ", HudText.LABEL),
+        HudSpan(name, HudText.GOOD),
+        HudSpan(", ", HudText.LABEL),
+        HudSpan(time, HudText.AQUA),
+    ))
+
+    private fun jacobLine(crop: String, time: String?): HudLine = HudLine(buildList {
+        add(HudSpan("Jacob: ", HudText.LABEL))
+        add(HudSpan(crop, JACOB_COLOR))
+        time?.let {
+            add(HudSpan(", ", HudText.LABEL))
+            add(HudSpan(it, HudText.AQUA))
+        }
+    })
+
+    private fun medalLine(medal: GardenSuiteLogic.JacobMedal): HudLine = HudLine(buildList {
+        add(HudSpan("Medal: ", HudText.LABEL))
+        add(HudSpan(medal.name, MEDAL_COLORS[medal.name.lowercase()] ?: HudText.MUTED))
+        medal.percentile?.let { add(HudSpan(", top ${amounts.format(it)}%", HudText.VALUE)) }
+        medal.target?.let { add(HudSpan(", ${amounts.format(it)} target", HudText.MUTED)) }
+        medal.delta?.let {
+            add(HudSpan(", ", HudText.LABEL))
+            add(HudSpan("${if (it > 0) "+" else ""}${amounts.format(it)}", if (it >= 0) HudText.GOOD else HudText.BAD))
+        }
+    })
+
+    private fun fortuneLine(fortune: String): HudLine = HudText.line("Farming Fortune", fortune, FORTUNE_COLOR)
+
+    private fun cropsPerHourLine(crops: String): HudLine = HudText.line("Crops/hr", crops)
+
+    private fun coinsPerHourLine(label: String, coins: String): HudLine = HudText.line(label, coins, HudText.COINS)
 
     private fun clear() {
         gardenActive = false
@@ -153,6 +201,16 @@ internal object GardenHud : Feature(
         sackCrops.clear()
         pendingSackHarvest = false
     }
+
+    private const val JACOB_COLOR = 0xFFFFFF55.toInt()
+    private const val FORTUNE_COLOR = 0xFFFFAA00.toInt()
+    private val MEDAL_COLORS = mapOf(
+        "bronze" to 0xFFFF5555.toInt(),
+        "silver" to 0xFFFFFFFF.toInt(),
+        "gold" to 0xFFFFAA00.toInt(),
+        "platinum" to 0xFF00AAAA.toInt(),
+        "diamond" to 0xFF55FFFF.toInt(),
+    )
 }
 
 internal class GardenSackCrops {

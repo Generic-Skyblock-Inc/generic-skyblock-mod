@@ -18,7 +18,10 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenVisitorsLogic.Accepted
 import dev.gsm.features.farming.GardenVisitorsLogic.Reward
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
@@ -100,7 +103,7 @@ internal object GardenVisitors : Feature(
                 true
             }
         }
-        HudManager.registerTextHud(this, statsHud, ::statsLines)
+        HudManager.registerLineHud(this, statsHud, preview = ::previewStatsLines, lines = ::statsLines)
     }
 
     override fun onDisable() = clear()
@@ -180,27 +183,55 @@ internal object GardenVisitors : Feature(
         return visitorName(screen) != null
     }
 
-    private fun statsLines(): List<String> {
+    private fun statsLines(): List<HudLine> {
         val stats = GardenProfileStore.current()?.visitors ?: return emptyList()
         if (stats.accepted == 0 && stats.denied == 0) return emptyList()
         return buildList {
-            add("Accepted: ${numbers.format(stats.accepted)}, denied: ${numbers.format(stats.denied)}")
-            add("Copper: ${numbers.format(stats.copper)}")
-            if (stats.farmingXp > 0) add("Farming XP: ${formatCoins(stats.farmingXp)}")
-            if (stats.gardenXp > 0) add("Garden XP: ${numbers.format(stats.gardenXp)}")
-            if (stats.bits > 0) add("Bits: ${numbers.format(stats.bits)}")
-            if (stats.mithrilPowder > 0) add("Mithril Powder: ${numbers.format(stats.mithrilPowder)}")
-            if (stats.gemstonePowder > 0) add("Gemstone Powder: ${numbers.format(stats.gemstonePowder)}")
-            val rarities = VisitorRarity.entries.mapNotNull { rarity ->
-                stats.rarities[rarity.label]?.let { "$it ${rarity.label}" }
-            }
-            if (rarities.isNotEmpty()) add("Rarity: ${rarities.joinToString(", ")}")
+            add(acceptedLine(numbers.format(stats.accepted), numbers.format(stats.denied)))
+            add(copperLine(numbers.format(stats.copper)))
+            if (stats.farmingXp > 0) add(farmingXpLine(formatCoins(stats.farmingXp)))
+            if (stats.gardenXp > 0) add(HudText.line("Garden XP", numbers.format(stats.gardenXp), GARDEN_XP_COLOR))
+            if (stats.bits > 0) add(HudText.line("Bits", numbers.format(stats.bits), BITS_COLOR))
+            if (stats.mithrilPowder > 0) add(HudText.line("Mithril Powder", numbers.format(stats.mithrilPowder), MITHRIL_POWDER_COLOR))
+            if (stats.gemstonePowder > 0) add(HudText.line("Gemstone Powder", numbers.format(stats.gemstonePowder), GEMSTONE_POWDER_COLOR))
+            val rarities = VisitorRarity.entries.mapNotNull { rarity -> stats.rarities[rarity.label]?.let { rarity to it.toString() } }
+            if (rarities.isNotEmpty()) add(rarityLine(rarities))
             stats.drops.entries.sortedByDescending { it.value }.take(dropLines.value.toInt()).forEach { (name, count) ->
-                add("$name: ${numbers.format(count)}")
+                add(HudText.line(name, numbers.format(count)))
             }
-            if (charmed.isNotEmpty()) add("Charmed here: ${charmed.joinToString { name -> name.replaceFirstChar(Char::uppercaseChar) }}")
+            if (charmed.isNotEmpty()) add(charmedLine(charmed.joinToString { name -> name.replaceFirstChar(Char::uppercaseChar) }))
         }
     }
+
+    private fun previewStatsLines(): List<HudLine> = listOf(
+        acceptedLine("120", "4"),
+        copperLine("12,345"),
+        farmingXpLine("1.2M"),
+        rarityLine(listOf(VisitorRarity.UNCOMMON to "60", VisitorRarity.RARE to "40", VisitorRarity.LEGENDARY to "12")),
+        HudText.line("Overgrown Grass", "3"),
+        charmedLine("Jerry"),
+    )
+
+    private fun acceptedLine(accepted: String, denied: String): HudLine = HudLine(listOf(
+        HudSpan("Accepted: ", HudText.LABEL),
+        HudSpan(accepted, HudText.GOOD),
+        HudSpan(", denied: ", HudText.LABEL),
+        HudSpan(denied, HudText.BAD),
+    ))
+
+    private fun copperLine(copper: String): HudLine = HudText.line("Copper", copper, COPPER_COLOR)
+
+    private fun farmingXpLine(xp: String): HudLine = HudText.line("Farming XP", xp, FARMING_XP_COLOR)
+
+    private fun rarityLine(counts: List<Pair<VisitorRarity, String>>): HudLine = HudLine(buildList {
+        add(HudSpan("Rarity: ", HudText.LABEL))
+        counts.forEachIndexed { index, (rarity, count) ->
+            if (index > 0) add(HudSpan(", ", HudText.LABEL))
+            add(HudSpan("$count ${rarity.label}", rarity.color))
+        }
+    })
+
+    private fun charmedLine(visitors: String): HudLine = HudText.line("Charmed here", visitors, CHARMED_COLOR)
 
     private fun clear() {
         session = null
@@ -210,4 +241,11 @@ internal object GardenVisitors : Feature(
     }
 
     private const val SESSION_QUIET_MS = 300L
+    private const val COPPER_COLOR = 0xFFFF5555.toInt()
+    private const val FARMING_XP_COLOR = 0xFF00AAAA.toInt()
+    private const val GARDEN_XP_COLOR = 0xFF00AA00.toInt()
+    private const val BITS_COLOR = 0xFF55FFFF.toInt()
+    private const val MITHRIL_POWDER_COLOR = 0xFF00AA00.toInt()
+    private const val GEMSTONE_POWDER_COLOR = 0xFFFF55FF.toInt()
+    private const val CHARMED_COLOR = 0xFFFF55FF.toInt()
 }

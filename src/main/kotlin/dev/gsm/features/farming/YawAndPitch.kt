@@ -40,7 +40,7 @@ internal object YawAndPitch : Feature(
         listen<ClientTickEvent>(GsmMod.events) { heldTool.sample(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { heldTool.clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { heldTool.clear() }
-        HudManager.registerCustomHud(this, anglesHud, everyFrame = true) { preview -> if (preview) HudText.lines(anglesHud.previewLines) else anglesContent() }
+        HudManager.registerCustomHud(this, anglesHud, everyFrame = true) { preview -> if (preview) previewContent() else anglesContent() }
     }
 
     override fun onDisable() = heldTool.clear()
@@ -52,8 +52,8 @@ internal object YawAndPitch : Feature(
         val pitch = player.xRot
         val lines = buildList {
             if (!angleHints.value) {
-                add(HudText.labelled("Yaw: ${decimals.format(yaw)}"))
-                add(HudText.labelled("Pitch: ${decimals.format(pitch)}"))
+                add(plainAngleLine("Yaw", decimals.format(yaw)))
+                add(plainAngleLine("Pitch", decimals.format(pitch)))
                 return@buildList
             }
             val target = FarmingStatsLogic.optimalAngles(crop)
@@ -61,10 +61,20 @@ internal object YawAndPitch : Feature(
             val pitchOff = pitch - target.pitch
             add(angleLine("Yaw", yaw, yawOff))
             add(angleLine("Pitch", pitch, pitchOff))
-            add(HudText.labelled("${crop.displayName} angle: ${angle(target.yaw)} / ${angle(target.pitch)}"))
+            add(targetLine(crop.displayName, angle(target.yaw), angle(target.pitch)))
         }
         return HudContent(lines)
     }
+
+    private fun previewContent(): HudContent = HudContent(listOf(
+        plainAngleLine("Yaw", "90.00"),
+        plainAngleLine("Pitch", "0.00"),
+        targetLine("Wheat", "90", "0"),
+    ))
+
+    private fun plainAngleLine(label: String, value: String): HudLine = HudText.line(label, value, HudText.AQUA)
+
+    private fun targetLine(crop: String, yaw: String, pitch: String): HudLine = HudText.line("$crop angle", "$yaw / $pitch", HudText.GOOD)
 
     private fun angleLine(label: String, value: Float, offset: Float): HudLine {
         val color = if (abs(offset) <= ANGLE_TOLERANCE) HudText.GOOD else HudText.BAD

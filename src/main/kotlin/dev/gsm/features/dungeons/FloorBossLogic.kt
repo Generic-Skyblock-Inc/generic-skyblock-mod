@@ -1,5 +1,7 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.world.item.DyeColor
@@ -65,10 +67,12 @@ internal enum class BossTimerFormat(val label: String) {
     SECONDS("seconds"),
     TICKS("ticks");
 
-    fun format(ticks: Int): String = when (this) {
-        SECONDS_AND_TICKS -> "${tickSeconds(ticks)} (${ticks}t)"
-        SECONDS -> tickSeconds(ticks)
-        TICKS -> "${ticks}t"
+    fun format(ticks: Int): String = spans(ticks).joinToString("") { it.text }
+
+    fun spans(ticks: Int): List<HudSpan> = when (this) {
+        SECONDS_AND_TICKS -> listOf(HudSpan(tickSeconds(ticks), HudText.AQUA), HudSpan(" (${ticks}t)", HudText.MUTED))
+        SECONDS -> listOf(HudSpan(tickSeconds(ticks), HudText.AQUA))
+        TICKS -> listOf(HudSpan("${ticks}t", HudText.AQUA))
     }
 
     companion object {

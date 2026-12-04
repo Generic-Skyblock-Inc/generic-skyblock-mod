@@ -12,6 +12,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.HypixelApiSettings
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
@@ -54,7 +55,7 @@ internal object Mayor : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             clearTimers()
         }
-        HudManager.registerTextHud(this, mayorHud, ::hudLines)
+        HudManager.registerLineHud(this, mayorHud, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clearTimers()
@@ -126,12 +127,20 @@ internal object Mayor : Feature(
         if (perkpocalypseAlert.value) PopupManager.toast("perkpocalypse switched", "check the calendar for new perks", tag = "mayor_perkpocalypse")
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         return MayorLogic.lines(snapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt.takeIf { jerryTimer.value }, nowMs(), showPerks.value)
     }
 
+    private fun previewLines(): List<HudLine> = listOf(
+        MayorLogic.mayorLine("Diana"),
+        MayorLogic.perkLine("Diana", "Mythological Ritual"),
+        MayorLogic.ministerLine("Paul", "EZPZ"),
+        MayorLogic.electionOpensLine(PREVIEW_ELECTION_MS),
+    )
+
     private const val CALENDAR_TITLE = "Calendar and Events"
+    private const val PREVIEW_ELECTION_MS = 52 * 3_600_000L
     private const val FETCH_INTERVAL_MS = 20 * 60_000L
     private const val RETRY_INTERVAL_MS = 2 * 60_000L
     private const val JERRY_READY_SHOWN_MS = 60_000L

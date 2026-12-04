@@ -1,6 +1,9 @@
 package dev.gsm.features.economy
 
 import dev.gsm.core.data.PriceService.BazaarPrice
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
@@ -11,7 +14,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object BazaarOrderTrackerLogic {
-    enum class OrderType { BUY, SELL }
+    enum class OrderType(val label: String, val color: Int) {
+        BUY("buy", HudText.GREEN),
+        SELL("sell", HudText.COINS),
+    }
 
     @Serializable
     data class Order(
@@ -141,16 +147,19 @@ internal object BazaarOrderTrackerLogic {
 
     fun orderType(name: String): OrderType = if (name.startsWith("BUY", ignoreCase = true)) OrderType.BUY else OrderType.SELL
 
-    fun hudLine(order: Order, outdated: Boolean): String {
-        val type = if (order.type == OrderType.BUY) "buy" else "sell"
+    fun hudLine(order: Order, outdated: Boolean): HudLine {
         val status = when {
-            order.full -> "filled"
-            outdated -> if (order.type == OrderType.BUY) "outbid" else "undercut"
-            order.filled > 0 -> "${(order.filled * 100.0 / order.amount).roundToInt()}%"
+            order.full -> HudSpan("filled", HudText.GOOD)
+            outdated -> HudSpan(if (order.type == OrderType.BUY) "outbid" else "undercut", HudText.BAD)
+            order.filled > 0 -> HudSpan("${(order.filled * 100.0 / order.amount).roundToInt()}%", HudText.WARN)
             else -> null
         }
-        val base = "$type ${amounts.format(order.amount)}x ${order.product} ${formatPrice(order.pricePerUnit)}"
-        return if (status == null) base else "$base $status"
+        return HudLine(listOfNotNull(
+            HudSpan(order.type.label, order.type.color),
+            HudSpan(" ${amounts.format(order.amount)}x ${order.product} ", HudText.VALUE),
+            HudSpan(formatPrice(order.pricePerUnit), HudText.COINS),
+            status?.let { HudSpan(" ${it.text}", it.color) },
+        ))
     }
 
     fun alertText(order: Order): String {

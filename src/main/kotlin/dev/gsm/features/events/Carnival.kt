@@ -10,7 +10,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
@@ -58,7 +61,7 @@ internal object Carnival : Feature(
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { endGame() }
-        HudManager.registerTextHud(this, fruitHud, ::fruitLines)
+        HudManager.registerLineHud(this, fruitHud, preview = ::fruitPreviewLines, lines = ::fruitLines)
     }
 
     override fun onDisable() = endGame()
@@ -212,16 +215,37 @@ internal object Carnival : Feature(
         }
     }
 
-    private fun fruitLines(): List<String> {
+    private fun fruitLines(): List<HudLine> {
         if (game != CarnivalLogic.Game.FRUIT_DIGGING || !fruitSolver.value) return emptyList()
         return buildList {
-            recommendation?.let { add("dig: ${FruitDiggingBoard.label(it.cell)}, ${(it.bombChance * 100).toInt()}% bomb") }
+            recommendation?.let { add(digLine(it)) }
             val left = board.remaining().filterKeys { it.edible }.entries.sortedByDescending { it.key.points }
-            if (left.isNotEmpty()) add("left: " + left.joinToString(", ") { (fruit, count) -> "${fruit.label.lowercase()} $count" })
+            if (left.isNotEmpty()) add(leftLine(left.map { it.key to it.value }))
         }
     }
 
+    private fun fruitPreviewLines(): List<HudLine> = listOf(
+        digLine(FruitDiggingBoard.Recommendation(PREVIEW_DIG_CELL, 0.12)),
+        leftLine(listOf(Fruit.MANGO to 10, Fruit.APPLE to 8)),
+    )
+
+    private fun digLine(recommendation: FruitDiggingBoard.Recommendation): HudLine {
+        val chance = recommendation.bombChance
+        val color = when {
+            chance <= 0.0 -> HudText.GOOD
+            chance < RISKY_BOMB_CHANCE -> HudText.WARN
+            else -> HudText.BAD
+        }
+        return HudLine(HudText.line("dig", FruitDiggingBoard.label(recommendation.cell), HudText.AQUA).spans +
+            HudSpan(", ${(chance * 100).toInt()}% bomb", color))
+    }
+
+    private fun leftLine(left: List<Pair<Fruit, Int>>): HudLine =
+        HudText.line("left", left.joinToString(", ") { (fruit, count) -> "${fruit.label.lowercase()} $count" }, HudText.GOOD)
+
     private const val SCAN_TICKS = 4
+    private const val RISKY_BOMB_CHANCE = 0.25
+    private const val PREVIEW_DIG_CELL = 17
     private const val SHOOTOUT_RANGE = 50.0
     private const val LABEL_COLOR = 0xFFFFFFFF.toInt()
     private const val BEST_COLOR = 0xFF55FF55.toInt()

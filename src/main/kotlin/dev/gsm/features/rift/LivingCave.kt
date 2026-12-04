@@ -10,6 +10,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.rift.RiftLogic.Area
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -40,7 +41,7 @@ internal object LivingCave : Feature(
     private var livingMetalTarget: BlockPos? = null
 
     @Volatile
-    private var livingMetalLines = emptyList<String>()
+    private var livingMetalLines = emptyList<HudLine>()
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
@@ -55,7 +56,7 @@ internal object LivingCave : Feature(
 
     override fun onDisable() = clearWorld()
 
-    internal fun suitLines(): List<String> = if (enabled) livingMetalLines else emptyList()
+    internal fun suitLines(): List<HudLine> = if (enabled) livingMetalLines else emptyList()
 
     private fun inLivingCave(): Boolean {
         val area = Area.of(GsmMod.skyBlock.area)

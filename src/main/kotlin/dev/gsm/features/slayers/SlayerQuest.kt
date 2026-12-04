@@ -19,7 +19,10 @@ import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerQuestLogic.LevelProgress
 import dev.gsm.features.slayers.SlayerQuestLogic.ProgressUnit
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
@@ -111,7 +114,7 @@ internal object SlayerQuest : Feature(
             profiles.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearSession() }
-        HudManager.registerTextHud(this, display) { hudLines() }
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
         AttackEntityCallback.EVENT.register { player, _, _, entity, _ ->
             if (player is LocalPlayer && enabled) {
                 lastWeaponUseMs = nowMs()
@@ -240,49 +243,84 @@ internal object SlayerQuest : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val now = nowMs()
         val quest = tracker.quest
         val boss = tracker.bossStarted
         val title = quest?.boss ?: lastQuestBoss
         return buildList {
-            if (quest != null) add("Quest: ${quest.boss}")
-            if (tracker.questStarted) add("Slayer quest started")
+            if (quest != null) add(questLine(quest.boss))
+            if (tracker.questStarted) add(HudText.text("Slayer quest started", HudText.AQUA))
             val cocoon = SlayerQuestLogic.cocoonRemainingMs(tracker.cocoonedAt, now)
             when {
-                cocoon != null -> add("cocoon hatches in ${SlayerQuestLogic.seconds(cocoon)}")
-                tracker.bossCocooned -> add("Boss cocooned!")
-                tracker.bossSlain -> add("Boss slain!")
-                boss != null -> add("Boss: ${formatDuration(now - boss)}")
-                quest?.progress != null -> add(quest.progress)
+                cocoon != null -> add(HudLine(listOf(
+                    HudSpan("cocoon hatches in ", HudText.LABEL), HudSpan(SlayerQuestLogic.seconds(cocoon), HudText.WARN),
+                )))
+                tracker.bossCocooned -> add(HudText.text("Boss cocooned!", HudText.WARN))
+                tracker.bossSlain -> add(HudText.text("Boss slain!", HudText.GOOD))
+                boss != null -> add(bossTimeLine(formatDuration(now - boss)))
+                quest?.progress != null -> add(HudText.text(quest.progress, HudText.VALUE))
             }
             if (boss == null && quest != null) remainingLine(quest.progress)?.let(::add)
-            tracker.lastKill?.let { add("last kill: ${SlayerQuestLogic.seconds(it)}") }
-            title?.let { personalBest(it) }?.let { add("pb: ${SlayerQuestLogic.seconds(it)}") }
+            tracker.lastKill?.let { add(HudText.line("last kill", SlayerQuestLogic.seconds(it))) }
+            title?.let { personalBest(it) }?.let { add(pbLine(SlayerQuestLogic.seconds(it))) }
             title?.let(::levelLine)?.let(::add)
-            if (isNotEmpty() || tracker.kills > 0) add("Bosses: ${tracker.kills}")
+            if (isNotEmpty() || tracker.kills > 0) add(bossesLine(tracker.kills))
         }
     }
 
-    private fun remainingLine(progressText: String?): String? {
+    private fun previewLines(): List<HudLine> = listOf(
+        questLine("Voidgloom Seraph IV"),
+        remainingXpLine("1.2k", 4),
+        bossTimeLine("00:17"),
+        HudText.line("last kill", "31.0s"),
+        pbLine("28.4s"),
+        nextLevelLine(7, 120_000, 240),
+        bossesLine(6),
+    )
+
+    private fun questLine(boss: String): HudLine {
+        val color = SlayerQuestLogic.tierColor(boss) ?: HudText.VALUE
+        return HudText.line("Quest", boss, color)
+    }
+
+    private fun bossTimeLine(elapsed: String): HudLine = HudText.line("Boss", elapsed, HudText.BAD)
+
+    private fun pbLine(time: String): HudLine = HudText.line("pb", time, HudText.GOOD)
+
+    private fun bossesLine(kills: Int): HudLine = HudText.line("Bosses", kills.toString(), HudText.COINS)
+
+    private fun remainingLine(progressText: String?): HudLine? {
         val progress = progressText?.let(SlayerQuestLogic::progress) ?: return null
         if (progress.remaining <= 0.0) return null
         val kills = spawnEstimate.killsLeft(progress)
         return when (progress.unit) {
-            ProgressUnit.KILLS -> "left: ${kills ?: return null} kills"
-            ProgressUnit.XP -> "left: ${formatCoins(progress.remaining)} xp" + (kills?.let { ", ~$it kills" }.orEmpty())
+            ProgressUnit.KILLS -> HudText.line("left", "${kills ?: return null} kills")
+            ProgressUnit.XP -> remainingXpLine(formatCoins(progress.remaining), kills)
         }
     }
 
-    private fun levelLine(bossTitle: String): String? {
+    private fun remainingXpLine(xp: String, kills: Int?): HudLine {
+        val line = HudText.line("left", "$xp xp")
+        return if (kills == null) line else HudLine(line.spans + HudSpan(", ~$kills kills", HudText.MUTED))
+    }
+
+    private fun levelLine(bossTitle: String): HudLine? {
         val family = SlayerBossLogic.nametag(bossTitle)?.mob?.family ?: return null
         val level = levels[family] ?: return null
-        val remaining = level.xpToNext ?: return "lvl ${level.level} maxed"
+        val remaining = level.xpToNext
+            ?: return HudLine(listOf(HudSpan("lvl ${level.level} ", HudText.AQUA), HudSpan("maxed", HudText.GOOD)))
         val bosses = SlayerQuestLogic.tier(bossTitle)?.let { SlayerQuestLogic.bossesToLevel(remaining, family, it) }
-        val next = String.format(Locale.ROOT, "lvl %d in %,d xp", level.level + 1, remaining)
-        return next + (bosses?.let { ", ~$it bosses" }.orEmpty())
+        return nextLevelLine(level.level + 1, remaining, bosses)
     }
+
+    private fun nextLevelLine(level: Int, xp: Long, bosses: Int?): HudLine = HudLine(buildList {
+        add(HudSpan("lvl $level", HudText.AQUA))
+        add(HudSpan(" in ", HudText.LABEL))
+        add(HudSpan(String.format(Locale.ROOT, "%,d xp", xp), HudText.VALUE))
+        bosses?.let { add(HudSpan(", ~$it bosses", HudText.MUTED)) }
+    })
 
     private fun personalBest(bossTitle: String): Long? = activeBests()?.best(bossTitle)
 

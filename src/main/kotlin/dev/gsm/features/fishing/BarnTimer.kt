@@ -8,7 +8,9 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
@@ -44,21 +46,40 @@ internal object BarnTimer : Feature(
         }
         listen<ClientTickEvent>(GsmMod.events, handler = ::scan)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-        HudManager.registerTextHud(this, display) {
-            val confirmed = nearby.count(Seen::confirmed)
-            val observed = nearby.size - confirmed
-            val oldestCaught = listOfNotNull(
-                nearby.asSequence().filter(Seen::confirmed).minOfOrNull(Seen::first),
-                pending.minOfOrNull(Catch::at),
-            ).minOrNull()
-            val time = if (oldestCaught != null) {
-                "despawn in: ${formatDuration((oldestCaught + lifetime - nowMs()).coerceAtLeast(0) + 999)}"
-            } else {
-                val firstSeen = nearby.minOfOrNull(Seen::first) ?: return@registerTextHud emptyList()
-                "seen for: ${formatDuration(nowMs() - firstSeen)}"
-            }
-            listOf(time, "yours: ${confirmed + pending.size}, others nearby: $observed")
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
+    }
+
+    private fun lines(): List<HudLine> {
+        val now = nowMs()
+        val confirmed = nearby.count(Seen::confirmed)
+        val observed = nearby.size - confirmed
+        val oldestCaught = listOfNotNull(
+            nearby.asSequence().filter(Seen::confirmed).minOfOrNull(Seen::first),
+            pending.minOfOrNull(Catch::at),
+        ).minOrNull()
+        val time = if (oldestCaught != null) {
+            despawnLine((oldestCaught + lifetime - now).coerceAtLeast(0))
+        } else {
+            val firstSeen = nearby.minOfOrNull(Seen::first) ?: return emptyList()
+            HudText.line("seen for", formatDuration(now - firstSeen), HudText.AQUA)
         }
+        return listOf(time, countsLine(confirmed + pending.size, observed))
+    }
+
+    private fun previewLines(): List<HudLine> = listOf(despawnLine(272_000L), countsLine(10, 2))
+
+    private fun despawnLine(remainingMs: Long): HudLine {
+        val warningMs = (warning.value * 1_000).toLong()
+        val color = if (warningMs > 0 && remainingMs <= warningMs) HudText.BAD else HudText.AQUA
+        return HudText.line("despawn in", formatDuration(remainingMs + 999), color)
+    }
+
+    private fun countsLine(yours: Int, others: Int): HudLine {
+        val othersColor = if (yours + others >= SeaCreatureCapWatch.GLOBAL_CAP) HudText.BAD else HudText.VALUE
+        return HudLine(
+            HudText.line("yours", yours.toString(), HudText.progressColor(yours, SeaCreatureCapWatch.PERSONAL_CAP)).spans +
+                HudText.line(", others nearby", others.toString(), othersColor).spans,
+        )
     }
 
     private fun scan(event: ClientTickEvent) {

@@ -16,7 +16,10 @@ import dev.gsm.features.dungeons.blood.BloodCampHelper
 import dev.gsm.features.dungeons.run.DungeonMapReader
 import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
 import dev.gsm.features.dungeons.run.LevelRoomIdentifier
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import net.minecraft.client.Minecraft
@@ -50,13 +53,16 @@ internal object BloodCamp : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, watcherHud) {
-            val ticks = watcher.remainingTicks(tick)?.takeIf { watcherTimer.value } ?: return@registerTextHud emptyList()
-            listOf("watcher moves in ${formatTerminalSeconds(ticks * MS_PER_TICK)}")
+        HudManager.registerLineHud(this, watcherHud, preview = { listOf(watcherLine(1_200)) }) {
+            val ticks = watcher.remainingTicks(tick)?.takeIf { watcherTimer.value } ?: return@registerLineHud emptyList()
+            listOf(watcherLine(ticks * MS_PER_TICK))
         }
     }
 
     override fun onDisable() = clear()
+
+    private fun watcherLine(remainingMs: Long): HudLine =
+        HudLine(listOf(HudSpan("watcher moves in ", HudText.LABEL), HudSpan(formatTerminalSeconds(remainingMs), HudText.AQUA)))
 
     private fun clear() {
         watcher.clear()

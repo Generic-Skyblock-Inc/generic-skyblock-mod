@@ -6,7 +6,10 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -30,19 +33,30 @@ internal object SeaCreatureTracker : Feature(
             counts.record(catch.creature, if (countDoubleHooks.value) catch.quantity else 1)
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { counts.reset() }
-        HudManager.registerTextHud(this, display) {
-            if (!GsmMod.skyBlock.inSkyBlock) return@registerTextHud emptyList()
-            val total = counts.total
-            if (total == 0L) return@registerTextHud emptyList()
-            buildList {
-                for (row in counts.rows().take(maxRows.value.roundToInt())) {
-                    val share = if (showShare.value) " (${(row.share * 100).roundToInt()}%)" else ""
-                    add("${row.creature}: ${numbers.format(row.count)}$share")
-                }
-                add("total: ${numbers.format(total)}")
-            }
-        }
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
     }
+
+    private fun lines(): List<HudLine> {
+        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
+        val total = counts.total
+        if (total == 0L) return emptyList()
+        return counts.rows().take(maxRows.value.roundToInt()).map(::rowLine) + totalLine(total)
+    }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        rowLine(SeaCreatureCounts.Row("Sea Walker", 12, 0.4)),
+        rowLine(SeaCreatureCounts.Row("Night Squid", 9, 0.3)),
+        rowLine(SeaCreatureCounts.Row("Sea Guardian", 9, 0.3)),
+        totalLine(30),
+    )
+
+    private fun rowLine(row: SeaCreatureCounts.Row): HudLine {
+        val line = HudText.line(row.creature, numbers.format(row.count))
+        if (!showShare.value) return line
+        return HudLine(line.spans + HudSpan(" (${(row.share * 100).roundToInt()}%)", HudText.MUTED))
+    }
+
+    private fun totalLine(total: Long): HudLine = HudText.line("total", numbers.format(total), HudText.AQUA)
 
     override fun onDisable() = counts.reset()
 }

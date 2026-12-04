@@ -12,7 +12,9 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.FarmingStatsLogic
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 
 @GsmFeature
@@ -32,12 +34,16 @@ internal object RainTimer : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { timer.clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { timer.clear() }
-        HudManager.registerTextHud(this, hud) {
-            if (GsmMod.skyBlock.island != SkyBlockIsland.THE_PARK) return@registerTextHud emptyList()
-            val left = timer.remaining(nowMs()) ?: return@registerTextHud emptyList()
-            listOf("rain: ${FarmingStatsLogic.span(left)}")
-        }
+        HudManager.registerLineHud(this, hud, preview = { listOf(rainLine("2m 30s")) }, lines = ::hudLines)
     }
 
     override fun onDisable() = timer.clear()
+
+    private fun hudLines(): List<HudLine> {
+        if (GsmMod.skyBlock.island != SkyBlockIsland.THE_PARK) return emptyList()
+        val left = timer.remaining(nowMs()) ?: return emptyList()
+        return listOf(rainLine(FarmingStatsLogic.span(left)))
+    }
+
+    private fun rainLine(left: String): HudLine = HudText.line("rain", left, HudText.AQUA)
 }

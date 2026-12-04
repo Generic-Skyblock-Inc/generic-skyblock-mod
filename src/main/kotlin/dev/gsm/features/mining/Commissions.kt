@@ -14,7 +14,9 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.CommissionWaypointsLogic.MobInfo
 import dev.gsm.features.mining.MiningWaypointRender.Mark
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
@@ -69,15 +71,21 @@ internal object Commissions : Feature(
         }
         GsmMod.events.subscribe<ContainerRenderEvent>(islandScope = waypointIslands, enabledCheck = { enabled }, handler = ::renderMenu)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-        HudManager.registerTextHud(this, hud, "commissions") {
+        HudManager.registerLineHud(this, hud, "commissions", preview = ::previewLines) {
             if (!showHud.value) emptyList()
             else GsmMod.skyBlock.commissions
                 .filterNot { (_, progress) -> hideDoneInHud.value && CommissionWaypointsLogic.isDone(progress) }
-                .map { (name, progress) -> "$name: $progress" }
+                .map { (name, progress) -> commissionLine(name, progress) }
         }
     }
 
     override fun onDisable() = clear()
+
+    private fun previewLines(): List<HudLine> =
+        listOf(commissionLine("Titanium Miner", "62%"), commissionLine("Glacite Walker Slayer", "DONE"))
+
+    private fun commissionLine(name: String, progress: String): HudLine =
+        HudText.line(name, progress, if (CommissionWaypointsLogic.isDone(progress)) HudText.GOOD else HudText.WARN)
 
     private fun clear() {
         marks = emptyList()

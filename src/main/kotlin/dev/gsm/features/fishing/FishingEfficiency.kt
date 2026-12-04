@@ -8,7 +8,10 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ActiveClock
 import dev.gsm.util.nowMs
 import dev.gsm.util.perHour
@@ -36,7 +39,7 @@ internal object FishingEfficiency : Feature(
         listen<FishingCatch>(GsmMod.events) { catch -> if (clock.running) counts.seaCreature(catch.quantity) }
         GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { resetSession() }
-        HudManager.registerTextHud(this, hud, "efficiency", ::lines)
+        HudManager.registerLineHud(this, hud, "efficiency", preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() = resetSession()
@@ -55,17 +58,36 @@ internal object FishingEfficiency : Feature(
         if (reels.update(hook?.id, bite, now)) counts.reeled()
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         val now = nowMs()
         if (!GsmMod.skyBlock.inSkyBlock || !fishedRecently(now) || counts.catches == 0 && counts.seaCreatures == 0) return emptyList()
         val elapsed = clock.elapsed
-        fun rate(amount: Int) = perHour(amount, elapsed)?.let { "${numbers.format(it)}/h " }.orEmpty()
         return buildList {
-            add("catches: ${rate(counts.catches)}(${numbers.format(counts.catches)})")
-            add("sea creatures: ${rate(counts.seaCreatures)}(${numbers.format(counts.seaCreatures)})")
-            counts.doubleHookPercent?.let { add("double hook: ${String.format(Locale.US, "%.1f", it)}%") }
-            add("time: ${formatAgo(elapsed)}${if (clock.running) "" else " (paused)"}")
+            add(rateLine("catches", perHour(counts.catches, elapsed), counts.catches))
+            add(rateLine("sea creatures", perHour(counts.seaCreatures, elapsed), counts.seaCreatures))
+            counts.doubleHookPercent?.let { add(doubleHookLine(it)) }
+            add(timeLine(formatAgo(elapsed), clock.running))
         }
+    }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        rateLine("catches", 500L, 1_000),
+        rateLine("sea creatures", 600L, 1_200),
+        doubleHookLine(12.5),
+        timeLine("2h 0m", running = true),
+    )
+
+    private fun rateLine(label: String, perHour: Long?, total: Int): HudLine {
+        val rate = perHour?.let { HudSpan("${numbers.format(it)}/h ", HudText.AQUA) }
+        return HudLine(listOfNotNull(HudSpan("$label: ", HudText.LABEL), rate, HudSpan("(${numbers.format(total)})", HudText.MUTED)))
+    }
+
+    private fun doubleHookLine(percent: Double): HudLine =
+        HudText.line("double hook", "${String.format(Locale.US, "%.1f", percent)}%", HudText.AQUA)
+
+    private fun timeLine(elapsed: String, running: Boolean): HudLine {
+        val line = HudText.line("time", elapsed)
+        return if (running) line else HudLine(line.spans + HudSpan(" (paused)", HudText.WARN))
     }
 
     private fun fishedRecently(now: Long): Boolean = fishedAt?.let { now - it <= VISIBLE_AFTER_FISHING_MS } == true

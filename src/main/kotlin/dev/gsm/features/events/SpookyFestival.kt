@@ -8,7 +8,9 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
@@ -36,7 +38,7 @@ internal object SpookyFestival : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             clearTimers()
         }
-        HudManager.registerTextHud(this, spookyHud, ::hudLines)
+        HudManager.registerLineHud(this, spookyHud, preview = { listOf(primalFearLine(PREVIEW_PRIMAL_FEAR_MS)) }, lines = ::hudLines)
     }
 
     override fun onDisable() = clearTimers()
@@ -81,12 +83,16 @@ internal object SpookyFestival : Feature(
         if (primalFearAlert.value) PopupManager.toast("primal fear ready", "", sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "spooky_primal_fear")
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val spawnedAt = primalFearAt ?: return emptyList()
         val left = SpookyLogic.primalFearReadyAt(spawnedAt, SpookyLogic.fear(GsmMod.skyBlock.tabLines)) - nowMs()
-        return listOf("primal fear: ${if (left > 0) formatRemaining(left) else "ready"}")
+        return listOf(primalFearLine(left))
     }
 
+    private fun primalFearLine(leftMs: Long): HudLine =
+        if (leftMs > 0) HudText.line("primal fear", formatRemaining(leftMs), HudText.AQUA) else HudText.line("primal fear", "ready", HudText.GOOD)
+
     private const val PRIMAL_FEAR_FORGET_MS = 20 * 60_000L
+    private const val PREVIEW_PRIMAL_FEAR_MS = 130_000L
 }

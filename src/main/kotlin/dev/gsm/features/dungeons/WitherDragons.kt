@@ -14,7 +14,9 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -97,7 +99,7 @@ internal object WitherDragons : Feature(
     private var finished = false
     private var priority: WitherDragon? = null
     private val alertedSpawns = mutableMapOf<WitherDragon, Long>()
-    private var hudLines = emptyList<String>()
+    private var hudLines = emptyList<HudLine>()
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
@@ -106,13 +108,8 @@ internal object WitherDragons : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerCustomHud(this, dragonHud) { preview ->
-            val lines = when {
-                preview -> dragonHud.previewLines
-                run == DungeonState.run -> hudLines
-                else -> emptyList()
-            }
-            if (lines.isEmpty()) null else HudText.lines(lines)
+        HudManager.registerLineHud(this, dragonHud, preview = { listOf(spawningLine(WitherDragon.RED, 48, priority = true)) }) {
+            if (run == DungeonState.run) hudLines else emptyList()
         }
     }
 
@@ -288,19 +285,27 @@ internal object WitherDragons : Feature(
             PopupManager.banner("${selected.label.lowercase()} dragon", "spawning", accentColor = selected.color, tag = "dragon_spawn")
         }
         hudLines = buildList {
-            for ((dragon, deadline) in pending) {
-                val suffix = if (dragon == priority) ", priority" else ""
-                add("${dragon.label.lowercase()} dragon ${tickSeconds((deadline - now).toInt())}$suffix")
-            }
+            for ((dragon, deadline) in pending) add(spawningLine(dragon, (deadline - now).toInt(), dragon == priority))
             for ((dragon, active) in livingDragons) {
                 val hp = active.entity.health
                 val status = if (dragonHealth.value && hp > DRAGON_HEALTH_SYNC_THRESHOLD) "${formatCoins(hp.toDouble())} hp" else "alive"
-                val sprayed = if (active.sprayed) ", ice sprayed" else ""
-                val arrows = if (arrowHits.value) ", ${arrowCount(active.arrowHits)}" else ""
-                add("${dragon.label.lowercase()} dragon $status$sprayed$arrows")
+                add(HudLine(buildList {
+                    add(dragonName(dragon))
+                    add(HudSpan(status, HudText.WARN))
+                    if (active.sprayed) add(HudSpan(", ice sprayed", HudText.AQUA))
+                    if (arrowHits.value) add(HudSpan(", ${arrowCount(active.arrowHits)}", HudText.MUTED))
+                }))
             }
         }
     }
+
+    private fun spawningLine(dragon: WitherDragon, ticks: Int, priority: Boolean): HudLine = HudLine(buildList {
+        add(dragonName(dragon))
+        add(HudSpan(tickSeconds(ticks), HudText.AQUA))
+        if (priority) add(HudSpan(", priority", HudText.WARN))
+    })
+
+    private fun dragonName(dragon: WitherDragon): HudSpan = HudSpan("${dragon.label.lowercase()} dragon ", dragon.color)
 
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || finished || !statueWaypoints.value || spawning.isEmpty()) return

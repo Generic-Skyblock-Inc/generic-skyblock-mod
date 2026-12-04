@@ -1,6 +1,9 @@
 package dev.gsm.features.events
 
 import dev.gsm.core.repo.SkyHanniRepo
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -95,31 +98,39 @@ internal object BingoCardLogic {
 
     fun month(wallMs: Long): String = YearMonth.from(Instant.ofEpochMilli(wallMs).plus(monthLead).atOffset(ZoneOffset.UTC)).toString()
 
-    fun hudLines(card: Card, tips: Tips?, showDone: Boolean): List<String> {
+    fun hudLines(card: Card, tips: Tips?, showDone: Boolean): List<HudLine> {
         val personal = card.goals.filter { it.type == GoalType.PERSONAL }.sortedBy { it.slot }
         val community = card.goals.filter { it.type == GoalType.COMMUNITY }.sortedBy { it.slot }
         return buildList {
             if (personal.isNotEmpty()) {
-                add("personal: ${personal.count { it.done }}/${personal.size} done")
+                add(personalLine(personal.count { it.done }, personal.size))
                 for (goal in personal) {
                     if (goal.done && !showDone) continue
-                    add(" ${goal.name}: ${if (goal.done) "done" else summary(goal, tips)}")
+                    add(if (goal.done) goalLine(goal.name, "done", HudText.GOOD) else summaryLine(goal, tips))
                 }
             }
             if (community.isNotEmpty()) {
-                add("community")
+                add(COMMUNITY_LINE)
                 for (goal in community) {
-                    val top = goal.communityTop?.let { "top ${formatPercent(it)}%" } ?: summary(goal, tips)
-                    add(" ${goal.name}: $top${if (goal.done) ", done" else ""}")
+                    val top = goal.communityTop?.let { goalLine(goal.name, "top ${formatPercent(it)}%", HudText.AQUA) }
+                        ?: summaryLine(goal, tips)
+                    add(if (goal.done) HudLine(top.spans + HudSpan(", done", HudText.GOOD)) else top)
                 }
             }
         }
     }
 
-    private fun summary(goal: Goal, tips: Tips?): String {
+    val COMMUNITY_LINE = HudText.text("community", HudText.AQUA)
+
+    fun personalLine(done: Int, total: Int): HudLine = HudText.line("personal", "$done/$total done", HudText.progressColor(done, total))
+
+    fun goalLine(name: String, value: String, color: Int): HudLine = HudText.line(" $name", value, color)
+
+    private fun summaryLine(goal: Goal, tips: Tips?): HudLine {
         val note = tips?.forGoal(goal.name, goal.type)?.note?.joinToString(" ")?.takeIf(String::isNotBlank)
         val text = note ?: if (goal.hidden) "hidden" else goal.description
-        return if (text.length > MAX_DESCRIPTION) text.take(MAX_DESCRIPTION - 1).trimEnd() + "…" else text
+        val shown = if (text.length > MAX_DESCRIPTION) text.take(MAX_DESCRIPTION - 1).trimEnd() + "…" else text
+        return goalLine(goal.name, shown, if (note == null && goal.hidden) HudText.MUTED else HudText.VALUE)
     }
 
     private fun formatPercent(value: Double): String = value.toBigDecimal().stripTrailingZeros().toPlainString()

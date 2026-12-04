@@ -20,6 +20,7 @@ import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.features.rift.RiftLogic.Area
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
@@ -92,7 +93,7 @@ internal object WestVillage : Feature(
 
     override fun onDisable() = clearWorld()
 
-    internal fun verminLines(): List<String> {
+    internal fun verminLines(): List<HudLine> {
         if (!enabled || !verminCounter.value || Area.of(GsmMod.skyBlock.area) != Area.WEST_VILLAGE) return emptyList()
         return vermin.lines()
     }

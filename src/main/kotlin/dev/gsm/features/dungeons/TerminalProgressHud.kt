@@ -14,6 +14,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.boss.TerminalTitles
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
@@ -79,12 +80,20 @@ internal object TerminalProgressHud : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, progressHud, title = "Goldor Tasks") {
+        HudManager.registerLineHud(this, progressHud, title = "Goldor Tasks", preview = ::previewLines) {
             tracker.current?.let(TerminalProgressFormat::lines).orEmpty()
         }
     }
 
     override fun onDisable() = clear()
+
+    private fun previewLines(): List<HudLine> = listOf(
+        TerminalProgressFormat.sectionLine(2, 4, 8),
+        TerminalProgressFormat.taskLine(GoldorTaskKind.TERMINAL, 3, 5, listOf("Alice", "Bob")),
+        TerminalProgressFormat.taskLine(GoldorTaskKind.DEVICE, 0, 1, emptyList()),
+        TerminalProgressFormat.taskLine(GoldorTaskKind.LEVER, 1, 2, listOf("Carl")),
+        TerminalProgressFormat.gateLine(open = false),
+    )
 
     private fun clear() {
         tracker.clear()

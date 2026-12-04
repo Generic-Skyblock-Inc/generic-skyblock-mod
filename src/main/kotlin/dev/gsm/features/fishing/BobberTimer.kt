@@ -9,7 +9,9 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -31,7 +33,7 @@ internal object BobberTimer : Feature(
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { bobber.clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { bobber.clear() }
-        HudManager.registerTextHud(this, display, everyFrame = true, linesProvider = ::lines)
+        HudManager.registerLineHud(this, display, everyFrame = true, preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() = bobber.clear()
@@ -49,18 +51,21 @@ internal object BobberTimer : Feature(
         if (biteSound.value) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 2f)
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         if (!timer.value) return emptyList()
         val state = bobber.state ?: return emptyList()
         val start = if (startOnLiquid.value) state.landedAt ?: return emptyList() else state.castAt
         val elapsed = (nowMs() - start) / 100 / 10.0
-        return buildList {
-            add("bobber: ${elapsed}s")
-            when (val cue = state.cue) {
-                BobberCue.Waiting -> Unit
-                is BobberCue.Approaching -> add("fish: ${cue.seconds}s")
-                BobberCue.Bite -> add("fish: !!!")
-            }
-        }
+        return listOfNotNull(bobberLine(elapsed), fishLine(state.cue))
+    }
+
+    private fun previewLines(): List<HudLine> = listOfNotNull(bobberLine(12.4), fishLine(BobberCue.Bite))
+
+    private fun bobberLine(elapsedSeconds: Double): HudLine = HudText.line("bobber", "${elapsedSeconds}s", HudText.AQUA)
+
+    private fun fishLine(cue: BobberCue): HudLine? = when (cue) {
+        BobberCue.Waiting -> null
+        is BobberCue.Approaching -> HudText.line("fish", "${cue.seconds}s", HudText.WARN)
+        BobberCue.Bite -> HudText.line("fish", "!!!", HudText.GOOD)
     }
 }

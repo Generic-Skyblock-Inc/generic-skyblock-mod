@@ -10,6 +10,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.features.slayers.CrimsonArmorStacksLogic.Stack
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.nowMs
 
@@ -31,7 +32,7 @@ internal object CrimsonArmorStacks : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, hud, ::hudLines)
+        HudManager.registerLineHud(this, hud, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clear()
@@ -41,7 +42,9 @@ internal object CrimsonArmorStacks : Feature(
         seenAtMs = 0L
     }
 
-    private fun hudLines(): List<String> {
+    private fun previewLines(): List<HudLine> = listOf(CrimsonArmorStacksLogic.line(Stack.DOMINUS, 10))
+
+    private fun hudLines(): List<HudLine> {
         if (nowMs() - seenAtMs > CrimsonArmorStacksLogic.STALE_MS) return emptyList()
         return stacks.entries.sortedBy { it.key.ordinal }.map { (stack, count) -> CrimsonArmorStacksLogic.line(stack, count) }
     }

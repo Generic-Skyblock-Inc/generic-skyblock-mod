@@ -8,14 +8,19 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import net.minecraft.client.Minecraft
+import net.minecraft.util.ARGB
 
 @GsmFeature
 internal object DungeonRunStats : Feature(
     "dungeon_run_stats", "Dungeon Run Stats", "class milestone and essence for the run", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
+    private const val ESSENCE_COLOR = 0xFFFF55FF.toInt()
     private val milestones = group("Milestone") { toggle("milestone", "Class Milestone", true) }
     private val milestoneHud = group("Milestone") {
         hud("milestone_hud", "Class Milestone", HudBounds(x = 8f, y = 208f), listOf("mage milestone: 3/9"))
@@ -38,16 +43,31 @@ internal object DungeonRunStats : Feature(
                 clear()
             }
         }
-        HudManager.registerTextHud(this, milestoneHud) {
-            val current = milestone?.takeIf { milestones.value } ?: return@registerTextHud emptyList()
-            listOf("${current.dungeonClass.name.lowercase()} milestone: ${current.number}/${ClassMilestoneParser.MAX_MILESTONE}")
+        HudManager.registerLineHud(this, milestoneHud, preview = { listOf(milestoneLine(ClassMilestone(DungeonClass.MAGE, 3))) }) {
+            listOfNotNull(milestone?.takeIf { milestones.value }?.let(::milestoneLine))
         }
-        HudManager.registerTextHud(this, essenceHud) {
-            if (!essence.value) return@registerTextHud emptyList()
-            runEssence.totals.map { (type, amount) -> "$type essence: $amount" } +
-                listOfNotNull(runEssence.bonusWitherFound.takeIf { it > 0 }?.let { "bonus wither found: $it" })
+        HudManager.registerLineHud(this, essenceHud, preview = ::essencePreview) {
+            if (!essence.value) return@registerLineHud emptyList()
+            runEssence.totals.map { (type, amount) -> essenceLine(type, amount) } +
+                listOfNotNull(runEssence.bonusWitherFound.takeIf { it > 0 }?.let(::bonusWitherLine))
         }
     }
+
+    private fun milestoneLine(current: ClassMilestone): HudLine = HudLine(listOf(
+        HudSpan(current.dungeonClass.name.lowercase(), ARGB.opaque(current.dungeonClass.color)),
+        HudSpan(" milestone: ", HudText.LABEL),
+        HudSpan(
+            "${current.number}/${ClassMilestoneParser.MAX_MILESTONE}",
+            HudText.progressColor(current.number, ClassMilestoneParser.MAX_MILESTONE),
+        ),
+    ))
+
+    private fun essencePreview(): List<HudLine> =
+        listOf(essenceLine("wither", 14), essenceLine("undead", 6), bonusWitherLine(2))
+
+    private fun essenceLine(type: String, amount: Int): HudLine = HudText.line("$type essence", amount.toString(), ESSENCE_COLOR)
+
+    private fun bonusWitherLine(found: Int): HudLine = HudText.line("bonus wither found", found.toString(), HudText.GOOD)
 
     override fun onDisable() = clear()
 

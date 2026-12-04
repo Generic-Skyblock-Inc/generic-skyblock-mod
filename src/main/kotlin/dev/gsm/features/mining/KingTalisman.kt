@@ -12,7 +12,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.KingTalismanLogic.Row
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -22,6 +25,8 @@ internal object KingTalisman : Feature(
     "king_talisman", "King Talisman", "tracks which dwarven kings you have talked to",
     Category.MINING, setOf(SkyBlockIsland.DWARVEN_MINES),
 ) {
+    private const val PREVIEW_UNTIL_MS = 12 * 60_000L
+
     private val hud = hud("king_hud", "King Talisman", HudBounds(x = 8f, y = 144f), listOf(
         "next king: Erren in 12m",
     ))
@@ -45,7 +50,7 @@ internal object KingTalisman : Feature(
             MiningProfileStore.disconnected()
             checkedScreen = null
         }
-        HudManager.registerTextHud(this, hud, "King talisman", ::hudLines)
+        HudManager.registerLineHud(this, hud, "King talisman", preview = ::previewLines, lines = ::hudLines)
     }
 
     private fun checkCommissionsMenu(event: ContainerRenderEvent) {
@@ -73,19 +78,29 @@ internal object KingTalisman : Feature(
         else ClientFeedback.sendClientMessage("king talisman: profile not known yet")
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         val visited = MiningProfileStore.current()?.kingsVisited ?: return emptyList()
         val now = System.currentTimeMillis()
         if (visited.size == KingTalismanLogic.kings.size) return emptyList()
         if (nearKing()) return KingTalismanLogic.rows(now, visited).map(::rowLine)
         val next = KingTalismanLogic.nextMissing(now, visited) ?: return emptyList()
-        return listOf("next king: ${next.king} ${timing(next)}")
+        return listOf(nextKingLine(next))
     }
 
-    private fun rowLine(row: Row): String = "${row.king}: " + if (row.visited) "done" else timing(row)
+    private fun previewLines(): List<HudLine> =
+        listOf(nextKingLine(Row("Erren", visited = false, active = false, untilMs = PREVIEW_UNTIL_MS)))
 
-    private fun timing(row: Row): String {
+    private fun nextKingLine(row: Row): HudLine =
+        HudLine(listOf(HudSpan("next king: ", HudText.LABEL), HudSpan("${row.king} ", HudText.AQUA)) + timing(row))
+
+    private fun rowLine(row: Row): HudLine {
+        val head = HudSpan("${row.king}: ", HudText.LABEL)
+        return HudLine(if (row.visited) listOf(head, HudSpan("done", HudText.GOOD)) else listOf(head) + timing(row))
+    }
+
+    private fun timing(row: Row): List<HudSpan> {
         val time = KingTalismanLogic.shortDuration(row.untilMs)
-        return if (row.active) "now ($time left)" else "in $time"
+        return if (row.active) listOf(HudSpan("now", HudText.GOOD), HudSpan(" ($time left)", HudText.MUTED))
+        else listOf(HudSpan("in $time", HudText.WARN))
     }
 }

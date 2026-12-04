@@ -8,12 +8,15 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.DungeonFloor
 import dev.gsm.features.dungeons.DungeonProgress
 import dev.gsm.features.dungeons.DungeonScore as CalculatedScore
 import dev.gsm.features.dungeons.DungeonScoreCalculator
 import dev.gsm.features.dungeons.DungeonSplit
 import dev.gsm.features.dungeons.DungeonState
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -56,7 +59,7 @@ internal object DungeonScore : Feature(
     private var bloodWarned = false
 
     init {
-        HudManager.registerTextHud(this, position, linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, position, preview = ::previewLines, lines = ::hudLines)
         listen<ClientTickEvent>(GsmMod.events) {
             if (run != DungeonState.run) {
                 run = DungeonState.run
@@ -116,7 +119,17 @@ internal object DungeonScore : Feature(
     internal fun currentScore(progress: DungeonProgress? = DungeonState.progress): CalculatedScore? =
         progress?.let { DungeonScoreCalculator.calculate(it, paul.value, spirit.value) }
 
-    private fun hudLines(): List<String> {
+    private enum class BonusState(val text: String, val color: Int) {
+        KILLED("killed", HudText.GOOD),
+        PENDING("pending", HudText.WARN),
+        NONE("-", HudText.MUTED);
+
+        companion object {
+            fun of(killed: Boolean): BonusState = if (killed) KILLED else PENDING
+        }
+    }
+
+    private fun hudLines(): List<HudLine> {
         val progress = DungeonState.progress ?: return emptyList()
         if (hideInBoss.value && progress.bossEntered) return emptyList()
         val score = currentScore(progress) ?: return emptyList()
@@ -127,38 +140,81 @@ internal object DungeonScore : Feature(
                 add(if (isEmpty()) percent else "($percent)")
             }
         }.joinToString(" ").ifEmpty { "-" }
-        val goal = if (score.total < 270) 270 else 300
-        val mimic = when {
-            !progress.floor.hasMimic -> "-"
-            progress.mimicKilled -> "killed"
-            else -> "pending"
-        }
-        val prince = if (progress.princeKilled) "killed" else "pending"
-        val bat = if (progress.batKilled) "killed" else "pending"
+        val mimic = if (progress.floor.hasMimic) BonusState.of(progress.mimicKilled) else BonusState.NONE
         return listOfNotNull(
-            "floor: ${progress.floor.name.lowercase()}",
-            "score: ${score.total}/$goal",
-            "skill: ${score.skill}",
-            "explore: ${score.explore}",
-            "speed: ${score.speed}",
-            "bonus: ${score.bonus}",
-            "secrets: $secrets",
+            floorLine(progress.floor),
+            scoreLine(score.total),
+            componentLine("skill", score.skill),
+            componentLine("explore", score.explore),
+            componentLine("speed", score.speed),
+            HudText.line("bonus", score.bonus.toString()),
+            secretsLine(secrets, progress.secretsPercent >= progress.floor.secretRequirement),
             if (showNeeded.value) neededLine(progress) else null,
-            "crypts: ${progress.crypts}/5",
-            "mimic: $mimic",
-            "prince: $prince",
-            "bat: $bat",
+            cryptsLine(progress.crypts),
+            bonusLine("mimic", mimic),
+            bonusLine("prince", BonusState.of(progress.princeKilled)),
+            bonusLine("bat", BonusState.of(progress.batKilled)),
         ) + if (showSplits.value) DungeonSplit.entries.mapNotNull { split ->
-            DungeonState.splits[split]?.let { "${split.label}: ${formatDuration(it * 1000L)}" }
+            DungeonState.splits[split]?.let { HudText.line(split.label, formatDuration(it * 1000L), HudText.AQUA) }
         } else emptyList()
     }
 
-    internal fun neededLine(progress: DungeonProgress, found: Int? = DungeonState.secretsFound): String {
-        val needed = found?.let { ScoreSecrets.needed(progress, it, paul.value, spirit.value) } ?: return "needed: -"
-        val forSPlus = needed.forSPlus?.toString() ?: "-"
-        return "needed: ${needed.forMaxSecretScore} ($forSPlus for 300)"
+    private fun previewLines(): List<HudLine> = listOf(
+        floorLine(DungeonFloor.F7),
+        scoreLine(298),
+        componentLine("skill", 98),
+        componentLine("explore", 95),
+        componentLine("speed", 100),
+        HudText.line("bonus", "5"),
+        secretsLine("28 (87.5%)", requirementMet = false),
+        cryptsLine(MAX_CRYPTS),
+        bonusLine("mimic", BonusState.PENDING),
+        bonusLine("prince", BonusState.PENDING),
+        bonusLine("bat", BonusState.PENDING),
+    )
+
+    private fun floorLine(floor: DungeonFloor): HudLine =
+        HudText.line("floor", floor.name.lowercase(), if (floor.name.startsWith(MASTER_MODE_PREFIX)) MASTER_FLOOR_COLOR else FLOOR_COLOR)
+
+    private fun scoreLine(total: Int): HudLine {
+        val goal = if (total < S_SCORE) S_SCORE else S_PLUS_SCORE
+        val color = when {
+            total >= S_PLUS_SCORE -> HudText.GOOD
+            total >= S_SCORE -> HudText.WARN
+            else -> HudText.BAD
+        }
+        return HudText.line("score", "$total/$goal", color)
     }
 
+    private fun componentLine(label: String, value: Int): HudLine =
+        HudText.line(label, value.toString(), if (value >= MAX_COMPONENT_SCORE) HudText.GOOD else HudText.VALUE)
+
+    private fun secretsLine(secrets: String, requirementMet: Boolean): HudLine =
+        HudText.line("secrets", secrets, if (requirementMet) HudText.GOOD else HudText.WARN)
+
+    private fun cryptsLine(crypts: Int): HudLine = HudText.line("crypts", "$crypts/$MAX_CRYPTS", HudText.progressColor(crypts, MAX_CRYPTS))
+
+    private fun bonusLine(label: String, state: BonusState): HudLine = HudText.line(label, state.text, state.color)
+
+    internal fun neededLine(progress: DungeonProgress, found: Int? = DungeonState.secretsFound): HudLine {
+        val needed = found?.let { ScoreSecrets.needed(progress, it, paul.value, spirit.value) }
+            ?: return HudText.line("needed", "-", HudText.MUTED)
+        val forMax = needed.forMaxSecretScore
+        val forSPlus = needed.forSPlus?.toString() ?: "-"
+        return HudLine(listOf(
+            HudSpan("needed: ", HudText.LABEL),
+            HudSpan(forMax.toString(), if (forMax > 0) HudText.WARN else HudText.GOOD),
+            HudSpan(" ($forSPlus for 300)", HudText.MUTED),
+        ))
+    }
+
+    private const val S_SCORE = 270
+    private const val S_PLUS_SCORE = 300
+    private const val MAX_COMPONENT_SCORE = 100
+    private const val MAX_CRYPTS = 5
+    private const val MASTER_MODE_PREFIX = "M"
+    private const val FLOOR_COLOR = HudText.AQUA
+    private const val MASTER_FLOOR_COLOR = HudText.RED
     private const val SCORE = "Score"
     private const val ALERTS = "Alerts"
 }

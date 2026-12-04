@@ -11,7 +11,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.ScathaLogic.WormKind
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
@@ -44,7 +47,7 @@ internal object Scatha : Feature(
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
-        HudManager.registerTextHud(this, display, "Scatha", ::hudLines)
+        HudManager.registerLineHud(this, display, "Scatha", preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() {
@@ -112,18 +115,32 @@ internal object Scatha : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!tracker.hasActivity) return emptyList()
         val cooldown = tracker.cooldownLeft(nowMs())
         return buildList {
-            add("cooldown: " + if (cooldown == null || cooldown == 0L) "ready" else formatDuration(cooldown + 999))
-            for (kind in WormKind.entries) {
-                add("${kind.label}s: ${tracker.spawned(kind)} (${tracker.killed(kind)} killed)")
-            }
-            add("since scatha: ${tracker.sinceScatha}")
-            if (tracker.pets > 0) add("scatha pets: ${tracker.pets}")
+            add(cooldownLine(cooldown?.takeIf { it > 0 }?.let { formatDuration(it + 999) }))
+            for (kind in WormKind.entries) add(wormLine(kind, tracker.spawned(kind), tracker.killed(kind)))
+            add(HudText.line("since scatha", tracker.sinceScatha.toString()))
+            if (tracker.pets > 0) add(petsLine(tracker.pets))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        cooldownLine("00:12"),
+        wormLine(WormKind.WORM, 12, 10),
+        wormLine(WormKind.SCATHA, 2, 2),
+        HudText.line("since scatha", "4"),
+        petsLine(1),
+    )
+
+    private fun cooldownLine(remaining: String?): HudLine =
+        if (remaining == null) HudText.line("cooldown", "ready", HudText.GOOD) else HudText.line("cooldown", remaining, HudText.WARN)
+
+    private fun wormLine(kind: WormKind, spawned: Number, killed: Number): HudLine =
+        HudLine(HudText.line("${kind.label}s", spawned.toString()).spans + HudSpan(" ($killed killed)", HudText.MUTED))
+
+    private fun petsLine(pets: Number): HudLine = HudText.line("scatha pets", pets.toString(), HudText.GOOD)
 
     private fun leaveWorld() {
         tracker.leaveWorld()

@@ -13,7 +13,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
@@ -61,7 +64,7 @@ internal object SackDisplay : Feature(
             flush()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
-        HudManager.registerTextHud(this, display, title = "Sacks", linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, display, title = "Sacks", preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = flush()
@@ -93,7 +96,7 @@ internal object SackDisplay : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || loadedKey == null) return emptyList()
         val snapshot = GsmMod.prices.currentSnapshot()
         val rows = SackValues.rows(contents.items, SackValues.chosenNames(chosenItems.value), maxItems.value.toInt(),
@@ -101,15 +104,27 @@ internal object SackDisplay : Feature(
         if (rows.isEmpty()) return emptyList()
         return buildList {
             for (row in rows) {
-                val value = row.value?.takeIf { showValue.value }?.let { " (${formatCoins(it)})" }.orEmpty()
-                add("${row.name}: ${amounts.format(row.amount)}$value")
+                add(rowLine(row.name, amounts.format(row.amount), row.value?.takeIf { showValue.value }?.let(::formatCoins)))
             }
             if (showValue.value) {
                 val total = rows.sumOf { it.value ?: 0.0 }
-                if (total > 0 && total.isFinite()) add("total: ${formatCoins(total)}")
+                if (total > 0 && total.isFinite()) add(totalLine(formatCoins(total)))
             }
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        rowLine("Enchanted Coal", "1,280", "2.9K"),
+        rowLine("Hard Stone", "52,331", "1.1K"),
+        totalLine("4K"),
+    )
+
+    private fun rowLine(name: String, amount: String, value: String?): HudLine {
+        val line = HudText.line(name, amount)
+        return if (value == null) line else HudLine(line.spans + HudSpan(" ($value)", HudText.COINS))
+    }
+
+    private fun totalLine(total: String): HudLine = HudText.line("total", total, HudText.COINS)
 
     private fun changeProfile(name: String) {
         if (profile == name) return

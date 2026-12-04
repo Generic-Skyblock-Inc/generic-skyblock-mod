@@ -11,7 +11,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import java.text.NumberFormat
 import java.util.Locale
@@ -45,7 +48,7 @@ internal object RareCrops : Feature(
             FarmingStatsLogic.rareCrop(event.plain)?.let { rareCrops[it] = (rareCrops[it] ?: 0) + 1 }
         }
         action("reset_rare_crops", "Reset Rare Crops", rareCrops::clear)
-        HudManager.registerTextHud(this, rareCropsHud, "Rare crops", ::rareCropLines)
+        HudManager.registerLineHud(this, rareCropsHud, "Rare crops", preview = ::previewLines, lines = ::rareCropLines)
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
 
@@ -63,7 +66,7 @@ internal object RareCrops : Feature(
         profileName = profile
     }
 
-    private fun rareCropLines(): List<String> {
+    private fun rareCropLines(): List<HudLine> {
         if (rareCrops.isEmpty()) return emptyList()
         val prices = GsmMod.prices.snapshot
         var total = 0.0
@@ -71,14 +74,38 @@ internal object RareCrops : Feature(
             for ((name, count) in rareCrops.entries.sortedByDescending { it.value }) {
                 val value = prices.unitPrice(GardenSuiteLogic.bazaarId(name))?.times(count)
                 if (value != null) total += value
-                add("$name: ${numbers.format(count)}${value?.let { ", ${formatCoins(it)}" }.orEmpty()}")
+                add(cropLine(name, numbers.format(count), value?.let(::formatCoins)))
             }
-            if (total > 0) add("Total: ${formatCoins(total)}")
+            if (total > 0) add(totalLine(formatCoins(total)))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        cropLine("Cropie", "12", "380k"),
+        cropLine("Squash", "3", "420k"),
+        totalLine("800k"),
+    )
+
+    private fun cropLine(name: String, count: String, coins: String?): HudLine = HudLine(buildList {
+        add(HudSpan(name, RARITY_COLORS[name] ?: HudText.VALUE))
+        add(HudSpan(": ", HudText.LABEL))
+        add(HudSpan(count, HudText.VALUE))
+        coins?.let {
+            add(HudSpan(", ", HudText.LABEL))
+            add(HudSpan(it, HudText.COINS))
+        }
+    })
+
+    private fun totalLine(coins: String): HudLine = HudText.line("Total", coins, HudText.COINS)
 
     private fun clear() {
         rareCrops.clear()
         profileName = null
     }
+
+    private val RARITY_COLORS = mapOf(
+        "Cropie" to 0xFF5555FF.toInt(),
+        "Squash" to 0xFFAA00AA.toInt(),
+        "Fermento" to 0xFFFFAA00.toInt(),
+    )
 }

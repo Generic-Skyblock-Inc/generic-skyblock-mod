@@ -15,7 +15,10 @@ import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.general.HypixelApiSettings
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 
 @GsmFeature
@@ -49,7 +52,7 @@ internal object PlayerSecrets : Feature(
             keyHint = null
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, display, title = "Secrets", linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, display, title = "Secrets", preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clear()
@@ -106,15 +109,28 @@ internal object PlayerSecrets : Feature(
         ClientFeedback.sendClientError(KEY_REJECTED_MESSAGE)
     }
 
-    private fun hudLines(): List<String> {
-        keyHint?.let { return listOf(it) }
+    private fun hudLines(): List<HudLine> {
+        keyHint?.let { return listOf(HudText.text(it, HudText.BAD)) }
         val tracked = run ?: return emptyList()
         return when (val phase = tracked.phase) {
-            SecretPhase.Tracking -> listOf("tracking ${tracked.names.size} players")
-            SecretPhase.Counting -> listOf("counting secrets...")
-            is SecretPhase.Done -> phase.results.map { "${it.name} ${it.found ?: "?"}" }
-            is SecretPhase.Failed -> listOf(phase.reason)
+            SecretPhase.Tracking -> listOf(HudText.text("tracking ${tracked.names.size} players", HudText.AQUA))
+            SecretPhase.Counting -> listOf(HudText.text("counting secrets...", HudText.WARN))
+            is SecretPhase.Done -> phase.results.map(::resultLine)
+            is SecretPhase.Failed -> listOf(HudText.text(phase.reason, HudText.BAD))
         }
+    }
+
+    private fun previewLines(): List<HudLine> =
+        listOf(SecretResult("Steve", 12), SecretResult("Alex", 9), SecretResult("Notch", 4)).map(::resultLine)
+
+    private fun resultLine(result: SecretResult): HudLine {
+        val found = result.found
+        val count = when {
+            found == null -> HudSpan("?", HudText.MUTED)
+            found > 0 -> HudSpan(found.toString(), HudText.GOOD)
+            else -> HudSpan(found.toString(), HudText.BAD)
+        }
+        return HudLine(listOf(HudSpan("${result.name} ", HudText.VALUE), count))
     }
 
     private fun clear() {

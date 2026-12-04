@@ -7,7 +7,10 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
@@ -34,13 +37,17 @@ internal object WeatherAlert : Feature("weather_alert", "Weather Alert", "weathe
             }
         }
         GsmMod.events.subscribe<WorldChangeEvent> { watch.reset() }
-        HudManager.registerTextHud(this, display) {
+        HudManager.registerLineHud(this, display, preview = { listOf(weatherLine("thunder", true, "2:30")) }) {
             val now = nowMs()
-            val status = watch.current ?: return@registerTextHud emptyList()
-            val remaining = watch.remainingMs(now) ?: return@registerTextHud emptyList()
-            val phase = if (status.active) "ends in" else "starts in"
-            listOf("${status.event.lowercase(Locale.ROOT)}: $phase ${EffectTabParser.formatClock(remaining)}")
+            val status = watch.current ?: return@registerLineHud emptyList()
+            val remaining = watch.remainingMs(now) ?: return@registerLineHud emptyList()
+            listOf(weatherLine(status.event.lowercase(Locale.ROOT), status.active, EffectTabParser.formatClock(remaining)))
         }
+    }
+
+    private fun weatherLine(event: String, active: Boolean, remaining: String): HudLine {
+        val phase = if (active) HudSpan("ends in ", HudText.GOOD) else HudSpan("starts in ", HudText.WARN)
+        return HudLine(listOf(HudSpan("$event: ", HudText.LABEL), phase, HudSpan(remaining, HudText.AQUA)))
     }
 
     override fun onDisable() = watch.reset()

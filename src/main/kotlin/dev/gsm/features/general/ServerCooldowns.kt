@@ -7,7 +7,9 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
@@ -26,10 +28,15 @@ internal object ServerCooldowns : Feature(
             val name = Minecraft.getInstance().user.name
             ServerCooldownParser.cooldownFor(event.plain, name)?.let { timers.start(it, nowMs()) }
         }
-        HudManager.registerTextHud(this, display) {
-            timers.active(nowMs()).map { (cooldown, remaining) -> "${cooldown.label}: ${(remaining + 999) / 1000}s" }
+        HudManager.registerLineHud(this, display, preview = ::previewLines) {
+            timers.active(nowMs()).map { (cooldown, remaining) -> cooldownLine(cooldown.label, (remaining + 999) / 1000) }
         }
     }
+
+    private fun previewLines(): List<HudLine> =
+        listOf(cooldownLine(ServerCooldown.QUEUE.label, 24), cooldownLine(ServerCooldown.KICK.label, 48))
+
+    private fun cooldownLine(label: String, seconds: Long): HudLine = HudText.line(label, "${seconds}s", HudText.WARN)
 
     override fun onDisable() = timers.reset()
 }

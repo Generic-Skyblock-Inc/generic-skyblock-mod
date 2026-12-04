@@ -1,6 +1,9 @@
 package dev.gsm.features.economy
 
 import dev.gsm.features.economy.MarketOverlayLogic.AuctionStatus
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
@@ -70,13 +73,17 @@ internal object AuctionHelpersLogic {
         } else auction
     }
 
-    fun hudLine(auction: OwnAuction, now: Long): String {
+    fun hudLine(auction: OwnAuction, now: Long): HudLine {
         val status = when (auction.status) {
-            AuctionStatus.SOLD -> "sold"
-            AuctionStatus.EXPIRED -> "expired"
-            AuctionStatus.ACTIVE -> auction.endsAt?.let { shortDuration(it - now) } ?: "active"
+            AuctionStatus.SOLD -> HudSpan("sold", HudText.GOOD)
+            AuctionStatus.EXPIRED -> HudSpan("expired", HudText.BAD)
+            AuctionStatus.ACTIVE -> auction.endsAt?.let { HudSpan(shortDuration(it - now), HudText.AQUA) } ?: HudSpan("active", HudText.GOOD)
         }
-        return "${auction.item} ${formatCoins(auction.price)} $status"
+        return HudLine(listOf(
+            HudSpan("${auction.item} ", HudText.VALUE),
+            HudSpan(formatCoins(auction.price), HudText.COINS),
+            HudSpan(" ${status.text}", status.color),
+        ))
     }
 
     fun shortDuration(millis: Long): String {

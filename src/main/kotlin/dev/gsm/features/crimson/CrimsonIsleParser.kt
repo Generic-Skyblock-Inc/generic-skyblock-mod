@@ -1,5 +1,8 @@
 package dev.gsm.features.crimson
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatDuration
 import dev.gsm.util.stripFormatting
 
@@ -16,8 +19,9 @@ internal class CrimsonIsleParser {
         MAGMA_BOSS("Magma Boss", null),
     }
 
-    enum class BossPhase(val label: String) {
-        SPAWNING("Spawning"), SPAWNED("Spawned"), RISING("Rising"), AWAKENING("Awakening"), DEFEATED("Defeated"),
+    enum class BossPhase(val label: String, val color: Int) {
+        SPAWNING("Spawning", HudText.WARN), SPAWNED("Spawned", HudText.GOOD), RISING("Rising", HudText.WARN),
+        AWAKENING("Awakening", HudText.WARN), DEFEATED("Defeated", HudText.MUTED),
     }
 
     sealed interface ChatNotice {
@@ -41,7 +45,7 @@ internal class CrimsonIsleParser {
         private set
     var lastCatch: ChatNotice.TrophyCatch? = null
         private set
-    var dailyHudLines = emptyList<String>()
+    var dailyHudLines = emptyList<HudLine>()
         private set
 
     fun catches(tier: Tier): Int = tierCounts[tier] ?: 0
@@ -92,16 +96,16 @@ internal class CrimsonIsleParser {
         return ChatNotice.BossUpdate(boss, phase)
     }
 
-    fun bossHudLines(nowMs: Long): List<String> = Boss.entries.mapNotNull { boss ->
-        val status = when (val state = bossStates[boss]) {
-            is BossState.Announced -> state.phase.label
+    fun bossHudLines(nowMs: Long): List<HudLine> = Boss.entries.mapNotNull { boss ->
+        val (status, color) = when (val state = bossStates[boss]) {
+            is BossState.Announced -> state.phase.label to state.phase.color
             is BossState.Respawning -> {
                 val remaining = state.atMs - nowMs
-                if (remaining > 0) "Respawn in ~${formatDuration(remaining + 999)}" else "Respawn due"
+                if (remaining > 0) "Respawn in ~${formatDuration(remaining + 999)}" to HudText.VALUE else "Respawn due" to HudText.WARN
             }
             null -> return@mapNotNull null
         }
-        "${boss.label}: $status"
+        HudText.line(boss.label, status, color)
     }
 
     fun updateTab(lines: List<String>) {
@@ -139,7 +143,29 @@ internal class CrimsonIsleParser {
             else if (quests.isNotEmpty()) add("Faction Quests:")
             addAll(quests)
             addAll(reminders)
+        }.map(::dailyLine)
+    }
+
+    private fun dailyLine(row: String): HudLine {
+        val split = row.indexOf(": ")
+        if (split > 0) {
+            val value = row.substring(split + 2)
+            return HudText.line(row.substring(0, split), value, dailyStatusColor(value))
         }
+        if (row.endsWith(':')) return HudLine(listOf(HudSpan(row, HudText.LABEL)))
+        val count = trailingCount.find(row) ?: return HudLine(listOf(HudSpan(row, HudText.VALUE)))
+        return HudLine(listOf(
+            HudSpan(row.substring(0, count.range.first), HudText.VALUE),
+            HudSpan(count.value, dailyStatusColor(count.value)),
+        ))
+    }
+
+    private fun dailyStatusColor(value: String): Int {
+        count.find(value)?.let { match ->
+            val (done, total) = match.destructured
+            return HudText.progressColor(done.toInt(), total.toInt())
+        }
+        return if (finished.containsMatchIn(value)) HudText.GOOD else HudText.VALUE
     }
 
     fun clearWorld() {
@@ -172,5 +198,8 @@ internal class CrimsonIsleParser {
         val questType = Regex("""^(?:Battle|Boss|Dojo|Fetch|Fishing|Rescue)(?=\s|:)""", RegexOption.IGNORE_CASE)
         val questProgress = Regex("""(?:(?:Completed|Progress):\s*)?\d+\s*/\s*\d+|.+\(\d+\s*/\s*\d+\)""", RegexOption.IGNORE_CASE)
         val sectionHeader = Regex("""[\p{L}][\p{L} ]*:""")
+        val count = Regex("""(\d+)\s*/\s*(\d+)""")
+        val trailingCount = Regex("""\(\d+\s*/\s*\d+\)$""")
+        val finished = Regex("""complete|ready|done""", RegexOption.IGNORE_CASE)
     }
 }

@@ -7,7 +7,10 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
@@ -72,7 +75,7 @@ internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "arc
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) DiceRolls.parse(event.plain)?.let(::rolled)
         }
-        HudManager.registerTextHud(this, display, "archfiend dice", ::lines)
+        HudManager.registerLineHud(this, display, "archfiend dice", preview = ::previewLines, lines = ::lines)
     }
 
     private fun resetSession() {
@@ -92,19 +95,37 @@ internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "arc
         if (roll.number >= 6) ClientFeedback.sendClientMessage("rolled ${roll.number} on ${roll.kind.label}: ${signed(profit)}")
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || rolledAt?.let { nowMs() - it <= VISIBLE_MS } != true) return emptyList()
         val totals = if (view.value == TOTAL) FishingProfiles.current()?.dice ?: return emptyList() else session
         val rows = DiceKind.entries.map { it to DiceRolls.counts(totals, it) }.filter { it.second.rolls > 0 }
         if (rows.isEmpty()) return emptyList()
         return buildList {
             for ((kind, counts) in rows) {
-                add("${kind.label}: ${numbers.format(counts.rolls)} rolls, ${counts.sixes}x 6, ${counts.sevens}x 7")
-                add("profit: ${signed(counts.profit)}")
+                add(rollsLine(kind.label, counts.rolls, counts.sixes, counts.sevens))
+                add(profitLine("profit", counts.profit))
             }
-            add("total: ${signed(rows.sumOf { it.second.profit })}")
+            add(profitLine("total", rows.sumOf { it.second.profit }))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        rollsLine(DiceKind.ARCHFIEND.label, 1_000, 10, 5),
+        profitLine("profit", 1_500_000.0),
+        rollsLine(DiceKind.HIGH_CLASS.label, 100, 2, 1),
+        profitLine("profit", -500_000.0),
+        profitLine("total", 1_000_000.0),
+    )
+
+    private fun rollsLine(label: String, rolls: Int, sixes: Int, sevens: Int): HudLine = HudLine(
+        HudText.line(label, "${numbers.format(rolls)} rolls").spans + listOf(
+            HudSpan(", ", HudText.LABEL), HudSpan("${sixes}x 6", HudText.GOOD),
+            HudSpan(", ", HudText.LABEL), HudSpan("${sevens}x 7", HudText.AQUA),
+        ),
+    )
+
+    internal fun profitLine(label: String, amount: Double): HudLine =
+        HudText.line(label, signed(amount), if (amount < 0) HudText.BAD else HudText.COINS)
 
     private fun signed(amount: Double) = if (amount > 0) "+${formatCoins(amount)}" else formatCoins(amount)
 

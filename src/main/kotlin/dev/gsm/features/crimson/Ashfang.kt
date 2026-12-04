@@ -14,6 +14,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -58,10 +59,14 @@ internal object Ashfang : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::renderObjects)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, ashfangHud, everyFrame = true) { timers.hudLines(nowMs(), freezeTimer.value, resetTimer.value) }
+        HudManager.registerLineHud(this, ashfangHud, everyFrame = true, preview = ::previewLines) {
+            timers.hudLines(nowMs(), freezeTimer.value, resetTimer.value)
+        }
     }
 
     override fun onDisable() = clear()
+
+    private fun previewLines(): List<HudLine> = listOf(AshfangTimers.freezeLine(2_400), AshfangTimers.resetLine(31_700))
 
     private fun clear() {
         timers.clear()

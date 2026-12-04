@@ -1,5 +1,8 @@
 package dev.gsm.features.slayers
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
@@ -27,19 +30,37 @@ internal object SlayerCarryLogic {
 
     fun seconds(millis: Long): String = String.format(Locale.ROOT, "%.1fs", millis / 1_000.0)
 
-    fun lines(book: CarryBook): List<String> = buildList {
+    fun lines(book: CarryBook): List<HudLine> = buildList {
         for (client in book.clients) {
-            val parts = mutableListOf("${client.name}: ${client.done}/${client.requested}")
-            client.averageKillMs?.let { parts += "${seconds(it)} avg" }
-            if (client.owed > 0) parts += "paid ${formatCoins(client.paid.toDouble())}/${formatCoins(client.owed.toDouble())}"
-            else if (client.paid > 0) parts += "paid ${formatCoins(client.paid.toDouble())}"
-            add(parts.joinToString(", "))
+            val payment = when {
+                client.owed > 0 -> Payment("${formatCoins(client.paid.toDouble())}/${formatCoins(client.owed.toDouble())}", client.paid >= client.owed)
+                client.paid > 0 -> Payment(formatCoins(client.paid.toDouble()), paidInFull = true)
+                else -> null
+            }
+            add(clientLine(client.name, client.done, client.requested, client.averageKillMs?.let(::seconds), payment))
         }
-        for ((name, kills) in book.strangers) {
-            add("$name: ${kills.size} ${if (kills.size == 1) "kill" else "kills"}, ${seconds(kills.average().toLong())} avg")
-        }
-        book.lastKill?.let { add("last: ${it.owner} ${seconds(it.millis)}") }
+        for ((name, kills) in book.strangers) add(strangerLine(name, kills.size, seconds(kills.average().toLong())))
+        book.lastKill?.let { add(lastKillLine(it.owner, seconds(it.millis))) }
     }
+
+    data class Payment(val text: String, val paidInFull: Boolean)
+
+    fun clientLine(name: String, done: Int, requested: Int, average: String?, payment: Payment?): HudLine = HudLine(buildList {
+        addAll(HudText.line(name, "$done/$requested", HudText.progressColor(done, requested)).spans)
+        average?.let { add(HudSpan(", $it avg", HudText.MUTED)) }
+        payment?.let {
+            add(HudSpan(", paid ", HudText.LABEL))
+            add(HudSpan(it.text, if (it.paidInFull) HudText.GOOD else HudText.COINS))
+        }
+    })
+
+    fun strangerLine(name: String, kills: Int, average: String): HudLine = HudLine(
+        HudText.line(name, "$kills ${if (kills == 1) "kill" else "kills"}").spans + HudSpan(", $average avg", HudText.MUTED),
+    )
+
+    fun lastKillLine(owner: String, time: String): HudLine = HudLine(
+        HudText.line("last", "$owner ").spans + HudSpan(time, HudText.AQUA),
+    )
 }
 
 @Serializable

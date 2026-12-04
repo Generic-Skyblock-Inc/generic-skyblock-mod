@@ -18,7 +18,9 @@ import dev.gsm.features.dungeons.run.RoomClearWatcher
 import dev.gsm.features.dungeons.run.RoomInfoLines
 import dev.gsm.features.dungeons.run.RoomSecretsWatcher
 import dev.gsm.features.dungeons.run.RoomSplitLog
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import net.minecraft.client.multiplayer.ClientLevel
@@ -54,19 +56,21 @@ internal object RoomInfo : Feature(
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, roomTimeHud) {
-            val room = splitLog.currentRoom?.takeIf { roomSplits.value } ?: return@registerTextHud emptyList()
-            val spent = DungeonState.realElapsedMs()?.let(splitLog::currentSpentMs) ?: return@registerTextHud emptyList()
-            listOf("${room.lowercase()}: ${spent / 1000}s")
+        HudManager.registerLineHud(this, roomTimeHud, preview = { listOf(roomTimeLine("Trinity", 12_000)) }) {
+            val room = splitLog.currentRoom?.takeIf { roomSplits.value } ?: return@registerLineHud emptyList()
+            val spent = DungeonState.realElapsedMs()?.let(splitLog::currentSpentMs) ?: return@registerLineHud emptyList()
+            listOf(roomTimeLine(room, spent))
         }
-        HudManager.registerTextHud(this, roomInfoHud) {
-            if (!roomInfo.value || DungeonState.progress?.bossEntered != false) return@registerTextHud emptyList()
+        HudManager.registerLineHud(this, roomInfoHud, preview = { RoomInfoLines.lines("Museum", 2, 5) }) {
+            if (!roomInfo.value || DungeonState.progress?.bossEntered != false) return@registerLineHud emptyList()
             val secrets = GsmMod.skyBlock.secrets
             RoomInfoLines.lines(rooms.current?.name, secrets?.found, secrets?.total)
         }
     }
 
     override fun onDisable() = clear()
+
+    private fun roomTimeLine(room: String, spentMs: Long): HudLine = HudText.line(room.lowercase(), "${spentMs / 1000}s", HudText.AQUA)
 
     private fun clear() {
         mapReader.clear()

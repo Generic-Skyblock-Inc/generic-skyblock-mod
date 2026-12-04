@@ -1,5 +1,8 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 
 internal enum class GoldorTaskKind(val label: String) {
@@ -122,14 +125,32 @@ internal class GoldorTaskTracker {
 }
 
 internal object TerminalProgressFormat {
-    fun lines(section: GoldorSectionProgress): List<String> = buildList {
-        add("Section ${section.number}/${GoldorSectionProgress.SECTION_COUNT}, ${section.completed}/${section.total}")
+    fun lines(section: GoldorSectionProgress): List<HudLine> = buildList {
+        add(sectionLine(section.number, section.completed, section.total))
         for (kind in GoldorTaskKind.entries) {
             val players = section.done(kind)
             val expected = section.expected.getValue(kind)
-            val names = if (players.isEmpty()) "" else ": ${players.joinToString(", ")}"
-            add("${kind.label} ${minOf(players.size, expected)}/$expected$names")
+            add(taskLine(kind, minOf(players.size, expected), expected, players))
         }
-        if (section.hasGate) add("Gate: ${if (section.gateOpen) "open" else "closed"}")
+        if (section.hasGate) add(gateLine(section.gateOpen))
     }
+
+    fun sectionLine(number: Int, completed: Int, total: Int): HudLine = HudLine(listOf(
+        HudSpan("Section ", HudText.LABEL),
+        HudSpan("$number/${GoldorSectionProgress.SECTION_COUNT}", HudText.AQUA),
+        HudSpan(", ", HudText.LABEL),
+        HudSpan("$completed/$total", HudText.progressColor(completed, total)),
+    ))
+
+    fun taskLine(kind: GoldorTaskKind, done: Int, expected: Int, players: List<String>): HudLine = HudLine(buildList {
+        add(HudSpan("${kind.label} ", HudText.LABEL))
+        add(HudSpan("$done/$expected", HudText.progressColor(done, expected)))
+        if (players.isNotEmpty()) {
+            add(HudSpan(": ", HudText.LABEL))
+            add(HudSpan(players.joinToString(", "), HudText.MUTED))
+        }
+    })
+
+    fun gateLine(open: Boolean): HudLine =
+        if (open) HudText.line("Gate", "open", HudText.GOOD) else HudText.line("Gate", "closed", HudText.BAD)
 }

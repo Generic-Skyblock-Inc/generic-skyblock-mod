@@ -9,6 +9,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.nowMs
@@ -38,7 +39,7 @@ internal object WinterIsland : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             clearTimers()
         }
-        HudManager.registerTextHud(this, winterHud, ::hudLines)
+        HudManager.registerLineHud(this, winterHud, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clearTimers()
@@ -73,14 +74,21 @@ internal object WinterIsland : Feature(
         if (jyrreExpiredAlert.value) PopupManager.toast("jyrre expired", "drink another bottle", tag = "winter_jyrre")
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val now = nowMs()
         return buildList {
-            if (jyrreTimer.value) jyrreEndsAt?.let { add("jyrre: ${if (it > now) formatRemaining(it - now) else "expired"}") }
+            if (jyrreTimer.value) jyrreEndsAt?.let { add(WinterLogic.jyrreLine(it - now)) }
             if (frozenTreasure.value && GsmMod.skyBlock.island == SkyBlockIsland.JERRYS_WORKSHOP) addAll(treasures.lines(now))
         }
     }
 
+    private fun previewLines(): List<HudLine> = listOf(
+        WinterLogic.jyrreLine(PREVIEW_JYRRE_MS),
+        WinterLogic.treasuresLine(120),
+        WinterLogic.iceLine(35_200, 12_000),
+    )
+
     private const val EXPIRED_SHOWN_MS = 60_000L
+    private const val PREVIEW_JYRRE_MS = 2_530_000L
 }

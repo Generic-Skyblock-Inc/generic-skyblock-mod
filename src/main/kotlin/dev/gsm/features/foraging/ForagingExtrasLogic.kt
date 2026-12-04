@@ -1,5 +1,8 @@
 package dev.gsm.features.foraging
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ActiveClock
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
@@ -74,18 +77,19 @@ internal class ForagingSession {
         wholeTrees = 0.0
     }
 
-    fun hudLines(price: (String) -> Double?): List<String> {
+    fun hudLines(price: (String) -> Double?): List<HudLine> {
         if (!hasActivity) return emptyList()
         return buildList {
-            if (xp > 0.0) add("foraging xp: ${formatCoins(xp)}${rate(xp)}")
-            val total = totalLogs
-            if (total > 0) add("logs: ${formatCoins(total.toDouble())}${rate(total.toDouble())}")
-            logValue(price).takeIf { it > 0.0 }?.let { add("log value: ${formatCoins(it)}${rate(it)}") }
-            if (trees > 0) add("trees: $trees (${"%.1f".format(java.util.Locale.ROOT, wholeTrees)} whole)")
+            if (xp > 0.0) add(rateLine("foraging xp", xp, FORAGING_XP_COLOR))
+            val total = totalLogs.toDouble()
+            if (total > 0) add(rateLine("logs", total, HudText.VALUE))
+            logValue(price).takeIf { it > 0.0 }?.let { add(rateLine("log value", it, HudText.COINS)) }
+            if (trees > 0) add(treesLine(trees, wholeTrees))
         }
     }
 
-    private fun rate(amount: Double): String = perHour(amount)?.let { " (${formatCoins(it)}/hr)" }.orEmpty()
+    private fun rateLine(label: String, amount: Double, color: Int): HudLine =
+        rateLine(label, formatCoins(amount), perHour(amount)?.let(::formatCoins), color)
 
     private fun activity(now: Long) {
         lastActivity = now
@@ -95,6 +99,7 @@ internal class ForagingSession {
     companion object {
         private const val MAX_IDLE_MILLIS = 60_000L
         private const val ENCHANTED_LOG_UNITS = 160L
+        private const val FORAGING_XP_COLOR = 0xFF00AAAA.toInt()
         private val skillGain = Regex("""\+([\d,]+(?:\.\d+)?) Foraging \(([^)]*)\)""")
         private val treeGift = Regex("""You helped cut ([\d.]+)% of the (.+?) Tree\.""")
         private val logName = Regex("""^(?:Enchanted )?.+ (?:Log|Wood)$""")
@@ -102,6 +107,23 @@ internal class ForagingSession {
         fun isLog(name: String): Boolean = logName.matches(name)
 
         fun logMultiplier(name: String): Long = if (name.startsWith("Enchanted ")) ENCHANTED_LOG_UNITS else 1L
+
+        fun previewLines(): List<HudLine> = listOf(
+            rateLine("foraging xp", "412K", "1.2M", FORAGING_XP_COLOR),
+            rateLine("logs", "18.4K", "52K", HudText.VALUE),
+            rateLine("log value", "210K", "610K", HudText.COINS),
+            treesLine(31, 4.2),
+        )
+
+        private fun rateLine(label: String, amount: String, perHour: String?, color: Int): HudLine {
+            val line = HudText.line(label, amount, color)
+            return if (perHour == null) line else HudLine(line.spans + HudSpan(" ($perHour/hr)", HudText.MUTED))
+        }
+
+        private fun treesLine(trees: Int, wholeTrees: Double): HudLine = HudLine(
+            HudText.line("trees", trees.toString(), HudText.GOOD).spans +
+                HudSpan(" (${"%.1f".format(java.util.Locale.ROOT, wholeTrees)} whole)", HudText.MUTED),
+        )
     }
 }
 

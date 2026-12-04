@@ -9,7 +9,9 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
@@ -24,6 +26,8 @@ import net.minecraft.world.phys.HitResult
 internal object FlowstateHelper : Feature(
     "flowstate_helper", "Flowstate", "flowstate streak and speed bonus", Category.MINING, glaciteIslands,
 ) {
+    private const val MINING_SPEED_COLOR = 0xFFFFAA00.toInt()
+
     private val hud = hud("flowstate_hud", "Flowstate", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf(
         "streak: 123/200",
         "speed: +369",
@@ -39,7 +43,7 @@ internal object FlowstateHelper : Feature(
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, hud, "Flowstate", ::hudLines)
+        HudManager.registerLineHud(this, hud, "Flowstate", preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clear()
@@ -66,15 +70,20 @@ internal object FlowstateHelper : Feature(
 
     private fun breakable(state: BlockState): Boolean = !state.isAir && !state.`is`(Blocks.BEDROCK)
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         val bonusLevel = level ?: return emptyList()
         if (streak.blocks == 0) return emptyList()
-        val now = nowMs()
-        val count = if (streak.blocks < FlowstateLogic.MAX_STREAK) "${streak.blocks}/${FlowstateLogic.MAX_STREAK}" else "${streak.blocks}"
+        return lines(streak.blocks, streak.speedBonus(bonusLevel), (streak.remainingMs(nowMs()) + 999) / 1000)
+    }
+
+    private fun previewLines(): List<HudLine> = lines(123, 369, 7)
+
+    private fun lines(blocks: Int, speedBonus: Int, secondsLeft: Long): List<HudLine> {
+        val count = if (blocks < FlowstateLogic.MAX_STREAK) "$blocks/${FlowstateLogic.MAX_STREAK}" else "$blocks"
         return listOf(
-            "streak: $count",
-            "speed: +${streak.speedBonus(bonusLevel)}",
-            "time left: ${(streak.remainingMs(now) + 999) / 1000}s",
+            HudText.line("streak", count, HudText.progressColor(blocks, FlowstateLogic.MAX_STREAK)),
+            HudText.line("speed", "+$speedBonus", MINING_SPEED_COLOR),
+            HudText.line("time left", "${secondsLeft}s", HudText.AQUA),
         )
     }
 

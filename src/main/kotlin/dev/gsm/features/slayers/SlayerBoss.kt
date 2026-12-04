@@ -6,12 +6,15 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.slayers.SlayerBossLogic.Attunement
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerBossLogic.FightUpdate
 import dev.gsm.features.slayers.SlayerBossLogic.RngMeter
 import dev.gsm.features.slayers.SlayerFight.Highlight
 import dev.gsm.features.slayers.SlayerFight.Shape
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
@@ -27,6 +30,8 @@ internal object SlayerBoss : SlayerFightFeature(
 ) {
     private const val MINIBOSS_COLOR = 0xFFFF933E.toInt()
     private const val SLAIN_COLOR = 0xFFFFD166.toInt()
+    private const val RNG_METER_COLOR = 0xFFFF55FF.toInt()
+    private const val HEALTH_COLOR = HudText.RED
 
     private val bossHud = group("HUD") {
         hud("boss_hud", "Slayer Boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
@@ -52,7 +57,7 @@ internal object SlayerBoss : SlayerFightFeature(
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::trackRngMeter)
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearRngMeters() }
-        HudManager.registerTextHud(this, bossHud, ::hudLines)
+        HudManager.registerLineHud(this, bossHud, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun fightUpdated(update: FightUpdate) {
@@ -121,30 +126,48 @@ internal object SlayerBoss : SlayerFightFeature(
         lastRngFamily = null
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         return buildList {
             SlayerFight.spawnedAtMs?.let { start ->
-                add("Boss: ${SlayerFight.quest?.title.orEmpty()}")
+                add(bossLine(SlayerFight.quest?.title.orEmpty()))
                 val health = SlayerFight.activeBoss?.nametag?.health
-                val hits = hitsShield
-                if (hits != null) add("Hits shield: $hits")
+                hitsShield?.let { add(shieldLine(it)) }
                 if (health != null) {
                     val current = formatCoins(health.current.toDouble())
                     val maximum = health.maximum?.let { "/${formatCoins(it.toDouble())}" }.orEmpty()
-                    add("HP: $current$maximum ❤")
+                    add(HudText.line("HP", "$current$maximum ❤", HEALTH_COLOR))
                 }
-                add("Elapsed: ${formatDuration(nowMs() - start)}")
+                add(elapsedLine(formatDuration(nowMs() - start)))
                 addAll(SlayerFight.bossHudLines())
             }
-            SlayerFight.lastKillMs?.let { add("Last kill: ${SlayerQuestLogic.seconds(it)}") }
+            SlayerFight.lastKillMs?.let { add(HudText.line("Last kill", SlayerQuestLogic.seconds(it))) }
             val family = SlayerFight.questFamily ?: lastRngFamily
             rngMeters[family]?.let { meter ->
-                val xp = meter.storedXp?.let { String.format(Locale.ROOT, "%,d Stored XP", it) }
+                val xp = meter.storedXp?.let(::storedXp)
                 val percent = meter.percent?.let { "${it.toBigDecimal().stripTrailingZeros().toPlainString()}%" }
                 val progress = if (xp != null && percent != null) "$xp ($percent)" else xp ?: percent
-                if (progress != null) add("RNG Meter: $progress")
+                if (progress != null) add(rngMeterLine(progress))
             }
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        bossLine("Voidgloom Seraph IV"),
+        shieldLine(30),
+        elapsedLine("00:17"),
+        InfernoSlayer.attunementHudLine(Attunement.AURIC, InfernoSlayer.DaggerHint.HELD),
+        HudText.line("Last kill", "14.2s"),
+        rngMeterLine(storedXp(12_500)),
+    )
+
+    private fun storedXp(xp: Long): String = String.format(Locale.ROOT, "%,d Stored XP", xp)
+
+    private fun bossLine(title: String): HudLine = HudText.line("Boss", title, SlayerQuestLogic.tierColor(title) ?: HudText.AQUA)
+
+    private fun shieldLine(hits: Int): HudLine = HudText.line("Hits shield", hits.toString(), HudText.WARN)
+
+    private fun elapsedLine(elapsed: String): HudLine = HudText.line("Elapsed", elapsed, HudText.AQUA)
+
+    private fun rngMeterLine(progress: String): HudLine = HudText.line("RNG Meter", progress, RNG_METER_COLOR)
 }

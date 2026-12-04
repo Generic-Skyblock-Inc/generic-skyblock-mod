@@ -17,6 +17,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.mining.MiningWaypointRender.Mark
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
@@ -64,10 +65,20 @@ internal object CrimsonReputation : Feature(
             clearWorld()
             CrimsonDailies.forget()
         }
-        HudManager.registerTextHud(this, reputationHud, title = "Reputation") {
+        HudManager.registerLineHud(this, reputationHud, title = "Reputation", preview = ::previewLines) {
             val quests = if (reputationHelper.value) reputation.hudLines(hideReadyQuests.value) else emptyList()
             quests + CrimsonDailies.hudLines(dailyMinibosses.value, dailyKuudra.value)
         }
+    }
+
+    private fun previewLines(): List<HudLine> {
+        val tracker = ReputationTracker()
+        tracker.updateTab(listOf("Barbarian Reputation:", " 19,130", "Faction Quests:", " ✔ Rescue Mission", " ✖ Slugfish x1"))
+        val dailies = DailyBosses(DailyBossesData(
+            minibosses = CrimsonIsleParser.Boss.entries.take(3).toSet(),
+            kuudra = KuudraChestProfit.Key.entries.take(4).toSet(),
+        ))
+        return tracker.hudLines() + dailies.hudLines(showMinibosses = true, showKuudra = true)
     }
 
     override fun onEnable() {
@@ -145,7 +156,7 @@ internal object CrimsonDailies {
 
     fun questsSeen(names: Set<String>) = update { it.questsSeen(names) }
 
-    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<String> =
+    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<HudLine> =
         if (!showMinibosses && !showKuudra) emptyList() else loaded()?.hudLines(showMinibosses, showKuudra).orEmpty()
 
     fun forget() {

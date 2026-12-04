@@ -1,6 +1,9 @@
 package dev.gsm.features.events
 
 import dev.gsm.features.farming.GardenMenusLogic
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
@@ -199,6 +202,8 @@ internal object ChocolateFactoryStatsLogic {
 
     data class Snapshot(val stats: Stats, val capturedAt: Long)
 
+    private const val CHOCOLATE_COLOR = 0xFFFFAA00.toInt()
+
     private const val INTEGER = """\d+(?:,\d{3})*"""
     private val allTime = Regex("""All-time Chocolate: ($INTEGER)""")
     private val thisPrestige = Regex("""Chocolate this Prestige: ($INTEGER)""")
@@ -260,7 +265,7 @@ internal object ChocolateFactoryStatsLogic {
 
     fun formatTime(millis: Long?): String = if (millis == null) "never" else formatRemaining(millis)
 
-    fun lines(snapshot: Snapshot, now: Long, selected: Set<Line>, hitmanSlotCosts: List<Long> = emptyList()): List<String> {
+    fun lines(snapshot: Snapshot, now: Long, selected: Set<Line>, hitmanSlotCosts: List<Long> = emptyList()): List<HudLine> {
         val stats = snapshot.stats
         val elapsed = (now - snapshot.capturedAt).coerceAtLeast(0)
         val rate = stats.perSecond
@@ -269,56 +274,68 @@ internal object ChocolateFactoryStatsLogic {
         return buildList {
             for (line in Line.entries) {
                 if (line !in selected) continue
-                val text = when (line) {
-                    Line.CHOCOLATE -> chocolate?.let { "Chocolate: ${amount(it)}" }
-                    Line.PER_SECOND -> rate?.let { "Per second: ${amount(it)}" }
-                    Line.PER_HOUR -> rate?.let { "Per hour: ${amount(it * BigDecimal(3_600))}" }
+                val hudLine = when (line) {
+                    Line.CHOCOLATE -> chocolate?.let { chocolateLine("Chocolate", it) }
+                    Line.PER_SECOND -> rate?.let { chocolateLine("Per second", it) }
+                    Line.PER_HOUR -> rate?.let { chocolateLine("Per hour", it * BigDecimal(3_600)) }
                     Line.THIS_PRESTIGE -> stats.thisPrestige?.takeIf { stats.prestigeLevel != 1 }
-                        ?.let { "This prestige: ${amount(extrapolate(it, rate, elapsed))}" }
-                    Line.ALL_TIME -> stats.allTime?.let { "All-time: ${amount(extrapolate(it, rate, elapsed))}" }
-                    Line.PRESTIGE -> percent(prestigeProgress, stats.prestigeCost)?.let { progress ->
-                        val level = stats.prestigeLevel?.let { " (${SkyBlockNumbers.toRomanNumeral(it)})" }.orEmpty()
-                        "Prestige$level: $progress"
-                    }
-                    Line.TIME_TO_PRESTIGE -> stats.prestigeCost?.let {
-                        "Time to prestige: ${formatTime(millisUntil(it, prestigeProgress, rate))}"
-                    }
-                    Line.MULTIPLIER -> stats.multiplier?.let { "Multiplier: ${it.stripTrailingZeros().toPlainString()}x" }
-                    Line.BARN -> stats.barn?.let { "Barn: ${it.current}/${it.max}" }
-                    Line.TIME_TOWER -> stats.towerCharges?.let { charges ->
-                        val status = when (stats.towerStatus) {
-                            ChocolateFactoryLogic.TowerStatus.ACTIVE -> " active"
-                            else -> ""
-                        }
-                        "Time tower: ${charges.current}/${charges.max}$status"
-                    }
-                    Line.LEADERBOARD -> stats.leaderboard?.let { "Leaderboard: #$it" }
-                    Line.BEST_UPGRADE -> stats.bestUpgradeCost?.let {
-                        "Best upgrade in: ${formatTime(millisUntil(it, chocolate, rate))}"
-                    }
-                    Line.HITMAN -> stats.hitman?.let { "hitman: ${it.availableEggs} eggs, ${it.purchasedSlots}/${it.maxSlots} slots" }
-                    Line.HITMAN_FULL -> stats.hitman?.takeIf { HoppityLogic.huntYear(now) != null }?.let { hitmanFillText(ChocolateHitman.fillTime(it, snapshot.capturedAt), now) }
+                        ?.let { chocolateLine("This prestige", extrapolate(it, rate, elapsed)) }
+                    Line.ALL_TIME -> stats.allTime?.let { chocolateLine("All-time", extrapolate(it, rate, elapsed)) }
+                    Line.PRESTIGE -> prestigeRatio(prestigeProgress, stats.prestigeCost)?.let { prestigeLine(stats.prestigeLevel, it) }
+                    Line.TIME_TO_PRESTIGE -> stats.prestigeCost?.let { timeLine("Time to prestige", millisUntil(it, prestigeProgress, rate)) }
+                    Line.MULTIPLIER -> stats.multiplier?.let { HudText.line("Multiplier", "${it.stripTrailingZeros().toPlainString()}x", HudText.AQUA) }
+                    Line.BARN -> stats.barn?.let { HudText.line("Barn", "${it.current}/${it.max}", if (it.current >= it.max) HudText.BAD else HudText.GOOD) }
+                    Line.TIME_TOWER -> stats.towerCharges?.let { towerLine(it, stats.towerStatus) }
+                    Line.LEADERBOARD -> stats.leaderboard?.let { HudText.line("Leaderboard", "#$it", HudText.AQUA) }
+                    Line.BEST_UPGRADE -> stats.bestUpgradeCost?.let { timeLine("Best upgrade in", millisUntil(it, chocolate, rate)) }
+                    Line.HITMAN -> stats.hitman?.let(::hitmanLine)
+                    Line.HITMAN_FULL -> stats.hitman?.takeIf { HoppityLogic.huntYear(now) != null }?.let { hitmanFillLine(ChocolateHitman.fillTime(it, snapshot.capturedAt), now) }
                     Line.HITMAN_COST -> stats.hitman?.let { hitman ->
                         ChocolateHitman.remainingSlotCost(hitmanSlotCosts, hitman.purchasedSlots)?.let {
-                            "hitman slots left: ${hitman.maxSlots - hitman.purchasedSlots}, ${amount(BigDecimal(it))} coins"
+                            HudText.line("hitman slots left", "${hitman.maxSlots - hitman.purchasedSlots}, ${amount(BigDecimal(it))} coins", HudText.COINS)
                         }
                     }
                 }
-                if (text != null) add(text)
+                if (hudLine != null) add(hudLine)
             }
         }
     }
 
-    private fun hitmanFillText(fill: ChocolateHitman.FillTime, now: Long): String = when (fill) {
-        ChocolateHitman.FillTime.Full -> "hitman full"
-        ChocolateHitman.FillTime.AfterHunt -> "hitman wont fill before the hunt ends"
-        is ChocolateHitman.FillTime.At -> "hitman full in: ${formatRemaining(fill.wallMs - now)}"
+    fun chocolateLine(label: String, value: BigDecimal): HudLine = HudText.line(label, amount(value), CHOCOLATE_COLOR)
+
+    fun prestigeLine(level: Int?, ratio: BigDecimal): HudLine {
+        val label = "Prestige" + level?.let { " (${SkyBlockNumbers.toRomanNumeral(it)})" }.orEmpty()
+        val percent = "${(ratio * BigDecimal(100)).setScale(0, RoundingMode.FLOOR).toPlainString()}%"
+        return HudText.line(label, percent, if (ratio >= BigDecimal.ONE) HudText.GOOD else HudText.WARN)
     }
 
-    private fun percent(progress: BigDecimal?, cost: BigDecimal?): String? {
+    fun timeLine(label: String, millis: Long?): HudLine = when {
+        millis == null -> HudText.line(label, formatTime(null), HudText.MUTED)
+        millis <= 0 -> HudText.line(label, formatTime(millis), HudText.GOOD)
+        else -> HudText.line(label, formatTime(millis), HudText.AQUA)
+    }
+
+    private fun towerLine(charges: Ratio, status: ChocolateFactoryLogic.TowerStatus?): HudLine {
+        val line = HudText.line("Time tower", "${charges.current}/${charges.max}", HudText.progressColor(charges.current, charges.max))
+        return if (status == ChocolateFactoryLogic.TowerStatus.ACTIVE) HudLine(line.spans + HudSpan(" active", HudText.GOOD)) else line
+    }
+
+    private fun hitmanLine(hitman: ChocolateHitman.Status): HudLine = HudLine(listOf(
+        HudSpan("hitman: ", HudText.LABEL),
+        HudSpan("${hitman.availableEggs} eggs", if (hitman.availableEggs > 0) HudText.GOOD else HudText.MUTED),
+        HudSpan(", ", HudText.LABEL),
+        HudSpan("${hitman.purchasedSlots}/${hitman.maxSlots} slots", HudText.progressColor(hitman.purchasedSlots, hitman.maxSlots)),
+    ))
+
+    private fun hitmanFillLine(fill: ChocolateHitman.FillTime, now: Long): HudLine = when (fill) {
+        ChocolateHitman.FillTime.Full -> HudText.text("hitman full", HudText.GOOD)
+        ChocolateHitman.FillTime.AfterHunt -> HudText.text("hitman wont fill before the hunt ends", HudText.MUTED)
+        is ChocolateHitman.FillTime.At -> HudText.line("hitman full in", formatRemaining(fill.wallMs - now), HudText.AQUA)
+    }
+
+    private fun prestigeRatio(progress: BigDecimal?, cost: BigDecimal?): BigDecimal? {
         if (progress == null || cost == null || cost.signum() <= 0) return null
-        val ratio = progress.divide(cost, MathContext.DECIMAL64).coerceAtMost(BigDecimal.ONE)
-        return "${(ratio * BigDecimal(100)).setScale(0, RoundingMode.FLOOR).toPlainString()}%"
+        return progress.divide(cost, MathContext.DECIMAL64).coerceAtMost(BigDecimal.ONE)
     }
 
     private fun amount(value: BigDecimal): String = formatCoins(value.toDouble())

@@ -12,7 +12,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import java.text.NumberFormat
 import java.util.Locale
@@ -46,10 +49,10 @@ internal object PestProfitTracker : Feature(
             }
         }
         action("reset", "Reset Pest Profit") { GardenProfileStore.update { it.copy(pestProfit = PestProfitStats()) } }
-        HudManager.registerTextHud(this, display, ::lines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         val stats = GardenProfileStore.current()?.pestProfit ?: return emptyList()
         if (stats.drops.isEmpty() && stats.sprays.isEmpty()) return emptyList()
         val snapshot = GsmMod.prices.currentSnapshot()
@@ -59,13 +62,38 @@ internal object PestProfitTracker : Feature(
         }
         return buildList {
             for (line in summary.lines.take(rows.value.toInt())) {
-                add("${line.item} x${numbers.format(line.amount)}: ${line.value?.let(::formatCoins) ?: "?"}")
+                add(dropLine(line.item, numbers.format(line.amount), line.value?.let(::formatCoins)))
             }
-            add("pests killed: ${numbers.format(summary.kills)}")
-            if (summary.spraysUsed > 0) add("sprays: ${numbers.format(summary.spraysUsed)} (-${formatCoins(summary.sprayCost)})")
-            if (summary.unpriced > 0) add("unpriced: ${summary.unpriced}")
-            val label = if (summary.unpriced > 0) "priced profit" else "profit"
-            add("$label: ${formatCoins(summary.profit)}")
+            add(killsLine(numbers.format(summary.kills)))
+            if (summary.spraysUsed > 0) add(spraysLine(numbers.format(summary.spraysUsed), formatCoins(summary.sprayCost)))
+            if (summary.unpriced > 0) add(HudText.line("unpriced", summary.unpriced.toString(), HudText.WARN))
+            add(profitLine(if (summary.unpriced > 0) "priced profit" else "profit", formatCoins(summary.profit), summary.profit < 0))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        dropLine("Enchanted Potato", "1,920", "1.1M"),
+        dropLine("Mutant Nether Wart", "9", "800k"),
+        killsLine("34"),
+        spraysLine("3", "90k"),
+        profitLine("profit", "1.8M", loss = false),
+    )
+
+    private fun dropLine(item: String, amount: String, coins: String?): HudLine = HudLine(listOf(
+        HudSpan("$item x$amount: ", HudText.LABEL),
+        if (coins != null) HudSpan(coins, HudText.COINS) else HudSpan("?", HudText.MUTED),
+    ))
+
+    private fun killsLine(kills: String): HudLine = HudText.line("pests killed", kills, PEST_COLOR)
+
+    private fun spraysLine(sprays: String, cost: String): HudLine = HudLine(listOf(
+        HudSpan("sprays: ", HudText.LABEL),
+        HudSpan(sprays, HudText.VALUE),
+        HudSpan(" (-$cost)", HudText.BAD),
+    ))
+
+    private fun profitLine(label: String, coins: String, loss: Boolean): HudLine =
+        HudText.line(label, coins, if (loss) HudText.BAD else HudText.COINS)
+
+    private const val PEST_COLOR = 0xFF00AA00.toInt()
 }

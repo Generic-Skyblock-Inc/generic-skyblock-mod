@@ -12,6 +12,8 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.BazaarOrderTrackerLogic.Order
 import dev.gsm.features.economy.BazaarOrderTrackerLogic.OrderKey
+import dev.gsm.features.economy.BazaarOrderTrackerLogic.OrderType
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -51,7 +53,7 @@ internal object BazaarOrderTracker : Feature(
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events) { event -> tick(event.client) }
-        HudManager.registerTextHud(this, display, title = "Bazaar Orders", linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, display, title = "Bazaar Orders", preview = ::previewLines, lines = ::hudLines)
     }
 
     private fun current(): List<Order> = orders ?: store.load().also { orders = it }
@@ -110,7 +112,12 @@ internal object BazaarOrderTracker : Feature(
     private fun quote(snapshot: Snapshot, order: Order) =
         SkyBlockNumbers.candidateMarketIds(order.product).firstNotNullOfOrNull(snapshot.bazaar::get)
 
-    private fun hudLines(): List<String> {
+    private fun previewLines(): List<HudLine> = listOf(
+        BazaarOrderTrackerLogic.hudLine(Order(OrderType.BUY, "Enchanted Coal", 640, 19.3), outdated = true),
+        BazaarOrderTrackerLogic.hudLine(Order(OrderType.SELL, "Enchanted Iron", 64, 412.5, full = true), outdated = false),
+    )
+
+    private fun hudLines(): List<HudLine> {
         val snapshot = GsmMod.prices.currentSnapshot()
         return current().take(maxLines.value.toInt()).map { order ->
             BazaarOrderTrackerLogic.hudLine(order, BazaarOrderTrackerLogic.isOutdated(order, quote(snapshot, order)))

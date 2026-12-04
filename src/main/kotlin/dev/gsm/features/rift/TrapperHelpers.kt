@@ -19,7 +19,10 @@ import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.features.rift.TrapperLogic.Animal
 import dev.gsm.features.rift.TrapperQuest.Status
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -63,7 +66,7 @@ internal object TrapperHelpers : Feature(
         "total pelts: 1,240", "total quests: 96, kills 90, died 6", "trackable 40, untrackable 30, elusive 2",
     ))
 
-    private data class Destination(val label: String, val x: Double, val z: Double)
+    private data class Destination(val label: HudLine, val x: Double, val z: Double)
 
     private val logger = LoggerFactory.getLogger("GSM Trapper")
     private val totalsStore by lazy { TrapperTotalsStore(GsmPaths.default.run { resolveFile(trapperTrackerFile) }) }
@@ -98,7 +101,7 @@ internal object TrapperHelpers : Feature(
             trackerKey = null
             clear()
         }
-        HudManager.registerTextHud(this, display, ::hudLines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clear()
@@ -184,32 +187,51 @@ internal object TrapperHelpers : Feature(
         else -> null
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.FARMING_ISLANDS) return emptyList()
         val now = nowMs()
         val player = Minecraft.getInstance().player
         return buildList {
             add(when (quest.status(now)) {
-                Status.ACTIVE -> "Trapper: active"
-                Status.WAITING -> "Trapper: ${ceil(quest.cooldownLeftMs(now) / 1_000.0).toInt()}s"
-                Status.READY -> "Trapper: ready"
+                Status.ACTIVE -> HudText.line("Trapper", "active", HudText.GOOD)
+                Status.WAITING -> HudText.line("Trapper", "${ceil(quest.cooldownLeftMs(now) / 1_000.0).toInt()}s", HudText.WARN)
+                Status.READY -> HudText.line("Trapper", "ready", HudText.GOOD)
             })
             if (peltTracker.value) addAll(session.lines(now))
             if (totalTracker.value) activeTracker()?.let { addAll(it.lines()) }
             if (!quest.isActive) return@buildList
-            quest.rarity?.let { add("Animal: $it") }
-            val destination = target?.let { Destination("Found", it.x, it.z) }
-                ?: quest.area?.let { Destination("Area: ${it.label}", it.x + 0.5, it.z + 0.5) }
+            quest.rarity?.let { add(animalLine(it)) }
+            val destination = target?.let { Destination(HudText.text("Found", HudText.GOOD), it.x, it.z) }
+                ?: quest.area?.let { Destination(areaLine(it.label), it.x + 0.5, it.z + 0.5) }
             if (player != null && destination != null) {
                 val dx = destination.x - player.x
                 val dz = destination.z - player.z
-                add("${destination.label} ${TrapperLogic.horizontalDistance(dx, dz)}m ${TrapperLogic.heading(dx, dz)}")
+                add(directionLine(destination.label, TrapperLogic.horizontalDistance(dx, dz), TrapperLogic.heading(dx, dz)))
             } else {
-                quest.areaName?.let { add("Area: $it") }
+                quest.areaName?.let { add(areaLine(it)) }
             }
-            quest.targetY?.let { add("Height: y $it") }
+            quest.targetY?.let { add(heightLine(it)) }
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        HudText.line("Trapper", "active", HudText.GOOD),
+        animalLine("TRACKABLE"),
+        directionLine(areaLine(TrapperLogic.MobArea.DESERT_MOUNTAIN.label), 85, "NE"),
+        heightLine(92),
+        TrapperLogic.peltsLine("total pelts", 1_240, null),
+        TrapperLogic.questsLine("total quests", 96, 90, 6),
+        TrapperLogic.raritiesLine(listOf("TRACKABLE" to 40, "UNTRACKABLE" to 30, "ELUSIVE" to 2)),
+    )
+
+    private fun animalLine(rarity: String): HudLine = HudText.line("Animal", rarity, TrapperLogic.rarityColor(rarity) ?: HudText.VALUE)
+
+    private fun areaLine(name: String): HudLine = HudText.line("Area", name)
+
+    private fun directionLine(destination: HudLine, distance: Int, heading: String): HudLine =
+        HudLine(destination.spans + HudSpan(" ${distance}m $heading", HudText.AQUA))
+
+    private fun heightLine(y: Int): HudLine = HudText.line("Height", "y $y", HudText.AQUA)
 
     private fun activeTracker(): TrapperTracker? {
         val name = profile ?: return null

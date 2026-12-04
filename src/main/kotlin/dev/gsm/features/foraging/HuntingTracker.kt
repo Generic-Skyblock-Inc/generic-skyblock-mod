@@ -88,10 +88,10 @@ internal object HuntingTracker : Feature(
             progress.clear()
             pendingFusion = null
         }
-        HudManager.registerTextHud(this, shardHud, "shard tracker") {
+        HudManager.registerLineHud(this, shardHud, "shard tracker", preview = { ShardSession.previewLines() }) {
             if (shardTracker.value && GsmMod.skyBlock.inSkyBlock) session.hudLines(shardRows.value.toInt(), ::sellPrice) else emptyList()
         }
-        HudManager.registerTextHud(this, safariHud, "safari shards") {
+        HudManager.registerLineHud(this, safariHud, "safari shards", preview = SafariChecklist::previewLines) {
             if (safariChecklist.value && GsmMod.skyBlock.island == SkyBlockIsland.CRITTER_SAFARI) {
                 activeProgress()?.let(SafariChecklist::lines).orEmpty()
             } else emptyList()

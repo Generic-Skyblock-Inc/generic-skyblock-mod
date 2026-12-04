@@ -1,6 +1,9 @@
 package dev.gsm.features.foraging
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ActiveClock
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.SortedMapStore
@@ -12,12 +15,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
 import java.nio.file.Path
 
-internal enum class ShardRarity(val letter: Char, val levelCosts: List<Int>) {
-    COMMON('C', listOf(1, 3, 5, 6, 7, 8, 10, 14, 18, 24)),
-    UNCOMMON('U', listOf(1, 2, 3, 4, 5, 6, 7, 8, 12, 16)),
-    RARE('R', listOf(1, 2, 3, 3, 4, 4, 5, 6, 8, 12)),
-    EPIC('E', listOf(1, 1, 2, 2, 3, 3, 4, 4, 5, 7)),
-    LEGENDARY('L', listOf(1, 1, 1, 2, 2, 2, 3, 3, 4, 5));
+internal enum class ShardRarity(val letter: Char, val levelCosts: List<Int>, val color: Int) {
+    COMMON('C', listOf(1, 3, 5, 6, 7, 8, 10, 14, 18, 24), 0xFFFFFFFF.toInt()),
+    UNCOMMON('U', listOf(1, 2, 3, 4, 5, 6, 7, 8, 12, 16), 0xFF55FF55.toInt()),
+    RARE('R', listOf(1, 2, 3, 3, 4, 4, 5, 6, 8, 12), 0xFF5555FF.toInt()),
+    EPIC('E', listOf(1, 1, 2, 2, 3, 3, 4, 4, 5, 7), 0xFFAA00AA.toInt()),
+    LEGENDARY('L', listOf(1, 1, 1, 2, 2, 2, 3, 3, 4, 5), 0xFFFFAA00.toInt());
 
     companion object {
         fun named(name: String): ShardRarity? = entries.firstOrNull { it.name == name.uppercase() }
@@ -259,21 +262,39 @@ internal class ShardSession {
         clock.reset()
     }
 
-    fun hudLines(rows: Int, price: (String) -> Double?): List<String> {
+    fun hudLines(rows: Int, price: (String) -> Double?): List<HudLine> {
         if (!hasActivity) return emptyList()
         val value = value(price)
         return buildList {
-            for ((name, amount) in shards().take(rows)) {
-                val worth = price(name)?.let { " (${formatCoins(it * amount)})" }.orEmpty()
-                add("$name: $amount$worth")
-            }
-            add("shards: $total${perHour(total.toDouble())?.let { " (${formatCoins(it)}/hr)" }.orEmpty()}")
-            add("profit: ${formatCoins(value)}${perHour(value)?.let { " (${formatCoins(it)}/hr)" }.orEmpty()}")
+            for ((name, amount) in shards().take(rows)) add(shardLine(name, amount, price(name)?.let { formatCoins(it * amount) }))
+            add(shardsLine(total.toString(), perHour(total.toDouble())?.let(::formatCoins)))
+            add(profitLine(formatCoins(value), perHour(value)?.let(::formatCoins)))
         }
     }
 
-    private companion object {
-        const val MAX_IDLE_MILLIS = 5 * 60_000L
+    companion object {
+        private const val MAX_IDLE_MILLIS = 5 * 60_000L
+
+        fun previewLines(): List<HudLine> = listOf(
+            shardLine("Bluebird", 14, "42K"),
+            shardLine("Parakeet", 6, "31K"),
+            shardsLine("20", "96"),
+            profitLine("73K", "350K"),
+        )
+
+        private fun shardLine(name: String, amount: Int, worth: String?): HudLine {
+            val line = HudText.line(name, amount.toString())
+            return if (worth == null) line else HudLine(line.spans + HudSpan(" ($worth)", HudText.COINS))
+        }
+
+        private fun shardsLine(total: String, perHour: String?): HudLine =
+            withRate(HudText.line("shards", total, HudText.AQUA), perHour)
+
+        private fun profitLine(profit: String, perHour: String?): HudLine =
+            withRate(HudText.line("profit", profit, HudText.COINS), perHour)
+
+        private fun withRate(line: HudLine, perHour: String?): HudLine =
+            if (perHour == null) line else HudLine(line.spans + HudSpan(" ($perHour/hr)", HudText.MUTED))
     }
 }
 
@@ -320,22 +341,40 @@ internal enum class SafariShard(val shard: String, val biome: SafariBiome, val r
 }
 
 internal object SafariChecklist {
-    fun lines(progress: Map<String, ShardProgress>): List<String> {
-        if (progress.isEmpty()) return listOf("open your attribute menu to sync")
+    private const val UNSYNCED = "open your attribute menu to sync"
+
+    fun lines(progress: Map<String, ShardProgress>): List<HudLine> {
+        if (progress.isEmpty()) return listOf(HudText.text(UNSYNCED, HudText.WARN))
         return buildList {
             for (biome in SafariBiome.entries) {
                 val shards = SafariShard.entries.filter { it.biome == biome }
                 val needed = shards.filter { progress[it.shard]?.maxed != true }
-                add("${biome.label}: ${shards.size - needed.size}/${shards.size}")
-                for (shard in needed) add("  ${shard.shard}: ${status(shard, progress[shard.shard])}")
+                add(biomeLine(biome, shards.size - needed.size, shards.size))
+                for (shard in needed) add(shardLine(shard, progress[shard.shard]))
             }
         }
     }
 
-    private fun status(shard: SafariShard, progress: ShardProgress?): String {
-        if (progress == null) return "?"
+    fun previewLines(): List<HudLine> = listOf(
+        biomeLine(SafariBiome.CAVERN, 7, 9),
+        shardLine(SafariShard.ROCKMITE, ShardProgress(level = 4)),
+        shardLine(SafariShard.GEMZIE, null),
+        biomeLine(SafariBiome.FOREST, 9, 9),
+    )
+
+    private fun biomeLine(biome: SafariBiome, done: Int, total: Int): HudLine =
+        HudText.line(biome.label, "$done/$total", HudText.progressColor(done, total))
+
+    private fun shardLine(shard: SafariShard, progress: ShardProgress?): HudLine {
+        val name = HudSpan("  ${shard.shard}", shard.rarity.color)
+        val separator = HudSpan(": ", HudText.LABEL)
+        if (progress == null) return HudLine(listOf(name, separator, HudSpan("?", HudText.MUTED)))
         val toMax = ShardMath.toMax(progress.rarity ?: shard.rarity, progress.level, progress.toNext)
-        return "${progress.level}/${ShardMath.MAX_LEVEL} ($toMax to max)"
+        return HudLine(listOf(
+            name, separator,
+            HudSpan("${progress.level}/${ShardMath.MAX_LEVEL}", HudText.progressColor(progress.level, ShardMath.MAX_LEVEL)),
+            HudSpan(" ($toMax to max)", HudText.MUTED),
+        ))
     }
 }
 

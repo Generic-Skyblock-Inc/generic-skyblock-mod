@@ -14,7 +14,10 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.score.DungeonScore as ScoreHud
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
@@ -68,25 +71,25 @@ internal object DungeonTimers : Feature(
             clearRun()
             requeueCooldown.clear()
         }
-        HudManager.registerTextHud(this, abilityHud, everyFrame = true) {
-            if (!abilities.value || !inCatacombs()) return@registerTextHud emptyList()
-            classAbilities.active(nowMs()).map { (ability, remaining) ->
-                "${ability.label.lowercase(Locale.ROOT)}: ${RunClock.formatSeconds(remaining)}"
-            }
+        HudManager.registerLineHud(this, abilityHud, everyFrame = true, preview = {
+            listOf(abilityLine(ClassAbility.GUIDED_SHEEP, 12_400))
+        }) {
+            if (!abilities.value || !inCatacombs()) return@registerLineHud emptyList()
+            classAbilities.active(nowMs()).map { (ability, remaining) -> abilityLine(ability, remaining) }
         }
-        HudManager.registerTextHud(this, springHud) {
-            if (!springBoots.value || spring.blocks <= 0f) return@registerTextHud emptyList()
-            listOf("spring: ${spring.percent.toInt()}% (${spring.blocks.toString().removeSuffix(".0")} blocks)")
+        HudManager.registerLineHud(this, springHud, preview = { listOf(springLine(54, 33f)) }) {
+            if (!springBoots.value || spring.blocks <= 0f) return@registerLineHud emptyList()
+            listOf(springLine(spring.percent.toInt(), spring.blocks))
         }
-        HudManager.registerTextHud(this, keyHud) {
-            if (!keyTimer.value || !inCatacombs()) return@registerTextHud emptyList()
-            keyHold.held(nowMs()).map { (kind, held) -> "${kind.name.lowercase()} key: ${held / 1000}s" }
+        HudManager.registerLineHud(this, keyHud, preview = { listOf(keyLine(DoorKind.WITHER, 14_000)) }) {
+            if (!keyTimer.value || !inCatacombs()) return@registerLineHud emptyList()
+            keyHold.held(nowMs()).map { (kind, held) -> keyLine(kind, held) }
         }
-        HudManager.registerTextHud(this, runHud, everyFrame = true, linesProvider = ::runLines)
-        HudManager.registerTextHud(this, requeueHud) {
+        HudManager.registerLineHud(this, runHud, everyFrame = true, preview = ::runPreview, lines = ::runLines)
+        HudManager.registerLineHud(this, requeueHud, preview = { listOf(requeueLine(24_000)) }) {
             val remaining = requeueCooldown.remaining(nowMs())?.takeIf { requeue.value && GsmMod.skyBlock.inSkyBlock }
-                ?: return@registerTextHud emptyList()
-            listOf("requeue: ${(remaining + 999) / 1000}s")
+                ?: return@registerLineHud emptyList()
+            listOf(requeueLine(remaining))
         }
     }
 
@@ -140,18 +143,62 @@ internal object DungeonTimers : Feature(
     private fun wearingSpringBoots(player: LocalPlayer): Boolean =
         SkyBlockItemUtil.metadata(player.getItemBySlot(EquipmentSlot.FEET)).id == SPRING_BOOTS
 
-    private fun runLines(): List<String> {
+    private fun runLines(): List<HudLine> {
         if (!runTimer.value || !inCatacombs() || DungeonState.progress == null) return emptyList()
         val real = DungeonState.realElapsedMs() ?: return emptyList()
         val scoreboard = DungeonState.scoreboardSeconds
         return listOfNotNull(
-            "real: ${RunClock.format(real)}",
-            "in game: ${scoreboard / 60}:${(scoreboard % 60).toString().padStart(2, '0')}",
-            RunClock.lagMs(real, scoreboard)?.let { "lag: ${RunClock.formatSeconds(it)}" },
-            solo.clearedAtMs?.let { "solo 300: ${RunClock.format(it)}" },
+            realLine(real),
+            inGameLine(scoreboard),
+            RunClock.lagMs(real, scoreboard)?.let(::lagLine),
+            solo.clearedAtMs?.let(::soloLine),
         )
     }
 
+    private fun runPreview(): List<HudLine> =
+        listOf(realLine(312_300), inGameLine(308), lagLine(3_300), soloLine(295_100))
+
+    private fun abilityLine(ability: ClassAbility, remainingMs: Long): HudLine =
+        HudText.line(ability.label.lowercase(Locale.ROOT), RunClock.formatSeconds(remainingMs), HudText.WARN)
+
+    private fun springLine(percent: Int, blocks: Float): HudLine = HudLine(listOf(
+        HudSpan("spring: ", HudText.LABEL),
+        HudSpan("$percent%", chargeColor(percent)),
+        HudSpan(" (${blocks.toString().removeSuffix(".0")} blocks)", HudText.MUTED),
+    ))
+
+    private fun chargeColor(percent: Int): Int = when {
+        percent >= FULL_CHARGE_PERCENT -> HudText.GOOD
+        percent >= HALF_CHARGE_PERCENT -> HudText.WARN
+        else -> HudText.BAD
+    }
+
+    private fun keyLine(kind: DoorKind, heldMs: Long): HudLine = HudLine(listOf(
+        HudSpan("${kind.name.lowercase()} key", keyColor(kind)),
+        HudSpan(": ", HudText.LABEL),
+        HudSpan("${heldMs / 1000}s", HudText.AQUA),
+    ))
+
+    private fun keyColor(kind: DoorKind): Int = when (kind) {
+        DoorKind.WITHER -> WITHER_KEY_COLOR
+        DoorKind.BLOOD -> BLOOD_KEY_COLOR
+    }
+
+    private fun requeueLine(remainingMs: Long): HudLine = HudText.line("requeue", "${(remainingMs + 999) / 1000}s", HudText.WARN)
+
+    private fun realLine(realMs: Long): HudLine = HudText.line("real", RunClock.format(realMs), HudText.AQUA)
+
+    private fun inGameLine(seconds: Int): HudLine =
+        HudText.line("in game", "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}")
+
+    private fun lagLine(lagMs: Long): HudLine = HudText.line("lag", RunClock.formatSeconds(lagMs), HudText.WARN)
+
+    private fun soloLine(clearedMs: Long): HudLine = HudText.line("solo 300", RunClock.format(clearedMs), HudText.GOOD)
+
     private const val SPRING_BOOTS = "SPRING_BOOTS"
+    private const val FULL_CHARGE_PERCENT = 100
+    private const val HALF_CHARGE_PERCENT = 50
+    private const val WITHER_KEY_COLOR = 0xFF555555.toInt()
+    private const val BLOOD_KEY_COLOR = 0xFFFF5555.toInt()
     private const val OWN_SOUND_RANGE_SQ = 9.0
 }

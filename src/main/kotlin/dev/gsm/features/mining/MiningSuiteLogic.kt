@@ -16,8 +16,8 @@ internal object MiningSuiteLogic {
         NOT_FOUND("Not Found"), FOUND("Found"), PLACED("Placed"),
     }
 
-    enum class Powder(val label: String) {
-        MITHRIL("Mithril"), GEMSTONE("Gemstone"), GLACITE("Glacite"),
+    enum class Powder(val label: String, val color: Int) {
+        MITHRIL("Mithril", 0xFF00AA00.toInt()), GEMSTONE("Gemstone", 0xFFFF55FF.toInt()), GLACITE("Glacite", 0xFF55FFFF.toInt()),
     }
 
     sealed interface ForgeStatus {

@@ -3,7 +3,11 @@ package dev.gsm.features.mining
 import dev.gsm.GsmMod
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.mining.MiningSuiteLogic.Powder
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
 import java.util.EnumMap
 
@@ -120,4 +124,23 @@ internal object MiningLoot {
     private const val ENCHANTED_BOOK = "Enchanted Book"
     private const val ITEM_INDENT = "    "
     private const val SEPARATOR = '▬'
+}
+
+internal object MiningProfitLines {
+    fun loot(total: Double, unpriced: Long): HudLine = HudLine(buildList {
+        addAll(HudText.line("loot", formatCoins(total), HudText.COINS).spans)
+        if (unpriced > 0) add(HudSpan(" ($unpriced unpriced)", HudText.MUTED))
+    })
+
+    fun cost(label: String, cost: Double, detail: String? = null): HudLine = HudLine(buildList {
+        addAll(HudText.line(label, "-${formatCoins(cost)}", HudText.BAD).spans)
+        detail?.let { add(HudSpan(" ($it)", HudText.MUTED)) }
+    })
+
+    fun profit(profit: Double, detail: String? = null): HudLine = HudLine(buildList {
+        addAll(HudText.line("profit", formatCoins(profit), if (profit < 0) HudText.BAD else HudText.COINS).spans)
+        detail?.let { add(HudSpan(" ($it)", HudText.MUTED)) }
+    })
+
+    fun glacitePowder(amount: Long): HudLine = HudText.line("glacite powder", formatCoins(amount.toDouble()), Powder.GLACITE.color)
 }

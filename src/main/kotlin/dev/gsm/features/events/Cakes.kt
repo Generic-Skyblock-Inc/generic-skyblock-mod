@@ -11,6 +11,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
@@ -50,7 +51,7 @@ internal object Cakes : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             clearTimers()
         }
-        HudManager.registerTextHud(this, cakesHud, ::hudLines)
+        HudManager.registerLineHud(this, cakesHud, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clearTimers()
@@ -161,11 +162,15 @@ internal object Cakes : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         return CakeLogic.centuryCakeLines(cakes?.centuryCakes.orEmpty(), System.currentTimeMillis())
     }
 
+    private fun previewLines(): List<HudLine> =
+        listOf(CakeLogic.activeCakesLine(14), CakeLogic.nextCakeLine(PREVIEW_NEXT_CAKE_MS, "Strength"))
+
+    private const val PREVIEW_NEXT_CAKE_MS = 302 * 60_000L
     private const val BAKER_TITLE = "Baker"
     private const val CAKE_BAG_TITLE = "New Year Cake Bag"
     private const val AUCTIONS_TITLE = "Auctions"

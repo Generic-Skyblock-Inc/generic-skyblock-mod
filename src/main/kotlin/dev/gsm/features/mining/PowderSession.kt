@@ -11,7 +11,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.MiningSuiteLogic.Powder
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 
@@ -53,7 +56,7 @@ internal object PowderSession : Feature(
             powder.leaveWorld(nowMs())
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, powderHud, "Powder session", ::powderDisplay)
+        HudManager.registerLineHud(this, powderHud, "Powder session", preview = ::previewLines, lines = ::powderDisplay)
     }
 
     override fun onEnable() {
@@ -62,29 +65,53 @@ internal object PowderSession : Feature(
 
     override fun onDisable() = clear()
 
-    private fun powderDisplay(): List<String> {
+    private fun powderDisplay(): List<HudLine> {
         if (!powder.hasActivity && chestRewards.chests == 0L) return emptyList()
         val now = nowMs()
         return buildList {
             for (type in Powder.entries) {
                 val gain = formatCoins(powder.gained(type).toDouble())
                 val rate = powder.hourlyRate(type, now)?.let { "${formatCoins(it)}/hr" } ?: "-"
-                add("${type.label}: +$gain ($rate)")
+                add(powderLine(type, gain, rate))
             }
-            add("Chests opened: ${powder.chestsOpened}")
+            add(HudText.line("Chests opened", powder.chestsOpened.toString()))
             if (chestRewards.chests == 0L) return@buildList
             for (type in Powder.entries) {
                 val each = chestRewards.perChest(type)?.takeIf { it > 0 } ?: continue
-                add("per chest: ${formatCoins(each.toDouble())} ${type.label.lowercase()}")
+                add(perChestLine(formatCoins(each.toDouble()), type))
             }
             val value = chestRewards.loot.value(MiningLoot::unitPrice).total
-            val rate = powder.hourly(value, now)?.let { " (${formatCoins(it)}/hr)" }.orEmpty()
-            add("chest loot: ${formatCoins(value)}$rate")
+            add(chestLootLine(formatCoins(value), powder.hourly(value, now)?.let(::formatCoins)))
             for ((name, count) in chestRewards.loot.mostValuable(chestLootRows.value.toInt(), MiningLoot::unitPrice)) {
-                add("${name.lowercase()}: ${formatCoins(count.toDouble())}")
+                add(HudText.line(name.lowercase(), formatCoins(count.toDouble())))
             }
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        powderLine(Powder.MITHRIL, "2,500", "5,000/hr"),
+        powderLine(Powder.GEMSTONE, "15,000", "30,000/hr"),
+        powderLine(Powder.GLACITE, "0", "0/hr"),
+        HudText.line("Chests opened", "12"),
+        perChestLine("1,250", Powder.GEMSTONE),
+        chestLootLine("1.2M", "2.4M"),
+        HudText.line("fine ruby gemstone", "4"),
+    )
+
+    private fun powderLine(type: Powder, gain: String, rate: String): HudLine = HudLine(listOf(
+        HudSpan("${type.label}: ", type.color),
+        HudSpan("+$gain", HudText.VALUE),
+        HudSpan(" ($rate)", HudText.MUTED),
+    ))
+
+    private fun perChestLine(amount: String, type: Powder): HudLine = HudLine(
+        HudText.line("per chest", "$amount ").spans + HudSpan(type.label.lowercase(), type.color),
+    )
+
+    private fun chestLootLine(value: String, hourly: String?): HudLine = HudLine(buildList {
+        addAll(HudText.line("chest loot", value, HudText.COINS).spans)
+        hourly?.let { add(HudSpan(" ($it/hr)", HudText.MUTED)) }
+    })
 
     private fun clear() {
         powder.reset(nowMs())

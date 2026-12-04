@@ -33,7 +33,10 @@ import dev.gsm.features.general.PetTracker
 import dev.gsm.features.general.PreviousServersLogic
 import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -185,7 +188,7 @@ internal object Diana : Feature(
             }
             InteractionResult.PASS
         }
-        HudManager.registerTextHud(this, dianaHud, "diana", ::hudLines)
+        HudManager.registerLineHud(this, dianaHud, "diana", preview = ::previewLines, lines = ::hudLines)
     }
 
     private fun warpToGuess() {
@@ -527,7 +530,7 @@ internal object Diana : Feature(
 
     private fun hasSpade(player: Player) = (0 until HOTBAR_SIZE).any { SkyBlockItemUtil.metadata(player.inventory.getItem(it)).id in SPADES }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         val current = session
         if (current == DianaLogic.Session()) return emptyList()
         val prices = GsmMod.prices.snapshot
@@ -535,23 +538,51 @@ internal object Diana : Feature(
             .sortedByDescending { it.third ?: 0.0 }
         val profit = current.coins + loot.sumOf { it.third ?: 0.0 }
         return buildList {
-            current.chain?.let { add("chain: ${it.current}/${it.total}") }
-            add("burrows: ${current.burrows}")
-            add("mobs: ${current.totalMobs}")
+            current.chain?.let { add(chainLine(it.current, it.total)) }
+            add(HudText.line("burrows", current.burrows.toString(), HudText.AQUA))
+            add(HudText.line("mobs", current.totalMobs.toString(), HudText.AQUA))
             for (creature in Creature.entries.filter(Creature::rare)) {
                 val count = current.mobs[creature] ?: 0
                 if (count == 0 && current.mobsSinceRare.isEmpty()) continue
                 val share = if (mobPercentages.value) DianaLogic.percentOf(count, current.totalMobs)?.let { ", $it" }.orEmpty() else ""
-                add("${creature.displayName.lowercase()}: $count (${current.since(creature)} since$share)")
+                add(rareMobLine(creature, count, current.since(creature), share))
             }
             if (showLoot.value) {
-                for ((drop, amount, value) in loot) add("${drop.displayName.lowercase()} x$amount: ${value?.let(::formatCoins) ?: "?"}")
+                for ((drop, amount, value) in loot) add(lootLine(drop, amount, value))
             }
-            if (current.coins > 0) add("coins: ${formatCoins(current.coins.toDouble())}")
-            add("profit: ${formatCoins(profit)}")
-            if (current.burrows > 0) add("per burrow: ${formatCoins(profit / current.burrows)}")
+            if (current.coins > 0) add(coinsLine("coins", current.coins.toDouble()))
+            add(coinsLine("profit", profit))
+            if (current.burrows > 0) add(coinsLine("per burrow", profit / current.burrows))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        chainLine(2, 4),
+        HudText.line("burrows", "12", HudText.AQUA),
+        HudText.line("mobs", "23", HudText.AQUA),
+        rareMobLine(Creature.MINOS_INQUISITOR, 1, 4, ""),
+        lootLine(DianaLogic.Drop.GRIFFIN_FEATHER, 3, 45_000.0),
+        lootLine(DianaLogic.Drop.MINOS_RELIC, 1, 1_200_000.0),
+        coinsLine("coins", 340_000.0),
+        coinsLine("profit", 1_600_000.0),
+        coinsLine("per burrow", 133_000.0),
+    )
+
+    private fun chainLine(current: Int, total: Int): HudLine = HudText.line("chain", "$current/$total", HudText.progressColor(current, total))
+
+    private fun rareMobLine(creature: Creature, count: Int, since: Int, share: String): HudLine = HudLine(listOf(
+        HudSpan("${creature.displayName.lowercase()}: ", HudText.LABEL),
+        HudSpan(count.toString(), if (count > 0) HudText.GOOD else HudText.MUTED),
+        HudSpan(" ($since since$share)", HudText.MUTED),
+    ))
+
+    private fun lootLine(drop: DianaLogic.Drop, amount: Int, value: Double?): HudLine {
+        val label = "${drop.displayName.lowercase()} x$amount"
+        return if (value == null) HudText.line(label, "?", HudText.MUTED) else HudText.line(label, formatCoins(value), HudText.COINS)
+    }
+
+    private fun coinsLine(label: String, coins: Double): HudLine =
+        HudText.line(label, formatCoins(coins), if (coins < 0) HudText.BAD else HudText.COINS)
 
     private fun findRareMobs(player: LocalPlayer, level: ClientLevel) {
         if (!highlightRareMobs.value) {

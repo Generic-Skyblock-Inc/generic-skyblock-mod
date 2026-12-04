@@ -24,7 +24,9 @@ import dev.gsm.features.farming.GreenhouseLogic.Corner
 import dev.gsm.features.farming.GreenhouseLogic.Layout
 import dev.gsm.features.farming.GreenhouseLogic.Marker
 import dev.gsm.features.farming.GreenhouseLogic.MarkerKind
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -118,13 +120,18 @@ internal object Greenhouse : Feature(
             dnaHint = null
             GardenProfileStore.worldChanged()
         }
-        HudManager.registerTextHud(this, growthHud) {
-            if (!growthReminder.value) return@registerTextHud emptyList()
-            val at = GardenProfileStore.current()?.greenhouseNextStageAt ?: return@registerTextHud emptyList()
-            val left = at - System.currentTimeMillis()
-            listOf(if (left <= 0) "Next growth stage: ready" else "Next growth stage: ${FarmingStatsLogic.span(left)}")
-        }
+        HudManager.registerLineHud(this, growthHud, preview = { listOf(growthLine(GROWTH_PREVIEW_MS)) }, lines = ::growthLines)
     }
+
+    private fun growthLines(): List<HudLine> {
+        if (!growthReminder.value) return emptyList()
+        val at = GardenProfileStore.current()?.greenhouseNextStageAt ?: return emptyList()
+        return listOf(growthLine(at - System.currentTimeMillis()))
+    }
+
+    private fun growthLine(left: Long): HudLine =
+        if (left <= 0) HudText.line(GROWTH_LABEL, "ready", HudText.GOOD)
+        else HudText.line(GROWTH_LABEL, FarmingStatsLogic.span(left), HudText.AQUA)
 
     override fun onDisable() {
         preview = null
@@ -325,4 +332,6 @@ internal object Greenhouse : Feature(
     private const val PHANTOM_MANY = 0xFFFF55
     private const val GROWTH_SYNC_TOLERANCE_MS = 5_000L
     private const val GROWTH_STALE_MS = 60 * 60_000L
+    private const val GROWTH_PREVIEW_MS = 72 * 60_000L
+    private const val GROWTH_LABEL = "Next growth stage"
 }

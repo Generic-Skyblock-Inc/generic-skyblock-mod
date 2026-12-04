@@ -15,7 +15,10 @@ import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.fishing.FishingHelpersLogic.GoldenFishStatus
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -65,7 +68,7 @@ internal object GoldenFish : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, display, "Golden Fish", ::lines)
+        HudManager.registerLineHud(this, display, "Golden Fish", preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() = clear()
@@ -107,33 +110,51 @@ internal object GoldenFish : Feature(
         entity = candidates.firstOrNull { it.id == id }
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         if (!timer.value || !onCrimsonIsle()) return emptyList()
         val now = nowMs()
         val status = goldenFish.status(now, goldfinLevel.value.roundToInt())
         if (status == GoldenFishStatus.NotFishing && Minecraft.getInstance().player?.fishing == null) return emptyList()
         return buildList {
-            when (status) {
-                GoldenFishStatus.NotFishing -> add("Cast into lava to start")
-                is GoldenFishStatus.Cooldown -> add("Can spawn in: ${formatDuration(status.remainingMillis + 999)}")
-                is GoldenFishStatus.Possible -> {
-                    add("Can spawn since: ${formatDuration(status.sinceMillis)}")
-                    add("Chance: ${(status.chance * 100).roundToInt()}%")
-                }
-                is GoldenFishStatus.Spawned -> {
-                    val pull = if (status.interactions >= FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS) ", PULL" else ""
-                    add("Spawned: ${status.interactions}/${FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS}$pull")
-                    add("Despawns in: ${formatDuration(status.despawnMillis + 999)}")
-                }
-            }
+            addAll(statusLines(status))
             val thrown = goldenFish.lastThrowAt
             val expires = goldenFish.throwExpiresInMillis(now)
-            if (thrown != null && expires != null) {
-                add("Last throw: ${formatDuration(now - thrown)} (${formatDuration(expires + 999)} left)")
-            }
-            goldenFish.lastSpawnAt?.let { add("Last Golden Fish: ${formatDuration(now - it)} ago") }
+            if (thrown != null && expires != null) add(lastThrowLine(now - thrown, expires))
+            goldenFish.lastSpawnAt?.let { add(lastFishLine(now - it)) }
         }
     }
+
+    private fun previewLines(): List<HudLine> = statusLines(GoldenFishStatus.Cooldown(199_001L)) +
+        lastThrowLine(40_000L, 139_001L) + lastFishLine(552_000L)
+
+    private fun statusLines(status: GoldenFishStatus): List<HudLine> = when (status) {
+        GoldenFishStatus.NotFishing -> listOf(HudText.text("Cast into lava to start", HudText.WARN))
+        is GoldenFishStatus.Cooldown -> listOf(HudText.line("Can spawn in", formatDuration(status.remainingMillis + 999), HudText.AQUA))
+        is GoldenFishStatus.Possible -> listOf(
+            HudText.line("Can spawn since", formatDuration(status.sinceMillis), HudText.GOOD),
+            HudText.line("Chance", "${(status.chance * 100).roundToInt()}%", if (status.chance >= LIKELY_CHANCE) HudText.GOOD else HudText.WARN),
+        )
+        is GoldenFishStatus.Spawned -> listOf(
+            spawnedLine(status.interactions),
+            HudText.line("Despawns in", formatDuration(status.despawnMillis + 999), HudText.AQUA),
+        )
+    }
+
+    private fun spawnedLine(interactions: Int): HudLine {
+        val max = FishingHelpersLogic.GOLDEN_FISH_MAX_INTERACTIONS
+        val line = HudText.line("Spawned", "$interactions/$max", HudText.progressColor(interactions, max))
+        return if (interactions >= max) HudLine(line.spans + HudSpan(", PULL", HudText.GOOD)) else line
+    }
+
+    private fun lastThrowLine(sinceThrowMs: Long, expiresInMs: Long): HudLine {
+        val urgent = throwWarning.value && expiresInMs <= (throwWarningSeconds.value * 1_000).toLong()
+        return HudLine(
+            HudText.line("Last throw", formatDuration(sinceThrowMs)).spans +
+                HudSpan(" (${formatDuration(expiresInMs + 999)} left)", if (urgent) HudText.BAD else HudText.AQUA),
+        )
+    }
+
+    private fun lastFishLine(agoMs: Long): HudLine = HudText.line("Last Golden Fish", "${formatDuration(agoMs)} ago", HudText.COINS)
 
     private fun render(event: WorldRenderEvent) {
         val fish = entity?.takeIf { it.isAlive && highlight.value && onCrimsonIsle() } ?: return
@@ -160,6 +181,7 @@ internal object GoldenFish : Feature(
     }
 
     private const val SCAN_TICKS = 5
+    private const val LIKELY_CHANCE = 0.5
     private const val SCAN_SIZE = 64.0
     private const val LABEL_RANGE = 24.0
     private const val SKULL = "GOLDEN_FISH"

@@ -12,7 +12,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.fishing.FishingHelpersLogic.Totem
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatDuration
@@ -56,7 +59,7 @@ internal object TotemOfCorruption : Feature(
         listen<ParticleSpawnCheck>(GsmMod.events, handler = ::hideParticle)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, display, ::lines)
+        HudManager.registerLineHud(this, display, preview = { listOf(totemLine(150_000L, "Steve")) }, lines = ::lines)
     }
 
     override fun onDisable() = clear()
@@ -96,13 +99,19 @@ internal object TotemOfCorruption : Feature(
         }
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         if (!overlay.value) return emptyList()
         val playerName = Minecraft.getInstance().player?.gameProfile?.name()
         val now = nowMs()
         val active = totems.filter { it.active(now) }.map { it.totem.copy(remainingMillis = it.expiresAt - now) }
         val totem = FishingHelpersLogic.shownTotem(active, playerName, maxDistance.value) ?: return emptyList()
-        return listOf("totem: ${formatDuration(totem.remainingMillis + 999)}, ${totem.owner}")
+        return listOf(totemLine(totem.remainingMillis, totem.owner))
+    }
+
+    private fun totemLine(remainingMs: Long, owner: String): HudLine {
+        val warnMs = (warningSeconds.value * 1_000).toLong()
+        val color = if (warnMs > 0 && remainingMs <= warnMs) HudText.BAD else HudText.AQUA
+        return HudLine(HudText.line("totem", formatDuration(remainingMs + 999), color).spans + HudSpan(", $owner", HudText.MUTED))
     }
 
     private fun render(event: WorldRenderEvent) {

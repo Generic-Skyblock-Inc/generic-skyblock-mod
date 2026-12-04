@@ -9,7 +9,10 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.KuudraTracker.Phase
 import dev.gsm.features.crimson.KuudraTracker.SupplyPile
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
@@ -26,6 +29,8 @@ internal object KuudraSplits : Feature(
 ) {
     private const val ARENA_SCAN_RANGE = 80.0
     private const val KUUDRA_SIZE = 30
+    private const val BUILD_DONE_PERCENT = 100
+    private const val BOSS_HEALTH_COLOR = HudText.RED
 
     private val hudPosition = hud(
         "splits_position", "Kuudra Splits", HudBounds(x = 8f, y = 8f),
@@ -50,7 +55,7 @@ internal object KuudraSplits : Feature(
                 scanDelay = 4
             }
         }
-        HudManager.registerTextHud(this, hudPosition, title = "Kuudra", everyFrame = true, linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, hudPosition, title = "Kuudra", everyFrame = true, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clear()
@@ -104,34 +109,58 @@ internal object KuudraSplits : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (tracker.phase == Phase.NONE) return emptyList()
         val now = nowMs()
         return buildList {
-            val phase = tracker.phase.label
-            val split = tracker.phaseElapsedMs(now)
-            add(if (split == null) "Phase: $phase" else "Phase: $phase, ${splitTime(split)}")
-            tracker.elapsedMs(now)?.let { add("Elapsed: ${splitTime(it)}") }
-            if (tracker.phase in Phase.SUPPLIES..Phase.BUILD) {
-                add("Supplies: ${tracker.suppliesRecovered}/${SupplyPile.entries.size}")
-            }
-            if (tracker.phase == Phase.BUILD) {
-                val builders = tracker.builders
-                add(if (builders > 0) "Build: ${tracker.buildPercent}%, $builders building" else "Build: ${tracker.buildPercent}%")
-            }
+            add(phaseLine(tracker.phase.label, tracker.phaseElapsedMs(now)?.let(::splitTime)))
+            tracker.elapsedMs(now)?.let { add(HudText.line("Elapsed", splitTime(it))) }
+            if (tracker.phase in Phase.SUPPLIES..Phase.BUILD) add(suppliesLine(tracker.suppliesRecovered))
+            if (tracker.phase == Phase.BUILD) add(buildLine(tracker.buildPercent, tracker.builders))
             if (freshTimer.value) {
                 val remaining = tracker.freshRemainingMs(now)
                 val freshers = tracker.activeFreshCount(now)
-                if (remaining > 0) add("FRESH ${seconds(remaining)}s, $freshers active")
-                else if (freshers > 0) add("Fresh Tools: $freshers active")
+                if (remaining > 0) add(freshLine(seconds(remaining), freshers))
+                else if (freshers > 0) add(HudText.line("Fresh Tools", "$freshers active", HudText.GOOD))
             }
             bossHealth?.let {
                 val label = if (tracker.phase == Phase.KUUDRA_LAIR) "Lair HP" else "Kuudra HP"
-                add("$label: $it%")
+                add(HudText.line(label, "$it%", BOSS_HEALTH_COLOR))
             }
-            for (finished in tracker.splits) add("${finished.phase.label}: ${splitTime(finished.durationMs)}")
+            for (finished in tracker.splits) add(splitLine(finished.phase.label, splitTime(finished.durationMs)))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        phaseLine(Phase.BUILD.label, "00:08.4"),
+        HudText.line("Elapsed", "00:32.1"),
+        suppliesLine(SupplyPile.entries.size),
+        buildLine(72, 3),
+        freshLine("8.2", 2),
+    )
+
+    private fun phaseLine(phase: String, split: String?): HudLine = HudLine(buildList {
+        addAll(HudText.line("Phase", phase, HudText.AQUA).spans)
+        split?.let { add(HudSpan(", $it", HudText.VALUE)) }
+    })
+
+    private fun suppliesLine(recovered: Int): HudLine {
+        val total = SupplyPile.entries.size
+        return HudText.line("Supplies", "$recovered/$total", HudText.progressColor(recovered, total))
+    }
+
+    private fun buildLine(percent: Int, builders: Int): HudLine = HudLine(buildList {
+        addAll(HudText.line("Build", "$percent%", HudText.progressColor(percent, BUILD_DONE_PERCENT)).spans)
+        if (builders > 0) add(HudSpan(", $builders building", HudText.MUTED))
+    })
+
+    private fun freshLine(remaining: String, freshers: Int): HudLine = HudLine(listOf(
+        HudSpan("FRESH ", HudText.GOOD),
+        HudSpan("${remaining}s", HudText.AQUA),
+        HudSpan(", $freshers active", HudText.MUTED),
+    ))
+
+    private fun splitLine(phase: String, time: String): HudLine = HudText.line(phase, time, HudText.AQUA)
 
     private fun clear() {
         scanDelay = 0

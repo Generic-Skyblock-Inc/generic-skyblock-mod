@@ -16,7 +16,9 @@ import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.general.SpidersDenLogic.RelicChat
 import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
@@ -74,7 +76,7 @@ internal object SpidersDen : Feature(
             profileName = null
             leaveWorld()
         }
-        HudManager.registerTextHud(this, denHud, ::hudLines)
+        HudManager.registerLineHud(this, denHud, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = leaveWorld()
@@ -128,22 +130,33 @@ internal object SpidersDen : Feature(
         }.minByOrNull { it.distanceToSqr(player) }?.let { stripFormatting(it.name.string).trim() }
     }
 
-    private fun hudLines(): List<String> = buildList {
+    private fun hudLines(): List<HudLine> = buildList {
         val all = relics()
         if (relicWaypoints.value && all.isNotEmpty()) {
             val foundCount = loadedFound()?.found(profileKey())?.count { it in all } ?: 0
-            add("relics: $foundCount/${all.size}")
+            add(relicsLine(foundCount, all.size))
         }
         if (arachneAltar.value && altar.summoning) {
             val callings = altar.callings
             when {
                 altar.spawned -> Unit
-                callings != null -> add("arachne callings: $callings/4")
-                else -> add("arachne: awakening")
+                callings != null -> add(callingsLine(callings))
+                else -> add(HudText.line("arachne", "awakening", HudText.WARN))
             }
         }
-        arachneHealth?.let(::add)
+        arachneHealth?.let { add(arachneHealthLine(it)) }
     }
+
+    private fun previewLines(): List<HudLine> =
+        listOf(relicsLine(12, 28), callingsLine(2), arachneHealthLine("[Lv500] Arachne 17.6M/20M❤"))
+
+    private fun relicsLine(found: Int, total: Int): HudLine =
+        HudText.line("relics", "$found/$total", HudText.progressColor(found, total))
+
+    private fun callingsLine(callings: Int): HudLine =
+        HudText.line("arachne callings", "$callings/$ARACHNE_CALLINGS", HudText.progressColor(callings, ARACHNE_CALLINGS))
+
+    private fun arachneHealthLine(nameplate: String): HudLine = HudText.text(nameplate, HudText.BAD)
 
     private fun render(event: WorldRenderEvent) {
         val den = graph.value ?: return
@@ -193,6 +206,7 @@ internal object SpidersDen : Feature(
     }
 
     private const val NAMEPLATE_SCAN_TICKS = 10
+    private const val ARACHNE_CALLINGS = 4
     private const val ARACHNE_SCAN_RANGE = 48.0
     private const val RELIC_COLOR = 0xFF72F552.toInt()
     private const val FOUND_COLOR = 0xFF777777.toInt()

@@ -114,31 +114,17 @@ object HudManager {
 
     private data class LayoutResult(val context: LayoutContext, val items: List<LayoutItem>, val rects: List<HudRect>)
 
-    fun registerTextHud(feature: Feature, setting: HudElementSetting, linesProvider: () -> List<String>): HudWidget =
-        registerTextHud(feature, setting, title = null, linesProvider = linesProvider)
-
-    fun registerTextHud(
-        feature: Feature,
-        setting: HudElementSetting,
-        title: String?,
-        linesProvider: () -> List<String>,
-    ): HudWidget = registerTextHud(feature, setting, title, false, linesProvider)
-
-    fun registerTextHud(
+    fun registerLineHud(
         feature: Feature,
         setting: HudElementSetting,
         title: String? = null,
-        everyFrame: Boolean,
-        linesProvider: () -> List<String>,
-    ): HudWidget =
-        registerCustomHud(feature, setting, everyFrame) { preview ->
-            val lines = when {
-                !preview -> linesProvider()
-                title == null -> setting.previewLines.ifEmpty { listOf(setting.name) }
-                else -> setting.previewLines
-            }
-            if (!preview && lines.isEmpty()) null else HudText.lines(lines, title)
-        }
+        everyFrame: Boolean = false,
+        preview: () -> List<HudLine>,
+        lines: () -> List<HudLine>,
+    ): HudWidget = registerCustomHud(feature, setting, everyFrame) { isPreview ->
+        val shown = if (isPreview) preview() else lines()
+        if (!isPreview && shown.isEmpty()) null else HudContent(listOfNotNull(title?.let(HudText::title)) + shown)
+    }
 
     fun registerCustomHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
         registerCustomHud(feature, setting, false, renderer)

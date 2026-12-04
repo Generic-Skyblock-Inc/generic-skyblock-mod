@@ -7,7 +7,9 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import dev.gsm.util.sumDurationTokens
@@ -24,12 +26,16 @@ internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             EffectTabParser.parse(event.lines)?.let { book.update(it, nowMs()) }
         }
-        HudManager.registerTextHud(this, display) {
+        HudManager.registerLineHud(this, display, preview = ::previewLines) {
             book.remaining(nowMs()).take(maxEffects.value.toInt()).map { (effect, remaining) ->
-                "${effect.label}: ${EffectTabParser.formatClock(remaining)}"
+                effectLine(effect.label, EffectTabParser.formatClock(remaining))
             }
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(effectLine("haste iii", "2:41"), effectLine("god potion", "23:59:10"))
+
+    private fun effectLine(label: String, remaining: String): HudLine = HudText.line(label, remaining, HudText.AQUA)
 
     override fun onDisable() = book.reset()
 }

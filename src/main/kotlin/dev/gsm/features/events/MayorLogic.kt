@@ -1,5 +1,8 @@
 package dev.gsm.features.events
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -65,30 +68,43 @@ internal object MayorLogic {
     fun lines(
         snapshot: Snapshot?, now: Long, perkpocalypse: PerkpocalypsePerk?, jerryReadyAt: Long?, monotonicNow: Long,
         showPerks: Boolean,
-    ): List<String> = buildList {
+    ): List<HudLine> = buildList {
         if (snapshot != null) {
-            add("mayor: ${snapshot.mayor.name}")
-            if (showPerks) snapshot.mayor.perks.forEach { add(" $it") }
-            snapshot.minister?.let { minister ->
-                add("minister: ${minister.name}" + minister.perks.firstOrNull()?.let { ", $it" }.orEmpty())
-            }
+            add(mayorLine(snapshot.mayor.name))
+            if (showPerks) snapshot.mayor.perks.forEach { add(perkLine(snapshot.mayor.name, it)) }
+            snapshot.minister?.let { add(ministerLine(it.name, it.perks.firstOrNull())) }
             val election = snapshot.openElection
             if (election != null) {
-                val leader = election.leader?.let { ", ${it.name} leads" }.orEmpty()
-                add("election ends: ${formatRemaining(termEndsAt(now) - now)}$leader")
+                val timer = HudText.line("election ends", formatRemaining(termEndsAt(now) - now), HudText.AQUA)
+                val leader = election.leader?.let { HudSpan(", ${it.name} leads", mayorColor(it.name)) }
+                add(HudLine(timer.spans + listOfNotNull(leader)))
             } else {
-                add("election opens: ${formatRemaining(electionOpensAt(now) - now)}")
+                add(electionOpensLine(electionOpensAt(now) - now))
             }
             if (snapshot.isJerry) {
-                val perk = perkpocalypse?.takeIf { it.expiresAt > now }?.perk?.let { "$it, " }.orEmpty()
-                add("perkpocalypse: $perk${formatRemaining(perkpocalypseSwitchAt(now) - now)}")
+                val perk = perkpocalypse?.takeIf { it.expiresAt > now }?.perk?.let { HudSpan("$it, ", HudText.GOOD) }
+                val switch = HudSpan(formatRemaining(perkpocalypseSwitchAt(now) - now), HudText.AQUA)
+                add(HudLine(listOf(HudSpan("perkpocalypse: ", HudText.LABEL)) + listOfNotNull(perk) + switch))
             }
         }
         if (jerryReadyAt != null) {
             val left = jerryReadyAt - monotonicNow
-            add("hidden jerry: ${if (left > 0) formatRemaining(left) else "ready"}")
+            add(if (left > 0) HudText.line("hidden jerry", formatRemaining(left), HudText.AQUA) else HudText.line("hidden jerry", "ready", HudText.GOOD))
         }
     }
+
+    fun mayorColor(name: String): Int = mayorColors[name] ?: HudText.VALUE
+
+    fun mayorLine(name: String): HudLine = HudText.line("mayor", name, mayorColor(name))
+
+    fun perkLine(mayor: String, perk: String): HudLine = HudText.text(" $perk", mayorColor(mayor))
+
+    fun ministerLine(name: String, perk: String?): HudLine {
+        val line = HudText.line("minister", name, mayorColor(name))
+        return if (perk == null) line else HudLine(line.spans + HudSpan(", $perk", HudText.MUTED))
+    }
+
+    fun electionOpensLine(leftMs: Long): HudLine = HudText.line("election opens", formatRemaining(leftMs), HudText.AQUA)
 
     private fun nextYearly(now: Long, offset: Long): Long {
         val yearStart = now - Math.floorMod(now - SkyBlockCalendar.EPOCH_MS, SkyBlockCalendar.YEAR_MS)
@@ -103,6 +119,23 @@ internal object MayorLogic {
     private fun JsonObject.list(key: String): List<JsonObject> = (this[key] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 
     const val JERRY = "Jerry"
+    private const val DARK_AQUA = 0xFF00AAAA.toInt()
+    private const val DARK_GREEN = 0xFF00AA00.toInt()
+    private const val GOLD = 0xFFFFAA00.toInt()
+    private const val LIGHT_PURPLE = 0xFFFF55FF.toInt()
+    private val mayorColors = mapOf(
+        "Aatrox" to DARK_AQUA,
+        "Cole" to HudText.YELLOW,
+        "Diana" to DARK_GREEN,
+        "Diaz" to GOLD,
+        "Finnegan" to HudText.RED,
+        "Foxy" to LIGHT_PURPLE,
+        "Marina" to HudText.AQUA,
+        "Paul" to HudText.RED,
+        "Scorpius" to LIGHT_PURPLE,
+        JERRY to LIGHT_PURPLE,
+        "Derpy" to LIGHT_PURPLE,
+    )
     const val HIDDEN_JERRY_COOLDOWN_MS = 6 * 60_000L
     private const val PERKPOCALYPSE_HEADER = "Perkpocalypse Perks:"
     private const val HIDDEN_JERRY_PREFIX = "☺ "

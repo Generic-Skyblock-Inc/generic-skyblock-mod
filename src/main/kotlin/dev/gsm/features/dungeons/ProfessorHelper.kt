@@ -46,7 +46,9 @@ internal object ProfessorHelper : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { timer.clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { timer.clear() }
-        HudManager.registerTextHud(this, fireFreezeHud) { listOfNotNull(timer.hudLine()) }
+        HudManager.registerLineHud(this, fireFreezeHud, preview = { listOf(FireFreezeTimer.countdownLine("3.45s")) }) {
+            listOfNotNull(timer.hudLine())
+        }
     }
 
     override fun onDisable() = timer.clear()

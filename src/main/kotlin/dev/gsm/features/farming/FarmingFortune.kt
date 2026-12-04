@@ -11,6 +11,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import java.text.NumberFormat
@@ -32,7 +33,7 @@ internal object FarmingFortune : Feature(
         listen<ClientTickEvent>(GsmMod.events) { heldTool.sample(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { heldTool.clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { heldTool.clear() }
-        HudManager.registerCustomHud(this, fortuneHud) { preview -> if (preview) HudText.lines(fortuneHud.previewLines) else fortuneContent() }
+        HudManager.registerCustomHud(this, fortuneHud) { preview -> if (preview) previewContent() else fortuneContent() }
     }
 
     override fun onDisable() = heldTool.clear()
@@ -44,12 +45,24 @@ internal object FarmingFortune : Feature(
         val cropFortune = crop?.let { FarmingStatsLogic.cropFortune(tab, it) }
         if (base == null && cropFortune == null) return null
         val lines = buildList {
-            base?.let { add(HudText.labelled("Farming Fortune: ${numbers.format(it)}")) }
+            base?.let { add(fortuneLine("Farming Fortune", numbers.format(it))) }
             if (crop != null && cropFortune != null) {
-                add(HudText.labelled("${crop.displayName} Fortune: ${numbers.format(cropFortune)}"))
-                if (base != null) add(HudText.labelled("total: ${numbers.format(base + cropFortune)}"))
+                add(fortuneLine("${crop.displayName} Fortune", numbers.format(cropFortune)))
+                if (base != null) add(totalLine(numbers.format(base + cropFortune)))
             }
         }
         return HudContent(lines)
     }
+
+    private fun previewContent(): HudContent = HudContent(listOf(
+        fortuneLine("Farming Fortune", "1,250"),
+        fortuneLine("Wheat Fortune", "210"),
+        totalLine("1,460"),
+    ))
+
+    private fun fortuneLine(label: String, value: String): HudLine = HudText.line(label, value, FORTUNE_COLOR)
+
+    private fun totalLine(value: String): HudLine = HudText.line("total", value, HudText.GOOD)
+
+    private const val FORTUNE_COLOR = 0xFFFFAA00.toInt()
 }

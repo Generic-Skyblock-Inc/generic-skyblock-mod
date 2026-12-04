@@ -3,6 +3,8 @@ package dev.gsm.features.rift
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
@@ -180,15 +182,19 @@ internal class DanceRoomProgress {
         step = 0
     }
 
-    fun lines(instructions: List<String>, shown: Int): List<String> {
-        if (step >= instructions.size) return listOf("Dance: done")
-        return instructions.drop(step).take(shown.coerceIn(1, STEP_LABELS.size)).mapIndexed { index, instruction ->
-            "${STEP_LABELS[index]}: ${RiftLogic.DanceRoom.describe(instruction)}"
+    enum class Step(val label: String, val color: Int) {
+        NOW("Now", HudText.GOOD), NEXT("Next", HudText.WARN), THEN("Then", HudText.MUTED),
+    }
+
+    fun lines(instructions: List<String>, shown: Int): List<HudLine> {
+        if (step >= instructions.size) return listOf(HudText.line("Dance", "done", HudText.GOOD))
+        return instructions.drop(step).take(shown.coerceIn(1, Step.entries.size)).mapIndexed { index, instruction ->
+            stepLine(Step.entries[index], RiftLogic.DanceRoom.describe(instruction))
         }
     }
 
-    private companion object {
-        val STEP_LABELS = listOf("Now", "Next", "Then")
+    companion object {
+        fun stepLine(step: Step, move: String): HudLine = HudText.line(step.label, move, step.color)
     }
 }
 

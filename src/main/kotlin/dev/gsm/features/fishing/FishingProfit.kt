@@ -9,7 +9,10 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
@@ -46,31 +49,39 @@ internal object FishingProfit : Feature(
             activity.markActive(now)
             drops[drop.id] = (drops[drop.id] ?: 0) + drop.count
         }
-        HudManager.registerTextHud(this, display) {
-            if (!GsmMod.skyBlock.inSkyBlock || drops.isEmpty()) return@registerTextHud emptyList()
-            val elapsed = activity.elapsed
-            var unpriced = 0L
-            var total = (drops["COINS"] ?: 0).toDouble()
-            var count = 0L
-            val prices = GsmMod.prices.snapshot
-            for ((id, amount) in drops) {
-                if (id == "COINS") continue
-                count += amount
-                val price = if (id == null) null else prices.unitPrice(id) ?: FishingParsers.npcSellPrice(id)
-                if (price == null) unpriced += amount else total += price * amount
-            }
-            val dropStatus = if (unpriced > 0) "$count ($unpriced unpriced)" else "$count"
-            val hourlyRate = if (elapsed >= 1_000) formatCoins(total * 3_600_000 / elapsed) else "-"
-            listOf(
-                "Session: ${formatDuration(elapsed)}",
-                "Drops: $dropStatus",
-                "Loot value: ${formatCoins(total)}",
-                "Coins/hr: $hourlyRate",
-            )
-        }
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() = reset()
+
+    private fun lines(): List<HudLine> {
+        if (!GsmMod.skyBlock.inSkyBlock || drops.isEmpty()) return emptyList()
+        val elapsed = activity.elapsed
+        var unpriced = 0L
+        var total = (drops["COINS"] ?: 0).toDouble()
+        var count = 0L
+        val prices = GsmMod.prices.snapshot
+        for ((id, amount) in drops) {
+            if (id == "COINS") continue
+            count += amount
+            val price = if (id == null) null else prices.unitPrice(id) ?: FishingParsers.npcSellPrice(id)
+            if (price == null) unpriced += amount else total += price * amount
+        }
+        val hourlyRate = if (elapsed >= 1_000) formatCoins(total * 3_600_000 / elapsed) else null
+        return profitLines(formatDuration(elapsed), count, unpriced, formatCoins(total), hourlyRate)
+    }
+
+    private fun previewLines(): List<HudLine> = profitLines("12:36", 7, 0, "4.2M", "20M")
+
+    private fun profitLines(session: String, drops: Long, unpriced: Long, lootValue: String, hourlyRate: String?): List<HudLine> {
+        val dropLine = HudText.line("Drops", "$drops")
+        return listOf(
+            HudText.line("Session", session, HudText.AQUA),
+            if (unpriced > 0) HudLine(dropLine.spans + HudSpan(" ($unpriced unpriced)", HudText.WARN)) else dropLine,
+            HudText.line("Loot value", lootValue, HudText.COINS),
+            if (hourlyRate == null) HudText.line("Coins/hr", "-", HudText.MUTED) else HudText.line("Coins/hr", hourlyRate, HudText.COINS),
+        )
+    }
 
     private fun reset() {
         activity.reset()

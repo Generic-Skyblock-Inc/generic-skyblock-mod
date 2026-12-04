@@ -1,16 +1,27 @@
 package dev.gsm.features.events
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 
 internal object HoppityLogic {
-    enum class Meal(val displayName: String) {
-        BREAKFAST("Breakfast"),
-        LUNCH("Lunch"),
-        DINNER("Dinner"),
-        BRUNCH("Brunch"),
-        DEJEUNER("Déjeuner"),
-        SUPPER("Supper"),
+    enum class Meal(val displayName: String, val color: Int) {
+        BREAKFAST("Breakfast", HudText.COINS),
+        LUNCH("Lunch", BLUE),
+        DINNER("Dinner", HudText.GREEN),
+        BRUNCH("Brunch", HudText.COINS),
+        DEJEUNER("Déjeuner", BLUE),
+        SUPPER("Supper", HudText.GREEN),
     }
+
+    private const val BLUE = 0xFF5555FF.toInt()
+
+    fun eggLine(label: String, meals: List<Meal>, collected: Boolean): HudLine = HudLine(listOf(HudSpan("$label: ", HudText.LABEL)) +
+        meals.flatMapIndexed { index, meal ->
+            val name = HudSpan(meal.displayName, if (collected) HudText.MUTED else meal.color)
+            if (index == 0) listOf(name) else listOf(HudSpan(", ", HudText.LABEL), name)
+        })
 
     enum class EggEvent { SPAWNED, FOUND, ALREADY_COLLECTED }
     enum class EggStatus { AVAILABLE, COLLECTED }

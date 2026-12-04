@@ -17,7 +17,9 @@ import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.rift.RiftLogic.Area
 import dev.gsm.features.rift.RiftLogic.TextSegment
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -68,16 +70,15 @@ internal object StillgoreChateau : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
-        HudManager.registerTextHud(this, maniaHud) {
-            when (maniaSafe) {
-                true -> listOf("Mania: on green")
-                false -> listOf("Mania: get on green!")
-                null -> emptyList()
-            }
+        HudManager.registerLineHud(this, maniaHud, preview = { listOf(maniaLine(safe = true)) }) {
+            listOfNotNull(maniaSafe?.let(::maniaLine))
         }
     }
 
     override fun onDisable() = clearWorld()
+
+    private fun maniaLine(safe: Boolean): HudLine =
+        if (safe) HudText.line("Mania", "on green", HudText.GOOD) else HudText.line("Mania", "get on green!", HudText.BAD)
 
     private fun inChateau(): Boolean = Area.of(GsmMod.skyBlock.area) == Area.STILLGORE_CHATEAU
 

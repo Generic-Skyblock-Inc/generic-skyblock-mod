@@ -13,6 +13,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.CrimsonIsleParser.BossPhase
 import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
@@ -44,10 +45,16 @@ internal object CrimsonBosses : Feature(
             volcano = null
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, bossHud) {
-            val volcanoLine = volcano?.takeIf { volcanoExplosivity.value }?.let { listOf("Volcano: $it") }.orEmpty()
+        HudManager.registerLineHud(this, bossHud, preview = ::previewLines) {
+            val volcanoLine = volcano?.takeIf { volcanoExplosivity.value }?.let { listOf(HudText.line("Volcano", it)) }.orEmpty()
             parser.bossHudLines(nowMs()) + parser.dailyHudLines + volcanoLine
         }
+    }
+
+    private fun previewLines(): List<HudLine> {
+        val sample = CrimsonIsleParser()
+        sample.updateTab(listOf("Faction Quests: 2/5", "Heavy Pearls: 1/3"))
+        return listOf(HudText.line("Bladesoul", "Respawn in ~01:42")) + sample.dailyHudLines + HudText.line("Volcano", "EXPLOSIVE")
     }
 
     override fun onEnable() {

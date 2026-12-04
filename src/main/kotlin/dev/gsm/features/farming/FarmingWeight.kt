@@ -17,7 +17,9 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.FarmingWeightLogic.Lookup
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.features.general.HypixelApiSettings
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import java.text.NumberFormat
@@ -63,7 +65,7 @@ internal object FarmingWeight : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         listen<ClientTickEvent>(GsmMod.events) { if (ticks++ % SCAN_TICKS == 0) tick(it.client) }
         action("refresh", "Refresh Weight") { load = null }
-        HudManager.registerTextHud(this, display, ::lines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() = clear()
@@ -108,24 +110,39 @@ internal object FarmingWeight : Feature(
         }
     }
 
-    private fun lines(): List<String> {
-        if (HypixelApiSettings.api.keyState() !is HypixelKey.State.Present) return listOf(HypixelApiSettings.MISSING_KEY_HINT)
+    private fun lines(): List<HudLine> {
+        if (HypixelApiSettings.api.keyState() !is HypixelKey.State.Present) {
+            return listOf(HudText.text(HypixelApiSettings.MISSING_KEY_HINT, HudText.BAD))
+        }
         val weight = when (val state = load) {
-            null, is Load.Loading -> return listOf("farming weight: loading")
-            is Load.Failed -> return listOf("farming weight: ${state.reason}")
+            null, is Load.Loading -> return listOf(weightLine("loading", HudText.WARN))
+            is Load.Failed -> return listOf(weightLine(state.reason, HudText.BAD))
             is Load.Ready -> state.weight
         }
         val session = sessionGains.entries.sumOf { (crop, amount) -> amount / FarmingWeightLogic.factor(crop) }
         return buildList {
-            add("farming weight: ${decimals.format(weight.total + session)}")
+            add(weightLine(decimals.format(weight.total + session), WEIGHT_COLOR))
             heldCrop?.let { crop ->
                 val held = (weight.crops[crop] ?: 0.0) + (sessionGains[crop] ?: 0L) / FarmingWeightLogic.factor(crop)
-                add("${crop.displayName.lowercase()}: ${decimals.format(held)}")
+                add(HudText.line(crop.displayName.lowercase(), decimals.format(held)))
             }
-            add("bonus: ${decimals.format(weight.bonus.total)}")
-            if (session > 0) add("session: +${decimals.format(session)}")
+            add(bonusLine(decimals.format(weight.bonus.total)))
+            if (session > 0) add(sessionLine(decimals.format(session)))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        weightLine("12,345.67", WEIGHT_COLOR),
+        HudText.line("wheat", "1,234.56"),
+        bonusLine("410.25"),
+        sessionLine("3.42"),
+    )
+
+    private fun weightLine(value: String, color: Int): HudLine = HudText.line("farming weight", value, color)
+
+    private fun bonusLine(value: String): HudLine = HudText.line("bonus", value, HudText.AQUA)
+
+    private fun sessionLine(gain: String): HudLine = HudText.line("session", "+$gain", HudText.GOOD)
 
     private fun clear() {
         speeds.reset()
@@ -135,6 +152,7 @@ internal object FarmingWeight : Feature(
         ticks = 0
     }
 
+    private const val WEIGHT_COLOR = HudText.GREEN
     private const val SCAN_TICKS = 5
     private const val REFRESH_MS = 10 * 60_000L
     private const val RETRY_MS = 60_000L

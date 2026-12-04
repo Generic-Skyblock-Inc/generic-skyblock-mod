@@ -17,6 +17,7 @@ import dev.gsm.features.economy.MarketOverlayLogic.Menu
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.AbstractSignEditScreenAccess
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -39,6 +40,7 @@ internal object AuctionHelpers : Feature(
 ) {
     private const val CREATE_BIN_ITEM_SLOT = 13
     private const val MENU_READ_INTERVAL = 10
+    private const val PREVIEW_ENDS_IN_MS = 39_840_000L
     private const val SOLD_COLOR = 0xFF55FF55.toInt()
     private const val OUTBID_COLOR = 0xFFFF5555.toInt()
     private const val EXPIRED_COLOR = 0xFFFFAA00.toInt()
@@ -80,7 +82,7 @@ internal object AuctionHelpers : Feature(
             if (screen is AbstractSignEditScreen && enabled && fillPriceSign.value && GsmMod.skyBlock.inSkyBlock) fillSign(client, screen)
             if (screen !is AbstractContainerScreen<*> || !AuctionHelpersLogic.isCreateBinMenu(screen.title.string)) clearPrice()
         }
-        HudManager.registerTextHud(this, display, title = "Auctions", linesProvider = ::hudLines)
+        HudManager.registerLineHud(this, display, title = "Auctions", preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() = clearPrice()
@@ -200,7 +202,12 @@ internal object AuctionHelpers : Feature(
         pendingUnderbid = null
     }
 
-    private fun hudLines(): List<String> {
+    private fun previewLines(): List<HudLine> = listOf(
+        AuctionHelpersLogic.hudLine(OwnAuction("Hyperion", 950_000_000.0, PREVIEW_ENDS_IN_MS, AuctionStatus.ACTIVE), 0L),
+        AuctionHelpersLogic.hudLine(OwnAuction("Wither Relic", 12_500_000.0, null, AuctionStatus.SOLD), 0L),
+    )
+
+    private fun hudLines(): List<HudLine> {
         val now = System.currentTimeMillis()
         return current().take(maxLines.value.toInt()).map { AuctionHelpersLogic.hudLine(it, now) }
     }

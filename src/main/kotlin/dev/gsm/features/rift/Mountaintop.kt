@@ -13,6 +13,8 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -46,13 +48,15 @@ internal object Mountaintop : Feature(
 
     override fun onDisable() = clearWorld()
 
-    internal fun timiteLines(now: Long): List<String> {
+    internal fun timiteLines(now: Long): List<HudLine> {
         if (!enabled || !timite.value) return emptyList()
         val remaining = timiteTimer.remainingMs(now) ?: return emptyList()
-        return listOf(String.format(Locale.ROOT, "Timite: %.1fs", remaining / 1000.0))
+        return listOf(timiteLine(remaining))
     }
 
-    internal fun sunGeckoLines(now: Long): List<String> =
+    internal fun timiteLine(remainingMs: Long): HudLine = HudText.line("Timite", String.format(Locale.ROOT, "%.1fs", remainingMs / 1000.0), HudText.AQUA)
+
+    internal fun sunGeckoLines(now: Long): List<HudLine> =
         if (enabled && sunGecko.value && inTimeChamber) gecko.lines(now, hasComboMania) else emptyList()
 
     private fun clearWorld() {

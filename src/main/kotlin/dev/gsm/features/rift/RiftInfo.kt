@@ -19,7 +19,9 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.rift.RiftLogic.Area
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -77,7 +79,7 @@ internal object RiftInfo : Feature(
     private var visibleOrbs = emptyList<MotesOrbTracker.Orb>()
 
     @Volatile
-    private var cruxLines = emptyList<String>()
+    private var cruxLines = emptyList<HudLine>()
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
@@ -94,9 +96,9 @@ internal object RiftInfo : Feature(
         GsmMod.events.subscribe<TooltipEvent>(enabledCheck = { enabled }, handler = ::tooltip)
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
-        HudManager.registerTextHud(this, riftHud, everyFrame = true, linesProvider = ::riftHudLines)
-        HudManager.registerTextHud(this, areaHud, everyFrame = true, linesProvider = ::areaLines)
-        HudManager.registerTextHud(this, progressHud) {
+        HudManager.registerLineHud(this, riftHud, everyFrame = true, preview = ::riftPreviewLines, lines = ::riftHudLines)
+        HudManager.registerLineHud(this, areaHud, everyFrame = true, preview = ::areaPreviewLines, lines = ::areaLines)
+        HudManager.registerLineHud(this, progressHud, preview = ::progressPreviewLines) {
             if (Area.of(GsmMod.skyBlock.area) == Area.MIRRORVERSE) emptyList() else cruxLines + LivingCave.suitLines()
         }
     }
@@ -217,24 +219,51 @@ internal object RiftInfo : Feature(
         }
     }
 
-    private fun riftHudLines(): List<String> {
+    private fun riftHudLines(): List<HudLine> {
         val now = nowMs()
         return buildList {
             if (riftTimer.value && Area.of(GsmMod.skyBlock.area) != Area.MIRRORVERSE) addAll(timer.lines(now, riftTimerMax.value))
             if (motes.value) addAll(motesSession.lines(now))
             if (ubikReminder.value) {
                 val readyAt = loadedReminders()?.ubikReadyAtEpochMs
-                if (readyAt != null) {
-                    val left = readyAt - System.currentTimeMillis()
-                    add(if (left > 0) "Ubik: ${RiftDurations.format(left)}" else "Ubik: ready")
-                }
+                if (readyAt != null) add(ubikLine(readyAt - System.currentTimeMillis()))
             }
             addAll(Mountaintop.timiteLines(now))
             addAll(WestVillage.verminLines())
         }
     }
 
-    private fun areaLines(): List<String> {
+    private fun ubikLine(leftMs: Long): HudLine =
+        if (leftMs > 0) HudText.line("Ubik", RiftDurations.format(leftMs), HudText.WARN) else HudText.line("Ubik", "ready", HudText.GOOD)
+
+    private fun riftPreviewLines(): List<HudLine> = listOf(
+        RiftTimer.timeLine(PREVIEW_RIFT_TIME_MS, PREVIEW_RIFT_MAX_MS),
+        RiftTimer.changeLine(PREVIEW_RIFT_GAIN_MS),
+        MotesSession.motesLine(137_242),
+        MotesSession.sessionLine(12_450, 31_125),
+        ubikLine(PREVIEW_UBIK_MS),
+        Mountaintop.timiteLine(1_400),
+    )
+
+    private fun areaPreviewLines(): List<HudLine> = listOf(
+        SunGeckoFight.healthLine(180, 250),
+        SunGeckoFight.comboLine(4, 10, 2),
+        SunGeckoFight.comboTimerLine(3_100),
+        Colosseum.killZoneLine(1_800),
+        PunchcardTracker.line(7),
+    )
+
+    private fun progressPreviewLines(): List<HudLine> {
+        val shy = CruxTalisman.Crux("Shy", 3, 88, 100)
+        return listOf(
+            CruxTalisman.summaryLine(3, 7, shy),
+            CruxTalisman.cruxLine(shy),
+            LivingMetalSuit.suitLine(62),
+            LivingMetalSuit.pieceLine(LivingMetalSuit.Piece("Helmet", 80)),
+        )
+    }
+
+    private fun areaLines(): List<HudLine> {
         val now = nowMs()
         return buildList {
             addAll(Mountaintop.sunGeckoLines(now))
@@ -258,6 +287,10 @@ internal object RiftInfo : Feature(
     }
 
     private const val SCAN_INTERVAL = 4
+    private const val PREVIEW_RIFT_TIME_MS = 419_000L
+    private const val PREVIEW_RIFT_MAX_MS = 480_000L
+    private const val PREVIEW_RIFT_GAIN_MS = 30_000L
+    private const val PREVIEW_UBIK_MS = 72 * 60_000L
     private const val SLOW_SCAN_INTERVAL = 10
     private const val LOS_SLACK_SQ = 0.25
     private const val ORB_LIFT = 0.5
@@ -283,7 +316,7 @@ internal class RiftTimerInput {
         if (event != null) raceActive = event == RiftRace.Event.START
     }
 
-    fun lines(now: Long, showMax: Boolean): List<String> = timer.lines(now, showMax)
+    fun lines(now: Long, showMax: Boolean): List<HudLine> = timer.lines(now, showMax)
 
     fun reset() {
         raceActive = false

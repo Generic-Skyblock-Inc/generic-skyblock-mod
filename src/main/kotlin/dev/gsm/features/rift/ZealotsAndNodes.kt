@@ -17,7 +17,9 @@ import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.features.rift.EnderNodeTracker.Particle
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
@@ -96,7 +98,7 @@ internal object ZealotsAndNodes : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
         AttackEntityCallback.EVENT.register { _, level, _, entity, _ -> onAttackEntity(level, entity) }
         AttackBlockCallback.EVENT.register { _, level, _, pos, _ -> onAttackBlock(level, pos) }
-        HudManager.registerTextHud(this, display, ::hudLines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() {
@@ -275,20 +277,36 @@ internal object ZealotsAndNodes : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.THE_END) return emptyList()
         return buildList {
-            if (zealotCounter.value && statsState == StatsState.LOADED) {
-                add("Zealots since eye: ${stats.sinceLastEye}")
-                add("Zealot kills: ${String.format(Locale.ROOT, "%,d", stats.totalKills)}")
-                add("Kills per eye: ${stats.killsPerEye?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "?"}")
-            }
+            if (zealotCounter.value && statsState == StatsState.LOADED) addAll(zealotLines(stats))
             if (protector.value) {
-                add(if (protectorTracker.imminent) "Protector: IMMINENT" else "Protector: stage ${protectorTracker.stage}")
-                add("Location: ${protectorTracker.sighting?.spot?.label ?: "?"}")
+                add(protectorLine(protectorTracker.imminent, protectorTracker.stage))
+                add(locationLine(protectorTracker.sighting?.spot))
             }
         }
     }
+
+    private fun previewLines(): List<HudLine> =
+        zealotLines(ZealotStats(totalKills = 4_200, sinceLastEye = 112, eyes = 11)) +
+            listOf(protectorLine(imminent = false, stage = 3), locationLine(EndLogic.ProtectorSpot.CENTER))
+
+    private fun zealotLines(stats: ZealotStats): List<HudLine> = listOf(
+        HudText.line("Zealots since eye", stats.sinceLastEye.toString(), SUMMONING_EYE_COLOR),
+        HudText.line("Zealot kills", String.format(Locale.ROOT, "%,d", stats.totalKills)),
+        stats.killsPerEye?.let { HudText.line("Kills per eye", String.format(Locale.ROOT, "%.1f", it), HudText.AQUA) }
+            ?: HudText.line("Kills per eye", "?", HudText.MUTED),
+    )
+
+    private fun protectorLine(imminent: Boolean, stage: Int): HudLine = when {
+        imminent -> HudText.line("Protector", "IMMINENT", HudText.BAD)
+        stage == 0 -> HudText.line("Protector", "stage 0", HudText.MUTED)
+        else -> HudText.line("Protector", "stage $stage", HudText.WARN)
+    }
+
+    private fun locationLine(spot: EndLogic.ProtectorSpot?): HudLine =
+        if (spot == null) HudText.line("Location", "?", HudText.MUTED) else HudText.line("Location", spot.label, HudText.AQUA)
 
     private fun render(event: WorldRenderEvent) {
         val sighting = protectorTracker.sighting
@@ -311,6 +329,7 @@ internal object ZealotsAndNodes : Feature(
         }
     }
 
+    private const val SUMMONING_EYE_COLOR = 0xFFAA00AA.toInt()
     private const val NODES = "Ender Nodes"
     private const val ZEALOTS = "Zealots"
     private const val PROTECTOR = "End Stone Protector"

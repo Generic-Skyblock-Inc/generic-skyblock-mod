@@ -6,6 +6,9 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.slayers.SlayerBossLogic.EggSac
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerBossLogic.MECHANIC_RANGE
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import net.minecraft.sounds.SoundEvents
 import java.util.UUID
@@ -63,6 +66,10 @@ internal object TarantulaSlayer : SlayerFightFeature(
         seenEggSacs.clear()
     }
 
-    override fun bossHudLines(): List<String> =
-        listOfNotNull(eggSac?.let { "egg sac: ${it.hits}/${it.required} hits, ${it.seconds}s" })
+    override fun bossHudLines(): List<HudLine> = listOfNotNull(eggSac?.let(::eggSacLine))
+
+    private fun eggSacLine(sac: EggSac): HudLine = HudLine(
+        HudText.line("egg sac", "${sac.hits}/${sac.required} hits", HudText.progressColor(sac.hits, sac.required)).spans +
+            HudSpan(", ${sac.seconds}s", HudText.AQUA),
+    )
 }

@@ -1,5 +1,8 @@
 package dev.gsm.features.crimson
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 import java.util.Locale
 
@@ -33,19 +36,17 @@ internal class AshfangTimers {
 
     fun resetRemainingMs(nowMs: Long): Long? = lastSpawnMs?.let { (it + RESET_MS - nowMs).coerceAtLeast(0) }
 
-    fun hudLines(nowMs: Long, showFreeze: Boolean, showReset: Boolean): List<String> = buildList {
+    fun hudLines(nowMs: Long, showFreeze: Boolean, showReset: Boolean): List<HudLine> = buildList {
         val freeze = freezeRemainingMs(nowMs)
-        if (showFreeze && freeze > 0) add("Ashfang freeze: ${seconds(freeze)}s")
+        if (showFreeze && freeze > 0) add(freezeLine(freeze))
         val reset = resetRemainingMs(nowMs)
-        if (showReset && reset != null) add(if (reset > 0) "Ashfang reset: ${seconds(reset)}s" else "Ashfang reset: now")
+        if (showReset && reset != null) add(resetLine(reset))
     }
 
     fun clear() {
         frozenUntilMs = null
         lastSpawnMs = null
     }
-
-    private fun seconds(ms: Long): String = String.format(Locale.ROOT, "%.1f", ms / 1000.0)
 
     companion object {
         const val FREEZE_MS = 3_000L
@@ -54,13 +55,21 @@ internal class AshfangTimers {
         private val cryogenicBlast = Regex("""Ashfang Follower's Cryogenic Blast hit you for [\d,.]+ damage!""")
 
         fun isAshfangMob(name: String): Boolean = "Ashfang " in stripFormatting(name)
+
+        fun freezeLine(remainingMs: Long): HudLine = HudText.line("Ashfang freeze", "${seconds(remainingMs)}s", HudText.BAD)
+
+        fun resetLine(remainingMs: Long): HudLine =
+            if (remainingMs > 0) HudText.line("Ashfang reset", "${seconds(remainingMs)}s", HudText.AQUA)
+            else HudText.line("Ashfang reset", "now", HudText.WARN)
+
+        private fun seconds(ms: Long): String = String.format(Locale.ROOT, "%.1f", ms / 1000.0)
     }
 }
 
 internal class ReputationTracker {
-    enum class Faction(val label: String) { BARBARIAN("Barbarian"), MAGE("Mage") }
+    enum class Faction(val label: String, val color: Int) { BARBARIAN("Barbarian", HudText.RED), MAGE("Mage", MAGE_COLOR) }
 
-    enum class Status(val label: String) { ACCEPTED("todo"), READY("ready") }
+    enum class Status(val label: String, val color: Int) { ACCEPTED("todo", HudText.WARN), READY("ready", HudText.GOOD) }
 
     enum class Category { DOJO, RESCUE, OTHER }
 
@@ -142,19 +151,22 @@ internal class ReputationTracker {
         return true
     }
 
-    fun hudLines(hideReady: Boolean = false): List<String> = buildList {
+    fun hudLines(hideReady: Boolean = false): List<HudLine> = buildList {
         val current = faction
         val rep = reputation
-        if (current != null && rep != null) add("${current.label} Reputation: $rep")
+        if (current != null && rep != null) {
+            add(HudLine(listOf(HudSpan("${current.label} ", current.color), HudSpan("Reputation: ", HudText.LABEL), HudSpan(rep, HudText.COINS))))
+        }
         if (!questWidgetFound) {
-            if (current != null) add("Enable the Faction Quests tab widget")
+            if (current != null) add(HudLine(listOf(HudSpan("Enable the Faction Quests tab widget", HudText.WARN))))
             return@buildList
         }
-        add("Quests ready: ${quests.count { it.status == Status.READY }}/$DAILY_QUESTS")
+        val ready = quests.count { it.status == Status.READY }
+        add(HudText.line("Quests ready", "$ready/$DAILY_QUESTS", HudText.progressColor(ready, DAILY_QUESTS)))
         for (quest in quests) {
             if (hideReady && quest.status == Status.READY) continue
             val name = if (quest.amount > 1) "${quest.name} x${quest.amount}" else quest.name
-            add("$name: ${quest.status.label}")
+            add(HudLine(listOf(HudSpan("$name: ", HudText.VALUE), HudSpan(quest.status.label, quest.status.color))))
         }
     }
 
@@ -168,6 +180,7 @@ internal class ReputationTracker {
 
     private companion object {
         const val DAILY_QUESTS = 5
+        const val MAGE_COLOR = 0xFFFF55FF.toInt()
         val reputationHeader = Regex("""(Barbarian|Mage) Reputation:""")
         val reputationValue = Regex("""(\d[\d,]*)""")
         val factionQuests = Regex("""Faction Quests:.*""", RegexOption.IGNORE_CASE)

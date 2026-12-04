@@ -1,5 +1,8 @@
 package dev.gsm.features.rift
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.stripFormatting
@@ -199,17 +202,19 @@ internal class SunGeckoFight {
         return window
     }
 
-    fun lines(now: Long, hasComboMania: Boolean): List<String> = buildList {
+    fun lines(now: Long, hasComboMania: Boolean): List<HudLine> = buildList {
         health?.let { (current, max) ->
             val revival = Modifier.REVIVAL in modifiers
             val shown = if (revival && firstPhase) current + max else current
-            add("sun gecko $shown/${if (revival) max * 2 else max}❤")
+            add(healthLine(shown, if (revival) max * 2 else max))
         }
-        add("combo ${hits.coerceAtMost(requiredHits())}/${requiredHits()} x$combo")
+        add(comboLine(hits.coerceAtMost(requiredHits()), requiredHits(), combo))
         val window = comboWindowMs(hasComboMania)
         val left = lastHitMs?.let { window - (now - it) }?.takeIf { it > 0 } ?: window
-        add(String.format(Locale.ROOT, "combo timer %.1fs", left / 1000.0))
-        if (modifiers.isNotEmpty()) add("modifiers: ${modifiers.joinToString(", ") { it.label.lowercase(Locale.ROOT) }}")
+        add(comboTimerLine(left))
+        if (modifiers.isNotEmpty()) {
+            add(HudText.line("modifiers", modifiers.joinToString(", ") { it.label.lowercase(Locale.ROOT) }, HudText.WARN))
+        }
     }
 
     fun reset() {
@@ -237,6 +242,18 @@ internal class SunGeckoFight {
         private val comboBar = Regex("""\[([⬛⬜]+) x(\d+) ([⬛⬜]+)]""")
         private val bigDamage = Regex("""Big damage in: (.+)""")
         private val bossName = Regex("""Sun Gecko\s+([\d,]+)/([\d,]+)❤""")
+
+        fun healthLine(current: Int, max: Int): HudLine =
+            HudLine(listOf(HudSpan("sun gecko ", HudText.LABEL), HudSpan("$current/$max❤", HudText.RED)))
+
+        fun comboLine(hits: Int, required: Int, combo: Int): HudLine = HudLine(listOf(
+            HudSpan("combo ", HudText.LABEL),
+            HudSpan("$hits/$required", HudText.progressColor(hits, required)),
+            HudSpan(" x$combo", HudText.AQUA),
+        ))
+
+        fun comboTimerLine(leftMs: Long): HudLine =
+            HudLine(listOf(HudSpan("combo timer ", HudText.LABEL), HudSpan(String.format(Locale.ROOT, "%.1fs", leftMs / 1000.0), HudText.AQUA)))
 
         fun bossHealth(name: String): Health? {
             val plain = stripFormatting(name)
@@ -271,36 +288,57 @@ internal object CruxTalisman {
         else -> SkyBlockNumbers.parseRomanNumeral(text)
     }
 
-    fun summary(cruxes: List<Crux>): String? {
-        if (cruxes.isEmpty()) return null
-        val maxed = cruxes.count { it.maxed }
-        val closest = cruxes.filter { !it.maxed }.minByOrNull { it.left ?: Int.MAX_VALUE }
-        val head = "crux: $maxed/${cruxes.size} maxed"
-        return if (closest?.left == null) head else "$head, ${closest.name.lowercase(Locale.ROOT)} ${closest.left} kills to go"
+    fun summary(cruxes: List<Crux>): String? = if (cruxes.isEmpty()) null else summaryLine(cruxes).text
+
+    fun lines(cruxes: List<Crux>): List<HudLine> {
+        if (cruxes.isEmpty()) return emptyList()
+        return listOf(summaryLine(cruxes)) + cruxes.filter { !it.maxed }.map(::cruxLine)
     }
 
-    fun lines(cruxes: List<Crux>): List<String> {
-        val head = summary(cruxes) ?: return emptyList()
-        return listOf(head) + cruxes.filter { !it.maxed }.map { crux ->
-            "${crux.name.lowercase(Locale.ROOT)} ${crux.tier}, ${crux.kills}/${crux.needed}"
-        }
+    private fun summaryLine(cruxes: List<Crux>): HudLine =
+        summaryLine(cruxes.count { it.maxed }, cruxes.size, cruxes.filter { !it.maxed }.minByOrNull { it.left ?: Int.MAX_VALUE })
+
+    fun summaryLine(maxed: Int, total: Int, closest: Crux?): HudLine {
+        val head = HudText.line("crux", "$maxed/$total maxed", HudText.progressColor(maxed, total))
+        val left = closest?.left ?: return head
+        return HudLine(head.spans + HudSpan(", ${closest.name.lowercase(Locale.ROOT)} $left kills to go", HudText.MUTED))
+    }
+
+    fun cruxLine(crux: Crux): HudLine {
+        val kills = crux.kills ?: 0
+        val needed = crux.needed ?: 0
+        return HudLine(listOf(
+            HudSpan("${crux.name.lowercase(Locale.ROOT)} ${crux.tier}, ", HudText.LABEL),
+            HudSpan("${crux.kills}/${crux.needed}", HudText.progressColor(kills, needed)),
+        ))
     }
 }
 
 internal object LivingMetalSuit {
     const val ATTRIBUTE = "lm_evo"
     private const val MAX_PROGRESS = 100
+    private const val SUIT = "living metal suit"
 
     data class Piece(val name: String, val progress: Int?)
 
-    fun lines(pieces: List<Piece>): List<String> {
+    fun lines(pieces: List<Piece>): List<HudLine> {
         if (pieces.none { it.progress != null }) return emptyList()
         val total = pieces.sumOf { (it.progress ?: 0).coerceIn(0, MAX_PROGRESS) } / pieces.size
-        if (pieces.all { (it.progress ?: 0) >= MAX_PROGRESS }) return listOf("living metal suit maxed")
-        return listOf("living metal suit $total%") + pieces.map { piece ->
-            "${stripFormatting(piece.name).trim().lowercase(Locale.ROOT)} ${piece.progress?.let { "${it.coerceAtMost(MAX_PROGRESS)}%" } ?: "not started"}"
-        }
+        if (pieces.all { (it.progress ?: 0) >= MAX_PROGRESS }) return listOf(progressLine(SUIT, "maxed", HudText.GOOD))
+        return listOf(suitLine(total)) + pieces.map(::pieceLine)
     }
+
+    fun suitLine(percent: Int): HudLine = progressLine(SUIT, "$percent%", RiftHudColors.percent(percent.toDouble()))
+
+    fun pieceLine(piece: Piece): HudLine {
+        val name = stripFormatting(piece.name).trim().lowercase(Locale.ROOT)
+        val progress = piece.progress?.coerceAtMost(MAX_PROGRESS) ?: return progressLine(name, "not started", HudText.MUTED)
+        val color = if (progress >= MAX_PROGRESS) HudText.GOOD else RiftHudColors.percent(progress.toDouble())
+        return progressLine(name, "$progress%", color)
+    }
+
+    private fun progressLine(name: String, value: String, color: Int): HudLine =
+        HudLine(listOf(HudSpan("$name ", HudText.LABEL), HudSpan(value, color)))
 }
 
 internal class PunchcardTracker {
@@ -326,18 +364,20 @@ internal class PunchcardTracker {
         server = next
     }
 
-    fun lines(): List<String> = if (count == 0) emptyList() else listOf("punchcard: $count/$LIMIT")
+    fun lines(): List<HudLine> = if (count == 0) emptyList() else listOf(line(count))
 
     fun reset() {
         punched.clear()
         full = false
     }
 
-    private companion object {
-        const val LIMIT = 20
-        const val LIMIT_MESSAGE = "UH OH! You reached the limit of 20 players you can punch in one session!"
-        val punchedPattern = Regex("""^PUNCHCARD! You punched (?:\[[^\]]+] )?(\w+) and both regained .*""")
-        val serverLine = Regex("""^\d{2}/\d{2}/\d{2}\s+(\S+)""")
+    companion object {
+        private const val LIMIT = 20
+        private const val LIMIT_MESSAGE = "UH OH! You reached the limit of 20 players you can punch in one session!"
+        private val punchedPattern = Regex("""^PUNCHCARD! You punched (?:\[[^\]]+] )?(\w+) and both regained .*""")
+        private val serverLine = Regex("""^\d{2}/\d{2}/\d{2}\s+(\S+)""")
+
+        fun line(count: Int): HudLine = HudText.line("punchcard", "$count/$LIMIT", HudText.progressColor(count, LIMIT))
     }
 }
 

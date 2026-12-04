@@ -16,6 +16,7 @@ import dev.gsm.features.slayers.SlayerBossLogic.Mechanic
 import dev.gsm.features.slayers.SlayerBossLogic.NameClassification
 import dev.gsm.features.slayers.SlayerBossLogic.Nametag
 import dev.gsm.features.slayers.SlayerBossLogic.SCAN_RANGE
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
@@ -63,7 +64,7 @@ internal abstract class SlayerFightFeature(
 
     open fun worldCleared() {}
 
-    open fun bossHudLines(): List<String> = emptyList()
+    open fun bossHudLines(): List<HudLine> = emptyList()
 
     protected open fun reset() {
         fightCleared()
@@ -179,7 +180,7 @@ internal object SlayerFight {
         }
     }
 
-    fun bossHudLines(): List<String> = fighters.filter { it.enabled }.flatMap { it.bossHudLines() }
+    fun bossHudLines(): List<HudLine> = fighters.filter { it.enabled }.flatMap { it.bossHudLines() }
 
     fun nearbyEntities(level: ClientLevel, player: LocalPlayer): List<LivingEntity> {
         val position = player.position()

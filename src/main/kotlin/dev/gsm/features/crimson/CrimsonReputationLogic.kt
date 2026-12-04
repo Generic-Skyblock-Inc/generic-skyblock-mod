@@ -6,6 +6,9 @@ import dev.gsm.features.crimson.CrimsonIsleParser.Boss
 import dev.gsm.features.crimson.KuudraChestProfit.Key
 import dev.gsm.features.crimson.ReputationTracker.Faction
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
@@ -49,16 +52,22 @@ internal class DailyBosses(initial: DailyBossesData = DailyBossesData()) {
         return true
     }
 
-    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<String> = buildList {
+    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<HudLine> = buildList {
         if (showMinibosses) {
-            add("Minibosses: ${data.minibosses.size}/${Boss.entries.size}")
-            Boss.entries.filterNot(data.minibosses::contains).forEach { add(" ${it.label}: todo") }
+            add(countLine("Minibosses", data.minibosses.size, Boss.entries.size))
+            Boss.entries.filterNot(data.minibosses::contains).forEach { add(todoLine(it.label)) }
         }
         if (showKuudra) {
-            add("Kuudra: ${data.kuudra.size}/${Key.entries.size}")
-            Key.entries.filterNot(data.kuudra::contains).forEach { add(" ${tierName(it)}: todo") }
+            add(countLine("Kuudra", data.kuudra.size, Key.entries.size))
+            Key.entries.filterNot(data.kuudra::contains).forEach { add(todoLine(tierName(it))) }
         }
     }
+
+    private fun countLine(label: String, done: Int, total: Int): HudLine =
+        HudText.line(label, "$done/$total", HudText.progressColor(done, total))
+
+    private fun todoLine(name: String): HudLine =
+        HudLine(listOf(HudSpan(" $name: ", HudText.VALUE), HudSpan(ReputationTracker.Status.ACCEPTED.label, ReputationTracker.Status.ACCEPTED.color)))
 
     private fun tierName(key: Key): String = "T${key.ordinal + 1} ${key.name.lowercase().replaceFirstChar(Char::uppercase)}"
 }

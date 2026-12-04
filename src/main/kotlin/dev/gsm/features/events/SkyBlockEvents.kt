@@ -7,7 +7,9 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatDuration
 import net.minecraft.sounds.SoundEvents
@@ -41,27 +43,45 @@ internal object SkyBlockEvents : Feature(
                 upcoming.popupIfDue(event, now, alertLeadMinutes.value, alertSound.value)
             }
         }
-        HudManager.registerTextHud(this, eventsHud, ::hudLines)
+        HudManager.registerLineHud(this, eventsHud, preview = ::previewLines, lines = ::hudLines)
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val now = System.currentTimeMillis()
         if (now < SkyBlockCalendar.EPOCH_MS) return emptyList()
         val date = SkyBlockCalendar.dateAt(now)
         val time = "${date.hour.toString().padStart(2, '0')}:${date.minute.toString().padStart(2, '0')}"
         return buildList {
-            add("Year ${date.year}, ${date.month.displayName} ${date.day}, $time")
+            add(dateLine("Year ${date.year}, ${date.month.displayName} ${date.day}, $time"))
             for (occurrence in SkyBlockCalendar.upcoming(now).filter { it.event.displayName in hudEvents.value }) {
-                val value = if (occurrence.active(now)) {
-                    "Active, ${SkyBlockEventAlerts.countdown(requireNotNull(occurrence.endsAtMs) - now)}"
+                add(if (occurrence.active(now)) {
+                    activeLine(occurrence.event, requireNotNull(occurrence.endsAtMs) - now)
                 } else {
-                    SkyBlockEventAlerts.countdown(occurrence.startsInMs(now))
-                }
-                add("${occurrence.event.displayName}: $value")
+                    upcomingLine(occurrence.event, occurrence.startsInMs(now))
+                })
             }
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        dateLine("Year 1, Early Spring 1, 00:00"),
+        upcomingLine(SkyBlockCalendar.Event.DARK_AUCTION, PREVIEW_DARK_AUCTION_MS),
+        upcomingLine(SkyBlockCalendar.Event.JACOBS_CONTEST, PREVIEW_CONTEST_MS),
+    )
+
+    private fun dateLine(date: String): HudLine = HudText.text(date, HudText.AQUA)
+
+    private fun activeLine(event: SkyBlockCalendar.Event, endsInMs: Long): HudLine =
+        HudText.line(event.displayName, "Active, ${SkyBlockEventAlerts.countdown(endsInMs)}", HudText.GOOD)
+
+    private fun upcomingLine(event: SkyBlockCalendar.Event, startsInMs: Long): HudLine {
+        val soon = startsInMs <= SkyBlockEventAlerts.leadMs(alertLeadMinutes.value)
+        return HudText.line(event.displayName, SkyBlockEventAlerts.countdown(startsInMs), if (soon) HudText.WARN else HudText.AQUA)
+    }
+
+    private const val PREVIEW_DARK_AUCTION_MS = 105_000L
+    private const val PREVIEW_CONTEST_MS = 1_305_000L
 }
 
 internal object SkyBlockEventAlerts {

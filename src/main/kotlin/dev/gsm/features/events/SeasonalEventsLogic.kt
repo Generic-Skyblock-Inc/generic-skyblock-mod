@@ -1,5 +1,8 @@
 package dev.gsm.features.events
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockCalculator
 import dev.gsm.util.cleanText
@@ -84,14 +87,13 @@ internal object WinterLogic {
             return ice * HOUR_MS / elapsed
         }
 
-        fun lines(now: Long): List<String> {
+        fun lines(now: Long): List<HudLine> {
             if (mined == 0 && compactProcs == 0) return emptyList()
-            val rate = icePerHour(now)?.let { ", ${formatCoins(it.toDouble())}/h" }.orEmpty()
             return buildList {
-                add("frozen treasures: $mined")
-                add("ice: ${formatCoins(ice.toDouble())}$rate")
-                if (compactProcs > 0) add("compact procs: $compactProcs")
-                counts.entries.sortedByDescending { it.value }.take(TOP_TREASURES).forEach { (name, count) -> add(" ${name.lowercase()}: $count") }
+                add(treasuresLine(mined))
+                add(iceLine(ice, icePerHour(now)))
+                if (compactProcs > 0) add(HudText.line("compact procs", compactProcs.toString(), HudText.GOOD))
+                counts.entries.sortedByDescending { it.value }.take(TOP_TREASURES).forEach { (name, count) -> add(HudText.line(" ${name.lowercase()}", count.toString())) }
             }
         }
 
@@ -111,6 +113,17 @@ internal object WinterLogic {
     private const val HOUR_MS = 3_600_000L
     private const val MIN_RATE_MS = 60_000L
     private const val TOP_TREASURES = 5
+
+    fun jyrreLine(leftMs: Long): HudLine =
+        if (leftMs > 0) HudText.line("jyrre", formatRemaining(leftMs), HudText.AQUA) else HudText.line("jyrre", "expired", HudText.BAD)
+
+    fun treasuresLine(mined: Int): HudLine = HudText.line("frozen treasures", mined.toString(), HudText.GOOD)
+
+    fun iceLine(ice: Long, perHour: Long?): HudLine {
+        val line = HudText.line("ice", formatCoins(ice.toDouble()), HudText.AQUA)
+        val rate = perHour?.let { HudSpan(", ${formatCoins(it.toDouble())}/h", HudText.MUTED) }
+        return HudLine(line.spans + listOfNotNull(rate))
+    }
 }
 
 internal object CakeLogic {
@@ -149,12 +162,17 @@ internal object CakeLogic {
         else -> null
     }
 
-    fun centuryCakeLines(cakes: Map<String, Long>, now: Long): List<String> {
+    fun centuryCakeLines(cakes: Map<String, Long>, now: Long): List<HudLine> {
         val active = cakes.filterValues { it > now }
         if (active.isEmpty()) return emptyList()
         val next = active.minBy { it.value }
-        return listOf("century cakes: ${active.size}", "next ends: ${formatRemaining(next.value - now)} (${next.key.lowercase()})")
+        return listOf(activeCakesLine(active.size), nextCakeLine(next.value - now, next.key))
     }
+
+    fun activeCakesLine(count: Int): HudLine = HudText.line("century cakes", count.toString(), HudText.GOOD)
+
+    fun nextCakeLine(leftMs: Long, stat: String): HudLine =
+        HudLine(HudText.line("next ends", formatRemaining(leftMs), HudText.AQUA).spans + HudSpan(" (${stat.lowercase()})", HudText.MUTED))
 
     fun expired(cakes: Map<String, Long>, previousNow: Long, now: Long): List<String> =
         cakes.filterValues { it in (previousNow + 1)..now }.keys.sorted()

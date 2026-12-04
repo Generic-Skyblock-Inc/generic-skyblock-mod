@@ -8,7 +8,10 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
@@ -39,21 +42,37 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
-        HudManager.registerTextHud(this, display) {
-            val skill = tracker.latest ?: return@registerTextHud emptyList()
+        HudManager.registerLineHud(this, display, preview = ::previewLines) {
+            val skill = tracker.latest ?: return@registerLineHud emptyList()
             lines(skill)
         }
     }
 
     override fun onDisable() = tracker.reset()
 
-    private fun lines(skill: SkillRateTracker.Session): List<String> = buildList {
-        val name = skill.skill.lowercase(Locale.ROOT)
-        add(skill.progressPercent?.let { "$name ${formatPercent(it)}" } ?: name)
-        add("xp/h: ${skill.xpPerHour()?.let(::formatCoins) ?: "..."}")
-        if (showEta.value) skill.millisToLevel()?.let { add("level up: ${formatEta(it)}") }
-        if (showSession.value) add("session: ${formatCoins(skill.gained)}")
+    private fun lines(skill: SkillRateTracker.Session): List<HudLine> = buildList {
+        add(skillLine(skill.skill.lowercase(Locale.ROOT), skill.progressPercent?.let(::formatPercent)))
+        add(rateLine(skill.xpPerHour()?.let(::formatCoins)))
+        if (showEta.value) skill.millisToLevel()?.let { add(levelUpLine(formatEta(it))) }
+        if (showSession.value) add(HudText.line("session", formatCoins(skill.gained)))
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        skillLine("mining", "45.2%"),
+        rateLine("1.2M"),
+        levelUpLine("14m"),
+        HudText.line("session", "120K"),
+    )
+
+    private fun skillLine(name: String, percent: String?): HudLine = HudLine(listOfNotNull(
+        HudSpan(name, SKILL_COLOR),
+        percent?.let { HudSpan(" $it", HudText.VALUE) },
+    ))
+
+    private fun rateLine(xpPerHour: String?): HudLine =
+        if (xpPerHour == null) HudText.line("xp/h", "...", HudText.MUTED) else HudText.line("xp/h", xpPerHour, HudText.GOOD)
+
+    private fun levelUpLine(eta: String): HudLine = HudText.line("level up", eta, HudText.AQUA)
 
     private fun formatPercent(percent: Double): String = String.format(Locale.ROOT, "%.1f%%", percent)
 
@@ -63,6 +82,7 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
     }
 
     private const val IDLE_MS = 60_000L
+    private const val SKILL_COLOR = 0xFF00AAAA.toInt()
     private const val SKYBLOCK_XP_REPEAT_MS = 5_000L
 }
 

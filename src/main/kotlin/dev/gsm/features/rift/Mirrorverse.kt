@@ -14,6 +14,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.rift.RiftLogic.Area
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
@@ -60,13 +61,19 @@ internal object Mirrorverse : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
-        HudManager.registerTextHud(this, danceHud) {
-            val instructions = danceInstructions.value?.takeIf { inDanceRoom } ?: return@registerTextHud emptyList()
+        HudManager.registerLineHud(this, danceHud, preview = ::dancePreviewLines) {
+            val instructions = danceInstructions.value?.takeIf { inDanceRoom } ?: return@registerLineHud emptyList()
             danceProgress.lines(instructions, DANCE_LINES)
         }
     }
 
     override fun onDisable() = clearWorld()
+
+    private fun dancePreviewLines(): List<HudLine> = listOf(
+        DanceRoomProgress.stepLine(DanceRoomProgress.Step.NOW, "Sneak + Jump"),
+        DanceRoomProgress.stepLine(DanceRoomProgress.Step.NEXT, "Jump"),
+        DanceRoomProgress.stepLine(DanceRoomProgress.Step.THEN, "Sneak"),
+    )
 
     private fun clearWorld() {
         mirroredMobs = emptyList()

@@ -11,7 +11,9 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.nowMs
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
@@ -58,13 +60,14 @@ internal object ItemCooldowns : Feature("item_cooldowns", "Item Cooldowns", "abi
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
-        HudManager.registerTextHud(this, display, everyFrame = true) {
+        HudManager.registerLineHud(this, display, everyFrame = true, preview = { listOf(cooldownLine("instant transmission", 2_400)) }) {
             val now = nowMs()
-            tracker.active(now).map { (ability, remaining) ->
-                "${ability.name.lowercase(Locale.ROOT)}: ${String.format(Locale.ROOT, "%.1fs", remaining / 1000.0)}"
-            }
+            tracker.active(now).map { (ability, remaining) -> cooldownLine(ability.name.lowercase(Locale.ROOT), remaining) }
         }
     }
+
+    private fun cooldownLine(ability: String, remainingMs: Long): HudLine =
+        HudText.line(ability, String.format(Locale.ROOT, "%.1fs", remainingMs / 1000.0), HudText.WARN)
 
     override fun onDisable() = tracker.reset()
 

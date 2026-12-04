@@ -13,7 +13,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
@@ -60,7 +63,7 @@ internal object EndDragonFight : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
-        HudManager.registerTextHud(this, display, ::hudLines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
     }
 
     override fun onDisable() {
@@ -137,29 +140,59 @@ internal object EndDragonFight : Feature(
         }
     }
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.THE_END) return emptyList()
         return buildList {
             if (dragonInfo.value && dragonFight.active) {
-                val type = dragonFight.type?.label ?: "Dragon"
-                add(dragonFight.health?.let { "$type Dragon: ${String.format(Locale.ROOT, "%,d", it)} hp" } ?: "$type Dragon")
-                val place = dragonFight.place?.let { ", #$it" }.orEmpty()
-                add("Damage: ${formatCoins(dragonFight.ownDamage)}$place")
-                add("Weight: ~${dragonFight.liveWeight().toInt()}")
+                add(dragonLine(dragonFight.type, dragonFight.health))
+                add(damageLine(dragonFight.ownDamage, dragonFight.place))
+                add(weightLine(dragonFight.liveWeight().toInt()))
             }
             if (dragonProfit.value) {
                 ensureDragonStatsLoaded()
                 if (dragonStatsState == StatsState.LOADED && dragonStats.totalKills > 0) {
                     val prices = GsmMod.prices.currentSnapshot()
                     val profit = dragonStats.profit(prices::unitPrice)
-                    add("Dragons: ${dragonStats.totalKills}, ${if (profit > 0) "+" else ""}${formatCoins(profit)}")
-                    add("Since rare drop: ${dragonStats.sinceUnique}")
+                    add(dragonsLine(dragonStats.totalKills, profit))
+                    add(HudText.line("Since rare drop", dragonStats.sinceUnique.toString(), HudText.AQUA))
                 }
             }
         }
     }
 
+    private fun previewLines(): List<HudLine> = listOf(
+        dragonLine(DragonType.OLD, 4_824_217),
+        damageLine(1_200_000.0, 2),
+        weightLine(412),
+        dragonsLine(14, 38_200_000.0),
+        HudText.line("Since rare drop", "6", HudText.AQUA),
+    )
+
+    private fun dragonLine(type: DragonType?, health: Long?): HudLine {
+        val name = "${type?.label ?: "Dragon"} Dragon"
+        val nameColor = if (type == DragonType.SUPERIOR) SUPERIOR_COLOR else HudText.LABEL
+        if (health == null) return HudText.text(name, nameColor)
+        return HudLine(listOf(HudSpan("$name: ", nameColor), HudSpan("${String.format(Locale.ROOT, "%,d", health)} hp", HudText.RED)))
+    }
+
+    private fun damageLine(damage: Double, place: Int?): HudLine {
+        val line = HudText.line("Damage", formatCoins(damage))
+        if (place == null) return line
+        val color = when {
+            place == 1 -> HudText.GOOD
+            place <= TOP_PLACES -> HudText.WARN
+            else -> HudText.MUTED
+        }
+        return HudLine(line.spans + HudSpan(", #$place", color))
+    }
+
+    private fun weightLine(weight: Int): HudLine = HudText.line("Weight", "~$weight", HudText.AQUA)
+
+    private fun dragonsLine(kills: Int, profit: Double): HudLine = HudLine(HudText.line("Dragons", kills.toString()).spans +
+        HudSpan(", ${if (profit > 0) "+" else ""}${formatCoins(profit)}", if (profit < 0) HudText.BAD else HudText.COINS))
+
     private const val SUPERIOR_COLOR = 0xFFFFD700.toInt()
+    private const val TOP_PLACES = 3
     private const val DRAGON_LOOT_WAIT_MS = 8_000L
     private const val DRAGON_LOOT_RANGE = 32.0
 }

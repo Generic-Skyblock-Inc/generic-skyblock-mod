@@ -15,6 +15,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.drawSidePanel
 import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
@@ -92,7 +93,7 @@ internal object ChocolateFactory : Feature(
             clearStats()
             profile = null
         }
-        HudManager.registerTextHud(this, statsHud, title = "Chocolate Factory", linesProvider = ::statsLines)
+        HudManager.registerLineHud(this, statsHud, title = "Chocolate Factory", preview = ::statsPreviewLines, lines = ::statsLines)
     }
 
     override fun onDisable() {
@@ -233,7 +234,14 @@ internal object ChocolateFactory : Feature(
         PopupManager.toast("best upgrade affordable", subtitle, accentColor = GOLD_ARGB, tag = "chocolate_upgrade")
     }
 
-    private fun statsLines(): List<String> {
+    private fun statsPreviewLines(): List<HudLine> = listOf(
+        ChocolateFactoryStatsLogic.chocolateLine("Chocolate", BigDecimal(1_200_000_000)),
+        ChocolateFactoryStatsLogic.chocolateLine("Per second", BigDecimal(85_300)),
+        ChocolateFactoryStatsLogic.prestigeLine(null, BigDecimal("0.62")),
+        ChocolateFactoryStatsLogic.timeLine("Time to prestige", PREVIEW_PRESTIGE_MS),
+    )
+
+    private fun statsLines(): List<HudLine> {
         if (!showStats.value || !GsmMod.skyBlock.inSkyBlock) return emptyList()
         val current = stats ?: return emptyList()
         val selected = ChocolateFactoryStatsLogic.Line.entries.filter { it.label in shownLines.value }.toSet()
@@ -277,6 +285,7 @@ internal object ChocolateFactory : Feature(
         }
     }
 
+    private const val PREVIEW_PRESTIGE_MS = 192 * 60_000L
     private const val GREEN = 0x55FF55
     private const val GOLD = 0xFFD34E
     private const val GOLD_ARGB = 0xFFFFD34E.toInt()

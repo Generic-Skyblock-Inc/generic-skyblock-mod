@@ -14,7 +14,9 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.WorldRenderUtil
@@ -53,7 +55,7 @@ internal object KingRelics : Feature(
     private var witherKingStarted = false
     private var finished = false
     private var relicsSpawnAt: Long? = null
-    private var hudLines = emptyList<String>()
+    private var hudLines = emptyList<HudLine>()
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
@@ -62,13 +64,8 @@ internal object KingRelics : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerCustomHud(this, relicHud) { preview ->
-            val lines = when {
-                preview -> relicHud.previewLines
-                run == DungeonState.run -> hudLines
-                else -> emptyList()
-            }
-            if (lines.isEmpty()) null else HudText.lines(lines)
+        HudManager.registerLineHud(this, relicHud, preview = { listOf(spawnLine(30)) }) {
+            if (run == DungeonState.run) hudLines else emptyList()
         }
     }
 
@@ -125,8 +122,11 @@ internal object KingRelics : Feature(
         now++
         if (now % 4 == 0L && heldRelics.isNotEmpty()) scanPlacedRelics(level)
         val spawnsIn = ticksLeft(relicsSpawnAt, now)?.takeIf { relicSpawnTimer.value }
-        hudLines = listOfNotNull(spawnsIn?.let { "relics spawn in ${tickSeconds(it)}" })
+        hudLines = listOfNotNull(spawnsIn?.let(::spawnLine))
     }
+
+    private fun spawnLine(ticks: Int): HudLine =
+        HudLine(listOf(HudSpan("relics spawn in ", HudText.LABEL), HudSpan(tickSeconds(ticks), HudText.AQUA)))
 
     private fun scanPlacedRelics(level: ClientLevel) {
         val stands = level.getEntitiesOfClass(ArmorStand::class.java, cauldronArea)

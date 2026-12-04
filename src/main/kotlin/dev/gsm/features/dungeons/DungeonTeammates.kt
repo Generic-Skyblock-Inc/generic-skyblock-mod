@@ -18,7 +18,9 @@ import dev.gsm.features.dungeons.run.LegacyText
 import dev.gsm.features.dungeons.run.LowHealthWatcher
 import dev.gsm.features.dungeons.run.TeammateHealthParser
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.WorldRenderUtil
@@ -78,10 +80,12 @@ internal object DungeonTeammates : Feature(
         listen<NameTagRenderEvent>(GsmMod.events, handler = ::rewriteNameTag)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, deathHud) {
+        HudManager.registerLineHud(this, deathHud, preview = { listOf(DungeonDeathLog.line("steve", 2), DungeonDeathLog.line("alex", 1)) }) {
             if (deathCounter.value) deathLog.lines() else emptyList()
         }
-        HudManager.registerTextHud(this, tankRangeHud, ::tankRangeLines)
+        HudManager.registerLineHud(this, tankRangeHud, preview = {
+            tankRangeLines(TankRange.Coverage("steve", listOf("alex", "jeb"), listOf("notch")))
+        }) { tankCoverage.flatMap(::tankRangeLines) }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || screen.title.string != ReadyParty.MENU_TITLE) return@register
             ScreenMouseEvents.beforeMouseClick(screen).register { _, _ -> warnAboutPartySize(screen) }
@@ -114,9 +118,15 @@ internal object DungeonTeammates : Feature(
         PopupManager.toast("party has $partySize/${ReadyParty.FULL_PARTY}", "party isnt full", HudText.YELLOW)
     }
 
-    private fun tankRangeLines(): List<String> = tankCoverage.flatMap { coverage ->
-        val inside = coverage.inside.joinToString(", ").ifEmpty { "nobody" }
-        listOfNotNull("${coverage.tank}: $inside", coverage.outside.takeIf { it.isNotEmpty() }?.let { "out: ${it.joinToString(", ")}" })
+    private fun tankRangeLines(coverage: TankRange.Coverage): List<HudLine> {
+        val inside = if (coverage.inside.isEmpty()) {
+            HudSpan("nobody", HudText.MUTED)
+        } else {
+            HudSpan(coverage.inside.joinToString(", "), HudText.GOOD)
+        }
+        val tank = HudLine(listOf(HudSpan(coverage.tank, ARGB.opaque(DungeonClass.TANK.color)), HudSpan(": ", HudText.LABEL), inside))
+        val outside = coverage.outside.takeIf { it.isNotEmpty() }?.let { HudText.line("out", it.joinToString(", "), HudText.BAD) }
+        return listOfNotNull(tank, outside)
     }
 
     private fun onTick(event: ClientTickEvent) {

@@ -15,7 +15,10 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorItem
 import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
@@ -60,7 +63,7 @@ internal object VisitorShoppingList : Feature(
         }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, display, ::lines)
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() = clear()
@@ -93,7 +96,7 @@ internal object VisitorShoppingList : Feature(
         book.offer(headData.displayName, offer.items)
     }
 
-    private fun lines(): List<String> {
+    private fun lines(): List<HudLine> {
         if (!outsideGarden.value && GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return emptyList()
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val bazaar = GsmMod.prices.currentSnapshot().bazaar
@@ -109,24 +112,48 @@ internal object VisitorShoppingList : Feature(
                 val required = need.count - owned
                 if (required <= 0) continue
                 missing++
-                val line = StringBuilder("${need.name}: x${numbers.format(required)}")
-                if (showPrices.value) {
-                    val cost = bazaar[need.id]?.buyPrice?.takeIf { it.isFinite() && it > 0 }
+                val cost = if (showPrices.value) {
+                    val coins = bazaar[need.id]?.buyPrice?.takeIf { it.isFinite() && it > 0 }
                         ?.times(required)?.takeIf(Double::isFinite)
-                    if (cost != null) {
-                        total += cost
+                    if (coins != null) {
+                        total += coins
                         priced++
                     }
-                    line.append(", ").append(cost?.let(::formatCoins) ?: "-")
+                    ItemCost(coins?.let(::formatCoins))
+                } else {
+                    null
                 }
-                if (owned > 0) line.append(" (have ${numbers.format(owned)})")
-                add(line.toString())
+                add(needLine(need.name, numbers.format(required), cost, owned.takeIf { it > 0 }?.let(numbers::format)))
             }
-            if (showPrices.value && priced > 0) add("total: ${formatCoins(total)}${if (priced < missing) "+" else ""}")
-            if (needs.isNotEmpty() && missing == 0) add("all known items in inventory")
-            if (newVisitors.isNotEmpty()) add("unopened: ${newVisitors.joinToString()}")
+            if (showPrices.value && priced > 0) add(totalLine(formatCoins(total), priced < missing))
+            if (needs.isNotEmpty() && missing == 0) add(HudText.text("all known items in inventory", HudText.GOOD))
+            if (newVisitors.isNotEmpty()) add(unopenedLine(newVisitors.joinToString()))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        needLine("Enchanted Potato", "320", ItemCost("96k"), null),
+        needLine("Wheat", "1,536", ItemCost("4.6k"), "512"),
+        totalLine("100.6k", partial = false),
+        unopenedLine("Jerry"),
+    )
+
+    private data class ItemCost(val coins: String?)
+
+    private fun needLine(name: String, required: String, cost: ItemCost?, owned: String?): HudLine = HudLine(buildList {
+        add(HudSpan("$name: ", HudText.LABEL))
+        add(HudSpan("x$required", HudText.VALUE))
+        cost?.let {
+            add(HudSpan(", ", HudText.LABEL))
+            add(if (it.coins != null) HudSpan(it.coins, HudText.COINS) else HudSpan("-", HudText.MUTED))
+        }
+        owned?.let { add(HudSpan(" (have $it)", HudText.MUTED)) }
+    })
+
+    private fun totalLine(coins: String, partial: Boolean): HudLine =
+        HudText.line("total", coins + if (partial) "+" else "", HudText.COINS)
+
+    private fun unopenedLine(visitors: String): HudLine = HudText.line("unopened", visitors, HudText.WARN)
 
     private fun clear() {
         book.clear()

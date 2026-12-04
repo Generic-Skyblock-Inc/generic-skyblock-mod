@@ -12,6 +12,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.general.SackParser
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.nowMs
@@ -53,7 +54,7 @@ internal object ForagingTracker : Feature(
             pauseSession()
             session.reset()
         }
-        HudManager.registerTextHud(this, display, "foraging tracker", ::hudLines)
+        HudManager.registerLineHud(this, display, "foraging tracker", preview = { ForagingSession.previewLines() }, lines = ::hudLines)
     }
 
     override fun onDisable() = pauseSession()
@@ -97,7 +98,7 @@ internal object ForagingTracker : Feature(
 
     private fun holdingAxe(stack: ItemStack): Boolean = ForagingLogic.isAxe(SkyBlockItemUtil.metadata(stack).id)
 
-    private fun hudLines(): List<String> {
+    private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || !session.hasActivity) return emptyList()
         if (onlyHoldingAxe.value && Minecraft.getInstance().player?.mainHandItem?.let(::holdingAxe) != true) return emptyList()
         if (!onTrackedIsland() && session.lastActivityAt()?.let { nowMs() - it <= HIDE_AFTER_IDLE_MS } != true) return emptyList()

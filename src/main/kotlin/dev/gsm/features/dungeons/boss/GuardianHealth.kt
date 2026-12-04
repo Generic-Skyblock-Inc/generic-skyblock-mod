@@ -1,5 +1,7 @@
 package dev.gsm.features.dungeons.boss
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 import net.minecraft.world.phys.AABB
 
@@ -18,7 +20,9 @@ internal object GuardianHealthParser {
         return GuardianHealth("${kind.lowercase()} guardian", health)
     }
 
-    fun lines(nameplates: List<String>): List<String> =
+    private const val HEALTH_COLOR = HudText.RED
+
+    fun lines(nameplates: List<String>): List<HudLine> =
         nameplates.mapNotNull(::parse).distinctBy(GuardianHealth::name).sortedBy(GuardianHealth::name)
-            .map { "${it.name}: ${it.health}" }
+            .map { HudText.line(it.name, it.health, HEALTH_COLOR) }
 }

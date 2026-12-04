@@ -16,6 +16,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
@@ -63,12 +64,18 @@ internal object SlayerCarry : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(it.plain) }
         GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { leaveWorld() }
-        HudManager.registerTextHud(this, carryHud, "carries") {
+        HudManager.registerLineHud(this, carryHud, "carries", preview = ::previewLines) {
             if (!GsmMod.skyBlock.inSkyBlock) emptyList() else loadedBook()?.let(SlayerCarryLogic::lines).orEmpty()
         }
     }
 
     override fun onDisable() = leaveWorld()
+
+    private fun previewLines(): List<HudLine> = listOf(
+        SlayerCarryLogic.clientLine("steve", 3, 5, "32.1s", SlayerCarryLogic.Payment("1.5M/2.5M", paidInFull = false)),
+        SlayerCarryLogic.strangerLine("alex", 2, "41.0s"),
+        SlayerCarryLogic.lastKillLine("steve", "28.4s"),
+    )
 
     private fun leaveWorld() {
         watch.clear()
@@ -195,7 +202,7 @@ internal object SlayerCarry : Feature(
     private fun list(context: CommandContext<FabricClientCommandSource>): Int {
         val lines = loadedBook()?.let(SlayerCarryLogic::lines).orEmpty()
         if (lines.isEmpty()) return reply(context, "no carries, add one with /gsm carry add <name> <count> [price]")
-        lines.forEach { context.source.sendFeedback(ClientFeedback.chatMessage(it)) }
+        lines.forEach { context.source.sendFeedback(ClientFeedback.chatMessage(it.text)) }
         return 1
     }
 

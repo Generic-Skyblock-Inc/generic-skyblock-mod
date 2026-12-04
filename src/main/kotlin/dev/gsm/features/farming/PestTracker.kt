@@ -12,7 +12,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
@@ -75,30 +78,52 @@ internal object PestTracker : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clearPests() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { sprays.reset() }
-        HudManager.registerTextHud(this, display) {
-            val now = nowMs()
-            buildList {
-                alive?.let { add("pests: $it") }
-                (currentPlot ?: lastTab.plot)?.let { plot ->
-                    val count = plot.count ?: lastTab.plot?.takeIf { it.name == plot.name }?.count
-                    if (count != null) add("Plot ${plot.name} pests: $count")
-                }
-                if (plots.isNotEmpty()) add("Plots: ${plots.joinToString()}")
-                for ((plot, spray) in sprays.active(now)) {
-                    val timeLeft = formatDuration(spray.expires - now + 999)
-                    add("Plot $plot spray: ${spray.bait} $timeLeft")
-                }
-                when (cooldown) {
-                    GardenParsers.PestCooldown.Ready -> add("cooldown: ready")
-                    GardenParsers.PestCooldown.MaxPests -> add("cooldown: max pests")
-                    is GardenParsers.PestCooldown.Waiting -> cooldownEnds?.let { add("cooldown: ${formatDuration((it - now).coerceAtLeast(0) + 999)}") }
-                    null -> Unit
-                }
-                val repellent = repellentEnds?.takeIf { it > now }
-                if (repellent != null) add("Repellent: $repellentTier ${formatDuration(repellent - now + 999)}")
+        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
+    }
+
+    private fun lines(): List<HudLine> {
+        val now = nowMs()
+        return buildList {
+            alive?.let { add(pestsLine("pests", it)) }
+            (currentPlot ?: lastTab.plot)?.let { plot ->
+                val count = plot.count ?: lastTab.plot?.takeIf { it.name == plot.name }?.count
+                if (count != null) add(pestsLine("Plot ${plot.name} pests", count))
             }
+            if (plots.isNotEmpty()) add(plotsLine(plots.joinToString()))
+            for ((plot, spray) in sprays.active(now)) {
+                add(sprayLine(plot, spray.bait, formatDuration(spray.expires - now + 999)))
+            }
+            when (cooldown) {
+                GardenParsers.PestCooldown.Ready -> add(HudText.line("cooldown", "ready", HudText.GOOD))
+                GardenParsers.PestCooldown.MaxPests -> add(HudText.line("cooldown", "max pests", HudText.BAD))
+                is GardenParsers.PestCooldown.Waiting -> cooldownEnds?.let {
+                    add(HudText.line("cooldown", formatDuration((it - now).coerceAtLeast(0) + 999), HudText.WARN))
+                }
+                null -> Unit
+            }
+            val repellent = repellentEnds?.takeIf { it > now }
+            if (repellent != null) add(timedLine("Repellent", repellentTier.toString(), formatDuration(repellent - now + 999)))
         }
     }
+
+    private fun previewLines(): List<HudLine> = listOf(
+        pestsLine("pests", 4),
+        plotsLine("6, 7"),
+        sprayLine("7", "Plant Matter", "22:40"),
+    )
+
+    private fun pestsLine(label: String, count: Int): HudLine =
+        HudText.line(label, count.toString(), if (count > 0) HudText.BAD else HudText.GOOD)
+
+    private fun plotsLine(plots: String): HudLine = HudText.line("Plots", plots, HudText.BAD)
+
+    private fun sprayLine(plot: String, bait: String, timeLeft: String): HudLine = timedLine("Plot $plot spray", bait, timeLeft)
+
+    private fun timedLine(label: String, name: String, timeLeft: String): HudLine = HudLine(listOf(
+        HudSpan("$label: ", HudText.LABEL),
+        HudSpan("$name ", HudText.GOOD),
+        HudSpan(timeLeft, HudText.AQUA),
+    ))
 
     override fun onEnable() {
         if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return

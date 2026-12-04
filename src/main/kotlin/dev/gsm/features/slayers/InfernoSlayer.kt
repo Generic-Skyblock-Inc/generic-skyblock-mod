@@ -15,6 +15,9 @@ import dev.gsm.features.slayers.SlayerFight.Highlight
 import dev.gsm.features.slayers.SlayerFight.Shape
 import dev.gsm.features.slayers.SlayerFight.Tag
 import dev.gsm.features.slayers.SlayerHelpersLogic.Shield
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.SkyBlockNumbers
@@ -39,6 +42,10 @@ internal object InfernoSlayer : SlayerFightFeature(
 ) {
     private const val PILLAR_COLOR = 0xFFFF4545.toInt()
     private const val AURIC_COLOR = 0xFFFFD166.toInt()
+    private const val ASHEN_COLOR = 0xFFA2A2AA.toInt()
+    private const val SPIRIT_COLOR = 0xFFF7F5FF.toInt()
+    private const val CRYSTAL_COLOR = 0xFF58E4FF.toInt()
+    private const val HEALTH_COLOR = HudText.RED
     private const val SHIELD_SCAN_INTERVAL_TICKS = 3
 
     private val attunementsAndPillars = toggle("blaze_helpers", "Attunements and Fire Pillars", true)
@@ -131,7 +138,7 @@ internal object InfernoSlayer : SlayerFightFeature(
         shields = emptyMap()
     }
 
-    override fun bossHudLines(): List<String> = buildList {
+    override fun bossHudLines(): List<HudLine> = buildList {
         currentAttunement?.let(::attunementLine)?.let(::add)
         demonLines()?.let(::addAll)
     }
@@ -147,35 +154,43 @@ internal object InfernoSlayer : SlayerFightFeature(
     private fun announceAttunement(attunement: Attunement) {
         if (attunement == lastAttunement) return
         lastAttunement = attunement
-        val color = when (attunement) {
-            Attunement.ASHEN -> 0xFFA2A2AA.toInt()
-            Attunement.AURIC -> AURIC_COLOR
-            Attunement.SPIRIT -> 0xFFF7F5FF.toInt()
-            Attunement.CRYSTAL -> 0xFF58E4FF.toInt()
-        }
-        PopupManager.banner(attunement.name, "Inferno Demonlord attunement", accentColor = color, tag = "slayer_attunement")
+        PopupManager.banner(attunement.name, "Inferno Demonlord attunement", accentColor = attunementColor(attunement),
+            tag = "slayer_attunement")
     }
 
-    private fun attunementLine(attunement: Attunement): String {
-        val dagger = SlayerBossLogic.dagger(attunement)
-        val line = "attunement: ${attunement.name.lowercase(Locale.ROOT)}, ${dagger.label}"
-        if (!daggerHint.value) return line
+    private fun attunementColor(attunement: Attunement): Int = when (attunement) {
+        Attunement.ASHEN -> ASHEN_COLOR
+        Attunement.AURIC -> AURIC_COLOR
+        Attunement.SPIRIT -> SPIRIT_COLOR
+        Attunement.CRYSTAL -> CRYSTAL_COLOR
+    }
+
+    private fun attunementLine(attunement: Attunement): HudLine {
+        if (!daggerHint.value) return attunementHudLine(attunement, null)
         val held = Minecraft.getInstance().player?.mainHandItem?.hoverName?.string?.let(SlayerBossLogic::heldDagger)
-        return when (held) {
-            null -> line
-            dagger -> "$line ✔"
-            else -> "$line ✘"
-        }
+            ?: return attunementHudLine(attunement, null)
+        return attunementHudLine(attunement, if (held == SlayerBossLogic.dagger(attunement)) DaggerHint.HELD else DaggerHint.WRONG)
     }
 
-    private fun demonLines(): List<String>? {
+    enum class DaggerHint(val mark: String, val color: Int) { HELD(" ✔", HudText.GOOD), WRONG(" ✘", HudText.BAD) }
+
+    fun attunementHudLine(attunement: Attunement, hint: DaggerHint?): HudLine = HudLine(buildList {
+        add(HudSpan("attunement: ", HudText.LABEL))
+        add(HudSpan(attunement.name.lowercase(Locale.ROOT), attunementColor(attunement)))
+        add(HudSpan(", ${SlayerBossLogic.dagger(attunement).label}", HudText.VALUE))
+        hint?.let { add(HudSpan(it.mark, it.color)) }
+    })
+
+    private fun demonLines(): List<HudLine>? {
         val since = demonsSinceMs ?: return null
         return buildList {
-            add("demons: ${formatDuration(nowMs() - since)}")
+            add(HudText.line("demons", formatDuration(nowMs() - since)))
             for (demon in Demon.entries) {
                 val tag = demons[demon] ?: continue
-                val health = tag.health?.let { " ${formatCoins(it.current.toDouble())} ❤" }.orEmpty()
-                add("${demon.label}:$health")
+                add(HudLine(buildList {
+                    add(HudSpan("${demon.label}:", HudText.LABEL))
+                    tag.health?.let { add(HudSpan(" ${formatCoins(it.current.toDouble())} ❤", HEALTH_COLOR)) }
+                }))
             }
         }
     }

@@ -16,7 +16,9 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.MiningSuiteLogic.SkyMallPerk
 import dev.gsm.features.render.WaypointParser
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -71,7 +73,7 @@ internal object MiningEvents : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerTextHud(this, eventHud, "Mining events", ::eventDisplay)
+        HudManager.registerLineHud(this, eventHud, "Mining events", preview = ::previewEventLines, lines = ::eventDisplay)
         HudManager.registerCustomHud(this, skyMallHud, ::skyMallDisplay)
     }
 
@@ -136,18 +138,34 @@ internal object MiningEvents : Feature(
         )
     }
 
-    private fun eventDisplay(): List<String> {
+    private fun eventDisplay(): List<HudLine> {
         val now = nowMs()
         events.expire(now)
         return buildList {
-            events.active?.let { add("${it.name.lowercase()}: ${formatDuration(it.at - now + 999)} left") }
-            events.upcoming?.let { add("next: ${it.name.lowercase()} in ${formatDuration(it.at - now + 999)}") }
+            events.active?.let { add(activeEventLine(it.name.lowercase(), formatDuration(it.at - now + 999))) }
+            events.upcoming?.let { add(nextEventLine(it.name.lowercase(), formatDuration(it.at - now + 999))) }
         }
     }
 
+    private fun previewEventLines(): List<HudLine> = listOf(activeEventLine("2x powder", "12:03"), nextEventLine("raffle", "00:20"))
+
+    private fun activeEventLine(name: String, left: String): HudLine = HudLine(listOf(
+        HudSpan(name, HudText.GOOD),
+        HudSpan(": ", HudText.LABEL),
+        HudSpan(left, HudText.AQUA),
+        HudSpan(" left", HudText.MUTED),
+    ))
+
+    private fun nextEventLine(name: String, until: String): HudLine = HudLine(listOf(
+        HudSpan("next: ", HudText.LABEL),
+        HudSpan(name, HudText.WARN),
+        HudSpan(" in ", HudText.LABEL),
+        HudSpan(until, HudText.AQUA),
+    ))
+
     private fun skyMallDisplay(preview: Boolean): HudContent? {
         val perk = if (preview) "+50 Mining Fortune" else skyMallPerk ?: return null
-        return HudText.value("Sky Mall", perk, HudText.VALUE)
+        return HudText.value("Sky Mall", perk, HudText.GOOD)
     }
 
     private fun clear() {
