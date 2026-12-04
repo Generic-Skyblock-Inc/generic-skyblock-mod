@@ -9,6 +9,7 @@ import dev.gsm.util.formatCoins
 import java.lang.ref.WeakReference
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object MarketOverlayLogic {
@@ -28,9 +29,16 @@ internal object MarketOverlayLogic {
         val showSpread: Boolean,
         val showStackValues: Boolean,
         val showUnitPrice: Boolean,
+        val showValueBreakdown: Boolean,
     )
     data class Highlight(val color: Int, val label: String, val badge: String = label)
-    data class SlotAnalysis(val highlight: Highlight?, val tooltip: List<String>)
+    enum class Tone { LABEL, COINS, CHEAPER, PRICIER, MUTED }
+    data class TooltipSpan(val text: String, val tone: Tone)
+    data class TooltipLine(val spans: List<TooltipSpan>) {
+        val plain: String get() = spans.joinToString("") { it.text }
+    }
+    data class ItemValue(val coins: Double, val breakdown: List<TooltipLine>)
+    data class SlotAnalysis(val highlight: Highlight?, val tooltip: List<TooltipLine>, val showsItemValue: Boolean = false)
 
     class Cache {
         private data class Entry(val item: Metadata, val count: Int, val maxStackSize: Int, val analysis: SlotAnalysis)
@@ -56,11 +64,12 @@ internal object MarketOverlayLogic {
             return market
         }
 
-        fun analysis(slot: Int, item: Metadata, count: Int, maxStackSize: Int): SlotAnalysis {
+        fun analysis(slot: Int, item: Metadata, count: Int, maxStackSize: Int, upgradedValue: () -> ItemValue? = { null }): SlotAnalysis {
             slots[slot]?.takeIf { it.item === item && it.count == count && it.maxStackSize == maxStackSize }
                 ?.let { return it.analysis }
             val (market, prices, settings) = checkNotNull(context)
-            val value = analyze(market, item, count, maxStackSize, prices, settings)
+            val itemValue = if (market != Menu.BAZAAR && count == 1) upgradedValue() else null
+            val value = analyze(market, item, count, maxStackSize, prices, settings, itemValue)
             slots[slot] = Entry(item, count, maxStackSize, value)
             return value
         }
@@ -171,17 +180,21 @@ internal object MarketOverlayLogic {
         }
     }
 
-    private fun analyze(menu: Menu, item: Metadata, count: Int, maxStackSize: Int, prices: Snapshot, settings: Settings): SlotAnalysis {
+    private fun analyze(
+        menu: Menu, item: Metadata, count: Int, maxStackSize: Int, prices: Snapshot, settings: Settings, itemValue: ItemValue?,
+    ): SlotAnalysis {
         val lore = item.lore.map(::cleanText)
         val listing = if (menu != Menu.BAZAAR) readAuctionPrice(lore) else null
         val lowestBin = item.marketId?.let(prices::lowestBinQuote)
         val listedUnitPrice = listing?.let { it.coins / count.coerceAtLeast(1) }
-        val percent = if (listedUnitPrice != null && lowestBin != null) percentFromReference(listedUnitPrice, lowestBin) else null
+        val binPercent = if (listedUnitPrice != null && lowestBin != null) percentFromReference(listedUnitPrice, lowestBin) else null
+        val valuePercent = if (listedUnitPrice != null && itemValue != null) percentFromReference(listedUnitPrice, itemValue.coins) else null
+        val percent = valuePercent ?: binPercent
         val highlight = when (menu) {
             Menu.AUCTION -> if (settings.highlightDeals && listing?.kind == AuctionPriceKind.BIN && percent != null) {
                 when (classifyDeal(percent, settings.underpricedPct, settings.overpricedPct)) {
-                    Deal.UNDERPRICED -> Highlight(GREEN, "${percent.roundToInt()}%", "${-percent.roundToInt()}")
-                    Deal.OVERPRICED -> Highlight(RED, "+${percent.roundToInt()}%", "${percent.roundToInt()}")
+                    Deal.UNDERPRICED -> Highlight(GREEN, "${percent.roundToInt()}%", "${-percent.roundToInt()}%")
+                    Deal.OVERPRICED -> Highlight(RED, "+${percent.roundToInt()}%", "${percent.roundToInt()}%")
                     Deal.FAIR -> null
                 }
             } else null
@@ -209,12 +222,15 @@ internal object MarketOverlayLogic {
         }
         val tooltip = buildList {
             if (settings.showUnitPrice && listing != null && count > 1) {
-                add("Price per unit: ${formatAmount(listing.coins / count)} coins")
+                add(line(label("price per unit: "), coins("${formatAmount(listing.coins / count)} coins")))
             }
             if (quote != null) {
                 if (settings.showSpread) {
                     bazaarSpread(quote)?.let { spread ->
-                        add("Bazaar spread: ${formatAmount(spread.coins)} coins (${formatAmount(spread.marginPct)}% before tax)")
+                        add(line(
+                            label("bazaar spread: "), coins("${formatAmount(spread.coins)} coins"),
+                            label(" (${formatAmount(spread.marginPct)}% before tax)"),
+                        ))
                     }
                 }
                 if (settings.showStackValues) {
@@ -228,32 +244,70 @@ internal object MarketOverlayLogic {
                     else -> null
                 }
                 if (unitPrice != null) {
-                    EconomyPrices.positivePrice(unitPrice * 64)?.let { add("x64 at listed price: ${formatAmount(it)} coins") }
+                    EconomyPrices.positivePrice(unitPrice * 64)?.let { add(listedStack(64, it)) }
                     if (isEnchanted(item)) {
-                        EconomyPrices.positivePrice(unitPrice * 160)?.let { add("x160 at listed price: ${formatAmount(it)} coins") }
+                        EconomyPrices.positivePrice(unitPrice * 160)?.let { add(listedStack(160, it)) }
                     }
                 }
             }
-            if (settings.showSpread && listing != null && percent != null) {
+            if (settings.showSpread && listing != null && listedUnitPrice != null) {
                 val kind = when (listing.kind) {
-                    AuctionPriceKind.BIN -> "BIN"
-                    AuctionPriceKind.TOP_BID -> "Top bid"
-                    AuctionPriceKind.STARTING_BID -> "Starting bid"
+                    AuctionPriceKind.BIN -> ""
+                    AuctionPriceKind.TOP_BID -> "top bid "
+                    AuctionPriceKind.STARTING_BID -> "starting bid "
                 }
-                val sign = if (percent > 0.0) "+" else ""
-                add("$kind vs lowest BIN: $sign${formatAmount(percent)}%")
+                if (valuePercent != null && itemValue != null) {
+                    add(line(label("item value: "), coins("${formatAmount(itemValue.coins)} coins")))
+                    if (settings.showValueBreakdown) addAll(itemValue.breakdown)
+                    add(comparison(kind, valuePercent, "item value", itemValue.coins, listedUnitPrice, count, quoteReference = false))
+                } else if (binPercent != null && lowestBin != null) {
+                    add(comparison(kind, binPercent, "lowest bin", lowestBin, listedUnitPrice, count, quoteReference = true))
+                }
             }
         }
-        return SlotAnalysis(highlight, tooltip)
+        val showsItemValue = settings.showSpread && listing != null && valuePercent != null
+        return SlotAnalysis(highlight, tooltip, showsItemValue)
     }
+
+    fun breakdownLine(text: String, value: String?): TooltipLine =
+        if (value == null) TooltipLine(listOf(TooltipSpan(text, Tone.MUTED))) else line(label("$text: "), coins(value))
+
+    private fun comparison(
+        kind: String, percent: Double, referenceName: String, reference: Double, unitPrice: Double, count: Int, quoteReference: Boolean,
+    ): TooltipLine {
+        val each = if (count > 1) " each" else ""
+        val gap = formatAmount(abs(unitPrice - reference))
+        val (difference, coinGap) = when {
+            percent > 0.0 -> TooltipSpan("${formatPercent(percent)} above", Tone.PRICIER) to TooltipSpan("$gap more$each", Tone.PRICIER)
+            percent < 0.0 -> TooltipSpan("${formatPercent(-percent)} below", Tone.CHEAPER) to TooltipSpan("$gap cheaper$each", Tone.CHEAPER)
+            else -> label("same as") to null
+        }
+        val quote = if (quoteReference) listOf(label(" ("), coins("${formatAmount(reference)} coins"), label(")")) else emptyList()
+        val gapSpans = if (coinGap == null) emptyList() else listOf(label(", "), coinGap)
+        return TooltipLine(listOf(label(kind), difference, label(" $referenceName")).filter { it.text.isNotEmpty() } + quote + gapSpans)
+    }
+
+    private fun formatPercent(percent: Double): String = if (percent < 1.0) "<1%" else "${percent.roundToInt()}%"
 
     private fun isEnchanted(item: Metadata): Boolean =
         item.id?.startsWith("ENCHANTED_") == true || bazaarProductName(item.displayName).startsWith("Enchanted ")
 
-    private fun formatBazaarStack(amount: Int, quote: BazaarPrice): String =
-        "Bazaar x$amount: ${formatQuote(quote.sellPrice * amount)} sell / ${formatQuote(quote.buyPrice * amount)} buy"
+    private fun formatBazaarStack(amount: Int, quote: BazaarPrice): TooltipLine = line(
+        label("bazaar x$amount: "), formatQuote(quote.sellPrice * amount), label(" sell / "),
+        formatQuote(quote.buyPrice * amount), label(" buy"),
+    )
 
-    private fun formatQuote(total: Double): String = EconomyPrices.positivePrice(total)?.let(::formatAmount) ?: "no price"
+    private fun formatQuote(total: Double): TooltipSpan =
+        EconomyPrices.positivePrice(total)?.let { coins(formatAmount(it)) } ?: label("no price")
+
+    private fun listedStack(amount: Int, total: Double): TooltipLine =
+        line(label("x$amount at listed price: "), coins("${formatAmount(total)} coins"))
+
+    private fun line(vararg spans: TooltipSpan): TooltipLine = TooltipLine(spans.filter { it.text.isNotEmpty() })
+
+    private fun label(text: String) = TooltipSpan(text, Tone.LABEL)
+
+    private fun coins(text: String) = TooltipSpan(text, Tone.COINS)
 
     private fun formatAmount(amount: Double): String = if (amount >= 10_000.0 || amount <= -10_000.0) {
         formatCoins(amount)

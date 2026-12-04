@@ -19,6 +19,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.Slot
+import net.minecraft.world.item.ItemStack
 import java.lang.ref.WeakReference
 
 @GsmFeature
@@ -26,6 +27,8 @@ internal object MarketOverlay : Feature(
     "market_overlay", "AH & Bazaar Overlays", "highlights auctions and orders with market values", Category.ECONOMY,
     defaultEnabled = true,
 ) {
+    private const val BADGE_SCALE = 0.7f
+
     private val highlightAhDeals = group("Auctions") { toggle("highlight_ah_deals", "Highlight Auction Deals", true) }
     private val underpricedThresholdPct = group("Auctions") {
         slider("underpriced_threshold_pct", "Underpriced Threshold (%)", 10.0, 5.0..50.0)
@@ -37,6 +40,9 @@ internal object MarketOverlay : Feature(
     private val showFlipMarginTooltip = group("Tooltips") { toggle("show_flip_margin_tooltip", "Show Price Differences", true) }
     private val showStackValuesTooltip = group("Tooltips") { toggle("show_stack_values_tooltip", "Show Stack Values", true) }
     private val showUnitPriceTooltip = group("Tooltips") { toggle("show_unit_price_tooltip", "Show Price per Unit", true) }
+    private val showValueBreakdownTooltip = group("Tooltips") {
+        toggle("show_value_breakdown_tooltip", "Show Value Breakdown").describedAs("what each upgrade on an auction item is worth")
+    }
     private val cache = MarketOverlayLogic.Cache()
     private var currentScreen = WeakReference<AbstractContainerScreen<*>>(null)
     private val screenTitle = { checkNotNull(currentScreen.get()).title.string }
@@ -56,13 +62,16 @@ internal object MarketOverlay : Feature(
         val showSpread = showFlipMarginTooltip.value
         val showStackValues = showStackValuesTooltip.value
         val showUnitPrice = showUnitPriceTooltip.value
+        val showValueBreakdown = showValueBreakdownTooltip.value
         val previous = overlaySettings
         val current = if (previous == null || previous.highlightDeals != showDeals || previous.underpricedPct != underpriced ||
             previous.overpricedPct != overpriced || previous.highlightOrders != showOrders ||
             previous.showSpread != showSpread || previous.showStackValues != showStackValues ||
-            previous.showUnitPrice != showUnitPrice
+            previous.showUnitPrice != showUnitPrice || previous.showValueBreakdown != showValueBreakdown
         ) {
-            MarketOverlayLogic.Settings(showDeals, underpriced, overpriced, showOrders, showSpread, showStackValues, showUnitPrice)
+            MarketOverlayLogic.Settings(
+                showDeals, underpriced, overpriced, showOrders, showSpread, showStackValues, showUnitPrice, showValueBreakdown,
+            )
                 .also { overlaySettings = it }
         } else previous
         return cache.prepare(screen, GsmMod.prices.currentSnapshot(), current, screenTitle)
@@ -85,25 +94,46 @@ internal object MarketOverlay : Feature(
             if (!slot.isActive || !slot.hasItem()) continue
             val highlight = analysis(slot).highlight ?: continue
             event.highlightSlot(slot, highlight.color)
-            val stacked = slot.item.count > 1
-            val x = slotScreenX(event.screen, slot)
-            val y = slotScreenY(event.screen, slot) + if (stacked) 0 else 6
-            drawFittedSlotBadge(event.graphics, x, y, highlight.badge, -1, if (stacked) 0.75f else 1f)
+            drawFittedSlotBadge(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), highlight.badge, -1, BADGE_SCALE)
         }
+    }
+
+    fun showsItemValue(stack: ItemStack): Boolean = enabled && hoveredAnalysis(stack)?.showsItemValue == true
+
+    private fun hoveredAnalysis(stack: ItemStack): MarketOverlayLogic.SlotAnalysis? {
+        if (!showFlipMarginTooltip.value && !showStackValuesTooltip.value && !showUnitPriceTooltip.value) return null
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return null
+        if (prepare(screen) == null) return null
+        val slot = screen.chestSlots().firstOrNull { it.isActive && it.item === stack } ?: return null
+        return analysis(slot)
     }
 
     private fun tooltip(event: TooltipEvent) {
-        if (!showFlipMarginTooltip.value && !showStackValuesTooltip.value && !showUnitPriceTooltip.value) return
-        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
-        if (prepare(screen) == null) return
-        val slot = screen.chestSlots().firstOrNull { it.isActive && it.item === event.stack } ?: return
-        for (line in analysis(slot).tooltip) {
-            event.lines.add(Component.literal(line).withStyle(ChatFormatting.GRAY))
+        val lines = hoveredAnalysis(event.stack)?.tooltip?.takeIf { it.isNotEmpty() } ?: return
+        event.lines.add(Component.empty())
+        for (line in lines) {
+            val text = Component.empty()
+            for (span in line.spans) text.append(Component.literal(span.text).withStyle(span.tone.formatting))
+            event.lines.add(text)
         }
     }
 
+    private val MarketOverlayLogic.Tone.formatting: ChatFormatting
+        get() = when (this) {
+            MarketOverlayLogic.Tone.LABEL -> ChatFormatting.GRAY
+            MarketOverlayLogic.Tone.COINS -> ChatFormatting.GOLD
+            MarketOverlayLogic.Tone.CHEAPER -> ChatFormatting.GREEN
+            MarketOverlayLogic.Tone.PRICIER -> ChatFormatting.RED
+            MarketOverlayLogic.Tone.MUTED -> ChatFormatting.DARK_GRAY
+        }
+
     private fun analysis(slot: Slot): MarketOverlayLogic.SlotAnalysis {
         val stack = slot.item
-        return cache.analysis(slot.index, SkyBlockItemUtil.metadata(stack), stack.count, stack.maxStackSize)
+        val item = SkyBlockItemUtil.metadata(stack)
+        return cache.analysis(slot.index, item, stack.count, stack.maxStackSize) {
+            ItemValueTooltip.upgradedValue(stack, item)?.let { value ->
+                MarketOverlayLogic.ItemValue(value.coins, value.breakdown.map { (text, coins) -> MarketOverlayLogic.breakdownLine(text, coins) })
+            }
+        }
     }
 }

@@ -18,6 +18,7 @@ import dev.gsm.util.stripFormatting
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 import java.time.Instant
@@ -80,10 +81,8 @@ internal object ItemValueTooltip : Feature(
             val prices = MarketPrices(snapshot)
             val crafting = repo?.let { craftCalculator(it, prices, snapshot) }
             if (craftCost.value) crafting?.craftCost(id)?.let { add(labelLine("craft cost", formatCoins(it))) }
-            if (estimatedValue.value && custom != null) {
-                val modifiers = ItemModifiers.read(custom, item.marketId ?: id, item.rarity, item.lore)
-                if (modifiers != null) {
-                    val estimate = ItemValueEstimator(prices, repo, currentRules()) { crafting?.craftCost(it) }.estimate(modifiers)
+            if (estimatedValue.value && custom != null && !MarketOverlay.showsItemValue(stack)) {
+                estimate(custom, item, id, repo, prices, crafting)?.let { estimate ->
                     val showBreakdown = valueBreakdown.value && Minecraft.getInstance().hasShiftDown()
                     addAll(estimateLines(estimate, showBreakdown) { ItemValueNames.name(repo, it) })
                 }
@@ -96,6 +95,28 @@ internal object ItemValueTooltip : Feature(
                 }
             }
         }
+    }
+
+    internal class UpgradedValue(val coins: Double, val breakdown: List<Pair<String, String?>>)
+
+    internal fun upgradedValue(stack: ItemStack, item: SkyBlockItemUtil.Metadata): UpgradedValue? {
+        val id = item.id ?: return null
+        val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag() ?: return null
+        val snapshot = GsmMod.prices.currentSnapshot()
+        val repo = NeuRepo.index
+        val prices = MarketPrices(snapshot)
+        val estimate = estimate(custom, item, id, repo, prices, repo?.let { craftCalculator(it, prices, snapshot) }) ?: return null
+        val base = estimate.base?.takeIf { it.unitPrice != null } ?: return null
+        if (estimate.total <= base.coins) return null
+        return UpgradedValue(estimate.total, estimateText(estimate, breakdown = true) { ItemValueNames.name(repo, it) }.drop(1))
+    }
+
+    private fun estimate(
+        custom: CompoundTag, item: SkyBlockItemUtil.Metadata, id: String, repo: NeuRepoIndex?, prices: ItemPrices,
+        crafting: CraftCostCalculator?,
+    ): ItemValueEstimate? {
+        val modifiers = ItemModifiers.read(custom, item.marketId ?: id, item.rarity, item.lore) ?: return null
+        return ItemValueEstimator(prices, repo, currentRules()) { crafting?.craftCost(it) }.estimate(modifiers)
     }
 
     private fun craftCalculator(repo: NeuRepoIndex, prices: ItemPrices, snapshot: PriceService.Snapshot): CraftCostCalculator {
@@ -142,7 +163,7 @@ internal fun estimateText(estimate: ItemValueEstimate, breakdown: Boolean, name:
 private const val MAX_DETAIL_LINES = 6
 
 private fun amountPrefix(item: PricedItem): String =
-    if (item.amount == 1.0) "" else "${formatCoins(item.amount)}x "
+    if (item.amount == 1.0 || item.id == NeuIngredient.COINS) "" else "${formatCoins(item.amount)}x "
 
 private fun formatPrice(item: PricedItem): String = item.unitPrice?.let { formatCoins(item.coins) } ?: "no price"
 
