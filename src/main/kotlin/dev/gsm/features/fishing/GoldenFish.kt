@@ -68,7 +68,9 @@ internal object GoldenFish : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerLineHud(this, display, "Golden Fish", preview = ::previewLines, lines = ::lines)
+        HudManager.registerLineHud(
+            this, display, "Golden Fish", islands = setOf(SkyBlockIsland.CRIMSON_ISLE), preview = ::previewLines, lines = ::lines,
+        )
     }
 
     override fun onDisable() = clear()

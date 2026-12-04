@@ -71,7 +71,7 @@ internal object DungeonTimers : Feature(
             clearRun()
             requeueCooldown.clear()
         }
-        HudManager.registerLineHud(this, abilityHud, everyFrame = true, preview = {
+        HudManager.registerLineHud(this, abilityHud, everyFrame = true, islands = catacombs, preview = {
             listOf(abilityLine(ClassAbility.GUIDED_SHEEP, 12_400))
         }) {
             if (!abilities.value || !inCatacombs()) return@registerLineHud emptyList()
@@ -81,11 +81,11 @@ internal object DungeonTimers : Feature(
             if (!springBoots.value || spring.blocks <= 0f) return@registerLineHud emptyList()
             listOf(springLine(spring.percent.toInt(), spring.blocks))
         }
-        HudManager.registerLineHud(this, keyHud, preview = { listOf(keyLine(DoorKind.WITHER, 14_000)) }) {
+        HudManager.registerLineHud(this, keyHud, islands = catacombs, preview = { listOf(keyLine(DoorKind.WITHER, 14_000)) }) {
             if (!keyTimer.value || !inCatacombs()) return@registerLineHud emptyList()
             keyHold.held(nowMs()).map { (kind, held) -> keyLine(kind, held) }
         }
-        HudManager.registerLineHud(this, runHud, everyFrame = true, preview = ::runPreview, lines = ::runLines)
+        HudManager.registerLineHud(this, runHud, everyFrame = true, islands = catacombs, preview = ::runPreview, lines = ::runLines)
         HudManager.registerLineHud(this, requeueHud, preview = { listOf(requeueLine(24_000)) }) {
             val remaining = requeueCooldown.remaining(nowMs())?.takeIf { requeue.value && GsmMod.skyBlock.inSkyBlock }
                 ?: return@registerLineHud emptyList()

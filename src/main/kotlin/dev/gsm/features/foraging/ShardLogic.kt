@@ -234,6 +234,7 @@ internal object ShardMarket {
 internal class ShardSession {
     private val counts = linkedMapOf<String, Int>()
     private val clock = ActiveClock(MAX_IDLE_MILLIS)
+    private var lastGainAt: Long? = null
 
     val total: Int get() = counts.values.sum()
     val hasActivity: Boolean get() = counts.isNotEmpty()
@@ -242,7 +243,10 @@ internal class ShardSession {
         if (!gain.source.countsAsProfit || gain.amount <= 0) return
         counts[gain.name] = (counts[gain.name] ?: 0) + gain.amount
         clock.activity(now)
+        lastGainAt = now
     }
+
+    fun recentlyActive(now: Long): Boolean = lastGainAt?.let { now - it <= MAX_IDLE_MILLIS } == true
 
     fun shards(): List<Pair<String, Int>> = counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
 
@@ -260,6 +264,7 @@ internal class ShardSession {
     fun reset() {
         counts.clear()
         clock.reset()
+        lastGainAt = null
     }
 
     fun hudLines(rows: Int, price: (String) -> Double?): List<HudLine> {

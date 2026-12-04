@@ -111,8 +111,11 @@ internal object TrophyFish : Feature(
             session.reset()
         }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::sessionChat)
-        HudManager.registerCustomHud(this, display, ::hud)
-        HudManager.registerLineHud(this, sessionHud, "Trophy Fish", preview = ::sessionPreviewLines, lines = ::sessionLines)
+        HudManager.registerCustomHud(this, display, islands = setOf(SkyBlockIsland.CRIMSON_ISLE), renderer = ::hud)
+        HudManager.registerLineHud(
+            this, sessionHud, "Trophy Fish", islands = setOf(SkyBlockIsland.CRIMSON_ISLE),
+            preview = ::sessionPreviewLines, lines = ::sessionLines,
+        )
     }
 
     override fun onDisable() = session.reset()

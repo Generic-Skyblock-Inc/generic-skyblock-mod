@@ -1,7 +1,6 @@
 package dev.gsm.features.events
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudBounds
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
@@ -16,8 +15,8 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.drawSidePanel
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.ui.hud.HudLine
-import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.hud.component
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
@@ -33,20 +32,14 @@ import java.math.BigDecimal
 
 @GsmFeature
 internal object ChocolateFactory : Feature(
-    "chocolate_factory", "Chocolate Factory", "stats hud, best upgrades and factory alerts", Category.EVENTS,
+    "chocolate_factory", "Chocolate Factory", "stats panel, best upgrades and factory alerts", Category.EVENTS,
     defaultEnabled = true,
 ) {
-    private val showStats = group("Stats") { toggle("show_stats", "Stats HUD", true) }
+    private val showStats = group("Stats") { toggle("show_stats", "Stats Panel", true) }
     private val shownLines = group("Stats") {
         multiSelect(
             "lines", "Lines", ChocolateFactoryStatsLogic.Line.entries.map { it.label },
             ChocolateFactoryStatsLogic.Line.entries.filter { it.defaultShown }.map { it.label }.toSet(),
-        )
-    }
-    private val statsHud = group("Stats") {
-        hud(
-            "stats_hud", "Chocolate Factory Stats", HudBounds(x = 8f, y = 66f),
-            listOf("Chocolate: 1.2B", "Per second: 85.3K", "Prestige: 62%", "Time to prestige: 3h 12m"),
         )
     }
     private val bestUpgradeHighlight = group("Upgrades") { toggle("factory_best_upgrade", "Highlight Best Upgrade", true) }
@@ -81,6 +74,7 @@ internal object ChocolateFactory : Feature(
         listen<TabListUpdateEvent>(GsmMod.events) { event -> profiles.tab(event.lines)?.let(::observeProfile) }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             renderMenu(event)
+            renderStats(event)
             renderShop(event)
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
@@ -93,7 +87,6 @@ internal object ChocolateFactory : Feature(
             clearStats()
             profile = null
         }
-        HudManager.registerLineHud(this, statsHud, title = "Chocolate Factory", preview = ::statsPreviewLines, lines = ::statsLines)
     }
 
     override fun onDisable() {
@@ -234,18 +227,15 @@ internal object ChocolateFactory : Feature(
         PopupManager.toast("best upgrade affordable", subtitle, accentColor = GOLD_ARGB, tag = "chocolate_upgrade")
     }
 
-    private fun statsPreviewLines(): List<HudLine> = listOf(
-        ChocolateFactoryStatsLogic.chocolateLine("Chocolate", BigDecimal(1_200_000_000)),
-        ChocolateFactoryStatsLogic.chocolateLine("Per second", BigDecimal(85_300)),
-        ChocolateFactoryStatsLogic.prestigeLine(null, BigDecimal("0.62")),
-        ChocolateFactoryStatsLogic.timeLine("Time to prestige", PREVIEW_PRESTIGE_MS),
-    )
-
-    private fun statsLines(): List<HudLine> {
-        if (!showStats.value || !GsmMod.skyBlock.inSkyBlock) return emptyList()
-        val current = stats ?: return emptyList()
+    private fun renderStats(event: ContainerRenderEvent) {
+        if (!showStats.value || !GsmMod.skyBlock.inSkyBlock ||
+            stripFormatting(event.screen.title.string).trim() != ChocolateFactoryLogic.TITLE
+        ) return
+        val current = stats ?: return
         val selected = ChocolateFactoryStatsLogic.Line.entries.filter { it.label in shownLines.value }.toSet()
-        return ChocolateFactoryStatsLogic.lines(current, System.currentTimeMillis(), selected, HoppityEggLocations.hitmanSlotCosts())
+        val lines = ChocolateFactoryStatsLogic.lines(current, System.currentTimeMillis(), selected, HoppityEggLocations.hitmanSlotCosts())
+        if (lines.isEmpty()) return
+        event.drawSidePanel(listOf(Component.literal("chocolate factory").withColor(HudText.AQUA and 0xFFFFFF)) + lines.map(HudLine::component))
     }
 
     private fun renderShop(event: ContainerRenderEvent) {
@@ -285,7 +275,6 @@ internal object ChocolateFactory : Feature(
         }
     }
 
-    private const val PREVIEW_PRESTIGE_MS = 192 * 60_000L
     private const val GREEN = 0x55FF55
     private const val GOLD = 0xFFD34E
     private const val GOLD_ARGB = 0xFFFFD34E.toInt()

@@ -108,7 +108,8 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             drawWidgetFrame(draw, selectedPlacement.rect.uiRect(), selected = true)
         }
         if (placements.isEmpty()) {
-            val empty = if (enabledOnly && HudManager.registeredWidgets.isNotEmpty()) "no enabled hud widgets" else "no hud widgets"
+            val hiddenByFilter = enabledOnly && HudManager.registeredWidgets.any { it.matchesEditorFilters(enabledOnly = false, islandFilter) }
+            val empty = if (hiddenByFilter) "no enabled hud widgets, press f to show all" else "no hud widgets"
             draw.centered(empty, screen, UiTheme.text)
         }
 
@@ -749,4 +750,4 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
 }
 
 internal fun hudEditorIslands(widgets: Collection<HudWidget>): List<SkyBlockIsland> =
-    widgets.flatMap { it.feature.islands }.distinct().sortedBy { it.displayName }
+    widgets.flatMap { widget -> widget.islands.map { it.hudEditorGroup } }.distinct().sortedBy { it.displayName }

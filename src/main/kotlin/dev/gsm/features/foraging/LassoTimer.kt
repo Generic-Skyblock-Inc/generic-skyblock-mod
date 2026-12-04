@@ -36,7 +36,7 @@ internal object LassoTimer : Feature(
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerCustomHud(this, lassoHud, ::lassoDisplay)
+        HudManager.registerCustomHud(this, lassoHud, islands = ForagingLogic.skyBlockIslands, renderer = ::lassoDisplay)
     }
 
     override fun onDisable() = clear()

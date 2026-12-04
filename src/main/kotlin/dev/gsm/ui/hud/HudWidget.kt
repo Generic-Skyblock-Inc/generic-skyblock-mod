@@ -16,9 +16,13 @@ class HudWidget internal constructor(
     internal val layoutRole: HudLayoutRole = HudLayoutRole.WIDGET,
     internal val renderer: HudRenderer,
     internal val everyFrame: Boolean,
+    val islands: Set<SkyBlockIsland> = feature.islands,
 ) {
     val id: String = "${feature.id}.${setting.id}"
 
     internal fun matchesEditorFilters(enabledOnly: Boolean, island: SkyBlockIsland?) =
-        (!enabledOnly || feature.enabled) && (island == null || island in feature.islands)
+        (!enabledOnly || feature.enabled) && (island == null || islands.any { it.hudEditorGroup == island })
 }
+
+internal val SkyBlockIsland.hudEditorGroup: SkyBlockIsland
+    get() = if (this == SkyBlockIsland.KUUDRA) SkyBlockIsland.CRIMSON_ISLE else this

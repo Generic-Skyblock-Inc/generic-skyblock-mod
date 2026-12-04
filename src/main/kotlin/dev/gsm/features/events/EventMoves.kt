@@ -28,7 +28,7 @@ internal fun ConfigMoves.Builder.eventMoves() {
     from("chocolate_factory_stats", enabledByDefault = true) {
         feature("chocolate_factory")
         gatedToggle("show_stats", default = true, to = "chocolate_factory")
-        settings("chocolate_factory", "lines", "stats_hud", "barn_warning_space")
+        settings("chocolate_factory", "lines", "barn_warning_space")
         gatedToggle("barn_warning", default = true, to = "chocolate_factory")
         gatedToggle("upgrade_ready_alert", default = false, to = "chocolate_factory")
     }

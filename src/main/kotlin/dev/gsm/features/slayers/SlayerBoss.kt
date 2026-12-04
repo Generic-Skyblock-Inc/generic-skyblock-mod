@@ -49,7 +49,6 @@ internal object SlayerBoss : SlayerFightFeature(
 
     private var hitsShield: Int? = null
     private val rngMeters = mutableMapOf<Family?, RngMeter>()
-    private var lastRngFamily: Family? = null
     private val seenMinibosses = mutableSetOf<UUID>()
 
     override val scansWithoutBoss: Boolean get() = highlightMiniboss.value
@@ -118,12 +117,10 @@ internal object SlayerBoss : SlayerFightFeature(
         val xp = meter.storedXp ?: previous?.storedXp
         val percent = meter.percent ?: previous?.percent?.takeIf { xp == previous.storedXp }
         rngMeters[key] = RngMeter(key, xp, percent)
-        lastRngFamily = key
     }
 
     private fun clearRngMeters() {
         rngMeters.clear()
-        lastRngFamily = null
     }
 
     private fun hudLines(): List<HudLine> {
@@ -141,8 +138,8 @@ internal object SlayerBoss : SlayerFightFeature(
                 add(elapsedLine(formatDuration(nowMs() - start)))
                 addAll(SlayerFight.bossHudLines())
             }
+            val family = SlayerFight.questFamily ?: return@buildList
             SlayerFight.lastKillMs?.let { add(HudText.line("Last kill", SlayerQuestLogic.seconds(it))) }
-            val family = SlayerFight.questFamily ?: lastRngFamily
             rngMeters[family]?.let { meter ->
                 val xp = meter.storedXp?.let(::storedXp)
                 val percent = meter.percent?.let { "${it.toBigDecimal().stripTrailingZeros().toPlainString()}%" }

@@ -132,7 +132,9 @@ internal object Mineshaft : Feature(
             corpseProfit.reset()
         }
         HudManager.registerLineHud(this, hud, "Mineshaft", preview = ::previewLines, lines = ::hudLines)
-        HudManager.registerLineHud(this, profitHud, "Corpse profit", preview = ::previewProfitLines, lines = ::profitLines)
+        HudManager.registerLineHud(
+            this, profitHud, "Corpse profit", islands = setOf(SkyBlockIsland.MINESHAFT), preview = ::previewProfitLines, lines = ::profitLines,
+        )
     }
 
     override fun onDisable() {

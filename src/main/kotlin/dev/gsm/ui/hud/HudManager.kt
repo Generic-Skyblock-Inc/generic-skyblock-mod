@@ -119,18 +119,21 @@ object HudManager {
         setting: HudElementSetting,
         title: String? = null,
         everyFrame: Boolean = false,
+        islands: Set<SkyBlockIsland> = feature.islands,
         preview: () -> List<HudLine>,
         lines: () -> List<HudLine>,
-    ): HudWidget = registerCustomHud(feature, setting, everyFrame) { isPreview ->
+    ): HudWidget = registerCustomHud(feature, setting, everyFrame, islands) { isPreview ->
         val shown = if (isPreview) preview() else lines()
         if (!isPreview && shown.isEmpty()) null else HudContent(listOfNotNull(title?.let(HudText::title)) + shown)
     }
 
     fun registerCustomHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
-        registerCustomHud(feature, setting, false, renderer)
+        registerCustomHud(feature, setting, everyFrame = false, renderer = renderer)
 
-    fun registerCustomHud(feature: Feature, setting: HudElementSetting, everyFrame: Boolean, renderer: HudRenderer): HudWidget =
-        add(HudWidget(feature, setting, HudLayoutRole.WIDGET, renderer, everyFrame))
+    fun registerCustomHud(
+        feature: Feature, setting: HudElementSetting, everyFrame: Boolean = false, islands: Set<SkyBlockIsland> = feature.islands,
+        renderer: HudRenderer,
+    ): HudWidget = add(HudWidget(feature, setting, HudLayoutRole.WIDGET, renderer, everyFrame, islands))
 
     fun registerSidebarHud(feature: Feature, setting: HudElementSetting, renderer: HudRenderer): HudWidget =
         add(HudWidget(feature, setting, HudLayoutRole.SIDEBAR, renderer, everyFrame = true))
@@ -142,6 +145,9 @@ object HudManager {
         val feature = widget.feature
         val setting = widget.setting
         require(feature.settings.any { it === setting }) { "HUD setting ${setting.id} does not belong to ${feature.id}" }
+        require(feature.islands.isEmpty() || (widget.islands.isNotEmpty() && feature.islands.containsAll(widget.islands))) {
+            "HUD ${widget.id} shows on ${widget.islands} outside its feature islands ${feature.islands}"
+        }
         require(widgets.putIfAbsent(widget.id, widget) == null) { "HUD already registered for ${widget.id}" }
         return widget
     }
@@ -245,8 +251,8 @@ object HudManager {
                 (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.feature.enabled)
         }
         val obstacles = listOfNotNull(vanillaSidebar).map(::HudOccupant) +
-            fixed.map { HudOccupant(reserved(it), it.widget.feature.islands) }
-        val slots = flowing.map { HudLayoutSlot(reserved(it), HudPush.awayFrom(it.bounds.anchor), it.widget.feature.islands) }
+            fixed.map { HudOccupant(reserved(it), it.widget.islands) }
+        val slots = flowing.map { HudLayoutSlot(reserved(it), HudPush.awayFrom(it.bounds.anchor), it.widget.islands) }
         val arranged = HudLayoutMath.arrange(slots, obstacles, viewport, HudLayoutMath.WIDGET_GAP,
             priority = { index -> if (flowing[index].widget.feature.enabled) 0 else 1 },
             mayShiftColumns = { true },
@@ -336,7 +342,7 @@ object HudManager {
         return widgets.values.mapNotNullTo(ArrayList()) { widget ->
             val feature = widget.feature
             if (preview && !widget.matchesEditorFilters(enabledOnly, islandFilter)) return@mapNotNullTo null
-            if (!preview && (!feature.enabled || (feature.islands.isNotEmpty() && island !in feature.islands))) {
+            if (!preview && (!feature.enabled || (widget.islands.isNotEmpty() && island !in widget.islands))) {
                 preparedContent.remove(widget)
                 return@mapNotNullTo null
             }

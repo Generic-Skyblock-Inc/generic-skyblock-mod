@@ -1,12 +1,17 @@
 package dev.gsm.ui.hud
 
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
 
 data class HudSpan(val text: String, val color: Int)
 
 data class HudLine(val spans: List<HudSpan>) {
     val text: String get() = spans.joinToString("") { it.text }
 }
+
+fun HudLine.component(): MutableComponent =
+    spans.fold(Component.empty()) { line, span -> line.append(Component.literal(span.text).withColor(span.color and 0xFFFFFF)) }
 
 data class HudContent(
     val lines: List<HudLine>,
