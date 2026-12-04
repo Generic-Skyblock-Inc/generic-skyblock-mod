@@ -3,6 +3,7 @@ package dev.gsm.core.feature
 import dev.gsm.core.config.ActionSetting
 import dev.gsm.core.config.ChoiceSetting
 import dev.gsm.core.config.ColorSetting
+import dev.gsm.core.config.ConfigRevision
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.core.config.KeybindSetting
@@ -16,7 +17,6 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import java.util.Collections
-import java.util.concurrent.atomic.AtomicLong
 
 enum class Category(val uiName: String) {
     GENERAL("General"),
@@ -54,8 +54,7 @@ abstract class Feature(
     val settings: Collection<SettingEntry> = Collections.unmodifiableCollection(entries.values)
     private var settingGroup: String? = null
     private var started = false
-    private val revision = AtomicLong()
-    internal val configRevision: Long get() = revision.get()
+    internal val configRevision = ConfigRevision()
 
     @Volatile
     @set:Synchronized
@@ -63,7 +62,7 @@ abstract class Feature(
         set(value) {
             if (!toggleable || field == value) return
             field = value
-            revision.incrementAndGet()
+            configRevision.bump()
             if (started) {
                 if (value) onEnable() else onDisable()
             }
@@ -153,7 +152,7 @@ abstract class Feature(
 
     private fun <T : SettingEntry> add(setting: T): T {
         check(entries.putIfAbsent(setting.id, setting) == null) { "Duplicate setting $id.${setting.id}" }
-        if (setting is Setting<*>) setting.configRevision = revision
+        if (setting is Setting<*>) setting.configRevision = configRevision
         return setting
     }
 }

@@ -22,6 +22,7 @@ internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from ti
         listOf("server tps: 19.9"))
     private val stallAfter = slider("stall_ms", "Show Lag After (ms)", 1500.0, 500.0..10_000.0)
     private val meter = ServerTickMeter()
+    private val shown = LagContentCache(::lines)
 
     init {
         GsmMod.events.subscribe<WorldChangeEvent> { meter.reset() }
@@ -39,13 +40,17 @@ internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from ti
     }
 
     private fun content(now: Long): HudContent? {
+        val stallMs = meter.sinceLastUpdate(now)?.takeIf { it >= stallAfter.value }
+        return shown.of(LagReading(meter.tps(), stallMs?.let(LagReading::tenthsOf)))
+    }
+
+    internal fun lines(reading: LagReading): HudContent? {
         val lines = buildList {
-            meter.tps()?.let { add(tpsLine(it)) }
-            val silent = meter.sinceLastUpdate(now)
-            if (silent != null && silent >= stallAfter.value) {
+            reading.tps?.let { add(tpsLine(it)) }
+            reading.stallTenths?.let { tenths ->
                 add(HudLine(listOf(
                     HudSpan("no server tick: ", HudText.LABEL),
-                    HudSpan(String.format(Locale.ROOT, "%.1fs", silent / 1000.0), HudText.BAD),
+                    HudSpan(String.format(Locale.ROOT, "%.1fs", tenths / 10.0), HudText.BAD),
                 )))
             }
         }
@@ -66,6 +71,25 @@ internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from ti
     private const val PREVIEW_TPS = 19.9
     private const val GOOD_TPS = 18.0
     private const val OKAY_TPS = 15.0
+}
+
+internal data class LagReading(val tps: Double?, val stallTenths: Long?) {
+    companion object {
+        fun tenthsOf(ms: Long): Long = (ms + 50) / 100
+    }
+}
+
+internal class LagContentCache(private val build: (LagReading) -> HudContent?) {
+    private var reading: LagReading? = null
+    private var content: HudContent? = null
+
+    fun of(next: LagReading): HudContent? {
+        if (next != reading) {
+            reading = next
+            content = build(next)
+        }
+        return content
+    }
 }
 
 internal class ServerTickMeter {

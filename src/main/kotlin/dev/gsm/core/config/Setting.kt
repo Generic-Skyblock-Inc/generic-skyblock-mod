@@ -12,7 +12,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.intOrNull
-import java.util.concurrent.atomic.AtomicLong
 
 enum class SettingKind { TOGGLE, SLIDER, DROPDOWN, COLOR, KEYBIND, TEXT, MULTI_SELECT, HUD, ACTION }
 
@@ -43,7 +42,7 @@ open class Setting<T> internal constructor(
     visibleWhen: () -> Boolean = { true },
 ) : SettingEntry(id, name, group, kind, visibleWhen) {
     val defaultValue: T = normalize(default)
-    internal var configRevision: AtomicLong? = null
+    internal var configRevision: ConfigRevision? = null
     internal var localOnly: Boolean = false
         private set
 
@@ -53,7 +52,7 @@ open class Setting<T> internal constructor(
             val next = normalize(value)
             if (next == field) return
             field = next
-            configRevision?.incrementAndGet()
+            configRevision?.bump()
         }
 
     fun reset() {

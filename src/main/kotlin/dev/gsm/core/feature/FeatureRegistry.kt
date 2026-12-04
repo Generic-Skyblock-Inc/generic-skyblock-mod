@@ -1,16 +1,20 @@
 package dev.gsm.core.feature
 
+import dev.gsm.core.config.ConfigRevision
+
 class FeatureRegistry {
     private val entries = linkedMapOf<String, Feature>()
     private var started = false
     val features: List<Feature>
         @Synchronized get() = entries.values.toList()
-    internal val configRevision: Long
-        @Synchronized get() = entries.size + entries.values.sumOf(Feature::configRevision)
+    private val revision = ConfigRevision()
+    internal val configRevision: Long get() = revision.value
 
     fun register(feature: Feature) {
         val startNow = synchronized(this) {
             require(entries.putIfAbsent(feature.id, feature) == null) { "Duplicate feature ${feature.id}" }
+            feature.configRevision.feed(revision)
+            revision.bump()
             started
         }
         if (startNow) feature.start()
