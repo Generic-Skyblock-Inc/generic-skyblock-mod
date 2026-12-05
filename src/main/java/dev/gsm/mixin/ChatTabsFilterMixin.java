@@ -1,5 +1,6 @@
 package dev.gsm.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.gsm.features.general.ChatTabs;
@@ -11,11 +12,16 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(ChatComponent.class)
 abstract class ChatTabsFilterMixin {
+    @WrapWithCondition(
+        method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;addMessageToDisplayQueue(Lnet/minecraft/client/multiplayer/chat/GuiMessage;)V")
+    )
+    private boolean gsm$filterNewMessageDisplay(ChatComponent instance, GuiMessage message) {
+        return ChatTabs.visible(message);
+    }
+
     @WrapOperation(
-        method = {
-            "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
-            "refreshTrimmedMessages()V"
-        },
+        method = "refreshTrimmedMessages()V",
         at = @At(value = "INVOKE", target = "Ljava/util/function/Predicate;test(Ljava/lang/Object;)Z")
     )
     private boolean gsm$filterByChatTab(Predicate<GuiMessage> filter, Object message, Operation<Boolean> original) {

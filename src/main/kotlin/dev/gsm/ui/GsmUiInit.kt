@@ -3,6 +3,7 @@ package dev.gsm.ui
 import dev.gsm.ui.hud.GsmHudEditorScreen
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.screen.AliasEditorScreen
+import dev.gsm.ui.screen.ChatTabsEditorScreen
 import dev.gsm.ui.screen.GsmConfigScreen
 import dev.gsm.ui.screen.GsmSkijaScreen
 import dev.gsm.ui.screen.HotkeyEditorScreen
@@ -29,6 +30,9 @@ internal object GsmUiInit {
         }
         GsmUiBridge.hotkeyEditor = {
             openWhenSkijaReady { it.gui.setScreen(HotkeyEditorScreen(it.gui.screen())) }
+        }
+        GsmUiBridge.chatTabsEditor = { tabId ->
+            openWhenSkijaReady { it.gui.setScreen(ChatTabsEditorScreen(it.gui.screen(), tabId)) }
         }
         GsmUiBridge.launcher = {
             openWhenSkijaReady { it.gui.setScreen(LauncherScreen(it.gui.screen())) }

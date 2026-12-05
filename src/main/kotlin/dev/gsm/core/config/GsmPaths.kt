@@ -22,6 +22,7 @@ class GsmPaths(val root: Path) {
     val setupsDir: Path = dataDir.resolve("setups")
     val shortcutsFile: Path = setupsDir.resolve("shortcuts.json")
     val hotkeysFile: Path = setupsDir.resolve("hotkeys.json")
+    val chatTabsFile: Path = setupsDir.resolve("chat-tabs.json")
     val inventoryButtonsFile: Path = setupsDir.resolve("inventory-buttons.json")
     val itemFavouritesFile: Path = setupsDir.resolve("item-favourites.json")
     val waypointGroupsFile: Path = setupsDir.resolve("waypoint-groups.json")

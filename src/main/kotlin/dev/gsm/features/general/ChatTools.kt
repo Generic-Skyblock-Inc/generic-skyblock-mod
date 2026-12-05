@@ -71,7 +71,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
             if (screen !is ChatScreen) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
                 if (!enabled || !copyOnRightClick.value || click.button() != InputConstants.MOUSE_BUTTON_RIGHT) return@register true
-                if (ChatNameMenu.claims(click.x(), click.y(), click.button())) return@register true
+                if (ChatNameMenu.claims(click.x(), click.y(), click.button()) || ChatTabs.claims(screen, click.x(), click.y())) return@register true
                 !copyAt(click.x(), click.y(), client.window.guiScaledHeight)
             }
         }

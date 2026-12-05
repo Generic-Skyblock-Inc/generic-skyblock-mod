@@ -22,6 +22,8 @@ import dev.gsm.features.fishing.FishingCatch
 import dev.gsm.features.overlay.StorageStore
 import dev.gsm.features.featureMoves
 import dev.gsm.features.general.AliasSlotMigration
+import dev.gsm.features.general.ChatTabs
+import dev.gsm.features.general.ChatTabsMigration
 import dev.gsm.features.general.CommandAliases
 import dev.gsm.features.general.CommandHotkeys
 import dev.gsm.features.general.HotkeySlotMigration
@@ -90,11 +92,13 @@ class GsmMod : ClientModInitializer {
             config.migrateRetiredSettings(listOf(
                 AliasSlotMigration.migration { CommandAliases.aliases },
                 HotkeySlotMigration.migration { CommandHotkeys.store },
+                ChatTabsMigration.migration { ChatTabs.store },
                 PopupAlerts.retiredPositions,
                 RareDropPopups.retiredYOffset,
             ))
         }
         CommandHotkeys.reloadHotkeys()
+        ChatTabs.reloadTabs()
         null
     } catch (error: Exception) {
         if (error !is IOException && error !is IllegalArgumentException && error !is SecurityException) throw error

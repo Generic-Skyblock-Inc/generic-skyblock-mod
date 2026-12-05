@@ -29,6 +29,7 @@ private const val MAX_JSON_BYTES = 4 * 1024 * 1024
 internal enum class PortableSetup(val id: String, private val target: (GsmPaths) -> Path) {
     SHORTCUTS("shortcuts", GsmPaths::shortcutsFile),
     HOTKEYS("hotkeys", GsmPaths::hotkeysFile),
+    CHAT_TABS("chat-tabs", GsmPaths::chatTabsFile),
     INVENTORY_BUTTONS("inventory-buttons", GsmPaths::inventoryButtonsFile),
     ITEM_FAVOURITES("item-favourites", GsmPaths::itemFavouritesFile),
     WAYPOINT_GROUPS("waypoint-groups", GsmPaths::waypointGroupsFile),
@@ -44,6 +45,7 @@ internal enum class PortableSetup(val id: String, private val target: (GsmPaths)
             when (this) {
                 SHORTCUTS -> ShortcutRegistry.decodeAliases(text).isEmpty()
                 HOTKEYS -> HotkeyCodec.decode(text).isEmpty()
+                CHAT_TABS -> ChatTabsCodec.decode(text).isEmpty()
                 INVENTORY_BUTTONS -> prettyJson.decodeFromString<InventoryButtonFile>(text).buttons.isEmpty()
                 ITEM_FAVOURITES -> prettyJson.decodeFromString<Set<String>>(text).all(String::isBlank)
                 WAYPOINT_GROUPS -> prettyJson.decodeFromString<WaypointGroupFile>(text).groups.isEmpty()

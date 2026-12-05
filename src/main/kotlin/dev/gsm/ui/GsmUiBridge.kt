@@ -7,6 +7,7 @@ object GsmUiBridge {
     var hudEditor: () -> Unit = {}
     var aliasEditor: () -> Unit = {}
     var hotkeyEditor: () -> Unit = {}
+    var chatTabsEditor: (String?) -> Unit = {}
     var launcher: () -> Unit = {}
     var feature: (Feature, String) -> Unit = { _, _ -> }
 
@@ -14,6 +15,7 @@ object GsmUiBridge {
     fun openHud() = hudEditor()
     fun openAliases() = aliasEditor()
     fun openHotkeys() = hotkeyEditor()
+    fun openChatTabs(tabId: String? = null) = chatTabsEditor(tabId)
     fun openLauncher() = launcher()
     fun openFeature(target: Feature, query: String = "") = feature(target, query)
 }
