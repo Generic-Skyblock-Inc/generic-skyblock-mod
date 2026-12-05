@@ -2,12 +2,16 @@ package dev.gsm.features.economy
 
 import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.util.ContainerPanelBounds
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.string
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.builtins.SetSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.nio.file.Path
 
 internal data class MuseumEntry(val id: String, val name: String, val pieces: List<String>, val upgrade: String?)
 
@@ -17,7 +21,29 @@ internal class MuseumCatalog(
     private val aliases: Map<String, String> = emptyMap(),
     private val itemNames: Map<String, String> = emptyMap(),
 ) {
+    private val entriesByName: Map<String, List<String>> = buildMap {
+        val grouped = mutableMapOf<String, MutableList<String>>()
+        for (entry in this@MuseumCatalog.entries.values) {
+            val clean = normalizeName(entry.name)
+            if (clean.isNotEmpty()) grouped.getOrPut(clean) { mutableListOf() }.add(entry.id)
+            if (clean.endsWith(" set")) {
+                val base = clean.removeSuffix(" set").trim()
+                if (base.isNotEmpty()) grouped.getOrPut(base) { mutableListOf() }.add(entry.id)
+            }
+        }
+        for ((id, name) in itemNames) {
+            val clean = normalizeName(name)
+            val targets = entriesByItem[id].orEmpty()
+            if (clean.isNotEmpty() && targets.isNotEmpty()) {
+                val list = grouped.getOrPut(clean) { mutableListOf() }
+                for (target in targets) if (target !in list) list.add(target)
+            }
+        }
+        putAll(grouped)
+    }
+
     fun entriesFor(itemId: String): List<String> = entriesByItem[itemId].orEmpty()
+    fun entriesForName(name: String): List<String> = entriesByName[normalizeName(name)].orEmpty()
     fun canonicalItemId(itemId: String): String = aliases[itemId] ?: itemId
     fun itemName(itemId: String): String = itemNames[itemId] ?: itemId
 
@@ -29,6 +55,17 @@ internal class MuseumCatalog(
             current = entries[current]?.upgrade
         }
         return false
+    }
+
+    private companion object {
+        val trailingSymbols = Regex("""[\s✪◆✦⚚]+$""")
+        val leadingSymbols = Regex("""^[\s⚚]+""")
+
+        fun normalizeName(raw: String): String = stripFormatting(raw)
+            .replace(leadingSymbols, "")
+            .replace(trailingSymbols, "")
+            .trim()
+            .lowercase()
     }
 }
 
@@ -171,4 +208,87 @@ internal object MuseumOverlayLogic {
     }
 
     fun isMuseumMenu(title: String): Boolean = museumMenuTitle.matches(stripFormatting(title).trim())
+}
+
+internal object MuseumMenuScanner {
+    private val categoryTitle = Regex("""^Museum\s*[➜>-]\s*(?:Weapons|Armor Sets|Rarities)\b.*""", RegexOption.IGNORE_CASE)
+
+    fun isCategoryMenu(title: String): Boolean = categoryTitle.matches(stripFormatting(title).trim())
+
+    fun isInnerSlot(slotIndex: Int, containerSize: Int): Boolean {
+        if (slotIndex < 0 || slotIndex >= containerSize) return false
+        val row = slotIndex / 9
+        val col = slotIndex % 9
+        val rows = containerSize / 9
+        return row in 1 until (rows - 1) && col in 1..7
+    }
+
+    fun donatedEntriesFromSlot(
+        catalog: MuseumCatalog,
+        itemId: String?,
+        displayName: String,
+        lore: List<String>,
+        isGrayDye: Boolean,
+    ): Set<String> {
+        if (isGrayDye) return emptySet()
+        val cleanLore = lore.map { stripFormatting(it).trim().lowercase() }
+        if (cleanLore.any { "not donated" in it || "click to donate" in it || "haven't donated" in it }) return emptySet()
+        val looksDonated = cleanLore.any {
+            "donated" in it || "click to take" in it || "click to put back" in it || "in museum" in it || "click to view" in it
+        }
+        if (!looksDonated) return emptySet()
+        val byId = itemId?.let(catalog::canonicalItemId)?.let(catalog::entriesFor).orEmpty()
+        if (byId.isNotEmpty()) return byId.toSet()
+        return catalog.entriesForName(displayName).toSet()
+    }
+}
+
+internal class MuseumDonationStore(path: Path) :
+    SortedMapStore<Set<String>>(path, "museum-donations", SetSerializer(String.serializer()), isEmpty = Map<String, Set<String>>::isEmpty) {
+    private var loaded = false
+    private val cached = linkedMapOf<String, MutableSet<String>>()
+
+    fun key(uuid: String, profile: String?): String {
+        val cleanUuid = SkyBlockProfiles.memberKey(uuid)
+        val cleanProfile = profile?.trim()?.lowercase()?.takeIf(String::isNotEmpty) ?: "default"
+        return "$cleanUuid:$cleanProfile"
+    }
+
+    @Synchronized
+    fun get(uuid: String, profile: String?): Set<String> {
+        ensureLoaded()
+        return cached[key(uuid, profile)]?.toSet().orEmpty()
+    }
+
+    @Synchronized
+    fun merge(uuid: String, profile: String?, entries: Collection<String>): Set<String> {
+        ensureLoaded()
+        val profileKey = key(uuid, profile)
+        val existing = cached.getOrPut(profileKey) { linkedSetOf() }
+        if (existing.addAll(entries)) persist()
+        return existing.toSet()
+    }
+
+    @Synchronized
+    fun replace(uuid: String, profile: String?, entries: Set<String>): Set<String> {
+        ensureLoaded()
+        val profileKey = key(uuid, profile)
+        val current = cached[profileKey]
+        if (current != entries) {
+            cached[profileKey] = entries.toMutableSet()
+            persist()
+        }
+        return entries
+    }
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        val initial = runCatching { load() }.getOrDefault(emptyMap())
+        for ((k, v) in initial) cached[k] = v.toMutableSet()
+    }
+
+    private fun persist() {
+        runCatching { save(cached.mapValues { it.value.toSortedSet() }) }
+    }
 }

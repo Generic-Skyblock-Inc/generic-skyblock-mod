@@ -11,7 +11,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientCommonPacketListenerImpl.class)
 abstract class TexturepackRemoverPackMixin {
-    @Inject(method = "handleResourcePackPush", at = @At("HEAD"), cancellable = true)
+    @Inject(
+        method = "handleResourcePackPush(Lnet/minecraft/network/protocol/common/ClientboundResourcePackPushPacket;)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/network/PacketProcessor;)V",
+            shift = At.Shift.AFTER
+        ),
+        cancellable = true
+    )
     private void gsm$blockSkyBlockPack(ClientboundResourcePackPushPacket packet, CallbackInfo ci) {
         if (!TexturepackRemover.blocksPack(packet.url())) return;
         ClientCommonPacketListenerImpl self = (ClientCommonPacketListenerImpl) (Object) this;

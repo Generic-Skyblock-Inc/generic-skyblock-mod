@@ -7,6 +7,8 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.net.URI
@@ -16,6 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 internal data class GsmPvResponse(val player: MojangProfile, val profiles: JsonArray)
+
+internal data class GsmSecretsResponse(val player: MojangProfile, val secrets: Int)
 
 internal class GsmPvClient(
     private val baseUrl: String,
@@ -29,12 +33,22 @@ internal class GsmPvClient(
     private val auth = GsmSessionAuth(baseUrl, transport, sessionJoiner, rateGate, clock)
     private val nextNetworkWarnAt = AtomicLong(Long.MIN_VALUE)
 
-    suspend fun profile(name: String): ApiResult<GsmPvResponse> {
+    suspend fun profile(name: String): ApiResult<GsmPvResponse> =
+        request(name, "/api/pv/") { body -> parseProfileResponse(name, body) }
+
+    suspend fun secrets(name: String): ApiResult<GsmSecretsResponse> =
+        request(name, "/api/secrets/") { body -> parseSecretsResponse(name, body) }
+
+    private suspend fun <T> request(
+        name: String,
+        pathPrefix: String,
+        parse: (String) -> ApiResult<T>,
+    ): ApiResult<T> {
         if (!nameShape.matches(name)) return ApiResult.Failed("invalid name")
         if (closed.get()) return ApiResult.Failed("closed")
         if (rateGate.isBlocked()) return ApiResult.Failed(GsmSessionAuth.RATE_LIMITED, ApiFailure.RATE_LIMITED)
         val encoded = URLEncoder.encode(name, StandardCharsets.UTF_8)
-        val uri = parseUri("$baseUrl/api/pv/$encoded") ?: return ApiResult.Failed("invalid backend url")
+        val uri = parseUri("$baseUrl$pathPrefix$encoded") ?: return ApiResult.Failed("invalid backend url")
 
         val initialToken = when (val tokenResult = auth.token()) {
             is ApiResult.Ok -> tokenResult.value
@@ -53,9 +67,9 @@ internal class GsmPvClient(
                 auth.invalidate(refreshedToken)
                 return ApiResult.Failed(GsmSessionAuth.VERIFY_FAILED, ApiFailure.AUTH_FAILED)
             }
-            return handleOutcome(name, retryOutcome)
+            return handleOutcome(name, retryOutcome, parse)
         }
-        return handleOutcome(name, firstOutcome)
+        return handleOutcome(name, firstOutcome, parse)
     }
 
     override fun close() {
@@ -85,10 +99,10 @@ internal class GsmPvClient(
         }
     }
 
-    private fun handleOutcome(name: String, outcome: FetchOutcome): ApiResult<GsmPvResponse> = when (outcome) {
+    private fun <T> handleOutcome(name: String, outcome: FetchOutcome, parse: (String) -> ApiResult<T>): ApiResult<T> = when (outcome) {
         is FetchOutcome.Error -> outcome.failure
         is FetchOutcome.Reply -> when (outcome.http.status) {
-            200 -> parseProfileResponse(name, outcome.http.body)
+            200 -> parse(outcome.http.body)
             404 -> ApiResult.Failed("unknown player $name")
             429 -> {
                 rateGate.observe(outcome.http)
@@ -107,6 +121,20 @@ internal class GsmPvClient(
         val exactName = (json["name"] as? JsonPrimitive)?.contentOrNull?.takeIf(nameShape::matches) ?: requestedName
         val profiles = json["profiles"] as? JsonArray ?: return ApiResult.Failed("malformed response")
         return ApiResult.Ok(GsmPvResponse(MojangProfile(uuid, exactName), profiles))
+    }
+
+    private fun parseSecretsResponse(requestedName: String, body: String): ApiResult<GsmSecretsResponse> {
+        val json = GsmSessionAuth.parseJsonObject(body) ?: return ApiResult.Failed("malformed response")
+        val rawUuid = (json["uuid"] as? JsonPrimitive)?.contentOrNull?.takeIf(uuidShape::matches)
+            ?: return ApiResult.Failed("malformed response")
+        val uuid = SkyBlockProfiles.memberKey(rawUuid)
+        val exactName = (json["name"] as? JsonPrimitive)?.contentOrNull?.takeIf(nameShape::matches) ?: requestedName
+        val secrets = (json["secrets"] as? JsonPrimitive)
+            ?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }
+            ?.coerceIn(0L, Int.MAX_VALUE.toLong())
+            ?.toInt()
+            ?: return ApiResult.Failed("malformed response")
+        return ApiResult.Ok(GsmSecretsResponse(MojangProfile(uuid, exactName), secrets))
     }
 
     private fun logNetworkFailure(uri: URI, failure: IOException, secret: String) {

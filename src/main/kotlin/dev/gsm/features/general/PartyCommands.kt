@@ -58,8 +58,7 @@ internal object PartyCommands : Feature(
                 PopupManager.banner("Downtime Requested", "by $details")
             }
             Action.Coordinates -> Shortcuts.sendCoordinates(client)
-            Action.Ping -> client.player?.let { player -> client.connection?.getPlayerInfo(player.uuid)?.latency }
-                ?.let { ClientFeedback.sendPartyChat("Ping: $it ms") }
+            Action.Ping -> GsmMod.ping.lastPingMs?.let { ClientFeedback.sendPartyChat("Ping: $it ms") }
             Action.Fps -> ClientFeedback.sendPartyChat("FPS: ${client.fps}")
             Action.Help -> {
                 val enabled = commands.filterValues { it.value }.keys.joinToString(", ") { kind ->

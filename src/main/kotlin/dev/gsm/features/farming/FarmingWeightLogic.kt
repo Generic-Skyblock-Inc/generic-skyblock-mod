@@ -1,7 +1,13 @@
 package dev.gsm.features.farming
 
+import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmPvClient
+import dev.gsm.core.net.GsmPvResponse
+import dev.gsm.core.net.HypixelApi
+import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
+import dev.gsm.features.general.profileviewer.ProfileLoader
 import dev.gsm.util.obj
 import dev.gsm.util.string
 import kotlinx.serialization.json.JsonArray
@@ -126,6 +132,46 @@ internal object FarmingWeightLogic {
         )
     }
 
+    suspend fun fetch(
+        api: HypixelApi,
+        pvClient: GsmPvClient?,
+        name: String,
+        uuid: String,
+        profileName: String?,
+    ): ApiResult<Lookup> = load(
+        name = name,
+        uuid = uuid,
+        profileName = profileName,
+        fetchGsm = pvClient?.let { client -> { target -> client.profile(target) } },
+        hasPersonalKey = { api.keyState() is HypixelKey.State.Present },
+        fetchPersonal = {
+            when (val result = api.profiles(uuid)) {
+                is ApiResult.Ok -> ApiResult.Ok(lookup(result.value, uuid, profileName))
+                ApiResult.NoKey -> ApiResult.NoKey
+                is ApiResult.Failed -> result
+            }
+        },
+    )
+
+    internal suspend fun load(
+        name: String,
+        uuid: String,
+        profileName: String?,
+        fetchGsm: (suspend (String) -> ApiResult<GsmPvResponse>)?,
+        hasPersonalKey: () -> Boolean,
+        fetchPersonal: suspend () -> ApiResult<Lookup>,
+    ): ApiResult<Lookup> {
+        if (fetchGsm == null) return if (hasPersonalKey()) fetchPersonal() else ApiResult.NoKey
+        return when (val primary = fetchGsm(name)) {
+            is ApiResult.Ok -> {
+                val root = JsonObject(mapOf("profiles" to primary.value.profiles))
+                ApiResult.Ok(lookup(root, primary.value.player.uuid, profileName))
+            }
+            ApiResult.NoKey -> if (hasPersonalKey()) fetchPersonal() else ApiResult.NoKey
+            is ApiResult.Failed -> if (ProfileLoader.shouldFallback(primary) && hasPersonalKey()) fetchPersonal() else primary
+        }
+    }
+
     private fun medals(contests: JsonObject?): List<Medal> {
         if (contests == null) return emptyList()
         return contests.entries.mapNotNull { (key, value) ->
@@ -135,7 +181,7 @@ internal object FarmingWeightLogic {
                 year.toLong() * 10_000 + month.toLong() * 100 + dayOfMonth.toLong()
             } ?: return@mapNotNull null
             day to medal
-        }.sortedByDescending { it.first }
+        }.sortedWith(compareByDescending<Pair<Long, Medal>> { it.second.weight }.thenByDescending { it.first })
             .map { it.second }
     }
 

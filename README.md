@@ -26,7 +26,6 @@
 
 * press **right shift** or type `/gsm` to open the menu
 * most features are off by default
-* museum overlay, party secrets and the profile viewer need your own hypixel api key, set it in the menu
 
 ## commands and keys
 

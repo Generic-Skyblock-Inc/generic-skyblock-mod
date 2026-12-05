@@ -11,18 +11,45 @@ import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.client.sounds.WeighedSoundEvents
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.Identifier
+import net.minecraft.sounds.SoundSource
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.Relative
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.EntityHitResult
 
 interface GsmEvent
 
 data class ClientTickEvent(val client: Minecraft) : GsmEvent
+
+data object ServerTickEvent : GsmEvent
+
+data class SoundPacketEvent(
+    val id: Identifier,
+    val source: SoundSource,
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val volume: Float,
+    val pitch: Float,
+) : GsmEvent
+
+data class BlockUpdateEvent(val pos: BlockPos, val oldState: BlockState, val newState: BlockState) : GsmEvent
+
+data class ServerTeleportEvent(
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val yRot: Float,
+    val xRot: Float,
+    val relatives: Set<Relative>,
+) : GsmEvent
 
 data class ChatMessageEvent(val plain: String, val formatted: Component, val actionbar: Boolean) : GsmEvent
 

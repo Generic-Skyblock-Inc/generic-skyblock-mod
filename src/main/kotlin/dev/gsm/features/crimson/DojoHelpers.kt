@@ -191,7 +191,7 @@ internal object DojoHelpers : Feature(
         val level = client.level ?: return
         val player = client.player ?: return
         if (!isActive(challenge)) return
-        pingMs = client.connection?.getPlayerInfo(player.uuid)?.latency ?: 0
+        pingMs = GsmMod.ping.lastPingMs ?: 0
         val now = nowMs()
         when (challenge) {
             DojoChallenge.FORCE, DojoChallenge.DISCIPLINE -> zombieMarks = markZombies(level, player, challenge, now)

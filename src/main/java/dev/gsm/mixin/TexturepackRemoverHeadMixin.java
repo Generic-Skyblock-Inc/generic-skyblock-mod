@@ -16,6 +16,7 @@ abstract class TexturepackRemoverHeadMixin {
         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;get(Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;")
     )
     private Object gsm$vanillaHead(Object profile, @Local(argsOnly = true) ItemStack stack) {
+        if (profile != null && !(profile instanceof ResolvableProfile)) return profile;
         return TexturepackRemover.profile(stack, (ResolvableProfile) profile);
     }
 }

@@ -13,6 +13,7 @@ import dev.gsm.core.event.KeyClaim
 import dev.gsm.core.event.KeyClaims
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.core.net.PingTracker
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.features.crimson.KuudraRunState
@@ -50,6 +51,7 @@ class GsmMod : ClientModInitializer {
         KuudraRunState.register()
         FishingCatch.register()
         StorageStore.register()
+        ping.register(events)
         GeneratedGsmRegistry.features().forEach(features::register)
         loadConfig()
         GsmUiInit.register()
@@ -74,6 +76,7 @@ class GsmMod : ClientModInitializer {
                 config.saveIfDirty()
             }
             if (skyBlock.inSkyBlock) prices.refreshIfDue()
+            ping.tick(client)
             while (menuKey.consumeClick()) {
                 if (client.gui.screen() == null) GsmUiBridge.openMain()
             }
@@ -111,6 +114,7 @@ class GsmMod : ClientModInitializer {
             ConfigManager(features, paths.configFile, paths.localConfigFile, featureMoves)
         }
         val prices = PriceService()
+        val ping = PingTracker()
 
         @JvmStatic
         fun beforeContainerSlots(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, x: Int, y: Int) {

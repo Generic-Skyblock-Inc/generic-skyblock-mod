@@ -1,12 +1,16 @@
 package dev.gsm.features.dungeons.run
 
 import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmPvClient
+import dev.gsm.core.net.GsmPvResponse
 import dev.gsm.core.net.HypixelApi
+import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.core.net.then
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.dungeons.PartyFinderParser
 import dev.gsm.features.general.profileviewer.ProfileLeveling
+import dev.gsm.features.general.profileviewer.ProfileLoader
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.obj
@@ -60,10 +64,38 @@ internal object PartyJoinStats {
         }
     }
 
-    suspend fun fetch(api: HypixelApi, name: String): ApiResult<JoinerProfile?> =
-        api.mojangProfile(name).then { player ->
-            api.profiles(player.uuid).then { ApiResult.Ok(profile(it, player.uuid, NeuRepo.index?.leveling?.catacombsXp.orEmpty())) }
+    suspend fun fetch(api: HypixelApi, name: String, pvClient: GsmPvClient? = null): ApiResult<JoinerProfile?> =
+        load(
+            name = name,
+            catacombsXp = NeuRepo.index?.leveling?.catacombsXp.orEmpty(),
+            fetchGsm = pvClient?.let { client -> { target -> client.profile(target) } },
+            hasPersonalKey = { api.keyState() is HypixelKey.State.Present },
+            fetchPersonal = { target ->
+                api.mojangProfile(target).then { player ->
+                    api.profiles(player.uuid).then {
+                        ApiResult.Ok(profile(it, player.uuid, NeuRepo.index?.leveling?.catacombsXp.orEmpty()))
+                    }
+                }
+            },
+        )
+
+    internal suspend fun load(
+        name: String,
+        catacombsXp: List<Long>,
+        fetchGsm: (suspend (String) -> ApiResult<GsmPvResponse>)?,
+        hasPersonalKey: () -> Boolean,
+        fetchPersonal: suspend (String) -> ApiResult<JoinerProfile?>,
+    ): ApiResult<JoinerProfile?> {
+        if (fetchGsm == null) return if (hasPersonalKey()) fetchPersonal(name) else ApiResult.NoKey
+        return when (val primary = fetchGsm(name)) {
+            is ApiResult.Ok -> {
+                val root = JsonObject(mapOf("profiles" to primary.value.profiles))
+                ApiResult.Ok(profile(root, primary.value.player.uuid, catacombsXp))
+            }
+            ApiResult.NoKey -> if (hasPersonalKey()) fetchPersonal(name) else ApiResult.NoKey
+            is ApiResult.Failed -> if (ProfileLoader.shouldFallback(primary) && hasPersonalKey()) fetchPersonal(name) else primary
         }
+    }
 
     private fun bestPb(types: JsonObject?): FloorPb? {
         for ((key, master) in listOf("master_catacombs" to true, "catacombs" to false)) {

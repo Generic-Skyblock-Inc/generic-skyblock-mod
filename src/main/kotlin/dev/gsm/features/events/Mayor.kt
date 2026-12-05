@@ -10,8 +10,8 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmApi
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
@@ -79,7 +79,7 @@ internal object Mayor : Feature(
 
     private fun fetch() {
         fetching = true
-        val job = HypixelApiSettings.api.fetch({ election(FETCH_INTERVAL_MS) }) { result ->
+        val job = GsmApi.api.fetch({ election(FETCH_INTERVAL_MS) }) { result ->
             fetching = false
             val next = if (result is ApiResult.Ok) MayorLogic.parse(result.value) else null
             if (next != null) snapshot = next

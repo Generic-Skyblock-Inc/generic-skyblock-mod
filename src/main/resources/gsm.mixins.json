@@ -18,6 +18,7 @@
     "StorageOverlayBackgroundMixin",
     "EntityRendererMixin",
     "CameraMixin",
+    "ClientCommonPacketListenerMixin",
     "ClientPacketListenerMixin",
     "EntityEventPacketMixin",
     "AbstractSignEditScreenAccess",

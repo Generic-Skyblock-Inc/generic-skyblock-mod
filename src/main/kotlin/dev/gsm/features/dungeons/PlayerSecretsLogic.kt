@@ -2,6 +2,8 @@ package dev.gsm.features.dungeons
 
 import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmPvClient
+import dev.gsm.core.net.GsmSecretsResponse
 import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.then
 import kotlinx.serialization.json.JsonObject
@@ -50,7 +52,7 @@ internal class SecretRun(val names: List<String>) {
 internal object PlayerSecretsLogic {
     const val MAX_PLAYERS = 5
     private const val RUN_START = "[NPC] Mort: You should find it useful if you get lost."
-    private val teamScore = Regex("""Team Score: \d+ \([A-Z+]+\)(?:\s?\(NEW RECORD!\))?""")
+    private val teamScore = Regex("""Team Score: \d+ \([A-Z+]+\)(?:\s+\(NEW RECORD!\))?""")
 
     fun isRunStart(line: String): Boolean = line.trim() == RUN_START
 
@@ -74,9 +76,19 @@ internal object PlayerSecretsLogic {
             SecretResult(after?.name ?: before.name, found)
         }
 
-    suspend fun counts(api: HypixelApi, names: List<String>, maxAgeMs: Long): ApiResult<Map<String, SecretCount>> {
+    suspend fun counts(
+        api: HypixelApi,
+        names: List<String>,
+        maxAgeMs: Long,
+        cached: Map<String, SecretCount> = emptyMap(),
+    ): ApiResult<Map<String, SecretCount>> {
         val counts = linkedMapOf<String, SecretCount>()
         for (name in names) {
+            val existing = cached[name]?.takeIf { it.total != null }
+            if (existing != null) {
+                counts[name] = existing
+                continue
+            }
             val count = api.mojangProfile(name).then { profile ->
                 api.player(profile.uuid, maxAgeMs).then { ApiResult.Ok(SecretCount(profile.name, treasureHunter(it))) }
             }
@@ -84,6 +96,33 @@ internal object PlayerSecretsLogic {
                 is ApiResult.Ok -> count.value
                 ApiResult.NoKey -> return ApiResult.NoKey
                 is ApiResult.Failed -> if (count.kind == ApiFailure.REQUEST) SecretCount(name, null) else return count
+            }
+        }
+        return ApiResult.Ok(counts)
+    }
+
+    suspend fun counts(
+        pvClient: GsmPvClient,
+        names: List<String>,
+        cached: Map<String, SecretCount> = emptyMap(),
+    ): ApiResult<Map<String, SecretCount>> = countsFromBackend(names, cached) { pvClient.secrets(it) }
+
+    internal suspend fun countsFromBackend(
+        names: List<String>,
+        cached: Map<String, SecretCount> = emptyMap(),
+        fetch: suspend (String) -> ApiResult<GsmSecretsResponse>,
+    ): ApiResult<Map<String, SecretCount>> {
+        val counts = linkedMapOf<String, SecretCount>()
+        for (name in names) {
+            val existing = cached[name]?.takeIf { it.total != null }
+            if (existing != null) {
+                counts[name] = existing
+                continue
+            }
+            counts[name] = when (val result = fetch(name)) {
+                is ApiResult.Ok -> SecretCount(result.value.player.name, result.value.secrets)
+                ApiResult.NoKey -> return ApiResult.NoKey
+                is ApiResult.Failed -> if (result.kind == ApiFailure.REQUEST) SecretCount(name, null) else return result
             }
         }
         return ApiResult.Ok(counts)

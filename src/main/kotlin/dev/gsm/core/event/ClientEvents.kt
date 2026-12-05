@@ -108,9 +108,11 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
             if (level == null && skyBlock.onHypixel) reset(hypixel = false)
             return
         }
+        val pendingLocation = if (level != null && hypixelLocationPending) skyBlock.hypixelLocation else null
         previousLevel = level
         previousDimension = dimension
-        reset(level != null && onHypixel(client))
+        reset(level != null && (onHypixel(client) || pendingLocation != null))
+        if (pendingLocation != null) onHypixelLocation(pendingLocation)
         events.post(WorldChangeEvent(previous, level))
     }
 
@@ -207,7 +209,8 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
         val inSkyBlock = skyBlock.inSkyBlock
         if (!inSkyBlock && sidebar.title.isBlank()) return false
         val island = skyBlock.island.takeUnless { it == SkyBlockIsland.UNKNOWN }
-        val server = sidebar.lines.firstNotNullOfOrNull { sidebarServer.find(cleanText(it))?.groupValues?.get(1) }
+        val server = skyBlock.hypixelLocation?.serverName?.takeIf(String::isNotBlank)
+            ?: sidebar.lines.firstNotNullOfOrNull { sidebarServer.find(cleanText(it))?.groupValues?.get(1) }
             ?: tab.lines.firstNotNullOfOrNull { tabServer.matchEntire(cleanText(it))?.groupValues?.get(1) }
         val modeChanged = worldInSkyBlock != null && inSkyBlock != worldInSkyBlock
         val islandChanged = island != null && worldIsland != null && island != worldIsland

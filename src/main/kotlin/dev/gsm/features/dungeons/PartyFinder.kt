@@ -10,13 +10,11 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
-import dev.gsm.core.net.HypixelKey
+import dev.gsm.core.net.GsmApi
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.run.JoinerRequirements
 import dev.gsm.features.dungeons.run.PartyJoinStats
-import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -47,13 +45,10 @@ internal object PartyFinder : Feature(
     private val joinPopup = toggle("join_popup", "Join Popup", true)
     private val minJoinClassLevel = slider("min_join_class_level", "Warn Below Class Level", 0.0, 0.0..50.0)
     private val joinStats = toggle("join_stats", "Print Joiner Stats", true)
-        .describedAs("requires a hypixel api key")
     private val minJoinerCata = slider("min_joiner_cata", "Warn Below Cata", 0.0, 0.0..50.0)
     private val minJoinerSecrets = slider("min_joiner_secrets_k", "Warn Below Secrets (k)", 0.0, 0.0..200.0)
 
     private var selectedClass: DungeonClass? = null
-    private var keyHintShown = false
-    private var rejectedKeyShown = false
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var menuKind: MenuKind? = null
     private var menuSlots: List<Slot> = emptyList()
@@ -71,8 +66,6 @@ internal object PartyFinder : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { menuFor(null) }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             selectedClass = null
-            keyHintShown = false
-            rejectedKeyShown = false
             menuFor(null)
         }
     }
@@ -164,14 +157,10 @@ internal object PartyFinder : Feature(
     }
 
     private fun printJoinStats(joined: PartyFinderParser.Join) {
-        val api = HypixelApiSettings.api
-        if (api.keyState() == HypixelKey.State.Missing) {
-            if (!keyHintShown) ClientFeedback.sendClientMessage("${HypixelApiSettings.MISSING_KEY_HINT} for joiner stats")
-            keyHintShown = true
-            return
-        }
+        val api = GsmApi.api
+        val pvClient = GsmApi.pvClient
         val connection = Minecraft.getInstance().connection ?: return
-        api.fetch({ PartyJoinStats.fetch(this, joined.player) }) { result ->
+        api.fetch({ PartyJoinStats.fetch(this, joined.player, pvClient) }) { result ->
             if (!enabled || !joinStats.value || Minecraft.getInstance().connection !== connection) return@fetch
             when (result) {
                 is ApiResult.Ok -> {
@@ -187,12 +176,7 @@ internal object PartyFinder : Feature(
                     }
                 }
                 ApiResult.NoKey -> Unit
-                is ApiResult.Failed -> if (result.kind == ApiFailure.KEY_REJECTED) {
-                    if (!rejectedKeyShown) ClientFeedback.sendClientError("hypixel rejected your api key, set a new one in gsm settings")
-                    rejectedKeyShown = true
-                } else {
-                    ClientFeedback.sendClientError("${joined.player}, stats failed: ${result.reason}")
-                }
+                is ApiResult.Failed -> ClientFeedback.sendClientError("${joined.player}, stats failed: ${result.reason}")
             }
         }
     }

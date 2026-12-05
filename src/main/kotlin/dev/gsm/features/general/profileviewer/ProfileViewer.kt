@@ -12,7 +12,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
-import dev.gsm.core.net.GsmPvClient
+import dev.gsm.core.net.GsmApi
 import dev.gsm.core.net.GsmPvResponse
 import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.HypixelKey
@@ -23,7 +23,6 @@ import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.economy.ItemValueRules
 import dev.gsm.features.economy.ItemValueTooltip
 import dev.gsm.features.economy.MarketPrices
-import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.features.render.TexturepackRemover
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
@@ -33,7 +32,6 @@ import kotlinx.serialization.json.JsonObject
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
@@ -46,11 +44,6 @@ internal object ProfileViewer : Feature(
 ) {
     private val lookKey = keybind("look_key", "Open for Looked at Player")
     private val cache = LoadedPlayerCache(MAX_CACHED_PLAYERS, HypixelApi.PROFILE_TTL_MS)
-    private val pvClient: GsmPvClient by lazy {
-        GsmPvClient.create().also { client ->
-            ClientLifecycleEvents.CLIENT_STOPPING.register { client.close() }
-        }
-    }
     private var pending: Job? = null
 
     init {
@@ -101,7 +94,7 @@ internal object ProfileViewer : Feature(
         pending?.cancel()
         pending = null
         val cached = cache.get(name, nowMs())
-        val api = HypixelApiSettings.api
+        val api = GsmApi.api
         val initial = when {
             !enabled -> ProfileLoad.Failed(name, "profile viewer is off")
             cached != null -> ProfileLoad.Ready(cached)
@@ -115,7 +108,7 @@ internal object ProfileViewer : Feature(
             pending = null
             screen.load = when (result) {
                 is ApiResult.Ok -> ProfileLoad.Ready(result.value).also { cache.put(name, result.value, nowMs()) }
-                ApiResult.NoKey -> ProfileLoad.Failed(name, MISSING_KEY)
+                ApiResult.NoKey -> ProfileLoad.Failed(name, "profile viewer unavailable")
                 is ApiResult.Failed -> ProfileLoad.Failed(name, ProfileNames.failureText(result))
             }
         }
@@ -135,7 +128,7 @@ internal object ProfileViewer : Feature(
     private suspend fun HypixelApi.loadPlayer(name: String): ApiResult<LoadedPlayer> =
         ProfileLoader.load(
             name = name,
-            fetchGsm = { pvClient.profile(it) },
+            fetchGsm = { GsmApi.pvClient.profile(it) },
             hasPersonalKey = { keyState() is HypixelKey.State.Present },
             fetchPersonal = { target ->
                 mojangProfile(target).then { player ->
@@ -148,7 +141,6 @@ internal object ProfileViewer : Feature(
         )
 
     private const val MAX_CACHED_PLAYERS = 8
-    private const val MISSING_KEY = "set a key in hypixel api settings"
 }
 
 internal object ProfileLoader {

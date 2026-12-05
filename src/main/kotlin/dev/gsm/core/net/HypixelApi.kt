@@ -278,6 +278,9 @@ internal class HypixelApi(
     suspend fun skyBlockItems(): ApiResult<JsonObject> =
         hypixel("/v2/resources/skyblock/items", null, RESOURCE_TTL_MS, authenticated = false)
 
+    suspend fun publicSkyBlockItems(): ApiResult<JsonObject> =
+        hypixelWithKey("", "/v2/resources/skyblock/items", null, RESOURCE_TTL_MS, authenticated = false)
+
     suspend fun skyBlockCollections(): ApiResult<JsonObject> =
         hypixelWithKey("", "/v2/resources/skyblock/collections", null, RESOURCE_TTL_MS, authenticated = false)
 

@@ -81,7 +81,7 @@ internal object SystemInfoHud : Feature(
                 add(statusLine("FPS", fps.toString(), fpsColor(fps)))
             }
             if (showPing.value) {
-                val ping = if (preview) 42 else player?.let { client.connection?.getPlayerInfo(it.uuid)?.latency }
+                val ping = if (preview) 42 else GsmMod.ping.lastPingMs
                 add(statusLine("Ping", ping?.let { "$it ms" }, ping?.let(::pingColor) ?: HudText.VALUE))
             }
             if (showCoords.value) {

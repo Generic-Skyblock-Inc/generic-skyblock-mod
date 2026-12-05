@@ -16,6 +16,7 @@ abstract class TexturepackRemoverModelMixin {
         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;get(Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;")
     )
     private Object gsm$vanillaModel(Object model, @Local(argsOnly = true) ItemStack stack) {
+        if (model != null && !(model instanceof Identifier)) return model;
         return TexturepackRemover.model(stack, (Identifier) model);
     }
 }

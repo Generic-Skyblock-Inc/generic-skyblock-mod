@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
@@ -12,12 +13,11 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmApi
 import dev.gsm.core.net.HypixelApi
-import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.net.then
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.containerBounds
@@ -34,6 +34,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 import kotlin.math.floor
 import kotlin.math.sign
 
@@ -53,7 +54,7 @@ internal object MuseumOverlay : Feature(
 
     private data class Request(val uuid: String, val profile: String?)
 
-    private data class MuseumData(val catalog: MuseumCatalog, val donations: MuseumDonations)
+    private data class MuseumData(val catalog: MuseumCatalog, val donations: MuseumDonations, val syncedFromApi: Boolean)
 
     private sealed interface Load {
         val request: Request
@@ -64,12 +65,14 @@ internal object MuseumOverlay : Feature(
         data class Failed(override val request: Request, override val at: Long, val reason: String) : Load
     }
 
-    private data class Inputs(val load: Load?, val owned: Set<String>, val prices: Long, val limit: Int, val keyIssue: String?)
+    private data class Inputs(val load: Load?, val owned: Set<String>, val donated: Set<String>, val prices: Long, val limit: Int)
 
     private val profiles = StorageProfileSelector()
+    private val store by lazy { MuseumDonationStore(GsmPaths.default.economyDir.resolve("museum.json")) }
     private var profile: String? = null
+    private var lastUuid: String? = null
+    private var cachedCatalog: MuseumCatalog? = null
     private var load: Load? = null
-    private var observedKey: HypixelKey.State? = null
     private var loadJob: Job? = null
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var inputs: Inputs? = null
@@ -136,23 +139,21 @@ internal object MuseumOverlay : Feature(
         }
         if (currentScreen !== screen) clearScreen()
         currentScreen = screen
-        val api = HypixelApiSettings.api
-        val key = api.keyState()
-        if (observedKey != key) {
-            clearLoad()
-            observedKey = key
+        val uuid = player.uuid.toString().replace("-", "")
+        lastUuid = uuid
+        val api = GsmApi.api
+        val request = Request(uuid, profile)
+        requestIfDue(api, request)
+        val catalog = (load as? Load.Ready)?.data?.catalog ?: cachedCatalog
+        if (catalog != null && MuseumMenuScanner.isCategoryMenu(screen.title.string)) {
+            scanCategoryMenu(screen, catalog, uuid, profile)
         }
-        val keyIssue = when (key) {
-            HypixelKey.State.Missing -> HypixelApiSettings.MISSING_KEY_HINT
-            HypixelKey.State.Malformed -> "invalid api key"
-            is HypixelKey.State.Present -> null
-        }
-        if (keyIssue == null) requestIfDue(api, Request(player.uuid.toString().replace("-", ""), profile))
+        val donated = currentDonations(uuid, profile)
         val owned = screen.menu.slots.asSequence()
             .filter { it.container is Inventory && it.hasItem() }
             .mapNotNull { SkyBlockItemUtil.metadata(it.item).id }
             .toSet()
-        val next = Inputs(load, owned, GsmMod.prices.snapshotVersion, cheapestCount.value.toInt(), keyIssue)
+        val next = Inputs(load, owned, donated, GsmMod.prices.snapshotVersion, cheapestCount.value.toInt())
         if (next == inputs) return
         inputs = next
         lines = render(next)
@@ -162,13 +163,45 @@ internal object MuseumOverlay : Feature(
         shown = null
     }
 
+    private fun scanCategoryMenu(
+        screen: AbstractContainerScreen<*>,
+        catalog: MuseumCatalog,
+        uuid: String,
+        profileName: String?,
+    ) {
+        val slots = screen.menu.slots
+        val containerSize = slots.count { it.container !is Inventory }
+        val discovered = linkedSetOf<String>()
+        for (slot in slots) {
+            if (slot.container is Inventory || !slot.hasItem()) continue
+            if (!MuseumMenuScanner.isInnerSlot(slot.index, containerSize)) continue
+            val stack = slot.item
+            val metadata = SkyBlockItemUtil.metadata(stack)
+            val entries = MuseumMenuScanner.donatedEntriesFromSlot(
+                catalog = catalog,
+                itemId = metadata.id,
+                displayName = stack.hoverName.string,
+                lore = metadata.lore,
+                isGrayDye = stack.`is`(Items.DYE.gray()),
+            )
+            discovered.addAll(entries)
+        }
+        if (discovered.isNotEmpty()) store.merge(uuid, profileName, discovered)
+    }
+
+    private fun currentDonations(uuid: String, profileName: String?): Set<String> {
+        val fromLoad = ((load as? Load.Ready)?.data?.donations as? MuseumDonations.Known)?.ids.orEmpty()
+        val stored = store.get(uuid, profileName)
+        return if (fromLoad.isEmpty()) stored else stored + fromLoad
+    }
+
     private fun requestIfDue(api: HypixelApi, request: Request) {
         val current = load
         val now = nowMs()
         val due = when {
             current == null || current.request != request -> true
             current is Load.Loading -> false
-            current is Load.Ready -> now - current.at > HypixelApi.PROFILE_TTL_MS
+            current is Load.Ready -> false
             else -> now - current.at > FAILED_RETRY_MS
         }
         if (!due) return
@@ -179,7 +212,10 @@ internal object MuseumOverlay : Feature(
             if (load !== loading) return@fetch
             loadJob = null
             load = when (result) {
-                is ApiResult.Ok -> Load.Ready(request, nowMs(), result.value)
+                is ApiResult.Ok -> {
+                    cachedCatalog = result.value.catalog
+                    Load.Ready(request, nowMs(), result.value)
+                }
                 ApiResult.NoKey -> null
                 is ApiResult.Failed -> Load.Failed(request, nowMs(), result.reason)
             }
@@ -188,34 +224,29 @@ internal object MuseumOverlay : Feature(
     }
 
     private suspend fun HypixelApi.fetchMuseum(request: Request): ApiResult<MuseumData> =
-        skyBlockItems().then { items ->
+        publicSkyBlockItems().then { items ->
             val catalog = MuseumParser.catalog(items)
             if (catalog.entries.isEmpty()) return@then ApiResult.Failed("no museum items in Hypixel resources")
-            profiles(request.uuid).then { profileList ->
-                val profileId = MuseumParser.profileId(profileList, request.profile)
-                    ?: return@then ApiResult.Failed("profile ${request.profile ?: "?"} not found")
-                museum(profileId).then { museum ->
-                    ApiResult.Ok(MuseumData(catalog, MuseumParser.donations(museum, request.uuid, catalog)))
-                }
-            }
+            val local = store.get(request.uuid, request.profile)
+            ApiResult.Ok(MuseumData(catalog, MuseumDonations.Known(local), syncedFromApi = false))
         }
 
     private fun render(inputs: Inputs): List<Row> {
         val header = Row(Component.literal("museum").withStyle(ChatFormatting.GOLD))
-        inputs.keyIssue?.let { return listOf(header, gray(it)) }
         val data = when (val state = inputs.load) {
-            null, is Load.Loading -> return listOf(header, gray("loading donations"))
+            null, is Load.Loading -> return listOf(header, gray("loading catalog"))
             is Load.Failed -> return listOf(header, Row(Component.literal(state.reason).withStyle(ChatFormatting.RED)))
             is Load.Ready -> state.data
         }
-        val donated = when (val donations = data.donations) {
-            MuseumDonations.Hidden -> return listOf(header, gray("museum api is off for this profile"))
-            is MuseumDonations.Known -> donations.ids
+        if (data.donations is MuseumDonations.Hidden && inputs.donated.isEmpty()) {
+            return listOf(header, gray("museum api is off, browse pages to sync"))
         }
+        val donated = inputs.donated
         val prices = GsmMod.prices.currentSnapshot()
         val summary = MuseumOverlayLogic.summarize(data.catalog, donated, inputs.owned, prices::unitPrice, inputs.limit)
         return buildList {
             add(Row(header.name.copy().append(Component.literal(" ${summary.missing} missing").withStyle(ChatFormatting.GRAY))))
+            if (!data.syncedFromApi && donated.isEmpty()) add(gray("browse museum pages to sync"))
             if (summary.owned.isNotEmpty()) {
                 add(Row(Component.literal("undonated items in inventory").withStyle(ChatFormatting.GREEN)))
                 summary.owned.forEach { add(pickLine(it)) }
@@ -236,15 +267,12 @@ internal object MuseumOverlay : Feature(
 
     private fun donationLine(stack: ItemStack): Component? {
         if (!GsmMod.skyBlock.inSkyBlock) return null
-        val api = HypixelApiSettings.api
-        if (observedKey != api.keyState()) {
-            clearLoad()
-            return null
-        }
-        val data = (load as? Load.Ready)?.data ?: return null
-        val donated = (data.donations as? MuseumDonations.Known)?.ids ?: return null
+        val catalog = (load as? Load.Ready)?.data?.catalog ?: cachedCatalog ?: return null
+        val uuid = lastUuid ?: Minecraft.getInstance().player?.uuid?.toString()?.replace("-", "") ?: return null
+        val donated = currentDonations(uuid, profile)
+        if (donated.isEmpty() && (load as? Load.Ready)?.data?.syncedFromApi != true) return null
         val id = SkyBlockItemUtil.metadata(stack).id ?: return null
-        return when (MuseumOverlayLogic.donationStatus(data.catalog, donated, id)) {
+        return when (MuseumOverlayLogic.donationStatus(catalog, donated, id)) {
             true -> Component.literal("museum: donated").withStyle(ChatFormatting.GREEN)
             false -> Component.literal("museum: not donated").withStyle(ChatFormatting.RED)
             null -> null
@@ -254,7 +282,6 @@ internal object MuseumOverlay : Feature(
     private fun clearLoad() {
         loadJob?.cancel()
         loadJob = null
-        observedKey = null
         load = null
     }
 

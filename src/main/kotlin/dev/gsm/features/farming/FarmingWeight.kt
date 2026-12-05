@@ -11,12 +11,11 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmApi
 import dev.gsm.core.net.HypixelApi
-import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.FarmingWeightLogic.Lookup
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
-import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
@@ -34,7 +33,7 @@ internal object FarmingWeight : Feature(
         "farming weight: 12,345.67", "wheat: 1,234.56", "bonus: 410.25", "session: +3.42",
     ))
 
-    private data class Request(val uuid: String, val profile: String?)
+    private data class Request(val name: String, val uuid: String, val profile: String?)
 
     private sealed interface Load {
         val request: Request
@@ -77,9 +76,8 @@ internal object FarmingWeight : Feature(
         heldCrop = tool.crop
         val gain = speeds.observe(tool, nowMs())
         tool.crop?.takeIf { gain > 0 }?.let { sessionGains[it] = (sessionGains[it] ?: 0L) + gain }
-        val api = HypixelApiSettings.api
-        if (api.keyState() !is HypixelKey.State.Present) return
-        requestIfDue(api, Request(player.uuid.toString().replace("-", ""), GardenProfileStore.profileName))
+        val api = GsmApi.api
+        requestIfDue(api, Request(player.gameProfile.name(), player.uuid.toString().replace("-", ""), GardenProfileStore.profileName))
     }
 
     private fun requestIfDue(api: HypixelApi, request: Request) {
@@ -93,10 +91,11 @@ internal object FarmingWeight : Feature(
         if (!due) return
         val pending = Load.Loading(request, now)
         load = pending
-        api.fetch({ profiles(request.uuid) }) { result ->
+        val pvClient = GsmApi.pvClient
+        api.fetch({ FarmingWeightLogic.fetch(this, pvClient, request.name, request.uuid, request.profile) }) { result ->
             if (load !== pending) return@fetch
             load = when (result) {
-                is ApiResult.Ok -> when (val lookup = FarmingWeightLogic.lookup(result.value, request.uuid, request.profile)) {
+                is ApiResult.Ok -> when (val lookup = result.value) {
                     is Lookup.Found -> {
                         sessionGains.clear()
                         Load.Ready(request, nowMs(), FarmingWeightLogic.weight(lookup.profile))
@@ -104,16 +103,13 @@ internal object FarmingWeight : Feature(
                     Lookup.ProfileMissing -> Load.Failed(request, nowMs(), "profile not found")
                     Lookup.CollectionsHidden -> Load.Failed(request, nowMs(), "collections api is off")
                 }
-                ApiResult.NoKey -> null
+                ApiResult.NoKey -> Load.Failed(request, nowMs(), "weight unavailable")
                 is ApiResult.Failed -> Load.Failed(request, nowMs(), result.reason)
             }
         }
     }
 
     private fun lines(): List<HudLine> {
-        if (HypixelApiSettings.api.keyState() !is HypixelKey.State.Present) {
-            return listOf(HudText.text(HypixelApiSettings.MISSING_KEY_HINT, HudText.BAD))
-        }
         val weight = when (val state = load) {
             null, is Load.Loading -> return listOf(weightLine("loading", HudText.WARN))
             is Load.Failed -> return listOf(weightLine(state.reason, HudText.BAD))

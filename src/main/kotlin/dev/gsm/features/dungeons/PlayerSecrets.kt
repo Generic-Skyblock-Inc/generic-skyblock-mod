@@ -9,24 +9,25 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.net.ApiFailure
 import dev.gsm.core.net.ApiResult
+import dev.gsm.core.net.GsmApi
 import dev.gsm.core.net.HypixelApi
-import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.general.HypixelApiSettings
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.nowMs
+import kotlinx.coroutines.delay
 
 @GsmFeature
 internal object PlayerSecrets : Feature(
     "player_secrets_tracker", "Player Secrets Tracker", "secrets each teammate found this run",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private const val KEY_REJECTED_MESSAGE = "hypixel rejected your api key, set a new one in gsm settings"
+    private const val BASELINE_TTL_MS = 300_000L
+    private const val END_FLUSH_DELAY_MS = 1_500L
 
     private val display = hud(
         "hud", "Player Secrets", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
@@ -36,8 +37,8 @@ internal object PlayerSecrets : Feature(
     private val partyChat = toggle("party_chat", "Send Summary in Party Chat")
 
     private var run: SecretRun? = null
-    private var keyHint: String? = null
-    private var notifiedRejectedKey: String? = null
+    private var lastEndCounts: Map<String, SecretCount> = emptyMap()
+    private var lastEndAtMs: Long = Long.MIN_VALUE
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -49,7 +50,6 @@ internal object PlayerSecrets : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
             run = run?.takeIf { it.keptOnWorldChange }
-            keyHint = null
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerLineHud(this, display, title = "Secrets", preview = ::previewLines, lines = ::hudLines)
@@ -58,59 +58,56 @@ internal object PlayerSecrets : Feature(
     override fun onDisable() = clear()
 
     private fun startRun() {
-        val api = HypixelApiSettings.api
-        if (api.keyState() == HypixelKey.State.Missing) {
-            keyHint = HypixelApiSettings.MISSING_KEY_HINT
-            run = null
-            return
-        }
-        keyHint = null
         val names = PlayerSecretsLogic.roster(DungeonState.teammates.keys)
         if (names.isEmpty()) return
         val tracked = SecretRun(names)
         run = tracked
-        api.fetch({ PlayerSecretsLogic.counts(this, names, maxAgeMs = 0) }) { result ->
+        val reusable = if (lastEndAtMs != Long.MIN_VALUE && nowMs() - lastEndAtMs <= BASELINE_TTL_MS) lastEndCounts else emptyMap()
+        if (names.all { reusable[it]?.total != null }) {
+            val startMap = names.associateWith { reusable.getValue(it) }
+            if (tracked.startCounted(startMap)) countEnd(GsmApi.api, tracked)
+            return
+        }
+        val api = GsmApi.api
+        val pvClient = GsmApi.pvClient
+        api.fetch({ PlayerSecretsLogic.counts(pvClient, names, cached = reusable) }) { result ->
             if (run !== tracked) return@fetch
             when (result) {
                 is ApiResult.Ok -> if (tracked.startCounted(result.value)) countEnd(api, tracked)
-                ApiResult.NoKey -> keyHint = HypixelApiSettings.MISSING_KEY_HINT
-                is ApiResult.Failed -> fail(api, tracked, result)
+                ApiResult.NoKey -> tracked.fail("secrets unavailable")
+                is ApiResult.Failed -> tracked.fail(result.reason)
             }
         }
     }
 
     private fun endRun() {
         val tracked = run ?: return
-        if (tracked.end()) countEnd(HypixelApiSettings.api, tracked)
+        if (tracked.end()) countEnd(GsmApi.api, tracked)
     }
 
     private fun countEnd(api: HypixelApi, tracked: SecretRun) {
-        api.fetch({ PlayerSecretsLogic.counts(this, tracked.names, maxAgeMs = 0) }) { result ->
+        val pvClient = GsmApi.pvClient
+        api.fetch({
+            delay(END_FLUSH_DELAY_MS)
+            PlayerSecretsLogic.counts(pvClient, tracked.names)
+        }) { result ->
             if (run !== tracked) return@fetch
             when (result) {
                 is ApiResult.Ok -> {
+                    lastEndCounts = result.value
+                    lastEndAtMs = nowMs()
                     val results = tracked.endCounted(result.value)
                     val summary = PlayerSecretsLogic.chatLine(results)
                     if (sendChat.value) ClientFeedback.sendClientMessage(summary, results.map { it.name })
                     if (partyChat.value) ClientFeedback.sendPartyChat(summary)
                 }
-                ApiResult.NoKey -> tracked.fail(HypixelApiSettings.MISSING_KEY_HINT)
-                is ApiResult.Failed -> fail(api, tracked, result)
+                ApiResult.NoKey -> tracked.fail("secrets unavailable")
+                is ApiResult.Failed -> tracked.fail(result.reason)
             }
         }
     }
 
-    private fun fail(api: HypixelApi, tracked: SecretRun, failure: ApiResult.Failed) {
-        tracked.fail(failure.reason)
-        if (failure.kind != ApiFailure.KEY_REJECTED) return
-        val key = (api.keyState() as? HypixelKey.State.Present)?.value
-        if (key == notifiedRejectedKey) return
-        notifiedRejectedKey = key
-        ClientFeedback.sendClientError(KEY_REJECTED_MESSAGE)
-    }
-
     private fun hudLines(): List<HudLine> {
-        keyHint?.let { return listOf(HudText.text(it, HudText.BAD)) }
         val tracked = run ?: return emptyList()
         return when (val phase = tracked.phase) {
             SecretPhase.Tracking -> listOf(HudText.text("tracking ${tracked.names.size} players", HudText.AQUA))
@@ -135,6 +132,7 @@ internal object PlayerSecrets : Feature(
 
     private fun clear() {
         run = null
-        keyHint = null
+        lastEndCounts = emptyMap()
+        lastEndAtMs = Long.MIN_VALUE
     }
 }
