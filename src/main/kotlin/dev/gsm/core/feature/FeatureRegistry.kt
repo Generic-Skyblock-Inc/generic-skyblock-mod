@@ -31,4 +31,10 @@ class FeatureRegistry {
         }
         toStart.forEach(Feature::start)
     }
+
+    fun disableAll(): Int {
+        val disabled = features.filter { it.toggleable && it.enabled }
+        disabled.forEach { it.enabled = false }
+        return disabled.size
+    }
 }

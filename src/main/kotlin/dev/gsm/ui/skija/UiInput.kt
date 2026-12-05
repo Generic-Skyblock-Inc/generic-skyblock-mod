@@ -39,6 +39,12 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         scroll = 0f
     }
 
+    fun selectAll() {
+        active = true
+        anchor = 0
+        caret = value.length
+    }
+
     fun focus(x: Float, content: UiRect, mono: Boolean = false, size: Float = UiTheme.bodySize) {
         val at = x - content.x + scroll
         active = true
@@ -109,10 +115,7 @@ internal class UiTextInput(initial: String = "") : GuiEventListener {
         if (!active) return false
         when {
             event.isPaste -> Minecraft.getInstance().keyboardHandler.clipboard.takeIf(String::isNotEmpty)?.let(::insert)
-            event.isSelectAll -> {
-                anchor = 0
-                caret = value.length
-            }
+            event.isSelectAll -> selectAll()
             event.isCopy -> if (hasSelection) copySelection()
             event.isCut -> if (hasSelection) {
                 copySelection()

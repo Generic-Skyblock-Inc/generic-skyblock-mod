@@ -59,6 +59,11 @@ object GsmCommands {
                     if (Shortcuts.sendCoordinates(context.source.client)) 1
                     else commandError(context, "no player coordinates available")
                 })
+                .then(literal("disableall").executes { context ->
+                    val count = GsmMod.features.disableAll()
+                    context.source.sendFeedback(ClientFeedback.chatMessage("disabled $count features"))
+                    1
+                })
                 .then(literal("reload").executes { context ->
                     val error = reloadConfig()
                     if (error == null) {

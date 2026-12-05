@@ -11,6 +11,7 @@ import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.config.SettingKind
 import dev.gsm.core.config.SliderSetting
 import dev.gsm.util.InputUtil
+import dev.gsm.util.SkyBlockCalculator
 import io.github.humbleui.skija.PaintStrokeCap
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -25,7 +26,7 @@ internal class SettingControls(
     private val editHud: (HudElementSetting) -> Unit,
 ) {
     private data class Hit(val box: UiRect, val setting: SettingEntry, val run: (Float, Float) -> Unit)
-    private data class TextEdit(val setting: Setting<String>, val input: UiTextInput)
+    private data class TextEdit(val setting: SettingEntry, val input: UiTextInput, val commit: (String) -> Unit)
     private data class Drag(val update: (Float, Float) -> Unit, val changed: () -> Boolean)
 
     private var viewport = UiRect(0f, 0f, 0f, 0f)
@@ -119,7 +120,7 @@ internal class SettingControls(
                     input.draw(draw, control)
                 }
                 hit(control, setting) { x, _ ->
-                    val edit = textEdit?.takeIf { it.setting === entry } ?: TextEdit(entry, UiTextInput(entry.value))
+                    val edit = textEdit?.takeIf { it.setting === entry } ?: TextEdit(entry, UiTextInput(entry.value)) { change(entry, it) }
                     textEdit = edit
                     edit.input.focus(x, UiTextInput.content(control))
                 }
@@ -321,9 +322,28 @@ internal class SettingControls(
             else -> (setting.value / 2 - min / 2) / (max / 2 - min / 2)
         }
         draw.slider(bar, amount.toFloat(), active = dragged === setting)
-        draw.centered(label, UiRect(bar.right, box.y, box.w - bar.w, box.h), UiTheme.text, UiTheme.smallSize, mono = true)
+        val readout = UiRect(bar.right + 4f, box.cy - 11f, (box.w - bar.w - 4f).coerceAtLeast(0f), 22f)
+        val input = textEdit?.takeIf { it.setting === setting }?.input
+        if (input != null) {
+            input.draw(draw, readout, mono = true, size = UiTheme.smallSize)
+        } else {
+            if (span != 0.0 && draw.hovered(readout)) draw.outlined(readout, UiTheme.input, UiTheme.outline)
+            draw.centered(label, readout, UiTheme.text, UiTheme.smallSize, mono = true)
+        }
         if (track.w <= 0f || span == 0.0) return
+        hit(readout, setting) { x, _ ->
+            if (input != null) {
+                input.focus(x, UiTextInput.content(readout, mono = true, size = UiTheme.smallSize), mono = true, size = UiTheme.smallSize)
+                return@hit
+            }
+            val edit = TextEdit(setting, UiTextInput(label)) { text ->
+                typedSliderValue(text, integerRange)?.let { change(setting, it) }
+            }
+            edit.input.selectAll()
+            textEdit = edit
+        }
         hit(UiRect(bar.x, bar.cy - 8f, bar.w, 16f), setting) { x, y ->
+            commitText()
             val original = setting.value
             beginDrag(x, y, setting, changed = { setting.value != original }) { px, _ ->
                 val fraction = ((px - track.x) / track.w).coerceIn(0f, 1f).toDouble()
@@ -412,7 +432,7 @@ internal class SettingControls(
         val edit = textEdit ?: return
         textEdit = null
         edit.input.active = false
-        change(edit.setting, edit.input.value)
+        edit.commit(edit.input.value)
     }
 
     private fun beginDrag(x: Float, y: Float, owner: SettingEntry? = null, changed: () -> Boolean, action: (Float, Float) -> Unit) {
@@ -479,6 +499,11 @@ private val optionAcronyms = mapOf(
     "vip" to "VIP",
     "xp" to "XP",
 )
+
+internal fun typedSliderValue(text: String, wholeNumbers: Boolean): Double? {
+    val value = SkyBlockCalculator.evaluate(text).getOrNull()?.takeIf { it.isFinite() } ?: return null
+    return if (wholeNumbers) round(value) else value
+}
 
 internal fun settingOptionLabel(option: String): String {
     if (option.isEmpty()) return option
