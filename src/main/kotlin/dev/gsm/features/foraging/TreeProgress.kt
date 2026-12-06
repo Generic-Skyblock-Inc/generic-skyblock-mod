@@ -24,6 +24,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.SwapGrace
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -71,6 +72,7 @@ internal object TreeProgress : Feature(
 
     @Volatile
     private var treeProgressValue: ForagingLogic.TreeProgress? = null
+    private val recentAxe = SwapGrace<String>()
 
     @Volatile
     private var sweepPreview: SweepPreview? = null
@@ -110,6 +112,7 @@ internal object TreeProgress : Feature(
         sweepStatWarned = false
         island = null
         treeProgressValue = null
+        recentAxe.clear()
         sweepPreview = null
         ticks = 0
     }
@@ -128,8 +131,11 @@ internal object TreeProgress : Feature(
         if (ticks % TREE_SCAN_INTERVAL == 0) treeProgressValue = if (showTreeProgress(player)) scanTreeProgress(client) else null
     }
 
-    private fun showTreeProgress(player: LocalPlayer): Boolean =
-        treeProgress.value && (!treeProgressAxeOnly.value || ForagingLogic.isAxe(SkyBlockItemUtil.metadata(player.mainHandItem).id))
+    private fun showTreeProgress(player: LocalPlayer): Boolean {
+        val now = nowMs()
+        recentAxe.update(ForagingLogic.axeId(SkyBlockItemUtil.metadata(player.mainHandItem).id), now)
+        return treeProgress.value && (!treeProgressAxeOnly.value || recentAxe.value(now) != null)
+    }
 
     private fun onChat(line: String) {
         if (treeFelledAlert.value && island != null) {

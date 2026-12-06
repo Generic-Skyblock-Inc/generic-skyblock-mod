@@ -1,22 +1,24 @@
 package dev.gsm.features.farming
 
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
+import dev.gsm.util.SwapGrace
+import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 
 internal class HeldToolSampler {
-    var crop: Crop? = null
-        private set
+    private val recentCrop = SwapGrace<Crop>()
+    val crop: Crop? get() = recentCrop.value(nowMs())
     private var ticks = 0
 
     fun sample(client: Minecraft): HeldFarmingTool? {
         if (ticks++ % SCAN_TICKS != 0) return null
         val player = client.player ?: return null
         val level = client.level ?: return null
-        return FarmingTool.read(player.mainHandItem, level.overworldClockTime).also { crop = it.crop }
+        return FarmingTool.read(player.mainHandItem, level.overworldClockTime).also { recentCrop.update(it.crop, nowMs()) }
     }
 
     fun clear() {
-        crop = null
+        recentCrop.clear()
         ticks = 0
     }
 

@@ -63,6 +63,8 @@ internal object ForagingLogic {
 
     fun isAxe(id: String?): Boolean = id != null && (id in sweepAxes || id.endsWith("_AXE") || id.endsWith("_CHOPPER"))
 
+    fun axeId(id: String?): String? = id?.takeIf(::isAxe)
+
     private val treeBreakSound = "minecraft:entity.creaking.death"
     private val fusionMachineSounds = setOf("minecraft:entity.firework_rocket.blast", "minecraft:entity.firework_rocket.blast_far")
 

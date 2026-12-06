@@ -19,6 +19,7 @@ import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.SwapGrace
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import java.text.NumberFormat
@@ -50,7 +51,7 @@ internal object FarmingWeight : Feature(
     }
     private val speeds = FarmingStatsLogic.CropSpeeds()
     private val sessionGains = EnumMap<Crop, Long>(Crop::class.java)
-    private var heldCrop: Crop? = null
+    private val recentCrop = SwapGrace<Crop>()
     private var load: Load? = null
     private var ticks = 0
 
@@ -73,8 +74,9 @@ internal object FarmingWeight : Feature(
         val player = client.player ?: return
         val level = client.level ?: return
         val tool = FarmingTool.read(player.mainHandItem, level.overworldClockTime)
-        heldCrop = tool.crop
-        val gain = speeds.observe(tool, nowMs())
+        val now = nowMs()
+        recentCrop.update(tool.crop, now)
+        val gain = speeds.observe(tool, now)
         tool.crop?.takeIf { gain > 0 }?.let { sessionGains[it] = (sessionGains[it] ?: 0L) + gain }
         val api = GsmApi.api
         requestIfDue(api, Request(player.gameProfile.name(), player.uuid.toString().replace("-", ""), GardenProfileStore.profileName))
@@ -118,7 +120,7 @@ internal object FarmingWeight : Feature(
         val session = sessionGains.entries.sumOf { (crop, amount) -> amount / FarmingWeightLogic.factor(crop) }
         return buildList {
             add(weightLine(decimals.format(weight.total + session), WEIGHT_COLOR))
-            heldCrop?.let { crop ->
+            recentCrop.value(nowMs())?.let { crop ->
                 val held = (weight.crops[crop] ?: 0.0) + (sessionGains[crop] ?: 0L) / FarmingWeightLogic.factor(crop)
                 add(HudText.line(crop.displayName.lowercase(), decimals.format(held)))
             }
@@ -143,7 +145,7 @@ internal object FarmingWeight : Feature(
     private fun clear() {
         speeds.reset()
         sessionGains.clear()
-        heldCrop = null
+        recentCrop.clear()
         load = null
         ticks = 0
     }

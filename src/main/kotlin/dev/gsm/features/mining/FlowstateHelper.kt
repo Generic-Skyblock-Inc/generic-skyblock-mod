@@ -12,6 +12,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.SwapGrace
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
@@ -38,6 +39,7 @@ internal object FlowstateHelper : Feature(
     private val streak = FlowstateLogic.Streak()
     private var heldStack: ItemStack = ItemStack.EMPTY
     private var level: Int? = null
+    private val recentLevel = SwapGrace<Int>()
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
@@ -58,6 +60,7 @@ internal object FlowstateHelper : Feature(
             heldStack = stack
             level = FlowstateLogic.level(stack.get(DataComponents.CUSTOM_DATA)?.copyTag())
         }
+        recentLevel.update(level, now)
         if (level == null) {
             detector.clear()
             return
@@ -71,7 +74,7 @@ internal object FlowstateHelper : Feature(
     private fun breakable(state: BlockState): Boolean = !state.isAir && !state.`is`(Blocks.BEDROCK)
 
     private fun hudLines(): List<HudLine> {
-        val bonusLevel = level ?: return emptyList()
+        val bonusLevel = recentLevel.value(nowMs()) ?: return emptyList()
         if (streak.blocks == 0) return emptyList()
         return lines(streak.blocks, streak.speedBonus(bonusLevel), (streak.remainingMs(nowMs()) + 999) / 1000)
     }
@@ -92,5 +95,6 @@ internal object FlowstateHelper : Feature(
         streak.clear()
         heldStack = ItemStack.EMPTY
         level = null
+        recentLevel.clear()
     }
 }

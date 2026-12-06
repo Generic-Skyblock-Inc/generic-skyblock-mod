@@ -15,6 +15,7 @@ import dev.gsm.features.general.SackParser
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.SwapGrace
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.HoverEvent
@@ -31,6 +32,7 @@ internal object ForagingTracker : Feature(
     private val onlyHoldingAxe = toggle("only_holding_axe", "Only Show While Holding an Axe")
 
     private val session = ForagingSession()
+    private val recentAxe = SwapGrace<String>()
     private var inventoryLogs: Map<String, Long>? = null
     private var ticks = 0
 
@@ -43,8 +45,10 @@ internal object ForagingTracker : Feature(
             if (event.actionbar) session.actionbar(event.plain, nowMs()) else onChat(event)
         }
         listen<ClientTickEvent>(GsmMod.events) {
-            session.tick(nowMs())
-            if (++ticks % INVENTORY_SCAN_TICKS == 0) scanInventory(it.client)
+            val now = nowMs()
+            session.tick(now)
+            recentAxe.update(it.client.player?.mainHandItem?.let(::heldAxe), now)
+            if (++ticks % INVENTORY_SCAN_TICKS == 0) scanInventory(it.client, now)
         }
         GsmMod.events.subscribe<WorldChangeEvent> { pauseSession() }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
@@ -58,6 +62,7 @@ internal object ForagingTracker : Feature(
 
     private fun pauseSession() {
         inventoryLogs = null
+        recentAxe.clear()
         session.pause(nowMs())
     }
 
@@ -71,9 +76,9 @@ internal object ForagingTracker : Feature(
         }
     }
 
-    private fun scanInventory(client: Minecraft) {
+    private fun scanInventory(client: Minecraft, now: Long) {
         val player = client.player
-        if (player == null || client.gui.screen() != null || !holdingAxe(player.mainHandItem)) {
+        if (player == null || client.gui.screen() != null || recentAxe.value(now) == null) {
             inventoryLogs = null
             return
         }
@@ -87,15 +92,14 @@ internal object ForagingTracker : Feature(
         val previous = inventoryLogs
         inventoryLogs = counts
         if (previous == null) return
-        val now = nowMs()
         for ((name, count) in counts) session.gainedItem(name, count - (previous[name] ?: 0), now)
     }
 
-    private fun holdingAxe(stack: ItemStack): Boolean = ForagingLogic.isAxe(SkyBlockItemUtil.metadata(stack).id)
+    private fun heldAxe(stack: ItemStack): String? = ForagingLogic.axeId(SkyBlockItemUtil.metadata(stack).id)
 
     private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || !session.hasActivity) return emptyList()
-        if (onlyHoldingAxe.value && Minecraft.getInstance().player?.mainHandItem?.let(::holdingAxe) != true) return emptyList()
+        if (onlyHoldingAxe.value && recentAxe.value(nowMs()) == null) return emptyList()
         return session.hudLines(::logPrice)
     }
 
