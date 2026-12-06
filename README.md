@@ -4,6 +4,7 @@
 [![latest release](https://img.shields.io/github/v/release/Generic-Skyblock-Inc/generic-skyblock-mod?style=for-the-badge&label=latest)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest)
 ![minecraft](https://img.shields.io/badge/minecraft-26.2%20%7C%2026.3-62B47A?style=for-the-badge)
 [![license](https://img.shields.io/github/license/Generic-Skyblock-Inc/generic-skyblock-mod?style=for-the-badge)](LICENSE)
+[![discord](https://img.shields.io/badge/discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/EnRekTRk8B)
 
 [![download for 26.2](https://img.shields.io/badge/download-26.2-4A8CF7?style=for-the-badge&logo=github)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.2.jar)
 [![download for 26.3](https://img.shields.io/badge/download-26.3-4A8CF7?style=for-the-badge&logo=github)](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.3.jar)
@@ -69,6 +70,7 @@ contributions are welcome, if you have a feature idea or found a bug
 
 * open an **[issue](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/issues)** to suggest something or report a bug
 * open a **[pull request](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/pulls)** to add or fix stuff
+* ask questions or share ideas in the **[discord](https://discord.gg/EnRekTRk8B)**
 
 ## credits
 
