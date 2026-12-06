@@ -86,7 +86,10 @@
     "TexturepackRemoverModelMixin",
     "TexturepackRemoverHeadMixin",
     "TexturepackRemoverTooltipMixin",
-    "TexturepackRemoverPackMixin"
+    "TexturepackRemoverPackMixin",
+    "TexturepackRemoverShaderMixin",
+    "DownloadedPackCacheMixin",
+    "TimeChangerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

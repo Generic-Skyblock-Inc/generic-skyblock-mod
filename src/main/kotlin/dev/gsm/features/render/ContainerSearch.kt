@@ -29,6 +29,7 @@ import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.InputUtil
+import dev.gsm.util.SkyBlockCalculator
 import dev.gsm.util.containerBounds
 import dev.gsm.util.occupiedOverlayBounds
 import dev.gsm.util.placeUnoccupiedPanel
@@ -117,6 +118,14 @@ internal object ContainerSearch : Feature(
                 screen.setFocused(null)
                 state.setFocused(false)
             }
+            if (state.active && (event.key.key == InputConstants.KEY_RETURN || event.key.key == InputConstants.KEY_NUMPADENTER)) {
+                val math = mathResult(state.query)
+                if (math != null) {
+                    Minecraft.getInstance().keyboardHandler.clipboard = math
+                    event.consumeWithText()
+                    return@subscribe
+                }
+            }
             state.handleKey(event, focusKey.value, takeFocus = true)
         }
         GsmMod.events.subscribe<ClientTickEvent> { event ->
@@ -178,7 +187,9 @@ internal object ContainerSearch : Feature(
             state.setFocused(false)
             return null
         }
+        val math = mathBadge(state.query)
         val badge = when {
+            math != null -> math
             matchCount != null -> if (matchCount == 1) "1 match" else "$matchCount matches"
             state.active -> ""
             else -> keyHint()
@@ -287,7 +298,9 @@ internal object ContainerSearch : Feature(
             state.setFocused(false)
             return
         }
+        val math = mathBadge(state.query)
         val badge = when {
+            math != null -> math
             matchCount != null -> if (matchCount == 1) "1 match" else "$matchCount matches"
             state.active -> ""
             else -> keyHint()
@@ -303,6 +316,18 @@ internal object ContainerSearch : Feature(
 
     private fun keyHint(): String =
         focusKey.value.takeIf(String::isNotEmpty)?.let { "ctrl+${InputUtil.displayName(it).lowercase()}" }.orEmpty()
+
+    internal fun mathResult(query: String): String? {
+        val raw = query.trim()
+        if (raw.isEmpty()) return null
+        val expr = if (raw.startsWith('=')) raw.substring(1).trim() else raw
+        if (expr.isEmpty()) return null
+        if (!raw.startsWith('=') && expr.none { it in "+-*/^%" }) return null
+        val value = SkyBlockCalculator.evaluate(expr).getOrNull()?.takeIf(Double::isFinite) ?: return null
+        return SkyBlockCalculator.formatResult(value)
+    }
+
+    private fun mathBadge(query: String): String? = mathResult(query)?.let { "= $it" }
 
     private fun drawBar(graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, look: BarLook): Boolean {
         if (!SkijaNatives.isReady) return false

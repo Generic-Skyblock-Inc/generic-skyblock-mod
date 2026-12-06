@@ -45,7 +45,12 @@ internal class TeleportUseWindow(private val windowMs: Long) {
     }
 }
 
-internal enum class EtherwarpBlock { OPEN, RAY_ONLY, SOLID }
+internal enum class EtherwarpBlock(val stopsRay: Boolean, val validSpace: Boolean) {
+    OPEN(stopsRay = false, validSpace = true),
+    RAY_ONLY(stopsRay = false, validSpace = false),
+    FOOT_SOLID(stopsRay = true, validSpace = true),
+    SOLID(stopsRay = true, validSpace = false),
+}
 
 internal interface TeleportBlocks {
     fun etherwarp(x: Int, y: Int, z: Int): EtherwarpBlock
@@ -63,8 +68,13 @@ internal object TeleportLogic {
     private const val WITHER_IMPACT_RANGE = 10
     private const val STANDING_EYE_HEIGHT = 1.62
     private const val SNEAKING_EYE_HEIGHT = 1.27
+    private const val LEGACY_SNEAKING_EYE_HEIGHT = 1.54
 
-    fun eyeHeight(sneaking: Boolean) = if (sneaking) SNEAKING_EYE_HEIGHT else STANDING_EYE_HEIGHT
+    fun eyeHeight(sneaking: Boolean, legacySneak: Boolean = false) = when {
+        !sneaking -> STANDING_EYE_HEIGHT
+        legacySneak -> LEGACY_SNEAKING_EYE_HEIGHT
+        else -> SNEAKING_EYE_HEIGHT
+    }
 
     fun ability(
         itemId: String?, tunedTransmission: Int, etherMerged: Boolean, sneaking: Boolean, abilityScrolls: Set<String> = emptySet(),
@@ -113,8 +123,8 @@ internal object TeleportLogic {
     ): TeleportTarget? {
         val hit = firstSolid(x, y, z, dx, dy, dz, range.toDouble(), blocks) ?: return null
         val feetY = hit.y + blocks.standHeight(hit.x, hit.y, hit.z)
-        val room = blocks.etherwarp(hit.x, feetY, hit.z) == EtherwarpBlock.OPEN &&
-            blocks.etherwarp(hit.x, feetY + 1, hit.z) == EtherwarpBlock.OPEN
+        val room = blocks.etherwarp(hit.x, feetY, hit.z).validSpace &&
+            blocks.etherwarp(hit.x, feetY + 1, hit.z).validSpace
         return TeleportTarget(hit, room)
     }
 
@@ -135,7 +145,7 @@ internal object TeleportLogic {
         var nextZ = firstCrossing(z, dz, bz, deltaZ)
         var travelled = 0.0
         while (travelled <= range) {
-            if (blocks.etherwarp(bx, by, bz) == EtherwarpBlock.SOLID) return BlockTarget(bx, by, bz)
+            if (blocks.etherwarp(bx, by, bz).stopsRay) return BlockTarget(bx, by, bz)
             if (nextX <= nextY && nextX <= nextZ) {
                 travelled = nextX
                 nextX += deltaX

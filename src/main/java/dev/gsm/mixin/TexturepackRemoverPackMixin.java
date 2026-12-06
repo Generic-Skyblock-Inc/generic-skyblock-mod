@@ -21,7 +21,7 @@ abstract class TexturepackRemoverPackMixin {
         cancellable = true
     )
     private void gsm$blockSkyBlockPack(ClientboundResourcePackPushPacket packet, CallbackInfo ci) {
-        if (!TexturepackRemover.blocksPack(packet.url())) return;
+        if (!TexturepackRemover.skipsServerPack(packet.url(), packet.hash())) return;
         ClientCommonPacketListenerImpl self = (ClientCommonPacketListenerImpl) (Object) this;
         self.send(new ServerboundResourcePackPacket(packet.id(), ServerboundResourcePackPacket.Action.ACCEPTED));
         self.send(new ServerboundResourcePackPacket(packet.id(), ServerboundResourcePackPacket.Action.SUCCESSFULLY_LOADED));

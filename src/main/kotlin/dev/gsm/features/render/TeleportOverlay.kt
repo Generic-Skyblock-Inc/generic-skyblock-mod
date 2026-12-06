@@ -2,19 +2,27 @@ package dev.gsm.features.render
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.BlockOutlineEvent
+import dev.gsm.core.event.ItemUseEvent
+import dev.gsm.core.event.SoundPlayCheck
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.StringTag
+import net.minecraft.resources.Identifier
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.level.block.AbstractBannerBlock
@@ -33,6 +41,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.shapes.VoxelShape
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 @GsmFeature
 internal object TeleportOverlay : Feature(
@@ -46,23 +55,82 @@ internal object TeleportOverlay : Feature(
     private val leech = toggle("aspect_of_the_leech", "Aspect of the Leech", true)
     private val tint = color("color", "Color", 0xFF7DD3FC.toInt())
     private val failTint = color("fail_color", "Fail Color", 0xFFF87171.toInt())
+    private val boxStyle = group("Style") {
+        dropdown("box_style", "Box Style", listOf("Both", "Outline", "Filled"), "Both")
+    }
+    private val useBlockShape = group("Style") { toggle("use_block_shape", "Use Block Shape") }
+    private val lineWidth = group("Style") { slider("line_width", "Line Width", 2.0, 1.0..6.0) }
+    private val fillAlpha = group("Style") { slider("fill_alpha", "Fill Opacity (%)", 25.0, 0.0..100.0) }
+    private val hideInvalid = group("Style") { toggle("hide_invalid", "Hide Invalid Targets") }
+    private val legacySneakHeight = group("Style") {
+        toggle("legacy_sneak_height", "1.8 Sneak Eye Height").describedAs("uses 1.54 eye height instead of 1.27 while sneaking")
+    }
+    private val customSound = group("Sound") { toggle("custom_sound", "Custom Etherwarp Sound") }
+    private val soundId = group("Sound") {
+        text("sound_id", "Sound ID", "minecraft:entity.experience_orb.pickup", visibleWhen = { customSound.value })
+    }
+    private val soundVolume = group("Sound") {
+        slider("sound_volume", "Volume", 0.8, 0.0..2.0, visibleWhen = { customSound.value })
+    }
+    private val soundPitch = group("Sound") {
+        slider("sound_pitch", "Pitch", 1.2, 0.5..2.0, visibleWhen = { customSound.value })
+    }
+
+    private val etherwarpUseWindow = TeleportUseWindow(350L)
 
     init {
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         listen<BlockOutlineEvent>(GsmMod.events, handler = ::hideOutlineUnderTarget)
+        listen<ItemUseEvent>(GsmMod.events) { event ->
+            if (!customSound.value || event.hand != InteractionHand.MAIN_HAND) return@listen
+            val ability = TeleportItems.ability(event.player.mainHandItem, event.player.isShiftKeyDown) ?: return@listen
+            if (ability.kind == TeleportKind.ETHER_TRANSMISSION) etherwarpUseWindow.use(nowMs())
+        }
+        listen<SoundPlayCheck>(GsmMod.events) { event ->
+            if (!customSound.value) return@listen
+            val id = event.sound.identifier.toString()
+            if (id != "minecraft:entity.ender_dragon.growl" && id != "minecraft:entity.enderman.teleport") return@listen
+            if (!etherwarpUseWindow.consume(nowMs())) return@listen
+            event.cancel()
+            playCustomSound()
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { etherwarpUseWindow.clear() }
+    }
+
+    private fun playCustomSound() {
+        val player = Minecraft.getInstance().player ?: return
+        val parsed = Identifier.tryParse(soundId.value.trim())
+        val sound = parsed?.let { BuiltInRegistries.SOUND_EVENT.getOptional(it).orElse(null) } ?: SoundEvents.EXPERIENCE_ORB_PICKUP
+        player.playSound(sound, soundVolume.value.toFloat(), soundPitch.value.toFloat())
     }
 
     private fun render(event: WorldRenderEvent) {
         val target = currentTarget(event.tickDelta) ?: return
-        val color = ARGB.opaque(if (target.valid) tint.value else failTint.value)
+        if (!target.valid && hideInvalid.value) return
+        val baseColor = ARGB.opaque(if (target.valid) tint.value else failTint.value)
+        val alphaByte = (fillAlpha.value / 100.0 * 255.0).roundToInt().coerceIn(0, 255)
+        val stroke = if (boxStyle.value == "Filled") 0 else baseColor
+        val fill = if (boxStyle.value == "Outline" || alphaByte == 0) 0 else ColorUtil.withAlpha(baseColor, alphaByte)
+        val width = lineWidth.value.toFloat()
         val block = target.block
+        val level = Minecraft.getInstance().level
+        val pos = BlockPos(block.x, block.y, block.z)
+        val boxes = if (useBlockShape.value && level != null) {
+            level.getBlockState(pos).getShape(level, pos).toAabbs().map { it.move(pos) }
+        } else emptyList()
         WorldRenderUtil.drawGizmos(event.context) {
-            WorldRenderUtil.emitBlockBox(this, block.x, block.y, block.z, color, ColorUtil.withAlpha(color, 0x40))
+            if (boxes.isNotEmpty()) {
+                for (aabb in boxes) WorldRenderUtil.emitBox(this, aabb, stroke, fill, width)
+            } else {
+                WorldRenderUtil.emitBlockBox(this, block.x, block.y, block.z, stroke, fill, width)
+            }
         }
     }
 
     private fun hideOutlineUnderTarget(event: BlockOutlineEvent) {
-        val block = currentTarget(event.tickDelta)?.block ?: return
+        val target = currentTarget(event.tickDelta) ?: return
+        if (!target.valid && hideInvalid.value) return
+        val block = target.block
         if (event.pos.x == block.x && event.pos.y == block.y && event.pos.z == block.z) event.hide()
     }
 
@@ -81,7 +149,7 @@ internal object TeleportOverlay : Feature(
         if (!shown) return null
         val feet = player.getPosition(tickDelta)
         val look = player.getViewVector(tickDelta)
-        val eyeY = feet.y + TeleportLogic.eyeHeight(player.isShiftKeyDown)
+        val eyeY = feet.y + TeleportLogic.eyeHeight(player.isCrouching, legacySneakHeight.value)
         return TeleportLogic.target(
             ability, feet.x, eyeY, feet.z, look.x, look.y, look.z, TeleportItems.blocks(level),
         )
@@ -134,8 +202,9 @@ internal object TeleportBlockRules {
 
     fun etherwarp(state: BlockState, collision: VoxelShape): EtherwarpBlock = when (state.block) {
         is AbstractSkullBlock, is FlowerPotBlock, is LadderBlock, is VineBlock -> EtherwarpBlock.RAY_ONLY
-        is SignBlock, is AbstractBannerBlock, is BasePressurePlateBlock -> EtherwarpBlock.SOLID
-        is DiodeBlock, is PistonHeadBlock, is SnowLayerBlock, is LanternBlock -> EtherwarpBlock.OPEN
+        is SignBlock, is AbstractBannerBlock, is BasePressurePlateBlock, is CarpetBlock -> EtherwarpBlock.FOOT_SOLID
+        is SnowLayerBlock -> if (state.getValue(SnowLayerBlock.LAYERS) <= 1) EtherwarpBlock.OPEN else EtherwarpBlock.SOLID
+        is DiodeBlock, is PistonHeadBlock, is LanternBlock -> EtherwarpBlock.OPEN
         else -> if (collision.isEmpty) EtherwarpBlock.OPEN else EtherwarpBlock.SOLID
     }
 
