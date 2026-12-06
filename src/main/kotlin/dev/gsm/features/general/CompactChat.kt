@@ -13,7 +13,7 @@ import dev.gsm.util.nowMs
 internal object CompactChat : Feature(
     "compact_chat", "Compact Chat", "hides or stacks repeated messages", Category.CHAT,
 ) {
-    private val stackRepeats = toggle("stack_duplicates", "Stack Repeats with a Count")
+    val stackRepeats = toggle("stack_duplicates", "Stack Repeats with a Count")
     private val duplicates = ChatDuplicateFilter()
 
     val stacksDuplicates: Boolean

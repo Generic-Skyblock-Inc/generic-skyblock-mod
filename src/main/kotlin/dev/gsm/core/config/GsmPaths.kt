@@ -77,6 +77,8 @@ class GsmPaths(val root: Path) {
     val launcherFile: Path = miscDir.resolve("launcher.json")
     val scoreboardMaxwellFile: Path = miscDir.resolve("maxwell.json")
 
+    val chatLogsDir: Path = dataDir.resolve("chat-logs")
+
     val repoDir: Path = cacheDir.resolve("repo")
     val binHistoryFile: Path = cacheDir.resolve("bin-history.bin")
 

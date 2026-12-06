@@ -1,6 +1,5 @@
 package dev.gsm.features.general
 
-import com.mojang.blaze3d.Blaze3D
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
@@ -15,16 +14,14 @@ import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.render.Waypoints
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.FolderOpener
 import kotlinx.serialization.SerializationException
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
-import net.minecraft.util.Util
 import org.slf4j.LoggerFactory
-import java.awt.GraphicsEnvironment
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.Path
 
 @GsmFeature
 internal object ConfigTransfer : Feature(
@@ -70,19 +67,7 @@ internal object ConfigTransfer : Feature(
 
     private fun openFolder(): String {
         val folder = Files.createDirectories(paths.root).toAbsolutePath()
-        if (!GraphicsEnvironment.isHeadless()) {
-            try {
-                val legacy = try {
-                    Util.OS::class.java.getMethod("openPath", Path::class.java)
-                } catch (_: NoSuchMethodException) {
-                    null
-                }
-                if (legacy != null) legacy.invoke(Util.getPlatform(), folder)
-                else Blaze3D::class.java.getMethod("openPath", Path::class.java).invoke(null, folder)
-            } catch (error: ReflectiveOperationException) {
-                logger.warn("Could not open GSM config folder", error)
-            }
-        }
+        FolderOpener.open(folder)
         return "config folder $folder"
     }
 

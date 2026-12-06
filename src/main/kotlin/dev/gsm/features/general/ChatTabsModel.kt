@@ -602,6 +602,8 @@ internal class ChatTabState {
         visibleTabs: List<CompiledChatTab>,
         allIgnoresOtherTabs: Boolean = true,
     ) {
+        val active = visibleTabs.firstOrNull { it.id == activeId }
+        if (active != null && !active.definition.matchAll && active.matches(message)) return
         val matchedSpecific = visibleTabs.filter { !it.definition.matchAll && it.matches(message) }
         val hasOtherTab = matchedSpecific.isNotEmpty()
         for (tab in visibleTabs) {

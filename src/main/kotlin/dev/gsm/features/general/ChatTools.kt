@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -22,20 +23,25 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.ChatComponent
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.multiplayer.chat.GuiMessage
+import net.minecraft.client.multiplayer.chat.GuiMessageSource
 import net.minecraft.network.chat.Component
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
 
 @GsmFeature
-internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, search and timestamps", Category.CHAT) {
+internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scroll, search and timestamps", Category.CHAT) {
     private val copyOnRightClick = group("Copy") { toggle("copy_right_click", "Right Click to Copy", true) }
     private val copyKey = group("Copy") { keybind("copy_key", "Copy Hovered Message Key") }
-    private val peekKey = group("Peek") { keybind("peek_key", "Peek Chat Key") }
+    val peekKey = group("Peek") { keybind("peek_key", "Peek Chat Key") }
+    val peekScroll = group("Peek") { toggle("peek_scroll", "Scroll While Peeking", true) }
+        .describedAs("scroll wheel scrolls chat while you hold the peek key")
+    val smoothScroll = group("Scrolling") { toggle("smooth_scroll", "Smooth Scrolling") }
     private val searchKey = group("Search") { keybind("search_key", "Open Chat Search Key") }
-    private val timestamps = group("Timestamps") { toggle("timestamps", "Show Timestamps") }
+    val timestamps = group("Timestamps") { toggle("timestamps", "Show Timestamps") }
     private val timestampFormat = group("Timestamps") {
         dropdown("timestamp_format", "Format", TimestampFormat.entries.map(TimestampFormat::label), TimestampFormat.H24.label)
     }
@@ -67,6 +73,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
                 }
             }
         }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { event -> ChatScroll.tick(event.client) }
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             if (screen !is ChatScreen) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
@@ -81,6 +88,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
         history.clear()
         stacker.reset()
         lastAdded = null
+        ChatScroll.endPeekScroll(Minecraft.getInstance())
     }
 
     @GsmCommand
@@ -99,6 +107,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
         val plain = contents.string
         val restyled = restyle(contents, plain)
         if (enabled) history.add(LocalTime.now(), restyled)
+        ChatLogs.record(restyled)
         val shown = stackAndStamp(chat, restyled, plain)
         if (shown !== contents) rawText[shown] = plain
         ChatTabs.onMessage(plain, shown)
@@ -127,16 +136,46 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
             if (count > 1) {
                 chat.`gsm$getAllMessages`().removeFirst()
                 chat.`gsm$refreshTrimmedMessages`()
-                shown = contents.copy().append(Component.literal(" (x$count)").withStyle(ChatFormatting.GRAY))
+                shown = withCount(contents, count)
             }
         } else {
             stacker.reset()
         }
-        if (enabled && timestamps.value) {
-            val stamp = timestampFormatter().format(LocalTime.now())
-            shown = Component.literal("[$stamp] ").withStyle(ChatFormatting.DARK_GRAY).append(shown)
-        }
+        if (enabled && timestamps.value) shown = stamped(LocalTime.now(), shown)
         return shown
+    }
+
+    private fun withCount(contents: Component, count: Int): Component {
+        if (count <= 1) return contents
+        return Component.empty().append(contents).append(Component.literal(" (x$count)").withStyle(ChatFormatting.GRAY))
+    }
+
+    private fun stamped(time: LocalTime, contents: Component): Component {
+        val stamp = Component.literal("[${timestampFormatter().format(time)}] ").withStyle(ChatFormatting.DARK_GRAY)
+        return Component.empty().append(stamp).append(contents)
+    }
+
+    fun restore(oldestFirst: List<ChatLogEntry>) {
+        val chat = Minecraft.getInstance().gui.hud.chat as ChatComponentAccess
+        val stacked = if (CompactChat.stacksDuplicates) {
+            ChatStacker.collapse(oldestFirst, STACK_WINDOW_MS, ChatLogEntry::plain) { it.time.toEpochMilli() }
+        } else {
+            oldestFirst.map { it to 1 }
+        }
+        val zone = ZoneId.systemDefault()
+        val restored = stacked.asReversed().map { (entry, count) ->
+            val time = LocalTime.ofInstant(entry.time, zone)
+            val counted = withCount(entry.message, count)
+            val shown = if (enabled && timestamps.value) stamped(time, counted) else counted
+            if (enabled) history.addOldest(time, entry.message)
+            rawText[shown] = entry.plain
+            GuiMessage(RESTORED_ADDED_TIME, shown, null, GuiMessageSource.SYSTEM_SERVER, null)
+        }
+        val all = chat.`gsm$getAllMessages`()
+        all.addAll(restored)
+        val capacity = historyLength(VANILLA_HISTORY)
+        while (all.size > capacity) all.removeLast()
+        chat.`gsm$refreshTrimmedMessages`()
     }
 
     @JvmStatic
@@ -218,22 +257,25 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, sea
     }
 
     private const val HISTORY_SIZE = 1000
-    private const val VANILLA_HISTORY = 100
+    private const val RESTORED_ADDED_TIME = Int.MIN_VALUE / 2
+    const val VANILLA_HISTORY = 100
     private const val STACK_WINDOW_MS = 60_000L
     private const val COPY_PREVIEW_LENGTH = 60
 }
 
 internal object ChatLineLocator {
     private const val LINE_HEIGHT = 9.0
-    private const val BOTTOM_MARGIN = 40
+    const val BOTTOM_MARGIN = 40
     const val LEFT_PADDING = 4.0
     private const val RIGHT_PADDING = 8.0
+
+    fun entryHeight(lineSpacing: Double): Int = (LINE_HEIGHT * (lineSpacing + 1.0)).toInt()
 
     fun lineIndex(
         mouseX: Double, mouseY: Double, guiHeight: Int, scale: Double, lineSpacing: Double, chatWidth: Int, linesPerPage: Int,
     ): Int? {
         if (scale <= 0.0) return null
-        val entryHeight = (LINE_HEIGHT * (lineSpacing + 1.0)).toInt()
+        val entryHeight = entryHeight(lineSpacing)
         if (entryHeight <= 0) return null
         val chatBottom = floor((guiHeight - BOTTOM_MARGIN) / scale)
         val x = mouseX / scale - LEFT_PADDING
@@ -262,6 +304,19 @@ internal class ChatStacker(private val windowMs: Long) {
         previous = null
         count = 0
     }
+
+    companion object {
+        fun <T> collapse(oldestFirst: List<T>, windowMs: Long, plain: (T) -> String, atMs: (T) -> Long): List<Pair<T, Int>> {
+            val stacker = ChatStacker(windowMs)
+            val collapsed = ArrayList<Pair<T, Int>>()
+            for (item in oldestFirst) {
+                val count = stacker.next(plain(item), atMs(item), previousStillLatest = true)
+                if (count > 1) collapsed.removeLast()
+                collapsed += item to count
+            }
+            return collapsed
+        }
+    }
 }
 
 internal class ChatHistory(private val capacity: Int) {
@@ -274,6 +329,10 @@ internal class ChatHistory(private val capacity: Int) {
     fun add(time: LocalTime, message: Component) {
         entries.addFirst(Entry(time, message, message.string))
         while (entries.size > capacity) entries.removeLast()
+    }
+
+    fun addOldest(time: LocalTime, message: Component) {
+        if (entries.size < capacity) entries.addLast(Entry(time, message, message.string))
     }
 
     fun search(query: String): List<Entry> {
