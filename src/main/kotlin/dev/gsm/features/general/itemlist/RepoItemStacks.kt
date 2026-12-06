@@ -12,6 +12,7 @@ import dev.gsm.core.repo.NeuItemOverlay
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.NpcSellPrices
+import dev.gsm.features.general.navigation.NavigationLogic
 import dev.gsm.features.render.TexturepackRemover
 import dev.gsm.util.formatCoins
 import net.minecraft.ChatFormatting
@@ -80,6 +81,7 @@ internal object RepoItemStacks {
                 }
             }
             RecipeLayouts.countLabel(count)?.let { add(label("amount", it, ChatFormatting.WHITE)) }
+            item?.location?.let { add(label("location", NavigationLogic.locationSummary(it), ChatFormatting.AQUA)) }
             note?.let { add(Component.literal(it).withStyle(ChatFormatting.GRAY)) }
             if (id != NeuIngredient.COINS) {
                 val npcSell = sellPrices?.price(item?.id ?: id)

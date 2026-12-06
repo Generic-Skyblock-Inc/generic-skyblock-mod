@@ -17,14 +17,15 @@ import kotlin.math.sqrt
 object WorldRenderUtil {
     private const val FACE_MARGIN = 0.002
 
-    fun drawGizmos(context: LevelRenderContext, emit: GizmoPrimitives.() -> Unit) {
+    fun drawGizmos(context: LevelRenderContext, depth: GizmoDepth = GizmoDepth.TESTED, emit: GizmoPrimitives.() -> Unit) {
         context.levelRenderer().collectPerFrameRenderThreadGizmos().use {
-            enqueueGizmos(emit)
+            enqueueGizmos(depth, emit)
         }
     }
 
-    internal fun enqueueGizmos(emit: GizmoPrimitives.() -> Unit) {
-        Gizmos.addGizmo { primitives, _ -> primitives.emit() }
+    internal fun enqueueGizmos(depth: GizmoDepth = GizmoDepth.TESTED, emit: GizmoPrimitives.() -> Unit) {
+        val properties = Gizmos.addGizmo { primitives, _ -> primitives.emit() }
+        if (depth == GizmoDepth.THROUGH_WALLS) properties.setAlwaysOnTop()
     }
 
     fun emitBox(primitives: GizmoPrimitives, aabb: AABB, strokeArgb: Int, fillArgb: Int = 0, lineWidth: Float = 2f) {
@@ -87,6 +88,8 @@ object WorldRenderUtil {
 
     fun cameraPos(context: LevelRenderContext): Vec3 = context.levelState().cameraRenderState.pos
 }
+
+enum class GizmoDepth { TESTED, THROUGH_WALLS }
 
 fun Entity.interpolatedBox(tickDelta: Float, inflate: Double = 0.0): AABB {
     val interpolated = getPosition(tickDelta)

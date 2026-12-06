@@ -15,6 +15,7 @@ class NeuRepoIndex internal constructor(
     internal val itemOverlays: Map<String, NeuItemOverlay> = emptyMap(),
 ) {
     internal val browserRecipes by lazy { NeuBrowserRecipes(this) }
+    val locatedItems: List<NeuItem> by lazy { items.values.filter { it.location != null } }
 
     private val recipesByOutput: Map<String, List<NeuRecipe>> = indexRecipes { it.outputs }
     private val recipesByInput: Map<String, List<NeuRecipe>> = indexRecipes { it.inputs }

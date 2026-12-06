@@ -16,6 +16,7 @@ import net.minecraft.resources.Identifier
 import java.io.IOException
 import java.nio.file.Path
 import java.util.zip.ZipFile
+import kotlin.math.floor
 
 internal data class NeuItemOverlay(val minecraftId: String?, val itemModel: Identifier?)
 
@@ -147,6 +148,7 @@ internal object NeuRepoParser {
             damage = root.number("damage")?.toInt() ?: 0,
             glint = nbt?.contains("ench:[") == true,
             info = root.stringList("info").filter(String::isNotBlank),
+            location = npcLocation(root),
         )
         val recipes = buildList {
             (root["recipe"] as? JsonObject)?.let { crafting(it, id) }?.let { add(it) }
@@ -162,6 +164,14 @@ internal object NeuRepoParser {
         val itemModel = components.getString("minecraft:item_model").orElse(null)?.let(Identifier::tryParse)
         require(minecraftId != null || itemModel != null) { "NEU item overlay has no item ID or model" }
         return NeuItemOverlay(minecraftId, itemModel)
+    }
+
+    private fun npcLocation(root: JsonObject): NeuLocation? {
+        val island = root.string("island")?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val x = root.number("x") ?: return null
+        val y = root.number("y") ?: return null
+        val z = root.number("z") ?: return null
+        return NeuLocation(island, floor(x).toInt(), floor(y).toInt(), floor(z).toInt())
     }
 
     private fun recipe(root: JsonObject, ownerId: String): NeuRecipe? = when (root.string("type")) {

@@ -82,6 +82,9 @@ class RepoData internal constructor(
         private var fetchedAt: Long? = null
 
         @Volatile
+        private var etag: String? = null
+
+        @Volatile
         private var cacheChecked = false
 
         @Volatile
@@ -138,11 +141,21 @@ class RepoData internal constructor(
                 val modified = Files.getLastModifiedTime(cached).toMillis()
                 current = readStored(content)
                 fetchedAt = modified
+                etag = readEtag()
             } catch (_: NoSuchFileException) {
                 return
             } catch (failure: Exception) {
                 logger.warn("Ignoring unusable cached repo file {}: {}", path, failure.message)
             }
+        }
+
+        private fun readEtag(): String? = try {
+            val file = etagPath()
+            if (!Files.isRegularFile(file)) null
+            else BoundedBody.read(Files.newInputStream(file), MAX_ETAG_BYTES).trim()
+                .takeIf { it.isNotEmpty() && '\r' !in it && '\n' !in it }
+        } catch (_: Exception) {
+            null
         }
 
         private fun deleteRawCache() {
@@ -155,25 +168,57 @@ class RepoData internal constructor(
         }
 
         private suspend fun fetch(now: Long) {
+            val currentEtag = etag.takeIf { current != null }
             val request = HttpRequest.newBuilder(URI.create("${baseUrl.trimEnd('/')}/$path"))
                 .timeout(REQUEST_TIMEOUT)
                 .header("User-Agent", USER_AGENT)
+                .apply { if (currentEtag != null) header("If-None-Match", currentEtag) }
                 .GET()
                 .build()
-            val body = runInterruptible {
-                val response = BoundedBody.send(client.value, request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8), MAX_BODY_BYTES)
-                check(response.statusCode() == 200) { "HTTP ${response.statusCode()}" }
-                response.body()
+            val response = runInterruptible {
+                BoundedBody.send(client.value, request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8), MAX_BODY_BYTES)
             }
+            if (response.statusCode() == 304) {
+                check(current != null) { "HTTP 304 without a cached repo file" }
+                if (closed.get()) return
+                fetchedAt = now
+                touchCache(now)
+                return
+            }
+            check(response.statusCode() == 200) { "HTTP ${response.statusCode()}" }
+            val body = response.body()
+            val responseEtag = response.headers().firstValue("ETag").orElse("").trim()
+                .takeIf { it.isNotEmpty() && it.length <= MAX_ETAG_BYTES && '\r' !in it && '\n' !in it }
             val parsed = parse(body)
             if (closed.get()) return
             current = parsed
             fetchedAt = now
+            etag = responseEtag
             try {
                 storeCache(storedForm(body, parsed), now)
+                storeEtag(responseEtag)
             } catch (failure: Exception) {
                 logger.warn("Could not cache repo file {}: {}", path, failure.message)
             }
+        }
+
+        private fun touchCache(now: Long) {
+            try {
+                val cached = cachePath()
+                if (Files.isRegularFile(cached)) Files.setLastModifiedTime(cached, FileTime.fromMillis(now))
+            } catch (failure: Exception) {
+                logger.warn("Could not update cached repo file time {}: {}", path, failure.message)
+            }
+        }
+
+        private fun storeEtag(value: String?) {
+            val file = etagPath()
+            if (value == null) {
+                Files.deleteIfExists(file)
+                return
+            }
+            val bytes = value.toByteArray(Charsets.UTF_8)
+            if (!cacheHolds(file, bytes)) JsonFiles.writeAtomic(file, "gsm-repo-", value)
         }
 
         private fun storeCache(content: String, now: Long) {
@@ -187,6 +232,8 @@ class RepoData internal constructor(
             Files.isRegularFile(cached) && Files.size(cached) == bytes.size.toLong() && Files.readAllBytes(cached).contentEquals(bytes)
 
         private fun cachePath(): Path = cacheRoot.resolve(cacheFile)
+
+        private fun etagPath(): Path = cachePath().let { it.resolveSibling("${it.fileName}.etag") }
     }
 
     private companion object {
@@ -195,6 +242,7 @@ class RepoData internal constructor(
         val FILE_PATH = Regex("[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
         const val USER_AGENT = "GenericSkyblockMod"
         const val MAX_BODY_BYTES = 16 * 1024 * 1024
+        const val MAX_ETAG_BYTES = 1024
     }
 }
 

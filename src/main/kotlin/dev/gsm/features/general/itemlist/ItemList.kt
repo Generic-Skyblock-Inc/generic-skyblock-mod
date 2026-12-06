@@ -175,8 +175,10 @@ internal object ItemList : Feature(
         Minecraft.getInstance().gui.setScreen(RecipeScreen(index, it, from))
     }) {
         val index = NeuRepo.index ?: return ClientFeedback.sendActionbar("item repo is still loading")
-        val potion = query.mode == RecipeMode.RECIPES && index.item(query.itemId)?.let(ViewRecipeCommand::potion) != null
-        if (!potion && RecipeLookup.find(index, query).isEmpty()) {
+        val item = index.item(query.itemId)
+        val potion = query.mode == RecipeMode.RECIPES && item?.let(ViewRecipeCommand::potion) != null
+        val hasLocation = query.mode == RecipeMode.RECIPES && item?.location != null
+        if (!potion && !hasLocation && RecipeLookup.find(index, query).isEmpty()) {
             ClientFeedback.sendActionbar("no ${query.mode.label} for ${RepoItemStacks.displayName(index, query.itemId)}")
             return
         }

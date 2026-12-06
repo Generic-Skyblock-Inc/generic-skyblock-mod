@@ -23,6 +23,8 @@ data class NeuIngredient(val id: String, val count: Double) {
     }
 }
 
+data class NeuLocation(val island: String, val x: Int, val y: Int, val z: Int)
+
 data class NeuItem(
     val id: String,
     val displayName: String,
@@ -32,6 +34,7 @@ data class NeuItem(
     val damage: Int = 0,
     val glint: Boolean = false,
     val info: List<String> = emptyList(),
+    val location: NeuLocation? = null,
 ) {
     val plainName: String = stripFormatting(displayName).trim()
 }

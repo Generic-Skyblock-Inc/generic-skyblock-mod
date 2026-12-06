@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.repo.NeuItem
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.features.general.navigation.Navigation
 import dev.gsm.features.render.ContainerSearch
 import dev.gsm.features.render.ContainerSearchBar
 import dev.gsm.ui.skija.RoundedBoxes
@@ -138,6 +139,10 @@ internal class RecipeScreen(
             }
             is PaneClick.Craft -> {
                 ClientFeedback.sendServerCommand(result.command)
+                true
+            }
+            is PaneClick.Navigate -> {
+                if (Navigation.navigateToTarget(result.target)) minecraft.gui.setScreen(null)
                 true
             }
         }
