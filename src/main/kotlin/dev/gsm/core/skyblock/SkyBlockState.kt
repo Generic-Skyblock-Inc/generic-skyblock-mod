@@ -55,8 +55,6 @@ class SkyBlockState {
     private var manaSeenAt = 0L
     private var overflowSeenAt = 0L
     private var secretsSeenAt = 0L
-    private var tabCommissions: Map<String, String> = emptyMap()
-    private val completedCommissions = linkedSetOf<String>()
 
     internal fun onText(scoreboard: ScoreboardUpdateEvent, tab: TabListUpdateEvent, objectiveName: String? = null) {
         val tabChanged = tab.lines != tabLines
@@ -81,16 +79,12 @@ class SkyBlockState {
         if (wasInSkyBlock && !tabChanged && oldIsland == island) return
 
         val heading = tabLines.indexOfFirst { it.trim() == "Commissions:" }
-        tabCommissions = if (heading == -1) emptyMap() else buildMap {
+        commissions = if (heading == -1) emptyMap() else buildMap {
             for (index in heading + 1 until minOf(tabLines.size, heading + 9)) {
                 val row = commissionRow.matchEntire(tabLines[index].trim()) ?: break
                 put(row.groupValues[1], row.groupValues[2])
             }
         }
-        completedCommissions.removeAll { completed ->
-            tabCommissions.any { (name, progress) -> name.equals(completed, ignoreCase = true) && progress.equals("DONE", true) }
-        }
-        refreshCommissions()
     }
 
     internal fun onHypixelLocation(location: HypixelLocation) {
@@ -101,10 +95,6 @@ class SkyBlockState {
     internal fun onChat(event: ChatMessageEvent, time: Long = nowMs()) {
         if (!inSkyBlock) return
         if (!event.actionbar) {
-            commissionCompleted.find(event.plain)?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)?.let {
-                completedCommissions.add(it)
-                refreshCommissions()
-            }
             val resetCold = if (freezeDeath.matches(event.plain)) 0
                 else campfire.find(event.plain)?.groupValues?.get(1)?.toIntOrNull()
             if (resetCold != null) {
@@ -178,8 +168,6 @@ class SkyBlockState {
         if (island != nextIsland) {
             chatCold = null
             cold = null
-            tabCommissions = emptyMap()
-            completedCommissions.clear()
             commissions = emptyMap()
             secrets = null
         }
@@ -203,8 +191,6 @@ class SkyBlockState {
         secrets = null
         cold = null
         chatCold = null
-        tabCommissions = emptyMap()
-        completedCommissions.clear()
         commissions = emptyMap()
     }
 
@@ -212,22 +198,11 @@ class SkyBlockState {
 
     private fun readCold(line: String): Int? = sidebarCold.find(line)?.groupValues?.get(1)?.toIntOrNull()
 
-    private fun refreshCommissions() {
-        commissions = buildMap {
-            putAll(tabCommissions)
-            for (completed in completedCommissions) {
-                val name = tabCommissions.keys.firstOrNull { it.equals(completed, true) } ?: completed
-                put(name, "DONE")
-            }
-        }
-    }
-
     private companion object {
         const val SKYBLOCK_OBJECTIVE = "SBScoreboard"
         val skyBlockTitle = Regex("""^SKYBLOCK\b""", RegexOption.IGNORE_CASE)
         val sidebarCold = Regex("""^\s*Cold:\s*([+-]?\d+)""")
         val commissionRow = Regex("""([^:]+):\s*(DONE|[\d,.]+%)""", RegexOption.IGNORE_CASE)
-        val commissionCompleted = Regex("""^\s*([\p{L}\d '’-]+?)\s+Commission Complete!""", RegexOption.IGNORE_CASE)
         val freezeDeath = Regex("""\s*(?:☠\s*)?You froze to death\.\s*""")
         val campfire = Regex("""The warmth of the campfire reduced your .*?Cold\s+to\s+([+-]?\d+)""")
     }
