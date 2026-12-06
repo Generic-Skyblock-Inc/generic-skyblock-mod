@@ -236,8 +236,8 @@ internal class MelodyBoard(private val random: Random) : TermSimBoard(TerminalTy
     internal companion object {
         const val STEP_TICKS = 10
         const val FIRST_ROW = 1
-        const val LAST_ROW = 4
-        const val MARKER_ROW = 5
+        const val LAST_ROW = 3
+        const val MARKER_ROW = 4
         const val FIRST_COLUMN = 1
         const val LAST_COLUMN = 5
         const val BUTTON_COLUMN = 7

@@ -46,9 +46,13 @@ internal object TerminalSimulator {
             1
         }
         .then(argument("terminal", StringArgumentType.word())
-            .suggests { _, builder -> SharedSuggestionProvider.suggest(TermSimMode.commandNames, builder) }
+            .suggests { _, builder -> SharedSuggestionProvider.suggest(TermSimMode.commandNames + "ss", builder) }
             .executes { context ->
                 val name = StringArgumentType.getString(context, "terminal")
+                if (name.equals("ss", ignoreCase = true)) {
+                    context.source.client.schedule { Minecraft.getInstance().gui.setScreen(PracticeSimonSaysScreen()) }
+                    return@executes 1
+                }
                 val mode = TermSimMode.parse(name)
                 if (mode == null) {
                     context.source.sendError(ClientFeedback.chatError("unknown terminal $name"))

@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ContainerClickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.SoundPlayCheck
 import dev.gsm.core.event.WorldChangeEvent
@@ -14,16 +15,15 @@ import dev.gsm.features.overlay.ContainerOverlay
 import dev.gsm.features.overlay.ContainerOverlays
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
-import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -54,6 +54,8 @@ internal object TerminalSolver : Feature(
     )
     private val solutionColor = color("solution_color", "Solution Color", ColorUtil.withAlpha(TerminalHintStyle.DEFAULT_COLOR, 0xFF))
     private val orderNumbers = toggle("order_numbers", "Click in Order Numbers", true)
+    private val pingQueue = toggle("ping_queue", "Predict Queued Clicks", true)
+        .describedAs("updates terminal hints immediately while waiting for server reply")
     private val customGui = group("Custom GUI") { toggle("custom_gui", "Custom Terminal GUI") }
     private val customGuiSize = group("Custom GUI") { slider("custom_gui_size", "GUI Size", 1.5, 1.0..3.0) }
     private val hypixelClickSound by lazy { SoundEvents.NOTE_BLOCK_PLING.value().location() }
@@ -76,12 +78,23 @@ internal object TerminalSolver : Feature(
         listen<ClientTickEvent>(GsmMod.events) {
             val screen = it.client.gui.screen() as? AbstractContainerScreen<*>
             val solver = terminalFor(screen)
-            if (screen != null && solver != null) solver.hints(screen.chestSlots(), screen.menu.stateId)
+            if (screen != null && solver != null) solver.hints(screen.chestSlots(), screen.menu.stateId, nowMs())
+        }
+        listen<ContainerClickEvent>(GsmMod.events) { event ->
+            val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return@listen
+            if (screen.menu.containerId != event.containerId) return@listen
+            val solver = terminalFor(screen) ?: return@listen
+            val slots = screen.chestSlots()
+            val slotIndex = slots.indexOfFirst { it.index == event.slot }.takeIf { it >= 0 } ?: return@listen
+            val now = nowMs()
+            solver.hints(slots, screen.menu.stateId, now)
+            val delta = if (event.button == 1) -1 else 1
+            recordClick(solver, slotIndex, screen.menu.stateId, now, delta)
         }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             val solver = terminalFor(event.screen) ?: return@listen
             val slots = event.screen.chestSlots()
-            for (hint in solver.hints(slots, event.screen.menu.stateId)) {
+            for (hint in solver.hints(slots, event.screen.menu.stateId, nowMs())) {
                 val slot = slots.getOrNull(hint.index)?.takeIf { it.isActive } ?: continue
                 event.highlightSlot(slot, hint.color, hint.label, fillAlpha = hint.fillAlpha)
             }
@@ -89,8 +102,7 @@ internal object TerminalSolver : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { onDisable() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*>) {
-                if (enabled && customGui.value && TerminalType.fromTitle(screen.title.string) != null) bindCustomGui(screen)
-                ScreenMouseEvents.beforeMouseClick(screen).register { _, _ -> if (enabled) recordVanillaClick(screen) }
+                if (enabled && customGui.value && terminalTypeFor(screen) != null) bindCustomGui(screen)
             }
         }
     }
@@ -100,7 +112,7 @@ internal object TerminalSolver : Feature(
             terminalFor(screen) != null
 
     override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
-        val type = TerminalType.fromTitle(screen.title.string) ?: return null
+        val type = terminalTypeFor(screen) ?: return null
         val index = customGuiLayout(screen, type).slotAt(mouseX, mouseY) ?: return null
         return screen.chestSlots().getOrNull(index)?.takeIf { it.isActive }?.item
     }
@@ -111,11 +123,11 @@ internal object TerminalSolver : Feature(
     }
 
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        val type = TerminalType.fromTitle(screen.title.string) ?: return
+        val type = terminalTypeFor(screen) ?: return
         val solver = terminalFor(screen) ?: return
         ContainerOverlays.drawBackdrop(graphics, screen)
         val slots = screen.chestSlots()
-        val hints = solver.hints(slots, screen.menu.stateId).associateBy { it.index }
+        val hints = solver.hints(slots, screen.menu.stateId, nowMs()).associateBy { it.index }
         val layout = customGuiLayout(screen, type)
         val padding = TerminalGridLayout.PADDING
         RoundedBoxes.outlined(
@@ -140,33 +152,18 @@ internal object TerminalSolver : Feature(
     }
 
     private fun clickCustomGui(screen: AbstractContainerScreen<*>, click: OverlayClick) {
-        val type = TerminalType.fromTitle(screen.title.string) ?: return
+        val type = terminalTypeFor(screen) ?: return
         val solver = terminalFor(screen) ?: return
         val index = customGuiLayout(screen, type).slotAt(click.x, click.y) ?: return
         val slots = screen.chestSlots()
         val slot = slots.getOrNull(index)?.takeIf { it.isActive && it.hasItem() } ?: return
         val player = Minecraft.getInstance().player ?: return
         if (screen.menu !== player.containerMenu || !screen.menu.carried.isEmpty) return
-        solver.hints(slots, screen.menu.stateId)
-        recordClick(solver, index, screen.menu.stateId)
         ContainerOverlays.clickSlot(screen, slot.index, click.button)
     }
 
-    private fun hoveredIndex(screen: AbstractContainerScreen<*>): Int? {
-        val hovered = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return null
-        if (!hovered.isActive || !hovered.hasItem()) return null
-        return screen.chestSlots().indexOfFirst { it === hovered }.takeIf { it >= 0 }
-    }
-
-    private fun recordVanillaClick(screen: AbstractContainerScreen<*>) {
-        val solver = terminalFor(screen) ?: return
-        val index = hoveredIndex(screen) ?: return
-        solver.hints(screen.chestSlots(), screen.menu.stateId)
-        recordClick(solver, index, screen.menu.stateId)
-    }
-
-    private fun recordClick(solver: TerminalHints, index: Int, stateId: Int) {
-        if (solver.click(index, stateId) && clickSound.value) {
+    private fun recordClick(solver: TerminalHints, index: Int, stateId: Int, now: Long, delta: Int) {
+        if (solver.click(index, stateId, now, delta) && clickSound.value) {
             ClientFeedback.playSound(SoundEvents.BLAZE_HURT, volume = 1f, pitch = 1f)
         }
     }
@@ -177,25 +174,39 @@ internal object TerminalSolver : Feature(
         target.clear()
     }
 
+    private fun terminalTypeFor(screen: AbstractContainerScreen<*>): TerminalType? {
+        val menu = screen.menu as? ChestMenu ?: return null
+        val type = TerminalType.fromTitle(screen.title.string) ?: return null
+        return type.takeIf { it.matchesWindow(menu.rowCount, menu.slots.size, screen.chestSlots().size) }
+    }
+
     private fun terminalFor(screen: AbstractContainerScreen<*>?): TerminalHints? {
-        val chestScreen = screen?.takeIf { GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && it.menu is ChestMenu }
-        if (chestScreen !== currentScreen) {
-            currentScreen = chestScreen
-            terminal = chestScreen?.title?.string
+        val validScreen = screen?.takeIf { GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && terminalTypeFor(it) != null }
+        if (validScreen !== currentScreen) {
+            currentScreen = validScreen
+            terminal = validScreen?.title?.string
                 ?.takeIf { title -> TerminalType.fromTitle(title)?.label in solvedTerminals.value }
-                ?.let { TerminalHints.forTitle(it, TerminalHintStyle(ColorUtil.rgb(solutionColor.value), orderNumbers.value)) }
+                ?.let { TerminalHints.forTitle(it, TerminalHintStyle(ColorUtil.rgb(solutionColor.value), orderNumbers.value, pingQueue.value)) }
         }
         return terminal
     }
 }
 
-internal data class TerminalHintStyle(val solutionColor: Int = DEFAULT_COLOR, val orderNumbers: Boolean = true) {
+internal data class TerminalHintStyle(
+    val solutionColor: Int = DEFAULT_COLOR,
+    val orderNumbers: Boolean = true,
+    val pingQueue: Boolean = false,
+) {
     companion object {
         const val DEFAULT_COLOR = 0x72DDB3
     }
 }
 
-internal class TerminalHints private constructor(private val solve: (List<TerminalSlot>, Set<Int>) -> List<Hint>) {
+internal class TerminalHints private constructor(
+    val expectedSlots: Int,
+    private val allowMultipleClicks: Boolean = false,
+    private val solve: (List<TerminalSlot>, TerminalClicks) -> List<Hint>,
+) {
     data class Hint(
         val index: Int,
         val color: Int = TerminalHintStyle.DEFAULT_COLOR,
@@ -204,21 +215,24 @@ internal class TerminalHints private constructor(private val solve: (List<Termin
         val correctClick: Boolean = true,
     )
 
-    private val board = DungeonBoardRevision()
     private val clicks = TerminalClicks()
     private var hints = emptyList<Hint>()
 
-    fun click(index: Int, stateId: Int): Boolean {
+    fun click(index: Int, stateId: Int, nowMs: Long = 0L, delta: Int = 1): Boolean {
         val hint = hints.firstOrNull { it.index == index } ?: return false
-        clicks.click(index, stateId)
-        return hint.correctClick
+        if (!hint.correctClick) return false
+        clicks.click(index, stateId, nowMs, delta, allowMultiple = allowMultipleClicks)
+        return true
     }
 
-    fun hints(slots: List<Slot>, stateId: Int): List<Hint> {
-        val clicksAnswered = clicks.confirm(stateId)
-        if (board.update(slots) || clicksAnswered) {
-            hints = solve(slots.mapNotNull(::terminalSlot), clicks.clicked)
+    fun hints(slots: List<Slot>, stateId: Int, nowMs: Long = 0L): List<Hint> {
+        if (slots.size != expectedSlots) {
+            hints = emptyList()
+            return hints
         }
+        clicks.confirm(stateId)
+        clicks.expire(nowMs)
+        hints = solve(slots.mapNotNull(::terminalSlot), clicks)
         return hints
     }
 
@@ -232,25 +246,33 @@ internal class TerminalHints private constructor(private val solve: (List<Termin
             val color = colorTitle.matchEntire(plain)?.groupValues?.get(1)
             val letter = letterTitle.matchEntire(plain)?.groupValues?.get(1)?.single()
             val solution = style.solutionColor
+            val queue = style.pingQueue
             return when {
-                color != null -> TerminalHints { slots, _ -> TerminalSolvers.selectColor(slots, color).map { Hint(it, solution) } }
-                letter != null -> TerminalHints { slots, clicked ->
+                color != null -> TerminalHints(TerminalType.SELECT.chestSize) { slots, clicks ->
+                    val skip = if (queue) clicks.pendingSlots else emptySet()
+                    TerminalSolvers.selectColor(slots, color, skip).map { Hint(it, solution) }
+                }
+                letter != null -> TerminalHints(TerminalType.STARTS_WITH.chestSize) { slots, clicks ->
+                    val clicked = if (queue) clicks.effectiveClicked else clicks.clicked
                     TerminalSolvers.startsWith(slots, letter, clicked).map { Hint(it, solution) }
                 }
-                plain == "Correct all the panes!" -> TerminalHints { slots, _ ->
-                    TerminalSolvers.correctPanes(slots).map { Hint(it, solution) }
+                plain == "Correct all the panes!" -> TerminalHints(TerminalType.PANES.chestSize) { slots, clicks ->
+                    val skip = if (queue) clicks.pendingSlots else emptySet()
+                    TerminalSolvers.correctPanes(slots, skip).map { Hint(it, solution) }
                 }
-                plain == "Click the button on time!" -> TerminalHints { slots, _ ->
+                plain == "Click the button on time!" -> TerminalHints(TerminalType.MELODY.chestSize) { slots, _ ->
                     TerminalSolvers.melody(slots).mapIndexed { i, index -> Hint(index, 0x83FF9E, correctClick = i > 0) }
                 }
-                plain == "Click in order!" -> TerminalHints { slots, _ ->
-                    TerminalSolvers.clickInOrder(slots).take(3).mapIndexed { i, hint ->
+                plain == "Click in order!" -> TerminalHints(TerminalType.NUMBERS.chestSize) { slots, clicks ->
+                    val skip = if (queue) clicks.pendingSlots else emptySet()
+                    TerminalSolvers.clickInOrder(slots, skip).take(3).mapIndexed { i, hint ->
                         val label = hint.order.toString().takeIf { style.orderNumbers }
                         Hint(hint.index, orderColors[i], label, if (i == 0) 0xA0 else 0x28, correctClick = i == 0)
                     }
                 }
-                plain == "Change all to same color!" -> TerminalHints { slots, _ ->
-                    TerminalSolvers.rubix(slots)?.deltas?.map { (index, delta) ->
+                plain == "Change all to same color!" -> TerminalHints(TerminalType.RUBIX.chestSize, allowMultipleClicks = true) { slots, clicks ->
+                    val deltas = if (queue) clicks.pendingDeltas() else emptyMap()
+                    TerminalSolvers.rubix(slots, deltas)?.deltas?.map { (index, delta) ->
                         val label = "${abs(delta)}${if (delta > 0) "L" else "R"}"
                         Hint(index, if (delta > 0) 0x72DDB3 else 0xE7B878, label)
                     }.orEmpty()

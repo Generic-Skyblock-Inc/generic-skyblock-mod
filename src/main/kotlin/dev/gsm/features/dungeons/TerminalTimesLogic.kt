@@ -6,15 +6,21 @@ import kotlinx.serialization.builtins.serializer
 import java.io.IOException
 import java.nio.file.Path
 
-internal enum class TerminalType(val label: String) {
-    PANES("Correct Panes"),
-    RUBIX("Change Colors"),
-    NUMBERS("Click in Order"),
-    STARTS_WITH("Starts With"),
-    SELECT("Select All"),
-    MELODY("Melody");
+internal enum class TerminalType(val label: String, val rows: Int) {
+    PANES("Correct Panes", 5),
+    RUBIX("Change Colors", 5),
+    NUMBERS("Click in Order", 4),
+    STARTS_WITH("Starts With", 5),
+    SELECT("Select All", 6),
+    MELODY("Melody", 6);
+
+    val chestSize: Int get() = rows * 9
+
+    fun matchesWindow(rowCount: Int, totalSlots: Int, chestSlots: Int): Boolean =
+        rowCount == rows && chestSlots == chestSize && totalSlots == chestSize + PLAYER_INVENTORY_SLOTS
 
     companion object {
+        private const val PLAYER_INVENTORY_SLOTS = 36
         private val startsWith = Regex("""What starts with: '[A-Za-z]'\?""")
         private val select = Regex("""Select all the [A-Za-z ]+ items!""")
 
@@ -260,7 +266,11 @@ internal class MelodyProgress {
         val row = buttonRow(slots) ?: return null
         if (row <= announcedRow) return null
         announcedRow = row
-        return (row - FIRST_ROW) * 25
+        return when (row) {
+            2 -> 33
+            3 -> 67
+            else -> null
+        }
     }
 
     fun clear() {
@@ -269,13 +279,84 @@ internal class MelodyProgress {
 
     companion object {
         private const val FIRST_ROW = 1
-        private const val LAST_ROW = 4
+        private const val LAST_ROW = 3
         private const val BUTTON_COLUMN = 7
+        private val buttonItems = setOf("lime_terracotta", "red_terracotta")
 
-        fun buttonRow(slots: List<TerminalSlot>): Int? = slots.singleOrNull {
-            it.index % 9 == BUTTON_COLUMN && it.index / 9 in FIRST_ROW..LAST_ROW && it.item == "lime_terracotta"
-        }?.let { it.index / 9 }
+        fun buttonRow(slots: List<TerminalSlot>): Int? {
+            if (slots.any { it.item in buttonItems && (it.index % 9 != BUTTON_COLUMN || it.index / 9 !in FIRST_ROW..LAST_ROW) }) return null
+            return slots.singleOrNull {
+                it.index % 9 == BUTTON_COLUMN && it.index / 9 in FIRST_ROW..LAST_ROW && it.item == "lime_terracotta"
+            }?.let { it.index / 9 }
+        }
+
+        fun stageMessage(percent: Int, msg33: String, msg67: String): String? = when (percent) {
+            33 -> msg33.trim().ifEmpty { null }
+            67 -> msg67.trim().ifEmpty { null }
+            else -> null
+        }
     }
+}
+
+internal class TeamMelodyTracker {
+    data class Entry(val player: String, val percent: Int, val updatedAt: Long)
+
+    private val active = linkedMapOf<String, Entry>()
+
+    fun onPartyChat(raw: String, now: Long, selfName: String?): Entry? {
+        val clean = stripFormatting(raw).trim()
+        val match = partyMessage.matchEntire(clean) ?: return null
+        val sender = match.groupValues[1]
+        if (selfName != null && sender.equals(selfName, ignoreCase = true)) return null
+        val body = match.groupValues[2].trim()
+        val percent = parseProgress(body) ?: return null
+        val entry = Entry(sender, percent, now)
+        active[sender.lowercase()] = entry
+        return entry
+    }
+
+    fun onTerminalComplete(player: String) {
+        active.remove(player.lowercase())
+    }
+
+    fun entries(now: Long): List<Entry> {
+        active.values.removeAll { now - it.updatedAt > STALE_MS }
+        return active.values.toList()
+    }
+
+    fun clear() = active.clear()
+
+    companion object {
+        private const val STALE_MS = 20_000L
+        private val partyMessage = Regex("""Party > (?:\[[^]]*]\s*)?(\w{1,16})(?: [ቾ⚒])?: ?(.+)""")
+        private val percentPattern = Regex("""\b(0|25|33|50|66|67|75|100)%""")
+        private val fractionPattern = Regex("""\b([0-4])\s*/\s*(3|4)\b""")
+        private val standalonePercents = setOf(25, 33, 50, 66, 67, 75)
+
+        fun parseProgress(body: String): Int? {
+            val lower = body.lowercase()
+            val hasMelodyWord = "melody" in lower || "mel" == lower
+            val pct = percentPattern.find(lower)?.groupValues?.get(1)?.toIntOrNull()
+            val frac = fractionPattern.find(lower)?.let { match ->
+                val num = match.groupValues[1].toIntOrNull() ?: return@let null
+                val den = match.groupValues[2].toIntOrNull() ?: return@let null
+                if (num > den) null else Math.round(num * 100.0 / den).toInt()
+            }
+            val parsed = pct ?: frac
+            if (parsed != null && (hasMelodyWord || parsed in standalonePercents)) return parsed
+            return if (hasMelodyWord) 0 else null
+        }
+    }
+}
+
+internal fun formatTerminalTimestamp(phaseMillis: Long, sectionMillis: Long?): String = buildString {
+    append(" (")
+    append(formatTerminalSeconds(phaseMillis))
+    if (sectionMillis != null) {
+        append(" | ")
+        append(formatTerminalSeconds(sectionMillis))
+    }
+    append(')')
 }
 
 internal fun formatTerminalSeconds(millis: Long): String {

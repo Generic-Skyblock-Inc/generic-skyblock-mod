@@ -14,28 +14,74 @@ data class TerminalSlot(
 data class OrderedTerminalSlot(val index: Int, val order: Int)
 data class RubixSolution(val target: String, val deltas: Map<Int, Int>)
 
-class TerminalClicks {
-    private val pending = mutableMapOf<Int, Int>()
+class TerminalClicks(private val pendingTimeoutMs: Long = PENDING_TIMEOUT_MS) {
+    private data class PendingClick(val index: Int, val stateId: Int, val sentAt: Long, val delta: Int)
+
+    private val queue = ArrayDeque<PendingClick>()
     private val confirmed = mutableSetOf<Int>()
+    private var lastStateId: Int? = null
 
     val clicked: Set<Int> get() = confirmed
 
-    fun click(index: Int, stateId: Int) {
-        if (index !in confirmed) pending.putIfAbsent(index, stateId)
+    val pendingSlots: Set<Int> get() = queue.mapTo(mutableSetOf()) { it.index }
+
+    val effectiveClicked: Set<Int> get() = if (queue.isEmpty()) confirmed else confirmed + pendingSlots
+
+    fun pendingDelta(index: Int): Int = queue.sumOf { if (it.index == index) it.delta else 0 }
+
+    fun pendingDeltas(): Map<Int, Int> = buildMap {
+        for (entry in queue) {
+            if (entry.delta != 0) put(entry.index, (get(entry.index) ?: 0) + entry.delta)
+        }
+    }
+
+    fun click(index: Int, stateId: Int, nowMs: Long = 0L, delta: Int = 1, allowMultiple: Boolean = false) {
+        if (!allowMultiple && (index in confirmed || queue.any { it.index == index })) return
+        if (lastStateId == null) lastStateId = stateId
+        if (!allowMultiple || delta != 0) queue.addLast(PendingClick(index, stateId, nowMs, delta))
     }
 
     fun confirm(stateId: Int): Boolean {
-        val answered = pending.filterValues { it != stateId }.keys
-        if (answered.isEmpty()) return false
-        pending.keys -= answered
-        confirmed += answered
-        return true
+        val prev = lastStateId
+        lastStateId = stateId
+        if (queue.isEmpty()) return false
+        if (prev != null && prev == stateId) return false
+        val steps = if (prev != null) ((stateId - prev) and 0x7FFF).coerceAtLeast(1) else 1
+        var changed = false
+        var popped = 0
+        while (popped < steps && queue.isNotEmpty() && queue.first().stateId != stateId) {
+            val entry = queue.removeFirst()
+            confirmed += entry.index
+            popped++
+            changed = true
+        }
+        return changed
+    }
+
+    fun expire(nowMs: Long): Boolean {
+        if (nowMs <= 0L || queue.isEmpty()) return false
+        return queue.removeAll { it.sentAt > 0L && nowMs - it.sentAt >= pendingTimeoutMs }
+    }
+
+    fun clear() {
+        queue.clear()
+        confirmed.clear()
+        lastStateId = null
+    }
+
+    companion object {
+        const val PENDING_TIMEOUT_MS = 600L
     }
 }
 
 object TerminalSolvers {
     internal val rubixColors = listOf("red", "orange", "yellow", "green", "blue")
+    private const val MELODY_LAST_ROW = 3
+    private const val MELODY_MARKER_ROW = 4
     private val rubixBoard = listOf(12, 13, 14, 21, 22, 23, 30, 31, 32)
+    private val rubixBoardSet = rubixBoard.toSet()
+    private val rubixPaneItems = rubixColors.mapTo(mutableSetOf()) { "${it}_stained_glass_pane" }
+    private val melodyButtons = setOf("lime_terracotta", "red_terracotta")
     internal val colors = listOf(
         "light_gray", "light_blue", "gray", "white", "black", "red", "orange", "yellow", "lime", "green",
         "cyan", "blue", "purple", "magenta", "pink", "brown",
@@ -57,36 +103,48 @@ object TerminalSolvers {
 
     internal fun itemsOfColor(color: String): List<String> = coloredItems.filterValues { it == color }.keys.toList()
 
-    fun clickInOrder(slots: List<TerminalSlot>): List<OrderedTerminalSlot> =
-        slots.filter { it.item == "red_stained_glass_pane" && it.count in 1..14 && !it.enchanted }
-            .sortedBy(TerminalSlot::count)
-            .map { OrderedTerminalSlot(it.index, it.count) }
+    fun clickInOrder(slots: List<TerminalSlot>, skip: Set<Int> = emptySet()): List<OrderedTerminalSlot> {
+        if (slots.any { it.item == "red_stained_glass_pane" && (it.index / 9 !in 1..2 || it.index % 9 !in 1..7) }) return emptyList()
+        return slots.filter {
+            it.index / 9 in 1..2 && it.index % 9 in 1..7 &&
+                it.item == "red_stained_glass_pane" && it.count in 1..14 && !it.enchanted && it.index !in skip
+        }.sortedBy(TerminalSlot::count).map { OrderedTerminalSlot(it.index, it.count) }
+    }
 
-    fun correctPanes(slots: List<TerminalSlot>): List<Int> =
-        slots.filter { it.item == "red_stained_glass_pane" }.map(TerminalSlot::index)
+    fun correctPanes(slots: List<TerminalSlot>, skip: Set<Int> = emptySet()): List<Int> {
+        if (slots.any { it.item == "red_stained_glass_pane" && (it.index / 9 !in 1..3 || it.index % 9 !in 2..6) }) return emptyList()
+        return slots.filter {
+            it.index / 9 in 1..3 && it.index % 9 in 2..6 && it.item == "red_stained_glass_pane" && it.index !in skip
+        }.map(TerminalSlot::index)
+    }
 
-    fun selectColor(slots: List<TerminalSlot>, color: String): List<Int> {
+    fun selectColor(slots: List<TerminalSlot>, color: String, skip: Set<Int> = emptySet()): List<Int> {
         val requested = color.lowercase().trim().replace(' ', '_').let { aliases[it] ?: it }
         if (requested !in colors) return emptyList()
         return slots.filter {
-            it.index / 9 in 1..4 && it.index % 9 in 1..7 && !it.enchanted && coloredItems[it.item] == requested
+            it.index / 9 in 1..4 && it.index % 9 in 1..7 && !it.enchanted && it.index !in skip && coloredItems[it.item] == requested
         }.map(TerminalSlot::index)
     }
 
     fun startsWith(slots: List<TerminalSlot>, letter: Char, clicked: Set<Int>): List<Int> =
         slots.filter {
-            !it.enchanted && it.index !in clicked && stripFormatting(it.name).trimStart().startsWith(letter, ignoreCase = true)
+            it.index / 9 in 1..3 && it.index % 9 in 1..7 &&
+                it.item != "black_stained_glass_pane" &&
+                !it.enchanted && it.index !in clicked &&
+                stripFormatting(it.name).trimStart().startsWith(letter, ignoreCase = true)
         }.map(TerminalSlot::index)
 
-    fun rubix(slots: List<TerminalSlot>): RubixSolution? {
+    fun rubix(slots: List<TerminalSlot>, pendingDeltas: Map<Int, Int> = emptyMap()): RubixSolution? {
+        if (slots.any { it.index !in rubixBoardSet && it.item in rubixPaneItems }) return null
         val board = slots.associateBy(TerminalSlot::index)
+        val size = rubixColors.size
         val tiles = rubixBoard.map { index ->
             val slot = board[index] ?: return null
-            val color = rubixColors.indexOfFirst { slot.item == "${it}_stained_glass_pane" }
-            if (color < 0) return null
-            index to color
+            val rawColor = rubixColors.indexOfFirst { slot.item == "${it}_stained_glass_pane" }
+            if (rawColor < 0) return null
+            val adjusted = Math.floorMod(rawColor + (pendingDeltas[index] ?: 0), size)
+            index to adjusted
         }
-        val size = rubixColors.size
         fun delta(from: Int, to: Int): Int {
             val forward = Math.floorMod(to - from, size)
             return if (forward <= size / 2) forward else forward - size
@@ -102,11 +160,14 @@ object TerminalSolvers {
     }
 
     fun melody(slots: List<TerminalSlot>): List<Int> {
+        if (slots.any { it.item in melodyButtons && (it.index % 9 != 7 || it.index / 9 !in 1..MELODY_LAST_ROW) }) return emptyList()
+        if (slots.any { it.item == "lime_stained_glass_pane" && (it.index / 9 !in 1..MELODY_LAST_ROW || it.index % 9 !in 1..5) }) return emptyList()
+        if (slots.any { it.item == "magenta_stained_glass_pane" && (it.index / 9 != 0 && it.index / 9 != MELODY_MARKER_ROW || it.index % 9 !in 1..5) }) return emptyList()
         val targetColumn = slots.asSequence().filter {
-            (it.index / 9 == 0 || it.index / 9 == 5) && it.index % 9 in 1..5 && it.item == "magenta_stained_glass_pane"
+            (it.index / 9 == 0 || it.index / 9 == MELODY_MARKER_ROW) && it.index % 9 in 1..5 && it.item == "magenta_stained_glass_pane"
         }.map { it.index % 9 }.distinct().singleOrNull() ?: return emptyList()
         val button = slots.filter {
-            it.index / 9 in 1..4 && it.index % 9 == 7 && it.item == "lime_terracotta"
+            it.index / 9 in 1..MELODY_LAST_ROW && it.index % 9 == 7 && it.item == "lime_terracotta"
         }.singleOrNull() ?: return emptyList()
         val marker = slots.singleOrNull {
             it.index / 9 == button.index / 9 && it.index % 9 in 1..5 && it.item == "lime_stained_glass_pane"

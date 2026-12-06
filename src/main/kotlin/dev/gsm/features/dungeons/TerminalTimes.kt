@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatDecorateEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
@@ -19,9 +20,12 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.network.chat.Component
+import net.minecraft.world.inventory.ChestMenu
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
@@ -32,6 +36,10 @@ internal object TerminalTimes : Feature(
 ) {
     private val solveTimes = group("Times") { toggle("solve_times", "Terminal Solve Times", true) }
     private val sectionSplits = group("Times") { toggle("section_splits", "Section Splits in Chat", true) }
+    private val terminalTimestamps = group("Times") {
+        toggle("terminal_timestamps", "Terminal Timestamps in Chat", true)
+            .describedAs("appends phase and section time to terminal completion messages")
+    }
     private val splitsHud = group("Times") {
         hud("splits_hud", "Terminal Splits", HudBounds(x = 8f, y = 160f),
             listOf("Section 3: 8.42s", "Phase: 31.70s", "S1: 11.20s", "S2: 12.08s"))
@@ -52,14 +60,27 @@ internal object TerminalTimes : Feature(
     }
 
     private val melodyAnnounce = group("Melody") { toggle("melody_announce", "Announce Melody in Party Chat") }
-    private val melodyMessage = group("Melody") { text("melody_message", "Melody Message", "Melody") }
+    private val melodyMessage = group("Melody") { text("melody_message", "Melody Start Message", "Melody") }
     private val melodyProgress = group("Melody") { toggle("melody_progress", "Announce Melody Progress") }
+    private val melody33Message = group("Melody") {
+        text("melody_33_message", "Melody 33% Message", "Melody 33%", visibleWhen = { melodyProgress.value })
+    }
+    private val melody67Message = group("Melody") {
+        text("melody_67_message", "Melody 67% Message", "Melody 67%", visibleWhen = { melodyProgress.value })
+    }
+    private val melodyHud = group("Melody") {
+        hud("melody_hud", "Team Melody", HudBounds(x = 8f, y = 228f), listOf("Melody: Alex (67%)"))
+    }
+
+    private data class PendingTimestamp(val clean: String, val suffix: String)
 
     private val logger = LoggerFactory.getLogger(TerminalTimes::class.java)
     private val bests = TerminalBestsStore { with(GsmPaths.default) { resolveFile(terminalPbsFile) } }
     private val timer = TerminalTimer()
     private val sections = GoldorSections()
     private val melody = MelodyProgress()
+    private val teamMelody = TeamMelodyTracker()
+    private var pendingTimestamp: PendingTimestamp? = null
     private var currentScreen: Screen? = null
     private val openTerminal = OpenTerminalTracker()
     private var run = -1
@@ -74,9 +95,16 @@ internal object TerminalTimes : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) onChat(event.plain)
         }
+        listen<ChatDecorateEvent>(GsmMod.events) { event ->
+            val pending = pendingTimestamp ?: return@listen
+            if (event.clean.trim() != pending.clean) return@listen
+            pendingTimestamp = null
+            event.component = event.component.copy().append(Component.literal(pending.suffix).withStyle(ChatFormatting.DARK_GRAY))
+        }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerLineHud(this, splitsHud, everyFrame = true, preview = ::previewLines, lines = ::hudLines)
+        HudManager.registerLineHud(this, melodyHud, preview = ::melodyPreviewLines, lines = ::melodyHudLines)
     }
 
     override fun onDisable() = clear()
@@ -85,6 +113,8 @@ internal object TerminalTimes : Feature(
         timer.clear()
         sections.clear()
         melody.clear()
+        teamMelody.clear()
+        pendingTimestamp = null
         currentScreen = null
         openTerminal.end()
     }
@@ -104,7 +134,10 @@ internal object TerminalTimes : Feature(
         syncRun()
         if (screen === currentScreen) return
         currentScreen = screen
-        val type = (screen as? AbstractContainerScreen<*>)?.title?.string?.let(TerminalType::fromTitle)
+        val container = screen as? AbstractContainerScreen<*>
+        val menu = container?.menu as? ChestMenu
+        val type = container?.title?.string?.let(TerminalType::fromTitle)
+            ?.takeIf { menu != null && it.matchesWindow(menu.rowCount, menu.slots.size, container.chestSlots().size) }
         openTerminal.observe(type)
         if (!inWitherFloor()) return
         val now = nowMs()
@@ -115,18 +148,22 @@ internal object TerminalTimes : Feature(
         timer.opened(type, now)
         melody.clear()
         if (type == TerminalType.MELODY && sections.active && melodyAnnounce.value) {
-            ClientFeedback.sendPartyChat(melodyMessage.value.trim().ifEmpty { "Melody" })
+            val startMsg = melodyMessage.value.trim()
+            if (startMsg.isNotEmpty()) ClientFeedback.sendPartyChat(startMsg)
         }
     }
 
     private fun trackMelody(client: Minecraft) {
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
-        val slots = screen.chestSlots().mapNotNull { slot ->
+        val chest = screen.chestSlots()
+        if (chest.size != TerminalType.MELODY.chestSize) return
+        val slots = chest.mapNotNull { slot ->
             val item = slot.item
             if (item.isEmpty) null else TerminalSlot(slot.index, itemPath(item))
         }
         val percent = melody.observe(slots) ?: return
-        ClientFeedback.sendPartyChat("Melody $percent%")
+        val message = MelodyProgress.stageMessage(percent, melody33Message.value, melody67Message.value) ?: return
+        ClientFeedback.sendPartyChat(message)
     }
 
     private fun onChat(line: String) {
@@ -140,20 +177,45 @@ internal object TerminalTimes : Feature(
         }
         if (!inWitherFloor()) return
         val now = nowMs()
-        if (stripFormatting(line).trim() == GoldorTaskChat.STORM_DEFEATED && sections.phaseElapsed(now) == null) sections.start(now)
+        val clean = stripFormatting(line).trim()
+        if (clean == GoldorTaskChat.STORM_DEFEATED && sections.phaseElapsed(now) == null) sections.start(now)
         val player = Minecraft.getInstance().player
-        if (player != null && TerminalChat.terminalSolver(line) == player.gameProfile.name()) {
+        val solverName = TerminalChat.terminalSolver(line)
+        if (solverName != null) teamMelody.onTerminalComplete(solverName)
+        teamMelody.onPartyChat(clean, now, player?.gameProfile?.name())
+        if (player != null && solverName == player.gameProfile.name()) {
             openTerminal.end()
             timer.solved(now)?.let(::recordSolve)
+        }
+        val shouldStamp = terminalTimestamps.value && sections.active && (
+            message is DungeonBossMessage.Terminal ||
+                message == DungeonBossMessage.GateDestroyed ||
+                message == DungeonBossMessage.CoreOpening
+            )
+        if (shouldStamp) {
+            val phase = sections.phaseElapsed(now)
+            if (phase != null) {
+                pendingTimestamp = PendingTimestamp(clean, formatTerminalTimestamp(phase, sections.sectionElapsed(now)))
+            }
         }
         when (message) {
             is DungeonBossMessage.PhaseStarted -> if (message.phase == DungeonBossPhase.GOLDOR && sections.phaseElapsed(now) == null) {
                 sections.start(now)
                 melody.clear()
+                teamMelody.clear()
             }
-            is DungeonBossMessage.Terminal -> sections.terminal(message.completed, message.total, now)?.let(::announceSection)
-            DungeonBossMessage.GateDestroyed -> sections.gateDestroyed(now)?.let(::announceSection)
-            DungeonBossMessage.CoreOpening -> sections.coreOpened(now)?.let(::announcePhase)
+            is DungeonBossMessage.Terminal -> sections.terminal(message.completed, message.total, now)?.let {
+                teamMelody.clear()
+                announceSection(it)
+            }
+            DungeonBossMessage.GateDestroyed -> sections.gateDestroyed(now)?.let {
+                teamMelody.clear()
+                announceSection(it)
+            }
+            DungeonBossMessage.CoreOpening -> sections.coreOpened(now)?.let {
+                teamMelody.clear()
+                announcePhase(it)
+            }
             else -> Unit
         }
     }
@@ -195,6 +257,16 @@ internal object TerminalTimes : Feature(
 
     private fun previewLines(): List<HudLine> =
         listOf(runningSectionLine(3, 8_420), phaseLine(31_700), splitLine(1, 11_200), splitLine(2, 12_080))
+
+    private fun melodyHudLines(): List<HudLine> {
+        if (!sections.active) return emptyList()
+        return teamMelody.entries(nowMs()).map { entry ->
+            val pct = if (entry.percent > 0) " (${entry.percent}%)" else ""
+            HudText.line("Melody", "${entry.player}$pct", HudText.AQUA)
+        }
+    }
+
+    private fun melodyPreviewLines(): List<HudLine> = listOf(HudText.line("Melody", "Alex (67%)", HudText.AQUA))
 
     private fun runningSectionLine(number: Int, millis: Long): HudLine =
         HudText.line("Section $number", formatTerminalSeconds(millis), HudText.WARN)

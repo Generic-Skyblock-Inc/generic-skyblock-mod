@@ -23,6 +23,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.gizmos.TextGizmo
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 @GsmFeature
@@ -50,7 +51,14 @@ internal object TerminalProgressHud : Feature(
         multiSelect("waypoint_kinds", "Show Waypoints For", waypointKindLabels, waypointKindLabels.toSet())
     }
     private val waypointColor = group("Waypoints") { color("waypoint_color", "Waypoint Color", 0xFFFFFF55.toInt()) }
+    private val gateHighlight = group("Waypoints") { toggle("gate_highlight", "Highlight Closed Gate", true) }
+    private val gateColor = group("Waypoints") { color("gate_color", "Gate Color", 0xFFFF5555.toInt()) }
     private val hideHypixelLabels = group("Waypoints") { toggle("hide_hypixel_labels", "Hide Hypixel Labels") }
+    private val goldorGates = mapOf(
+        1 to AABB(90.0, 115.0, 118.0, 92.0, 124.0, 122.0),
+        2 to AABB(18.0, 115.0, 119.0, 22.0, 124.0, 121.0),
+        3 to AABB(17.0, 115.0, 50.0, 21.0, 124.0, 52.0),
+    )
     private val tracker = GoldorTaskTracker()
     private val waypoints = GoldorWaypointTracker()
     private var run = -1
@@ -132,10 +140,15 @@ internal object TerminalProgressHud : Feature(
     }
 
     private fun renderWaypoints(event: WorldRenderEvent) {
-        if (!inactiveWaypoints.value || !inWitherFloor()) return
-        val shown = shownWaypoints()
-        if (shown.isEmpty()) return
+        if (!inWitherFloor()) return
+        val shown = if (inactiveWaypoints.value) shownWaypoints() else emptyList()
+        val currentSection = tracker.current
+        val closedGate = if (gateHighlight.value && currentSection != null && !currentSection.gateOpen) {
+            goldorGates[currentSection.number]
+        } else null
+        if (shown.isEmpty() && closedGate == null) return
         val color = waypointColor.value
+        val gColor = gateColor.value
         WorldRenderUtil.drawGizmos(event.context) {
             for (waypoint in shown) {
                 val position = waypoint.position
@@ -144,6 +157,9 @@ internal object TerminalProgressHud : Feature(
                     Vec3(position.x + 0.5, position.y + 1.6, position.z + 0.5), kindName(waypoint.kind),
                     TextGizmo.Style.forColorAndCentered(color).withScale(1f),
                 )
+            }
+            if (closedGate != null) {
+                WorldRenderUtil.emitBox(this, closedGate, gColor, (gColor and 0x00FFFFFF) or 0x38000000, lineWidth = 2.5f)
             }
         }
     }

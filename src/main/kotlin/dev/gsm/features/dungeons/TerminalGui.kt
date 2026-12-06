@@ -14,7 +14,7 @@ internal data class TerminalGrid(val rows: Int, val columns: Int, val firstRow: 
             TerminalType.NUMBERS -> TerminalGrid(2, 7, 1, 1)
             TerminalType.STARTS_WITH -> TerminalGrid(3, 7, 1, 1)
             TerminalType.SELECT -> TerminalGrid(4, 7, 1, 1)
-            TerminalType.MELODY -> TerminalGrid(6, 7, 0, 1)
+            TerminalType.MELODY -> TerminalGrid(5, 7, 0, 1)
         }
     }
 }
