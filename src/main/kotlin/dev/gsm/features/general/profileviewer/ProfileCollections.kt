@@ -38,7 +38,7 @@ internal object ProfileCollections {
     fun categories(definitions: List<CollectionDefinition>, amounts: Map<String, Long>): List<CollectionCategory> =
         definitions.groupBy { it.category }.map { (category, entries) ->
             CollectionCategory(
-                category.lowercase(),
+                ProfileText.titleCase(category),
                 entries.map { CollectionProgress(it, amounts[it.id] ?: 0) }.sortedByDescending { it.amount },
             )
         }

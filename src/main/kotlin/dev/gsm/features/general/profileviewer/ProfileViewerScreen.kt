@@ -2,32 +2,34 @@ package dev.gsm.features.general.profileviewer
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.core.data.PriceService
-import dev.gsm.core.repo.NeuLeveling
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.economy.ItemValueRules
-import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.screen.GsmSkijaScreen
+import dev.gsm.ui.screen.MenuCards
+import dev.gsm.ui.skija.Direction
+import dev.gsm.ui.skija.DropdownPopup
+import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.UiDraw
+import dev.gsm.ui.skija.UiIcon
+import dev.gsm.ui.skija.UiRect
+import dev.gsm.ui.skija.UiScroll
+import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
-import dev.gsm.ui.skija.roundedFill
-import dev.gsm.util.formatCoins
-import dev.gsm.util.formatDuration
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.EditBox
-import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
-import net.minecraft.network.chat.Component
-import net.minecraft.world.item.ItemStack
-import kotlin.math.roundToInt
+import net.minecraft.world.entity.player.PlayerSkin
 
 internal enum class ProfilePage(val label: String) {
-    OVERVIEW("overview"),
-    SKILLS("skills"),
-    SLAYERS("slayers"),
-    DUNGEONS("dungeons"),
-    COLLECTIONS("collections"),
-    INVENTORY("inventory"),
-    PETS("pets"),
-    NETWORTH("networth"),
+    OVERVIEW("Overview"),
+    SKILLS("Skills"),
+    SLAYERS("Slayers"),
+    DUNGEONS("Dungeons"),
+    COLLECTIONS("Collections"),
+    INVENTORY("Inventory"),
+    PETS("Pets"),
+    NETWORTH("Networth"),
 }
 
 internal class ProfileViewerScreen(
@@ -35,17 +37,19 @@ internal class ProfileViewerScreen(
     private val prices: () -> PriceService.Snapshot,
     private val repository: () -> NeuRepoIndex?,
     rules: () -> ItemValueRules,
+    private val overview: OverviewLayout,
     private val lookup: (String) -> Unit,
-) : Screen(Component.literal("profile viewer")) {
-    private sealed interface Hit {
-        data class Page(val page: ProfilePage) : Hit
-        data class Inventory(val kind: InventoryKind) : Hit
-        data object NextProfile : Hit
-        data object Lookup : Hit
-        data class TurnPage(val step: Int) : Hit
-    }
-
-    private class Button(val hit: Hit, val area: ProfileLayout.Rect, val label: String, val selected: Boolean)
+    private val refresh: (String) -> Unit,
+) : GsmSkijaScreen("Profile Viewer", null) {
+    constructor(
+        load: ProfileLoad,
+        prices: () -> PriceService.Snapshot,
+        repository: () -> NeuRepoIndex?,
+        rules: () -> ItemValueRules,
+        overview: OverviewLayout,
+        lookup: (String) -> Unit,
+    ) : this(load, prices, repository, rules, overview, lookup, lookup)
+    private data class HitTarget(val box: UiRect, val action: () -> Unit)
 
     var load: ProfileLoad = load
         set(value) {
@@ -53,50 +57,81 @@ internal class ProfileViewerScreen(
             views.clear()
             profileIndex = 0
             inventoryPage = 0
-            scroll = 0
-            scrollLimit = 0
-            buttons = emptyList()
+            collectionCategory = null
+            profileDropdown = null
+            profileOptionLabels = emptyList()
+            avatarYaw = 0f
+            editingOverview = false
+            contentScroll.reset()
+            if (!searchInput.active) searchInput.replace(value.name)
+            nameError = null
         }
 
-    private lateinit var playerName: EditBox
-    private lateinit var lookupArea: ProfileLayout.Rect
-    private var nameError: String? = null
     private val views = ProfileViewCache(rules)
+    private val playerModel = ProfilePlayerModel()
+    private val overlay = ProfileOverlayQueue()
+    private val searchInput = UiTextInput(load.name)
+    private val contentScroll = UiScroll()
+    private val hits = ArrayList<HitTarget>()
+
+    internal var page = ProfilePage.OVERVIEW
+        private set
     private var profileIndex = 0
-    private var page = ProfilePage.OVERVIEW
     private var inventoryKind = InventoryKind.INVENTORY
     private var inventoryPage = 0
     private var inventoryPageCount = 0
-    private var scroll = 0
-    private var scrollLimit = 0
-    private var scrollArea = ProfileLayout.Rect(0, 0, 0, 0)
-    private var buttons: List<Button> = emptyList()
-    private var panel = ProfileLayout.Rect(0, 0, 0, 0)
-    private var tabAreas: List<ProfileLayout.Rect> = emptyList()
-    private var body = ProfileLayout.Rect(0, 0, 0, 0)
+    private var dungeonFilter = DungeonFloorFilter.ALL
+    private var collectionCategory: String? = null
+    private var petSort = PetSort.RARITY
+    private var showArmor = true
+    private var editingOverview = false
+    private var avatarYaw = 0f
+    private var draggingAvatar = false
+    private var lastDragX = 0f
+    private var spinnerAngle = 0f
+    private var nameError: String? = null
+
+    private var profileDropdown: DropdownPopup? = null
+    private var profileOptionLabels: List<String> = emptyList()
+    private var dropdownBox = UiRect(0f, 0f, 0f, 0f)
+    private var profileBtnBox = UiRect(0f, 0f, 0f, 0f)
+    private var searchBox = UiRect(0f, 0f, 0f, 0f)
+    private var lookupBtnBox = UiRect(0f, 0f, 0f, 0f)
+    private var refreshBtnBox = UiRect(0f, 0f, 0f, 0f)
+    private var editBtnBox = UiRect(0f, 0f, 0f, 0f)
+    private var closeBtnBox = UiRect(0f, 0f, 0f, 0f)
+    private var retryCardBtnBox = UiRect(0f, 0f, 0f, 0f)
+    private var avatarBox = UiRect(0f, 0f, 0f, 0f)
+    private var contentViewport = UiRect(0f, 0f, 0f, 0f)
+
+    override fun uiScale(): Float {
+        val fit = minOf(
+            (minecraft.window.width - 40f) / FRAME_WIDTH,
+            (minecraft.window.height - 40f) / FRAME_HEIGHT,
+        )
+        return minOf(menuScale() * 1.16f, fit).coerceAtLeast(0.25f)
+    }
 
     override fun init() {
-        panel = ProfileLayout.panel(width, height, MARGIN, MAX_WIDTH)
-        val inner = (panel.width - 2 * PADDING).coerceAtLeast(0)
-        val previous = if (::playerName.isInitialized) playerName.value else load.name
-        val lookupWidth = minOf(font.width("lookup") + 10, inner / 3)
-        lookupArea = ProfileLayout.Rect(panel.right - PADDING - lookupWidth, panel.y + 23, lookupWidth, BUTTON_HEIGHT)
-        playerName = EditBox(font, panel.x + PADDING, lookupArea.y, (inner - lookupWidth - 3).coerceAtLeast(1), BUTTON_HEIGHT, Component.literal("player name")).apply {
-            setMaxLength(16)
-            value = previous
-            setResponder { nameError = null }
-        }
-        addWidget(playerName)
-        tabAreas = ProfileLayout.flow(ProfilePage.entries.map { font.width(it.label) + 8 }, panel.x + PADDING, panel.y + HEADER, inner, BUTTON_HEIGHT, 2)
-        val top = (tabAreas.maxOfOrNull { it.bottom } ?: (panel.y + HEADER)) + 6
-        body = ProfileLayout.Rect(panel.x + PADDING, top, inner, (panel.bottom - PADDING - top).coerceAtLeast(0))
+        if (load is ProfileLoad.Failed) searchInput.active = true
     }
 
-    override fun setInitialFocus() {
-        if (load is ProfileLoad.Failed) setInitialFocus(playerName)
+    internal fun selectPage(next: ProfilePage) {
+        if (page == next) return
+        page = next
+        editingOverview = false
+        contentScroll.reset()
     }
 
-    override fun isPauseScreen(): Boolean = false
+    internal fun toggleOverviewEditing() {
+        editingOverview = !editingOverview
+    }
+
+    internal fun selectInventoryKind(kind: InventoryKind) {
+        inventoryKind = kind
+        inventoryPage = 0
+        contentScroll.reset()
+    }
 
     private fun currentView(): ProfileView? {
         val ready = load as? ProfileLoad.Ready ?: return null
@@ -104,377 +139,471 @@ internal class ProfileViewerScreen(
         return views.get(data, ready.loaded.collections, prices(), repository())
     }
 
-    private fun leveling() = repository()?.leveling
+    private fun currentSkin(): PlayerSkin {
+        val uuid = (load as? ProfileLoad.Ready)?.loaded?.player?.uuid
+        return playerModel.skin(uuid, load.name)
+    }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, a)
-        RoundedBoxes.outlined(graphics, panel.x, panel.y, panel.right, panel.bottom, UiTheme.panel, UiTheme.outline)
-        scrollLimit = 0
+    internal override fun draw(draw: UiDraw, seconds: Float) {
+        spinnerAngle = (spinnerAngle + seconds * 270f) % 360f
+        overlay.reset()
+        hits.clear()
+        avatarBox = UiRect(0f, 0f, 0f, 0f)
+        retryCardBtnBox = UiRect(0f, 0f, 0f, 0f)
+        profileBtnBox = UiRect(0f, 0f, 0f, 0f)
+        dropdownBox = UiRect(0f, 0f, 0f, 0f)
+        editBtnBox = UiRect(0f, 0f, 0f, 0f)
         inventoryPageCount = 0
-        scrollArea = body
-        val buttons = arrayListOf(Button(Hit.Lookup, lookupArea, if (load is ProfileLoad.Failed && load.name == playerName.value) "retry" else "lookup", false))
+
+        val screen = UiRect(0f, 0f, uiWidth, uiHeight)
+        val frameW = minOf(FRAME_WIDTH, screen.w - 16f).coerceAtLeast(0f)
+        val frameH = minOf(FRAME_HEIGHT, screen.h - 16f).coerceAtLeast(0f)
+        val frame = UiRect((screen.w - frameW) / 2f, (screen.h - frameH) / 2f, frameW, frameH)
+        val sidebarW = minOf(SIDEBAR_WIDTH, frame.w * 0.26f).coerceAtLeast(152f)
+        val sidebar = UiRect(frame.x, frame.y, sidebarW, frame.h)
+        val main = UiRect(sidebar.right, frame.y, (frame.w - sidebarW).coerceAtLeast(0f), frame.h)
+        val header = UiRect(main.x, main.y, main.w, HEADER_HEIGHT)
+        val bodyArea = UiRect(main.x, header.bottom, main.w, (main.h - header.h).coerceAtLeast(0f))
+        contentViewport = bodyArea
+
+        draw.shadow(frame, UiTheme.frameRadius)
+        draw.outlined(frame, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
+        draw.clipped(frame.inset(draw.hairline), UiTheme.frameRadius - draw.hairline) {
+            draw.fill(sidebar, UiTheme.frame)
+        }
+        draw.rule(sidebar.right, frame.y, frame.bottom, UiTheme.divider)
+        draw.divider(main.x, main.right, header.bottom, UiTheme.divider)
+        draw.border(frame, UiTheme.outline, UiTheme.frameRadius)
+
+        val repo = repository()
+        val view = currentView()
+        val skin = currentSkin()
+        val popupOpen = profileDropdown != null
+
+        draw.withHoverSuppressed(popupOpen) {
+            drawSidebar(draw, sidebar, view, repo, skin)
+            drawHeader(draw, header, view, repo)
+            drawBody(draw, bodyArea, view, repo, skin, seconds)
+        }
+
+        val dropdown = profileDropdown
+        if (dropdown != null && profileBtnBox.w > 0f) {
+            dropdownBox = dropdown.draw(draw, profileBtnBox, screen, minWidth = profileBtnBox.w)
+            overlay.occlusions += dropdownBox
+        } else {
+            overlay.skijaTooltip?.let { tip ->
+                draw.tooltip(tip, screen)
+                ProfileDraw.tooltipBox(tip, draw.mouseX, draw.mouseY, screen)?.let { overlay.occlusions += it }
+            }
+        }
+    }
+
+    override fun extractOverUi(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, scale: Float) {
+        overlay.extract(graphics, playerModel, mouseX, mouseY, scale)
+    }
+
+    private fun drawSidebar(draw: UiDraw, sidebar: UiRect, view: ProfileView?, repo: NeuRepoIndex?, skin: PlayerSkin) {
+        val pad = 10f
+        val innerW = sidebar.w - pad * 2f
+        val x = sidebar.x + pad
+        var y = sidebar.y + pad
+
+        val sbLevel = view?.data?.skyBlockLevel
+        val identityH = if (sbLevel != null) 66f else 60f
+        val identity = UiRect(x, y, innerW, identityH)
+        draw.outlined(identity, UiTheme.panel, UiTheme.divider, UiTheme.cardRadius)
+        val faceSize = 36f
+        val faceOuter = UiRect(identity.x + 9f, identity.y + if (sbLevel != null) 11f else 12f, faceSize, faceSize)
+        val levelColor = sbLevel?.let(ProfileColors::skyBlockLevel) ?: UiTheme.outline
+        draw.outlined(faceOuter, UiTheme.input, ProfileColors.withAlpha(levelColor, 0xAA), 6f)
+        overlay.face(skin, faceOuter.inset(2.5f))
+
+        val infoX = faceOuter.right + 9f
+        val infoW = (identity.right - infoX - 8f).coerceAtLeast(0f)
+        draw.text(load.name, infoX, identity.y + 19f, UiTheme.text, 13.5f, maxWidth = infoW, strong = true)
+
+        var badgeX = infoX
+        if (sbLevel != null) {
+            val lvlPill = ProfileDraw.pill(draw, badgeX, identity.y + 39f, "Lvl ${ProfileText.level(sbLevel)}", levelColor, size = 9.5f, mono = true, strong = true)
+            badgeX = lvlPill.right + 4f
+            val frac = sbLevel - kotlin.math.floor(sbLevel)
+            ProfileDraw.progressBar(draw, UiRect(identity.x + 9f, identity.bottom - 8f, identity.w - 18f, 3f), frac, levelColor)
+        } else {
+            val subText = when (load) {
+                is ProfileLoad.Loading -> "Loading"
+                is ProfileLoad.Failed -> "Unavailable"
+                is ProfileLoad.Ready -> "SkyBlock"
+            }
+            draw.text(subText, infoX, identity.y + 39f, UiTheme.muted, 11f, maxWidth = infoW)
+        }
+        val modeLabel = view?.data?.gameMode?.let(ProfileParser::gameModeLabel)
+        if (modeLabel != null && badgeX + 34f <= identity.right - 6f) {
+            val modeColor = ProfileColors.gameMode(view.data.gameMode)
+            ProfileDraw.pill(draw, badgeX, identity.y + 39f, modeLabel, modeColor, size = 9f)
+        } else if ((view?.data?.coopSize ?: 1) > 1 && badgeX + 36f <= identity.right - 6f) {
+            ProfileDraw.pill(draw, badgeX, identity.y + 39f, "Co-op", UiTheme.secondary, bgAlpha = 0x20, borderAlpha = 0x45, size = 9f)
+        }
+        y += identityH + 8f
+
+        val ready = load as? ProfileLoad.Ready
+        if (ready != null && view != null) {
+            val profiles = ready.loaded.profiles
+            val switcher = UiRect(x, y, innerW, 30f)
+            profileBtnBox = switcher
+            val canSwitch = profiles.size > 1
+            val hovered = canSwitch && draw.hovered(switcher)
+            draw.outlined(
+                switcher,
+                if (hovered) UiTheme.hover else UiTheme.raised,
+                if (profileDropdown != null) UiTheme.accent else if (hovered) UiTheme.edge else UiTheme.outline,
+                UiTheme.controlRadius,
+            )
+            val modeIcon = ProfileIcons.gameMode(view.data.gameMode, repo)
+            val labelStart = if (modeIcon != null) {
+                overlay.item(modeIcon, UiRect(switcher.x + 8f, switcher.cy - 8f, 16f, 16f), iconSize = 14f)
+                switcher.x + 28f
+            } else {
+                draw.icon(UiIcon.USERS, switcher.x + 15f, switcher.cy, UiTheme.secondary, 13f)
+                switcher.x + 28f
+            }
+            val rightReserve = if (canSwitch) 22f else 10f
+            draw.text(view.data.label, labelStart, switcher.cy, UiTheme.text, 12f, maxWidth = (switcher.right - labelStart - rightReserve).coerceAtLeast(0f), strong = true)
+            if (canSwitch) {
+                draw.chevron(switcher.right - 12f, switcher.cy, if (profileDropdown != null) Direction.UP else Direction.DOWN, if (hovered) UiTheme.text else UiTheme.secondary)
+            }
+            y += switcher.h + 12f
+        }
+
+        draw.divider(x, x + innerW, y, UiTheme.divider)
+        y += 10f
+
+        val navAvailable = (sidebar.bottom - pad - y).coerceAtLeast(0f)
+        val navRowH = minOf(36f, ((navAvailable - (ProfilePage.entries.size - 1) * 4f) / ProfilePage.entries.size).coerceAtLeast(24f))
+        val navEnabled = view != null
+        for ((index, entry) in ProfilePage.entries.withIndex()) {
+            val row = UiRect(x, y, innerW, navRowH)
+            val selected = entry == page && navEnabled
+            val hovered = navEnabled && draw.hovered(row)
+            when {
+                selected -> draw.outlined(row, UiTheme.accent(0x22), ProfileColors.withAlpha(UiTheme.accent, 0x55), UiTheme.controlRadius)
+                hovered -> draw.fill(row, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.controlRadius)
+            }
+            val iconBox = UiRect(row.x + 8f, row.cy - 11f, 22f, 22f)
+            draw.fill(
+                iconBox,
+                if (selected) UiTheme.accent(0x28) else if (hovered) UiTheme.selected else UiTheme.raised,
+                5f,
+            )
+            overlay.item(ProfileIcons.page(entry, view, repo), iconBox, iconSize = 15f)
+            val textColor = when {
+                !navEnabled -> ProfileColors.withAlpha(UiTheme.muted, 0x80)
+                selected -> UiTheme.text
+                hovered -> UiTheme.text
+                else -> UiTheme.secondary
+            }
+            draw.text(entry.label, iconBox.right + 8f, row.cy, textColor, 13f, maxWidth = (row.right - iconBox.right - 26f).coerceAtLeast(0f), strong = selected)
+            draw.textRight("${index + 1}", row.right - 9f, row.cy, if (selected) UiTheme.accent else ProfileColors.withAlpha(UiTheme.muted, 0x80), 10.5f, mono = true)
+            if (navEnabled) hits += HitTarget(row) { selectPage(entry) }
+            y += navRowH + 4f
+        }
+    }
+
+    private fun drawHeader(draw: UiDraw, header: UiRect, view: ProfileView?, repo: NeuRepoIndex?) {
+        val pad = 14f
+        val controlH = 28f
+        val cy = header.cy
+        var right = header.right - pad
+
+        closeBtnBox = UiRect(right - controlH, cy - controlH / 2f, controlH, controlH)
+        draw.close(closeBtnBox)
+        right = closeBtnBox.x - 6f
+
+        refreshBtnBox = UiRect(right - controlH, cy - controlH / 2f, controlH, controlH)
+        val refreshHover = draw.hovered(refreshBtnBox)
+        if (refreshHover) draw.fill(refreshBtnBox, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.controlRadius)
+        draw.icon(UiIcon.RESET, refreshBtnBox.cx, refreshBtnBox.cy, if (refreshHover) UiTheme.text else UiTheme.secondary, 14f)
+        if (refreshHover) overlay.skijaTooltip = "Refresh profile"
+        right = refreshBtnBox.x - 6f
+
+        if (page == ProfilePage.OVERVIEW && view != null) {
+            editBtnBox = UiRect(right - controlH, cy - controlH / 2f, controlH, controlH)
+            val editHover = draw.hovered(editBtnBox)
+            when {
+                editingOverview -> draw.outlined(editBtnBox, UiTheme.accent(0x28), ProfileColors.withAlpha(UiTheme.accent, 0x80), UiTheme.controlRadius)
+                editHover -> draw.fill(editBtnBox, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.controlRadius)
+            }
+            draw.icon(
+                if (editingOverview) UiIcon.CHECK else UiIcon.SETTINGS,
+                editBtnBox.cx, editBtnBox.cy,
+                if (editingOverview) UiTheme.accent else if (editHover) UiTheme.text else UiTheme.secondary,
+                14f,
+            )
+            if (editHover) overlay.skijaTooltip = if (editingOverview) "Done" else "Edit overview"
+            right = editBtnBox.x - 6f
+        }
+
+        val lookupLabel = if (load is ProfileLoad.Failed && load.name.equals(searchInput.value.trim(), ignoreCase = true)) "Retry" else "Lookup"
+        val lookupW = (SkijaFonts.measureWidth(lookupLabel, 12.5f, strong = true) + 22f).coerceAtLeast(62f)
+        lookupBtnBox = UiRect(right - lookupW, cy - controlH / 2f, lookupW, controlH)
+        draw.primaryButton(lookupBtnBox, lookupLabel)
+        right = lookupBtnBox.x - 6f
+
+        val searchW = minOf(196f, (header.w * 0.34f)).coerceAtLeast(110f)
+        searchBox = UiRect(right - searchW, cy - controlH / 2f, searchW, controlH)
+        searchInput.draw(draw, searchBox, placeholder = "Player name", icon = true)
+        if (nameError != null) draw.border(searchBox, UiTheme.error, UiTheme.controlRadius)
+
+        val titleLeft = header.x + pad
+        val titleRight = searchBox.x - 14f
+        val summary = if (editingOverview) "click a card to show or hide it" else view?.let { ProfilePages.summary(page, it, repo) }.orEmpty()
+        MenuCards.title(draw, page.label, summary, titleLeft, cy, titleRight)
+    }
+
+    private fun drawBody(draw: UiDraw, bodyArea: UiRect, view: ProfileView?, repo: NeuRepoIndex?, skin: PlayerSkin, seconds: Float) {
         val error = nameError
         if (error != null) {
-            drawTitle(graphics, load.name, null)
-            drawStatus(graphics, error, UiTheme.error)
-        } else when (val state = load) {
+            drawCenteredStatus(draw, bodyArea, error, "enter a valid minecraft username (1-16 letters, numbers or _)", isError = true, showRetry = false)
+            return
+        }
+        when (val state = load) {
             is ProfileLoad.Loading -> {
-                drawTitle(graphics, state.name, null)
-                drawStatus(graphics, "loading profile", UiTheme.muted)
+                val card = UiRect(bodyArea.cx - 160f, bodyArea.cy - 64f, 320f, 128f)
+                draw.outlined(card, UiTheme.raised, UiTheme.divider, UiTheme.panelRadius)
+                ProfileDraw.spinner(draw, card.cx, card.y + 42f, 16f, spinnerAngle)
+                draw.centered("Loading ${state.name}", UiRect(card.x + 12f, card.y + 70f, card.w - 24f, 22f), UiTheme.text, 14f, strong = true)
+                draw.centered("fetching skyblock profiles", UiRect(card.x + 12f, card.y + 92f, card.w - 24f, 18f), UiTheme.muted, 11.5f)
             }
             is ProfileLoad.Failed -> {
-                drawTitle(graphics, state.name, null)
-                drawStatus(graphics, state.message, UiTheme.error)
+                drawCenteredStatus(draw, bodyArea, state.message, "could not load profile for ${state.name}", isError = true, showRetry = true)
             }
             is ProfileLoad.Ready -> {
-                val view = currentView()
                 if (view == null) {
-                    drawTitle(graphics, state.name, null)
-                    drawStatus(graphics, "no skyblock profiles", UiTheme.muted)
-                } else {
-                    val switcher = if (state.loaded.profiles.size > 1) profileButton() else null
-                    drawTitle(graphics, state.name, view.data, switcher?.area?.x ?: panel.right)
-                    switcher?.let(buttons::add)
-                    buttons += pageTabs()
-                    drawBody(graphics, view, buttons, mouseX, mouseY)
+                    drawCenteredStatus(draw, bodyArea, "No SkyBlock profiles", "${state.name} has no public skyblock profiles", isError = false, showRetry = false)
+                    return
                 }
-            }
-        }
-        playerName.extractRenderState(graphics, mouseX, mouseY, a)
-        this.buttons = buttons.filter { it.area.width > 0 && it.area.bottom <= panel.bottom }
-        for (button in this.buttons) drawButton(graphics, button, button.area.contains(mouseX, mouseY))
-    }
-
-    private fun drawStatus(graphics: GuiGraphicsExtractor, message: String, color: Int) {
-        val shown = fitText(message, panel.width - 2 * PADDING)
-        graphics.centeredText(font, shown, panel.x + panel.width / 2, panel.y + (panel.height - font.lineHeight) / 2, color)
-    }
-
-    private fun drawTitle(graphics: GuiGraphicsExtractor, name: String, data: ProfileData?, right: Int = panel.right) {
-        val title = listOfNotNull(name, data?.label).joinToString(", ")
-        val left = panel.x + PADDING
-        graphics.text(font, fitText(title, right - left - PADDING), left, panel.y + PADDING + 3, UiTheme.text, false)
-    }
-
-    private fun profileButton(): Button {
-        val label = "switch profile"
-        val width = minOf(font.width(label) + 8, panel.width / 2)
-        val area = ProfileLayout.Rect(panel.right - PADDING - width, panel.y + PADDING, width, BUTTON_HEIGHT)
-        return Button(Hit.NextProfile, area, label, false)
-    }
-
-    private fun pageTabs(): List<Button> = tabAreas.mapIndexed { index, area ->
-        val entry = ProfilePage.entries[index]
-        Button(Hit.Page(entry), area, entry.label, entry == page)
-    }
-
-    private fun drawButton(graphics: GuiGraphicsExtractor, button: Button, hovered: Boolean) {
-        val area = button.area
-        graphics.roundedFill(area.x, area.y, area.right, area.bottom, when {
-            button.selected -> UiTheme.selected
-            hovered -> UiTheme.hover
-            else -> UiTheme.raised
-        }, RoundedBoxes.CONTROL_RADIUS)
-        if (button.selected) graphics.fill(area.x + UNDERLINE_INSET, area.bottom - 1, area.right - UNDERLINE_INSET, area.bottom, UiTheme.accent)
-        val color = if (button.selected || hovered) UiTheme.text else UiTheme.secondary
-        val label = fitText(button.label, area.width - 4)
-        graphics.text(font, label, area.x + (area.width - font.width(label)) / 2, area.y + 3, color, false)
-    }
-
-    private fun drawBody(graphics: GuiGraphicsExtractor, view: ProfileView, buttons: MutableList<Button>, mouseX: Int, mouseY: Int) {
-        if (body.width <= 0 || body.height <= 0) return
-        if (page == ProfilePage.INVENTORY) {
-            drawInventory(graphics, view, buttons, mouseX, mouseY)
-            return
-        }
-        if (page == ProfilePage.PETS) {
-            drawGrid(graphics, view.pets, body, mouseX, mouseY, emptyText = "no pet data")
-            return
-        }
-        val lines = TextPage(body.x, body.y - scroll, body.width)
-        when (page) {
-            ProfilePage.OVERVIEW -> overview(lines, view)
-            ProfilePage.SKILLS -> skills(lines, view.data)
-            ProfilePage.SLAYERS -> slayers(lines, view.data)
-            ProfilePage.DUNGEONS -> dungeons(lines, view.data)
-            ProfilePage.COLLECTIONS -> collections(lines, view)
-            ProfilePage.NETWORTH -> networth(lines, view.networth)
-            ProfilePage.INVENTORY, ProfilePage.PETS -> Unit
-        }
-        scrollLimit = (lines.height - body.height).coerceAtLeast(0)
-        val oldScroll = scroll
-        scroll = scroll.coerceIn(0, scrollLimit)
-        graphics.enableScissor(body.x, body.y, body.right, body.bottom)
-        val pose = graphics.pose()
-        pose.pushMatrix()
-        try {
-            pose.translate(0f, (oldScroll - scroll).toFloat())
-            lines.draw(graphics)
-        } finally {
-            pose.popMatrix()
-            graphics.disableScissor()
-        }
-    }
-
-    private fun overview(lines: TextPage, view: ProfileView) {
-        val data = view.data
-        val leveling = leveling()
-        data.skyBlockLevel?.let { lines.pair("skyblock level", ProfileText.level(it)) }
-        data.purse?.let { lines.pair("purse", formatCoins(it)) }
-        data.bank?.let { lines.pair("bank", formatCoins(it)) }
-        lines.pair("networth", formatCoins(view.networth.total))
-        if (leveling != null) {
-            data.skillXp?.let { xp ->
-                val levels = Skill.entries.filterNot { it.cosmetic }.map { skillLevel(it, xp[it] ?: 0.0, data, leveling) }
-                lines.pair("skill average", ProfileText.level(ProfileLeveling.average(levels)))
-            } ?: lines.note("skills api off")
-            data.dungeons?.let { lines.pair("catacombs", ProfileText.level(ProfileLeveling.catacombs(it.catacombsXp, leveling))) }
-            data.hotmXp?.let { lines.pair("heart of the mountain", ProfileText.level(ProfileLeveling.hotm(it, leveling))) }
-        } else {
-            lines.note("levels need the neu repo, still loading")
-        }
-        if (data.slayers.isNotEmpty()) lines.pair("slayer xp", formatCoins(data.slayers.values.sumOf { it.xp }))
-        data.magicalPower?.let { lines.pair("magical power", it.toString()) }
-        data.dungeons?.secrets?.let { lines.pair("secrets", formatCoins(it.toDouble())) }
-        lines.pair("pets", data.pets.size.toString())
-    }
-
-    private fun skills(lines: TextPage, data: ProfileData) {
-        val xp = data.skillXp ?: return lines.note("skills api off")
-        val leveling = leveling() ?: return lines.note("levels need the neu repo, still loading")
-        for (skill in Skill.entries) lines.bar(skill.label, skillLevel(skill, xp[skill] ?: 0.0, data, leveling))
-    }
-
-    private fun skillLevel(skill: Skill, xp: Double, data: ProfileData, leveling: NeuLeveling): LevelProgress {
-        val bonus = when (skill) {
-            Skill.FARMING -> data.farmingCapBonus
-            Skill.TAMING -> data.tamingCapBonus
-            else -> 0
-        }
-        return ProfileLeveling.skill(skill, xp, leveling, bonus)
-    }
-
-    private fun slayers(lines: TextPage, data: ProfileData) {
-        if (data.slayers.isEmpty()) return lines.note("no slayer data")
-        val leveling = leveling()
-        for (slayer in Slayer.entries) {
-            val stats = data.slayers[slayer] ?: continue
-            if (leveling != null) lines.bar(slayer.label, ProfileLeveling.slayer(slayer, stats.xp, leveling))
-            else lines.pair(slayer.label, formatCoins(stats.xp))
-            lines.note(stats.kills.mapIndexed { tier, kills -> "t${tier + 1} $kills" }.joinToString("  "))
-        }
-    }
-
-    private fun dungeons(lines: TextPage, data: ProfileData) {
-        val dungeons = data.dungeons ?: return lines.note("no dungeon data")
-        val leveling = leveling()
-        if (leveling != null) {
-            lines.bar("catacombs", ProfileLeveling.catacombs(dungeons.catacombsXp, leveling))
-            val classLevels = DungeonClass.entries.associateWith { ProfileLeveling.catacombs(dungeons.classXp[it] ?: 0.0, leveling) }
-            for ((dungeonClass, level) in classLevels) {
-                val label = if (dungeonClass == dungeons.selectedClass) "${dungeonClass.key} *" else dungeonClass.key
-                lines.bar(label, level)
-            }
-            lines.pair("class average", ProfileText.level(ProfileLeveling.average(classLevels.values)))
-        }
-        dungeons.secrets?.let { lines.pair("secrets", formatCoins(it.toDouble())) }
-        if (dungeons.floors.isEmpty()) return lines.note("no floor records")
-        lines.gap()
-        lines.columns(listOf("floor", "runs", "fastest", "S", "S+"), UiTheme.muted)
-        for (floor in dungeons.floors) {
-            lines.columns(listOf(floor.label, floor.completions.toString(), time(floor.fastestMs), time(floor.fastestSMs), time(floor.fastestSPlusMs)))
-        }
-    }
-
-    private fun time(millis: Long?): String = millis?.let(::formatDuration) ?: "-"
-
-    private fun collections(lines: TextPage, view: ProfileView) {
-        if (view.data.collections == null) return lines.note("collections api off")
-        if (view.collections.isEmpty()) return lines.note("collection tiers unavailable")
-        for (category in view.collections) {
-            lines.pair(category.name, "${category.maxedCount}/${category.collections.size} maxed")
-        }
-        for (category in view.collections) {
-            lines.gap()
-            lines.header(category.name)
-            for (entry in category.collections) {
-                val tier = if (entry.maxed) "§6${entry.tier}/${entry.maxTier}" else "${entry.tier}/${entry.maxTier}"
-                lines.columns(listOf(entry.definition.name.lowercase(), tier, formatCoins(entry.amount.toDouble())))
-            }
-        }
-    }
-
-    private fun networth(lines: TextPage, networth: Networth) {
-        lines.pair("total", formatCoins(networth.total))
-        lines.gap()
-        for (line in networth.lines.sortedByDescending { it.coins }) lines.pair(line.label, formatCoins(line.coins))
-        lines.gap()
-        lines.note("estimate from current prices, pets priced at their tier")
-    }
-
-    private fun drawInventory(graphics: GuiGraphicsExtractor, view: ProfileView, buttons: MutableList<Button>, mouseX: Int, mouseY: Int) {
-        val kinds = InventoryKind.entries.filter { it in view.inventories }
-        if (kinds.isEmpty()) {
-            drawInventoryStatus(graphics, "no inventory data", body.y, UiTheme.muted)
-            return
-        }
-        if (inventoryKind !in kinds) {
-            inventoryKind = kinds.first()
-            inventoryPage = 0
-            scroll = 0
-        }
-        val kindAreas = ProfileLayout.flow(kinds.map { font.width(it.label) + 8 }, body.x, body.y, body.width, BUTTON_HEIGHT, 2)
-        kindAreas.forEachIndexed { index, area ->
-            buttons += Button(Hit.Inventory(kinds[index]), area, kinds[index].label, kinds[index] == inventoryKind)
-        }
-        var gridTop = kindAreas.maxOf { it.bottom } + 6
-        when (val inventory = view.inventories.getValue(inventoryKind)) {
-            is InventoryView.Unreadable -> drawInventoryStatus(graphics, inventory.reason, gridTop, UiTheme.error)
-            is InventoryView.Pages -> {
-                inventoryPageCount = inventory.pages.size
-                inventoryPage = inventoryPage.coerceIn(0, (inventory.pages.size - 1).coerceAtLeast(0))
-                val paginated = inventory.pages.size > 1
-                val equipped = view.data.wardrobeEquippedSlot?.takeIf { inventoryKind == InventoryKind.WARDROBE }
-                if ((paginated || equipped != null) && gridTop + BUTTON_HEIGHT <= body.bottom) {
-                    var detailsRight = body.right
-                    if (paginated && body.width >= 2 * BUTTON_HEIGHT + 2) {
-                        val label = "${inventoryPage + 1}/${inventory.pages.size}"
-                        val left = body.right - 2 * BUTTON_HEIGHT - 2
-                        if (inventoryPage < inventory.pages.lastIndex) {
-                            buttons += Button(Hit.TurnPage(1), ProfileLayout.Rect(left + BUTTON_HEIGHT + 2, gridTop, BUTTON_HEIGHT, BUTTON_HEIGHT), ">", false)
-                        }
-                        if (inventoryPage > 0) {
-                            buttons += Button(Hit.TurnPage(-1), ProfileLayout.Rect(left, gridTop, BUTTON_HEIGHT, BUTTON_HEIGHT), "<", false)
-                        }
-                        val labelX = left - 4 - font.width(label)
-                        if (labelX >= body.x) {
-                            graphics.text(font, label, labelX, gridTop + 3, UiTheme.muted, false)
-                            detailsRight = labelX - 4
-                        } else detailsRight = left - 4
-                    }
-                    if (equipped != null) {
-                        val label = fitText("equipped slot $equipped", detailsRight - body.x)
-                        graphics.text(font, label, body.x, gridTop + 3, UiTheme.muted, false)
-                    }
-                    gridTop += BUTTON_HEIGHT + 4
+                if (page == ProfilePage.INVENTORY) {
+                    val inv = view.inventories[inventoryKind] as? InventoryView.Pages
+                    inventoryPageCount = inv?.pages?.size ?: 0
                 }
-                val stacks = inventory.pages.getOrNull(inventoryPage).orEmpty()
-                val viewport = ProfileLayout.Rect(body.x, gridTop, body.width, (body.bottom - gridTop).coerceAtLeast(0))
-                drawGrid(graphics, stacks, viewport, mouseX, mouseY, emptyText = "empty")
+                val padX = 14f
+                val padY = 12f
+                val content = UiRect(bodyArea.x + padX, bodyArea.y + padY, (bodyArea.w - padX * 2f - UiScroll.CONTENT_GUTTER).coerceAtLeast(0f), (bodyArea.h - padY * 2f).coerceAtLeast(0f))
+                val clip = bodyArea.inset(1f)
+                val scrollOffset = contentScroll.offset
+                var totalHeight = 0f
+                draw.clipped(clip) {
+                    val ctx = ProfilePageContext(
+                        draw = draw,
+                        overlay = overlay,
+                        view = view,
+                        repo = repo,
+                        skin = skin,
+                        content = content,
+                        clip = clip,
+                        scrollOffset = scrollOffset,
+                        avatarYaw = avatarYaw,
+                        showArmor = showArmor,
+                        dungeonFilter = dungeonFilter,
+                        collectionCategory = collectionCategory,
+                        inventoryKind = inventoryKind,
+                        inventoryPage = inventoryPage,
+                        petSort = petSort,
+                        overview = overview,
+                        editingOverview = editingOverview,
+                        addHit = { box, action -> hits += HitTarget(box, action) },
+                        setAvatarBox = { avatarBox = it },
+                        onToggleArmor = { showArmor = !showArmor },
+                        onDungeonFilter = {
+                            dungeonFilter = it
+                            contentScroll.reset()
+                        },
+                        onCollectionCategory = {
+                            collectionCategory = it
+                            contentScroll.reset()
+                        },
+                        onInventoryKind = {
+                            inventoryKind = it
+                            inventoryPage = 0
+                            contentScroll.reset()
+                        },
+                        onInventoryPage = {
+                            inventoryPage = it.coerceAtLeast(0)
+                            contentScroll.reset()
+                        },
+                        onPetSort = {
+                            petSort = it
+                            contentScroll.reset()
+                        },
+                        onOpen = { destination ->
+                            destination.inventory?.let(::selectInventoryKind)
+                            selectPage(destination.page)
+                        },
+                    )
+                    totalHeight = when (page) {
+                        ProfilePage.OVERVIEW -> ProfilePages.drawOverview(ctx)
+                        ProfilePage.SKILLS -> ProfilePages.drawSkills(ctx)
+                        ProfilePage.SLAYERS -> ProfilePages.drawSlayers(ctx)
+                        ProfilePage.DUNGEONS -> ProfilePages.drawDungeons(ctx)
+                        ProfilePage.COLLECTIONS -> ProfilePages.drawCollections(ctx)
+                        ProfilePage.INVENTORY -> ProfilePages.drawInventory(ctx)
+                        ProfilePage.PETS -> ProfilePages.drawPets(ctx)
+                        ProfilePage.NETWORTH -> ProfilePages.drawNetworth(ctx)
+                    }
+                }
+                contentScroll.layout(bodyArea, totalHeight + padY * 2f, seconds, trackInset = 8f)
+                contentScroll.draw(draw)
             }
         }
     }
 
-    private fun drawInventoryStatus(graphics: GuiGraphicsExtractor, message: String, y: Int, color: Int) {
-        if (y + font.lineHeight <= body.bottom) graphics.text(font, fitText(message, body.width), body.x, y, color, false)
-    }
-
-    private fun drawGrid(
-        graphics: GuiGraphicsExtractor, stacks: List<ItemStack>, viewport: ProfileLayout.Rect, mouseX: Int, mouseY: Int, emptyText: String,
-    ) {
-        scrollArea = viewport
-        if (stacks.all { it.isEmpty }) {
-            drawInventoryStatus(graphics, emptyText, viewport.y, UiTheme.muted)
-            return
+    private fun drawCenteredStatus(draw: UiDraw, bodyArea: UiRect, title: String, subtitle: String, isError: Boolean, showRetry: Boolean) {
+        val h = if (showRetry) 144f else 112f
+        val card = UiRect(bodyArea.cx - 180f, bodyArea.cy - h / 2f, 360f, h)
+        draw.outlined(card, UiTheme.raised, if (isError) ProfileColors.withAlpha(UiTheme.error, 0x60) else UiTheme.divider, UiTheme.panelRadius)
+        val iconCircle = UiRect(card.cx - 16f, card.y + 18f, 32f, 32f)
+        val tint = if (isError) UiTheme.error else UiTheme.muted
+        draw.outlined(iconCircle, ProfileColors.withAlpha(tint, 0x22), ProfileColors.withAlpha(tint, 0x60), 16f)
+        draw.icon(if (isError) UiIcon.CLOSE else UiIcon.USERS, iconCircle.cx, iconCircle.cy, tint, 14f)
+        draw.centered(title, UiRect(card.x + 14f, card.y + 58f, card.w - 28f, 22f), if (isError) UiTheme.error else UiTheme.text, 14f, strong = true)
+        draw.centered(subtitle, UiRect(card.x + 14f, card.y + 82f, card.w - 28f, 18f), UiTheme.muted, 11.5f)
+        if (showRetry) {
+            retryCardBtnBox = UiRect(card.cx - 48f, card.bottom - 38f, 96f, 26f)
+            draw.primaryButton(retryCardBtnBox, "Retry")
         }
-        if (viewport.height <= 0 || viewport.width < ProfileLayout.SLOT) return
-        val columns = ProfileLayout.columns(viewport.width, ProfileLayout.SLOT, INVENTORY_COLUMNS)
-        val rows = Math.ceilDiv(stacks.size, columns)
-        scrollLimit = (rows * ProfileLayout.SLOT - viewport.height).coerceAtLeast(0)
-        scroll = scroll.coerceIn(0, scrollLimit)
-        val first = scroll / ProfileLayout.SLOT * columns
-        val end = minOf(stacks.size, Math.ceilDiv(scroll + viewport.height, ProfileLayout.SLOT) * columns)
-        val mouseInGrid = viewport.contains(mouseX, mouseY)
-        var hovered: ItemStack? = null
-        graphics.enableScissor(viewport.x, viewport.y, viewport.right, viewport.bottom)
-        try {
-            for (index in first until end) {
-                val stack = stacks[index]
-                val cell = ProfileLayout.cell(index, columns, viewport.x, viewport.y - scroll)
-                graphics.fill(cell.x, cell.y, cell.right - 1, cell.bottom - 1, UiTheme.input)
-                if (stack.isEmpty) continue
-                graphics.item(stack, cell.x + 1, cell.y + 1)
-                graphics.itemDecorations(font, stack, cell.x + 1, cell.y + 1)
-                if (mouseInGrid && cell.contains(mouseX, mouseY)) hovered = stack
-            }
-        } finally {
-            graphics.disableScissor()
-        }
-        hovered?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
-        val x = event.x().toInt()
-        val y = event.y().toInt()
-        val hit = buttons.firstOrNull { it.area.contains(x, y) }?.hit ?: return super.mouseClicked(event, doubleClick)
-        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && hit == Hit.NextProfile) {
+        val x = toUi(event.x())
+        val y = toUi(event.y())
+        val button = event.button()
+
+        val dropdown = profileDropdown
+        if (dropdown != null) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT && dropdownBox.contains(x, y)) {
+                dropdown.optionAt(x, y)?.let { picked ->
+                    val index = profileOptionLabels.indexOf(picked)
+                    if (index >= 0) selectProfile(index)
+                }
+                profileDropdown = null
+                return true
+            }
+            profileDropdown = null
+            if (profileBtnBox.contains(x, y)) return true
+        }
+
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT && profileBtnBox.contains(x, y)) {
             cycleProfile(-1)
             return true
         }
-        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
-        clearFocus()
-        when (hit) {
-            Hit.Lookup -> submitName()
-            is Hit.Page -> {
-                page = hit.page
-                scroll = 0
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
+
+        if (searchBox.contains(x, y)) {
+            searchInput.focus(x, UiTextInput.content(searchBox, icon = true))
+            searchInput.active = true
+            return true
+        }
+        searchInput.active = false
+
+        when {
+            closeBtnBox.contains(x, y) -> onClose()
+            lookupBtnBox.contains(x, y) -> submitName()
+            refreshBtnBox.contains(x, y) -> submitRefresh()
+            editBtnBox.contains(x, y) -> toggleOverviewEditing()
+            retryCardBtnBox.contains(x, y) -> submitRefresh()
+            profileBtnBox.contains(x, y) -> toggleProfileDropdown()
+            contentScroll.click(x, y) -> Unit
+            avatarBox.contains(x, y) -> {
+                draggingAvatar = true
+                lastDragX = x
             }
-            is Hit.Inventory -> {
-                inventoryKind = hit.kind
-                inventoryPage = 0
-                scroll = 0
-            }
-            Hit.NextProfile -> cycleProfile(1)
-            is Hit.TurnPage -> {
-                inventoryPage += hit.step
-                scroll = 0
+            else -> {
+                val target = hits.lastOrNull { it.box.contains(x, y) } ?: return false
+                target.action()
             }
         }
         return true
     }
 
-    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
-        if (scrollY == 0.0 || !scrollArea.contains(mouseX.toInt(), mouseY.toInt())) {
-            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+    override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        val x = toUi(event.x())
+        val y = toUi(event.y())
+        if (draggingAvatar) {
+            avatarYaw += (x - lastDragX) * 1.15f
+            lastDragX = x
+            return true
         }
-        if (page == ProfilePage.INVENTORY && inventoryPageCount > 1 && scrollLimit == 0) {
+        return contentScroll.drag(y)
+    }
+
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        val wasDragging = draggingAvatar
+        draggingAvatar = false
+        return wasDragging || contentScroll.release()
+    }
+
+    override fun mouseScrolled(x: Double, y: Double, scrollX: Double, scrollY: Double): Boolean {
+        val px = toUi(x)
+        val py = toUi(y)
+        val dropdown = profileDropdown
+        if (dropdown != null && dropdownBox.contains(px, py)) {
+            dropdown.scroll(scrollY)
+            return true
+        }
+        if (contentScroll.wheel(px, py, scrollY)) return true
+        if (page == ProfilePage.INVENTORY && inventoryPageCount > 1 && contentViewport.contains(px, py) && scrollY != 0.0) {
             inventoryPage = (inventoryPage + if (scrollY > 0) -1 else 1).coerceIn(0, inventoryPageCount - 1)
             return true
         }
-        if (scrollLimit == 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
-        scroll = (scroll - (scrollY * SCROLL_STEP).roundToInt()).coerceIn(0, scrollLimit)
-        return true
-    }
-
-    private fun cycleProfile(step: Int) {
-        val count = (load as? ProfileLoad.Ready)?.loaded?.profiles?.size ?: return
-        profileIndex = ProfileLayout.cycle(profileIndex, step, count)
-        inventoryPage = 0
-        scroll = 0
-    }
-
-    private fun submitName() {
-        val name = playerName.value.trim()
-        if (ProfileNames.valid(name)) lookup(name) else {
-            nameError = "enter a valid player name"
-            setFocused(playerName)
-        }
+        return false
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
         val key = event.key()
-        if (event.hasControlDown() && key == InputConstants.KEY_F) {
-            setFocused(playerName)
-            playerName.moveCursorToEnd(false)
-            playerName.setHighlightPos(0)
+        val dropdown = profileDropdown
+        if (dropdown != null) {
+            when {
+                event.isEscape -> profileDropdown = null
+                key == InputConstants.KEY_UP -> dropdown.move(-1)
+                key == InputConstants.KEY_DOWN -> dropdown.move(1)
+                event.isConfirmation -> {
+                    val idx = profileOptionLabels.indexOf(dropdown.focusedOption)
+                    if (idx >= 0) selectProfile(idx)
+                    profileDropdown = null
+                }
+                else -> return false
+            }
             return true
         }
-        if (playerName.isFocused) {
-            if (event.isConfirmation) submitName() else if (event.isEscape || key == InputConstants.KEY_TAB) clearFocus() else return super.keyPressed(event)
+        if (event.hasControlDown() && key == InputConstants.KEY_F) {
+            searchInput.selectAll()
+            return true
+        }
+        if (searchInput.active) {
+            when {
+                event.isConfirmation -> {
+                    searchInput.active = false
+                    submitName()
+                }
+                event.isEscape || key == InputConstants.KEY_TAB -> searchInput.active = false
+                else -> {
+                    val before = searchInput.value
+                    if (searchInput.key(event)) {
+                        if (before != searchInput.value) nameError = null
+                        return true
+                    }
+                    return false
+                }
+            }
+            return true
+        }
+        if (editingOverview && event.isEscape) {
+            editingOverview = false
             return true
         }
         if (load is ProfileLoad.Failed && event.isConfirmation) {
-            submitName()
+            submitRefresh()
             return true
         }
         if (minecraft.options.keyInventory.matches(event)) {
@@ -484,24 +613,23 @@ internal class ProfileViewerScreen(
         if (load is ProfileLoad.Ready) {
             when (key) {
                 in InputConstants.KEY_1 until InputConstants.KEY_1 + ProfilePage.entries.size -> {
-                    page = ProfilePage.entries[key - InputConstants.KEY_1]
-                    scroll = 0
+                    selectPage(ProfilePage.entries[key - InputConstants.KEY_1])
                 }
                 InputConstants.KEY_TAB -> {
-                    page = ProfilePage.entries[ProfileLayout.cycle(page.ordinal, if (event.hasShiftDown()) -1 else 1, ProfilePage.entries.size)]
-                    scroll = 0
+                    val next = ProfileLayout.cycle(page.ordinal, if (event.hasShiftDown()) -1 else 1, ProfilePage.entries.size)
+                    selectPage(ProfilePage.entries[next])
                 }
                 InputConstants.KEY_LEFT, InputConstants.KEY_RIGHT -> {
                     val step = if (key == InputConstants.KEY_LEFT) -1 else 1
                     if (page == ProfilePage.INVENTORY && inventoryPageCount > 1 && !event.hasShiftDown()) {
                         inventoryPage = (inventoryPage + step).coerceIn(0, inventoryPageCount - 1)
-                        scroll = 0
+                        contentScroll.reset()
                     } else cycleProfile(step)
                 }
                 InputConstants.KEY_UP, InputConstants.KEY_DOWN, InputConstants.KEY_PAGEUP, InputConstants.KEY_PAGEDOWN -> {
-                    val amount = if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) SCROLL_STEP else scrollArea.height
-                    val step = if (key == InputConstants.KEY_UP || key == InputConstants.KEY_PAGEUP) -amount else amount
-                    scroll = (scroll + step).coerceIn(0, scrollLimit)
+                    val amount = if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) 1.5 else 6.0
+                    val dir = if (key == InputConstants.KEY_UP || key == InputConstants.KEY_PAGEUP) amount else -amount
+                    contentScroll.wheel(contentViewport.cx, contentViewport.cy, dir)
                 }
                 else -> return super.keyPressed(event)
             }
@@ -510,90 +638,81 @@ internal class ProfileViewerScreen(
         return super.keyPressed(event)
     }
 
-    private fun fitText(text: String, width: Int): String = when {
-        width <= 0 -> ""
-        font.width(text) <= width -> text
-        font.width("…") >= width -> font.plainSubstrByWidth(text, width)
-        else -> font.plainSubstrByWidth(text, width - font.width("…")) + "…"
+    override fun charTyped(event: CharacterEvent): Boolean {
+        if (!searchInput.active) return false
+        if (searchInput.value.length >= MAX_NAME_LENGTH) return true
+        val before = searchInput.value
+        if (!searchInput.type(event)) return false
+        if (searchInput.value.length > MAX_NAME_LENGTH) searchInput.replace(searchInput.value.take(MAX_NAME_LENGTH))
+        if (before != searchInput.value) nameError = null
+        return true
     }
 
-    private inner class TextPage(private val x: Int, private val top: Int, private val width: Int) {
-        private val draws = ArrayList<(GuiGraphicsExtractor) -> Unit>()
-        private var y = top
+    override fun removed() {
+        searchInput.active = false
+        draggingAvatar = false
+        contentScroll.release()
+        super.removed()
+    }
 
-        val height: Int get() = y - top
-
-        fun pair(label: String, value: String) {
-            split(label, value, UiTheme.secondary, UiTheme.text)
-            y += LINE
+    private fun toggleProfileDropdown() {
+        val ready = load as? ProfileLoad.Ready ?: return
+        val profiles = ready.loaded.profiles
+        if (profiles.size <= 1) return
+        if (profileDropdown != null) {
+            profileDropdown = null
+            return
         }
-
-        fun header(text: String) {
-            val rowY = y
-            draws += { graphics -> graphics.text(font, fitText(text, width), x, rowY, UiTheme.text, false) }
-            y += LINE
+        val labels = profiles.mapIndexed { index, profile ->
+            val lvl = profile.skyBlockLevel?.let { " · Lvl ${ProfileText.level(it)}" }.orEmpty()
+            val suffix = if (profiles.count { it.label == profile.label } > 1) " #${index + 1}" else ""
+            "${profile.label}$suffix$lvl"
         }
+        profileOptionLabels = labels
+        profileDropdown = DropdownPopup(labels) { labels.getOrElse(profileIndex) { "" } }
+    }
 
-        fun note(text: String) {
-            val rowY = y
-            draws += { graphics -> graphics.text(font, fitText(text, width), x, rowY, UiTheme.muted, false) }
-            y += LINE
+    private fun selectProfile(index: Int) {
+        val count = (load as? ProfileLoad.Ready)?.loaded?.profiles?.size ?: return
+        if (index !in 0 until count) return
+        profileIndex = index
+        inventoryPage = 0
+        collectionCategory = null
+        contentScroll.reset()
+    }
+
+    private fun cycleProfile(step: Int) {
+        val count = (load as? ProfileLoad.Ready)?.loaded?.profiles?.size ?: return
+        selectProfile(ProfileLayout.cycle(profileIndex, step, count))
+    }
+
+    private fun submitName() {
+        val name = searchInput.value.trim()
+        if (ProfileNames.valid(name)) {
+            nameError = null
+            lookup(name)
+        } else {
+            nameError = "Enter a valid player name"
+            searchInput.active = true
         }
+    }
 
-        fun gap() {
-            y += LINE / 2
+    private fun submitRefresh() {
+        val name = searchInput.value.trim().ifEmpty { load.name }
+        if (ProfileNames.valid(name)) {
+            nameError = null
+            refresh(name)
+        } else {
+            nameError = "Enter a valid player name"
+            searchInput.active = true
         }
-
-        fun columns(values: List<String>, color: Int = UiTheme.secondary) {
-            val rowY = y
-            val columnWidth = width / values.size.coerceAtLeast(1)
-            draws += { graphics ->
-                values.forEachIndexed { index, value ->
-                    graphics.text(font, fitText(value, columnWidth - 4), x + index * columnWidth, rowY, color, false)
-                }
-            }
-            y += LINE
-        }
-
-        fun bar(label: String, level: LevelProgress) {
-            val rowY = y
-            val detail = if (level.maxed) "maxed, ${formatCoins(level.xp)}" else
-                "${formatCoins(level.xp)}, ${formatCoins(level.xpToNext ?: 0.0)} to next"
-            split("$label ${ProfileText.level(level)}", detail, UiTheme.text, UiTheme.muted)
-            draws += { graphics ->
-                val barY = rowY + LINE
-                val filled = if (level.maxed) width else (width * level.progress).roundToInt()
-                graphics.roundedFill(x, barY, x + width, barY + BAR, UiTheme.input, RoundedBoxes.CONTROL_RADIUS)
-                graphics.roundedFill(x, barY, x + filled, barY + BAR, if (level.maxed) MAXED_COLOR else UiTheme.accent, RoundedBoxes.CONTROL_RADIUS)
-            }
-            y += LINE + BAR + 4
-        }
-
-        private fun split(label: String, value: String, labelColor: Int, valueColor: Int) {
-            val rowY = y
-            draws += { graphics ->
-                val right = fitText(value, width / 2)
-                val rightX = x + width - font.width(right)
-                val left = fitText(label, rightX - x - 4)
-                graphics.text(font, left, x, rowY, labelColor, false)
-                graphics.text(font, right, rightX, rowY, valueColor, false)
-            }
-        }
-
-        fun draw(graphics: GuiGraphicsExtractor) = draws.forEach { it(graphics) }
     }
 
     private companion object {
-        const val MARGIN = 8
-        const val MAX_WIDTH = 420
-        const val PADDING = 6
-        const val HEADER = 41
-        const val BUTTON_HEIGHT = 14
-        const val LINE = 11
-        const val BAR = 3
-        const val UNDERLINE_INSET = RoundedBoxes.CONTROL_RADIUS.toInt()
-        const val SCROLL_STEP = 22
-        const val INVENTORY_COLUMNS = 9
-        val MAXED_COLOR = 0xFFE0B341.toInt()
+        const val FRAME_WIDTH = 880f
+        const val FRAME_HEIGHT = 532f
+        const val HEADER_HEIGHT = 48f
+        const val SIDEBAR_WIDTH = 188f
+        const val MAX_NAME_LENGTH = 16
     }
 }

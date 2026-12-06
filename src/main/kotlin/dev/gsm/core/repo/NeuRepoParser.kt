@@ -36,6 +36,7 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
     private var misc = NeuMiscConstants()
     private var leveling = NeuLeveling()
     private var petLeveling = NeuPetLeveling()
+    private var petNumbers: Map<String, Map<String, NeuPetNumbers>> = emptyMap()
     private var fairySouls: Map<String, List<NeuCoordinate>> = emptyMap()
     private val miningBlocks = ArrayList<NeuMiningBlock>()
     var skippedFiles = 0
@@ -65,6 +66,7 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
                 FAIRY_SOULS -> fairySouls = NeuRepoParser.fairySouls(root)
                 LEVELING -> leveling = NeuRepoParser.leveling(root)
                 PETS -> petLeveling = NeuRepoParser.petLeveling(root)
+                PET_NUMS -> petNumbers = NeuRepoParser.petNumbers(root)
                 else -> {
                     val parsed = NeuRepoParser.item(root)
                     items[parsed.item.id] = parsed.item
@@ -90,7 +92,7 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
         val itemOverlays = overlays.filterKeys(items::containsKey).mapValues { it.value.overlay }
         return NeuRepoIndex(
             version, items.toMap(), recipes.toList(), reforgeStones, starUpgrades, gemstoneSlotCosts,
-            misc, leveling, petLeveling, fairySouls, miningBlocks.toList(), itemOverlays = itemOverlays,
+            misc, leveling, petLeveling, fairySouls, miningBlocks.toList(), itemOverlays = itemOverlays, petNumbers = petNumbers,
         )
     }
 
@@ -101,8 +103,9 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
         const val MISC = "constants/misc.json"
         const val LEVELING = "constants/leveling.json"
         const val PETS = "constants/pets.json"
+        const val PET_NUMS = "constants/petnums.json"
         const val FAIRY_SOULS = "constants/fairy_souls.json"
-        val constantFiles = setOf(REFORGE_STONES, ESSENCE_COSTS, GEMSTONE_COSTS, MISC, LEVELING, PETS, FAIRY_SOULS)
+        val constantFiles = setOf(REFORGE_STONES, ESSENCE_COSTS, GEMSTONE_COSTS, MISC, LEVELING, PETS, PET_NUMS, FAIRY_SOULS)
         val itemPath = Regex("""items/[^/]+\.json""")
         val overlayPath = Regex("""itemsOverlay/(\d+)/([^/]+)\.snbt""")
         val miningBlockPath = Regex("""mining/blocks/(?:[^/]+/)*[^/]+\.json""")
@@ -314,6 +317,42 @@ internal object NeuRepoParser {
             maxLevels = custom.mapNotNull { (type, value) -> value.number("max_level")?.toInt()?.let { type to it } }.toMap(),
         )
     }
+
+    fun petNumbers(root: JsonObject): Map<String, Map<String, NeuPetNumbers>> = buildMap {
+        for ((petId, tiersEl) in root) {
+            val tiersObj = tiersEl as? JsonObject ?: continue
+            val tiers = buildMap {
+                for ((tier, dataEl) in tiersObj) {
+                    val data = dataEl as? JsonObject ?: continue
+                    val low = data["1"] as? JsonObject ?: continue
+                    val high = data["100"] as? JsonObject ?: low
+                    val curve = data.string("stats_levelling_curve")?.split(':')
+                    val minLvl = curve?.getOrNull(0)?.toIntOrNull() ?: 1
+                    val maxLvl = curve?.getOrNull(1)?.toIntOrNull() ?: 100
+                    put(
+                        tier,
+                        NeuPetNumbers(
+                            statsLow = low.doubleMap("statNums"),
+                            statsHigh = high.doubleMap("statNums"),
+                            otherLow = low.doubleList("otherNums"),
+                            otherHigh = high.doubleList("otherNums"),
+                            minLevel = minLvl,
+                            maxLevel = maxLvl,
+                        ),
+                    )
+                }
+            }
+            if (tiers.isNotEmpty()) put(petId, tiers)
+        }
+    }
+
+    private fun JsonObject.doubleList(key: String): List<Double> =
+        (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.let { p -> p.doubleOrNull ?: p.contentOrNull?.toDoubleOrNull() }?.takeIf(Double::isFinite) }
+
+    private fun JsonObject.doubleMap(key: String): Map<String, Double> =
+        (this[key] as? JsonObject).orEmpty().mapNotNull { (name, value) ->
+            (value as? JsonPrimitive)?.let { p -> p.doubleOrNull ?: p.contentOrNull?.toDoubleOrNull() }?.takeIf(Double::isFinite)?.let { name to it }
+        }.toMap()
 
     private fun JsonObject.longList(key: String): List<Long> =
         (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }

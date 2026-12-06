@@ -18,6 +18,7 @@ internal data class LegacyItem(
     val skullTexture: String?,
     val color: Int?,
     val glint: Boolean,
+    val legacyItemId: Int? = null,
 )
 
 internal sealed interface DecodedInventory {
@@ -62,6 +63,7 @@ internal object ProfileNbt {
             skullTexture = skullTexture(data),
             color = display.getInt("color").orElse(null),
             glint = data.contains("ench"),
+            legacyItemId = tag.getShort("id").orElse(null)?.toInt()?.takeIf { it > 0 },
         )
     }
 

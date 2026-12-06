@@ -5,43 +5,65 @@ import com.mojang.authlib.GameProfile
 import com.mojang.authlib.properties.Property
 import com.mojang.authlib.properties.PropertyMap
 import dev.gsm.core.repo.NeuPetLeveling
+import dev.gsm.core.repo.NeuPetNumbers
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.CraftCostCalculator
 import dev.gsm.features.economy.ItemModifiers
 import dev.gsm.features.economy.ItemPrices
 import dev.gsm.features.economy.ItemValueEstimator
 import dev.gsm.features.economy.ItemValueRules
+import dev.gsm.features.general.EnchantRepo
 import dev.gsm.features.general.itemlist.RepoItemStacks
 import dev.gsm.util.formatCoins
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponents
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
+import net.minecraft.network.chat.Style
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.DyedItemColor
 import net.minecraft.world.item.component.ItemLore
 import net.minecraft.world.item.component.ResolvableProfile
+import net.minecraft.world.item.component.TooltipDisplay
 import java.util.Locale
 import java.util.UUID
 
 internal object ProfileItemStacks {
     private const val TEXTURES = "textures"
+    private val hiddenVanillaTooltip: TooltipDisplay by lazy {
+        TooltipDisplay.DEFAULT
+            .withHidden(DataComponents.ATTRIBUTE_MODIFIERS, true)
+            .withHidden(DataComponents.DYED_COLOR, true)
+            .withHidden(DataComponents.ENCHANTMENTS, true)
+            .withHidden(DataComponents.STORED_ENCHANTMENTS, true)
+            .withHidden(DataComponents.UNBREAKABLE, true)
+            .withHidden(DataComponents.TRIM, true)
+            .withHidden(DataComponents.CAN_BREAK, true)
+            .withHidden(DataComponents.CAN_PLACE_ON, true)
+    }
 
     fun stack(item: LegacyItem, index: NeuRepoIndex?): ItemStack {
         val repoId = repoId(item)
         val stack = when {
             index != null && repoId != null && index.item(repoId) != null -> RepoItemStacks.stack(index, repoId).copyWithCount(item.count)
             item.skullTexture != null -> ItemStack(Items.PLAYER_HEAD, item.count)
+            item.legacyItemId != null -> ItemStack(legacyVanillaItem(item.legacyItemId), item.count)
             else -> ItemStack(Items.BARRIER, item.count)
         }
+        val loreLines = if (item.lore.isNotEmpty()) item.lore else synthesizedLore(item.extra)
         stack.set(DataComponents.CUSTOM_NAME, plain(item.name))
-        stack.set(DataComponents.LORE, ItemLore(item.lore.map(::plain)))
+        stack.set(DataComponents.LORE, ItemLore(loreLines.map(::plain)))
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(item.extra))
+        stack.set(DataComponents.TOOLTIP_DISPLAY, hiddenVanillaTooltip)
         if (item.skullTexture != null && stack.`is`(Items.PLAYER_HEAD)) stack.set(DataComponents.PROFILE, profile(item.skullTexture))
         if (item.color != null) stack.set(DataComponents.DYED_COLOR, DyedItemColor(item.color))
         if (item.glint) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
@@ -49,23 +71,160 @@ internal object ProfileItemStacks {
     }
 
     fun pet(pet: PetStats, level: LevelProgress?, index: NeuRepoIndex?): ItemStack {
-        val repoId = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)
-        val stack = if (index != null && repoId != null && index.item(repoId) != null) RepoItemStacks.stack(index, repoId).copy()
+        val repoId = petRepoId(pet, index)
+        val basePetId = basePetRepoId(pet, index)
+        val stack = if (index != null && repoId != null) RepoItemStacks.stack(index, repoId).copy()
         else ItemStack(Items.BONE)
-        val rarity = pet.tier.lowercase().replace('_', ' ')
-        val levelText = level?.let { "[lvl ${it.level}] " }.orEmpty()
-        stack.set(DataComponents.CUSTOM_NAME, plain("${ProfileText.rarityColor(pet.tier)}$levelText${ProfileText.titleCase(pet.type)}"))
-        stack.set(DataComponents.LORE, ItemLore(buildList {
-            add(plain("§7$rarity"))
-            add(plain("§7xp §f${formatCoins(pet.xp)}"))
-            if (level != null && !level.maxed) add(plain("§7progress §f${ProfileText.percent(level.progress)}"))
-            pet.heldItem?.let { add(plain("§7held §f${ProfileText.titleCase(it.removePrefix("PET_ITEM_"))}")) }
-            pet.skin?.let { add(plain("§7skin §f${ProfileText.titleCase(it)}")) }
-            if (pet.active) add(plain("§aactive"))
-        }))
+        val baseNeu = if (index != null && basePetId != null) index.item(basePetId) else null
+        val rarityLabel = pet.tier.uppercase(Locale.ROOT).replace('_', ' ')
+        val rarityColor = ProfileText.rarityColor(pet.tier)
+        val levelText = level?.let { "§7[Lvl ${it.level}] " }.orEmpty()
+        val displayName = pet.type.split('_').filter(String::isNotEmpty)
+            .joinToString(" ") { it.lowercase(Locale.ROOT).replaceFirstChar(Char::titlecase) }
+        stack.set(DataComponents.CUSTOM_NAME, plain("$levelText$rarityColor$displayName"))
+        stack.set(DataComponents.TOOLTIP_DISPLAY, hiddenVanillaTooltip)
+
+        val petExtra = CompoundTag().apply {
+            putString("id", "PET")
+            val heldJson = pet.heldItem?.let { ""","heldItem":"$it"""" }.orEmpty()
+            putString("petInfo", """{"type":"${pet.type}","tier":"${pet.tier}","exp":${pet.xp}$heldJson}""")
+        }
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(petExtra))
+
+        val lore = buildList {
+            baseNeu?.lore?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
+            val numbers = index?.petNumbers?.get(pet.type.uppercase(Locale.ROOT))?.let { tiers ->
+                tiers[pet.tier.uppercase(Locale.ROOT)] ?: tiers.values.firstOrNull()
+            }
+            val body = baseNeu?.lore?.let { resolvePetLore(it, numbers, level?.level ?: 1) }.orEmpty()
+            if (body.isNotEmpty()) {
+                add("")
+                addAll(body)
+            }
+            pet.heldItem?.let { heldId ->
+                add("")
+                val heldName = index?.item(heldId)?.displayName ?: "§a${ProfileText.titleCase(heldId.removePrefix("PET_ITEM_"))}"
+                add("§6Held Item: $heldName")
+            }
+            pet.skin?.let { skinId ->
+                val fullId = if (skinId.startsWith("PET_SKIN_")) skinId else "PET_SKIN_$skinId"
+                val skinName = index?.item(fullId)?.displayName ?: "§d${ProfileText.titleCase(skinId)}"
+                add("§7Skin: $skinName")
+            }
+            add("")
+            if (level != null && level.maxed) {
+                add("§bMAX LEVEL")
+                add("§8Total XP: ${formatCoins(pet.xp)}")
+            } else if (level != null) {
+                add("§7Progress to Level ${level.level + 1}: §e${ProfileText.percent(level.progress)}")
+                val filled = (level.progress * 20).toInt().coerceIn(0, 20)
+                add("§2${"━".repeat(filled)}§f${"━".repeat(20 - filled)} §e${formatCoins(pet.xp)} §7(${formatCoins(level.xpToNext ?: 0.0)} left)")
+            } else {
+                add("§7XP: §f${formatCoins(pet.xp)}")
+            }
+            if (pet.active) add("§aCurrently Active")
+            add("")
+            add("$rarityColor§l$rarityLabel PET")
+        }
+        stack.set(DataComponents.LORE, ItemLore(lore.map(::plain)))
         if (pet.active) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
         return stack
     }
+
+    private fun basePetRepoId(pet: PetStats, index: NeuRepoIndex?): String? {
+        if (index == null) return null
+        val exact = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)
+        if (exact != null && index.item(exact) != null) return exact
+        val type = pet.type.uppercase(Locale.ROOT)
+        for (tier in fallbackPetTiers) {
+            val candidate = "$type;$tier"
+            if (index.item(candidate) != null) return candidate
+        }
+        return null
+    }
+
+    private val petStatPlaceholder = Regex("""\{([A-Za-z_]+)\}""")
+    private val petOtherPlaceholder = Regex("""\{(\d+)\}""")
+
+    internal fun resolvePetLore(neuLore: List<String>, numbers: NeuPetNumbers?, level: Int): List<String> {
+        val out = ArrayList<String>()
+        for (raw in neuLore.drop(1)) {
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("§eRight-click") || trimmed.startsWith("§8Can be upgraded") || trimmed.endsWith("PET")) break
+            if (trimmed.isEmpty()) {
+                if (out.isNotEmpty() && out.last().isNotEmpty()) out += ""
+                continue
+            }
+            var line = raw
+            if (numbers != null) {
+                line = petStatPlaceholder.replace(line) { m ->
+                    numbers.stat(m.groupValues[1], level)?.let(::formatPetNumber) ?: m.value
+                }
+                line = petOtherPlaceholder.replace(line) { m ->
+                    m.groupValues[1].toIntOrNull()?.let { numbers.other(it, level) }?.let(::formatPetNumber) ?: m.value
+                }
+            }
+            if ('{' in line && '}' in line) continue
+            out += line
+        }
+        while (out.isNotEmpty() && out.last().isEmpty()) out.removeLast()
+        return out
+    }
+
+    private fun formatPetNumber(value: Double): String {
+        val rounded = kotlin.math.round(value)
+        if (kotlin.math.abs(value - rounded) < 0.005) return rounded.toLong().toString()
+        val pattern = if (kotlin.math.abs(value) < 1.0) "%.2f" else "%.1f"
+        return pattern.format(Locale.US, value).trimEnd('0').trimEnd('.')
+    }
+
+    internal fun synthesizedLore(extra: CompoundTag): List<String> {
+        val enchants = extra.getCompound("enchantments").orElse(null) ?: return emptyList()
+        if (enchants.isEmpty) return emptyList()
+        val entries = enchants.keySet().mapNotNull { key ->
+            val lvl = enchants.getInt(key).orElse(0)
+            if (lvl <= 0) null else key to lvl
+        }.sortedWith(compareByDescending<Pair<String, Int>> { it.first.startsWith("ultimate_") }.thenBy { it.first })
+        val catalog = EnchantRepo.catalog.value
+        return entries.chunked(3).map { chunk ->
+            chunk.joinToString("§9, ") { (key, lvl) ->
+                val ultimate = key.startsWith("ultimate_")
+                val clean = catalog?.displayName(key) ?: run {
+                    val base = if (key == "ultimate_wise" || key == "ultimate_jerry") key else key.removePrefix("ultimate_")
+                    base.split('_').filter(String::isNotEmpty)
+                        .joinToString(" ") { it.replaceFirstChar(Char::titlecase) }
+                }
+                val prefix = if (ultimate) "§d§l" else "§9"
+                "$prefix$clean ${romanNumeral(lvl)}"
+            }
+        }
+    }
+
+    private fun romanNumeral(value: Int): String = when (value) {
+        1 -> "I"; 2 -> "II"; 3 -> "III"; 4 -> "IV"; 5 -> "V"
+        6 -> "VI"; 7 -> "VII"; 8 -> "VIII"; 9 -> "IX"; 10 -> "X"
+        else -> value.toString()
+    }
+
+    internal fun petRepoId(pet: PetStats, index: NeuRepoIndex?): String? {
+        if (index == null) return null
+        val skin = pet.skin?.uppercase(Locale.ROOT)
+        if (!skin.isNullOrBlank()) {
+            val skinId = if (skin.startsWith("PET_SKIN_")) skin else "PET_SKIN_$skin"
+            if (index.item(skinId) != null) return skinId
+            if (index.item(skin) != null) return skin
+        }
+        val exact = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)
+        if (exact != null && index.item(exact) != null) return exact
+        val type = pet.type.uppercase(Locale.ROOT)
+        for (tier in fallbackPetTiers) {
+            val candidate = "$type;$tier"
+            if (index.item(candidate) != null) return candidate
+        }
+        return null
+    }
+
+    private val fallbackPetTiers = intArrayOf(4, 5, 3, 2, 1, 0)
 
     fun petLevel(pet: PetStats, leveling: NeuPetLeveling?): LevelProgress? =
         leveling?.takeIf { it.levels.isNotEmpty() }?.let { ProfileLeveling.pet(pet.type, pet.tier, pet.xp, it) }
@@ -84,18 +243,116 @@ internal object ProfileItemStacks {
         return SkyBlockItemUtil.petMarketId(type, tier) ?: id
     }
 
-    private fun plain(text: String): Component = Component.literal(text).withStyle { it.withItalic(false) }
+    internal fun legacyComponent(text: String): MutableComponent {
+        if (text.isEmpty()) return Component.empty()
+        val root = Component.empty()
+        val buffer = StringBuilder()
+        var style = Style.EMPTY.withItalic(false)
+        var i = 0
+        fun flush() {
+            if (buffer.isEmpty()) return
+            root.append(Component.literal(buffer.toString()).withStyle(style))
+            buffer.setLength(0)
+        }
+        while (i < text.length) {
+            if (text[i] == '§' && i + 1 < text.length) {
+                val fmt = ChatFormatting.getByCode(text[i + 1])
+                if (fmt != null) {
+                    flush()
+                    style = when (fmt) {
+                        ChatFormatting.RESET -> Style.EMPTY.withItalic(false)
+                        ChatFormatting.BOLD -> style.withBold(true)
+                        ChatFormatting.ITALIC -> style.withItalic(true)
+                        ChatFormatting.UNDERLINE -> style.withUnderlined(true)
+                        ChatFormatting.STRIKETHROUGH -> style.withStrikethrough(true)
+                        ChatFormatting.OBFUSCATED -> style.withObfuscated(true)
+                        else -> Style.EMPTY.withItalic(false).withColor(fmt)
+                    }
+                    i += 2
+                    continue
+                }
+            }
+            buffer.append(text[i++])
+        }
+        flush()
+        return root
+    }
+
+    private fun plain(text: String): Component = legacyComponent(text)
+
+    internal fun legacyVanillaItem(id: Int): net.minecraft.world.item.Item = when (id) {
+        46 -> Items.TNT
+        256 -> Items.IRON_SHOVEL
+        257 -> Items.IRON_PICKAXE
+        258 -> Items.IRON_AXE
+        261 -> Items.BOW
+        262 -> Items.ARROW
+        267 -> Items.IRON_SWORD
+        268 -> Items.WOODEN_SWORD
+        272 -> Items.STONE_SWORD
+        276 -> Items.DIAMOND_SWORD
+        277 -> Items.DIAMOND_SHOVEL
+        278 -> Items.DIAMOND_PICKAXE
+        279 -> Items.DIAMOND_AXE
+        280 -> Items.STICK
+        283 -> Items.GOLDEN_SWORD
+        284 -> Items.GOLDEN_SHOVEL
+        285 -> Items.GOLDEN_PICKAXE
+        286 -> Items.GOLDEN_AXE
+        290 -> Items.WOODEN_HOE
+        291 -> Items.STONE_HOE
+        292 -> Items.IRON_HOE
+        293 -> Items.DIAMOND_HOE
+        294 -> Items.GOLDEN_HOE
+        298 -> Items.LEATHER_HELMET
+        299 -> Items.LEATHER_CHESTPLATE
+        300 -> Items.LEATHER_LEGGINGS
+        301 -> Items.LEATHER_BOOTS
+        302 -> Items.CHAINMAIL_HELMET
+        303 -> Items.CHAINMAIL_CHESTPLATE
+        304 -> Items.CHAINMAIL_LEGGINGS
+        305 -> Items.CHAINMAIL_BOOTS
+        306 -> Items.IRON_HELMET
+        307 -> Items.IRON_CHESTPLATE
+        308 -> Items.IRON_LEGGINGS
+        309 -> Items.IRON_BOOTS
+        310 -> Items.DIAMOND_HELMET
+        311 -> Items.DIAMOND_CHESTPLATE
+        312 -> Items.DIAMOND_LEGGINGS
+        313 -> Items.DIAMOND_BOOTS
+        314 -> Items.GOLDEN_HELMET
+        315 -> Items.GOLDEN_CHESTPLATE
+        316 -> Items.GOLDEN_LEGGINGS
+        317 -> Items.GOLDEN_BOOTS
+        340 -> Items.BOOK
+        346 -> Items.FISHING_ROD
+        368 -> Items.ENDER_PEARL
+        369 -> Items.BLAZE_ROD
+        373 -> Items.POTION
+        377 -> Items.BLAZE_POWDER
+        381 -> Items.ENDER_EYE
+        397 -> Items.PLAYER_HEAD
+        399 -> Items.NETHER_STAR
+        403 -> Items.ENCHANTED_BOOK
+        409 -> Items.PRISMARINE_SHARD
+        else -> Items.BARRIER
+    }
 
     private fun profile(texture: String): ResolvableProfile {
-        val properties = PropertyMap(ImmutableMultimap.of(TEXTURES, Property(TEXTURES, texture)))
-        return ResolvableProfile.createResolved(GameProfile(UUID.nameUUIDFromBytes(texture.toByteArray()), "", properties))
+        val normalized = SkullTextures.normalizeBase64(texture)
+        val properties = PropertyMap(ImmutableMultimap.of(TEXTURES, Property(TEXTURES, normalized)))
+        return ResolvableProfile.createResolved(GameProfile(UUID.nameUUIDFromBytes(normalized.toByteArray()), "", properties))
     }
 }
 
-internal data class NetworthLine(val label: String, val coins: Double)
+internal data class NetworthLine(val label: String, val coins: Double, val soulboundCoins: Double = 0.0)
 
-internal data class Networth(val lines: List<NetworthLine>) {
+internal data class ValuedItem(val stack: ItemStack, val source: String, val coins: Double, val soulbound: Boolean = false)
+
+internal data class Networth(val lines: List<NetworthLine>, val topItems: List<ValuedItem> = emptyList()) {
     val total: Double get() = lines.sumOf { it.coins }
+    val soulbound: Double get() = lines.sumOf { it.soulboundCoins }
+    val unsoulbound: Double get() = total - soulbound
 }
 
 internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoIndex?, rules: ItemValueRules) {
@@ -113,6 +370,14 @@ internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoInde
         return unit * stack.count
     }
 
+    fun isSoulbound(stack: ItemStack): Boolean {
+        if (stack.isEmpty) return false
+        if (stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getBooleanOr("donated_museum", false) == true) return true
+        return SkyBlockItemUtil.metadata(stack).lore.any { soulboundLore.matches(it.trim()) }
+    }
+
+    fun isSoulbound(pet: PetStats): Boolean = pet.type in soulboundPets
+
     fun petValue(pet: PetStats): Double {
         val base = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)?.let(prices::price) ?: 0.0
         val held = pet.heldItem?.let(prices::price) ?: 0.0
@@ -122,14 +387,53 @@ internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoInde
     fun sacksValue(sacks: Map<String, Long>): Double = sacks.entries.sumOf { (id, count) -> (prices.price(id) ?: 0.0) * count }
 
     fun summarize(
-        purse: Double?, bank: Double?, inventories: Map<InventoryKind, List<ItemStack>>, pets: List<PetStats>, sacks: Map<String, Long>,
-    ): Networth = Networth(buildList {
-        purse?.let { add(NetworthLine("purse", it)) }
-        bank?.let { add(NetworthLine("bank", it)) }
-        for ((kind, stacks) in inventories) add(NetworthLine(kind.label, stacks.sumOf(::itemValue)))
-        if (pets.isNotEmpty()) add(NetworthLine("pets", pets.sumOf(::petValue)))
-        if (sacks.isNotEmpty()) add(NetworthLine("sacks", sacksValue(sacks)))
-    })
+        purse: Double?,
+        bank: Double?,
+        inventories: Map<InventoryKind, List<ItemStack>>,
+        pets: List<PetStats>,
+        sacks: Map<String, Long>,
+        petStacks: List<ItemStack> = emptyList(),
+    ): Networth {
+        val valued = ArrayList<ValuedItem>()
+        val lines = buildList {
+            purse?.let { add(NetworthLine("Purse", it)) }
+            bank?.let { add(NetworthLine("Bank", it)) }
+            for ((kind, stacks) in inventories) {
+                var sum = 0.0
+                var soulboundSum = 0.0
+                for (stack in stacks) {
+                    val value = itemValue(stack)
+                    if (value <= 0.0) continue
+                    val soulbound = isSoulbound(stack)
+                    sum += value
+                    if (soulbound) soulboundSum += value
+                    valued += ValuedItem(stack, kind.label, value, soulbound)
+                }
+                add(NetworthLine(kind.label, sum, soulboundSum))
+            }
+            if (pets.isNotEmpty()) {
+                var sum = 0.0
+                var soulboundSum = 0.0
+                pets.forEachIndexed { index, pet ->
+                    val value = petValue(pet)
+                    val soulbound = isSoulbound(pet)
+                    sum += value
+                    if (soulbound) soulboundSum += value
+                    val stack = petStacks.getOrNull(index)
+                    if (value > 0.0 && stack != null && !stack.isEmpty) valued += ValuedItem(stack, "Pets", value, soulbound)
+                }
+                add(NetworthLine("Pets", sum, soulboundSum))
+            }
+            if (sacks.isNotEmpty()) add(NetworthLine("Sacks", sacksValue(sacks)))
+        }
+        val top = valued.sortedByDescending { it.coins }.take(12)
+        return Networth(lines, top)
+    }
+
+    private companion object {
+        val soulboundLore = Regex("""\* (?:Co-op )?Soulbound \*""")
+        val soulboundPets = setOf("GRANDMA_WOLF", "KUUDRA", "BINGO")
+    }
 }
 
 internal object ProfileText {
@@ -141,7 +445,7 @@ internal object ProfileText {
     fun rarityColor(tier: String): String = rarityColors[tier.uppercase()] ?: "§f"
 
     fun titleCase(id: String): String =
-        id.split('_').filter(String::isNotEmpty).joinToString(" ") { it.lowercase() }
+        id.split('_').filter(String::isNotEmpty).joinToString(" ") { it.lowercase(Locale.ROOT).replaceFirstChar(Char::titlecase) }
 
     fun percent(fraction: Double): String = String.format(Locale.ROOT, "%.1f%%", fraction * 100)
 

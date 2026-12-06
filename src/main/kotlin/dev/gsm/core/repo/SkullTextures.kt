@@ -6,8 +6,13 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import java.util.Base64
 
-class SkullTextures internal constructor(private val hashes: Map<String, String>) {
+class SkullTextures internal constructor(
+    private val hashes: Map<String, String>,
+    private val rawTextures: Map<String, String> = emptyMap(),
+) {
     fun hash(key: String): String? = hashes[key]
+
+    fun texture(key: String): String? = rawTextures[key]
 
     fun matches(key: String, textureHash: String?): Boolean = textureHash != null && hashes[key] == textureHash
 
@@ -16,14 +21,28 @@ class SkullTextures internal constructor(private val hashes: Map<String, String>
 
         fun parse(content: String): SkullTextures {
             val raw = SkyHanniRepo.json.decodeFromString<Map<String, String>>(content)
-            val hashes = raw.mapNotNull { (key, texture) -> textureHash(texture)?.let { key to it } }.toMap()
+            val hashes = HashMap<String, String>()
+            val textures = HashMap<String, String>()
+            for ((key, texture) in raw) {
+                val hash = textureHash(texture) ?: continue
+                hashes[key] = hash
+                textures[key] = canonicalTexture(hash)
+            }
             require(hashes.isNotEmpty()) { "No skull textures" }
-            return SkullTextures(hashes)
+            return SkullTextures(hashes, textures)
         }
+
+        fun canonicalTexture(hash: String): String {
+            val json = """{"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/$hash"}}}"""
+            return Base64.getEncoder().encodeToString(json.toByteArray())
+        }
+
+        fun normalizeBase64(base64: String): String =
+            textureHash(base64)?.let(::canonicalTexture) ?: base64
 
         fun textureHash(base64: String): String? {
             val decoded = try {
-                Base64.getDecoder().decode(base64.trim()).decodeToString()
+                Base64.getMimeDecoder().decode(base64.trim()).decodeToString()
             } catch (_: IllegalArgumentException) {
                 return null
             }

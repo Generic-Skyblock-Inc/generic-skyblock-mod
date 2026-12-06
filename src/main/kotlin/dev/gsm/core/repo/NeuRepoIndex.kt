@@ -13,6 +13,7 @@ class NeuRepoIndex internal constructor(
     val fairySouls: Map<String, List<NeuCoordinate>> = emptyMap(),
     val miningBlocks: List<NeuMiningBlock> = emptyList(),
     internal val itemOverlays: Map<String, NeuItemOverlay> = emptyMap(),
+    val petNumbers: Map<String, Map<String, NeuPetNumbers>> = emptyMap(),
 ) {
     internal val browserRecipes by lazy { NeuBrowserRecipes(this) }
     val locatedItems: List<NeuItem> by lazy { items.values.filter { it.location != null } }

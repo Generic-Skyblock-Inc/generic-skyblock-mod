@@ -12,6 +12,7 @@ import dev.gsm.core.repo.NeuItemOverlay
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.NpcSellPrices
+import dev.gsm.core.repo.SkullTextures
 import dev.gsm.features.general.navigation.NavigationLogic
 import dev.gsm.features.render.TexturepackRemover
 import dev.gsm.util.formatCoins
@@ -125,7 +126,8 @@ internal object RepoItemStacks {
     }
 
     private fun profile(texture: String): ResolvableProfile {
-        val properties = PropertyMap(ImmutableMultimap.of(TEXTURES, Property(TEXTURES, texture)))
-        return ResolvableProfile.createResolved(GameProfile(UUID.nameUUIDFromBytes(texture.toByteArray()), "", properties))
+        val normalized = SkullTextures.normalizeBase64(texture)
+        val properties = PropertyMap(ImmutableMultimap.of(TEXTURES, Property(TEXTURES, normalized)))
+        return ResolvableProfile.createResolved(GameProfile(UUID.nameUUIDFromBytes(normalized.toByteArray()), "", properties))
     }
 }

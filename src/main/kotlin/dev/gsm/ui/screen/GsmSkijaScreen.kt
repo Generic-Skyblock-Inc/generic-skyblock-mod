@@ -42,6 +42,7 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
         surface.render(graphics, scale) { canvas, bounds ->
             draw(UiDraw(canvas, cursorX, cursorY, minecraft.mouseHandler.isLeftPressed, scale, bounds = bounds), seconds)
         }
+        extractOverUi(graphics, mouseX, mouseY, scale)
     }
 
     protected open fun uiScale(): Float = menuScale()
@@ -62,6 +63,8 @@ abstract class GsmSkijaScreen internal constructor(title: String, protected val 
     final override fun isPauseScreen() = false
 
     protected open fun extractUnderUi(graphics: GuiGraphicsExtractor) = Unit
+
+    protected open fun extractOverUi(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, scale: Float) = Unit
 
     internal abstract fun draw(draw: UiDraw, seconds: Float)
 

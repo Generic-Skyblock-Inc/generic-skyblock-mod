@@ -21,13 +21,40 @@ internal sealed interface InventoryView {
     data class Unreadable(val reason: String) : InventoryView
 }
 
+internal data class PetEntry(
+    val stats: PetStats,
+    val level: LevelProgress?,
+    val stack: ItemStack,
+    val value: Double,
+)
+
 internal class ProfileView(
     val data: ProfileData,
     val inventories: Map<InventoryKind, InventoryView>,
     val pets: List<ItemStack>,
     val networth: Networth,
     val collections: List<CollectionCategory>,
-)
+    val petEntries: List<PetEntry> = emptyList(),
+    val inventoryValues: Map<InventoryKind, Double> = emptyMap(),
+    val inventoryCounts: Map<InventoryKind, Int> = emptyMap(),
+) {
+    val activePet: PetEntry? get() = petEntries.firstOrNull { it.stats.active }
+
+    val armorSlots: List<ItemStack> get() {
+        val page = (inventories[InventoryKind.ARMOR] as? InventoryView.Pages)?.pages?.firstOrNull().orEmpty()
+        return List(4) { page.getOrNull(it) ?: ItemStack.EMPTY }
+    }
+
+    val equipmentSlots: List<ItemStack> get() {
+        val page = (inventories[InventoryKind.EQUIPMENT] as? InventoryView.Pages)?.pages?.firstOrNull().orEmpty()
+        return List(4) { page.getOrNull(it) ?: ItemStack.EMPTY }
+    }
+
+    val hotbarSlots: List<ItemStack> get() {
+        val page = (inventories[InventoryKind.INVENTORY] as? InventoryView.Pages)?.pages?.firstOrNull().orEmpty()
+        return List(9) { page.getOrNull(27 + it) ?: ItemStack.EMPTY }
+    }
+}
 
 internal object ProfileViews {
     private const val ROW = 9
@@ -38,16 +65,29 @@ internal object ProfileViews {
     fun build(data: ProfileData, collections: List<CollectionDefinition>, repo: NeuRepoIndex?, networth: ProfileNetworth): ProfileView {
         val inventories = data.inventories.mapValues { (kind, encoded) -> inventory(kind, encoded, repo) }
         val petLeveling = repo?.petLeveling
-        val pets = data.pets
+        val sortedPets = data.pets
             .sortedWith(compareByDescending<PetStats> { it.active }.thenByDescending { rarityRank(it.tier) }.thenByDescending { it.xp })
-            .map { ProfileItemStacks.pet(it, ProfileItemStacks.petLevel(it, petLeveling), repo) }
+        val petEntries = sortedPets.map { stats ->
+            val level = ProfileItemStacks.petLevel(stats, petLeveling)
+            PetEntry(stats, level, ProfileItemStacks.pet(stats, level, repo), networth.petValue(stats))
+        }
+        val pets = petEntries.map { it.stack }
         val stacks = inventories.mapValues { (_, view) -> (view as? InventoryView.Pages)?.pages?.flatten().orEmpty() }
+        val summary = networth.summarize(data.purse, data.bank, stacks, sortedPets, data.sacks, pets)
+        val valueByLabel = summary.lines.associate { it.label to it.coins }
+        val inventoryValues = InventoryKind.entries.mapNotNull { kind ->
+            valueByLabel[kind.label]?.let { kind to it }
+        }.toMap()
+        val inventoryCounts = stacks.mapValues { (_, list) -> list.count { !it.isEmpty } }
         return ProfileView(
             data = data,
             inventories = inventories,
             pets = pets,
-            networth = networth.summarize(data.purse, data.bank, stacks, data.pets, data.sacks),
+            networth = summary,
             collections = data.collections?.let { ProfileCollections.categories(collections, it) }.orEmpty(),
+            petEntries = petEntries,
+            inventoryValues = inventoryValues,
+            inventoryCounts = inventoryCounts,
         )
     }
 

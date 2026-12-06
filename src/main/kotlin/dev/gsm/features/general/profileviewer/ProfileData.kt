@@ -10,49 +10,49 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 
 internal enum class Skill(val label: String, val cosmetic: Boolean = false) {
-    FARMING("farming"),
-    MINING("mining"),
-    COMBAT("combat"),
-    FORAGING("foraging"),
-    FISHING("fishing"),
-    ENCHANTING("enchanting"),
-    ALCHEMY("alchemy"),
-    TAMING("taming"),
-    CARPENTRY("carpentry"),
-    HUNTING("hunting"),
-    RUNECRAFTING("runecrafting", cosmetic = true),
-    SOCIAL("social", cosmetic = true);
+    FARMING("Farming"),
+    MINING("Mining"),
+    COMBAT("Combat"),
+    FORAGING("Foraging"),
+    FISHING("Fishing"),
+    ENCHANTING("Enchanting"),
+    ALCHEMY("Alchemy"),
+    TAMING("Taming"),
+    CARPENTRY("Carpentry"),
+    HUNTING("Hunting"),
+    RUNECRAFTING("Runecrafting", cosmetic = true),
+    SOCIAL("Social", cosmetic = true);
 
     val apiKey: String get() = "SKILL_$name"
     val capKey: String get() = name.lowercase()
 }
 
 internal enum class Slayer(val key: String, val label: String, val tiers: Int) {
-    ZOMBIE("zombie", "revenant", 5),
-    SPIDER("spider", "tarantula", 5),
-    WOLF("wolf", "sven", 4),
-    ENDERMAN("enderman", "voidgloom", 4),
-    BLAZE("blaze", "inferno", 4),
-    VAMPIRE("vampire", "riftstalker", 5),
+    ZOMBIE("zombie", "Revenant", 5),
+    SPIDER("spider", "Tarantula", 5),
+    WOLF("wolf", "Sven", 4),
+    ENDERMAN("enderman", "Voidgloom", 4),
+    BLAZE("blaze", "Inferno", 4),
+    VAMPIRE("vampire", "Riftstalker", 5),
 }
 
-internal enum class DungeonClass(val key: String) {
-    HEALER("healer"),
-    MAGE("mage"),
-    BERSERK("berserk"),
-    ARCHER("archer"),
-    TANK("tank"),
+internal enum class DungeonClass(val key: String, val label: String) {
+    HEALER("healer", "Healer"),
+    MAGE("mage", "Mage"),
+    BERSERK("berserk", "Berserk"),
+    ARCHER("archer", "Archer"),
+    TANK("tank", "Tank"),
 }
 
 internal enum class InventoryKind(val label: String, val apiKey: String) {
-    INVENTORY("inventory", "inv_contents"),
-    ARMOR("armor", "inv_armor"),
-    EQUIPMENT("equipment", "equipment_contents"),
-    WARDROBE("wardrobe", "wardrobe_contents"),
-    ENDER_CHEST("ender chest", "ender_chest_contents"),
-    BACKPACKS("backpacks", "backpack_contents"),
-    ACCESSORIES("accessories", "talisman_bag"),
-    VAULT("vault", "personal_vault_contents"),
+    INVENTORY("Inventory", "inv_contents"),
+    ARMOR("Armor", "inv_armor"),
+    EQUIPMENT("Equipment", "equipment_contents"),
+    WARDROBE("Wardrobe", "wardrobe_contents"),
+    ENDER_CHEST("Ender Chest", "ender_chest_contents"),
+    BACKPACKS("Backpacks", "backpack_contents"),
+    ACCESSORIES("Accessories", "talisman_bag"),
+    VAULT("Vault", "personal_vault_contents"),
 }
 
 internal data class SlayerStats(val xp: Double, val kills: List<Int>)
@@ -67,7 +67,7 @@ internal data class FloorStats(
 ) {
     val label: String get() = when {
         master -> "M$floor"
-        floor == 0 -> "entrance"
+        floor == 0 -> "Entrance"
         else -> "F$floor"
     }
 }
@@ -89,6 +89,31 @@ internal data class PetStats(
     val skin: String?,
 )
 
+internal data class MiningPowder(
+    val mithril: Long,
+    val gemstone: Long,
+    val glacite: Long,
+) {
+    val total: Long get() = mithril + gemstone + glacite
+}
+
+internal enum class KuudraTier(val apiKey: String, val label: String) {
+    BASIC("none", "Basic"),
+    HOT("hot", "Hot"),
+    BURNING("burning", "Burning"),
+    FIERY("fiery", "Fiery"),
+    INFERNAL("infernal", "Infernal"),
+}
+
+internal data class CrimsonStats(
+    val faction: String?,
+    val mageReputation: Int?,
+    val barbarianReputation: Int?,
+    val kuudraCompletions: Map<KuudraTier, Int>,
+) {
+    val totalKuudra: Int get() = kuudraCompletions.values.sum()
+}
+
 internal data class ProfileData(
     val profileId: String,
     val cuteName: String,
@@ -109,8 +134,13 @@ internal data class ProfileData(
     val wardrobeEquippedSlot: Int?,
     val sacks: Map<String, Long>,
     val pets: List<PetStats>,
+    val selectedPower: String? = null,
+    val fairySouls: Int? = null,
+    val powder: MiningPowder? = null,
+    val crimson: CrimsonStats? = null,
+    val coopSize: Int = 1,
 ) {
-    val label: String get() = listOfNotNull(cuteName.lowercase(), gameMode?.let(ProfileParser::gameModeLabel)).joinToString(" ")
+    val label: String get() = listOfNotNull(cuteName, gameMode?.let(ProfileParser::gameModeLabel)).joinToString(" ")
 }
 
 internal object ProfileParser {
@@ -121,9 +151,9 @@ internal object ProfileParser {
     }
 
     fun gameModeLabel(mode: String): String? = when (mode.lowercase()) {
-        "ironman" -> "ironman"
-        "island", "stranded" -> "stranded"
-        "bingo" -> "bingo"
+        "ironman" -> "Ironman"
+        "island", "stranded" -> "Stranded"
+        "bingo" -> "Bingo"
         else -> null
     }
 
@@ -132,6 +162,8 @@ internal object ProfileParser {
         val member = members.obj(memberId) ?: return null
         val playerData = member.obj("player_data")
         val inventory = member.obj("inventory")
+        val accessoryBag = member.obj("accessory_bag_storage")
+        val miningCore = member.obj("mining_core")
         return ProfileData(
             profileId = profile.text("profile_id") ?: return null,
             cuteName = profile.text("cute_name") ?: "profile",
@@ -145,8 +177,8 @@ internal object ProfileParser {
             },
             farmingCapBonus = member.obj("jacobs_contest")?.obj("perks")?.number("farming_level_cap")?.toInt() ?: 0,
             tamingCapBonus = (member.obj("pets_data")?.obj("pet_care")?.get("pet_types_sacrificed") as? JsonArray)?.size ?: 0,
-            hotmXp = member.obj("mining_core")?.number("experience"),
-            magicalPower = member.obj("accessory_bag_storage")?.number("highest_magical_power")?.toInt(),
+            hotmXp = member.obj("skill_tree")?.obj("experience")?.number("mining"),
+            magicalPower = accessoryBag?.number("highest_magical_power")?.toInt(),
             slayers = slayers(member.obj("slayer")?.obj("slayer_bosses")),
             dungeons = member.obj("dungeons")?.let(::dungeons),
             collections = collections(members),
@@ -156,7 +188,34 @@ internal object ProfileParser {
                 (count as? JsonPrimitive)?.doubleOrNull?.toLong()?.takeIf { it > 0 }?.let { id to it }
             }?.toMap().orEmpty(),
             pets = (member.obj("pets_data")?.get("pets") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::pet) },
+            selectedPower = accessoryBag?.text("selected_power")?.let(ProfileText::titleCase),
+            fairySouls = member.obj("fairy_soul")?.number("total_collected")?.toInt(),
+            powder = miningCore?.let(::powder),
+            crimson = member.obj("nether_island_player_data")?.let(::crimson),
+            coopSize = members.size.coerceAtLeast(1),
         )
+    }
+
+    private fun powder(miningCore: JsonObject): MiningPowder? {
+        fun total(name: String): Long {
+            val current = miningCore.number("powder_$name")?.toLong() ?: 0L
+            val spent = miningCore.number("powder_spent_$name")?.toLong() ?: 0L
+            return (current + spent).coerceAtLeast(0L)
+        }
+        val mithril = total("mithril")
+        val gemstone = total("gemstone")
+        val glacite = total("glacite")
+        return if (mithril > 0 || gemstone > 0 || glacite > 0) MiningPowder(mithril, gemstone, glacite) else null
+    }
+
+    private fun crimson(nether: JsonObject): CrimsonStats? {
+        val faction = nether.text("selected_faction")?.let(ProfileText::titleCase)
+        val mage = nether.number("mages_reputation")?.toInt()
+        val barb = nether.number("barbarians_reputation")?.toInt()
+        val kuudra = nether.obj("kuudra_completed_tiers")
+        val tiers = KuudraTier.entries.associateWith { kuudra?.number(it.apiKey)?.toInt()?.coerceAtLeast(0) ?: 0 }
+        if (faction == null && mage == null && barb == null && tiers.values.all { it == 0 }) return null
+        return CrimsonStats(faction, mage, barb, tiers)
     }
 
     private fun slayers(bosses: JsonObject?): Map<Slayer, SlayerStats> = Slayer.entries.mapNotNull { slayer ->

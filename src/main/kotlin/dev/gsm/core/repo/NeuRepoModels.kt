@@ -139,6 +139,33 @@ data class NeuPetLeveling(
     val maxLevels: Map<String, Int> = emptyMap(),
 )
 
+data class NeuPetNumbers(
+    val statsLow: Map<String, Double> = emptyMap(),
+    val statsHigh: Map<String, Double> = emptyMap(),
+    val otherLow: List<Double> = emptyList(),
+    val otherHigh: List<Double> = emptyList(),
+    val minLevel: Int = 1,
+    val maxLevel: Int = 100,
+) {
+    fun stat(name: String, level: Int): Double? {
+        val low = statsLow[name] ?: return null
+        val high = statsHigh[name] ?: low
+        return interpolate(level, low, high)
+    }
+
+    fun other(index: Int, level: Int): Double? {
+        val low = otherLow.getOrNull(index) ?: return null
+        val high = otherHigh.getOrNull(index) ?: low
+        return interpolate(level, low, high)
+    }
+
+    private fun interpolate(level: Int, low: Double, high: Double): Double {
+        if (maxLevel <= minLevel) return high
+        val t = ((level - minLevel).toDouble() / (maxLevel - minLevel)).coerceIn(0.0, 1.0)
+        return low + (high - low) * t
+    }
+}
+
 data class NeuMiningBlock(
     val name: String,
     val breakingPower: Int,
