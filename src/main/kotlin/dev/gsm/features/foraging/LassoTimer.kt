@@ -23,7 +23,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 @GsmFeature
 internal object LassoTimer : Feature(
     "lasso_timer", "Lasso Timer", "shows when to reel your lasso", Category.HUNTING,
-    defaultEnabled = true,
+    ForagingLogic.skyBlockIslands, defaultEnabled = true,
 ) {
     private val reelAlert = toggle("lasso_reel_alert", "Reel Alert", true)
     private val lassoHud = hud("lasso_hud", "Lasso", HudBounds(x = 0f, y = 38f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%"))
@@ -36,7 +36,7 @@ internal object LassoTimer : Feature(
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerCustomHud(this, lassoHud, islands = ForagingLogic.skyBlockIslands, renderer = ::lassoDisplay)
+        HudManager.registerCustomHud(this, lassoHud, renderer = ::lassoDisplay)
     }
 
     override fun onDisable() = clear()

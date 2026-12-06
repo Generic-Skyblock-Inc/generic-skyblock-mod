@@ -96,7 +96,7 @@ internal object TreeProgress : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, sweepDetailsHud, ::sweepDetailsDisplay)
         HudManager.registerLineHud(
-            this, treeProgressHud,
+            this, treeProgressHud, islands = ForagingLogic.skyBlockIslands,
             preview = { listOf(treeProgressLine(ForagingLogic.TreeProgress("Fig Tree", "37%"))) },
             lines = ::treeProgressLines,
         )

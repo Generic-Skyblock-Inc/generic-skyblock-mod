@@ -7,6 +7,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
@@ -14,6 +15,7 @@ import net.minecraft.client.Minecraft
 @GsmFeature
 internal object AutoGg : Feature(
     "auto_gg", "Auto GG", "says gg when a dungeon or kuudra run ends", Category.CHAT,
+    setOf(SkyBlockIsland.CATACOMBS, SkyBlockIsland.KUUDRA),
 ) {
     private val cooldown = ChatCooldown()
     private var sentInWorld = false

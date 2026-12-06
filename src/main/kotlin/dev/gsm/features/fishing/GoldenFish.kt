@@ -37,6 +37,7 @@ import kotlin.math.roundToInt
 @GsmFeature
 internal object GoldenFish : Feature(
     "golden_fish", "Golden Fish", "golden fish timer, highlight and alerts", Category.FISHING,
+    setOf(SkyBlockIsland.CRIMSON_ISLE),
 ) {
     private val timer = toggle("golden_fish_timer", "Golden Fish Timer", true)
     private val highlight = toggle("golden_fish_highlight", "Highlight Golden Fish", true)
@@ -68,9 +69,7 @@ internal object GoldenFish : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerLineHud(
-            this, display, "Golden Fish", islands = setOf(SkyBlockIsland.CRIMSON_ISLE), preview = ::previewLines, lines = ::lines,
-        )
+        HudManager.registerLineHud(this, display, "Golden Fish", preview = ::previewLines, lines = ::lines)
     }
 
     override fun onDisable() = clear()

@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack
 @GsmFeature
 internal object ForagingTracker : Feature(
     "foraging_tracker", "Foraging Tracker", "foraging xp, logs and trees per hour", Category.FORAGING,
-    defaultEnabled = true,
+    ForagingLogic.skyBlockIslands + setOf(SkyBlockIsland.HUB, SkyBlockIsland.THE_PARK), defaultEnabled = true,
 ) {
     private val display = hud("tracker_hud", "Foraging Tracker", HudBounds(x = 8f, y = 76f), listOf(
         "foraging xp: 412K (1.2M/hr)", "logs: 18.4K (52K/hr)", "log value: 210K (610K/hr)", "trees: 31 (4.2 whole)",
@@ -31,7 +31,6 @@ internal object ForagingTracker : Feature(
     private val onlyHoldingAxe = toggle("only_holding_axe", "Only Show While Holding an Axe")
 
     private val session = ForagingSession()
-    private val trackedIslands = ForagingLogic.skyBlockIslands + setOf(SkyBlockIsland.HUB, SkyBlockIsland.THE_PARK)
     private var inventoryLogs: Map<String, Long>? = null
     private var ticks = 0
 
@@ -41,12 +40,10 @@ internal object ForagingTracker : Feature(
             inventoryLogs = null
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!onTrackedIsland()) return@listen
             if (event.actionbar) session.actionbar(event.plain, nowMs()) else onChat(event)
         }
         listen<ClientTickEvent>(GsmMod.events) {
-            if (!onTrackedIsland()) pauseSession()
-            else session.tick(nowMs())
+            session.tick(nowMs())
             if (++ticks % INVENTORY_SCAN_TICKS == 0) scanInventory(it.client)
         }
         GsmMod.events.subscribe<WorldChangeEvent> { pauseSession() }
@@ -58,8 +55,6 @@ internal object ForagingTracker : Feature(
     }
 
     override fun onDisable() = pauseSession()
-
-    private fun onTrackedIsland(): Boolean = GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island in trackedIslands
 
     private fun pauseSession() {
         inventoryLogs = null
@@ -78,7 +73,7 @@ internal object ForagingTracker : Feature(
 
     private fun scanInventory(client: Minecraft) {
         val player = client.player
-        if (player == null || client.gui.screen() != null || !onTrackedIsland() || !holdingAxe(player.mainHandItem)) {
+        if (player == null || client.gui.screen() != null || !holdingAxe(player.mainHandItem)) {
             inventoryLogs = null
             return
         }
@@ -101,7 +96,6 @@ internal object ForagingTracker : Feature(
     private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock || !session.hasActivity) return emptyList()
         if (onlyHoldingAxe.value && Minecraft.getInstance().player?.mainHandItem?.let(::holdingAxe) != true) return emptyList()
-        if (!onTrackedIsland() && session.lastActivityAt()?.let { nowMs() - it <= HIDE_AFTER_IDLE_MS } != true) return emptyList()
         return session.hudLines(::logPrice)
     }
 
@@ -109,5 +103,4 @@ internal object ForagingTracker : Feature(
         SkyBlockNumbers.candidateMarketIds(name).firstNotNullOfOrNull { GsmMod.prices.currentSnapshot().unitPrice(it) }
 
     private const val INVENTORY_SCAN_TICKS = 10
-    private const val HIDE_AFTER_IDLE_MS = 5 * 60_000L
 }

@@ -23,6 +23,7 @@ internal enum class LavaIsland(val label: String, val island: SkyBlockIsland) {
 @GsmFeature
 internal object LavaReplacement : Feature(
     "lava_replacement", "Lava Replacement", "renders lava as water", Category.FISHING,
+    LavaIsland.entries.mapTo(mutableSetOf()) { it.island },
 ) {
     private val replacedIslands = multiSelect("islands", "Islands", LavaIsland.entries.map { it.label }, setOf(LavaIsland.CRIMSON_ISLE.label))
     private val hideFog = toggle("hide_lava_fog", "Hide Lava Fog", true)

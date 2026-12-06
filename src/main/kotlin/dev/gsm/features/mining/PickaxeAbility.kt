@@ -40,7 +40,9 @@ import org.slf4j.LoggerFactory
 @GsmFeature
 internal object PickaxeAbility : Feature(
     "pickaxe_ability", "Pickaxe Ability", "pickaxe cooldown and drill fuel", Category.MINING,
-    glaciteIslands + setOf(SkyBlockIsland.GOLD_MINE, SkyBlockIsland.DEEP_CAVERNS),
+    glaciteIslands + setOf(
+        SkyBlockIsland.GOLD_MINE, SkyBlockIsland.DEEP_CAVERNS, SkyBlockIsland.THE_END, SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.SPIDERS_DEN,
+    ),
 ) {
     private val alert = toggle("ready_alert", "Ready Alert", true)
     private val display = hud("cooldown", "Pickaxe Cooldown", HudBounds(x = -8f, y = 98f, anchor = HudAnchor.TOP_RIGHT))

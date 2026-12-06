@@ -25,7 +25,7 @@ import net.minecraft.world.phys.Vec3
 @GsmFeature
 internal object ShardLabels : Feature(
     "shard_labels", "Shard Labels", "labels critter capsules and floor drop shards", Category.HUNTING,
-    defaultEnabled = true,
+    ForagingLogic.skyBlockIslands + SkyBlockIsland.CRITTER_SAFARI, defaultEnabled = true,
 ) {
     private val capsuleLabels = toggle("critter_capsule_labels", "Critter Capsule Labels", true)
     private val floorDropLabels = toggle("floor_drop_labels", "Floor Drop Labels", true)
@@ -38,11 +38,9 @@ internal object ShardLabels : Feature(
     private var labels: List<WorldLabel> = emptyList()
     private var ticks = 0
 
-    private val labelIslands = ForagingLogic.skyBlockIslands + SkyBlockIsland.CRITTER_SAFARI
-
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        GsmMod.events.subscribe<WorldRenderEvent>(islandScope = labelIslands, enabledCheck = { enabled }, handler = ::render)
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
@@ -55,7 +53,7 @@ internal object ShardLabels : Feature(
     }
 
     private fun tick(client: Minecraft) {
-        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in labelIslands) {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) {
             clear()
             return
         }

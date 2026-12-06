@@ -42,13 +42,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 
 internal abstract class SlayerFightFeature(
-    id: String, name: String, description: String, defaultEnabled: Boolean,
-) : Feature(id, name, description, Category.SLAYERS, defaultEnabled = defaultEnabled) {
+    id: String, name: String, description: String, defaultEnabled: Boolean, islands: Set<SkyBlockIsland> = emptySet(),
+) : Feature(id, name, description, Category.SLAYERS, islands, defaultEnabled) {
     init {
         SlayerFight.join(this)
     }
 
     open val scansWithoutBoss: Boolean get() = false
+
+    val fightsHere: Boolean get() = enabled && (islands.isEmpty() || GsmMod.skyBlock.island in islands)
 
     open fun fightUpdated(update: FightUpdate) {}
 
@@ -271,7 +273,7 @@ internal object SlayerFight {
             tagCache.clear()
             classifiedFamily = family
         }
-        if (family == null && fighters.none { it.enabled && it.scansWithoutBoss }) {
+        if (family == null && fighters.none { it.fightsHere && it.scansWithoutBoss }) {
             tagCache.clear()
             renderTargets = RenderTargets()
             return
@@ -294,7 +296,7 @@ internal object SlayerFight {
         val mobs = tags.mapNotNull { tag -> tag.classification.nametag?.let { tag to it } }
         val minibosses = mutableMapOf<LivingEntity, Highlight>()
         val mobScan = MobScan(mobs, tags, nearby, minibosses)
-        for (feature in fighters) if (feature.enabled) feature.mobsScanned(mobScan)
+        for (feature in fighters) if (feature.fightsHere) feature.mobsScanned(mobScan)
         if (family == null) {
             renderTargets = RenderTargets(minibosses)
             return
@@ -316,8 +318,8 @@ internal object SlayerFight {
         }
         val highlights = LinkedHashMap<LivingEntity, Highlight>(minibosses)
         val bossScan = BossScan(level, family, boss, mechanicStands, mechanicStands.mapNotNull(tagCache::get), nearby, highlights, now)
-        for (feature in fighters) if (feature.enabled) feature.bossFound(bossScan)
-        for (feature in fighters) if (feature.enabled) feature.mechanicsScanned(bossScan)
+        for (feature in fighters) if (feature.fightsHere) feature.bossFound(bossScan)
+        for (feature in fighters) if (feature.fightsHere) feature.mechanicsScanned(bossScan)
         renderTargets = RenderTargets(minibosses, highlights)
     }
 

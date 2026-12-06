@@ -3,6 +3,7 @@ package dev.gsm.features.slayers
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.slayers.SlayerBossLogic.EggSac
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerBossLogic.MECHANIC_RANGE
@@ -16,6 +17,7 @@ import java.util.UUID
 @GsmFeature
 internal object TarantulaSlayer : SlayerFightFeature(
     "tarantula_slayer", "Tarantula", "egg sac hits and hatchling alert", defaultEnabled = true,
+    islands = setOf(SkyBlockIsland.SPIDERS_DEN, SkyBlockIsland.CRIMSON_ISLE),
 ) {
     private const val EGG_SAC_COLOR = 0xFFB46CFF.toInt()
 

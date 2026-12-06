@@ -5,7 +5,7 @@ import dev.gsm.ui.skija.popupBounds
 import kotlin.math.abs
 
 internal enum class HudDockAction(val width: Float) {
-    ISLAND(136f), FILTER(76f), GRID(28f), UNDO(28f), RESET(28f), HELP(28f), DONE(54f),
+    WORLD(136f), FILTER(76f), GRID(28f), UNDO(28f), RESET(28f), HELP(28f), DONE(54f),
 }
 
 internal data class HudToolbarLayout(val bar: UiRect, val controls: Map<HudDockAction, UiRect>) {
@@ -24,9 +24,9 @@ internal data class HudToolbarLayout(val bar: UiRect, val controls: Map<HudDockA
             val padding = minOf(PADDING, area.w / 6f, area.h / 12f)
             val gap = minOf(GAP, area.h / 18f)
             val available = area.w - padding * 2
-            val islandWidth = minOf(HudDockAction.ISLAND.width, maxOf(96f, available - HudDockAction.FILTER.width - gap))
+            val worldWidth = minOf(HudDockAction.WORLD.width, maxOf(96f, available - HudDockAction.FILTER.width - gap))
             val controlsByGroup = HudDockAction.entries.map { action ->
-                action to minOf(if (action == HudDockAction.ISLAND) islandWidth else action.width, available)
+                action to minOf(if (action == HudDockAction.WORLD) worldWidth else action.width, available)
             }
             val filters = controlsByGroup.take(2)
             val tools = controlsByGroup.drop(2)

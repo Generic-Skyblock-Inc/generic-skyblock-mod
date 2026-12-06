@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory
 @GsmFeature
 internal object ShardMobHighlights : Feature(
     "shard_mob_highlights", "Shard Mob Highlights", "boxes around shard mobs", Category.HUNTING,
-    defaultEnabled = true,
+    ForagingLogic.skyBlockIslands + SkyBlockIsland.CRIMSON_ISLE, defaultEnabled = true,
 ) {
     private val hideonleaf = group("Galatea") { toggle("highlight_hideonleaf", "Highlight Hideonleaf", true) }
     private val hideonleafColor = group("Galatea") { color("hideonleaf_color", "Hideonleaf Color", 0xFFFED83D.toInt()) }
@@ -66,11 +66,10 @@ internal object ShardMobHighlights : Feature(
     private var ticks = 0
 
     private val sunShulkers = setOf(DyeColor.YELLOW, DyeColor.ORANGE, DyeColor.BROWN)
-    private val shardMobIslands = ForagingLogic.skyBlockIslands + SkyBlockIsland.CRIMSON_ISLE
 
     init {
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        GsmMod.events.subscribe<WorldRenderEvent>(islandScope = shardMobIslands, enabledCheck = { enabled }, handler = ::render)
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { tick(it.client) }
+        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
@@ -84,7 +83,7 @@ internal object ShardMobHighlights : Feature(
     }
 
     private fun tick(client: Minecraft) {
-        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in shardMobIslands) {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) {
             clear()
             return
         }

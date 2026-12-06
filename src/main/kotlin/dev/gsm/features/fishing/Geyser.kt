@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory
 @GsmFeature
 internal object Geyser : Feature(
     "geyser", "Geyser", "geyser box and cloud hiding", Category.FISHING,
+    setOf(SkyBlockIsland.CRIMSON_ISLE),
 ) {
     private val showBox = toggle("geyser_box", "Geyser Box", true)
     private val onlyFishing = toggle("geyser_only_fishing", "Only While Fishing")
@@ -33,7 +34,7 @@ internal object Geyser : Feature(
     private var center: Vec3? = null
 
     init {
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { tick(it.client) }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         listen<ParticleSpawnCheck>(GsmMod.events, handler = ::hideCloud)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }

@@ -9,6 +9,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRecipe
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.MinionHelperLogic.Minion
 import dev.gsm.util.SkyBlockNumbers
@@ -22,6 +23,7 @@ import net.minecraft.network.chat.Component
 @GsmFeature
 internal object MinionHelper : Feature(
     "minion_helper", "Minion Profit", "profit estimate and next upgrade cost in the minion menu", Category.ECONOMY,
+    setOf(SkyBlockIsland.PRIVATE_ISLAND, SkyBlockIsland.HUB),
 ) {
     private const val UPDATE_INTERVAL = 10
     private const val MINION_SLOT = 4

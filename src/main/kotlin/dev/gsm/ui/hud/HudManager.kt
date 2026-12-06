@@ -320,7 +320,7 @@ object HudManager {
     }
 
     internal fun placements(
-        viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false, islandFilter: SkyBlockIsland? = null,
+        viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false, worldFilter: HudWorld? = null,
     ): MutableList<Placement> {
         val client = Minecraft.getInstance()
         val font = client.font
@@ -341,7 +341,7 @@ object HudManager {
         }
         return widgets.values.mapNotNullTo(ArrayList()) { widget ->
             val feature = widget.feature
-            if (preview && !widget.matchesEditorFilters(enabledOnly, islandFilter)) return@mapNotNullTo null
+            if (preview && !widget.matchesEditorFilters(enabledOnly, worldFilter)) return@mapNotNullTo null
             if (!preview && (!feature.enabled || (widget.islands.isNotEmpty() && island !in widget.islands))) {
                 preparedContent.remove(widget)
                 return@mapNotNullTo null

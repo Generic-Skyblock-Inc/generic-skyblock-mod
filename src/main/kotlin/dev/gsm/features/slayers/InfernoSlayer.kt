@@ -3,6 +3,7 @@ package dev.gsm.features.slayers
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.slayers.SlayerBossLogic.Attunement
 import dev.gsm.features.slayers.SlayerBossLogic.Demon
 import dev.gsm.features.slayers.SlayerBossLogic.DemonTag
@@ -33,6 +34,7 @@ import java.util.Locale
 @GsmFeature
 internal object InfernoSlayer : SlayerFightFeature(
     "inferno_slayer", "Inferno", "attunements, fire pits and demons", defaultEnabled = true,
+    islands = setOf(SkyBlockIsland.CRIMSON_ISLE),
 ) {
     private const val PILLAR_COLOR = 0xFFFF4545.toInt()
     private const val AURIC_COLOR = 0xFFFFD166.toInt()

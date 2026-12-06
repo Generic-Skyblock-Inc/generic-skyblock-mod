@@ -38,7 +38,7 @@ import net.minecraft.world.phys.AABB
 @GsmFeature
 internal object SecretClicks : Feature(
     "secret_clicks", "Secret Clicks", "chime and boxes on clicked secrets", Category.DUNGEONS,
-    islands = emptySet(), defaultEnabled = true,
+    islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private val secretChime = group("Secret Chime") { toggle("secret_chime", "Secret Chime", true) }
     private val secretPitch = group("Secret Chime") { slider("secret_pitch", "Chime Pitch", 1.35, 0.5..2.0) }

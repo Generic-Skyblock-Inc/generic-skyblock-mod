@@ -12,7 +12,6 @@ import dev.gsm.util.stripFormatting
 internal class ForagingSession {
     private val logs = linkedMapOf<String, Long>()
     private var lastSkillGain: String? = null
-    private var lastActivity: Long? = null
     private val clock = ActiveClock(MAX_IDLE_MILLIS)
 
     var xp = 0.0
@@ -25,8 +24,6 @@ internal class ForagingSession {
     val hasActivity: Boolean get() = xp > 0.0 || trees > 0 || logs.isNotEmpty()
 
     val totalLogs: Long get() = logs.entries.sumOf { (name, amount) -> amount * logMultiplier(name) }
-
-    fun lastActivityAt(): Long? = lastActivity
 
     fun tick(now: Long) {
         clock.tick(now)
@@ -70,7 +67,6 @@ internal class ForagingSession {
     fun reset() {
         logs.clear()
         lastSkillGain = null
-        lastActivity = null
         clock.reset()
         xp = 0.0
         trees = 0
@@ -91,10 +87,7 @@ internal class ForagingSession {
     private fun rateLine(label: String, amount: Double, color: Int): HudLine =
         rateLine(label, formatCoins(amount), perHour(amount)?.let(::formatCoins), color)
 
-    private fun activity(now: Long) {
-        lastActivity = now
-        clock.activity(now)
-    }
+    private fun activity(now: Long) = clock.activity(now)
 
     companion object {
         private const val MAX_IDLE_MILLIS = 60_000L

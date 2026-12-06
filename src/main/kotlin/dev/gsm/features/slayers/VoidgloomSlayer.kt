@@ -5,6 +5,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerBossLogic.MECHANIC_RANGE
 import dev.gsm.features.slayers.SlayerBossLogic.Mechanic
@@ -34,6 +35,7 @@ import kotlin.math.abs
 @GsmFeature
 internal object VoidgloomSlayer : SlayerFightFeature(
     "voidgloom_slayer", "Voidgloom", "beacon alerts and lazer timer", defaultEnabled = true,
+    islands = setOf(SkyBlockIsland.THE_END),
 ) {
     private const val BEACON_SCAN_INTERVAL_MS = 350L
     private const val BEACON_DURATION_MS = 5_000L

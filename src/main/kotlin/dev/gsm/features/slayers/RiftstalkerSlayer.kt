@@ -1,6 +1,7 @@
 package dev.gsm.features.slayers
 
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.features.slayers.SlayerBossLogic.MECHANIC_RANGE
 import dev.gsm.features.slayers.SlayerBossLogic.Mechanic
@@ -15,6 +16,7 @@ import java.util.Locale
 @GsmFeature
 internal object RiftstalkerSlayer : SlayerFightFeature(
     "riftstalker_slayer", "Riftstalker", "vampire phases and holy ice", defaultEnabled = true,
+    islands = setOf(SkyBlockIsland.RIFT),
 ) {
     private const val STEAK_COLOR = 0xFFFFD166.toInt()
     private const val ICHOR_COLOR = 0xFFF83B78.toInt()

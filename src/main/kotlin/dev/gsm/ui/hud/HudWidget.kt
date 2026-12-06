@@ -20,9 +20,6 @@ class HudWidget internal constructor(
 ) {
     val id: String = "${feature.id}.${setting.id}"
 
-    internal fun matchesEditorFilters(enabledOnly: Boolean, island: SkyBlockIsland?) =
-        (!enabledOnly || feature.enabled) && (island == null || islands.any { it.hudEditorGroup == island })
+    internal fun matchesEditorFilters(enabledOnly: Boolean, world: HudWorld?) =
+        (!enabledOnly || feature.enabled) && (world == null || world.shows(this))
 }
-
-internal val SkyBlockIsland.hudEditorGroup: SkyBlockIsland
-    get() = if (this == SkyBlockIsland.KUUDRA) SkyBlockIsland.CRIMSON_ISLE else this

@@ -117,7 +117,7 @@ internal object Mineshaft : Feature(
             profiles.tab(event.lines)?.let(::changeProfile)
         }
         GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }, handler = ::onTick)
-        GsmMod.events.subscribe<ChatMessageEvent>(islandScope = glaciteIslands, enabledCheck = { enabled }) { event ->
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && MiningParsers.isMineshaftSpawn(event.plain)) {
                 pityTracker.reset()
                 if (portalAlert.value) {

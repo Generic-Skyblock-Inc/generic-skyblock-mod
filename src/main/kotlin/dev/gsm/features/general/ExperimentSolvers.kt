@@ -8,6 +8,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.DungeonBoardRevision
 import dev.gsm.features.dungeons.DungeonSlotAnalysis
 import dev.gsm.features.dungeons.itemPath
@@ -26,6 +27,7 @@ import net.minecraft.world.item.ItemStack
 @GsmFeature
 internal object ExperimentSolvers : Feature(
     "experiment_solvers", "Experiment Solvers", "highlights the next chronomatron and ultrasequencer click", Category.GENERAL,
+    setOf(SkyBlockIsland.PRIVATE_ISLAND),
 ) {
     private const val NEXT_CLICK_COLOR = 0x72DDB3
     private val experimentTitle = Regex("""(Chronomatron|Ultrasequencer) \([^)]+\)""")
