@@ -1,12 +1,14 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.ServerTickEvent
 import dev.gsm.core.event.SoundEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -21,9 +23,14 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.builtins.serializer
+import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.gizmos.TextGizmo
@@ -80,10 +87,15 @@ internal object FloorBossSolvers : Feature(
     private val terracottaTimers = group("F6 / M6") { toggle("terracotta_timers", "Terracotta Timers", true) }
     private val giantHp = group("F6 / M6") { toggle("giant_hp_labels", "Giant HP at Their Feet", true) }
     private val maxorTimers = group("F7 / M7") { toggle("maxor_timers", "Maxor Crystals", true) }
+    private val maxorCrystalAlert = group("F7 / M7") { toggle("maxor_crystal_alert", "Crystal Place Alert and PB", true) }
     private val stormTimers = group("F7 / M7") { toggle("storm_timers", "Storm Timers", true) }
     private val goldorTimers = group("F7 / M7") { toggle("goldor_timers", "Goldor Clock and Core Counter", true) }
+    private val goldorCountUp = group("F7 / M7") { toggle("goldor_count_up", "Goldor Tick Count Up") }
+    private val compactTickHud = group("F7 / M7") { toggle("compact_tick_hud", "Compact Goldor Tick") }
     private val necronTimer = group("F7 / M7") { toggle("necron_timer", "Necron DPS Timer", true) }
     private val stormPadTimer = group("F7 / M7") { toggle("storm_pad_timer", "Storm Pad and Lightning", true) }
+    private val witherHighlight = group("F7 / M7") { toggle("wither_highlight", "Visible Wither Boss Highlight") }
+    private val witherColor = group("F7 / M7") { color("wither_color", "Wither Color", 0xFFFF5555.toInt()) }
 
     private data class PotLabel(val position: BlockPos, val text: String, val color: Int, val ticks: Int)
     private data class CoreCount(val inside: Int, val total: Int)
@@ -99,8 +111,13 @@ internal object FloorBossSolvers : Feature(
     private val storm = StormTimers()
     private var professorStarted = false
     private var guardianLines = emptyList<HudLine>()
+    private val crystalPbs by lazy {
+        SortedMapStore(GsmPaths.default.resolveFile(GsmPaths.default.crystalPbsFile), "gsm-crystal-pbs-", Long.serializer(), Map<String, Long>::isEmpty)
+    }
     private var run = DungeonState.run
     private var now = 0L
+    private var clientTick = 0L
+    private var crystalPickedAtMs: Long? = null
     private var completed = false
     private var lividIceSprayAt: Long? = null
     private var lividStarted = false
@@ -112,11 +129,19 @@ internal object FloorBossSolvers : Feature(
     private var giantLabels = emptyList<GiantLabel>()
     private var maxor: WitherBoss? = null
     private var maxorDamageable = false
+    private var visibleWither: WitherBoss? = null
     private var coreCount: CoreCount? = null
     private var hudLines = emptyList<HudLine>()
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
+        listen<ServerTickEvent>(GsmMod.events) {
+            if (run != DungeonState.run) clear()
+            val progress = DungeonState.progress ?: return@listen
+            if (!progress.bossEntered || completed || DungeonState.runFinished || progress.abandoned) return@listen
+            now++
+            updateHud()
+        }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -137,6 +162,8 @@ internal object FloorBossSolvers : Feature(
     private fun clear() {
         run = DungeonState.run
         now = 0
+        clientTick = 0
+        crystalPickedAtMs = null
         completed = false
         spiritBear.clear()
         spiritBow.clear()
@@ -158,6 +185,7 @@ internal object FloorBossSolvers : Feature(
         giantLabels = emptyList()
         maxor = null
         maxorDamageable = false
+        visibleWither = null
         coreCount = null
         hudLines = emptyList()
     }
@@ -200,7 +228,22 @@ internal object FloorBossSolvers : Feature(
                 line == FloorBossLogic.NECRON_ALTERNATE_OPENING -> floorSeven.enter(DungeonBossPhase.NECRON, now)
                 line in FloorBossLogic.stormLightningLines -> floorSeven.stormLightning(now)
                 line in FloorBossLogic.stormCrushedLines -> floorSeven.stormCrushed()
-                floorSeven.phase == DungeonBossPhase.MAXOR -> FloorBossLogic.crystalPicker(line)?.let(floorSeven::pickCrystal)
+                floorSeven.phase == DungeonBossPhase.MAXOR -> {
+                    val self = Minecraft.getInstance().player?.gameProfile?.name()
+                    FloorBossLogic.crystalPicker(line)?.let { picker ->
+                        floorSeven.pickCrystal(picker)
+                        if (self != null && picker.equals(self, ignoreCase = true)) {
+                            crystalPickedAtMs = nowMs()
+                            if (maxorCrystalAlert.value) PopupManager.banner("place crystal", "", tag = "maxor_crystal_place")
+                        }
+                    }
+                    FloorBossLogic.crystalPlacer(line)?.let { placer ->
+                        if (self != null && placer.equals(self, ignoreCase = true)) {
+                            crystalPickedAtMs?.let { pickedAt -> recordCrystalPlace(progress.floor, nowMs() - pickedAt) }
+                            crystalPickedAtMs = null
+                        }
+                    }
+                }
             }
             else -> Unit
         }
@@ -234,30 +277,60 @@ internal object FloorBossSolvers : Feature(
         if (!progress.bossEntered || completed) return
         val level = event.client.level ?: return
         val player = event.client.player ?: return
-        now++
+        clientTick++
         when (progress.floor) {
-            DungeonFloor.F3, DungeonFloor.M3 -> if (guardianHealth.value && professorStarted && now % 4 == 0L) updateGuardians(level)
+            DungeonFloor.F3, DungeonFloor.M3 -> if (guardianHealth.value && professorStarted && clientTick % 4 == 0L) updateGuardians(level)
             DungeonFloor.F4, DungeonFloor.M4 -> {
                 updateSpiritBear(level)
-                if (now % 4 == 0L) updateThornArena(level, progress.floor)
+                if (clientTick % 4 == 0L) updateThornArena(level, progress.floor)
             }
             DungeonFloor.F5, DungeonFloor.M5 -> updateLivid(level)
             DungeonFloor.F6, DungeonFloor.M6 -> {
-                if (now % 4 == 0L) giantLabels = if (giantHp.value && giants.active) scanGiants(level, player) else emptyList()
+                if (clientTick % 4 == 0L) giantLabels = if (giantHp.value && giants.active) scanGiants(level, player) else emptyList()
                 if (terracottaTimers.value && !terracottas.finished) updateTerracottas(level, player, progress.floor)
             }
             DungeonFloor.F7, DungeonFloor.M7 -> {
                 if (maxorTimers.value && floorSeven.phase == DungeonBossPhase.MAXOR) updateMaxor(level)
-                if (goldorTimers.value && floorSeven.coreOpen && now % 4 == 0L) updateCoreCount(level, player)
+                if (goldorTimers.value && floorSeven.coreOpen && clientTick % 4 == 0L) updateCoreCount(level, player)
+                if (witherHighlight.value && clientTick % 2 == 0L) {
+                    val area = AABB.ofSize(player.position(), 120.0, 80.0, 120.0)
+                    visibleWither = level.getEntitiesOfClass(WitherBoss::class.java, area) { wither ->
+                        wither.isAlive && !wither.isInvisible && wither.invulnerableTicks != 800 && wither.maxHealth > 300f &&
+                            player.hasLineOfSight(wither)
+                    }.minByOrNull { it.distanceToSqr(player) }
+                } else if (!witherHighlight.value) {
+                    visibleWither = null
+                }
             }
             else -> Unit
         }
         updateHud()
     }
 
+    private fun recordCrystalPlace(floor: DungeonFloor, elapsedMs: Long) {
+        if (elapsedMs <= 0L) return
+        val key = floor.name
+        val stored = runCatching { crystalPbs.load().toMutableMap() }.getOrDefault(mutableMapOf())
+        val prev = stored[key]
+        val isNewPb = prev == null || elapsedMs < prev
+        if (isNewPb) {
+            stored[key] = elapsedMs
+            runCatching { crystalPbs.save(stored) }
+        }
+        if (maxorCrystalAlert.value) {
+            val formatted = formatTerminalSeconds(elapsedMs)
+            val suffix = when {
+                prev == null -> ", first pb"
+                isNewPb -> ", new pb, was ${formatTerminalSeconds(prev)}"
+                else -> ", pb ${formatTerminalSeconds(prev)}"
+            }
+            ClientFeedback.sendClientMessage("crystal placed in $formatted$suffix")
+        }
+    }
+
     private fun updateTerracottas(level: ClientLevel, player: Player, floor: DungeonFloor) {
         val arena = terracottaArena ?: player.blockPosition().also { terracottaArena = it }
-        if (now % 4 == 0L) scanTerracottaPots(level, arena, floor)
+        if (clientTick % 4 == 0L) scanTerracottaPots(level, arena, floor)
         potLabels = terracottas.active(now).map { (position, ticks) ->
             val color = when {
                 ticks > 100 -> HudText.GREEN
@@ -317,11 +390,12 @@ internal object FloorBossSolvers : Feature(
     }
 
     private fun updateLivid(level: ClientLevel) {
-        if (lividIceSprayAt == now) {
+        val sprayAt = lividIceSprayAt
+        if (sprayAt != null && now >= sprayAt) {
             lividIceSprayAt = null
             if (lividIceSpray.value) PopupManager.banner("Ice Spray Livid", tag = "livid_ice_spray")
         }
-        if (!(lividHighlight.value || lividTitle.value || hideWrongLivids.value) || now % 4 != 0L) return
+        if (!(lividHighlight.value || lividTitle.value || hideWrongLivids.value) || clientTick % 4 != 0L) return
         val target = lividNamesByWool[level.getBlockState(FloorBossLogic.lividWool).block]
         lividTarget = target?.takeIf { hideWrongLivids.value && lividStarted && lividIceSprayAt == null }
         if (lividTitle.value && lividStarted) {
@@ -365,7 +439,7 @@ internal object FloorBossSolvers : Feature(
     }
 
     private fun updateMaxor(level: ClientLevel) {
-        if (maxor?.isAlive != true && now % 4 == 0L) {
+        if (maxor?.isAlive != true && clientTick % 4 == 0L) {
             maxor = level.getEntitiesOfClass(WitherBoss::class.java, maxorArena) {
                 it.isAlive && (!it.hasCustomName() || it.name.string.contains("Maxor"))
             }.minByOrNull { it.distanceToSqr(maxorCenter) }
@@ -408,8 +482,29 @@ internal object FloorBossSolvers : Feature(
                 addTimer("purple pad", floorSeven.purplePadRemaining(now))
                 addTimer("lightning crush", floorSeven.crushRemaining(now))
             }
-            if (goldorTimers.value) {
-                addTimer("goldor death tick", floorSeven.goldorRemaining(now))
+        if (goldorTimers.value) {
+                addTimer("term start", floorSeven.termStartRemaining(now))
+                val goldorTick = if (goldorCountUp.value) floorSeven.goldorCountUp(now) else floorSeven.goldorRemaining(now)
+                if (goldorTick != null) {
+                    if (compactTickHud.value) {
+                        val color = if (goldorCountUp.value) {
+                            when {
+                                goldorTick >= 50 -> HudText.RED
+                                goldorTick >= 40 -> HudText.WARN
+                                else -> HudText.GOOD
+                            }
+                        } else {
+                            when {
+                                goldorTick <= 10 -> HudText.RED
+                                goldorTick <= 20 -> HudText.WARN
+                                else -> HudText.GOOD
+                            }
+                        }
+                        add(HudLine(listOf(HudSpan(tickSeconds(goldorTick), color), HudSpan(" (${goldorTick}t)", HudText.MUTED))))
+                    } else {
+                        addTimer(if (goldorCountUp.value) "goldor tick" else "goldor death tick", goldorTick)
+                    }
+                }
                 if (floorSeven.coreOpen) coreCount?.let { add(coreLine(it.inside, it.total)) }
             }
             if (necronTimer.value) addTimer("necron dps", floorSeven.necronRemaining(now))
@@ -432,10 +527,11 @@ internal object FloorBossSolvers : Feature(
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || completed) return
         val body = livid?.takeIf { lividHighlight.value && it.isAlive }
+        val bossWither = visibleWither?.takeIf { witherHighlight.value && it.isAlive && !it.isInvisible }
         val labels = potLabels.takeIf { terracottaTimers.value }.orEmpty()
         val bows = spiritBowBoxes.takeIf { spiritBowBox.value }.orEmpty()
         val giantTexts = giantLabels.takeIf { giantHp.value }.orEmpty().filter { it.stand.isAlive }
-        if (body == null && labels.isEmpty() && bows.isEmpty() && giantTexts.isEmpty()) return
+        if (body == null && bossWither == null && labels.isEmpty() && bows.isEmpty() && giantTexts.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         WorldRenderUtil.drawGizmos(event.context) {
             for ((stand, text) in giantTexts) {
@@ -445,6 +541,9 @@ internal object FloorBossSolvers : Feature(
             for (box in bows) WorldRenderUtil.emitBox(this, box, SPIRIT_BOW_COLOR)
             if (body != null) {
                 WorldRenderUtil.emitBox(this, body.interpolatedBox(event.tickDelta, inflate = 0.06), lividColor.value)
+            }
+            if (bossWither != null) {
+                WorldRenderUtil.emitBox(this, bossWither.interpolatedBox(event.tickDelta, inflate = 0.1), witherColor.value, lineWidth = 2.5f)
             }
             for ((pos, label, color) in labels) {
                 addText(Vec3(pos.x + 0.5, pos.y + 1.0, pos.z + 0.5), label, TextGizmo.Style.forColorAndCentered(color).withScale(1f))

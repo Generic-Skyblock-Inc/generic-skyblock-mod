@@ -16,19 +16,23 @@ internal class DungeonSplits {
             clear()
             return
         }
-        val split = when {
-            message == DungeonBossMessage.BloodReady -> DungeonSplit.BLOOD_CLEARED
-            message is DungeonBossMessage.DoorOpened && message.key == DungeonKey.BLOOD || line in watcherGreetings -> DungeonSplit.BLOOD_OPEN
-            line == bossEntry[floor.name.last()] -> DungeonSplit.BOSS_ENTRY
-            floor == DungeonFloor.F7 || floor == DungeonFloor.M7 -> witherPhases[line]
-            else -> null
-        } ?: return
+        val split = matchSplit(floor, line) ?: return
         times.putIfAbsent(split, seconds.coerceAtLeast(0))
     }
 
     fun clear() = times.clear()
 
-    private companion object {
+    companion object {
+        fun matchSplit(floor: DungeonFloor, line: String): DungeonSplit? {
+            val message = DungeonBossParser.parse(line)
+            return when {
+                message == DungeonBossMessage.BloodReady -> DungeonSplit.BLOOD_CLEARED
+                message is DungeonBossMessage.DoorOpened && message.key == DungeonKey.BLOOD || line in watcherGreetings -> DungeonSplit.BLOOD_OPEN
+                line == bossEntry[floor.name.last()] -> DungeonSplit.BOSS_ENTRY
+                floor == DungeonFloor.F7 || floor == DungeonFloor.M7 -> witherPhases[line]
+                else -> null
+            }
+        }
         val watcherGreetings = setOf(
             "Congratulations, you made it through the Entrance.",
             "Ah, you've finally arrived.",

@@ -4,8 +4,8 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.ServerTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -34,7 +34,7 @@ internal object ProfessorHelper : Feature(
             syncRun()
             timer.observeChat(event.plain)
         }
-        listen<ClientTickEvent>(GsmMod.events) {
+        listen<ServerTickEvent>(GsmMod.events) {
             syncRun()
             if (DungeonState.runFinished) {
                 timer.clear()

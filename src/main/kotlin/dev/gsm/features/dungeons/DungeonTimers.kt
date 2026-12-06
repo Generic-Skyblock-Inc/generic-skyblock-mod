@@ -98,6 +98,8 @@ internal object DungeonTimers : Feature(
         requeueCooldown.clear()
     }
 
+    internal fun requeueRemainingMs(now: Long): Long? = requeueCooldown.remaining(now)
+
     private fun clearRun() {
         classAbilities.clear()
         spring.reset()

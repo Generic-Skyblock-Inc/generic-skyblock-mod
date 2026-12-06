@@ -66,6 +66,7 @@ internal object DungeonTeammates : Feature(
     private var lastDupes = ""
     private var tagSource: Map<String, DungeonClass>? = null
     private var tagsPrefixed = false
+    private var tagColorRevision = -1L
     private var tagClasses: Map<String, DungeonClass> = emptyMap()
     private val tags = HashMap<String, Component>()
     private var tick = 0L
@@ -189,9 +190,11 @@ internal object DungeonTeammates : Feature(
         val teammates = DungeonState.teammates
         if (teammates.isEmpty()) return
         val prefix = classPrefix.value
-        if (teammates !== tagSource || prefix != tagsPrefixed) {
+        val colorRevision = ClassColors.revision
+        if (teammates !== tagSource || prefix != tagsPrefixed || colorRevision != tagColorRevision) {
             tagSource = teammates
             tagsPrefixed = prefix
+            tagColorRevision = colorRevision
             tagClasses = TeammateTagLogic.byName(teammates)
             tags.clear()
         }

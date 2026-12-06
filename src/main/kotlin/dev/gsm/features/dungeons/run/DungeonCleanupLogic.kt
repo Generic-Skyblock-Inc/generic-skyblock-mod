@@ -169,6 +169,20 @@ internal object DungeonClutterRules {
             else -> null
         }
     }
+
+    private val preservedMobKeywords = listOf(
+        "✯", "Blaze", "Lost Adventurer", "Angry Archaeologist", "Shadow Assassin",
+        "King Midas", "Frozen Adventurer", "Fels", "Wither Key", "Blood Key",
+        "The Watcher", "Mimic", "Livid", "Bonzo", "Scarf", "Professor", "Thorn",
+        "Sadan", "Maxor", "Storm", "Goldor", "Necron", "Wither King", "Giant",
+        "Spirit Bear", "Guardian",
+    )
+
+    fun isHideableNonStarNametag(customName: String?): Boolean {
+        val clean = customName?.let(::stripFormatting)?.trim().orEmpty()
+        if (clean.isEmpty() || '❤' !in clean) return false
+        return preservedMobKeywords.none { clean.contains(it, ignoreCase = true) }
+    }
 }
 
 internal class CleanEndState {

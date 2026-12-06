@@ -273,6 +273,17 @@ internal object DungeonMap : Feature(
         return DungeonMapLeap.pick(markers, x.toFloat(), y.toFloat(), radius)
     }
 
+    internal fun teammateRoom(name: String): String? {
+        val map = displayMap ?: return null
+        val player = map.players.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return null
+        val layout = map.layout
+        val cx = kotlin.math.floor((player.x * DungeonMapParser.MAP_SIZE - layout.startX) / layout.spacing).toInt()
+        val cy = kotlin.math.floor((player.y * DungeonMapParser.MAP_SIZE - layout.startY) / layout.spacing).toInt()
+        val cell = DungeonMapCell(cx, cy)
+        val room = map.rooms.firstOrNull { cell in it.cells } ?: return null
+        return identity(room)?.name ?: room.type.name.lowercase().takeIf { room.type != RoomType.NORMAL && room.type != RoomType.UNEXPLORED }
+    }
+
     private fun screenPlacement(viewportWidth: Int, viewportHeight: Int): ScreenPlacement? {
         if (!enabled || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS || DungeonState.progress?.bossEntered == true) return null
         if (viewportWidth <= 0 || viewportHeight <= 0) return null
@@ -421,6 +432,7 @@ internal object DungeonMap : Feature(
         teammateColor = ARGB.opaque(teammateColor.value),
         rooms = roomColors.mapValues { ARGB.opaque(it.value.value) },
         doors = doorColors.mapValues { ARGB.opaque(it.value.value) },
+        classColorRevision = ClassColors.revision,
     )
 
     private fun updateRaster(raster: MapRaster) {
@@ -630,6 +642,7 @@ internal object DungeonMap : Feature(
         val teammateColor: Int,
         val rooms: Map<RoomType, Int>,
         val doors: Map<DoorType, Int>,
+        val classColorRevision: Long,
     )
 
     private class MapProjection(val layout: DungeonMapLayout, val area: UiRect) {

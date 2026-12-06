@@ -11,6 +11,7 @@ internal object FloorBossLogic {
     const val LIVID_ICE_SPRAY_TICKS = 340
     const val MAXOR_CRYSTAL_TICKS = 40
     const val STORM_TERMINAL_TICKS = 60
+    const val GOLDOR_TERM_START_TICKS = 104
     const val GOLDOR_DEATH_TICKS = 60
     const val NECRON_DPS_TICKS = 89
     const val LIVID_OPENING = "[BOSS] Livid: Welcome, you've arrived right on time. I am Livid, the Master of Shadows."
@@ -41,11 +42,14 @@ internal object FloorBossLogic {
     )
 
     private val crystalPickup = Regex("""^(\w+) picked up an Energy Crystal!$""")
+    private val crystalPlace = Regex("""^(\w+) placed an Energy Crystal!$""")
     private const val STORM_CHECK_PERIOD = 20
     private const val PURPLE_AFTER_LIGHTNING = 109
     private const val PURPLE_PAD_LEAD = 41
 
     fun crystalPicker(line: String): String? = crystalPickup.matchEntire(line)?.groupValues?.get(1)
+
+    fun crystalPlacer(line: String): String? = crystalPlace.matchEntire(line)?.groupValues?.get(1)
 
     fun inCore(x: Double, y: Double, z: Double): Boolean =
         x >= 39.0 && x < 71.0 && y >= 110.0 && y < 155.5 && z >= 54.0 && z < 118.0
@@ -170,6 +174,7 @@ internal class FloorSevenTimers {
     private var phaseStart = 0L
     private var crystalsAt: Long? = null
     private var terminalsAt: Long? = null
+    private var termStartAt: Long? = null
     private var crushAt: Long? = null
     private var firstStormLightningHandled = false
 
@@ -179,7 +184,11 @@ internal class FloorSevenTimers {
         phase = next
         phaseStart = now
         crystalsAt = null
-        if (next > DungeonBossPhase.GOLDOR) terminalsAt = null
+        if (next == DungeonBossPhase.GOLDOR) termStartAt = now + FloorBossLogic.GOLDOR_TERM_START_TICKS
+        if (next > DungeonBossPhase.GOLDOR) {
+            terminalsAt = null
+            termStartAt = null
+        }
         coreOpen = false
         crushAt = null
         pickers.clear()
@@ -222,6 +231,7 @@ internal class FloorSevenTimers {
 
     fun crystalsRemaining(now: Long): Int? = ticksLeft(crystalsAt, now)
     fun terminalsRemaining(now: Long): Int? = ticksLeft(terminalsAt, now)
+    fun termStartRemaining(now: Long): Int? = ticksLeft(termStartAt, now)
     fun crushRemaining(now: Long): Int? = ticksLeft(crushAt, now)
 
     fun purplePadRemaining(now: Long): Int? =
@@ -230,6 +240,11 @@ internal class FloorSevenTimers {
     fun goldorRemaining(now: Long): Int? =
         if (phase == DungeonBossPhase.GOLDOR && !coreOpen) {
             FloorBossLogic.GOLDOR_DEATH_TICKS - ((now - phaseStart) % FloorBossLogic.GOLDOR_DEATH_TICKS).toInt()
+        } else null
+
+    fun goldorCountUp(now: Long): Int? =
+        if (phase == DungeonBossPhase.GOLDOR && !coreOpen) {
+            ((now - phaseStart).coerceAtLeast(0L) % FloorBossLogic.GOLDOR_DEATH_TICKS).toInt()
         } else null
 
     fun necronRemaining(now: Long): Int? =
@@ -242,6 +257,7 @@ internal class FloorSevenTimers {
         firstStormLightningHandled = false
         crystalsAt = null
         terminalsAt = null
+        termStartAt = null
         crushAt = null
         pickers.clear()
     }

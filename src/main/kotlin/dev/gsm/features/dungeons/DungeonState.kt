@@ -15,8 +15,10 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityEvent
 import net.minecraft.world.entity.monster.zombie.Zombie
 
-internal enum class DungeonClass(val color: Int) {
-    ARCHER(0xDCA656), BERSERK(0xDC7775), MAGE(0x78AFE6), HEALER(0xD88BBC), TANK(0x80C985),
+internal enum class DungeonClass(val defaultColor: Int) {
+    ARCHER(0xDCA656), BERSERK(0xDC7775), MAGE(0x78AFE6), HEALER(0xD88BBC), TANK(0x80C985);
+
+    val color: Int get() = ClassColors.colorOf(this)
 }
 
 internal enum class DungeonBonus(val label: String) {

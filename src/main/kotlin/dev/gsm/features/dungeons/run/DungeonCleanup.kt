@@ -34,6 +34,8 @@ internal object DungeonCleanup : Feature(
     )
     private val cleanEnd = toggle("clean_end", "Clean End", true)
         .describedAs("hides mobs and particles after the boss dies")
+    private val hideNonStarNametags = toggle("hide_non_star_nametags", "Hide Non-Star Mob Nametags")
+        .describedAs("keeps starred mobs, blazes, minibosses, fels, keys and bosses visible")
 
     private const val CLUTTER_CACHE_TICKS = 20
 
@@ -90,6 +92,9 @@ internal object DungeonCleanup : Feature(
         if (entity is Player) return false
         syncRun()
         if (cleanEndActive() && !(entity is ArmorStand && !entity.hasCustomName())) return true
+        if (hideNonStarNametags.value && entity is ArmorStand && entity.isInvisible && entity.hasCustomName() &&
+            DungeonClutterRules.isHideableNonStarNametag(entity.customName?.string)
+        ) return true
         val selected = hiddenClutter.value
         if (selected.isEmpty()) return false
         val clutter = clutterById.getOrPut(entity.id) { clutterOf(entity) } ?: return false

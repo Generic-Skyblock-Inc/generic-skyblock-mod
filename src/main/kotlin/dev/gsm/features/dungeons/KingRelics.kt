@@ -1,11 +1,13 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.ServerTickEvent
 import dev.gsm.core.event.SoundEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -19,8 +21,13 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.builtins.serializer
+import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.gizmos.TextGizmo
 import net.minecraft.sounds.SoundEvents
@@ -29,6 +36,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @GsmFeature
 internal object KingRelics : Feature(
@@ -44,10 +52,15 @@ internal object KingRelics : Feature(
         listOf("relics spawn in 1.50s"),
     )
     private val cauldronWaypoints = toggle("cauldron_waypoints", "Cauldron Waypoints", true)
+    private val prePickupCauldron = toggle("pre_pickup_cauldron", "Show Class Cauldron Before Pickup", true)
     private val relicSpawnTimer = toggle("relic_spawn_timer", "Relic Spawn Timer", true)
+    private val relicPbsEnabled = toggle("relic_pbs", "Track Relic Placement PBs", true)
 
-    private data class HeldRelic(val player: String, val pickedAt: Long)
+    private data class HeldRelic(val player: String, val pickedAtMs: Long)
 
+    private val relicPbs by lazy {
+        SortedMapStore(GsmPaths.default.resolveFile(GsmPaths.default.relicPbsFile), "gsm-relic-pbs-", Long.serializer(), Map<String, Long>::isEmpty)
+    }
     private val heldRelics = linkedMapOf<WitherDragon, HeldRelic>()
     private val placedRelics = mutableSetOf<WitherDragon>()
     private var run = DungeonState.run
@@ -59,6 +72,13 @@ internal object KingRelics : Feature(
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
+        listen<ServerTickEvent>(GsmMod.events) {
+            if (run != DungeonState.run) clear()
+            val progress = DungeonState.progress ?: return@listen
+            if (progress.floor != DungeonFloor.M7 || finished || !progress.bossEntered || DungeonState.runFinished || progress.abandoned) return@listen
+            now++
+            updateHud()
+        }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -94,7 +114,7 @@ internal object KingRelics : Feature(
         if (message is DungeonBossMessage.PhaseStarted && message.phase == DungeonBossPhase.WITHER_KING) witherKingStarted = true
         if (!witherKingStarted && DungeonState.progress?.bossEntered != true) return
         val pickup = parseRelicPickup(line) ?: return
-        if (pickup.dragon !in placedRelics) heldRelics.putIfAbsent(pickup.dragon, HeldRelic(pickup.player, now))
+        if (pickup.dragon !in placedRelics) heldRelics.putIfAbsent(pickup.dragon, HeldRelic(pickup.player, nowMs()))
     }
 
     private fun onSound(event: SoundEvent) {
@@ -119,18 +139,30 @@ internal object KingRelics : Feature(
         if (!progress.bossEntered) return
         val level = event.client.level ?: return
         if (event.client.player == null) return
-        now++
-        if (now % 4 == 0L && heldRelics.isNotEmpty()) scanPlacedRelics(level)
+        if (heldRelics.isNotEmpty()) scanPlacedRelics(level)
+        updateHud()
+    }
+
+    private fun updateHud() {
         val spawnsIn = ticksLeft(relicsSpawnAt, now)?.takeIf { relicSpawnTimer.value }
         hudLines = listOfNotNull(spawnsIn?.let(::spawnLine))
     }
 
-    private fun spawnLine(ticks: Int): HudLine =
-        HudLine(listOf(HudSpan("relics spawn in ", HudText.LABEL), HudSpan(tickSeconds(ticks), HudText.AQUA)))
+    private fun spawnLine(ticks: Int): HudLine {
+        val ratio = (1.0 - ticks.toDouble() / RELIC_SPAWN_TICKS).coerceIn(0.0, 1.0)
+        val filled = (ratio * 10.0).roundToInt().coerceIn(0, 10)
+        val bar = "[" + "|".repeat(filled) + ".".repeat(10 - filled) + "]"
+        return HudLine(listOf(
+            HudSpan("relics spawn in ", HudText.LABEL),
+            HudSpan(tickSeconds(ticks), HudText.AQUA),
+            HudSpan(" $bar", HudText.MUTED),
+        ))
+    }
 
     private fun scanPlacedRelics(level: ClientLevel) {
         val stands = level.getEntitiesOfClass(ArmorStand::class.java, cauldronArea)
         val iterator = heldRelics.iterator()
+        val self = Minecraft.getInstance().player?.gameProfile?.name()
         while (iterator.hasNext()) {
             val (dragon, pickup) = iterator.next()
             val cauldron = dragon.relicCauldron
@@ -143,16 +175,45 @@ internal object KingRelics : Feature(
             if (!placed) continue
             iterator.remove()
             placedRelics.add(dragon)
-            val elapsed = tickSeconds((now - pickup.pickedAt).toInt())
-            PopupManager.toast("${dragon.label} relic placed", "${pickup.player}, $elapsed", accentColor = dragon.color,
+            val elapsedMs = (nowMs() - pickup.pickedAtMs).coerceAtLeast(0L)
+            val elapsed = formatTerminalSeconds(elapsedMs)
+            val isOwn = self != null && pickup.player.equals(self, ignoreCase = true)
+            var pbSuffix = ""
+            if (isOwn && relicPbsEnabled.value && elapsedMs > 0L) {
+                val stored = runCatching { relicPbs.load().toMutableMap() }.getOrDefault(mutableMapOf())
+                val prev = stored[dragon.name]
+                val isNew = prev == null || elapsedMs < prev
+                if (isNew) {
+                    stored[dragon.name] = elapsedMs
+                    runCatching { relicPbs.save(stored) }
+                }
+                pbSuffix = when {
+                    prev == null -> ", first pb"
+                    isNew -> ", new pb, was ${formatTerminalSeconds(prev)}"
+                    else -> ", pb ${formatTerminalSeconds(prev)}"
+                }
+                ClientFeedback.sendClientMessage("${dragon.label.lowercase()} relic placed in $elapsed$pbSuffix")
+            }
+            PopupManager.toast("${dragon.label} relic placed", "${pickup.player}, $elapsed$pbSuffix", accentColor = dragon.color,
                 tag = "m7_relic_${dragon.name}")
         }
     }
 
     private fun render(event: WorldRenderEvent) {
-        if (run != DungeonState.run || finished || !cauldronWaypoints.value || heldRelics.isEmpty()) return
+        if (run != DungeonState.run || finished || !cauldronWaypoints.value) return
+        val targets = linkedSetOf<WitherDragon>()
+        targets.addAll(heldRelics.keys)
+        if (prePickupCauldron.value && witherKingStarted) {
+            val self = Minecraft.getInstance().player?.gameProfile?.name()?.lowercase()
+            val selfHolding = self != null && heldRelics.values.any { it.player.equals(self, ignoreCase = true) }
+            if (!selfHolding) {
+                val ownClass = self?.let { DungeonState.teammates[it]?.name }.orEmpty()
+                relicForClass(ownClass)?.takeIf { it !in placedRelics }?.let(targets::add)
+            }
+        }
+        if (targets.isEmpty()) return
         WorldRenderUtil.drawGizmos(event.context) {
-            for (dragon in heldRelics.keys) {
+            for (dragon in targets) {
                 val pos = dragon.relicCauldron
                 WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, dragon.color)
                 addText(

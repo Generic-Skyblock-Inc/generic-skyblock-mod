@@ -56,21 +56,46 @@ internal val defaultDragonOrder = listOf(
     WitherDragon.RED, WitherDragon.ORANGE, WitherDragon.BLUE, WitherDragon.PURPLE, WitherDragon.GREEN,
 )
 
+internal fun effectiveDragonPower(power: Int, timeLevel: Int): Double =
+    power.toDouble() + if (timeLevel >= 5) 2.5 else 0.0
+
 internal fun selectPriorityDragon(
     spawning: List<WitherDragon>,
     splitPower: Int,
     playerClass: String,
     order: List<WitherDragon>,
+): WitherDragon? = selectPriorityDragon(spawning, splitPower.toDouble(), playerClass, order, soloDebuff = "Off")
+
+internal fun selectPriorityDragon(
+    spawning: List<WitherDragon>,
+    splitPower: Double,
+    playerClass: String,
+    order: List<WitherDragon>,
+    soloDebuff: String = "Off",
 ): WitherDragon? {
     val ranked = (order + spawning).distinct().filter { it in spawning }
-    val splitThreshold = if (WitherDragon.PURPLE in ranked) 19 else 22
+    val splitThreshold = if (WitherDragon.PURPLE in ranked) 19.0 else 22.0
     if (ranked.size == 2 && splitPower >= splitThreshold) {
-        when (playerClass.trim().lowercase()) {
+        val cls = playerClass.trim().lowercase()
+        when (soloDebuff.lowercase()) {
+            "tank" -> return if (cls == "tank" || cls == "archer" || cls == "healer") ranked[0] else ranked[1]
+            "healer" -> return if (cls == "archer") ranked[0] else ranked[1]
+        }
+        when (cls) {
             "archer", "tank" -> return ranked[0]
             "bers", "berserk", "berserker", "mage", "healer" -> return ranked[1]
         }
     }
     return ranked.firstOrNull()
+}
+
+internal fun relicForClass(playerClass: String): WitherDragon? = when (playerClass.trim().lowercase()) {
+    "archer" -> WitherDragon.RED
+    "bers", "berserk", "berserker" -> WitherDragon.ORANGE
+    "healer" -> WitherDragon.PURPLE
+    "mage" -> WitherDragon.BLUE
+    "tank" -> WitherDragon.GREEN
+    else -> null
 }
 
 private val relicPickupPattern = Regex("""^(.+) picked the Corrupted (Red|Purple|Orange|Green|Blue) Relic!$""")

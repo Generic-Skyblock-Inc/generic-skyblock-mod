@@ -1,11 +1,15 @@
 package dev.gsm.features.dungeons
 
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.ServerTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
@@ -22,6 +26,11 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.SortedMapStore
+import dev.gsm.util.nowMs
+import kotlinx.serialization.builtins.serializer
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -38,14 +47,25 @@ internal object BloodCamp : Feature(
     private val bloodLanding = toggle("blood_landing", "Mob Landing Spots").describedAs("shows where and when watcher mobs land")
     private val bloodLandingColor = color("blood_landing_color", "Landing Color", 0xFFFF5555.toInt())
 
+    private val campPbs by lazy {
+        SortedMapStore(GsmPaths.default.resolveFile(GsmPaths.default.bloodCampsFile), "gsm-blood-camps-", Long.serializer(), Map<String, Long>::isEmpty)
+    }
     private val watcher = WatcherMoveTimer()
     private val bloodCamp = BloodCampHelper()
     private val mapReader = DungeonMapReader()
     private val rooms = IdentifiedRoomTracker(ROOM_IDENTIFY_RETRY_TICKS)
     private var tick = 0L
+    private var serverTick = 0L
+    private var bloodOpenedAtMs: Long? = null
+    private var bloodClearedRecorded = false
     private var run = -1
 
     init {
+        listen<ServerTickEvent>(GsmMod.events) {
+            syncRun()
+            serverTick++
+            if (watcher.moved(serverTick) && watcherAlert.value) PopupManager.banner("kill mobs", "watcher moved")
+        }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) onChat(event.plain)
@@ -54,9 +74,21 @@ internal object BloodCamp : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerLineHud(this, watcherHud, preview = { listOf(watcherLine(1_200)) }) {
-            val ticks = watcher.remainingTicks(tick)?.takeIf { watcherTimer.value } ?: return@registerLineHud emptyList()
+            val ticks = watcher.remainingTicks(serverTick)?.takeIf { watcherTimer.value } ?: return@registerLineHud emptyList()
             listOf(watcherLine(ticks * MS_PER_TICK))
         }
+    }
+
+    @GsmCommand
+    internal fun campsCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("camps").executes {
+        val stored = runCatching { campPbs.load() }.getOrDefault(emptyMap())
+        if (stored.isEmpty()) {
+            ClientFeedback.sendClientMessage("blood camps: no pbs recorded yet")
+        } else {
+            val summary = stored.entries.joinToString(", ") { (floor, ms) -> "$floor ${formatTerminalSeconds(ms)}" }
+            ClientFeedback.sendClientMessage("blood camp pbs: $summary")
+        }
+        1
     }
 
     override fun onDisable() = clear()
@@ -69,6 +101,8 @@ internal object BloodCamp : Feature(
         bloodCamp.clear()
         mapReader.clear()
         rooms.clear()
+        bloodOpenedAtMs = null
+        bloodClearedRecorded = false
     }
 
     private fun syncRun() {
@@ -81,12 +115,15 @@ internal object BloodCamp : Feature(
         syncRun()
         tick++
         val progress = DungeonState.progress ?: return
+        if (progress.bloodCleared && !bloodClearedRecorded) {
+            bloodClearedRecorded = true
+            bloodOpenedAtMs?.let { opened -> recordCampClear(progress.floor, nowMs() - opened) }
+        }
         if (progress.bloodCleared || progress.bossEntered || DungeonState.runFinished) watcher.clear()
         if (DungeonState.runFinished) {
             bloodCamp.clear()
             return
         }
-        if (watcher.moved(tick) && watcherAlert.value) PopupManager.banner("kill mobs", "watcher moved")
         val player = event.client.player ?: return
         val level = event.client.level ?: return
         if (bloodLanding.value) updateBloodCamp(level, player, progress) else bloodCamp.clear()
@@ -95,8 +132,31 @@ internal object BloodCamp : Feature(
     private fun onChat(line: String) {
         syncRun()
         if (DungeonState.runFinished) return
-        val delay = watcher.observe(line, tick) ?: return
-        if (watcherTimer.value) ClientFeedback.sendClientMessage("watcher moves in ${formatTerminalSeconds(delay * MS_PER_TICK)}")
+        val wasOpen = watcher.bloodOpened
+        val delay = watcher.observe(line, serverTick)
+        if (!wasOpen && watcher.bloodOpened) bloodOpenedAtMs = nowMs()
+        if (delay != null && watcherTimer.value) {
+            ClientFeedback.sendClientMessage("watcher moves in ${formatTerminalSeconds(delay * MS_PER_TICK)}")
+        }
+    }
+
+    private fun recordCampClear(floor: DungeonFloor, elapsedMs: Long) {
+        if (elapsedMs <= 0L) return
+        val key = floor.name
+        val stored = runCatching { campPbs.load().toMutableMap() }.getOrDefault(mutableMapOf())
+        val prev = stored[key]
+        val isNew = prev == null || elapsedMs < prev
+        if (isNew) {
+            stored[key] = elapsedMs
+            runCatching { campPbs.save(stored) }
+        }
+        val formatted = formatTerminalSeconds(elapsedMs)
+        val suffix = when {
+            prev == null -> ", first pb"
+            isNew -> ", new pb, was ${formatTerminalSeconds(prev)}"
+            else -> ", pb ${formatTerminalSeconds(prev)}"
+        }
+        ClientFeedback.sendClientMessage("blood camp ($key): $formatted$suffix")
     }
 
     private fun updateBloodCamp(level: ClientLevel, player: LocalPlayer, progress: DungeonProgress) {

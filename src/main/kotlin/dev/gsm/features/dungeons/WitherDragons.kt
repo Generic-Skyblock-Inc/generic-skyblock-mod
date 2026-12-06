@@ -7,6 +7,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ParticlePacketTap
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.ServerTickEvent
 import dev.gsm.core.event.SoundEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -32,6 +33,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.core.particles.ParticleTypes
+import net.minecraft.gizmos.TextGizmo
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
@@ -39,6 +41,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Method
 import java.util.UUID
@@ -66,7 +69,12 @@ internal object WitherDragons : Feature(
         "priority_order", "Priority Order", defaultDragonOrder.joinToString(", ") { it.label.lowercase() },
     )
     private val splitDragons = toggle("split_dragons", "Split Dragon Priority")
+    private val soloDebuff = dropdown("solo_debuff", "Solo Debuff Role", listOf("Off", "Tank", "Healer"), "Off")
     private val statueWaypoints = toggle("statue_waypoints", "Statue Waypoints", true)
+    private val spawnTimer3d = toggle("spawn_timer_3d", "3D Spawn Countdown", true)
+    private val priorityTracer = toggle("priority_tracer", "Priority Dragon Tracer", true)
+        .describedAs("draws a line to your priority dragon while it is spawning")
+    private val tracerWidth = slider("tracer_width", "Tracer Width", 2.5, 1.0..6.0, visibleWhen = { priorityTracer.value })
     private val iceSprayAlerts = toggle("ice_spray_alerts", "Ice Spray Alerts", true)
     private val spawnAlert = toggle("spawn_alert", "Priority Dragon Popup", true)
     private val killTimes = toggle("kill_times", "Dragon Kill Times in Chat", true)
@@ -95,6 +103,7 @@ internal object WitherDragons : Feature(
     }
     private var run = DungeonState.run
     private var now = 0L
+    private var clientTick = 0L
     private var inDragonPhase = false
     private var finished = false
     private var priority: WitherDragon? = null
@@ -103,6 +112,14 @@ internal object WitherDragons : Feature(
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(stripFormatting(it.plain).trim()) }
+        listen<ServerTickEvent>(GsmMod.events) {
+            if (run != DungeonState.run) clear()
+            val progress = DungeonState.progress ?: return@listen
+            if (progress.floor != DungeonFloor.M7 || finished || !progress.bossEntered || DungeonState.runFinished || progress.abandoned) return@listen
+            now++
+            if (inDragonPhase) spawning.entries.removeIf { it.value + 4 < now }
+            Minecraft.getInstance().player?.let { updateHud(it.gameProfile.name()) }
+        }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -119,6 +136,7 @@ internal object WitherDragons : Feature(
         stopPacketTap()
         run = DungeonState.run
         now = 0
+        clientTick = 0
         inDragonPhase = false
         finished = false
         priority = null
@@ -166,7 +184,7 @@ internal object WitherDragons : Feature(
         if (!progress.bossEntered) return
         val level = event.client.level ?: return
         val player = event.client.player ?: return
-        now++
+        clientTick++
         if (!inDragonPhase && dragonArena.contains(player.position())) inDragonPhase = true
         if (inDragonPhase) {
             startPacketTap(event.client, level)
@@ -175,10 +193,9 @@ internal object WitherDragons : Feature(
                 livingDragons.remove(dragon)
                 if (active.entity.isDeadOrDying) reportKill(dragon, active)
             }
-            if (now % 2 == 0L) scanDragons(level)
-            if (iceSprayAlerts.value && now % 4 == 0L) scanIceSprays(level)
-            spawning.entries.removeIf { it.value + 4 < now }
-            if (slashAlert.value && now % SLASH_SCAN_TICKS == 0L) checkSlash(level, player)
+            if (clientTick % 2 == 0L) scanDragons(level)
+            if (iceSprayAlerts.value && clientTick % 4 == 0L) scanIceSprays(level)
+            if (slashAlert.value && clientTick % SLASH_SCAN_TICKS == 0L) checkSlash(level, player)
         }
         updateHud(player.gameProfile.name())
     }
@@ -271,13 +288,19 @@ internal object WitherDragons : Feature(
         val canSplit = splitDragons.value && deadlines.size == 2 &&
             abs(deadlines.first() - deadlines.last()) <= SIMULTANEOUS_SPAWN_TICKS
         val power = if (canSplit) {
-            DungeonBossParser.parseBlessings(GsmMod.skyBlock.tabLines)[DungeonBlessing.POWER]?.value ?: 0
-        } else 0
+            val blessings = DungeonBossParser.parseBlessings(GsmMod.skyBlock.tabLines)
+            effectiveDragonPower(
+                blessings[DungeonBlessing.POWER]?.value ?: 0,
+                blessings[DungeonBlessing.TIME]?.value ?: 0,
+            )
+        } else 0.0
         val order = if (pending.size > 1) {
             dragonOrder.value.split(',').mapNotNull { token -> WitherDragon.entries.firstOrNull { it.label.equals(token.trim(), true) } } +
                 defaultDragonOrder
         } else defaultDragonOrder
-        priority = selectPriorityDragon(pending.keys.toList(), power, DungeonState.teammates[playerName.lowercase()]?.name.orEmpty(), order)
+        priority = selectPriorityDragon(
+            pending.keys.toList(), power, DungeonState.teammates[playerName.lowercase()]?.name.orEmpty(), order, soloDebuff.value,
+        )
         val selected = priority
         val priorityDeadline = selected?.let(pending::get)
         if (spawnAlert.value && selected != null && priorityDeadline != null && alertedSpawns[selected] != priorityDeadline) {
@@ -308,14 +331,38 @@ internal object WitherDragons : Feature(
     private fun dragonName(dragon: WitherDragon): HudSpan = HudSpan("${dragon.label.lowercase()} dragon ", dragon.color)
 
     private fun render(event: WorldRenderEvent) {
-        if (run != DungeonState.run || finished || !statueWaypoints.value || spawning.isEmpty()) return
+        if (run != DungeonState.run || finished || spawning.isEmpty()) return
+        val showWaypoints = statueWaypoints.value
+        val showTimer = spawnTimer3d.value
+        val showTracer = priorityTracer.value
+        if (!showWaypoints && !showTimer && !showTracer) return
+        val player = Minecraft.getInstance().player
+        val camera = WorldRenderUtil.cameraPos(event.context)
+        val eye = player?.let { camera.add(it.getViewVector(event.tickDelta)) }
         WorldRenderUtil.drawGizmos(event.context) {
             for ((dragon, deadline) in spawning) {
-                if (deadline <= now) continue
+                val ticks = (deadline - now).toInt()
+                if (ticks <= 0) continue
                 val statue = dragon.statue
-                val lineWidth = if (dragon == priority) 3f else 1.5f
-                WorldRenderUtil.emitBox(this, dragon.spawnBox, dragon.color, lineWidth = lineWidth)
-                WorldRenderUtil.emitBlockBox(this, statue.x, statue.y, statue.z, dragon.color)
+                if (showWaypoints) {
+                    val lineWidth = if (dragon == priority) 3f else 1.5f
+                    WorldRenderUtil.emitBox(this, dragon.spawnBox, dragon.color, lineWidth = lineWidth)
+                    WorldRenderUtil.emitBlockBox(this, statue.x, statue.y, statue.z, dragon.color)
+                }
+                if (showTimer) {
+                    WorldRenderUtil.emitDistanceText(
+                        this, camera, dragon.spawn.x + 0.5, dragon.spawn.y + 4.0, dragon.spawn.z + 0.5,
+                        "${dragon.label.lowercase()} ${tickSeconds(ticks)}", dragon.color,
+                    )
+                }
+                if (showTracer && dragon == priority && eye != null) {
+                    WorldRenderUtil.emitPolyline(
+                        this,
+                        listOf(eye, Vec3.atCenterOf(dragon.spawn)),
+                        dragon.color,
+                        lineWidth = tracerWidth.value.toFloat(),
+                    )
+                }
             }
         }
     }

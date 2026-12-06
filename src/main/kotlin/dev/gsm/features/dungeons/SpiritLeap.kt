@@ -2,6 +2,7 @@ package dev.gsm.features.dungeons
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -17,6 +18,8 @@ import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.features.overlay.OverlayClick
 import dev.gsm.features.overlay.OverlayTarget
 import dev.gsm.features.render.ContainerSearch
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
@@ -62,6 +65,8 @@ internal object SpiritLeap : Feature(
         .describedAs("{name} is the player")
     private val keepVanilla = toggle("vanilla_menu", "Keep Vanilla Menu")
     private val showDoorOpener = toggle("door_opener", "Mark Last Door Opener", true)
+    private val showRoomName = toggle("show_room_name", "Show Teammate Room", true)
+    private val leapCounterHud = hud("leap_counter_hud", "Leap Counter", HudBounds(x = 8f, y = 290f), listOf("Leaps: 6"))
     private val mapLeap = toggle("map_leap", "Click Teammates on the Map to Leap", true)
     private val layoutMode = dropdown("layout", "Layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label)
     private val sortMode = dropdown("sort", "Sort Order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
@@ -79,6 +84,7 @@ internal object SpiritLeap : Feature(
     private var currentScreen: AbstractContainerScreen<*>? = null
     private val heads = DungeonSlotAnalysis { stack -> readHead(stack) }
     private var doorOpener: String? = null
+    private var leapsThisRun = 0
     private var run = -1
 
     init {
@@ -100,13 +106,17 @@ internal object SpiritLeap : Feature(
             if (run != DungeonState.run) {
                 run = DungeonState.run
                 doorOpener = null
+                leapsThisRun = 0
             }
             SpiritLeapLogic.doorOpener(event.plain)?.let { doorOpener = it }
-            if (!announce.value) return@listen
             val leap = DungeonBossParser.parse(event.plain) as? DungeonBossMessage.Leap ?: return@listen
-            ClientFeedback.sendPartyChat(SpiritLeapLogic.leapMessage(announceMessage.value, leap.player))
+            leapsThisRun++
+            if (announce.value) ClientFeedback.sendPartyChat(SpiritLeapLogic.leapMessage(announceMessage.value, leap.player))
         }
         GsmMod.events.subscribe<WorldChangeEvent> { onDisable() }
+        HudManager.registerLineHud(this, leapCounterHud, preview = { listOf(HudText.line("Leaps", "6", HudText.AQUA)) }) {
+            if (leapsThisRun > 0) listOf(HudText.line("Leaps", leapsThisRun.toString(), HudText.AQUA)) else emptyList()
+        }
     }
 
     override fun onDisable() {
@@ -114,6 +124,7 @@ internal object SpiritLeap : Feature(
         currentScreen = null
         heads.clear()
         doorOpener = null
+        leapsThisRun = 0
     }
 
     fun announcesLeaps(): Boolean = enabled && announce.value
@@ -222,7 +233,13 @@ internal object SpiritLeap : Feature(
 
         val keyLabel = key?.takeIf(String::isNotEmpty)?.let(InputUtil::displayName).orEmpty()
         val keyWidth = if (keyLabel.isEmpty()) 0 else font.width(keyLabel) + 6
-        val detail = leapDetail(entry, doorOpener.takeIf { showDoorOpener.value }, compact)
+        val baseDetail = leapDetail(entry, doorOpener.takeIf { showDoorOpener.value }, compact)
+        val roomName = if (showRoomName.value && entry.canLeap) DungeonMap.teammateRoom(entry.name) else null
+        val detail = when {
+            roomName == null -> baseDetail
+            baseDetail.isEmpty() -> roomName
+            else -> "$baseDetail, $roomName"
+        }
         val detailWidth = if (compact && detail.isNotEmpty()) font.width(detail) + 6 else 0
         val nameWidth = (right - 6 - keyWidth - detailWidth - textX).coerceAtLeast(0)
         graphics.text(font, font.plainSubstrByWidth(entry.name, nameWidth), textX, nameY, if (entry.canLeap) UiTheme.text else UiTheme.muted, false)

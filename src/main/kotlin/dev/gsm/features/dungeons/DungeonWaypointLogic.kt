@@ -17,15 +17,29 @@ import kotlinx.serialization.json.put
 import net.minecraft.world.phys.AABB
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 import java.util.Base64
 import java.util.Locale
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 internal enum class DungeonWaypointType(val label: String) {
     NORMAL("Normal"),
     SECRET("Secret"),
     ETHERWARP("Etherwarp"),
+    MOVE("Move"),
+    LOOK("Look"),
+    BLOCK("Block"),
+    NONE("None"),
     ;
 
     companion object {
@@ -73,6 +87,45 @@ internal data class DungeonWaypointPack(val rooms: Map<String, List<DungeonWaypo
 
     private fun replaceRoom(room: String, waypoints: List<DungeonWaypoint>): DungeonWaypointPack =
         DungeonWaypointPack(if (waypoints.isEmpty()) rooms - room else rooms + (room to waypoints))
+}
+
+internal data class DungeonWaypointLibrary(
+    val active: String = DEFAULT_PACK,
+    val packs: Map<String, DungeonWaypointPack> = mapOf(DEFAULT_PACK to DungeonWaypointPack()),
+) {
+    val activePack: DungeonWaypointPack get() = packs[active] ?: DungeonWaypointPack()
+
+    fun isEmpty(): Boolean = packs.size <= 1 && active == DEFAULT_PACK && activePack.size == 0
+
+    fun withActivePack(pack: DungeonWaypointPack): DungeonWaypointLibrary =
+        copy(packs = packs + (active to pack))
+
+    fun select(name: String): DungeonWaypointLibrary? {
+        val clean = normalizePackName(name) ?: return null
+        if (clean !in packs) return null
+        return copy(active = clean)
+    }
+
+    fun create(name: String): DungeonWaypointLibrary? {
+        val clean = normalizePackName(name) ?: return null
+        if (clean in packs) return null
+        return copy(active = clean, packs = packs + (clean to DungeonWaypointPack()))
+    }
+
+    fun delete(name: String): DungeonWaypointLibrary? {
+        val clean = normalizePackName(name) ?: return null
+        if (clean !in packs || packs.size <= 1) return null
+        val nextPacks = packs - clean
+        val nextActive = if (active == clean) nextPacks.keys.first() else active
+        return DungeonWaypointLibrary(nextActive, nextPacks)
+    }
+
+    companion object {
+        const val DEFAULT_PACK = "default"
+        private val validPackName = Regex("""[A-Za-z0-9_-]{1,32}""")
+
+        fun normalizePackName(name: String): String? = name.trim().takeIf(validPackName::matches)
+    }
 }
 
 internal enum class DungeonRoomShape(val id: String, val tiles: Int) {
@@ -185,7 +238,7 @@ internal object DungeonWaypointLogic {
 internal class WaypointLimitExceeded(val limit: Int) : IllegalArgumentException("Waypoint pack has more than $limit waypoints")
 
 internal object DungeonWaypointCodec {
-    const val MAX_WAYPOINTS = 5000
+    const val MAX_WAYPOINTS = 20_000
     private const val MAX_IMPORT_BYTES = 8 * 1024 * 1024
     private val compact = Json
     private val pretty = Json { prettyPrint = true }
@@ -198,20 +251,66 @@ internal object DungeonWaypointCodec {
     private val hexColor = Regex("#?([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?")
 
     fun encodeJson(pack: DungeonWaypointPack, prettyPrint: Boolean = false): String {
+        val tree = encodePackObject(pack)
+        return (if (prettyPrint) pretty else compact).encodeToString(JsonElement.serializer(), tree)
+    }
+
+    fun encodeLibraryJson(library: DungeonWaypointLibrary, prettyPrint: Boolean = false): String {
+        if (library.packs.size == 1 && library.active == DungeonWaypointLibrary.DEFAULT_PACK) {
+            return encodeJson(library.activePack, prettyPrint)
+        }
         val tree = buildJsonObject {
-            for ((room, waypoints) in pack.rooms) put(room, buildJsonArray { waypoints.forEach { add(encodeWaypoint(it)) } })
+            put("active", library.active)
+            put("packs", buildJsonObject {
+                for ((name, pack) in library.packs) put(name, encodePackObject(pack))
+            })
         }
         return (if (prettyPrint) pretty else compact).encodeToString(JsonElement.serializer(), tree)
+    }
+
+    fun decodeLibraryJson(text: String): DungeonWaypointLibrary {
+        val tree = compact.parseToJsonElement(text) as? JsonObject ?: throw IllegalArgumentException("Waypoint pack must be a JSON object")
+        val packsNode = tree["packs"] as? JsonObject
+        if (packsNode != null) {
+            val packs = linkedMapOf<String, DungeonWaypointPack>()
+            for ((name, value) in packsNode) {
+                val roomObj = value as? JsonObject ?: throw IllegalArgumentException("Pack $name must be a JSON object")
+                packs[name] = decodeRooms(roomListsFromObject(roomObj))
+            }
+            if (packs.isEmpty()) return DungeonWaypointLibrary()
+            val active = tree.string("active")?.takeIf { it in packs } ?: packs.keys.first()
+            return DungeonWaypointLibrary(active, packs)
+        }
+        val pack = decodeRooms(roomListsFromObject(tree))
+        return DungeonWaypointLibrary(DungeonWaypointLibrary.DEFAULT_PACK, mapOf(DungeonWaypointLibrary.DEFAULT_PACK to pack))
+    }
+
+    private fun encodePackObject(pack: DungeonWaypointPack) = buildJsonObject {
+        for ((room, waypoints) in pack.rooms) put(room, buildJsonArray { waypoints.forEach { add(encodeWaypoint(it)) } })
     }
 
     fun decodeJson(text: String): DungeonWaypointPack = decodeRooms(roomLists(text))
 
     private fun roomLists(text: String): Map<String, JsonArray> {
         val tree = compact.parseToJsonElement(text) as? JsonObject ?: throw IllegalArgumentException("Waypoint pack must be a JSON object")
-        return tree.mapValues { (room, waypoints) ->
+        val packsNode = tree["packs"] as? JsonObject
+        if (packsNode != null) {
+            val merged = linkedMapOf<String, MutableList<JsonElement>>()
+            for ((name, packElement) in packsNode) {
+                val packObj = packElement as? JsonObject ?: throw IllegalArgumentException("Pack $name must be a JSON object")
+                for ((room, list) in roomListsFromObject(packObj)) {
+                    merged.getOrPut(room) { mutableListOf() }.addAll(list)
+                }
+            }
+            return merged.mapValues { (_, list) -> JsonArray(list) }
+        }
+        return roomListsFromObject(tree)
+    }
+
+    private fun roomListsFromObject(tree: JsonObject): Map<String, JsonArray> =
+        tree.mapValues { (room, waypoints) ->
             waypoints as? JsonArray ?: throw IllegalArgumentException("Waypoints for $room must be a list")
         }
-    }
 
     private fun decodeRooms(lists: Map<String, JsonArray>): DungeonWaypointPack = DungeonWaypointPack(
         lists.mapValues { (_, list) -> list.map { decodeWaypoint(it) }.distinctBy { it.pos } }.filterValues { it.isNotEmpty() },
@@ -270,15 +369,15 @@ internal object DungeonWaypointCodec {
 
     private fun decodeWaypoint(element: JsonElement): DungeonWaypoint {
         val node = element as? JsonObject ?: throw IllegalArgumentException("Waypoint must be a JSON object")
-        val position = node["blockPos"]?.jsonObject ?: node
+        val position = (node["blockPos"] as? JsonObject) ?: node
         val type = node.string("type")?.let(DungeonWaypointType::parse)
             ?: if (node["secret"].boolean() == true) DungeonWaypointType.SECRET else DungeonWaypointType.NORMAL
         return DungeonWaypoint(
-            pos = RoomPos(position.int("x"), position.int("y"), position.int("z")),
-            argb = parseColor(node.string("color") ?: throw IllegalArgumentException("Waypoint is missing a color")),
+            pos = RoomPos(position.coord("x"), position.coord("y"), position.coord("z")),
+            argb = decodeColor(node["color"] ?: throw IllegalArgumentException("Waypoint is missing a color")),
             filled = node["filled"].boolean() ?: false,
             depth = node["depth"].boolean() ?: false,
-            shape = node["aabb"]?.let { decodeShape(it.jsonObject) } ?: unitShape,
+            shape = (node["aabb"] as? JsonObject)?.let(::decodeShape) ?: unitShape,
             title = node.string("title")?.takeIf { it.isNotBlank() },
             type = type,
         )
@@ -290,6 +389,36 @@ internal object DungeonWaypointCodec {
         return AABB(values[0], values[1], values[2], values[3], values[4], values[5])
     }
 
+    private fun decodeColor(element: JsonElement): Int = when (element) {
+        is JsonPrimitive -> {
+            if (element.isString) parseColor(element.content)
+            else element.intOrNull ?: element.content.toLongOrNull()?.toInt() ?: throw IllegalArgumentException("Invalid waypoint color $element")
+        }
+        is JsonObject -> {
+            val rgbaRaw = (element["rgba"] as? JsonPrimitive)?.let { it.intOrNull ?: it.content.toLongOrNull()?.toInt() }
+            val argbRaw = (element["argb"] as? JsonPrimitive)?.let { it.intOrNull ?: it.content.toLongOrNull()?.toInt() }
+            when {
+                rgbaRaw != null -> ((rgbaRaw ushr 8) and 0x00FFFFFF) or ((rgbaRaw and 0xFF) shl 24)
+                argbRaw != null -> argbRaw
+                else -> {
+                    val r = colorChannel(element["r"] ?: element["red"])
+                    val g = colorChannel(element["g"] ?: element["green"])
+                    val b = colorChannel(element["b"] ?: element["blue"])
+                    val a = colorChannel(element["a"] ?: element["alpha"], default = 255)
+                    (a shl 24) or (r shl 16) or (g shl 8) or b
+                }
+            }
+        }
+        else -> throw IllegalArgumentException("Invalid waypoint color $element")
+    }
+
+    private fun colorChannel(element: JsonElement?, default: Int? = null): Int {
+        val prim = element as? JsonPrimitive ?: return default ?: throw IllegalArgumentException("Waypoint color missing channel")
+        val value = prim.doubleOrNull?.takeIf { it.isFinite() } ?: throw IllegalArgumentException("Invalid color channel $element")
+        return if (value in 0.0..1.0 && '.' in prim.content) (value * 255.0).roundToInt().coerceIn(0, 255)
+        else value.roundToInt().coerceIn(0, 255)
+    }
+
     private fun parseColor(text: String): Int {
         val match = hexColor.matchEntire(text.trim()) ?: throw IllegalArgumentException("Invalid waypoint color $text")
         val rgb = match.groupValues[1].toInt(16)
@@ -297,11 +426,100 @@ internal object DungeonWaypointCodec {
         return alpha shl 24 or rgb
     }
 
-    private fun JsonObject.int(key: String): Int =
-        (this[key] as? JsonPrimitive)?.intOrNull ?: throw IllegalArgumentException("Waypoint is missing $key")
+    private fun JsonObject.coord(key: String): Int {
+        val prim = this[key] as? JsonPrimitive ?: throw IllegalArgumentException("Waypoint is missing $key")
+        prim.intOrNull?.let { return it }
+        val dbl = prim.doubleOrNull?.takeIf { it.isFinite() } ?: throw IllegalArgumentException("Waypoint is missing $key")
+        return floor(dbl).toInt()
+    }
 
     private fun JsonObject.double(key: String): Double =
         (this[key] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() } ?: throw IllegalArgumentException("Waypoint box is missing $key")
 
     private fun JsonElement?.boolean(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull
+}
+
+internal object DungeonWaypointUrlLoader {
+    const val MAX_URL_BYTES = 2 * 1024 * 1024
+    private const val MAX_REDIRECTS = 3
+    private val timeout = Duration.ofSeconds(10)
+    private val client by lazy {
+        HttpClient.newBuilder()
+            .connectTimeout(timeout)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build()
+    }
+
+    fun validateUri(raw: String, resolver: (String) -> Array<InetAddress> = InetAddress::getAllByName): URI {
+        val uri = try {
+            URI(raw.trim())
+        } catch (error: Exception) {
+            throw IllegalArgumentException("invalid url", error)
+        }
+        if (!uri.scheme.equals("https", ignoreCase = true)) {
+            throw IllegalArgumentException("only https urls are allowed")
+        }
+        val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("url is missing a host")
+        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+            throw IllegalArgumentException("local hosts are not allowed")
+        }
+        val addresses = try {
+            resolver(host)
+        } catch (error: Exception) {
+            throw IllegalArgumentException("could not resolve host $host", error)
+        }
+        if (addresses.isEmpty() || addresses.any(::isBlockedAddress)) {
+            throw IllegalArgumentException("private or local addresses are not allowed")
+        }
+        return uri
+    }
+
+    fun isBlockedAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isSiteLocalAddress || address.isMulticastAddress
+        ) return true
+        val bytes = address.address
+        if (address is Inet4Address && bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 100 && b1 in 64..127) return true
+            if (b0 == 0) return true
+        }
+        if (address is Inet6Address && bytes.size == 16) {
+            val b0 = bytes[0].toInt() and 0xFF
+            if ((b0 and 0xFE) == 0xFC) return true
+        }
+        return false
+    }
+
+    fun fetchText(rawUrl: String): String {
+        var current = validateUri(rawUrl)
+        repeat(MAX_REDIRECTS + 1) { hop ->
+            val request = HttpRequest.newBuilder(current)
+                .timeout(timeout)
+                .header("User-Agent", "GenericSkyblockMod")
+                .GET()
+                .build()
+            val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
+            val status = response.statusCode()
+            if (status in 300..399) {
+                response.body().close()
+                if (hop >= MAX_REDIRECTS) throw IOException("too many redirects")
+                val location = response.headers().firstValue("location").orElseThrow { IOException("redirect missing location") }
+                current = validateUri(current.resolve(location).toString())
+                return@repeat
+            }
+            if (status !in 200..299) {
+                response.body().close()
+                throw IOException("http status $status")
+            }
+            response.body().use { stream ->
+                val bytes = stream.readNBytes(MAX_URL_BYTES + 1)
+                if (bytes.size > MAX_URL_BYTES) throw IllegalArgumentException("url response is larger than 2mb")
+                return bytes.decodeToString()
+            }
+        }
+        throw IOException("too many redirects")
+    }
 }

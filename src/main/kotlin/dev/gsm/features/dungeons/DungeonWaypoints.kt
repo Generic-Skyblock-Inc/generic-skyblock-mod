@@ -5,21 +5,33 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.BlockUpdateEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ItemUseEvent
 import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.event.ServerTeleportEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.render.TeleportItems
+import dev.gsm.features.render.TeleportKind
+import dev.gsm.features.render.TeleportUseWindow
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -28,12 +40,17 @@ import net.minecraft.core.BlockPos
 import net.minecraft.util.ARGB
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.ambient.Bat
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.level.block.ChestBlock
+import net.minecraft.world.level.block.state.properties.ChestType
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 
 @GsmFeature
 internal object DungeonWaypoints : Feature(
@@ -49,6 +66,10 @@ internal object DungeonWaypoints : Feature(
             DungeonWaypointType.NORMAL to color("normal_color", "Normal", 0xFF5555),
             DungeonWaypointType.SECRET to color("secret_color", "Secret", 0x5555FF),
             DungeonWaypointType.ETHERWARP to color("etherwarp_color", "Etherwarp", 0xFFAA00),
+            DungeonWaypointType.MOVE to color("move_color", "Move", 0x55FF55),
+            DungeonWaypointType.LOOK to color("look_color", "Look", 0x55FFFF),
+            DungeonWaypointType.BLOCK to color("block_color", "Block", 0xFF55FF),
+            DungeonWaypointType.NONE to color("none_color", "None", 0xFFFFFF),
         )
     }
     private val editKey = group("Keys") { keybind("edit_key", "Toggle Edit Mode") }
@@ -58,6 +79,9 @@ internal object DungeonWaypoints : Feature(
     private val labels = group("Rendering") { toggle("labels", "Labels", true) }
     private val hideUsed = group("Rendering") { toggle("hide_used", "Hide Used Secret and Etherwarp Waypoints", true) }
     private val labelScale = group("Rendering") { slider("label_scale", "Label Size", 1.0, 0.5..3.0) }
+    private val editHud = group("Rendering") {
+        hud("edit_hud", "Edit Mode HUD", HudBounds(x = 8f, y = 260f), listOf("dwp edit: Normal (Admin)", "pack: default (4)"))
+    }
 
     init {
         group("Pack") {
@@ -85,6 +109,7 @@ internal object DungeonWaypoints : Feature(
     }
     private val rooms = DungeonRoomTracker()
     private val used = mutableSetOf<UsedWaypoint>()
+    private val etherwarpWindow = TeleportUseWindow(400L)
     private val current get() = rooms.current
     private var run = -1
     private var lastFeet: Vec3? = null
@@ -102,6 +127,46 @@ internal object DungeonWaypoints : Feature(
             rooms.update(level, player)
             detectEtherwarp(player)
         }
+        listen<ItemUseEvent>(GsmMod.events) { event ->
+            if (!active() || event.hand != InteractionHand.MAIN_HAND) return@listen
+            val ability = TeleportItems.ability(event.player.mainHandItem, event.player.isShiftKeyDown) ?: return@listen
+            if (ability.kind == TeleportKind.ETHER_TRANSMISSION) etherwarpWindow.use(nowMs())
+        }
+        listen<ServerTeleportEvent>(GsmMod.events) { event ->
+            if (!active()) return@listen
+            val player = Minecraft.getInstance().player ?: return@listen
+            val to = event.resolvedPosition(player.position())
+            val distSq = player.position().distanceToSqr(to)
+            if (etherwarpWindow.consume(nowMs()) || distSq >= TELEPORT_DISTANCE_SQ) {
+                markEtherwarpLanding(to)
+            }
+        }
+        listen<BlockUpdateEvent>(GsmMod.events) { event ->
+            if (!active() || event.oldState.isAir || !event.newState.isAir) return@listen
+            val room = current ?: return@listen
+            val relative = room.frame.relative(RoomPos(event.pos.x, event.pos.y, event.pos.z))
+            val existing = store.pack.at(room.name, relative) ?: return@listen
+            if (existing.type == DungeonWaypointType.SECRET || existing.type == DungeonWaypointType.BLOCK) {
+                used += UsedWaypoint(room.name, relative)
+            }
+        }
+        ClientEntityEvents.ENTITY_UNLOAD.register { entity, _ ->
+            if (!active()) return@register
+            val room = current ?: return@register
+            val player = Minecraft.getInstance().player ?: return@register
+            val maxPlayerDistSq = when (entity) {
+                is ItemEntity -> 36.0
+                is Bat -> 144.0
+                else -> return@register
+            }
+            if (entity.distanceToSqr(player) > maxPlayerDistSq) return@register
+            val entityPos = entity.blockPosition()
+            val rel = room.frame.relative(RoomPos(entityPos.x, entityPos.y, entityPos.z))
+            val nearest = store.pack.nearestWithin(room.name, rel, 4)
+            if (nearest != null && nearest.type == DungeonWaypointType.SECRET) {
+                used += UsedWaypoint(room.name, nearest.pos)
+            }
+        }
         listen<KeyPressEvent>(GsmMod.events) { event ->
             if (event.consumed || Minecraft.getInstance().gui.screen() != null) return@listen
             when {
@@ -115,12 +180,13 @@ internal object DungeonWaypoints : Feature(
         }
         UseBlockCallback.EVENT.register { player, level, hand, hit ->
             if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && active()) {
-                onUseBlock(hit.blockPos)
+                onUseBlock(level, hit.blockPos)
             }
             InteractionResult.PASS
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clearRun() }
+        HudManager.registerLineHud(this, editHud, preview = ::editHudPreview, lines = ::editHudLines)
     }
 
     override fun onDisable() = clearRun()
@@ -130,6 +196,7 @@ internal object DungeonWaypoints : Feature(
     private fun clearRun() {
         rooms.clear()
         used.clear()
+        etherwarpWindow.clear()
         lastFeet = null
         editMode = false
     }
@@ -140,9 +207,21 @@ internal object DungeonWaypoints : Feature(
         for (type in DungeonWaypointType.entries) {
             types.then(literal(type.name.lowercase()).executes { result(selectType(type)) })
         }
+        val packs = literal("pack")
+            .then(literal("list").executes { result(listPacks()) })
+            .then(literal("select").then(argument("name", StringArgumentType.word()).executes {
+                result(selectPack(StringArgumentType.getString(it, "name")))
+            }))
+            .then(literal("create").then(argument("name", StringArgumentType.word()).executes {
+                result(createPack(StringArgumentType.getString(it, "name")))
+            }))
+            .then(literal("delete").then(argument("name", StringArgumentType.word()).executes {
+                result(deletePack(StringArgumentType.getString(it, "name")))
+            }))
         return literal("dwp")
             .executes { result(showStatus()) }
             .then(literal("edit").executes { result(toggleEditMode()) })
+            .then(literal("undo").executes { result(undoEdit()) })
             .then(literal("add")
                 .executes { result(addWaypoint(null)) }
                 .then(argument("label", StringArgumentType.greedyString()).executes {
@@ -155,10 +234,15 @@ internal object DungeonWaypoints : Feature(
                     result(labelNearest(StringArgumentType.getString(it, "text")))
                 }))
             .then(types)
+            .then(packs)
             .then(literal("export")
                 .executes { result(exportPack(asJson = false)) }
                 .then(literal("json").executes { result(exportPack(asJson = true)) }))
-            .then(literal("import").executes { result(importPack()) })
+            .then(literal("import")
+                .executes { result(importPack()) }
+                .then(argument("url", StringArgumentType.greedyString()).executes {
+                    result(importUrl(StringArgumentType.getString(it, "url")))
+                }))
             .then(literal("clear").executes { result(clearRoom()) })
     }
 
@@ -327,12 +411,119 @@ internal object DungeonWaypoints : Feature(
         return true
     }
 
-    private fun onUseBlock(pos: BlockPos) {
+    private fun importUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return importPack()
+        message("downloading waypoints...")
+        CompletableFuture.supplyAsync {
+            val body = DungeonWaypointUrlLoader.fetchText(trimmed)
+            DungeonWaypointCodec.import(body)
+        }.whenComplete { imported, error ->
+            Minecraft.getInstance().execute {
+                if (error != null) {
+                    val cause = error.cause ?: error
+                    fail(cause.message?.lowercase() ?: "failed to import from url")
+                    return@execute
+                }
+                if (imported == null || imported.size == 0) {
+                    fail("url pack has no waypoints")
+                    return@execute
+                }
+                if (edit { it.merged(imported) }) {
+                    message("imported ${imported.size} waypoints in ${imported.rooms.size} rooms")
+                }
+            }
+        }
+        return true
+    }
+
+    private fun undoEdit(): Boolean {
+        if (!loadStore()) return fail("could not read saved waypoints")
+        return try {
+            if (!store.undo()) return fail("nothing to undo")
+            message("undid last waypoint edit")
+            true
+        } catch (error: IOException) {
+            logger.warn("Could not save dungeon waypoints", error)
+            fail("could not save waypoints")
+        }
+    }
+
+    private fun listPacks(): Boolean {
+        if (!loadStore()) return fail("could not read saved waypoints")
+        val list = store.packNames.joinToString(", ") { name ->
+            if (name == store.activePackName) "$name*" else name
+        }
+        message("packs: $list")
+        return true
+    }
+
+    private fun selectPack(name: String): Boolean {
+        if (!loadStore()) return fail("could not read saved waypoints")
+        return try {
+            if (!store.selectPack(name)) return fail("unknown pack $name")
+            used.clear()
+            message("switched to pack ${store.activePackName}")
+            true
+        } catch (error: IOException) {
+            fail("could not save waypoints")
+        }
+    }
+
+    private fun createPack(name: String): Boolean {
+        if (!loadStore()) return fail("could not read saved waypoints")
+        return try {
+            if (!store.createPack(name)) return fail("invalid or existing pack $name")
+            used.clear()
+            message("created pack ${store.activePackName}")
+            true
+        } catch (error: IOException) {
+            fail("could not save waypoints")
+        }
+    }
+
+    private fun deletePack(name: String): Boolean {
+        if (!loadStore()) return fail("could not read saved waypoints")
+        return try {
+            if (!store.deletePack(name)) return fail("cannot delete pack $name")
+            used.clear()
+            message("deleted pack $name, active: ${store.activePackName}")
+            true
+        } catch (error: IOException) {
+            fail("could not save waypoints")
+        }
+    }
+
+    private fun editHudLines(): List<HudLine> {
+        if (!editMode) return emptyList()
+        val room = current
+        val roomLabel = room?.name ?: "unknown room"
+        val roomCount = room?.let { store.pack.inRoom(it.name).size } ?: 0
+        return listOf(
+            HudText.line("dwp edit", "${selectedType().label} ($roomLabel)", HudText.WARN),
+            HudText.line("pack", "${store.activePackName} ($roomCount)", HudText.AQUA),
+        )
+    }
+
+    private fun editHudPreview(): List<HudLine> = listOf(
+        HudText.line("dwp edit", "Normal (Admin)", HudText.WARN),
+        HudText.line("pack", "default (4)", HudText.AQUA),
+    )
+
+    private fun onUseBlock(level: ClientLevel, pos: BlockPos) {
         val room = current ?: return
         val relative = room.frame.relative(RoomPos(pos.x, pos.y, pos.z))
         val existing = store.pack.at(room.name, relative)
         if (!editMode) {
             if (existing?.type == DungeonWaypointType.SECRET) used += UsedWaypoint(room.name, relative)
+            val state = level.getBlockState(pos)
+            if (state.block is ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                val other = pos.relative(ChestBlock.getConnectedDirection(state))
+                val otherRel = room.frame.relative(RoomPos(other.x, other.y, other.z))
+                if (store.pack.at(room.name, otherRel)?.type == DungeonWaypointType.SECRET) {
+                    used += UsedWaypoint(room.name, otherRel)
+                }
+            }
             return
         }
         if (existing != null) {
@@ -347,8 +538,12 @@ internal object DungeonWaypoints : Feature(
         val feet = player.position()
         val previous = lastFeet
         lastFeet = feet
-        val room = current ?: return
         if (previous == null || previous.distanceToSqr(feet) < TELEPORT_DISTANCE_SQ) return
+        markEtherwarpLanding(feet)
+    }
+
+    private fun markEtherwarpLanding(feet: Vec3) {
+        val room = current ?: return
         for (waypoint in store.pack.inRoom(room.name)) {
             if (waypoint.type != DungeonWaypointType.ETHERWARP) continue
             val real = room.frame.real(waypoint.pos)
