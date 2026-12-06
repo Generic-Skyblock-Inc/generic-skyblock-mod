@@ -52,6 +52,10 @@ object ClientFeedback {
         hold.send(chatError(text))
     }
 
+    fun sendComponent(component: Component) = onClient {
+        hold.send(component)
+    }
+
     fun sendClickable(text: String, command: String) = onClient {
         hold.send(format(text, ChatMessageFormat.Tone.INFO, emptyList(), ClickEvent.RunCommand(command), command))
     }

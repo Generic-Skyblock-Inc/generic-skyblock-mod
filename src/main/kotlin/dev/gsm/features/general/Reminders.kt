@@ -198,8 +198,11 @@ internal class ReminderBook {
         return changed
     }
 
+    fun due(now: Long, owned: (Reminder) -> Boolean): List<Reminder> =
+        pending.values.filter { it.dueAt <= now && owned(it) }
+
     fun takeDue(now: Long, owned: (Reminder) -> Boolean): List<Reminder> {
-        val due = pending.values.filter { it.dueAt <= now && owned(it) }
+        val due = due(now, owned)
         for (reminder in due) pending.remove(reminder.id)
         return due
     }
@@ -324,9 +327,8 @@ internal object ReminderParsers {
 
     fun containerReminders(kind: ContainerKind, slots: List<SlotText>, now: Long): List<Reminder> = when (kind) {
         ContainerKind.FORGE -> slots.mapIndexedNotNull { index, slot ->
-            val remaining = slot.lore.firstOrNull { it.startsWith(FORGE_REMAINING) }?.removePrefix(FORGE_REMAINING)?.let(::duration)
-                ?: return@mapIndexedNotNull null
-            val dueAt = deadlineAfter(now, remaining) ?: return@mapIndexedNotNull null
+            if (slot.name.isBlank()) return@mapIndexedNotNull null
+            val dueAt = forgeDueAt(slot.lore, now) ?: return@mapIndexedNotNull null
             Reminder("${kind.idPrefix}$index", forgeReadyLabel(slot.name), dueAt)
         }
         ContainerKind.STONKS -> listOfNotNull(
@@ -334,6 +336,29 @@ internal object ReminderParsers {
                 ?.let(::duration)?.let { deadlineAfter(now, it) }?.let { Reminder(STONKS_ID, "stonks auction ended", it) },
         )
     }
+
+    private fun forgeDueAt(lore: List<String>, now: Long): Long? {
+        val remainingLine = lore.firstOrNull { it.startsWith(FORGE_REMAINING, ignoreCase = true) }
+        if (remainingLine != null) {
+            val value = remainingLine.substring(FORGE_REMAINING.length).trim()
+            duration(value)?.let { return deadlineAfter(now, it) }
+            if (isForgeReadyText(value)) return now
+        }
+        return if (lore.any { isForgeReadyLine(it.trim()) }) now else null
+    }
+
+    private fun isForgeReadyText(text: String): Boolean =
+        text.equals("Ready!", ignoreCase = true) ||
+            text.equals("Ready", ignoreCase = true) ||
+            text.equals("Done!", ignoreCase = true) ||
+            text.equals("Done", ignoreCase = true) ||
+            text.equals("Completed!", ignoreCase = true) ||
+            text.equals("Completed", ignoreCase = true)
+
+    private fun isForgeReadyLine(line: String): Boolean =
+        isForgeReadyText(line) ||
+            line.equals("Click to claim!", ignoreCase = true) ||
+            line.equals("Click to collect!", ignoreCase = true)
 
     fun cloakReminder(line: String, now: Long): Reminder? {
         val boost = timeWarp.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.lowercase() ?: return null

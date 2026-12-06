@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.dungeons.DungeonState
 import dev.gsm.features.general.ReminderParsers
 import dev.gsm.features.general.ReminderSchedule
 import dev.gsm.features.mining.MiningSuiteLogic.ForgeStatus
@@ -16,18 +17,47 @@ import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatShortDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
+import net.minecraft.sounds.SoundEvents
 
 @GsmFeature
 internal object Forge : Feature(
-    "forge", "Forge", "forge slots and ready alerts", Category.MINING,
+    "forge", "Forge", "forge slots and ready reminders", Category.MINING,
     glaciteIslands, defaultEnabled = true,
 ) {
     private val forgeHud = hud("forge_hud", "Forge", HudBounds(x = 8f, y = 8f))
-    private val forgeReadyAlerts = toggle("forge_ready_alerts", "Forge Ready Alerts", true)
+    private val forgeReadyAlerts = group("Reminders") {
+        toggle("forge_ready_alerts", "Forge Reminder", true)
+            .describedAs("reminds you while forge items are ready to claim")
+    }
+    private val reminderDelay = group("Reminders") {
+        stepper("reminder_delay", "Reminder Delay", 1.0, 1.0..30.0, 1.0, visibleWhen = { forgeReadyAlerts.value }) { "${it.toInt()}m" }
+            .describedAs("minutes between reminders")
+    }
+    private val reminderAction = group("Reminders") {
+        dropdown(
+            "reminder_action",
+            "Click Action",
+            ForgeReminderAction.entries.map(ForgeReminderAction::label),
+            ForgeReminderAction.WARP.label,
+            visibleWhen = { forgeReadyAlerts.value },
+        )
+    }
+    private val skipWhenBusy = group("Reminders") {
+        toggle("skip_when_busy", "Skip When Busy", false, visibleWhen = { forgeReadyAlerts.value })
+            .describedAs("pauses reminders in dungeons, kuudra, mineshafts, rift, dark auction or safari")
+    }
 
     private val forge = MiningSuiteLogic.ForgeTracker()
+    private val reminderTimer = ForgeLogic.ReminderTimer()
     private var forgeDeadlines: Map<Int, Long> = emptyMap()
     private var ticks = 0
 
@@ -37,7 +67,7 @@ internal object Forge : Feature(
             if (++ticks % REMINDER_CHECK_TICKS == 0) announceDueReminders()
         }
         ReminderSchedule.watchContainer(ReminderParsers.ContainerKind.FORGE) { enabled && forgeReadyAlerts.value }
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<WorldChangeEvent> { clearTab() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, forgeHud, ::forgeDisplay)
     }
@@ -61,16 +91,54 @@ internal object Forge : Feature(
                 put(slot.number, deadline)
             }
         }
-        if (forgeReadyAlerts.value) {
-            for (slot in ready) PopupManager.toast("Forge Ready", slot.item)
+        if (forgeReadyAlerts.value && ForgeLogic.hasForgeSection(lines) && ReminderSchedule.ensureLoaded()) {
+            val wallNow = System.currentTimeMillis()
+            val existing = ReminderSchedule.book.all().filter(ReminderParsers.ContainerKind.FORGE::owns)
+            val synced = ForgeLogic.syncTabSlots(existing, forge.slots, wallNow)
+            if (ReminderSchedule.book.replaceGroup(ReminderParsers.ContainerKind.FORGE.idPrefix, synced)) {
+                ReminderSchedule.save()
+            }
+            if (ready.isNotEmpty()) announceDueReminders()
         }
     }
 
     private fun announceDueReminders() {
-        val due = ReminderSchedule.takeDue(System.currentTimeMillis(), ReminderParsers.ContainerKind.FORGE::owns)
-        if (!forgeReadyAlerts.value) return
-        val trackedInTab = forge.slots.mapTo(HashSet()) { ReminderParsers.forgeReadyLabel(it.item) }
-        due.filterNot { it.label in trackedInTab }.forEach(ReminderSchedule::announce)
+        if (!forgeReadyAlerts.value) {
+            reminderTimer.reset()
+            return
+        }
+        if (!GsmMod.skyBlock.inSkyBlock) return
+        val now = System.currentTimeMillis()
+        val dueItems = ReminderSchedule.due(now, ReminderParsers.ContainerKind.FORGE::owns)
+            .map(ForgeLogic::itemName)
+        val busy = viewingForgeScreen() ||
+            (skipWhenBusy.value && ForgeLogic.isBusy(GsmMod.skyBlock.island, DungeonState.runFinished))
+        val delayMs = reminderDelay.value.toLong().coerceAtLeast(1L) * 60_000L
+        val items = reminderTimer.dueToAnnounce(dueItems, now, delayMs, busy) ?: return
+        val summary = ForgeLogic.formatReadyItems(items)
+        PopupManager.toast("Forge Ready", summary, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = REMINDER_TAG)
+        ClientFeedback.sendComponent(buildReminderMessage(summary))
+    }
+
+    private fun viewingForgeScreen(): Boolean {
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return false
+        return ReminderParsers.containerKind(screen.title.string) == ReminderParsers.ContainerKind.FORGE
+    }
+
+    private fun buildReminderMessage(summary: String): Component {
+        val message = ClientFeedback.chatMessage("forge ready: $summary")
+        val action = ForgeReminderAction.fromLabel(reminderAction.value)
+        for (button in ForgeLogic.buttons(action)) {
+            val chip = Component.empty().withStyle { style ->
+                style.withClickEvent(ClickEvent.RunCommand(button.command))
+                    .withHoverEvent(HoverEvent.ShowText(Component.literal(button.hover)))
+            }
+                .append(Component.literal("[").withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal(button.label).withStyle { it.withColor(ChatFormatting.GOLD).withUnderlined(true) })
+                .append(Component.literal("]").withStyle(ChatFormatting.YELLOW))
+            message.append(" ").append(chip)
+        }
+        return message
     }
 
     private fun forgeDisplay(preview: Boolean): HudContent? {
@@ -97,10 +165,16 @@ internal object Forge : Feature(
         })
     }
 
-    private fun clear() {
+    private fun clearTab() {
         forge.clear()
         forgeDeadlines = emptyMap()
     }
 
+    private fun clear() {
+        clearTab()
+        reminderTimer.reset()
+    }
+
     private const val REMINDER_CHECK_TICKS = 20
+    private const val REMINDER_TAG = "forge:reminder"
 }

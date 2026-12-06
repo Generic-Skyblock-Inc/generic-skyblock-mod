@@ -52,6 +52,9 @@ internal object ReminderSchedule {
         return true
     }
 
+    fun due(now: Long, owned: (Reminder) -> Boolean): List<Reminder> =
+        if (!ensureLoaded()) emptyList() else book.due(now, owned)
+
     fun takeDue(now: Long, owned: (Reminder) -> Boolean): List<Reminder> {
         if (!ensureLoaded()) return emptyList()
         val due = book.takeDue(now, owned)
