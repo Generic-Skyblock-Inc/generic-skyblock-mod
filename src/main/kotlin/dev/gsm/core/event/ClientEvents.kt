@@ -6,7 +6,9 @@ import dev.gsm.core.hypixel.HypixelServer
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.mixin.PlayerTabOverlayAccess
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.cleanText
+import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -49,9 +51,11 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
         }
         ClientPlayConnectionEvents.DISCONNECT.register { _, client ->
             changeLevel(client, null)
+            ClientFeedback.resetHeldChat()
             events.post(ServerDisconnectEvent)
         }
         ClientTickEvents.END_CLIENT_TICK.register { client ->
+            ClientFeedback.tickHeldChat()
             val focused = client.isWindowActive
             if (windowFocused != focused) {
                 val hadPrevious = windowFocused != null
@@ -148,6 +152,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
     }
 
     private fun allowChat(message: Component, actionbar: Boolean): Boolean {
+        if (!actionbar) ClientFeedback.chatLineArriving()
         if (actionbar || !skyBlock.inSkyBlock || !events.hasSubscribers<ChatReceiveCheck>()) return true
         val check = ChatReceiveCheck(ChatMessageEvent(message.string, message, actionbar))
         events.post(check)
@@ -155,6 +160,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
     }
 
     private fun publishChat(message: Component, actionbar: Boolean) {
+        if (!actionbar) ClientFeedback.chatLineReceived(stripFormatting(message.string))
         if (!skyBlock.inSkyBlock && !events.hasSubscribers<ChatMessageEvent>()) return
         val event = ChatMessageEvent(message.string, message, actionbar)
         skyBlock.onChat(event)

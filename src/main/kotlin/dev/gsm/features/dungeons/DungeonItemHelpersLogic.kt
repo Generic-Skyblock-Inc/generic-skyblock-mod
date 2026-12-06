@@ -10,7 +10,7 @@ internal data class DungeonItemOrigin(val quality: Int, val tier: Int?) {
 
 internal object DungeonItemHelpersLogic {
     const val MAX_QUALITY = 50
-    private val tierFloors = listOf("e", "f1", "f2", "f3", "f4/m1", "f5/m2", "f6/m3", "f7/m4", "m5", "m6", "m7")
+    private val tierFloors = listOf("E", "F1", "F2", "F3", "F4/M1", "F5/M2", "F6/M3", "F7/M4", "M5", "M6", "M7")
     private const val SALVAGE_TITLE_PREFIX = "Salvage Items"
     private val sellScreenTitles = setOf("Ophelia", "Booster Cookie")
     private val dungeonRarityLine = Regex("""^[A-Z ]*\bDUNGEON\b(?! ITEM\b)[A-Z ]*$""")

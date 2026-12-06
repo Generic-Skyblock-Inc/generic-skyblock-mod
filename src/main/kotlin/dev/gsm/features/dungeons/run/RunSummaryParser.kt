@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons.run
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
+import dev.gsm.util.isChatSeparator
 
 internal class RunSummaryParser {
     private var score: String? = null
@@ -16,12 +17,12 @@ internal class RunSummaryParser {
 
     fun observe(raw: String): String? {
         val line = cleanText(raw)
-        if (line == EXTRA_STATS) return summaryLine()
-        teamScore.matchEntire(line)?.let { score = "${it.groupValues[2].lowercase()} ${it.groupValues[1]}" }
+        if (isChatSeparator(line)) return summaryLine()
+        teamScore.matchEntire(line)?.let { score = "${it.groupValues[2]}, ${it.groupValues[1]} score" }
         defeated.matchEntire(line)?.let { time = it.groupValues[2].trim() }
         gainedExperience.matchEntire(line)?.let { match ->
             val skill = match.groupValues[2].lowercase().let { if (it == "catacombs") "cata" else it }
-            experience += "+${compact(match.groupValues[1])} $skill"
+            experience += "+${compact(match.groupValues[1])} $skill xp"
         }
         gainedBits.matchEntire(line)?.let { bits = "+${it.groupValues[1]} bits" }
         totalDamage.matchEntire(line)?.let { damage = "${compact(it.groupValues[1])} damage" }
@@ -30,10 +31,7 @@ internal class RunSummaryParser {
         deathCount.matchEntire(line)?.let { deaths = "${it.groupValues[1]} deaths" }
         val secrets = secretsFound.matchEntire(line)?.groupValues?.get(1) ?: return null
         val combat = listOfNotNull(damage, kills, healing, "$secrets secrets", deaths).joinToString(", ")
-        damage = null
-        kills = null
-        healing = null
-        deaths = null
+        clear()
         return combat
     }
 
@@ -50,10 +48,7 @@ internal class RunSummaryParser {
 
     private fun summaryLine(): String? {
         val parts = listOfNotNull(score, time) + experience + listOfNotNull(bits)
-        score = null
-        time = null
-        experience.clear()
-        bits = null
+        clear()
         return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
     }
 
@@ -63,7 +58,6 @@ internal class RunSummaryParser {
     }
 
     companion object {
-        private const val EXTRA_STATS = "> EXTRA STATS <"
         private const val RECORD = """(?:\s*\(NEW RECORD!\))?"""
         private val teamScore = Regex("""Team Score: (\d+) \(([A-Z+]{1,2})\)$RECORD""")
         private val defeated = Regex("""☠ Defeated (.+?) in ([\dhms ]+?)$RECORD""")

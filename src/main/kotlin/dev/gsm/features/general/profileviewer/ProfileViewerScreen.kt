@@ -280,7 +280,7 @@ internal class ProfileViewerScreen(
         dungeons.secrets?.let { lines.pair("secrets", formatCoins(it.toDouble())) }
         if (dungeons.floors.isEmpty()) return lines.note("no floor records")
         lines.gap()
-        lines.columns(listOf("floor", "runs", "fastest", "s", "s+"), UiTheme.muted)
+        lines.columns(listOf("floor", "runs", "fastest", "S", "S+"), UiTheme.muted)
         for (floor in dungeons.floors) {
             lines.columns(listOf(floor.label, floor.completions.toString(), time(floor.fastestMs), time(floor.fastestSMs), time(floor.fastestSPlusMs)))
         }

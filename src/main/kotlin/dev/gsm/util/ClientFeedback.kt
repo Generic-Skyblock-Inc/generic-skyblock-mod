@@ -26,20 +26,30 @@ object ClientFeedback {
 
     const val CHAT_PREFIX = "[gsm] "
 
+    private val hold = ChatHold<Component> { message -> Minecraft.getInstance().player?.sendSystemMessage(message) }
+
+    internal fun chatLineArriving() = hold.lineArriving()
+
+    internal fun chatLineReceived(plain: String) = hold.lineReceived(plain)
+
+    internal fun tickHeldChat() = hold.tick()
+
+    internal fun resetHeldChat() = hold.reset()
+
     fun sendClientMessage(text: String, names: Collection<String> = emptyList()) = onClient {
-        player?.sendSystemMessage(chatMessage(text, names))
+        hold.send(chatMessage(text, names))
     }
 
     fun sendClientError(text: String) = onClient {
-        player?.sendSystemMessage(chatError(text))
+        hold.send(chatError(text))
     }
 
     fun sendClickable(text: String, command: String) = onClient {
-        player?.sendSystemMessage(format(text, ChatMessageFormat.Tone.INFO, emptyList(), ClickEvent.RunCommand(command), command))
+        hold.send(format(text, ChatMessageFormat.Tone.INFO, emptyList(), ClickEvent.RunCommand(command), command))
     }
 
     fun prefillChat(text: String, command: String) = onClient {
-        player?.sendSystemMessage(format(text, ChatMessageFormat.Tone.INFO, emptyList(), ClickEvent.SuggestCommand(command), command))
+        hold.send(format(text, ChatMessageFormat.Tone.INFO, emptyList(), ClickEvent.SuggestCommand(command), command))
     }
 
     fun chatMessage(text: String, names: Collection<String> = emptyList()): MutableComponent =

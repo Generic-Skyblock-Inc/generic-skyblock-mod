@@ -41,7 +41,7 @@ internal object RareDropPopups : Feature(
         dropdown("min_tier", "Minimum Tier", RareDropParser.MinimumTier.entries.map { it.label }, RareDropParser.Filter.DEFAULT.minimumTier.label)
             .describedAs("hides lower drops")
     }
-    private val minValue = group("Filter") {
+    internal val minValue = group("Filter") {
         slider("min_value", "Minimum Value", RareDropParser.Filter.DEFAULT.minimumValue / COINS_PER_MILLION, 0.0..100.0)
             .describedAs("in millions, hides cheaper priced drops")
     }

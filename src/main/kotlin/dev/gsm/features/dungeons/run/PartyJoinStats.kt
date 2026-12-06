@@ -21,9 +21,9 @@ import java.util.Locale
 
 internal data class FloorPb(val master: Boolean, val floor: Int, val millis: Long) {
     val label: String get() = when {
-        master -> "m$floor"
-        floor == 0 -> "e"
-        else -> "f$floor"
+        master -> "M$floor"
+        floor == 0 -> "E"
+        else -> "F$floor"
     }
 }
 
@@ -50,7 +50,7 @@ internal object PartyJoinStats {
         profile.catacombsLevel?.let { "cata ${String.format(Locale.ROOT, "%.1f", it)}" },
         "${join.className.lowercase()} ${join.level}",
         profile.secrets?.let { "${formatCoins(it.toDouble()).lowercase()} secrets" },
-        profile.bestPb?.let { "${it.label} s+ ${formatDuration(it.millis)}" },
+        profile.bestPb?.let { "${it.label} S+ ${formatDuration(it.millis)}" },
     ).joinToString(", ")
 
     fun shortfalls(profile: JoinerProfile, requirements: JoinerRequirements): List<String> = buildList {

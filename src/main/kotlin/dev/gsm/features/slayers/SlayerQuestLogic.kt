@@ -4,6 +4,7 @@ import dev.gsm.features.slayers.SlayerBossLogic.Family
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatDuration
+import dev.gsm.util.lowercaseKeepingNumerals
 import dev.gsm.util.stripFormatting
 import java.util.Locale
 import kotlin.math.ceil
@@ -82,12 +83,12 @@ internal object SlayerQuestLogic {
 
     fun seconds(millis: Long): String = String.format(Locale.ROOT, "%.1fs", millis / 1_000.0)
 
-    fun spawnMessage(boss: String, spawnMs: Long): String = "${boss.lowercase(Locale.ROOT)} spawned in ${seconds(spawnMs)}"
+    fun spawnMessage(boss: String, spawnMs: Long): String = "${lowercaseKeepingNumerals(boss)} spawned in ${seconds(spawnMs)}"
 
     fun killMessage(boss: String, killMs: Long?, questMs: Long?, record: KillRecord?): String? {
         if (killMs == null && questMs == null) return null
         return buildString {
-            append(boss.lowercase(Locale.ROOT))
+            append(lowercaseKeepingNumerals(boss))
             if (killMs != null) append(" took ${seconds(killMs)}")
             if (questMs != null) append(if (killMs != null) ", quest ${formatDuration(questMs)}" else " quest took ${formatDuration(questMs)}")
             when {

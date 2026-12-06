@@ -174,7 +174,7 @@ internal object DungeonScore : Feature(
     )
 
     private fun floorLine(floor: DungeonFloor): HudLine =
-        HudText.line("floor", floor.name.lowercase(), if (floor.name.startsWith(MASTER_MODE_PREFIX)) MASTER_FLOOR_COLOR else FLOOR_COLOR)
+        HudText.line("floor", floor.name, if (floor.name.startsWith(MASTER_MODE_PREFIX)) MASTER_FLOOR_COLOR else FLOOR_COLOR)
 
     private fun scoreLine(total: Int): HudLine {
         val goal = if (total < S_SCORE) S_SCORE else S_PLUS_SCORE

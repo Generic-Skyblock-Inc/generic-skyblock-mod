@@ -28,6 +28,11 @@ fun stripFormatting(text: String): String = formatting.replace(text, "")
 
 fun cleanText(text: String): String = stripFormatting(text).trim()
 
+private val lowercasedRomanNumeral = Regex("""(?<= )(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})(?![\p{L}\d])""")
+
+fun lowercaseKeepingNumerals(text: String): String =
+    lowercasedRomanNumeral.replace(text.lowercase(Locale.ROOT)) { it.value.uppercase(Locale.ROOT) }
+
 fun formatDuration(millis: Long): String {
     val totalSeconds = millis.coerceAtLeast(0) / 1000
     val minutes = (totalSeconds / 60).toString().padStart(2, '0')

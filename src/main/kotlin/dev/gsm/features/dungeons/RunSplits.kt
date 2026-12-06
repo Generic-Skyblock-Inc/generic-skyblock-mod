@@ -103,7 +103,7 @@ internal object RunSplits : Feature(
                 isNewTotal -> ", new pb, was ${RunSplitsLogic.formatMillis(prevTotal)}"
                 else -> ", pb ${RunSplitsLogic.formatMillis(prevTotal)}"
             }
-            ClientFeedback.sendClientMessage("${finished.floor.name.lowercase()} run: $totalText$suffix")
+            ClientFeedback.sendClientMessage("${finished.floor.name} run: $totalText$suffix")
         }
     }
 

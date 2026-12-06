@@ -66,9 +66,9 @@ internal data class FloorStats(
     val fastestSPlusMs: Long?,
 ) {
     val label: String get() = when {
-        master -> "m$floor"
+        master -> "M$floor"
         floor == 0 -> "entrance"
-        else -> "f$floor"
+        else -> "F$floor"
     }
 }
 
