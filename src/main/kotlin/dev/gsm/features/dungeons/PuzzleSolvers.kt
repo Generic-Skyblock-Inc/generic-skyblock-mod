@@ -62,6 +62,9 @@ object PuzzleSolvers {
         return options.singleOrNull { normalize(it.text) in answers }
     }
 
+    fun isCorrectQuizOption(question: String, option: QuizOption, epochSeconds: Long): Boolean =
+        normalize(option.text) in answers(question, epochSeconds)
+
     internal fun knowsQuizQuestion(question: String, epochSeconds: Long): Boolean =
         answers(question, epochSeconds).isNotEmpty()
 
@@ -70,6 +73,44 @@ object PuzzleSolvers {
         'B' -> RoomPos(15, 70, 9)
         'C' -> RoomPos(10, 70, 6)
         else -> null
+    }
+
+    internal val quizAnswerLetters = listOf('A', 'B', 'C')
+
+    internal class QuizTimer {
+        var remainingTicks = 0
+            private set
+
+        val active: Boolean get() = remainingTicks > 0
+
+        fun onChat(cleanLine: String) {
+            val trimmed = cleanLine.trim()
+            if (trimmed.startsWith("PUZZLE FAIL!")) {
+                remainingTicks = 0
+                return
+            }
+            if (!trimmed.startsWith("[STATUE] Oruo the Omniscient:")) return
+            when {
+                trimmed.contains("I am Oruo the Omniscient") -> remainingTicks = INTRO_TICKS
+                trimmed.contains("answered the final question") || trimmed.contains("wrong answer") -> remainingTicks = 0
+                trimmed.contains("answered Question #") -> remainingTicks = QUESTION_TICKS
+            }
+        }
+
+        fun onServerTick() {
+            if (remainingTicks > 0) remainingTicks--
+        }
+
+        fun clear() {
+            remainingTicks = 0
+        }
+
+        fun formattedSeconds(): String = String.format(java.util.Locale.ROOT, "%.1fs", remainingTicks / 20.0)
+
+        companion object {
+            const val INTRO_TICKS = 220
+            const val QUESTION_TICKS = 140
+        }
     }
 
     private fun answers(question: String, epochSeconds: Long): Set<String> {

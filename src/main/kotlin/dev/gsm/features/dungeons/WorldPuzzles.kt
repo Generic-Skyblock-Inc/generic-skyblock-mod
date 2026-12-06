@@ -1,6 +1,8 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.features.dungeons.DungeonPuzzles.blaze
 import dev.gsm.features.dungeons.DungeonPuzzles.blazeCount
@@ -8,6 +10,7 @@ import dev.gsm.features.dungeons.DungeonPuzzles.blazeDoneParty
 import dev.gsm.features.dungeons.DungeonPuzzles.blazeLabel
 import dev.gsm.features.dungeons.DungeonPuzzles.blazeLine
 import dev.gsm.features.dungeons.DungeonPuzzles.blazeOrder
+import dev.gsm.features.dungeons.DungeonPuzzles.hideBlazesAfterSolve
 import dev.gsm.features.dungeons.DungeonPuzzles.icePath
 import dev.gsm.features.dungeons.DungeonPuzzles.icePathColor
 import dev.gsm.features.dungeons.DungeonPuzzles.invertBlaze
@@ -15,6 +18,7 @@ import dev.gsm.features.dungeons.DungeonPuzzles.laterBlazeColor
 import dev.gsm.features.dungeons.DungeonPuzzles.nextBlazeColor
 import dev.gsm.features.dungeons.DungeonPuzzles.secondBlazeColor
 import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToe
+import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToeBlockWrong
 import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToeColor
 import dev.gsm.features.dungeons.WorldPuzzleLogic.BlazeOrder
 import dev.gsm.features.dungeons.WorldPuzzleLogic.IceCell
@@ -28,6 +32,7 @@ import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
 import net.minecraft.gizmos.TextGizmo
 import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.decoration.ItemFrame
 import net.minecraft.world.entity.monster.Blaze
@@ -98,6 +103,7 @@ internal object WorldPuzzles {
     private var buttonBoxes = emptyList<BlockPos>()
     private var ticTacToeSolution = emptyList<Int>()
     private val blazeCompletion = WorldPuzzleLogic.BlazeCompletion<Tile>()
+    private var solvedBlazeTile: Tile? = null
     private var iceMaze: IceMaze? = null
     private var iceStart: IceCell? = null
     private var iceRoute = emptyList<Vec3>()
@@ -136,7 +142,32 @@ internal object WorldPuzzles {
         buttonBoxes = emptyList()
         ticTacToeSolution = emptyList()
         blazeCompletion.clear()
+        solvedBlazeTile = null
         clearIcePath()
+    }
+
+    fun onEntityRender(check: EntityRenderCheck) {
+        if (!hideBlazesAfterSolve.value || !inPuzzleArea() || run != DungeonState.run) return
+        val entity = check.entity
+        if (entity is Blaze) {
+            if (entity.health <= 0f || Tile.at(entity.blockPosition()) == solvedBlazeTile) check.hide()
+            return
+        }
+        if (entity is ArmorStand && entity.hasCustomName() && Tile.at(entity.blockPosition()) == solvedBlazeTile) {
+            if (WorldPuzzleLogic.parseBlazeMaxHealth(entity.name.string) != null) check.hide()
+        }
+    }
+
+    fun onBlockInteract(event: BlockInteractEvent) {
+        if (event.hand != InteractionHand.MAIN_HAND || !ticTacToe.value || !ticTacToeBlockWrong.value) return
+        if (event.player.isShiftKeyDown || !inPuzzleArea() || run != DungeonState.run) return
+        val currentBoard = board ?: return
+        if (buttonBoxes.isEmpty()) return
+        val pos = event.hit.blockPos
+        if (pos in currentBoard.cells && pos !in buttonBoxes) {
+            event.cancel()
+            ClientFeedback.sendActionbar("blocked wrong tic tac toe button (sneak to bypass)")
+        }
     }
 
     private fun scanBlazes(level: ClientLevel, origin: Vec3) {
@@ -147,10 +178,11 @@ internal object WorldPuzzles {
             it.isAlive && it.hasCustomName() && Tile.at(it.blockPosition()) == tile
         }.mapNotNull { stand -> WorldPuzzleLogic.parseBlazeMaxHealth(stand.name.string)?.let { BlazeTag(stand, it) } }
         val blazeRoom = tile.takeIf { blazes.isNotEmpty() }
-        if (blazeCompletion.observe(blazeRoom, blazes.size, Tile.at(BlockPos.containing(origin))) && blazeDoneParty.value) {
-            ClientFeedback.sendPartyChat("blaze done")
+        if (blazeCompletion.observe(blazeRoom, blazes.size, Tile.at(BlockPos.containing(origin)))) {
+            solvedBlazeTile = tile
+            if (blazeDoneParty.value) ClientFeedback.sendPartyChat("blaze done")
         }
-        if (detected == null || blazes.isEmpty() || blazes.map(BlazeTag::maxHealth).toSet().size != blazes.size) {
+        if (detected == null || blazes.isEmpty()) {
             blazeTargets = null
             return
         }
@@ -160,11 +192,13 @@ internal object WorldPuzzles {
             else -> detected
         }
         val sorted = WorldPuzzleLogic.sortBlazes(blazes, if (invertBlaze.value) opposite(order) else order, BlazeTag::maxHealth)
+        val seenBlazeIds = HashSet<Int>()
         val boxes = sorted.asSequence().mapNotNull { tag ->
             val stand = tag.stand
             val entity = level.getEntity(stand.id - 1) as? Blaze
             if (entity != null && entity.position().distanceToSqr(stand.position()) <= 16.0) {
-                entity.boundingBox.inflate(0.1).takeIf { entity.isAlive }
+                if (!entity.isAlive || !seenBlazeIds.add(entity.id)) return@mapNotNull null
+                entity.boundingBox.inflate(0.1)
             } else {
                 AABB.ofSize(stand.position().add(0.0, -0.7, 0.0), 0.9, 1.9, 0.9)
             }

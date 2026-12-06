@@ -1,28 +1,40 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
+import dev.gsm.core.event.BlockInteractEvent
+import dev.gsm.core.event.ChatDecorateEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.EntityInteractEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.DungeonPuzzles.quiz
+import dev.gsm.features.dungeons.DungeonPuzzles.quizBlockWrong
 import dev.gsm.features.dungeons.DungeonPuzzles.quizColor
 import dev.gsm.features.dungeons.DungeonPuzzles.quizHighlight
+import dev.gsm.features.dungeons.DungeonPuzzles.quizTimer
 import dev.gsm.features.dungeons.DungeonPuzzles.weirdos
 import dev.gsm.features.dungeons.DungeonPuzzles.weirdosChest
 import dev.gsm.features.dungeons.DungeonPuzzles.weirdosColor
 import dev.gsm.features.dungeons.DungeonPuzzles.weirdosTitle
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.gizmos.TextGizmo
+import net.minecraft.network.chat.Component
 import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.Vec3
 import java.time.Instant
 
 internal object NpcPuzzles {
@@ -34,6 +46,8 @@ internal object NpcPuzzles {
     private const val STATUE_PREFIX = "[STATUE] Oruo the Omniscient:"
 
     private val quizOptions = linkedMapOf<Char, QuizOption>()
+    private val oruoTimer = PuzzleSolvers.QuizTimer()
+    private var pendingCorrectOptionLine: String? = null
     private var question: String? = null
     private var awaitingGlass = false
     private var weirdoFound = false
@@ -46,6 +60,58 @@ internal object NpcPuzzles {
     private var run = -1
     private var puzzlesActive = false
 
+    fun onServerTick() {
+        if (!inPuzzleArea()) return
+        oruoTimer.onServerTick()
+    }
+
+    fun timerLines(): List<HudLine> {
+        if (!quiz.value || !quizTimer.value || !oruoTimer.active || !inPuzzleArea()) return emptyList()
+        return listOf(HudText.line("Quiz", oruoTimer.formattedSeconds(), HudText.WARN))
+    }
+
+    fun timerPreview(): List<HudLine> = listOf(HudText.line("Quiz", "7.0s", HudText.WARN))
+
+    fun onBlockInteract(event: BlockInteractEvent) {
+        if (event.hand != InteractionHand.MAIN_HAND || event.player.isShiftKeyDown) return
+        if (isWrongQuizTarget(event.hit.blockPos, ySpan = 1)) {
+            event.cancel()
+            ClientFeedback.sendActionbar("blocked wrong quiz answer (sneak to bypass)")
+        }
+    }
+
+    fun onEntityInteract(event: EntityInteractEvent) {
+        if (event.hand != InteractionHand.MAIN_HAND || event.player.isShiftKeyDown) return
+        if (isWrongQuizTarget(event.entity.blockPosition(), ySpan = 2)) {
+            event.cancel()
+            ClientFeedback.sendActionbar("blocked wrong quiz answer (sneak to bypass)")
+        }
+    }
+
+    private fun isWrongQuizTarget(pos: BlockPos, ySpan: Int): Boolean {
+        if (!quiz.value || !quizBlockWrong.value || !inPuzzleArea() || run != DungeonState.run) return false
+        val correct = quizAnswer ?: return false
+        val room = quizRoom ?: return false
+        for (letter in PuzzleSolvers.quizAnswerLetters) {
+            if (letter == correct) continue
+            val block = PuzzleSolvers.quizAnswerBlock(letter)?.let(room::real) ?: continue
+            if (kotlin.math.abs(pos.x - block.x) <= 1 && kotlin.math.abs(pos.z - block.z) <= 1 && pos.y in block.y..block.y + ySpan) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun onChatDecorate(event: ChatDecorateEvent) {
+        val target = pendingCorrectOptionLine ?: return
+        if (!quiz.value || !quizHighlight.value) return
+        if (event.clean.trim() != target) return
+        pendingCorrectOptionLine = null
+        event.component = Component.literal(event.clean)
+            .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
+            .append(Component.literal(" [ANSWER]").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+    }
+
     fun onTick(event: ClientTickEvent) {
         syncRun()
         val player = event.client.player ?: return
@@ -53,7 +119,7 @@ internal object NpcPuzzles {
         if (!inPuzzleArea()) return
         val tile = RoomTile.at(player.blockX, player.blockZ)
         if (weirdoChest == null) weirdoName?.let { name -> weirdoChest = findWeirdoChest(event.client, name) }
-        if (quizAnswer != null && quizRoom == null && quizTicks++ % QUIZ_IDENTIFY_INTERVAL == 0) {
+        if ((quizAnswer != null || oruoTimer.active) && quizRoom == null && quizTicks++ % QUIZ_IDENTIFY_INTERVAL == 0) {
             quizRoom = findQuizRoom(level, player)
             if (quizRoom != null) quizTile = tile
         }
@@ -66,7 +132,9 @@ internal object NpcPuzzles {
         val chest = weirdoChest?.takeIf { weirdos.value && weirdosChest.value }
             ?.takeIf { RoomTile.at(it.x, it.z) == tile }
         val answer = quizAnswerBlock()?.takeIf { quizTile == tile }
-        if (chest == null && answer == null) return
+        val timerPos = quizRoom?.takeIf { quiz.value && quizTimer.value && oruoTimer.active && quizTile == tile }
+            ?.real(RoomPos(15, 72, 9))
+        if (chest == null && answer == null && timerPos == null) return
         WorldRenderUtil.drawGizmos(event.context) {
             if (chest != null) {
                 val stroke = ARGB.opaque(weirdosColor.value)
@@ -75,6 +143,10 @@ internal object NpcPuzzles {
             if (answer != null) {
                 val stroke = ARGB.opaque(quizColor.value)
                 WorldRenderUtil.emitBlockBox(this, answer.x, answer.y, answer.z, stroke, ARGB.color(QUIZ_FILL_ALPHA, stroke))
+            }
+            if (timerPos != null) {
+                val style = TextGizmo.Style.forColorAndCentered(0xFFFFFF55.toInt()).withScale(1.2f)
+                addText(Vec3(timerPos.x + 0.5, timerPos.y + 0.5, timerPos.z + 0.5), "Quiz: ${oruoTimer.formattedSeconds()}", style)
             }
         }
     }
@@ -92,6 +164,7 @@ internal object NpcPuzzles {
             }
         }
         if (!quiz.value) return
+        oruoTimer.onChat(line)
         val now = Instant.now().epochSecond
         val quizLine = line.removePrefix(STATUE_PREFIX).trim()
         val wrappedGlass = quizLine == "glass?"
@@ -116,6 +189,11 @@ internal object NpcPuzzles {
         }
         val currentQuestion = question ?: return
         val option = PuzzleSolvers.quizOption(line) ?: return
+        if (PuzzleSolvers.isCorrectQuizOption(currentQuestion, option, now) &&
+            quizOptions.values.none { PuzzleSolvers.isCorrectQuizOption(currentQuestion, it, now) }
+        ) {
+            pendingCorrectOptionLine = line
+        }
         quizOptions[option.letter] = option
         if (quizOptions.size != 3) return
         PuzzleSolvers.quizAnswer(currentQuestion, quizOptions.values, now)?.let {
@@ -130,6 +208,8 @@ internal object NpcPuzzles {
         awaitingGlass = false
         question = null
         quizOptions.clear()
+        oruoTimer.clear()
+        pendingCorrectOptionLine = null
         weirdoFound = false
         weirdoName = null
         weirdoChest = null

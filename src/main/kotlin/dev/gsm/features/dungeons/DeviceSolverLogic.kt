@@ -64,6 +64,27 @@ internal class SimonSaysSolver {
         return order.size.takeIf { nextIndex == order.size }
     }
 
+    fun onStartPressed() {
+        resetSolution()
+        firstRound = true
+        startPressed = true
+    }
+
+    fun onFaceUpdate(slot: BlockPos, oldFace: SimonFace, newFace: SimonFace) {
+        if (oldFace == SimonFace.LANTERN && newFace == SimonFace.OBSIDIAN) observeFlash(slot)
+        faces = faces + (slot to newFace)
+    }
+
+    fun onButtonUpdate(slot: BlockPos, oldButton: SimonButton, newButton: SimonButton) {
+        val updated = buttons + (slot to newButton)
+        buttons = updated
+        when {
+            newButton == SimonButton.MISSING && oldButton != SimonButton.MISSING ->
+                if (updated.values.count { it == SimonButton.MISSING } > GRID_THRESHOLD) resetSolution()
+            newButton == SimonButton.PRESSED && oldButton == SimonButton.RELEASED -> observePress(slot)
+        }
+    }
+
     fun clear() {
         resetSolution()
         firstRound = true
@@ -280,6 +301,22 @@ internal class ArrowsDeviceTracker {
             }
         }
         blocks = current
+        if (changed) aims = target?.let { ArrowsDeviceLogic.aimPositions(it, hit) }.orEmpty()
+    }
+
+    fun onBlockUpdate(pos: BlockPos, oldBlock: ArrowsBlock, newBlock: ArrowsBlock) {
+        if (completed) return
+        var changed = false
+        if (oldBlock == ArrowsBlock.EMERALD && newBlock == ArrowsBlock.BLUE_TERRACOTTA) {
+            hit.add(pos)
+            if (target == pos) target = null
+            changed = true
+        } else if (oldBlock == ArrowsBlock.BLUE_TERRACOTTA && newBlock == ArrowsBlock.EMERALD) {
+            hit.remove(pos)
+            target = pos
+            changed = true
+        }
+        blocks = blocks + (pos to newBlock)
         if (changed) aims = target?.let { ArrowsDeviceLogic.aimPositions(it, hit) }.orEmpty()
     }
 

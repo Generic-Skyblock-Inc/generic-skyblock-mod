@@ -2,6 +2,7 @@ package dev.gsm.features.dungeons
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.BlockInteractEvent
+import dev.gsm.core.event.BlockUpdateEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.EntityInteractEvent
@@ -47,6 +48,9 @@ internal object DeviceSolvers : Feature(
     private val simonSecondColor = group("Simon Says") { color("simon_second_color", "Second Button", 0x7FFFAA00) }
     private val simonLaterColor = group("Simon Says") { color("simon_later_color", "Later Buttons", 0x7FFF5555) }
     private val simonAnnounce = group("Simon Says") { toggle("simon_announce", "Announce Progress in Party Chat") }
+    private val simonBlockWrong = group("Simon Says") {
+        toggle("simon_block_wrong", "Block Wrong Buttons").describedAs("hold sneak to bypass")
+    }
     private val arrowAlign = group("Arrow Align") { toggle("arrow_align", "Arrow Align Solver", true) }
     private val arrowsDevice = group("Arrows Device") { toggle("arrows_device", "Arrows Device Solver", true) }
     private val arrowsCompleteAlert = group("Arrows Device") { toggle("arrows_complete_alert", "Device Complete Alert", true) }
@@ -72,6 +76,8 @@ internal object DeviceSolvers : Feature(
     private const val ACTIVE_STAND_PERIOD = 10L
     private val simonStart = BlockPos(110, 121, 91)
     private val simonSlots = (120..123).flatMap { y -> (92..95).map { z -> BlockPos(111, y, z) } }
+    private val simonSlotSet = simonSlots.toSet()
+    private val arrowsTargetSet = ArrowsDeviceLogic.targets.toSet()
     private val arrowAlignArea = AABB(-3.0, 119.0, 74.0, -1.0, 126.0, 81.0)
     private val arrowsRoom = AABB(20.0, 100.0, 30.0, 89.0, 151.0, 51.0)
     private val blueTerracotta = Blocks.DYED_TERRACOTTA.pick(DyeColor.BLUE)
@@ -87,6 +93,7 @@ internal object DeviceSolvers : Feature(
 
     init {
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
+        listen<BlockUpdateEvent>(GsmMod.events, handler = ::onBlockUpdate)
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(it.plain.trim()) }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         listen<BlockInteractEvent>(GsmMod.events, handler = ::onBlockInteract)
@@ -152,10 +159,61 @@ internal object DeviceSolvers : Feature(
         simonRemaining = simon.remaining
     }
 
+    private fun onBlockUpdate(event: BlockUpdateEvent) {
+        val player = Minecraft.getInstance().player ?: return
+        if (!inGoldorPhase(player)) return
+        val pos = event.pos
+        if (simonSays.value) {
+            when {
+                pos == simonStart -> {
+                    val wasPowered = event.oldState.`is`(Blocks.STONE_BUTTON) && event.oldState.getValue(BlockStateProperties.POWERED)
+                    val isPowered = event.newState.`is`(Blocks.STONE_BUTTON) && event.newState.getValue(BlockStateProperties.POWERED)
+                    if (isPowered && !wasPowered) {
+                        simon.onStartPressed()
+                        simonRemaining = simon.remaining
+                    }
+                }
+                pos in simonSlotSet -> {
+                    simon.onFaceUpdate(pos, simonFace(event.oldState), simonFace(event.newState))
+                    simonRemaining = simon.remaining
+                }
+                pos.east() in simonSlotSet -> {
+                    simon.onButtonUpdate(pos.east(), simonButton(event.oldState), simonButton(event.newState))
+                    simonRemaining = simon.remaining
+                }
+            }
+        }
+        if (arrowsDevice.value) {
+            if (pos == PressurePlateRelease.targetPracticePlate) {
+                val power = if (event.newState.`is`(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE)) event.newState.getValue(BlockStateProperties.POWER) else null
+                if (targetPracticePlate.observe(power)) arrows.clear()
+            } else if (pos in arrowsTargetSet && !arrows.completed) {
+                arrows.onBlockUpdate(pos, arrowsBlock(event.oldState), arrowsBlock(event.newState))
+            }
+        }
+    }
+
+    private fun simonFace(state: BlockState): SimonFace = when {
+        state.`is`(Blocks.SEA_LANTERN) -> SimonFace.LANTERN
+        state.`is`(Blocks.OBSIDIAN) -> SimonFace.OBSIDIAN
+        else -> SimonFace.OTHER
+    }
+
+    private fun arrowsBlock(state: BlockState): ArrowsBlock = when {
+        state.`is`(Blocks.EMERALD_BLOCK) -> ArrowsBlock.EMERALD
+        state.`is`(blueTerracotta) -> ArrowsBlock.BLUE_TERRACOTTA
+        else -> ArrowsBlock.OTHER
+    }
+
     private fun onBlockInteract(event: BlockInteractEvent) {
         if (event.hand != InteractionHand.MAIN_HAND || !simonSays.value || !inGoldorPhase(event.player)) return
         val slot = event.hit.blockPos.east()
-        if (slot !in simonSlots) return
+        if (slot !in simonSlotSet) return
+        if (simonBlockWrong.value && !event.player.isShiftKeyDown && simonRemaining.isNotEmpty() && slot != simonRemaining.first()) {
+            event.cancel()
+            ClientFeedback.sendActionbar("blocked wrong simon says button (sneak to bypass)")
+            return
+        }
         val round = simon.click(slot)
         if (round != null && simonAnnounce.value) ClientFeedback.sendPartyChat("SS $round/5")
         simonRemaining = simon.remaining
