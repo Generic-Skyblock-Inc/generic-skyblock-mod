@@ -23,12 +23,14 @@ internal class StyledLine private constructor(private val chars: StringBuilder, 
         styles.addAll(range.first, List(replacement.length) { style })
     }
 
-    fun toComponent(): Component {
+    fun toComponent(): Component = slice(chars.indices)
+
+    fun slice(range: IntRange): Component {
         val root = Component.empty()
-        var start = 0
-        while (start < chars.length) {
+        var start = range.first
+        while (start <= range.last) {
             var end = start + 1
-            while (end < chars.length && styles[end] == styles[start]) end++
+            while (end <= range.last && styles[end] == styles[start]) end++
             root.append(segment(start, end))
             start = end
         }

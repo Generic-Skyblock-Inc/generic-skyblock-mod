@@ -14,10 +14,18 @@ object ClientFeedback {
     fun sendTitle(title: String, subtitle: String = "", fadeIn: Int = 5, stay: Int = 40, fadeOut: Int = 10) =
         sendTitle(Component.literal(title), Component.literal(subtitle), fadeIn, stay, fadeOut)
 
-    fun sendTitle(title: Component, subtitle: Component = Component.empty(), fadeIn: Int = 5, stay: Int = 40, fadeOut: Int = 10) = onClient {
+    fun sendTitle(
+        title: Component,
+        subtitle: Component = Component.empty(),
+        fadeIn: Int = 5,
+        stay: Int = 40,
+        fadeOut: Int = 10,
+        detail: Component? = null,
+    ) = onClient {
         gui.hud.setTimes(fadeIn, stay, fadeOut)
         gui.hud.setSubtitle(subtitle)
         gui.hud.setTitle(title)
+        TitleDetail.line = detail
     }
 
     fun sendActionbar(text: String) = onClient {

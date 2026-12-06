@@ -16,6 +16,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.animal.sniffer.Sniffer
@@ -87,9 +88,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         val clean = cleanFishingText(plain)
         if (baitSack.value) BaitSackState.fromChat(plain)?.let(::baitSackChanged)
         if (bottleCharged.value && FishingAlertsLogic.isBottleCharged(clean)) alert("bottle charged")
-        if (lootshareAlert.value && clean.startsWith("LOOT SHARE", ignoreCase = true)) {
-            alert("loot share", clean.removePrefix("LOOT SHARE").trim().take(36))
-        }
+        if (lootshareAlert.value) LootShareChat.parse(event.formatted)?.let(::lootShared)
         if (playerDeath.value && fishedRecently(nowMs()) && clean.startsWith("☠ ") && clean.contains(" was killed by ")) {
             alert("player died", clean.removePrefix("☠ ").substringBefore(" was killed"))
         }
@@ -109,6 +108,12 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
             }
         }
         if (petMaxed.value || petPrice.value) PetLevels.maxed(plain)?.let { petLevelled(it, event) }
+    }
+
+    private fun lootShared(share: LootShare) {
+        val lines = listOfNotNull(share.loot, share.player)
+        ClientFeedback.sendTitle(share.heading, lines.firstOrNull() ?: Component.empty(), detail = lines.getOrNull(1))
+        ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
     }
 
     private fun petLevelled(maxed: PetLevels.Maxed, event: ChatMessageEvent) {
