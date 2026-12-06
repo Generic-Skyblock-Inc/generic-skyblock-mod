@@ -34,8 +34,13 @@ internal object AuctionHelpersLogic {
 
     fun isPriceSign(lines: List<String>): Boolean = lines.size >= 4 && lines.subList(1, 4).map(::cleanText) == priceSignLines
 
-    fun underbid(price: Double): Long? {
+    fun underbid(price: Double): Long? = underbid(price, 0.0)
+
+    fun underbid(price: Double, percent: Double): Long? {
         if (!price.isFinite() || price < 2.0 || price >= Long.MAX_VALUE.toDouble()) return null
+        if (percent > 0.0 && percent < 100.0) {
+            return floor(price * (1.0 - percent / 100.0)).toLong().coerceIn(1L, floor(price).toLong() - 1)
+        }
         return floor(price).toLong() - 1
     }
 

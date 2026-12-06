@@ -37,6 +37,8 @@ internal object MarketOverlay : Feature(
         slider("overpriced_threshold_pct", "Overpriced Threshold (%)", 20.0, 10.0..100.0)
     }
     private val highlightOrders = toggle("highlight_orders", "Highlight Order Status", true)
+    private val ownOrdersOnly = toggle("own_orders_only", "Only Your Orders")
+        .describedAs("skip highlighting coop members auctions and bazaar orders")
     private val showFlipMarginTooltip = group("Tooltips") { toggle("show_flip_margin_tooltip", "Show Price Differences", true) }
     private val showStackValuesTooltip = group("Tooltips") { toggle("show_stack_values_tooltip", "Show Stack Values", true) }
     private val showUnitPriceTooltip = group("Tooltips") { toggle("show_unit_price_tooltip", "Show Price per Unit", true) }
@@ -59,6 +61,8 @@ internal object MarketOverlay : Feature(
         val underpriced = underpricedThresholdPct.value
         val overpriced = overpricedThresholdPct.value
         val showOrders = highlightOrders.value
+        val ownOnly = ownOrdersOnly.value
+        val playerName = Minecraft.getInstance().player?.gameProfile?.name
         val showSpread = showFlipMarginTooltip.value
         val showStackValues = showStackValuesTooltip.value
         val showUnitPrice = showUnitPriceTooltip.value
@@ -66,11 +70,13 @@ internal object MarketOverlay : Feature(
         val previous = overlaySettings
         val current = if (previous == null || previous.highlightDeals != showDeals || previous.underpricedPct != underpriced ||
             previous.overpricedPct != overpriced || previous.highlightOrders != showOrders ||
+            previous.ownOrdersOnly != ownOnly || previous.playerName != playerName ||
             previous.showSpread != showSpread || previous.showStackValues != showStackValues ||
             previous.showUnitPrice != showUnitPrice || previous.showValueBreakdown != showValueBreakdown
         ) {
             MarketOverlayLogic.Settings(
                 showDeals, underpriced, overpriced, showOrders, showSpread, showStackValues, showUnitPrice, showValueBreakdown,
+                ownOrdersOnly = ownOnly, playerName = playerName,
             )
                 .also { overlaySettings = it }
         } else previous

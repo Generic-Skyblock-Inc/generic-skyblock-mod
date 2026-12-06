@@ -47,6 +47,12 @@ internal object AuctionHelpers : Feature(
 
     private val autoCopyUnderbid = group("Underbid") { toggle("auto_copy_underbid", "Copy Underbid Price", true) }
         .describedAs("copies lowest bin minus one for the auction item")
+    private val undercutMode = group("Underbid") {
+        dropdown("undercut_mode", "Undercut Mode", listOf("Minus 1 Coin", "Minus Percent"), "Minus 1 Coin")
+    }
+    private val undercutPercent = group("Underbid") {
+        slider("undercut_percent", "Undercut (%)", 1.0, 0.1..25.0, visibleWhen = { undercutMode.value == "Minus Percent" })
+    }
     private val copyKey = group("Underbid") { keybind("copy_underbid_key", "Copy Underbid Key") }
     private val fillPriceSign = group("Underbid") { toggle("fill_price_sign", "Fill Auction Price Sign", true) }
     private val outbidAlert = group("Alerts") { toggle("outbid_alert", "Outbid Alert", true) }
@@ -130,7 +136,7 @@ internal object AuctionHelpers : Feature(
         if (key == createBinItem) return
         clearPrice()
         val unit = GsmMod.prices.currentSnapshot().let { it.lowestBinQuote(marketId) ?: it.unitPrice(marketId) } ?: return
-        val underbid = AuctionHelpersLogic.underbid(unit * stack.count) ?: return
+        val underbid = computeUnderbid(unit * stack.count) ?: return
         createBinItem = key
         pendingUnderbid = underbid
         if (autoCopyUnderbid.value) copy(client, underbid)
@@ -169,7 +175,7 @@ internal object AuctionHelpers : Feature(
         } else null
         val snapshot = GsmMod.prices.currentSnapshot()
         val price = listed ?: metadata.marketId?.let { id -> (snapshot.lowestBinQuote(id) ?: snapshot.unitPrice(id))?.times(stack.count) }
-        val underbid = price?.let(AuctionHelpersLogic::underbid)
+        val underbid = price?.let(::computeUnderbid)
         if (underbid == null) {
             ClientFeedback.sendActionbar("no price for this item")
             return true
@@ -180,6 +186,10 @@ internal object AuctionHelpers : Feature(
         copy(client, underbid)
         return true
     }
+
+    private fun computeUnderbid(price: Double): Long? =
+        if (undercutMode.value == "Minus Percent") AuctionHelpersLogic.underbid(price, undercutPercent.value)
+        else AuctionHelpersLogic.underbid(price)
 
     private fun copy(client: Minecraft, underbid: Long) {
         client.keyboardHandler.setClipboard(underbid.toString())

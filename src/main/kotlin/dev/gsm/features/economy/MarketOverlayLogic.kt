@@ -30,6 +30,8 @@ internal object MarketOverlayLogic {
         val showStackValues: Boolean,
         val showUnitPrice: Boolean,
         val showValueBreakdown: Boolean,
+        val ownOrdersOnly: Boolean = false,
+        val playerName: String? = null,
     )
     data class Highlight(val color: Int, val label: String, val badge: String = label)
     enum class Tone { LABEL, COINS, CHEAPER, PRICIER, MUTED }
@@ -99,6 +101,7 @@ internal object MarketOverlayLogic {
     private val partiallyFilled = Regex("(?:Status: )?Partially filled!?", RegexOption.IGNORE_CASE)
     private val outdated = Regex("(?:Status: )?(?:Undercut|Outdated|Outbid)[.!]?|(?:Your |This )?(?:order|offer) (?:has been |was |is )(?:undercut|outdated|outbid)[.!]?", RegexOption.IGNORE_CASE)
     private val orderFill = Regex("Filled: ($FILL_AMOUNT)\\s*/\\s*($FILL_AMOUNT)(?:\\s+\\(?([0-9]+(?:\\.[0-9]+)?)%[)!]?)?", RegexOption.IGNORE_CASE)
+    private val orderOwner = Regex("(?:By|Seller):\\s*(?:\\[[^]]+]\\s*)?(\\w{1,16})", RegexOption.IGNORE_CASE)
 
     fun menu(title: String): Menu? {
         val cleanTitle = cleanText(title)
@@ -180,6 +183,17 @@ internal object MarketOverlayLogic {
         }
     }
 
+    fun orderOwner(lore: List<String>): String? = readOrderOwner(lore.map(::cleanText))
+
+    private fun readOrderOwner(lore: List<String>): String? =
+        lore.firstNotNullOfOrNull { orderOwner.matchEntire(it)?.groupValues?.get(1) }
+
+    private fun isOwnedByOther(lore: List<String>, playerName: String?): Boolean {
+        val self = playerName?.takeIf { it.isNotBlank() } ?: return false
+        val owner = readOrderOwner(lore) ?: return false
+        return !owner.equals(self, ignoreCase = true)
+    }
+
     private fun analyze(
         menu: Menu, item: Metadata, count: Int, maxStackSize: Int, prices: Snapshot, settings: Settings, itemValue: ItemValue?,
     ): SlotAnalysis {
@@ -190,6 +204,7 @@ internal object MarketOverlayLogic {
         val binPercent = if (listedUnitPrice != null && lowestBin != null) percentFromReference(listedUnitPrice, lowestBin) else null
         val valuePercent = if (listedUnitPrice != null && itemValue != null) percentFromReference(listedUnitPrice, itemValue.coins) else null
         val percent = valuePercent ?: binPercent
+        val skipOtherOwner = settings.ownOrdersOnly && isOwnedByOther(lore, settings.playerName)
         val highlight = when (menu) {
             Menu.AUCTION -> if (settings.highlightDeals && listing?.kind == AuctionPriceKind.BIN && percent != null) {
                 when (classifyDeal(percent, settings.underpricedPct, settings.overpricedPct)) {
@@ -198,7 +213,7 @@ internal object MarketOverlayLogic {
                     Deal.FAIR -> null
                 }
             } else null
-            Menu.MANAGE_AUCTIONS -> if (settings.highlightOrders) {
+            Menu.MANAGE_AUCTIONS -> if (settings.highlightOrders && !skipOtherOwner) {
                 when (readAuctionStatus(lore, listing)) {
                     AuctionStatus.SOLD -> Highlight(GREEN, "sold")
                     AuctionStatus.EXPIRED -> Highlight(RED, "expired")
@@ -206,7 +221,7 @@ internal object MarketOverlayLogic {
                     null -> null
                 }
             } else null
-            Menu.BAZAAR -> if (settings.highlightOrders) {
+            Menu.BAZAAR -> if (settings.highlightOrders && !skipOtherOwner) {
                 when (readBazaarOrderStatus(cleanText(item.displayName), lore)) {
                     OrderStatus.FILLED -> Highlight(GREEN, "filled")
                     OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW, "partial")

@@ -11,6 +11,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.GsmApi
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -30,6 +31,14 @@ internal object Mayor : Feature(
             listOf("mayor: Diana", " Mythological Ritual", "minister: Paul, EZPZ", "election opens: 2d 4h"))
     }
     private val showPerks = group("Display") { toggle("show_perks", "Show Perks", true) }
+    private val hudIslands = group("Display") {
+        multiSelect(
+            "hud_islands",
+            "HUD Islands",
+            SkyBlockIsland.entries.filter { it != SkyBlockIsland.UNKNOWN }.map { it.displayName },
+            emptySet(),
+        ).describedAs("leave empty to show on every island")
+    }
     private val jerryTimer = group("Jerry") {
         toggle("hidden_jerry_timer", "Hidden Jerry Timer", true).describedAs("6 minute cooldown after a hidden jerry")
     }
@@ -129,6 +138,8 @@ internal object Mayor : Feature(
 
     private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
+        val allowed = hudIslands.value
+        if (allowed.isNotEmpty() && GsmMod.skyBlock.island.displayName !in allowed) return emptyList()
         return MayorLogic.lines(snapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt.takeIf { jerryTimer.value }, nowMs(), showPerks.value)
     }
 

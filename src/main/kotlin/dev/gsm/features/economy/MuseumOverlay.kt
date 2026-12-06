@@ -19,8 +19,11 @@ import dev.gsm.core.net.then
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.util.chestSlots
 import dev.gsm.util.containerBounds
+import dev.gsm.util.highlightSlot
 import dev.gsm.util.occupiedOverlayBounds
 import dev.gsm.util.reserveOverlayBounds
 import dev.gsm.util.formatCoins
@@ -51,6 +54,8 @@ internal object MuseumOverlay : Feature(
     private val cheapestCount = slider("cheapest_count", "Cheapest Missing Items Shown", 5.0, 1.0..15.0)
     private val donatedTooltip = toggle("donated_tooltip", "Museum Status in Tooltips", true)
         .describedAs("after opening your museum once")
+    private val armorPieceHighlight = toggle("armor_piece_highlight", "Highlight Armor Set Pieces", true)
+        .describedAs("marks donated and missing slots inside museum menus")
 
     private data class Request(val uuid: String, val profile: String?)
 
@@ -105,7 +110,10 @@ internal object MuseumOverlay : Feature(
         }
         listen<ClientTickEvent>(GsmMod.events) { event -> update(event.client) }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
-            if (event.screen === currentScreen && lines.isNotEmpty()) draw(event)
+            if (event.screen === currentScreen) {
+                if (armorPieceHighlight.value) highlightArmorSlots(event)
+                if (lines.isNotEmpty()) draw(event)
+            }
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
             profiles.worldChanged()
@@ -319,6 +327,28 @@ internal object MuseumOverlay : Feature(
             val range = "${offset + 1}-${offset + panel.count}/${lines.size}"
             val hint = if (font.width("scroll $range") <= bounds.textWidth) "scroll $range" else range
             graphics.text(font, font.plainSubstrByWidth(hint, bounds.textWidth), x + PANEL_PADDING, y + height - PANEL_PADDING - rowHeight, 0xFFBBBBBB.toInt(), false)
+        }
+    }
+
+    private fun highlightArmorSlots(event: ContainerRenderEvent) {
+        if (!MuseumMenuScanner.isCategoryMenu(event.screen.title.string)) return
+        val catalog = (load as? Load.Ready)?.data?.catalog ?: cachedCatalog ?: return
+        val uuid = lastUuid ?: return
+        val donated = currentDonations(uuid, profile)
+        val slots = event.screen.chestSlots()
+        val containerSize = slots.size
+        for (slot in slots) {
+            if (!slot.hasItem() || !MuseumMenuScanner.isInnerSlot(slot.index, containerSize)) continue
+            val stack = slot.item
+            if (stack.`is`(Items.DYE.gray())) {
+                event.highlightSlot(slot, HudText.RED, fillAlpha = 0x38)
+                continue
+            }
+            val meta = SkyBlockItemUtil.metadata(stack)
+            val status = meta.id?.let { MuseumOverlayLogic.donationStatus(catalog, donated, it) }
+                ?: catalog.entriesForName(stack.hoverName.string).takeIf { it.isNotEmpty() }?.any { catalog.isDonated(it, donated) }
+                ?: continue
+            event.highlightSlot(slot, if (status) HudText.GREEN else HudText.RED, fillAlpha = 0x38)
         }
     }
 
