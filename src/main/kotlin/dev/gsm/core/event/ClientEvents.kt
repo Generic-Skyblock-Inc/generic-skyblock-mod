@@ -37,6 +37,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
     private var previousSidebar = ScoreboardUpdateEvent("", emptyList())
     private var previousObjectiveName: String? = null
     private var previousTab = TabListUpdateEvent(emptyList())
+    private var windowFocused: Boolean? = null
     private val sidebarOrder = compareByDescending(PlayerScoreEntry::value).thenBy(String.CASE_INSENSITIVE_ORDER, PlayerScoreEntry::owner)
 
     fun register() {
@@ -51,12 +52,21 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
             events.post(ServerDisconnectEvent)
         }
         ClientTickEvents.END_CLIENT_TICK.register { client ->
+            val focused = client.isWindowActive
+            if (windowFocused != focused) {
+                val hadPrevious = windowFocused != null
+                windowFocused = focused
+                if (hadPrevious && events.hasSubscribers<WindowFocusEvent>()) events.post(WindowFocusEvent(focused))
+            }
             changeLevel(client, client.level)
             if (skyBlock.onHypixel && client.player != null && ticksUntilRead-- <= 0) {
                 readText(client)
                 ticksUntilRead = 4
             }
             if (skyBlock.inSkyBlock) skyBlock.expireActionbarStats()
+            if (client.isLocalServer && !client.isPaused && client.level != null && events.hasSubscribers<ServerTickEvent>()) {
+                events.post(ServerTickEvent)
+            }
             if (events.hasSubscribers<ClientTickEvent>()) events.post(ClientTickEvent(client))
         }
         registerChat()
@@ -73,7 +83,7 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register { _, outline ->
             if (!events.hasSubscribers<BlockOutlineEvent>()) return@register true
             val delta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
-            val event = BlockOutlineEvent(outline.pos(), delta)
+            val event = BlockOutlineEvent(outline.pos(), outline.shape(), delta)
             events.post(event)
             !event.hidden
         }

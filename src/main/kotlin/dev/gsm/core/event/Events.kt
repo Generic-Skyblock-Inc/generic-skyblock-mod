@@ -17,12 +17,15 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.Relative
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.EntityHitResult
+import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.shapes.VoxelShape
 
 interface GsmEvent
 
@@ -49,7 +52,17 @@ data class ServerTeleportEvent(
     val yRot: Float,
     val xRot: Float,
     val relatives: Set<Relative>,
-) : GsmEvent
+) : GsmEvent {
+    fun resolvedPosition(current: Vec3): Vec3 = Vec3(
+        if (Relative.X in relatives) current.x + x else x,
+        if (Relative.Y in relatives) current.y + y else y,
+        if (Relative.Z in relatives) current.z + z else z,
+    )
+
+    fun resolvedYRot(current: Float): Float = if (Relative.Y_ROT in relatives) current + yRot else yRot
+
+    fun resolvedXRot(current: Float): Float = if (Relative.X_ROT in relatives) current + xRot else xRot
+}
 
 data class ChatMessageEvent(val plain: String, val formatted: Component, val actionbar: Boolean) : GsmEvent
 
@@ -99,7 +112,11 @@ data class TooltipEvent(
 
 data class WorldRenderEvent(val context: LevelRenderContext, val tickDelta: Float) : GsmEvent
 
-class BlockOutlineEvent(val pos: BlockPos, val tickDelta: Float) : GsmEvent {
+class ChatDecorateEvent(val clean: String, var component: Component) : GsmEvent
+
+data class WindowFocusEvent(val focused: Boolean) : GsmEvent
+
+class BlockOutlineEvent(val pos: BlockPos, val shape: VoxelShape, val tickDelta: Float) : GsmEvent {
     var hidden = false
         private set
 
@@ -144,6 +161,21 @@ class EntityInteractEvent(val player: Player, val entity: Entity, val hit: Entit
 }
 
 class ItemUseEvent(val player: Player, val hand: InteractionHand) : GsmEvent {
+    var cancelled = false
+        private set
+
+    fun cancel() {
+        cancelled = true
+    }
+}
+
+class ContainerClickEvent(
+    val containerId: Int,
+    val slot: Int,
+    val button: Int,
+    val input: ContainerInput,
+    val player: Player,
+) : GsmEvent {
     var cancelled = false
         private set
 

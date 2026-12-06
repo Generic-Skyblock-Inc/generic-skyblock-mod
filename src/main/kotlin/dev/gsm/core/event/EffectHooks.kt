@@ -3,6 +3,7 @@ package dev.gsm.core.event
 import dev.gsm.GsmMod
 import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.core.particles.ParticleOptions
+import net.minecraft.sounds.SoundSource
 import org.slf4j.LoggerFactory
 
 class SoundPlayCheck internal constructor(val sound: SoundInstance) : GsmEvent {
@@ -11,6 +12,24 @@ class SoundPlayCheck internal constructor(val sound: SoundInstance) : GsmEvent {
 
     fun cancel() {
         cancelled = true
+    }
+}
+
+class SoundVolumeCheck internal constructor(val sound: SoundInstance) : GsmEvent {
+    var scale = 1f
+        private set
+
+    fun multiply(factor: Float) {
+        scale *= factor.coerceAtLeast(0f)
+    }
+}
+
+class CategoryVolumeCheck internal constructor(val source: SoundSource) : GsmEvent {
+    var scale = 1f
+        private set
+
+    fun multiply(factor: Float) {
+        scale *= factor.coerceAtLeast(0f)
     }
 }
 
@@ -50,6 +69,18 @@ object EffectHooks {
     }
 
     @JvmStatic
+    fun scaleSoundVolume(sound: SoundInstance, volume: Float): Float {
+        if (volume <= 0f || !GsmMod.events.hasSubscribers<SoundVolumeCheck>()) return volume
+        return scaleSoundVolume(GsmMod.events, sound, volume)
+    }
+
+    @JvmStatic
+    fun scaleCategoryVolume(source: SoundSource, volume: Float): Float {
+        if (volume <= 0f || !GsmMod.events.hasSubscribers<CategoryVolumeCheck>()) return volume
+        return scaleCategoryVolume(GsmMod.events, source, volume)
+    }
+
+    @JvmStatic
     fun cancelParticle(particle: ParticleOptions, x: Double, y: Double, z: Double): Boolean {
         if (!GsmMod.events.hasSubscribers<ParticleSpawnCheck>()) return false
         return cancelParticle(GsmMod.events, particle, x, y, z)
@@ -62,6 +93,24 @@ object EffectHooks {
     } catch (failure: Exception) {
         report("A sound handler failed", failure)
         false
+    }
+
+    internal fun scaleSoundVolume(events: EventBus, sound: SoundInstance, volume: Float): Float = try {
+        val check = SoundVolumeCheck(sound)
+        events.post(check)
+        (volume * check.scale).coerceAtLeast(0f)
+    } catch (failure: Exception) {
+        report("A sound volume handler failed", failure)
+        volume
+    }
+
+    internal fun scaleCategoryVolume(events: EventBus, source: SoundSource, volume: Float): Float = try {
+        val check = CategoryVolumeCheck(source)
+        events.post(check)
+        (volume * check.scale).coerceAtLeast(0f)
+    } catch (failure: Exception) {
+        report("A category volume handler failed", failure)
+        volume
     }
 
     internal fun cancelParticle(events: EventBus, particle: ParticleOptions, x: Double, y: Double, z: Double): Boolean = try {

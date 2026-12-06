@@ -35,6 +35,10 @@ class GsmPaths(val root: Path) {
     val terminalPbsFile: Path = dungeonsDir.resolve("terminal-pbs.json")
     val puzzlePbsFile: Path = dungeonsDir.resolve("puzzle-pbs.json")
     val termSimPbsFile: Path = dungeonsDir.resolve("termsim-pbs.json")
+    val relicPbsFile: Path = dungeonsDir.resolve("relic-pbs.json")
+    val crystalPbsFile: Path = dungeonsDir.resolve("crystal-pbs.json")
+    val bloodCampsFile: Path = dungeonsDir.resolve("blood-camps.json")
+    val runSplitsPbsFile: Path = dungeonsDir.resolve("run-splits-pbs.json")
 
     val slayersDir: Path = dataDir.resolve("slayers")
     val slayerProfitFile: Path = slayersDir.resolve("profit.json")
@@ -76,6 +80,7 @@ class GsmPaths(val root: Path) {
     val remindersFile: Path = miscDir.resolve("reminders.json")
     val launcherFile: Path = miscDir.resolve("launcher.json")
     val scoreboardMaxwellFile: Path = miscDir.resolve("maxwell.json")
+    val dyesFile: Path = miscDir.resolve("dyes.json")
 
     val chatLogsDir: Path = dataDir.resolve("chat-logs")
 

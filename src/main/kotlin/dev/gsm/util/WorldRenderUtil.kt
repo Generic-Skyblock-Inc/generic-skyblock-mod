@@ -29,8 +29,12 @@ object WorldRenderUtil {
     }
 
     fun emitBox(primitives: GizmoPrimitives, aabb: AABB, strokeArgb: Int, fillArgb: Int = 0, lineWidth: Float = 2f) {
-        val style = if (fillArgb == 0) GizmoStyle.stroke(strokeArgb, lineWidth)
-        else GizmoStyle.strokeAndFill(strokeArgb, lineWidth, fillArgb)
+        val style = when {
+            strokeArgb == 0 && fillArgb == 0 -> return
+            strokeArgb == 0 -> GizmoStyle.fill(fillArgb)
+            fillArgb == 0 -> GizmoStyle.stroke(strokeArgb, lineWidth)
+            else -> GizmoStyle.strokeAndFill(strokeArgb, lineWidth, fillArgb)
+        }
         CuboidGizmo(aabb.inflate(FACE_MARGIN), style, false).emit(primitives, 1f)
     }
 
@@ -84,6 +88,44 @@ object WorldRenderUtil {
             previous = next
         }
         primitives.addLine(previous, first, argb, lineWidth)
+    }
+
+    fun emitCircleSurface(
+        primitives: GizmoPrimitives, cx: Double, y: Double, cz: Double, radius: Double, segments: Int, argb: Int,
+    ) {
+        if (segments < 3 || radius <= 0.0 || !radius.isFinite() || (argb ushr 24) == 0) return
+        val angleStep = 2.0 * PI / segments
+        val points = Array(segments + 2) { index ->
+            if (index == 0) Vec3(cx, y, cz)
+            else {
+                val angle = angleStep * (index - 1)
+                Vec3(cx + radius * cos(angle), y, cz + radius * sin(angle))
+            }
+        }
+        primitives.addTriangleFan(points, argb)
+    }
+
+    fun emitColumn(
+        primitives: GizmoPrimitives, cx: Double, minY: Double, maxY: Double, cz: Double, radius: Double, segments: Int, argb: Int,
+    ) {
+        if (segments < 3 || radius <= 0.0 || !radius.isFinite() || maxY <= minY || (argb ushr 24) == 0) return
+        val angleStep = 2.0 * PI / segments
+        var prevX = cx + radius
+        var prevZ = cz
+        for (segment in 1..segments) {
+            val angle = angleStep * segment
+            val nextX = cx + radius * cos(angle)
+            val nextZ = cz + radius * sin(angle)
+            primitives.addQuad(
+                Vec3(prevX, minY, prevZ),
+                Vec3(nextX, minY, nextZ),
+                Vec3(nextX, maxY, nextZ),
+                Vec3(prevX, maxY, prevZ),
+                argb,
+            )
+            prevX = nextX
+            prevZ = nextZ
+        }
     }
 
     fun cameraPos(context: LevelRenderContext): Vec3 = context.levelState().cameraRenderState.pos

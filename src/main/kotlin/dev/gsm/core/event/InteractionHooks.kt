@@ -5,6 +5,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.EntityHitResult
 import org.slf4j.LoggerFactory
@@ -29,6 +30,12 @@ object InteractionHooks {
     fun cancelItemUse(player: Player, hand: InteractionHand): Boolean {
         if (!GsmMod.events.hasSubscribers<ItemUseEvent>()) return false
         return postCancellable(GsmMod.events, ItemUseEvent(player, hand)) { it.cancelled }
+    }
+
+    @JvmStatic
+    fun cancelContainerClick(containerId: Int, slot: Int, button: Int, input: ContainerInput, player: Player): Boolean {
+        if (!GsmMod.events.hasSubscribers<ContainerClickEvent>()) return false
+        return postCancellable(GsmMod.events, ContainerClickEvent(containerId, slot, button, input, player)) { it.cancelled }
     }
 
     internal fun <T : GsmEvent> postCancellable(events: EventBus, event: T, cancelled: (T) -> Boolean): Boolean = try {
