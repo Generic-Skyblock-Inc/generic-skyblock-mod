@@ -11,6 +11,7 @@ internal object PartyCommandsParser {
         PING("ping", "ping"),
         FPS("fps", "fps"),
         HELP("help", "help"),
+        FISHING_STATS("since, streak, sc, drop", "since", "streak", "sc", "drop"),
     }
 
     sealed interface Action {
@@ -19,6 +20,7 @@ internal object PartyCommandsParser {
         data object Ping : Action
         data object Fps : Action
         data object Help : Action
+        data class FishingStat(val kind: String) : Action
     }
 
     data class Request(val sender: String, val kind: Kind, val action: Action)
@@ -61,6 +63,7 @@ internal object PartyCommandsParser {
             Kind.PING -> Action.Ping
             Kind.FPS -> Action.Fps
             Kind.HELP -> Action.Help
+            Kind.FISHING_STATS -> Action.FishingStat(alias)
         }
         return Request(message.sender, kind, action)
     }
@@ -84,6 +87,8 @@ internal object PartyCommandsParser {
             val departed = memberLeft.matchEntire(message)?.groupValues?.get(1) ?: return
             requests.remove(departed.lowercase())
         }
+
+        fun hasPending(): Boolean = requests.isNotEmpty()
 
         fun takeReminder(): String? =
             requests.values.takeIf { it.isNotEmpty() }?.joinToString(", ").also { clear() }

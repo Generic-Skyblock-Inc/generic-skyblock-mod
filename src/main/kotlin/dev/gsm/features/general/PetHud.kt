@@ -16,7 +16,9 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
+import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundEvents
 
 @GsmFeature
 internal object PetHud : Feature(
@@ -27,12 +29,28 @@ internal object PetHud : Feature(
     private val showLevel = group("Display") { toggle("show_level", "Show Level", true) }
     private val showAutopetTag = group("Display") { toggle("show_autopet_tag", "Show Autopet Tag", true) }
     private val warnNoPet = group("Display") { toggle("warn_no_pet", "Warn When No Pet Is Equipped", true) }
+    private val swapSound = group("Sound") { toggle("swap_sound", "Pet Swap Sound") }
+    private val swapVolume = group("Sound") {
+        slider("swap_volume", "Swap Volume", 0.7, 0.0..2.0, visibleWhen = { swapSound.value })
+    }
+    private val swapPitch = group("Sound") {
+        slider("swap_pitch", "Swap Pitch", 1.2, 0.5..2.0, visibleWhen = { swapSound.value })
+    }
     private val tracker = PetTracker()
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (GsmMod.skyBlock.inSkyBlock && !event.actionbar) {
+                val before = tracker.status?.pet?.name
                 tracker.updateChat(event.plain) { event.formatted.colorAt(it) }
+                val after = tracker.status?.pet?.name
+                if (swapSound.value && after != null && after != before) {
+                    Minecraft.getInstance().player?.playSound(
+                        SoundEvents.EXPERIENCE_ORB_PICKUP,
+                        swapVolume.value.toFloat(),
+                        swapPitch.value.toFloat(),
+                    )
+                }
             }
         }
         listen<TabListUpdateEvent>(GsmMod.events) {

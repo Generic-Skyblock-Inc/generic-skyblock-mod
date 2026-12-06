@@ -18,10 +18,12 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.formatShortDuration
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 import java.util.Locale
@@ -29,8 +31,11 @@ import java.util.Locale
 @GsmFeature
 internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, lantern, umberella, totem and black hole timers", Category.GENERAL) {
     private val showBuffs = toggle("show_buffs", "Show Buffs", true)
+    private val expiryAlert = toggle("expiry_alert", "Expiry Alert", true)
+        .describedAs("alerts when an active deployable has 10 seconds left or expires")
     private val display = hud("hud", "Deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
     private val known = mutableMapOf<Int, DeployableKind>()
+    private val warnedGroups = mutableSetOf<DeployableGroup>()
     private var active = emptyList<DeployableSighting>()
     private var ticks = 0
 
@@ -54,6 +59,7 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
 
     private fun clear() {
         known.clear()
+        warnedGroups.clear()
         active = emptyList()
     }
 
@@ -76,7 +82,28 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
             val seconds = remainingSeconds(kind, stand, name, labels) ?: return@mapNotNull null
             DeployableSighting(kind, seconds, stand.position().distanceTo(player.position()))
         }
-        active = DeployablesLogic.active(sightings, island)
+        val previous = active
+        val next = DeployablesLogic.active(sightings, island)
+        if (expiryAlert.value) {
+            val nextGroups = next.associateBy { it.kind.group }
+            for (sighting in next) {
+                val group = sighting.kind.group
+                if (sighting.secondsLeft > 15) {
+                    warnedGroups.remove(group)
+                } else if (sighting.secondsLeft <= 10 && warnedGroups.add(group)) {
+                    PopupManager.toast("${sighting.kind.label.lowercase()} expiring", "${sighting.secondsLeft}s left",
+                        accentColor = sighting.kind.color, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "deployable_${group.name}")
+                }
+            }
+            for (prev in previous) {
+                if (prev.kind.group !in nextGroups && prev.secondsLeft <= 12) {
+                    PopupManager.toast("${prev.kind.label.lowercase()} expired", "",
+                        accentColor = prev.kind.color, tag = "deployable_${prev.kind.group.name}")
+                    warnedGroups.remove(prev.kind.group)
+                }
+            }
+        }
+        active = next
     }
 
     private fun identify(

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.core.event.ChatDecorateEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
@@ -35,6 +36,7 @@ import kotlin.math.floor
 @GsmFeature
 internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scroll, search and timestamps", Category.CHAT) {
     private val copyOnRightClick = group("Copy") { toggle("copy_right_click", "Right Click to Copy", true) }
+    private val copyOnCtrlClick = group("Copy") { toggle("copy_ctrl_click", "Ctrl+Click to Copy", true) }
     private val copyKey = group("Copy") { keybind("copy_key", "Copy Hovered Message Key") }
     val peekKey = group("Peek") { keybind("peek_key", "Peek Chat Key") }
     val peekScroll = group("Peek") { toggle("peek_scroll", "Scroll While Peeking", true) }
@@ -77,7 +79,10 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             if (screen !is ChatScreen) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
-                if (!enabled || !copyOnRightClick.value || click.button() != InputConstants.MOUSE_BUTTON_RIGHT) return@register true
+                if (!enabled) return@register true
+                val rightClickCopy = copyOnRightClick.value && click.button() == InputConstants.MOUSE_BUTTON_RIGHT
+                val ctrlLeftCopy = copyOnCtrlClick.value && click.button() == InputConstants.MOUSE_BUTTON_LEFT && click.hasControlDown()
+                if (!rightClickCopy && !ctrlLeftCopy) return@register true
                 if (ChatNameMenu.claims(click.x(), click.y(), click.button()) || ChatTabs.claims(screen, click.x(), click.y())) return@register true
                 !copyAt(click.x(), click.y(), client.window.guiScaledHeight)
             }
@@ -105,7 +110,13 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
     @JvmStatic
     fun decorate(chat: ChatComponentAccess, contents: Component): Component {
         val plain = contents.string
-        val restyled = restyle(contents, plain)
+        val clean = stripFormatting(plain)
+        var restyled = restyle(contents, clean)
+        if (GsmMod.events.hasSubscribers<ChatDecorateEvent>()) {
+            val event = ChatDecorateEvent(clean, restyled)
+            GsmMod.events.post(event)
+            restyled = event.component
+        }
         if (enabled) history.add(LocalTime.now(), restyled)
         ChatLogs.record(restyled)
         val shown = stackAndStamp(chat, restyled, plain)
@@ -114,8 +125,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
         return shown
     }
 
-    private fun restyle(contents: Component, plain: String): Component {
-        val clean = stripFormatting(plain)
+    private fun restyle(contents: Component, clean: String): Component {
         val highlights = ChatMentions.onMessage(clean)
         val edits = PlayerChatFormat.edits(clean)
         if (highlights.isEmpty() && edits.isEmpty()) return contents

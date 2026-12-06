@@ -2,8 +2,11 @@ package dev.gsm.mixin;
 
 import dev.gsm.core.event.InteractionHooks;
 import dev.gsm.features.general.SlotLock;
+import dev.gsm.features.general.Viewmodel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -25,7 +28,10 @@ abstract class MultiPlayerGameModeMixin {
         cancellable = true
     )
     private void gsm$onContainerClick(int containerId, int slot, int button, ContainerInput input, Player player, CallbackInfo callback) {
-        if (SlotLock.blockContainerClick(containerId, slot, button, input, player)) callback.cancel();
+        if (SlotLock.blockContainerClick(containerId, slot, button, input, player)
+            || InteractionHooks.cancelContainerClick(containerId, slot, button, input, player)) {
+            callback.cancel();
+        }
     }
 
     @Inject(
@@ -35,6 +41,24 @@ abstract class MultiPlayerGameModeMixin {
     )
     private void gsm$onBlockUse(LocalPlayer player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<InteractionResult> callback) {
         if (InteractionHooks.cancelBlockUse(player, hand, hit)) callback.setReturnValue(InteractionResult.FAIL);
+    }
+
+    @Inject(
+        method = "startDestroyBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void gsm$stopBreakStartWhileBlocking(BlockPos pos, Direction direction, CallbackInfoReturnable<Boolean> callback) {
+        if (Viewmodel.blocksMiningWhileSwordBlocking()) callback.setReturnValue(false);
+    }
+
+    @Inject(
+        method = "continueDestroyBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void gsm$stopBreakContinueWhileBlocking(BlockPos pos, Direction direction, CallbackInfoReturnable<Boolean> callback) {
+        if (Viewmodel.blocksMiningWhileSwordBlocking()) callback.setReturnValue(false);
     }
 
     @Inject(

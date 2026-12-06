@@ -5,10 +5,12 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.render.ContainerSearch
 import dev.gsm.mixin.ChatComponentAccess
 import dev.gsm.mixin.ChatScreenAccess
 import dev.gsm.ui.GsmUiBridge
@@ -19,10 +21,12 @@ import dev.gsm.ui.skija.roundedFill
 import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.ui.skija.toUiIcon
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.InputUtil
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
@@ -48,6 +52,10 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         .describedAs("messages in another tab dont add unread to all")
     val hideOnCommand = toggle("hide_on_command", "Hide While Typing Commands", true)
     val showEditButton = toggle("show_edit_button", "Show Edit Button on Bar", true)
+    val tabCyclesTabs = toggle("tab_cycles_tabs", "Tab Cycles Chat Tabs", true)
+        .describedAs("tab or shift tab switches tabs when chat input is empty")
+    val nextTabKey = keybind("next_tab_key", "Next Chat Tab Key")
+    val prevTabKey = keybind("prev_tab_key", "Previous Chat Tab Key")
 
     val style = group("Appearance") {
         dropdown("style", "Tab Style", ChatTabStyle.entries.map(ChatTabStyle::label), ChatTabStyle.UNDERLINE.label)
@@ -98,12 +106,31 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
             state.reset(visibleTabs().firstOrNull()?.id ?: ChatTabsCodec.ALL_TAB_ID)
             stripScroll = 0
         }
+        listen<KeyPressEvent>(GsmMod.events) { event ->
+            if (event.consumed || ContainerSearch.screenTakesText()) return@listen
+            if (Minecraft.getInstance().gui.screen() != null) return@listen
+            when {
+                InputUtil.matchesKey(nextTabKey.value, event.key) && cycleTab(1) -> event.consume()
+                InputUtil.matchesKey(prevTabKey.value, event.key) && cycleTab(-1) -> event.consume()
+            }
+        }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is ChatScreen) return@register
             if (state.ensureValid(visibleTabs())) refreshChat()
             ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ -> render(screen, graphics, mouseX, mouseY) }
             ScreenMouseEvents.allowMouseClick(screen).register { _, click -> handleClick(screen, click.x(), click.y(), click.button()) }
             ScreenMouseEvents.allowMouseScroll(screen).register { _, x, y, _, dy -> !handleScroll(screen, x, y, dy) }
+            ScreenKeyboardEvents.allowKeyPress(screen).register { _, key ->
+                if (!enabled) return@register true
+                if (tabCyclesTabs.value && key.key() == InputConstants.KEY_TAB &&
+                    (screen as ChatScreenAccess).`gsm$getInput`().value.isEmpty()
+                ) {
+                    if (cycleTab(if (key.hasShiftDown()) -1 else 1, screen)) return@register false
+                }
+                if (InputUtil.matchesKey(nextTabKey.value, key) && cycleTab(1, screen)) return@register false
+                if (InputUtil.matchesKey(prevTabKey.value, key) && cycleTab(-1, screen)) return@register false
+                true
+            }
         }
     }
 
@@ -309,6 +336,16 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         if (visible.none { it.id == id }) return
         val changed = state.select(id)
         if (changed) refreshChat()
+    }
+
+    fun cycleTab(delta: Int, screen: ChatScreen? = null): Boolean {
+        val visible = visibleTabs()
+        if (visible.size < 2) return false
+        val index = visible.indexOfFirst { it.id == state.activeId }.let { if (it < 0) 0 else it }
+        val next = visible[Math.floorMod(index + delta, visible.size)]
+        selectById(next.id)
+        if (screen != null) geometry(screen, Minecraft.getInstance().font, focusActive = true)
+        return true
     }
 
     private fun refreshChat() {

@@ -3,9 +3,11 @@ package dev.gsm.features.general
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.fishing.FishingTrackers
 import dev.gsm.features.general.PartyCommandsParser.Action
 import dev.gsm.features.general.PartyCommandsParser.Kind
 import dev.gsm.ui.popup.PopupManager
@@ -26,13 +28,20 @@ internal object PartyCommands : Feature(
             Kind.PING to toggle("ping", "Ping", true),
             Kind.FPS to toggle("fps", "FPS"),
             Kind.HELP to toggle("help", "Help", true),
+            Kind.FISHING_STATS to toggle("fishing_stats", "Fishing Stats (!since, !streak, !sc, !drop)"),
         )
     }
     private val cooldown = ChatCooldown()
     private val downtime = PartyCommandsParser.DowntimeRequests()
 
+    internal var downtimeBlockedThisRun: Boolean = false
+        private set
+
+    internal fun blocksRequeue(): Boolean = downtimeBlockedThisRun || downtime.hasPending()
+
     init {
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
+        GsmMod.events.subscribe<WorldChangeEvent> { downtimeBlockedThisRun = false }
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
             if (event.actionbar || !GsmMod.skyBlock.onHypixel) return@subscribe
             downtime.updateParty(event.plain)
@@ -66,12 +75,14 @@ internal object PartyCommands : Feature(
                 }
                 ClientFeedback.sendPartyChat("[GSM] Commands: $enabled")
             }
+            is Action.FishingStat -> FishingTrackers.partyStatReply(action.kind)?.let { ClientFeedback.sendPartyChat("[GSM] $it") }
         }
     }
 
     private fun remindDowntime() {
         val reminder = downtime.takeReminder()
         if (reminder != null && commands.getValue(Kind.DOWNTIME).value) {
+            downtimeBlockedThisRun = true
             ClientFeedback.sendPartyChat("[GSM] Downtime requested by $reminder")
         }
     }
@@ -79,5 +90,6 @@ internal object PartyCommands : Feature(
     private fun reset() {
         cooldown.reset()
         downtime.clear()
+        downtimeBlockedThisRun = false
     }
 }

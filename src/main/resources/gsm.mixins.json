@@ -89,7 +89,13 @@
     "TexturepackRemoverPackMixin",
     "TexturepackRemoverShaderMixin",
     "DownloadedPackCacheMixin",
-    "TimeChangerMixin"
+    "LoadingOverlayMixin",
+    "LevelLoadingScreenMixin",
+    "FramerateLimitMixin",
+    "SwingSpeedMixin",
+    "BowItemMixin",
+    "TimeChangerMixin",
+    "NoRenderAtmosphericFogMixin"
   ],
   "injectors": {
     "defaultRequire": 1

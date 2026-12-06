@@ -86,6 +86,7 @@ internal object RareDropPopups : Feature(
             val icon = index?.let { repo -> ids.firstOrNull { repo.item(it) != null }?.let { RepoItemStacks.stack(repo, it) } }
             RareDropCards.show(drop, value, icon?.takeUnless(ItemStack::isEmpty), (duration.value * 1_000).toLong())
             if (playSound.value) GsmAudio.playUi(sound(drop.tier), volume = 0.8f, pitch = 1f)
+            AutoScreenshot.onRareDrop(drop.displayItem)
         }
         val price = value?.let { "${formatCoins(it)} coins" }
         if (price != null && showChatValue.value) ClientFeedback.sendClientMessage("${drop.displayItem}: $price")

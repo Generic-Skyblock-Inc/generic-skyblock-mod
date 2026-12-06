@@ -10,6 +10,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.ItemValueTooltip
 import dev.gsm.features.economy.MarketPrices
@@ -31,6 +32,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
@@ -48,6 +50,8 @@ internal object ItemProtection : Feature(
     }
     private val noGhostPlace = toggle("no_ghost_place", "Don't Place Ability Items")
         .describedAs("stops ghost blocks from heads and blocks like the flower of truth or power orbs")
+    private val blockSkyBlockSkulls = toggle("block_skyblock_skulls", "Don't Place SkyBlock Player Heads", true)
+        .describedAs("stops placing skyblock skull items like accessories and orbs")
     private val store by lazy { ItemProtectionStore(with(GsmPaths.default) { resolveFile(protectedItemsFile) }) }
     private val logger = LoggerFactory.getLogger(ItemProtection::class.java)
     private var storeState = StoreState.UNLOADED
@@ -161,8 +165,13 @@ internal object ItemProtection : Feature(
     }
 
     @JvmStatic
-    fun blocksPlacing(stack: ItemStack): Boolean =
-        enabled && noGhostPlace.value && GsmMod.skyBlock.inSkyBlock && ItemPlaceRules.blocks(SkyBlockItemUtil.metadata(stack).id)
+    fun blocksPlacing(stack: ItemStack): Boolean {
+        if (!enabled || !GsmMod.skyBlock.inSkyBlock) return false
+        val metadata = SkyBlockItemUtil.metadata(stack)
+        if (noGhostPlace.value && ItemPlaceRules.blocks(metadata.id)) return true
+        return blockSkyBlockSkulls.value && stack.`is`(Items.PLAYER_HEAD) &&
+            ItemPlaceRules.blocksSkull(metadata.id, metadata.lore, GsmMod.skyBlock.island)
+    }
 
     private fun active(): Boolean = enabled && GsmMod.skyBlock.inSkyBlock && storeState == StoreState.READY && hasProtections()
 
@@ -237,10 +246,21 @@ internal object ItemPlaceRules {
         "ARROW_SWAPPER", "JINGLE_BELLS", "FIRE_FREEZE_STAFF", "UMBERELLA", "ETHERWARP_CONDUIT", "KUUDRA_SHOP_ITEM",
     )
     private val idSuffixes = listOf("_TUBA", "_POWER_ORB", "_POCKET_BLACK_HOLE", "_FISHING_NET")
+    private val skullBlockedLore = listOf("ACCESSORY", "HATCCESSORY", "POWER STONE", "REFORGE STONE", "ABILITY:", "POWER ORB")
+    private val skullAllowedLore = listOf("FURNITURE", "PLACEABLE")
 
     fun blocks(id: String?): Boolean {
         if (id.isNullOrEmpty()) return false
         return id in exactIds || id.startsWith("ABIPHONE") || idSuffixes.any(id::endsWith)
+    }
+
+    fun blocksSkull(id: String?, lore: List<String>, island: SkyBlockIsland): Boolean {
+        if (id.isNullOrEmpty()) return false
+        if ("_GENERATOR_" in id || "_MINION_" in id) return false
+        val cleanLore = lore.map { dev.gsm.util.stripFormatting(it).uppercase() }
+        if (cleanLore.any { line -> skullAllowedLore.any(line::contains) }) return false
+        if (island != SkyBlockIsland.PRIVATE_ISLAND && island != SkyBlockIsland.GARDEN) return true
+        return cleanLore.any { line -> skullBlockedLore.any(line::contains) }
     }
 }
 

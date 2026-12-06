@@ -2,6 +2,7 @@ package dev.gsm.features.general
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -31,8 +32,13 @@ internal object GamblingHelper : Feature("gambling_helper", "Loot Reveal", "slot
     private val chestSpinMode = dropdown("chest_spin", "Reward Chest Spin", GamblingLogic.ChestSpinMode.labels,
         GamblingLogic.ChestSpinMode.HIGH_TIER.label)
     private val vanguardCorpse = toggle("vanguard_corpse", "Vanguard Corpse Spin", true)
+    private val vanguardHideChat = toggle("vanguard_hide_chat", "Hide Vanguard Loot Chat")
+        .describedAs("hides corpse loot lines in chat while spinning")
     private val spinSeconds = slider("spin_seconds", "Spin Time", 3.0, 1.0..10.0)
     private val vanguardParser = VanguardLootParser()
+    private var hidingVanguardBlock = false
+    private var hidingVanguardLines = 0
+    private var hidingVanguardSince = 0L
     private var chestSpin: ChestSpin? = null
     private var corpseSpin: CorpseSpin? = null
 
@@ -43,6 +49,27 @@ internal object GamblingHelper : Feature("gambling_helper", "Loot Reveal", "slot
     init {
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             if (GsmMod.skyBlock.inSkyBlock) renderChest(event)
+        }
+        listen<ChatReceiveCheck>(GsmMod.events) { check ->
+            if (check.message.actionbar || !vanguardCorpse.value || !vanguardHideChat.value) return@listen
+            val clean = stripFormatting(check.message.plain).trim()
+            if (clean == "VANGUARD CORPSE LOOT!") {
+                hidingVanguardBlock = true
+                hidingVanguardLines = 0
+                hidingVanguardSince = nowMs()
+                check.hide()
+                return@listen
+            }
+            if (hidingVanguardBlock) {
+                val expired = nowMs() - hidingVanguardSince > VANGUARD_HIDE_TIMEOUT_MS || hidingVanguardLines >= VANGUARD_HIDE_MAX_LINES
+                if (expired) {
+                    hidingVanguardBlock = false
+                    return@listen
+                }
+                hidingVanguardLines++
+                check.hide()
+                if (clean.startsWith("▬▬▬▬▬▬▬▬")) hidingVanguardBlock = false
+            }
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar || !vanguardCorpse.value) return@listen
@@ -58,6 +85,7 @@ internal object GamblingHelper : Feature("gambling_helper", "Loot Reveal", "slot
     private fun reset() {
         chestSpin = null
         corpseSpin = null
+        hidingVanguardBlock = false
         vanguardParser.reset()
     }
 
@@ -175,6 +203,8 @@ internal object GamblingHelper : Feature("gambling_helper", "Loot Reveal", "slot
     private const val CORPSE_TITLE = "vanguard loot"
     private const val CORPSE_PADDING = 4
     private const val CORPSE_HEIGHT_DIVISOR = 4
+    private const val VANGUARD_HIDE_MAX_LINES = 16
+    private const val VANGUARD_HIDE_TIMEOUT_MS = 2_000L
     private const val PANEL_COLOR = 0xF0171C20.toInt()
     private const val REEL_COLOR = 0xFF2A3036.toInt()
     private const val BORDER_COLOR = 0xFFC470B9.toInt()

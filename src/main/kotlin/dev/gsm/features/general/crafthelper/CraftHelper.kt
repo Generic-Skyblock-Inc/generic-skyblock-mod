@@ -1,5 +1,6 @@
 package dev.gsm.features.general.crafthelper
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
@@ -14,13 +15,20 @@ import dev.gsm.features.general.SackDisplay
 import dev.gsm.features.general.itemlist.RecipeLookup
 import dev.gsm.features.general.itemlist.RepoItemStacks
 import dev.gsm.features.overlay.StorageOverlay
+import dev.gsm.features.render.ContainerSearch
+import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -38,6 +46,9 @@ internal object CraftHelper : Feature(
     private val display = hud("hud", "Craft Helper", HudBounds(x = 8f, y = 8f))
     private val countSacks = toggle("count_sacks", "Count Sacks", true).describedAs("requires sack display")
     private val countStorage = toggle("count_storage", "Count Storage", true).describedAs("requires storage overlay")
+    private val quickSet = toggle("quick_set", "Quick Set Hotkey", true).describedAs("press H over a craftable item in a menu to track it")
+    private val hideCompleted = toggle("hide_completed", "Hide Completed Materials")
+    private val showParentAmount = toggle("show_parent_amount", "Show Intermediate Craft Amounts", true)
     private val maxRows = slider("max_rows", "Max Rows", 10.0, 1.0..30.0)
 
     private val logger = LoggerFactory.getLogger(CraftHelper::class.java)
@@ -57,6 +68,25 @@ internal object CraftHelper : Feature(
 
     init {
         action("untrack", "Stop Tracking") { untrack() }
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
+            if (screen !is AbstractContainerScreen<*>) return@register
+            ScreenKeyboardEvents.allowKeyPress(screen).register { _, key ->
+                if (!enabled || !quickSet.value || !GsmMod.skyBlock.inSkyBlock) return@register true
+                if (ContainerSearch.screenTakesText() || key.key() != InputConstants.KEY_H || key.hasControlDown() || key.hasAltDown()) return@register true
+                val hovered = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.item ?: return@register true
+                if (hovered.isEmpty) return@register true
+                val index = NeuRepo.index ?: return@register true
+                val meta = SkyBlockItemUtil.metadata(hovered)
+                val resolved = RecipeLookup.resolve(index, meta.marketId, meta.id) ?: return@register true
+                if (!canTrack(index, resolved)) return@register true
+                val amount = if (key.hasShiftDown()) 64L else 1L
+                if (track(resolved, amount)) {
+                    ClientFeedback.sendClientMessage("tracking ${RepoItemStacks.displayName(index, resolved)} x$amount")
+                    return@register false
+                }
+                true
+            }
+        }
         listen<ClientTickEvent>(GsmMod.events) { refresh() }
         HudManager.registerCustomHud(this, display) { preview ->
             when {
@@ -160,8 +190,19 @@ internal object CraftHelper : Feature(
                 return@buildList
             }
             val limit = maxRows.value.roundToInt()
-            summary.materials.take(limit).forEach { add(materialLine(RepoItemStacks.displayName(index, it.itemId), it)) }
-            val hidden = summary.materials.size - limit
+            if (showParentAmount.value) {
+                val parents = root.children.filter { it.recipe != null && (!hideCompleted.value || !it.have) }
+                for (parent in parents.take(3)) {
+                    add(HudLine(listOf(
+                        HudSpan("craft ", HudText.AQUA),
+                        HudSpan("${RepoItemStacks.displayName(index, parent.itemId)} ", HudText.LABEL),
+                        HudSpan("${amounts.format(parent.owned)}/${amounts.format(parent.needed)}", if (parent.have) HudText.GOOD else HudText.WARN),
+                    )))
+                }
+            }
+            val shownMaterials = if (hideCompleted.value) summary.materials.filter { it.missing > 0L } else summary.materials
+            shownMaterials.take(limit).forEach { add(materialLine(RepoItemStacks.displayName(index, it.itemId), it)) }
+            val hidden = shownMaterials.size - limit
             if (hidden > 0) add(HudLine(listOf(HudSpan("+$hidden more", HudText.MUTED))))
             add(totalLine(summary.total, summary.unpriced))
         }

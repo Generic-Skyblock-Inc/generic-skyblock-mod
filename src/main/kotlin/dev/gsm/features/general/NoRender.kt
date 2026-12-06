@@ -34,6 +34,7 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
     private val darkness = group("Overlays") { toggle("darkness", "Hide Darkness") }
     private val waterOverlay = group("Overlays") { toggle("water_overlay", "Hide Underwater Overlay") }
     private val instantWaterFog = group("Overlays") { toggle("instant_water_fog", "Instant Water Fog").describedAs("no underwater fog fade in") }
+    private val netherFogDarkening = group("Overlays") { toggle("nether_fog_darkening", "No Nether Fog Darkening") }
     private val inWallOverlay = group("Overlays") { toggle("in_wall_overlay", "Hide in Wall Overlay") }
     private val heldItemName = group("Overlays") { toggle("held_item_name", "Hide Held Item Name") }
     private val ownArmor = group("Armor") { toggle("own_armor", "Hide Own Armor") }
@@ -117,6 +118,9 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
     fun instantWaterFog(): Boolean = enabled && instantWaterFog.value
 
     @JvmStatic
+    fun noNetherFogDarkening(): Boolean = enabled && netherFogDarkening.value
+
+    @JvmStatic
     fun hidesInWallOverlay(): Boolean = enabled && inWallOverlay.value
 
     @JvmStatic
@@ -167,11 +171,28 @@ internal object Fullbright : Feature("fullbright", "Fullbright", "lights up ever
 }
 
 @GsmFeature
-internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves and scales your held item", Category.RENDER) {
-    private val offsetX = slider("offset_x", "Offset X", 0.0, -1.0..1.0)
-    private val offsetY = slider("offset_y", "Offset Y", 0.0, -1.0..1.0)
-    private val offsetZ = slider("offset_z", "Offset Z", 0.0, -1.0..1.0)
-    private val itemScale = slider("scale", "Scale", 1.0, 0.1..2.0)
+internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and animates your held item", Category.RENDER) {
+    private val offsetX = group("Transform") { slider("offset_x", "Offset X", 0.0, -1.0..1.0) }
+    private val offsetY = group("Transform") { slider("offset_y", "Offset Y", 0.0, -1.0..1.0) }
+    private val offsetZ = group("Transform") { slider("offset_z", "Offset Z", 0.0, -1.0..1.0) }
+    private val rotateX = group("Transform") { slider("rotate_x", "Rotate X", 0.0, -180.0..180.0) }
+    private val rotateY = group("Transform") { slider("rotate_y", "Rotate Y", 0.0, -180.0..180.0) }
+    private val rotateZ = group("Transform") { slider("rotate_z", "Rotate Z", 0.0, -180.0..180.0) }
+    private val itemScale = group("Transform") { slider("scale", "Scale", 1.0, 0.1..2.0) }
+    private val swingSpeed = group("Animations") {
+        stepper("swing_speed", "Swing Speed", 1.0, 0.25..2.5, 0.05) { "${Math.round(it * 100)}%" }
+    }
+    private val ignoreHaste = group("Animations") { toggle("ignore_haste", "Ignore Haste on Swing") }
+    private val noHandSway = group("Animations") { toggle("no_hand_sway", "No Hand Sway") }
+    private val swordBlock = group("Old Animations") { toggle("sword_block", "1.8 Sword Block") }
+    private val stopBreakingWhileBlocking = group("Old Animations") {
+        toggle("stop_breaking_while_blocking", "Stop Breaking While Blocking", true, visibleWhen = { swordBlock.value })
+    }
+    private val fastCrouch = group("Old Animations") {
+        toggle("fast_crouch", "Fast Crouch").describedAs("client side camera eye height snap only")
+    }
+    private val oldBowPosition = group("Old Animations") { toggle("old_bow_position", "Old Bow Position") }
+    private val oldRodPosition = group("Old Animations") { toggle("old_rod_position", "Old Fishing Rod Position") }
 
     @JvmStatic
     fun active(): Boolean = enabled
@@ -186,5 +207,56 @@ internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves and scales 
     fun offsetZ(): Float = offsetZ.value.toFloat()
 
     @JvmStatic
+    fun rotateX(): Float = rotateX.value.toFloat()
+
+    @JvmStatic
+    fun rotateY(mainHand: Boolean): Float = rotateY.value.toFloat() * if (mainHand) 1f else -1f
+
+    @JvmStatic
+    fun rotateZ(mainHand: Boolean): Float = rotateZ.value.toFloat() * if (mainHand) 1f else -1f
+
+    @JvmStatic
     fun scale(): Float = itemScale.value.toFloat()
+
+    @JvmStatic
+    fun disablesHandSway(): Boolean = enabled && noHandSway.value
+
+    @JvmStatic
+    fun usesFastCrouch(): Boolean = enabled && fastCrouch.value
+
+    @JvmStatic
+    fun usesOldBow(): Boolean = enabled && oldBowPosition.value
+
+    @JvmStatic
+    fun usesOldRod(): Boolean = enabled && oldRodPosition.value
+
+    @JvmStatic
+    fun isSwordBlocking(hand: net.minecraft.world.InteractionHand, stack: net.minecraft.world.item.ItemStack): Boolean {
+        if (!enabled || !swordBlock.value || hand != net.minecraft.world.InteractionHand.MAIN_HAND) return false
+        if (!stack.`is`(net.minecraft.tags.ItemTags.SWORDS)) return false
+        val client: net.minecraft.client.Minecraft? = net.minecraft.client.Minecraft.getInstance()
+        return client != null && client.gui.screen() == null && client.options.keyUse.isDown
+    }
+
+    @JvmStatic
+    fun blocksMiningWhileSwordBlocking(): Boolean {
+        if (!enabled || !swordBlock.value || !stopBreakingWhileBlocking.value) return false
+        val client: net.minecraft.client.Minecraft? = net.minecraft.client.Minecraft.getInstance()
+        val player = client?.player ?: return false
+        return isSwordBlocking(net.minecraft.world.InteractionHand.MAIN_HAND, player.mainHandItem)
+    }
+
+    @JvmStatic
+    fun swingDuration(vanillaDuration: Int): Int {
+        if (!enabled) return vanillaDuration
+        val base = if (ignoreHaste.value) 6 else vanillaDuration
+        return ViewmodelLogic.swingDuration(base, swingSpeed.value)
+    }
+}
+
+internal object ViewmodelLogic {
+    fun swingDuration(baseTicks: Int, speedMultiplier: Double): Int {
+        val safeSpeed = speedMultiplier.coerceIn(0.25, 2.5)
+        return Math.round(baseTicks / safeSpeed).toInt().coerceAtLeast(1)
+    }
 }
