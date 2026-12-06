@@ -21,7 +21,7 @@
    | 26.2 | [0.161.0+26.2 or newer](https://modrinth.com/mod/fabric-api/versions?g=26.2) | [1.13.10+kotlin.2.3.20 or newer](https://modrinth.com/mod/fabric-language-kotlin/versions) |
    | 26.3 | [0.162.0+26.3 or newer](https://modrinth.com/mod/fabric-api/versions?g=26.3) | [1.13.10+kotlin.2.3.20 or newer](https://modrinth.com/mod/fabric-language-kotlin/versions) |
 
-3. download the mod for your minecraft version, **[26.2](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.2.jar)** or **[26.3](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.3.jar)**, older versions are on the [releases page](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases)
+3. download the mod for your minecraft version, **[26.2](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.2.jar)** or **[26.3](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.3.jar)**, older versions are on the [releases page](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases), or use **[generic-skyblock-loader](https://github.com/Generic-Skyblock-Inc/generic-skyblock-loader)** to auto update before minecraft starts
 4. put all downloaded `.jar` files into your `.minecraft/mods` folder
 5. launch minecraft with the **fabric** profile, java 25 or newer is required
 
@@ -31,7 +31,7 @@
 ## commands and keys
 
 * right control opens the launcher, search features, warps and commands
-* `/gsm hud` lets you move hud widgets and filter them by island
+* `/gsm hud` lets you move hud widgets and filter them by world
 * `/gsm pv [name]` shows someones skyblock profile
 * `/gsm wp` waypoints, groups, import and export
 * `/gsm remind 1h30m text` sets a reminder
@@ -81,6 +81,13 @@ contributions are welcome, if you have a feature idea or found a bug
 * icons from [tabler icons](https://github.com/tabler/tabler-icons) (mit)
 * fonts are adwaita sans and mono (ofl)
 * license files are next to the assets in `src/main/resources/assets/gsm`
+
+## repos
+
+* [generic-skyblock-mod](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod) - minecraft fabric mod for 26.2 and 26.3
+* [generic-skyblock-loader](https://github.com/Generic-Skyblock-Inc/generic-skyblock-loader) - preboot auto update loader jar
+* [generic-skyblock-web](https://github.com/Generic-Skyblock-Inc/generic-skyblock-web) - website and api ([genericskyblockmod.com](https://genericskyblockmod.com))
+* [generic-skyblock-bot](https://github.com/Generic-Skyblock-Inc/generic-skyblock-bot) - discord skyblock stats bot
 
 ## license
 
