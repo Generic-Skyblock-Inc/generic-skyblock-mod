@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons.routes
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -24,7 +25,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
@@ -175,16 +175,16 @@ internal object SecretRoutes : Feature(
     }
 
     @GsmCommand
-    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("routes")
+    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("routes", "secret routes, shows the route in the room youre in")
         .executes { result(showStatus()) }
-        .then(literal("record").executes { result(toggleRecording()) })
-        .then(literal("undo").executes { result(undoStep()) })
-        .then(literal("skip").executes { result(skipStep()) })
-        .then(literal("reset").executes { result(resetRoute()) })
-        .then(literal("toggle").executes { result(toggleRoom()) })
-        .then(literal("export").executes { result(exportRoutes()) })
-        .then(literal("import").executes { result(importRoutes()) })
-        .then(literal("clear").executes { result(clearRoom()) })
+        .then(literal("record", "starts recording a route, run it again to save").executes { result(toggleRecording()) })
+        .then(literal("undo", "removes the last recorded step").executes { result(undoStep()) })
+        .then(literal("skip", "skips the current step").executes { result(skipStep()) })
+        .then(literal("reset", "restarts the route in this room").executes { result(resetRoute()) })
+        .then(literal("toggle", "turns the route in this room on or off").executes { result(toggleRoom()) })
+        .then(literal("export", "copies your routes to the clipboard").executes { result(exportRoutes()) })
+        .then(literal("import", "imports routes from your clipboard").executes { result(importRoutes()) })
+        .then(literal("clear", "deletes the route in this room").executes { result(clearRoom()) })
 
     private fun result(succeeded: Boolean) = if (succeeded) 1 else 0
 

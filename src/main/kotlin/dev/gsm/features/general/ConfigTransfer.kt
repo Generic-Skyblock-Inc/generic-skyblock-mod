@@ -4,6 +4,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -16,7 +17,6 @@ import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.FolderOpener
 import kotlinx.serialization.SerializationException
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
@@ -43,16 +43,17 @@ internal object ConfigTransfer : Feature(
 
     @GsmCommand
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> {
-        fun operation(name: String, run: () -> String) = literal(name).executes { respond(it, run) }
-        return literal("config")
+        fun operation(name: String, description: String, run: () -> String) =
+            literal(name, description).executes { respond(it, run) }
+        return literal("config", "opens config transfer")
             .executes { context ->
                 context.source.client.schedule { GsmUiBridge.openFeature(this) }
                 1
             }
-            .then(operation("copy", ::copyCode))
-            .then(operation("paste", ::paste))
-            .then(operation("undo", ::undo))
-            .then(operation("folder", ::openFolder))
+            .then(operation("copy", "copies a share code of your config", ::copyCode))
+            .then(operation("paste", "loads a share code or config.json from your clipboard", ::paste))
+            .then(operation("undo", "undoes the last import", ::undo))
+            .then(operation("folder", "opens the config folder", ::openFolder))
     }
 
     private fun copyCode(): String {

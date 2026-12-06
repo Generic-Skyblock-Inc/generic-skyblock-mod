@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -17,7 +18,6 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 
 @GsmFeature
 internal object Navigation : Feature(
-    "navigation", "Navigation", "draws paths to npcs with /nav", Category.GENERAL,
+    "navigation", "Navigation", "draws paths to npcs with /gsm nav", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val pathColor = color("path_color", "Path Color", ARGB.opaque(DEFAULT_COLOR))
@@ -144,12 +144,12 @@ internal object Navigation : Feature(
 
     override fun onDisable() = clearAll()
 
-    @GsmCommand(root = true)
-    internal fun navCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("nav")
+    @GsmCommand
+    internal fun navCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("nav", "draws a path to an npc or to x y z")
         .executes { context -> showStatus(context) }
-        .then(literal("stop").executes { context -> stopFromCommand(context) })
-        .then(literal("clear").executes { context -> stopFromCommand(context) })
-        .then(literal("cancel").executes { context -> stopFromCommand(context) })
+        .then(literal("stop", "stops navigating").executes { context -> stopFromCommand(context) })
+        .then(literal("clear", "stops navigating").executes { context -> stopFromCommand(context) })
+        .then(literal("cancel", "stops navigating").executes { context -> stopFromCommand(context) })
         .then(argument("target", StringArgumentType.greedyString())
             .suggests { _, builder ->
                 val remaining = builder.remainingLowerCase
@@ -210,10 +210,10 @@ internal object Navigation : Feature(
         val current = active
         if (current != null) {
             val dist = current.renderer.remainingDistance.roundToInt()
-            ClientFeedback.sendClickable("navigating to ${current.label} (${dist}m), click to stop", "/nav stop")
+            ClientFeedback.sendClickable("navigating to ${current.label} (${dist}m), click to stop", "/gsm nav stop")
             return 1
         }
-        context.source.sendFeedback(ClientFeedback.chatMessage("usage: /nav <npc>, /nav <x> <y> <z>, /nav stop"))
+        context.source.sendFeedback(ClientFeedback.chatMessage("usage: /gsm nav <npc>, /gsm nav <x> <y> <z>, /gsm nav stop"))
         return 1
     }
 
@@ -309,7 +309,7 @@ internal object Navigation : Feature(
                     choice.distance != null -> " (${choice.distance.roundToInt()}m)"
                     else -> ""
                 }
-                ClientFeedback.sendClickable("${choice.label}$suffix", "/nav ${choice.label}")
+                ClientFeedback.sendClickable("${choice.label}$suffix", "/gsm nav ${choice.label}")
             }
             false
         }
@@ -349,7 +349,7 @@ internal object Navigation : Feature(
         )
         closestNodeIdx = graph?.nearestIndex(playerPos) ?: -1
         val dist = renderer.remainingDistance.roundToInt()
-        ClientFeedback.sendClickable("navigating to $label (${dist}m), click to stop", "/nav stop")
+        ClientFeedback.sendClickable("navigating to $label (${dist}m), click to stop", "/gsm nav stop")
         planned.warpSuggestion?.let { warp ->
             ClientFeedback.sendClickable("faster via ${warp.command} (${warp.remainingDistance.roundToInt()}m)", warp.command)
         }

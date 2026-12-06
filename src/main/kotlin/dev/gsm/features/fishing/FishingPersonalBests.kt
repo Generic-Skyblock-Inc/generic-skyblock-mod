@@ -3,6 +3,7 @@ package dev.gsm.features.fishing
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -12,7 +13,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
@@ -77,7 +77,7 @@ internal object FishingPersonalBests : Feature(
     }
 
     @GsmCommand
-    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("fishingpb").executes { context ->
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("fishingpb", "lists your fishing personal bests").executes { context ->
         val data = FishingProfiles.current()
         if (data == null) {
             context.source.sendError(ClientFeedback.chatError("profile not known yet"))

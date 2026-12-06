@@ -1,9 +1,11 @@
 package dev.gsm.command
 
+import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.suggestion.Suggestions
 import dev.gsm.GeneratedGsmRegistry
 import dev.gsm.GsmMod
 import dev.gsm.core.skyblock.SkyBlockItemUtil
@@ -19,11 +21,12 @@ import dev.gsm.util.SkyBlockCalculator
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.core.BlockPos
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 
 object GsmCommands {
     private val logger = LoggerFactory.getLogger(GsmCommands::class.java)
@@ -31,73 +34,70 @@ object GsmCommands {
     private val priceSeparators = Regex("[^a-z0-9]+")
 
     fun register(reloadConfig: () -> Exception?) {
-        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
-            val gsm = literal("gsm")
-                .executes { context ->
-                    context.source.client.schedule(GsmUiBridge::openMain)
-                    1
-                }
-                .then(literal("hud").executes { context ->
-                    context.source.client.schedule(GsmUiBridge::openHud)
-                    1
-                })
-                .then(literal("status").executes { context ->
-                    val skyBlock = GsmMod.skyBlock
-                    val status = when {
-                        skyBlock.inSkyBlock -> "skyblock, ${skyBlock.island.displayName.lowercase()}"
-                        skyBlock.onHypixel -> "hypixel, not in skyblock"
-                        else -> "not on hypixel"
-                    }
-                    context.source.sendFeedback(ClientFeedback.chatMessage(status))
-                    1
-                })
-                .then(literal("hotkey").executes { context ->
-                    context.source.client.schedule(GsmUiBridge::openHotkeys)
-                    1
-                })
-                .then(literal("coords").executes { context ->
-                    if (Shortcuts.sendCoordinates(context.source.client)) 1
-                    else commandError(context, "no player coordinates available")
-                })
-                .then(literal("disableall").executes { context ->
-                    val count = GsmMod.features.disableAll()
-                    context.source.sendFeedback(ClientFeedback.chatMessage("disabled $count features"))
-                    1
-                })
-                .then(literal("reload").executes { context ->
-                    val error = reloadConfig()
-                    if (error == null) {
-                        context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
-                        1
-                    } else {
-                        context.source.sendError(ClientFeedback.chatError("couldnt reload gsm config"))
-                        0
-                    }
-                })
-            val commands = GeneratedGsmRegistry.commands()
-            for (entry in commands) {
-                gsm.then(entry.build())
-            }
-            dispatcher.register(gsm)
-            for (entry in commands) {
-                if (!entry.root) continue
-                val command = entry.build()
-                if (dispatcher.root.getChild(command.literal) == null) {
-                    dispatcher.register(command)
-                }
-            }
-            for ((name, shortcut) in ShortcutRegistry.builtIns) {
-                if (name != shortcut.command && dispatcher.root.getChild(name) == null) {
-                    dispatcher.register(shortcutCommand(name, shortcut))
-                }
+        ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ -> registerAll(dispatcher, reloadConfig) }
+    }
+
+    internal fun registerAll(dispatcher: CommandDispatcher<FabricClientCommandSource>, reloadConfig: () -> Exception?) {
+        dispatcher.register(gsmCommand(reloadConfig))
+        for ((name, shortcut) in ShortcutRegistry.builtIns) {
+            if (name != shortcut.command && dispatcher.root.getChild(name) == null) {
+                dispatcher.register(shortcutCommand(name, shortcut))
             }
         }
     }
 
-    @GsmCommand(root = true)
-    internal fun calculatorCommand() = literal("calc")
-        .then(argument("expr", StringArgumentType.greedyString()).executes { context ->
-            SkyBlockCalculator.evaluate(StringArgumentType.getString(context, "expr")).fold(
+    private fun gsmCommand(reloadConfig: () -> Exception?): LiteralArgumentBuilder<FabricClientCommandSource> {
+        val gsm = literal("gsm", "opens the gsm menu")
+            .executes { context ->
+                context.source.client.schedule(GsmUiBridge::openMain)
+                1
+            }
+            .then(CommandHelp.command())
+            .then(literal("hud", "move and resize hud widgets").executes { context ->
+                context.source.client.schedule(GsmUiBridge::openHud)
+                1
+            })
+            .then(literal("status", "shows which island gsm thinks youre on").executes { context ->
+                val skyBlock = GsmMod.skyBlock
+                val status = when {
+                    skyBlock.inSkyBlock -> "skyblock, ${skyBlock.island.displayName.lowercase()}"
+                    skyBlock.onHypixel -> "hypixel, not in skyblock"
+                    else -> "not on hypixel"
+                }
+                context.source.sendFeedback(ClientFeedback.chatMessage(status))
+                1
+            })
+            .then(literal("hotkey", "edit keys that run commands").executes { context ->
+                context.source.client.schedule(GsmUiBridge::openHotkeys)
+                1
+            })
+            .then(literal("coords", "sends your coordinates to party chat").executes { context ->
+                if (Shortcuts.sendCoordinates(context.source.client)) 1
+                else commandError(context, "no player coordinates available")
+            })
+            .then(literal("disableall", "turns off every feature").executes { context ->
+                val count = GsmMod.features.disableAll()
+                context.source.sendFeedback(ClientFeedback.chatMessage("disabled $count features"))
+                1
+            })
+            .then(literal("reload", "reloads the config from disk").executes { context ->
+                val error = reloadConfig()
+                if (error == null) {
+                    context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
+                    1
+                } else {
+                    context.source.sendError(ClientFeedback.chatError("couldnt reload gsm config"))
+                    0
+                }
+            })
+        GeneratedGsmRegistry.commands().forEach(gsm::then)
+        return gsm
+    }
+
+    @GsmCommand
+    internal fun calculatorCommand() = literal("calc", "calculator, takes numbers like 1.5m and 20k")
+        .then(argument("expression", StringArgumentType.greedyString()).executes { context ->
+            SkyBlockCalculator.evaluate(StringArgumentType.getString(context, "expression")).fold(
                 onSuccess = {
                     context.source.sendFeedback(ClientFeedback.chatMessage(SkyBlockCalculator.formatResult(it)))
                     1
@@ -106,11 +106,14 @@ object GsmCommands {
             )
         })
 
-    @GsmCommand(root = true)
-    internal fun priceCommand() = literal("price")
-        .then(argument("query", StringArgumentType.greedyString()).executes { context ->
-            showPrice(context, StringArgumentType.getString(context, "query"))
-        })
+    @GsmCommand
+    internal fun priceCommand() = literal("price", "bazaar and lowest bin price of an item")
+        .then(argument("item", StringArgumentType.greedyString())
+            .suggests { _, builder ->
+                val snapshot = GsmMod.prices.snapshot
+                ArgumentSuggestions.containing((snapshot.bazaar.keys + snapshot.lowestBin.keys).sorted(), builder)
+            }
+            .executes { context -> showPrice(context, StringArgumentType.getString(context, "item")) })
 
     private fun showPrice(context: CommandContext<FabricClientCommandSource>, query: String): Int {
         val prices = GsmMod.prices
@@ -187,12 +190,12 @@ object GsmCommands {
         priceSeparators.replace(stripFormatting(name).lowercase(), " ").trim()
 
     @GsmCommand
-    internal fun aliasCommands() = literal("alias")
+    internal fun aliasCommands() = literal("alias", "opens the alias and default shortcut editor")
         .executes { context ->
             context.source.client.schedule(GsmUiBridge::openAliases)
             1
         }
-        .then(literal("add").then(argument("name", StringArgumentType.word())
+        .then(literal("add", "saves an alias so /name runs the command").then(argument("name", StringArgumentType.word())
             .then(argument("command", StringArgumentType.greedyString()).executes { context ->
                 withAliases(context) {
                     val name = StringArgumentType.getString(context, "name")
@@ -201,7 +204,7 @@ object GsmCommands {
                     1
                 }
             })))
-        .then(literal("remove").then(argument("name", StringArgumentType.word()).executes { context ->
+        .then(literal("remove", "deletes an alias").then(savedAlias().executes { context ->
             withAliases(context) {
                 val name = StringArgumentType.getString(context, "name")
                 if (!CommandAliases.aliases.removeAlias(name)) return@withAliases commandError(context, "unknown alias $name")
@@ -209,7 +212,7 @@ object GsmCommands {
                 1
             }
         }))
-        .then(literal("list").executes { context ->
+        .then(literal("list", "lists your aliases").executes { context ->
             withAliases(context) {
                 val aliases = CommandAliases.aliases.listAliases()
                 if (aliases.isEmpty()) context.source.sendFeedback(ClientFeedback.chatMessage("no aliases"))
@@ -217,7 +220,7 @@ object GsmCommands {
                 aliases.size
             }
         })
-        .then(literal("run").then(argument("name", StringArgumentType.word()).executes { context ->
+        .then(literal("run", "runs an alias").then(savedAlias().executes { context ->
             withAliases(context) {
                 val name = StringArgumentType.getString(context, "name")
                 val command = CommandAliases.aliases.resolveAlias(name)
@@ -225,6 +228,28 @@ object GsmCommands {
                 sendShortcut(context, command)
             }
         }))
+
+    private fun savedAlias() = argument("name", StringArgumentType.word()).suggests { _, builder ->
+        try {
+            for ((name, command) in CommandAliases.aliases.listAliases()) {
+                if (name.startsWith(builder.remainingLowerCase)) builder.suggest(name, CommandDescription("/$command"))
+            }
+            builder.buildFuture()
+        } catch (error: IOException) {
+            unreadableAliases(error)
+        } catch (error: SecurityException) {
+            unreadableAliases(error)
+        } catch (error: kotlinx.serialization.SerializationException) {
+            unreadableAliases(error)
+        } catch (error: IllegalArgumentException) {
+            unreadableAliases(error)
+        }
+    }
+
+    private fun unreadableAliases(error: Exception): CompletableFuture<Suggestions> {
+        logger.debug("Could not suggest shortcut aliases", error)
+        return Suggestions.empty()
+    }
 
     private inline fun withAliases(context: CommandContext<FabricClientCommandSource>, execute: () -> Int): Int = try {
         execute()
@@ -242,13 +267,15 @@ object GsmCommands {
     }
 
     private fun shortcutCommand(name: String, shortcut: ShortcutRegistry.Shortcut): LiteralArgumentBuilder<FabricClientCommandSource> {
-        val command = literal(name).requires { GsmMod.skyBlock.onHypixel && Shortcuts.allows(name) }
+        val command = literal(name, "runs /${shortcut.command}").requires { GsmMod.skyBlock.onHypixel && Shortcuts.allows(name) }
         if (name != "pt") return command.executes { context -> sendShortcut(context, shortcut.command) }
-        return command.then(argument("player", StringArgumentType.word()).executes { context ->
-            val player = StringArgumentType.getString(context, "player")
-            if (player.matches(playerName)) sendShortcut(context, "${shortcut.command} $player")
-            else commandError(context, "enter a valid player name")
-        })
+        return command.then(argument("player", StringArgumentType.word())
+            .suggests { _, builder -> SharedSuggestionProvider.suggest(ArgumentSuggestions.onlinePlayers(), builder) }
+            .executes { context ->
+                val player = StringArgumentType.getString(context, "player")
+                if (player.matches(playerName)) sendShortcut(context, "${shortcut.command} $player")
+                else commandError(context, "enter a valid player name")
+            })
     }
 
     private fun sendShortcut(context: CommandContext<FabricClientCommandSource>, command: String): Int =
@@ -260,14 +287,14 @@ object GsmCommands {
     }
 
     @GsmCommand
-    internal fun waypointCommands() = literal("wp")
+    internal fun waypointCommands() = literal("wp", "waypoints, groups and routes")
         .then(addWaypointCommand())
-        .then(literal("clear").executes { context ->
+        .then(literal("clear", "removes every waypoint").executes { context ->
             Waypoints.clear()
             context.source.sendFeedback(ClientFeedback.chatMessage("waypoints cleared"))
             1
         })
-        .then(literal("list").executes { context ->
+        .then(literal("list", "lists your waypoints with their numbers").executes { context ->
             val waypoints = Waypoints.active()
             if (waypoints.isEmpty()) context.source.sendFeedback(ClientFeedback.chatMessage("no waypoints"))
             waypoints.forEachIndexed { index, waypoint ->
@@ -275,21 +302,28 @@ object GsmCommands {
             }
             waypoints.size
         })
-        .then(literal("here")
+        .then(literal("here", "adds a waypoint where you stand")
             .executes { addWaypointHere(it, null) }
             .then(argument("label", StringArgumentType.greedyString())
                 .executes { addWaypointHere(it, StringArgumentType.getString(it, "label")) }))
-        .then(literal("remove").then(argument("number", IntegerArgumentType.integer(1)).executes { context ->
-            val number = IntegerArgumentType.getInteger(context, "number")
-            val waypoint = Waypoints.active().getOrNull(number - 1)
-            if (waypoint == null || !Waypoints.remove(waypoint)) return@executes commandError(context, "no waypoint $number")
-            context.source.sendFeedback(ClientFeedback.chatMessage("removed ${waypoint.name}"))
-            1
-        }))
+        .then(literal("remove", "removes a waypoint by its list number").then(argument("number", IntegerArgumentType.integer(1))
+            .suggests { _, builder ->
+                Waypoints.active().forEachIndexed { index, waypoint ->
+                    builder.suggest(index + 1, CommandDescription("${waypoint.name}, ${waypoint.position}"))
+                }
+                builder.buildFuture()
+            }
+            .executes { context ->
+                val number = IntegerArgumentType.getInteger(context, "number")
+                val waypoint = Waypoints.active().getOrNull(number - 1)
+                if (waypoint == null || !Waypoints.remove(waypoint)) return@executes commandError(context, "no waypoint $number")
+                context.source.sendFeedback(ClientFeedback.chatMessage("removed ${waypoint.name}"))
+                1
+            }))
         .then(waypointGroupCommands())
         .then(waypointRouteCommands())
         .then(waypointExportCommands())
-        .then(literal("import").executes { context ->
+        .then(literal("import", "imports waypoints from your clipboard").executes { context ->
             waypointAction(context) {
                 val imported = Waypoints.importGroups(context.source.client.keyboardHandler.clipboard)
                 "imported ${imported.sumOf { it.waypoints.size }} waypoints into ${imported.joinToString { it.name }}"
@@ -297,12 +331,16 @@ object GsmCommands {
         })
 
     private fun waypointGroupCommands(): LiteralArgumentBuilder<FabricClientCommandSource> {
-        fun named(action: String, run: (CommandContext<FabricClientCommandSource>, String) -> String) = literal(action)
+        fun named(
+            action: String,
+            description: String,
+            run: (CommandContext<FabricClientCommandSource>, String) -> String,
+        ) = literal(action, description)
             .then(argument("group", StringArgumentType.greedyString())
                 .suggests { _, builder -> SharedSuggestionProvider.suggest(Waypoints.groupNames(), builder) }
                 .executes { context -> waypointAction(context) { run(context, StringArgumentType.getString(context, "group")) } })
-        return literal("group")
-            .then(literal("list").executes { context ->
+        return literal("group", "saved waypoint groups")
+            .then(literal("list", "lists the saved groups on this island").executes { context ->
                 val groups = Waypoints.groupsHere()
                 if (groups.isEmpty()) context.source.sendFeedback(ClientFeedback.chatMessage("no saved groups here"))
                 for (group in groups) {
@@ -312,30 +350,35 @@ object GsmCommands {
                 }
                 groups.size
             })
-            .then(named("add") { context, name ->
+            .then(named("add", "adds your position to a group") { context, name ->
                 val block = context.source.player.blockPosition()
                 val group = Waypoints.addToGroup(name, WaypointParser.Position(block.x, block.y, block.z), null)
                 "added your position to ${group.name}"
             })
-            .then(named("save") { _, name ->
+            .then(named("save", "saves the current waypoints as a group") { _, name ->
                 val group = Waypoints.saveActiveAsGroup(name)
                 "saved ${group.waypoints.size} waypoints to ${group.name}"
             })
-            .then(named("toggle") { _, name ->
+            .then(named("toggle", "shows or hides a group") { _, name ->
                 val group = Waypoints.toggleGroup(name)
                 "${group.name} ${if (group.enabled) "shown" else "hidden"}"
             })
-            .then(named("ordered") { _, name ->
+            .then(named("ordered", "switches a group between loose waypoints and an ordered route") { _, name ->
                 val group = Waypoints.toggleOrdered(name)
                 "${group.name} ${if (group.ordered) "is now an ordered route" else "is no longer ordered"}"
             })
-            .then(named("remove") { _, name -> "removed ${Waypoints.removeGroup(name).name}" })
+            .then(named("remove", "deletes a group") { _, name -> "removed ${Waypoints.removeGroup(name).name}" })
     }
 
     private fun waypointRouteCommands(): LiteralArgumentBuilder<FabricClientCommandSource> {
-        val command = literal("route")
-        for ((name, step) in listOf("next" to RouteStep.NEXT, "prev" to RouteStep.PREVIOUS, "nearest" to RouteStep.NEAREST)) {
-            command.then(literal(name).executes { context ->
+        val command = literal("route", "moves along the ordered routes shown here")
+        val steps = listOf(
+            Triple("next", "goes to the next point", RouteStep.NEXT),
+            Triple("prev", "goes back one point", RouteStep.PREVIOUS),
+            Triple("nearest", "jumps to the point nearest to you", RouteStep.NEAREST),
+        )
+        for ((name, description, step) in steps) {
+            command.then(literal(name, description).executes { context ->
                 val moved = Waypoints.stepRoutes(step)
                 if (moved.isEmpty()) return@executes commandError(context, "no ordered route shown here")
                 for ((group, stop) in moved) {
@@ -353,9 +396,10 @@ object GsmCommands {
             context.source.client.keyboardHandler.clipboard = text
             "copied $count waypoints as ${format.id}"
         }
-        val command = literal("export").executes { export(it, WaypointFormat.SKYTILS, null) }
+        val command = literal("export", "copies waypoints to your clipboard, skytils format unless you pick one")
+            .executes { export(it, WaypointFormat.SKYTILS, null) }
         for (format in WaypointFormat.entries) {
-            command.then(literal(format.id)
+            command.then(literal(format.id, "copies every group or one group as ${format.id}")
                 .executes { export(it, format, null) }
                 .then(argument("group", StringArgumentType.greedyString())
                     .suggests { _, builder -> SharedSuggestionProvider.suggest(Waypoints.groupNames(), builder) }
@@ -380,13 +424,17 @@ object GsmCommands {
     }
 
     private fun addWaypointCommand(): LiteralArgumentBuilder<FabricClientCommandSource> {
-        val x = argument("x", IntegerArgumentType.integer(WaypointParser.MIN_XZ, WaypointParser.MAX_XZ))
-        val y = argument("y", IntegerArgumentType.integer(WaypointParser.MIN_Y, WaypointParser.MAX_Y))
-        val z = argument("z", IntegerArgumentType.integer(WaypointParser.MIN_XZ, WaypointParser.MAX_XZ))
+        fun coordinate(name: String, min: Int, max: Int, own: (BlockPos) -> Int) =
+            argument(name, IntegerArgumentType.integer(min, max)).suggests { context, builder ->
+                builder.suggest(own(context.source.player.blockPosition())).buildFuture()
+            }
+        val x = coordinate("x", WaypointParser.MIN_XZ, WaypointParser.MAX_XZ, BlockPos::getX)
+        val y = coordinate("y", WaypointParser.MIN_Y, WaypointParser.MAX_Y, BlockPos::getY)
+        val z = coordinate("z", WaypointParser.MIN_XZ, WaypointParser.MAX_XZ, BlockPos::getZ)
         val label = argument("label", StringArgumentType.greedyString())
         label.executes { addWaypoint(it, StringArgumentType.getString(it, "label")) }
         z.executes { addWaypoint(it, null) }.then(label)
-        return literal("add").then(x.then(y.then(z)))
+        return literal("add", "adds a waypoint at coordinates").then(x.then(y.then(z)))
     }
 
     private fun addWaypoint(context: CommandContext<FabricClientCommandSource>, label: String?): Int {

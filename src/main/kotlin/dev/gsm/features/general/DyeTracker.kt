@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
@@ -26,7 +27,6 @@ import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -167,12 +167,12 @@ internal object DyeTracker : Feature(
     }
 
     @GsmCommand
-    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("dyes")
+    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("dyes", "opens the dye odds list")
         .executes {
             openScreen()
             1
         }
-        .then(literal("pin").then(argument("dye", StringArgumentType.greedyString())
+        .then(literal("pin", "picks the dye the tracker follows").then(argument("dye", StringArgumentType.greedyString())
             .suggests { _, builder -> SharedSuggestionProvider.suggest(DyeCatalog.entries.map { it.id }, builder) }
             .executes { ctx ->
                 val target = DyeCatalog.find(StringArgumentType.getString(ctx, "dye"))
@@ -184,7 +184,7 @@ internal object DyeTracker : Feature(
                 ClientFeedback.sendClientMessage("pinned ${target.displayName.lowercase()}")
                 1
             }))
-        .then(literal("add").then(argument("dye", StringArgumentType.word())
+        .then(literal("add", "adds rolls to a dye by hand").then(argument("dye", StringArgumentType.word())
             .suggests { _, builder -> SharedSuggestionProvider.suggest(DyeCatalog.entries.map { it.id }, builder) }
             .then(argument("count", LongArgumentType.longArg(1L)).executes { ctx ->
                 val target = DyeCatalog.find(StringArgumentType.getString(ctx, "dye")) ?: return@executes 0
@@ -193,13 +193,13 @@ internal object DyeTracker : Feature(
                 ClientFeedback.sendClientMessage("added ${numbers.format(count)} rolls to ${target.displayName.lowercase()}")
                 1
             })))
-        .then(literal("reset")
+        .then(literal("reset", "resets rolls for the pinned dye")
             .executes {
                 reset(pinnedDye().id)
                 ClientFeedback.sendClientMessage("reset rolls for ${pinnedDye().displayName.lowercase()}")
                 1
             }
-            .then(literal("all").executes {
+            .then(literal("all", "resets rolls for every dye").executes {
                 reset(null)
                 ClientFeedback.sendClientMessage("reset all dye rolls")
                 1

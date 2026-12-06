@@ -1,9 +1,11 @@
 package dev.gsm.features.dungeons
 
+import net.minecraft.commands.SharedSuggestionProvider
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.BlockUpdateEvent
@@ -29,7 +31,6 @@ import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
@@ -203,48 +204,52 @@ internal object DungeonWaypoints : Feature(
 
     @GsmCommand
     fun command(): LiteralArgumentBuilder<FabricClientCommandSource> {
-        val types = literal("type")
+        val types = literal("type", "picks the waypoint type you place")
         for (type in DungeonWaypointType.entries) {
-            types.then(literal(type.name.lowercase()).executes { result(selectType(type)) })
+            types.then(literal(type.name.lowercase(), "places ${type.label.lowercase()} waypoints").executes { result(selectType(type)) })
         }
-        val packs = literal("pack")
-            .then(literal("list").executes { result(listPacks()) })
-            .then(literal("select").then(argument("name", StringArgumentType.word()).executes {
+        fun savedPack() = argument("name", StringArgumentType.word())
+            .suggests { _, builder -> SharedSuggestionProvider.suggest(savedPackNames(), builder) }
+        val packs = literal("pack", "waypoint packs, one is active at a time")
+            .then(literal("list", "lists your packs").executes { result(listPacks()) })
+            .then(literal("select", "switches to a pack").then(savedPack().executes {
                 result(selectPack(StringArgumentType.getString(it, "name")))
             }))
-            .then(literal("create").then(argument("name", StringArgumentType.word()).executes {
+            .then(literal("create", "makes a new pack and switches to it").then(argument("name", StringArgumentType.word()).executes {
                 result(createPack(StringArgumentType.getString(it, "name")))
             }))
-            .then(literal("delete").then(argument("name", StringArgumentType.word()).executes {
+            .then(literal("delete", "deletes a pack").then(savedPack().executes {
                 result(deletePack(StringArgumentType.getString(it, "name")))
             }))
-        return literal("dwp")
+        return literal("dwp", "dungeon waypoints, shows edit mode and the room youre in")
             .executes { result(showStatus()) }
-            .then(literal("edit").executes { result(toggleEditMode()) })
-            .then(literal("undo").executes { result(undoEdit()) })
-            .then(literal("add")
+            .then(literal("edit", "turns edit mode on or off").executes { result(toggleEditMode()) })
+            .then(literal("undo", "undoes the last waypoint edit").executes { result(undoEdit()) })
+            .then(literal("add", "adds a waypoint on the block youre looking at")
                 .executes { result(addWaypoint(null)) }
                 .then(argument("label", StringArgumentType.greedyString()).executes {
                     result(addWaypoint(StringArgumentType.getString(it, "label")))
                 }))
-            .then(literal("remove").executes { result(removeNearest()) })
-            .then(literal("label")
+            .then(literal("remove", "removes the nearest waypoint").executes { result(removeNearest()) })
+            .then(literal("label", "labels the nearest waypoint, no text removes the label")
                 .executes { result(labelNearest(null)) }
                 .then(argument("text", StringArgumentType.greedyString()).executes {
                     result(labelNearest(StringArgumentType.getString(it, "text")))
                 }))
             .then(types)
             .then(packs)
-            .then(literal("export")
+            .then(literal("export", "copies the active pack to your clipboard")
                 .executes { result(exportPack(asJson = false)) }
-                .then(literal("json").executes { result(exportPack(asJson = true)) }))
-            .then(literal("import")
+                .then(literal("json", "copies the active pack as json").executes { result(exportPack(asJson = true)) }))
+            .then(literal("import", "imports a pack from your clipboard or a url")
                 .executes { result(importPack()) }
                 .then(argument("url", StringArgumentType.greedyString()).executes {
                     result(importUrl(StringArgumentType.getString(it, "url")))
                 }))
-            .then(literal("clear").executes { result(clearRoom()) })
+            .then(literal("clear", "removes every waypoint in this room").executes { result(clearRoom()) })
     }
+
+    private fun savedPackNames(): List<String> = if (store.load() == null) store.packNames else emptyList()
 
     private fun result(succeeded: Boolean) = if (succeeded) 1 else 0
 

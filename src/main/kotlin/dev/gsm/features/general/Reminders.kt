@@ -1,5 +1,9 @@
 package dev.gsm.features.general
 
+import net.minecraft.commands.SharedSuggestionProvider
+import java.util.concurrent.CompletableFuture
+import com.mojang.brigadier.suggestion.SuggestionsBuilder
+import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.LiteralMessage
 import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.arguments.ArgumentType
@@ -9,6 +13,7 @@ import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.TabListUpdateEvent
@@ -22,7 +27,6 @@ import dev.gsm.util.sumDurationTokens
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import java.nio.file.Path
 import kotlin.math.abs
@@ -78,9 +82,9 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     }
 
     @GsmCommand
-    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("remind")
-        .then(literal("list").executes(::listReminders))
-        .then(literal("clear").executes { context ->
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("remind", "reminds you after a time like 30m, 1h30m or 2d")
+        .then(literal("list", "lists your reminders").executes(::listReminders))
+        .then(literal("clear", "removes your reminders").executes { context ->
             updateCustom(context, "cleared your reminders", book::clearCustom)
         })
         .then(argument("time", ReminderDurationArgument)
@@ -156,6 +160,9 @@ internal object ReminderDurationArgument : ArgumentType<Long> {
     }
 
     override fun getExamples(): Collection<String> = listOf("30m", "1h30m", "2d")
+
+    override fun <S> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> =
+        SharedSuggestionProvider.suggest(examples, builder)
 
     fun get(context: CommandContext<*>, name: String): Long = context.getArgument(name, Long::class.javaObjectType)
 }

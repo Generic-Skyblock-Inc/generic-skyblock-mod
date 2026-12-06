@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.event.ChatDecorateEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.KeyPressEvent
@@ -15,7 +16,6 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
@@ -97,7 +97,7 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
     }
 
     @GsmCommand
-    internal fun searchCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("chatsearch").executes { context ->
+    internal fun searchCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("chatsearch", "opens chat search").executes { context ->
         context.source.client.schedule(::openSearch)
         1
     }

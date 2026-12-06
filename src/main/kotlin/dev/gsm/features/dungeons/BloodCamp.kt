@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
@@ -29,7 +30,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.nowMs
 import kotlinx.serialization.builtins.serializer
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -80,7 +80,7 @@ internal object BloodCamp : Feature(
     }
 
     @GsmCommand
-    internal fun campsCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("camps").executes {
+    internal fun campsCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("camps", "lists your blood camp personal bests").executes {
         val stored = runCatching { campPbs.load() }.getOrDefault(emptyMap())
         if (stored.isEmpty()) {
             ClientFeedback.sendClientMessage("blood camps: no pbs recorded yet")

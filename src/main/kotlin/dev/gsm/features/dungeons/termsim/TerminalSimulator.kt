@@ -3,6 +3,7 @@ package dev.gsm.features.dungeons.termsim
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.features.dungeons.TerminalType
 import dev.gsm.util.ClientFeedback
@@ -10,7 +11,6 @@ import dev.gsm.util.JsonStore
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
@@ -40,7 +40,7 @@ internal object TerminalSimulator {
     val records by lazy { TermSimRecords(loadRecords()) }
 
     @GsmCommand
-    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("termsim")
+    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("termsim", "opens terminal practice, name a terminal to start it")
         .executes { context ->
             context.source.client.schedule { open(null) }
             1

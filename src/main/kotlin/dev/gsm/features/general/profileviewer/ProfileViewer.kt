@@ -5,6 +5,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
+import dev.gsm.command.ArgumentSuggestions
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
@@ -30,7 +32,6 @@ import dev.gsm.util.nowMs
 import kotlinx.coroutines.Job
 import kotlinx.serialization.json.JsonObject
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
@@ -66,10 +67,10 @@ internal object ProfileViewer : Feature(
     }
 
     @GsmCommand
-    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("pv")
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("pv", "opens a skyblock profile, yours if you give no name")
         .executes { context -> openFromCommand(context, context.source.player.gameProfile.name()) }
         .then(argument("name", StringArgumentType.word())
-            .suggests { _, builder -> SharedSuggestionProvider.suggest(onlineNames(), builder) }
+            .suggests { _, builder -> SharedSuggestionProvider.suggest(ArgumentSuggestions.onlinePlayers(), builder) }
             .executes { context -> openFromCommand(context, StringArgumentType.getString(context, "name")) })
 
     private fun openFromCommand(context: CommandContext<FabricClientCommandSource>, name: String): Int {
@@ -84,9 +85,6 @@ internal object ProfileViewer : Feature(
         context.source.client.schedule { open(name) }
         return 1
     }
-
-    private fun onlineNames(): List<String> =
-        Minecraft.getInstance().connection?.onlinePlayers?.map { it.profile.name() }?.filter(ProfileNames::valid).orEmpty()
 
     private fun open(name: String) {
         if (!ProfileNames.valid(name)) return

@@ -47,6 +47,18 @@ object ClientFeedback {
 
     fun chatError(text: String): MutableComponent = format(text, ChatMessageFormat.Tone.ERROR, emptyList(), null, null)
 
+    fun commandHelp(usage: String, description: String, prefill: String): MutableComponent {
+        val body = Component.literal(usage).withStyle(ChatMessageFormat.Kind.COMMAND.color)
+        if (description.isNotEmpty()) {
+            body.append(Component.literal(" $description").withStyle(ChatMessageFormat.Kind.TEXT.color))
+        }
+        body.withStyle { style ->
+            style.withClickEvent(ClickEvent.SuggestCommand(prefill))
+                .withHoverEvent(HoverEvent.ShowText(Component.literal("click to type $prefill")))
+        }
+        return chatPrefix().append(body)
+    }
+
     private fun format(
         text: String,
         tone: ChatMessageFormat.Tone,

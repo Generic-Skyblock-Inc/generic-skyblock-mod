@@ -6,6 +6,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -28,7 +29,6 @@ import dev.gsm.util.highlightSlot
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
@@ -179,12 +179,12 @@ internal object HotmHelper : Feature(
     }
 
     @GsmCommand
-    fun presetCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("hotm")
+    fun presetCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("hotm", "hotm perk presets, lists the ones you saved")
         .executes { result(listPresets()) }
-        .then(literal("save").then(nameArgument(suggestSaved = false).executes { result(savePreset(name(it))) }))
-        .then(literal("load").then(nameArgument(suggestSaved = true).executes { result(loadPreset(name(it))) }))
-        .then(literal("delete").then(nameArgument(suggestSaved = true).executes { result(deletePreset(name(it))) }))
-        .then(literal("clear").executes { result(clearPreset()) })
+        .then(literal("save", "saves your enabled perks as a preset, open /hotm first").then(nameArgument(suggestSaved = false).executes { result(savePreset(name(it))) }))
+        .then(literal("load", "marks a presets perks in /hotm").then(nameArgument(suggestSaved = true).executes { result(loadPreset(name(it))) }))
+        .then(literal("delete", "deletes a preset").then(nameArgument(suggestSaved = true).executes { result(deletePreset(name(it))) }))
+        .then(literal("clear", "stops marking the loaded preset").executes { result(clearPreset()) })
 
     private fun nameArgument(suggestSaved: Boolean): RequiredArgumentBuilder<FabricClientCommandSource, String> {
         val name = argument(NAME_ARGUMENT, StringArgumentType.greedyString())

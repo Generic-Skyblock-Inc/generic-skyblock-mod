@@ -3,15 +3,14 @@ package dev.gsm.features.general
 import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.ArgumentSuggestions
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.SkyHanniRepo
-import dev.gsm.features.general.profileviewer.ProfileNames
 import kotlinx.serialization.Serializable
-import net.minecraft.client.Minecraft
 import java.util.concurrent.CompletableFuture
 
 @GsmFeature
@@ -37,8 +36,7 @@ internal object CommandCompletions : Feature(
 
     private fun candidates(source: CompletionSource): List<String> = when (source) {
         CompletionSource.WARPS -> warpRepo.value ?: CommandCompletionsLogic.fallbackWarps
-        CompletionSource.PLAYERS -> Minecraft.getInstance().connection?.onlinePlayers
-            ?.map { it.profile.name() }?.filter(ProfileNames::valid)?.sorted().orEmpty()
+        CompletionSource.PLAYERS -> ArgumentSuggestions.onlinePlayers()
         CompletionSource.ITEM_IDS -> itemIds()
     }
 

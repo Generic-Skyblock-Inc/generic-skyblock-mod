@@ -3,6 +3,7 @@ package dev.gsm.features.general
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
@@ -10,7 +11,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 
 @GsmFeature
@@ -36,7 +36,7 @@ internal object PreviousServers : Feature(
     }
 
     @GsmCommand
-    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("servers").executes { context ->
+    fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("servers", "lists the lobbies you were in recently").executes { context ->
         val now = nowMs()
         val visits = history.recent(now)
         if (visits.isEmpty()) context.source.sendFeedback(ClientFeedback.chatMessage("no lobbies yet"))

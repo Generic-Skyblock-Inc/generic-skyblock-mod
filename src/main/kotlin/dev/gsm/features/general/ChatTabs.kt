@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -22,7 +23,6 @@ import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.ui.skija.toUiIcon
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -135,7 +135,7 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
     }
 
     @GsmCommand
-    internal fun tabsCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("tabs").executes { context ->
+    internal fun tabsCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("tabs", "opens the chat tab editor").executes { context ->
         context.source.client.schedule { GsmUiBridge.openChatTabs() }
         1
     }

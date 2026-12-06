@@ -115,11 +115,10 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
         def commands = []
         def pkgPattern = ~/^\s*package\s+([A-Za-z0-9_.]+)/
         def featureAnnPattern = ~/@GsmFeature(?:\s*\(([^)]*)\))?/
-        def commandAnnPattern = ~/@GsmCommand(?:\s*\(([^)]*)\))?/
+        def commandAnnPattern = ~/@GsmCommand\b/
         def objectPattern = ~/\b(?:(?:public|internal|private|protected)\s+)*object\s+([A-Za-z_][A-Za-z0-9_]*)\b/
         def funPattern = ~/\b(?:(?:public|internal|private|protected)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)/
         def orderPattern = ~/(?:order\s*=\s*)?(-?\d+)/
-        def rootArgPattern = ~/(?:root\s*=\s*)?(true|false)/
 
         def stripCode = { String src ->
             def out = new StringBuilder(src.length())
@@ -192,7 +191,7 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
                 def stack = []
                 int depth = 0
                 Integer pendingFeatureOrder = null
-                Boolean pendingCommandRoot = null
+                boolean pendingCommand = false
 
                 for (String line : lines) {
                     def trimmed = line.trim()
@@ -209,16 +208,7 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
                         pendingFeatureOrder = order
                     }
 
-                    def cm = (trimmed =~ commandAnnPattern)
-                    if (cm.find()) {
-                        def args = cm.group(1)
-                        boolean isRoot = false
-                        if (args != null) {
-                            def rm = (args =~ rootArgPattern)
-                            if (rm.find()) isRoot = Boolean.parseBoolean(rm.group(1))
-                        }
-                        pendingCommandRoot = isRoot
-                    }
+                    if ((trimmed =~ commandAnnPattern).find()) pendingCommand = true
 
                     def objMatch = (trimmed =~ objectPattern)
                     if (objMatch.find() && !trimmed.contains('companion object') && !trimmed.contains('data object')) {
@@ -234,15 +224,15 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
                         stack << [fqName: fqName, depth: depth + 1, opened: false]
                     }
 
-                    if (pendingCommandRoot != null) {
+                    if (pendingCommand) {
                         def funMatch = (trimmed =~ funPattern)
                         if (funMatch.find()) {
                             def funName = funMatch.group(1)
                             def owner = stack.isEmpty()
                                 ? (pkg.isEmpty() ? '' : "${pkg}.")
                                 : "${stack[-1].fqName}."
-                            commands << [call: "${owner}${funName}()", root: pendingCommandRoot]
-                            pendingCommandRoot = null
+                            commands << "${owner}${funName}()"
+                            pendingCommand = false
                         }
                     }
 
@@ -265,7 +255,7 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
         }
 
         features.sort { it.fqName }
-        commands.sort { it.call }
+        commands.sort()
 
         def outFile = new File(outputDir.get().asFile, 'dev/gsm/GeneratedGsmRegistry.kt')
         outFile.parentFile.mkdirs()
@@ -276,10 +266,6 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
         sb.append("import dev.gsm.core.feature.Feature\n")
         sb.append("import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource\n\n")
         sb.append("internal object GeneratedGsmRegistry {\n")
-        sb.append("    data class CommandEntry(\n")
-        sb.append("        val root: Boolean,\n")
-        sb.append("        val build: () -> LiteralArgumentBuilder<FabricClientCommandSource>,\n")
-        sb.append("    )\n\n")
         sb.append("    private val featureOrders: Map<Feature, Int> = mapOf(\n")
         orderedEntries.each { f ->
             sb.append("        ${f.fqName} to ${f.order},\n")
@@ -290,9 +276,9 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
             sb.append("        ${f.fqName},\n")
         }
         sb.append("    ).sortedWith(compareBy({ featureOrders[it] ?: 0 }, { it.name.lowercase() }))\n\n")
-        sb.append("    fun commands(): List<CommandEntry> = listOf(\n")
-        commands.each { c ->
-            sb.append("        CommandEntry(${c.root}) { ${c.call} },\n")
+        sb.append("    fun commands(): List<LiteralArgumentBuilder<FabricClientCommandSource>> = listOf(\n")
+        commands.each { call ->
+            sb.append("        ${call},\n")
         }
         sb.append("    )\n")
         sb.append("}\n")

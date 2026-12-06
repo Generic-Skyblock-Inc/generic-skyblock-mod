@@ -1,11 +1,14 @@
 package dev.gsm.features.slayers
 
+import net.minecraft.commands.SharedSuggestionProvider
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
+import dev.gsm.command.ArgumentSuggestions
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
@@ -24,7 +27,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -158,9 +160,10 @@ internal object SlayerCarry : Feature(
     }
 
     @GsmCommand
-    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("carry")
+    internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("carry", "slayer carries, lists who you still owe kills")
         .executes(::list)
-        .then(literal("add").then(argument("name", StringArgumentType.word())
+        .then(literal("add", "adds carries for a player, with an optional price each like 500k").then(argument("name", StringArgumentType.word())
+            .suggests { _, builder -> SharedSuggestionProvider.suggest(ArgumentSuggestions.onlinePlayers(), builder) }
             .then(argument("count", IntegerArgumentType.integer(1, MAX_CARRIES))
                 .executes { add(it, null) }
                 .then(argument("price", StringArgumentType.word()).executes { context ->
@@ -168,7 +171,7 @@ internal object SlayerCarry : Feature(
                         ?: return@executes reply(context, "use a price like 500k or 1.5m", error = true)
                     add(context, price)
                 }))))
-        .then(literal("paid").then(argument("name", StringArgumentType.word())
+        .then(literal("paid", "adds coins a player paid you, like 1.5m").then(carriedPlayer()
             .then(argument("coins", StringArgumentType.word()).executes { context ->
                 val name = StringArgumentType.getString(context, "name")
                 val coins = SlayerCarryLogic.parseCoins(StringArgumentType.getString(context, "coins"))
@@ -177,17 +180,21 @@ internal object SlayerCarry : Feature(
                 save()
                 reply(context, "${client.name} paid ${formatCoins(client.paid.toDouble())}")
             })))
-        .then(literal("remove").then(argument("name", StringArgumentType.word()).executes { context ->
+        .then(literal("remove", "takes a player off the list").then(carriedPlayer().executes { context ->
             val name = StringArgumentType.getString(context, "name")
             if (loadedBook()?.remove(name) != true) return@executes reply(context, "$name isnt on the carry list", error = true)
             save()
             reply(context, "removed $name")
         }))
-        .then(literal("clear").executes { context ->
+        .then(literal("clear", "empties the carry list").executes { context ->
             loadedBook()?.clear()
             save()
             reply(context, "cleared carries")
         })
+
+    private fun carriedPlayer() = argument("name", StringArgumentType.word()).suggests { _, builder ->
+        SharedSuggestionProvider.suggest(loadedBook()?.clients.orEmpty().map { it.name }, builder)
+    }
 
     private fun add(context: CommandContext<FabricClientCommandSource>, price: Long?): Int {
         val name = StringArgumentType.getString(context, "name")

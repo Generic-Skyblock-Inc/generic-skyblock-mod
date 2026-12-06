@@ -31,6 +31,8 @@
 ## commands and keys
 
 * right control opens the launcher, search features, warps and commands
+* every command is under `/gsm`, `/gsm help` lists them all and `/gsm help wp` shows one
+* `/gsm nav <npc>` draws a path to an npc
 * `/gsm hud` lets you move hud widgets and filter them by world
 * `/gsm pv [name]` shows someones skyblock profile
 * `/gsm wp` waypoints, groups, import and export
