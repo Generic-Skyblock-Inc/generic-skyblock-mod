@@ -8,6 +8,7 @@ import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.ClientEvents
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.ContainerSlotDisplayEvent
 import dev.gsm.core.event.EventBus
 import dev.gsm.core.event.KeyClaim
 import dev.gsm.core.event.KeyClaims
@@ -43,6 +44,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.resources.Identifier
+import net.minecraft.world.inventory.Slot
+import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
@@ -132,6 +135,14 @@ class GsmMod : ClientModInitializer {
             if (!events.hasSubscribers<ContainerRenderEvent>()) return
             graphics.nextStratum()
             events.post(ContainerRenderEvent(screen, graphics, x, y, delta))
+        }
+
+        @JvmStatic
+        fun containerSlotDisplay(screen: AbstractContainerScreen<*>, slot: Slot, stack: ItemStack): ItemStack {
+            if (!events.hasSubscribers<ContainerSlotDisplayEvent>()) return stack
+            val event = ContainerSlotDisplayEvent(screen, slot, stack)
+            events.post(event)
+            return event.display
         }
 
         @JvmField

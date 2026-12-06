@@ -18,6 +18,7 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.Relative
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.ContainerInput
+import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
@@ -101,6 +102,14 @@ data class ContainerRenderEvent(
         val mouseY: Int,
         val tickDelta: Float,
     ) : GsmEvent
+}
+
+class ContainerSlotDisplayEvent(
+    val screen: AbstractContainerScreen<*>,
+    val slot: Slot,
+    val stack: ItemStack,
+) : GsmEvent {
+    var display: ItemStack = stack
 }
 
 data class TooltipEvent(
