@@ -15,6 +15,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object WorldRenderUtil {
+    private const val FACE_MARGIN = 0.002
+
     fun drawGizmos(context: LevelRenderContext, emit: GizmoPrimitives.() -> Unit) {
         context.levelRenderer().collectPerFrameRenderThreadGizmos().use {
             enqueueGizmos(emit)
@@ -28,7 +30,7 @@ object WorldRenderUtil {
     fun emitBox(primitives: GizmoPrimitives, aabb: AABB, strokeArgb: Int, fillArgb: Int = 0, lineWidth: Float = 2f) {
         val style = if (fillArgb == 0) GizmoStyle.stroke(strokeArgb, lineWidth)
         else GizmoStyle.strokeAndFill(strokeArgb, lineWidth, fillArgb)
-        CuboidGizmo(aabb, style, false).emit(primitives, 1f)
+        CuboidGizmo(aabb.inflate(FACE_MARGIN), style, false).emit(primitives, 1f)
     }
 
     fun emitBlockBox(

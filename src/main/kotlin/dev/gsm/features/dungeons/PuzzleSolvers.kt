@@ -66,9 +66,9 @@ object PuzzleSolvers {
         answers(question, epochSeconds).isNotEmpty()
 
     internal fun quizAnswerBlock(letter: Char): RoomPos? = when (letter) {
-        'A' -> RoomPos(20, 69, 6)
-        'B' -> RoomPos(15, 69, 9)
-        'C' -> RoomPos(10, 69, 6)
+        'A' -> RoomPos(20, 70, 6)
+        'B' -> RoomPos(15, 70, 9)
+        'C' -> RoomPos(10, 70, 6)
         else -> null
     }
 
