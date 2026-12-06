@@ -41,7 +41,7 @@ internal object TrophyFish : Feature(
     defaultEnabled = true,
 ) {
     private val profileCounts = group("Counts") {
-        toggle("profile_counts", "Track Counts").describedAs("saved per profile")
+        toggle("profile_counts", "Track Counts", true).describedAs("saved per profile")
     }
     private val discoveryAlert = group("Counts") {
         toggle("discovery_alert", "Discovery Alert", true).describedAs("open odgers trophy fish menu to sync counts")
@@ -69,20 +69,32 @@ internal object TrophyFish : Feature(
         ))
     }
     private val hideEmptySession = group("Session") { toggle("hide_empty_trophy_hud", "Hide When Empty", true) }
+    private val onlyWhenFishing = group("Session") { toggle("only_when_fishing", "Only Show While Fishing") }
+    private val showRecentCatches = group("Session") { toggle("show_recent_catches", "Show Recent Catches", true) }
+    private val showDiamondPity = group("Counts") { toggle("show_diamond_pity", "Show Diamond Pity (X/600)", true) }
+    private val sackHud = group("Sack") {
+        hud("sack_hud", "Trophy Fish Sack", HudBounds(x = 8f, y = 210f), listOf(
+            "Trophy Sack: 42 fish", "Bronze: 28  Silver: 10  Gold: 3  Diamond: 1", "Magmafish: 1,840",
+        ))
+    }
     private val sessionAlerts = group("Session") { toggle("trophy_fish_popups", "Gold and Diamond Alerts", true) }
 
     private val logger = LoggerFactory.getLogger("GSM Trophy Fish")
     private val store by lazy { TrophyFishStore(GsmPaths.default.run { resolveFile(trophyFishFile) }) }
     private val profiles = StorageProfileSelector()
     private val counts = TrophyFishCounts()
+    private val recentCatches = ArrayDeque<TrophyCatch>()
+    private val sackCounts = mutableMapOf<TrophyFishType, Map<TrophyRarity, Int>>()
     private var stored: MutableMap<String, Map<String, Map<String, Int>>>? = null
     private var loadFailed = false
     private var profile: String? = null
     private var activeKey: String? = null
     private var ticks = 0
     private val session = CrimsonIsleParser()
+    private val numbers = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US)
 
     init {
+        FishingSessionState.ensureSubscribed()
         GsmMod.events.subscribe<ChatMessageEvent> { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let { profile = it }
         }
@@ -98,9 +110,19 @@ internal object TrophyFish : Feature(
         }
         listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar) TrophyFishLogic.catch(event.plain)?.let(::caught)
+            if (!event.actionbar) {
+                TrophyFishLogic.catch(event.plain)?.let(::caught)
+                if (GsmMod.skyBlock.island == SkyBlockIsland.LOTUS_ATOLL && TrophyFishLogic.isTrophyFrogMessage(event.plain)) {
+                    PopupManager.toast("trophy frog", "lotus atoll bonus active", HudText.GOOD, tag = "trophy_frog")
+                }
+            }
         }
-        listen<ClientTickEvent>(GsmMod.events) { if (++ticks % ODGER_SCAN_TICKS == 0) syncFromOdger(it.client) }
+        listen<ClientTickEvent>(GsmMod.events) {
+            if (++ticks % ODGER_SCAN_TICKS == 0) {
+                syncFromOdger(it.client)
+                syncFromSack(it.client)
+            }
+        }
         GsmMod.events.subscribe<WorldChangeEvent> { profiles.worldChanged() }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             profiles.worldChanged()
@@ -108,22 +130,34 @@ internal object TrophyFish : Feature(
             loadFailed = false
             activeKey = null
             counts.clear()
+            recentCatches.clear()
+            sackCounts.clear()
             session.reset()
         }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::sessionChat)
-        HudManager.registerCustomHud(this, display, islands = setOf(SkyBlockIsland.CRIMSON_ISLE), renderer = ::hud)
+        val trophyIslands = setOf(SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.LOTUS_ATOLL)
+        HudManager.registerCustomHud(this, display, islands = trophyIslands, renderer = ::hud)
         HudManager.registerLineHud(
-            this, sessionHud, "Trophy Fish", islands = setOf(SkyBlockIsland.CRIMSON_ISLE),
+            this, sessionHud, "Trophy Fish", islands = trophyIslands,
             preview = ::sessionPreviewLines, lines = ::sessionLines,
+        )
+        HudManager.registerLineHud(
+            this, sackHud, "Trophy Sack", islands = trophyIslands,
+            preview = ::sackPreviewLines, lines = ::sackHudLines,
         )
     }
 
-    override fun onDisable() = session.reset()
+    override fun onDisable() {
+        session.reset()
+        recentCatches.clear()
+        sackCounts.clear()
+    }
 
-    private fun onCrimsonIsle() = GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE
+    private fun onTrophyIsland() =
+        GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE || GsmMod.skyBlock.island == SkyBlockIsland.LOTUS_ATOLL
 
     private fun sessionChat(event: ChatMessageEvent) {
-        if (event.actionbar || !sessionTracker.value || !onCrimsonIsle()) return
+        if (event.actionbar || !sessionTracker.value || !onTrophyIsland()) return
         val notice = session.observeChat(event.plain, nowMs()) as? ChatNotice.TrophyCatch ?: return
         if (sessionAlerts.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
             val tier = notice.tier.label.lowercase()
@@ -134,13 +168,16 @@ internal object TrophyFish : Feature(
     }
 
     private fun sessionLines(): List<HudLine> {
-        if (!sessionTracker.value || !onCrimsonIsle()) return emptyList()
+        if (!sessionTracker.value || !onTrophyIsland()) return emptyList()
+        if (onlyWhenFishing.value && !FishingSessionState.isFishing()) return emptyList()
         val total = session.totalCatches
         if (total == 0 && hideEmptySession.value) return emptyList()
         return sessionLines(
             total, session::catches, session.lastCatch?.let { it.name to it.tier },
             session.uniqueFish.size, session.catchesSinceGoldenFishOrDiamond,
-        )
+        ) + if (showRecentCatches.value && recentCatches.isNotEmpty()) {
+            listOf(HudText.line("Recent", recentCatches.joinToString(", ") { "${it.fish.displayName} (${it.rarity.label.take(1).uppercase()})" }, HudText.MUTED))
+        } else emptyList()
     }
 
     private fun sessionPreviewLines(): List<HudLine> {
@@ -178,6 +215,8 @@ internal object TrophyFish : Feature(
     }
 
     private fun caught(catch: TrophyCatch) {
+        recentCatches.addFirst(catch)
+        while (recentCatches.size > 5) recentCatches.removeLast()
         val active = activeCounts() ?: return
         val amount = active.record(catch)
         save()
@@ -205,8 +244,61 @@ internal object TrophyFish : Feature(
             line.append(Component.literal(" ${active.count(fish, rarity)}").withColor(rarity.color and 0xFFFFFF))
         }
         line.append(Component.literal(" (${active.total(fish)} total)").withColor(HudText.GRAY and 0xFFFFFF))
+        if (showDiamondPity.value) {
+            active.diamondPity(fish)?.let { pity ->
+                line.append(Component.literal(" pity $pity/${TrophyFishLogic.DIAMOND_PITY_CAP}").withColor(TrophyRarity.DIAMOND.color and 0xFFFFFF))
+            }
+        }
         event.lines.add(line)
     }
+
+    private fun syncFromSack(client: Minecraft) {
+        val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
+        if (screen.title.string.trim() != TrophyFishLogic.SACK_MENU) return
+        val next = mutableMapOf<TrophyFishType, Map<TrophyRarity, Int>>()
+        for (slot in screen.menu.slots) {
+            if (slot.container is Inventory || !slot.hasItem()) continue
+            val meta = SkyBlockItemUtil.metadata(slot.item)
+            val fish = TrophyFishType.fromName(meta.displayName) ?: continue
+            val parsed = TrophyFishLogic.parseSackSlot(meta.displayName, meta.lore) ?: continue
+            next[fish] = parsed
+        }
+        if (next.isNotEmpty()) {
+            sackCounts.clear()
+            sackCounts.putAll(next)
+        }
+    }
+
+    private fun sackHudLines(): List<HudLine> {
+        if (!onTrophyIsland() || sackCounts.isEmpty()) return emptyList()
+        if (onlyWhenFishing.value && !FishingSessionState.isFishing()) return emptyList()
+        val totals = TrophyRarity.entries.associateWith { rarity -> sackCounts.values.sumOf { it[rarity] ?: 0 } }
+        val totalFish = totals.values.sum()
+        if (totalFish == 0) return emptyList()
+        var magmafish = 0L
+        for ((fish, byRarity) in sackCounts) {
+            for ((rarity, amount) in byRarity) magmafish += amount.toLong() * TrophyFishLogic.magmafishValue(fish, rarity)
+        }
+        return listOf(
+            HudText.line("Trophy Sack", "$totalFish fish", HudText.AQUA),
+            HudLine(TrophyRarity.entries.flatMapIndexed { i, r ->
+                val prefix = if (i == 0) "" else "  "
+                listOf(HudSpan("$prefix${r.label}: ", HudText.LABEL), HudSpan("${totals[r] ?: 0}", r.color))
+            }),
+            HudText.line("Magmafish", numbers.format(magmafish), HudText.COINS),
+        )
+    }
+
+    private fun sackPreviewLines(): List<HudLine> = listOf(
+        HudText.line("Trophy Sack", "42 fish", HudText.AQUA),
+        HudLine(listOf(
+            HudSpan("bronze: ", HudText.LABEL), HudSpan("28", TrophyRarity.BRONZE.color),
+            HudSpan("  silver: ", HudText.LABEL), HudSpan("10", TrophyRarity.SILVER.color),
+            HudSpan("  gold: ", HudText.LABEL), HudSpan("3", TrophyRarity.GOLD.color),
+            HudSpan("  diamond: ", HudText.LABEL), HudSpan("1", TrophyRarity.DIAMOND.color),
+        )),
+        HudText.line("Magmafish", "1,840", HudText.COINS),
+    )
 
     private fun syncFromOdger(client: Minecraft) {
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
@@ -230,6 +322,8 @@ internal object TrophyFish : Feature(
         val profilesOnDisk = loadStored() ?: return null
         activeKey = key
         counts.replace(profilesOnDisk[key].orEmpty())
+        sackCounts.clear()
+        recentCatches.clear()
         return counts
     }
 
@@ -260,11 +354,17 @@ internal object TrophyFish : Feature(
 
     private fun hud(preview: Boolean): HudContent? {
         if (preview) return countsContent(previewCounts)
-        if (!onCrimsonIsle()) return null
+        if (!onTrophyIsland()) return null
+        if (onlyWhenFishing.value && !FishingSessionState.isFishing()) return null
         val active = activeCounts() ?: return null
         val rows = TrophyFishType.entries.filter { showUncaught.value || active.total(it) > 0 }
         if (rows.isEmpty()) return null
-        return countsContent(rows.map { fish -> fish.displayName to TrophyRarity.entries.map { active.count(fish, it) } })
+        return countsContent(rows.map { fish ->
+            val label = if (showDiamondPity.value) {
+                active.diamondPity(fish)?.let { "${fish.displayName} ($it/600)" } ?: fish.displayName
+            } else fish.displayName
+            label to TrophyRarity.entries.map { active.count(fish, it) }
+        })
     }
 
     private fun countsContent(rows: List<Pair<String, List<Int>>>): HudContent =

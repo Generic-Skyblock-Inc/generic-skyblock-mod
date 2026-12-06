@@ -1,8 +1,11 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
+import dev.gsm.core.audio.GsmAudio
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -20,9 +23,12 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.resources.Identifier
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
+import java.nio.file.Files
 
 @GsmFeature
 internal object SeaCreatureAlerts : Feature(
@@ -36,6 +42,14 @@ internal object SeaCreatureAlerts : Feature(
     private val shareCoordinates = toggle("share_rare_sc_coords", "Share Rare Catch Coordinates")
         .describedAs("sends your coordinates in party chat")
     private val sound = toggle("sound", "Alert Sound", true)
+    private val customSounds = group("Custom Sounds") { toggle("custom_sounds", "Custom Catch and Drop Sounds") }
+    private val customSoundRules = group("Custom Sounds") {
+        text("custom_sound_rules", "Sound Rules", "Lord Jawbus=minecraft:entity.ender_dragon.growl, Thunder=minecraft:entity.lightning_bolt.thunder")
+            .describedAs("creature or drop=sound id or file in config/gsm/sounds, comma separated")
+    }
+    private val customSoundVolume = group("Custom Sounds") {
+        slider("custom_sound_volume", "Custom Volume", 1.0, 0.0..2.0, visibleWhen = { customSounds.value })
+    }
     private val othersRare = toggle("others_rare", "Nearby Rare Creatures from Others")
     private val catchChat = group("Chat") {
         dropdown("catch_chat", "Catch Message", CatchChat.entries.map { it.label }, CatchChat.NORMAL.label)
@@ -61,6 +75,20 @@ internal object SeaCreatureAlerts : Feature(
     fun sharesCoordinates(catch: FishingCatch): Boolean = shareCoordinates.value && catch.rare && wantsAlert(catch.creature)
 
     init {
+        group("Custom Sounds") {
+            action("open_sounds_folder", "Open Custom Sounds Folder") {
+                val dir = GsmPaths.default.root.resolve("sounds")
+                runCatching { Files.createDirectories(dir) }
+                dev.gsm.util.FolderOpener.open(dir)
+            }
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (!event.actionbar && customSounds.value) {
+                FishingTrackerParsers.rareDropItem(event.plain)?.let { item ->
+                    CustomCatchSounds.play(item, customSoundRules.value, customSoundVolume.value.toFloat())
+                }
+            }
+        }
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
             if (catchChatMode() == CatchChat.NORMAL || check.message.actionbar) return@listen
             val plain = check.message.plain
@@ -69,10 +97,11 @@ internal object SeaCreatureAlerts : Feature(
         listen<FishingCatch>(GsmMod.events) { catch ->
             if (catch.rare) repeat(catch.quantity) { own.caught(catch.creature, catch.time) }
             if (catchChatMode() == CatchChat.SHORT) ClientFeedback.sendClientMessage(FishingParsers.shortCatch(catch.creature, catch.quantity))
+            val playedCustom = customSounds.value && CustomCatchSounds.play(catch.creature, customSoundRules.value, customSoundVolume.value.toFloat())
             if (!alertsFor(catch)) return@listen
             val doubled = catch.quantity > 1 && double.value
             ClientFeedback.sendTitle(catch.creature, if (doubled) "double hook" else "")
-            if (sound.value) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            if (sound.value && !playedCustom) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             if (wantsAlert(catch.creature) && party.value) {
                 val player = Minecraft.getInstance().player ?: return@listen
                 val pos = player.blockPosition()
@@ -163,4 +192,33 @@ internal object SeaCreatureAlerts : Feature(
     private const val HIGH_HEALTH = 0.5
     private const val LOW_HEALTH = 0.25
     private const val OWN_SCAN_SIZE = 64.0
+}
+
+internal object CustomCatchSounds {
+    fun parseRules(raw: String): Map<String, String> = buildMap {
+        for (entry in raw.split(',')) {
+            val eq = entry.indexOf('=')
+            if (eq <= 0) continue
+            val key = entry.substring(0, eq).trim().lowercase()
+            val target = entry.substring(eq + 1).trim()
+            if (key.isNotEmpty() && target.isNotEmpty()) put(key, target)
+        }
+    }
+
+    fun resolveTarget(key: String, rawRules: String): String? = parseRules(rawRules)[key.trim().lowercase()]
+
+    fun play(key: String, rawRules: String, volume: Float): Boolean {
+        val target = resolveTarget(key, rawRules) ?: return false
+        val safeName = target.substringAfterLast('/').substringAfterLast('\\')
+        if (target.endsWith(".ogg", ignoreCase = true) || target.endsWith(".wav", ignoreCase = true)) {
+            val file = GsmPaths.default.root.resolve("sounds").resolve(safeName)
+            if (!Files.isRegularFile(file)) return false
+            GsmAudio.playFile(file, volume = volume.coerceIn(0f, 2f))
+            return true
+        }
+        val id = Identifier.tryParse(target) ?: return false
+        val sound = BuiltInRegistries.SOUND_EVENT.getOptional(id).orElse(null) ?: return false
+        ClientFeedback.playSound(sound, volume = volume.coerceIn(0f, 2f), pitch = 1f)
+        return true
+    }
 }

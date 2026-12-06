@@ -35,22 +35,30 @@ internal object FishingBait : Feature(
     private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val bait = BaitWatch()
     private val casts = BobberWatch()
+    private var lastRemaining: Int? = null
+    private var lastBaitName: String? = null
     private var ticks = 0
 
+    internal var onBaitConsumed: ((String, Int) -> Unit)? = null
+
     init {
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled || FishingProfit.tracksBaitCost() }) { tick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerLineHud(this, display, preview = { listOf(baitLine("Carrot Bait", 412)) }, lines = ::lines)
     }
 
-    override fun onDisable() = clear()
+    override fun onDisable() {
+        bait.clear()
+        casts.clear()
+    }
 
     private fun tick(client: Minecraft) {
         if (client.level == null) return
         val player = client.player ?: return
         val now = nowMs()
         if (++ticks % SCAN_TICKS == 0) read(player, now)
+        if (!enabled) return
         val hook = player.fishing?.takeIf { it.isAlive }
         val cast = casts.update(hook?.id, null, now).cast
         if (cast && noBaitWarning.value && GsmMod.skyBlock.inSkyBlock && bait.cast(now) != null) {
@@ -64,6 +72,15 @@ internal object FishingBait : Feature(
         val holdingRod = GsmMod.skyBlock.inSkyBlock && player.mainHandItem.`is`(Items.FISHING_ROD)
         val stack = player.inventory.getItem(SLOT)
         val current = if (stack.isEmpty) null else SkyBlockItemUtil.metadata(stack).let { Bait.read(it.displayName, it.lore) }
+        if (current != null && lastBaitName == current.name) {
+            val prev = lastRemaining
+            if (prev != null && current.remaining in 0 until prev) {
+                onBaitConsumed?.invoke(current.name, prev - current.remaining)
+            }
+        }
+        lastBaitName = current?.name
+        lastRemaining = current?.remaining
+        if (!enabled) return
         val warning = bait.observe(holdingRod, current, now) as? BaitWatch.Warning.Changed ?: return
         if (!changeWarning.value) return
         ClientFeedback.sendTitle("bait changed", warning.to)
@@ -83,6 +100,8 @@ internal object FishingBait : Feature(
     private fun clear() {
         bait.clear()
         casts.clear()
+        lastRemaining = null
+        lastBaitName = null
         ticks = 0
     }
 

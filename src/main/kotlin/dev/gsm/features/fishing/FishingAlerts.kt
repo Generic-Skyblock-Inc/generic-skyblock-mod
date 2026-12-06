@@ -30,6 +30,9 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         toggle("bait_sack_disabled", "Bait Sack Disabled", true).describedAs("open your bait sack once to sync")
     }
     private val noArmor = group("Gear") { toggle("no_fishing_armor", "No Fishing Armor", true) }
+    private val failCast = group("Gear") { toggle("fail_cast", "Fail Cast Alert") }
+    private val missingRodPiece = group("Gear") { toggle("missing_rod_piece", "Missing Rod Part Warning") }
+    private val bottleCharged = group("Gear") { toggle("bottle_charged", "Bottle Charged Alert", true) }
     private val chumReady = group("Gear") { toggle("chum_bucket_ready", "Chum Bucket Full", true) }
     private val chumPickedUp = group("Gear") { toggle("chum_bucket_picked_up", "Chum Bucket Picked Up") }
     private val saltExpired = group("Gear") { toggle("salt_expired", "Salt Expired", true) }
@@ -38,6 +41,10 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private val outOfAir = group("World") { toggle("out_of_air", "Out of Air", true) }
     private val nessie = group("World") { toggle("nessie_destination", "Nessie Destination", true) }
     private val reindrake = group("World") { toggle("any_reindrake", "Any Reindrake") }
+    private val noTiki = group("World") { toggle("no_tiki", "No Tiki Armor Warning") }
+    private val playerDeath = group("World") { toggle("player_death", "Player Death While Fishing") }
+    private val lootshareAlert = group("World") { toggle("lootshare_alert", "Lootshare Drop Alert", true) }
+    private val jawbusAlert = group("World") { toggle("jawbus_alert", "Jawbus Invuln and Death Alert", true) }
     private val petMaxed = group("Pets") { toggle("pet_maxed", "Pet Maxed", true) }
     private val petPrice = group("Pets") { toggle("pet_maxed_price", "Maxed Pet Price", true) }
 
@@ -46,6 +53,14 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private val airWatch = AirWatch()
     private val nessieWatch = NessieWatch()
     private var baitSackWarned = false
+    private var rodPartWarned = false
+    private var noTikiWarned = false
+    private var castStartedAt: Long? = null
+    private var lastCatchAt: Long = 0L
+    private var jawbusAlive = false
+    private var jawbusSpawnedAt = 0L
+    private var jawbusSeenEntity = false
+    private var lastRodId: String? = null
     private var fishedAt: Long? = null
     private var fullBuckets = emptySet<Int>()
     private var ticks = 0
@@ -53,6 +68,15 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) chat(event) }
+        listen<FishingCatch>(GsmMod.events) { catch ->
+            lastCatchAt = catch.time
+            if (jawbusAlert.value && catch.creature == "Lord Jawbus") {
+                jawbusAlive = true
+                jawbusSpawnedAt = catch.time
+                jawbusSeenEntity = false
+                alert("lord jawbus spawned", "invulnerable")
+            }
+        }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
     }
 
@@ -60,7 +84,20 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
 
     private fun chat(event: ChatMessageEvent) {
         val plain = event.plain
+        val clean = cleanFishingText(plain)
         if (baitSack.value) BaitSackState.fromChat(plain)?.let(::baitSackChanged)
+        if (bottleCharged.value && FishingAlertsLogic.isBottleCharged(clean)) alert("bottle charged")
+        if (lootshareAlert.value && clean.startsWith("LOOT SHARE", ignoreCase = true)) {
+            alert("loot share", clean.removePrefix("LOOT SHARE").trim().take(36))
+        }
+        if (playerDeath.value && fishedRecently(nowMs()) && clean.startsWith("☠ ") && clean.contains(" was killed by ")) {
+            alert("player died", clean.removePrefix("☠ ").substringBefore(" was killed"))
+        }
+        if (jawbusAlert.value && jawbusAlive && ':' !in clean && clean.contains("Lord Jawbus") && clean.contains("slain", ignoreCase = true)) {
+            jawbusAlive = false
+            jawbusSeenEntity = false
+            alert("lord jawbus killed")
+        }
         if (chumPickedUp.value && ChumBucketState.pickedUp(plain)) alert("chum bucket picked up")
         if (saltExpired.value) SaltAlerts.expiredSalt(plain)?.let { alert("${it.lowercase()} expired") }
         if (reindrake.value && GsmMod.skyBlock.island == SkyBlockIsland.JERRYS_WORKSHOP) {
@@ -96,9 +133,48 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         val player = client.player ?: return
         val level = client.level ?: return
         val now = nowMs()
-        val hookInLiquid = OwnBobber.inLiquid(player.fishing)
+        val hook = player.fishing
+        val hookInLiquid = OwnBobber.inLiquid(hook)
+        if (hook != null && castStartedAt == null) castStartedAt = now
+        if (hook == null && castStartedAt != null) {
+            val dur = now - (castStartedAt ?: now)
+            castStartedAt = null
+            if (failCast.value && GsmMod.skyBlock.inSkyBlock && dur in 50L..450L && now - lastCatchAt > 1_000L &&
+                player.mainHandItem.`is`(Items.FISHING_ROD)
+            ) {
+                ClientFeedback.sendActionbar("fail cast")
+                ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), volume = 0.5f, pitch = 0.8f)
+            }
+        }
         if (hookInLiquid) fishedAt = now
         if (++ticks % CHECK_TICKS != 0) return
+        if (missingRodPiece.value && hookInLiquid && player.mainHandItem.`is`(Items.FISHING_ROD)) {
+            val meta = SkyBlockItemUtil.metadata(player.mainHandItem)
+            if (meta.id != lastRodId) {
+                lastRodId = meta.id
+                rodPartWarned = false
+            }
+            if (FishingAlertsLogic.hasMissingRodPart(meta.lore)) {
+                if (!rodPartWarned) {
+                    rodPartWarned = true
+                    alert("missing rod part")
+                }
+            } else {
+                rodPartWarned = false
+            }
+        }
+        if (noTiki.value && hookInLiquid && GsmMod.skyBlock.island == SkyBlockIsland.SPIDERS_DEN) {
+            val wornIds = ARMOR_SLOTS.mapNotNull { SkyBlockItemUtil.metadata(player.getItemBySlot(it)).id }
+            if (wornIds.none { "TIKI" in it }) {
+                if (!noTikiWarned) {
+                    noTikiWarned = true
+                    alert("no tiki armor")
+                }
+            } else {
+                noTikiWarned = false
+            }
+        }
+        if (jawbusAlive) checkJawbusAlive(level, player, now)
         if (baitSack.value) {
             readBaitSackMenu(client)
             checkBaitSack(client, player, hookInLiquid)
@@ -181,6 +257,26 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         }
     }
 
+    private fun checkJawbusAlive(level: ClientLevel, player: LocalPlayer, now: Long) {
+        val elapsed = now - jawbusSpawnedAt
+        if (elapsed > JAWBUS_TIMEOUT_MS) {
+            jawbusAlive = false
+            jawbusSeenEntity = false
+            return
+        }
+        val area = AABB.ofSize(player.position(), SCAN_SIZE, SCAN_SIZE, SCAN_SIZE)
+        val present = level.getEntitiesOfClass(ArmorStand::class.java, area) { stand ->
+            stand.isAlive && stand.hasCustomName() && stand.customName?.string?.contains("Lord Jawbus") == true
+        }.isNotEmpty()
+        if (present) {
+            jawbusSeenEntity = true
+        } else if (jawbusSeenEntity && elapsed > JAWBUS_GRACE_MS) {
+            jawbusAlive = false
+            jawbusSeenEntity = false
+            if (jawbusAlert.value) alert("lord jawbus killed")
+        }
+    }
+
     private fun hasRodInHotbar(player: LocalPlayer): Boolean =
         (0 until HOTBAR_SIZE).any { player.inventory.getItem(it).`is`(Items.FISHING_ROD) }
 
@@ -197,6 +293,13 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         airWatch.clear()
         nessieWatch.clear()
         baitSackWarned = false
+        rodPartWarned = false
+        noTikiWarned = false
+        castStartedAt = null
+        jawbusAlive = false
+        jawbusSpawnedAt = 0L
+        jawbusSeenEntity = false
+        lastRodId = null
         fishedAt = null
         fullBuckets = emptySet()
         ticks = 0
@@ -207,7 +310,31 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private const val SCAN_SIZE = 64.0
     private const val NAMEPLATE_RANGE = 3.0
     private const val RECENT_FISHING_MS = 300_000L
+    private const val JAWBUS_GRACE_MS = 3_000L
+    private const val JAWBUS_TIMEOUT_MS = 120_000L
     private const val NESSIE = "Nessie"
     private val AIR_ISLANDS = setOf(SkyBlockIsland.GALATEA, SkyBlockIsland.TORRHUS_CANYON)
     private val ARMOR_SLOTS = listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
+}
+
+internal object FishingAlertsLogic {
+    private val missingPartPatterns = listOf(
+        Regex("""\b(?:Hook|Line|Sinker)\s+NONE\b""", RegexOption.IGNORE_CASE),
+        Regex("""\bNo\s+(?:Hook|Line|Sinker)\b""", RegexOption.IGNORE_CASE),
+    )
+
+    private val bottleChargedPatterns = listOf(
+        Regex("""bottle of (?:thunder|storm|hurricane) has fully charged""", RegexOption.IGNORE_CASE),
+        Regex("""(?:thunder|storm in a|hurricane in a) bottle is now full""", RegexOption.IGNORE_CASE),
+    )
+
+    fun hasMissingRodPart(lore: List<String>): Boolean = lore.any { raw ->
+        val clean = cleanFishingText(raw)
+        missingPartPatterns.any { it.containsMatchIn(clean) }
+    }
+
+    fun isBottleCharged(clean: String): Boolean {
+        if (':' in clean) return false
+        return bottleChargedPatterns.any { it.containsMatchIn(clean) }
+    }
 }

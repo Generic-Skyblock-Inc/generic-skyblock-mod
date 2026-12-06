@@ -17,6 +17,7 @@ import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.entity.projectile.FishingHook
 import net.minecraft.world.phys.AABB
 
@@ -25,6 +26,8 @@ internal object FishingCleanup : Feature(
     "fishing_cleanup", "Fishing Cleanup", "hides other players fishing clutter and mutes loud sounds", Category.FISHING,
 ) {
     private val hideOthersBobbers = toggle("hide_others_bobbers", "Hide Other Players Bobbers")
+    private val hideNearbyPlayers = toggle("hide_nearby_players", "Hide Nearby Players While Fishing")
+    private val hidePlayerRadius = slider("hide_player_radius", "Hide Player Radius", 8.0, 2.0..24.0, visibleWhen = { hideNearbyPlayers.value })
     private val hideChumBuckets = toggle("hide_chum_buckets", "Hide Other Players Chum Buckets")
     private val muteBanshee = toggle("mute_banshee", "Mute Banshee Screams")
     private val muteJadeDragon = toggle("mute_jade_dragon", "Mute Jade Dragon")
@@ -68,6 +71,13 @@ internal object FishingCleanup : Feature(
             is ArmorStand -> if (entity.id in chumStands || hidesTadgang(entity)) check.hide()
             is FishingHook -> if (hideOthersBobbers.value && GsmMod.skyBlock.inSkyBlock &&
                 entity.playerOwner !== Minecraft.getInstance().player) check.hide()
+            is Player -> if (hideNearbyPlayers.value && GsmMod.skyBlock.inSkyBlock && FishingSessionState.isFishing()) {
+                val self = Minecraft.getInstance().player ?: return
+                val radius = hidePlayerRadius.value
+                if (entity !== self && entity.uuid.version() == 4 && entity.distanceToSqr(self) <= radius * radius) {
+                    check.hide()
+                }
+            }
         }
     }
 

@@ -43,7 +43,37 @@ internal object FishingTrackers : Feature(
     private var sessionProfile: FishingProfileData? = null
     private var fishedAt: Long? = null
     private var hotspotAt: Long? = null
+    private var cocoonedCount = 0
+    private var lastRareName: String? = null
+    private var lastRareSince: Int = 0
     private var ticks = 0
+
+    internal fun partyStatReply(kind: String): String? {
+        val data = sessionProfile
+        return when (kind.lowercase()) {
+            "since" -> {
+                val area = (current() as? TrackerChoice.Area)?.area ?: return "no active fishing area"
+                val counts = data?.areas?.get(area.name) ?: return "no catches recorded for ${area.label}"
+                val summary = area.creatures.take(3).joinToString(", ") { c ->
+                    val since = counts.creatures[c.name]?.since ?: 0
+                    "${c.name}: $since"
+                }
+                "catches since (${area.label}): $summary"
+            }
+            "streak" -> lastRareName?.let { "$it: $lastRareSince catches" } ?: "no rare catch streak yet"
+            "sc" -> "cocooned: $cocoonedCount"
+            "drop" -> {
+                val area = (current() as? TrackerChoice.Area)?.area ?: return "no active drop tracker"
+                val counts = data?.areas?.get(area.name) ?: return "no drops recorded"
+                val summary = area.drops.joinToString(", ") { d ->
+                    val c = counts.drops[d.item]
+                    "${d.item}: ${c?.count ?: 0} (${c?.since ?: 0} since)"
+                }
+                summary.ifEmpty { "no tracked drops for ${area.label}" }
+            }
+            else -> null
+        }
+    }
 
     init {
         action("reset_shown", "Reset Shown Tracker", ::resetShown)
@@ -58,7 +88,12 @@ internal object FishingTrackers : Feature(
         HudManager.registerLineHud(this, display, preview = ::previewLines) { lines(nowMs()) }
     }
 
-    override fun onDisable() = leaveWorld()
+    override fun onDisable() {
+        leaveWorld()
+        cocoonedCount = 0
+        lastRareName = null
+        lastRareSince = 0
+    }
 
     private fun profile(): FishingProfileData? =
         FishingProfiles.current()?.also(::selectProfile)
@@ -68,6 +103,9 @@ internal object FishingTrackers : Feature(
         saveMagmaElapsed()
         sessionProfile = data
         hotspotAt = null
+        cocoonedCount = 0
+        lastRareName = null
+        lastRareSince = 0
         sessionTreasure.reset()
         sessionMagma.reset()
         magmaClock.reset()
@@ -88,7 +126,13 @@ internal object FishingTrackers : Feature(
         FishingArea.of(island)?.let { area ->
             val counts = data.areas.getOrPut(area.name) { AreaCounts() }
             val context = CatchContext(inHotspot = hotspotAt?.let { catch.time - it in 0..HOTSPOT_MEMORY_MS } == true, GsmMod.skyBlock.area)
-            AreaTracking.caught(area, counts, catch.creature, catch.quantity, context, System.currentTimeMillis()).forEach(::announce)
+            AreaTracking.caught(area, counts, catch.creature, catch.quantity, context, System.currentTimeMillis()).forEach { note ->
+                if (note is TrackerNote.Creature) {
+                    lastRareName = note.name
+                    lastRareSince = note.took
+                }
+                announce(note)
+            }
         }
         if (island == SkyBlockIsland.CRYSTAL_HOLLOWS && catch.creature in FishingTrackerParsers.magmaFieldsCreatures) {
             magmaClock.activity(catch.time)
@@ -99,6 +143,10 @@ internal object FishingTrackers : Feature(
     }
 
     private fun chat(plain: String) {
+        val clean = cleanFishingText(plain)
+        if (':' !in clean && clean.contains("cocooned", ignoreCase = true) && FishingSessionState.isFishing()) {
+            cocoonedCount++
+        }
         FishingTrackerParsers.treasureTier(plain)?.let { tier ->
             val data = profile() ?: return
             sessionTreasure.record(tier)
@@ -142,7 +190,7 @@ internal object FishingTrackers : Feature(
         if (++ticks % SCAN_TICKS != 0) return
         if (fishedAt != null) profile()
         syncMagmaElapsed()
-        if (hook == null || GsmMod.skyBlock.island != SkyBlockIsland.CRIMSON_ISLE || !OwnBobber.inLiquid(hook)) return
+        if (hook == null || !GsmMod.skyBlock.inSkyBlock || !OwnBobber.inLiquid(hook)) return
         val inHotspot = level.getEntitiesOfClass(ArmorStand::class.java, hook.boundingBox.inflate(HOTSPOT_RANGE)) {
             it.isAlive && it.hasCustomName() && FishingSpotsLogic.isHotspotName(it.customName?.string.orEmpty())
         }.isNotEmpty()
@@ -219,6 +267,7 @@ internal object FishingTrackers : Feature(
             val counter = counts.drops[drop.item] ?: DropCounter()
             add(dropLine(drop.item, counter.count, counter.since, drop.source, counter.lastAt?.let { now - it }))
         }
+        if (cocoonedCount > 0) add(HudText.line("Cocooned", numbers.format(cocoonedCount), HudText.WARN))
     }
 
     private fun creatureLine(name: String, since: Int, average: Int?, agoMs: Long?): HudLine = HudLine(

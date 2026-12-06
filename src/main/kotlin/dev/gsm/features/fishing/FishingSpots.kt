@@ -2,7 +2,9 @@ package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ItemUseEvent
 import dev.gsm.core.event.ParticlePacketTap
+import dev.gsm.core.event.ParticleSpawnCheck
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
@@ -10,8 +12,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ChatMessageFormat
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -20,11 +24,14 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.sounds.SoundEvents
+import net.minecraft.util.ARGB
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
+import kotlin.math.roundToInt
 
 @GsmFeature
 internal object FishingSpots : Feature(
@@ -37,19 +44,51 @@ internal object FishingSpots : Feature(
     private val hotspotFound = group("Hotspots") { toggle("hotspot_found", "Found Alert", true) }
     private val hotspotGone = group("Hotspots") { toggle("hotspot_gone", "Gone Alert", true) }
     private val hotspotWaypoint = group("Hotspots") { toggle("hotspot_waypoint", "Waypoint", true) }
+    private val hotspotCircle = group("Hotspots") { toggle("hotspot_circle", "Circle and Column", true) }
+    private val hideSpotParticles = group("Hotspots") { toggle("hide_spot_particles", "Hide Hotspot Particles") }
+    private val radarGuess = group("Hotspot Radar") {
+        toggle("radar_guess", "Hotspot Radar Guessing", true).describedAs("fits radar particles into a line and marks the likely hotspot")
+    }
+    private val radarHideParticles = group("Hotspot Radar") { toggle("radar_hide_particles", "Replace Radar Particles with Line") }
+    private val radarColor = group("Hotspot Radar") { color("radar_color", "Radar Line Color", 0xFF55FFFF.toInt()) }
     private val wormholeFinder = group("Wormholes") {
         toggle("wormhole_finder", "Wormhole Finder", true).describedAs("marks wormholes on lotus atoll")
     }
+    private val wormholeGone = group("Wormholes") { toggle("wormhole_gone", "Wormhole Gone Alert", true) }
 
     private val logger = LoggerFactory.getLogger("GSM Fishing Spots")
     private val particleTap = ParticlePacketTap(logger, "wormhole")
     private val hotspots = HotspotTracker()
     private val wormholes = WormholeClusters()
+    private val radar = HotspotRadarGuesser()
     private var shownWormholes = emptyList<Vec3>()
     private var ticks = 0
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
+        listen<ItemUseEvent>(GsmMod.events) { event ->
+            if (!radarGuess.value || event.hand != InteractionHand.MAIN_HAND) return@listen
+            val id = SkyBlockItemUtil.metadata(event.player.mainHandItem).id
+            if (id == "HOTSPOT_RADAR" || event.player.mainHandItem.hoverName.string.contains("Hotspot Radar", ignoreCase = true)) {
+                radar.arm(nowMs())
+            }
+        }
+        listen<ParticleSpawnCheck>(GsmMod.events) { check ->
+            val now = nowMs()
+            val pos = Vec3(check.x, check.y, check.z)
+            if (radarGuess.value && radar.isArmed(now) && check.particle.type in RADAR_PARTICLES) {
+                val player = Minecraft.getInstance().player
+                if (player != null && radar.observeParticle(player.eyePosition, pos, GsmMod.skyBlock.island, now)) {
+                    if (radarHideParticles.value) check.cancel()
+                    return@listen
+                }
+            }
+            if (hideSpotParticles.value && check.particle.type in SPOT_PARTICLES) {
+                if (hotspots.hotspots.any { it.position.distanceToSqr(pos) <= FishingSpotsLogic.HOTSPOT_RADIUS * FishingSpotsLogic.HOTSPOT_RADIUS }) {
+                    check.cancel()
+                }
+            }
+        }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
@@ -64,8 +103,14 @@ internal object FishingSpots : Feature(
             particleTap.detach()
             wormholes.clear()
         }
-        shownWormholes = wormholes.visible(nowMs())
-        if (!hasRodInHotbar(player) || !hotspotFound.value && !hotspotGone.value && !hotspotWaypoint.value) {
+        val now = nowMs()
+        val goneWormholes = wormholes.expireAndReportGone(now, player.position())
+        if (wormholeGone.value && goneWormholes.isNotEmpty()) {
+            ClientFeedback.sendTitle("wormhole gone", stay = 20)
+            ClientFeedback.sendClientMessage("wormhole expired nearby")
+        }
+        shownWormholes = wormholes.visible(now)
+        if (!hasRodInHotbar(player) || !hotspotFound.value && !hotspotGone.value && !hotspotWaypoint.value && !hideSpotParticles.value) {
             hotspots.clear()
             return
         }
@@ -108,21 +153,41 @@ internal object FishingSpots : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
+        val now = nowMs()
         val shownHotspots = if (hotspotWaypoint.value) hotspots.hotspots else emptyList()
-        if (shownHotspots.isEmpty() && shownWormholes.isEmpty()) return
+        val prediction = if (radarGuess.value) radar.activePrediction(now) else null
+        if (shownHotspots.isEmpty() && shownWormholes.isEmpty() && prediction == null) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         WorldRenderUtil.drawGizmos(event.context) {
             for (hotspot in shownHotspots) {
                 val center = hotspot.position
-                WorldRenderUtil.emitBox(this, AABB(center.x - 0.5, center.y - 1.0, center.z - 0.5,
-                    center.x + 0.5, center.y, center.z + 0.5), HOTSPOT_COLOR)
+                if (hotspotCircle.value) {
+                    val surfaceY = center.y - 0.9
+                    WorldRenderUtil.emitCircle(this, center.x, surfaceY, center.z, FishingSpotsLogic.HOTSPOT_RADIUS, 32, HOTSPOT_COLOR, 2f)
+                    WorldRenderUtil.emitCircleSurface(this, center.x, surfaceY, center.z, FishingSpotsLogic.HOTSPOT_RADIUS, 32, ColorUtil.withAlpha(HOTSPOT_COLOR, 0x26))
+                    WorldRenderUtil.emitColumn(this, center.x, surfaceY, surfaceY + 4.0, center.z, 0.35, 12, ColorUtil.withAlpha(HOTSPOT_COLOR, 0x30))
+                } else {
+                    WorldRenderUtil.emitBox(this, AABB(center.x - 0.5, center.y - 1.0, center.z - 0.5,
+                        center.x + 0.5, center.y, center.z + 0.5), HOTSPOT_COLOR)
+                }
                 WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 1.0, center.z,
                     "hotspot: ${hotspot.buff}", HOTSPOT_COLOR, maxDistanceSq = LABEL_RANGE * LABEL_RANGE)
             }
             for (center in shownWormholes) {
-                WorldRenderUtil.emitBox(this, AABB.ofSize(center, 1.0, 1.0, 1.0), WORMHOLE_COLOR)
+                WorldRenderUtil.emitCircle(this, center.x, center.y, center.z, FishingSpotsLogic.WORMHOLE_RADIUS, 24, WORMHOLE_COLOR, 2f)
+                WorldRenderUtil.emitCircleSurface(this, center.x, center.y, center.z, FishingSpotsLogic.WORMHOLE_RADIUS, 24, ColorUtil.withAlpha(WORMHOLE_COLOR, 0x2A))
+                WorldRenderUtil.emitColumn(this, center.x, center.y, center.y + 3.5, center.z, 0.4, 12, ColorUtil.withAlpha(WORMHOLE_COLOR, 0x36))
                 WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 1.0, center.z,
                     "wormhole", WORMHOLE_COLOR, maxDistanceSq = LABEL_RANGE * LABEL_RANGE)
+            }
+            if (prediction != null) {
+                val base = ARGB.opaque(radarColor.value)
+                val alpha = ((1.0 - (now - prediction.createdAt).toDouble() / 12_000.0).coerceIn(0.15, 1.0) * 255.0).roundToInt()
+                WorldRenderUtil.emitPolyline(this, listOf(prediction.origin, prediction.end), ColorUtil.withAlpha(base, alpha), lineWidth = 2.5f)
+                prediction.predictedHotspot?.let { spot ->
+                    WorldRenderUtil.emitCircle(this, spot.x, spot.y, spot.z, FishingSpotsLogic.HOTSPOT_RADIUS, 24, base, 2f)
+                    WorldRenderUtil.emitDistanceText(this, camera, spot.x, spot.y + 1.5, spot.z, "likely hotspot", base)
+                }
             }
         }
     }
@@ -148,6 +213,7 @@ internal object FishingSpots : Feature(
         particleTap.detach()
         hotspots.clear()
         wormholes.clear()
+        radar.clear()
         shownWormholes = emptyList()
         ticks = 0
     }
@@ -158,4 +224,8 @@ internal object FishingSpots : Feature(
     private const val LABEL_RANGE = 128.0
     private const val HOTSPOT_COLOR = 0xFFFF55FF.toInt()
     private const val WORMHOLE_COLOR = 0xFFAA00AA.toInt()
+    private val RADAR_PARTICLES = setOf(
+        ParticleTypes.FLAME, ParticleTypes.DUST, ParticleTypes.END_ROD,
+    )
+    private val SPOT_PARTICLES = setOf(ParticleTypes.DUST, ParticleTypes.FLAME, ParticleTypes.SMOKE, ParticleTypes.BUBBLE)
 }

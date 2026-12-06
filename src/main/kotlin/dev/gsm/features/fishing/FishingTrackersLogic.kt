@@ -18,6 +18,7 @@ internal enum class FishingArea(
     val creatures: List<TrackedCreature>,
     val drops: List<TrackedDrop> = emptyList(),
     val counted: Set<String>? = null,
+    val extraIslands: Set<SkyBlockIsland> = emptySet(),
 ) {
     BAYOU("bayou", SkyBlockIsland.BACKWATER_BAYOU, listOf(TrackedCreature("Titanoboa")),
         listOf(TrackedDrop("Titanoboa Shed", "Titanoboa"), TrackedDrop("Snake Eyes", "Titanoboa"))),
@@ -38,10 +39,20 @@ internal enum class FishingArea(
     LOTUS("lotus atoll", SkyBlockIsland.LOTUS_ATOLL, listOf(TrackedCreature("Puddle Jumper"), TrackedCreature("Frog Prince")),
         listOf(TrackedDrop("Prince's Crown Jewel", "Frog Prince"))),
     MOONGLADE("moonglade marsh", SkyBlockIsland.GALATEA, listOf(TrackedCreature("The Loch Emperor"), TrackedCreature("Nessie"))),
-    TORRHUS("torrhus canyon", SkyBlockIsland.TORRHUS_CANYON, listOf(TrackedCreature("Silkbreeze"), TrackedCreature("Giant Isopod")));
+    TORRHUS("torrhus canyon", SkyBlockIsland.TORRHUS_CANYON, listOf(TrackedCreature("Silkbreeze"), TrackedCreature("Giant Isopod"))),
+    WATER_HOTSPOTS(
+        "water hotspots", SkyBlockIsland.SPIDERS_DEN,
+        listOf(
+            TrackedCreature("Alligator", CatchScope.HOTSPOT),
+            TrackedCreature("Blue Ringed Octopus", CatchScope.HOTSPOT),
+            TrackedCreature("Wiki Tiki", CatchScope.HOTSPOT),
+        ),
+        listOf(TrackedDrop("Tiki Mask", "Wiki Tiki")),
+        extraIslands = setOf(SkyBlockIsland.HUB),
+    );
 
     companion object {
-        fun of(island: SkyBlockIsland): FishingArea? = entries.firstOrNull { it.island == island }
+        fun of(island: SkyBlockIsland): FishingArea? = entries.firstOrNull { it.island == island || island in it.extraIslands }
     }
 }
 
