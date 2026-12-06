@@ -35,13 +35,15 @@ internal object RareDropPopups : Feature(
 ) {
     private const val RETIRED_Y_OFFSET = "y_offset"
     private const val DEFAULT_TOP = 80f
+    private const val COINS_PER_MILLION = 1_000_000.0
 
     private val minTier = group("Filter") {
-        dropdown("min_tier", "Minimum Tier", RareDropParser.MinimumTier.entries.map { it.label }, RareDropParser.MinimumTier.RARE.label)
+        dropdown("min_tier", "Minimum Tier", RareDropParser.MinimumTier.entries.map { it.label }, RareDropParser.Filter.DEFAULT.minimumTier.label)
             .describedAs("hides lower drops")
     }
     private val minValue = group("Filter") {
-        slider("min_value", "Minimum Value", 0.0, 0.0..100.0).describedAs("in millions, hides cheaper priced drops")
+        slider("min_value", "Minimum Value", RareDropParser.Filter.DEFAULT.minimumValue / COINS_PER_MILLION, 0.0..100.0)
+            .describedAs("in millions, hides cheaper priced drops")
     }
     private val duration = group("Display") { slider("duration_sec", "Duration in Seconds", 6.0, 2.0..15.0) }
     internal val position = group("Display") {
@@ -79,7 +81,7 @@ internal object RareDropPopups : Feature(
         val index = NeuRepo.index
         val ids = RareDropParser.marketIds(drop, index?.itemsNamed(drop.item)?.map { it.id }.orEmpty())
         val value = RareDropParser.estimateValue(drop, ids, GsmMod.prices.currentSnapshot())
-        val filter = RareDropParser.Filter(RareDropParser.MinimumTier.parse(minTier.value), minValue.value * 1_000_000)
+        val filter = RareDropParser.Filter(RareDropParser.MinimumTier.parse(minTier.value), minValue.value * COINS_PER_MILLION)
         if (filter.shows(drop, value)) {
             val icon = index?.let { repo -> ids.firstOrNull { repo.item(it) != null }?.let { RepoItemStacks.stack(repo, it) } }
             RareDropCards.show(drop, value, icon?.takeUnless(ItemStack::isEmpty), (duration.value * 1_000).toLong())

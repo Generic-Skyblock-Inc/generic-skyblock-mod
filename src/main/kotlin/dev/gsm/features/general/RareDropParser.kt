@@ -41,6 +41,10 @@ internal object RareDropParser {
     data class Filter(val minimumTier: MinimumTier, val minimumValue: Double) {
         fun shows(drop: Drop, value: Double?): Boolean =
             drop.tier.rank >= minimumTier.rank && (value == null || minimumValue <= 0.0 || value >= minimumValue)
+
+        companion object {
+            val DEFAULT = Filter(MinimumTier.RARE, 1_000_000.0)
+        }
     }
 
     data class Drop(
