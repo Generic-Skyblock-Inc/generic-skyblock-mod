@@ -19,9 +19,11 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.HotmLogic.PerkState
 import dev.gsm.features.mining.HotmPresetsLogic.Toggle
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawFittedSlotBadge
+import dev.gsm.util.formatCoins
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
@@ -33,6 +35,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundEvents
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -42,24 +45,49 @@ internal object HotmHelper : Feature(
 ) {
     private val highlightPerks = toggle("highlight_perks", "Highlight Perks", true)
     private val showLevels = toggle("show_levels", "Show Perk Levels", true)
+    private val showMaxedGold = toggle("show_maxed_gold", "Gold Badge on Maxed Perks", true)
     private val highlightTokens = toggle("highlight_tokens", "Highlight Tokens", true)
     private val powderTooltip = toggle("powder_tooltip", "Powder Cost in Tooltip", true)
+    private val upgradeReminder = toggle("upgrade_reminder", "Perk Upgrade Reminder", true)
+        .describedAs("open /hotm to load upgrade costs")
     private val presetHighlights = group(PRESETS) {
         toggle("preset_highlights", "Preset Highlights", true).describedAs("/gsm hotm save or load a perk layout")
     }
 
     private val layout = HotmPresetsLogic.Layout()
+    private val reminder = HotmReminder()
+    private var lastBalances: Map<MiningSuiteLogic.Powder, Long> = emptyMap()
     private var layoutProfile: String? = null
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
         listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
-        listen<TabListUpdateEvent>(GsmMod.events) { MiningProfileStore.observeTab(it.lines) }
+        listen<TabListUpdateEvent>(GsmMod.events) { event ->
+            MiningProfileStore.observeTab(event.lines)
+            val balances = MiningSuiteLogic.powderBalances(event.lines)
+            if (balances.isNotEmpty()) {
+                lastBalances = balances
+                if (upgradeReminder.value) {
+                    for (ready in reminder.observeBalances(balances)) {
+                        PopupManager.banner(
+                            "hotm perk ready",
+                            "${ready.name} costs ${formatCoins(ready.cost.toDouble())} ${ready.powder.label.lowercase()}",
+                            sound = SoundEvents.PLAYER_LEVELUP,
+                            tag = "mining_hotm_${ready.powder.name}",
+                        )
+                    }
+                }
+            }
+        }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) MiningProfileStore.observeChat(event.plain)
         }
         GsmMod.events.subscribe<WorldChangeEvent> { MiningProfileStore.worldChanged() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { MiningProfileStore.disconnected() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            MiningProfileStore.disconnected()
+            reminder.reset()
+            lastBalances = emptyMap()
+        }
     }
 
     private fun inMenu(screen: Any?) =
@@ -84,20 +112,26 @@ internal object HotmHelper : Feature(
         if (highlightTokens.value && tokens != null && tokensLeft > 0) {
             event.highlightSlot(tokens.first, HudText.AQUA, tokensLeft.toString(), fillAlpha = 0x50)
         }
+        val menuUpgrades = mutableListOf<HotmReminder.Upgrade>()
         for (slot in slots) {
             if (slot.item.isEmpty) continue
             val metadata = SkyBlockItemUtil.metadata(slot.item)
             val perk = HotmLogic.slot(metadata.lore)
             val state = perk.state ?: continue
             layout.read(metadata.displayName, state)
+            val knownPerk = HotmLogic.perk(metadata.displayName)
+            if (knownPerk != null && perk.level != null && perk.level < knownPerk.maxLevel && state != PerkState.LOCKED) {
+                menuUpgrades += HotmReminder.Upgrade(metadata.displayName, knownPerk.powder, knownPerk.costFor(perk.level + 1))
+            }
             val toggle = preset?.let { HotmPresetsLogic.toggle(state, metadata.displayName, it) }
             if (toggle != null) {
                 val color = if (toggle == Toggle.TURN_ON) PRESET_ON_COLOR else PRESET_OFF_COLOR
                 event.highlightSlot(slot, color, toggle.label, fillAlpha = 0x70)
                 continue
             }
-            val maxLevel = perk.maxLevel ?: HotmLogic.perk(metadata.displayName)?.maxLevel
-            val level = perk.level?.takeIf { showLevels.value && state != PerkState.LOCKED && it != maxLevel }?.toString()
+            val maxLevel = perk.maxLevel ?: knownPerk?.maxLevel
+            val isMaxed = perk.level != null && maxLevel != null && perk.level >= maxLevel
+            val level = perk.level?.takeIf { showLevels.value && state != PerkState.LOCKED && (!isMaxed || showMaxedGold.value) }?.toString()
             val color = when (state) {
                 PerkState.ENABLED -> HudText.GREEN
                 PerkState.DISABLED -> HudText.RED
@@ -108,9 +142,13 @@ internal object HotmHelper : Feature(
             else highlightPerks.value || state == PerkState.UNLOCKABLE && highlightTokens.value
             if (highlight) event.highlightSlot(slot, color)
             if (level != null) {
-                drawFittedSlotBadge(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), level, HudText.YELLOW)
+                drawFittedSlotBadge(
+                    event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot),
+                    level, if (isMaxed) MAXED_COLOR else HudText.YELLOW,
+                )
             }
         }
+        if (menuUpgrades.isNotEmpty()) reminder.observeMenu(menuUpgrades, lastBalances)
     }
 
     private fun syncLayoutProfile() {
@@ -118,6 +156,8 @@ internal object HotmHelper : Feature(
         if (profile == layoutProfile) return
         layoutProfile = profile
         layout.clear()
+        reminder.reset()
+        lastBalances = emptyMap()
     }
 
     private fun tooltip(event: TooltipEvent) {
@@ -126,9 +166,14 @@ internal object HotmHelper : Feature(
         val perk = HotmLogic.perk(metadata.displayName) ?: return
         val level = HotmLogic.slot(metadata.lore).level ?: return
         val powder = perk.powder.label.lowercase()
-        event.lines.add(line("spent: ${number(perk.spentAt(level))} $powder"))
+        val progress = "%.1f".format(Locale.US, perk.progressPercent(level))
+        event.lines.add(line("spent: ${number(perk.spentAt(level))} $powder ($progress%)"))
         if (level < perk.maxLevel) {
             event.lines.add(line("next level: ${number(perk.costFor(level + 1))} $powder"))
+            val steps = minOf(10, perk.maxLevel - level)
+            if (steps > 1) {
+                event.lines.add(line("next ${steps}x: ${number(perk.costForMultiple(level, steps))} $powder"))
+            }
             event.lines.add(line("to max: ${number(perk.costToMax(level))} $powder"))
         }
     }
@@ -214,6 +259,7 @@ internal object HotmHelper : Feature(
     private const val NAME_ARGUMENT = "name"
     private const val NO_PROFILE = "profile not known yet, try again in a moment"
     private const val LOCKED_COLOR = 0xFF555555.toInt()
+    private const val MAXED_COLOR = 0xFFFFAA00.toInt()
     private const val PRESET_ON_COLOR = 0xFF55FF55.toInt()
     private const val PRESET_OFF_COLOR = 0xFFFF5555.toInt()
 }

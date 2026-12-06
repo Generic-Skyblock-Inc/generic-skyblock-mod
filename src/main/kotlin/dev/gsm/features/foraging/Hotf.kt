@@ -5,6 +5,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -19,9 +20,13 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
+import java.text.NumberFormat
+import java.util.Locale
 
 @GsmFeature
 internal object Hotf : Feature(
@@ -29,9 +34,11 @@ internal object Hotf : Feature(
 ) {
     private val perkLevels = toggle("hotf_levels", "Perk Levels", true)
     private val highlightAffordable = toggle("hotf_highlight", "Highlight Affordable Perks", true)
+    private val tooltipDetails = toggle("tooltip_details", "Progress and 10x Estimate in Tooltip", true)
     private val upgradeReminder = toggle("hotf_reminder", "Perk Upgrade Reminder", true).describedAs("open heart of the forest to load costs")
 
     private val reminder = HotfReminder()
+    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var ticks = 0
 
     init {
@@ -40,6 +47,7 @@ internal object Hotf : Feature(
             if (GsmMod.skyBlock.inSkyBlock) event.lines.firstNotNullOfOrNull(HotfLogic::whispers)?.let(::observeWhispers)
         }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderMenu)
+        listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
         GsmMod.events.subscribe<WorldChangeEvent> { ticks = 0 }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             reminder.reset()
@@ -78,6 +86,24 @@ internal object Hotf : Feature(
             if (perkLevels.value) {
                 drawFittedSlotBadge(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), perk.level.toString(),
                     if (perk.cost == null) MAXED else HudText.WHITE, topLeft = false)
+            }
+        }
+    }
+
+    private fun tooltip(event: TooltipEvent) {
+        if (!tooltipDetails.value || !GsmMod.skyBlock.inSkyBlock) return
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
+        if (screen.title.string != HotfLogic.MENU_TITLE) return
+        val item = SkyBlockItemUtil.metadata(event.stack)
+        val perk = HotfLogic.perk(item.displayName, item.lore) ?: return
+        val maxLevel = HotfLogic.maxLevel(item.lore)
+        maxLevel?.let { HotfLogic.progressPercent(perk.level, it) }?.let { pct ->
+            event.lines.add(Component.literal("progress: ${"%.1f".format(Locale.US, pct)}%").withStyle(ChatFormatting.GRAY))
+        }
+        HotfLogic.estimateMultiCost(perk, maxLevel, 10)?.let { est ->
+            val steps = maxLevel?.let { minOf(10, (it - perk.level).coerceAtLeast(1)) } ?: 10
+            if (steps > 1) {
+                event.lines.add(Component.literal("est ${steps}x: ~${numbers.format(est)} whispers").withStyle(ChatFormatting.GRAY))
             }
         }
     }

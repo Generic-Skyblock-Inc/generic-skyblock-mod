@@ -8,6 +8,8 @@ import kotlin.math.abs
 internal object CommissionWaypointsLogic {
     enum class Region { DWARVEN, GLACITE }
 
+    enum class MenuStatus { COMPLETED, IN_PROGRESS, NOT_STARTED }
+
     data class Spot(val label: String, val position: Position, val color: Int, val done: Boolean)
 
     private enum class Site(val label: String, val region: Region, val color: Int, val positions: List<Position>) {
@@ -46,9 +48,26 @@ internal object CommissionWaypointsLogic {
         else -> null
     }
 
+    private val menuProgressPattern = Regex("""^Progress:\s*(\d+(?:\.\d+)?)%$""", RegexOption.IGNORE_CASE)
+
     fun isDone(progress: String): Boolean = progress.trim().equals("DONE", ignoreCase = true)
 
-    fun isCompletedInMenu(lore: List<String>): Boolean = lore.any { stripFormatting(it).trim() == "COMPLETED" }
+    fun menuStatus(lore: List<String>): MenuStatus? {
+        for (raw in lore) {
+            val line = stripFormatting(raw).trim()
+            if (line == "COMPLETED") return MenuStatus.COMPLETED
+            val match = menuProgressPattern.matchEntire(line) ?: continue
+            val percent = match.groupValues[1].toDoubleOrNull() ?: continue
+            return when {
+                percent >= 100.0 -> MenuStatus.COMPLETED
+                percent > 0.0 -> MenuStatus.IN_PROGRESS
+                else -> MenuStatus.NOT_STARTED
+            }
+        }
+        return null
+    }
+
+    fun isCompletedInMenu(lore: List<String>): Boolean = menuStatus(lore) == MenuStatus.COMPLETED
 
     data class MobInfo(val type: String, val name: String, val maxHealth: Float)
 

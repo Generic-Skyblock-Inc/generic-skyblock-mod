@@ -2,8 +2,6 @@ package dev.gsm.features.slayers
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.slayers.SlayerBossLogic.Attunement
 import dev.gsm.features.slayers.SlayerBossLogic.Demon
@@ -19,17 +17,13 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
-import dev.gsm.util.ColorUtil
 import dev.gsm.util.SkyBlockNumbers
-import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
-import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.LivingEntity
-import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.Blaze
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
@@ -46,7 +40,6 @@ internal object InfernoSlayer : SlayerFightFeature(
     private const val SPIRIT_COLOR = 0xFFF7F5FF.toInt()
     private const val CRYSTAL_COLOR = 0xFF58E4FF.toInt()
     private const val HEALTH_COLOR = HudText.RED
-    private const val SHIELD_SCAN_INTERVAL_TICKS = 3
 
     private val attunementsAndPillars = toggle("blaze_helpers", "Attunements and Fire Pillars", true)
     private val firePitsWarning = toggle("fire_pits_warning", "Fire Pits Warning", true)
@@ -56,6 +49,9 @@ internal object InfernoSlayer : SlayerFightFeature(
         .describedAs("colours the boss and demons by dagger attunement")
 
     private val pillarHighlight = Highlight(Shape.PILLAR) { PILLAR_COLOR.takeIf { enabled && attunementsAndPillars.value } }
+    private val shieldHighlights = Shield.entries.associateWith { shield ->
+        Highlight(Shape.NAMETAG) { shield.color.takeIf { enabled && attunementHighlights.value } }
+    }
 
     private var lastAttunement: Attunement? = null
     private var lastPillar: FirePillar? = null
@@ -63,15 +59,11 @@ internal object InfernoSlayer : SlayerFightFeature(
     private var demonsSinceMs: Long? = null
     private var currentAttunement: Attunement? = null
     private val firePits = SlayerBossLogic.FirePits()
-    private var shieldScanDelay = 0
 
-    @Volatile
-    private var shields = emptyMap<LivingEntity, Shield>()
+    override val scansWithoutBoss: Boolean get() = attunementHighlights.value
 
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
-        listen<ClientTickEvent>(GsmMod.events) { event -> scanShields(event.client) }
-        listen<WorldRenderEvent>(GsmMod.events, handler = ::renderShields)
     }
 
     private fun onChat(event: ChatMessageEvent) {
@@ -81,8 +73,14 @@ internal object InfernoSlayer : SlayerFightFeature(
         }
     }
 
+    override fun mobsScanned(scan: SlayerFight.MobScan) {
+        if (!attunementHighlights.value) return
+        applyShieldHighlights(scan.nearby, scan.tags, scan.highlights)
+    }
+
     override fun mechanicsScanned(scan: SlayerFight.BossScan) {
         if (scan.family != Family.INFERNO) return
+        if (attunementHighlights.value) applyShieldHighlights(scan.nearby, scan.tags, scan.highlights)
         val origin = scan.origin
         scanDemons(origin, scan.tags, scan.now)
         if (firePits.update(SlayerFight.quest?.tier?.let(SkyBlockNumbers::parseRomanNumeral), scan.boss.nametag.health) &&
@@ -131,11 +129,6 @@ internal object InfernoSlayer : SlayerFightFeature(
         demonsSinceMs = null
         currentAttunement = null
         firePits.reset()
-    }
-
-    override fun worldCleared() {
-        shieldScanDelay = 0
-        shields = emptyMap()
     }
 
     override fun bossHudLines(): List<HudLine> = buildList {
@@ -195,51 +188,19 @@ internal object InfernoSlayer : SlayerFightFeature(
         }
     }
 
-    private fun scanShields(client: Minecraft) {
-        val level = client.level
-        val player = client.player
-        val family = SlayerFight.spawnedFamily
-        if (level == null || player == null || !GsmMod.skyBlock.inSkyBlock || family == null) {
-            shields = emptyMap()
-            return
-        }
-        if (shieldScanDelay > 0) {
-            shieldScanDelay--
-            return
-        }
-        shieldScanDelay = SHIELD_SCAN_INTERVAL_TICKS - 1
-        if (family != Family.INFERNO || !attunementHighlights.value) {
-            shields = emptyMap()
-            return
-        }
-        val nearby = SlayerFight.nearbyEntities(level, player)
-        shields = shields(nearby, nearby.filterIsInstance<ArmorStand>().filter { it.hasCustomName() })
-    }
-
-    private fun shields(entities: List<LivingEntity>, stands: List<ArmorStand>): Map<LivingEntity, Shield> {
-        val tagged = stands.mapNotNull { stand -> stand.customName?.string?.let(SlayerHelpersLogic::shield)?.let { stand to it } }
-        if (tagged.isEmpty()) return emptyMap()
-        return entities.asSequence()
-            .filter { it is Blaze || it is WitherSkeleton || it is ZombifiedPiglin }
-            .mapNotNull { mob ->
-                val box = mob.boundingBox.inflate(SlayerHelpersLogic.ATTUNEMENT_TAG_RANGE)
-                tagged.asSequence()
-                    .filter { (stand, _) -> box.contains(stand.position()) }
-                    .minByOrNull { (stand, _) -> stand.distanceToSqr(mob) }
-                    ?.let { (_, shield) -> mob to shield }
-            }
-            .toMap()
-    }
-
-    private fun renderShields(event: WorldRenderEvent) {
-        val targets = shields
-        if (targets.isEmpty()) return
-        WorldRenderUtil.drawGizmos(event.context) {
-            for ((entity, shield) in targets) {
-                if (!entity.isAlive) continue
-                WorldRenderUtil.emitBox(this, entity.interpolatedBox(event.tickDelta, inflate = 0.08), shield.color,
-                    ColorUtil.withAlpha(shield.color, 0x30))
-            }
+    private fun applyShieldHighlights(
+        entities: List<LivingEntity>, tags: List<Tag>, highlights: MutableMap<LivingEntity, Highlight>,
+    ) {
+        val tagged = tags.mapNotNull { tag -> SlayerHelpersLogic.shield(tag.name.string)?.let { tag.stand to it } }
+        if (tagged.isEmpty()) return
+        for (mob in entities) {
+            if (mob !is Blaze && mob !is WitherSkeleton && mob !is ZombifiedPiglin) continue
+            val box = mob.boundingBox.inflate(SlayerHelpersLogic.ATTUNEMENT_TAG_RANGE)
+            val shield = tagged.asSequence()
+                .filter { (stand, _) -> box.contains(stand.position()) }
+                .minByOrNull { (stand, _) -> stand.distanceToSqr(mob) }
+                ?.second ?: continue
+            highlights[mob] = shieldHighlights.getValue(shield)
         }
     }
 }

@@ -53,6 +53,7 @@ internal object Commissions : Feature(
     }
     private val mobColor = group(MOBS) { color("mob_color", "Mob Color", 0xFFFFFF55.toInt()) }
     private val highlightDone = group(MENU) { toggle("highlight_done", "Highlight Done Commissions", true) }
+    private val highlightProgress = group(MENU) { toggle("highlight_progress", "Highlight In-Progress Commissions", true) }
 
     @Volatile
     private var marks = emptyList<Mark>()
@@ -69,7 +70,7 @@ internal object Commissions : Feature(
             MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.LABEL, beacon.value)
             renderMobs(event)
         }
-        GsmMod.events.subscribe<ContainerRenderEvent>(islandScope = waypointIslands, enabledCheck = { enabled }, handler = ::renderMenu)
+        GsmMod.events.subscribe<ContainerRenderEvent.BeforeSlots>(enabledCheck = { enabled }, handler = ::renderMenu)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         HudManager.registerLineHud(this, hud, "commissions", preview = ::previewLines) {
             if (!showHud.value) emptyList()
@@ -144,13 +145,18 @@ internal object Commissions : Feature(
         }
     }
 
-    private fun renderMenu(event: ContainerRenderEvent) {
-        if (!highlightDone.value || event.screen.title.string.trim() != COMMISSIONS_MENU) return
+    private fun renderMenu(event: ContainerRenderEvent.BeforeSlots) {
+        if (!GsmMod.skyBlock.inSkyBlock || (!highlightDone.value && !highlightProgress.value)) return
+        if (event.screen.title.string.trim() != COMMISSIONS_MENU) return
         for (slot in event.screen.chestSlots()) {
             if (!slot.hasItem()) continue
-            if (CommissionWaypointsLogic.isCompletedInMenu(SkyBlockItemUtil.metadata(slot.item).lore)) {
-                event.highlightSlot(slot, DONE_COLOR)
-            }
+            val color = when (CommissionWaypointsLogic.menuStatus(SkyBlockItemUtil.metadata(slot.item).lore)) {
+                CommissionWaypointsLogic.MenuStatus.COMPLETED -> DONE_COLOR.takeIf { highlightDone.value }
+                CommissionWaypointsLogic.MenuStatus.IN_PROGRESS -> IN_PROGRESS_COLOR.takeIf { highlightProgress.value }
+                CommissionWaypointsLogic.MenuStatus.NOT_STARTED -> NOT_STARTED_COLOR.takeIf { highlightProgress.value }
+                null -> null
+            } ?: continue
+            event.highlightSlot(slot, color)
         }
     }
 
@@ -164,4 +170,6 @@ internal object Commissions : Feature(
     private const val SCAN_INTERVAL = 10
     private const val MOB_RANGE = 48.0
     private const val DONE_COLOR = 0x55FF55
+    private const val IN_PROGRESS_COLOR = 0xFFFF55
+    private const val NOT_STARTED_COLOR = 0xFF5555
 }

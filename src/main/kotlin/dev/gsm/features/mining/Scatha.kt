@@ -2,6 +2,7 @@ package dev.gsm.features.mining
 
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ChatDecorateEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -18,8 +19,10 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 
@@ -30,6 +33,7 @@ internal object Scatha : Feature(
     private val spawnAlert = toggle("spawn_alert", "Worm Spawn Alert", true)
     private val cooldownAlert = toggle("cooldown_alert", "Cooldown Over Alert", true)
     private val petDropAlert = toggle("pet_drop_alert", "Pet Drop Alert", true)
+    private val replacePetMessage = toggle("replace_pet_message", "Replace Pet Drop Message")
     private val display = hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 144f), listOf(
         "cooldown: 00:12",
         "worms: 12 (10 killed)",
@@ -43,7 +47,16 @@ internal object Scatha : Feature(
 
     init {
         action("reset", "Reset Scatha Tracker") { tracker.reset() }
-        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
+        listen<ChatDecorateEvent>(GsmMod.events) { event ->
+            if (!replacePetMessage.value || !ScathaLogic.isScathaPetDrop(event.clean)) return@listen
+            val rarity = ScathaLogic.petRarity(event.component)
+            val formatting = rarity?.formatting ?: ChatFormatting.GOLD
+            val badge = rarity?.label?.uppercase() ?: "SCATHA"
+            event.component = Component.literal("SCATHA PET! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                .append(Component.literal("[$badge] ").withStyle(formatting, ChatFormatting.BOLD))
+                .append(Component.literal("(${tracker.killed(WormKind.SCATHA)} scathas killed)").withStyle(ChatFormatting.GRAY))
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event) }
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
@@ -55,7 +68,8 @@ internal object Scatha : Feature(
         tracker.reset()
     }
 
-    private fun onChat(raw: String) {
+    private fun onChat(event: ChatMessageEvent) {
+        val raw = event.plain
         if (ScathaLogic.isSpawnMessage(raw)) {
             tracker.heard(nowMs())
             if (spawnAlert.value) {
@@ -66,7 +80,10 @@ internal object Scatha : Feature(
         if (ScathaLogic.isScathaPetDrop(raw)) {
             tracker.petDropped()
             if (petDropAlert.value) {
-                ClientFeedback.sendTitle("scatha pet", "pet drop")
+                val rarity = ScathaLogic.petRarity(event.formatted)
+                val title = rarity?.let { Component.literal("${it.label.lowercase()} scatha pet").withStyle(it.formatting) }
+                    ?: Component.literal("scatha pet").withStyle(ChatFormatting.GOLD)
+                ClientFeedback.sendTitle(title, Component.literal("pet drop").withStyle(ChatFormatting.GRAY))
                 ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP, pitch = 1f)
             }
         }

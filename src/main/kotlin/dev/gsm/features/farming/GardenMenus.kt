@@ -17,6 +17,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
+import dev.gsm.util.highlightSlot
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
@@ -34,6 +35,7 @@ internal object GardenMenus : Feature(
     private val anitaPrices = toggle("anita_prices", "Anita Coins per Medal", true)
     private val contestTargets = toggle("contest_targets", "Contest Fortune and Time", true)
     private val zorroReminder = toggle("zorro_protection", "Zorro Cape Reminder", true)
+    private val deskPestHighlight = toggle("desk_pest_highlight", "Highlight Infested Plots in Desk", true)
     private val rowsShown = slider("rows_shown", "Shop Rows", 10.0, 1.0..30.0)
 
     private data class ShopRow(val name: String, val value: Double)
@@ -51,6 +53,7 @@ internal object GardenMenus : Feature(
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
+        listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events, handler = ::renderBeforeSlots)
         listen<TooltipEvent>(GsmMod.events, handler = ::contestTooltip)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
@@ -66,6 +69,15 @@ internal object GardenMenus : Feature(
 
     override fun onDisable() {
         cache = null
+    }
+
+    private fun renderBeforeSlots(event: ContainerRenderEvent.BeforeSlots) {
+        if (!deskPestHighlight.value || !GardenMenusLogic.isDeskPlotsMenu(event.screen.title.string)) return
+        for (slot in event.screen.chestSlots()) {
+            if (!slot.hasItem()) continue
+            val pests = GardenMenusLogic.deskPlotPests(SkyBlockItemUtil.metadata(slot.item).lore) ?: continue
+            if (pests > 0) event.highlightSlot(slot, HudText.RED, fillAlpha = 0x64)
+        }
     }
 
     private fun render(event: ContainerRenderEvent) {

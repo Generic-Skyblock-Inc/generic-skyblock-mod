@@ -118,4 +118,15 @@ internal object GardenMenusLogic {
     fun cloakFromItemId(id: String?): Cloak = if (id == ZORROS_CAPE) Cloak.ZORROS_CAPE else Cloak.OTHER
 
     fun blocksContestClaim(cloak: Cloak): Boolean = cloak == Cloak.OTHER
+
+    private val deskPlotPestCount = Regex("""(?:Pests?:\s*|This plot has\s+)(\d+)\s*(?:pests?)?""", RegexOption.IGNORE_CASE)
+
+    fun isDeskPlotsMenu(title: String): Boolean {
+        val clean = stripFormatting(title).trim()
+        return clean == "Configure Plots" || clean == "The Garden" || clean.startsWith("Desk")
+    }
+
+    fun deskPlotPests(lore: List<String>): Int? = lore.firstNotNullOfOrNull { line ->
+        deskPlotPestCount.find(stripFormatting(line).trim())?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+    }
 }

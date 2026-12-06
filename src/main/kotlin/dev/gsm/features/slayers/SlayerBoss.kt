@@ -29,6 +29,7 @@ internal object SlayerBoss : SlayerFightFeature(
     "slayer_boss_fight", "Slayer Boss", "boss hud, alerts and highlights", defaultEnabled = true,
 ) {
     private const val MINIBOSS_COLOR = 0xFFFF933E.toInt()
+    private const val BIG_BOY_COLOR = 0xFFFF3E7F.toInt()
     private const val SLAIN_COLOR = 0xFFFFD166.toInt()
     private const val RNG_METER_COLOR = 0xFFFF55FF.toInt()
     private const val HEALTH_COLOR = HudText.RED
@@ -39,19 +40,24 @@ internal object SlayerBoss : SlayerFightFeature(
                 "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"))
     }
     private val spawnAndKillPopups = group("Alerts") { toggle("spawn_and_kill_popups", "Spawn and Kill Popups", true) }
+    private val minibossAlert = group("Alerts") { toggle("miniboss_alert", "Miniboss Alert", true) }
     private val highlightBoss = group("World Highlights") { toggle("highlight_boss", "Boss Highlight", true) }
     private val bossColor = group("World Highlights") { color("boss_color", "Boss Color", 0xFFFF5252.toInt()) }
-    private val highlightMiniboss = group("World Highlights") { toggle("highlight_miniboss", "Miniboss Highlight and Alert", true) }
+    private val highlightMiniboss = group("World Highlights") { toggle("highlight_miniboss", "Miniboss Highlight", true) }
+    private val minibossColor = group("World Highlights") { color("miniboss_color", "Miniboss Color", MINIBOSS_COLOR) }
+    private val highlightBigBoys = group("World Highlights") { toggle("highlight_big_boys", "Big Boy Highlight", true) }
+    private val bigBoyColor = group("World Highlights") { color("big_boy_color", "Big Boy Color", BIG_BOY_COLOR) }
     private val questMinibossesOnly = group("World Highlights") { toggle("quest_minibosses_only", "Only Minibosses of Your Quest") }
 
     private val bossHighlight = Highlight(Shape.NAMETAG) { bossColor.value.takeIf { enabled && highlightBoss.value } }
-    private val minibossHighlight = Highlight(Shape.NAMETAG) { MINIBOSS_COLOR.takeIf { enabled && highlightMiniboss.value } }
+    private val minibossHighlight = Highlight(Shape.NAMETAG) { minibossColor.value.takeIf { enabled && highlightMiniboss.value } }
+    private val bigBoyHighlight = Highlight(Shape.NAMETAG) { bigBoyColor.value.takeIf { enabled && highlightBigBoys.value } }
 
     private var hitsShield: Int? = null
     private val rngMeters = mutableMapOf<Family?, RngMeter>()
     private val seenMinibosses = mutableSetOf<UUID>()
 
-    override val scansWithoutBoss: Boolean get() = highlightMiniboss.value
+    override val scansWithoutBoss: Boolean get() = highlightMiniboss.value || highlightBigBoys.value || minibossAlert.value
 
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::trackRngMeter)
@@ -70,14 +76,19 @@ internal object SlayerBoss : SlayerFightFeature(
     }
 
     override fun mobsScanned(scan: SlayerFight.MobScan) {
-        if (!highlightMiniboss.value) return
+        if (!highlightMiniboss.value && !highlightBigBoys.value && !minibossAlert.value) return
         val questFamily = SlayerFight.questFamily
         for ((tag, nametag) in scan.mobs) {
             if (!SlayerBossLogic.minibossShown(nametag.mob, questFamily, questMinibossesOnly.value)) continue
-            val body = SlayerFight.findBody(tag.stand, nametag, scan.nearby)
-            scan.highlights[body ?: tag.stand] = minibossHighlight
-            if (seenMinibosses.add(tag.stand.uuid)) {
-                PopupManager.toast("Slayer Miniboss", nametag.mob.name, accentColor = MINIBOSS_COLOR)
+            val isBigBoy = nametag.mob.bigBoy
+            val shouldHighlight = if (isBigBoy) highlightBigBoys.value else highlightMiniboss.value
+            if (shouldHighlight) {
+                val body = SlayerFight.findBody(tag.stand, nametag, scan.nearby)
+                scan.highlights.putIfAbsent(body ?: tag.stand, if (isBigBoy) bigBoyHighlight else minibossHighlight)
+            }
+            if (minibossAlert.value && seenMinibosses.add(tag.stand.uuid)) {
+                val accent = ARGB.opaque(if (isBigBoy) bigBoyColor.value else minibossColor.value)
+                PopupManager.toast("Slayer Miniboss", nametag.mob.name, accentColor = accent)
             }
         }
     }

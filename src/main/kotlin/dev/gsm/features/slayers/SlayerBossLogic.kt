@@ -26,7 +26,7 @@ internal object SlayerBossLogic {
     }
     enum class Mechanic { BEACON, NUKEKUBI, STEAK, MANIA, TWINCLAWS, ICHOR, KILLER_SPRING }
 
-    data class Mob(val name: String, val family: Family, val miniboss: Boolean = false)
+    data class Mob(val name: String, val family: Family, val miniboss: Boolean = false, val bigBoy: Boolean = false)
     data class Health(val current: Long, val maximum: Long? = null)
     data class FirePillar(val seconds: Int, val hits: Int)
     data class EggSac(val seconds: Int, val hits: Int, val required: Int)
@@ -73,10 +73,16 @@ internal object SlayerBossLogic {
     fun shouldScanVoidgloom(activeFamily: Family?, bossNearby: Boolean, onTheEnd: Boolean): Boolean =
         activeFamily == Family.VOIDGLOOM && (bossNearby || onTheEnd)
 
+    private val bigBoys = setOf(
+        "Deformed Revenant", "Atoned Champion", "Atoned Revenant",
+        "Mutant Tarantula", PRIMORDIAL_VISCOUNT,
+        "Sven Alpha", "Voidcrazed Maniac", "Burningsoul Demon",
+    )
+
     private val mobs = buildMap {
         fun register(family: Family, bosses: List<String>, vararg minibosses: String) {
             for (name in bosses) put(name, Mob(name, family))
-            for (name in minibosses) put(name, Mob(name, family, miniboss = true))
+            for (name in minibosses) put(name, Mob(name, family, miniboss = true, bigBoy = name in bigBoys))
         }
         register(Family.REVENANT, listOf("Revenant Horror", "Atoned Horror"),
             "Revenant Sycophant", "Revenant Champion", "Deformed Revenant", "Atoned Champion", "Atoned Revenant")

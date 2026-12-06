@@ -8,9 +8,22 @@ internal object HotmLogic {
     data class Perk(val maxLevel: Int, val powder: Powder, val exponent: Double, val levelOffset: Double = 1.0) {
         fun costFor(level: Int): Long = (level + levelOffset).pow(exponent).toLong()
 
+        fun costForMultiple(level: Int, steps: Int = 10): Long {
+            val start = (level + 1).coerceAtLeast(2)
+            val end = (level + steps).coerceAtMost(maxLevel)
+            if (start > end) return 0L
+            return (start..end).sumOf(::costFor)
+        }
+
         fun spentAt(level: Int): Long = (2..level.coerceAtMost(maxLevel)).sumOf(::costFor)
 
         fun costToMax(level: Int): Long = ((level + 1).coerceAtLeast(2)..maxLevel).sumOf(::costFor)
+
+        fun progressPercent(level: Int): Double {
+            val total = spentAt(maxLevel)
+            if (total <= 0L) return 100.0
+            return (spentAt(level).toDouble() * 100.0 / total.toDouble()).coerceIn(0.0, 100.0)
+        }
     }
 
     enum class PerkState { ENABLED, DISABLED, LOCKED, UNLOCKABLE }
@@ -78,4 +91,41 @@ internal object HotmLogic {
 
     fun tokens(lore: List<String>): Int? =
         lore.firstNotNullOfOrNull { tokensLine.matchEntire(cleanText(it))?.groupValues?.get(1)?.toIntOrNull() }
+}
+
+internal class HotmReminder {
+    data class Upgrade(val name: String, val powder: Powder, val cost: Long)
+
+    private val observed = mutableMapOf<String, Upgrade>()
+    private val cheapest = mutableMapOf<Powder, Upgrade>()
+    private val armed = mutableSetOf<Powder>()
+
+    fun observeMenu(upgrades: List<Upgrade>, currentBalances: Map<Powder, Long>) {
+        for (upgrade in upgrades) observed[upgrade.name] = upgrade
+        cheapest.clear()
+        armed.clear()
+        for ((powder, group) in observed.values.groupBy(Upgrade::powder)) {
+            val min = group.minByOrNull(Upgrade::cost) ?: continue
+            cheapest[powder] = min
+            val have = currentBalances[powder] ?: continue
+            if (have < min.cost) armed += powder
+        }
+    }
+
+    fun observeBalances(balances: Map<Powder, Long>): List<Upgrade> = buildList {
+        for ((powder, balance) in balances) {
+            if (powder !in armed) continue
+            val target = cheapest[powder] ?: continue
+            if (balance >= target.cost) {
+                armed.remove(powder)
+                add(target)
+            }
+        }
+    }
+
+    fun reset() {
+        observed.clear()
+        cheapest.clear()
+        armed.clear()
+    }
 }

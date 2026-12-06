@@ -132,7 +132,7 @@ internal object HotfLogic {
 
     data class Perk(val name: String, val level: Int, val cost: Long?, val affordable: Boolean)
 
-    private val levelLine = Regex("""^Level (\d+)""")
+    private val levelLine = Regex("""^Level (\d+)(?:/(\d+))?""")
     private val whisperCost = Regex("""^([\d,]+) Forest Whispers$""")
     private val whispers = Regex("""Forest Whispers: ([\d,]+)""")
     private val lockedLine = Regex("""^(?:Requires .*|Click to unlock!)$""")
@@ -148,6 +148,20 @@ internal object HotfLogic {
             ?.let(whisperCost::matchEntire)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedLong)
         val short = plain.any { it.lowercase().replace('’', '\'').contains("don't have enough") }
         return Perk(title, level, cost, cost != null && !short)
+    }
+
+    fun maxLevel(lore: List<String>): Int? =
+        lore.firstNotNullOfOrNull { levelLine.find(stripFormatting(it).trim())?.groupValues?.get(2)?.toIntOrNull() }
+
+    fun progressPercent(level: Int, maxLevel: Int): Double? {
+        if (maxLevel <= 0) return null
+        return (level.toDouble() * 100.0 / maxLevel.toDouble()).coerceIn(0.0, 100.0)
+    }
+
+    fun estimateMultiCost(perk: Perk, maxLevel: Int?, steps: Int = 10): Long? {
+        val base = perk.cost ?: return null
+        val remaining = maxLevel?.let { (it - perk.level).coerceAtLeast(1) } ?: steps
+        return base * minOf(steps, remaining)
     }
 
     fun whispers(line: String): Long? =

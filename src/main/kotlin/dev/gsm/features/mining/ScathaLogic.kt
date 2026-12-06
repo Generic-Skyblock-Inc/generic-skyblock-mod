@@ -1,10 +1,19 @@
 package dev.gsm.features.mining
 
 import dev.gsm.util.cleanText
+import net.minecraft.ChatFormatting
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.TextColor
 import java.util.EnumMap
 
 internal object ScathaLogic {
     enum class WormKind(val label: String) { WORM("worm"), SCATHA("scatha") }
+
+    enum class PetRarity(val label: String, val formatting: ChatFormatting, val color: Int) {
+        RARE("Rare", ChatFormatting.BLUE, 0xFF5555FF.toInt()),
+        EPIC("Epic", ChatFormatting.DARK_PURPLE, 0xFFAA00AA.toInt()),
+        LEGENDARY("Legendary", ChatFormatting.GOLD, 0xFFFFAA00.toInt()),
+    }
 
     private val nameplate = Regex("""\[Lv\d+]\h.*?\b(Stoneworm|Worm|Scatha)\h+[\d,.]+[kM]?(?:/[\d,.]+[kM]?)?❤""")
     private val petDrop = Regex("""PET DROP! Scatha(?: \(\+\d+%? ?✯ Magic Find\))?""")
@@ -12,6 +21,17 @@ internal object ScathaLogic {
     fun isSpawnMessage(raw: String): Boolean = cleanText(raw) == "You hear the sound of something approaching..."
 
     fun isScathaPetDrop(raw: String): Boolean = petDrop.matches(cleanText(raw))
+
+    fun petRarity(message: Component): PetRarity? {
+        val part = message.toFlatList().firstOrNull { "Scatha" in it.string } ?: return null
+        val color = part.style.color?.value ?: return null
+        return when (color) {
+            TextColor.fromLegacyFormat(ChatFormatting.GOLD)?.value -> PetRarity.LEGENDARY
+            TextColor.fromLegacyFormat(ChatFormatting.DARK_PURPLE)?.value -> PetRarity.EPIC
+            TextColor.fromLegacyFormat(ChatFormatting.BLUE)?.value -> PetRarity.RARE
+            else -> null
+        }
+    }
 
     fun wormKind(name: String): WormKind? = when (nameplate.find(cleanText(name))?.groupValues?.get(1)) {
         "Scatha" -> WormKind.SCATHA

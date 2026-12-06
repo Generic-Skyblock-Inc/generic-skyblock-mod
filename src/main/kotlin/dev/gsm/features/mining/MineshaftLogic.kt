@@ -147,4 +147,33 @@ internal object MineshaftLogic {
         val dz = (a.z - b.z).toLong()
         return dx * dx + dy * dy + dz * dz
     }
+
+    class PityCounter {
+        var pity: Int = 0
+            private set
+
+        fun blockBroken(blockId: String) {
+            val weight = pityWeight(blockId)
+            if (weight > 0) pity = (pity + weight).coerceAtMost(PITY_CAP)
+        }
+
+        fun reset() {
+            pity = 0
+        }
+
+        companion object {
+            const val PITY_CAP = 2_000
+
+            fun pityWeight(blockId: String): Int {
+                val id = blockId.lowercase()
+                return when {
+                    "stained_glass" in id -> 4
+                    "packed_ice" in id || "glacite" in id || "prismarine" in id || "wool" in id || "terracotta" in id ||
+                        "clay" in id || "cobblestone" in id || "polished_diorite" in id || "red_sandstone" in id -> 2
+                    "stone" in id || "snow" in id -> 1
+                    else -> 0
+                }
+            }
+        }
+    }
 }

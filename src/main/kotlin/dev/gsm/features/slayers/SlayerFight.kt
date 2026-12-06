@@ -96,6 +96,7 @@ internal object SlayerFight {
 
     class MobScan(
         val mobs: List<Pair<Tag, Nametag>>,
+        val tags: List<Tag>,
         val nearby: List<LivingEntity>,
         val highlights: MutableMap<LivingEntity, Highlight>,
     )
@@ -106,6 +107,7 @@ internal object SlayerFight {
         val boss: Boss,
         val stands: List<ArmorStand>,
         val tags: List<Tag>,
+        val nearby: List<LivingEntity>,
         val highlights: MutableMap<LivingEntity, Highlight>,
         val now: Long,
     ) {
@@ -291,7 +293,7 @@ internal object SlayerFight {
         }
         val mobs = tags.mapNotNull { tag -> tag.classification.nametag?.let { tag to it } }
         val minibosses = mutableMapOf<LivingEntity, Highlight>()
-        val mobScan = MobScan(mobs, nearby, minibosses)
+        val mobScan = MobScan(mobs, tags, nearby, minibosses)
         for (feature in fighters) if (feature.enabled) feature.mobsScanned(mobScan)
         if (family == null) {
             renderTargets = RenderTargets(minibosses)
@@ -313,7 +315,7 @@ internal object SlayerFight {
             otherBosses.none { stand.distanceToSqr(it) <= distance }
         }
         val highlights = LinkedHashMap<LivingEntity, Highlight>(minibosses)
-        val bossScan = BossScan(level, family, boss, mechanicStands, mechanicStands.mapNotNull(tagCache::get), highlights, now)
+        val bossScan = BossScan(level, family, boss, mechanicStands, mechanicStands.mapNotNull(tagCache::get), nearby, highlights, now)
         for (feature in fighters) if (feature.enabled) feature.bossFound(bossScan)
         for (feature in fighters) if (feature.enabled) feature.mechanicsScanned(bossScan)
         renderTargets = RenderTargets(minibosses, highlights)
