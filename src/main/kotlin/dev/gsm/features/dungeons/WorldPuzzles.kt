@@ -18,6 +18,8 @@ import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToe
 import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToeColor
 import dev.gsm.features.dungeons.WorldPuzzleLogic.BlazeOrder
 import dev.gsm.features.dungeons.WorldPuzzleLogic.IceCell
+import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
+import dev.gsm.features.dungeons.run.LevelRoomIdentifier
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.multiplayer.ClientLevel
@@ -32,17 +34,14 @@ import net.minecraft.world.entity.monster.Blaze
 import net.minecraft.world.entity.monster.Silverfish
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.entity.ChestBlockEntity
 import net.minecraft.world.level.block.state.properties.AttachFace
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
-import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.roundToInt
 
 internal object WorldPuzzles {
-    private const val LOWER_BLAZE_ROOF_Y = 83
-    private const val HIGHER_BLAZE_ROOF_Y = 133
+    private const val ROOM_IDENTIFY_RETRY_TICKS = 20L
     private const val ICE_PATH_ROOF_Y = 100
     private const val ICE_PATH_Y = 67
     private val roomDirections = listOf(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)
@@ -51,13 +50,17 @@ internal object WorldPuzzles {
         val centerX get() = x * 32 - 185
         val centerZ get() = z * 32 - 185
 
+        fun bounds(level: ClientLevel) = AABB(
+            centerX - 15.0, level.minY.toDouble(), centerZ - 15.0,
+            centerX + 17.0, level.maxY + 1.0, centerZ + 17.0,
+        )
+
         companion object {
             fun at(pos: BlockPos) = Tile(Math.floorDiv(pos.x + 200, 32), Math.floorDiv(pos.z + 200, 32))
         }
     }
 
     private data class BlazeTag(val stand: ArmorStand, val maxHealth: Long)
-    private data class BlazeRoom(val tile: Tile, val order: BlazeOrder?)
     private class BlazeTargets(val boxes: List<AABB>) {
         val labelPosition: Vec3
         val tracer: List<Vec3>
@@ -89,7 +92,7 @@ internal object WorldPuzzles {
     private var tick = 0L
     private var run = DungeonState.run
     private var currentTile: Tile? = null
-    private var blazeRoom: BlazeRoom? = null
+    private val rooms = IdentifiedRoomTracker(ROOM_IDENTIFY_RETRY_TICKS)
     private var blazeTargets: BlazeTargets? = null
     private var board: Board? = null
     private var buttonBoxes = emptyList<BlockPos>()
@@ -100,7 +103,10 @@ internal object WorldPuzzles {
     private var iceRoute = emptyList<Vec3>()
 
     fun onTick(event: ClientTickEvent) {
-        if (run != DungeonState.run) clear()
+        if (run != DungeonState.run) {
+            rooms.clear()
+            clear()
+        }
         if (!inPuzzleArea()) {
             if (currentTile != null) clear()
             return
@@ -125,7 +131,6 @@ internal object WorldPuzzles {
         run = DungeonState.run
         currentTile = null
         tick = 0
-        blazeRoom = null
         blazeTargets = null
         board = null
         buttonBoxes = emptyList()
@@ -135,38 +140,24 @@ internal object WorldPuzzles {
     }
 
     private fun scanBlazes(level: ClientLevel, origin: Vec3) {
-        val tags = level.getEntitiesOfClass(ArmorStand::class.java, scanArea(origin, 35.0)) {
-            it.isAlive && it.hasCustomName() && it.position().distanceToSqr(origin) <= 35.0 * 35.0
-        }.mapNotNull { stand ->
-            val hp = WorldPuzzleLogic.parseBlazeMaxHealth(stand.name.string) ?: return@mapNotNull null
-            BlazeTag(stand, hp)
-        }.filter { Tile.at(it.stand.blockPosition()) == currentTile }.groupBy { Tile.at(it.stand.blockPosition()) }
-        val room = tags.entries
-            .filter { (tile, group) ->
-                tile == blazeRoom?.tile || isBlazeColumn(group) || blazeOrderFromRoof(level, tile) != null
-            }
-            .minByOrNull { (_, group) -> group.minOf { it.stand.position().distanceToSqr(origin) } }
-        if (blazeCompletion.observe(room?.key, room?.value?.size ?: 0, Tile.at(BlockPos.containing(origin))) && blazeDoneParty.value) {
+        val tile = currentTile ?: return
+        rooms.update(RoomTile(tile.x, tile.z), tick) { LevelRoomIdentifier.identify(level, it) }
+        val detected = rooms.current?.let { WorldPuzzleLogic.blazeOrder(it.name) }
+        val blazes = if (detected == null) emptyList() else level.getEntitiesOfClass(ArmorStand::class.java, tile.bounds(level)) {
+            it.isAlive && it.hasCustomName() && Tile.at(it.blockPosition()) == tile
+        }.mapNotNull { stand -> WorldPuzzleLogic.parseBlazeMaxHealth(stand.name.string)?.let { BlazeTag(stand, it) } }
+        val blazeRoom = tile.takeIf { blazes.isNotEmpty() }
+        if (blazeCompletion.observe(blazeRoom, blazes.size, Tile.at(BlockPos.containing(origin))) && blazeDoneParty.value) {
             ClientFeedback.sendPartyChat("blaze done")
         }
-        if (room == null) {
-            blazeRoom = null
+        if (detected == null || blazes.isEmpty() || blazes.map(BlazeTag::maxHealth).toSet().size != blazes.size) {
             blazeTargets = null
             return
         }
-
-        val (tile, blazes) = room
-        val knownOrder = blazeRoom?.takeIf { it.tile == tile }?.order
-        val detected = knownOrder ?: blazeOrderFromRoof(level, tile) ?: detectBlazeOrder(level, tile, blazes)
-        blazeRoom = BlazeRoom(tile, detected)
         val order = when (blazeOrder.value) {
             "Higher" -> BlazeOrder.HIGHER
             "Lower" -> BlazeOrder.LOWER
             else -> detected
-        }
-        if (order == null || blazes.map(BlazeTag::maxHealth).toSet().size != blazes.size) {
-            blazeTargets = null
-            return
         }
         val sorted = WorldPuzzleLogic.sortBlazes(blazes, if (invertBlaze.value) opposite(order) else order, BlazeTag::maxHealth)
         val boxes = sorted.asSequence().mapNotNull { tag ->
@@ -179,31 +170,6 @@ internal object WorldPuzzles {
             }
         }.take(blazeCount.value.roundToInt()).toList()
         blazeTargets = if (boxes.isEmpty()) null else BlazeTargets(boxes)
-    }
-
-    private fun isBlazeColumn(blazes: List<BlazeTag>): Boolean =
-        blazes.size in 2..10 &&
-            blazes.maxOf { it.stand.y } - blazes.minOf { it.stand.y } >= 4.0 &&
-            blazes.maxOf { it.stand.x } - blazes.minOf { it.stand.x } <= 4.0 &&
-            blazes.maxOf { it.stand.z } - blazes.minOf { it.stand.z } <= 4.0
-
-    private fun blazeOrderFromRoof(level: ClientLevel, tile: Tile): BlazeOrder? = when {
-        roomExit(level, tile, LOWER_BLAZE_ROOF_Y) != null -> BlazeOrder.LOWER
-        roomExit(level, tile, HIGHER_BLAZE_ROOF_Y) != null -> BlazeOrder.HIGHER
-        else -> null
-    }
-
-    private fun detectBlazeOrder(level: ClientLevel, tile: Tile, blazes: List<BlazeTag>): BlazeOrder? {
-        val x = blazes.map { it.stand.x }.average()
-        val z = blazes.map { it.stand.z }.average()
-        val lowest = blazes.minOf { it.stand.y } - 1.0
-        val highest = blazes.maxOf { it.stand.y } - 1.0
-        val chest = chests(level, tile)
-            .map { it to (it.x + 0.5 - x) * (it.x + 0.5 - x) + (it.z + 0.5 - z) * (it.z + 0.5 - z) }
-            .filter { (pos, distance) -> distance <= 36.0 && (pos.y < lowest - 1.0 || pos.y > highest + 1.0) }
-            .minByOrNull { (_, distance) -> distance }?.first
-            ?: return null
-        return WorldPuzzleLogic.detectBlazeOrder(chest.y.toDouble(), lowest, highest)
     }
 
     private fun opposite(order: BlazeOrder) = when (order) {
@@ -317,17 +283,6 @@ internal object WorldPuzzles {
     private fun roomMarker(tile: Tile, y: Int, exit: Direction): BlockPos =
         BlockPos(tile.centerX, y, tile.centerZ)
             .relative(exit.opposite, 15).relative(exit.counterClockWise.opposite, 15)
-
-    private fun chests(level: ClientLevel, tile: Tile): List<BlockPos> = buildList {
-        val x = tile.centerX
-        val z = tile.centerZ
-        for (cx in ((x - 15) shr 4)..((x + 16) shr 4)) for (cz in ((z - 15) shr 4)..((z + 16) shr 4)) {
-            val chunk = level.chunkSource.getChunk(cx, cz, ChunkStatus.FULL, false) ?: continue
-            for ((pos, entity) in chunk.blockEntities) {
-                if (entity is ChestBlockEntity && Tile.at(pos) == tile) add(pos)
-            }
-        }
-    }
 
     private fun scanArea(center: Vec3, radius: Double) = AABB.ofSize(center, radius * 2, radius * 2, radius * 2)
 

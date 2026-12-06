@@ -12,7 +12,7 @@ internal object WorldPuzzleLogic {
 
     data class IceArena(val grid: Set<IceCell>, val exit: Set<IceCell>)
 
-    private val blazeTag = Regex("""^\[Lv\s*\d+]\s+.*?\bBlaze\s+[^/]+/(.+)❤$""")
+    private val blazeTag = Regex("""^\[Lv\s*\d+]\s+.*?\bBlaze\s+([^/]+)/(.+)❤$""")
     private val winningLines = arrayOf(
         intArrayOf(0, 1, 2), intArrayOf(3, 4, 5), intArrayOf(6, 7, 8),
         intArrayOf(0, 3, 6), intArrayOf(1, 4, 7), intArrayOf(2, 5, 8),
@@ -24,14 +24,14 @@ internal object WorldPuzzleLogic {
     const val O = 'O'
 
     fun parseBlazeMaxHealth(name: String): Long? {
-        val tag = stripFormatting(name).trim()
-        if (!blazeTag.matches(tag)) return null
-        return SkyBlockNumbers.parseGroupedLong(tag.substringAfterLast('/').dropLast(1))?.takeIf { it > 0 }
+        val (current, max) = blazeTag.matchEntire(stripFormatting(name).trim())?.destructured ?: return null
+        if (SkyBlockNumbers.parseGroupedLong(current) == 0L) return null
+        return SkyBlockNumbers.parseGroupedLong(max)?.takeIf { it > 0 }
     }
 
-    fun detectBlazeOrder(chestY: Double, lowestBlazeY: Double, highestBlazeY: Double): BlazeOrder? = when {
-        chestY < lowestBlazeY -> BlazeOrder.HIGHER
-        chestY > highestBlazeY -> BlazeOrder.LOWER
+    fun blazeOrder(roomName: String): BlazeOrder? = when (roomName) {
+        "Higher Blaze" -> BlazeOrder.HIGHER
+        "Lower Blaze" -> BlazeOrder.LOWER
         else -> null
     }
 
