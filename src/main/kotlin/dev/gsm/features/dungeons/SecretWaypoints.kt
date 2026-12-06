@@ -263,7 +263,9 @@ internal object SecretWaypoints : Feature(
             room.maxX + 1.0, level.maxY + 1.0, room.maxZ + 1.0,
         )
         if (isShown(SecretType.BAT)) {
-            level.getEntitiesOfClass(Bat::class.java, area) { it.isAlive && room.includes(it.blockX, it.blockZ) }
+            level.getEntitiesOfClass(Bat::class.java, area) {
+                it.isAlive && SecretWaypointLogic.isSecretBat(it.maxHealth) && room.includes(it.blockX, it.blockZ)
+            }
                 .mapTo(into) { Marker(SecretType.BAT, it.boundingBox, it) }
         }
         if (isShown(SecretType.ITEM)) {

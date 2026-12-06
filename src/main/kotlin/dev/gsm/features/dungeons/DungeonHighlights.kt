@@ -180,7 +180,7 @@ internal object DungeonHighlights : Feature(
         val found = mutableMapOf<LivingEntity, DungeonHighlightKind>()
         for (mob in mobs) {
             val kind = when {
-                mob is Bat -> DungeonHighlightKind.BAT
+                mob is Bat -> if (SecretWaypointLogic.isSecretBat(mob.maxHealth)) DungeonHighlightKind.BAT else continue
                 mob.type === EntityTypes.ENDERMAN -> DungeonHighlightKind.FEL
                 highlightMinibosses.value && classify(mob, mob.displayName) == DungeonHighlightKind.MINIBOSS -> DungeonHighlightKind.MINIBOSS
                 else -> continue

@@ -14,6 +14,7 @@ internal object SecretWaypointLogic {
     }
 
     const val ALREADY_SEARCHED = "This chest has already been searched!"
+    private val secretBatMaxHealths = setOf(100f, 200f, 400f, 800f)
     private val witherEssenceOwners = setOf("2865274b-3097-394e-8149-ec629c72d850", "e0f3e929-869e-3dca-9504-54c666ee6f23")
     private const val REDSTONE_KEY_OWNER = "fed95410-aba1-39df-9b95-1d4f361eb66e"
     private val secretItems = listOf(
@@ -46,6 +47,8 @@ internal object SecretWaypointLogic {
         REDSTONE_KEY_OWNER -> SecretType.REDSTONE_KEY
         else -> null
     }
+
+    fun isSecretBat(maxHealth: Float): Boolean = maxHealth in secretBatMaxHealths
 
     fun isSecretItem(displayName: String): Boolean {
         val name = stripFormatting(displayName).trim()
