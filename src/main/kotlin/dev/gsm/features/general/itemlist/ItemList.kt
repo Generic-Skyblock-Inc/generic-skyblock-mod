@@ -72,7 +72,7 @@ internal object ItemList : Feature(
     )
     private val sort = dropdown("sort", "Sort", ItemSort.entries.map { it.label }, ItemSort.NAME.label)
     private val reverseSort = toggle("reverse_sort", "Reverse Sort")
-    private val searchLore = toggle("search_lore", "Search Lore")
+    private val searchLore = toggle("search_lore", "Search Lore", true)
 
     private val logger = LoggerFactory.getLogger(ItemList::class.java)
     private val lazyFavouritesStore = lazy {
@@ -311,6 +311,10 @@ internal object ItemList : Feature(
         if (listShown) {
             panel.search.handleKey(event, "")
             if (event.consumed) return
+            if (event.key.isEscape && panel.closeMenus()) {
+                event.consume()
+                return
+            }
         }
         val covered = ContainerOverlays.isCovered(screen)
         val handled = handleKey(event.key, listShown, !covered, { x, y ->

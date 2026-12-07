@@ -51,6 +51,7 @@ internal class ItemListPanel(
         val searchLore: Boolean,
         val favourites: Set<String>,
         val onlyFavourites: Boolean,
+        val filter: ItemFilter,
         val entries: List<CatalogEntry>,
     )
 
@@ -63,6 +64,9 @@ internal class ItemListPanel(
     private var filtered: Filtered? = null
     private var firstItem = 0
     private var onlyFavourites = false
+    private var filter = ItemFilter()
+    private var filterMenuOpen = false
+    private var filterMenuLayout: FilterMenuLayout? = null
     private val wheel = WheelSteps()
     private var warmed = 0
     private var layoutKey: LayoutKey? = null
@@ -72,6 +76,7 @@ internal class ItemListPanel(
     )
     val bounds get() = layout?.bounds
     val matchCount: Int get() = filtered?.entries?.size ?: 0
+    val hasOpenMenu: Boolean get() = filterMenuOpen
     private var layout: PanelLayout? = null
     private var resizing = false
     private var resizeRight = 0
@@ -85,10 +90,20 @@ internal class ItemListPanel(
     private var statusWidth = 0
     private var statusText = ""
 
-    fun itemAt(mouseX: Int, mouseY: Int): String? =
-        layout?.cellAt(mouseX, mouseY)?.let(visible::getOrNull)?.item?.id
+    fun closeMenus(): Boolean {
+        if (!filterMenuOpen) return false
+        filterMenuOpen = false
+        filterMenuLayout = null
+        return true
+    }
+
+    fun itemAt(mouseX: Int, mouseY: Int): String? {
+        if (filterMenuOpen && filterMenuLayout?.bounds?.contains(mouseX, mouseY) == true) return null
+        return layout?.cellAt(mouseX, mouseY)?.let(visible::getOrNull)?.item?.id
+    }
 
     fun contains(mouseX: Int, mouseY: Int): Boolean {
+        if (filterMenuOpen && filterMenuLayout?.bounds?.contains(mouseX, mouseY) == true) return true
         val current = layout ?: return false
         return current.contains(mouseX, mouseY) || current.edgeContains(mouseX, mouseY)
     }
@@ -98,6 +113,8 @@ internal class ItemListPanel(
         layout = null
         wheel.clear()
         resizing = false
+        filterMenuOpen = false
+        filterMenuLayout = null
         pageEntries = null
         visible = emptyList()
         hoveredId = null
@@ -152,12 +169,19 @@ internal class ItemListPanel(
             pageLabel = "${shownPage.index + 1}/${shownPage.count}"
             visible = entries.subList(shownPage.range.first, shownPage.range.last + 1)
         }
+        val menuLayout = if (filterMenuOpen) {
+            ItemListLogic.filterMenuLayout(current, screenWidth, screenHeight, filter, font::width)
+        } else {
+            null
+        }
+        filterMenuLayout = menuLayout
+        val menuHovered = menuLayout?.bounds?.contains(mouseX, mouseY) == true
         drawPager(graphics, current, shownPage, mouseX, mouseY)
         val favourite = favourites()
         for ((cell, entry) in visible.withIndex()) {
             val x = current.cellX(cell)
             val y = current.cellY(cell)
-            val hovered = mouseX in x until x + ItemListLogic.CELL && mouseY in y until y + ItemListLogic.CELL
+            val hovered = !menuHovered && mouseX in x until x + ItemListLogic.CELL && mouseY in y until y + ItemListLogic.CELL
             if (entry.item.id in favourite) graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.accent(0x40))
             if (hovered && !resizing) {
                 graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.hover)
@@ -170,11 +194,30 @@ internal class ItemListPanel(
         }
         if (visible.isEmpty()) drawStatus(graphics, current, if (index.items.isEmpty()) "repo is empty" else "no matching items")
         if (showSearch) drawSearch(graphics, current, entries.size)
+        if (menuLayout != null) drawFilterMenu(graphics, menuLayout, mouseX, mouseY)
         hoveredId?.let { graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, it) + ItemList.actionHint(), mouseX, mouseY) }
     }
 
     fun click(mouseX: Int, mouseY: Int, button: OverlayButton, canFocusSearch: Boolean): PanelClick {
         val current = layout
+        if (filterMenuOpen) {
+            val menu = filterMenuLayout
+            if (menu != null && menu.bounds.contains(mouseX, mouseY)) {
+                if (button == OverlayButton.LEFT) {
+                    menu.actionAt(mouseX, mouseY)?.let(::applyFilterAction)
+                }
+                return PanelClick.Handled
+            }
+            val hitFilterButton = current != null && current.controlBounds(PanelControl.FILTER).contains(mouseX, mouseY)
+            if (!hitFilterButton) {
+                filterMenuOpen = false
+                filterMenuLayout = null
+                if (current == null || !current.bounds.contains(mouseX, mouseY)) {
+                    if (search.active) search.setFocused(false)
+                    return PanelClick.Handled
+                }
+            }
+        }
         if (current != null && button == OverlayButton.LEFT && current.edgeContains(mouseX, mouseY)) {
             if (search.active) search.setFocused(false)
             resizeRight = current.x + current.width + ItemListLogic.MARGIN
@@ -198,10 +241,19 @@ internal class ItemListPanel(
         if (search.active) search.setFocused(false)
         PanelControl.entries.firstOrNull { current.controlBounds(it).contains(mouseX, mouseY) }?.let {
             if (it == PanelControl.SORT && button == OverlayButton.RIGHT) setReversed(!reversed())
+            if (it == PanelControl.FILTER && button == OverlayButton.RIGHT) {
+                filter = ItemFilter()
+                filterMenuOpen = false
+                filterMenuLayout = null
+            }
             if (button == OverlayButton.LEFT) when (it) {
                 PanelControl.PREVIOUS -> turnPage(-1)
                 PanelControl.NEXT -> turnPage(1)
                 PanelControl.SORT -> setSort(ItemSort.entries[(sort().ordinal + 1) % ItemSort.entries.size])
+                PanelControl.FILTER -> {
+                    filterMenuOpen = !filterMenuOpen
+                    if (!filterMenuOpen) filterMenuLayout = null
+                }
                 PanelControl.FAV -> onlyFavourites = !onlyFavourites
             }
             return PanelClick.Handled
@@ -210,7 +262,19 @@ internal class ItemListPanel(
         return PanelClick.Open(RecipeQuery(id, RecipeMode.clickedWith(button)))
     }
 
+    private fun applyFilterAction(action: FilterMenuAction) {
+        filter = when (action) {
+            is FilterMenuAction.Scope -> filter.copy(scope = action.scope)
+            is FilterMenuAction.Category -> filter.copy(category = action.category)
+            is FilterMenuAction.Rarity -> filter.copy(rarity = if (action.rarity == filter.rarity) null else action.rarity)
+            FilterMenuAction.ToggleCosmetics -> filter.copy(hideCosmetics = !filter.hideCosmetics)
+            FilterMenuAction.Clear -> ItemFilter()
+        }
+        firstItem = 0
+    }
+
     fun scroll(mouseX: Int, mouseY: Int, amount: Double): Boolean {
+        if (filterMenuOpen && filterMenuLayout?.bounds?.contains(mouseX, mouseY) == true) return true
         if (!contains(mouseX, mouseY) || amount == 0.0) return false
         turnPage(-wheel.take(amount))
         return true
@@ -272,13 +336,18 @@ internal class ItemListPanel(
         val sortPrices = prices(currentSort)
         val lore = searchLore()
         val favourite = favourites()
+        val currentFilter = filter
         filtered?.takeIf {
             it.catalog === currentCatalog && it.query == query && it.sort == currentSort && it.reversed == reverse &&
-                it.priceVersion == sortPrices.version && it.searchLore == lore && it.favourites === favourite && it.onlyFavourites == onlyFavourites
+                it.priceVersion == sortPrices.version && it.searchLore == lore && it.favourites === favourite &&
+                it.onlyFavourites == onlyFavourites && it.filter == currentFilter
         }?.let { return it.entries }
-        if (filtered?.query != query || filtered?.sort != currentSort || filtered?.reversed != reverse || filtered?.onlyFavourites != onlyFavourites) firstItem = 0
-        val entries = currentCatalog.matching(activeSearch, currentSort, lore, favourite, onlyFavourites, reverse, sortPrices)
-        filtered = Filtered(currentCatalog, query, currentSort, reverse, sortPrices.version, lore, favourite, onlyFavourites, entries)
+        if (filtered?.query != query || filtered?.sort != currentSort || filtered?.reversed != reverse ||
+            filtered?.onlyFavourites != onlyFavourites || filtered?.filter != currentFilter) {
+            firstItem = 0
+        }
+        val entries = currentCatalog.matching(activeSearch, currentSort, lore, favourite, onlyFavourites, reverse, sortPrices, currentFilter)
+        filtered = Filtered(currentCatalog, query, currentSort, reverse, sortPrices.version, lore, favourite, onlyFavourites, currentFilter, entries)
         return entries
     }
 
@@ -296,9 +365,15 @@ internal class ItemListPanel(
                 PanelControl.PREVIOUS -> "<"
                 PanelControl.NEXT -> ">"
                 PanelControl.SORT -> if (bounds.width >= font.width("sort") + 2) "sort" else "s"
-                PanelControl.FAV -> if (bounds.width >= font.width("fav") + 2) "fav" else "f"
+                PanelControl.FILTER -> when {
+                    bounds.width >= font.width("filter") + 2 -> "filter"
+                    bounds.width >= font.width("flt") + 2 -> "flt"
+                    else -> "f"
+                }
+                PanelControl.FAV -> if (bounds.width >= font.width("fav") + 2) "fav" else "*"
             }
-            val selected = control == PanelControl.FAV && onlyFavourites
+            val selected = (control == PanelControl.FAV && onlyFavourites) ||
+                (control == PanelControl.FILTER && (filter.active || filterMenuOpen))
             graphics.roundedFill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
                 if (selected) UiTheme.selected else if (available && hovered) UiTheme.hover else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
             graphics.text(font, label, bounds.x + (bounds.width - font.width(label)) / 2, bounds.y + 2,
@@ -306,15 +381,43 @@ internal class ItemListPanel(
             if (hovered) {
                 val hint = when (control) {
                     PanelControl.SORT -> listOf("sort: ${sort().label}, ${sort().orderLabel(reversed())}", "right click to reverse")
+                    PanelControl.FILTER -> listOf(
+                        "filter: ${filter.summary()}",
+                        "right click to clear",
+                        "@rarity  #lore  stat:name  type:kind",
+                    )
                     PanelControl.FAV -> listOf("favourites only: ${if (onlyFavourites) "on" else "off"}")
                     else -> listOf("page $pageLabel")
                 }
                 graphics.setComponentTooltipForNextFrame(font, hint.map(Component::literal), mouseX, mouseY)
             }
         }
-        val available = layout.width - 2 * (ItemListLogic.PADDING + layout.pagerWidth + if (layout.compact) 0 else layout.controlWidth + 1)
-        if (font.width(pageLabel) <= available) {
-            graphics.text(font, pageLabel, layout.x + (layout.width - font.width(pageLabel)) / 2, layout.pagerY + 2, UiTheme.secondary, false)
+        val labelSpace = layout.pageLabelRight - layout.pageLabelLeft
+        if (font.width(pageLabel) <= labelSpace) {
+            val center = layout.pageLabelLeft + (labelSpace - font.width(pageLabel)) / 2
+            graphics.text(font, pageLabel, center, layout.pagerY + 2, UiTheme.secondary, false)
+        }
+    }
+
+    private fun drawFilterMenu(graphics: GuiGraphicsExtractor, menu: FilterMenuLayout, mouseX: Int, mouseY: Int) {
+        val font = Minecraft.getInstance().font
+        val b = menu.bounds
+        graphics.nextStratum()
+        RoundedBoxes.outlined(graphics, b.x, b.y, b.x + b.width, b.y + b.height, MENU_COLOR, UiTheme.outline)
+        for (section in menu.sections) {
+            graphics.text(font, section.label, section.x, section.y, UiTheme.muted, false)
+        }
+        for (chip in menu.chips) {
+            val cb = chip.bounds
+            val hovered = cb.contains(mouseX, mouseY)
+            val bg = when {
+                chip.selected -> UiTheme.selected
+                hovered -> UiTheme.hover
+                else -> UiTheme.raised
+            }
+            graphics.roundedFill(cb.x, cb.y, cb.x + cb.width, cb.y + cb.height, bg, RoundedBoxes.CONTROL_RADIUS)
+            val textColor = chip.accentColor ?: if (chip.selected) UiTheme.text else UiTheme.secondary
+            graphics.text(font, chip.label, cb.x + (cb.width - font.width(chip.label)) / 2, cb.y + 2, textColor, false)
         }
     }
 
@@ -358,6 +461,7 @@ internal class ItemListPanel(
     private companion object {
         val logger = LoggerFactory.getLogger(ItemListPanel::class.java)
         val PANEL_COLOR = UiTheme.panel and 0x00FFFFFF or (0xD8 shl 24)
+        val MENU_COLOR = UiTheme.panel and 0x00FFFFFF or (0xF2 shl 24)
         const val GRIP_INSET = RoundedBoxes.PANEL_RADIUS.toInt()
     }
 }

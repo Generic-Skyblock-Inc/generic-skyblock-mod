@@ -171,6 +171,7 @@ internal class RecipeScreen(
             val search = KeyPressEvent(event)
             ItemList.panel.search.handleKey(search, "")
             if (search.consumed) return true
+            if (event.isEscape && ItemList.panel.closeMenus()) return true
         }
         if (minecraft.options.keyInventory.matches(event)) {
             onClose()
