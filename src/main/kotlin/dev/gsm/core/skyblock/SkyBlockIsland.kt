@@ -41,7 +41,7 @@ enum class SkyBlockIsland(val displayName: String, vararg aliases: String) {
     CRITTER_SAFARI("Critter Safari", "Safari", "Cavern Biome", "Forest Biome", "Haunted Biome", "Icy Biome"),
     UNKNOWN("Unknown");
 
-    private val names = listOf(displayName, *aliases)
+    internal val names = listOf(displayName, *aliases)
 
     companion object {
         private val byName = entries.flatMap { island -> island.names.map { it.lowercase() to island } }.toMap()

@@ -1,0 +1,359 @@
+package dev.gsm.features.general.configimport.sources
+
+import dev.gsm.core.config.ChoiceSetting
+import dev.gsm.core.config.HudAnchor
+import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.features.general.ButtonAnchor
+import dev.gsm.features.general.configimport.ConfigSource
+import dev.gsm.features.general.configimport.ConversionContext
+import dev.gsm.features.general.configimport.Convert
+import dev.gsm.features.general.configimport.Converters
+import dev.gsm.features.general.configimport.HudHelper
+import dev.gsm.features.general.configimport.PortableData
+import dev.gsm.features.general.configimport.PortableHotkey
+import dev.gsm.features.general.configimport.PortableInventoryButton
+import dev.gsm.features.general.configimport.Reading
+import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.SKIP
+import dev.gsm.features.general.configimport.SourceFile
+import dev.gsm.features.general.configimport.SourceId
+import dev.gsm.features.general.configimport.SourceValues
+import dev.gsm.features.general.configimport.asList
+import dev.gsm.features.general.configimport.asMap
+import dev.gsm.features.general.configimport.fileName
+import dev.gsm.features.general.configimport.finiteNumber
+import dev.gsm.features.general.configimport.flattenObject
+import dev.gsm.features.general.configimport.gsmSetting
+import dev.gsm.features.general.configimport.isObject
+import dev.gsm.features.general.configimport.versionText
+import java.util.Locale
+
+internal object SkyOceanSource : ConfigSource {
+    override val id = SourceId.SKYOCEAN
+
+    private fun r(from: String, to: String, convert: Convert? = null, whenPaths: List<String> = emptyList()) =
+        Rule(from, to, convert, whenPaths)
+
+    private fun turnsOn(from: String, feature: String, convert: Convert = Converters.bool, whenPaths: List<String> = emptyList()): Rule =
+        r(from, feature, { v, src, context -> if (convert(v, src, context) == true) true else SKIP }, whenPaths)
+
+    private fun readAll(paths: List<String>, src: SourceValues): List<Any?> = paths.map { src[it] }
+
+    private fun anyOn(paths: List<String>): Convert = { _, src, _ -> readAll(paths, src).any { it == true } }
+
+    private fun onWith(path: String): Convert = { v, src, _ -> v == true && src[path] == true }
+
+    private val commaList: Convert = { v, _, _ ->
+        val list = asList(v)
+        if (list != null && list.all { it is String }) list.joinToString(", ") else SKIP
+    }
+
+    private fun lacks(entry: String): Convert = { v, _, _ ->
+        val list = asList(v)
+        if (list != null) entry !in list else SKIP
+    }
+
+    private val fullyTransparent: Convert = { v, _, _ -> if (finiteNumber(v) == 0.0) true else SKIP }
+
+    private val hotspotShapes = listOf("fishing.hotspot.circleSurface", "fishing.hotspot.circleOutline", "fishing.hotspot.circleColumn")
+    private val wormholeShapes = listOf("fishing.wormhole.circleSurface", "fishing.wormhole.circleOutline", "fishing.wormhole.circleColumn")
+    private val hotmTooltipLines = listOf("mining.hotmTotalProgress", "mining.hotmDisplayShiftCost", "mining.hotmDisplayTotalLeft")
+    private val hotfTooltipLines = listOf("foraging.hotfTotalProgress", "foraging.hotfDisplayShiftCost", "foraging.hotfDisplayTotalLeft")
+    private val craftHelperHideCompleted = listOf("misc.crafthelper.hideCompleted", "misc.crafthelper.rawFormatterHideCompleted")
+    private const val SHAFT_ANNOUNCEMENT = "mining.mineshaft.shaftAnnouncement"
+    private val cropFeverCoinRain = onWith("garden.crop_fever_effect.coinRain")
+
+    private val hotspotParticlesHidden: Convert = { v, src, _ ->
+        readAll(hotspotShapes, src).any { it == true } && v == true
+    }
+
+    private val sharesShaftWithParty: Convert = { v, src, _ ->
+        if (v is String) src[SHAFT_ANNOUNCEMENT] == true && v.equals("PARTY", ignoreCase = true) else SKIP
+    }
+
+    private val everyShaftTitle: Convert = { v, _, context ->
+        if (v == true) {
+            (gsmSetting(context.registry, "mineshaft.title_types") as? ChoiceSetting<*>)?.options ?: SKIP
+        } else {
+            SKIP
+        }
+    }
+
+    private enum class OverlayAlignment { START, CENTER, END }
+
+    private val overlayPositionKeys = setOf("x", "y", "scale", "alignment")
+
+    private fun isOverlayPosition(v: Map<String, Any?>): Boolean =
+        finiteNumber(v["x"]) != null && finiteNumber(v["y"]) != null && v.keys.all { it in overlayPositionKeys }
+
+    private fun overlayAlignment(v: Any?): OverlayAlignment = when ((v as? String)?.uppercase(Locale.ROOT)) {
+        "CENTER" -> OverlayAlignment.CENTER
+        "END" -> OverlayAlignment.END
+        else -> OverlayAlignment.START
+    }
+
+    private fun overlayPosition(unmovedX: Double, unmovedY: Double): Convert = { v, _, context ->
+        val obj = asMap(v)
+        val x = obj?.let { finiteNumber(it["x"]) }
+        val y = obj?.let { finiteNumber(it["y"]) }
+        if (obj == null || x == null || y == null) {
+            SKIP
+        } else {
+            val rawScale = finiteNumber(obj["scale"])
+            val scale = if (rawScale != null && rawScale > 0.0) rawScale else 1.0
+            val alignment = overlayAlignment(obj["alignment"])
+            if (x == unmovedX && y == unmovedY && scale == 1.0 && alignment == OverlayAlignment.START) {
+                SKIP
+            } else {
+                val fromRight = x < 0.0
+                val top = if (y < 0.0) context.screen.height + y else y
+                when (alignment) {
+                    OverlayAlignment.START -> HudHelper.at(if (fromRight) context.screen.width + x else x, top, scale, HudAnchor.TOP_LEFT)
+                    OverlayAlignment.CENTER -> HudHelper.at(
+                        if (fromRight) context.screen.width / 2.0 + x else x - context.screen.width / 2.0,
+                        top,
+                        scale,
+                        HudAnchor.TOP_CENTER,
+                    )
+                    OverlayAlignment.END -> HudHelper.at(if (fromRight) x else x - context.screen.width, top, scale, HudAnchor.TOP_RIGHT)
+                }
+            }
+        }
+    }
+
+    override val rules: List<Rule> = buildList {
+        add(r("chat.piggyRepairHelper", "piggy_bank_helper"))
+        add(r("chat.enableSackNotification", "sack_notification"))
+        add(r("chat.sackNotificationItems", "sack_notification.items", commaList))
+
+        add(r("slayer.enableBlazeHighlight", "inferno_slayer.attunement_highlights"))
+        add(r("slayer.highlightOwnBoss", "slayer_boss_fight.highlight_boss"))
+        add(r("slayer.highlightMini", "slayer_boss_fight.highlight_miniboss"))
+        add(r("slayer.highlightBigBoys", "slayer_boss_fight.highlight_big_boys", { _, src, _ -> src["slayer.highlightMini"] == true }))
+
+        add(r("fishing.enableTrophyNumbers", "trophy_fish_tracker.compact_chat"))
+        add(r("fishing.lavaReplacement", "lava_replacement"))
+        add(r("fishing.fixBobber", "fishing_extras.fix_bobber"))
+        add(turnsOn("fishing.fixBobber", "fishing_extras"))
+        add(r("fishing.bobberTime", "bobber_timer"))
+        add(r("fishing.bobberTime", "bobber_timer.bobber_timer", Converters.ifTrue(true)))
+        add(r("fishing.hideOtherBobbers", "fishing_cleanup.hide_others_bobbers"))
+        add(turnsOn("fishing.hideOtherBobbers", "fishing_cleanup"))
+        add(r("fishing.hotspot.warning", "fishing_spots.hotspot_gone"))
+        add(turnsOn("fishing.hotspot.warning", "fishing_spots"))
+        add(r("fishing.hotspot.circleSurface", "fishing_spots.hotspot_circle", anyOn(hotspotShapes)))
+        add(turnsOn("fishing.hotspot.circleSurface", "fishing_spots", anyOn(hotspotShapes)))
+        add(r("fishing.hotspot.hideParticles", "fishing_spots.hide_spot_particles", hotspotParticlesHidden))
+        add(r("fishing.wormhole.warning", "fishing_spots.wormhole_gone"))
+        add(turnsOn("fishing.wormhole.warning", "fishing_spots"))
+        add(r("fishing.wormhole.circleSurface", "fishing_spots.wormhole_finder", anyOn(wormholeShapes)))
+        add(turnsOn("fishing.wormhole.circleSurface", "fishing_spots", anyOn(wormholeShapes)))
+
+        add(r("foraging.hotfStackSize", "hotf.hotf_levels"))
+        add(r("foraging.hotfTotalProgress", "hotf.tooltip_details", anyOn(hotfTooltipLines)))
+        add(r("foraging.hotfReminder", "hotf.hotf_reminder"))
+        add(r("foraging.galatea.muteThePhantoms", "galatea.silence_phantoms"))
+
+        add(r("garden.pestBaitType", "pest_tracker.show_bait_type"))
+        add(r("garden.pestWarning", "pest_tracker.pest_warning"))
+        add(turnsOn("garden.pestWarning", "pest_tracker"))
+        add(r("garden.crop_fever_effect.enabled", "pest_tracker.coin_rain_overlay", cropFeverCoinRain))
+        add(turnsOn("garden.crop_fever_effect.enabled", "pest_tracker", cropFeverCoinRain))
+        add(r("garden.deskPestHighlight", "garden_menus.desk_pest_highlight"))
+        add(turnsOn("garden.deskPestHighlight", "garden_menus"))
+
+        add(r("inventory.inventoryButtons", "inventory_buttons"))
+        add(r("inventory.enabled", "item_rarity"))
+
+        add(r("lore_modifiers.dungeonQuality", "dungeon_item_helpers.quality_tooltip"))
+        add(r("lore_modifiers.enableStoragePreview", "container_preview"))
+        add(r("lore_modifiers.enableStoragePreview", "container_preview.storage_pages", Converters.ifTrue(true)))
+        add(r("lore_modifiers.museumDonation", "museum_overlay.donated_tooltip"))
+        add(turnsOn("lore_modifiers.museumDonation", "museum_overlay"))
+        add(r("lore_modifiers.dyeHex", "tooltip_info.dye_hex"))
+        add(turnsOn("lore_modifiers.dyeHex", "tooltip_info"))
+
+        add(r("mining.modifyCommissions", "commission_waypoints.highlight_done"))
+        add(r("mining.modifyCommissions", "commission_waypoints.highlight_progress"))
+        add(r("mining.chAreaWalls", "crystal_hollows.area_walls"))
+        add(turnsOn("mining.chAreaWalls", "crystal_hollows"))
+        add(r("mining.puzzlerSolver", "dwarven_solvers.puzzler_solver"))
+        add(turnsOn("mining.puzzlerSolver", "dwarven_solvers"))
+        add(r("mining.fetchurHelper", "dwarven_solvers.fetchur_solver"))
+        add(turnsOn("mining.fetchurHelper", "dwarven_solvers"))
+        add(r("mining.forgeReminder", "forge.forge_ready_alerts"))
+        add(turnsOn("mining.forgeReminder", "forge"))
+        add(r("mining.forgeReminderDelay", "forge.reminder_delay", Converters.num))
+        add(r("mining.forgeReminderAction", "forge.reminder_action", Converters.map(mapOf(
+            "WARP" to "Warp to Forge", "CALL_FRED" to "Call Fred", "BOTH" to "Both",
+        ))))
+        add(r("mining.forgeReminderBusy", "forge.skip_when_busy"))
+        add(r("mining.hotmStackSize", "hotm_helper.show_levels"))
+        add(turnsOn("mining.hotmStackSize", "hotm_helper"))
+        add(r("mining.hotmTotalProgress", "hotm_helper.powder_tooltip", anyOn(hotmTooltipLines)))
+        add(turnsOn("mining.hotmTotalProgress", "hotm_helper", anyOn(hotmTooltipLines)))
+        add(r("mining.hotmReminder", "hotm_helper.upgrade_reminder"))
+        add(turnsOn("mining.hotmReminder", "hotm_helper"))
+        add(r("mining.metalDetectorSolver", "metal_detector"))
+        add(r("mining.showTitleOnFind", "metal_detector.found_alert"))
+        add(r("mining.scatha.wormAnnouncer", "scatha"))
+        add(r("mining.scatha.wormAnnouncer", "scatha.spawn_alert"))
+        add(r("mining.scatha.wormCooldown", "scatha"))
+        add(r("mining.scatha.wormCooldown", "scatha.cooldown_alert"))
+        add(r("mining.scatha.replacePetMessage", "scatha"))
+        add(r("mining.scatha.replacePetMessage", "scatha.replace_pet_message"))
+        add(r("mining.scatha.petDropTitle", "scatha"))
+        add(r("mining.scatha.petDropTitle", "scatha.pet_drop_alert"))
+        add(r(SHAFT_ANNOUNCEMENT, "mineshaft.announce_type"))
+        add(turnsOn(SHAFT_ANNOUNCEMENT, "mineshaft"))
+        add(r("mining.mineshaft.shaftAnnounceType", "mineshaft.share_shaft", sharesShaftWithParty))
+        add(r("mining.mineshaft.showTitle", "mineshaft.title_types", everyShaftTitle, listOf(SHAFT_ANNOUNCEMENT)))
+        add(r("mining.mineshaft.corpseWaypoint", "mineshaft.corpse_waypoints"))
+        add(turnsOn("mining.mineshaft.corpseWaypoint", "mineshaft"))
+        add(r("mining.mineshaft.keyAnnouncement", "mineshaft.missing_keys_alert"))
+
+        add(r("hotkeys.enabled", "command_hotkeys"))
+
+        add(r("gambling.dungeonsGambling", "gambling_helper"))
+        add(r("gambling.dungeonsGambling", "gambling_helper.chest_spin", Converters.ifTrue("obsidian and bedrock", "off")))
+        add(r("gambling.vanguardGambling", "gambling_helper"))
+        add(r("gambling.vanguardGambling", "gambling_helper.vanguard_corpse"))
+        add(r("gambling.vanguardHideChat", "gambling_helper.vanguard_hide_chat"))
+        add(r("gambling.vanguardTime", "gambling_helper.spin_seconds", Converters.num, listOf("gambling.vanguardGambling")))
+        add(r("gambling.dungeonTime", "gambling_helper.spin_seconds", Converters.num, listOf("gambling.dungeonsGambling")))
+
+        for (path in listOf("environmental.hideLightning", "misc.hideLightning")) {
+            add(r(path, "no_render.lightning"))
+            add(turnsOn(path, "no_render"))
+        }
+        add(r("misc.hideEntityFire", "no_render.entity_fire"))
+        add(turnsOn("misc.hideEntityFire", "no_render"))
+        add(r("misc.transparentArmorSelf", "no_render.own_armor", fullyTransparent))
+        add(turnsOn("misc.transparentArmorSelf", "no_render", fullyTransparent))
+        add(r("misc.transparentArmorOthers", "no_render.others_armor", fullyTransparent))
+        add(turnsOn("misc.transparentArmorOthers", "no_render", fullyTransparent))
+        add(r("misc.previousServer", "previous_servers.warn_rejoin"))
+        add(turnsOn("misc.previousServer", "previous_servers"))
+        add(r("misc.previousServerTime", "previous_servers.warn_window", Converters.scale(1.0 / 60.0)))
+        add(r("misc.anvilHelper", "anvil_helper.highlight_matches"))
+        add(turnsOn("misc.anvilHelper", "anvil_helper"))
+        add(r("misc.itemStarStacksize", "item_badges.stars"))
+        add(r("misc.showHiddenPetCandy", "pet_extras.candy_count"))
+
+        add(r("misc.crafthelper.enabled", "craft_helper"))
+        add(r("misc.crafthelper.quickSet", "craft_helper.quick_set"))
+        add(r("misc.crafthelper.hideCompleted", "craft_helper.hide_completed", anyOn(craftHelperHideCompleted)))
+        add(r("misc.crafthelper.disallowedSources", "craft_helper.count_sacks", lacks("SACKS")))
+        add(r("misc.crafthelper.disallowedSources", "craft_helper.count_storage", lacks("STORAGE")))
+
+        add(r("overlays.craftHelper", "craft_helper.hud", overlayPosition(5.0, 200.0)))
+    }
+
+    private const val HOTKEYS = "data/hotkeys"
+    private const val STORAGE_VERSION = "@skyocean:version"
+    private const val STORAGE_DATA = "@skyocean:data"
+
+    private fun cleanCommand(raw: Any?): String? {
+        val str = raw as? String ?: return null
+        return str.trim().trimStart('/').trim().ifEmpty { null }
+    }
+
+    private fun namedKey(raw: Any?): String? {
+        val str = raw as? String ?: return null
+        val name = str.lowercase(Locale.ROOT)
+        if (name == "key.keyboard.unknown") return null
+        return name.takeIf { it.startsWith("key.keyboard.") || it.startsWith("key.mouse.") }
+    }
+
+    private fun plainHotkey(entry: Any?): PortableHotkey? {
+        val obj = asMap(entry) ?: return null
+        if (obj["enabled"] == false) return null
+        val keybind = asMap(obj["keybind"]) ?: return null
+        val keys = asList(keybind["keys"]) ?: return null
+        if (keys.size != 1) return null
+        val settings = asMap(keybind["settings"])
+        if (settings != null && settings["context"] == "GUI") return null
+        val condition = asMap(obj["condition"]) ?: return null
+        if (condition["type"] != "always") return null
+        val action = asMap(obj["action"]) ?: return null
+        if (action["type"] != "command") return null
+        val key = namedKey(keys[0]) ?: return null
+        val command = cleanCommand(action["command"]) ?: return null
+        return PortableHotkey(key, command)
+    }
+
+    private fun storedHotkeys(path: String, data: Any?): List<Any?>? {
+        if (data is List<*>) return if (fileName(path) == "hotkeys.json") data else null
+        return asMap(data)?.let { asList(it["hotkeys"]) }
+    }
+
+    private const val BUTTON_ROW_LENGTH = 7
+    private const val BUTTON_ROWS = 2
+    private const val BUTTON_TAB_PITCH = 25.0
+    private const val BUTTON_TAB_INSET = 4.0
+    private const val BUTTON_TOP_ROW_Y = -20.0
+    private const val BUTTON_BOTTOM_ROW_Y = 2.0
+
+    private fun vanillaIcon(item: Any?): String? {
+        val str = item as? String ?: return null
+        val id = str.trim().lowercase(Locale.ROOT)
+        return id.takeIf { it.startsWith("minecraft:") }
+    }
+
+    private fun inventoryButtons(values: SourceValues): List<PortableInventoryButton> {
+        val buttons = mutableListOf<PortableInventoryButton>()
+        for (index in 0 until BUTTON_ROW_LENGTH * BUTTON_ROWS) {
+            val slot = "buttons.button$index"
+            val command = cleanCommand(values["$slot.command"]) ?: continue
+            if (values["$slot.disabled"] == true) continue
+            val bottom = index >= BUTTON_ROW_LENGTH
+            buttons += PortableInventoryButton(
+                x = BUTTON_TAB_INSET + BUTTON_TAB_PITCH * (index % BUTTON_ROW_LENGTH),
+                y = if (bottom) BUTTON_BOTTOM_ROW_Y else BUTTON_TOP_ROW_Y,
+                anchor = if (bottom) ButtonAnchor.BOTTOM_LEFT else ButtonAnchor.TOP_LEFT,
+                icon = vanillaIcon(values["$slot.item"]),
+                command = command,
+            )
+        }
+        return buttons
+    }
+
+    override fun portable(values: SourceValues, context: ConversionContext): PortableData {
+        val stored = asList(values[HOTKEYS]).orEmpty()
+        return PortableData(
+            hotkeys = stored.mapNotNull(::plainHotkey),
+            inventoryButtons = if (values["inventory.inventoryButtons"] == true) inventoryButtons(values) else emptyList(),
+        )
+    }
+
+    private fun isConfig(json: Map<String, Any?>): Boolean {
+        if ("rconfig:version" !in json) return false
+        val misc = asMap(json["misc"])
+        val mining = asMap(json["mining"])
+        val overlays = asMap(json["overlays"])
+        val marks = listOf(
+            json["prefixGradient"] is String,
+            json["modifyIndicator"] is String,
+            isObject(json["lore_modifiers"]),
+            misc != null && isObject(misc["crafthelper"]),
+            mining != null && isObject(mining["scatha"]),
+            overlays != null && isObject(overlays["craftHelper"]),
+        )
+        return marks.count { it } >= 2
+    }
+
+    private fun readStorage(path: String, json: Map<String, Any?>): Reading {
+        val values = LinkedHashMap<String, Any?>()
+        storedHotkeys(path, json[STORAGE_DATA])?.let { values[HOTKEYS] = it }
+        return Reading(values)
+    }
+
+    override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {
+        val json = asMap(file.json) ?: return null
+        if (STORAGE_VERSION in json && STORAGE_DATA in json) return readStorage(file.path, json)
+        if (!isConfig(json)) return null
+        return Reading(flattenObject(json, ::isOverlayPosition), versionText(json["rconfig:version"]))
+    }
+
+    override fun ignoresUnmapped(path: String): Boolean = path.startsWith("buttons.")
+}

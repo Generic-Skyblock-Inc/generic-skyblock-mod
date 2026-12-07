@@ -83,6 +83,8 @@ class GsmPaths(val root: Path) {
     val dyesFile: Path = miscDir.resolve("dyes.json")
 
     val chatLogsDir: Path = dataDir.resolve("chat-logs")
+    val pendingOldModDisableFile: Path = dataDir.resolve("config-import-pending.json")
+    val oldModBackupDir: Path = dataDir.resolve("config-import-backups")
 
     val repoDir: Path = cacheDir.resolve("repo")
     val binHistoryFile: Path = cacheDir.resolve("bin-history.bin")

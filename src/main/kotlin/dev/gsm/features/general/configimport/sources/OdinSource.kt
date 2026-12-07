@@ -1,0 +1,637 @@
+package dev.gsm.features.general.configimport.sources
+
+import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.features.general.configimport.ConfigSource
+import dev.gsm.features.general.configimport.ConversionContext
+import dev.gsm.features.general.configimport.Convert
+import dev.gsm.features.general.configimport.Converters
+import dev.gsm.features.general.configimport.HudBox
+import dev.gsm.features.general.configimport.HudHelper
+import dev.gsm.features.general.configimport.PortableData
+import dev.gsm.features.general.configimport.PortableHotkey
+import dev.gsm.features.general.configimport.Reading
+import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.SKIP
+import dev.gsm.features.general.configimport.SourceFile
+import dev.gsm.features.general.configimport.SourceId
+import dev.gsm.features.general.configimport.SourceValues
+import dev.gsm.features.general.configimport.argb
+import dev.gsm.features.general.configimport.asList
+import dev.gsm.features.general.configimport.asMap
+import dev.gsm.features.general.configimport.finiteNumber
+import dev.gsm.features.general.configimport.jsRound
+import dev.gsm.features.general.configimport.pick
+import dev.gsm.features.general.configimport.round2
+import java.util.Locale
+import kotlin.math.abs
+
+internal object OdinSource : ConfigSource {
+    override val id = SourceId.ODIN
+
+    private data class Entry(val settings: List<String>, val to: String, val convert: Convert? = null)
+
+    private fun entry(setting: String, to: String, convert: Convert? = null) = Entry(listOf(setting), to, convert)
+    private fun entry(settings: List<String>, to: String, convert: Convert? = null) = Entry(settings, to, convert)
+
+    private fun module(names: List<String>, features: List<String>, settings: List<Entry> = emptyList()): List<Rule> {
+        val out = mutableListOf<Rule>()
+        for (name in names) {
+            for (f in features) out += Rule(name, f)
+            for ((aliases, to, convert) in settings) {
+                val whenPaths = if ('.' in to) emptyList() else listOf(name)
+                for (alias in aliases) out += Rule("$name/$alias", to, convert, whenPaths)
+            }
+        }
+        return out
+    }
+
+    private fun module(name: String, feature: String, settings: List<Entry> = emptyList()) =
+        module(listOf(name), listOf(feature), settings)
+
+    private fun module(name: String, features: List<String>, settings: List<Entry> = emptyList()) =
+        module(listOf(name), features, settings)
+
+    private val odinColorPattern = Regex("^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$", RegexOption.IGNORE_CASE)
+
+    private val odinColor: Convert = { v, _, _ ->
+        val str = v as? String
+        val m = str?.let { odinColorPattern.matchEntire(it) }
+        if (m == null) {
+            SKIP
+        } else {
+            val a = if (m.groupValues[4].isNotEmpty()) m.groupValues[4].toInt(16) else 255
+            argb(a, m.groupValues[1].toInt(16), m.groupValues[2].toInt(16), m.groupValues[3].toInt(16))
+        }
+    }
+
+    private val nonAlnum = Regex("[^a-z0-9]+")
+    private val mimicPartyMessages = listOf("mimic/send mimic message", "mimic/toggle mimic message", "mimic/send prince message")
+    private val announcesKills: Convert = { v, src, _ ->
+        if (v is Boolean) mimicPartyMessages.any { src[it] == true } else SKIP
+    }
+
+    private fun plain(name: String): String = name.lowercase(Locale.ROOT).replace(nonAlnum, "")
+
+    private fun choice(table: Map<String, Any?>): Convert {
+        val byName = table.entries.associate { (name, value) -> plain(name) to value }
+        return { v, _, _ ->
+            if (v is String) {
+                val key = plain(v)
+                if (key in byName) byName[key] else SKIP
+            } else {
+                SKIP
+            }
+        }
+    }
+
+    private val filledStyle = choice(mapOf("Filled" to true, "Filled Outline" to true, "Outline" to false))
+
+    private fun whileOn(module: String): Convert = { v, src, _ ->
+        if (v is Boolean) v && src[module.lowercase(Locale.ROOT)] == true else SKIP
+    }
+
+    private val labelEraSelectors = listOf(
+        "performance hud/direction", "wither dragons/timer style", "leap menu/sorting", "terminal solver/render type", "terminal solver/mode",
+    )
+
+    private fun savedByLabelEra(src: SourceValues): Boolean = labelEraSelectors.any { path ->
+        val value = src[path]
+        value is String && value != value.uppercase(Locale.ROOT)
+    }
+
+    private const val UNMOVED_PIXELS = 10.0
+    private const val UNMOVED_FRACTION = 0.01
+
+    private fun near(a: Double, b: Double): Boolean = abs(a - b) < 1e-4
+    private fun unmoved(x: Double, y: Double, scale: Double): Boolean =
+        jsRound(x) == UNMOVED_PIXELS && jsRound(y) == UNMOVED_PIXELS && (scale == 1.0 || scale == 2.0)
+
+    private val odinHud: Convert = { v, src, context ->
+        val obj = asMap(v)
+        if (obj == null) {
+            SKIP
+        } else {
+            val rawScale = finiteNumber(obj["scale"])
+            val scale = if (rawScale != null && rawScale > 0.0) rawScale else 1.0
+            val relX = finiteNumber(obj["relX"])
+            val relY = finiteNumber(obj["relY"])
+            if (relX != null && relY != null) {
+                if (near(relX, UNMOVED_FRACTION) && near(relY, UNMOVED_FRACTION) && scale == 1.0) {
+                    SKIP
+                } else {
+                    val screen = context.screen
+                    val rawW = finiteNumber(obj["width"])
+                    val rawH = finiteNumber(obj["height"])
+                    val width = if (rawW != null && rawW > 0.0) rawW * scale else 0.0
+                    val height = if (rawH != null && rawH > 0.0) rawH * scale else 0.0
+                    val left = relX * maxOf(0.0, screen.width - width)
+                    val top = relY * maxOf(0.0, screen.height - height)
+                    if (unmoved(left, top, scale)) SKIP else HudHelper.fromBox(HudBox(left, top, width, height), scale, screen)
+                }
+            } else {
+                val x = finiteNumber(obj["x"])
+                val y = finiteNumber(obj["y"])
+                if (x == null || y == null || unmoved(x, y, scale)) {
+                    SKIP
+                } else if (obj["scaled"] != true && savedByLabelEra(src)) {
+                    val guiScale = context.guiScale
+                    HudHelper.at(x / guiScale, y / guiScale, scale / guiScale)
+                } else {
+                    HudHelper.at(x, y, scale)
+                }
+            }
+        }
+    }
+
+    private val odinHudEnabled: Convert = { v, _, _ ->
+        val enabled = asMap(v)?.get("enabled")
+        if (enabled is Boolean) enabled else SKIP
+    }
+
+    private val color = odinColor
+    private val key = Converters.key
+
+    private fun timesDefault(odinDefault: Double): Convert = { v, _, _ ->
+        finiteNumber(v)?.let { round2(it / odinDefault) } ?: SKIP
+    }
+
+    private val soundId: Convert = { v, _, _ ->
+        if (v !is String || v.trim().isEmpty()) {
+            SKIP
+        } else {
+            val trimmed = v.trim()
+            if (':' in trimmed) trimmed else "minecraft:$trimmed"
+        }
+    }
+
+    private fun loadoutKeysOnly(src: SourceValues): Boolean =
+        src["loadout keybinds"] == true && src["wardrobe keybinds"] != true
+
+    private fun wardrobeKey(loadoutSetting: String): Convert = { v, src, context ->
+        val chosen = if (loadoutKeysOnly(src)) src["loadout keybinds/${loadoutSetting.lowercase(Locale.ROOT)}"] ?: v else v
+        key(chosen, src, context)
+    }
+
+    private fun leapKeyMode(src: SourceValues): String = plain((src["leap menu/mode"] ?: "").toString())
+    private val leapCornerKey: Convert = { v, src, context -> if (leapKeyMode(src) == "class") "" else key(v, src, context) }
+    private val leapClassKey: Convert = { v, src, context -> if (leapKeyMode(src) == "corners") SKIP else key(v, src, context) }
+
+    private fun splitsShown(hidden: String): Convert = { v, src, _ ->
+        if (v !is Boolean) {
+            SKIP
+        } else {
+            val location = src["splits/location"] ?: src["splits/split location"]
+            v && plain((location ?: "").toString()) != plain(hidden)
+        }
+    }
+
+    private fun hud(modules: List<String>, names: List<String>, to: String, toggle: String? = null): List<Rule> {
+        val out = mutableListOf<Rule>()
+        for (owner in modules) {
+            for (name in names) {
+                out += Rule("$owner/$name", to, odinHud)
+                if (toggle != null) out += Rule("$owner/$name", toggle, odinHudEnabled, listOf(owner))
+            }
+        }
+        return out
+    }
+
+    private fun hud(owner: String, name: String, to: String, toggle: String? = null) =
+        hud(listOf(owner), listOf(name), to, toggle)
+
+    private fun hud(owner: String, names: List<String>, to: String, toggle: String? = null) =
+        hud(listOf(owner), names, to, toggle)
+
+    private val rawRules: List<Rule> = buildList {
+        addAll(module("Puzzle Solvers", "dungeon_puzzles", listOf(
+            entry("Water Board Solver", "dungeon_puzzles.water_board"),
+            entry("Optimized Solutions", "dungeon_puzzles.water_optimized"),
+            entry(listOf("Water Tracer", "Show Tracer"), "dungeon_puzzles.water_tracer"),
+            entry("Tracer Color First", "dungeon_puzzles.water_first_color", color),
+            entry("Tracer Color Second", "dungeon_puzzles.water_second_color", color),
+            entry("TP Maze Solver", "dungeon_puzzles.tp_maze"),
+            entry("Color for one", "dungeon_puzzles.tp_maze_one_color", color),
+            entry("Color for multiple", "dungeon_puzzles.tp_maze_many_color", color),
+            entry("Color for visited", "dungeon_puzzles.tp_maze_visited_color", color),
+            entry("Maze Tracer", "dungeon_puzzles.tp_maze_tracer"),
+            entry("Tracer Color", "dungeon_puzzles.tp_maze_tracer_color", color),
+            entry("Ice Fill Solver", "dungeon_puzzles.ice_fill"),
+            entry("Ice Fill Color", "dungeon_puzzles.ice_fill_color", color),
+            entry("Use Optimized Patterns", "dungeon_puzzles.ice_fill_optimized"),
+            entry("Blaze Solver", "dungeon_puzzles.blaze"),
+            entry("Blaze Solver Next Line", "dungeon_puzzles.blaze_line"),
+            entry(listOf("Blaze Solver Line", "Blaze Solver Lines"), "dungeon_puzzles.blaze_count", Converters.num),
+            entry("First Color", "dungeon_puzzles.next_color", color),
+            entry("Second Color", "dungeon_puzzles.second_color", color),
+            entry("Other Color", "dungeon_puzzles.other_color", color),
+            entry("Send Complete", "dungeon_puzzles.blaze_done_party"),
+            entry("Creeper Beams Solver", "dungeon_puzzles.creeper_beams"),
+            entry("Beams Style", "dungeon_puzzles.creeper_beams_filled", filledStyle),
+            entry("Beams Tracer", "dungeon_puzzles.beams_tracer"),
+            entry("Weirdos Solver", "dungeon_puzzles.three_weirdos"),
+            entry("Weirdos Correct Color", "dungeon_puzzles.weirdos_color", color),
+            entry("Quiz Solver", "dungeon_puzzles.quiz"),
+            entry("Quiz Color", "dungeon_puzzles.quiz_color", color),
+            entry("Boulder Solver", "dungeon_puzzles.boulder"),
+            entry("Show All Boulder Clicks", "dungeon_puzzles.boulder_all"),
+            entry("Boulder Style", "dungeon_puzzles.boulder_filled", filledStyle),
+            entry("Boulder Color", "dungeon_puzzles.boulder_color", color),
+        )))
+        add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers", whenPaths = listOf("Puzzle Solvers")))
+        add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers.puzzle_times"))
+        add(Rule("Puzzle Solvers/Draft prompt", "puzzle_timers.draft_prompt"))
+        addAll(module("Puzzle HUD", "puzzle_timers", listOf(entry("Show Player Names", "puzzle_timers.show_players"))))
+
+        addAll(module("Simon Says", listOf("device_solvers", "device_solvers.simon_says"), listOf(
+            entry("First Color", "device_solvers.simon_next_color", color),
+            entry("Second Color", "device_solvers.simon_second_color", color),
+            entry("Third Color", "device_solvers.simon_later_color", color),
+            entry("Announce Progress", "device_solvers.simon_announce"),
+            entry("Block Wrong Clicks", "device_solvers.simon_block_wrong"),
+        )))
+        addAll(module("Arrow Align", listOf("device_solvers", "device_solvers.arrow_align")))
+        addAll(module("Arrows Device", listOf("device_solvers", "device_solvers.arrows_device"), listOf(
+            entry("Marked Position", "device_solvers.arrows_marked_color", color),
+            entry("Target Position", "device_solvers.arrows_target_color", color),
+            entry("Device complete alert", "device_solvers.arrows_complete_alert"),
+            entry("Show Aim Positions", "device_solvers.arrows_aims"),
+            entry("First Aim Position", "device_solvers.arrows_first_aim_color", color),
+            entry("Second Aim Position", "device_solvers.arrows_second_aim_color", color),
+            entry("Third Aim Position", "device_solvers.arrows_third_aim_color", color),
+        )))
+        addAll(module("Terminal Solver", "terminal_solvers", listOf(
+            entry(listOf("Render type", "Mode"), "terminal_solvers.custom_gui", choice(mapOf("Odin" to false, "Normal" to false, "Custom GUI" to true))),
+            entry(listOf("Term Size", "Custom Term Size"), "terminal_solvers.custom_gui_size", Converters.num),
+            entry("Client Prediction", "terminal_solvers.ping_queue"),
+            entry("Show Numbers", "terminal_solvers.order_numbers"),
+            entry("Panes", "terminal_solvers.solution_color", color),
+        )))
+        addAll(module("Terminal Sounds", emptyList(), listOf(
+            entry("Click Sounds", "terminal_solvers.click_sound", whileOn("Terminal Sounds")),
+            entry("Complete Sounds", "terminal_solvers.complete_sound", whileOn("Terminal Sounds")),
+        )))
+        addAll(module("Terminal Times", listOf("terminal_times"), listOf(
+            entry("Terminal Times", "terminal_times.solve_times"),
+            entry("Terminal Splits", "terminal_times.section_splits"),
+        )))
+        addAll(module("Terminal Titles", listOf("terminal_progress", "terminal_progress.custom_titles"), listOf(
+            entry("Self Only", "terminal_progress.own_titles_only"),
+            entry("Custom Title", "terminal_progress.title_format", Converters.text),
+        )))
+        add(Rule("Terminal Titles/Replace Terminal", "terminal_progress.replaced_kinds", pick(listOf(
+            "terminal titles/replace terminal" to "terminal",
+            "terminal titles/replace lever" to "lever",
+            "terminal titles/replace device" to "device",
+        ))))
+        addAll(module(listOf("Terminals Status", "Inactive Waypoints"), listOf("terminal_progress.inactive_waypoints"), listOf(
+            entry(listOf("Waypoint color", "Color"), "terminal_progress.waypoint_color", color),
+            entry("Hide Default", "terminal_progress.hide_hypixel_labels"),
+            entry("Show", "terminal_progress.waypoint_kinds", choice(mapOf(
+                "All" to listOf("terminals", "device", "levers"),
+                "Terms & Levers" to listOf("terminals", "levers"),
+                "TermsAndLevers" to listOf("terminals", "levers"),
+                "Terminals" to listOf("terminals"),
+                "Devices" to listOf("device"),
+                "Levers" to listOf("levers"),
+            ))),
+        )))
+        add(Rule("Inactive Waypoints/Show Terminals", "terminal_progress.waypoint_kinds", pick(listOf(
+            "inactive waypoints/show terminals" to "terminals",
+            "inactive waypoints/show devices" to "device",
+            "inactive waypoints/show levers" to "levers",
+        ))))
+        addAll(module("Melody Message", emptyList(), listOf(
+            entry("Melody Progress", "terminal_times.melody_progress", whileOn("Melody Message")),
+            entry("Melody Message", "terminal_times.melody_message", Converters.text),
+        )))
+        add(Rule("Melody Message", "terminal_times.melody_announce", { v, src, _ ->
+            if (v is Boolean) v && src["melody message/send melody message"] != false else SKIP
+        }))
+
+        addAll(module("Wither Dragons", "m7_dragons", listOf(
+            entry("Dragon Timer", "m7_dragons.spawn_timer_3d"),
+            entry("Dragon Boxes", "m7_dragons.statue_waypoints"),
+            entry(listOf("Target Tracer", "Dragon Tracer"), "m7_dragons.priority_tracer"),
+            entry("Dragon Title", "m7_dragons.spawn_alert"),
+            entry("Send Dragon Time Alive", "m7_dragons.kill_times"),
+            entry("Send Ice Sprayed", "m7_dragons.ice_spray_alerts"),
+            entry("Dragon Health", "m7_dragons.dragon_health"),
+            entry("Purple Solo Debuff", "m7_dragons.solo_debuff", choice(mapOf("Tank" to "Tank", "Healer" to "Healer"))),
+        )))
+        addAll(module("King Relic", "king_relics", listOf(
+            entry("Relic Time", "king_relics.relic_spawn_timer"),
+            entry("Relic Beacon", "king_relics.cauldron_waypoints"),
+        )))
+        addAll(module("Livid Solver", listOf("floor_boss_solvers", "floor_boss_solvers.livid_highlight"), listOf(
+            entry("Highlight Color", "floor_boss_solvers.livid_color", color),
+        )))
+        addAll(module("Spirit Bear", listOf("floor_boss_solvers", "floor_boss_solvers.spirit_bear_timer")))
+        addAll(module("Terracotta Timer", listOf("floor_boss_solvers", "floor_boss_solvers.terracotta_timers")))
+        addAll(module("Tick Timers", listOf("floor_boss_solvers"), listOf(
+            entry("Display in Ticks", "floor_boss_solvers.timer_format", Converters.ifTrue("ticks", "seconds and ticks")),
+        )))
+        add(Rule("Tick Timers", "floor_boss_solvers.goldor_timers"))
+        add(Rule("Tick Timers", "floor_boss_solvers.storm_timers"))
+        add(Rule("Tick Timers", "floor_boss_solvers.necron_timer"))
+
+        addAll(module("Blessing Display", "blessings_hud", listOf(
+            entry("Power Color", "blessings_hud.power_color", color),
+            entry("Time Color", "blessings_hud.time_color", color),
+            entry("Stone Color", "blessings_hud.stone_color", color),
+            entry("Life Color", "blessings_hud.life_color", color),
+            entry("Wisdom Color", "blessings_hud.wisdom_color", color),
+        )))
+        add(Rule("Blessing Display", "blessings_hud.shown", { _, src, _ ->
+            listOf("Power", "Wisdom", "Life", "Stone", "Time").filter { b ->
+                src["blessing display/${b.lowercase(Locale.ROOT)} blessing"] == true
+            }
+        }))
+        addAll(module("Blood Camp", "blood_camp", listOf(
+            entry(listOf("Move alert", "Kill Title"), "blood_camp.watcher_alert"),
+            entry("Blood Camp Assist", "blood_camp.blood_landing"),
+            entry("Position Color", "blood_camp.blood_landing_color", color),
+        )))
+        add(Rule("Blood Camp/Move HUD", "blood_camp.watcher_timer", { v, src, _ ->
+            val enabled = asMap(v)?.get("enabled")
+            if (enabled is Boolean) enabled && src["blood camp/move prediction"] != false else SKIP
+        }))
+        addAll(module("Breaker Display", listOf("dungeon_item_cooldowns", "dungeon_item_cooldowns.breaker_charges")))
+        addAll(module("Croesus", "chest_profit", listOf(
+            entry("Highlight State", "chest_profit.croesus_run_states"),
+            entry("Highlight Profitable", "chest_profit.croesus_profit"),
+            entry("Include Essence", "chest_profit.count_essence"),
+        )))
+        addAll(module("Door Highlight", listOf("dungeon_highlights", "dungeon_highlights.door_highlight", "dungeon_highlights.highlight_keys"), listOf(
+            entry("Door Highlight Color", "dungeon_highlights.locked_door_color", color),
+            entry("Openable Door Color", "dungeon_highlights.openable_door_color", color),
+            entry("Announce Key Spawn", "dungeon_highlights.key_toast"),
+            entry("Wither Color", "dungeon_highlights.key_color", color),
+            entry("Blood Color", "dungeon_highlights.blood_key_color", color),
+        )))
+        addAll(module("Key Highlight", listOf("dungeon_highlights", "dungeon_highlights.highlight_keys"), listOf(
+            entry("Announce Key Spawn", "dungeon_highlights.key_toast"),
+            entry("Wither Color", "dungeon_highlights.key_color", color),
+            entry("Blood Color", "dungeon_highlights.blood_key_color", color),
+        )))
+        addAll(module("Dungeon Queue", emptyList(), listOf(
+            entry("Auto Requeue", "auto_requeue"),
+            entry("Requeue Delay", "auto_requeue.delay_sec", Converters.num),
+            entry("Disable on leave/kick", "auto_requeue.abort_on_leave"),
+        )))
+        addAll(module("Highlight", listOf("dungeon_highlights"), listOf(
+            entry("Highlight Starred Mobs", "dungeon_highlights.highlight_starred"),
+            entry("Highlight color", "dungeon_highlights.starred_color", color),
+            entry("Render Style", "dungeon_highlights.filled", filledStyle),
+            entry("Hide non-starred names", "dungeon_cleanup.hide_non_star_nametags"),
+            entry("Teammate Class Glow", "dungeon_teammates.class_boxes"),
+        )))
+        add(Rule("Highlight/Hide non-starred names", "dungeon_cleanup", whenPaths = listOf("Highlight")))
+        add(Rule("Highlight/Teammate Class Glow", "dungeon_teammates", whenPaths = listOf("Highlight")))
+        addAll(module("Invincibility Timer", "invincibility_hud", listOf(
+            entry("Invincibility Alert", "invincibility_hud.proc_alert"),
+            entry("Announce Invincibility", "invincibility_hud.announce_proc_in_party"),
+            entry("Only In Dungeons", "invincibility_hud.dungeons_only"),
+            entry("Show In Boss", "invincibility_hud.boss_only"),
+            entry("Show", "invincibility_hud.hide_when_idle", choice(mapOf("Always" to false, "Any" to true, "When Active" to true, "On Cooldown" to true))),
+        )))
+        add(Rule("Invincibility Timer", "invincibility_hud.shown_items", { _, src, _ ->
+            listOf("show bonzo mask" to "bonzo mask", "show spirit mask" to "spirit mask", "show phoenix pet" to "phoenix pet")
+                .filter { (k, _) -> src["invincibility timer/$k"] != false }
+                .map { it.second }
+        }))
+        addAll(module("Leap Menu", "spirit_leap", listOf(
+            entry("Leap Announce", "spirit_leap.party_chat"),
+            entry("Sorting", "spirit_leap.sort", choice(mapOf(
+                "Odin" to "class", "Odin Sorting" to "class",
+                "Class" to "class", "A-Z Class" to "class",
+                "Name" to "alphabetical", "A-Z Name" to "alphabetical",
+                "Custom" to "custom", "Custom sorting" to "custom",
+            ))),
+            entry("Top Left", "spirit_leap.slot_1", leapCornerKey),
+            entry("Top Right", "spirit_leap.slot_2", leapCornerKey),
+            entry("Bottom Left", "spirit_leap.slot_3", leapCornerKey),
+            entry("Bottom Right", "spirit_leap.slot_4", leapCornerKey),
+            entry("Archer", "spirit_leap.class_archer", leapClassKey),
+            entry("Berserker", "spirit_leap.class_berserk", leapClassKey),
+            entry("Healer", "spirit_leap.class_healer", leapClassKey),
+            entry("Mage", "spirit_leap.class_mage", leapClassKey),
+            entry("Tank", "spirit_leap.class_tank", leapClassKey),
+        )))
+        addAll(module("Mage Beam", "mage_beam", listOf(
+            entry("Duration", "mage_beam.duration_ms", Converters.scale(50.0)),
+            entry("Color", "mage_beam.beam_color", color),
+            entry("Hide Particles", "mage_beam.cancel_beam"),
+        )))
+        addAll(module("Map Info", "dungeon_score", listOf(
+            entry(listOf("300 Score Alert", "300 Score Title"), "dungeon_score.alert_s_plus"),
+            entry(listOf("300 Score Alert", "Print Score Time"), "dungeon_score.alert_time"),
+            entry("Paul Settings", "dungeon_score.paul", choice(mapOf("Force Enable" to true, "Force Disable" to false))),
+            entry("Disable in boss", "dungeon_score.hide_in_boss"),
+        )))
+        addAll(module("Mimic", "mimic_detector", listOf(
+            entry(listOf("Send Mimic Message", "Toggle Mimic Message"), "mimic_detector.party_chat"),
+            entry("Send Prince Message", "mimic_detector.party_chat", announcesKills),
+            entry("Mimic Message", "mimic_detector.mimic_text", Converters.text),
+            entry("Prince Message", "mimic_detector.prince_text", Converters.text),
+            entry("Send Bat Message", "mimic_detector.bat_alerts"),
+            entry("Mark Trapped Chests", "mimic_detector.trapped_chests"),
+        )))
+        addAll(module("Better Party Finder", emptyList(), listOf(
+            entry("Stats display", "party_finder.join_stats", whileOn("Better Party Finder")),
+        )))
+        addAll(module("Room Clear", listOf("room_info", "room_info.room_cleared_alert")))
+        addAll(module("Secret Clicked", "secret_clicks", listOf(
+            entry("Secret Boxes", "secret_clicks.secret_boxes"),
+            entry(listOf("Box color", "Color"), "secret_clicks.secret_box_color", color),
+            entry("Locked Color", "secret_clicks.locked_box_color", color),
+            entry("Time To Stay", "secret_clicks.secret_box_seconds", Converters.num),
+            entry("Secret Chime", "secret_clicks.secret_chime"),
+        )))
+        addAll(module("Dungeon Waypoints", "dungeon_waypoints", listOf(
+            entry("Filled", "dungeon_waypoints.filled"),
+            entry("None Color", "dungeon_waypoints.none_color", color),
+            entry("Normal Color", "dungeon_waypoints.normal_color", color),
+            entry("Secret Color", "dungeon_waypoints.secret_color", color),
+            entry("Etherwarp Color", "dungeon_waypoints.etherwarp_color", color),
+            entry("Cycle Waypoint", "dungeon_waypoints.cycle_key", key),
+            entry("Waypoint Type", "dungeon_waypoints.type", choice(mapOf("None" to "None", "Normal" to "Normal", "Secret" to "Secret", "Etherwarp" to "Etherwarp"))),
+            entry("Title Scale", "dungeon_waypoints.label_scale", Converters.num),
+            entry("Render Title", "dungeon_waypoints.labels"),
+        )))
+        addAll(module("Dungeon Map", "dungeon_map", listOf(
+            entry("Disable in Boss", "dungeon_map.hide_in_boss"),
+            entry("Room Text", "dungeon_map.room_text", choice(mapOf("Both" to "name and secrets", "Room Name" to "name", "Room Secrets" to "secrets"))),
+            entry("Text Scaling", "dungeon_map.room_text_scale", timesDefault(0.45)),
+            entry("Player Names Scaling", "dungeon_map.name_scale", timesDefault(0.75)),
+            entry("Normal Room", "dungeon_map.normal_color", color),
+            entry("Puzzle Room", "dungeon_map.puzzle_color", color),
+            entry("Trap Room", "dungeon_map.trap_color", color),
+            entry("Blood Room", "dungeon_map.blood_color", color),
+            entry("Entrance Room", "dungeon_map.entrance_color", color),
+            entry("Fairy Room", "dungeon_map.fairy_color", color),
+            entry("Champion Room", "dungeon_map.yellow_color", color),
+            entry("Unknown Room", "dungeon_map.unexplored_color", color),
+            entry("Normal Door", "dungeon_map.normal_door_color", color),
+            entry("Wither Door", "dungeon_map.wither_door_color", color),
+            entry("Blood Door", "dungeon_map.blood_door_color", color),
+        )))
+        add(Rule("Splits", "run_splits", splitsShown("Kuudra Only")))
+        add(Rule("Splits", "kuudra_splits", splitsShown("Dungeons Only")))
+        add(Rule("Splits/Send Splits", "run_splits.chat_summary"))
+        addAll(module("Ragnarock", "ragnarock", listOf(
+            entry("Cast alert", "ragnarock.ragnarock_timer"),
+            entry("Cancel alert", "ragnarock.ragnarock_cancel_alert"),
+            entry("Strength gained", "ragnarock.ragnarock_popup"),
+        )))
+
+        addAll(module("Kuudra Info", emptyList(), listOf(
+            entry("Highlight Kuudra", "kuudra_hitbox"),
+            entry("Kuudra Color", "kuudra_hitbox.kuudra_color", color),
+        )))
+        addAll(module("Fresh Tools", listOf("kuudra_splits", "kuudra_splits.fresh_timer"), listOf(
+            entry("Notify Fresh", "kuudra_splits.announce_fresh", whileOn("Fresh Tools")),
+        )))
+        addAll(module("Pearl Waypoints", "kuudra_pearls", listOf(
+            entry("Preset Waypoints", "kuudra_pearls.pearl_waypoints", whileOn("Pearl Waypoints")),
+            entry("Dynamic Waypoints", "kuudra_pearls.dynamic_pearls"),
+            entry("Hide Far Waypoints", "kuudra_pearls.hide_far_pearls"),
+        )))
+        addAll(module("Pre-Spot Alert", listOf("kuudra_pearls"), listOf(entry("Show Crate Priority", "kuudra_pearls.crate_priority"))))
+        addAll(module("Supply Helper", listOf("kuudra_waypoints"), listOf(
+            entry("Supplies Waypoints", "kuudra_waypoints.supply_waypoints"),
+            entry("Supply Waypoint Color", "kuudra_waypoints.supply_color", color),
+            entry("Send Supply Time", "kuudra_splits.announce_supply_time", whileOn("Supply Helper")),
+        )))
+        addAll(module("Build Helper", listOf("kuudra_waypoints", "kuudra_waypoints.build_piles")))
+        addAll(module("Vesuvius", listOf("kuudra_profit", "kuudra_profit.vesuvius_solver"), listOf(
+            entry("Kuudra Pet Bonus", "kuudra_profit.kuudra_pet_bonus", Converters.num),
+            entry("Lava Leech Bonus", "kuudra_profit.lava_leech_bonus", Converters.num),
+        )))
+
+        addAll(module("Etherwarp", "teleport_overlay", listOf(
+            entry("Show Guess", "teleport_overlay.transmission", Converters.ifTrue(SKIP, "none")),
+            entry(listOf("Success Color", "Color"), "teleport_overlay.color", color),
+            entry("Fail Color", "teleport_overlay.fail_color", color),
+            entry(listOf("Box Style", "Render Style"), "teleport_overlay.box_style", choice(mapOf("Filled" to "Filled", "Outline" to "Outline", "Filled Outline" to "Both"))),
+            entry("Show when failed", "teleport_overlay.hide_invalid", Converters.not),
+            entry("Full Block", "teleport_overlay.use_block_shape", Converters.not),
+            entry("Custom Sounds", "teleport_overlay.custom_sound"),
+            entry("Etherwarp Sound", "teleport_overlay.sound_id", soundId),
+            entry("Etherwarp Sound Pitch", "teleport_overlay.sound_pitch", Converters.num),
+            entry("Etherwarp Sound Volume", "teleport_overlay.sound_volume", Converters.num),
+        )))
+        addAll(module("Gyro Wand", listOf("gyrokinetic_wand", "gyrokinetic_wand.gyro_preview"), listOf(
+            entry("Color", "gyrokinetic_wand.gyro_ready_color", color),
+            entry("Show Cooldown", "gyrokinetic_wand.gyro_timer"),
+            entry("Cooldown Color", "gyrokinetic_wand.gyro_cooldown_color", color),
+        )))
+        addAll(module("Performance HUD", "system_info_hud", listOf(
+            entry("Show FPS", "system_info_hud.show_fps"),
+            entry("Show TPS", "system_info_hud.show_tps"),
+            entry("Show Ping", "system_info_hud.show_ping"),
+        )))
+        addAll(module("Render Optimizer", "no_render", listOf(
+            entry("Hide Falling Blocks", "no_render.falling_blocks"),
+            entry("Hide Lightning", "no_render.lightning"),
+            entry("Hide Experience Orbs", "no_render.exp_orbs"),
+            entry(listOf("Hide Death Animation", "Hide Dying Mobs"), "no_render.dying_mobs"),
+            entry("Hide Explosion Particles", "no_render.explosions"),
+            entry("Hide Fire Overlay", "no_render.fire_overlay"),
+        )))
+        addAll(module("Temporary Waypoints", "waypoints", listOf(entry("From Party Chat", "waypoints.read_chat", whileOn("Temporary Waypoints")))))
+        addAll(module("Waypoints", "waypoints", listOf(entry("From Party Chat", "waypoints.read_chat"))))
+        addAll(module("Click GUI", emptyList(), listOf(entry("Color", "gsm_settings.accent_color", color))))
+
+        addAll(module("Auto Sprint", "auto_sprint"))
+        addAll(module("Chat Commands", emptyList(), listOf(
+            entry("Party Commands", "party_commands"),
+            entry("Coords (coords)", "party_commands.coordinates"),
+            entry("Ping", "party_commands.ping"),
+            entry("FPS", "party_commands.fps"),
+            entry("DT", "party_commands.downtime"),
+            entry("Chat Emotes", "chat_emotes"),
+        )))
+        addAll(module(listOf("Wardrobe Keybinds", "Loadout Keybinds"), listOf("wardrobe_keybinds")))
+        addAll(module("Wardrobe Keybinds", emptyList(), buildList {
+            add(entry("Next Page", "wardrobe_keybinds.next_page", wardrobeKey("Next Page")))
+            add(entry("Previous Page", "wardrobe_keybinds.previous_page", wardrobeKey("Previous Page")))
+            add(entry("Disable Unequip", "wardrobe_keybinds.prevent_unequip"))
+            for (slot in 1..9) add(entry("Wardrobe $slot", "wardrobe_keybinds.equip_$slot", wardrobeKey("Loadout $slot")))
+        }))
+        addAll(module("Loadout Keybinds", emptyList(), (10..12).map { slot -> entry("Loadout $slot", "wardrobe_keybinds.equip_$slot", key) }))
+        addAll(module("Quiver Display", "quiver_hud"))
+        addAll(module("Slot Binds", "slot_binding", listOf(
+            entry("Bind set key", "slot_binding.bind_key", key),
+            entry(listOf("Bind Color", "Line Color"), "slot_binding.bound_color", color),
+        )))
+        addAll(module("Player Display", "actionbar_hud"))
+
+        addAll(hud("Dungeon Map", "Dungeon Map", "dungeon_map.map_hud"))
+        addAll(hud("Map Info", "Full Hud", "dungeon_score.position"))
+        addAll(hud("Puzzle HUD", listOf("Puzzle HUD", "Puzzle HUD Position"), "puzzle_timers.puzzle_hud"))
+        addAll(hud("Puzzle Solvers", "Quiz Timer Hud", "dungeon_puzzles.quiz_timer_hud", "dungeon_puzzles.quiz_timer"))
+        addAll(hud("Splits", "Splits Display HUD", "run_splits.hud"))
+        addAll(hud("Splits", "Splits Display HUD", "kuudra_splits.splits_position"))
+        addAll(hud("Blessing Display", "Blessing Display", "blessings_hud.hud"))
+        addAll(hud("Blood Camp", "Move HUD", "blood_camp.watcher_hud"))
+        addAll(hud("Breaker Display", "Breaker Display", "dungeon_item_cooldowns.utility_hud"))
+        addAll(hud("Invincibility Timer", "Invincibility Timer", "invincibility_hud.hud"))
+        addAll(hud("Quiver Display", "Quiver HUD", "quiver_hud.hud"))
+        addAll(hud("King Relic", "Relic Hud", "king_relics.relic_hud"))
+        addAll(hud("Wither Dragons", "Dragon Timer HUD", "m7_dragons.dragon_hud"))
+        addAll(hud("Spring Boots", "Spring Boots", "dungeon_timers.spring_hud", "dungeon_timers.spring_boots"))
+        addAll(hud("Dungeon Queue", "Warp Cooldown", "dungeon_timers.requeue_hud", "dungeon_timers.requeue_cooldown"))
+        addAll(hud("Dungeon Waypoints", "Editor HUD", "dungeon_waypoints.edit_hud"))
+        addAll(hud("Performance HUD", "Performance HUD", "system_info_hud.system_hud"))
+        addAll(hud("Melody Message", "Progress GUI", "terminal_times.melody_hud"))
+        addAll(hud(listOf("Terminals Status", "Inactive Waypoints"), listOf("Term Info"), "terminal_progress.terminal_progress"))
+        addAll(hud("Tick Timers", "Fire Freeze Hud", "professor_helper.fire_freeze_hud", "professor_helper"))
+    }
+
+    override val rules: List<Rule> = rawRules.map { rule ->
+        rule.copy(
+            from = rule.from.lowercase(Locale.ROOT),
+            whenPaths = rule.whenPaths.map { it.lowercase(Locale.ROOT) },
+        )
+    }
+
+    private val commandKeybinds = listOf(
+        "pets" to "pets", "storage" to "storage", "wardrobe" to "wardrobe", "armor wardrobe" to "armor",
+        "equipment" to "equipment", "equip wardrobe" to "equipment", "loadouts" to "loadout", "stats" to "stats",
+        "dungeon hub" to "warp dungeon_hub", "potion bag" to "potionbag",
+    )
+
+    override fun portable(values: SourceValues, context: ConversionContext): PortableData {
+        if (values["command keybinds"] != true) return PortableData()
+        val hotkeys = mutableListOf<PortableHotkey>()
+        for ((setting, command) in commandKeybinds) {
+            val bound = key(values["command keybinds/$setting"], values, context)
+            if (bound is String && bound != "key.keyboard.unknown") hotkeys += PortableHotkey(bound, command)
+        }
+        return PortableData(hotkeys = hotkeys)
+    }
+
+    private fun flatten(modules: List<Map<String, Any?>>): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        for (m in modules) {
+            val rawName = m["name"] as? String ?: continue
+            val name = rawName.lowercase(Locale.ROOT)
+            out[name] = m["enabled"] == true
+            val settings = asMap(m["settings"]).orEmpty()
+            for ((k, v) in settings) out["$name/${k.lowercase(Locale.ROOT)}"] = v
+        }
+        return out
+    }
+
+    override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {
+        val list = asList(file.json) ?: return null
+        if (list.isEmpty()) return null
+        val modules = mutableListOf<Map<String, Any?>>()
+        for (item in list) {
+            val obj = asMap(item) ?: return null
+            if ("name" !in obj || "enabled" !in obj) return null
+            modules += obj
+        }
+        return Reading(flatten(modules))
+    }
+}

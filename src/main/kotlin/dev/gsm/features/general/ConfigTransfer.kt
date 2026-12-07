@@ -11,6 +11,13 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.dungeons.DungeonWaypoints
 import dev.gsm.features.dungeons.routes.SecretRoutes
+import dev.gsm.features.general.configimport.ConfigImportLogic
+import dev.gsm.features.general.configimport.ConvertOptions
+import dev.gsm.features.general.configimport.ImportApplySummary
+import dev.gsm.features.general.configimport.ImportSelection
+import dev.gsm.features.general.configimport.ModSwitchPlan
+import dev.gsm.features.general.configimport.SourceId
+import dev.gsm.features.general.configimport.SourceInput
 import dev.gsm.features.general.itemlist.ItemList
 import dev.gsm.features.render.Waypoints
 import dev.gsm.ui.GsmUiBridge
@@ -35,6 +42,7 @@ internal object ConfigTransfer : Feature(
         .describedAs("adds aliases, buttons, favourites, waypoints and routes")
 
     init {
+        action("import_mods", "Import from Other Mods") { Minecraft.getInstance().schedule(GsmUiBridge::openConfigImport) }
         action("copy", "Copy Share Code") { report(::copyCode) }
         action("paste", "Paste from Clipboard") { report(::paste) }
         action("undo_import", "Undo Last Import") { report(::undo) }
@@ -50,10 +58,26 @@ internal object ConfigTransfer : Feature(
                 context.source.client.schedule { GsmUiBridge.openFeature(this) }
                 1
             }
+            .then(literal("import", "imports config from other skyblock mods").executes { context ->
+                context.source.client.schedule(GsmUiBridge::openConfigImport)
+                1
+            })
             .then(operation("copy", "copies a share code of your config", ::copyCode))
             .then(operation("paste", "loads a share code or config.json from your clipboard", ::paste))
             .then(operation("undo", "undoes the last import", ::undo))
             .then(operation("folder", "opens the config folder", ::openFolder))
+    }
+
+    internal fun applyModImport(
+        inputs: List<SourceInput>,
+        selection: ImportSelection,
+        options: ConvertOptions,
+        undoSession: Any? = null,
+        switchPlans: Map<SourceId, ModSwitchPlan> = emptyMap(),
+    ): ImportApplySummary {
+        val summary = ConfigImportLogic.apply(inputs, selection, GsmMod.features, shares, options, ::checkSetups, undoSession, switchPlans)
+        reloadSetups(summary.touchedSetups)
+        return summary
     }
 
     private fun copyCode(): String {

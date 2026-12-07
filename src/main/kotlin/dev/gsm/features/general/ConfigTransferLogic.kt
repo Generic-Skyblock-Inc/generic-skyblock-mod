@@ -152,7 +152,13 @@ internal object ConfigShareCodec {
 }
 
 internal class ConfigShareStore(private val config: ConfigManager, private val paths: GsmPaths) {
-    private data class Snapshot(val config: String, val setups: Map<PortableSetup, String?>)
+    private data class Snapshot(
+        val config: String,
+        val setups: Map<PortableSetup, String?>,
+        val session: Any? = null,
+        val pendingSwitches: String? = null,
+        val trackPendingSwitches: Boolean = false,
+    )
 
     private var undoSnapshot: Snapshot? = null
 
@@ -181,12 +187,53 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
         sections
     }
 
+    fun importOverlay(
+        overlay: ConfigShare,
+        mergeSetup: (PortableSetup, String?, JsonElement) -> JsonElement = { _, _, incoming -> incoming },
+        beforeApply: (Set<PortableSetup>) -> Unit = {},
+        undoSession: Any? = null,
+        pendingSwitches: ((String?) -> String?)? = null,
+    ): Set<PortableSetup> = synchronized(config) {
+        val sections = overlay.setups.keys
+        beforeApply(sections)
+        val files = setupPaths(sections)
+        val previous = snapshot(files, includePending = pendingSwitches != null)
+        val currentConfig = ConfigShareCodec.configObject(previous.config)
+        val mergedConfig = LinkedHashMap<String, JsonElement>(currentConfig)
+        for ((featureId, element) in overlay.config) {
+            val incomingRecord = element as? JsonObject ?: throw IllegalArgumentException("invalid config record")
+            val existingRecord = (currentConfig[featureId] as? JsonObject).orEmpty()
+            mergedConfig[featureId] = JsonObject(existingRecord + incomingRecord)
+        }
+        val mergedSetups = sections.associateWith { section ->
+            val merged = section.validate(mergeSetup(section, previous.setups.getValue(section), overlay.setups.getValue(section)))
+            merged.takeUnless { it == JsonNull }?.toString()
+        }
+        val nextPending = pendingSwitches?.invoke(previous.pendingSwitches)
+        val nextSnapshot = Snapshot(
+            config = JsonObject(mergedConfig).toString(),
+            setups = mergedSetups,
+            pendingSwitches = nextPending,
+            trackPendingSwitches = pendingSwitches != null,
+        )
+        apply(nextSnapshot, previous, files)
+        val existingUndo = undoSnapshot
+        undoSnapshot = if (undoSession != null && existingUndo != null && existingUndo.session === undoSession) {
+            val tracked = existingUndo.trackPendingSwitches || previous.trackPendingSwitches
+            val savedPending = if (existingUndo.trackPendingSwitches) existingUndo.pendingSwitches else previous.pendingSwitches
+            Snapshot(existingUndo.config, previous.setups + existingUndo.setups, undoSession, savedPending, tracked)
+        } else {
+            Snapshot(previous.config, previous.setups, undoSession, previous.pendingSwitches, previous.trackPendingSwitches)
+        }
+        sections
+    }
+
     fun undo(beforeApply: (Set<PortableSetup>) -> Unit = {}): Set<PortableSetup> = synchronized(config) {
         val next = undoSnapshot ?: throw IllegalArgumentException("no import to undo")
         val sections = next.setups.keys
         beforeApply(sections)
         val files = setupPaths(sections)
-        apply(next, snapshot(files), files)
+        apply(next, snapshot(files, includePending = next.trackPendingSwitches), files)
         undoSnapshot = null
         sections
     }
@@ -203,12 +250,13 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
         return bytes.decodeToString(throwOnInvalidSequence = true)
     }
 
-    private fun snapshot(files: Map<PortableSetup, Path>): Snapshot {
+    private fun snapshot(files: Map<PortableSetup, Path>, includePending: Boolean = false): Snapshot {
         require(!config.loadFailed) { "reload the config before importing" }
         val setups = files.mapValues { (section, path) ->
             readSetup(path)?.also { section.validate(ConfigShareCodec.parseJson(it)) }
         }
-        return Snapshot(config.exportText(), setups)
+        val pending = if (includePending) readSetup(paths.pendingOldModDisableFile) else null
+        return Snapshot(config.exportText(), setups, pendingSwitches = pending, trackPendingSwitches = includePending)
     }
 
     private fun apply(
@@ -217,6 +265,7 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
         files: Map<PortableSetup, Path>,
     ) {
         val written = mutableListOf<PortableSetup>()
+        var wrotePending = false
         var savingConfig = false
         try {
             config.importText(next.config)
@@ -224,9 +273,18 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
                 JsonFiles.writeOrDelete(path, "gsm-setup-", next.setups.getValue(section))
                 written.add(section)
             }
+            if (next.trackPendingSwitches) {
+                JsonFiles.writeOrDelete(paths.pendingOldModDisableFile, "gsm-pending-", next.pendingSwitches)
+                wrotePending = true
+            }
             savingConfig = true
             if (!config.save()) throw IOException(config.lastSaveError ?: "couldnt save config")
         } catch (error: Exception) {
+            if (wrotePending) {
+                restore(error) {
+                    JsonFiles.writeOrDelete(paths.pendingOldModDisableFile, "gsm-pending-", previous.pendingSwitches)
+                }
+            }
             for (section in written.asReversed()) {
                 restore(error) {
                     JsonFiles.writeOrDelete(files.getValue(section), "gsm-setup-", previous.setups.getValue(section))
