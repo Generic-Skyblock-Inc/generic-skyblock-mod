@@ -1,9 +1,9 @@
 package dev.gsm.features.general
 
+import dev.gsm.CoreShutdown
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.net.HypixelApi
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.client.Minecraft
 
 internal object HypixelApiSettings : Feature(
@@ -18,7 +18,7 @@ internal object HypixelApiSettings : Feature(
 
     val api: HypixelApi by lazy {
         HypixelApi.create(apiKey = { key.value }, deliver = { Minecraft.getInstance().execute(it) }).also { api ->
-            ClientLifecycleEvents.CLIENT_STOPPING.register { api.close() }
+            CoreShutdown.onStop { api.close() }
         }
     }
 }

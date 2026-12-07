@@ -78,6 +78,13 @@ abstract class Feature(
         if (enabled) onEnable()
     }
 
+    @Synchronized
+    internal fun stop() {
+        if (!started) return
+        started = false
+        if (enabled) onDisable()
+    }
+
     protected inline fun <reified T : GsmEvent> listen(
         bus: EventBus, priority: Int = 0, noinline handler: (T) -> Unit,
     ): AutoCloseable = bus.subscribe(priority, islands, { enabled }, handler)

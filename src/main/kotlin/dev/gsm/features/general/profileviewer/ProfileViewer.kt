@@ -3,6 +3,7 @@ package dev.gsm.features.general.profileviewer
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.KeyPressEvent
@@ -30,7 +31,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.commands.SharedSuggestionProvider
@@ -45,7 +45,7 @@ internal object ProfileViewer : Feature(
     private val cache = LoadedPlayerCache(MAX_CACHED_PLAYERS, HypixelApi.PROFILE_TTL_MS)
     private val pvClient: GsmPvClient by lazy {
         GsmPvClient.create().also { client ->
-            ClientLifecycleEvents.CLIENT_STOPPING.register { client.close() }
+            CoreShutdown.onStop { client.close() }
         }
     }
     private var pending: Job? = null

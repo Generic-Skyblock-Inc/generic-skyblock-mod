@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import net.minecraft.client.Minecraft
@@ -169,4 +170,6 @@ internal object SecretPathfinding : Feature(
             WorldRenderUtil.emitPolyline(this, shown, color, width)
         }
     }
+
+    internal fun close() = worker.cancel()
 }

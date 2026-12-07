@@ -1,5 +1,6 @@
 package dev.gsm.features.general
 
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
@@ -10,7 +11,6 @@ import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.util.ColorUtil
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
@@ -40,7 +40,7 @@ internal object LoreExtras : Feature("lore_extras", "Lore Extras", "extra info o
     private val enchantPools = neuConstants.file("constants/enchants.json", EnchantPools::parse)
 
     init {
-        ClientLifecycleEvents.CLIENT_STOPPING.register { neuConstants.close() }
+        CoreShutdown.onStop { neuConstants.close() }
         listen<TooltipEvent>(GsmMod.events) { event -> decorate(event.stack, event.lines) }
     }
 

@@ -27,4 +27,19 @@ class FeatureRegistry {
         }
         toStart.forEach(Feature::start)
     }
+
+    fun stop() {
+        val toStop = synchronized(this) {
+            if (!started) return
+            started = false
+            entries.values.toList()
+        }
+        toStop.forEach { feature ->
+            try {
+                feature.stop()
+            } catch (failure: Exception) {
+                org.slf4j.LoggerFactory.getLogger(FeatureRegistry::class.java).warn("Could not stop {}", feature.id, failure)
+            }
+        }
+    }
 }

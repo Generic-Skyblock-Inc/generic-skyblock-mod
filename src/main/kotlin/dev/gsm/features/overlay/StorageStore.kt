@@ -3,6 +3,7 @@ package dev.gsm.features.overlay
 import com.google.gson.JsonElement as GsonElement
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
@@ -16,7 +17,6 @@ import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -166,7 +166,7 @@ internal object StorageStore {
                 }
             }
         }
-        ClientLifecycleEvents.CLIENT_STOPPING.register { worker.close() }
+        CoreShutdown.onStop { worker.close() }
     }
 
     private fun capturesStorage(): Boolean = StorageOverlay.enabled || ContainerPreview.capturesStorage
