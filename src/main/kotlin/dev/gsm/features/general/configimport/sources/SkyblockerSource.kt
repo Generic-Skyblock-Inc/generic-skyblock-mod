@@ -83,6 +83,20 @@ internal object SkyblockerSource : ConfigSource {
 
     private val killMessages = arrayOf("dungeons.mimicMessage.sendMimicMessage", "dungeons.princeMessage.sendPrinceMessage")
     private const val FANCY_AUCTION_HOUSE = "uiAndVisuals.fancyAuctionHouse.enabled"
+    private const val SECRET_WAYPOINTS = "dungeons.secretWaypoints.enableSecretWaypoints"
+    private val alwaysShownWaypointTypes = listOf("Secret", "Etherwarp", "Move", "Look", "Block", "None")
+    private val customWaypointTypes = listOf(
+        "dungeons.secretWaypoints.enableAotvWaypoints" to "AOTV",
+        "dungeons.secretWaypoints.enablePearlWaypoints" to "Pearl",
+        "dungeons.secretWaypoints.enableSuperboomWaypoints" to "Superboom",
+        "dungeons.secretWaypoints.enableStonkWaypoints" to "Stonk",
+        "dungeons.secretWaypoints.enableEntranceWaypoints" to "Entrance",
+        "dungeons.secretWaypoints.enablePrinceWaypoints" to "Prince",
+        "dungeons.secretWaypoints.enableDefaultWaypoints" to "Normal",
+    )
+    private val shownWaypointTypes: Convert = { _, src, _ ->
+        alwaysShownWaypointTypes + customWaypointTypes.filter { (p, _) -> src.containsKey(p) && src[p] == true }.map { it.second }
+    }
     private fun eventReminder(event: String) = "eventNotifications.events.$event.enabled"
     private val darkAuctionReminder = eventReminder("Dark Auction")
     private val otherEventReminders = listOf(
@@ -537,6 +551,10 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.secretWaypoints.waypointType", "secret_waypoints.filled", Converters.map(mapOf(
             "WAYPOINT" to true, "HIGHLIGHT" to true, "OUTLINED_WAYPOINT" to true, "OUTLINED_HIGHLIGHT" to true, "OUTLINE" to false,
         ))))
+        for ((from, _) in customWaypointTypes) {
+            add(r(from, "dungeon_waypoints", Converters.ifTrue(true), listOf(SECRET_WAYPOINTS)))
+            add(r(from, "dungeon_waypoints.shown_types", shownWaypointTypes))
+        }
 
         add(r("dungeons.rareRoomAlert.enabled", "room_info"))
         add(r("dungeons.rareRoomAlert.enabled", "room_info.rare_room_alert"))

@@ -71,12 +71,26 @@ internal object DungeonWaypoints : Feature(
             DungeonWaypointType.LOOK to color("look_color", "Look", 0x55FFFF),
             DungeonWaypointType.BLOCK to color("block_color", "Block", 0xFF55FF),
             DungeonWaypointType.NONE to color("none_color", "None", 0xFFFFFF),
+            DungeonWaypointType.AOTV to color("aotv_color", "AOTV", 0x9955FF),
+            DungeonWaypointType.PEARL to color("pearl_color", "Pearl", 0x00CC99),
+            DungeonWaypointType.SUPERBOOM to color("superboom_color", "Superboom", 0xFF3388),
+            DungeonWaypointType.STONK to color("stonk_color", "Stonk", 0xAADD33),
+            DungeonWaypointType.ENTRANCE to color("entrance_color", "Entrance", 0x3399FF),
+            DungeonWaypointType.PRINCE to color("prince_color", "Prince", 0xFFFF55),
         )
     }
     private val editKey = group("Keys") { keybind("edit_key", "Toggle Edit Mode") }
     private val addKey = group("Keys") { keybind("add_key", "Add Waypoint") }
     private val removeKey = group("Keys") { keybind("remove_key", "Remove Nearest Waypoint") }
     private val cycleKey = group("Keys") { keybind("cycle_key", "Cycle Waypoint Type") }
+    private val shownTypes = group("Rendering") {
+        multiSelect(
+            "shown_types",
+            "Shown Types",
+            DungeonWaypointType.entries.map { it.label },
+            DungeonWaypointType.entries.map { it.label }.toSet(),
+        )
+    }
     private val labels = group("Rendering") { toggle("labels", "Labels", true) }
     private val hideUsed = group("Rendering") { toggle("hide_used", "Hide Used Secret and Etherwarp Waypoints", true) }
     private val labelScale = group("Rendering") { slider("label_scale", "Label Size", 1.0, 0.5..3.0) }
@@ -131,7 +145,9 @@ internal object DungeonWaypoints : Feature(
         listen<ItemUseEvent>(GsmMod.events) { event ->
             if (!active() || event.hand != InteractionHand.MAIN_HAND) return@listen
             val ability = TeleportItems.ability(event.player.mainHandItem, event.player.isShiftKeyDown) ?: return@listen
-            if (ability.kind == TeleportKind.ETHER_TRANSMISSION) etherwarpWindow.use(nowMs())
+            if (ability.kind == TeleportKind.ETHER_TRANSMISSION || ability.kind == TeleportKind.INSTANT_TRANSMISSION) {
+                etherwarpWindow.use(nowMs())
+            }
         }
         listen<ServerTeleportEvent>(GsmMod.events) { event ->
             if (!active()) return@listen
@@ -147,6 +163,7 @@ internal object DungeonWaypoints : Feature(
             val room = current ?: return@listen
             val relative = room.frame.relative(RoomPos(event.pos.x, event.pos.y, event.pos.z))
             val existing = store.pack.at(room.name, relative) ?: return@listen
+            if (!isShown(existing.type)) return@listen
             if (existing.type == DungeonWaypointType.SECRET || existing.type == DungeonWaypointType.BLOCK) {
                 used += UsedWaypoint(room.name, relative)
             }
@@ -163,8 +180,8 @@ internal object DungeonWaypoints : Feature(
             if (entity.distanceToSqr(player) > maxPlayerDistSq) return@register
             val entityPos = entity.blockPosition()
             val rel = room.frame.relative(RoomPos(entityPos.x, entityPos.y, entityPos.z))
-            val nearest = store.pack.nearestWithin(room.name, rel, 4)
-            if (nearest != null && nearest.type == DungeonWaypointType.SECRET) {
+            val nearest = store.pack.nearestWithin(room.name, rel, 4) { it.type == DungeonWaypointType.SECRET && isShown(it.type) }
+            if (nearest != null) {
                 used += UsedWaypoint(room.name, nearest.pos)
             }
         }
@@ -260,9 +277,15 @@ internal object DungeonWaypoints : Feature(
         return false
     }
 
+    private fun isShown(type: DungeonWaypointType): Boolean = type.label in shownTypes.value
+
     private fun showStatus(): Boolean {
         val room = current
-        val where = room?.let { "${it.name}, ${store.pack.inRoom(it.name).size} waypoints" } ?: "no room identified"
+        val where = room?.let {
+            val roomWaypoints = store.pack.inRoom(it.name)
+            val count = if (editMode) roomWaypoints.size else roomWaypoints.count { wp -> isShown(wp.type) }
+            "${it.name}, $count waypoints"
+        } ?: "no room identified"
         message("edit mode ${if (editMode) "on" else "off"}, placing ${selectedType().label}, $where")
         return true
     }
@@ -279,8 +302,7 @@ internal object DungeonWaypoints : Feature(
         return true
     }
 
-    private fun nextType(type: DungeonWaypointType) =
-        DungeonWaypointType.entries[(type.ordinal + 1) % DungeonWaypointType.entries.size]
+    private fun nextType(type: DungeonWaypointType) = type.next()
 
     private fun selectedType() = DungeonWaypointType.entries.first { it.label == placeType.value }
 
@@ -351,13 +373,14 @@ internal object DungeonWaypoints : Feature(
     }
 
     private fun nearestOrFail(room: IdentifiedRoom): DungeonWaypoint? {
-        if (store.pack.inRoom(room.name).isEmpty()) {
+        val eligible = store.pack.inRoom(room.name).filter { editMode || isShown(it.type) }
+        if (eligible.isEmpty()) {
             fail("no waypoints in ${room.name}")
             return null
         }
         val anchor = targetBlock() ?: Minecraft.getInstance().player?.blockPosition() ?: return null
         val relative = room.frame.relative(RoomPos(anchor.x, anchor.y, anchor.z))
-        val waypoint = store.pack.nearestWithin(room.name, relative, PICK_RANGE)
+        val waypoint = store.pack.nearestWithin(room.name, relative, PICK_RANGE) { editMode || isShown(it.type) }
         if (waypoint == null) fail("no waypoint within $PICK_RANGE blocks, look closer to one")
         return waypoint
     }
@@ -520,12 +543,13 @@ internal object DungeonWaypoints : Feature(
         val relative = room.frame.relative(RoomPos(pos.x, pos.y, pos.z))
         val existing = store.pack.at(room.name, relative)
         if (!editMode) {
-            if (existing?.type == DungeonWaypointType.SECRET) used += UsedWaypoint(room.name, relative)
+            if (existing?.type == DungeonWaypointType.SECRET && isShown(existing.type)) used += UsedWaypoint(room.name, relative)
             val state = level.getBlockState(pos)
             if (state.block is ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
                 val other = pos.relative(ChestBlock.getConnectedDirection(state))
                 val otherRel = room.frame.relative(RoomPos(other.x, other.y, other.z))
-                if (store.pack.at(room.name, otherRel)?.type == DungeonWaypointType.SECRET) {
+                val otherWp = store.pack.at(room.name, otherRel)
+                if (otherWp?.type == DungeonWaypointType.SECRET && isShown(otherWp.type)) {
                     used += UsedWaypoint(room.name, otherRel)
                 }
             }
@@ -550,7 +574,7 @@ internal object DungeonWaypoints : Feature(
     private fun markEtherwarpLanding(feet: Vec3) {
         val room = current ?: return
         for (waypoint in store.pack.inRoom(room.name)) {
-            if (waypoint.type != DungeonWaypointType.ETHERWARP) continue
+            if (!waypoint.type.isTeleport || !isShown(waypoint.type)) continue
             val real = room.frame.real(waypoint.pos)
             if (Vec3(real.x + 0.5, real.y + 1.0, real.z + 0.5).distanceToSqr(feet) <= LANDING_DISTANCE_SQ) {
                 used += UsedWaypoint(room.name, waypoint.pos)
@@ -560,9 +584,13 @@ internal object DungeonWaypoints : Feature(
 
     private fun render(event: WorldRenderEvent) {
         val room = current ?: return
-        val visible = store.pack.inRoom(room.name).filter {
-            ARGB.alpha(it.argb) > 0 && !(hideUsed.value && UsedWaypoint(room.name, it.pos) in used)
-        }
+        val visible = DungeonWaypointLogic.visibleWaypoints(
+            waypoints = store.pack.inRoom(room.name),
+            shownLabels = shownTypes.value,
+            editMode = editMode,
+            hideUsed = hideUsed.value,
+            isUsed = { UsedWaypoint(room.name, it.pos) in used },
+        )
         val preview = if (editMode) targetBlock() else null
         if (visible.isEmpty() && preview == null) return
         val camera = WorldRenderUtil.cameraPos(event.context)

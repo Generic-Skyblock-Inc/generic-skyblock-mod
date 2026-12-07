@@ -40,7 +40,17 @@ internal enum class DungeonWaypointType(val label: String) {
     LOOK("Look"),
     BLOCK("Block"),
     NONE("None"),
+    AOTV("AOTV"),
+    PEARL("Pearl"),
+    SUPERBOOM("Superboom"),
+    STONK("Stonk"),
+    ENTRANCE("Entrance"),
+    PRINCE("Prince"),
     ;
+
+    val isTeleport: Boolean get() = this == ETHERWARP || this == AOTV
+
+    fun next(): DungeonWaypointType = entries[(ordinal + 1) % entries.size]
 
     companion object {
         fun parse(name: String): DungeonWaypointType? = entries.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
@@ -64,8 +74,14 @@ internal data class DungeonWaypointPack(val rooms: Map<String, List<DungeonWaypo
 
     fun at(room: String, pos: RoomPos): DungeonWaypoint? = inRoom(room).firstOrNull { it.pos == pos }
 
-    fun nearestWithin(room: String, target: RoomPos, maxDistance: Int): DungeonWaypoint? =
-        inRoom(room).filter { it.pos.distanceSquared(target) <= maxDistance * maxDistance }.minByOrNull { it.pos.distanceSquared(target) }
+    fun nearestWithin(
+        room: String,
+        target: RoomPos,
+        maxDistance: Int,
+        filter: (DungeonWaypoint) -> Boolean = { true },
+    ): DungeonWaypoint? = inRoom(room)
+        .filter { filter(it) && it.pos.distanceSquared(target) <= maxDistance * maxDistance }
+        .minByOrNull { it.pos.distanceSquared(target) }
 
     fun with(room: String, waypoint: DungeonWaypoint): DungeonWaypointPack =
         replaceRoom(room, inRoom(room).filter { it.pos != waypoint.pos } + waypoint)
@@ -171,6 +187,18 @@ internal class DungeonRoomCatalog(rooms: List<Entry>) {
 
 internal object DungeonWaypointLogic {
     private const val FAIRY = "Fairy"
+
+    fun visibleWaypoints(
+        waypoints: List<DungeonWaypoint>,
+        shownLabels: Set<String>,
+        editMode: Boolean,
+        hideUsed: Boolean,
+        isUsed: (DungeonWaypoint) -> Boolean,
+    ): List<DungeonWaypoint> = waypoints.filter { waypoint ->
+        if ((waypoint.argb ushr 24) == 0) return@filter false
+        if (editMode) return@filter true
+        waypoint.type.label in shownLabels && !(hideUsed && isUsed(waypoint))
+    }
 
     fun identify(
         start: RoomTile,
