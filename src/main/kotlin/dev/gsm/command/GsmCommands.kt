@@ -25,10 +25,12 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.util.function.Consumer
 
 object GsmCommands {
     private val logger = LoggerFactory.getLogger(GsmCommands::class.java)
@@ -36,6 +38,15 @@ object GsmCommands {
     private val priceSeparators = Regex("[^a-z0-9]+")
 
     fun register(reloadConfig: () -> Exception?) {
+        val reloadConfigCommand = { context: CommandContext<FabricClientCommandSource> ->
+            if (reloadConfig() == null) {
+                context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
+                1
+            } else {
+                context.source.sendError(Component.literal("couldnt reload gsm config"))
+                0
+            }
+        }
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
             dispatcher.register(
                 literal("gsm")
@@ -82,16 +93,16 @@ object GsmCommands {
                         if (Shortcuts.sendCoordinates(context.source.client)) 1
                         else commandError(context, "no player coordinates available")
                     })
-                    .then(literal("reload").executes { context ->
-                        val error = reloadConfig()
-                        if (error == null) {
-                            context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
+                    .then(literal("reload")
+                        .executes { context ->
+                            @Suppress("UNCHECKED_CAST")
+                            val request = FabricLoader.getInstance().objectShare.get("hotreload:request") as? Consumer<String>
+                                ?: return@executes reloadConfigCommand(context)
+                            context.source.sendFeedback(ClientFeedback.chatMessage("reloading gsm..."))
+                            request.accept("gsm")
                             1
-                        } else {
-                            context.source.sendError(Component.literal("couldnt reload gsm config"))
-                            0
                         }
-                    }),
+                        .then(literal("config").executes { reloadConfigCommand(it) })),
             )
             if (dispatcher.root.getChild("calc") == null) dispatcher.register(calculatorCommand())
             if (dispatcher.root.getChild("price") == null) dispatcher.register(priceCommand())
