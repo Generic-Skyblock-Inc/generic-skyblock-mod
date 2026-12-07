@@ -25,8 +25,10 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 
 @GsmFeature
 internal object ExperimentSolvers : Feature(
@@ -45,6 +47,8 @@ internal object ExperimentSolvers : Feature(
     private var experiment: ExperimentSession? = null
     private var superpairs: SuperpairsBoard? = null
 
+    internal val activeNextSlots: Set<Int> get() = experiment?.nextSlots.orEmpty()
+
     init {
         listen<ClientTickEvent>(GsmMod.events) {
             val screen = it.client.gui.screen() as? AbstractContainerScreen<*>
@@ -57,7 +61,9 @@ internal object ExperimentSolvers : Feature(
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             if (event.screen !== experimentScreen) return@listen
             val slots = event.screen.chestSlots()
-            experiment?.nextSlot?.let(slots::getOrNull)?.let { event.highlightSlot(it, NEXT_CLICK_COLOR) }
+            for (index in experiment?.nextSlots.orEmpty()) {
+                slots.getOrNull(index)?.let { event.highlightSlot(it, NEXT_CLICK_COLOR) }
+            }
             val board = superpairs?.takeIf { superpairsHighlights.value } ?: return@listen
             for ((index, memory) in board.memory) {
                 val slot = slots.getOrNull(index) ?: continue
@@ -76,9 +82,12 @@ internal object ExperimentSolvers : Feature(
             if (remembered != null) event.display = remembered
         }
         listen<ContainerClickEvent>(GsmMod.events) { event ->
+            val screen = experimentScreen ?: return@listen
             val session = experiment ?: return@listen
-            if (experimentScreen?.menu?.containerId != event.containerId) return@listen
+            if (screen.menu.containerId != event.containerId) return@listen
+            if (event.input == ContainerInput.QUICK_CRAFT) return@listen
             val now = nowMs()
+            session.observe(screen.chestSlots(), screen.menu.stateId, now)
             if (blockWrong.value && !Minecraft.getInstance().hasShiftDown() && session.isWrongClick(event.slot, now)) {
                 event.cancel()
                 ClientFeedback.sendActionbar("blocked wrong click (sneak to bypass)")
@@ -88,7 +97,7 @@ internal object ExperimentSolvers : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
-            if (screen is AbstractContainerScreen<*> && experimentTitle.matches(screen.title.string)) {
+            if (screen is AbstractContainerScreen<*> && experimentTitle.matches(stripFormatting(screen.title.string).trim())) {
                 var clickSlot: Slot? = null
                 ScreenMouseEvents.beforeMouseClick(screen).register { _, click ->
                     clickSlot = null
@@ -96,6 +105,7 @@ internal object ExperimentSolvers : Feature(
                         (click.button() != InputConstants.MOUSE_BUTTON_LEFT && click.button() != InputConstants.MOUSE_BUTTON_RIGHT)
                     ) return@register
                     val session = sessionFor(screen) ?: return@register
+                    if (session.chronomatron) return@register
                     val slots = screen.chestSlots()
                     session.observe(slots, screen.menu.stateId, nowMs())
                     val slot = session.nextSlot?.let(slots::getOrNull) ?: return@register
@@ -126,7 +136,7 @@ internal object ExperimentSolvers : Feature(
     private fun track(screen: AbstractContainerScreen<*>?) {
         if (screen === experimentScreen) return
         experimentScreen = screen
-        val game = screen?.title?.string?.let(experimentTitle::matchEntire)?.groupValues?.get(1)
+        val game = screen?.title?.string?.let(::stripFormatting)?.trim()?.let(experimentTitle::matchEntire)?.groupValues?.get(1)
         experiment = when (game) {
             "Chronomatron" -> ExperimentSession(chronomatron = true)
             "Ultrasequencer" -> ExperimentSession(chronomatron = false)
@@ -147,7 +157,10 @@ data class NumberedExperimentSlot(val index: Int, val number: Int)
 internal object ExperimentBoard {
     const val FIRST_TILE = 9
     const val TILES_END = 45
-    private val chronoMaterials = listOf("_terracotta", "_stained_glass", "_stained_glass_pane")
+    const val ROUND_SLOT = 4
+    const val STATUS_SLOT = 49
+    private val roundPattern = Regex("""Round:\s*(\d+)""")
+    private val chronoMaterials = listOf("_terracotta", "_stained_glass")
 
     fun numberedSlot(index: Int, hoverName: String): NumberedExperimentSlot? =
         stripFormatting(hoverName).trim().toIntOrNull()?.takeIf { it in 1..36 }
@@ -161,6 +174,9 @@ internal object ExperimentBoard {
 
     fun chronomatronColor(item: String): String? =
         chronoMaterials.firstOrNull(item::endsWith)?.let { item.removeSuffix(it).takeIf(String::isNotEmpty) }
+
+    fun chronomatronRound(hoverName: String): Int? =
+        roundPattern.find(stripFormatting(hoverName).trim())?.groupValues?.get(1)?.toIntOrNull()
 }
 
 internal enum class ExperimentPhase { REMEMBER, REPLAY, INACTIVE }
@@ -168,63 +184,92 @@ internal enum class ExperimentPhase { REMEMBER, REPLAY, INACTIVE }
 internal class ExperimentPattern(private val chronomatron: Boolean) {
     private var phase = ExperimentPhase.INACTIVE
     private val colors = mutableListOf<String>()
-    private var previousColors = emptyList<String>()
-    private var lastFlash: String? = null
-    private var replayBoard = emptyMap<String, Int>()
+    private val replayFlashes = mutableListOf<String>()
+    private var prevLitColors = emptySet<String>()
+    private var awaitingNewNote = false
+    private var rememberStartedAt = 0L
+    private var hadReplay = false
+    private var replayBoard = emptyMap<String, Set<Int>>()
     private var numbered = emptyList<Int>()
     private var expectedNumbers = 0
 
     var playedCount = 0
         private set
 
-    val nextSlot: Int? get() = slotAt(playedCount)
+    val nextSlots: Set<Int> get() = slotsAt(playedCount)
 
-    fun slotAt(step: Int): Int? = when {
-        phase != ExperimentPhase.REPLAY -> null
-        chronomatron -> colors.getOrNull(step)?.let(replayBoard::get)
-        else -> numbered.getOrNull(step)
+    val nextSlot: Int? get() = nextSlots.firstOrNull()
+
+    fun slotsAt(step: Int): Set<Int> = when {
+        phase != ExperimentPhase.REPLAY -> emptySet()
+        chronomatron -> if (awaitingNewNote) emptySet() else colors.getOrNull(step)?.let(replayBoard::get).orEmpty()
+        else -> numbered.getOrNull(step)?.let(::setOf).orEmpty()
     }
+
+    fun slotAt(step: Int): Int? = slotsAt(step).firstOrNull()
 
     fun awaitsNumber(slot: Int): Boolean =
         phase == ExperimentPhase.REPLAY && !chronomatron && numbered.indexOf(slot) >= playedCount
 
     fun observe(
         nextPhase: ExperimentPhase,
-        flash: String? = null,
+        litColors: Set<String> = emptySet(),
         numbers: List<NumberedExperimentSlot> = emptyList(),
-        board: Map<String, Int> = emptyMap(),
+        board: Map<String, Set<Int>> = emptyMap(),
+        round: Int? = null,
+        now: Long = 0L,
     ) {
         if (nextPhase != phase) {
+            val previousPhase = phase
             when (nextPhase) {
                 ExperimentPhase.INACTIVE -> {
                     colors.clear()
-                    previousColors = emptyList()
+                    replayFlashes.clear()
+                    prevLitColors = emptySet()
+                    awaitingNewNote = false
+                    hadReplay = false
                     numbered = emptyList()
                     expectedNumbers = 0
+                    playedCount = 0
                 }
                 ExperimentPhase.REMEMBER -> {
-                    previousColors = colors.toList()
-                    colors.clear()
+                    replayFlashes.clear()
+                    prevLitColors = if (previousPhase == ExperimentPhase.REPLAY) litColors else emptySet()
+                    awaitingNewNote = false
+                    rememberStartedAt = now
+                    hadReplay = previousPhase == ExperimentPhase.REPLAY
                     expectedNumbers = if (numbered.isEmpty()) 0 else numbered.size + 1
                     numbered = emptyList()
+                    playedCount = 0
                 }
                 ExperimentPhase.REPLAY -> {
-                    if (phase != ExperimentPhase.REMEMBER ||
-                        previousColors.isNotEmpty() &&
-                        (colors.size != previousColors.size + 1 || colors.take(previousColors.size) != previousColors)
-                    ) colors.clear()
-                    if (phase != ExperimentPhase.REMEMBER || numbered.size < expectedNumbers) numbered = emptyList()
+                    if (chronomatron) {
+                        enterChronomatronReplay(previousPhase, litColors, round)
+                    } else if (previousPhase != ExperimentPhase.REMEMBER || numbered.size < expectedNumbers) {
+                        numbered = emptyList()
+                    }
                     playedCount = 0
                 }
             }
             phase = nextPhase
-            lastFlash = null
         }
-        if (phase == ExperimentPhase.REPLAY) replayBoard = board
+        if (phase == ExperimentPhase.REPLAY) {
+            replayBoard = board
+            if (chronomatron && awaitingNewNote) {
+                val fresh = (litColors - prevLitColors).singleOrNull() ?: litColors.singleOrNull()
+                if (fresh != null) applyChronomatronNote(fresh, round)
+            }
+            if (chronomatron) prevLitColors = litColors
+            return
+        }
         if (phase != ExperimentPhase.REMEMBER) return
         if (chronomatron) {
-            if (flash != null && flash != lastFlash) colors.add(flash)
-            lastFlash = flash
+            val inGlowGrace = hadReplay && rememberStartedAt > 0L && now - rememberStartedAt < CLICK_GLOW_GRACE_MS
+            val newlyLit = litColors - prevLitColors
+            if (!inGlowGrace) {
+                newlyLit.singleOrNull()?.let(replayFlashes::add)
+            }
+            prevLitColors = litColors
         } else {
             expectedNumbers = maxOf(expectedNumbers, numbers.maxOfOrNull(NumberedExperimentSlot::number) ?: 0)
             val shown = ExperimentBoard.ultrasequencer(numbers)
@@ -232,19 +277,74 @@ internal class ExperimentPattern(private val chronomatron: Boolean) {
         }
     }
 
-    fun played(slot: Int) {
-        if (nextSlot == slot) playedCount++
+    fun played(slot: Int): Boolean {
+        if (awaitingNewNote) {
+            colors.clear()
+            awaitingNewNote = false
+            return false
+        }
+        if (slot !in nextSlots) return false
+        playedCount++
+        return true
+    }
+
+    private fun enterChronomatronReplay(previousPhase: ExperimentPhase, litColors: Set<String>, round: Int?) {
+        if (previousPhase != ExperimentPhase.REMEMBER) {
+            colors.clear()
+            awaitingNewNote = false
+            return
+        }
+        val lit = (litColors - prevLitColors).singleOrNull() ?: litColors.singleOrNull()
+        if (lit != null) {
+            applyChronomatronNote(lit, round)
+            return
+        }
+        val expected = round ?: (colors.size + 1)
+        if (replayFlashes.size == expected &&
+            (colors.isEmpty() || replayFlashes.take(colors.size) == colors)
+        ) {
+            colors.clear()
+            colors.addAll(replayFlashes)
+            awaitingNewNote = false
+        } else if (replayFlashes.size >= expected && colors.isNotEmpty() && replayFlashes.take(colors.size) != colors) {
+            colors.clear()
+            awaitingNewNote = false
+        } else {
+            awaitingNewNote = true
+        }
+    }
+
+    private fun applyChronomatronNote(note: String, round: Int?) {
+        val expected = round ?: (colors.size + 1)
+        if (expected == colors.size + 1) {
+            colors.add(note)
+        } else {
+            val candidate = if (note in prevLitColors && replayFlashes.lastOrNull() == note) {
+                replayFlashes
+            } else {
+                replayFlashes + note
+            }
+            colors.clear()
+            if (candidate.size == expected) colors.addAll(candidate)
+        }
+        awaitingNewNote = false
+    }
+
+    private companion object {
+        const val CLICK_GLOW_GRACE_MS = 300L
     }
 }
 
-internal class ExperimentSession(private val chronomatron: Boolean) {
+internal class ExperimentSession(val chronomatron: Boolean) {
     private val pattern = ExperimentPattern(chronomatron)
     private val board = DungeonBoardRevision()
     private val instruction = DungeonSlotAnalysis { stack ->
-        val name = if (stack.isEmpty) "" else stack.hoverName.string
+        val name = if (stack.isEmpty) "" else stripFormatting(stack.hoverName.string).trim()
         when {
             name == "Remember the pattern!" -> ExperimentPhase.REMEMBER
-            name.startsWith("Timer: ") -> ExperimentPhase.REPLAY
+            name.startsWith("Timer:") -> ExperimentPhase.REPLAY
+            name.isEmpty() && stack.`is`(Items.GLOWSTONE) -> ExperimentPhase.REMEMBER
+            name.isEmpty() && stack.`is`(Items.CLOCK) -> ExperimentPhase.REPLAY
             else -> ExperimentPhase.INACTIVE
         }
     }
@@ -254,31 +354,41 @@ internal class ExperimentSession(private val chronomatron: Boolean) {
     private var sentClicks = 0
     private var lastSentAt = 0L
 
+    val nextSlots: Set<Int> get() = pattern.nextSlots
+
     val nextSlot: Int? get() = pattern.nextSlot
 
     fun remembered(slot: Int): ItemStack? = if (pattern.awaitsNumber(slot)) numberedItems[slot] else null
 
     fun isWrongClick(slot: Int, now: Long): Boolean {
         if (slot !in ExperimentBoard.FIRST_TILE until ExperimentBoard.TILES_END) return false
-        val expected = expectedClick(now) ?: return false
-        return slot != expected
+        val expected = expectedClicks(now)
+        if (expected.isEmpty()) return false
+        return slot !in expected
     }
 
     fun clickSent(slot: Int, now: Long) {
-        if (slot != expectedClick(now)) return
+        if (chronomatron) {
+            if (slot in ExperimentBoard.FIRST_TILE until ExperimentBoard.TILES_END) pattern.played(slot)
+            return
+        }
+        if (slot !in expectedClicks(now)) return
         sentClicks++
         lastSentAt = now
     }
 
-    private fun expectedClick(now: Long): Int? {
+    private fun expectedClicks(now: Long): Set<Int> {
+        if (chronomatron) return pattern.nextSlots
         if (sentClicks < pattern.playedCount || now - lastSentAt >= ACK_WINDOW_MS) sentClicks = pattern.playedCount
-        return pattern.slotAt(sentClicks)
+        return pattern.slotsAt(sentClicks)
     }
 
     fun observe(slots: List<Slot>, stateId: Int, now: Long) {
-        val nextPhase = slots.getOrNull(49)?.let(instruction::forSlot) ?: ExperimentPhase.INACTIVE
-        if (nextPhase == ExperimentPhase.REPLAY) confirmClick(slots, stateId, now) else pendingClick = null
-        if (pendingClick != null) return
+        val nextPhase = slots.getOrNull(ExperimentBoard.STATUS_SLOT)?.let(instruction::forSlot) ?: ExperimentPhase.INACTIVE
+        if (!chronomatron) {
+            if (nextPhase == ExperimentPhase.REPLAY) confirmClick(slots, stateId, now) else pendingClick = null
+            if (pendingClick != null) return
+        }
         val tiles = if (nextPhase == ExperimentPhase.INACTIVE) emptyList()
         else slots.subList(ExperimentBoard.FIRST_TILE, ExperimentBoard.TILES_END)
         val boardChanged = board.update(tiles)
@@ -289,19 +399,19 @@ internal class ExperimentSession(private val chronomatron: Boolean) {
         }
         phase = nextPhase
         when {
-            phase == ExperimentPhase.INACTIVE -> pattern.observe(phase)
-            chronomatron -> observeColors(tiles)
+            phase == ExperimentPhase.INACTIVE -> pattern.observe(phase, now = now)
+            chronomatron -> observeColors(tiles, slots.getOrNull(ExperimentBoard.ROUND_SLOT), now)
             phase == ExperimentPhase.REMEMBER -> pattern.observe(phase, numbers = tiles.mapNotNull { slot ->
                 val item = slot.item
                 if (item.isEmpty) null else ExperimentBoard.numberedSlot(slot.index, item.hoverName.string)
                     ?.also { numberedItems[slot.index] = item.copy() }
-            })
-            else -> pattern.observe(phase)
+            }, now = now)
+            else -> pattern.observe(phase, now = now)
         }
     }
 
     fun prepareClick(slot: Slot, stateId: Int, now: Long) {
-        if (slot.index != nextSlot) return
+        if (chronomatron || slot.index != nextSlot) return
         pendingClick = ReplayClick(slot.index, slot.item.copy(), stateId, now)
     }
 
@@ -322,23 +432,23 @@ internal class ExperimentSession(private val chronomatron: Boolean) {
         pendingClick = null
     }
 
-    private fun observeColors(tiles: List<Slot>) {
+    private fun observeColors(tiles: List<Slot>, roundSlot: Slot?, now: Long) {
         val colored = tiles.mapNotNull { slot ->
             if (!slot.hasItem()) return@mapNotNull null
             val key = itemPath(slot.item)
             ExperimentBoard.chronomatronColor(key)?.let { Triple(it, slot, key) }
         }
-        if (phase == ExperimentPhase.REMEMBER) {
-            val flash = colored.asSequence().filter { (_, slot, key) ->
-                key.endsWith("_terracotta") || slot.item.hasFoil()
-            }.map { it.first }.distinct().singleOrNull()
-            pattern.observe(phase, flash = flash)
+        val litColors = colored.asSequence()
+            .filter { (_, slot, key) -> key.endsWith("_terracotta") || slot.item.hasFoil() }
+            .map { it.first }
+            .toSet()
+        val replay = if (phase == ExperimentPhase.REPLAY) {
+            colored.groupBy({ it.first }, { it.second.index }).mapValues { it.value.toSet() }
         } else {
-            val replay = colored.groupBy { it.first }.mapNotNull { (color, tiles) ->
-                tiles.singleOrNull()?.let { color to it.second.index }
-            }.toMap()
-            pattern.observe(phase, board = replay)
+            emptyMap()
         }
+        val round = roundSlot?.takeIf(Slot::hasItem)?.item?.hoverName?.string?.let(ExperimentBoard::chronomatronRound)
+        pattern.observe(phase, litColors = litColors, board = replay, round = round, now = now)
     }
 
     private data class ReplayClick(
