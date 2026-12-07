@@ -37,6 +37,7 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
     private var leveling = NeuLeveling()
     private var petLeveling = NeuPetLeveling()
     private var petNumbers: Map<String, Map<String, NeuPetNumbers>> = emptyMap()
+    private var georgePrices: Map<String, Double> = emptyMap()
     private var fairySouls: Map<String, List<NeuCoordinate>> = emptyMap()
     private val miningBlocks = ArrayList<NeuMiningBlock>()
     var skippedFiles = 0
@@ -67,6 +68,7 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
                 LEVELING -> leveling = NeuRepoParser.leveling(root)
                 PETS -> petLeveling = NeuRepoParser.petLeveling(root)
                 PET_NUMS -> petNumbers = NeuRepoParser.petNumbers(root)
+                GEORGE -> georgePrices = NeuRepoParser.georgePrices(root)
                 else -> {
                     val parsed = NeuRepoParser.item(root)
                     items[parsed.item.id] = parsed.item
@@ -92,7 +94,8 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
         val itemOverlays = overlays.filterKeys(items::containsKey).mapValues { it.value.overlay }
         return NeuRepoIndex(
             version, items.toMap(), recipes.toList(), reforgeStones, starUpgrades, gemstoneSlotCosts,
-            misc, leveling, petLeveling, fairySouls, miningBlocks.toList(), itemOverlays = itemOverlays, petNumbers = petNumbers,
+            misc, leveling, petLeveling, fairySouls, miningBlocks.toList(),
+            itemOverlays = itemOverlays, petNumbers = petNumbers, georgePrices = georgePrices,
         )
     }
 
@@ -104,8 +107,9 @@ internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
         const val LEVELING = "constants/leveling.json"
         const val PETS = "constants/pets.json"
         const val PET_NUMS = "constants/petnums.json"
+        const val GEORGE = "constants/george.json"
         const val FAIRY_SOULS = "constants/fairy_souls.json"
-        val constantFiles = setOf(REFORGE_STONES, ESSENCE_COSTS, GEMSTONE_COSTS, MISC, LEVELING, PETS, PET_NUMS, FAIRY_SOULS)
+        val constantFiles = setOf(REFORGE_STONES, ESSENCE_COSTS, GEMSTONE_COSTS, MISC, LEVELING, PETS, PET_NUMS, GEORGE, FAIRY_SOULS)
         val itemPath = Regex("""items/[^/]+\.json""")
         val overlayPath = Regex("""itemsOverlay/(\d+)/([^/]+)\.snbt""")
         val miningBlockPath = Regex("""mining/blocks/(?:[^/]+/)*[^/]+\.json""")
@@ -345,6 +349,9 @@ internal object NeuRepoParser {
             if (tiers.isNotEmpty()) put(petId, tiers)
         }
     }
+
+    fun georgePrices(root: JsonObject): Map<String, Double> =
+        root.doubleMap("prices").filter { (id, price) -> id.isNotBlank() && price > 0.0 }
 
     private fun JsonObject.doubleList(key: String): List<Double> =
         (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.let { p -> p.doubleOrNull ?: p.contentOrNull?.toDoubleOrNull() }?.takeIf(Double::isFinite) }

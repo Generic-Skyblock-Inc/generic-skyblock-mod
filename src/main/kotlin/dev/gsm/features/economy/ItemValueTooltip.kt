@@ -12,6 +12,7 @@ import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.SkyHanniRepo
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
@@ -34,6 +35,7 @@ internal object ItemValueTooltip : Feature(
     private val avgBin = toggle("avg_bin", "Avg BIN", true).describedAs("1d 3d and 7d average from gsm price history")
     private val stackTotal = toggle("stack_total", "Stack Total", true)
     private val npcSellPrice = toggle("npc_sell_price", "NPC Sell Price", true)
+    private val motesPrice = toggle("motes_price", "Motes Price", true)
     private val craftCost = toggle("craft_cost", "Craft Cost", true)
     private val estimatedValue = toggle("estimated_value", "Estimated Value", true)
     private val valueBreakdown = toggle("value_breakdown", "Value Breakdown", true).describedAs("hold shift to show")
@@ -74,6 +76,11 @@ internal object ItemValueTooltip : Feature(
             }
             if (npcSellPrice.value) {
                 NeuRepo.npcSellPrices.value?.price(id)?.let { add(labelLine(npcSellLabel(count), npcSellText(it, count))) }
+            }
+            if (motesPrice.value && GsmMod.skyBlock.island == SkyBlockIsland.RIFT) {
+                NeuRepo.hypixelItemMeta.value?.motesPrice(id)?.let {
+                    add(labelLine(motesSellLabel(count), motesSellText(it, count), ChatFormatting.LIGHT_PURPLE))
+                }
             }
             if (!craftCost.value && !estimatedValue.value && !obtainedDate.value) return@buildList
             val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
@@ -138,6 +145,13 @@ internal fun npcSellLabel(count: Int): String = if (count > 1) "npc sell stack" 
 internal fun npcSellText(unitPrice: Double, count: Int): String {
     val total = unitPrice * count
     return if (count > 1) "${formatSmallCoins(total)} (${formatSmallCoins(unitPrice)} each)" else formatSmallCoins(total)
+}
+
+internal fun motesSellLabel(count: Int): String = if (count > 1) "motes sell stack" else "motes sell"
+
+internal fun motesSellText(unitPrice: Double, count: Int): String {
+    val total = unitPrice * count
+    return if (count > 1) "${formatSmallCoins(total)} motes (${formatSmallCoins(unitPrice)} each)" else "${formatSmallCoins(total)} motes"
 }
 
 private fun formatSmallCoins(amount: Double): String =

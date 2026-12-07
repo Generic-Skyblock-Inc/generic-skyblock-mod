@@ -44,6 +44,10 @@ internal enum class TrophyFishType(val displayName: String, val bronzeMagmafish:
 
 internal data class TrophyCatch(val fish: TrophyFishType, val rarity: TrophyRarity)
 
+internal enum class TrophyDiscoveryKind { FISH, FROG }
+
+internal data class TrophyDiscovery(val kind: TrophyDiscoveryKind, val details: String)
+
 internal object TrophyFishLogic {
     const val ODGER_MENU = "Trophy Fish"
     const val SACK_MENU = "Trophy Fish Sack"
@@ -52,11 +56,25 @@ internal object TrophyFishLogic {
     private val catchMessage = Regex(
         """(?:\S+\s+)?TROPHY FISH!\s+You caught\s+(?:an?\s+)?(.+?)\s+(BRONZE|SILVER|GOLD|DIAMOND)\s*[.!]?(?:\s*\(.+\)[.!]?)?""",
     )
+    private val discoveryMessage = Regex("""^NEW DISCOVERY:\s+(.+?)$""")
     private val odgerCaught = Regex("""(Bronze|Silver|Gold|Diamond)\s*✔\s*\(([\d,]+)\)""")
     private val odgerMissing = Regex("""(Bronze|Silver|Gold|Diamond)\s*✖""")
     private val sackStored = Regex("""Stored:\s*([\d,]+)/[\d,]+""", RegexOption.IGNORE_CASE)
     private val sackTier = Regex("""(Bronze|Silver|Gold|Diamond):\s*([\d,]+)""", RegexOption.IGNORE_CASE)
     private val trophyFrogPattern = Regex("""Trophy Frog.*?(\d+)""", RegexOption.IGNORE_CASE)
+
+    fun discovery(raw: String, island: dev.gsm.core.skyblock.SkyBlockIsland): TrophyDiscovery? {
+        val clean = stripFormatting(raw).trim()
+        val match = discoveryMessage.matchEntire(clean) ?: return null
+        val details = match.groupValues[1].trim().takeIf(String::isNotEmpty) ?: return null
+        val isObf1 = details.contains("Obfuscated-1", ignoreCase = true) || details.contains("Obfuscated 1", ignoreCase = true)
+        return when {
+            isObf1 -> TrophyDiscovery(TrophyDiscoveryKind.FISH, details)
+            island == dev.gsm.core.skyblock.SkyBlockIsland.LOTUS_ATOLL -> TrophyDiscovery(TrophyDiscoveryKind.FROG, details)
+            island == dev.gsm.core.skyblock.SkyBlockIsland.CRIMSON_ISLE -> TrophyDiscovery(TrophyDiscoveryKind.FISH, details)
+            else -> null
+        }
+    }
 
     fun magmafishValue(fish: TrophyFishType, rarity: TrophyRarity): Int = when (rarity) {
         TrophyRarity.BRONZE -> fish.bronzeMagmafish

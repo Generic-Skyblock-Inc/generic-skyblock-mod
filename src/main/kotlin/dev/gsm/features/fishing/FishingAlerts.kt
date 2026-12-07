@@ -37,6 +37,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private val chumReady = group("Gear") { toggle("chum_bucket_ready", "Chum Bucket Full", true) }
     private val chumPickedUp = group("Gear") { toggle("chum_bucket_picked_up", "Chum Bucket Picked Up") }
     private val saltExpired = group("Gear") { toggle("salt_expired", "Salt Expired", true) }
+    private val consumableExpiring = group("Gear") { toggle("consumable_expiring", "Consumable Expiring Soon", true) }
     private val dayNight = group("World") { toggle("day_night", "Day and Night Start") }
     private val dayNightFishingOnly = group("World") { toggle("day_night_fishing_only", "Only While Fishing", true) }
     private val outOfAir = group("World") { toggle("out_of_air", "Out of Air", true) }
@@ -53,6 +54,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private val dayNightWatch = DayNightWatch()
     private val airWatch = AirWatch()
     private val nessieWatch = NessieWatch()
+    private val consumableWatch = ConsumableExpiryWatch()
     private var baitSackWarned = false
     private var rodPartWarned = false
     private var noTikiWarned = false
@@ -99,6 +101,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         }
         if (chumPickedUp.value && ChumBucketState.pickedUp(plain)) alert("chum bucket picked up")
         if (saltExpired.value) SaltAlerts.expiredSalt(plain)?.let { alert("${it.lowercase()} expired") }
+        if (consumableExpiring.value) consumableWatch.onChat(plain)?.let { alert("${it.lowercase()} expires soon") }
         if (reindrake.value && GsmMod.skyBlock.island == SkyBlockIsland.JERRYS_WORKSHOP) {
             ReindrakeSummons.parse(plain)?.let { summon ->
                 val own = Minecraft.getInstance().player?.gameProfile?.name()
@@ -297,6 +300,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         dayNightWatch.clear()
         airWatch.clear()
         nessieWatch.clear()
+        consumableWatch.clear()
         baitSackWarned = false
         rodPartWarned = false
         noTikiWarned = false
@@ -341,5 +345,37 @@ internal object FishingAlertsLogic {
     fun isBottleCharged(clean: String): Boolean {
         if (':' in clean) return false
         return bottleChargedPatterns.any { it.containsMatchIn(clean) }
+    }
+}
+
+internal class ConsumableExpiryWatch {
+    private var alerted = false
+
+    fun onChat(raw: String): String? {
+        val clean = cleanFishingText(raw)
+        if (clean == EXPIRED_MESSAGE || clean == CONSUMED_MESSAGE) {
+            alerted = false
+            return null
+        }
+        val match = expiringPattern.matchEntire(clean) ?: return null
+        val remaining = match.groupValues[1].toIntOrNull() ?: return null
+        if (remaining > ALERT_THRESHOLD_SECONDS) {
+            alerted = false
+            return null
+        }
+        if (remaining <= 0 || alerted) return null
+        alerted = true
+        return "Moby-Duck"
+    }
+
+    fun clear() {
+        alerted = false
+    }
+
+    companion object {
+        const val ALERT_THRESHOLD_SECONDS = 10
+        const val EXPIRED_MESSAGE = "Moby-Duck has expired!"
+        const val CONSUMED_MESSAGE = "You consumed a Moby-Duck: Collector's Edition and gained +30☯ Fishing Wisdom for 60m!"
+        private val expiringPattern = Regex("""^Moby-Duck expires in (\d+)s$""")
     }
 }

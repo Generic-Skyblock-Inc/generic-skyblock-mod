@@ -16,7 +16,9 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.item.Items
@@ -57,7 +59,7 @@ internal object FishingBait : Feature(
         if (client.level == null) return
         val player = client.player ?: return
         val now = nowMs()
-        if (++ticks % SCAN_TICKS == 0) read(player, now)
+        if (++ticks % SCAN_TICKS == 0) read(client, player, now)
         if (!enabled) return
         val hook = player.fishing?.takeIf { it.isAlive }
         val cast = casts.update(hook?.id, null, now).cast
@@ -68,11 +70,13 @@ internal object FishingBait : Feature(
         }
     }
 
-    private fun read(player: LocalPlayer, now: Long) {
+    private fun read(client: Minecraft, player: LocalPlayer, now: Long) {
         val holdingRod = GsmMod.skyBlock.inSkyBlock && player.mainHandItem.`is`(Items.FISHING_ROD)
         val stack = player.inventory.getItem(SLOT)
         val current = if (stack.isEmpty) null else SkyBlockItemUtil.metadata(stack).let { Bait.read(it.displayName, it.lore) }
-        if (current != null && lastBaitName == current.name) {
+        val inFishingBag = (client.gui.screen() as? AbstractContainerScreen<*>)?.title?.string
+            ?.let(::stripFormatting)?.contains("Fishing Bag", ignoreCase = true) == true
+        if (!inFishingBag && current != null && lastBaitName == current.name) {
             val prev = lastRemaining
             if (prev != null && current.remaining in 0 until prev) {
                 onBaitConsumed?.invoke(current.name, prev - current.remaining)

@@ -17,7 +17,7 @@ internal object MarketOverlayLogic {
     enum class AuctionPriceKind { BIN, TOP_BID, STARTING_BID }
     enum class Deal { UNDERPRICED, FAIR, OVERPRICED }
     enum class AuctionStatus { SOLD, EXPIRED, ACTIVE }
-    enum class OrderStatus { FILLED, PARTIALLY_FILLED, OUTDATED }
+    enum class OrderStatus { FILLED, PARTIALLY_FILLED, OUTDATED, EXPIRING, EXPIRED }
 
     data class AuctionPrice(val coins: Double, val kind: AuctionPriceKind)
     data class BazaarSpread(val coins: Double, val marginPct: Double)
@@ -100,6 +100,8 @@ internal object MarketOverlayLogic {
     private val filled = Regex("(?:Status: )?(?:Fully )?Filled!?|Filled: 100%!?", RegexOption.IGNORE_CASE)
     private val partiallyFilled = Regex("(?:Status: )?Partially filled!?", RegexOption.IGNORE_CASE)
     private val outdated = Regex("(?:Status: )?(?:Undercut|Outdated|Outbid)[.!]?|(?:Your |This )?(?:order|offer) (?:has been |was |is )(?:undercut|outdated|outbid)[.!]?", RegexOption.IGNORE_CASE)
+    private val bazaarExpired = Regex("Expired!?", RegexOption.IGNORE_CASE)
+    private val bazaarExpiring = Regex("Expires in .+", RegexOption.IGNORE_CASE)
     private val orderFill = Regex("Filled: ($FILL_AMOUNT)\\s*/\\s*($FILL_AMOUNT)(?:\\s+\\(?([0-9]+(?:\\.[0-9]+)?)%[)!]?)?", RegexOption.IGNORE_CASE)
     private val orderOwner = Regex("(?:By|Seller):\\s*(?:\\[[^]]+]\\s*)?(\\w{1,16})", RegexOption.IGNORE_CASE)
 
@@ -177,8 +179,10 @@ internal object MarketOverlayLogic {
             if ((percent != null && percent > 0.0) || quantity > 0.0) partial = true
         }
         return when {
+            lore.any(bazaarExpired::matches) -> OrderStatus.EXPIRED
             lore.any(outdated::matches) -> OrderStatus.OUTDATED
             partial -> OrderStatus.PARTIALLY_FILLED
+            lore.any(bazaarExpiring::matches) -> OrderStatus.EXPIRING
             else -> null
         }
     }
@@ -226,6 +230,8 @@ internal object MarketOverlayLogic {
                     OrderStatus.FILLED -> Highlight(GREEN, "filled")
                     OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW, "partial")
                     OrderStatus.OUTDATED -> Highlight(ORANGE, "outdated")
+                    OrderStatus.EXPIRING -> Highlight(YELLOW, "expiring")
+                    OrderStatus.EXPIRED -> Highlight(RED, "expired")
                     null -> null
                 }
             } else null

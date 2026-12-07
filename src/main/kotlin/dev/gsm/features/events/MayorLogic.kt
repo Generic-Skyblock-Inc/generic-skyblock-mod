@@ -20,6 +20,11 @@ internal object MayorLogic {
 
     data class Snapshot(val mayor: Official, val minister: Official?, val openElection: Election?) {
         val isJerry: Boolean get() = mayor.name == JERRY
+
+        fun hasPerk(name: String, perkpocalypsePerk: String? = null): Boolean =
+            mayor.perks.any { it.equals(name, ignoreCase = true) } ||
+                minister?.perks?.any { it.equals(name, ignoreCase = true) } == true ||
+                (isJerry && perkpocalypsePerk?.equals(name, ignoreCase = true) == true)
     }
 
     data class PerkpocalypsePerk(val perk: String, val expiresAt: Long)

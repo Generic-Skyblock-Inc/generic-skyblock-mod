@@ -15,6 +15,7 @@ internal class InvincibilityTracker {
     private data class Proc(val at: Long, val cooldownMs: Long)
 
     private val procs = mutableMapOf<InvincibilitySource, Proc>()
+    private val readyNotified = mutableSetOf<InvincibilitySource>()
 
     fun observe(raw: String, now: Long, bonzoLore: (InvincibilitySource) -> List<String> = { emptyList() }): InvincibilitySource? {
         val line = stripFormatting(raw).trim()
@@ -35,7 +36,18 @@ internal class InvincibilityTracker {
             else -> null
         }
         procs[source] = Proc(now, loreCooldown ?: source.cooldownMs)
+        readyNotified.remove(source)
         return source
+    }
+
+    fun pollReady(now: Long): List<InvincibilitySource> = buildList {
+        for ((source, proc) in procs) {
+            if (source in readyNotified) continue
+            if (now - proc.at >= proc.cooldownMs) {
+                readyNotified += source
+                add(source)
+            }
+        }
     }
 
     fun remaining(source: InvincibilitySource, now: Long): Remaining? {
@@ -50,7 +62,10 @@ internal class InvincibilityTracker {
     fun visibleRemaining(source: InvincibilitySource, now: Long, hideWhenIdle: Boolean): Remaining? =
         remaining(source, now)?.takeIf { !hideWhenIdle || it.invincibilityMs > 0 || it.cooldownMs > 0 }
 
-    fun clear() = procs.clear()
+    fun clear() {
+        procs.clear()
+        readyNotified.clear()
+    }
 
     private companion object {
         val bonzoProc = Regex("""Your (?:(.) )?Bonzo's Mask saved your life!""")

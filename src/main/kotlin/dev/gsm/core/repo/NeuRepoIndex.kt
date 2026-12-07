@@ -14,6 +14,7 @@ class NeuRepoIndex internal constructor(
     val miningBlocks: List<NeuMiningBlock> = emptyList(),
     internal val itemOverlays: Map<String, NeuItemOverlay> = emptyMap(),
     val petNumbers: Map<String, Map<String, NeuPetNumbers>> = emptyMap(),
+    val georgePrices: Map<String, Double> = emptyMap(),
 ) {
     internal val browserRecipes by lazy { NeuBrowserRecipes(this) }
     val locatedItems: List<NeuItem> by lazy { items.values.filter { it.location != null } }

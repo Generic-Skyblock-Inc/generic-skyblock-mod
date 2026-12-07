@@ -26,6 +26,14 @@ internal object PetExtrasLogic {
     const val MAX_CANDY = 10
     private const val DEFAULT_MAX_LEVEL = 100
     private const val DESPAWN_LINE = "Click to despawn!"
+    private val rarityIndex = mapOf(
+        "COMMON" to 0,
+        "UNCOMMON" to 1,
+        "RARE" to 2,
+        "EPIC" to 3,
+        "LEGENDARY" to 4,
+        "MYTHIC" to 5,
+    )
     private val json = Json { ignoreUnknownKeys = true }
     const val PETS_MENU_TITLE = """(?:\(\d+/\d+\) )?Pets(?:: ".*")?(?: \(\d+/\d+\))?"""
     private val petsMenu = Regex(PETS_MENU_TITLE)
@@ -55,7 +63,17 @@ internal object PetExtrasLogic {
         return Progress(maxLevel, maxLevel, exp, remaining, null, expForMax)
     }
 
-    fun tooltipLines(progress: Progress?, candyUsed: Int, heldItem: HeldItem?): List<String> = buildList {
+    fun georgePrice(prices: Map<String, Double>, type: String, tier: String): Double? {
+        val index = rarityIndex[tier.uppercase(Locale.ROOT)] ?: return null
+        return prices["${type.uppercase(Locale.ROOT)};$index"]?.takeIf { it.isFinite() && it > 0.0 }
+    }
+
+    fun tooltipLines(
+        progress: Progress?,
+        candyUsed: Int,
+        heldItem: HeldItem?,
+        georgePrice: Double? = null,
+    ): List<String> = buildList {
         if (progress != null && !progress.isMax) {
             val toNext = (progress.expForLevel ?: 0) - progress.expIntoLevel
             add("exp to lvl ${progress.level + 1}: ${formatCoins(toNext)}")
@@ -65,5 +83,6 @@ internal object PetExtrasLogic {
         }
         if (candyUsed > 0) add("pet candy: $candyUsed/$MAX_CANDY")
         if (heldItem != null) add("pet item: ${heldItem.name} ${formatCoins(heldItem.value)}")
+        if (georgePrice != null) add("george sell: ${formatCoins(georgePrice)}")
     }
 }

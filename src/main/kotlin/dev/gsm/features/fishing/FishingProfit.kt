@@ -28,11 +28,16 @@ internal object FishingProfit : Feature(
     private val display = hud("profit", "Fishing Profit", HudBounds(x = 8f, y = 182f),
         listOf("Session: 12:36", "Drops: 7", "Loot value: 4.2M", "Coins/hr: 20M"))
     private val trackBaitCost = toggle("track_bait_cost", "Subtract Bait Cost", true)
+    private val showCosts = toggle("show_costs", "Show Costs Line")
+    private val showNetProfit = toggle("show_net_profit", "Show Net Profit Line")
+    private val showCatches = toggle("show_catches", "Show Catches Line")
     private val trackSackLoot = toggle("track_sack_loot", "Track Sack Loot", true)
     private val onlyWhenFishing = toggle("only_when_fishing", "Only Show While Fishing")
     private val drops = linkedMapOf<String?, Long>()
     private val baitUsed = linkedMapOf<String, Long>()
+    private val consumablesUsed = linkedMapOf<String, Long>()
     private val recentDropTimes = mutableMapOf<String, Long>()
+    private var catchesCount = 0L
     private val activity = FishingActivity()
     internal fun tracksBaitCost(): Boolean = enabled && trackBaitCost.value
 
@@ -41,7 +46,7 @@ internal object FishingProfit : Feature(
         action("reset_session", "Reset Session", ::reset)
         FishingBait.onBaitConsumed = { name, amount ->
             if (enabled && trackBaitCost.value) {
-                val id = name.uppercase().replace(' ', '_')
+                val id = FishingProfitLogic.baitCostId(name)
                 baitUsed[id] = (baitUsed[id] ?: 0L) + amount
             }
         }
@@ -52,10 +57,20 @@ internal object FishingProfit : Feature(
             if (it.client.player?.fishing != null) activity.markActive(now)
             activity.tick(now)
         }
-        listen<FishingCatch>(GsmMod.events) { activity.catch(it.creature, it.time) }
+        listen<FishingCatch>(GsmMod.events) {
+            catchesCount += it.quantity
+            activity.catch(it.creature, it.time)
+        }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             val now = nowMs()
+            if (trackBaitCost.value || showCosts.value || showNetProfit.value) {
+                FishingProfitLogic.consumableCostId(event.plain)?.let { id ->
+                    consumablesUsed[id] = (consumablesUsed[id] ?: 0L) + 1L
+                    activity.markActive(now)
+                    return@listen
+                }
+            }
             if (trackSackLoot.value && FishingSessionState.isFishing(now) && SackParser.isSackMessage(event.plain)) {
                 val hoverDrops = FishingProfitLogic.fromSackChanges(SackParser.chatChanges(event.formatted))
                 val sackDrops = hoverDrops.ifEmpty { FishingProfitLogic.parseSackGain(event.plain) }
@@ -99,36 +114,52 @@ internal object FishingProfit : Feature(
             val price = if (id == null) null else prices.unitPrice(id) ?: FishingParsers.npcSellPrice(id)
             if (price == null) unpriced += amount else total += price * amount
         }
-        var baitCost = 0.0
-        if (trackBaitCost.value) {
-            for ((id, amount) in baitUsed) {
-                val unit = prices.unitPrice(id) ?: continue
-                baitCost += unit * amount
-            }
-        }
-        val net = total - baitCost
+        val costsCoins = FishingProfitLogic.totalCost(
+            baitUsed = baitUsed,
+            consumablesUsed = consumablesUsed,
+            includeBait = trackBaitCost.value,
+            includeConsumables = trackBaitCost.value || showCosts.value || showNetProfit.value,
+            unitPrice = { id -> prices.unitPrice(id) },
+        )
+        val net = total - costsCoins
         val hourlyRate = if (elapsed >= 1_000) formatCoins(net * 3_600_000 / elapsed) else null
-        return profitLines(formatDuration(elapsed), count, unpriced, formatCoins(net), hourlyRate, baitCost)
+        val catchesPerHour = if (elapsed >= 1_000 && catchesCount > 0) (catchesCount * 3_600_000 / elapsed) else null
+        return FishingProfitLogic.hudLines(
+            session = formatDuration(elapsed),
+            drops = count,
+            unpriced = unpriced,
+            grossCoins = total,
+            costsCoins = costsCoins,
+            hourlyRate = hourlyRate,
+            catches = catchesCount,
+            catchesPerHour = catchesPerHour,
+            showCosts = showCosts.value,
+            showNetProfit = showNetProfit.value,
+            showCatches = showCatches.value,
+        )
     }
 
-    private fun previewLines(): List<HudLine> = profitLines("12:36", 7, 0, "4.2M", "20M", 0.0)
-
-    private fun profitLines(
-        session: String, drops: Long, unpriced: Long, lootValue: String, hourlyRate: String?, baitCost: Double,
-    ): List<HudLine> = buildList {
-        val dropLine = HudText.line("Drops", "$drops")
-        add(HudText.line("Session", session, HudText.AQUA))
-        add(if (unpriced > 0) HudLine(dropLine.spans + HudSpan(" ($unpriced unpriced)", HudText.WARN)) else dropLine)
-        add(HudText.line(if (baitCost > 0.0) "Net profit" else "Loot value", lootValue, HudText.COINS))
-        if (baitCost > 0.0) add(HudText.line("Bait cost", "-${formatCoins(baitCost)}", HudText.BAD))
-        add(if (hourlyRate == null) HudText.line("Coins/hr", "-", HudText.MUTED) else HudText.line("Coins/hr", hourlyRate, HudText.COINS))
-    }
+    private fun previewLines(): List<HudLine> = FishingProfitLogic.hudLines(
+        session = "12:36",
+        drops = 7,
+        unpriced = 0,
+        grossCoins = 4_200_000.0,
+        costsCoins = if (showCosts.value || showNetProfit.value) 200_000.0 else 0.0,
+        hourlyRate = "20M",
+        catches = 42,
+        catchesPerHour = 200,
+        showCosts = showCosts.value,
+        showNetProfit = showNetProfit.value,
+        showCatches = showCatches.value,
+    )
 
     private fun reset() {
         activity.reset()
         drops.clear()
         baitUsed.clear()
+        consumablesUsed.clear()
         recentDropTimes.clear()
+        catchesCount = 0L
     }
 
     private const val DEDUPE_WINDOW_MS = 3_000L
@@ -136,6 +167,87 @@ internal object FishingProfit : Feature(
 
 internal object FishingProfitLogic {
     private val sackItem = Regex("""\+(\d[\d,]*)\s+([A-Za-z][A-Za-z' -]+)""")
+    private val spaces = Regex("""\s+""")
+    private const val MOBY_DUCK_ITEM_ID = "MOBY_DUCK_COLLECTOR_EDITION"
+    private val modernBaitIds = mapOf(
+        "Basic Bait" to "MINNOW_BAIT",
+        "Epic Bait" to "DARK_BAIT",
+        "Legendary Bait" to "LIGHT_BAIT",
+    )
+
+    fun baitCostId(name: String): String {
+        val clean = cleanFishingText(name)
+        modernBaitIds[clean]?.let { return it }
+        if (clean.startsWith("Obfuscated-")) {
+            return clean.replace("Obfuscated-", "OBFUSCATED_FISH_").replace(spaces, "_").uppercase()
+        }
+        return clean.replace("'", "").replace(spaces, "_").uppercase()
+    }
+
+    fun consumableCostId(raw: String): String? =
+        if (cleanFishingText(raw) == ConsumableExpiryWatch.CONSUMED_MESSAGE) MOBY_DUCK_ITEM_ID else null
+
+    fun totalCost(
+        baitUsed: Map<String, Long>,
+        consumablesUsed: Map<String, Long>,
+        includeBait: Boolean,
+        includeConsumables: Boolean,
+        unitPrice: (String) -> Double?,
+    ): Double {
+        var total = 0.0
+        if (includeBait) {
+            for ((id, amount) in baitUsed) {
+                val unit = unitPrice(id) ?: continue
+                total += unit * amount
+            }
+        }
+        if (includeConsumables) {
+            for ((id, amount) in consumablesUsed) {
+                val unit = unitPrice(id) ?: continue
+                total += unit * amount
+            }
+        }
+        return total
+    }
+
+    fun hudLines(
+        session: String,
+        drops: Long,
+        unpriced: Long,
+        grossCoins: Double,
+        costsCoins: Double,
+        hourlyRate: String?,
+        catches: Long = 0L,
+        catchesPerHour: Long? = null,
+        showCosts: Boolean = false,
+        showNetProfit: Boolean = false,
+        showCatches: Boolean = false,
+    ): List<HudLine> = buildList {
+        val netCoins = grossCoins - costsCoins
+        val dropLine = HudText.line("Drops", "$drops")
+        add(HudText.line("Session", session, HudText.AQUA))
+        add(if (unpriced > 0) HudLine(dropLine.spans + HudSpan(" ($unpriced unpriced)", HudText.WARN)) else dropLine)
+        if (showCatches) {
+            val rate = catchesPerHour?.let { " ($it/hr)" }.orEmpty()
+            add(HudText.line("Catches", "$catches$rate", HudText.AQUA))
+        }
+        val extended = showCosts || showNetProfit
+        if (!extended) {
+            add(HudText.line(if (costsCoins > 0.0) "Net profit" else "Loot value", formatCoins(netCoins), HudText.COINS))
+            if (costsCoins > 0.0) add(HudText.line("Bait cost", "-${formatCoins(costsCoins)}", HudText.BAD))
+        } else {
+            if (showCosts) {
+                val costText = if (costsCoins > 0.0) "-${formatCoins(costsCoins)}" else "0"
+                add(HudText.line("Costs", costText, if (costsCoins > 0.0) HudText.BAD else HudText.MUTED))
+            }
+            if (showNetProfit) {
+                add(HudText.line("Net profit", formatCoins(netCoins), if (netCoins < 0.0) HudText.BAD else HudText.COINS))
+            } else {
+                add(HudText.line("Loot value", formatCoins(grossCoins), HudText.COINS))
+            }
+        }
+        add(if (hourlyRate == null) HudText.line("Coins/hr", "-", HudText.MUTED) else HudText.line("Coins/hr", hourlyRate, HudText.COINS))
+    }
 
     fun fromSackChanges(changes: List<SackParser.Change>): List<Pair<String, Long>> = changes.mapNotNull { change ->
         if (change.delta <= 0L) return@mapNotNull null

@@ -17,9 +17,13 @@ import dev.gsm.features.general.RareDropParser.Tier
 import dev.gsm.features.general.itemlist.RepoItemStacks
 import dev.gsm.ui.popup.PopupHud
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.formatCoins
+import dev.gsm.util.nowMs
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.minecraft.network.chat.TextColor
@@ -28,6 +32,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import net.minecraft.world.item.ItemStack
 import java.util.Optional
+import kotlin.math.roundToInt
 
 @GsmFeature
 internal object RareDropPopups : Feature(
@@ -36,6 +41,8 @@ internal object RareDropPopups : Feature(
     private const val RETIRED_Y_OFFSET = "y_offset"
     private const val DEFAULT_TOP = 80f
     private const val COINS_PER_MILLION = 1_000_000.0
+    private const val ANIMATION_NAME_MS = 2_000L
+    private const val ANIMATION_FADE_MS = 400L
 
     private val minTier = group("Filter") {
         dropdown("min_tier", "Minimum Tier", RareDropParser.MinimumTier.entries.map { it.label }, RareDropParser.Filter.DEFAULT.minimumTier.label)
@@ -51,19 +58,45 @@ internal object RareDropPopups : Feature(
     }
     private val playSound = group("Display") { toggle("sound", "Sound", true) }
     private val showChatValue = group("Display") { toggle("show_chat_value", "Show Value in Chat") }
+    private val itemAnimationKinds = group("Drop Animation") {
+        multiSelect(
+            "item_animation_kinds",
+            "Item Animation Drops",
+            RareDropAnimation.Kind.entries.map { it.label },
+            emptySet(),
+        ).describedAs("floating item animation for matching drops")
+    }
+    private val itemAnimationName = group("Drop Animation") {
+        toggle("item_animation_name", "Show Item Name on Animation", true)
+    }
     private val announceInParty = group("Party") { toggle("announce_in_party", "Announce in Party") }
     private val minAnnounceValue = group("Party") {
         slider("min_announce_value", "Minimum Announce Value", 10_000_000.0, 0.0..1_000_000_000.0)
     }
 
+    private var animationName: String? = null
+    private var animationColor: Int = -1
+    private var animationExpiresAt: Long = 0L
+
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
-            val drop = RareDropParser.parse(legacyText(event.formatted), Minecraft.getInstance().player?.gameProfile?.name()) ?: return@listen
-            onDrop(drop)
+            val drop = RareDropParser.parse(legacyText(event.formatted), Minecraft.getInstance().player?.gameProfile?.name())
+            if (drop != null) {
+                onDrop(drop)
+            } else if (itemAnimationKinds.value.isNotEmpty()) {
+                val extra = RareDropAnimation.parseExtra(event.plain) ?: return@listen
+                if (extra.kind.label in itemAnimationKinds.value) triggerAnimation(extra, alreadyPlayedSound = false)
+            }
         }
-        listen<HudRenderEvent>(GsmMod.events) { event -> RareDropCards.render(event.graphics, position.bounds) }
-        listen<WorldChangeEvent>(GsmMod.events) { RareDropCards.clear() }
+        listen<HudRenderEvent>(GsmMod.events) { event ->
+            RareDropCards.render(event.graphics, position.bounds)
+            renderAnimationName(event.graphics)
+        }
+        listen<WorldChangeEvent>(GsmMod.events) {
+            RareDropCards.clear()
+            clearAnimation()
+        }
         PopupHud.register(this, position, RareDropCards.SLOT, RareDropCards::drawPreview)
     }
 
@@ -75,24 +108,90 @@ internal object RareDropPopups : Feature(
         setOf(RETIRED_Y_OFFSET)
     }
 
-    override fun onDisable() = RareDropCards.clear()
+    override fun onDisable() {
+        RareDropCards.clear()
+        clearAnimation()
+    }
+
+    private fun clearAnimation() {
+        animationName = null
+        animationExpiresAt = 0L
+    }
 
     private fun onDrop(drop: Drop) {
         val index = NeuRepo.index
-        val ids = RareDropParser.marketIds(drop, index?.itemsNamed(drop.item)?.map { it.id }.orEmpty())
+        val repoIds = index?.itemsNamed(drop.item)?.map { it.id }.orEmpty()
+        val ids = RareDropParser.marketIds(drop, repoIds)
         val value = RareDropParser.estimateValue(drop, ids, GsmMod.prices.currentSnapshot())
         val filter = RareDropParser.Filter(RareDropParser.MinimumTier.parse(minTier.value), minValue.value * COINS_PER_MILLION)
+        val icon = index?.let { repo -> ids.firstOrNull { repo.item(it) != null }?.let { RepoItemStacks.stack(repo, it) } }
+            ?.takeUnless(ItemStack::isEmpty)
+        var soundPlayed = false
         if (filter.shows(drop, value)) {
-            val icon = index?.let { repo -> ids.firstOrNull { repo.item(it) != null }?.let { RepoItemStacks.stack(repo, it) } }
-            RareDropCards.show(drop, value, icon?.takeUnless(ItemStack::isEmpty), (duration.value * 1_000).toLong())
-            if (playSound.value) GsmAudio.playUi(sound(drop.tier), volume = 0.8f, pitch = 1f)
+            RareDropCards.show(drop, value, icon, (duration.value * 1_000).toLong())
+            if (playSound.value) {
+                GsmAudio.playUi(sound(drop.tier), volume = 0.8f, pitch = 1f)
+                soundPlayed = true
+            }
             AutoScreenshot.onRareDrop(drop.displayItem)
+        }
+        if (itemAnimationKinds.value.isNotEmpty()) {
+            val effect = RareDropAnimation.classifyDrop(drop, repoIds)
+            if (effect != null && effect.kind.label in itemAnimationKinds.value) {
+                triggerAnimation(effect, alreadyPlayedSound = soundPlayed, fallbackIcon = icon)
+            }
         }
         val price = value?.let { "${formatCoins(it)} coins" }
         if (price != null && showChatValue.value) ClientFeedback.sendClientMessage("${drop.displayItem}: $price")
         if (announceInParty.value && (drop.tier.rank >= Tier.CRAZY_RARE.rank || (value != null && value >= minAnnounceValue.value))) {
             ClientFeedback.sendPartyChat("[GSM] ${drop.tier.label.lowercase()}: ${drop.displayItem}${price?.let { " ($it)" }.orEmpty()}")
         }
+    }
+
+    private fun triggerAnimation(effect: RareDropAnimation.Effect, alreadyPlayedSound: Boolean, fallbackIcon: ItemStack? = null) {
+        val client = Minecraft.getInstance()
+        val player = client.player ?: return
+        val repo = NeuRepo.index
+        val stack = repo?.let { index ->
+            effect.itemIds.firstNotNullOfOrNull { id -> index.item(id)?.let { RepoItemStacks.stack(index, id) } }
+        }?.takeUnless(ItemStack::isEmpty) ?: fallbackIcon ?: return
+        //? if >=26.3 {
+        /*player.displayItemActivation(stack)
+        *///?} else {
+        client.gameRenderer.displayItemActivation(stack)
+        //?}
+        val particle = when (effect.kind) {
+            RareDropAnimation.Kind.RNG_DROPS -> ParticleTypes.SCRAPE
+            RareDropAnimation.Kind.DYES -> ParticleTypes.TRIAL_SPAWNER_DETECTED_PLAYER
+            RareDropAnimation.Kind.DUNGEON_DROPS, RareDropAnimation.Kind.TROPHY_FISH -> ParticleTypes.PORTAL
+        }
+        client.particleEngine.createTrackingEmitter(player, particle, 30)
+        if (playSound.value && !alreadyPlayedSound) {
+            GsmAudio.playUi(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, volume = 0.8f, pitch = 1f)
+        }
+        if (itemAnimationName.value) {
+            animationName = effect.displayName
+            animationColor = effect.colorArgb
+            animationExpiresAt = nowMs() + ANIMATION_NAME_MS
+        }
+    }
+
+    private fun renderAnimationName(graphics: GuiGraphicsExtractor) {
+        val text = animationName ?: return
+        val remaining = animationExpiresAt - nowMs()
+        if (remaining <= 0L) {
+            clearAnimation()
+            return
+        }
+        val alpha = if (remaining < ANIMATION_FADE_MS) (remaining.toDouble() / ANIMATION_FADE_MS * 255).roundToInt().coerceIn(8, 255) else 255
+        val client = Minecraft.getInstance()
+        graphics.centeredText(
+            client.font,
+            text,
+            client.window.guiScaledWidth / 2,
+            client.window.guiScaledHeight / 2 + 44,
+            ColorUtil.withAlpha(animationColor, alpha),
+        )
     }
 
     private fun sound(tier: Tier) = when {

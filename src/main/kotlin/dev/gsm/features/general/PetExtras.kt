@@ -24,6 +24,7 @@ internal object PetExtras : Feature(
     private val expProgress = toggle("exp_progress", "Exp to Next and Max Level", true)
     private val candyCount = toggle("candy_count", "Pet Candy Used", true)
     private val heldItemValue = toggle("held_item_value", "Pet Item Value", true)
+    private val georgePrice = toggle("george_price", "George Sell Price", true)
 
     init {
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::highlightActive)
@@ -42,7 +43,7 @@ internal object PetExtras : Feature(
     }
 
     private fun tooltipLines(stack: ItemStack): List<String> {
-        if (!expProgress.value && !candyCount.value && !heldItemValue.value) return emptyList()
+        if (!expProgress.value && !candyCount.value && !heldItemValue.value && !georgePrice.value) return emptyList()
         if (SkyBlockItemUtil.metadata(stack).id != PET_ID) return emptyList()
         val raw = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString("petInfo")?.orElse(null) ?: return emptyList()
         val pet = PetExtrasLogic.readPetInfo(raw) ?: return emptyList()
@@ -54,7 +55,8 @@ internal object PetExtras : Feature(
                 PetExtrasLogic.HeldItem(repo?.item(id)?.plainName ?: id, value)
             }
         }
-        return PetExtrasLogic.tooltipLines(progress, candy, held)
+        val george = if (georgePrice.value) repo?.let { PetExtrasLogic.georgePrice(it.georgePrices, pet.type, pet.tier) } else null
+        return PetExtrasLogic.tooltipLines(progress, candy, held, george)
     }
 
     private const val PET_ID = "PET"

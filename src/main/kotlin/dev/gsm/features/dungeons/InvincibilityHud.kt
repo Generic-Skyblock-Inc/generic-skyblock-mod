@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
@@ -33,6 +34,7 @@ internal object InvincibilityHud : Feature(
     private val hideWhenIdle = toggle("hide_when_idle", "Hide When Idle", true)
     private val announceProcInParty = toggle("announce_proc_in_party", "Announce Procs in Party Chat")
     private val procAlert = toggle("proc_alert", "Proc Alert", true)
+    private val readyAlert = toggle("ready_alert", "Ready Again Alert")
     private val shownItems = multiSelect(
         "shown_items", "Shown Items", InvincibilityItem.entries.map(InvincibilityItem::label),
         InvincibilityItem.entries.mapTo(mutableSetOf(), InvincibilityItem::label),
@@ -51,6 +53,18 @@ internal object InvincibilityHud : Feature(
                 tag = "invincibility_${source.name.lowercase()}",
             )
             if (announceProcInParty.value) ClientFeedback.sendPartyChat("${source.label} saved me!")
+        }
+        listen<ClientTickEvent>(GsmMod.events) {
+            if (!GsmMod.skyBlock.inSkyBlock || !readyAlert.value) return@listen
+            val ready = tracker.pollReady(nowMs())
+            val shown = shownItems.value
+            for (source in ready) {
+                if (InvincibilityItem.of(source).label !in shown) continue
+                PopupManager.banner(
+                    source.label, "ready", HudText.GREEN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP,
+                    tag = "invincibility_ready_${source.name.lowercase()}",
+                )
+            }
         }
         GsmMod.events.subscribe<WorldChangeEvent> { tracker.clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.clear() }

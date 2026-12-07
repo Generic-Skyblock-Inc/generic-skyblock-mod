@@ -30,8 +30,12 @@ internal object SkyBlockEvents : Feature(
     private val alertLeadMinutes = group("Event Alerts") { slider("alert_lead_minutes", "Popup Lead Time (min)", 2.0, 1.0..30.0) }
     private val alertSound = group("Event Alerts") { toggle("alert_sound", "Popup Sound") }
     private val hudEvents = group("Display") {
-        multiSelect("hud_events", "Events Shown", SkyBlockCalendar.Event.entries.map { it.displayName },
-            SkyBlockCalendar.Event.entries.map { it.displayName }.toSet())
+        multiSelect(
+            "hud_events",
+            "Events Shown",
+            SkyBlockCalendar.Event.entries.map { it.displayName },
+            SkyBlockCalendar.Event.entries.filter { it.defaultHud }.map { it.displayName }.toSet(),
+        )
     }
     private val upcoming = UpcomingEventWatch()
 
@@ -39,7 +43,9 @@ internal object SkyBlockEvents : Feature(
         listen<ClientTickEvent>(GsmMod.events) {
             if (!GsmMod.skyBlock.inSkyBlock) return@listen
             val now = System.currentTimeMillis()
-            for (event in SkyBlockEventAlerts.alerted(darkAuctionAlert.value, otherEventAlerts.value)) {
+            val mayor = Mayor.currentSnapshot
+            val perkpocalypse = Mayor.currentPerkpocalypse
+            for (event in SkyBlockEventAlerts.alerted(darkAuctionAlert.value, otherEventAlerts.value, mayor, perkpocalypse, now)) {
                 upcoming.popupIfDue(event, now, alertLeadMinutes.value, alertSound.value)
             }
         }
@@ -52,9 +58,13 @@ internal object SkyBlockEvents : Feature(
         if (now < SkyBlockCalendar.EPOCH_MS) return emptyList()
         val date = SkyBlockCalendar.dateAt(now)
         val time = "${date.hour.toString().padStart(2, '0')}:${date.minute.toString().padStart(2, '0')}"
+        val mayor = Mayor.currentSnapshot
+        val perkpocalypse = Mayor.currentPerkpocalypse
         return buildList {
             add(dateLine("Year ${date.year}, ${date.month.displayName} ${date.day}, $time"))
-            for (occurrence in SkyBlockCalendar.upcoming(now).filter { it.event.displayName in hudEvents.value }) {
+            for (occurrence in SkyBlockCalendar.upcoming(now).filter {
+                it.event.displayName in hudEvents.value && SkyBlockEventAlerts.isAvailable(it.event, mayor, perkpocalypse, now)
+            }) {
                 add(if (occurrence.active(now)) {
                     activeLine(occurrence.event, requireNotNull(occurrence.endsAtMs) - now)
                 } else {
@@ -87,9 +97,28 @@ internal object SkyBlockEvents : Feature(
 internal object SkyBlockEventAlerts {
     val otherEvents = SkyBlockCalendar.Event.entries - setOf(SkyBlockCalendar.Event.DARK_AUCTION, SkyBlockCalendar.Event.JACOBS_CONTEST)
 
-    fun alerted(darkAuction: Boolean, others: Set<String>): List<SkyBlockCalendar.Event> = buildList {
+    fun isAvailable(
+        event: SkyBlockCalendar.Event,
+        snapshot: MayorLogic.Snapshot? = null,
+        perkpocalypse: MayorLogic.PerkpocalypsePerk? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (event.requiresJerry) return snapshot?.isJerry == true
+        val perk = event.requiredPerk ?: return true
+        if (snapshot == null) return false
+        val activePerkpocalypse = perkpocalypse?.takeIf { it.expiresAt > nowMs }?.perk
+        return snapshot.hasPerk(perk, activePerkpocalypse)
+    }
+
+    fun alerted(
+        darkAuction: Boolean,
+        others: Set<String>,
+        snapshot: MayorLogic.Snapshot? = null,
+        perkpocalypse: MayorLogic.PerkpocalypsePerk? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<SkyBlockCalendar.Event> = buildList {
         if (darkAuction) add(SkyBlockCalendar.Event.DARK_AUCTION)
-        otherEvents.filterTo(this) { it.displayName in others }
+        otherEvents.filterTo(this) { it.displayName in others && isAvailable(it, snapshot, perkpocalypse, nowMs) }
     }
 
     fun leadMs(minutes: Double): Long = (minutes * 60_000).toLong()

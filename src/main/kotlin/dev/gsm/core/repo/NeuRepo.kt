@@ -14,6 +14,12 @@ object NeuRepo {
         CompactCache("npc-sell-prices.json", NpcSellPrices::toCache, NpcSellPrices::fromCache),
     )
 
+    val hypixelItemMeta = hypixelResources.file(
+        "items",
+        HypixelItemMeta::parse,
+        CompactCache("hypixel-item-meta.json", HypixelItemMeta::toCache, HypixelItemMeta::fromCache),
+    )
+
     val index: NeuRepoIndex? get() = source.index
 
     fun close() {

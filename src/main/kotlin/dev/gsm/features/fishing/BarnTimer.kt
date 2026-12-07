@@ -8,15 +8,18 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
 import java.util.UUID
 
@@ -27,8 +30,13 @@ internal object BarnTimer : Feature(
     private val warning = slider("warning_seconds", "Despawn Warning (s)", 10.0, 0.0..60.0).describedAs("0 turns off the warning")
     private val personalCapAlert = toggle("personal_cap_alert", "Personal Cap Alert")
         .describedAs("${SeaCreatureCapWatch.PERSONAL_CAP} of your sea creatures nearby")
-    private val globalCapAlert = toggle("global_cap_alert", "Global Cap Alert")
-        .describedAs("${SeaCreatureCapWatch.GLOBAL_CAP} sea creatures nearby")
+    private val globalCapAlert = toggle("global_cap_alert", "Sea Creature Count Alert")
+        .describedAs("alerts when nearby sea creatures reach the island threshold")
+    private val thresholdHub = group("Count Thresholds") { slider("threshold_hub", "Hub Threshold", 50.0, 5.0..60.0) }
+    private val thresholdCrimsonIsle = group("Count Thresholds") { slider("threshold_crimson_isle", "Crimson Isle Threshold", 20.0, 5.0..60.0) }
+    private val thresholdCrystalHollows = group("Count Thresholds") { slider("threshold_crystal_hollows", "Crystal Hollows Threshold", 20.0, 5.0..60.0) }
+    private val thresholdGalatea = group("Count Thresholds") { slider("threshold_galatea", "Galatea Threshold", 30.0, 5.0..60.0) }
+    private val thresholdOther = group("Count Thresholds") { slider("threshold_other", "Other Islands Threshold", 50.0, 5.0..60.0) }
     private val display = hud("timer", "Barn Timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("despawn in: 04:32", "yours: 10, others nearby: 2"))
     private data class Catch(val name: String, val at: Long)
     private data class Seen(var first: Long, var last: Long, var confirmed: Boolean, var warned: Boolean = false)
@@ -75,12 +83,25 @@ internal object BarnTimer : Feature(
     }
 
     private fun countsLine(yours: Int, others: Int): HudLine {
-        val othersColor = if (yours + others >= SeaCreatureCapWatch.GLOBAL_CAP) HudText.BAD else HudText.VALUE
+        val threshold = currentThreshold()
+        val othersColor = if (yours + others >= threshold) HudText.BAD else HudText.VALUE
         return HudLine(
             HudText.line("yours", yours.toString(), HudText.progressColor(yours, SeaCreatureCapWatch.PERSONAL_CAP)).spans +
                 HudText.line(", others nearby", others.toString(), othersColor).spans,
         )
     }
+
+    private fun currentThreshold(): Int = SeaCreatureCapWatch.thresholdFor(
+        GsmMod.skyBlock.island,
+        hub = thresholdHub.value.toInt(),
+        crimsonIsle = thresholdCrimsonIsle.value.toInt(),
+        crystalHollows = thresholdCrystalHollows.value.toInt(),
+        galatea = thresholdGalatea.value.toInt(),
+        other = thresholdOther.value.toInt(),
+    )
+
+    private fun hasRodInHotbar(player: LocalPlayer): Boolean =
+        (0 until 9).any { player.inventory.getItem(it).`is`(Items.FISHING_ROD) }
 
     private fun scan(event: ClientTickEvent) {
         val now = nowMs()
@@ -116,9 +137,11 @@ internal object BarnTimer : Feature(
             entry
         }
         nearby = visible
-        val reached = caps.update(visible.count(Seen::confirmed), visible.size)
+        val threshold = currentThreshold()
+        val hasRod = hasRodInHotbar(player)
+        val reached = caps.update(visible.count(Seen::confirmed), visible.size, globalCap = threshold, nowMs = now, canGlobalAlert = hasRod)
         if (personalCapAlert.value && SeaCreatureCapWatch.Cap.PERSONAL in reached) capAlert("personal cap reached")
-        else if (globalCapAlert.value && SeaCreatureCapWatch.Cap.GLOBAL in reached) capAlert("global cap reached")
+        else if (globalCapAlert.value && SeaCreatureCapWatch.Cap.GLOBAL in reached) capAlert("kill sea creatures", "${threshold}+ mobs")
         val warningMs = (warning.value * 1_000).toLong()
         if (warningMs <= 0) return
         val due = visible.filter { it.confirmed && !it.warned && it.first + lifetime - now in 1..warningMs }
@@ -129,8 +152,8 @@ internal object BarnTimer : Feature(
         }
     }
 
-    private fun capAlert(text: String) {
-        ClientFeedback.sendTitle(text)
+    private fun capAlert(text: String, subtitle: String = "") {
+        ClientFeedback.sendTitle(text, subtitle)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
     }
 
@@ -150,26 +173,54 @@ internal class SeaCreatureCapWatch {
 
     private var personalReached = false
     private var globalReached = false
+    private var lastGlobalAlertAt: Long? = null
 
-    fun update(own: Int, total: Int): Set<Cap> {
+    fun update(
+        own: Int,
+        total: Int,
+        globalCap: Int = GLOBAL_CAP,
+        nowMs: Long? = null,
+        canGlobalAlert: Boolean = true,
+    ): Set<Cap> {
         val personal = own >= PERSONAL_CAP
-        val global = total >= GLOBAL_CAP
+        val global = total >= globalCap
+        val globalCooldownElapsed = nowMs == null || lastGlobalAlertAt == null || nowMs - lastGlobalAlertAt!! >= RE_ALERT_MS
+        val fireGlobal = canGlobalAlert && global && (!globalReached || (nowMs != null && globalCooldownElapsed))
         val reached = buildSet {
             if (personal && !personalReached) add(Cap.PERSONAL)
-            if (global && !globalReached) add(Cap.GLOBAL)
+            if (fireGlobal) add(Cap.GLOBAL)
         }
         personalReached = personal
         globalReached = global
+        if (fireGlobal && nowMs != null) lastGlobalAlertAt = nowMs
+        if (!global) lastGlobalAlertAt = null
         return reached
     }
 
     fun clear() {
         personalReached = false
         globalReached = false
+        lastGlobalAlertAt = null
     }
 
     companion object {
         const val PERSONAL_CAP = 10
         const val GLOBAL_CAP = 60
+        const val RE_ALERT_MS = 5_000L
+
+        fun thresholdFor(
+            island: SkyBlockIsland,
+            hub: Int = 50,
+            crimsonIsle: Int = 20,
+            crystalHollows: Int = 20,
+            galatea: Int = 30,
+            other: Int = 50,
+        ): Int = when (island) {
+            SkyBlockIsland.HUB -> hub
+            SkyBlockIsland.CRIMSON_ISLE -> crimsonIsle
+            SkyBlockIsland.CRYSTAL_HOLLOWS -> crystalHollows
+            SkyBlockIsland.GALATEA -> galatea
+            else -> other
+        }.coerceIn(5, 60)
     }
 }

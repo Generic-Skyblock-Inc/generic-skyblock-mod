@@ -8,15 +8,18 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.SecretWaypointLogic.CollectedSecrets
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretRoom
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretType
+import dev.gsm.features.general.FairySoulsLogic
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
+import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -26,6 +29,7 @@ import net.minecraft.util.ARGB
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.ambient.Bat
+import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
@@ -55,6 +59,7 @@ internal object SecretWaypoints : Feature(
             SecretType.LEVER to toggle("levers", "Levers", true),
             SecretType.ESSENCE to toggle("essence", "Wither Essence", true),
             SecretType.REDSTONE_KEY to toggle("redstone_keys", "Redstone Keys", true),
+            SecretType.FAIRY_SOUL to toggle("fairy_souls", "Fairy Souls", false),
         )
     }
     private val colors = group("Colors") {
@@ -65,11 +70,15 @@ internal object SecretWaypoints : Feature(
             SecretType.LEVER to color("lever_color", "Lever", 0xF5E050),
             SecretType.ESSENCE to color("essence_color", "Wither Essence", 0xB070FF),
             SecretType.REDSTONE_KEY to color("redstone_key_color", "Redstone Key", 0xFF4F4F),
+            SecretType.FAIRY_SOUL to color("fairy_soul_color", "Fairy Soul", 0xFF55FF),
         )
     }
     private val labels = group("Rendering") { toggle("labels", "Labels", true) }
     private val distance = group("Rendering") { toggle("distance", "Distance in Labels") }
     private val filled = group("Rendering") { toggle("filled", "Filled Boxes", true) }
+    private val adaptiveBoxSize = group("Rendering") {
+        toggle("adaptive_box_size", "Adaptive Box Size").describedAs("size essence and redstone key boxes to the skull block")
+    }
     private val lineWidth = group("Rendering") { slider("line_width", "Line Width", 2.0, 1.0..5.0) }
     private const val SCAN_INTERVAL = 5L
     private const val MAP_SLOT = 8
@@ -103,7 +112,10 @@ internal object SecretWaypoints : Feature(
             if (tick % SCAN_INTERVAL == 0L) scan(level, player)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && collected.onChat(event.plain.trim(), tick)) removeCollected()
+            if (event.actionbar) return@listen
+            val plain = event.plain.trim()
+            if (collected.onChat(plain, tick)) removeCollected()
+            if (FairySoulsLogic.isCollect(plain)) collectNearestFairySoul()
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
@@ -121,6 +133,7 @@ internal object SecretWaypoints : Feature(
     internal fun currentSecretRoom(): SecretRoom? = scannedRoom
 
     internal fun unfoundSecretSpots(): List<Vec3> = markers.mapNotNull { marker ->
+        if (marker.type == SecretType.FAIRY_SOUL) return@mapNotNull null
         val entity = marker.entity
         when {
             entity == null -> marker.box.center
@@ -151,6 +164,19 @@ internal object SecretWaypoints : Feature(
 
     private fun removeCollected() {
         markers = markers.filter { marker -> marker.position?.let { it !in collected } ?: true }
+    }
+
+    private fun collectNearestFairySoul() {
+        val player = Minecraft.getInstance().player ?: return
+        val eye = Vec3(player.x, player.eyeY, player.z)
+        val maxDistanceSq = FairySoulsLogic.REACH * FairySoulsLogic.REACH
+        val nearest = markers
+            .filter { it.type == SecretType.FAIRY_SOUL && it.position != null }
+            .minByOrNull { it.box.center.distanceToSqr(eye) }
+            ?.takeIf { it.box.center.distanceToSqr(eye) <= maxDistanceSq }
+            ?: return
+        collected.collect(requireNotNull(nearest.position))
+        removeCollected()
     }
 
     private fun scan(level: ClientLevel, player: LocalPlayer) {
@@ -224,12 +250,21 @@ internal object SecretWaypoints : Feature(
     private fun skullMarker(level: ClientLevel, position: BlockPos): Marker? {
         val type = skullType(level, position) ?: return null
         if (!isShown(type) || position.asLong() in collected) return null
-        return Marker(type, AABB(position), position = position.asLong())
+        val box = if (adaptiveBoxSize.value && SecretWaypointLogic.supportsAdaptiveBox(type)) {
+            val shape = level.getBlockState(position).getShape(level, position)
+            if (shape.isEmpty) AABB(position) else shape.bounds().move(position)
+        } else {
+            AABB(position)
+        }
+        return Marker(type, box, position = position.asLong())
     }
 
     private fun skullType(level: ClientLevel, position: BlockPos): SecretType? {
         val skull = level.getBlockEntity(position) as? SkullBlockEntity ?: return null
-        return SecretWaypointLogic.skullType(skull.ownerProfile?.partialProfile()?.id?.toString())
+        val profile = skull.ownerProfile?.partialProfile()
+        val ownerId = profile?.id?.toString()
+        val textureHash = profile?.properties()?.get("textures")?.firstNotNullOfOrNull { SkullTextures.textureHash(it.value()) }
+        return SecretWaypointLogic.skullType(ownerId, textureHash)
     }
 
     private fun leverPositions(chunk: LevelChunk, room: SecretRoom): List<BlockPos> {
@@ -272,6 +307,16 @@ internal object SecretWaypoints : Feature(
             level.getEntitiesOfClass(ItemEntity::class.java, area) {
                 it.isAlive && room.includes(it.blockX, it.blockZ) && SecretWaypointLogic.isSecretItem(it.item.hoverName.string)
             }.mapTo(into) { Marker(SecretType.ITEM, it.boundingBox, it) }
+        }
+        if (isShown(SecretType.FAIRY_SOUL)) {
+            level.getEntitiesOfClass(ArmorStand::class.java, area) {
+                it.isAlive && room.includes(it.blockX, it.blockZ) &&
+                    SecretWaypointLogic.isFairySoulTexture(SkullTextures.headTextureHash(it))
+            }.forEach { stand ->
+                val pos = BlockPos.containing(stand.x, stand.eyeY, stand.z)
+                val packed = pos.asLong()
+                if (packed !in collected) into.add(Marker(SecretType.FAIRY_SOUL, AABB(pos), position = packed))
+            }
         }
     }
 

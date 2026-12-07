@@ -46,6 +46,15 @@ internal object TrophyFish : Feature(
     private val discoveryAlert = group("Counts") {
         toggle("discovery_alert", "Discovery Alert", true).describedAs("open odgers trophy fish menu to sync counts")
     }
+    private val frogDiscoveryAlert = group("Counts") {
+        toggle("frog_discovery_alert", "Trophy Frog Discovery Alert", true)
+    }
+    private val shareFishDiscovery = group("Counts") {
+        toggle("share_fish_discovery", "Prefill Party on Fish Discovery")
+    }
+    private val shareFrogDiscovery = group("Counts") {
+        toggle("share_frog_discovery", "Prefill Party on Frog Discovery")
+    }
     private val compactChat = group("Counts") { toggle("compact_chat", "Compact Chat") }
     private val rarityAlerts = group("Counts") {
         multiSelect("rarity_alerts", "Catch Alert", TrophyRarity.entries.map { it.label }, setOf(TrophyRarity.DIAMOND.label))
@@ -112,7 +121,9 @@ internal object TrophyFish : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) {
                 TrophyFishLogic.catch(event.plain)?.let(::caught)
-                if (GsmMod.skyBlock.island == SkyBlockIsland.LOTUS_ATOLL && TrophyFishLogic.isTrophyFrogMessage(event.plain)) {
+                val island = GsmMod.skyBlock.island
+                TrophyFishLogic.discovery(event.plain, island)?.let(::onDiscovery)
+                if (island == SkyBlockIsland.LOTUS_ATOLL && TrophyFishLogic.isTrophyFrogMessage(event.plain)) {
                     PopupManager.toast("trophy frog", "lotus atoll bonus active", HudText.GOOD, tag = "trophy_frog")
                 }
             }
@@ -212,6 +223,22 @@ internal object TrophyFish : Feature(
         Tier.SILVER -> TrophyRarity.SILVER.color
         Tier.GOLD -> TrophyRarity.GOLD.color
         Tier.DIAMOND -> TrophyRarity.DIAMOND.color
+    }
+
+    private fun onDiscovery(discovery: TrophyDiscovery) {
+        when (discovery.kind) {
+            TrophyDiscoveryKind.FROG -> {
+                if (frogDiscoveryAlert.value) ClientFeedback.sendTitle(discovery.details, "frog discovered")
+                if (shareFrogDiscovery.value) {
+                    ClientFeedback.prefillChat("new trophy frog, click to share", "/pc FROG DISCOVERED! ${discovery.details}")
+                }
+            }
+            TrophyDiscoveryKind.FISH -> {
+                if (shareFishDiscovery.value) {
+                    ClientFeedback.prefillChat("new trophy fish, click to share", "/pc TROPHY FISH DISCOVERED! ${discovery.details}")
+                }
+            }
+        }
     }
 
     private fun caught(catch: TrophyCatch) {
