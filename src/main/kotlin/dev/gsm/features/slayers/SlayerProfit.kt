@@ -12,7 +12,9 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.economy.EconomyPrices
 import dev.gsm.features.slayers.SlayerBossLogic.FightUpdate
 import dev.gsm.features.slayers.SlayerProfitLogic.Ledger
 import dev.gsm.ui.hud.HudLine
@@ -193,15 +195,21 @@ internal object SlayerProfit : Feature(
         for (gain in gains) recordDrop(gain.boss, gain.id, gain.amount)
     }
 
+    private fun sellValues(): (String) -> Double? {
+        val snapshot = GsmMod.prices.snapshot
+        val npc = NeuRepo.npcSellPrices.value
+        return { id -> EconomyPrices.sellValue(snapshot, id, npc?.price(id)) }
+    }
+
     private fun groundLabels(client: Minecraft): List<GroundLabel> {
         val level = client.level ?: return emptyList()
         val player = client.player ?: return emptyList()
-        val prices = GsmMod.prices.snapshot
+        val sellValue = sellValues()
         val area = AABB.ofSize(player.position(), 2 * GROUND_RANGE, 2 * GROUND_RANGE, 2 * GROUND_RANGE)
         return level.getEntitiesOfClass(ItemEntity::class.java, area) { it.isAlive }.mapNotNull { item ->
             val stack = item.item
             val metadata = SkyBlockItemUtil.metadata(stack)
-            val unit = metadata.marketId?.let(prices::unitPrice) ?: return@mapNotNull null
+            val unit = metadata.marketId?.let(sellValue) ?: return@mapNotNull null
             val value = unit * stack.count
             if (value < minimumLabelValue.value) return@mapNotNull null
             val count = if (stack.count > 1) " x${stack.count}" else ""
@@ -228,8 +236,7 @@ internal object SlayerProfit : Feature(
         val ledger = if (mode.value == TOTAL) totals else session
         val tally = ledger[boss]
         if (tally.bosses == 0L && tally.items.isEmpty()) return emptyList()
-        val prices = GsmMod.prices.snapshot
-        val valuation = SlayerProfitLogic.value(tally, prices::unitPrice)
+        val valuation = SlayerProfitLogic.value(tally, sellValues())
         return buildList {
             add(headerLine(boss, mode.value))
             add(HudText.line("Bosses", tally.bosses.toString()))

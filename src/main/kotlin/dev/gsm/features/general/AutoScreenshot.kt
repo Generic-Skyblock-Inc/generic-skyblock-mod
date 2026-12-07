@@ -45,7 +45,7 @@ internal object AutoScreenshot : Feature(
             if (clean.isEmpty()) return@listen
             if (onRareDrops.value && !RareDropPopups.enabled) {
                 val drop = RareDropParser.parse(event.plain, Minecraft.getInstance().player?.gameProfile?.name)
-                if (drop != null && RareDropParser.Filter.DEFAULT.shows(drop, null)) {
+                if (drop != null && drop.tier.rank >= RareDropParser.Tier.RARE.rank) {
                     schedule(drop.displayItem)
                     return@listen
                 }

@@ -5,19 +5,21 @@ import dev.gsm.features.general.RareDropParser.Tier
 import dev.gsm.util.stripFormatting
 
 internal object RareDropAnimation {
-    enum class Kind(val label: String) {
-        RNG_DROPS("RNG Drops"),
-        DUNGEON_DROPS("Dungeon Drops"),
-        DYES("Dyes"),
-        TROPHY_FISH("Trophy Fish"),
-    }
+    enum class Kind { RNG_DROPS, DUNGEON_DROPS, DYES, TROPHY_FISH }
 
     data class Effect(
         val kind: Kind,
         val displayName: String,
         val itemIds: List<String>,
         val colorArgb: Int,
+        val tierRank: Int,
     )
+
+    data class Priority(val value: Double, val tierRank: Int) : Comparable<Priority> {
+        override fun compareTo(other: Priority): Int = compareValuesBy(this, other, Priority::value, Priority::tierRank)
+    }
+
+    fun priority(effect: Effect, value: Double?): Priority = Priority(value ?: 0.0, effect.tierRank)
 
     private const val GOLD_ARGB = 0xFFFFAA00.toInt()
     private const val AQUA_ARGB = 0xFF55FFFF.toInt()
@@ -108,12 +110,11 @@ internal object RareDropAnimation {
         "Puddle Jumper" to "PUDDLE_JUMPER_DIAMOND",
     )
 
-    fun classifyDrop(drop: Drop, repoIds: List<String>): Effect? {
-        val kind = when {
-            drop.tier == Tier.DYE || drop.tier == Tier.LOOTSHARED_DYE -> Kind.DYES
-            drop.tier == Tier.RARE_REWARD -> Kind.DUNGEON_DROPS
-            drop.tier.rank >= Tier.RARE.rank -> Kind.RNG_DROPS
-            else -> return null
+    fun classifyDrop(drop: Drop, repoIds: List<String>): Effect {
+        val kind = when (drop.tier) {
+            Tier.DYE, Tier.LOOTSHARED_DYE -> Kind.DYES
+            Tier.RARE_REWARD -> Kind.DUNGEON_DROPS
+            else -> Kind.RNG_DROPS
         }
         val preferred = when (kind) {
             Kind.DUNGEON_DROPS -> dungeonItemIds[drop.item]
@@ -121,7 +122,7 @@ internal object RareDropAnimation {
             else -> null
         }
         val ids = (listOfNotNull(preferred) + RareDropParser.marketIds(drop, repoIds)).distinct()
-        return Effect(kind, drop.displayItem, ids, drop.itemArgb)
+        return Effect(kind, drop.displayItem, ids, drop.itemArgb, drop.tier.rank)
     }
 
     fun parseExtra(rawLine: String): Effect? {
@@ -131,11 +132,11 @@ internal object RareDropAnimation {
         if (discovery != null) {
             val name = discovery.groupValues[1].trim()
             val id = trophyItemIds[name] ?: return null
-            return Effect(Kind.TROPHY_FISH, "$name Diamond", listOf(id), AQUA_ARGB)
+            return Effect(Kind.TROPHY_FISH, "$name Diamond", listOf(id), AQUA_ARGB, Tier.OUTSTANDING_CATCH.rank)
         }
         val dungeon = dungeonChestLine.matchEntire(line) ?: return null
         val item = dungeon.groupValues[1].trim()
         val id = dungeonItemIds[item] ?: return null
-        return Effect(Kind.DUNGEON_DROPS, item, listOf(id), GOLD_ARGB)
+        return Effect(Kind.DUNGEON_DROPS, item, listOf(id), GOLD_ARGB, Tier.RARE_REWARD.rank)
     }
 }

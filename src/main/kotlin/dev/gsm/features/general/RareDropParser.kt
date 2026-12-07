@@ -1,6 +1,5 @@
 package dev.gsm.features.general
 
-import dev.gsm.core.data.PriceService.Snapshot
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.SkyBlockNumbers
 
@@ -25,25 +24,11 @@ internal object RareDropParser {
         LOOTSHARED_DYE("SUPER WOW", 5, 'd'),
     }
 
-    enum class MinimumTier(val label: String, val rank: Int) {
-        ALL("All", 0),
-        RARE("Rare", 1),
-        VERY_RARE("Very Rare", 2),
-        CRAZY_RARE("Crazy Rare", 3),
-        INSANE("Insane", 4),
-        RNGESUS("RNGesus", 5);
+    data class Filter(val minimumValue: Double) {
+        fun shows(value: Double?): Boolean = value == null || minimumValue <= 0.0 || value >= minimumValue
 
         companion object {
-            fun parse(label: String) = entries.firstOrNull { it.label == label } ?: RARE
-        }
-    }
-
-    data class Filter(val minimumTier: MinimumTier, val minimumValue: Double) {
-        fun shows(drop: Drop, value: Double?): Boolean =
-            drop.tier.rank >= minimumTier.rank && (value == null || minimumValue <= 0.0 || value >= minimumValue)
-
-        companion object {
-            val DEFAULT = Filter(MinimumTier.RARE, 1_000_000.0)
+            val DEFAULT = Filter(1_000_000.0)
         }
     }
 
@@ -151,8 +136,8 @@ internal object RareDropParser {
         return ordered.distinct()
     }
 
-    fun estimateValue(drop: Drop, ids: List<String>, prices: Snapshot): Double? = ids.firstNotNullOfOrNull { id ->
-        prices.unitPrice(id)?.times(drop.amount)?.takeIf { it.isFinite() && it > 0.0 }
+    fun estimateValue(drop: Drop, ids: List<String>, unitPrice: (String) -> Double?): Double? = ids.firstNotNullOfOrNull { id ->
+        unitPrice(id)?.times(drop.amount)?.takeIf { it.isFinite() && it > 0.0 }
     }
 
     private fun ownDye(text: ColoredText, match: MatchResult, playerName: String?): Drop? {

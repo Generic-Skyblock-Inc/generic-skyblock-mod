@@ -97,7 +97,6 @@ class GsmMod : ClientModInitializer {
                 HotkeySlotMigration.migration { CommandHotkeys.store },
                 ChatTabsMigration.migration { ChatTabs.store },
                 PopupAlerts.retiredPositions,
-                RareDropPopups.retiredYOffset,
             ))
         }
         CommandHotkeys.reloadHotkeys()

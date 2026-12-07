@@ -120,10 +120,10 @@ internal object SkyblockerSource : ConfigSource {
         "Year of the Pig Begins" to "Year of the Pig",
     ).map { (event, option) -> eventReminder(event) to option }
     private val rareDropEffects = listOf(
-        "general.specialEffects.rareDropEffects" to "RNG Drops",
-        "general.specialEffects.rareDungeonDropEffects" to "Dungeon Drops",
-        "general.specialEffects.rareDyeDropEffects" to "Dyes",
-        "general.specialEffects.trophyDropEffects" to "Trophy Fish",
+        "general.specialEffects.rareDropEffects",
+        "general.specialEffects.rareDungeonDropEffects",
+        "general.specialEffects.rareDyeDropEffects",
+        "general.specialEffects.trophyDropEffects",
     )
     private val reminderOn: Convert = { v, src, _ ->
         if (v is Boolean) v && src["eventNotifications.criterion"] != "NONE" else SKIP
@@ -650,10 +650,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("general.shortcuts.enableKeyBindingShortcuts", "command_hotkeys", allOn("general.shortcuts.enableShortcuts", "general.shortcuts.enableKeyBindingShortcuts")))
         add(r("general.itemInfoDisplay.itemRarityBackgrounds", "item_rarity"))
         add(r("general.wikiLookup.enableWikiLookup", "wiki_lookup"))
-        for ((from, _) in rareDropEffects) {
-            add(r(from, "rare_drop_popup", Converters.ifTrue(true)))
-            add(r(from, "rare_drop_popup.item_animation_kinds", pick(rareDropEffects)))
-        }
+        for (from in rareDropEffects) add(r(from, "rare_drop_popup", Converters.ifTrue(true)))
         add(r("general.specialEffects.displayItemName", "rare_drop_popup.item_animation_name"))
 
         add(r("uiAndVisuals.compactorDeletorPreview", "container_preview.compactors"))
