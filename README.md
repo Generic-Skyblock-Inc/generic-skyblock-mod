@@ -28,6 +28,16 @@
 * press **right shift** or type `/gsm` to open the menu
 * most features are off by default
 
+## coming from another mod
+
+`/gsm config import` brings your setup over from skyhanni, skyblocker, odin, noammaddons, nofrills, firmament, skyocean, feesh, skyblockaddons and sbo
+
+* finds their configs in your instance, or drop files, folders or zips from another instance onto the window
+* carries over settings, hud positions, shortcuts, hotkeys, inventory buttons and waypoints where the old mod has them
+* only what was on in the old mod is imported, your other gsm settings stay as they are
+* can turn off the features gsm took over in the old mods, only if you tick it
+* `/gsm config undo` reverts it in the same session
+
 ## commands and keys
 
 * right control opens the launcher, search features, warps and commands
@@ -39,6 +49,7 @@
 * `/gsm remind 1h30m text` sets a reminder
 * `/gsm routes` records and plays back dungeon secret routes
 * `/gsm config` opens config transfer
+  * `/gsm config import` imports your config from other skyblock mods
   * `/gsm config copy` copies a share code
   * `/gsm config paste` loads a share code or `config.json` from the clipboard
   * `/gsm config folder` opens the config folder
