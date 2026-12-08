@@ -1,5 +1,6 @@
 package dev.gsm.ui
 
+import dev.gsm.CoreShutdown
 import dev.gsm.ui.hud.GsmHudEditorScreen
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.screen.AliasEditorScreen
@@ -15,7 +16,6 @@ import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiIcons
 import dev.gsm.ui.skija.gpu.SkijaGpu
 import dev.gsm.util.ClientFeedback
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.client.Minecraft
 
 internal object GsmUiInit {
@@ -45,14 +45,12 @@ internal object GsmUiInit {
             openWhenSkijaReady { it.gui.setScreen(GsmConfigScreen(it.gui.screen(), feature, query)) }
         }
         HudManager.register()
-        ClientLifecycleEvents.CLIENT_STOPPING.register {
-            HudManager.close()
-            GsmSkijaScreen.closeSurface()
-            SkijaGpu.close()
-            UiDraw.closePaint()
-            UiIcons.close()
-            SkijaFonts.close()
-        }
+        CoreShutdown.onStop(HudManager::close)
+        CoreShutdown.onStop(GsmSkijaScreen::closeSurface)
+        CoreShutdown.onStop(SkijaGpu::close)
+        CoreShutdown.onStop(UiDraw::closePaint)
+        CoreShutdown.onStop(UiIcons::close)
+        CoreShutdown.onStop(SkijaFonts::close)
     }
 
     private fun openWhenSkijaReady(open: (Minecraft) -> Unit) {

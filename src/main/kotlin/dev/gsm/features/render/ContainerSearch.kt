@@ -1,6 +1,7 @@
 package dev.gsm.features.render
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
@@ -38,7 +39,6 @@ import dev.gsm.util.dimSlot
 import dev.gsm.util.highlightSlotAt
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
@@ -141,7 +141,7 @@ internal object ContainerSearch : Feature(
                 drawBar(graphics, rect, scale, BarLook(query = "", active = false, badge = keyHint()))
             }
         }
-        ClientLifecycleEvents.CLIENT_STOPPING.register { surface.close() }
+        CoreShutdown.onStop { surface.close() }
     }
 
     override fun onDisable() {

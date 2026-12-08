@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
@@ -36,7 +37,6 @@ import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ColorUtil
 import io.github.humbleui.skija.PaintStrokeCap
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.PlayerFaceExtractor
@@ -126,7 +126,7 @@ internal object DungeonMap : Feature(
             clearMap()
             clearRooms()
         }
-        ClientLifecycleEvents.CLIENT_STOPPING.register { surface.close() }
+        CoreShutdown.onStop { surface.close() }
     }
 
     override fun onDisable() {

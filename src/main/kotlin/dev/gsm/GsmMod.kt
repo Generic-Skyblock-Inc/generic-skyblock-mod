@@ -35,7 +35,6 @@ import dev.gsm.ui.GsmUiInit
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.ui.skija.SkijaNatives
 import net.fabricmc.api.ClientModInitializer
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.KeyMapping
@@ -63,14 +62,12 @@ class GsmMod : ClientModInitializer {
         PopupManager.register()
         features.start()
         ClientEvents(events, skyBlock).register()
-        ClientLifecycleEvents.CLIENT_STOPPING.register {
-            GsmAudio.close()
-            config.saveIfDirty()
-            PopupManager.close()
-            prices.close()
-            SkyHanniRepo.data.close()
-            dev.gsm.core.repo.NeuRepo.close()
-        }
+        CoreShutdown.onStop(GsmAudio::close)
+        CoreShutdown.onStop(config::saveIfDirty)
+        CoreShutdown.onStop(PopupManager::close)
+        CoreShutdown.onStop(prices::close)
+        CoreShutdown.onStop(SkyHanniRepo.data::close)
+        CoreShutdown.onStop(dev.gsm.core.repo.NeuRepo::close)
 
         val controls = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("gsm", "controls"))
         val menuKey = KeyMappingHelper.registerKeyMapping(KeyMapping("key.gsm.menu", InputConstants.KEY_RSHIFT, controls))

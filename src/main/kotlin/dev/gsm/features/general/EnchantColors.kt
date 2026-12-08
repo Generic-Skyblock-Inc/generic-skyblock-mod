@@ -1,5 +1,6 @@
 package dev.gsm.features.general
 
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
@@ -11,7 +12,6 @@ import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.util.ColorUtil
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
@@ -68,7 +68,7 @@ internal object EnchantRepo {
     val pools = neuConstants.file("constants/enchants.json", EnchantPools::parse)
 
     init {
-        ClientLifecycleEvents.CLIENT_STOPPING.register { neuConstants.close() }
+        CoreShutdown.onStop { neuConstants.close() }
     }
 
     fun applied(stack: ItemStack): Set<String> {

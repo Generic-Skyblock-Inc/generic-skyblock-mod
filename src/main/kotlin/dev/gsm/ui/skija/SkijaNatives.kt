@@ -35,6 +35,9 @@ object SkijaNatives {
     private val started = AtomicBoolean()
 
     @Volatile
+    private var worker: Thread? = null
+
+    @Volatile
     var state: State = State.Pending
         private set
 
@@ -42,7 +45,15 @@ object SkijaNatives {
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
-        Thread(::prepare, "gsm-skija-natives").apply { isDaemon = true }.start()
+        if (Library._loaded) {
+            state = State.Ready
+            return
+        }
+        worker = Thread(::prepare, "gsm-skija-natives").apply { isDaemon = true }.also(Thread::start)
+    }
+
+    internal fun close() {
+        worker?.interrupt()
     }
 
     internal fun cacheDir(gameDir: Path, platform: SkijaPlatform): Path =
@@ -120,6 +131,7 @@ object SkijaNatives {
         var total = 0L
         while (true) {
             if (System.nanoTime() - deadline >= 0) throw SocketTimeoutException("skija download timed out")
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val read = input.read(buffer)
             if (read < 0) return
             total += read

@@ -22,6 +22,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.HoverEvent
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
@@ -39,6 +40,7 @@ import java.util.HexFormat
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
 @GsmFeature
@@ -65,6 +67,16 @@ internal object UpdateChecker : Feature(
     private var previousAuto = false
     private var announced: String? = null
     private var staged: StagedUpdate? = null
+    private var installHook: Thread? = null
+    private var cleanupThread: Thread? = null
+
+    @Volatile
+    private var checkThread: Thread? = null
+
+    @Volatile
+    private var closed = false
+    private val managedByLoader: Boolean
+        get() = (loader.objectShare.get("hotreload:updates") as? Collection<*>)?.contains("gsm") == true
     private val json = Json { ignoreUnknownKeys = true }
     private val autoUpdate = toggle("auto_update", "Auto Update", default = false)
         .describedAs("download verified updates automatically and install on exit")
@@ -86,12 +98,16 @@ internal object UpdateChecker : Feature(
     }
 
     private val cleanup = CompletableFuture<Unit>().also { done ->
-        thread(name = "gsm-update-cleanup", isDaemon = true) {
+        if (managedByLoader) {
+            done.complete(Unit)
+            return@also
+        }
+        cleanupThread = thread(name = "gsm-update-cleanup", isDaemon = true) {
             try {
                 if (Files.isDirectory(updatesDir, NOFOLLOW_LINKS)) {
                     val cutoff = Instant.now().minus(Duration.ofDays(1))
                     Files.list(updatesDir).use { files ->
-                        files.filter {
+                        files.takeWhile { !Thread.currentThread().isInterrupted }.filter {
                             Files.isRegularFile(it, NOFOLLOW_LINKS) &&
                                 assetName.matches(it.fileName.toString().removeSuffix(".part").replaceFirst(stagedPrefix, "")) &&
                                 Files.getLastModifiedTime(it, NOFOLLOW_LINKS).toInstant().isBefore(cutoff)
@@ -107,11 +123,16 @@ internal object UpdateChecker : Feature(
     }
 
     private fun checkNow() {
+        if (managedByLoader) {
+            announce("updates are handled by gsm-loader")
+            return
+        }
         manualCheck = true
         checkUpdate()
     }
 
     private fun checkUpdate() {
+        if (closed || managedByLoader) return
         val current = version("gsm") ?: return
         val mc = version("minecraft") ?: return
         val download = enabled && autoUpdate.value && !loader.isDevelopmentEnvironment
@@ -121,7 +142,7 @@ internal object UpdateChecker : Feature(
         }
         val alreadyStaged = staged
         val minecraft = Minecraft.getInstance()
-        thread(name = "gsm-update-check", isDaemon = true) {
+        checkThread = thread(name = "gsm-update-check", isDaemon = true) {
             var release: Release? = null
             var update: StagedUpdate? = null
             var checkFailed = false
@@ -143,7 +164,9 @@ internal object UpdateChecker : Feature(
                     downloadFailed = true
                 }
             }
+            if (closed) return@thread
             minecraft.execute {
+                if (closed) return@execute
                 val manual = manualCheck
                 manualCheck = false
                 val retry = retryAuto
@@ -276,6 +299,7 @@ internal object UpdateChecker : Feature(
                             val buffer = ByteArray(64 * 1024)
                             var total = 0L
                             while (true) {
+                                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Update download interrupted")
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 total += count
@@ -294,15 +318,26 @@ internal object UpdateChecker : Feature(
     }
 
     private fun arm(update: StagedUpdate) {
-        Runtime.getRuntime().addShutdownHook(Thread({
+        val hook = Thread({
             try {
                 if (enabled && autoUpdate.value) install(update)
                 else Files.deleteIfExists(update.stagedJar)
             } catch (failure: Exception) {
                 logger.warn("Could not process staged GSM update", failure)
             }
-        }, "gsm-update-install"))
+        }, "gsm-update-install")
+        Runtime.getRuntime().addShutdownHook(hook)
+        installHook = hook
         staged = update
+    }
+
+    internal fun close() {
+        closed = true
+        cleanupThread?.interrupt()
+        checkThread?.interrupt()
+        installHook?.let(Runtime.getRuntime()::removeShutdownHook)
+        installHook = null
+        staged = null
     }
 
     private fun install(update: StagedUpdate) {
@@ -370,10 +405,11 @@ internal object UpdateChecker : Feature(
     private fun compatible(asset: GitHubAsset, mc: String) =
         asset.name.startsWith("gsm-$mc-") && asset.name.endsWith(".jar") && validUrl(asset.downloadUrl)
 
-    private fun fetch(url: String): CompletableFuture<String> = CompletableFuture.supplyAsync {
+    private fun fetch(url: String): CompletableFuture<String> = CompletableFuture.supplyAsync({
         var uri = URI.create(url)
         val allowHttp = uri.scheme.equals("http", ignoreCase = true)
         repeat(6) { hop ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Update check interrupted")
             val host = uri.host?.lowercase()
             require(host != null && uri.userInfo == null &&
                 (uri.scheme.equals("https", ignoreCase = true) ||
@@ -402,7 +438,7 @@ internal object UpdateChecker : Feature(
             }
         }
         throw IOException("Too many update metadata redirects")
-    }
+    }, Executor { it.run() })
 
     private fun readMetadata(input: java.io.InputStream): String {
         val bytes = input.readNBytes(MAX_METADATA_BYTES + 1)

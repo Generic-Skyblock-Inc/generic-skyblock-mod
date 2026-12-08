@@ -2,6 +2,7 @@ package dev.gsm.features.general
 
 import com.google.gson.JsonElement
 import com.mojang.serialization.JsonOps
+import dev.gsm.CoreShutdown
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -42,7 +43,7 @@ internal object ChatLogs : Feature("chat_logs", "Chat Logs", "saves chat to disk
         ClientLifecycleEvents.CLIENT_STARTED.register { client ->
             if (enabled && restoreOnLaunch.value) restoreLatest(client)
         }
-        ClientLifecycleEvents.CLIENT_STOPPING.register {
+        CoreShutdown.onStop {
             worker.execute(::closeStore)
             worker.close()
         }

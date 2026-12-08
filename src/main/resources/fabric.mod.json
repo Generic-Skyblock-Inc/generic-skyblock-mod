@@ -10,7 +10,8 @@
       "dev.gsm.ui.skija.SkijaPreLaunch",
       "dev.gsm.features.general.configimport.ConfigImportPreLaunch"
     ],
-    "client": ["dev.gsm.GsmMod"]
+    "client": ["dev.gsm.GsmMod"],
+    "hotreload:unload": ["dev.gsm.GsmUnload"]
   },
   "mixins": ["gsm.mixins.json"],
   "depends": {
@@ -19,5 +20,8 @@
     "java": ">=25",
     "fabric-api": ">=${fabric_version}",
     "fabric-language-kotlin": ">=${fabric_kotlin_version}"
+  },
+  "custom": {
+    "hotreload": true
   }
 }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
@@ -75,7 +76,7 @@ internal object ChatImagePreview : Feature(
 
     private val logger = LoggerFactory.getLogger(ChatImagePreview::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client by lazy {
+    private val client = lazy {
         HttpClient.newBuilder().connectTimeout(connectTimeout).followRedirects(HttpClient.Redirect.NEVER).build()
     }
     private val cache = object : LinkedHashMap<String, Preview>(MAX_CACHED, 0.75f, true) {
@@ -186,7 +187,7 @@ internal object ChatImagePreview : Feature(
         repeat(ChatImagePreviewLogic.MAX_REDIRECTS + 1) {
             if (!ChatImagePreviewLogic.isFetchAllowed(uri, hosts)) throw UnusableImage("host not allowed")
             val request = HttpRequest.newBuilder(uri).timeout(requestTimeout).header("Accept", "image/*").GET().build()
-            val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
+            val response = client.value.send(request, HttpResponse.BodyHandlers.ofInputStream())
             response.body().use { body ->
                 when (response.statusCode()) {
                     in 300..399 -> {
@@ -244,6 +245,13 @@ internal object ChatImagePreview : Feature(
         val id = Identifier.fromNamespaceAndPath("gsm", "chat_image_preview/${textureCount++}")
         Minecraft.getInstance().textureManager.register(id, DynamicTexture({ id.toString() }, image))
         return Preview.Ready(id, decoded.width, decoded.height)
+    }
+
+    internal fun close() {
+        scope.cancel()
+        if (client.isInitialized()) client.value.shutdownNow()
+        cache.values.toList().forEach(::discard)
+        cache.clear()
     }
 
     private fun discard(preview: Preview) {

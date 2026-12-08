@@ -22,11 +22,13 @@ import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.core.BlockPos
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
+import java.util.function.Consumer
 
 object GsmCommands {
     private val logger = LoggerFactory.getLogger(GsmCommands::class.java)
@@ -80,19 +82,28 @@ object GsmCommands {
                 context.source.sendFeedback(ClientFeedback.chatMessage("disabled $count features"))
                 1
             })
-            .then(literal("reload", "reloads the config from disk").executes { context ->
-                val error = reloadConfig()
-                if (error == null) {
-                    context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
+            .then(literal("reload", "reloads gsm, or reloads config if gsm-loader isnt running")
+                .executes { context ->
+                    @Suppress("UNCHECKED_CAST")
+                    val request = FabricLoader.getInstance().objectShare.get("hotreload:request") as? Consumer<String>
+                        ?: return@executes runConfigReload(context, reloadConfig)
+                    context.source.sendFeedback(ClientFeedback.chatMessage("reloading gsm..."))
+                    request.accept("gsm")
                     1
-                } else {
-                    context.source.sendError(ClientFeedback.chatError("couldnt reload gsm config"))
-                    0
                 }
-            })
+                .then(literal("config", "reloads the config from disk").executes { runConfigReload(it, reloadConfig) }))
         GeneratedGsmRegistry.commands().forEach(gsm::then)
         return gsm
     }
+
+    private fun runConfigReload(context: CommandContext<FabricClientCommandSource>, reloadConfig: () -> Exception?): Int =
+        if (reloadConfig() == null) {
+            context.source.sendFeedback(ClientFeedback.chatMessage("config reloaded"))
+            1
+        } else {
+            context.source.sendError(ClientFeedback.chatError("couldnt reload gsm config"))
+            0
+        }
 
     @GsmCommand
     internal fun calculatorCommand() = literal("calc", "calculator, takes numbers like 1.5m and 20k")
