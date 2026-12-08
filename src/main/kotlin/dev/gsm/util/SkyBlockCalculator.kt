@@ -2,8 +2,6 @@ package dev.gsm.util
 
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.pow
 
 object SkyBlockCalculator {
@@ -23,9 +21,7 @@ object SkyBlockCalculator {
     fun formatResult(value: Double): String {
         require(value.isFinite())
         val exact = BigDecimal.valueOf(value).stripTrailingZeros()
-        val formatted = NumberFormat.getNumberInstance(Locale.US).apply {
-            maximumFractionDigits = exact.scale().coerceAtLeast(0)
-        }.format(exact)
+        val formatted = formatDecimal(exact, exact.scale().coerceAtLeast(0))
         val scale = scales.firstOrNull { exact.abs() >= BigDecimal.ONE.movePointRight(it.exponent) } ?: return formatted
         val compact = exact.movePointLeft(scale.exponent).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros()
         return "$formatted (${compact.toPlainString()}${scale.suffix})"

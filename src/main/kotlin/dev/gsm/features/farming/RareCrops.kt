@@ -16,8 +16,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
-import java.text.NumberFormat
-import java.util.Locale
+import dev.gsm.util.formatInteger
 
 @GsmFeature
 internal object RareCrops : Feature(
@@ -29,7 +28,6 @@ internal object RareCrops : Feature(
     ))
     private val hideRareCropChat = toggle("hide_rare_crop_chat", "Hide Rare Crop Chat")
 
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val rareCrops = linkedMapOf<String, Int>()
     private var profileName: String? = null
 
@@ -74,7 +72,7 @@ internal object RareCrops : Feature(
             for ((name, count) in rareCrops.entries.sortedByDescending { it.value }) {
                 val value = prices.unitPrice(GardenSuiteLogic.bazaarId(name))?.times(count)
                 if (value != null) total += value
-                add(cropLine(name, numbers.format(count), value?.let(::formatCoins)))
+                add(cropLine(name, formatInteger(count), value?.let(::formatCoins)))
             }
             if (total > 0) add(totalLine(formatCoins(total)))
         }

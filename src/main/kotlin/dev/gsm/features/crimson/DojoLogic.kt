@@ -1,5 +1,6 @@
 package dev.gsm.features.crimson
 
+import dev.gsm.util.formatInteger
 import dev.gsm.util.stripFormatting
 import net.minecraft.world.phys.Vec3
 import java.util.Locale
@@ -298,10 +299,10 @@ internal object DojoRanks {
     }
 
     fun lines(summary: Summary): List<String> = buildList {
-        for (test in summary.tests) add(String.format(Locale.ROOT, "%s: %s (%,d)", test.challenge.label.lowercase(Locale.ROOT), test.rank, test.score))
-        add(String.format(Locale.ROOT, "total: %,d, %s belt", summary.total, summary.belt.label))
+        for (test in summary.tests) add("${test.challenge.label.lowercase(Locale.ROOT)}: ${test.rank} (${formatInteger(test.score)})")
+        add("total: ${formatInteger(summary.total)}, ${summary.belt.label} belt")
         val next = summary.next
         val needed = summary.pointsToNext
-        if (next != null && needed != null) add(String.format(Locale.ROOT, "%s belt in %,d", next.label, needed))
+        if (next != null && needed != null) add("${next.label} belt in ${formatInteger(needed)}")
     }
 }

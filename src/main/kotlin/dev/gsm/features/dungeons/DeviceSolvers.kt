@@ -13,8 +13,6 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.dungeons.boss.LightsOnLogic
-import dev.gsm.features.dungeons.boss.PressurePlateRelease
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil

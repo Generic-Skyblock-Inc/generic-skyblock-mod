@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.NoRender;
+import dev.gsm.features.render.NoRender;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;

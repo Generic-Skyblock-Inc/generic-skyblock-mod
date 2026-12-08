@@ -68,7 +68,7 @@ internal object PlotsWidget : Feature(
     private fun active(): Boolean =
         enabled && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island == SkyBlockIsland.GARDEN
 
-    private fun infested(): List<String> = if (PestTracker.enabled) PestTracker.infestedPlots else tabPlots
+    private fun infested(): List<String> = if (Pests.enabled) Pests.infestedPlots else tabPlots
 
     private fun bounds(screen: AbstractContainerScreen<*>): Bounds? {
         val access = screen as AbstractContainerScreenAccess
@@ -86,7 +86,7 @@ internal object PlotsWidget : Feature(
         if (event.screen !is InventoryScreen) return
         val bounds = bounds(event.screen) ?: return
         val now = nowMs()
-        val sprays = if (PestTracker.enabled) PestTracker.activeSprays(now) else emptyMap()
+        val sprays = if (Pests.enabled) Pests.activeSprays(now) else emptyMap()
         val cells = PlotsWidgetLogic.cells(infested(), counts.known, sprays, currentPlot?.name)
         val graphics = event.graphics
         val font = Minecraft.getInstance().font

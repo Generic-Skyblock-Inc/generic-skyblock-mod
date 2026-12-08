@@ -13,6 +13,7 @@ import dev.gsm.features.general.configimport.PortableData
 import dev.gsm.features.general.configimport.PortableShortcut
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
@@ -134,6 +135,9 @@ internal object NoammSource : ConfigSource {
     private fun entry(settings: List<String>, to: String, convert: Convert? = null) = Entry(settings, to, convert)
 
     private val offWithModule: Convert = { v, _, _ -> if (v == false) false else SKIP }
+
+    private fun joined(from: String, to: String, convert: Convert? = null, whenPaths: List<String> = emptyList()): Rule =
+        Rule(from, to, convert, whenPaths, RuleMerge.COMBINE)
 
     private fun offWhileDormant(convert: Convert?): Convert = { v, src, context ->
         val value = if (convert != null) convert(v, src, context) else v
@@ -295,6 +299,10 @@ internal object NoammSource : ConfigSource {
         }
     }
 
+    private fun whenSplitsPrinted(value: Any?): Convert = { _, src, _ ->
+        if (src[lower("Run Splits")] == true && settingOf(src, "Run Splits", "Print Splits") != false) value else SKIP
+    }
+
     private fun checked(module: String, table: List<Pair<String, String>>): Convert = { _, src, _ ->
         val known = table.filter { (setting, _) -> settingOf(src, module, setting) is Boolean }
         if (known.isEmpty()) SKIP else known.filter { (setting, _) -> settingOf(src, module, setting) == true }.map { it.second }
@@ -336,6 +344,7 @@ internal object NoammSource : ConfigSource {
     }
 
     private const val REAL_TIME = 6
+    private val timeOverridden = onUnless("Time Changer", "Time", REAL_TIME)
     private const val SCOREBOARD_SHADE = 15.0
 
     private val baseRules: List<Rule> = buildList {
@@ -599,8 +608,8 @@ internal object NoammSource : ConfigSource {
             entry("Proc Message", "invincibility_hud.announce_proc_in_party"),
             entry("Always Show", "invincibility_hud.hide_when_idle", Converters.not),
         )))
-        add(Rule("Spring Boots", "dungeon_timers.spring_boots", onUnless("Spring Boots", "Show in HUD", false)))
-        addAll(module("Warp Cooldown", "dungeon_timers.requeue_cooldown"))
+        add(Rule("Spring Boots", "dungeon_timer_huds.spring_boots", onUnless("Spring Boots", "Show in HUD", false)))
+        addAll(module("Warp Cooldown", "dungeon_timer_huds.requeue_cooldown"))
         addAll(module("Mage Beam", "mage_beam", listOf(
             tinted("Primary Color", "mage_beam.beam_color"),
             entry("Line Width", "mage_beam.line_width", Converters.num),
@@ -609,7 +618,7 @@ internal object NoammSource : ConfigSource {
             entry("Hide Sheep", "mage_beam.hide_sheep"),
             entry("Cancel Mage Beam", "mage_beam.cancel_beam"),
         )))
-        addAll(module("Tac Timer", listOf("tactical_insertion", "tactical_insertion.tac_timer"), listOf(
+        addAll(module("Tac Timer", listOf("tactical_insertion", "item_cooldowns.tac_timer"), listOf(
             entry("Start Waypoint", "tactical_insertion.tac_start_box"),
             drawnColor("Tac Timer", "tactical_insertion.tac_box_color"),
         )))
@@ -628,7 +637,12 @@ internal object NoammSource : ConfigSource {
             "Power Blessing" to "Power", "Time Blessing" to "Time", "Wisdom Blessing" to "Wisdom",
             "Life Blessing" to "Life", "Stone Blessing" to "Stone",
         ))))
-        addAll(module("Run Splits", "run_splits", listOf(entry("Print Splits", "run_splits.chat_summary"))))
+        add(Rule("Run Splits", "run_timer"))
+        add(Rule("Run Splits", "run_timer.lines", Converters.ifTrue(listOf("Splits")), merge = RuleMerge.COMBINE))
+        for (from in listOf("Run Splits", "Run Splits/Print Splits")) {
+            add(Rule(from, "run_summary", whenSplitsPrinted(true)))
+            add(Rule(from, "run_summary.parts", whenSplitsPrinted(listOf("Run Time")), merge = RuleMerge.COMBINE))
+        }
 
         addAll(module("Class Colors", emptyList(), listOf(
             entry("Archer Code", "dungeon_class_colors.archer_color", codeColor),
@@ -646,7 +660,6 @@ internal object NoammSource : ConfigSource {
         addAll(module("Chat", emptyList(), listOf(
             entry("Ctrl Click to Copy", "chat_tools"),
             entry("Ctrl Click to Copy", "chat_tools.copy_ctrl_click"),
-            entry("Chat Emoji", "chat_emotes"),
         )))
         addAll(module("Enchant Colors", "enchant_colors", listOf(
             entry("Levels as Numbers", "enchant_colors.arabic_levels"),
@@ -714,7 +727,6 @@ internal object NoammSource : ConfigSource {
             )))
         }
 
-        addAll(module("Auto Sprint", "auto_sprint", listOf(entry("Disable In Water", "auto_sprint.stop_in_water"))))
         addAll(module("Arrow Fix", "arrow_fix"))
         addAll(module("Block Overlay", "block_overlay", listOf(
             entry("Mode", "block_overlay.style", Converters.index(listOf("outline", "filled", "both"))),
@@ -724,13 +736,15 @@ internal object NoammSource : ConfigSource {
         )))
         addAll(module("Camera", emptyList(), listOf(
             entry("Full Bright", "fullbright"),
-            entry("Disable Front Camera", "camera_tweaks"),
-            entry("Disable Front Camera", "camera_tweaks.skip_front_camera"),
+            entry("Disable Front Camera", "client_tweaks.skip_front_camera"),
             entry(listOf("Hide Fire Overlay", "Hide Water Overlay", "Hide Block Overlay"), "no_render"),
             entry("Hide Fire Overlay", "no_render.fire_overlay"),
             entry("Hide Water Overlay", "no_render.water_overlay"),
             entry("Hide Block Overlay", "no_render.in_wall_overlay"),
         ), Scope.SHARED))
+        add(Rule("Camera/Disable Front Camera", "client_tweaks", Converters.ifTrue(true), listOf("Camera")))
+        add(joined("Camera", "client_tweaks.camera", offWithModule))
+        add(joined("Camera/Disable Front Camera", "client_tweaks.camera", whenPaths = listOf("Camera")))
         addAll(module("Render Optimizer", emptyList(), listOf(
             entry(listOf("Hide Falling Blocks", "Hide Lightning Bolts", "Hide Dead Mobs", "Hide XP Orbs", "Hide Fire On Entities"), "no_render"),
             entry("Hide Falling Blocks", "no_render.falling_blocks"),
@@ -750,10 +764,11 @@ internal object NoammSource : ConfigSource {
             entry("Search Lore", "container_search.search_lore"),
             tinted("Highlight Color", "container_search.match_color"),
         )))
-        add(Rule("Time Changer", "time_changer", onUnless("Time Changer", "Time", REAL_TIME)))
+        add(Rule("Time Changer", "client_tweaks", Converters.whenOn(timeOverridden, true)))
+        add(joined("Time Changer", "client_tweaks.time_override", timeOverridden))
         addAll(module("Time Changer", emptyList(), listOf(
-            entry("Time", "time_changer.preset", Converters.index(listOf("day", "noon", "sunset", "night", "midnight", "dawn", SKIP, "custom"))),
-            entry("Custom Time", "time_changer.custom_ticks", Converters.num),
+            entry("Time", "client_tweaks.preset", Converters.index(listOf("day", "noon", "sunset", "night", "midnight", "dawn", SKIP, "custom"))),
+            entry("Custom Time", "client_tweaks.custom_ticks", Converters.num),
         )))
         addAll(module("Scrollable Tooltip", listOf("input_tweaks", "input_tweaks.scroll_tooltips"), listOf(
             entry("Tooltip Scale", "input_tweaks.tooltip_scale", Converters.scale(PERCENT)),
@@ -895,11 +910,11 @@ internal object NoammSource : ConfigSource {
         addAll(position("Melody Display", "terminal_times.melody_hud", HudShape.CENTERED))
         addAll(position("LeapCounter", "spirit_leap.leap_counter_hud", HudShape.CENTERED))
         addAll(position("Mask Timers", "invincibility_hud.hud"))
-        addAll(position("Spring Boots Display", "dungeon_timers.spring_hud"))
-        addAll(position("Spring Boots HUD", "dungeon_timers.spring_hud", HudShape.CENTERED))
-        addAll(position("WarpCooldown", "dungeon_timers.requeue_hud"))
+        addAll(position("Spring Boots Display", "dungeon_timer_huds.spring_hud"))
+        addAll(position("Spring Boots HUD", "dungeon_timer_huds.spring_hud", HudShape.CENTERED))
+        addAll(position("WarpCooldown", "dungeon_timer_huds.requeue_hud"))
         addAll(position("BlessingDisplay", "blessings_hud.hud"))
-        addAll(position("Run Splits", "run_splits.hud"))
+        addAll(position("Run Splits", "run_timer.hud"))
         addAll(position("Inventory Search", "container_search.bar", HudShape.CENTERED, listOf(Spot(screenMiddle, REFERENCE_HEIGHT - SEARCH_BAR_RAISE, 1.0))))
         addAll(position(listOf("FreezeDisplay", "Freeze Display"), "lag_meter.hud", HudShape.CENTERED))
         addAll(position("TpsDisplay", "lag_meter.hud"))

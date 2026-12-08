@@ -4,18 +4,18 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.core.config.Setting
 import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.config.SettingKind
-import dev.gsm.features.general.ChatSendTarget
-import dev.gsm.features.general.ChatSource
-import dev.gsm.features.general.ChatSourceGroup
-import dev.gsm.features.general.ChatTabAppearance
-import dev.gsm.features.general.ChatTabDefinition
-import dev.gsm.features.general.ChatTabIcon
-import dev.gsm.features.general.ChatTabStyle
-import dev.gsm.features.general.ChatTabStylePreset
-import dev.gsm.features.general.ChatTabTemplate
-import dev.gsm.features.general.ChatTabs
-import dev.gsm.features.general.ChatTabsCodec
-import dev.gsm.features.general.ChatUnreadStyle
+import dev.gsm.features.chat.ChatSendTarget
+import dev.gsm.features.chat.ChatSource
+import dev.gsm.features.chat.ChatSourceGroup
+import dev.gsm.features.chat.ChatTabAppearance
+import dev.gsm.features.chat.ChatTabDefinition
+import dev.gsm.features.chat.ChatTabIcon
+import dev.gsm.features.chat.ChatTabStyle
+import dev.gsm.features.chat.ChatTabStylePreset
+import dev.gsm.features.chat.ChatTabTemplate
+import dev.gsm.features.chat.ChatTabs
+import dev.gsm.features.chat.ChatTabsCodec
+import dev.gsm.features.chat.ChatUnreadStyle
 import dev.gsm.ui.skija.ColorPickerPopup
 import dev.gsm.ui.skija.Direction
 import dev.gsm.ui.skija.DropdownPopup
@@ -29,6 +29,7 @@ import dev.gsm.ui.skija.UiScroll
 import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.toUiIcon
+import dev.gsm.util.ColorUtil
 import kotlinx.serialization.builtins.serializer
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
@@ -349,7 +350,7 @@ internal class ChatTabsEditorScreen(
                         else -> look.backgroundColor
                     }
                     ChatTabStyle.OUTLINED -> when {
-                        selected -> ChatTabs.withAlpha(accent, 0x3A)
+                        selected -> ColorUtil.withAlpha(accent, 0x3A)
                         hovered -> look.hoverColor
                         else -> look.backgroundColor
                     }
@@ -369,7 +370,7 @@ internal class ChatTabsEditorScreen(
 
                 val outline = when (look.style) {
                     ChatTabStyle.PILL -> if (selected) accent else if (hasBorder) look.borderColor else 0
-                    ChatTabStyle.OUTLINED -> if (selected) accent else if (hovered) ChatTabs.withAlpha(accent, 0x90) else if (hasBorder) look.borderColor else 0x38FFFFFF
+                    ChatTabStyle.OUTLINED -> if (selected) accent else if (hovered) ColorUtil.withAlpha(accent, 0x90) else if (hasBorder) look.borderColor else 0x38FFFFFF
                     ChatTabStyle.UNDERLINE, ChatTabStyle.TOP_ACCENT -> if (!look.stripBackground && hasBorder && !selected) look.borderColor else 0
                     ChatTabStyle.SOLID -> if (!selected && hasBorder) look.borderColor else 0
                     ChatTabStyle.VANILLA -> if (hasBorder && !selected) look.borderColor else 0
@@ -377,7 +378,7 @@ internal class ChatTabsEditorScreen(
                 if (outline ushr 24 != 0) draw.border(box, outline, radius)
 
                 if (selected || (hovered && (look.style == ChatTabStyle.UNDERLINE || look.style == ChatTabStyle.TOP_ACCENT))) {
-                    val barColor = if (selected) accent else ChatTabs.withAlpha(accent, 0x70)
+                    val barColor = if (selected) accent else ColorUtil.withAlpha(accent, 0x70)
                     val inset = if (look.style == ChatTabStyle.VANILLA) 0f else minOf(radius, box.w / 4f).coerceAtLeast(1.5f)
                     when (look.style) {
                         ChatTabStyle.UNDERLINE -> draw.fill(UiRect(box.x + inset, box.bottom - 2.5f, box.w - inset * 2f, 2.5f), barColor)

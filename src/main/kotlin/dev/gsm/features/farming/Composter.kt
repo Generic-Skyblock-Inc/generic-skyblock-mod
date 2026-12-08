@@ -1,8 +1,6 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
-import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.SoundPlayCheck
@@ -15,29 +13,23 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.ComposterLogic.Levels
 import dev.gsm.features.farming.ComposterLogic.Supply
 import dev.gsm.ui.hud.HudLine
-import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatInteger
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object Composter : Feature(
-    "composter", "Composter", "composter levels and refill prices",
+    "composter_menu", "Composter", "refill prices in the composter menu",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
-    private val display = hud("composter_display", "Composter", HudBounds(x = 0f, y = 68f, anchor = HudAnchor.TOP_CENTER), listOf(
-        "Organic Matter: 120k/190k", "Fuel: 50k/190k", "Time Left: 3m 20s", "Stored Compost: 12", "Empty in: 2h 30m",
-    ))
     private val overlay = toggle("overlay", "Refill Prices in Menu", true)
     private val muteNoises = toggle("mute_composter_sounds", "Mute Composter Sounds")
 
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
+    private val upgrades = ComposterUpgradeReader()
     private var composter: GardenSuiteLogic.Composter? = null
-    private var readUpgrades: Pair<AbstractContainerScreen<*>, Int>? = null
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
@@ -51,10 +43,9 @@ internal object Composter : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
             composter = null
-            readUpgrades = null
+            upgrades.clear()
             GardenProfileStore.worldChanged()
         }
-        HudManager.registerLineHud(this, display, "Composter", preview = ::previewLines, lines = ::lines)
     }
 
     override fun onEnable() {
@@ -64,58 +55,15 @@ internal object Composter : Feature(
 
     override fun onDisable() {
         composter = null
-        readUpgrades = null
+        upgrades.clear()
     }
-
-    private fun levels(): Levels? =
-        GardenProfileStore.current()?.composterUpgrades?.takeIf { it.isNotEmpty() }?.let(Levels::decode)
-
-    private fun lines(): List<HudLine> {
-        val current = composter ?: return emptyList()
-        val levels = levels()
-        val matter = ComposterLogic.amount(current.organicMatter)
-        val fuel = ComposterLogic.amount(current.fuel)
-        return buildList {
-            current.organicMatter?.let { add(resourceLine("organic matter", withCapacity(it, levels?.maxOrganicMatter), matter, ORGANIC_MATTER_COLOR)) }
-            current.fuel?.let { add(resourceLine("fuel", withCapacity(it, levels?.maxFuel), fuel, FUEL_COLOR)) }
-            current.timeLeft?.let { add(timeLeftLine(it)) }
-            current.storedCompost?.let { add(storedLine(it)) }
-            when {
-                levels == null -> add(HudText.text("open composter upgrades for empty time", HudText.MUTED))
-                matter != null && fuel != null -> {
-                    val next = current.timeLeft?.let(GardenSuiteLogic::duration)
-                    add(emptyInLine(FarmingStatsLogic.span(ComposterLogic.emptyInMillis(matter, fuel, next, levels))))
-                }
-            }
-        }
-    }
-
-    private fun previewLines(): List<HudLine> = listOf(
-        resourceLine("organic matter", "120k/190k", 120_000.0, ORGANIC_MATTER_COLOR),
-        resourceLine("fuel", "50k/190k", 50_000.0, FUEL_COLOR),
-        timeLeftLine("3m 20s"),
-        storedLine("12"),
-        emptyInLine("2h 30m"),
-    )
-
-    private fun resourceLine(label: String, value: String, amount: Double?, color: Int): HudLine =
-        HudText.line(label, value, if (amount == 0.0) HudText.BAD else color)
-
-    private fun timeLeftLine(time: String): HudLine = HudText.line("Time Left", time, HudText.AQUA)
-
-    private fun storedLine(compost: String): HudLine = HudText.line("Stored Compost", compost, COMPOST_COLOR)
-
-    private fun emptyInLine(time: String): HudLine = HudText.line("Empty in", time, HudText.AQUA)
-
-    private fun withCapacity(value: String, capacity: Long?): String =
-        if (capacity == null || '/' in value) value else "$value/${formatCoins(capacity.toDouble())}"
 
     private fun renderMenu(event: ContainerRenderEvent) {
         val title = event.screen.title.string
-        if (title == ComposterLogic.UPGRADES_TITLE) captureUpgrades(event)
+        upgrades.capture(event)
         if (!overlay.value || title != ComposterLogic.MENU_TITLE && title != ComposterLogic.UPGRADES_TITLE) return
         val repo = GardenRepo.data ?: return
-        val levels = levels() ?: Levels(emptyMap())
+        val levels = upgrades.levels() ?: Levels(emptyMap())
         val current = composter
         val matter = ComposterLogic.amount(current?.organicMatter) ?: 0.0
         val fuel = ComposterLogic.amount(current?.fuel) ?: 0.0
@@ -125,7 +73,7 @@ internal object Composter : Feature(
             add(panelLine("Composter refill", HudText.AQUA))
             supplyLines("Organic matter", ComposterLogic.cheapest(repo.organicMatter, matter, levels.maxOrganicMatter, price))
             supplyLines("Fuel", ComposterLogic.cheapest(repo.fuel, fuel, levels.maxFuel, price))
-            add(panelLine("Per compost: ${numbers.format(levels.organicMatterPerCompost)} matter, ${numbers.format(levels.fuelPerCompost)} fuel", HudText.GRAY))
+            add(panelLine("Per compost: ${formatInteger(levels.organicMatterPerCompost)} matter, ${formatInteger(levels.fuelPerCompost)} fuel", HudText.GRAY))
             add(panelLine("Compost every ${FarmingStatsLogic.span(levels.compostMillis.toLong())}", HudText.GRAY))
         }
         event.drawSidePanel(lines)
@@ -139,13 +87,20 @@ internal object Composter : Feature(
         val name = supply.id.lowercase().replace('_', ' ').replace(':', ' ')
         add(panelLine("$label: $name, ${formatCoins(supply.coinsPerUnit)} per unit", HudText.WHITE))
         if (supply.itemsToFill > 0) {
-            add(panelLine("  fill: ${numbers.format(supply.itemsToFill)}x, ${formatCoins(supply.fillCost)} coins", HudText.GRAY))
+            add(panelLine("  fill: ${formatInteger(supply.itemsToFill)}x, ${formatCoins(supply.fillCost)} coins", HudText.GRAY))
         }
     }
+}
 
-    private fun captureUpgrades(event: ContainerRenderEvent) {
+internal class ComposterUpgradeReader {
+    private var read: Pair<AbstractContainerScreen<*>, Int>? = null
+
+    fun levels(): Levels? = GardenProfileStore.current()?.composterUpgrades?.takeIf { it.isNotEmpty() }?.let(Levels::decode)
+
+    fun capture(event: ContainerRenderEvent) {
+        if (event.screen.title.string != ComposterLogic.UPGRADES_TITLE) return
         val state = event.screen to event.screen.menu.stateId
-        if (state == readUpgrades || GardenProfileStore.current() == null) return
+        if (state == read || GardenProfileStore.current() == null) return
         val slots = event.screen.chestSlots()
         val levels = ComposterLogic.Upgrade.entries.mapNotNull { upgrade ->
             val stack = slots.getOrNull(upgrade.slot)?.item?.takeUnless { it.isEmpty } ?: return@mapNotNull null
@@ -153,9 +108,62 @@ internal object Composter : Feature(
         }.toMap()
         if (levels.size == ComposterLogic.Upgrade.entries.size) {
             GardenProfileStore.update { it.copy(composterUpgrades = Levels(levels).encode()) }
-            readUpgrades = state
+            read = state
         }
     }
+
+    fun clear() {
+        read = null
+    }
+}
+
+internal object ComposterHudLines {
+    fun status(composter: GardenSuiteLogic.Composter): HudLine {
+        val shortage = composter.shortage
+        val timeLeft = composter.timeLeft?.let { if (it.any(Char::isDigit)) "$it left" else it }
+        return when {
+            shortage != null -> HudText.line("Composter", shortage, HudText.BAD)
+            timeLeft != null -> HudText.line("Composter", timeLeft, HudText.AQUA)
+            composter.status != null -> HudText.line("Composter", composter.status)
+            else -> HudText.line("Composter", "Unknown", HudText.MUTED)
+        }
+    }
+
+    fun previewStatus(): HudLine = HudText.line("Composter", "03:50 left", HudText.AQUA)
+
+    fun levels(composter: GardenSuiteLogic.Composter, levels: Levels?): List<HudLine> {
+        val matter = ComposterLogic.amount(composter.organicMatter)
+        val fuel = ComposterLogic.amount(composter.fuel)
+        return buildList {
+            composter.organicMatter?.let { add(resourceLine("Organic Matter", withCapacity(it, levels?.maxOrganicMatter), matter, ORGANIC_MATTER_COLOR)) }
+            composter.fuel?.let { add(resourceLine("Fuel", withCapacity(it, levels?.maxFuel), fuel, FUEL_COLOR)) }
+            composter.storedCompost?.let { add(storedLine(it)) }
+            when {
+                levels == null -> add(HudText.text("open composter upgrades for empty time", HudText.MUTED))
+                matter != null && fuel != null -> {
+                    val next = composter.timeLeft?.let(GardenSuiteLogic::duration)
+                    add(emptyInLine(FarmingStatsLogic.span(ComposterLogic.emptyInMillis(matter, fuel, next, levels))))
+                }
+            }
+        }
+    }
+
+    fun previewLevels(): List<HudLine> = listOf(
+        resourceLine("Organic Matter", "120k/190k", 120_000.0, ORGANIC_MATTER_COLOR),
+        resourceLine("Fuel", "50k/190k", 50_000.0, FUEL_COLOR),
+        storedLine("12"),
+        emptyInLine("2h 30m"),
+    )
+
+    private fun resourceLine(label: String, value: String, amount: Double?, color: Int): HudLine =
+        HudText.line(label, value, if (amount == 0.0) HudText.BAD else color)
+
+    private fun storedLine(compost: String): HudLine = HudText.line("Stored Compost", compost, COMPOST_COLOR)
+
+    private fun emptyInLine(time: String): HudLine = HudText.line("Composter Empty in", time, HudText.AQUA)
+
+    private fun withCapacity(value: String, capacity: Long?): String =
+        if (capacity == null || '/' in value) value else "$value/${formatCoins(capacity.toDouble())}"
 
     private const val ORGANIC_MATTER_COLOR = 0xFFFFFF55.toInt()
     private const val FUEL_COLOR = 0xFF00AA00.toInt()

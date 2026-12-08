@@ -2,6 +2,7 @@ package dev.gsm.features.general.profileviewer
 
 import dev.gsm.core.net.MojangProfile
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.skyblock.SkyBlockRarity
 import net.minecraft.world.item.ItemStack
 
 internal data class LoadedPlayer(val player: MojangProfile, val profiles: List<ProfileData>, val collections: List<CollectionDefinition>)
@@ -117,7 +118,6 @@ internal object ProfileViews {
         return InventoryView.Pages(pages)
     }
 
-    private val rarities = listOf("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC")
-
-    private fun rarityRank(tier: String): Int = rarities.indexOf(tier.uppercase())
+    private fun rarityRank(tier: String): Int =
+        SkyBlockRarity.ofName(tier.uppercase())?.takeIf { it <= SkyBlockRarity.MYTHIC }?.ordinal ?: -1
 }

@@ -10,12 +10,13 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.SkyHanniRepo
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
 import java.util.concurrent.CompletableFuture
 
 @GsmFeature
 internal object CommandCompletions : Feature(
-    "command_completions", "Command Completions", "tab completes /warp, /pv, /visit and /gfs", Category.CHAT, defaultEnabled = true,
+    "command_completions", "Command Completions", "tab completes /warp, /pv, /visit and /gfs", Category.GENERAL, defaultEnabled = true,
 ) {
     private val warpRepo by lazy { SkyHanniRepo.constant("Warps", CommandCompletionsLogic::parseWarps) }
     private var itemIdsFrom: NeuRepoIndex? = null
@@ -97,5 +98,5 @@ internal object CommandCompletionsLogic {
     fun itemIds(ids: Collection<String>): List<String> = ids.filter(plainItemId::matches).sorted()
 
     fun parseWarps(json: String): List<String> =
-        SkyHanniRepo.json.decodeFromString(WarpsFile.serializer(), json).warpCommands.filter(String::isNotBlank).distinct().sorted()
+        JsonFiles.compactJson.decodeFromString(WarpsFile.serializer(), json).warpCommands.filter(String::isNotBlank).distinct().sorted()
 }

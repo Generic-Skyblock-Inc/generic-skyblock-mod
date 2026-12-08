@@ -3,7 +3,7 @@ package dev.gsm.features.farming
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
 import net.minecraft.client.Minecraft

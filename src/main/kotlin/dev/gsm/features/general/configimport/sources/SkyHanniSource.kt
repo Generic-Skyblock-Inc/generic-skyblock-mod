@@ -6,15 +6,19 @@ import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.HudHelper
+import dev.gsm.features.general.configimport.PEST_SECTIONS
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Refusal
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
+import dev.gsm.features.general.configimport.SACK_SECTIONS
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
 import dev.gsm.features.general.configimport.argb
 import dev.gsm.features.general.configimport.asList
 import dev.gsm.features.general.configimport.asMap
+import dev.gsm.features.general.configimport.defaultWith
 import dev.gsm.features.general.configimport.exactInt
 import dev.gsm.features.general.configimport.finiteNumber
 import dev.gsm.features.general.configimport.flattenObject
@@ -104,6 +108,9 @@ internal object SkyHanniSource : ConfigSource {
     private fun whileOn(vararg switches: String): Convert = { v, src, _ ->
         if (v is Boolean) v && switches.all { src[it] == true } else SKIP
     }
+    private fun whileAnyOn(switches: List<String>): Convert = { v, src, _ ->
+        if (v is Boolean) v && switches.any { src[it] == true } else SKIP
+    }
     private fun oneOf(vararg names: String): Convert = { v, _, _ -> if (v is String) v in names else SKIP }
     private fun noneOf(vararg names: String): Convert = { v, _, _ -> if (v is String) v !in names else SKIP }
     private fun listsEntry(entry: String, vararg switches: String): Convert = { v, src, _ ->
@@ -167,6 +174,12 @@ internal object SkyHanniSource : ConfigSource {
     private const val EXPERIMENT_ADDONS = "inventory.experimentationTable.addons.enabled"
     private val greenhouse = listOf("garden.greenhouse.showDisplay", "garden.greenhouse.phantomleafSolver", "garden.dnaAnalyzerSolver.enabled")
     private val pestTracker = listOf("garden.pests.pestFinder.showDisplay", "garden.pests.spray.displayEnabled")
+    private val pestTrackerSections = listOf("pest_hud", "pest_warning", "crop_fever_alert", "coin_rain_overlay")
+    private const val PEST_PLOT_BORDERS = "garden.pests.pestFinder.showPlotInWorld"
+    private const val PEST_VACUUM_GUESS = "garden.pests.pestWaypoint.enabled"
+    private const val VISITOR_STATS = "garden.visitors.dropsStatistics.enabled"
+    private val composterSwitches = listOf("garden.composters.displayEnabled", "garden.composters.overlay")
+    private val dungeonTimerSwitches = listOf("dungeon.creationCooldown.enabled", "dungeon.springBootsNotification")
     private val dianaMobsTable = listOf(
         "minosInquisitor" to "Minos Inquisitor", "sphinx" to "Sphinx", "kingMinos" to "King Minos", "manticore" to "Manticore",
     )
@@ -201,6 +214,16 @@ internal object SkyHanniSource : ConfigSource {
     private fun both(from: String, feature: String, setting: String): List<Rule> =
         listOf(r(from, feature), r(from, "$feature.$setting"))
 
+    private fun joined(from: String, to: String, convert: Convert? = null): Rule = Rule(from, to, convert, merge = RuleMerge.COMBINE)
+
+    private fun section(from: String, feature: String, switch: String): List<Rule> =
+        listOf(r(from, feature, Converters.ifTrue(true)), joined(from, "$feature.$switch"))
+
+    private fun gardenLines(from: String, lines: List<String>, read: Convert = Converters.bool): List<Rule> = listOf(
+        r(from, "garden_info_hud", Converters.whenOn(read, true)),
+        joined(from, "garden_info_hud.lines", defaultWith("garden_info_hud.lines", lines, read)),
+    )
+
     private val hudDefaults: Map<String, Triple<Double, Double, Double>> = mapOf(
         "gui.customScoreboard.position" to Triple(10.0, 80.0, 1.0),
         "gui.mayorOverlay.position" to Triple(10.0, 10.0, 1.0),
@@ -218,13 +241,9 @@ internal object SkyHanniSource : ConfigSource {
         "garden.visitors.dropsStatistics.pos" to Triple(5.0, 20.0, 1.0),
         "garden.cropMilestones.progressDisplayPos" to Triple(-400.0, -200.0, 1.0),
         "garden.cropMilestones.next.displayPos" to Triple(-200.0, -200.0, 1.0),
-        "garden.gardenLevels.pos" to Triple(390.0, 40.0, 1.0),
-        "garden.moneyPerHours.pos" to Triple(-330.0, 170.0, 1.0),
         "garden.rareCropTracker.position" to Triple(16.0, -232.0, 1.0),
-        "garden.composters.displayPos" to Triple(-390.0, 10.0, 1.0),
         "garden.pests.pestProfitTracker.position" to Triple(20.0, 20.0, 1.0),
         "garden.pests.pestFinder.position" to Triple(-350.0, 200.0, 1.3),
-        "garden.farmingFortunes.position" to Triple(5.0, -180.0, 1.0),
         "garden.yawPitchDisplay.pos" to Triple(445.0, 225.0, 1.0),
         "garden.greenhouse.position" to Triple(180.0, 40.0, 1.0),
         "crimsonIsle.reputationHelper.position" to Triple(10.0, 10.0, 1.0),
@@ -305,14 +324,18 @@ internal object SkyHanniSource : ConfigSource {
         add(r("dungeon.chest.croesusOverlay", "chest_profit.croesus_summary"))
         add(r("dungeon.croesusUnopenedChestTracker", "chest_profit.croesus_run_states"))
         add(r("dungeon.terminalWaypoints", "terminal_progress.inactive_waypoints"))
-        add(r("dungeon.creationCooldown.enabled", "dungeon_timers.requeue_cooldown"))
-        add(r("dungeon.creationCooldown.enabled", "dungeon_timers"))
+        add(r("dungeon.creationCooldown.enabled", "dungeon_timer_huds.requeue_cooldown"))
+        add(r("dungeon.creationCooldown.enabled", "dungeon_timer_huds"))
         add(r("dungeon.lowHealthAlert.enabled", "dungeon_teammates.low_health_alert"))
         add(r("dungeon.lowHealthAlert.enabled", "dungeon_teammates"))
         add(r(LEAP_OVERLAY, "spirit_leap"))
         for (slot in 1..4) add(r("$LEAP_KEYS.keybindOption$slot", "spirit_leap.slot_$slot", leapKey))
-        add(r("dungeon.springBootsNotification", "dungeon_timers.spring_boots"))
-        add(r("dungeon.springBootsNotification", "dungeon_timers"))
+        add(r("dungeon.springBootsNotification", "dungeon_timer_huds.spring_boots"))
+        add(r("dungeon.springBootsNotification", "dungeon_timer_huds"))
+        for (from in dungeonTimerSwitches) {
+            add(r(from, "run_timer", Converters.ifTrue(true)))
+            add(joined(from, "run_timer.lines", Converters.ifTrue(listOf("In Game Time", "Lag", "Solo 300"))))
+        }
         add(r("dungeon.bloodCampTimer", "blood_camp"))
         add(r("dungeon.bloodCampTimer", "blood_camp.watcher_timer"))
         add(r("combat.instanceChestProfit.enabled", "chest_profit"))
@@ -367,31 +390,31 @@ internal object SkyHanniSource : ConfigSource {
         add(r("combat.endIsland.dragon.dragonProfitTracker.enabled", "dragon_fight.dragon_profit"))
         add(r("combat.mobs.specialZealotHighlighter", "zealots_and_nodes"))
         add(r("combat.mobs.specialZealotHighlighter", "zealots_and_nodes.special_zealots"))
-        add(r("slayer.slayerBossWarning.enabled", "slayer_tracker.boss_soon_alert"))
-        add(r("slayer.slayerBossWarning.percent", "slayer_tracker.boss_soon_percent", Converters.num))
-        addAll(either(listOf("slayer.timeToKillMessage", "slayer.slayerTimeMessages.timeToKill"), "slayer_tracker.kill_time_message"))
-        add(r("slayer.questWarningTitle", "slayer_tracker.quest_warning"))
-        add(r("slayer.questWarning", "slayer_tracker.quest_warning"))
-        add(r("slayer.cocoonTitle", "slayer_tracker.cocoon_alert"))
-        for (from in slayerTracker) add(r(from, "slayer_tracker"))
+        add(r("slayer.slayerBossWarning.enabled", "slayer.boss_soon_alert"))
+        add(r("slayer.slayerBossWarning.percent", "slayer.boss_soon_percent", Converters.num))
+        addAll(either(listOf("slayer.timeToKillMessage", "slayer.slayerTimeMessages.timeToKill"), "slayer.kill_time_message"))
+        add(r("slayer.questWarningTitle", "slayer.quest_warning"))
+        add(r("slayer.questWarning", "slayer.quest_warning"))
+        add(r("slayer.cocoonTitle", "slayer.cocoon_alert"))
+        for (from in slayerTracker) addAll(section(from, "slayer", "quest_tracker"))
         add(r("slayer.blazes.hellion.hideDaggerWarning", "slayer_cleanup.hide_attunement_spam"))
         add(r("slayer.endermen.hideParticles", "slayer_cleanup.hide_boss_particles"))
         add(r("slayer.blazes.hellion.hideDaggerWarning", "slayer_cleanup"))
         add(r("slayer.endermen.hideParticles", "slayer_cleanup"))
-        add(r("slayer.slayerMinibossHighlight", "slayer_boss_fight.highlight_miniboss"))
+        add(r("slayer.slayerMinibossHighlight", "slayer.highlight_miniboss"))
         add(r("slayer.itemProfitTracker.enabled", "slayer_profit"))
         add(r("slayer.itemsOnGround.enabled", "slayer_profit.ground_labels"))
         add(r("slayer.itemsOnGround.minimumPrice", "slayer_profit.minimum_value", Converters.num))
-        addAll(any(voidgloomHelpers, "voidgloom_slayer.voidgloom_helpers"))
-        add(r("slayer.endermen.beacon.beaconColor", "voidgloom_slayer.beacon_color", color))
-        add(r("combat.damageIndicator.enderSlayer.laserPhaseTimer", "voidgloom_slayer.lazer_timer", whileOn("combat.damageIndicator.enabled")))
-        addAll(any(listOf("slayer.blazes.hellion.daggers", "slayer.blazes.firePillarDisplay"), "inferno_slayer.blaze_helpers"))
-        add(r("slayer.blazes.firePitsWarning", "inferno_slayer.fire_pits_warning"))
-        add(r("slayer.blazes.hellion.markRightHellionShield", "inferno_slayer.dagger_hint", whileOn("slayer.blazes.hellion.daggers")))
-        add(r("slayer.blazes.hellion.coloredMobs", "inferno_slayer.attunement_highlights"))
-        addAll(either(ownVampireBoss.map { "$it.twinClawsTitle" }, "riftstalker_slayer.holy_ice_alert"))
-        add(r("slayer.vampire.twinclawsDelay", "riftstalker_slayer.holy_ice_delay", Converters.num))
-        add(r("slayer.vampire.killerSpring.highlight", "riftstalker_slayer.killer_spring_highlight"))
+        addAll(any(voidgloomHelpers, "slayer.voidgloom_helpers"))
+        add(r("slayer.endermen.beacon.beaconColor", "slayer.beacon_color", color))
+        add(r("combat.damageIndicator.enderSlayer.laserPhaseTimer", "slayer.lazer_timer", whileOn("combat.damageIndicator.enabled")))
+        addAll(any(listOf("slayer.blazes.hellion.daggers", "slayer.blazes.firePillarDisplay"), "slayer.blaze_helpers"))
+        add(r("slayer.blazes.firePitsWarning", "slayer.fire_pits_warning"))
+        add(r("slayer.blazes.hellion.markRightHellionShield", "slayer.dagger_hint", whileOn("slayer.blazes.hellion.daggers")))
+        add(r("slayer.blazes.hellion.coloredMobs", "slayer.attunement_highlights"))
+        addAll(either(ownVampireBoss.map { "$it.twinClawsTitle" }, "slayer.holy_ice_alert"))
+        add(r("slayer.vampire.twinclawsDelay", "slayer.holy_ice_delay", Converters.num))
+        add(r("slayer.vampire.killerSpring.highlight", "slayer.killer_spring_highlight"))
 
         add(r("fishing.trophyFishing.chatMessages.enabled", "trophy_fish_tracker.compact_chat"))
         add(r("fishing.trophyFishing.chatMessages.tooltip", "trophy_fish_tracker.tooltip_counts"))
@@ -474,8 +497,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("mining.kingTalisman.enabled", "king_talisman"))
         add(r("mining.darkMonolith.highlight.enabled", "dark_monolith.dark_monolith"))
         add(r("mining.darkMonolith.title.enabled", "dark_monolith.dark_monolith_title"))
-        add(r("mining.deepCavernsGuide.enabled", "deep_caverns_guide"))
-        add(r("mining.deepCavernsGuide.lookAhead", "deep_caverns_guide.look_ahead", Converters.num))
         add(r("mining.crystalHollowsAreaWalls.enabled", "crystal_hollows.area_walls"))
         add(r("mining.crystalHollowsAreaWalls.enabled", "crystal_hollows"))
         add(r("mining.crystalNucleusTracker.enabled", "crystal_nucleus.nucleus_profit"))
@@ -582,18 +603,22 @@ internal object SkyHanniSource : ConfigSource {
         add(r("rift.area.colosseum.killZoneWarning", "colosseum.kill_zone"))
         add(r("rift.area.colosseum.tentacleWaypoints", "colosseum.tentacle_hits"))
 
-        add(r("garden.visitors.shoppingList.enabled", "visitor_shopping_list"))
-        add(r("garden.visitors.shoppingList.showPrice", "visitor_shopping_list.show_prices"))
-        addAll(any(listOf("garden.visitors.shoppingList.inBazaarAlley", "garden.visitors.shoppingList.inFarmingAreas"), "visitor_shopping_list.outside_garden"))
-        add(r("garden.visitors.dropsStatistics.enabled", "garden_visitors"))
-        add(r("garden.visitors.compactRewardChat", "garden_visitors.compact_chat"))
-        add(r("garden.visitors.hideChat", "garden_visitors.hide_dialogue"))
-        add(r("garden.visitors.inventory.showPrice", "visitor_prices"))
-        addAll(any(listOf("garden.visitors.rewardWarning.notifyInChat", "garden.visitors.rewardWarning.showOverName"), "visitor_prices.rare_reward_warning"))
+        addAll(section("garden.visitors.shoppingList.enabled", "visitors", "show_shopping_list"))
+        add(r("garden.visitors.shoppingList.showPrice", "visitors.show_prices"))
+        addAll(any(listOf("garden.visitors.shoppingList.inBazaarAlley", "garden.visitors.shoppingList.inFarmingAreas"), "visitors.outside_garden"))
+        addAll(section(VISITOR_STATS, "visitors", "show_stats"))
+        add(r(VISITOR_STATS, "visitors.alert_rarities", Converters.ifTrue(listOf("legendary", "mythic", "special"))))
+        add(r(VISITOR_STATS, "visitors.charmed_alert", Converters.ifTrue(true)))
+        add(r("garden.visitors.compactRewardChat", "visitors.compact_chat", whileOn(VISITOR_STATS)))
+        add(r("garden.visitors.hideChat", "visitors.hide_dialogue", whileOn(VISITOR_STATS)))
+        addAll(section("garden.visitors.inventory.showPrice", "visitors", "show_offer_profit"))
+        addAll(any(listOf("garden.visitors.rewardWarning.notifyInChat", "garden.visitors.rewardWarning.showOverName"), "visitors.rare_reward_warning"))
         add(r("garden.visitors.timer.sixthVisitorWarning", "garden_alerts.visitor_full_alert", whileOn("garden.visitors.timer.enabled")))
-        add(r("garden.composters.displayEnabled", "composter"))
-        add(r("garden.composters.overlay", "composter"))
-        add(r("garden.composters.overlay", "composter.overlay"))
+        for (from in composterSwitches) {
+            add(r(from, "composter_menu"))
+            addAll(gardenLines(from, listOf("Composter", "Composter Levels")))
+        }
+        add(r("garden.composters.overlay", "composter_menu.overlay"))
         add(r("garden.composters.warnAlmostEmpty", "garden_alerts.composter_alerts"))
         add(r("garden.composters.notifyLow.enabled", "garden_alerts.low_alert"))
         add(r("garden.composters.notifyLow.organicMatter", "garden_alerts.low_organic_matter", Converters.scale(0.001)))
@@ -610,23 +635,26 @@ internal object SkyHanniSource : ConfigSource {
         addAll(any(contestTargets, "garden_menus.contest_targets"))
         addAll(both("garden.jacobContest.personalBests.increaseFF", "jacob_contest_summary", "personal_best"))
         add(r("garden.jacobContest.zorroCapeProtection", "garden_menus.zorro_protection"))
-        add(r("garden.moneyPerHours.display", "crop_money_per_hour"))
-        add(r("garden.moneyPerHours.showOnlyBest", "crop_money_per_hour.rows", Converters.num))
+        addAll(gardenLines("garden.moneyPerHours.display", listOf("Money per Crop")))
+        add(r("garden.moneyPerHours.showOnlyBest", "garden_info_hud.rows", Converters.num))
         add(r("garden.cropMilestones.next.showOnlyBest", "crop_milestones.best_crop_count", Converters.num))
-        add(r("garden.farmingFortunes.display", "farming_fortune"))
-        add(r("garden.eliteFarmersLeaderboards.display", "farming_weight", listsEntry("WEIGHT", "garden.eliteFarmersLeaderboards.enabled")))
-        add(r("garden.gardenLevels.display", "garden_level"))
+        addAll(gardenLines("garden.farmingFortunes.display", listOf("Farming Fortune", "Crop Fortune")))
+        addAll(gardenLines(
+            "garden.eliteFarmersLeaderboards.display", listOf("Farming Weight"), listsEntry("WEIGHT", "garden.eliteFarmersLeaderboards.enabled"),
+        ))
+        addAll(gardenLines("garden.gardenLevels.display", listOf("Garden Level")))
         add(r("garden.cropMilestones.progress", "crop_milestones"))
-        for (from in pestTracker) add(r(from, "pest_tracker"))
-        add(r("garden.pests.pestSpawn.showTitle", "pest_tracker.spawn_alert"))
-        add(r("garden.pests.spray.expiryNotification", "pest_tracker.spray_expired_alert"))
-        add(r("garden.pests.pestFinder.showPlotInWorld", "garden_plots"))
-        add(r("garden.pests.pestFinder.showPlotInWorld", "garden_plots.infested_borders"))
-        add(r("garden.pests.pestWaypoint.enabled", "garden_plots"))
-        add(r("garden.pests.pestWaypoint.enabled", "garden_plots.vacuum_guess"))
-        add(r("garden.pests.pestTimer.cooldownOverWarning", "pest_tracker.cooldown_alert"))
-        add(r("garden.pests.pestProfitTracker.enabled", "pest_profit_tracker"))
-        add(r("garden.pests.pestProfitTracker.hideChat", "pest_profit_tracker.hide_chat"))
+        for (from in pestTracker) addAll(PEST_SECTIONS.rules(from, pestTrackerSections))
+        add(joined("garden.pests.pestSpawn.showTitle", "pests.spawn_alert", whileAnyOn(pestTracker)))
+        add(r("garden.pests.spray.expiryNotification", "pests.spray_expired_alert", whileAnyOn(pestTracker)))
+        add(r(PEST_PLOT_BORDERS, "plot_borders"))
+        addAll(PEST_SECTIONS.rules(PEST_PLOT_BORDERS, listOf("infested_borders", "pest_finder")))
+        add(r(PEST_VACUUM_GUESS, "plot_borders"))
+        addAll(PEST_SECTIONS.rules(PEST_VACUUM_GUESS, listOf("vacuum_guess", "pest_finder")))
+        add(r("garden.pests.pestTimer.cooldownOverWarning", "pests.cooldown_alert", whileAnyOn(pestTracker)))
+        addAll(PEST_SECTIONS.rules("garden.pests.pestProfitTracker.enabled", emptyList()))
+        add(r("garden.pests.pestProfitTracker.enabled", "pests.profit_tracker"))
+        add(r("garden.pests.pestProfitTracker.hideChat", "pests.hide_chat"))
         add(r("garden.yawPitchDisplay.enabled", "yaw_and_pitch"))
         add(r("garden.cropStartLocation.enabled", "crop_start_location"))
         add(r("garden.cropStartLocation.mode", "crop_start_location.mode", Converters.map(mapOf("START" to "start", "LAST_FARMED" to "last farmed", "BOTH" to "both"))))
@@ -692,8 +720,8 @@ internal object SkyHanniSource : ConfigSource {
         for (slot in 10..12) add(r("$LOADOUT_KEYS.slot$slot", "wardrobe_keybinds.equip_$slot", skyhanniKey, loadoutKeysOn))
         add(r("inventory.itemPickupLog.enabled", "item_pickup_log"))
         add(r("inventory.itemPickupLog.expireAfter", "item_pickup_log.display_seconds", Converters.num))
-        add(r("inventory.sackDisplay.enabled", "sack_display"))
-        add(r("inventory.sackDisplay.showPrice", "sack_display.show_value"))
+        addAll(SACK_SECTIONS.rules("inventory.sackDisplay.enabled", listOf("display")))
+        add(r("inventory.sackDisplay.showPrice", "sacks.show_value"))
         add(r("inventory.chestValueConfig.enabled", "chest_value"))
         add(r("inventory.chestValueConfig.enableInDungeons", "chest_value.in_dungeons"))
         add(r("inventory.chestValueConfig.itemToShow", "chest_value.top_items", Converters.num))
@@ -736,8 +764,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("$SCOREBOARD.display.titleAndFooter.alignTitle", "custom_scoreboard.title_align", Converters.map(alignments)))
         add(r("$SCOREBOARD.display.titleAndFooter.customTitle", "custom_scoreboard.custom_title", ampersandColors, listOf("$SCOREBOARD.display.titleAndFooter.useCustomTitle")))
         add(r("gui.timeFormat24h", "custom_scoreboard.time_24h"))
-        add(r("gui.discordRPC.enabled", "discord_presence"))
-        add(r("gui.discordRPC.customText", "discord_presence.custom_text", Converters.text))
         add(r("gui.tpsDisplay", "lag_meter"))
 
         addAll(either(listOf("misc.pets.display", "misc.pets.display.general.enabled"), "pet_hud"))
@@ -751,7 +777,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("misc.hideArmor.mode", "no_render.own_armor", oneOf("OWN", "ALL")))
         add(r("misc.hideArmor.mode", "no_render.others_armor", oneOf("OTHERS", "ALL")))
         addAll(either(listOf("misc.commands.tabComplete.warps", "misc.commands.tabComplete.gfsSack"), "command_completions"))
-        add(r("misc.gfsPiggyBank", "piggy_bank_helper"))
         add(r("misc.hidePiggyScoreboard", "custom_scoreboard.prefix_piggy", Converters.ifTrue("Purse")))
         add(r("misc.navigation.pathfinding.startFromEye", "navigation.start_from_eye"))
         add(r("misc.pets.display.text.equippedPet.nameLevel", "pet_hud.show_level"))
@@ -811,18 +836,14 @@ internal object SkyHanniSource : ConfigSource {
         add(hud("inventory.itemPickupLog.position", "item_pickup_log.hud"))
         add(hud("dungeon.showMileStonesDisplayPos", "dungeon_run_stats.milestone_hud"))
         add(hud("dungeon.deathCounterPos", "dungeon_teammates.death_hud"))
-        add(hud("dungeon.creationCooldown.position", "dungeon_timers.requeue_hud"))
-        add(hud("garden.visitors.shoppingList.position", "visitor_shopping_list.shopping_list"))
-        add(hud("garden.visitors.dropsStatistics.pos", "garden_visitors.visitor_stats"))
+        add(hud("dungeon.creationCooldown.position", "dungeon_timer_huds.requeue_hud"))
+        add(hud("garden.visitors.shoppingList.position", "visitors.shopping_list"))
+        add(hud("garden.visitors.dropsStatistics.pos", "visitors.visitor_stats"))
         add(hud("garden.cropMilestones.progressDisplayPos", "crop_milestones.crop_milestone"))
         add(hud("garden.cropMilestones.next.displayPos", "crop_milestones.best_crops"))
-        add(hud("garden.gardenLevels.pos", "garden_level.garden_level"))
-        add(hud("garden.moneyPerHours.pos", "crop_money_per_hour.crop_money"))
         add(hud("garden.rareCropTracker.position", "rare_crops.rare_crops"))
-        add(hud("garden.composters.displayPos", "composter.composter_display"))
-        add(hud("garden.pests.pestProfitTracker.position", "pest_profit_tracker.pest_profit"))
-        add(hud("garden.pests.pestFinder.position", "pest_tracker.pests"))
-        add(hud("garden.farmingFortunes.position", "farming_fortune.farming_fortune"))
+        add(hud("garden.pests.pestProfitTracker.position", "pests.pest_profit"))
+        add(hud("garden.pests.pestFinder.position", "pests.pests"))
         add(hud("garden.yawPitchDisplay.pos", "yaw_and_pitch.yaw_pitch"))
         add(hud("garden.greenhouse.position", "greenhouse_helper.growth_stage"))
         add(hud("crimsonIsle.reputationHelper.position", "crimson_reputation.reputation_hud"))

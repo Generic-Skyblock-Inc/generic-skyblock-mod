@@ -14,11 +14,10 @@ import dev.gsm.features.farming.GardenSuiteLogic.JacobMedal
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatDecimal
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object ContestSummary : Feature(
@@ -29,7 +28,6 @@ internal object ContestSummary : Feature(
     private val personalBest = toggle("personal_best", "Personal Best Gain", true)
     private val tracker = ContestSummaryTracker()
     private val personalBests = PersonalBestTracker()
-    private val numbers = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }
 
     init {
         listen<ScoreboardUpdateEvent>(GsmMod.events) { event ->
@@ -53,21 +51,21 @@ internal object ContestSummary : Feature(
     }
 
     private fun personalBestText(gain: PersonalBestTracker.Gain): String = buildString {
-        append("new ${gain.crop.displayName.lowercase()} pb: +${numbers.format(gain.collected - gain.previous)} over ${numbers.format(gain.previous)}")
+        append("new ${gain.crop.displayName.lowercase()} pb: +${formatDecimal(gain.collected - gain.previous, 2)} over ${formatDecimal(gain.previous, 2)}")
         val increment = GardenRepo.data?.personalBestIncrements?.get(gain.crop)?.takeIf { it > 0 } ?: return@buildString
         val previousFortune = gain.previous / (increment * 100.0)
         val fortuneGain = gain.fortune - previousFortune
-        if (fortuneGain > 0) append(", +${numbers.format(fortuneGain)} ${gain.crop.displayName.lowercase()} fortune")
+        if (fortuneGain > 0) append(", +${formatDecimal(fortuneGain, 2)} ${gain.crop.displayName.lowercase()} fortune")
     }
 
     private fun report(summary: ContestSummaryTracker.Summary) {
         val medal = summary.medal?.let(::medalText) ?: "No medal"
-        val collected = numbers.format(summary.collected)
+        val collected = formatDecimal(summary.collected, 2)
         if (chatSummary.value) {
             val crop = summary.crop.displayName.lowercase()
             ClientFeedback.sendClientMessage("$crop contest: $collected collected, ${medal.lowercase()}")
             if (summary.farmedMillis >= 1_000) {
-                ClientFeedback.sendClientMessage("${formatDuration(summary.farmedMillis)} farmed, ${numbers.format(summary.perSecond)} crops/s")
+                ClientFeedback.sendClientMessage("${formatDuration(summary.farmedMillis)} farmed, ${formatDecimal(summary.perSecond, 2)} crops/s")
             }
         }
         if (popup.value) PopupManager.toast("${summary.crop.displayName} Contest", "$collected collected, $medal")
@@ -75,7 +73,7 @@ internal object ContestSummary : Feature(
 
     private fun medalText(medal: JacobMedal): String = buildString {
         append(medal.name)
-        medal.percentile?.let { append(" (top ${numbers.format(it)}%)") }
+        medal.percentile?.let { append(" (top ${formatDecimal(it, 2)}%)") }
     }
 }
 

@@ -8,8 +8,10 @@ import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiIcon
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
+import dev.gsm.util.formatInteger
 import net.minecraft.world.entity.player.PlayerSkin
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
@@ -56,16 +58,6 @@ internal class ProfilePageContext(
     val onOpen: (ProfileDestination) -> Unit,
 ) {
     val leveling: NeuLeveling? get() = repo?.leveling
-
-    fun skillLevel(skill: Skill, xp: Double): LevelProgress? {
-        val table = leveling ?: return null
-        val bonus = when (skill) {
-            Skill.FARMING -> view.data.farmingCapBonus
-            Skill.TAMING -> view.data.tamingCapBonus
-            else -> 0
-        }
-        return ProfileLeveling.skill(skill, xp, table, bonus)
-    }
 
     fun registerHit(box: UiRect, action: () -> Unit) {
         if (box.intersects(clip)) addHit(box, action)
@@ -118,7 +110,7 @@ internal object ProfilePages {
         draw.outlined(modelCard, UiTheme.raised, UiTheme.divider, UiTheme.cardRadius)
         draw.gradient(
             modelCard.inset(1f),
-            intArrayOf(ProfileColors.withAlpha(UiTheme.accent, 0x14), ProfileColors.withAlpha(UiTheme.frame, 0xCC)),
+            intArrayOf(ColorUtil.withAlpha(UiTheme.accent, 0x14), ColorUtil.withAlpha(UiTheme.frame, 0xCC)),
             vertical = true,
             radius = UiTheme.cardRadius - 1f,
         )
@@ -142,8 +134,8 @@ internal object ProfilePages {
         val armorHover = draw.hovered(armorBtn)
         draw.outlined(
             armorBtn,
-            if (ctx.showArmor) ProfileColors.withAlpha(UiTheme.accent, 0x28) else UiTheme.input,
-            if (armorHover) UiTheme.edge else if (ctx.showArmor) ProfileColors.withAlpha(UiTheme.accent, 0x80) else UiTheme.outline,
+            if (ctx.showArmor) ColorUtil.withAlpha(UiTheme.accent, 0x28) else UiTheme.input,
+            if (armorHover) UiTheme.edge else if (ctx.showArmor) ColorUtil.withAlpha(UiTheme.accent, 0x80) else UiTheme.outline,
             UiTheme.controlRadius,
         )
         draw.icon(if (ctx.showArmor) UiIcon.EYE else UiIcon.EYE_OFF, armorBtn.cx, armorBtn.cy, if (ctx.showArmor) UiTheme.accent else UiTheme.muted, 11f)
@@ -153,7 +145,7 @@ internal object ProfilePages {
         val stageCx = stageLeft + stageW / 2f
         val pedestalW = minOf(68f, stageW - 14f)
         val pedestal = UiRect(stageCx - pedestalW / 2f, modelCard.bottom - 21f, pedestalW, 8f)
-        draw.fill(pedestal, ProfileColors.withAlpha(UiTheme.accent, 0x26), 4f)
+        draw.fill(pedestal, ColorUtil.withAlpha(UiTheme.accent, 0x26), 4f)
         val avatarBox = UiRect(stageLeft, modelCard.y + 14f, stageW, modelCard.h - 28f)
         ctx.setAvatarBox(avatarBox)
         val heldItem = ctx.view.hotbarSlots.firstOrNull { !it.isEmpty } ?: ItemStack.EMPTY
@@ -378,9 +370,9 @@ internal object ProfilePages {
 
     private fun drawShownMarker(ctx: ProfilePageContext, box: UiRect) {
         val draw = ctx.draw
-        draw.border(box, ProfileColors.withAlpha(UiTheme.accent, if (hoveredInView(ctx, box)) 0xE0 else 0x70), UiTheme.cardRadius)
+        draw.border(box, ColorUtil.withAlpha(UiTheme.accent, if (hoveredInView(ctx, box)) 0xE0 else 0x70), UiTheme.cardRadius)
         val chip = UiRect(box.right - 21f, box.y + 5f, 16f, 16f)
-        draw.outlined(chip, UiTheme.frame, ProfileColors.withAlpha(UiTheme.accent, 0x80), 5f)
+        draw.outlined(chip, UiTheme.frame, ColorUtil.withAlpha(UiTheme.accent, 0x80), 5f)
         draw.icon(UiIcon.EYE, chip.cx, chip.cy, UiTheme.accent, 9f)
     }
 
@@ -400,7 +392,7 @@ internal object ProfilePages {
         val draw = ctx.draw
         val hovered = hoveredInView(ctx, box)
         val border = when {
-            shown -> ProfileColors.withAlpha(UiTheme.accent, if (hovered) 0xE0 else 0x70)
+            shown -> ColorUtil.withAlpha(UiTheme.accent, if (hovered) 0xE0 else 0x70)
             hovered -> UiTheme.edge
             else -> UiTheme.divider
         }
@@ -438,7 +430,7 @@ internal object ProfilePages {
         }
         val rarityColor = ProfileColors.rarityOrDefault(active.stats.tier)
         val hovered = draw.hovered(box) && ctx.clip.contains(draw.mouseX, draw.mouseY)
-        draw.outlined(box, if (hovered) UiTheme.hover else UiTheme.raised, if (hovered) ProfileColors.withAlpha(rarityColor, 0xCC) else UiTheme.divider, UiTheme.cardRadius)
+        draw.outlined(box, if (hovered) UiTheme.hover else UiTheme.raised, if (hovered) ColorUtil.withAlpha(rarityColor, 0xCC) else UiTheme.divider, UiTheme.cardRadius)
         val slot = UiRect(box.x + 11f, box.cy - 19f, 38f, 38f)
         ProfileDraw.itemSlot(draw, overlay, slot, active.stack, ctx.clip, decorations = false)
         val tx = slot.right + 10f
@@ -505,7 +497,7 @@ internal object ProfilePages {
         KuudraTier.entries.forEachIndexed { index, tier ->
             val count = crimson.kuudraCompletions[tier] ?: 0
             val chip = UiRect(box.x + 11f + index * (chipW + 5f), chipY, chipW, chipH)
-            draw.outlined(chip, UiTheme.input, if (count > 0) ProfileColors.withAlpha(ProfileColors.CRIMSON, 0x60) else UiTheme.divider, UiTheme.controlRadius)
+            draw.outlined(chip, UiTheme.input, if (count > 0) ColorUtil.withAlpha(ProfileColors.CRIMSON, 0x60) else UiTheme.divider, UiTheme.controlRadius)
             draw.centered(tier.label.take(3), UiRect(chip.x, chip.y + 4f, chip.w, 14f), UiTheme.muted, 10f)
             draw.centered(count.toString(), UiRect(chip.x, chip.y + 19f, chip.w, 16f), if (count > 0) UiTheme.text else UiTheme.muted, 11f, mono = true, strong = count > 0)
         }
@@ -552,7 +544,7 @@ internal object ProfilePages {
             draw.outlined(
                 card,
                 if (hovered) UiTheme.hover else UiTheme.raised,
-                if (progress.maxed) ProfileColors.withAlpha(ProfileColors.MAXED_GOLD, if (hovered) 0xCC else 0x60) else if (hovered) UiTheme.edge else UiTheme.divider,
+                if (progress.maxed) ColorUtil.withAlpha(ProfileColors.MAXED_GOLD, if (hovered) 0xCC else 0x60) else if (hovered) UiTheme.edge else UiTheme.divider,
                 UiTheme.cardRadius,
             )
             val badge = UiRect(card.x + 11f, card.cy - 19f, 38f, 38f)
@@ -624,7 +616,7 @@ internal object ProfilePages {
             draw.outlined(
                 card,
                 if (hovered) UiTheme.hover else UiTheme.raised,
-                if (maxed) ProfileColors.withAlpha(ProfileColors.MAXED_GOLD, if (hovered) 0xCC else 0x55) else if (hovered) UiTheme.edge else UiTheme.divider,
+                if (maxed) ColorUtil.withAlpha(ProfileColors.MAXED_GOLD, if (hovered) 0xCC else 0x55) else if (hovered) UiTheme.edge else UiTheme.divider,
                 UiTheme.cardRadius,
             )
             val badge = UiRect(card.x + 11f, card.y + 12f, 36f, 36f)
@@ -648,9 +640,9 @@ internal object ProfilePages {
             val chipY = card.y + 68f
             stats.kills.forEachIndexed { tier, kills ->
                 val chip = UiRect(card.x + 11f + tier * (chipW + chipGap), chipY, chipW, 38f)
-                draw.outlined(chip, UiTheme.input, if (kills > 0) ProfileColors.withAlpha(color, 0x48) else UiTheme.divider, 5f)
+                draw.outlined(chip, UiTheme.input, if (kills > 0) ColorUtil.withAlpha(color, 0x48) else UiTheme.divider, 5f)
                 draw.centered("T${tier + 1}", UiRect(chip.x, chip.y + 4f, chip.w, 13f), UiTheme.muted, 9.5f)
-                val exact = String.format(Locale.ROOT, "%,d", kills)
+                val exact = formatInteger(kills)
                 val fits = SkijaFonts.measureWidth(exact, 11f, mono = true, strong = kills > 0) <= chip.w - 8f
                 draw.centered(
                     if (fits) exact else formatCoins(kills.toDouble()),
@@ -714,7 +706,7 @@ internal object ProfilePages {
                 val hovered = draw.hovered(card) && ctx.clip.contains(draw.mouseX, draw.mouseY)
                 draw.outlined(
                     card,
-                    if (selected) ProfileColors.withAlpha(color, 0x20) else if (hovered) UiTheme.hover else UiTheme.raised,
+                    if (selected) ColorUtil.withAlpha(color, 0x20) else if (hovered) UiTheme.hover else UiTheme.raised,
                     if (selected) color else if (hovered) UiTheme.edge else UiTheme.divider,
                     UiTheme.cardRadius,
                 )
@@ -788,7 +780,7 @@ internal object ProfilePages {
         shownFloors.forEachIndexed { index, floor ->
             val ry = table.y + headerH + 3f + index * rowH
             val rowBox = UiRect(table.x + 4f, ry, table.w - 8f, rowH)
-            if (index % 2 == 1) draw.fill(rowBox, ProfileColors.withAlpha(UiTheme.frame, 0x60), 4f)
+            if (index % 2 == 1) draw.fill(rowBox, ColorUtil.withAlpha(UiTheme.frame, 0x60), 4f)
             val iconBox = UiRect(colFloor, ry + (rowH - 20f) / 2f, 20f, 20f)
             overlay.item(ProfileIcons.floor(floor, ctx.repo), iconBox, iconSize = 15f, clip = ctx.clip)
             val labelColor = if (floor.master) 0xFFF27D72.toInt() else UiTheme.text
@@ -881,7 +873,7 @@ internal object ProfilePages {
                 draw.outlined(
                     card,
                     if (hovered) UiTheme.hover else UiTheme.raised,
-                    if (entry.maxed) ProfileColors.withAlpha(ProfileColors.MAXED_GOLD, if (hovered) 0xCC else 0x55) else if (hovered) UiTheme.edge else UiTheme.divider,
+                    if (entry.maxed) ColorUtil.withAlpha(ProfileColors.MAXED_GOLD, if (hovered) 0xCC else 0x55) else if (hovered) UiTheme.edge else UiTheme.divider,
                     UiTheme.cardRadius,
                 )
                 val iconBox = UiRect(card.x + 9f, card.cy - 16f, 32f, 32f)
@@ -1065,7 +1057,7 @@ internal object ProfilePages {
         val draw = ctx.draw
         val hovered = enabled && draw.hovered(box) && ctx.clip.contains(draw.mouseX, draw.mouseY)
         draw.outlined(box, if (hovered) UiTheme.hover else UiTheme.input, if (hovered) UiTheme.edge else UiTheme.divider, 5f)
-        draw.centered(label, box, if (enabled) (if (hovered) UiTheme.text else UiTheme.secondary) else ProfileColors.withAlpha(UiTheme.muted, 0x60), 11f)
+        draw.centered(label, box, if (enabled) (if (hovered) UiTheme.text else UiTheme.secondary) else ColorUtil.withAlpha(UiTheme.muted, 0x60), 11f)
         if (enabled) ctx.registerHit(box, action)
     }
 
@@ -1158,7 +1150,7 @@ internal object ProfilePages {
             val colX = startX + col * (slotSize + gap)
             if (isEquipped) {
                 val frame = UiRect(colX - 3f, card.y + 8f, slotSize + 6f, labelRow + 4f * slotSize + 3f * gap + 8f)
-                ctx.draw.outlined(frame, ProfileColors.withAlpha(ProfileColors.ACTIVE_GREEN, 0x18), ProfileColors.ACTIVE_GREEN, UiTheme.controlRadius)
+                ctx.draw.outlined(frame, ColorUtil.withAlpha(ProfileColors.ACTIVE_GREEN, 0x18), ProfileColors.ACTIVE_GREEN, UiTheme.controlRadius)
             }
             ctx.draw.centered(
                 "#$slotNumber",
@@ -1274,8 +1266,8 @@ internal object ProfilePages {
             val hovered = draw.hovered(card) && ctx.clip.contains(draw.mouseX, draw.mouseY)
             draw.outlined(
                 card,
-                if (pet.stats.active) ProfileColors.withAlpha(rarityColor, 0x16) else if (hovered) UiTheme.hover else UiTheme.raised,
-                if (pet.stats.active) ProfileColors.withAlpha(rarityColor, 0xAA) else if (hovered) UiTheme.edge else UiTheme.divider,
+                if (pet.stats.active) ColorUtil.withAlpha(rarityColor, 0x16) else if (hovered) UiTheme.hover else UiTheme.raised,
+                if (pet.stats.active) ColorUtil.withAlpha(rarityColor, 0xAA) else if (hovered) UiTheme.edge else UiTheme.divider,
                 UiTheme.cardRadius,
             )
             val slot = UiRect(card.x + 10f, card.cy - 19f, 38f, 38f)

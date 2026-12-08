@@ -18,21 +18,23 @@ import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import java.util.Collections
 
-enum class Category(val uiName: String) {
+enum class Category(val uiName: String, val searchAlias: String? = null) {
     GENERAL("General"),
+    HUD("HUD"),
+    INVENTORY("Inventory"),
+    CHAT("Chat"),
+    RENDER("Render"),
+    ECONOMY("Economy"),
     DUNGEONS("Dungeons"),
-    FISHING("Fishing"),
+    COMBAT("Combat", searchAlias = "slayers"),
     MINING("Mining"),
     FARMING("Farming"),
-    SLAYERS("Slayers"),
-    ECONOMY("Economy"),
-    RENDER("Render"),
-    CHAT("Chat"),
+    FISHING("Fishing"),
+    FORAGING("Foraging", searchAlias = "hunting"),
     CRIMSON("Crimson"),
     RIFT("Rift"),
     EVENTS("Events"),
-    FORAGING("Foraging"),
-    HUNTING("Hunting"),
+    SETTINGS("Settings"),
 }
 
 abstract class Feature(

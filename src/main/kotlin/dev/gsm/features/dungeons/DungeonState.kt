@@ -9,6 +9,7 @@ import dev.gsm.core.event.SkyBlockTextUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
+import dev.gsm.features.settings.ClassColors
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.world.entity.Entity

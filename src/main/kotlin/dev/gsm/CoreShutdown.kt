@@ -1,8 +1,8 @@
 package dev.gsm
 
+import dev.gsm.features.chat.ChatImagePreview
 import dev.gsm.features.dungeons.pathfinding.SecretPathfinding
-import dev.gsm.features.general.ChatImagePreview
-import dev.gsm.features.general.UpdateChecker
+import dev.gsm.features.settings.UpdateChecker
 import dev.gsm.ui.skija.SkijaNatives
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import org.slf4j.LoggerFactory

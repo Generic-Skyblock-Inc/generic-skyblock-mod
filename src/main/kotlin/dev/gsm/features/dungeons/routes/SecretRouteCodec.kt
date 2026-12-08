@@ -2,7 +2,6 @@ package dev.gsm.features.dungeons.routes
 
 import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Path
@@ -17,18 +16,12 @@ internal object SecretRouteCodec {
     @Serializable
     private data class RouteFile(val version: Int, val rooms: Map<String, SecretRoute>)
 
-    private val compact = Json { ignoreUnknownKeys = true }
-    private val pretty = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-    }
-
     fun encode(pack: SecretRoutePack, prettyPrint: Boolean = false): String =
-        (if (prettyPrint) pretty else compact).encodeToString(RouteFile.serializer(), RouteFile(VERSION, pack.rooms))
+        (if (prettyPrint) JsonFiles.prettyJson else JsonFiles.compactJson).encodeToString(RouteFile.serializer(), RouteFile(VERSION, pack.rooms))
 
     fun decode(text: String): SecretRoutePack {
         require(text.length <= MAX_IMPORT_CHARS) { "Route file is too large" }
-        val file = compact.decodeFromString(RouteFile.serializer(), text.trim())
+        val file = JsonFiles.compactJson.decodeFromString(RouteFile.serializer(), text.trim())
         require(file.version == VERSION) { "Unsupported route version ${file.version}" }
         validateRooms(file.rooms)
         return SecretRoutePack(file.rooms.filterValues { it.steps.isNotEmpty() })

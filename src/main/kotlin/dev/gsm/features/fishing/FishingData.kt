@@ -6,7 +6,7 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
 import net.minecraft.client.Minecraft

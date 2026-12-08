@@ -475,8 +475,4 @@ internal class IntArrayList(cap: Int = 16) {
         for (i in 0 until size) o.add(a[i])
         return o
     }
-
-    fun clear() {
-        size = 0
-    }
 }

@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory
 
 @GsmFeature
 internal object ShardMobHighlights : Feature(
-    "shard_mob_highlights", "Shard Mob Highlights", "boxes around shard mobs", Category.HUNTING,
+    "shard_mob_highlights", "Shard Mob Highlights", "boxes around shard mobs", Category.FORAGING,
     ForagingLogic.skyBlockIslands + SkyBlockIsland.CRIMSON_ISLE, defaultEnabled = true,
 ) {
     private val hideonleaf = group("Galatea") { toggle("highlight_hideonleaf", "Highlight Hideonleaf", true) }

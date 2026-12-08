@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.util.SortedMapStore
+import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.builtins.serializer
 import java.io.IOException
@@ -351,15 +352,10 @@ internal class TeamMelodyTracker {
 
 internal fun formatTerminalTimestamp(phaseMillis: Long, sectionMillis: Long?): String = buildString {
     append(" (")
-    append(formatTerminalSeconds(phaseMillis))
+    append(formatSecondsHundredths(phaseMillis))
     if (sectionMillis != null) {
         append(" | ")
-        append(formatTerminalSeconds(sectionMillis))
+        append(formatSecondsHundredths(sectionMillis))
     }
     append(')')
-}
-
-internal fun formatTerminalSeconds(millis: Long): String {
-    val clamped = millis.coerceAtLeast(0)
-    return "${clamped / 1000}.${((clamped % 1000) / 10).toString().padStart(2, '0')}s"
 }

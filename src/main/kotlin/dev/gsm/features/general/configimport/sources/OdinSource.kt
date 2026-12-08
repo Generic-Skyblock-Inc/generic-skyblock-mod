@@ -11,6 +11,7 @@ import dev.gsm.features.general.configimport.PortableData
 import dev.gsm.features.general.configimport.PortableHotkey
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
@@ -185,6 +186,12 @@ internal object OdinSource : ConfigSource {
         }
     }
 
+    private val dungeonSplitsShown = splitsShown("Kuudra Only")
+
+    private fun whenSplitsSent(value: Any?): Convert = { _, src, context ->
+        if (src["splits/send splits"] != false && dungeonSplitsShown(src["splits"], src, context) == true) value else SKIP
+    }
+
     private fun hud(modules: List<String>, names: List<String>, to: String, toggle: String? = null): List<Rule> {
         val out = mutableListOf<Rule>()
         for (owner in modules) {
@@ -355,7 +362,8 @@ internal object OdinSource : ConfigSource {
             val enabled = asMap(v)?.get("enabled")
             if (enabled is Boolean) enabled && src["blood camp/move prediction"] != false else SKIP
         }))
-        addAll(module("Breaker Display", listOf("dungeon_item_cooldowns", "dungeon_item_cooldowns.breaker_charges")))
+        add(Rule("Breaker Display", "item_cooldowns", Converters.ifTrue(true)))
+        add(Rule("Breaker Display", "item_cooldowns.breaker_charges"))
         addAll(module("Croesus", "chest_profit", listOf(
             entry("Highlight State", "chest_profit.croesus_run_states"),
             entry("Highlight Profitable", "chest_profit.croesus_profit"),
@@ -475,11 +483,15 @@ internal object OdinSource : ConfigSource {
             entry("Wither Door", "dungeon_map.wither_door_color", color),
             entry("Blood Door", "dungeon_map.blood_door_color", color),
         )))
-        add(Rule("Splits", "run_splits", splitsShown("Kuudra Only")))
+        add(Rule("Splits", "run_timer", dungeonSplitsShown))
+        add(Rule("Splits", "run_timer.lines", Converters.whenOn(dungeonSplitsShown, listOf("Splits")), merge = RuleMerge.COMBINE))
         add(Rule("Splits", "kuudra_splits", splitsShown("Dungeons Only")))
-        add(Rule("Splits/Send Splits", "run_splits.chat_summary"))
+        for (from in listOf("Splits", "Splits/Send Splits")) {
+            add(Rule(from, "run_summary", whenSplitsSent(true)))
+            add(Rule(from, "run_summary.parts", whenSplitsSent(listOf("Run Time")), merge = RuleMerge.COMBINE))
+        }
         addAll(module("Ragnarock", "ragnarock", listOf(
-            entry("Cast alert", "ragnarock.ragnarock_timer"),
+            entry("Cast alert", "item_cooldowns.ragnarock_timer", whileOn("Ragnarock")),
             entry("Cancel alert", "ragnarock.ragnarock_cancel_alert"),
             entry("Strength gained", "ragnarock.ragnarock_popup"),
         )))
@@ -522,7 +534,7 @@ internal object OdinSource : ConfigSource {
         )))
         addAll(module("Gyro Wand", listOf("gyrokinetic_wand", "gyrokinetic_wand.gyro_preview"), listOf(
             entry("Color", "gyrokinetic_wand.gyro_ready_color", color),
-            entry("Show Cooldown", "gyrokinetic_wand.gyro_timer"),
+            entry("Show Cooldown", "item_cooldowns.gyro_timer", whileOn("Gyro Wand")),
             entry("Cooldown Color", "gyrokinetic_wand.gyro_cooldown_color", color),
         )))
         addAll(module("Performance HUD", "system_info_hud", listOf(
@@ -542,14 +554,12 @@ internal object OdinSource : ConfigSource {
         addAll(module("Waypoints", "waypoints", listOf(entry("From Party Chat", "waypoints.read_chat"))))
         addAll(module("Click GUI", emptyList(), listOf(entry("Color", "gsm_settings.accent_color", color))))
 
-        addAll(module("Auto Sprint", "auto_sprint"))
         addAll(module("Chat Commands", emptyList(), listOf(
             entry("Party Commands", "party_commands"),
             entry("Coords (coords)", "party_commands.coordinates"),
             entry("Ping", "party_commands.ping"),
             entry("FPS", "party_commands.fps"),
             entry("DT", "party_commands.downtime"),
-            entry("Chat Emotes", "chat_emotes"),
         )))
         addAll(module(listOf("Wardrobe Keybinds", "Loadout Keybinds"), listOf("wardrobe_keybinds")))
         addAll(module("Wardrobe Keybinds", emptyList(), buildList {
@@ -570,17 +580,17 @@ internal object OdinSource : ConfigSource {
         addAll(hud("Map Info", "Full Hud", "dungeon_score.position"))
         addAll(hud("Puzzle HUD", listOf("Puzzle HUD", "Puzzle HUD Position"), "puzzle_timers.puzzle_hud"))
         addAll(hud("Puzzle Solvers", "Quiz Timer Hud", "dungeon_puzzles.quiz_timer_hud", "dungeon_puzzles.quiz_timer"))
-        addAll(hud("Splits", "Splits Display HUD", "run_splits.hud"))
+        addAll(hud("Splits", "Splits Display HUD", "run_timer.hud"))
         addAll(hud("Splits", "Splits Display HUD", "kuudra_splits.splits_position"))
         addAll(hud("Blessing Display", "Blessing Display", "blessings_hud.hud"))
         addAll(hud("Blood Camp", "Move HUD", "blood_camp.watcher_hud"))
-        addAll(hud("Breaker Display", "Breaker Display", "dungeon_item_cooldowns.utility_hud"))
+        addAll(hud("Breaker Display", "Breaker Display", "item_cooldowns.hud"))
         addAll(hud("Invincibility Timer", "Invincibility Timer", "invincibility_hud.hud"))
         addAll(hud("Quiver Display", "Quiver HUD", "quiver_hud.hud"))
         addAll(hud("King Relic", "Relic Hud", "king_relics.relic_hud"))
         addAll(hud("Wither Dragons", "Dragon Timer HUD", "m7_dragons.dragon_hud"))
-        addAll(hud("Spring Boots", "Spring Boots", "dungeon_timers.spring_hud", "dungeon_timers.spring_boots"))
-        addAll(hud("Dungeon Queue", "Warp Cooldown", "dungeon_timers.requeue_hud", "dungeon_timers.requeue_cooldown"))
+        addAll(hud("Spring Boots", "Spring Boots", "dungeon_timer_huds.spring_hud", "dungeon_timer_huds.spring_boots"))
+        addAll(hud("Dungeon Queue", "Warp Cooldown", "dungeon_timer_huds.requeue_hud", "dungeon_timer_huds.requeue_cooldown"))
         addAll(hud("Dungeon Waypoints", "Editor HUD", "dungeon_waypoints.edit_hud"))
         addAll(hud("Performance HUD", "Performance HUD", "system_info_hud.system_hud"))
         addAll(hud("Melody Message", "Progress GUI", "terminal_times.melody_hud"))

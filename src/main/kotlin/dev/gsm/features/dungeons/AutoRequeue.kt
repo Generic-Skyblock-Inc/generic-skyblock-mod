@@ -9,8 +9,8 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.general.PartyCommands
-import dev.gsm.features.general.RunEndParser
+import dev.gsm.features.chat.PartyCommands
+import dev.gsm.features.chat.RunEndParser
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
@@ -101,8 +101,6 @@ internal object AutoRequeueLogic {
 internal class AutoRequeueScheduler {
     private var executeAtMs: Long? = null
     private var firedThisRun = false
-
-    val pending: Boolean get() = executeAtMs != null
 
     fun schedule(nowMs: Long, delayMs: Long, cooldownRemainingMs: Long): Boolean {
         if (firedThisRun || executeAtMs != null) return false

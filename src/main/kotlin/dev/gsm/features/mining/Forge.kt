@@ -10,8 +10,8 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.dungeons.DungeonState
-import dev.gsm.features.general.ReminderParsers
-import dev.gsm.features.general.ReminderSchedule
+import dev.gsm.features.hud.ReminderParsers
+import dev.gsm.features.hud.ReminderSchedule
 import dev.gsm.features.mining.MiningSuiteLogic.ForgeStatus
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager

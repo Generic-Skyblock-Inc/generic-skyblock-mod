@@ -17,14 +17,13 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatInteger
 import dev.gsm.util.highlightSlot
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object GardenMenus : Feature(
@@ -47,7 +46,6 @@ internal object GardenMenus : Feature(
         val lines: List<Component>,
     )
 
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var cache: ShopCache? = null
     private var cloak = GardenMenusLogic.Cloak.UNKNOWN
 
@@ -143,7 +141,7 @@ internal object GardenMenus : Feature(
         event.lines.add(panelLine("Needed at 20 bps${if (speed != null) ", time at your speed" else ""}", HudText.AQUA))
         for (bracket in Bracket.entries) {
             val amount = brackets.amounts[bracket] ?: continue
-            val fortune = numbers.format(GardenMenusLogic.fortuneNeeded(amount, brackets.crop))
+            val fortune = formatInteger(GardenMenusLogic.fortuneNeeded(amount, brackets.crop))
             val time = speed?.let { GardenMenusLogic.millisNeeded(amount, it) }?.let { ", ${FarmingStatsLogic.span(it)}" }.orEmpty()
             event.lines.add(panelLine(" ${bracket.name.lowercase()}: $fortune ff$time", HudText.GRAY))
         }

@@ -1,5 +1,6 @@
 package dev.gsm.core.repo
 
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.Locale
@@ -12,7 +13,7 @@ class HypixelItemMeta internal constructor(
 
     fun armorColorHex(id: String): String? = armorColors[id]
 
-    internal fun toCache(): String = SkyHanniRepo.json.encodeToString(
+    internal fun toCache(): String = JsonFiles.compactJson.encodeToString(
         CacheJson(motesPrices.toSortedMap(), armorColors.toSortedMap()),
     )
 
@@ -34,7 +35,7 @@ class HypixelItemMeta internal constructor(
 
     companion object {
         fun parse(content: String): HypixelItemMeta {
-            val root = SkyHanniRepo.json.decodeFromString<ItemsJson>(content)
+            val root = JsonFiles.compactJson.decodeFromString<ItemsJson>(content)
             require(root.success) { "Hypixel items response failed" }
             val motes = HashMap<String, Double>()
             val colors = HashMap<String, String>()
@@ -48,7 +49,7 @@ class HypixelItemMeta internal constructor(
         }
 
         internal fun fromCache(content: String): HypixelItemMeta {
-            val cached = SkyHanniRepo.json.decodeFromString<CacheJson>(content)
+            val cached = JsonFiles.compactJson.decodeFromString<CacheJson>(content)
             val motes = cached.motes.filter { (id, price) -> id.isNotBlank() && price.isFinite() && price > 0.0 }
             val colors = cached.colors.filter { (id, hex) -> id.isNotBlank() && hex.length == 6 && hex.all { it in "0123456789ABCDEFabcdef" } }
                 .mapValues { (_, hex) -> hex.uppercase(Locale.ROOT) }

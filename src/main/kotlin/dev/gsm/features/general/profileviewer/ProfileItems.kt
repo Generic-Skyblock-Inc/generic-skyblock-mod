@@ -8,14 +8,16 @@ import dev.gsm.core.repo.NeuPetLeveling
 import dev.gsm.core.repo.NeuPetNumbers
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.SkullTextures
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.core.skyblock.SkyBlockRarity
 import dev.gsm.features.economy.CraftCostCalculator
 import dev.gsm.features.economy.ItemModifiers
 import dev.gsm.features.economy.ItemPrices
 import dev.gsm.features.economy.ItemValueEstimator
 import dev.gsm.features.economy.ItemValueRules
-import dev.gsm.features.general.EnchantRepo
-import dev.gsm.features.general.itemlist.RepoItemStacks
+import dev.gsm.features.inventory.EnchantRepo
+import dev.gsm.features.inventory.itemlist.RepoItemStacks
 import dev.gsm.util.formatCoins
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -29,7 +31,6 @@ import net.minecraft.network.chat.MutableComponent
 import net.minecraft.network.chat.Style
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
-import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.DyedItemColor
 import net.minecraft.world.item.component.ItemLore
 import net.minecraft.world.item.component.ResolvableProfile
@@ -62,7 +63,7 @@ internal object ProfileItemStacks {
         val loreLines = if (item.lore.isNotEmpty()) item.lore else synthesizedLore(item.extra)
         stack.set(DataComponents.CUSTOM_NAME, plain(item.name))
         stack.set(DataComponents.LORE, ItemLore(loreLines.map(::plain)))
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(item.extra))
+        SkyBlockItemData.write(stack, item.extra)
         stack.set(DataComponents.TOOLTIP_DISPLAY, hiddenVanillaTooltip)
         if (item.skullTexture != null && stack.`is`(Items.PLAYER_HEAD)) stack.set(DataComponents.PROFILE, profile(item.skullTexture))
         if (item.color != null) stack.set(DataComponents.DYED_COLOR, DyedItemColor(item.color))
@@ -89,7 +90,7 @@ internal object ProfileItemStacks {
             val heldJson = pet.heldItem?.let { ""","heldItem":"$it"""" }.orEmpty()
             putString("petInfo", """{"type":"${pet.type}","tier":"${pet.tier}","exp":${pet.xp}$heldJson}""")
         }
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(petExtra))
+        SkyBlockItemData.write(stack, petExtra)
 
         val lore = buildList {
             baseNeu?.lore?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
@@ -232,7 +233,7 @@ internal object ProfileItemStacks {
     internal fun repoId(item: LegacyItem): String? {
         val id = item.skyBlockId ?: return null
         if (id != "PET") return id
-        val info = item.extra.getString("petInfo").orElse(null) ?: return id
+        val info = SkyBlockItemData.petInfo(item.extra) ?: return id
         val json = try {
             Json.parseToJsonElement(info) as? JsonObject
         } catch (_: IllegalArgumentException) {
@@ -364,7 +365,7 @@ internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoInde
         val metadata = SkyBlockItemUtil.metadata(stack)
         val id = metadata.id ?: return 0.0
         val marketId = metadata.marketId ?: id
-        val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
+        val custom = SkyBlockItemData.tag(stack)
         val modifiers = custom?.let { ItemModifiers.read(it, marketId, metadata.rarity, metadata.lore) }
         val unit = modifiers?.let { estimator.estimate(it).total } ?: prices.price(marketId) ?: 0.0
         return unit * stack.count
@@ -372,7 +373,7 @@ internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoInde
 
     fun isSoulbound(stack: ItemStack): Boolean {
         if (stack.isEmpty) return false
-        if (stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getBooleanOr("donated_museum", false) == true) return true
+        if (SkyBlockItemData.tag(stack)?.getBooleanOr("donated_museum", false) == true) return true
         return SkyBlockItemUtil.metadata(stack).lore.any { soulboundLore.matches(it.trim()) }
     }
 
@@ -437,12 +438,8 @@ internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoInde
 }
 
 internal object ProfileText {
-    private val rarityColors = mapOf(
-        "COMMON" to "§f", "UNCOMMON" to "§a", "RARE" to "§9", "EPIC" to "§5", "LEGENDARY" to "§6",
-        "MYTHIC" to "§d", "DIVINE" to "§b", "SPECIAL" to "§c", "VERY_SPECIAL" to "§c",
-    )
-
-    fun rarityColor(tier: String): String = rarityColors[tier.uppercase()] ?: "§f"
+    fun rarityColor(tier: String): String =
+        SkyBlockRarity.ofName(tier.uppercase())?.takeIf { it <= SkyBlockRarity.VERY_SPECIAL }?.let { "§${it.colorCode}" } ?: "§f"
 
     fun titleCase(id: String): String =
         id.split('_').filter(String::isNotEmpty).joinToString(" ") { it.lowercase(Locale.ROOT).replaceFirstChar(Char::titlecase) }

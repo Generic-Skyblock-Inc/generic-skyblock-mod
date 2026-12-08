@@ -1,5 +1,7 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.core.net.newHttpClient
+import dev.gsm.util.JsonFiles
 import dev.gsm.util.string
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -21,7 +23,6 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
@@ -172,9 +173,7 @@ internal class DungeonRoomCatalog(rooms: List<Entry>) {
     operator fun get(core: Int): CatalogRoom? = byCore[core]
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
-
-        fun parse(text: String) = DungeonRoomCatalog(json.decodeFromString<List<Entry>>(text))
+        fun parse(text: String) = DungeonRoomCatalog(JsonFiles.compactJson.decodeFromString<List<Entry>>(text))
 
         val bundled: DungeonRoomCatalog by lazy {
             val stream = checkNotNull(DungeonRoomCatalog::class.java.getResourceAsStream("/assets/gsm/dungeons/rooms.json")) {
@@ -471,11 +470,10 @@ internal object DungeonWaypointUrlLoader {
     const val MAX_URL_BYTES = 2 * 1024 * 1024
     private const val MAX_REDIRECTS = 3
     private val timeout = Duration.ofSeconds(10)
-    private val client by lazy {
-        HttpClient.newBuilder()
-            .connectTimeout(timeout)
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build()
+    private val client = lazy { newHttpClient(timeout) }
+
+    fun close() {
+        if (client.isInitialized()) client.value.shutdownNow()
     }
 
     fun validateUri(raw: String, resolver: (String) -> Array<InetAddress> = InetAddress::getAllByName): URI {
@@ -529,7 +527,7 @@ internal object DungeonWaypointUrlLoader {
                 .header("User-Agent", "GenericSkyblockMod")
                 .GET()
                 .build()
-            val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
+            val response = client.value.send(request, HttpResponse.BodyHandlers.ofInputStream())
             val status = response.statusCode()
             if (status in 300..399) {
                 response.body().close()

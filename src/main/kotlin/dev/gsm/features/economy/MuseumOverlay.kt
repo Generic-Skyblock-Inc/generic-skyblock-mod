@@ -18,7 +18,7 @@ import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.then
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.chestSlots

@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.NoRender;
+import dev.gsm.features.render.NoRender;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

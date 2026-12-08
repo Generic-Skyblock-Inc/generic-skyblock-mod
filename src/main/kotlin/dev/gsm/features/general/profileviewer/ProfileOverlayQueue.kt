@@ -6,6 +6,7 @@ import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiIcon
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ColorUtil
 import io.github.humbleui.skija.Paint
 import io.github.humbleui.skija.PaintMode
 import io.github.humbleui.skija.PaintStrokeCap
@@ -210,7 +211,7 @@ internal object ProfileDraw {
         val w = textW + 12f
         val h = size + 7f
         val box = UiRect(x, cy - h / 2f, w, h)
-        draw.outlined(box, ProfileColors.withAlpha(color, bgAlpha), ProfileColors.withAlpha(color, borderAlpha), h / 2f)
+        draw.outlined(box, ColorUtil.withAlpha(color, bgAlpha), ColorUtil.withAlpha(color, borderAlpha), h / 2f)
         draw.centered(text, box, color, size, mono, strong)
         return box
     }
@@ -227,8 +228,8 @@ internal object ProfileDraw {
     ) {
         draw.outlined(
             box,
-            ProfileColors.withAlpha(tint, 0x20),
-            ProfileColors.withAlpha(tint, 0x52),
+            ColorUtil.withAlpha(tint, 0x20),
+            ColorUtil.withAlpha(tint, 0x52),
             radius,
         )
         overlay.item(stack, box, iconSize = iconSize, clip = clip)
@@ -259,12 +260,12 @@ internal object ProfileDraw {
             else -> UiTheme.divider
         }
         draw.outlined(box, fill, border, UiTheme.controlRadius)
-        if (highlighted) draw.border(box.inset(1f), ProfileColors.withAlpha(UiTheme.accent, 0x70), UiTheme.controlRadius - 1f)
+        if (highlighted) draw.border(box.inset(1f), ColorUtil.withAlpha(UiTheme.accent, 0x70), UiTheme.controlRadius - 1f)
         if (stack.isEmpty) {
             if (emptyIcon != null) {
-                draw.icon(emptyIcon, box.cx, box.cy, ProfileColors.withAlpha(UiTheme.muted, 0x60), minOf(box.w, box.h) * 0.44f)
+                draw.icon(emptyIcon, box.cx, box.cy, ColorUtil.withAlpha(UiTheme.muted, 0x60), minOf(box.w, box.h) * 0.44f)
             } else if (!emptyLabel.isNullOrEmpty()) {
-                draw.centered(emptyLabel, box, ProfileColors.withAlpha(UiTheme.muted, 0x70), 10f)
+                draw.centered(emptyLabel, box, ColorUtil.withAlpha(UiTheme.muted, 0x70), 10f)
             }
             return hovered
         }
@@ -322,7 +323,7 @@ internal object ProfileDraw {
         val w = 15f + textW + 6f
         val h = 15f
         val box = UiRect(x, cy - h / 2f, w, h)
-        draw.outlined(box, ProfileColors.withAlpha(color, 0x26), ProfileColors.withAlpha(color, 0x60), h / 2f)
+        draw.outlined(box, ColorUtil.withAlpha(color, 0x26), ColorUtil.withAlpha(color, 0x60), h / 2f)
         draw.icon(UiIcon.STAR, box.x + 8f, cy, color, 9f)
         draw.text(label, box.x + 14.5f, cy, color, 10f, mono = true, strong = true)
         return box

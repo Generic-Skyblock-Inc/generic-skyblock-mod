@@ -12,7 +12,6 @@ import dev.gsm.features.dungeons.DungeonFloor
 import dev.gsm.features.dungeons.DungeonProgress
 import dev.gsm.features.dungeons.DungeonScore as CalculatedScore
 import dev.gsm.features.dungeons.DungeonScoreCalculator
-import dev.gsm.features.dungeons.DungeonSplit
 import dev.gsm.features.dungeons.DungeonState
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -33,7 +32,6 @@ internal object DungeonScore : Feature(
         listOf("floor: f7", "score: 298/300", "skill: 98", "explore: 95", "speed: 100", "bonus: 5",
             "secrets: 28 (87.5%)", "crypts: 5/5", "mimic: pending", "prince: pending", "bat: pending"),
     )
-    private val showSplits = toggle("show_splits", "Show Splits").describedAs("adds blood and boss times")
     private val showNeeded = toggle("show_needed", "Secrets Needed").describedAs("for max secret score and 300")
     private val hideInBoss = toggle("hide_in_boss", "Hide in Boss")
     private val paul = group(SCORE) { toggle("paul", "Paul +10").describedAs("use when ezpz is active") }
@@ -154,9 +152,7 @@ internal object DungeonScore : Feature(
             bonusLine("mimic", mimic),
             bonusLine("prince", BonusState.of(progress.princeKilled)),
             bonusLine("bat", BonusState.of(progress.batKilled)),
-        ) + if (showSplits.value) DungeonSplit.entries.mapNotNull { split ->
-            DungeonState.splits[split]?.let { HudText.line(split.label, formatDuration(it * 1000L), HudText.AQUA) }
-        } else emptyList()
+        )
     }
 
     private fun previewLines(): List<HudLine> = listOf(

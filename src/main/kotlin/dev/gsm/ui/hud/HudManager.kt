@@ -8,8 +8,8 @@ import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.general.GsmSettings
-import dev.gsm.features.overlay.StorageOverlay
+import dev.gsm.features.settings.GsmSettings
+import dev.gsm.features.inventory.StorageOverlay
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.UiFont
 import dev.gsm.ui.skija.roundedFill

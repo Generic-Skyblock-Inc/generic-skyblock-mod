@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.gsm.features.general.ChatTools;
+import dev.gsm.features.chat.ChatTools;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessageSource;
 import net.minecraft.client.multiplayer.chat.GuiMessageTag;

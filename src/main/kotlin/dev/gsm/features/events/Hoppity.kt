@@ -15,12 +15,12 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WaypointMarks
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
@@ -70,7 +70,7 @@ internal object Hoppity : Feature(
     private var locatorGuess: LocatorGuess? = null
     private val eggStands = mutableMapOf<Int, BlockPos>()
     private val collectedStands = mutableSetOf<Int>()
-    private var marks = emptyList<MiningWaypointRender.Mark>()
+    private var marks = emptyList<WaypointMarks.Mark>()
     private var callEndsAt: Long? = null
     private var nextCallSoundAt = 0L
     private var ticks = 0
@@ -80,7 +80,7 @@ internal object Hoppity : Feature(
         listen<ChatReceiveCheck>(GsmMod.events, handler = ::filterChat)
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<WorldRenderEvent>(GsmMod.events) { event ->
-            if (GsmMod.skyBlock.inSkyBlock) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, false)
+            if (GsmMod.skyBlock.inSkyBlock) WaypointMarks.render(event, marks, WaypointMarks.Style.BOX, false)
         }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         UseItemCallback.EVENT.register { player, level, hand ->
@@ -295,8 +295,8 @@ internal object Hoppity : Feature(
 
     private fun refreshMarks() {
         marks = buildList {
-            locatorGuess?.let { add(MiningWaypointRender.Mark(it.position.toMark(), "egg guess", LOCATOR_COLOR)) }
-            for (head in eggStands.values) add(MiningWaypointRender.Mark(head.toMark(), "egg", FINDER_COLOR))
+            locatorGuess?.let { add(WaypointMarks.Mark(it.position.toMark(), "egg guess", LOCATOR_COLOR)) }
+            for (head in eggStands.values) add(WaypointMarks.Mark(head.toMark(), "egg", FINDER_COLOR))
         }
     }
 

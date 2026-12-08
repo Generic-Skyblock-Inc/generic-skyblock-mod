@@ -1,10 +1,14 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.world.item.DyeColor
+import net.minecraft.world.phys.AABB
+import kotlin.math.roundToLong
 
 internal object FloorBossLogic {
     const val SPIRIT_BEAR_TICKS = 68
@@ -363,5 +367,79 @@ internal class GiantLabels {
             if ('❤' !in name) return false
             return (!sadanIsPlayer && "﴾ Sadan" in name) || "Giant" in name || namedGiants.any { it in name }
         }
+    }
+}
+
+internal class StormTimers {
+    private var stormStart: Long? = null
+    private var lightningAt: Long? = null
+
+    fun stormStarted(now: Long) {
+        if (stormStart != null) return
+        stormStart = now
+        lightningAt = now + LIGHTNING_TICKS
+    }
+
+    fun stormEnded() {
+        stormStart = null
+        lightningAt = null
+    }
+
+    fun padRemaining(now: Long): Int? =
+        stormStart?.let { PAD_PERIOD - Math.floorMod(now - it, PAD_PERIOD.toLong()).toInt() }
+
+    fun lightningRemaining(now: Long): Int? = ticksLeft(lightningAt, now)
+
+    fun clear() = stormEnded()
+
+    companion object {
+        const val PAD_PERIOD = 20
+        const val LIGHTNING_TICKS = 520
+    }
+}
+
+internal data class GuardianHealth(val name: String, val health: String)
+
+internal object GuardianHealthParser {
+    const val PROFESSOR_OPENING = "[BOSS] The Professor: I was burdened with terrible news recently..."
+    val bossRoom = AABB(-32.0, 65.0, -32.0, 34.0, 100.0, 36.0)
+    private val guardian = Regex("""^(?:.*\s)?(\w+) Guardian ([\d.,]+[kKmMbB]?)❤$""")
+    private val professor = Regex("""^﴾ The Professor ([\d.,]+[kKmMbB]?)❤ ﴿$""")
+
+    fun parse(nameplate: String): GuardianHealth? {
+        val line = stripFormatting(nameplate).trim()
+        professor.matchEntire(line)?.let { return GuardianHealth("professor", it.groupValues[1]) }
+        val (kind, health) = guardian.matchEntire(line)?.destructured ?: return null
+        return GuardianHealth("${kind.lowercase()} guardian", health)
+    }
+
+    private const val HEALTH_COLOR = HudText.RED
+
+    fun lines(nameplates: List<String>): List<HudLine> =
+        nameplates.mapNotNull(::parse).distinctBy(GuardianHealth::name).sortedBy(GuardianHealth::name)
+            .map { HudText.line(it.name, it.health, HEALTH_COLOR) }
+}
+
+internal object BossBarHealth {
+    private data class MaxHealth(val normal: Double, val master: Double)
+
+    private val bosses = mapOf(
+        "Thorn" to MaxHealth(4.0, 6.0),
+        "Maxor" to MaxHealth(100_000_000.0, 800_000_000.0),
+        "Storm" to MaxHealth(400_000_000.0, 1_000_000_000.0),
+        "Goldor" to MaxHealth(750_000_000.0, 1_200_000_000.0),
+        "Necron" to MaxHealth(1_000_000_000.0, 1_400_000_000.0),
+    )
+
+    fun maxHealth(barName: String, floor: DungeonFloor): Double? {
+        val health = bosses[stripFormatting(barName).trim()] ?: return null
+        return if (floor.name.startsWith("M")) health.master else health.normal
+    }
+
+    fun label(barName: String, progress: Float, floor: DungeonFloor): String? {
+        if (!progress.isFinite()) return null
+        val max = maxHealth(barName, floor) ?: return null
+        val current = (progress.coerceIn(0f, 1f) * max).roundToLong().toDouble()
+        return "${formatCoins(current)}/${formatCoins(max)}❤"
     }
 }

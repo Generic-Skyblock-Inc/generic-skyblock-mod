@@ -10,6 +10,17 @@ private val formatting = Regex("§.")
 private val coinIntegers = ThreadLocal.withInitial {
     NumberFormat.getIntegerInstance(Locale.US).apply { roundingMode = RoundingMode.HALF_UP }
 }
+private val groupedIntegers = ThreadLocal.withInitial { NumberFormat.getIntegerInstance(Locale.US) }
+private val groupedDecimals = ThreadLocal.withInitial { NumberFormat.getNumberInstance(Locale.US) }
+
+fun formatInteger(value: Number): String = groupedIntegers.get().format(value)
+
+fun formatDecimal(value: Number, maxFractionDigits: Int, minFractionDigits: Int = 0): String {
+    val format = groupedDecimals.get()
+    format.maximumFractionDigits = maxFractionDigits
+    format.minimumFractionDigits = minFractionDigits
+    return format.format(value)
+}
 
 fun formatCoins(amount: Double): String {
     if (!amount.isFinite()) return amount.toString()

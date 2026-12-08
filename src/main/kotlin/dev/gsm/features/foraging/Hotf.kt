@@ -17,6 +17,7 @@ import dev.gsm.util.ColorUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatInteger
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
@@ -25,7 +26,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
-import java.text.NumberFormat
 import java.util.Locale
 
 @GsmFeature
@@ -38,7 +38,6 @@ internal object Hotf : Feature(
     private val upgradeReminder = toggle("hotf_reminder", "Perk Upgrade Reminder", true).describedAs("open heart of the forest to load costs")
 
     private val reminder = HotfReminder()
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var ticks = 0
 
     init {
@@ -103,7 +102,7 @@ internal object Hotf : Feature(
         HotfLogic.estimateMultiCost(perk, maxLevel, 10)?.let { est ->
             val steps = maxLevel?.let { minOf(10, (it - perk.level).coerceAtLeast(1)) } ?: 10
             if (steps > 1) {
-                event.lines.add(Component.literal("est ${steps}x: ~${numbers.format(est)} whispers").withStyle(ChatFormatting.GRAY))
+                event.lines.add(Component.literal("est ${steps}x: ~${formatInteger(est)} whispers").withStyle(ChatFormatting.GRAY))
             }
         }
     }

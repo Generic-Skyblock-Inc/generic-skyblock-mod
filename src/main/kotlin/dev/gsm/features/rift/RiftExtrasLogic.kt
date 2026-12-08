@@ -8,7 +8,9 @@ import dev.gsm.util.JsonFiles
 import dev.gsm.util.JsonStore
 import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.formatInteger
 import dev.gsm.util.formatShortDuration
+import dev.gsm.util.perHour
 import dev.gsm.util.stripFormatting
 import dev.gsm.util.sumDurationTokens
 import kotlinx.serialization.Serializable
@@ -133,8 +135,7 @@ internal class MotesSession {
     fun perHour(now: Long): Long? {
         val gained = gained() ?: return null
         val elapsed = now - (startedAtMs ?: return null)
-        if (elapsed < MIN_RATE_MS) return null
-        return gained * 3_600_000 / elapsed
+        return perHour(gained, elapsed, MIN_RATE_MS)
     }
 
     fun lines(now: Long): List<HudLine> = buildList {
@@ -154,11 +155,11 @@ internal class MotesSession {
         private val sidebarMotes = Regex("""Motes: ([\d,]+)""")
         private val lifetimeMotes = Regex("""Lifetime Motes: ([\d,]+)""")
 
-        fun motesLine(motes: Long): HudLine = HudText.line("Motes", String.format(Locale.ROOT, "%,d", motes), RiftHudColors.MOTES)
+        fun motesLine(motes: Long): HudLine = HudText.line("Motes", formatInteger(motes), RiftHudColors.MOTES)
 
         fun sessionLine(gained: Long, perHour: Long?): HudLine {
-            val session = HudText.line("Session", "+${String.format(Locale.ROOT, "%,d", gained)}", RiftHudColors.MOTES)
-            val rate = perHour?.let { HudSpan(" (${String.format(Locale.ROOT, "%,d", it)}/h)", HudText.MUTED) }
+            val session = HudText.line("Session", "+${formatInteger(gained)}", RiftHudColors.MOTES)
+            val rate = perHour?.let { HudSpan(" (${formatInteger(it)}/h)", HudText.MUTED) }
             return HudLine(session.spans + listOfNotNull(rate))
         }
     }

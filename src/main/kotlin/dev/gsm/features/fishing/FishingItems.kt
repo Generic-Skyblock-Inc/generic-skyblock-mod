@@ -6,6 +6,7 @@ import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.highlightSlot
@@ -103,7 +104,7 @@ internal object FishingItems : Feature("fishing_items", "Fishing Slot Text", "fi
     }
 
     private fun customNumber(stack: ItemStack, key: String): Double? =
-        stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getDouble(key)?.orElse(null)
+        SkyBlockItemData.tag(stack)?.getDouble(key)?.orElse(null)
 
     private const val HOTBAR_SLOTS = 9
     private const val HOTBAR_HALF_WIDTH = 90

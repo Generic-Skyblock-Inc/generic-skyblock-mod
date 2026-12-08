@@ -25,7 +25,7 @@ import java.io.IOException
 
 @GsmFeature
 internal object HoneycombTimer : Feature(
-    "honeycomb_timer", "Honeycomb Timer", "remembers critter honeycomb timers", Category.HUNTING,
+    "honeycomb_timer", "Honeycomb Timer", "remembers critter honeycomb timers", Category.FORAGING,
 ) {
     private val color = color("honeycomb_color", "Marker Color", 0xFF55FF55.toInt())
 

@@ -7,9 +7,9 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatDecimal
+import dev.gsm.util.formatInteger
 import kotlinx.serialization.Serializable
-import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -156,7 +156,7 @@ internal object BazaarOrderTrackerLogic {
         }
         return HudLine(listOfNotNull(
             HudSpan(order.type.label, order.type.color),
-            HudSpan(" ${amounts.format(order.amount)}x ${order.product} ", HudText.VALUE),
+            HudSpan(" ${formatInteger(order.amount)}x ${order.product} ", HudText.VALUE),
             HudSpan(formatPrice(order.pricePerUnit), HudText.COINS),
             status?.let { HudSpan(" ${it.text}", it.color) },
         ))
@@ -168,7 +168,7 @@ internal object BazaarOrderTrackerLogic {
     }
 
     private fun formatPrice(price: Double): String = if (price >= 10_000.0) formatCoins(price) else
-        NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 1 }.format(price)
+        formatDecimal(price, 1)
 
     private inline fun List<Order>.replaced(index: Int, change: (Order) -> Order): List<Order> =
         mapIndexed { position, order -> if (position == index) change(order) else order }
@@ -179,6 +179,5 @@ internal object BazaarOrderTrackerLogic {
 
     private fun compact(text: String): Double? = SkyBlockNumbers.parseCompactNumber(text)?.takeIf { it > 0.0 }
 
-    private val amounts = NumberFormat.getIntegerInstance(Locale.US)
     private const val PRICE_TOLERANCE = 0.05
 }

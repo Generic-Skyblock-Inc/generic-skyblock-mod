@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.NoRender;
+import dev.gsm.features.render.NoRender;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Mixin;

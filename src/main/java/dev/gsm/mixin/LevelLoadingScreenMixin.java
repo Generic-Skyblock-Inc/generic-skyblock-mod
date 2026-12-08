@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.LoadingTweaks;
+import dev.gsm.features.general.ClientTweaks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
@@ -21,7 +21,7 @@ abstract class LevelLoadingScreenMixin {
         cancellable = true
     )
     private void gsm$skipLoadingScreen(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
-        if (LoadingTweaks.skipsWorldLoading() && reason == LevelLoadingScreen.Reason.OTHER && Minecraft.getInstance().level != null) {
+        if (ClientTweaks.skipsWorldLoading() && reason == LevelLoadingScreen.Reason.OTHER && Minecraft.getInstance().level != null) {
             callback.cancel();
         }
     }
@@ -32,7 +32,7 @@ abstract class LevelLoadingScreenMixin {
         cancellable = true
     )
     private void gsm$skipLoadingBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
-        if (LoadingTweaks.skipsWorldLoading() && reason == LevelLoadingScreen.Reason.OTHER && Minecraft.getInstance().level != null) {
+        if (ClientTweaks.skipsWorldLoading() && reason == LevelLoadingScreen.Reason.OTHER && Minecraft.getInstance().level != null) {
             callback.cancel();
         }
     }

@@ -1,5 +1,6 @@
 package dev.gsm.core.data
 
+import dev.gsm.util.JsonFiles
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -7,11 +8,8 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -218,11 +216,7 @@ class BinHistoryStore(path: () -> Path, val history: BinHistory = BinHistory()) 
         val temp = Files.createTempFile(directory, "gsm-bin-history-", ".tmp")
         try {
             Files.newOutputStream(temp).use(history::write)
-            try {
-                Files.move(temp, file, ATOMIC_MOVE, REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, file, REPLACE_EXISTING)
-            }
+            JsonFiles.moveReplacing(temp, file)
         } finally {
             Files.deleteIfExists(temp)
         }

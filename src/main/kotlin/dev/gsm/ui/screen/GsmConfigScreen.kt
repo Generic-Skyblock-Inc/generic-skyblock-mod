@@ -5,7 +5,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
-import dev.gsm.features.general.GsmSettings
+import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.UiSearchFilter
 import dev.gsm.ui.hud.GsmHudEditorScreen
 import dev.gsm.ui.skija.Direction
@@ -170,8 +170,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
             search.draw(draw, searchFieldBox, if (placeholderFits) SEARCH_PLACEHOLDER else "", background = false)
             if (showClear) draw.close(searchClearBox)
         }
-        iconButton(draw, hudButton, UiIcon.HUD, active = false)
-        iconButton(draw, settingsButton, UiIcon.SETTINGS, active = selected === GsmSettings && !searching)
+        iconButton(draw, hudButton, UiIcon.HUD_EDITOR, active = false)
+        iconButton(draw, settingsButton, UiIcon.SETTINGS, active = category == Category.SETTINGS && !searching)
         tooltip = when {
             draw.hovered(hudButton) -> "HUD Editor"
             draw.hovered(settingsButton) -> "Settings"
@@ -250,14 +250,13 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         sideButtons.clear()
         val layout = configSidebarLayout(box)
         val rowStep = layout.rowStep
-        val onSettings = selected === GsmSettings
         sideViewport = layout.viewport
         var y = sideViewport.y + 4 - sideScroll.layout(sideViewport, layout.contentHeight, seconds, trackInset = UiTheme.frameRadius)
         draw.clipped(sideViewport) {
-            for (entry in Category.entries) {
+            for (entry in configSidebarCategories) {
                 val row = configSidebarRow(box, y, rowStep, scrolls = layout.contentHeight > sideViewport.h)
                 if (sideViewport.intersects(row)) {
-                    val active = entry == category && !searching && !onSettings
+                    val active = entry == category && !searching
                     val matches = if (searching) resultsByCategory[entry].orEmpty().count { it.visible } else 0
                     val dimmed = searching && matches == 0
                     val label = entry.uiName
@@ -422,8 +421,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         draw.outlined(modalBox, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
         val titleX = modalBox.x + FeaturePane.PADDING
         draw.withHoverSuppressed(featurePane.hasActivePopup) {
-            val icon = if (feature === GsmSettings) UiIcon.SETTINGS else feature.category.icon
-            draw.icon(icon, titleX + 8f, modalBox.y + MODAL_HEADER / 2f, UiTheme.secondary)
+            draw.icon(feature.category.icon, titleX + 8f, modalBox.y + MODAL_HEADER / 2f, UiTheme.secondary)
             draw.title(feature.name, titleX + 24f, modalBox.y + MODAL_HEADER / 2f, modalCloseBox.x - titleX - 32f, UiTheme.modalTitleSize)
             draw.close(modalCloseBox)
         }
@@ -472,7 +470,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         when {
             shown != null && backBox.contains(x, y) -> returnToList()
             hudButton.contains(x, y) -> minecraft.gui.setScreen(GsmHudEditorScreen(this))
-            settingsButton.contains(x, y) -> openCategory(GsmSettings.category, GsmSettings)
+            settingsButton.contains(x, y) -> openCategory(Category.SETTINGS, GsmSettings)
             sideScroll.click(x, y) -> Unit
             sideViewport.contains(x, y) -> return activateAt(sideButtons, x, y)
             listVisible && resultsQuery == search.value && contentScroll.click(x, y) -> Unit
@@ -640,7 +638,6 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     }
 
     private companion object {
-        const val SIDE_PADDING = 12f
         const val SEARCH_WIDTH = 260f
         const val HEADER_CONTROL = 32f
         const val HEADER_GAP = 6f
@@ -678,11 +675,13 @@ private const val SIDE_INSET = 8f
 private const val MIN_SIDE_ROW_STEP = 34f
 private const val MAX_SIDE_ROW_STEP = 46f
 
+internal val configSidebarCategories = Category.entries.filter { it != Category.SETTINGS }
+
 internal data class ConfigSidebarLayout(val viewport: UiRect, val rowStep: Float, val contentHeight: Float)
 
 internal fun configSidebarLayout(box: UiRect): ConfigSidebarLayout {
     val available = (box.h - MenuCards.HEADER_HEIGHT - SIDE_INSET).coerceAtLeast(0f)
-    val categoryCount = Category.entries.size
+    val categoryCount = configSidebarCategories.size
     val maxStep = (available / 3).coerceIn(24f, MAX_SIDE_ROW_STEP)
     val minStep = minOf(MIN_SIDE_ROW_STEP, maxStep)
     val step = floor((available - 8) / categoryCount).coerceIn(minStep, maxStep)

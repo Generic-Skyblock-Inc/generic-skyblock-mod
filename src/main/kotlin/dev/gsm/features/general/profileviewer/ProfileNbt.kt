@@ -1,5 +1,6 @@
 package dev.gsm.features.general.profileviewer
 
+import dev.gsm.core.skyblock.SkyBlockItemData
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.NbtAccounter
 import net.minecraft.nbt.NbtException
@@ -55,7 +56,7 @@ internal object ProfileNbt {
         val loreTag = display.getListOrEmpty("Lore")
         val extra = data.getCompoundOrEmpty("ExtraAttributes")
         return LegacyItem(
-            skyBlockId = extra.getString("id").orElse(null)?.takeIf(String::isNotBlank),
+            skyBlockId = SkyBlockItemData.id(extra),
             count = tag.getByteOr("Count", 1).toInt().coerceAtLeast(1),
             name = display.getStringOr("Name", ""),
             lore = (0 until loreTag.size).mapNotNull { loreTag.getString(it).orElse(null) },

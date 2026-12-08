@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.gsm.features.general.NoRender;
+import dev.gsm.features.render.NoRender;
 import net.minecraft.client.renderer.fog.environment.WaterFogEnvironment;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

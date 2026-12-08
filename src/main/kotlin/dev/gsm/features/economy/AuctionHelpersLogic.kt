@@ -4,11 +4,10 @@ import dev.gsm.features.economy.MarketOverlayLogic.AuctionStatus
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
-import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
-import dev.gsm.util.formatShortDuration
+import dev.gsm.util.formatShortDurationToMinutes
 import dev.gsm.util.sumDurationTokens
 import kotlinx.serialization.Serializable
 import kotlin.math.floor
@@ -82,18 +81,13 @@ internal object AuctionHelpersLogic {
         val status = when (auction.status) {
             AuctionStatus.SOLD -> HudSpan("sold", HudText.GOOD)
             AuctionStatus.EXPIRED -> HudSpan("expired", HudText.BAD)
-            AuctionStatus.ACTIVE -> auction.endsAt?.let { HudSpan(shortDuration(it - now), HudText.AQUA) } ?: HudSpan("active", HudText.GOOD)
+            AuctionStatus.ACTIVE -> auction.endsAt?.let { HudSpan(formatShortDurationToMinutes(it - now), HudText.AQUA) } ?: HudSpan("active", HudText.GOOD)
         }
         return HudLine(listOf(
             HudSpan("${auction.item} ", HudText.VALUE),
             HudSpan(formatCoins(auction.price), HudText.COINS),
             HudSpan(" ${status.text}", status.color),
         ))
-    }
-
-    fun shortDuration(millis: Long): String {
-        val seconds = millis.coerceAtLeast(0) / 1000
-        return if (seconds < 60) "${seconds}s" else formatShortDuration(seconds, smallest = ShortTimeUnit.MINUTES)
     }
 
     private fun sameItem(listed: String, sold: String): Boolean {

@@ -2,7 +2,7 @@ package dev.gsm.features.farming
 
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
-import kotlinx.serialization.json.Json
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -35,10 +35,8 @@ internal data class GardenRepoData(
     val gardenExp: List<Long>,
 ) {
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
-
         fun parse(content: String): GardenRepoData {
-            val root = json.parseToJsonElement(content).jsonObject
+            val root = JsonFiles.compactJson.parseToJsonElement(content).jsonObject
             return GardenRepoData(
                 milestones = cropMap(root["crop_milestones"]?.jsonObject) { value ->
                     value.jsonArray.map { requireNotNull(it.jsonPrimitive.longOrNull) { "Bad milestone value" } }

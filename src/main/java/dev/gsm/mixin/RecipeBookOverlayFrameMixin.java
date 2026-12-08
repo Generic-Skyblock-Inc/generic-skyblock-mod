@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.overlay.ContainerOverlays;
+import dev.gsm.util.ContainerOverlays;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
 import org.spongepowered.asm.mixin.Mixin;

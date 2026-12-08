@@ -9,6 +9,7 @@ import dev.gsm.features.dungeons.CroesusLogic.RunProfit
 import dev.gsm.features.dungeons.CroesusLogic.RunState
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.LegacyText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.dimSlot
 import dev.gsm.util.drawChestHeader
@@ -17,15 +18,11 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
-import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.Style
-import net.minecraft.network.chat.TextColor
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
-import java.util.Optional
 
 internal object CroesusOverlay {
     data class Options(val runStates: Boolean, val chestProfit: Boolean, val summary: Boolean, val countEssence: Boolean)
@@ -42,10 +39,6 @@ internal object CroesusOverlay {
 
     private data class RunListView(val runs: List<RunSlot>, val showStates: Boolean, override val header: List<Component>) : View
     private data class RunDetailView(val chests: List<ChestSlot>, override val header: List<Component>) : View
-
-    private val legacyCodes: Map<Int, Char> = "0123456789abcdef".mapNotNull { code ->
-        ChatFormatting.getByCode(code)?.let(TextColor::fromLegacyFormat)?.let { it.value to code }
-    }.toMap()
 
     private val seenRuns = mutableMapOf<RunKey, Run>()
     private val runProfits = mutableMapOf<RunKey, RunProfit>()
@@ -227,19 +220,8 @@ internal object CroesusOverlay {
     fun legacyLore(stack: ItemStack): List<String> =
         stack.get(DataComponents.LORE)?.lines()?.map(::legacyText).orEmpty()
 
-    fun legacyText(component: Component): String = buildString {
-        component.visit<Unit>({ style, text ->
-            appendStyle(style)
-            append(text)
-            Optional.empty()
-        }, Style.EMPTY)
-    }
-
-    private fun StringBuilder.appendStyle(style: Style) {
-        append('§').append(style.color?.value?.let(legacyCodes::get) ?: 'r')
-        if (style.isStrikethrough) append("§m")
-        if (style.isBold) append("§l")
-    }
+    fun legacyText(component: Component): String =
+        LegacyText.of(component, resetUncolored = true, bold = true, strikethrough = true)
 
     private fun signed(net: Double): String = (if (net > 0) "+" else "") + formatCoins(net)
 

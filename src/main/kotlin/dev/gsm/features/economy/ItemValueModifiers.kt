@@ -1,5 +1,6 @@
 package dev.gsm.features.economy
 
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.util.stripFormatting
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
@@ -70,7 +71,7 @@ internal data class ItemModifiers(
         private val witherScrolls = listOf("IMPLOSION_SCROLL", "WITHER_SHIELD_SCROLL", "SHADOW_WARP_SCROLL")
 
         fun read(custom: CompoundTag, marketId: String, rarity: String?, lore: List<String>): ItemModifiers? {
-            val id = custom.getString("id").orElse(null)?.takeIf(String::isNotBlank) ?: return null
+            val id = SkyBlockItemData.id(custom) ?: return null
             return ItemModifiers(
                 id = id,
                 marketId = marketId,

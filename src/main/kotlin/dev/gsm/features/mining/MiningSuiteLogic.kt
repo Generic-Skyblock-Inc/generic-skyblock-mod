@@ -2,6 +2,7 @@ package dev.gsm.features.mining
 
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
+import dev.gsm.util.hourlyRate
 
 internal object MiningSuiteLogic {
     data class FetchurAnswer(val item: String, val count: Int)
@@ -210,8 +211,7 @@ internal object MiningSuiteLogic {
 
         fun hourlyRate(powder: Powder, now: Long): Double? = hourly(gained(powder).toDouble(), now)
 
-        fun hourly(amount: Double, now: Long): Double? =
-            elapsed(now).takeIf { it >= 1_000 }?.let { amount * 3_600_000.0 / it }
+        fun hourly(amount: Double, now: Long): Double? = hourlyRate(amount, elapsed(now))
 
         fun updateTab(lines: List<String>, now: Long) {
             for ((powder, balance) in powderBalances(lines)) {

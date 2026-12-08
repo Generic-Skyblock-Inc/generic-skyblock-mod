@@ -10,9 +10,9 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.foraging.HuntingLogic.FusionAction
 import dev.gsm.features.foraging.HuntingLogic.ShardStatus
-import dev.gsm.features.overlay.ContainerOverlays
-import dev.gsm.features.overlay.OverlayButton
-import dev.gsm.features.render.ContainerSearch
+import dev.gsm.features.inventory.ContainerSearch
+import dev.gsm.util.ContainerOverlays
+import dev.gsm.util.OverlayButton
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.highlightSlot
@@ -25,7 +25,7 @@ import net.minecraft.world.item.Items
 
 @GsmFeature
 internal object HuntingMenus : Feature(
-    "hunting_menus", "Hunting Menus", "shard upgrades, attribute levels and fusion keys", Category.HUNTING,
+    "hunting_menus", "Hunting Menus", "shard upgrades, attribute levels and fusion keys", Category.FORAGING,
     defaultEnabled = true,
 ) {
     private val huntingBox = toggle("hunting_box_helper", "Highlight Upgradable Shards", true)

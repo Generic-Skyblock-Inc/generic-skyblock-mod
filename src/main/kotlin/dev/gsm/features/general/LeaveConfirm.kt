@@ -9,7 +9,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object LeaveConfirm : Feature(
-    "leave_confirm", "Leave Confirmation", "makes you type guild leave and coop commands twice", Category.CHAT,
+    "leave_confirm", "Leave Confirmation", "makes you type guild leave and coop commands twice", Category.GENERAL,
     defaultEnabled = true,
 ) {
     private val guarded = multiSelect("guarded", "Guarded Commands", LeaveConfirmLogic.Guard.entries.map { it.label },

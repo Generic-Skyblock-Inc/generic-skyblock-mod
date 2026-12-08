@@ -28,8 +28,6 @@ internal sealed interface NavMatch {
 internal object NavigationLogic {
     const val TARGET_REACHED_DISTANCE_SQ = 9.0
     const val ON_PATH_MAX_DISTANCE_SQ = 49.0
-    const val FAST_MOVEMENT_THRESHOLD = 20.0
-    const val NEARBY_NODE_CACHE_SIZE = 20
     const val MAX_CHOICES = 8
 
     private val npcSuffix = Regex("""\s*\(npc\)\s*$""", RegexOption.IGNORE_CASE)
@@ -220,21 +218,6 @@ internal object NavigationLogic {
         }
         return seen.values.toList()
     }
-
-    fun buildRoute(
-        graph: IslandGraph?,
-        playerPos: GraphVec,
-        targetPosition: GraphVec,
-        goalNode: IslandGraphNode? = null,
-        probe: WalkProbe = NoOpWalkProbe,
-    ): List<GraphVec> = RouteOptimizer.planRoute(
-        graph = graph,
-        playerPos = playerPos,
-        targetPos = targetPosition,
-        explicitGoalNodes = listOfNotNull(goalNode),
-        probe = probe,
-        checkWarps = false,
-    ).points
 
     private fun closestByPath(
         graph: IslandGraph,

@@ -1,8 +1,8 @@
 package dev.gsm.features.mining
 
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.general.Reminder
-import dev.gsm.features.general.ReminderParsers
+import dev.gsm.features.hud.Reminder
+import dev.gsm.features.hud.ReminderParsers
 import dev.gsm.features.mining.MiningSuiteLogic.ForgeSlot
 import dev.gsm.features.mining.MiningSuiteLogic.ForgeStatus
 import dev.gsm.util.cleanText

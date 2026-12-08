@@ -21,11 +21,11 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
+import dev.gsm.util.formatDecimal
+import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object CropMilestones : Feature(
@@ -40,11 +40,6 @@ internal object CropMilestones : Feature(
     ))
     private val bestCropCount = slider("best_crop_count", "Crops Shown", 5.0, 1.0..13.0)
 
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
-    private val decimals = NumberFormat.getNumberInstance(Locale.US).apply {
-        minimumFractionDigits = 2
-        maximumFractionDigits = 2
-    }
     private val speeds = FarmingStatsLogic.CropSpeeds()
     private val milestones = FarmingStatsLogic.MilestoneBook()
     private val heldTool = HeldToolSampler()
@@ -132,10 +127,10 @@ internal object CropMilestones : Feature(
                 add(HudText.line(crop.displayName, "open crop milestones", HudText.WARN))
             } else {
                 add(tierLine("${crop.displayName} ${milestone.tier}", progressText(milestone), milestone.fraction == null))
-                milestone.needed?.let { add(progressLine(numbers.format(milestone.progress), numbers.format(it))) }
+                milestone.needed?.let { add(progressLine(formatInteger(milestone.progress), formatInteger(it))) }
                 timeToNext(milestone, speed)?.let { add(nextInLine(it)) }
             }
-            speed?.let { add(speedLine(numbers.format(it))) }
+            speed?.let { add(speedLine(formatInteger(it))) }
         }
         return HudContent(lines)
     }
@@ -165,7 +160,7 @@ internal object CropMilestones : Feature(
     ))
 
     private fun progressText(milestone: Milestone): String =
-        milestone.fraction?.let { "${decimals.format(it * 100)}%" } ?: "max"
+        milestone.fraction?.let { "${formatDecimal(it * 100, 2, 2)}%" } ?: "max"
 
     private fun timeToNext(milestone: Milestone, perHour: Double?): String? {
         val remaining = milestone.remaining ?: return null

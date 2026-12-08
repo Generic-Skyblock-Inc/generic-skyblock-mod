@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.Viewmodel;
 import dev.gsm.features.render.SmoothTeleport;
+import dev.gsm.features.render.Viewmodel;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;

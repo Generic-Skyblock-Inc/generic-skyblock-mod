@@ -1,5 +1,7 @@
 package dev.gsm.util
 
+import java.util.Locale
+
 fun nowMs(): Long = System.nanoTime() / 1_000_000
 
 private val durationParts = Regex("""(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?""")
@@ -49,3 +51,20 @@ internal fun formatShortDuration(
     val trailing = units.getOrNull(units.indexOf(leading) + 1) ?: return text
     return "$text ${totalSeconds % leading.seconds / trailing.seconds}${trailing.suffix}"
 }
+
+internal fun formatRemaining(millis: Long): String {
+    if (millis <= 0) return "now"
+    return formatShortDuration((millis + 999) / 1000)
+}
+
+internal fun formatShortDurationToMinutes(millis: Long, largest: ShortTimeUnit = ShortTimeUnit.DAYS): String {
+    val seconds = millis.coerceAtLeast(0) / 1000
+    return if (seconds < 60) "${seconds}s" else formatShortDuration(seconds, largest, ShortTimeUnit.MINUTES)
+}
+
+internal fun formatSecondsHundredths(millis: Long): String {
+    val clamped = millis.coerceAtLeast(0)
+    return "${clamped / 1000}.${(clamped % 1000 / 10).toString().padStart(2, '0')}s"
+}
+
+internal fun formatSecondsTenths(millis: Long): String = String.format(Locale.ROOT, "%.1fs", millis / 1000.0)

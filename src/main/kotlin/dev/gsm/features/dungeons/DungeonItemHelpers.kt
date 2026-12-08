@@ -6,11 +6,11 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.highlightSlot
 import net.minecraft.client.Minecraft
-import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 
 @GsmFeature
@@ -34,7 +34,7 @@ internal object DungeonItemHelpers : Feature(
 
     private fun tooltip(event: TooltipEvent) {
         if (!qualityTooltip.value || !GsmMod.skyBlock.inSkyBlock) return
-        val data = event.stack.get(DataComponents.CUSTOM_DATA)?.copyTag() ?: return
+        val data = SkyBlockItemData.tag(event.stack) ?: return
         val origin = DungeonItemHelpersLogic.origin(data) ?: return
         val color = if (origin.maxQuality) MAX_QUALITY_COLOR else HudText.GRAY and 0xFFFFFF
         event.lines.add(Component.literal(DungeonItemHelpersLogic.originLine(origin)).withColor(color))
@@ -56,7 +56,7 @@ internal object DungeonItemHelpers : Feature(
             if (!slot.isActive || !slot.hasItem()) continue
             val item = SkyBlockItemUtil.metadata(slot.item)
             val price = item.marketId?.let(prices::unitPrice)
-            val customData = slot.item.get(DataComponents.CUSTOM_DATA)?.copyTag()
+            val customData = SkyBlockItemData.tag(slot.item)
             if (DungeonItemHelpersLogic.shouldSalvage(item, customData, price, maxPrice)) {
                 event.highlightSlot(slot, highlightColor.value)
             }

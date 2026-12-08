@@ -9,6 +9,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.features.rift.RiftLogic.Area
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.util.ColorUtil
@@ -19,7 +20,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
-import net.minecraft.core.component.DataComponents
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.EquipmentSlot
@@ -104,7 +104,7 @@ internal object LivingCave : Feature(
     private fun armorPieces(player: LocalPlayer): List<LivingMetalSuit.Piece> = ARMOR_SLOTS.mapNotNull { slot ->
         val stack = player.getItemBySlot(slot)
         if (stack.isEmpty) return@mapNotNull null
-        val progress = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getInt(LivingMetalSuit.ATTRIBUTE)?.orElse(null)
+        val progress = SkyBlockItemData.tag(stack)?.getInt(LivingMetalSuit.ATTRIBUTE)?.orElse(null)
         LivingMetalSuit.Piece(stack.hoverName.string, progress)
     }
 

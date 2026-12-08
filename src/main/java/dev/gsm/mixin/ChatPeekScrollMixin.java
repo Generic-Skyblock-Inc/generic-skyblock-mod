@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.ChatScroll;
+import dev.gsm.features.chat.ChatScroll;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

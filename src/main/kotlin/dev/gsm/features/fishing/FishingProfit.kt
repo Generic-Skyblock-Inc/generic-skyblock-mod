@@ -9,14 +9,16 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.features.general.SackParser
+import dev.gsm.features.hud.SackParser
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
+import dev.gsm.util.hourlyRate
 import dev.gsm.util.nowMs
+import dev.gsm.util.perHour
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.TextColor
@@ -122,15 +124,15 @@ internal object FishingProfit : Feature(
             unitPrice = { id -> prices.unitPrice(id) },
         )
         val net = total - costsCoins
-        val hourlyRate = if (elapsed >= 1_000) formatCoins(net * 3_600_000 / elapsed) else null
-        val catchesPerHour = if (elapsed >= 1_000 && catchesCount > 0) (catchesCount * 3_600_000 / elapsed) else null
+        val netPerHour = hourlyRate(net, elapsed)?.let(::formatCoins)
+        val catchesPerHour = if (catchesCount > 0) perHour(catchesCount, elapsed) else null
         return FishingProfitLogic.hudLines(
             session = formatDuration(elapsed),
             drops = count,
             unpriced = unpriced,
             grossCoins = total,
             costsCoins = costsCoins,
-            hourlyRate = hourlyRate,
+            hourlyRate = netPerHour,
             catches = catchesCount,
             catchesPerHour = catchesPerHour,
             showCosts = showCosts.value,

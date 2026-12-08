@@ -15,10 +15,10 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.mining.MiningWaypointRender
-import dev.gsm.features.mining.MiningWaypointRender.Mark
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import net.minecraft.client.Minecraft
@@ -73,7 +73,7 @@ internal object EnigmaSouls : Feature(
             }
         }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
-            if (souls.value) MiningWaypointRender.render(event, soulMarks, MiningWaypointRender.Style.BOX, beacon = false)
+            if (souls.value) WaypointMarks.render(event, soulMarks, WaypointMarks.Style.BOX, beacon = false)
         }
         GsmMod.events.subscribe<TabListUpdateEvent> { profiles.tab(it.lines)?.let(::changeProfile) }
         GsmMod.events.subscribe<ChatMessageEvent> { event ->

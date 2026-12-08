@@ -3,17 +3,18 @@ package dev.gsm.features.general.configimport.sources
 import dev.gsm.core.config.ChoiceSetting
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.feature.FeatureRegistry
-import dev.gsm.features.general.ButtonAnchor
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.HudHelper
+import dev.gsm.features.general.configimport.PEST_SECTIONS
 import dev.gsm.features.general.configimport.PortableData
 import dev.gsm.features.general.configimport.PortableHotkey
 import dev.gsm.features.general.configimport.PortableInventoryButton
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.SACK_SECTIONS
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
@@ -26,6 +27,7 @@ import dev.gsm.features.general.configimport.flattenObject
 import dev.gsm.features.general.configimport.gsmSetting
 import dev.gsm.features.general.configimport.isObject
 import dev.gsm.features.general.configimport.versionText
+import dev.gsm.features.inventory.ButtonAnchor
 import java.util.Locale
 
 internal object SkyOceanSource : ConfigSource {
@@ -62,6 +64,7 @@ internal object SkyOceanSource : ConfigSource {
     private val craftHelperHideCompleted = listOf("misc.crafthelper.hideCompleted", "misc.crafthelper.rawFormatterHideCompleted")
     private const val SHAFT_ANNOUNCEMENT = "mining.mineshaft.shaftAnnouncement"
     private val cropFeverCoinRain = onWith("garden.crop_fever_effect.coinRain")
+    private val pestTrackerSections = listOf("pest_hud", "spawn_alert", "crop_fever_alert")
 
     private val hotspotParticlesHidden: Convert = { v, src, _ ->
         readAll(hotspotShapes, src).any { it == true } && v == true
@@ -122,14 +125,13 @@ internal object SkyOceanSource : ConfigSource {
     }
 
     override val rules: List<Rule> = buildList {
-        add(r("chat.piggyRepairHelper", "piggy_bank_helper"))
-        add(r("chat.enableSackNotification", "sack_notification"))
-        add(r("chat.sackNotificationItems", "sack_notification.items", commaList))
+        addAll(SACK_SECTIONS.rules("chat.enableSackNotification", listOf("chat_items")))
+        add(r("chat.sackNotificationItems", "sacks.items", commaList, listOf("chat.enableSackNotification")))
 
-        add(r("slayer.enableBlazeHighlight", "inferno_slayer.attunement_highlights"))
-        add(r("slayer.highlightOwnBoss", "slayer_boss_fight.highlight_boss"))
-        add(r("slayer.highlightMini", "slayer_boss_fight.highlight_miniboss"))
-        add(r("slayer.highlightBigBoys", "slayer_boss_fight.highlight_big_boys", { _, src, _ -> src["slayer.highlightMini"] == true }))
+        add(r("slayer.enableBlazeHighlight", "slayer.attunement_highlights"))
+        add(r("slayer.highlightOwnBoss", "slayer.highlight_boss"))
+        add(r("slayer.highlightMini", "slayer.highlight_miniboss"))
+        add(r("slayer.highlightBigBoys", "slayer.highlight_big_boys", { _, src, _ -> src["slayer.highlightMini"] == true }))
 
         add(r("fishing.enableTrophyNumbers", "trophy_fish_tracker.compact_chat"))
         add(r("fishing.lavaReplacement", "lava_replacement"))
@@ -154,11 +156,9 @@ internal object SkyOceanSource : ConfigSource {
         add(r("foraging.hotfReminder", "hotf.hotf_reminder"))
         add(r("foraging.galatea.muteThePhantoms", "galatea.silence_phantoms"))
 
-        add(r("garden.pestBaitType", "pest_tracker.show_bait_type"))
-        add(r("garden.pestWarning", "pest_tracker.pest_warning"))
-        add(turnsOn("garden.pestWarning", "pest_tracker"))
-        add(r("garden.crop_fever_effect.enabled", "pest_tracker.coin_rain_overlay", cropFeverCoinRain))
-        add(turnsOn("garden.crop_fever_effect.enabled", "pest_tracker", cropFeverCoinRain))
+        add(r("garden.pestBaitType", "pests.show_bait_type"))
+        addAll(PEST_SECTIONS.rules("garden.pestWarning", pestTrackerSections + "pest_warning"))
+        addAll(PEST_SECTIONS.rules("garden.crop_fever_effect.enabled", pestTrackerSections + "coin_rain_overlay", cropFeverCoinRain))
         add(r("garden.deskPestHighlight", "garden_menus.desk_pest_highlight"))
         add(turnsOn("garden.deskPestHighlight", "garden_menus"))
 
@@ -213,14 +213,6 @@ internal object SkyOceanSource : ConfigSource {
         add(r("mining.mineshaft.keyAnnouncement", "mineshaft.missing_keys_alert"))
 
         add(r("hotkeys.enabled", "command_hotkeys"))
-
-        add(r("gambling.dungeonsGambling", "gambling_helper"))
-        add(r("gambling.dungeonsGambling", "gambling_helper.chest_spin", Converters.ifTrue("obsidian and bedrock", "off")))
-        add(r("gambling.vanguardGambling", "gambling_helper"))
-        add(r("gambling.vanguardGambling", "gambling_helper.vanguard_corpse"))
-        add(r("gambling.vanguardHideChat", "gambling_helper.vanguard_hide_chat"))
-        add(r("gambling.vanguardTime", "gambling_helper.spin_seconds", Converters.num, listOf("gambling.vanguardGambling")))
-        add(r("gambling.dungeonTime", "gambling_helper.spin_seconds", Converters.num, listOf("gambling.dungeonsGambling")))
 
         for (path in listOf("environmental.hideLightning", "misc.hideLightning")) {
             add(r(path, "no_render.lightning"))

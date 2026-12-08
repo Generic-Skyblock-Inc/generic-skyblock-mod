@@ -48,4 +48,5 @@ private const val MIN_RATE_MS = 1_000L
 internal fun hourlyRate(amount: Double, elapsedMs: Long, minElapsedMs: Long = MIN_RATE_MS): Double? =
     if (elapsedMs < minElapsedMs) null else amount * 3_600_000 / elapsedMs
 
-internal fun perHour(amount: Number, elapsedMs: Long): Long? = hourlyRate(amount.toDouble(), elapsedMs)?.toLong()
+internal fun perHour(amount: Number, elapsedMs: Long, minElapsedMs: Long = MIN_RATE_MS): Long? =
+    hourlyRate(amount.toDouble(), elapsedMs, minElapsedMs)?.toLong()

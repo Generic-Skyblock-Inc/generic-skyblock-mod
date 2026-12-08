@@ -87,11 +87,18 @@ internal fun placeUnoccupiedPanel(
     return best
 }
 
-internal fun placeSidePanel(
-    screen: AbstractContainerScreen<*>, preferredSide: PanelSide, width: Int, height: Int, preferredY: Int,
-): ContainerPanelBounds? = placeSidePanel(
-    containerBounds(screen), screen.width, screen.height, preferredSide, width, height, preferredY, occupiedOverlayBounds(screen),
-)
+internal fun placeFittedSidePanel(
+    chest: ContainerPanelBounds, screenWidth: Int, screenHeight: Int, width: Int, height: Int, occupied: List<ContainerPanelBounds>,
+): ContainerPanelBounds? {
+    val sides = listOf(PanelSide.RIGHT to screenWidth - (chest.x + chest.width) - 2, PanelSide.LEFT to chest.x - 2)
+    for ((side, space) in sides.sortedByDescending { minOf(it.second, width) }) {
+        val fitted = minOf(width, space)
+        if (fitted < minOf(width, 40)) continue
+        val bounds = placeSidePanel(chest, screenWidth, screenHeight, side, fitted, height, chest.y, occupied)
+        if (bounds != null) return bounds
+    }
+    return null
+}
 
 internal fun placeSidePanel(
     container: ContainerPanelBounds, screenWidth: Int, screenHeight: Int, preferredSide: PanelSide,
@@ -284,6 +291,18 @@ private fun drawPanel(
     } finally {
         graphics.disableScissor()
     }
+}
+
+internal fun ContainerRenderEvent.drawSidePanel(
+    lines: List<Component>, border: Int = 0xFF5F6B7A.toInt(), alpha: Int = 0xE0,
+) {
+    if (lines.isEmpty()) return
+    val font = Minecraft.getInstance().font
+    val width = lines.maxOf(font::width) + 9
+    val height = 7 + lines.size * (font.lineHeight + 2)
+    val bounds = placeFittedSidePanel(containerBounds(screen), screen.width, screen.height, width, height, occupiedOverlayBounds(screen)) ?: return
+    reserveOverlayBounds(screen, bounds)
+    drawOverlayPanel(graphics, bounds.x, bounds.y, bounds.width, lines, border, alpha)
 }
 
 fun drawChestHeader(

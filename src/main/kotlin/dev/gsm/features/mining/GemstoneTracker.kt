@@ -7,7 +7,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.features.general.SackParser
+import dev.gsm.features.hud.SackParser
 import dev.gsm.features.mining.GemstoneTrackerLogic.Tier
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager

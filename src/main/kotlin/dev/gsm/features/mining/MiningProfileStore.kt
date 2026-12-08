@@ -1,7 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.core.config.GsmPaths
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.util.SortedMapStore
 import kotlinx.serialization.Serializable
 import net.minecraft.client.Minecraft

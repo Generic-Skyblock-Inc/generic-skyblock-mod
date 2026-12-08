@@ -10,8 +10,7 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
-import java.text.NumberFormat
-import java.util.Locale
+import dev.gsm.util.formatInteger
 import kotlin.math.roundToInt
 
 @GsmFeature
@@ -25,7 +24,6 @@ internal object SeaCreatureTracker : Feature(
         "Sea Walker: 12 (40%)", "Night Squid: 9 (30%)", "Sea Guardian: 9 (30%)", "Total: 30",
     ))
     private val counts = SeaCreatureCounts()
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
 
     init {
         action("reset_session", "Reset Session", counts::reset)
@@ -51,12 +49,12 @@ internal object SeaCreatureTracker : Feature(
     )
 
     private fun rowLine(row: SeaCreatureCounts.Row): HudLine {
-        val line = HudText.line(row.creature, numbers.format(row.count))
+        val line = HudText.line(row.creature, formatInteger(row.count))
         if (!showShare.value) return line
         return HudLine(line.spans + HudSpan(" (${(row.share * 100).roundToInt()}%)", HudText.MUTED))
     }
 
-    private fun totalLine(total: Long): HudLine = HudText.line("total", numbers.format(total), HudText.AQUA)
+    private fun totalLine(total: Long): HudLine = HudText.line("total", formatInteger(total), HudText.AQUA)
 
     override fun onDisable() = counts.reset()
 }

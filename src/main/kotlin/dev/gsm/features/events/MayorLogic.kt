@@ -3,6 +3,7 @@ package dev.gsm.features.events
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.formatRemaining
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

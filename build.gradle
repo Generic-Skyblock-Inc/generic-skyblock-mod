@@ -101,13 +101,104 @@ def gsmRegistrySourceDir = stonecutter.current.isActive
     : layout.buildDirectory.dir('generated/stonecutter/main/kotlin')
 def gsmRegistryOutputDir = layout.buildDirectory.dir('generated/gsm/main/kotlin')
 
+def featureInitOrderKeys = [
+    'dev.gsm.features.chat.AutoGg': 'dev.gsm.features.general.AutoGg',
+    'dev.gsm.features.chat.ChatFade': 'dev.gsm.features.general.ChatFade',
+    'dev.gsm.features.chat.ChatFilter': 'dev.gsm.features.general.ChatFilter',
+    'dev.gsm.features.chat.ChatImagePreview': 'dev.gsm.features.general.ChatImagePreview',
+    'dev.gsm.features.chat.ChatLogs': 'dev.gsm.features.general.ChatLogs',
+    'dev.gsm.features.chat.ChatNameMenu': 'dev.gsm.features.general.ChatNameMenu',
+    'dev.gsm.features.chat.ChatRules': 'dev.gsm.features.general.ChatRules',
+    'dev.gsm.features.chat.ChatTabs': 'dev.gsm.features.general.ChatTabs',
+    'dev.gsm.features.chat.ChatTools': 'dev.gsm.features.general.ChatTools',
+    'dev.gsm.features.chat.PartyCommands': 'dev.gsm.features.general.PartyCommands',
+    'dev.gsm.features.chat.PlayerChatFormat': 'dev.gsm.features.general.PlayerChatFormat',
+    'dev.gsm.features.combat.BestiaryTracker': 'dev.gsm.features.general.BestiaryTracker',
+    'dev.gsm.features.combat.EndDragonFight': 'dev.gsm.features.rift.EndDragonFight',
+    'dev.gsm.features.combat.Slayer': 'dev.gsm.features.slayers.Slayer',
+    'dev.gsm.features.combat.SlayerCarry': 'dev.gsm.features.slayers.SlayerCarry',
+    'dev.gsm.features.combat.SlayerCleanup': 'dev.gsm.features.slayers.SlayerCleanup',
+    'dev.gsm.features.combat.SlayerProfit': 'dev.gsm.features.slayers.SlayerProfit',
+    'dev.gsm.features.combat.SpidersDen': 'dev.gsm.features.general.SpidersDen',
+    'dev.gsm.features.combat.ZealotsAndNodes': 'dev.gsm.features.rift.ZealotsAndNodes',
+    'dev.gsm.features.crimson.ArchfiendDice': 'dev.gsm.features.fishing.ArchfiendDice',
+    'dev.gsm.features.dungeons.HealingCircle': 'dev.gsm.features.slayers.HealingCircle',
+    'dev.gsm.features.economy.BitsShop': 'dev.gsm.features.general.BitsShop',
+    'dev.gsm.features.economy.InputCalculator': 'dev.gsm.features.general.InputCalculator',
+    'dev.gsm.features.economy.PricePaid': 'dev.gsm.features.general.PricePaid',
+    'dev.gsm.features.farming.IslandHelpers': 'dev.gsm.features.general.IslandHelpers',
+    'dev.gsm.features.farming.TrapperHelpers': 'dev.gsm.features.rift.TrapperHelpers',
+    'dev.gsm.features.hud.ActionbarHud': 'dev.gsm.features.general.ActionbarHud',
+    'dev.gsm.features.hud.ArmorHud': 'dev.gsm.features.general.ArmorHud',
+    'dev.gsm.features.hud.CrimsonArmorStacks': 'dev.gsm.features.slayers.CrimsonArmorStacks',
+    'dev.gsm.features.hud.CustomScoreboard': 'dev.gsm.features.overlay.CustomScoreboard',
+    'dev.gsm.features.hud.Deployables': 'dev.gsm.features.general.Deployables',
+    'dev.gsm.features.hud.DyeTracker': 'dev.gsm.features.general.DyeTracker',
+    'dev.gsm.features.hud.EffectTimers': 'dev.gsm.features.general.EffectTimers',
+    'dev.gsm.features.hud.InventoryHud': 'dev.gsm.features.general.InventoryHud',
+    'dev.gsm.features.hud.ItemCooldowns': 'dev.gsm.features.general.ItemCooldowns',
+    'dev.gsm.features.hud.ItemPickupLog': 'dev.gsm.features.general.ItemPickupLog',
+    'dev.gsm.features.hud.LagMeter': 'dev.gsm.features.general.LagMeter',
+    'dev.gsm.features.hud.PetHud': 'dev.gsm.features.general.PetHud',
+    'dev.gsm.features.hud.PurseAndBuffsHud': 'dev.gsm.features.general.PurseAndBuffsHud',
+    'dev.gsm.features.hud.QuiverHud': 'dev.gsm.features.general.QuiverHud',
+    'dev.gsm.features.hud.RareDropPopups': 'dev.gsm.features.general.RareDropPopups',
+    'dev.gsm.features.hud.Reminders': 'dev.gsm.features.general.Reminders',
+    'dev.gsm.features.hud.Sacks': 'dev.gsm.features.general.Sacks',
+    'dev.gsm.features.hud.ServerCooldowns': 'dev.gsm.features.general.ServerCooldowns',
+    'dev.gsm.features.hud.SkillProgress': 'dev.gsm.features.general.SkillProgress',
+    'dev.gsm.features.hud.SoulflowHud': 'dev.gsm.features.general.SoulflowHud',
+    'dev.gsm.features.hud.StatusBars': 'dev.gsm.features.general.StatusBars',
+    'dev.gsm.features.hud.SystemInfoHud': 'dev.gsm.features.general.SystemInfoHud',
+    'dev.gsm.features.hud.TabHud': 'dev.gsm.features.overlay.TabHud',
+    'dev.gsm.features.hud.WeatherAlert': 'dev.gsm.features.general.WeatherAlert',
+    'dev.gsm.features.inventory.ContainerPreview': 'dev.gsm.features.general.ContainerPreview',
+    'dev.gsm.features.inventory.ContainerSearch': 'dev.gsm.features.render.ContainerSearch',
+    'dev.gsm.features.inventory.CustomWardrobe': 'dev.gsm.features.general.CustomWardrobe',
+    'dev.gsm.features.inventory.EnchantColors': 'dev.gsm.features.general.EnchantColors',
+    'dev.gsm.features.inventory.ExperimentSolvers': 'dev.gsm.features.general.ExperimentSolvers',
+    'dev.gsm.features.inventory.FancyCraftingTable': 'dev.gsm.features.general.FancyCraftingTable',
+    'dev.gsm.features.inventory.InputTweaks': 'dev.gsm.features.general.InputTweaks',
+    'dev.gsm.features.inventory.InventoryAlerts': 'dev.gsm.features.general.InventoryAlerts',
+    'dev.gsm.features.inventory.InventoryButtons': 'dev.gsm.features.general.InventoryButtons',
+    'dev.gsm.features.inventory.ItemBadges': 'dev.gsm.features.render.ItemBadges',
+    'dev.gsm.features.inventory.ItemCharges': 'dev.gsm.features.general.ItemCharges',
+    'dev.gsm.features.inventory.ItemDataCopy': 'dev.gsm.features.general.ItemDataCopy',
+    'dev.gsm.features.inventory.ItemProtection': 'dev.gsm.features.general.ItemProtection',
+    'dev.gsm.features.inventory.ItemRarity': 'dev.gsm.features.render.ItemRarity',
+    'dev.gsm.features.inventory.PetExtras': 'dev.gsm.features.general.PetExtras',
+    'dev.gsm.features.inventory.PetWheel': 'dev.gsm.features.general.PetWheel',
+    'dev.gsm.features.inventory.QuickNav': 'dev.gsm.features.general.QuickNav',
+    'dev.gsm.features.inventory.SlotBinding': 'dev.gsm.features.general.SlotBinding',
+    'dev.gsm.features.inventory.SlotLock': 'dev.gsm.features.general.SlotLock',
+    'dev.gsm.features.inventory.StorageOverlay': 'dev.gsm.features.overlay.StorageOverlay',
+    'dev.gsm.features.inventory.TooltipInfo': 'dev.gsm.features.general.TooltipInfo',
+    'dev.gsm.features.inventory.WardrobeKeybinds': 'dev.gsm.features.general.WardrobeKeybinds',
+    'dev.gsm.features.inventory.WikiLookup': 'dev.gsm.features.general.WikiLookup',
+    'dev.gsm.features.inventory.crafthelper.CraftHelper': 'dev.gsm.features.general.crafthelper.CraftHelper',
+    'dev.gsm.features.inventory.itemlist.ItemList': 'dev.gsm.features.general.itemlist.ItemList',
+    'dev.gsm.features.render.ArrowFix': 'dev.gsm.features.general.ArrowFix',
+    'dev.gsm.features.render.FairySouls': 'dev.gsm.features.general.FairySouls',
+    'dev.gsm.features.render.Fullbright': 'dev.gsm.features.general.Fullbright',
+    'dev.gsm.features.render.NoRender': 'dev.gsm.features.general.NoRender',
+    'dev.gsm.features.render.Viewmodel': 'dev.gsm.features.general.Viewmodel',
+    'dev.gsm.features.settings.ClassColors': 'dev.gsm.features.dungeons.ClassColors',
+    'dev.gsm.features.settings.ConfigTransfer': 'dev.gsm.features.general.ConfigTransfer',
+    'dev.gsm.features.settings.GsmSettings': 'dev.gsm.features.general.GsmSettings',
+    'dev.gsm.features.settings.MiningBlockInfo': 'dev.gsm.features.mining.MiningBlockInfo',
+    'dev.gsm.features.settings.PopupAlerts': 'dev.gsm.features.general.PopupAlerts',
+    'dev.gsm.features.settings.UpdateChecker': 'dev.gsm.features.general.UpdateChecker',
+]
+
 def generateGsmRegistry = tasks.register('generateGsmRegistry') {
     def sourceDir = gsmRegistrySourceDir
     def outputDir = gsmRegistryOutputDir
+    def initOrderKeys = featureInitOrderKeys
     if (!stonecutter.current.isActive) {
         dependsOn('stonecutterGenerate')
     }
     inputs.dir(sourceDir)
+    inputs.property('initOrderKeys', initOrderKeys)
     outputs.dir(outputDir)
     doLast {
         def root = sourceDir instanceof org.gradle.api.provider.Provider ? sourceDir.get().asFile : sourceDir.asFile
@@ -254,7 +345,10 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
             }
         }
 
-        features.sort { it.fqName }
+        features.sort {
+            def fqName = it.fqName.toString()
+            initOrderKeys.getOrDefault(fqName, fqName)
+        }
         commands.sort()
 
         def outFile = new File(outputDir.get().asFile, 'dev/gsm/GeneratedGsmRegistry.kt')

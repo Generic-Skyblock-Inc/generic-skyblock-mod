@@ -1,7 +1,6 @@
 package dev.gsm.features.general.configimport.sources
 
 import dev.gsm.core.feature.FeatureRegistry
-import dev.gsm.features.general.ButtonAnchor
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
@@ -24,6 +23,7 @@ import dev.gsm.features.general.configimport.finiteNumber
 import dev.gsm.features.general.configimport.keyName
 import dev.gsm.features.general.configimport.mouseName
 import dev.gsm.features.general.configimport.wholeNumber
+import dev.gsm.features.inventory.ButtonAnchor
 import java.util.Locale
 import kotlin.math.floor
 
@@ -307,9 +307,6 @@ internal object FirmamentSource : ConfigSource {
         listOf(r(from, feature, bound), r(from, "$feature.$setting", key))
 
     override val rules: List<Rule> = buildList {
-        add(r("fixes.auto-sprint", "auto_sprint"))
-        add(r("fixes.auto-sprint-underwater", "auto_sprint.stop_in_water", Converters.not))
-
         addAll(both("copy-chat.copy-chat", "chat_tools", "copy_right_click"))
         addAll(boundKey("fixes.peek-chat", "chat_tools", "peek_key"))
         add(r("fixes.peek-chat-scroll", "chat_tools.peek_scroll"))
@@ -322,7 +319,7 @@ internal object FirmamentSource : ConfigSource {
         addAll(both("diana.ancestral-spade", "diana", "spade_guess"))
         addAll(both("diana.nearby-waypoints", "diana", "burrow_waypoints"))
         add(r("diana.ancestral-teleport", "diana.warp_key", key))
-        add(r("composter.no-more-noises", "composter.mute_composter_sounds"))
+        add(r("composter.no-more-noises", "composter_menu.mute_composter_sounds"))
 
         addAll(both("fixes.hide-potion-effects-hud", "no_render", "status_effects"))
         addAll(both("fixes.hide-mob-effects", "no_render", "inventory_effects"))

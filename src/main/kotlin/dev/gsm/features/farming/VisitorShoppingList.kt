@@ -1,74 +1,51 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudAnchor
-import dev.gsm.core.config.HudBounds
-import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.TabListUpdateEvent
-import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.config.Setting
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorItem
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudLine
-import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatInteger
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.item.Items
-import java.text.NumberFormat
-import java.util.Locale
 
-@GsmFeature
-internal object VisitorShoppingList : Feature(
-    "visitor_shopping_list", "Visitor Shopping List", "visitor items you still need", Category.FARMING,
+internal class VisitorShoppingList(
+    private val showPrices: Setting<Boolean>,
+    private val showInventory: Setting<Boolean>,
+    private val showNewVisitors: Setting<Boolean>,
+    private val outsideGarden: Setting<Boolean>,
 ) {
-    private val showPrices = toggle("show_prices", "Show Bazaar Cost", true)
-    private val showInventory = toggle("show_inventory", "Subtract Inventory", true)
-    private val showNewVisitors = toggle("show_new_visitors", "Show Unopened Visitors", true)
-    private val outsideGarden = toggle("outside_garden", "Show Outside the Garden")
-    private val display = hud("shopping_list", "Visitor Shopping List", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT), listOf(
-        "Enchanted Potato: x320, 96k", "Wheat: x1,536, 4.6k (have 512)", "total: 100.6k", "unopened: Jerry",
-    ))
     private val book = VisitorShoppingBook()
     private val profiles = StorageProfileSelector()
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var inventory = emptyMap<String, Long>()
     private var ticks = 0
 
-    init {
-        listen<TabListUpdateEvent>(GsmMod.events) {
-            profiles.tab(it.lines)?.let(book::observeProfile)
-            if (GsmMod.skyBlock.island == SkyBlockIsland.GARDEN) book.observeTab(it.lines)
-        }
-        listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (event.actionbar) return@listen
-            profiles.chat(event.plain)?.let(book::observeProfile)
-            if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return@listen
-            VisitorShoppingParsers.acceptedVisitor(event.plain)?.let(book::remove)
-        }
-        GsmMod.events.subscribe<WorldChangeEvent> {
-            profiles.worldChanged()
-            inventory = emptyMap()
-            ticks = 0
-        }
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
+    fun observeTab(lines: List<String>) {
+        profiles.tab(lines)?.let(book::observeProfile)
+        if (GsmMod.skyBlock.island == SkyBlockIsland.GARDEN) book.observeTab(lines)
     }
 
-    override fun onDisable() = clear()
+    fun observeChat(plain: String) {
+        profiles.chat(plain)?.let(book::observeProfile)
+        if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
+        VisitorShoppingParsers.acceptedVisitor(plain)?.let(book::remove)
+    }
 
-    private fun tick(client: Minecraft) {
+    fun worldChanged() {
+        profiles.worldChanged()
+        inventory = emptyMap()
+        ticks = 0
+    }
+
+    fun tick(client: Minecraft) {
         if (++ticks % SCAN_TICKS != 0) return
         val player = client.player ?: return
         if (GsmMod.skyBlock.island == SkyBlockIsland.GARDEN) {
@@ -84,6 +61,12 @@ internal object VisitorShoppingList : Feature(
         } else emptyMap()
     }
 
+    fun clear() {
+        book.clear()
+        inventory = emptyMap()
+        ticks = 0
+    }
+
     private fun readVisitorMenu(screen: AbstractContainerScreen<*>) {
         val slots = screen.chestSlots()
         val head = slots.getOrNull(GardenSuiteLogic.VISITOR_HEAD_SLOT)?.item ?: return
@@ -96,7 +79,7 @@ internal object VisitorShoppingList : Feature(
         book.offer(headData.displayName, offer.items)
     }
 
-    private fun lines(): List<HudLine> {
+    fun lines(): List<HudLine> {
         if (!outsideGarden.value && GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return emptyList()
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val bazaar = GsmMod.prices.currentSnapshot().bazaar
@@ -123,7 +106,7 @@ internal object VisitorShoppingList : Feature(
                 } else {
                     null
                 }
-                add(needLine(need.name, numbers.format(required), cost, owned.takeIf { it > 0 }?.let(numbers::format)))
+                add(needLine(need.name, formatInteger(required), cost, owned.takeIf { it > 0 }?.let(::formatInteger)))
             }
             if (showPrices.value && priced > 0) add(totalLine(formatCoins(total), priced < missing))
             if (needs.isNotEmpty() && missing == 0) add(HudText.text("all known items in inventory", HudText.GOOD))
@@ -131,7 +114,7 @@ internal object VisitorShoppingList : Feature(
         }
     }
 
-    private fun previewLines(): List<HudLine> = listOf(
+    fun previewLines(): List<HudLine> = listOf(
         needLine("Enchanted Potato", "320", ItemCost("96k"), null),
         needLine("Wheat", "1,536", ItemCost("4.6k"), "512"),
         totalLine("100.6k", partial = false),
@@ -155,13 +138,9 @@ internal object VisitorShoppingList : Feature(
 
     private fun unopenedLine(visitors: String): HudLine = HudText.line("unopened", visitors, HudText.WARN)
 
-    private fun clear() {
-        book.clear()
-        inventory = emptyMap()
-        ticks = 0
+    private companion object {
+        const val SCAN_TICKS = 10
     }
-
-    private const val SCAN_TICKS = 10
 }
 
 internal object VisitorShoppingParsers {

@@ -7,6 +7,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.hud.DeployableGroup
+import dev.gsm.features.hud.DeployableKind
+import dev.gsm.features.hud.DeployableSighting
+import dev.gsm.features.hud.DeployablesLogic
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting

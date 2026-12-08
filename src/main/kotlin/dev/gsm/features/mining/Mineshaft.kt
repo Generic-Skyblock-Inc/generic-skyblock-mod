@@ -16,11 +16,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.features.mining.MineshaftLogic.CorpseType
 import dev.gsm.features.mining.MineshaftLogic.ShaftType
 import dev.gsm.features.mining.MiningSuiteLogic.Powder
-import dev.gsm.features.mining.MiningWaypointRender.Mark
-import dev.gsm.features.overlay.StorageProfileSelector
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -29,6 +28,8 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ChatMessageFormat
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
@@ -139,7 +140,7 @@ internal object Mineshaft : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
             if (GsmMod.skyBlock.island == SkyBlockIsland.MINESHAFT && corpseWaypoints.value) {
-                MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon.value)
+                WaypointMarks.render(event, marks, WaypointMarks.Style.BOX, beacon.value)
             }
         }
         GsmMod.events.subscribe<WorldChangeEvent> {

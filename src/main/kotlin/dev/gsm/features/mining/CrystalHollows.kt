@@ -21,12 +21,13 @@ import dev.gsm.features.mining.CrystalHollowsLogic.MarkerSource
 import dev.gsm.features.mining.CrystalHollowsLogic.TrailOutcome
 import dev.gsm.features.mining.CrystalHollowsLogic.UseOutcome
 import dev.gsm.features.mining.CrystalHollowsLogic.Zone
-import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseItemCallback
@@ -87,8 +88,8 @@ internal object CrystalHollows : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<TabListUpdateEvent>(GsmMod.events) { nucleus.updateTab(it.lines) }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
-            MiningWaypointRender.render(event, marks + deathMarks.takeIf { deathWaypoint.value }.orEmpty(),
-                MiningWaypointRender.Style.BOX, beacon.value)
+            WaypointMarks.render(event, marks + deathMarks.takeIf { deathWaypoint.value }.orEmpty(),
+                WaypointMarks.Style.BOX, beacon.value)
             renderAreas(event)
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }

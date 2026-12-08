@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.Fullbright;
-import dev.gsm.features.general.NoRender;
+import dev.gsm.features.render.Fullbright;
+import dev.gsm.features.render.NoRender;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.renderer.state.LightmapRenderState;

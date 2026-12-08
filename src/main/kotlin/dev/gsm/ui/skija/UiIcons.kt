@@ -53,9 +53,8 @@ internal enum class UiIcon(
         PaintMode.FILL,
     ),
     FORAGING("M12 21v-5 M6 17h12l-4-5h3l-5-8-5 8h3z"),
-    HUNTING("M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M12 3v4 M12 17v4 M3 12h4 M17 12h4"),
     RIFT("M12 4a8 8 0 1 0 8 8 M12 8a4 4 0 1 1 -4 4 M12 12h.01"),
-    SLAYERS(
+    COMBAT(
         "M4.5 17.25 9 7.5 M9 19.75 14.5 4.5 M15.25 17.25 19.5 7.75",
     ),
     ECONOMY(
@@ -84,7 +83,9 @@ internal enum class UiIcon(
         "M4 11l16 0 " +
         "M8 15h2v2h-2l0 -2",
     ),
-    HUD(
+    HUD("M3.5 16.5a8.5 8.5 0 0 1 17 0z M12 16.5l3.75 -5.5"),
+    INVENTORY("M4 10a4 4 0 0 1 4 -4h8a4 4 0 0 1 4 4v8a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1z M4 12.5h16 M12 11v3"),
+    HUD_EDITOR(
         "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12 " +
         "M4 9h8 " +
         "M12 15h8 " +
@@ -133,19 +134,21 @@ internal enum class UiIcon(
 internal val Category.icon
     get() = when (this) {
         Category.GENERAL -> UiIcon.GENERAL
+        Category.HUD -> UiIcon.HUD
+        Category.INVENTORY -> UiIcon.INVENTORY
+        Category.CHAT -> UiIcon.CHAT
+        Category.RENDER -> UiIcon.RENDER
+        Category.ECONOMY -> UiIcon.ECONOMY
         Category.DUNGEONS -> UiIcon.DUNGEONS
-        Category.FISHING -> UiIcon.FISHING
+        Category.COMBAT -> UiIcon.COMBAT
         Category.MINING -> UiIcon.MINING
         Category.FARMING -> UiIcon.FARMING
+        Category.FISHING -> UiIcon.FISHING
         Category.FORAGING -> UiIcon.FORAGING
-        Category.HUNTING -> UiIcon.HUNTING
-        Category.SLAYERS -> UiIcon.SLAYERS
-        Category.ECONOMY -> UiIcon.ECONOMY
-        Category.RENDER -> UiIcon.RENDER
-        Category.CHAT -> UiIcon.CHAT
         Category.CRIMSON -> UiIcon.CRIMSON
         Category.RIFT -> UiIcon.RIFT
         Category.EVENTS -> UiIcon.EVENTS
+        Category.SETTINGS -> UiIcon.SETTINGS
     }
 
 internal object UiIcons {

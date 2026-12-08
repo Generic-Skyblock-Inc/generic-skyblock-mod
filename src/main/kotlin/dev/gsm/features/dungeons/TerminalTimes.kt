@@ -18,6 +18,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
+import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.ChatFormatting
@@ -225,24 +226,24 @@ internal object TerminalTimes : Feature(
         val result = bests.record(solve)
         if (result.newBest) saveBests()
         if (!solveTimes.value) return
-        val time = formatTerminalSeconds(solve.millis)
+        val time = formatSecondsHundredths(solve.millis)
         val previous = result.previousBest
         val suffix = when {
             previous == null -> ", first pb"
-            result.newBest -> ", new pb, was ${formatTerminalSeconds(previous)}"
-            else -> ", pb ${formatTerminalSeconds(previous)}"
+            result.newBest -> ", new pb, was ${formatSecondsHundredths(previous)}"
+            else -> ", pb ${formatSecondsHundredths(previous)}"
         }
         ClientFeedback.sendClientMessage("${solve.type.label.lowercase()} solved in $time$suffix")
     }
 
     private fun announceSection(done: GoldorSectionEvent.SectionDone) {
-        if (sectionSplits.value) ClientFeedback.sendClientMessage("section ${done.section}: ${formatTerminalSeconds(done.millis)}")
+        if (sectionSplits.value) ClientFeedback.sendClientMessage("section ${done.section}: ${formatSecondsHundredths(done.millis)}")
     }
 
     private fun announcePhase(done: GoldorSectionEvent.PhaseDone) {
         if (!sectionSplits.value) return
-        val times = done.sections.joinToString(" | ") { formatTerminalSeconds(it) }
-        ClientFeedback.sendClientMessage("terminals: $times, total ${formatTerminalSeconds(done.totalMillis)}")
+        val times = done.sections.joinToString(" | ") { formatSecondsHundredths(it) }
+        ClientFeedback.sendClientMessage("terminals: $times, total ${formatSecondsHundredths(done.totalMillis)}")
     }
 
     private fun hudLines(): List<HudLine> {
@@ -269,11 +270,11 @@ internal object TerminalTimes : Feature(
     private fun melodyPreviewLines(): List<HudLine> = listOf(HudText.line("Melody", "Alex (67%)", HudText.AQUA))
 
     private fun runningSectionLine(number: Int, millis: Long): HudLine =
-        HudText.line("Section $number", formatTerminalSeconds(millis), HudText.WARN)
+        HudText.line("Section $number", formatSecondsHundredths(millis), HudText.WARN)
 
-    private fun phaseLine(millis: Long): HudLine = HudText.line("Phase", formatTerminalSeconds(millis), HudText.AQUA)
+    private fun phaseLine(millis: Long): HudLine = HudText.line("Phase", formatSecondsHundredths(millis), HudText.AQUA)
 
-    private fun splitLine(number: Int, millis: Long): HudLine = HudText.line("S$number", formatTerminalSeconds(millis))
+    private fun splitLine(number: Int, millis: Long): HudLine = HudText.line("S$number", formatSecondsHundredths(millis))
 
     private fun loadBests(): Boolean {
         val error = bests.load()

@@ -6,6 +6,8 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.hud.RareDropParser
+import dev.gsm.features.hud.RareDropPopups
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting

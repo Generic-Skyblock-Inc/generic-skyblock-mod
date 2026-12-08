@@ -13,8 +13,6 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.mining.MiningWaypointRender
-import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.rift.RiftLogic.Area
 import dev.gsm.features.rift.RiftLogic.TextSegment
 import dev.gsm.ui.hud.HudLine
@@ -22,6 +20,8 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -158,7 +158,7 @@ internal object StillgoreChateau : Feature(
 
     private fun render(event: WorldRenderEvent) {
         if (effigies.value && inChateau()) {
-            MiningWaypointRender.render(event, effigyMarks, MiningWaypointRender.Style.BOX, beacon = true)
+            WaypointMarks.render(event, effigyMarks, WaypointMarks.Style.BOX, beacon = true)
         }
         val heartPoints = if (splatterHearts.value) hearts.visible(nowMs()) else emptySet()
         if (heartPoints.isEmpty()) return

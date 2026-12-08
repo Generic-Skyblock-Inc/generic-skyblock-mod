@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import dev.gsm.features.render.TimeChanger;
+import dev.gsm.features.general.ClientTweaks;
 import net.minecraft.core.Holder;
 import net.minecraft.world.clock.ClockManager;
 import net.minecraft.world.clock.WorldClock;
@@ -19,6 +19,6 @@ abstract class TimeChangerMixin {
 
     @ModifyReturnValue(method = "getCurrentTicks(Lnet/minecraft/world/clock/ClockManager;)J", at = @At("RETURN"))
     private long gsm$overrideTime(long original, ClockManager manager) {
-        return TimeChanger.overrideTicks(clock, original);
+        return ClientTweaks.overrideTicks(clock, original);
     }
 }

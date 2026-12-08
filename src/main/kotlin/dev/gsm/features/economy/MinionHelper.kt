@@ -14,6 +14,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.MinionHelperLogic.Minion
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
+import dev.gsm.util.drawSidePanel
 import dev.gsm.util.formatCoins
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft

@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import dev.gsm.features.general.InputTweaks;
+import dev.gsm.features.inventory.InputTweaks;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.joml.Vector2ic;
 import org.spongepowered.asm.mixin.Mixin;

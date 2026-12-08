@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.core.skyblock.SkyBlockRarity
 import dev.gsm.features.dungeons.ChestProfitCalculator.Cost
 import dev.gsm.features.dungeons.ChestProfitCalculator.Profit
 import dev.gsm.util.SkyBlockNumbers
@@ -36,7 +37,6 @@ internal object CroesusLogic {
     private val ultimateEnchants = setOf(
         "Bank", "Combo", "Last Stand", "Legion", "No Pain No Gain", "One For All", "Rend", "Soul Eater", "Swarm", "Wisdom",
     )
-    private val petRarities = mapOf('f' to "COMMON", 'a' to "UNCOMMON", '9' to "RARE", '5' to "EPIC", '6' to "LEGENDARY", 'd' to "MYTHIC")
     private val itemAliases = mapOf(
         "Necromancer's Brooch" to "NECROMANCER_BROOCH",
         "Bonzo's Staff" to "BONZO_STAFF",
@@ -177,7 +177,7 @@ internal object CroesusLogic {
             return listOf("ENCHANTMENT_$prefix${SkyBlockNumbers.normalizeItemId(enchant)}_$level")
         }
         pet.matchEntire(name)?.let { match ->
-            val rarity = petRarities[colorBefore(legacyLine, match.groupValues[1])] ?: return emptyList()
+            val rarity = colorBefore(legacyLine, match.groupValues[1])?.let(SkyBlockRarity::ofPetColorCode)?.label ?: return emptyList()
             return listOfNotNull(SkyBlockItemUtil.petMarketId(SkyBlockNumbers.normalizeItemId(match.groupValues[1]), rarity))
         }
         shard.matchEntire(name)?.let { return listOfNotNull(SkyBlockItemUtil.shardBazaarId(it.groupValues[1])) }

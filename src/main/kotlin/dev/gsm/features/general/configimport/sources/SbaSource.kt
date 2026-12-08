@@ -294,8 +294,8 @@ internal object SbaSource : ConfigSource {
         addAll(anyOf(zealotCounters, "zealots_and_nodes.zealot_counter"))
         add(on("ENDSTONE_PROTECTOR_DISPLAY", "zealots_and_nodes.protector_tracker"))
         for (boss in slayerTrackers) add(on("${boss}_SLAYER_TRACKER", "slayer_profit"))
-        add(on("BOSS_APPROACH_ALERT", "slayer_tracker.boss_soon_alert"))
-        add(r("BOSS_APPROACH_ALERT", "slayer_tracker.boss_soon_percent", Converters.ifTrue(BOSS_APPROACH_PERCENT)))
+        add(on("BOSS_APPROACH_ALERT", "slayer.boss_soon_alert"))
+        add(r("BOSS_APPROACH_ALERT", "slayer.boss_soon_percent", Converters.ifTrue(BOSS_APPROACH_PERCENT)))
         addAll(switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hide_sven_pup_names"))
 
         add(on("DUNGEONS_MAP_DISPLAY", "dungeon_map"))
@@ -352,13 +352,6 @@ internal object SbaSource : ConfigSource {
         add(on("OUTBID_ALERT_SOUND", "auction_helpers.outbid_alert"))
         add(on("FETCHUR_TODAY", "dwarven_solvers.fetchur_solver"))
         add(r("WARNING_TIME", "popup_alerts.duration_sec", Converters.num))
-        add(on("DISCORD_RPC", "discord_presence"))
-        add(r(
-            "DISCORD_RPC.DISCORD_RP_STATE",
-            "discord_presence.second_line",
-            Converters.map(mapOf("PURSE" to "Purse", "BITS" to "Bits", "LOCATION" to "Area", "CUSTOM" to "custom text")),
-        ))
-        add(r("DISCORD_RPC.DISCORD_RP_CUSTOM_STATE", "discord_presence.custom_text", Converters.text, listOf("DISCORD_RPC.DISCORD_RP_CUSTOM_STATE")))
 
         add(hud("HEALTH_BAR", "status_bars.health", statusBar))
         add(hud("MANA_BAR", "status_bars.mana", statusBar))

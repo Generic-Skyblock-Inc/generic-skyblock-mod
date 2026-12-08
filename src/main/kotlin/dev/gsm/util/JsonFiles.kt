@@ -17,6 +17,8 @@ import java.security.MessageDigest
 import java.util.HexFormat
 
 object JsonFiles {
+    val compactJson = Json { ignoreUnknownKeys = true }
+
     val prettyJson = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
@@ -63,13 +65,17 @@ object JsonFiles {
         val temp = Files.createTempFile(directory, tempPrefix, ".tmp")
         try {
             Files.writeString(temp, content)
-            try {
-                Files.move(temp, path, ATOMIC_MOVE, REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, path, REPLACE_EXISTING)
-            }
+            moveReplacing(temp, path)
         } finally {
             Files.deleteIfExists(temp)
+        }
+    }
+
+    fun moveReplacing(source: Path, target: Path) {
+        try {
+            Files.move(source, target, ATOMIC_MOVE, REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source, target, REPLACE_EXISTING)
         }
     }
 

@@ -2,7 +2,7 @@ package dev.gsm.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.blaze3d.platform.FramerateLimitTracker;
-import dev.gsm.features.general.UnfocusedTweaks;
+import dev.gsm.features.general.ClientTweaks;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,6 +17,6 @@ abstract class FramerateLimitMixin {
 
     @ModifyReturnValue(method = "getFramerateLimit()I", at = @At("RETURN"))
     private int gsm$limitUnfocusedFps(int original) {
-        return UnfocusedTweaks.limitFramerate(original, minecraft.isWindowActive());
+        return ClientTweaks.limitFramerate(original, minecraft.isWindowActive());
     }
 }

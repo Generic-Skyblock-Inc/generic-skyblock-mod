@@ -13,12 +13,12 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
-import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
@@ -83,7 +83,7 @@ internal object ItemValueTooltip : Feature(
                 }
             }
             if (!craftCost.value && !estimatedValue.value && !obtainedDate.value) return@buildList
-            val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
+            val custom = SkyBlockItemData.tag(stack)
             val repo = if (craftCost.value || estimatedValue.value) NeuRepo.index else null
             val prices = MarketPrices(snapshot)
             val crafting = repo?.let { craftCalculator(it, prices, snapshot) }
@@ -108,7 +108,7 @@ internal object ItemValueTooltip : Feature(
 
     internal fun upgradedValue(stack: ItemStack, item: SkyBlockItemUtil.Metadata): UpgradedValue? {
         val id = item.id ?: return null
-        val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag() ?: return null
+        val custom = SkyBlockItemData.tag(stack) ?: return null
         val snapshot = GsmMod.prices.currentSnapshot()
         val repo = NeuRepo.index
         val prices = MarketPrices(snapshot)

@@ -1,5 +1,7 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 
 internal enum class CryptTrigger(val label: String) {
@@ -203,5 +205,34 @@ internal object ReadyParty {
 
     fun partySize(tabLines: List<String>): Int? = tabLines.firstNotNullOfOrNull { line ->
         partyHeader.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.toInt()
+    }
+}
+
+internal class DungeonDeathLog {
+    private val counts = linkedMapOf<String, Int>()
+
+    val deaths: Map<String, Int> get() = counts
+
+    fun observe(line: String, self: String): String? {
+        val name = victim(line, self) ?: return null
+        counts[name] = (counts[name] ?: 0) + 1
+        return name
+    }
+
+    fun lines(): List<HudLine> = counts.entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
+        .map { line(it.key, it.value) }
+
+    fun clear() = counts.clear()
+
+    companion object {
+        fun line(name: String, deaths: Int): HudLine = HudText.line(name, deaths.toString(), HudText.BAD)
+
+        private val death = Regex("""^☠ (?:\[[^]]+] )?(\w{1,16}) .*became a ghost\.$""")
+
+        fun victim(line: String, self: String): String? {
+            val name = death.matchEntire(line.trim())?.groupValues?.get(1) ?: return null
+            return if (name == "You") self else name
+        }
     }
 }

@@ -1,19 +1,20 @@
 package dev.gsm.features.general.configimport.sources
 
 import dev.gsm.core.feature.FeatureRegistry
-import dev.gsm.features.general.ButtonAnchor
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.ImportScreenSize
+import dev.gsm.features.general.configimport.PEST_SECTIONS
 import dev.gsm.features.general.configimport.PortableData
 import dev.gsm.features.general.configimport.PortableHotkey
 import dev.gsm.features.general.configimport.PortableInventoryButton
 import dev.gsm.features.general.configimport.PortableShortcut
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
@@ -27,6 +28,7 @@ import dev.gsm.features.general.configimport.jsRound
 import dev.gsm.features.general.configimport.keyName
 import dev.gsm.features.general.configimport.mouseName
 import dev.gsm.features.general.configimport.pathEndsWith
+import dev.gsm.features.inventory.ButtonAnchor
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -49,6 +51,17 @@ internal object NoFrillsSource : ConfigSource {
 
     private fun part(key: String, feature: String, vararg settings: String): List<Rule> =
         listOf(Rule(key, feature, Converters.ifTrue(true))) + settings.map { Rule(key, "$feature.$it") }
+
+    private fun joined(from: String, to: String, convert: Convert? = null): Rule = Rule(from, to, convert, merge = RuleMerge.COMBINE)
+
+    private fun questPart(key: String, vararg settings: String): List<Rule> =
+        part(key, "slayer", *settings) + joined(key, "slayer.quest_tracker", Converters.ifTrue(true))
+
+    private fun clientTweak(key: String, switch: String, vararg settings: String): List<Rule> =
+        part(key, "client_tweaks", *settings) + joined(key, "client_tweaks.$switch")
+
+    private fun bossPart(key: String, boss: String, vararg settings: String): List<Rule> =
+        part(key, "slayer", *settings) + Rule(key, "slayer.$boss", Converters.ifTrue(true))
 
     private fun flag(key: String, name: String, fallback: Boolean, to: String): Rule =
         Rule(known("$key.$name", fallback), to, { v, src, _ -> isOn(src, key) && v == true })
@@ -229,12 +242,12 @@ internal object NoFrillsSource : ConfigSource {
         fun alerting(v: Any?, slot: Int) = chatRules(v).filter { it.title.isNotEmpty() || it.sound }.getOrNull(slot - 1)
         return (1..3).flatMap { slot ->
             listOf(
-                Rule(from, "chat_rules.rule_${slot}_pattern", { v, _, _ -> hidden(v, slot)?.pattern ?: SKIP }),
-                Rule(from, "chat_rules.rule_${slot}_replacement", { v, _, _ -> if (hidden(v, slot) != null) "" else SKIP }),
-                Rule(from, "chat_rules.notify_${slot}_pattern", { v, _, _ -> alerting(v, slot)?.pattern ?: SKIP }),
-                Rule(from, "chat_rules.notify_${slot}_regex", { v, _, _ -> if (alerting(v, slot) != null) true else SKIP }),
-                Rule(from, "chat_rules.notify_${slot}_title", { v, _, _ -> alerting(v, slot)?.title ?: SKIP }),
-                Rule(from, "chat_rules.notify_${slot}_sound", { v, _, _ -> alerting(v, slot)?.sound ?: SKIP }),
+                Rule(from, "chat_ruleset.rule_${slot}_pattern", { v, _, _ -> hidden(v, slot)?.pattern ?: SKIP }),
+                Rule(from, "chat_ruleset.rule_${slot}_replacement", { v, _, _ -> if (hidden(v, slot) != null) "" else SKIP }),
+                Rule(from, "chat_ruleset.notify_${slot}_pattern", { v, _, _ -> alerting(v, slot)?.pattern ?: SKIP }),
+                Rule(from, "chat_ruleset.notify_${slot}_regex", { v, _, _ -> if (alerting(v, slot) != null) true else SKIP }),
+                Rule(from, "chat_ruleset.notify_${slot}_title", { v, _, _ -> alerting(v, slot)?.title ?: SKIP }),
+                Rule(from, "chat_ruleset.notify_${slot}_sound", { v, _, _ -> alerting(v, slot)?.sound ?: SKIP }),
             )
         }
     }
@@ -349,9 +362,6 @@ internal object NoFrillsSource : ConfigSource {
     private val bossTimerElements = goldorElements + listOf("padTimerElement", "spiritBearTimerElement")
 
     override val rules: List<Rule> = buildList {
-        addAll(core("autoSprint", "auto_sprint"))
-        add(flag("autoSprint", "waterCheck", false, "auto_sprint.stop_in_water"))
-
         addAll(core("slotBinding", "slot_binding"))
         add(bind("slotBinding", "keybind", "slot_binding.bind_key"))
         add(color("slotBinding", "boundColor", "slot_binding.bound_color"))
@@ -451,7 +461,9 @@ internal object NoFrillsSource : ConfigSource {
             if (buttons.isNotEmpty()) buttons.all { it["inventoryOnly"] == true } else SKIP
         })
 
-        addAll(core("chatRules", "chat_rules"))
+        add(Rule("chatRules", "chat_ruleset", Converters.ifTrue(true)))
+        add(joined("chatRules", "chat_ruleset.notifications"))
+        add(joined("chatRules", "chat_ruleset.message_rules"))
         addAll(chatRuleSlots())
 
         addAll(part("chatTweaks", "chat_tools"))
@@ -486,8 +498,8 @@ internal object NoFrillsSource : ConfigSource {
         add(shownOnly("skillTrackerElement", "skill_progress"))
         addAll(position(listOf("skillTrackerElement"), "skill_progress.hud"))
 
-        addAll(core("noLoadingScreen", "loading_tweaks", "loading_tweaks.skip_world_loading"))
-        addAll(part("noFrontPerspective", "camera_tweaks", "skip_front_camera"))
+        addAll(clientTweak("noLoadingScreen", "skip_loading_screens", "skip_world_loading"))
+        addAll(clientTweak("noFrontPerspective", "camera", "skip_front_camera"))
         addAll(part("middleClickFix", "input_tweaks", "middle_click_fix"))
         addAll(part("hotbarScrollLock", "input_tweaks", "no_hotbar_wrap"))
         addAll(part("noCursorReset", "input_tweaks", "save_cursor"))
@@ -504,10 +516,10 @@ internal object NoFrillsSource : ConfigSource {
             if (isOn(src, "tooltipScale") && src[tooltipScaleMode] == "Custom" && n != null) n else SKIP
         })
 
-        addAll(core("unfocusedTweaks", "unfocused_tweaks"))
-        add(flag("unfocusedTweaks", "muteSounds", false, "unfocused_tweaks.mute_audio"))
-        add(flag("unfocusedTweaks", "limitFps", false, "unfocused_tweaks.limit_fps"))
-        add(value("unfocusedTweaks", "fpsLimit", 20.0, "unfocused_tweaks.fps_limit") { v, _, _ ->
+        addAll(clientTweak("unfocusedTweaks", "unfocused"))
+        add(flag("unfocusedTweaks", "muteSounds", false, "client_tweaks.mute_audio"))
+        add(flag("unfocusedTweaks", "limitFps", false, "client_tweaks.limit_fps"))
+        add(value("unfocusedTweaks", "fpsLimit", 20.0, "client_tweaks.fps_limit") { v, _, _ ->
             val n = finiteNumber(v)
             if (n != null && n > 0.0) n else SKIP
         })
@@ -523,7 +535,7 @@ internal object NoFrillsSource : ConfigSource {
         add(value("soundBlocker", "data", null, "sound_blocker.sounds", blockedSounds))
         addAll(flagOn("soundBlocker", "angryEnderman", false, "slayer_cleanup", "mute_enderman_sounds"))
         addAll(flagOn("soundBlocker", "reindrakeGifts", false, "fishing_cleanup", "mute_reindrake_gifts"))
-        add(flag("soundBlocker", "composter", false, "composter.mute_composter_sounds"))
+        add(flag("soundBlocker", "composter", false, "composter_menu.mute_composter_sounds"))
         addAll(part("muteEnderman", "slayer_cleanup", "mute_enderman_sounds"))
         addAll(part("muteDrake", "fishing_cleanup", "mute_reindrake_gifts"))
 
@@ -676,26 +688,28 @@ internal object NoFrillsSource : ConfigSource {
         add(value("kuudraChestValue", "petBonus", 0.0, "kuudra_profit.kuudra_pet_bonus", Converters.num))
         addAll(part("vesuviusSolver", "kuudra_profit", "vesuvius_solver"))
 
-        addAll(part("bossHighlight", "slayer_boss_fight", "highlight_boss"))
-        add(color("bossHighlight", "outlineColor", "slayer_boss_fight.boss_color"))
-        addAll(part("slayerMinibossHighlight", "slayer_boss_fight", "highlight_miniboss"))
-        add(color("slayerMinibossHighlight", "outlineColor", "slayer_boss_fight.miniboss_color"))
-        addAll(part("slayerMinibossAlert", "slayer_boss_fight", "miniboss_alert"))
-        for (key in slayerElements) add(shownOnly(key, "slayer_boss_fight"))
-        addAll(position(slayerElements, "slayer_boss_fight.boss_hud"))
-        addAll(part("pillarAlert", "inferno_slayer", "blaze_helpers"))
+        addAll(part("bossHighlight", "slayer", "highlight_boss"))
+        add(color("bossHighlight", "outlineColor", "slayer.boss_color"))
+        addAll(part("slayerMinibossHighlight", "slayer", "highlight_miniboss"))
+        add(color("slayerMinibossHighlight", "outlineColor", "slayer.miniboss_color"))
+        addAll(part("slayerMinibossAlert", "slayer", "miniboss_alert"))
+        for (key in slayerElements) add(shownOnly(key, "slayer"))
+        addAll(position(slayerElements, "slayer.boss_hud"))
+        addAll(bossPart("pillarAlert", "inferno_slayer", "blaze_helpers"))
         addAll(part("noAttunementSpam", "slayer_cleanup", "hide_attunement_spam"))
         addAll(part("noSlayerBossParticles", "slayer_cleanup", "hide_boss_particles"))
-        addAll(part("killTimer", "slayer_tracker", "kill_time_message"))
-        addAll(part("spawnTimer", "slayer_tracker", "spawn_time_message"))
-        addAll(part("spawnAlert", "slayer_tracker", "spawn_alert"))
-        addAll(part("cocoonAlert", "slayer_tracker", "cocoon_alert"))
-        add(shownOnly("slayerCocoonTimerElement", "slayer_tracker"))
-        add(shown("slayerCocoonTimerElement", "slayer_tracker.cocoon_alert"))
-        addAll(part("eggHitsDisplay", "tarantula_slayer", "egg_sac_hits"))
-        addAll(part("beaconTracer", "voidgloom_slayer", "voidgloom_helpers"))
-        add(color("beaconTracer", "color", "voidgloom_slayer.beacon_color"))
-        addAll(part("iceAlert", "riftstalker_slayer", "holy_ice_alert"))
+        addAll(questPart("killTimer", "kill_time_message"))
+        addAll(questPart("spawnTimer", "spawn_time_message"))
+        addAll(questPart("spawnAlert"))
+        add(Rule("spawnAlert", "slayer.spawn_and_kill_popups", Converters.ifTrue(true)))
+        addAll(questPart("cocoonAlert", "cocoon_alert"))
+        add(shownOnly("slayerCocoonTimerElement", "slayer"))
+        add(shownOnly("slayerCocoonTimerElement", "slayer.quest_tracker").copy(merge = RuleMerge.COMBINE))
+        add(shown("slayerCocoonTimerElement", "slayer.cocoon_alert"))
+        addAll(bossPart("eggHitsDisplay", "tarantula_slayer", "egg_sac_hits"))
+        addAll(bossPart("beaconTracer", "voidgloom_slayer", "voidgloom_helpers"))
+        add(color("beaconTracer", "color", "slayer.beacon_color"))
+        addAll(bossPart("iceAlert", "riftstalker_slayer", "holy_ice_alert"))
 
         addAll(part("abilityAlert", "pickaxe_ability", "ready_alert"))
         add(shownOnly("pickaxeAbilityTimerElement", "pickaxe_ability"))
@@ -714,12 +728,13 @@ internal object NoFrillsSource : ConfigSource {
         add(bind("mouseLock", "keybind", "farming_mouse_lock.lock_key"))
         addAll(core("shroomHighlight", "glowing_mushrooms"))
         add(color("shroomHighlight", "color", "glowing_mushrooms.color"))
-        addAll(core("plotBorders", "garden_plots"))
-        add(flag("plotBorders", "infested", false, "garden_plots.infested_borders"))
-        add(flag("plotBorders", "current", false, "garden_plots.current_border"))
-        add(color("plotBorders", "infestedColor", "garden_plots.infested_color"))
-        add(color("plotBorders", "currentColor", "garden_plots.border_color"))
-        addAll(part("vacuumSolver", "garden_plots", "vacuum_guess"))
+        add(flag("plotBorders", "current", false, "plot_borders"))
+        add(color("plotBorders", "currentColor", "plot_borders.border_color"))
+        addAll(PEST_SECTIONS.rules("plotBorders", listOf("pest_finder")))
+        add(joined("plotBorders", "pests.vacuum_guess", { v, src, _ -> v == true && src["vacuumSolver"] != false }))
+        add(flag("plotBorders", "infested", false, "pests.infested_borders").copy(merge = RuleMerge.COMBINE))
+        add(color("plotBorders", "infestedColor", "pests.infested_color"))
+        addAll(PEST_SECTIONS.rules("vacuumSolver", listOf("vacuum_guess", "pest_finder")))
         addAll(core("wateringHelper", "watering_helper"))
         add(flag("wateringHelper", "betterVisibility", true, "watering_helper.water_labels"))
         add(flag("wateringHelper", "hideParticles", false, "watering_helper.hide_watering_particles"))

@@ -13,7 +13,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.SecretWaypointLogic.CollectedSecrets
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretRoom
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretType
-import dev.gsm.features.general.FairySoulsLogic
+import dev.gsm.features.render.FairySoulsLogic
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox

@@ -15,9 +15,8 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.formatDecimal
 import net.minecraft.client.Minecraft
-import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.abs
 
 @GsmFeature
@@ -30,10 +29,6 @@ internal object YawAndPitch : Feature(
     ))
     private val angleHints = toggle("angle_hints", "Crop Angle Hints", true)
 
-    private val decimals = NumberFormat.getNumberInstance(Locale.US).apply {
-        minimumFractionDigits = 2
-        maximumFractionDigits = 2
-    }
     private val heldTool = HeldToolSampler()
 
     init {
@@ -52,8 +47,8 @@ internal object YawAndPitch : Feature(
         val pitch = player.xRot
         val lines = buildList {
             if (!angleHints.value) {
-                add(plainAngleLine("Yaw", decimals.format(yaw)))
-                add(plainAngleLine("Pitch", decimals.format(pitch)))
+                add(plainAngleLine("Yaw", formatDecimal(yaw, 2, 2)))
+                add(plainAngleLine("Pitch", formatDecimal(pitch, 2, 2)))
                 return@buildList
             }
             val target = FarmingStatsLogic.optimalAngles(crop)
@@ -81,8 +76,8 @@ internal object YawAndPitch : Feature(
         val sign = if (offset > 0) "+" else ""
         return HudLine(listOf(
             HudSpan("$label: ", HudText.LABEL),
-            HudSpan(decimals.format(value), HudText.VALUE),
-            HudSpan(" ($sign${decimals.format(offset)})", color),
+            HudSpan(formatDecimal(value, 2, 2), HudText.VALUE),
+            HudSpan(" ($sign${formatDecimal(offset, 2, 2)})", color),
         ))
     }
 

@@ -15,6 +15,7 @@ import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiScroll
 import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ColorUtil
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -215,7 +216,7 @@ internal class ProfileViewerScreen(
         val faceSize = 36f
         val faceOuter = UiRect(identity.x + 9f, identity.y + if (sbLevel != null) 11f else 12f, faceSize, faceSize)
         val levelColor = sbLevel?.let(ProfileColors::skyBlockLevel) ?: UiTheme.outline
-        draw.outlined(faceOuter, UiTheme.input, ProfileColors.withAlpha(levelColor, 0xAA), 6f)
+        draw.outlined(faceOuter, UiTheme.input, ColorUtil.withAlpha(levelColor, 0xAA), 6f)
         overlay.face(skin, faceOuter.inset(2.5f))
 
         val infoX = faceOuter.right + 9f
@@ -285,7 +286,7 @@ internal class ProfileViewerScreen(
             val selected = entry == page && navEnabled
             val hovered = navEnabled && draw.hovered(row)
             when {
-                selected -> draw.outlined(row, UiTheme.accent(0x22), ProfileColors.withAlpha(UiTheme.accent, 0x55), UiTheme.controlRadius)
+                selected -> draw.outlined(row, UiTheme.accent(0x22), ColorUtil.withAlpha(UiTheme.accent, 0x55), UiTheme.controlRadius)
                 hovered -> draw.fill(row, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.controlRadius)
             }
             val iconBox = UiRect(row.x + 8f, row.cy - 11f, 22f, 22f)
@@ -296,13 +297,13 @@ internal class ProfileViewerScreen(
             )
             overlay.item(ProfileIcons.page(entry, view, repo), iconBox, iconSize = 15f)
             val textColor = when {
-                !navEnabled -> ProfileColors.withAlpha(UiTheme.muted, 0x80)
+                !navEnabled -> ColorUtil.withAlpha(UiTheme.muted, 0x80)
                 selected -> UiTheme.text
                 hovered -> UiTheme.text
                 else -> UiTheme.secondary
             }
             draw.text(entry.label, iconBox.right + 8f, row.cy, textColor, 13f, maxWidth = (row.right - iconBox.right - 26f).coerceAtLeast(0f), strong = selected)
-            draw.textRight("${index + 1}", row.right - 9f, row.cy, if (selected) UiTheme.accent else ProfileColors.withAlpha(UiTheme.muted, 0x80), 10.5f, mono = true)
+            draw.textRight("${index + 1}", row.right - 9f, row.cy, if (selected) UiTheme.accent else ColorUtil.withAlpha(UiTheme.muted, 0x80), 10.5f, mono = true)
             if (navEnabled) hits += HitTarget(row) { selectPage(entry) }
             y += navRowH + 4f
         }
@@ -329,7 +330,7 @@ internal class ProfileViewerScreen(
             editBtnBox = UiRect(right - controlH, cy - controlH / 2f, controlH, controlH)
             val editHover = draw.hovered(editBtnBox)
             when {
-                editingOverview -> draw.outlined(editBtnBox, UiTheme.accent(0x28), ProfileColors.withAlpha(UiTheme.accent, 0x80), UiTheme.controlRadius)
+                editingOverview -> draw.outlined(editBtnBox, UiTheme.accent(0x28), ColorUtil.withAlpha(UiTheme.accent, 0x80), UiTheme.controlRadius)
                 editHover -> draw.fill(editBtnBox, if (draw.pressed) UiTheme.pressed else UiTheme.hover, UiTheme.controlRadius)
             }
             draw.icon(
@@ -459,10 +460,10 @@ internal class ProfileViewerScreen(
     private fun drawCenteredStatus(draw: UiDraw, bodyArea: UiRect, title: String, subtitle: String, isError: Boolean, showRetry: Boolean) {
         val h = if (showRetry) 144f else 112f
         val card = UiRect(bodyArea.cx - 180f, bodyArea.cy - h / 2f, 360f, h)
-        draw.outlined(card, UiTheme.raised, if (isError) ProfileColors.withAlpha(UiTheme.error, 0x60) else UiTheme.divider, UiTheme.panelRadius)
+        draw.outlined(card, UiTheme.raised, if (isError) ColorUtil.withAlpha(UiTheme.error, 0x60) else UiTheme.divider, UiTheme.panelRadius)
         val iconCircle = UiRect(card.cx - 16f, card.y + 18f, 32f, 32f)
         val tint = if (isError) UiTheme.error else UiTheme.muted
-        draw.outlined(iconCircle, ProfileColors.withAlpha(tint, 0x22), ProfileColors.withAlpha(tint, 0x60), 16f)
+        draw.outlined(iconCircle, ColorUtil.withAlpha(tint, 0x22), ColorUtil.withAlpha(tint, 0x60), 16f)
         draw.icon(if (isError) UiIcon.CLOSE else UiIcon.USERS, iconCircle.cx, iconCircle.cy, tint, 14f)
         draw.centered(title, UiRect(card.x + 14f, card.y + 58f, card.w - 28f, 22f), if (isError) UiTheme.error else UiTheme.text, 14f, strong = true)
         draw.centered(subtitle, UiRect(card.x + 14f, card.y + 82f, card.w - 28f, 18f), UiTheme.muted, 11.5f)

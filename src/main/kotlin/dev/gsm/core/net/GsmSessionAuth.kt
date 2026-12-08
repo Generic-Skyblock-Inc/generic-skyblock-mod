@@ -19,7 +19,6 @@ import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
@@ -45,10 +44,7 @@ internal fun interface GsmHttpTransport {
 }
 
 internal class JavaGsmHttpTransport : GsmHttpTransport, AutoCloseable {
-    private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .build()
+    private val client = newHttpClient()
 
     override fun send(method: String, uri: URI, headers: Map<String, String>, body: String?): HttpReply {
         val publisher = if (body == null) HttpRequest.BodyPublishers.noBody()

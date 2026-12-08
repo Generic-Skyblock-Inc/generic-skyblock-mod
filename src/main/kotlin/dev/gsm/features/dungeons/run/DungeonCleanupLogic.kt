@@ -140,11 +140,7 @@ internal enum class DungeonClutter(val label: String) {
     HEALER_ORB("healer orbs"),
     SUPERBOOM("superboom tnt"),
     PREMIUM_FLESH("premium flesh"),
-    JOURNAL("journal entries");
-
-    companion object {
-        fun fromLabel(label: String): DungeonClutter? = entries.firstOrNull { it.label == label }
-    }
+    JOURNAL("journal entries"),
 }
 
 internal object DungeonClutterRules {

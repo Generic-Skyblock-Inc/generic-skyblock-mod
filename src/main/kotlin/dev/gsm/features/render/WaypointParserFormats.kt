@@ -1,7 +1,7 @@
 package dev.gsm.features.render
 
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -41,7 +41,6 @@ internal object WaypointFormats {
     private const val SKYBLOCKER_ORDERED_PREFIX = "[Skyblocker::OrderedWaypoints::v1]"
     private const val SKYBLOCKER_ALPHA = 0.5
     private const val MAX_NAME_NESTING = 16
-    private val json = Json { ignoreUnknownKeys = true }
 
     data class Imported(val format: WaypointFormat, val groups: List<WaypointGroup>)
 
@@ -278,7 +277,7 @@ internal object WaypointFormats {
     }
 
     private fun parse(text: String): JsonElement = try {
-        json.parseToJsonElement(text)
+        JsonFiles.compactJson.parseToJsonElement(text)
     } catch (_: SerializationException) {
         throw IllegalArgumentException("unknown waypoint format")
     }

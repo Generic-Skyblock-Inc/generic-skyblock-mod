@@ -7,6 +7,8 @@ import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockCalculator
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatRemaining
+import dev.gsm.util.perHour
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import kotlin.math.roundToLong
@@ -82,9 +84,7 @@ internal object WinterLogic {
 
         fun icePerHour(now: Long): Long? {
             val started = startedAt ?: return null
-            val elapsed = now - started
-            if (elapsed < MIN_RATE_MS) return null
-            return ice * HOUR_MS / elapsed
+            return perHour(ice, now - started, MIN_RATE_MS)
         }
 
         fun lines(now: Long): List<HudLine> {
@@ -110,7 +110,6 @@ internal object WinterLogic {
         }
     }
 
-    private const val HOUR_MS = 3_600_000L
     private const val MIN_RATE_MS = 60_000L
     private const val TOP_TREASURES = 5
 

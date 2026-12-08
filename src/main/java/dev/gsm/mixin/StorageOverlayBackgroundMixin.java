@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.overlay.StorageOverlay;
+import dev.gsm.features.inventory.StorageOverlay;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;

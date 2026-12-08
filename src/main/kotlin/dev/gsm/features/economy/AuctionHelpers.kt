@@ -14,7 +14,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AuctionHelpersLogic.OwnAuction
 import dev.gsm.features.economy.MarketOverlayLogic.AuctionStatus
 import dev.gsm.features.economy.MarketOverlayLogic.Menu
-import dev.gsm.features.render.ContainerSearch
+import dev.gsm.features.inventory.ContainerSearch
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.AbstractSignEditScreenAccess
 import dev.gsm.ui.hud.HudLine
@@ -24,6 +24,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatInteger
 import kotlinx.serialization.builtins.ListSerializer
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
@@ -31,8 +32,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.sounds.SoundEvents
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object AuctionHelpers : Feature(
@@ -69,7 +68,6 @@ internal object AuctionHelpers : Feature(
             emptyList(),
         )
     }
-    private val coins = NumberFormat.getIntegerInstance(Locale.US)
     private var auctions: List<OwnAuction>? = null
     private var createBinItem: Pair<String, Int>? = null
     private var pendingUnderbid: Long? = null
@@ -193,7 +191,7 @@ internal object AuctionHelpers : Feature(
 
     private fun copy(client: Minecraft, underbid: Long) {
         client.keyboardHandler.setClipboard(underbid.toString())
-        ClientFeedback.sendClientMessage("copied ${coins.format(underbid)}")
+        ClientFeedback.sendClientMessage("copied ${formatInteger(underbid)}")
     }
 
     private fun fillSign(client: Minecraft, screen: AbstractSignEditScreen) {

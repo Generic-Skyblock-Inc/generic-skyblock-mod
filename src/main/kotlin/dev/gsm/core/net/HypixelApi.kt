@@ -116,10 +116,7 @@ internal object BoundedBody {
 }
 
 internal class JavaHttpTransport : HttpTransport, AutoCloseable {
-    private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .build()
+    private val client = newHttpClient()
 
     override fun send(uri: URI, headers: Map<String, String>): HttpReply {
         val builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET()
@@ -221,6 +218,29 @@ internal class RateGate(private val clock: () -> Long) {
         val until = if (now > Long.MAX_VALUE - wait) Long.MAX_VALUE else now + wait
         blockedUntil = maxOf(blockedUntil, until)
     }
+}
+
+private class ResponseCache(private val maxEntries: Int, private val clock: () -> Long) {
+    private class Entry(val value: JsonObject, val storedAt: Long, val authorization: String?)
+
+    private val entries = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?): Boolean = size > maxEntries
+    }
+
+    @Synchronized
+    fun get(key: String, maxAgeMs: Long, authorization: String? = null): JsonObject? {
+        val entry = entries[key] ?: return null
+        if (entry.authorization != authorization || clock() - entry.storedAt !in 0 until maxAgeMs) return null
+        return entry.value
+    }
+
+    @Synchronized
+    fun put(key: String, value: JsonObject, authorization: String? = null) {
+        entries[key] = Entry(value, clock(), authorization)
+    }
+
+    @Synchronized
+    fun clear() = entries.clear()
 }
 
 internal class HypixelApi(

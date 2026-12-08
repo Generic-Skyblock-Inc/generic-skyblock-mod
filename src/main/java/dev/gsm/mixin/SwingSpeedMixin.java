@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import dev.gsm.features.general.Viewmodel;
+import dev.gsm.features.render.Viewmodel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;

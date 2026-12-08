@@ -10,7 +10,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.crimson.KuudraChestProfit
-import dev.gsm.features.general.SackParser
+import dev.gsm.features.hud.SackParser
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawChestHeader
 import dev.gsm.util.formatCoins

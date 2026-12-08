@@ -18,7 +18,7 @@ import java.io.IOException
 
 @GsmFeature
 internal object CommandAliases : Feature(
-    "command_aliases", "Command Aliases", "short commands you type that run a longer one", Category.CHAT,
+    "command_aliases", "Command Aliases", "short commands you type that run a longer one", Category.GENERAL,
 ) {
     private val logger = LoggerFactory.getLogger(CommandAliases::class.java)
     val aliases by lazy { ShortcutRegistry(GsmPaths.default.let { paths -> paths.resolveFile(paths.shortcutsFile) }) }

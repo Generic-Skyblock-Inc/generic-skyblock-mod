@@ -1,9 +1,9 @@
 package dev.gsm.features.events
 
-import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -68,7 +68,7 @@ internal object BingoCardLogic {
     private const val HIDDEN_COMMUNITY = "This goal will be revealed when it hits Tier IV."
     private val goalComplete = Regex("""^BINGO GOAL COMPLETE! (.+)$""")
 
-    fun parseTips(content: String): Tips = Tips(SkyHanniRepo.json.decodeFromString<TipsJson>(content).tips)
+    fun parseTips(content: String): Tips = Tips(JsonFiles.compactJson.decodeFromString<TipsJson>(content).tips)
 
     fun goal(slot: Int, rawName: String, rawLore: List<String>): Goal? {
         val lore = rawLore.map { stripFormatting(it).trim() }

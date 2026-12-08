@@ -15,11 +15,10 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object FishingFestival : Feature(
@@ -29,7 +28,6 @@ internal object FishingFestival : Feature(
     private val hud = hud("festival_hud", "Festival Sharks", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("sharks: 500 (50 100 150 200)"))
 
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val sharks = FestivalSharks()
     private var fishedAt: Long? = null
 
@@ -74,10 +72,10 @@ internal object FishingFestival : Feature(
 
     private fun sharksLine(total: Int, counts: List<Int>): HudLine {
         val breakdown = FestivalSharks.SHARKS.zip(counts).flatMapIndexed { index, (shark, count) ->
-            listOfNotNull(HudSpan(" ", HudText.LABEL).takeIf { index > 0 }, HudSpan(numbers.format(count), sharkColor(shark)))
+            listOfNotNull(HudSpan(" ", HudText.LABEL).takeIf { index > 0 }, HudSpan(formatInteger(count), sharkColor(shark)))
         }
         return HudLine(
-            HudText.line("sharks", numbers.format(total), HudText.AQUA).spans +
+            HudText.line("sharks", formatInteger(total), HudText.AQUA).spans +
                 HudSpan(" (", HudText.MUTED) + breakdown + HudSpan(")", HudText.MUTED),
         )
     }
@@ -89,7 +87,7 @@ internal object FishingFestival : Feature(
         else -> UNCOMMON_COLOR
     }
 
-    private fun breakdown(): String = FestivalSharks.SHARKS.joinToString(" ") { numbers.format(sharks.count(it)) }
+    private fun breakdown(): String = FestivalSharks.SHARKS.joinToString(" ") { formatInteger(sharks.count(it)) }
 
     private fun fishedRecently(now: Long): Boolean = fishedAt?.let { now - it <= VISIBLE_AFTER_FISHING_MS } == true
 

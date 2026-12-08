@@ -18,7 +18,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.crimson.CrimsonIsleParser
 import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
 import dev.gsm.features.crimson.CrimsonIsleParser.Tier
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -26,6 +26,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -100,7 +101,6 @@ internal object TrophyFish : Feature(
     private var activeKey: String? = null
     private var ticks = 0
     private val session = CrimsonIsleParser()
-    private val numbers = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US)
 
     init {
         FishingSessionState.ensureSubscribed()
@@ -312,7 +312,7 @@ internal object TrophyFish : Feature(
                 val prefix = if (i == 0) "" else "  "
                 listOf(HudSpan("$prefix${r.label}: ", HudText.LABEL), HudSpan("${totals[r] ?: 0}", r.color))
             }),
-            HudText.line("Magmafish", numbers.format(magmafish), HudText.COINS),
+            HudText.line("Magmafish", formatInteger(magmafish), HudText.COINS),
         )
     }
 

@@ -1,8 +1,8 @@
 package dev.gsm.mixin;
 
 import dev.gsm.core.event.InteractionHooks;
-import dev.gsm.features.general.SlotLock;
-import dev.gsm.features.general.Viewmodel;
+import dev.gsm.features.inventory.SlotLock;
+import dev.gsm.features.render.Viewmodel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;

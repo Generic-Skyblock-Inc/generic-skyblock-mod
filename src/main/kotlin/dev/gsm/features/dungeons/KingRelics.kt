@@ -24,6 +24,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.builtins.serializer
@@ -176,7 +177,7 @@ internal object KingRelics : Feature(
             iterator.remove()
             placedRelics.add(dragon)
             val elapsedMs = (nowMs() - pickup.pickedAtMs).coerceAtLeast(0L)
-            val elapsed = formatTerminalSeconds(elapsedMs)
+            val elapsed = formatSecondsHundredths(elapsedMs)
             val isOwn = self != null && pickup.player.equals(self, ignoreCase = true)
             var pbSuffix = ""
             if (isOwn && relicPbsEnabled.value && elapsedMs > 0L) {
@@ -189,8 +190,8 @@ internal object KingRelics : Feature(
                 }
                 pbSuffix = when {
                     prev == null -> ", first pb"
-                    isNew -> ", new pb, was ${formatTerminalSeconds(prev)}"
-                    else -> ", pb ${formatTerminalSeconds(prev)}"
+                    isNew -> ", new pb, was ${formatSecondsHundredths(prev)}"
+                    else -> ", pb ${formatSecondsHundredths(prev)}"
                 }
                 ClientFeedback.sendClientMessage("${dragon.label.lowercase()} relic placed in $elapsed$pbSuffix")
             }

@@ -17,6 +17,8 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ShortTimeUnit
+import dev.gsm.util.formatShortDurationToMinutes
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
@@ -99,7 +101,7 @@ internal object KingTalisman : Feature(
     }
 
     private fun timing(row: Row): List<HudSpan> {
-        val time = KingTalismanLogic.shortDuration(row.untilMs)
+        val time = formatShortDurationToMinutes(row.untilMs, ShortTimeUnit.HOURS)
         return if (row.active) listOf(HudSpan("now", HudText.GOOD), HudSpan(" ($time left)", HudText.MUTED))
         else listOf(HudSpan("in $time", HudText.WARN))
     }

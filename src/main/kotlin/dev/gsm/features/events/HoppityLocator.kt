@@ -2,6 +2,7 @@ package dev.gsm.features.events
 
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import net.minecraft.core.BlockPos
@@ -154,7 +155,7 @@ internal object HoppityEggLocations {
     fun hitmanSlotCosts(): List<Long> = file.value?.hitmanSlotCosts.orEmpty()
 
     fun parse(content: String): Data {
-        val constant = SkyHanniRepo.json.decodeFromString<Constant>(content)
+        val constant = JsonFiles.compactJson.decodeFromString<Constant>(content)
         val eggs = constant.apiEggLocations.mapValues { (_, eggs) -> eggs.values.mapNotNull(::position) }
         return Data(eggs, constant.hitmanCosts.filter { it > 0 })
     }

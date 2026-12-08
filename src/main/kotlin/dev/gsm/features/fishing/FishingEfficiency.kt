@@ -13,10 +13,10 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ActiveClock
+import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import dev.gsm.util.perHour
 import net.minecraft.client.Minecraft
-import java.text.NumberFormat
 import java.util.Locale
 
 @GsmFeature
@@ -27,7 +27,6 @@ internal object FishingEfficiency : Feature(
         "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
     ))
 
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val counts = EfficiencyCounts()
     private val clock = ActiveClock(PAUSE_AFTER_MS)
     private val reels = ReelWatch()
@@ -78,8 +77,8 @@ internal object FishingEfficiency : Feature(
     )
 
     private fun rateLine(label: String, perHour: Long?, total: Int): HudLine {
-        val rate = perHour?.let { HudSpan("${numbers.format(it)}/h ", HudText.AQUA) }
-        return HudLine(listOfNotNull(HudSpan("$label: ", HudText.LABEL), rate, HudSpan("(${numbers.format(total)})", HudText.MUTED)))
+        val rate = perHour?.let { HudSpan("${formatInteger(it)}/h ", HudText.AQUA) }
+        return HudLine(listOfNotNull(HudSpan("$label: ", HudText.LABEL), rate, HudSpan("(${formatInteger(total)})", HudText.MUTED)))
     }
 
     private fun doubleHookLine(percent: Double): HudLine =

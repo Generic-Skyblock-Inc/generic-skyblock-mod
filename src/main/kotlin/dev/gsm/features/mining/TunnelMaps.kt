@@ -9,9 +9,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.InputUtil
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -88,7 +89,7 @@ internal object TunnelMaps : Feature(
         WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitPolyline(this, current.points, current.color, lineWidth = pathWidth.value.toFloat())
         }
-        MiningWaypointRender.render(event, listOf(current.goal), MiningWaypointRender.Style.BOX, beacon = true)
+        WaypointMarks.render(event, listOf(current.goal), WaypointMarks.Style.BOX, beacon = true)
     }
 
     private fun clear() {

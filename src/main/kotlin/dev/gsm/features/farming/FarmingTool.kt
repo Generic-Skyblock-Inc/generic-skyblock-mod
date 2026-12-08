@@ -1,8 +1,8 @@
 package dev.gsm.features.farming
 
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
-import net.minecraft.core.component.DataComponents
 import net.minecraft.world.item.ItemStack
 
 internal data class HeldFarmingTool(val key: String?, val crop: Crop?, val counter: Long?)
@@ -17,7 +17,7 @@ internal object FarmingTool {
     }
 
     private fun counter(stack: ItemStack): Long? {
-        val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag() ?: return null
+        val custom = SkyBlockItemData.tag(stack) ?: return null
         return counterKeys.firstNotNullOfOrNull { key -> custom.getLong(key).orElse(null) }
     }
 }

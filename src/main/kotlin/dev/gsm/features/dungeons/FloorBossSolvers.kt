@@ -16,8 +16,6 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.dungeons.boss.GuardianHealthParser
-import dev.gsm.features.dungeons.boss.StormTimers
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -26,6 +24,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
@@ -318,11 +317,11 @@ internal object FloorBossSolvers : Feature(
             runCatching { crystalPbs.save(stored) }
         }
         if (maxorCrystalAlert.value) {
-            val formatted = formatTerminalSeconds(elapsedMs)
+            val formatted = formatSecondsHundredths(elapsedMs)
             val suffix = when {
                 prev == null -> ", first pb"
-                isNewPb -> ", new pb, was ${formatTerminalSeconds(prev)}"
-                else -> ", pb ${formatTerminalSeconds(prev)}"
+                isNewPb -> ", new pb, was ${formatSecondsHundredths(prev)}"
+                else -> ", pb ${formatSecondsHundredths(prev)}"
             }
             ClientFeedback.sendClientMessage("crystal placed in $formatted$suffix")
         }

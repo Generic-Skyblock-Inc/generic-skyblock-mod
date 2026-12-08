@@ -1,8 +1,6 @@
 package dev.gsm.features.mining
 
 import dev.gsm.features.events.SkyBlockCalendar
-import dev.gsm.util.ShortTimeUnit
-import dev.gsm.util.formatShortDuration
 import dev.gsm.util.stripFormatting
 import net.minecraft.world.phys.Vec3
 
@@ -46,11 +44,6 @@ internal object KingTalismanLogic {
     fun nextMissing(nowMs: Long, visited: Collection<String>): Row? = rows(nowMs, visited).firstOrNull { !it.visited }
 
     fun isTalismanReceived(raw: String): Boolean = stripFormatting(raw).trim() == TALISMAN_MESSAGE
-
-    fun shortDuration(millis: Long): String {
-        val seconds = millis.coerceAtLeast(0) / 1000
-        return if (seconds < 60) "${seconds}s" else formatShortDuration(seconds, ShortTimeUnit.HOURS, ShortTimeUnit.MINUTES)
-    }
 
     private const val KING_DAY_OFFSET = 5
 }

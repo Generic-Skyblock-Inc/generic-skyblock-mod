@@ -3,7 +3,7 @@ package dev.gsm.features.economy
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuItemIds
-import dev.gsm.core.repo.SkyHanniRepo
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -63,7 +63,7 @@ internal data class ItemValueRules(
         val NONE = ItemValueRules()
 
         fun parseItems(content: String): ItemValueRules {
-            val root = SkyHanniRepo.json.decodeFromString<ItemsJson>(content)
+            val root = JsonFiles.compactJson.decodeFromString<ItemsJson>(content)
             val data = root.valueCalculationData
             return ItemValueRules(
                 alwaysActiveEnchants = data.alwaysActiveEnchants,
@@ -75,7 +75,7 @@ internal data class ItemValueRules(
         }
 
         fun parseStackingEnchants(content: String): Set<String> {
-            val names = SkyHanniRepo.json.decodeFromString<EnchantsJson>(content).stacking
+            val names = JsonFiles.compactJson.decodeFromString<EnchantsJson>(content).stacking
                 .map { (key, enchant) -> enchant.nbtName?.takeIf(String::isNotBlank) ?: key }
                 .toSet()
             require(names.isNotEmpty()) { "No stacking enchants" }

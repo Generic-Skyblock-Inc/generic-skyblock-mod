@@ -1,6 +1,6 @@
 package dev.gsm.features.dungeons.waterboard
 
-import kotlinx.serialization.json.Json
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -17,7 +17,6 @@ internal object WaterBoardPlanTable {
     private class Table(val layouts: List<List<String>>, val plans: Map<Int, Entry>)
 
     private val rotations = listOf("NORTH", "EAST", "SOUTH", "WEST")
-    private val json = Json { ignoreUnknownKeys = true }
 
     private val table: Table? by lazy { runCatching { read() }.getOrNull() }
 
@@ -27,7 +26,7 @@ internal object WaterBoardPlanTable {
     private fun read(): Table {
         val stream = checkNotNull(WaterBoardPlanTable::class.java.getResourceAsStream("/assets/gsm/puzzles/waterboard-plans.json"))
         val text = stream.bufferedReader().use { it.readText() }
-        val root = json.parseToJsonElement(text).jsonObject
+        val root = JsonFiles.compactJson.parseToJsonElement(text).jsonObject
         val layouts = root.getValue("layouts").jsonArray
             .sortedBy { it.jsonObject.getValue("id").jsonPrimitive.int }
             .map { l -> l.jsonObject.getValue("rows").jsonArray.map { it.jsonPrimitive.content } }

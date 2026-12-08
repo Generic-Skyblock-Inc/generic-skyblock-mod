@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
@@ -13,38 +14,74 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.farming.CropMoneyLogic.PriceSource
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.features.farming.GardenSuiteLogic.JacobContest
-import dev.gsm.features.general.SackParser
+import dev.gsm.features.hud.SackParser
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatDecimal
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import java.text.NumberFormat
-import java.util.Locale
+import java.util.EnumSet
+
+internal enum class GardenHudLine(val label: String, val shownByDefault: Boolean) {
+    VISITORS("Visitors", true),
+    NEXT_VISITOR("Next Visitor", true),
+    COMPOSTER("Composter", true),
+    COMPOSTER_LEVELS("Composter Levels", false),
+    SPRAY("Spray", true),
+    JACOB_CONTEST("Jacob Contest", true),
+    FARMING_FORTUNE("Farming Fortune", true),
+    CROP_FORTUNE("Crop Fortune", false),
+    CROPS_PER_HOUR("Crops per Hour", true),
+    COINS_PER_HOUR("Coins per Hour", true),
+    CROP_MONEY("Money per Crop", false),
+    GARDEN_LEVEL("Garden Level", false),
+    FARMING_WEIGHT("Farming Weight", false),
+}
 
 @GsmFeature
 internal object GardenHud : Feature(
-    "garden_hud", "Garden HUD", "visitors, composter, jacob contest and farming rates",
+    "garden_info_hud", "Garden HUD", "one hud with the garden lines you pick",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val gardenHud = hud(
-        "garden_hud", "Garden and Jacob", HudBounds(x = 8f, y = 8f),
+        "garden_hud", "Garden HUD", HudBounds(x = 8f, y = 8f),
         listOf(
-            "Visitors: 4/5", "Next visitor: 01:20", "Composter: 03:50 left", "Jacob: Carrot, 15:14",
+            "Visitors: 4/5", "Next Visitor: 01:20", "Composter: 03:50 left", "Jacob: Carrot, 15:14",
             "Medal: Gold, 18,000 target", "Farming Fortune: 810", "Crops/hr: 580,000", "Coins/hr: 5.3M",
         ),
     )
+    private val lines = multiSelect(
+        "lines", "Lines", GardenHudLine.entries.map { it.label },
+        GardenHudLine.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+    )
+    private val priceSource = group("Money per Crop") {
+        dropdown("price_source", "Price", PriceSource.entries.map { it.label }, PriceSource.SELL_OFFER.label) {
+            shows(GardenHudLine.CROP_MONEY)
+        }
+    }
+    private val cropMoneyRows = group("Money per Crop") {
+        slider("rows", "Crops Shown", 5.0, 1.0..13.0) { shows(GardenHudLine.CROP_MONEY) }
+    }
 
-    private val amounts = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }
     private val farming = GardenSuiteLogic.FarmingSession()
     private val sackCrops = GardenSackCrops()
+    private val heldTool = HeldToolSampler()
+    private val composterUpgrades = ComposterUpgradeReader()
+    private val cropMoney = CropMoneyRanking(
+        priceSource = { PriceSource.entries.firstOrNull { it.label == priceSource.value } ?: PriceSource.SELL_OFFER },
+        rowsShown = { cropMoneyRows.value.toInt() },
+    )
+    private val gardenLevel = GardenLevelTracker()
+    private val farmingWeight = FarmingWeightTracker()
     private var pendingSackHarvest = false
     private var gardenActive = false
     private var tab: GardenSuiteLogic.GardenTab? = null
@@ -53,20 +90,42 @@ internal object GardenHud : Feature(
     private var sidebarFortune: Double? = null
 
     init {
+        group("Money per Crop") {
+            action("reset", "Reset Crop Speeds", { shows(GardenHudLine.CROP_MONEY) }) { cropMoney.forgetSpeeds() }
+        }
+        group("Farming Weight") {
+            action("refresh", "Refresh Weight", { shows(GardenHudLine.FARMING_WEIGHT) }) { farmingWeight.refresh() }
+        }
         listen<ScoreboardUpdateEvent>(GsmMod.events) { observeSidebar(it.lines) }
-        listen<TabListUpdateEvent>(GsmMod.events) { tab = GardenSuiteLogic.tab(it.lines) }
-        listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && SackParser.isSackMessage(event.plain)) {
-                if (sackCrops.observe(SackParser.chatChanges(event.formatted))) pendingSackHarvest = true
-            }
+        listen<TabListUpdateEvent>(GsmMod.events) {
+            GardenProfileStore.observeTab(it.lines)
+            tab = GardenSuiteLogic.tab(it.lines)
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) observeChat(event) }
+        listen<ContainerRenderEvent>(GsmMod.events) { event ->
+            if (shows(GardenHudLine.COMPOSTER_LEVELS)) composterUpgrades.capture(event)
         }
         GsmMod.events.subscribe<ClientTickEvent> { tick(it.client) }
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            cropMoney.saveSpeeds()
+            clear()
+            GardenProfileStore.worldChanged()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, gardenHud, ::hudContent)
     }
 
-    override fun onDisable() = clear()
+    override fun onDisable() {
+        cropMoney.saveSpeeds()
+        clear()
+    }
+
+    private fun shows(line: GardenHudLine): Boolean = line.label in lines.value
+
+    private fun shownLines(): Set<GardenHudLine> {
+        val selected = lines.value
+        return GardenHudLine.entries.filterTo(EnumSet.noneOf(GardenHudLine::class.java)) { it.label in selected }
+    }
 
     private fun tick(client: Minecraft) {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) {
@@ -78,6 +137,31 @@ internal object GardenHud : Feature(
             if (tab == null) tab = GardenSuiteLogic.tab(GsmMod.skyBlock.tabLines)
             if (!sidebarSeen) observeSidebar(GsmMod.skyBlock.scoreboardLines)
         }
+        val shown = shownLines()
+        observeHeldTool(client, shown)
+        if (GardenHudLine.GARDEN_LEVEL in shown) gardenLevel.readMenu(client) else gardenLevel.clear()
+        observeInventory(client)
+    }
+
+    private fun observeHeldTool(client: Minecraft, shown: Set<GardenHudLine>) {
+        val tracksMoney = GardenHudLine.CROP_MONEY in shown
+        val tracksWeight = GardenHudLine.FARMING_WEIGHT in shown
+        if (!tracksMoney) {
+            cropMoney.saveSpeeds()
+            cropMoney.clear()
+        }
+        if (!tracksWeight) farmingWeight.clear()
+        if (!tracksMoney && !tracksWeight && GardenHudLine.CROP_FORTUNE !in shown) {
+            heldTool.clear()
+            return
+        }
+        val tool = heldTool.sample(client) ?: return
+        val now = nowMs()
+        if (tracksMoney) cropMoney.observeTool(tool, now)
+        if (tracksWeight) client.player?.let { farmingWeight.observeTool(it, tool, now) }
+    }
+
+    private fun observeInventory(client: Minecraft) {
         val player = client.player
         val screen = client.gui.screen() as? AbstractContainerScreen<*>
         val now = nowMs()
@@ -106,57 +190,86 @@ internal object GardenHud : Feature(
         farming.observeContest(current, nowMs())
     }
 
-    private fun hudContent(preview: Boolean): HudContent? {
-        if (preview) return previewContent()
-        val currentTab = tab
-        val lines = buildList {
-            currentTab?.visitors?.let { add(visitorsLine(it)) }
-            currentTab?.nextVisitor?.let { add(nextVisitorLine(it)) }
-            currentTab?.composter?.takeUnless { Composter.enabled }?.let { add(composterLine(it)) }
-            currentTab?.spray?.takeUnless { PestTracker.enabled }?.let { add(sprayLine(it.name, formatDuration(it.timeLeftMillis))) }
-            contest?.let { current ->
-                add(jacobLine(current.crop.displayName, current.timeLeftMillis?.let(::formatDuration)))
-                current.collected?.let { add(HudText.line("Collected", amounts.format(it))) }
-                current.medal?.let { add(medalLine(it)) }
-            }
-            (currentTab?.farmingFortune ?: sidebarFortune)?.takeUnless { FarmingFortune.enabled }?.let {
-                add(fortuneLine(amounts.format(it)))
-            }
-            val bazaar = GsmMod.prices.currentSnapshot().bazaar
-            farming.rates { bazaar[it]?.sellPrice }?.let {
-                add(cropsPerHourLine(amounts.format(it.cropsPerHour)))
-                it.coinsPerHour?.let { coins -> add(coinsPerHourLine("coins/h", formatCoins(coins))) }
-            }
+    private fun observeChat(event: ChatMessageEvent) {
+        GardenProfileStore.observeChat(event.plain)
+        if (SackParser.isSackMessage(event.plain) && sackCrops.observe(SackParser.chatChanges(event.formatted))) {
+            pendingSackHarvest = true
         }
-        return lines.takeIf { it.isNotEmpty() }?.let(::HudContent)
+        if (shows(GardenHudLine.GARDEN_LEVEL)) gardenLevel.observeChat(event.plain)
+        if (shows(GardenHudLine.CROP_MONEY)) cropMoney.observeChat(event.plain)
     }
 
-    private fun previewContent(): HudContent = HudContent(listOf(
-        visitorsLine(4),
-        nextVisitorLine("01:20"),
-        HudText.line("Composter", "03:50 left", HudText.AQUA),
-        jacobLine("Carrot", "15:14"),
-        medalLine(GardenSuiteLogic.JacobMedal("Gold", null, 18_000, null)),
-        fortuneLine("810"),
-        cropsPerHourLine("580,000"),
-        coinsPerHourLine("Coins/hr", "5.3M"),
-    ))
+    private fun hudContent(preview: Boolean): HudContent? {
+        val shown = shownLines()
+        val content = if (preview) shown.flatMap(::previewLines) else liveLines(shown)
+        return content.takeIf { it.isNotEmpty() }?.let(::HudContent)
+    }
+
+    private fun liveLines(shown: Set<GardenHudLine>): List<HudLine> {
+        val currentTab = tab
+        val composter = currentTab?.composter
+        val rates by lazy {
+            val bazaar = GsmMod.prices.currentSnapshot().bazaar
+            farming.rates { bazaar[it]?.sellPrice }
+        }
+        return shown.flatMap { line ->
+            when (line) {
+                GardenHudLine.VISITORS -> listOfNotNull(currentTab?.visitors?.let(::visitorsLine))
+                GardenHudLine.NEXT_VISITOR -> listOfNotNull(currentTab?.nextVisitor?.let(::nextVisitorLine))
+                GardenHudLine.COMPOSTER -> listOfNotNull(composter?.let(ComposterHudLines::status))
+                GardenHudLine.COMPOSTER_LEVELS -> composter?.let { ComposterHudLines.levels(it, composterUpgrades.levels()) }.orEmpty()
+                GardenHudLine.SPRAY -> listOfNotNull(
+                    currentTab?.spray?.takeUnless { Pests.showsSprays }?.let { sprayLine(it.name, formatDuration(it.timeLeftMillis)) },
+                )
+                GardenHudLine.JACOB_CONTEST -> contest?.let(::contestLines).orEmpty()
+                GardenHudLine.FARMING_FORTUNE -> listOfNotNull(farmingFortune()?.let { fortuneLine("Farming Fortune", formatDecimal(it, 2)) })
+                GardenHudLine.CROP_FORTUNE -> cropFortuneLines()
+                GardenHudLine.CROPS_PER_HOUR -> listOfNotNull(rates?.let { cropsPerHourLine(formatDecimal(it.cropsPerHour, 2)) })
+                GardenHudLine.COINS_PER_HOUR -> listOfNotNull(rates?.coinsPerHour?.let { coinsPerHourLine(formatCoins(it)) })
+                GardenHudLine.CROP_MONEY -> cropMoney.lines()
+                GardenHudLine.GARDEN_LEVEL -> gardenLevel.lines()
+                GardenHudLine.FARMING_WEIGHT -> farmingWeight.lines(heldTool.crop)
+            }
+        }
+    }
+
+    private fun previewLines(line: GardenHudLine): List<HudLine> = when (line) {
+        GardenHudLine.VISITORS -> listOf(visitorsLine(4))
+        GardenHudLine.NEXT_VISITOR -> listOf(nextVisitorLine("01:20"))
+        GardenHudLine.COMPOSTER -> listOf(ComposterHudLines.previewStatus())
+        GardenHudLine.COMPOSTER_LEVELS -> ComposterHudLines.previewLevels()
+        GardenHudLine.SPRAY -> listOf(sprayLine("Plant Matter", "22:40"))
+        GardenHudLine.JACOB_CONTEST -> listOf(jacobLine("Carrot", "15:14"), medalLine(GardenSuiteLogic.JacobMedal("Gold", null, 18_000, null)))
+        GardenHudLine.FARMING_FORTUNE -> listOf(fortuneLine("Farming Fortune", "810"))
+        GardenHudLine.CROP_FORTUNE -> listOf(fortuneLine("Wheat Fortune", "210"), totalFortuneLine("1,020"))
+        GardenHudLine.CROPS_PER_HOUR -> listOf(cropsPerHourLine("580,000"))
+        GardenHudLine.COINS_PER_HOUR -> listOf(coinsPerHourLine("5.3M"))
+        GardenHudLine.CROP_MONEY -> cropMoney.previewLines()
+        GardenHudLine.GARDEN_LEVEL -> gardenLevel.previewLines()
+        GardenHudLine.FARMING_WEIGHT -> farmingWeight.previewLines()
+    }
+
+    private fun farmingFortune(): Double? = tab?.farmingFortune ?: sidebarFortune
+
+    private fun cropFortuneLines(): List<HudLine> {
+        val crop = heldTool.crop ?: return emptyList()
+        val cropFortune = FarmingStatsLogic.cropFortune(GsmMod.skyBlock.tabLines, crop) ?: return emptyList()
+        return listOfNotNull(
+            fortuneLine("${crop.displayName} Fortune", formatDecimal(cropFortune, 2)),
+            farmingFortune()?.let { totalFortuneLine(formatDecimal(it + cropFortune, 2)) },
+        )
+    }
+
+    private fun contestLines(current: JacobContest): List<HudLine> = buildList {
+        add(jacobLine(current.crop.displayName, current.timeLeftMillis?.let(::formatDuration)))
+        current.collected?.let { add(HudText.line("Collected", formatDecimal(it, 2))) }
+        current.medal?.let { add(medalLine(it)) }
+    }
 
     private fun visitorsLine(visitors: Int): HudLine =
         HudText.line("Visitors", "$visitors/${GardenSuiteLogic.VISITOR_CAPACITY}", HudText.progressColor(visitors, GardenSuiteLogic.VISITOR_CAPACITY))
 
-    private fun nextVisitorLine(time: String): HudLine = HudText.line("Next visitor", time, HudText.AQUA)
-
-    private fun composterLine(composter: GardenSuiteLogic.Composter): HudLine {
-        val shortage = composter.shortage
-        val timeLeft = composter.timeLeft?.let { if (it.any(Char::isDigit)) "$it left" else it }
-        return when {
-            shortage != null -> HudText.line("Composter", shortage, HudText.BAD)
-            timeLeft != null -> HudText.line("Composter", timeLeft, HudText.AQUA)
-            composter.status != null -> HudText.line("Composter", composter.status)
-            else -> HudText.line("Composter", "Unknown", HudText.MUTED)
-        }
-    }
+    private fun nextVisitorLine(time: String): HudLine = HudText.line("Next Visitor", time, HudText.AQUA)
 
     private fun sprayLine(name: String, time: String): HudLine = HudLine(listOf(
         HudSpan("Spray: ", HudText.LABEL),
@@ -177,19 +290,21 @@ internal object GardenHud : Feature(
     private fun medalLine(medal: GardenSuiteLogic.JacobMedal): HudLine = HudLine(buildList {
         add(HudSpan("Medal: ", HudText.LABEL))
         add(HudSpan(medal.name, MEDAL_COLORS[medal.name.lowercase()] ?: HudText.MUTED))
-        medal.percentile?.let { add(HudSpan(", top ${amounts.format(it)}%", HudText.VALUE)) }
-        medal.target?.let { add(HudSpan(", ${amounts.format(it)} target", HudText.MUTED)) }
+        medal.percentile?.let { add(HudSpan(", top ${formatDecimal(it, 2)}%", HudText.VALUE)) }
+        medal.target?.let { add(HudSpan(", ${formatDecimal(it, 2)} target", HudText.MUTED)) }
         medal.delta?.let {
             add(HudSpan(", ", HudText.LABEL))
-            add(HudSpan("${if (it > 0) "+" else ""}${amounts.format(it)}", if (it >= 0) HudText.GOOD else HudText.BAD))
+            add(HudSpan("${if (it > 0) "+" else ""}${formatDecimal(it, 2)}", if (it >= 0) HudText.GOOD else HudText.BAD))
         }
     })
 
-    private fun fortuneLine(fortune: String): HudLine = HudText.line("Farming Fortune", fortune, FORTUNE_COLOR)
+    private fun fortuneLine(label: String, fortune: String): HudLine = HudText.line(label, fortune, FORTUNE_COLOR)
+
+    private fun totalFortuneLine(fortune: String): HudLine = HudText.line("Total Fortune", fortune, HudText.GOOD)
 
     private fun cropsPerHourLine(crops: String): HudLine = HudText.line("Crops/hr", crops)
 
-    private fun coinsPerHourLine(label: String, coins: String): HudLine = HudText.line(label, coins, HudText.COINS)
+    private fun coinsPerHourLine(coins: String): HudLine = HudText.line("Coins/hr", coins, HudText.COINS)
 
     private fun clear() {
         gardenActive = false
@@ -200,6 +315,11 @@ internal object GardenHud : Feature(
         farming.reset()
         sackCrops.clear()
         pendingSackHarvest = false
+        heldTool.clear()
+        composterUpgrades.clear()
+        cropMoney.clear()
+        gardenLevel.clear()
+        farmingWeight.clear()
     }
 
     private const val JACOB_COLOR = 0xFFFFFF55.toInt()

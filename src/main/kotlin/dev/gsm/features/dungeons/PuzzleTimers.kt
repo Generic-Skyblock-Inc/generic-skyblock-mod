@@ -18,6 +18,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
@@ -130,12 +131,12 @@ internal object PuzzleTimers : Feature(
         loadBests()
         val result = bests.record(solve)
         if (result.newBest) saveBests()
-        val time = formatTerminalSeconds(solve.millis)
+        val time = formatSecondsHundredths(solve.millis)
         val previous = result.previousBest
         val suffix = when {
             previous == null -> ", first pb"
-            result.newBest -> ", new pb, was ${formatTerminalSeconds(previous)}"
-            else -> ", pb ${formatTerminalSeconds(previous)}"
+            result.newBest -> ", new pb, was ${formatSecondsHundredths(previous)}"
+            else -> ", pb ${formatSecondsHundredths(previous)}"
         }
         ClientFeedback.sendClientMessage("${solve.name.lowercase()} solved in $time$suffix")
     }

@@ -1,5 +1,6 @@
 package dev.gsm.core.repo
 
+import dev.gsm.util.JsonFiles
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
@@ -20,7 +21,7 @@ class SkullTextures internal constructor(
         private val textureUrl = Regex("""textures\.minecraft\.net/texture/([0-9a-fA-F]+)""")
 
         fun parse(content: String): SkullTextures {
-            val raw = SkyHanniRepo.json.decodeFromString<Map<String, String>>(content)
+            val raw = JsonFiles.compactJson.decodeFromString<Map<String, String>>(content)
             val hashes = HashMap<String, String>()
             val textures = HashMap<String, String>()
             for ((key, texture) in raw) {

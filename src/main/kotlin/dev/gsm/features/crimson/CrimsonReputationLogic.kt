@@ -1,7 +1,6 @@
 package dev.gsm.features.crimson
 
 import dev.gsm.core.config.GsmPaths
-import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.features.crimson.CrimsonIsleParser.Boss
 import dev.gsm.features.crimson.KuudraChestProfit.Key
 import dev.gsm.features.crimson.ReputationTracker.Faction
@@ -9,6 +8,7 @@ import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.JsonFiles
 import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
@@ -91,7 +91,7 @@ internal class ReputationQuestCatalog private constructor(private val locations:
         private val kuudraQuest = Regex("""Kill Kuudra (\w+) Tier""")
 
         fun parse(content: String): ReputationQuestCatalog {
-            val root = SkyHanniRepo.json.parseToJsonElement(content).jsonObject
+            val root = JsonFiles.compactJson.parseToJsonElement(content).jsonObject
             val locations = buildMap {
                 for ((category, quests) in root) {
                     for ((name, quest) in quests.jsonObject) {
@@ -118,7 +118,7 @@ internal class RescueRoutes private constructor(private val routes: Map<Faction,
 
     companion object {
         fun parse(content: String): RescueRoutes {
-            val root = SkyHanniRepo.json.parseToJsonElement(content).jsonObject
+            val root = JsonFiles.compactJson.parseToJsonElement(content).jsonObject
             val routes = mapOf(Faction.BARBARIAN to "barb", Faction.MAGE to "mage").mapValues { (_, key) ->
                 root[key]?.jsonObject?.mapValues { (_, points) -> points.jsonArray.map { point(it) } }.orEmpty()
             }

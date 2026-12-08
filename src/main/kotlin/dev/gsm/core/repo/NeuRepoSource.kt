@@ -1,6 +1,7 @@
 package dev.gsm.core.repo
 
 import dev.gsm.core.net.BoundedBody
+import dev.gsm.core.net.newHttpClient
 import dev.gsm.util.JsonFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -16,11 +17,8 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.attribute.FileTime
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,9 +47,7 @@ class NeuRepoSource internal constructor(
     private val cacheRoot by lazy(cacheDir)
     private val lifetime = SupervisorJob()
     private val scope = CoroutineScope(lifetime + dispatcher)
-    private val client = lazy {
-        HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL).build()
-    }
+    private val client = lazy { newHttpClient(redirects = HttpClient.Redirect.NORMAL) }
     private val closed = AtomicBoolean()
     private val loading = AtomicBoolean()
 
@@ -261,11 +257,7 @@ class NeuRepoSource internal constructor(
     private fun storeCache(archive: Path, version: String) {
         try {
             Files.deleteIfExists(versionPath())
-            try {
-                Files.move(archive, archivePath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(archive, archivePath(), REPLACE_EXISTING)
-            }
+            JsonFiles.moveReplacing(archive, archivePath())
             JsonFiles.writeAtomic(versionPath(), TEMP_PREFIX, version)
         } catch (failure: Exception) {
             logger.warn("Could not cache NEU repo: {}", failure.message)
@@ -287,7 +279,6 @@ class NeuRepoSource internal constructor(
     private fun versionPath(): Path = cacheRoot.resolve("neu/version.txt")
 
     private companion object {
-        val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
         val REQUEST_TIMEOUT: Duration = Duration.ofSeconds(30)
         val DOWNLOAD_TIMEOUT: Duration = Duration.ofMinutes(5)
         const val USER_AGENT = "GenericSkyblockMod"

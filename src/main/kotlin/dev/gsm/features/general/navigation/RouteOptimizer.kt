@@ -428,13 +428,6 @@ internal object RouteOptimizer {
         return false
     }
 
-    internal fun isWalkableLine(
-        probe: WalkProbe,
-        a: GraphVec,
-        b: GraphVec,
-        profile: MovementProfile = MovementProfile.DEFAULT,
-    ): Boolean = traceWalkableLine(probe, a, b, profile) != null
-
     private fun traceWalkableLine(
         probe: WalkProbe,
         a: GraphVec,

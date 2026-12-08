@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -16,7 +17,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
-import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.StringTag
 import net.minecraft.resources.Identifier
@@ -164,10 +164,10 @@ internal object TeleportItems {
     private var lastAbilityScrolls = emptySet<String>()
 
     fun ability(stack: ItemStack, sneaking: Boolean): TeleportAbility? {
-        val customData = stack.get(DataComponents.CUSTOM_DATA)
+        val customData = SkyBlockItemData.component(stack)
         if (customData !== lastCustomData) {
             lastCustomData = customData
-            val custom = customData?.copyTag()
+            val custom = customData?.let(SkyBlockItemData::tag)
             lastId = custom?.getString("id")?.orElse(null)
             lastTuned = custom?.getInt("tuned_transmission")?.orElse(0) ?: 0
             lastEtherMerged = custom?.getInt("ethermerge")?.orElse(0) == 1

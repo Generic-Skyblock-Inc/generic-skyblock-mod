@@ -12,7 +12,9 @@ import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AccessoryHelperLogic.Owned
 import dev.gsm.util.chestSlots
+import dev.gsm.util.drawSidePanel
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatInteger
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -20,8 +22,6 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object AccessoryHelper : Feature(
@@ -38,7 +38,6 @@ internal object AccessoryHelper : Feature(
             emptyMap(),
         )
     }
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private var pages: Map<Int, List<Owned>>? = null
     private var accessoryCache: Pair<NeuRepoIndex, Pair<List<AccessoryHelperLogic.Accessory>, Map<String, String>>>? = null
     private var summaryKey: Any? = null
@@ -100,7 +99,7 @@ internal object AccessoryHelper : Feature(
 
     private fun panelLines(summary: AccessoryHelperLogic.Summary): List<Component> = buildList {
         add(Component.literal("magical power ").withStyle(ChatFormatting.GRAY)
-            .append(Component.literal(numbers.format(summary.magicalPower)).withStyle(ChatFormatting.LIGHT_PURPLE)))
+            .append(Component.literal(formatInteger(summary.magicalPower)).withStyle(ChatFormatting.LIGHT_PURPLE)))
         add(Component.literal("missing ${summary.missingFamilies}").withStyle(ChatFormatting.GRAY))
         if (summary.candidates.isNotEmpty()) add(Component.literal("cheapest mp").withStyle(ChatFormatting.YELLOW))
         for (candidate in summary.candidates) {

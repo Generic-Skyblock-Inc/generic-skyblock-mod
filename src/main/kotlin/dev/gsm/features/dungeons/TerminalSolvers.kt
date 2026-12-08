@@ -27,8 +27,6 @@ class TerminalClicks(private val pendingTimeoutMs: Long = PENDING_TIMEOUT_MS) {
 
     val effectiveClicked: Set<Int> get() = if (queue.isEmpty()) confirmed else confirmed + pendingSlots
 
-    fun pendingDelta(index: Int): Int = queue.sumOf { if (it.index == index) it.delta else 0 }
-
     fun pendingDeltas(): Map<Int, Int> = buildMap {
         for (entry in queue) {
             if (entry.delta != 0) put(entry.index, (get(entry.index) ?: 0) + entry.delta)

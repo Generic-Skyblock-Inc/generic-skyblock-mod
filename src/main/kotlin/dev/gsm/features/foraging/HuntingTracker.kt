@@ -15,7 +15,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.nowMs
@@ -30,7 +30,7 @@ import java.io.IOException
 
 @GsmFeature
 internal object HuntingTracker : Feature(
-    "hunting_tracker", "Hunting Tracker", "shard tracker, safari checklist and attribute info", Category.HUNTING,
+    "hunting_tracker", "Hunting Tracker", "shard tracker, safari checklist and attribute info", Category.FORAGING,
     defaultEnabled = true,
 ) {
     private val shardTracker = group("Shard Tracker") { toggle("shard_tracker", "Track Shard Drops", true) }

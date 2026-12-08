@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3
 
 @GsmFeature
 internal object ShardLabels : Feature(
-    "shard_labels", "Shard Labels", "labels critter capsules and floor drop shards", Category.HUNTING,
+    "shard_labels", "Shard Labels", "labels critter capsules and floor drop shards", Category.FORAGING,
     ForagingLogic.skyBlockIslands + SkyBlockIsland.CRITTER_SAFARI, defaultEnabled = true,
 ) {
     private val capsuleLabels = toggle("critter_capsule_labels", "Critter Capsule Labels", true)

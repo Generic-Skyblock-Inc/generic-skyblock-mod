@@ -1,15 +1,9 @@
 package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
-import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.config.Setting
 import dev.gsm.core.event.ContainerRenderEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.features.farming.PestHighlighterLogic.Highlight
@@ -21,7 +15,6 @@ import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.interpolatedBox
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.component.DataComponents
@@ -30,17 +23,12 @@ import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.ItemStack
 
-@GsmFeature
-internal object PestHighlighter : Feature(
-    "pest_highlighter", "Pest Highlighter", "outlines garden pests",
-    Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+internal class PestHighlighter(
+    private val highlightPests: Setting<Boolean>,
+    private val pestColor: Setting<Int>,
+    private val contestColor: Setting<Boolean>,
+    private val vinylColor: Setting<Boolean>,
 ) {
-    private val pestColor = color("pest_color", "Pest Color", 0xB62F00)
-    private val contest = toggle("contest", "Contest Crop Color", true).describedAs("green for pests of the jacob crop")
-    private val vinyl = toggle("vinyl", "Vinyl Color", true).describedAs("aqua for pests your vinyl attracts")
-    private val stereoHelper = toggle("stereo_helper", "Stereo Harmony Helper", true)
-        .describedAs("marks vinyls for the jacob crop")
-
     private data class Tracked(val stand: ArmorStand, val pest: Pest)
     private data class StereoCache(val screen: AbstractContainerScreen<*>, val stateId: Int, val crop: Crop?, val marks: Map<Int, StereoMark>)
 
@@ -53,27 +41,17 @@ internal object PestHighlighter : Feature(
     private var stereo: StereoCache? = null
     private var ticks = 0
 
-    init {
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderStereo)
-        ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
-            if (screen is AbstractContainerScreen<*> && screen.title.string == PestHighlighterLogic.STEREO_TITLE) {
-                ScreenEvents.remove(screen).register { captureVinyl(screen) }
-            }
-        }
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { playingVinyl = null }
-    }
-
-    override fun onDisable() = clear()
-
-    private fun tick(client: Minecraft) {
+    fun tick(client: Minecraft) {
         if (ticks++ % SCAN_TICKS != 0) return
         val level = client.level ?: return
         contestCrop = GardenSuiteLogic.jacobContest(GsmMod.skyBlock.scoreboardLines)?.crop
-        val activeContest = contestCrop.takeIf { contest.value }
-        val vinylCrop = PestHighlighterLogic.vinylCrop(playingVinyl).takeIf { vinyl.value }
+        if (!highlightPests.value) {
+            tracked = emptyList()
+            colors = emptyMap()
+            return
+        }
+        val activeContest = contestCrop.takeIf { contestColor.value }
+        val vinylCrop = PestHighlighterLogic.vinylCrop(playingVinyl).takeIf { vinylColor.value }
         val stands = level.entitiesForRendering().filterIsInstance<ArmorStand>()
         val nametags = stands.mapNotNull { stand ->
             stand.customName?.string?.let(PestHighlighterLogic::pestFromNametag)?.let { Tracked(stand, it) }
@@ -94,17 +72,7 @@ internal object PestHighlighter : Feature(
         }
     }
 
-    private fun pestFromHead(head: ItemStack): Pest? {
-        val profile = head.get(DataComponents.PROFILE)?.partialProfile() ?: return null
-        return profile.properties().get("textures").firstNotNullOfOrNull { PestHighlighterLogic.pestFromTexture(it.value()) }
-    }
-
-    private fun nearestNametag(stand: ArmorStand, nametags: List<Tracked>): Pest? =
-        nametags.minByOrNull { it.stand.distanceToSqr(stand) }
-            ?.takeIf { it.stand.distanceToSqr(stand) <= NAMETAG_RANGE * NAMETAG_RANGE }
-            ?.pest
-
-    private fun render(event: WorldRenderEvent) {
+    fun render(event: WorldRenderEvent) {
         val current = tracked
         if (current.isEmpty()) return
         val palette = colors
@@ -118,8 +86,8 @@ internal object PestHighlighter : Feature(
         }
     }
 
-    private fun renderStereo(event: ContainerRenderEvent) {
-        if (!stereoHelper.value || event.screen.title.string != PestHighlighterLogic.STEREO_TITLE) return
+    fun renderStereo(event: ContainerRenderEvent) {
+        if (event.screen.title.string != PestHighlighterLogic.STEREO_TITLE) return
         val slots = event.screen.chestSlots()
         val stateId = event.screen.menu.stateId
         val crop = contestCrop
@@ -136,8 +104,7 @@ internal object PestHighlighter : Feature(
         }
     }
 
-    private fun captureVinyl(screen: AbstractContainerScreen<*>) {
-        if (!enabled || GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
+    fun captureVinyl(screen: AbstractContainerScreen<*>) {
         val items = screen.chestSlots().filterNot { it.item.isEmpty }.map {
             val metadata = SkyBlockItemUtil.metadata(it.item)
             VinylItem(metadata.id, metadata.lore)
@@ -146,7 +113,11 @@ internal object PestHighlighter : Feature(
         stereo = null
     }
 
-    private fun clear() {
+    fun forgetVinyl() {
+        playingVinyl = null
+    }
+
+    fun clear() {
         tracked = emptyList()
         colors = emptyMap()
         contestCrop = null
@@ -154,10 +125,22 @@ internal object PestHighlighter : Feature(
         ticks = 0
     }
 
-    private const val SCAN_TICKS = 10
-    private const val BOX_INFLATE = 0.25
-    private const val NAMETAG_RANGE = 3.0
-    private const val CONTEST_COLOR = 0x55FF55
-    private const val VINYL_COLOR = 0x00AAAA
-    private const val PLAYING_COLOR = 0xFFFF55
+    private fun pestFromHead(head: ItemStack): Pest? {
+        val profile = head.get(DataComponents.PROFILE)?.partialProfile() ?: return null
+        return profile.properties().get("textures").firstNotNullOfOrNull { PestHighlighterLogic.pestFromTexture(it.value()) }
+    }
+
+    private fun nearestNametag(stand: ArmorStand, nametags: List<Tracked>): Pest? =
+        nametags.minByOrNull { it.stand.distanceToSqr(stand) }
+            ?.takeIf { it.stand.distanceToSqr(stand) <= NAMETAG_RANGE * NAMETAG_RANGE }
+            ?.pest
+
+    private companion object {
+        const val SCAN_TICKS = 10
+        const val BOX_INFLATE = 0.25
+        const val NAMETAG_RANGE = 3.0
+        const val CONTEST_COLOR = 0x55FF55
+        const val VINYL_COLOR = 0x00AAAA
+        const val PLAYING_COLOR = 0xFFFF55
+    }
 }

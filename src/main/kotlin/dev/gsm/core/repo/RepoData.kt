@@ -2,6 +2,7 @@ package dev.gsm.core.repo
 
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.net.BoundedBody
+import dev.gsm.core.net.newHttpClient
 import dev.gsm.util.JsonFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,7 +15,6 @@ import kotlinx.coroutines.runInterruptible
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.ByteBuffer
@@ -39,7 +39,7 @@ class RepoData internal constructor(
     private val cacheRoot by lazy(cacheDir)
     private val lifetime = SupervisorJob()
     private val scope = CoroutineScope(lifetime + dispatcher)
-    private val client = lazy { HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build() }
+    private val client = lazy { newHttpClient() }
     private val closed = AtomicBoolean()
 
     init {
@@ -237,7 +237,6 @@ class RepoData internal constructor(
     }
 
     private companion object {
-        val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
         val REQUEST_TIMEOUT: Duration = Duration.ofSeconds(20)
         val FILE_PATH = Regex("[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
         const val USER_AGENT = "GenericSkyblockMod"

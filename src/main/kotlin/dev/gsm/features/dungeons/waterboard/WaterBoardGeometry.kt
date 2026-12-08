@@ -45,8 +45,6 @@ internal class WaterBoardGeometry private constructor(
     fun y(c: Int): Int = c / w + Y0
     fun slotAt(c: Int): Int = slotCell.indexOf(c)
 
-    fun turned(rot: String) = WaterBoardGeometry(rot, open, slotCell, slotLever)
-
     companion object {
         const val X0 = 4
         const val X1 = 26
@@ -58,7 +56,6 @@ internal class WaterBoardGeometry private constructor(
         const val BY1 = 80
         const val PLANE_Z = 26
         val OUTLET_X = intArrayOf(24, 20, 15, 10, 6)
-        val COLORS = arrayOf("purple", "orange", "blue", "green", "red")
         val GATE_Z = intArrayOf(19, 18, 17, 16, 15)
         val LEVERS = arrayOf("quartz", "gold", "coal", "diamond", "emerald", "clay", "water")
         val LEVER_POS = arrayOf(

@@ -59,14 +59,6 @@ object GsmAudio {
         }
     }
 
-    fun playResource(path: String, volume: Float = 1f, category: SoundSource = SoundSource.UI) {
-        enqueue(volume, category) { gain ->
-            playCached("resource:$path", gain) {
-                GsmAudio::class.java.getResourceAsStream(path)?.use { it.readAllBytes() }
-            }
-        }
-    }
-
     private fun enqueue(volume: Float, category: SoundSource, play: (Float) -> Unit) {
         if (closed || !volume.isFinite() || volume <= 0f) return
         val client = Minecraft.getInstance()

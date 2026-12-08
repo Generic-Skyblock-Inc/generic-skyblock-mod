@@ -1,7 +1,7 @@
 package dev.gsm.features.general.navigation
 
+import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -532,10 +532,8 @@ internal class IslandGraph(nodes: List<IslandGraphNode>) {
 }
 
 internal object IslandGraphParser {
-    private val json = Json { ignoreUnknownKeys = true }
-
     fun parse(text: String): IslandGraph {
-        val root = json.parseToJsonElement(text) as? JsonObject ?: error("Island graph root must be a JSON object")
+        val root = JsonFiles.compactJson.parseToJsonElement(text) as? JsonObject ?: error("Island graph root must be a JSON object")
         val rawNodes = ArrayList<IslandGraphNode>(root.size)
         for ((key, value) in root) {
             val id = key.toIntOrNull() ?: continue
@@ -909,18 +907,6 @@ internal object IslandGraphPathfinder {
             }
         }
         return result
-    }
-
-    fun shortestDistances(graph: IslandGraph, start: IslandGraphNode): Map<Int, Double> {
-        val startIdx = graph.indexOf(start.id)
-        if (startIdx < 0) return emptyMap()
-        val dists = shortestDistancesArray(graph, startIdx)
-        val out = HashMap<Int, Double>(graph.count)
-        for (i in 0 until graph.count) {
-            val d = dists[i]
-            if (d.isFinite()) out[graph.nodeAt(i).id] = d
-        }
-        return out
     }
 
     fun shortcutStart(path: GraphPath, playerPos: GraphVec): GraphPath {

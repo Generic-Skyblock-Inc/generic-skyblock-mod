@@ -13,6 +13,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatRemaining
 import dev.gsm.util.nowMs
 import net.minecraft.sounds.SoundEvents
 

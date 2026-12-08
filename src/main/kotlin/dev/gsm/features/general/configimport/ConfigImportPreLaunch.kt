@@ -1,6 +1,7 @@
 package dev.gsm.features.general.configimport
 
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.util.JsonFiles
 import dev.gsm.util.JsonFiles.prettyJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -12,13 +13,10 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFileAttributeView
 import java.time.LocalDateTime
@@ -263,11 +261,7 @@ internal object OldModSwitchApplier {
         try {
             Files.write(temp, bytes)
             if (Files.exists(target, NOFOLLOW_LINKS)) copyPermissions(target, temp)
-            try {
-                Files.move(temp, target, ATOMIC_MOVE, REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, target, REPLACE_EXISTING)
-            }
+            JsonFiles.moveReplacing(temp, target)
         } finally {
             Files.deleteIfExists(temp)
         }

@@ -15,6 +15,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
@@ -22,8 +23,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.item.Items
-import java.text.NumberFormat
-import java.util.Locale
 
 @GsmFeature
 internal object FishingBait : Feature(
@@ -34,7 +33,6 @@ internal object FishingBait : Feature(
     private val changeWarning = toggle("bait_change_warning", "Bait Change Warning", true)
     private val display = hud("bait_hud", "Bait", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf("bait: Carrot Bait x412"))
 
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val bait = BaitWatch()
     private val casts = BobberWatch()
     private var lastRemaining: Int? = null
@@ -99,7 +97,7 @@ internal object FishingBait : Feature(
     }
 
     private fun baitLine(name: String, remaining: Int): HudLine =
-        HudLine(HudText.line("bait", name, HudText.GOOD).spans + HudSpan(" x${numbers.format(remaining)}", HudText.MUTED))
+        HudLine(HudText.line("bait", name, HudText.GOOD).spans + HudSpan(" x${formatInteger(remaining)}", HudText.MUTED))
 
     private fun clear() {
         bait.clear()

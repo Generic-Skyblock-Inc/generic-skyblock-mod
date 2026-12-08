@@ -7,7 +7,7 @@ import dev.gsm.core.config.Setting
 import dev.gsm.core.config.SettingKind
 import dev.gsm.core.config.SliderSetting
 import dev.gsm.core.feature.FeatureRegistry
-import dev.gsm.features.general.PortableSetup
+import dev.gsm.features.settings.PortableSetup
 import dev.gsm.util.JsonFiles.prettyJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -78,11 +78,14 @@ internal data class Reading(val values: Map<String, Any?>, val version: String? 
 
 internal typealias Convert = (Any?, SourceValues, ConversionContext) -> Any?
 
+internal enum class RuleMerge { REPLACE, COMBINE }
+
 internal data class Rule(
     val from: String,
     val to: String,
     val convert: Convert? = null,
     val whenPaths: List<String> = emptyList(),
+    val merge: RuleMerge = RuleMerge.REPLACE,
 )
 
 internal interface ConfigSource {
@@ -398,6 +401,7 @@ internal fun convert(
     var portable = PortableData()
     val enabledOnly = options.scope == ImportScope.ENABLED_ONLY
     val switchedOffFeatures = HashSet<String>()
+    val combinedTargets = LinkedHashSet<String>()
     val context = object : ConversionContext {
         override val screen: ImportScreenSize get() = options.screen
         override val guiScale: Double get() = options.guiScale
@@ -413,6 +417,7 @@ internal fun convert(
             if (underSwitchedOff(rule.from)) continue
             if (rule.whenPaths.any { !truthy(values[it]) }) continue
             val raw = values[rule.from]
+            if (enabledOnly && rule.merge == RuleMerge.COMBINE && raw == false) continue
             val value = if (rule.convert != null) rule.convert.invoke(raw, values, context) else raw
             if (value === SKIP || value == null) continue
             if (value is Refusal) {
@@ -454,12 +459,14 @@ internal fun convert(
                     continue
                 }
                 is CheckResult.Ok -> {
-                    if (enabledOnly && checked.element == JsonPrimitive(false)) continue
+                    val combines = rule.merge == RuleMerge.COMBINE
+                    if (enabledOnly && !combines && checked.element == JsonPrimitive(false)) continue
                     for (warning in checked.warnings) {
                         problems += RuleProblem(mod, rule.from, rule.to, warning)
                     }
                     val record = settings.getOrPut(featureId) { LinkedHashMap() }
-                    record[settingId] = checked.element
+                    record[settingId] = if (combines) combined(record[settingId], checked.element) else checked.element
+                    if (combines) combinedTargets += rule.to
                     applied += AppliedRule(mod, rule.from, rule.to, checked.element)
                 }
             }
@@ -475,6 +482,17 @@ internal fun convert(
         if (enabled[featureId] == true) continue
         settings.remove(featureId)
         applied.removeAll { it.to.substringBefore('.') == featureId }
+    }
+    if (enabledOnly) {
+        for (target in combinedTargets) {
+            val featureId = target.substringBefore('.')
+            val settingId = target.substringAfter('.')
+            val record = settings[featureId] ?: continue
+            if (enabled[featureId] == true || record[settingId] != JsonPrimitive(false)) continue
+            record.remove(settingId)
+            if (record.isEmpty()) settings.remove(featureId)
+            applied.removeAll { it.to == target }
+        }
     }
 
     val built = buildSetups(portable)
@@ -501,6 +519,12 @@ internal fun convert(
         problems = problems,
         unmapped = unmapped,
     )
+}
+
+private fun combined(earlier: JsonElement?, value: JsonElement): JsonElement = when {
+    earlier is JsonArray && value is JsonArray -> JsonArray((earlier + value).distinct())
+    earlier == JsonPrimitive(true) && value == JsonPrimitive(false) -> earlier
+    else -> value
 }
 
 private fun truthy(value: Any?): Boolean = when (value) {
@@ -657,6 +681,27 @@ internal fun pick(
     table.filter { (p, _) -> src.containsKey(p) && on(src[p]) }.map { it.second }
 }
 
+internal fun defaultWith(target: String, entries: List<String>, read: Convert = Converters.bool): Convert = { v, src, context ->
+    val defaults = gsmSetting(context.registry, target)?.encodeDefault(prettyJson) as? JsonArray
+    if (defaults != null && read(v, src, context) == true) defaults.map { (it as JsonPrimitive).content } + entries else SKIP
+}
+
+internal class SectionSwitches(val feature: String, vararg val switches: String) {
+    fun rules(from: String, on: Collection<String>, read: Convert = Converters.bool): List<Rule> = buildList {
+        add(Rule(from, feature, Converters.whenOn(read, true)))
+        for (switch in switches) {
+            val convert = if (switch in on) read else Converters.whenOn(read, false)
+            add(Rule(from, "$feature.$switch", convert, merge = RuleMerge.COMBINE))
+        }
+    }
+}
+
+internal val PEST_SECTIONS = SectionSwitches(
+    "pests", "pest_hud", "spawn_alert", "pest_warning", "crop_fever_alert", "coin_rain_overlay", "highlight_pests", "stereo_helper",
+    "infested_borders", "pest_finder", "vacuum_guess",
+)
+internal val SACK_SECTIONS = SectionSwitches("sacks", "display", "chat_items")
+
 internal enum class HexOrder { RGBA, ARGB }
 
 private val HEX_COLOR_PATTERN = Regex("^#?([0-9a-f]{6}|[0-9a-f]{8})$", RegexOption.IGNORE_CASE)
@@ -691,6 +736,10 @@ internal object Converters {
             false -> no
             else -> SKIP
         }
+    }
+
+    fun whenOn(read: Convert, value: Any?): Convert = { v, src, context ->
+        if (read(v, src, context) == true) value else SKIP
     }
 
     fun hexColor(order: HexOrder): Convert = { v, _, _ ->

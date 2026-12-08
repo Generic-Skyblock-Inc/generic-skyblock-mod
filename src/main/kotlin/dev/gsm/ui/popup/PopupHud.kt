@@ -4,7 +4,7 @@ import com.mojang.blaze3d.platform.Window
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.core.feature.Feature
-import dev.gsm.features.general.PopupAlerts
+import dev.gsm.features.settings.PopupAlerts
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager

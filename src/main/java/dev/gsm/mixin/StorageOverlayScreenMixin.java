@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.overlay.ContainerOverlays;
-import dev.gsm.features.overlay.StorageOverlay;
+import dev.gsm.features.inventory.StorageOverlay;
+import dev.gsm.util.ContainerOverlays;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;

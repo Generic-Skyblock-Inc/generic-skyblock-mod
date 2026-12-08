@@ -90,7 +90,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         val clean = cleanFishingText(plain)
         if (baitSack.value) BaitSackState.fromChat(plain)?.let(::baitSackChanged)
         if (bottleCharged.value && FishingAlertsLogic.isBottleCharged(clean)) alert("bottle charged")
-        if (lootshareAlert.value) LootShareChat.parse(event.formatted)?.let(::lootShared)
+        if (lootshareAlert.value) LootshareChat.parse(event.formatted)?.let(::lootShared)
         if (playerDeath.value && fishedRecently(nowMs()) && clean.startsWith("☠ ") && clean.contains(" was killed by ")) {
             alert("player died", clean.removePrefix("☠ ").substringBefore(" was killed"))
         }
@@ -113,7 +113,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         if (petMaxed.value || petPrice.value) PetLevels.maxed(plain)?.let { petLevelled(it, event) }
     }
 
-    private fun lootShared(share: LootShare) {
+    private fun lootShared(share: LootshareMessage) {
         val lines = listOfNotNull(share.loot, share.player)
         ClientFeedback.sendTitle(share.heading, lines.firstOrNull() ?: Component.empty(), detail = lines.getOrNull(1))
         ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)

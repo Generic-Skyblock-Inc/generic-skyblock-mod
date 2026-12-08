@@ -2,14 +2,14 @@ package dev.gsm.features.general.configimport
 
 import dev.gsm.command.ShortcutRegistry
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.general.ButtonAnchor
 import dev.gsm.features.general.Hotkey
 import dev.gsm.features.general.HotkeyCodec
 import dev.gsm.features.general.HotkeyFile
-import dev.gsm.features.general.InventoryButton
-import dev.gsm.features.general.InventoryButtonFile
-import dev.gsm.features.general.InventoryButtonsLogic
-import dev.gsm.features.general.PortableSetup
+import dev.gsm.features.settings.PortableSetup
+import dev.gsm.features.inventory.ButtonAnchor
+import dev.gsm.features.inventory.InventoryButton
+import dev.gsm.features.inventory.InventoryButtonFile
+import dev.gsm.features.inventory.InventoryButtonsLogic
 import dev.gsm.features.render.IslandModes
 import dev.gsm.features.render.SavedWaypoint
 import dev.gsm.features.render.WaypointGroup

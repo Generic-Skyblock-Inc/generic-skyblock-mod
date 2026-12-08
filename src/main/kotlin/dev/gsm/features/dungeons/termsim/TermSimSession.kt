@@ -1,7 +1,7 @@
 package dev.gsm.features.dungeons.termsim
 
 import dev.gsm.features.dungeons.TerminalType
-import dev.gsm.features.overlay.OverlayButton
+import dev.gsm.util.OverlayButton
 import kotlin.random.Random
 
 internal sealed interface TermSimMode {

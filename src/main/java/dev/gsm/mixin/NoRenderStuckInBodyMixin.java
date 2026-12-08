@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import dev.gsm.features.general.NoRender;
+import dev.gsm.features.render.NoRender;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.layers.StuckInBodyLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;

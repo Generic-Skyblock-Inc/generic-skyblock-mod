@@ -22,7 +22,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 
 @GsmFeature
 internal object LassoTimer : Feature(
-    "lasso_timer", "Lasso Timer", "shows when to reel your lasso", Category.HUNTING,
+    "lasso_timer", "Lasso Timer", "shows when to reel your lasso", Category.FORAGING,
     ForagingLogic.skyBlockIslands, defaultEnabled = true,
 ) {
     private val reelAlert = toggle("lasso_reel_alert", "Reel Alert", true)

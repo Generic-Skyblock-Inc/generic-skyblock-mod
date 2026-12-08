@@ -2,6 +2,7 @@ package dev.gsm.features.general.profileviewer
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ColorUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
@@ -57,7 +58,7 @@ internal object ProfileTooltip {
         val y = (mouseY - 8f).coerceIn(MARGIN, (screenH - MARGIN - scaledH).coerceAtLeast(MARGIN))
 
         val rarity = SkyBlockItemUtil.metadata(stack).rarity
-        val borderColor = ProfileColors.rarity(rarity)?.let { ProfileColors.withAlpha(it, 0xA8) } ?: UiTheme.outline
+        val borderColor = ProfileColors.rarity(rarity)?.let { ColorUtil.withAlpha(it, 0xA8) } ?: UiTheme.outline
 
         graphics.nextStratum()
         val pose = graphics.pose()

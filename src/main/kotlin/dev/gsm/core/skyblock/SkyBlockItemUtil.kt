@@ -1,9 +1,9 @@
 package dev.gsm.core.skyblock
 
+import dev.gsm.util.JsonFiles
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import net.minecraft.core.component.DataComponentMap
 import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.CompoundTag
@@ -29,12 +29,9 @@ object SkyBlockItemUtil {
 
     private val cache = Collections.synchronizedMap(WeakHashMap<ItemStack, Cached>())
     private val empty = Metadata(null, null, "", emptyList(), null, 0, null, null, false)
-    private val rarity = Regex("""^(?:Rarity: )?(?:a )?(?:SHINY )?(VERY SPECIAL|UNOBTAINABLE|COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|ULTIMATE|ADMIN)(?:\s+[A-Z0-9][A-Z0-9 _’'/-]*?)?(?: a)?(?:\s+\(ID [A-Z]\d+\))?$""")
+    private val rarity = Regex("""^(?:Rarity: )?(?:a )?(?:SHINY )?(${SkyBlockRarity.LABEL_PATTERN})(?:\s+[A-Z0-9][A-Z0-9 _’'/-]*?)?(?: a)?(?:\s+\(ID [A-Z]\d+\))?$""")
     private val notRarity = Regex("""^RARE CROPS?$""")
     private val masterStars = "➊➋➌➍➎"
-    private val petTiers = listOf("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE",
-        "SPECIAL", "VERY_SPECIAL", "ULTIMATE")
-    private val petJson = Json { ignoreUnknownKeys = true }
     private val shardItemName = Regex("""^(?:BUY |SELL )?(.+?)(?: Shard(?: x[\d,]+)?)?$""")
     private val renamedShardBazaarIds = mapOf(
         "Bogged" to "SHARD_SEA_ARCHER", "Lotusfish" to "SHARD_LOTUS_FISH", "Inkling" to "SHARD_NIGHT_SQUID",
@@ -49,8 +46,9 @@ object SkyBlockItemUtil {
     private data class PetInfo(val type: String, val tier: String, val heldItem: String? = null)
 
     internal fun petMarketId(type: String, rarity: String): String? {
-        val tier = petTiers.indexOf(rarity.uppercase().replace(' ', '_').replace("SUPREME", "DIVINE"))
-        return if (tier >= 0 && type.isNotBlank()) "${type.uppercase()};$tier" else null
+        val tier = SkyBlockRarity.ofName(rarity.uppercase().replace(' ', '_').replace("SUPREME", "DIVINE"))
+            ?.takeIf { it <= SkyBlockRarity.ULTIMATE }
+        return if (tier != null && type.isNotBlank()) "${type.uppercase()};${tier.ordinal}" else null
     }
 
     fun metadata(stack: ItemStack): Metadata {
@@ -60,15 +58,15 @@ object SkyBlockItemUtil {
                 return it.metadata
             }
         }
-        val custom = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
+        val custom = SkyBlockItemData.tag(stack)
         val name = stack.hoverName.string
         val lore = stack.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
         val upgrade = custom?.getInt("upgrade_level")?.orElse(null)
         val dungeonLevel = custom?.getInt("dungeon_item_level")?.orElse(null)
         val masterIndex = masterStars.indexOfLast { it in name }
         val displayStars = if (masterIndex >= 0) masterIndex + 6 else name.count { it == '✪' }
-        val id = custom?.getString("id")?.orElse(null)?.takeIf(String::isNotBlank)
-        val pet = if (id == "PET") custom.getString("petInfo").orElse(null)?.let(::readPet) else null
+        val id = custom?.let(SkyBlockItemData::id)
+        val pet = if (id == "PET") custom?.let(SkyBlockItemData::petInfo)?.let(::readPet) else null
         val stars = upgrade ?: dungeonLevel ?: displayStars
         val metadata = Metadata(
             id = id,
@@ -112,7 +110,7 @@ object SkyBlockItemUtil {
     }
 
     private fun readPet(text: String): PetInfo? = try {
-        petJson.decodeFromString<PetInfo>(text)
+        JsonFiles.compactJson.decodeFromString<PetInfo>(text)
     } catch (_: IllegalArgumentException) {
         null
     }

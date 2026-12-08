@@ -13,11 +13,12 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.CommissionWaypointsLogic.MobInfo
-import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
@@ -67,7 +68,7 @@ internal object Commissions : Feature(
     init {
         GsmMod.events.subscribe<ClientTickEvent>(islandScope = waypointIslands, enabledCheck = { enabled }) { tick(it.client) }
         GsmMod.events.subscribe<WorldRenderEvent>(islandScope = waypointIslands, enabledCheck = { enabled }) { event ->
-            MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.LABEL, beacon.value)
+            WaypointMarks.render(event, marks, WaypointMarks.Style.LABEL, beacon.value)
             renderMobs(event)
         }
         GsmMod.events.subscribe<ContainerRenderEvent.BeforeSlots>(enabledCheck = { enabled }, handler = ::renderMenu)

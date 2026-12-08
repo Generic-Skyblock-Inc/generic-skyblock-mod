@@ -6,6 +6,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatRemaining
 import dev.gsm.util.stripFormatting
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.item.ItemStack

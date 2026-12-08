@@ -1,7 +1,7 @@
 package dev.gsm.features.mining
 
+import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
@@ -42,7 +42,6 @@ internal object TunnelMapsLogic {
         "Umber", "Tungsten", "Mithril", "Campfire", "Fairy Soul Lake", "Fairy Soul Dr. Stone", "Fairy Soul Citrine",
     )
 
-    private val json = Json { ignoreUnknownKeys = true }
     private val colorCodes = mapOf(
         '0' to 0x000000, '1' to 0x0000AA, '2' to 0x00AA00, '3' to 0x00AAAA, '4' to 0xAA0000, '5' to 0xAA00AA,
         '6' to 0xFFAA00, '7' to 0xAAAAAA, '8' to 0x555555, '9' to 0x5555FF, 'a' to 0x55FF55, 'b' to 0x55FFFF,
@@ -51,7 +50,7 @@ internal object TunnelMapsLogic {
     private val ignoredCommissions = Regex("""Glacite|Scrap""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): Graph {
-        val root = json.parseToJsonElement(text).jsonObject
+        val root = JsonFiles.compactJson.parseToJsonElement(text).jsonObject
         val nodes = root.map { (key, value) ->
             val node = value.jsonObject
             val id = requireNotNull(key.toIntOrNull()) { "Invalid node id $key" }

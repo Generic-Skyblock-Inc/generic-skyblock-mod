@@ -1,29 +1,5 @@
 package dev.gsm.features.dungeons.run
 
-import net.minecraft.ChatFormatting
-import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.FormattedText
-import net.minecraft.network.chat.Style
-import net.minecraft.network.chat.TextColor
-import java.util.Optional
-
-internal object LegacyText {
-    private val codes: Map<Int, String> = ChatFormatting.entries
-        .mapNotNull { format -> TextColor.fromLegacyFormat(format)?.let { it.value to format.toString() } }
-        .toMap()
-
-    fun of(component: Component): String = buildString {
-        component.visit(FormattedText.StyledContentConsumer<Unit> { style, text ->
-            if (text.isNotEmpty()) {
-                style.color?.let { codes[it.value] }?.let(::append)
-                if (style.isBold) append(ChatFormatting.BOLD)
-                append(text)
-            }
-            Optional.empty()
-        }, Style.EMPTY)
-    }
-}
-
 internal data class TeammateHealth(val name: String, val health: String, val low: Boolean)
 
 internal object TeammateHealthParser {

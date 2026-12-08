@@ -12,12 +12,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.overlay.ContainerOverlay
-import dev.gsm.features.overlay.ContainerOverlays
-import dev.gsm.features.overlay.OverlayButton
-import dev.gsm.features.overlay.OverlayClick
-import dev.gsm.features.overlay.OverlayTarget
-import dev.gsm.features.render.ContainerSearch
+import dev.gsm.features.inventory.ContainerSearch
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
@@ -25,7 +20,12 @@ import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ContainerOverlay
+import dev.gsm.util.ContainerOverlays
 import dev.gsm.util.InputUtil
+import dev.gsm.util.OverlayButton
+import dev.gsm.util.OverlayClick
+import dev.gsm.util.OverlayTarget
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.stripFormatting

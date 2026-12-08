@@ -2,9 +2,9 @@ package dev.gsm.ui.screen
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
-import dev.gsm.features.general.ConfigShare
-import dev.gsm.features.general.ConfigTransfer
-import dev.gsm.features.general.PortableSetup
+import dev.gsm.features.settings.ConfigShare
+import dev.gsm.features.settings.ConfigTransfer
+import dev.gsm.features.settings.PortableSetup
 import dev.gsm.features.general.configimport.ConfigImportGuide
 import dev.gsm.features.general.configimport.ConfigImportLogic
 import dev.gsm.features.general.configimport.ConfigImportScanner

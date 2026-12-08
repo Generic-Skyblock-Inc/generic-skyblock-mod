@@ -6,10 +6,10 @@ import dev.gsm.features.dungeons.TerminalGrid
 import dev.gsm.features.dungeons.TerminalGridLayout
 import dev.gsm.features.dungeons.TerminalSlot
 import dev.gsm.features.dungeons.TerminalType
-import dev.gsm.features.overlay.OverlayButton
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.OverlayButton
 import dev.gsm.util.nowMs
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.Button

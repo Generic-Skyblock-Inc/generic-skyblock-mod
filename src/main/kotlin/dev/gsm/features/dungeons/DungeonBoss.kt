@@ -9,11 +9,14 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.dungeons.boss.BossBarHealth
+import dev.gsm.features.dungeons.run.RunSummaryLines
+import dev.gsm.features.farming.IslandHelpers
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.client.gui.components.LerpingBossEvent
+import net.minecraft.network.chat.Component
 
 @GsmFeature
 internal object DungeonBoss : Feature(
@@ -23,7 +26,6 @@ internal object DungeonBoss : Feature(
     private val bloodAlerts = toggle("blood_alerts", "Blood Alerts", true)
     private val keyAlerts = toggle("key_alerts", "Key Alerts", true)
     private val bossPhaseAlerts = toggle("boss_phase_alerts", "Boss Phase Alerts", true)
-    private val phaseTimesInChat = toggle("phase_times_chat", "Phase Times in Chat")
     private val announceLeap = toggle("announce_leap", "Announce Leaps in Party Chat")
     private val announceBloodReady = toggle("announce_blood_ready", "Announce Blood in Party Chat")
     private val bossBarHealthNumbers = toggle("boss_bar_health", "Boss Bar Health", true)
@@ -58,6 +60,8 @@ internal object DungeonBoss : Feature(
         tracker.clear()
         bloodAnnouncements.clear()
     }
+
+    internal fun phaseTimesLine(): String? = RunSummaryLines.phaseTimes(DungeonBossPhase.entries.mapNotNull(tracker::split))
 
     fun bossBarHealth(barName: String, progress: Float): String? {
         if (!enabled || !bossBarHealthNumbers.value || GsmMod.skyBlock.island != SkyBlockIsland.CATACOMBS) return null
@@ -106,19 +110,29 @@ internal object DungeonBoss : Feature(
         }
         val transition = tracker.enter(phase, nowMs()) ?: return
         if (bossPhaseAlerts.value) PopupManager.banner(phase.label, transition.previousSplit?.let(::formatSplit).orEmpty())
-        transition.previousSplit?.let(::printSplit)
     }
 
     private fun finishPhase(phase: DungeonBossPhase) {
         val split = tracker.finish(phase, nowMs()) ?: return
         if (bossPhaseAlerts.value) PopupManager.toast("${phase.label} complete", formatDuration(split.durationMs))
-        printSplit(split)
-    }
-
-    private fun printSplit(split: DungeonBossTracker.PhaseSplit) {
-        if (phaseTimesInChat.value) ClientFeedback.sendClientMessage(formatSplit(split))
     }
 
     private fun formatSplit(split: DungeonBossTracker.PhaseSplit): String =
         "${split.phase.label}, ${formatDuration(split.durationMs)}"
+}
+
+internal object BossHudHooks {
+    @JvmStatic
+    fun bossBarName(event: LerpingBossEvent): Component {
+        val name = event.name
+        val label = DungeonBoss.bossBarHealth(name.string, event.progress) ?: return name
+        return name.copy().append(Component.literal(" §8- §a$label"))
+    }
+
+    @JvmStatic
+    fun title(text: Component): Component {
+        FloorBossSolvers.observeTitle(text.string)
+        if (IslandHelpers.hidesTitle(text.string)) return Component.empty()
+        return TerminalProgressHud.replaceTitle(text) ?: text
+    }
 }

@@ -1,6 +1,8 @@
 package dev.gsm.features.general.profileviewer
 
+import dev.gsm.core.skyblock.SkyBlockRarity
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ColorUtil
 import java.util.Locale
 
 internal object ProfileColors {
@@ -11,38 +13,35 @@ internal object ProfileColors {
     const val GEMSTONE = 0xFFEA7BD2.toInt()
     const val GLACITE = 0xFF7CC6FE.toInt()
     const val CRIMSON = 0xFFE86A58.toInt()
-    const val MAGE_REP = 0xFFB084F7.toInt()
-    const val BARBARIAN_REP = 0xFFE07A5F.toInt()
 
     private val rarities = mapOf(
-        "COMMON" to 0xFFD8DCE3.toInt(),
-        "UNCOMMON" to 0xFF55E06A.toInt(),
-        "RARE" to 0xFF5B8CFF.toInt(),
-        "EPIC" to 0xFFB668F7.toInt(),
-        "LEGENDARY" to 0xFFF5B335.toInt(),
-        "MYTHIC" to 0xFFF472D0.toInt(),
-        "DIVINE" to 0xFF5CE1E6.toInt(),
-        "SPECIAL" to 0xFFF26464.toInt(),
-        "VERY SPECIAL" to 0xFFF26464.toInt(),
-        "VERY_SPECIAL" to 0xFFF26464.toInt(),
-        "ULTIMATE" to 0xFFEF5350.toInt(),
-        "ADMIN" to 0xFFE53935.toInt(),
+        SkyBlockRarity.COMMON to 0xFFD8DCE3.toInt(),
+        SkyBlockRarity.UNCOMMON to 0xFF55E06A.toInt(),
+        SkyBlockRarity.RARE to 0xFF5B8CFF.toInt(),
+        SkyBlockRarity.EPIC to 0xFFB668F7.toInt(),
+        SkyBlockRarity.LEGENDARY to 0xFFF5B335.toInt(),
+        SkyBlockRarity.MYTHIC to 0xFFF472D0.toInt(),
+        SkyBlockRarity.DIVINE to 0xFF5CE1E6.toInt(),
+        SkyBlockRarity.SPECIAL to 0xFFF26464.toInt(),
+        SkyBlockRarity.VERY_SPECIAL to 0xFFF26464.toInt(),
+        SkyBlockRarity.ULTIMATE to 0xFFEF5350.toInt(),
+        SkyBlockRarity.ADMIN to 0xFFE53935.toInt(),
     )
 
-    fun withAlpha(argb: Int, alpha: Int): Int = (argb and 0x00FFFFFF) or ((alpha.coerceIn(0, 255)) shl 24)
-
-    fun rarity(name: String?): Int? = name?.trim()?.uppercase(Locale.ROOT)?.let { rarities[it] }
+    fun rarity(name: String?): Int? = name?.trim()?.uppercase(Locale.ROOT)
+        ?.let { SkyBlockRarity.ofLabel(it) ?: SkyBlockRarity.ofName(it) }
+        ?.let(rarities::get)
 
     fun rarityOrDefault(name: String?): Int = rarity(name) ?: UiTheme.secondary
 
     fun slotFill(rarity: String?, hovered: Boolean): Int {
         val base = rarity(rarity) ?: return if (hovered) UiTheme.hover else UiTheme.input
-        return withAlpha(base, if (hovered) 0x3A else 0x22)
+        return ColorUtil.withAlpha(base, if (hovered) 0x3A else 0x22)
     }
 
     fun slotBorder(rarity: String?, hovered: Boolean): Int {
         val base = rarity(rarity) ?: return if (hovered) UiTheme.edge else UiTheme.outline
-        return withAlpha(base, if (hovered) 0xDD else 0x7A)
+        return ColorUtil.withAlpha(base, if (hovered) 0xDD else 0x7A)
     }
 
     fun skyBlockLevel(level: Double): Int = when {

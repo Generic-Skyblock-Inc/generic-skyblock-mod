@@ -2,7 +2,7 @@ package dev.gsm.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
-import dev.gsm.features.general.InputTweaks;
+import dev.gsm.features.inventory.InputTweaks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Final;

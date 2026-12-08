@@ -1,6 +1,6 @@
 package dev.gsm.features.mining
 
-import dev.gsm.features.general.SackParser
+import dev.gsm.features.hud.SackParser
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlin.math.pow

@@ -1,7 +1,7 @@
 package dev.gsm.ui.skija
 
 import com.mojang.blaze3d.platform.NativeImage
-import dev.gsm.features.general.ChatTabIcon
+import dev.gsm.features.chat.ChatTabIcon
 import io.github.humbleui.skija.Bitmap
 import io.github.humbleui.skija.ColorAlphaType
 import io.github.humbleui.skija.ColorType
@@ -28,7 +28,7 @@ internal fun ChatTabIcon.toUiIcon(): UiIcon? = when (this) {
     ChatTabIcon.SPARKLE -> UiIcon.SPARKLE
     ChatTabIcon.GIFT -> UiIcon.GIFT
     ChatTabIcon.FISH -> UiIcon.FISHING
-    ChatTabIcon.SWORD -> UiIcon.SLAYERS
+    ChatTabIcon.SWORD -> UiIcon.COMBAT
     ChatTabIcon.SKULL -> UiIcon.DUNGEONS
     ChatTabIcon.COINS -> UiIcon.ECONOMY
     ChatTabIcon.BELL -> UiIcon.BELL

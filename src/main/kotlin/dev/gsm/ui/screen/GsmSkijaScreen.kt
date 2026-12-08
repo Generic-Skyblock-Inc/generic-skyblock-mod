@@ -1,7 +1,7 @@
 package dev.gsm.ui.screen
 
 import dev.gsm.GsmMod
-import dev.gsm.features.general.GsmSettings
+import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaSurface
 import dev.gsm.ui.skija.UiAnim

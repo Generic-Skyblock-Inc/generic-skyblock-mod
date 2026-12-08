@@ -1,6 +1,6 @@
 package dev.gsm.ui.popup
 
-import dev.gsm.features.general.GsmSettings
+import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.SkijaSurface

@@ -3,6 +3,7 @@ package dev.gsm.features.economy
 import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.SortedMapStore
+import dev.gsm.util.placeFittedSidePanel
 import dev.gsm.util.string
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.builtins.SetSerializer
@@ -191,7 +192,7 @@ internal object MuseumOverlayLogic {
             val scrollable = rows < total
             val visible = if (scrollable) rows - 1 else rows
             if (visible == 0) break
-            val bounds = sidePanelPlacement(chest, width, height, preferredWidth, 8 + rows * rowHeight, occupied) ?: continue
+            val bounds = placeFittedSidePanel(chest, width, height, preferredWidth, 8 + rows * rowHeight, occupied) ?: continue
             val first = offset.coerceIn(0, total - visible)
             return Panel(bounds, first, visible, scrollable)
         }

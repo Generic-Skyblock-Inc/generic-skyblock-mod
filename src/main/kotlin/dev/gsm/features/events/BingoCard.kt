@@ -19,7 +19,7 @@ import dev.gsm.features.economy.EconomyStore
 import dev.gsm.features.events.BingoCardLogic.Card
 import dev.gsm.features.events.BingoCardLogic.Cards
 import dev.gsm.features.events.BingoCardLogic.Goal
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText

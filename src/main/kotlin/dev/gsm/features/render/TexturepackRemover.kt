@@ -5,6 +5,7 @@ import com.google.common.collect.MapMaker
 import com.mojang.authlib.GameProfile
 import com.mojang.authlib.properties.Property
 import com.mojang.authlib.properties.PropertyMap
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
@@ -12,9 +13,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.RepoData
-import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.repo.repoCacheDir
-import dev.gsm.features.general.itemlist.LegacyItemIds
+import dev.gsm.core.skyblock.SkyBlockItemData
+import dev.gsm.features.inventory.itemlist.LegacyItemIds
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
 import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
@@ -84,6 +86,7 @@ internal object TexturepackRemover : Feature(
     private val active: Boolean get() = enabled || packBlocked
 
     init {
+        CoreShutdown.onStop(data::close)
         GsmMod.events.subscribe<WorldChangeEvent> { event ->
             if (event.current != null && !GsmMod.skyBlock.onHypixel && cachedPackHash != null) {
                 cachedPackHash = null
@@ -108,7 +111,7 @@ internal object TexturepackRemover : Feature(
     private fun entry(stack: ItemStack): Entry? {
         if (!active || (!packBlocked && !retextureItems.value)) return null
         val loaded = items.value
-        val customData = stack.get(DataComponents.CUSTOM_DATA) ?: return null
+        val customData = SkyBlockItemData.component(stack) ?: return null
         val rev = configRevision.value
         if (cachedFor !== loaded || cachedRevision != rev) {
             cache.clear()
@@ -116,7 +119,7 @@ internal object TexturepackRemover : Feature(
             cachedRevision = rev
         }
         return cache.computeIfAbsent(customData) { custom ->
-            val id = custom.copyTag().getString("id").orElse(null)?.takeIf(String::isNotBlank) ?: return@computeIfAbsent none
+            val id = SkyBlockItemData.id(SkyBlockItemData.tag(custom)) ?: return@computeIfAbsent none
             if (!packBlocked && !allowsItem(id)) return@computeIfAbsent none
             loaded?.let { entry(it, id) } ?: fallbackEntry(id) ?: none
         }.takeIf { it !== none }
@@ -134,7 +137,7 @@ internal object TexturepackRemover : Feature(
     }
 
     private fun parse(content: String): Items {
-        val raw = SkyHanniRepo.json.decodeFromString<Map<String, RawEntry>>(content)
+        val raw = JsonFiles.compactJson.decodeFromString<Map<String, RawEntry>>(content)
         val entries = raw.mapNotNull { (id, value) ->
             val model = Identifier.tryParse(value.model)?.takeIf(BuiltInRegistries.ITEM::containsKey) ?: return@mapNotNull null
             if (model.path == "player_head" && value.texture == null) return@mapNotNull null
@@ -200,7 +203,7 @@ internal object TexturepackRemover : Feature(
         val resolved = entry(stack)
         if (resolved != null) return resolved.model
         if (!packBlocked) {
-            val id = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString("id")?.orElse(null)?.takeIf(String::isNotBlank)
+            val id = SkyBlockItemData.id(stack)
             if (id != null && !allowsItem(id)) return model
         }
         return stack.item.components().get(DataComponents.ITEM_MODEL) ?: model

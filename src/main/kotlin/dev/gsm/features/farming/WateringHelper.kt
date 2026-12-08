@@ -9,11 +9,11 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.features.farming.WateringHelperLogic.Run
 import dev.gsm.features.farming.WateringHelperLogic.WaterLevel
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.Minecraft
-import net.minecraft.core.component.DataComponents
 import net.minecraft.core.particles.ParticleType
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
@@ -73,7 +73,7 @@ internal object WateringHelper : Feature(
     }
 
     private fun isWateringCan(stack: ItemStack): Boolean =
-        stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.contains(WateringHelperLogic.WATERING_CAN_KEY) == true
+        SkyBlockItemData.tag(stack)?.contains(WateringHelperLogic.WATERING_CAN_KEY) == true
 
     private fun waterLevel(name: Component): WaterLevel? {
         val runs = mutableListOf<Run>()

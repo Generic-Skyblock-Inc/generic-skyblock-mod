@@ -4,7 +4,7 @@ import dev.gsm.features.dungeons.TerminalGrid
 import dev.gsm.features.dungeons.TerminalSlot
 import dev.gsm.features.dungeons.TerminalSolvers
 import dev.gsm.features.dungeons.TerminalType
-import dev.gsm.features.overlay.OverlayButton
+import dev.gsm.util.OverlayButton
 import kotlin.random.Random
 
 internal enum class TermSimClick { CORRECT, WRONG, IGNORED, SOLVED }

@@ -1,5 +1,6 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.CoreShutdown
 import net.minecraft.commands.SharedSuggestionProvider
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
@@ -99,6 +100,7 @@ internal object DungeonWaypoints : Feature(
     }
 
     init {
+        CoreShutdown.onStop(DungeonWaypointUrlLoader::close)
         group("Pack") {
             action("export", "Copy Pack to Clipboard") { exportPack(asJson = false) }
             action("export_json", "Copy Pack as JSON") { exportPack(asJson = true) }

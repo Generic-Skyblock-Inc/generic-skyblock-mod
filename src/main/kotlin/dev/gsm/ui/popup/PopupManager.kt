@@ -5,8 +5,8 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.features.general.GsmSettings
-import dev.gsm.features.general.PopupAlerts
+import dev.gsm.features.settings.GsmSettings
+import dev.gsm.features.settings.PopupAlerts
 import dev.gsm.ui.skija.UiAnim
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.util.ClientFeedback

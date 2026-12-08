@@ -99,8 +99,6 @@ internal object DynamicWaterBoard {
         lastGates = -1
     }
 
-    fun isTracking(frame: RoomFrame): Boolean = activeFrame == frame && tracker != null
-
     fun nextLever(): Lever? = todo.firstOrNull()?.lever?.let(::leverByIndex)
 
     fun onBlockUpdate(pos: BlockPos, state: BlockState) {

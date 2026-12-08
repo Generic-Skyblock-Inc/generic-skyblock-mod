@@ -12,14 +12,14 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.economy.drawSidePanel
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.hud.component
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
+import dev.gsm.util.drawSidePanel
 import dev.gsm.util.formatCoins
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs

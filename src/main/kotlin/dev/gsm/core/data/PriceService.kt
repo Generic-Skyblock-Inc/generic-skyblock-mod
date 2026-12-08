@@ -3,6 +3,7 @@ package dev.gsm.core.data
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.net.BoundedBody
 import dev.gsm.core.net.GsmBackendUrl
+import dev.gsm.core.net.newHttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import org.slf4j.LoggerFactory
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
@@ -59,7 +59,7 @@ class PriceService internal constructor(
     private val logger = LoggerFactory.getLogger(PriceService::class.java)
     private val lifetime = SupervisorJob()
     private val scope = CoroutineScope(lifetime + Dispatchers.IO)
-    private val client = lazy { HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build() }
+    private val client = lazy { newHttpClient() }
     private val closed = AtomicBoolean()
 
     init {

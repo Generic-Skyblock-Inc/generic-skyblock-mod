@@ -6,6 +6,7 @@ import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.nowMs
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
@@ -75,7 +76,7 @@ internal class PracticeSimonSaysScreen : Screen(Component.literal("Simon Says Pr
         val status = when (phase) {
             Phase.SHOWING -> "simon says practice: watch round $round/$MAX_ROUND"
             Phase.INPUT -> "simon says practice: click round $round/$MAX_ROUND (${clickIndex}/${round})"
-            Phase.DONE -> "done in ${formatMs(finishedMs ?: 0L)}${bestMs?.let { ", best ${formatMs(it)}" }.orEmpty()} (r to restart)"
+            Phase.DONE -> "done in ${formatSecondsHundredths(finishedMs ?: 0L)}${bestMs?.let { ", best ${formatSecondsHundredths(it)}" }.orEmpty()} (r to restart)"
             Phase.FAILED -> "wrong button on round $round (r to restart)"
         }
         graphics.centeredText(font, status, width / 2, top - 20, UiTheme.text)
@@ -156,8 +157,6 @@ internal class PracticeSimonSaysScreen : Screen(Component.literal("Simon Says Pr
             }
         }
     }
-
-    private fun formatMs(ms: Long): String = "${ms / 1000}.${((ms % 1000) / 10).toString().padStart(2, '0')}s"
 
     private companion object {
         const val GRID_SIDE = 4

@@ -16,6 +16,7 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.PetTracker
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.events.DianaLogic.Creature
@@ -29,9 +30,7 @@ import dev.gsm.features.events.diana.DianaWarps
 import dev.gsm.features.events.diana.ParticleKind
 import dev.gsm.features.events.diana.ParticleSignal
 import dev.gsm.features.events.diana.SpadeGuessSolver
-import dev.gsm.features.general.PetTracker
 import dev.gsm.features.general.PreviousServersLogic
-import dev.gsm.features.mining.MiningWaypointRender
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -41,6 +40,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.InputUtil
+import dev.gsm.util.WaypointMarks
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.interpolatedBox
@@ -147,7 +147,7 @@ internal object Diana : Feature(
     private var nearbyRareMobs = emptyList<LivingEntity>()
 
     @Volatile
-    private var marks = emptyList<MiningWaypointRender.Mark>()
+    private var marks = emptyList<WaypointMarks.Mark>()
 
     init {
         group("Burrows") { action("clear", "Clear Burrows") { clearBurrows() } }
@@ -500,7 +500,7 @@ internal object Diana : Feature(
             for (shared in visibleShared) {
                 val seconds = ceil((shared.expiresMs - now) / 1000.0).toInt()
                 val label = "${shared.mob.creature.displayName.lowercase()} from ${shared.mob.player} ${seconds}s"
-                add(MiningWaypointRender.Mark(Position(shared.mob.x, shared.mob.y, shared.mob.z), label, rareMobColor.value))
+                add(WaypointMarks.Mark(Position(shared.mob.x, shared.mob.y, shared.mob.z), label, rareMobColor.value))
             }
         }
     }
@@ -510,7 +510,7 @@ internal object Diana : Feature(
         BurrowMap.GuessSource.ARROW -> arrowGuess.value
     }
 
-    private fun mark(pos: BlockPos, label: String, color: Int) = MiningWaypointRender.Mark(Position(pos.x, pos.y, pos.z), label, color)
+    private fun mark(pos: BlockPos, label: String, color: Int) = WaypointMarks.Mark(Position(pos.x, pos.y, pos.z), label, color)
 
     private fun burrowColor(type: BurrowType) = when (type) {
         BurrowType.START -> startColor.value
@@ -601,7 +601,7 @@ internal object Diana : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
-        if (!checkHubServer) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon.value)
+        if (!checkHubServer) WaypointMarks.render(event, marks, WaypointMarks.Style.BOX, beacon.value)
         val targets = nearbyRareMobs
         if (!highlightRareMobs.value || targets.isEmpty()) return
         val color = ARGB.opaque(rareMobColor.value)

@@ -9,6 +9,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
@@ -16,7 +17,6 @@ import dev.gsm.util.SwapGrace
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
-import net.minecraft.core.component.DataComponents
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
@@ -58,7 +58,7 @@ internal object FlowstateHelper : Feature(
         val stack = player.mainHandItem
         if (stack !== heldStack) {
             heldStack = stack
-            level = FlowstateLogic.level(stack.get(DataComponents.CUSTOM_DATA)?.copyTag())
+            level = FlowstateLogic.level(SkyBlockItemData.tag(stack))
         }
         recentLevel.update(level, now)
         if (level == null) {

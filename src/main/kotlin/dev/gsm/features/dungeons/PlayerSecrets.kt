@@ -13,6 +13,7 @@ import dev.gsm.core.net.ApiResult
 import dev.gsm.core.net.GsmApi
 import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.run.SummaryLine
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -23,7 +24,7 @@ import kotlinx.coroutines.delay
 
 @GsmFeature
 internal object PlayerSecrets : Feature(
-    "player_secrets_tracker", "Player Secrets Tracker", "secrets each teammate found this run",
+    "player_secrets", "Player Secrets Tracker", "secrets each teammate found this run",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private const val BASELINE_TTL_MS = 300_000L
@@ -33,7 +34,6 @@ internal object PlayerSecrets : Feature(
         "hud", "Player Secrets", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
         listOf("Steve 12", "Alex 9", "Notch 4"),
     )
-    private val sendChat = toggle("send_chat", "Chat Summary at Run End", true)
     private val partyChat = toggle("party_chat", "Send Summary in Party Chat")
 
     private var run: SecretRun? = null
@@ -57,6 +57,8 @@ internal object PlayerSecrets : Feature(
 
     override fun onDisable() = clear()
 
+    internal val countingSecrets: Boolean get() = run?.phase == SecretPhase.Counting
+
     private fun startRun() {
         val names = PlayerSecretsLogic.roster(DungeonState.teammates.keys)
         if (names.isEmpty()) return
@@ -74,8 +76,8 @@ internal object PlayerSecrets : Feature(
             if (run !== tracked) return@fetch
             when (result) {
                 is ApiResult.Ok -> if (tracked.startCounted(result.value)) countEnd(api, tracked)
-                ApiResult.NoKey -> tracked.fail("secrets unavailable")
-                is ApiResult.Failed -> tracked.fail(result.reason)
+                ApiResult.NoKey -> fail(tracked, "secrets unavailable")
+                is ApiResult.Failed -> fail(tracked, result.reason)
             }
         }
     }
@@ -98,13 +100,18 @@ internal object PlayerSecrets : Feature(
                     lastEndAtMs = nowMs()
                     val results = tracked.endCounted(result.value)
                     val summary = PlayerSecretsLogic.chatLine(results)
-                    if (sendChat.value) ClientFeedback.sendClientMessage(summary, results.map { it.name })
+                    RunSummary.secretsCounted(SummaryLine(summary, results.map { it.name }))
                     if (partyChat.value) ClientFeedback.sendPartyChat(summary)
                 }
-                ApiResult.NoKey -> tracked.fail("secrets unavailable")
-                is ApiResult.Failed -> tracked.fail(result.reason)
+                ApiResult.NoKey -> fail(tracked, "secrets unavailable")
+                is ApiResult.Failed -> fail(tracked, result.reason)
             }
         }
+    }
+
+    private fun fail(tracked: SecretRun, reason: String) {
+        tracked.fail(reason)
+        RunSummary.secretsCounted(null)
     }
 
     private fun hudLines(): List<HudLine> {

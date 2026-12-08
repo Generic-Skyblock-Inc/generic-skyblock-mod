@@ -15,11 +15,11 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.mining.MiningWaypointRender
-import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
@@ -140,7 +140,7 @@ internal object CrimsonReputation : Feature(
 
     private fun renderQuestMarks(event: WorldRenderEvent) {
         val marks = questMarks
-        if (marks.isNotEmpty()) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon = true)
+        if (marks.isNotEmpty()) WaypointMarks.render(event, marks, WaypointMarks.Style.BOX, beacon = true)
     }
 }
 

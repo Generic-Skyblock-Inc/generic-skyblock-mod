@@ -1,7 +1,7 @@
 package dev.gsm.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.gsm.features.general.InputTweaks;
+import dev.gsm.features.inventory.InputTweaks;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

@@ -1,20 +1,7 @@
 package dev.gsm.features.farming
 
-import dev.gsm.GsmMod
-import dev.gsm.core.config.HudBounds
-import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.HudRenderEvent
-import dev.gsm.core.event.ScoreboardUpdateEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.TabListUpdateEvent
-import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.config.Setting
 import dev.gsm.ui.hud.HudLine
-import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
@@ -24,21 +11,18 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.sounds.SoundEvents
 
-@GsmFeature
-internal object PestTracker : Feature(
-    "pest_tracker", "Pest Tracker", "shows pests and active sprays", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
-) {
-    private val alert = toggle("spawn_alert", "Spawn Alert", true)
-    private val pestWarning = toggle("pest_warning", "High Pest Warning", true).describedAs("alerts when 4 or more pests are alive")
-    private val showBaitType = toggle("show_bait_type", "Show Spray Bait Targets", true)
-    private val cooldownAlert = toggle("cooldown_alert", "Pest Cooldown Alert")
-    private val sprayExpiredAlert = toggle("spray_expired_alert", "Spray Expired Alert")
-    private val cropFeverAlert = toggle("crop_fever_alert", "Crop Fever Alert", true)
-    private val coinRainOverlay = toggle("coin_rain_overlay", "Coin Rain Overlay", true)
-    private val display = hud("pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f),
-        listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"))
+internal class PestAlerts(
+    val spawn: Setting<Boolean>,
+    val highPests: Setting<Boolean>,
+    val cooldown: Setting<Boolean>,
+    val sprayExpired: Setting<Boolean>,
+    val cropFever: Setting<Boolean>,
+)
+
+internal class PestTracker(private val alerts: PestAlerts) {
     private val sprays = GardenSprays()
     private var currentPlot: GardenParsers.PlotPests? = null
     private var alive: Int? = null
@@ -55,75 +39,68 @@ internal object PestTracker : Feature(
     private var repellentTier: String? = null
     private var ticks = 0
 
-    internal val infestedPlots: List<String> get() = plots
+    val infestedPlots: List<String> get() = plots
 
-    internal fun activeSprays(now: Long): Map<String, GardenSprays.Spray> = sprays.active(now)
+    fun activeSprays(now: Long): Map<String, GardenSprays.Spray> = sprays.active(now)
 
-    init {
-        listen<TabListUpdateEvent>(GsmMod.events) { updateTab(it.lines) }
-        listen<ScoreboardUpdateEvent>(GsmMod.events) { updateSidebar(it.lines) }
-        listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (event.actionbar) return@listen
-            val now = nowMs()
-            val clean = stripFormatting(event.plain).trim()
-            if (PestExtrasLogic.isCropFeverStart(clean)) {
-                cropFeverUntil = now + PestExtrasLogic.CROP_FEVER_MS
-                if (cropFeverAlert.value) {
-                    ClientFeedback.sendTitle("crop fever", "active for 60s")
-                    ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
-                }
-            } else if (PestExtrasLogic.isCropFeverEnd(clean)) {
-                cropFeverUntil = null
-                if (cropFeverAlert.value) ClientFeedback.sendClientMessage("crop fever ended")
+    fun observeChat(plain: String) {
+        val now = nowMs()
+        val clean = stripFormatting(plain).trim()
+        if (PestExtrasLogic.isCropFeverStart(clean)) {
+            cropFeverUntil = now + PestExtrasLogic.CROP_FEVER_MS
+            if (alerts.cropFever.value) {
+                ClientFeedback.sendTitle("Crop Fever", "active for 60s")
+                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
             }
-            if (PestExtrasLogic.isCoinRainStart(clean)) {
-                coinRainUntil = now + PestExtrasLogic.COIN_RAIN_MS
+        } else if (PestExtrasLogic.isCropFeverEnd(clean)) {
+            cropFeverUntil = null
+            if (alerts.cropFever.value) ClientFeedback.sendClientMessage("crop fever ended")
+        }
+        if (PestExtrasLogic.isCoinRainStart(clean)) {
+            coinRainUntil = now + PestExtrasLogic.COIN_RAIN_MS
+        }
+        val spawn = GardenParsers.spawn(plain)
+        val offline = GardenParsers.offlineSpawns(plain)
+        if (spawn != null || offline != null) {
+            val affected = offline?.plots ?: listOf(requireNotNull(spawn).plot)
+            val count = offline?.count ?: requireNotNull(spawn).count
+            if (lastSidebar == null && lastTab.alive == null) {
+                alive = ((alive ?: 0).toLong() + count).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                checkHighPestWarning()
             }
-            val spawn = GardenParsers.spawn(event.plain)
-            val offline = GardenParsers.offlineSpawns(event.plain)
-            if (spawn != null || offline != null) {
-                val affected = offline?.plots ?: listOf(requireNotNull(spawn).plot)
-                val count = offline?.count ?: requireNotNull(spawn).count
-                if (lastSidebar == null && lastTab.alive == null) {
-                    alive = ((alive ?: 0).toLong() + count).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    checkHighPestWarning()
-                }
-                plots = (plots + affected).distinct()
-                if (alert.value) {
-                    val title = if (count == 1) "pest spawned" else "$count pests spawned"
-                    ClientFeedback.sendTitle(title, affected.joinToString())
-                    ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
-                }
+            plots = (plots + affected).distinct()
+            if (alerts.spawn.value) {
+                val title = if (count == 1) "Pest Spawned" else "$count Pests Spawned"
+                ClientFeedback.sendTitle(title, affected.joinToString())
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
-            GardenParsers.spray(event.plain)?.let { sprays.applied(it, now) }
-            if (GardenParsers.clearsSprays(event.plain)) sprays.cleared()
         }
-        listen<ClientTickEvent>(GsmMod.events) {
-            val now = nowMs()
-            if (cooldownEnds?.let { it <= now } == true) updateCooldown(GardenParsers.PestCooldown.Ready)
-            if (cropFeverUntil?.let { it <= now } == true) cropFeverUntil = null
-            if (coinRainUntil?.let { it <= now } == true) coinRainUntil = null
-            if (++ticks % SPRAY_CHECK_TICKS == 0) expireSprays()
-        }
-        listen<HudRenderEvent>(GsmMod.events) { event ->
-            if (!coinRainOverlay.value) return@listen
-            val ends = coinRainUntil ?: return@listen
-            val left = ends - nowMs()
-            if (left <= 0L) return@listen
-            val font = Minecraft.getInstance().font
-            val text = "coin rain ${formatDuration(left + 999)}"
-            val w = font.width(text) + 12
-            val x = (event.graphics.guiWidth() - w) / 2
-            val y = 26
-            RoundedBoxes.outlined(event.graphics, x, y, x + w, y + font.lineHeight + 8, 0xD8171C20.toInt(), HudText.COINS)
-            event.graphics.text(font, text, x + 6, y + 4, HudText.COINS, true)
-        }
-        GsmMod.events.subscribe<WorldChangeEvent> { clearPests() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { sprays.reset() }
-        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
+        GardenParsers.spray(plain)?.let { sprays.applied(it, now) }
+        if (GardenParsers.clearsSprays(plain)) sprays.cleared()
     }
 
-    private fun lines(): List<HudLine> {
+    fun tick() {
+        val now = nowMs()
+        if (cooldownEnds?.let { it <= now } == true) updateCooldown(GardenParsers.PestCooldown.Ready)
+        if (cropFeverUntil?.let { it <= now } == true) cropFeverUntil = null
+        if (coinRainUntil?.let { it <= now } == true) coinRainUntil = null
+        if (++ticks % SPRAY_CHECK_TICKS == 0) expireSprays()
+    }
+
+    fun renderCoinRain(graphics: GuiGraphicsExtractor) {
+        val ends = coinRainUntil ?: return
+        val left = ends - nowMs()
+        if (left <= 0L) return
+        val font = Minecraft.getInstance().font
+        val text = "coin rain ${formatDuration(left + 999)}"
+        val w = font.width(text) + 12
+        val x = (graphics.guiWidth() - w) / 2
+        val y = 26
+        RoundedBoxes.outlined(graphics, x, y, x + w, y + font.lineHeight + 8, 0xD8171C20.toInt(), HudText.COINS)
+        graphics.text(font, text, x + 6, y + 4, HudText.COINS, true)
+    }
+
+    fun lines(showBaitTargets: Boolean): List<HudLine> {
         val now = nowMs()
         return buildList {
             alive?.let { add(pestsLine("pests", it)) }
@@ -133,7 +110,7 @@ internal object PestTracker : Feature(
             }
             if (plots.isNotEmpty()) add(plotsLine(plots.joinToString()))
             for ((plot, spray) in sprays.active(now)) {
-                val targets = if (showBaitType.value) PestExtrasLogic.baitTargets(spray.bait)?.let { " ($it)" }.orEmpty() else ""
+                val targets = if (showBaitTargets) PestExtrasLogic.baitTargets(spray.bait)?.let { " ($it)" }.orEmpty() else ""
                 add(sprayLine(plot, spray.bait + targets, formatDuration(spray.expires - now + 999)))
             }
             cropFeverUntil?.takeIf { it > now }?.let { ends ->
@@ -152,37 +129,13 @@ internal object PestTracker : Feature(
         }
     }
 
-    private fun previewLines(): List<HudLine> = listOf(
+    fun previewLines(): List<HudLine> = listOf(
         pestsLine("pests", 4),
         plotsLine("6, 7"),
         sprayLine("7", "Plant Matter", "22:40"),
     )
 
-    private fun pestsLine(label: String, count: Int): HudLine =
-        HudText.line(label, count.toString(), if (count > 0) HudText.BAD else HudText.GOOD)
-
-    private fun plotsLine(plots: String): HudLine = HudText.line("Plots", plots, HudText.BAD)
-
-    private fun sprayLine(plot: String, bait: String, timeLeft: String): HudLine = timedLine("Plot $plot spray", bait, timeLeft)
-
-    private fun timedLine(label: String, name: String, timeLeft: String): HudLine = HudLine(listOf(
-        HudSpan("$label: ", HudText.LABEL),
-        HudSpan("$name ", HudText.GOOD),
-        HudSpan(timeLeft, HudText.AQUA),
-    ))
-
-    override fun onEnable() {
-        if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
-        updateSidebar(GsmMod.skyBlock.scoreboardLines)
-        updateTab(GsmMod.skyBlock.tabLines)
-    }
-
-    override fun onDisable() {
-        clearPests()
-        sprays.reset()
-    }
-
-    private fun updateTab(lines: List<String>) {
+    fun observeTab(lines: List<String>) {
         val pests = GardenParsers.pests(lines)
         if (pests.alive != lastTab.alive) pests.alive?.let {
             alive = it
@@ -207,23 +160,7 @@ internal object PestTracker : Feature(
         }
     }
 
-    private fun updateCooldown(current: GardenParsers.PestCooldown) {
-        val previous = cooldown
-        cooldown = current
-        cooldownEnds = (current as? GardenParsers.PestCooldown.Waiting)?.let { nowMs() + it.remaining }
-        if (cooldownAlert.value && previous is GardenParsers.PestCooldown.Waiting && current == GardenParsers.PestCooldown.Ready) {
-            ClientFeedback.sendTitle("pests can spawn")
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
-        }
-    }
-
-    private fun expireSprays() {
-        val expired = sprays.expire(nowMs())
-        if (!sprayExpiredAlert.value || expired.isEmpty()) return
-        PopupManager.toast("spray expired", expired.joinToString { "plot $it" })
-    }
-
-    private fun updateSidebar(lines: List<String>) {
+    fun observeSidebar(lines: List<String>) {
         currentPlot = GardenParsers.currentPlot(lines)
         val count = GardenParsers.sidebarPests(lines)
         if (count == lastSidebar) return
@@ -233,20 +170,7 @@ internal object PestTracker : Feature(
         if (alive == 0) plots = emptyList()
     }
 
-    private fun checkHighPestWarning() {
-        val current = alive ?: 0
-        if (current < PestExtrasLogic.HIGH_PEST_THRESHOLD) {
-            warnedHighPests = false
-            return
-        }
-        if (pestWarning.value && !warnedHighPests) {
-            warnedHighPests = true
-            ClientFeedback.sendTitle("$current pests alive", "farming fortune reduced")
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
-        }
-    }
-
-    private fun clearPests() {
+    fun clearPests() {
         currentPlot = null
         alive = null
         warnedHighPests = false
@@ -263,7 +187,53 @@ internal object PestTracker : Feature(
         ticks = 0
     }
 
-    private const val SPRAY_CHECK_TICKS = 20
+    fun resetSprays() = sprays.reset()
+
+    private fun pestsLine(label: String, count: Int): HudLine =
+        HudText.line(label, count.toString(), if (count > 0) HudText.BAD else HudText.GOOD)
+
+    private fun plotsLine(plots: String): HudLine = HudText.line("Plots", plots, HudText.BAD)
+
+    private fun sprayLine(plot: String, bait: String, timeLeft: String): HudLine = timedLine("Plot $plot spray", bait, timeLeft)
+
+    private fun timedLine(label: String, name: String, timeLeft: String): HudLine = HudLine(listOf(
+        HudSpan("$label: ", HudText.LABEL),
+        HudSpan("$name ", HudText.GOOD),
+        HudSpan(timeLeft, HudText.AQUA),
+    ))
+
+    private fun updateCooldown(current: GardenParsers.PestCooldown) {
+        val previous = cooldown
+        cooldown = current
+        cooldownEnds = (current as? GardenParsers.PestCooldown.Waiting)?.let { nowMs() + it.remaining }
+        if (alerts.cooldown.value && previous is GardenParsers.PestCooldown.Waiting && current == GardenParsers.PestCooldown.Ready) {
+            ClientFeedback.sendTitle("Pests Can Spawn")
+            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+        }
+    }
+
+    private fun expireSprays() {
+        val expired = sprays.expire(nowMs())
+        if (!alerts.sprayExpired.value || expired.isEmpty()) return
+        PopupManager.toast("Spray Expired", expired.joinToString { "plot $it" })
+    }
+
+    private fun checkHighPestWarning() {
+        val current = alive ?: 0
+        if (current < PestExtrasLogic.HIGH_PEST_THRESHOLD) {
+            warnedHighPests = false
+            return
+        }
+        if (alerts.highPests.value && !warnedHighPests) {
+            warnedHighPests = true
+            ClientFeedback.sendTitle("$current Pests Alive", "farming fortune reduced")
+            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+        }
+    }
+
+    private companion object {
+        const val SPRAY_CHECK_TICKS = 20
+    }
 }
 
 internal class GardenSprays {

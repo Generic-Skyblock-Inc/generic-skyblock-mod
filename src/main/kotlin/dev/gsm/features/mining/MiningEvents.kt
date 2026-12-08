@@ -22,6 +22,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WaypointMarks
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
@@ -130,10 +131,10 @@ internal object MiningEvents : Feature(
     private fun renderRaffleBox(event: WorldRenderEvent) {
         if (!raffleWaypoint.value || !raffleActive()) return
         val (x, y, z) = raffle.box ?: return
-        MiningWaypointRender.render(
+        WaypointMarks.render(
             event,
-            listOf(MiningWaypointRender.Mark(WaypointParser.Position(x, y, z), "raffle box", RAFFLE_COLOR)),
-            MiningWaypointRender.Style.BOX,
+            listOf(WaypointMarks.Mark(WaypointParser.Position(x, y, z), "raffle box", RAFFLE_COLOR)),
+            WaypointMarks.Style.BOX,
             beacon = false,
         )
     }

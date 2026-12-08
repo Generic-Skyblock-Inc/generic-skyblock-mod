@@ -1,7 +1,7 @@
 package dev.gsm.features.farming
 
 import dev.gsm.core.event.ContainerRenderEvent
-import dev.gsm.features.economy.drawSidePanel as drawPlacedSidePanel
+import dev.gsm.util.drawSidePanel as drawPlacedSidePanel
 import net.minecraft.network.chat.Component
 
 internal fun ContainerRenderEvent.drawSidePanel(lines: List<Component>) =

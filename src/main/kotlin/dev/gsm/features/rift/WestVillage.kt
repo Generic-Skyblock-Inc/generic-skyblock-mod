@@ -15,13 +15,13 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.mining.MiningWaypointRender
-import dev.gsm.features.mining.MiningWaypointRender.Mark
-import dev.gsm.features.overlay.StorageProfileSelector
+import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.features.rift.RiftLogic.Area
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import net.minecraft.client.Minecraft
@@ -220,7 +220,7 @@ internal object WestVillage : Feature(
     private fun render(event: WorldRenderEvent) {
         race?.render(event, RACE_LOOK_AHEAD, ARGB.opaque(raceColor.value))
         val marks = terminalMarks
-        if (marks.isNotEmpty()) MiningWaypointRender.render(event, marks, MiningWaypointRender.Style.BOX, beacon = false)
+        if (marks.isNotEmpty()) WaypointMarks.render(event, marks, WaypointMarks.Style.BOX, beacon = false)
     }
 
     private const val SCAN_INTERVAL = 4

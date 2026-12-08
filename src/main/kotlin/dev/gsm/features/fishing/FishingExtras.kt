@@ -11,8 +11,9 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.general.SackParser
+import dev.gsm.features.hud.SackParser
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
@@ -20,7 +21,6 @@ import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
-import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -113,7 +113,7 @@ internal object FishingExtras : Feature(
 
         val armorIds = ARMOR_SLOTS.mapNotNull { SkyBlockItemUtil.metadata(player.getItemBySlot(it)).id }
         bobbinTotalLevel = ARMOR_SLOTS.sumOf { slot ->
-            player.getItemBySlot(slot).get(DataComponents.CUSTOM_DATA)?.copyTag()
+            SkyBlockItemData.tag(player.getItemBySlot(slot))
                 ?.getCompound("enchantments")?.orElse(null)
                 ?.getInt("bobbin_time")?.orElse(0) ?: 0
         }

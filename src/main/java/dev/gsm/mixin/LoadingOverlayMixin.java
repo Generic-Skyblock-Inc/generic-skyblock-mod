@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.general.LoadingTweaks;
+import dev.gsm.features.general.ClientTweaks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LoadingOverlay;
@@ -23,7 +23,7 @@ abstract class LoadingOverlayMixin {
 
     @Inject(method = "isReadyToFadeOut()Z", at = @At("HEAD"), cancellable = true)
     private void gsm$skipFadeIn(CallbackInfoReturnable<Boolean> callback) {
-        if (LoadingTweaks.skipsSplashFade()) callback.setReturnValue(true);
+        if (ClientTweaks.skipsSplashFade()) callback.setReturnValue(true);
     }
 
     @Inject(
@@ -32,7 +32,7 @@ abstract class LoadingOverlayMixin {
         cancellable = true
     )
     private void gsm$skipFadeOut(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo callback) {
-        if (LoadingTweaks.skipsSplashFade() && fadeOutStart != -1L) {
+        if (ClientTweaks.skipsSplashFade() && fadeOutStart != -1L) {
             minecraft.gui.setOverlay(null);
             callback.cancel();
         }

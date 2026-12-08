@@ -6,8 +6,8 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil.Metadata
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatDecimal
 import java.lang.ref.WeakReference
-import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -333,7 +333,7 @@ internal object MarketOverlayLogic {
     private fun formatAmount(amount: Double): String = if (amount >= 10_000.0 || amount <= -10_000.0) {
         formatCoins(amount)
     } else {
-        NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 }.format(amount)
+        formatDecimal(amount, 2)
     }
 
     fun percentFromReference(price: Double, reference: Double): Double? {

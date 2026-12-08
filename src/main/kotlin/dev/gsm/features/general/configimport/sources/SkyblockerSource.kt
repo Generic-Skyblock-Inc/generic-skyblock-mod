@@ -7,6 +7,7 @@ import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.HudHelper
+import dev.gsm.features.general.configimport.PEST_SECTIONS
 import dev.gsm.features.general.configimport.PortableData
 import dev.gsm.features.general.configimport.PortableHotkey
 import dev.gsm.features.general.configimport.PortableShortcut
@@ -14,6 +15,7 @@ import dev.gsm.features.general.configimport.PortableWaypoint
 import dev.gsm.features.general.configimport.PortableWaypointGroup
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
@@ -21,6 +23,7 @@ import dev.gsm.features.general.configimport.SourceValues
 import dev.gsm.features.general.configimport.argb
 import dev.gsm.features.general.configimport.asList
 import dev.gsm.features.general.configimport.asMap
+import dev.gsm.features.general.configimport.defaultWith
 import dev.gsm.features.general.configimport.fileName
 import dev.gsm.features.general.configimport.finiteNumber
 import dev.gsm.features.general.configimport.flattenObject
@@ -63,6 +66,17 @@ internal object SkyblockerSource : ConfigSource {
     private fun r(from: String, to: String, convert: Convert? = null, whenPaths: List<String> = emptyList()) =
         Rule(from, to, convert, whenPaths)
 
+    private fun joined(from: String, to: String, convert: Convert? = null): Rule = Rule(from, to, convert, merge = RuleMerge.COMBINE)
+
+    private fun section(from: String, feature: String, switch: String): List<Rule> =
+        listOf(r(from, feature, Converters.ifTrue(true)), joined(from, "$feature.$switch"))
+
+    private fun runSplits(from: String, read: Convert = Converters.bool): List<Rule> = listOf(
+        joined(from, "run_timer.lines", Converters.whenOn(read, listOf("Splits"))),
+        r(from, "run_summary", Converters.whenOn(read, true)),
+        joined(from, "run_summary.parts", Converters.whenOn(read, listOf("Run Time"))),
+    )
+
     private fun switches(src: SourceValues, paths: List<String>): List<Boolean> =
         paths.mapNotNull { src[it] as? Boolean }
 
@@ -74,6 +88,10 @@ internal object SkyblockerSource : ConfigSource {
     private fun anyOn(vararg paths: String): Convert = { _, src, _ ->
         val found = switches(src, paths.toList())
         if (found.isNotEmpty()) found.any { it } else SKIP
+    }
+
+    private fun unlessOff(path: String): Convert = { v, src, _ ->
+        if (v is Boolean) v && src[path] != false else SKIP
     }
 
     private fun whenAllAgree(vararg paths: String): Convert = { _, src, _ ->
@@ -172,7 +190,7 @@ internal object SkyblockerSource : ConfigSource {
     private data class InitialPlacement(val from: Point, val own: Point, val x: Double, val y: Double)
     private data class HudWidget(
         val id: String,
-        val hud: String,
+        val hud: String?,
         val locations: List<String>? = null,
         val initial: InitialPlacement? = null,
         val sizeRatio: ((SourceValues) -> Double)? = null,
@@ -192,7 +210,7 @@ internal object SkyblockerSource : ConfigSource {
     }
 
     private val hudWidgets = listOf(
-        HudWidget("hud_slayer", "slayer_tracker.slayer", listOf("combat_1", "combat_3", "crimson_isle", "foraging_1", "hub", "rift")),
+        HudWidget("hud_slayer", "slayer.slayer", listOf("combat_1", "combat_3", "crimson_isle", "foraging_1", "hub", "rift")),
         HudWidget(
             "hud_end", "zealots_and_nodes.end_hud", listOf("combat_3"),
             shownAs = listOf("zealots_and_nodes"),
@@ -222,9 +240,9 @@ internal object SkyblockerSource : ConfigSource {
         ),
         HudWidget("powder_mining_tracker", "powder_session.powder_hud", listOf("crystal_hollows"), shownAs = listOf("powder_session")),
         HudWidget(
-            "dungeon_splits", "run_splits.hud", listOf("dungeon"),
+            "dungeon_splits", "run_timer.hud", listOf("dungeon"),
             initial = InitialPlacement(Point(0.0, 0.5), Point(0.0, 0.5), 5.0, 0.0),
-            shownAs = listOf("run_splits"),
+            shownAs = listOf("run_timer"),
         ),
         HudWidget("terminal_hud", "terminal_progress.terminal_progress", listOf("dungeon")),
         HudWidget("item_pickup", "item_pickup_log.hud", shownAs = listOf("item_pickup_log")),
@@ -233,7 +251,7 @@ internal object SkyblockerSource : ConfigSource {
             initial = InitialPlacement(Point(0.0, 1.0), topLeft, 5.0, 5.0),
             shownAs = listOf("commission_waypoints", "commission_waypoints.show_commissions"),
         ),
-        HudWidget("composter", "composter.composter_display", listOf("garden"), shownAs = listOf("composter")),
+        HudWidget("composter", null, listOf("garden"), shownAs = listOf("composter_menu")),
         HudWidget("dungeon_buffs", "blessings_hud.hud", listOf("dungeon"), shownAs = listOf("blessings_hud")),
         HudWidget("active_effects", "effect_timers.hud", shownAs = listOf("effect_timers")),
         HudWidget("dungeon_deaths", "dungeon_teammates.death_hud", listOf("dungeon"), shownAs = listOf("dungeon_teammates.death_counter")),
@@ -380,7 +398,7 @@ internal object SkyblockerSource : ConfigSource {
 
     private val hudWidgetRules: List<Rule> = hudWidgets.flatMap { widget ->
         buildList {
-            add(r("hudWidgets.${widget.id}", widget.hud, widgetPosition(widget)))
+            if (widget.hud != null) add(r("hudWidgets.${widget.id}", widget.hud, widgetPosition(widget)))
             for (to in widget.shownAs.orEmpty()) add(r("hudWidgets.${widget.id}.shown", to))
             for ((option, targets) in widget.options) {
                 for (to in targets) add(r("hudWidgets.${widget.id}.$option", to))
@@ -462,18 +480,21 @@ internal object SkyblockerSource : ConfigSource {
     }
 
     private val chatRuleRules: List<Rule> = buildList {
-        add(r("chatRules", "chat_rules", { rules, _, _ ->
+        val anySlots: Convert = { rules, _, _ ->
             val slots = chatRuleSlots(rules)
             if (slots.filters.size + slots.alerts.size > 0) true else SKIP
-        }))
+        }
+        add(r("chatRules", "chat_ruleset", anySlots))
+        add(joined("chatRules", "chat_ruleset.notifications", anySlots))
+        add(joined("chatRules", "chat_ruleset.message_rules", anySlots))
         for (i in 0 until GSM_CHAT_RULE_SLOTS) {
             val slot = i + 1
-            add(r("chatRules", "chat_rules.rule_${slot}_pattern", { rules, _, _ -> chatRuleSlots(rules).filters.getOrNull(i)?.pattern ?: SKIP }))
-            add(r("chatRules", "chat_rules.rule_${slot}_replacement", { rules, _, _ -> chatRuleSlots(rules).filters.getOrNull(i)?.replacement ?: SKIP }))
-            add(r("chatRules", "chat_rules.notify_${slot}_pattern", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.pattern ?: SKIP }))
-            add(r("chatRules", "chat_rules.notify_${slot}_regex", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.regex ?: SKIP }))
-            add(r("chatRules", "chat_rules.notify_${slot}_title", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.title ?: SKIP }))
-            add(r("chatRules", "chat_rules.notify_${slot}_sound", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.sound ?: SKIP }))
+            add(r("chatRules", "chat_ruleset.rule_${slot}_pattern", { rules, _, _ -> chatRuleSlots(rules).filters.getOrNull(i)?.pattern ?: SKIP }))
+            add(r("chatRules", "chat_ruleset.rule_${slot}_replacement", { rules, _, _ -> chatRuleSlots(rules).filters.getOrNull(i)?.replacement ?: SKIP }))
+            add(r("chatRules", "chat_ruleset.notify_${slot}_pattern", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.pattern ?: SKIP }))
+            add(r("chatRules", "chat_ruleset.notify_${slot}_regex", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.regex ?: SKIP }))
+            add(r("chatRules", "chat_ruleset.notify_${slot}_title", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.title ?: SKIP }))
+            add(r("chatRules", "chat_ruleset.notify_${slot}_sound", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.sound ?: SKIP }))
         }
     }
 
@@ -586,12 +607,21 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.salvageHelper", "dungeon_item_helpers.salvage_highlight"))
         add(r("dungeons.sellableItemsHighlighter", "dungeon_item_helpers.sellable_highlight"))
         add(r("dungeons.bloodCampHelper", "blood_camp"))
-        add(r("dungeons.playerSecretsTracker", "player_secrets_tracker"))
+        add(r("dungeons.playerSecretsTracker", "player_secrets"))
+        add(r("dungeons.playerSecretsTracker", "run_summary", Converters.ifTrue(true)))
+        add(joined("dungeons.playerSecretsTracker", "run_summary.parts", Converters.ifTrue(listOf("Secrets per Player"))))
         add(r("dungeons.classBasedPlayerGlow", "dungeon_teammates.class_boxes"))
         add(r("dungeons.starredMobGlow", "dungeon_highlights.highlight_starred"))
         add(r("dungeons.highlightDoorKeys", "dungeon_highlights.highlight_keys"))
         add(r("dungeons.fancyPartyFinder", "party_finder"))
-        add(r("dungeons.dungeonSplits", "run_splits", shownByMainConfig("dungeon_splits")))
+        add(r("dungeons.dungeonSplits", "run_timer", shownByMainConfig("dungeon_splits")))
+        addAll(runSplits("dungeons.dungeonSplits", shownByMainConfig("dungeon_splits")))
+        addAll(runSplits("hudWidgets.dungeon_splits.shown"))
+        add(r("hudWidgets.composter.shown", "garden_info_hud", Converters.ifTrue(true)))
+        add(joined(
+            "hudWidgets.composter.shown", "garden_info_hud.lines",
+            defaultWith("garden_info_hud.lines", listOf("Composter", "Composter Levels")),
+        ))
 
         add(r("chat.hideAbility", "chat_filter.hide", pick(listOf(
             "chat.hideAbility" to "Ability cooldowns",
@@ -808,14 +838,21 @@ internal object SkyblockerSource : ConfigSource {
         add(r("mining.glacite.enableCorpseFinder", "mineshaft.corpse_waypoints"))
         add(r("mining.glacite.enableParsingChatCorpseFinder", "mineshaft.corpse_chat"))
 
-        add(r("farming.pestHighlighter.enabled", "pest_highlighter"))
-        add(r("farming.pestHighlighter.vinylHighlighter", "pest_highlighter.vinyl"))
-        add(r("farming.pestHighlighter.contestHighlighter", "pest_highlighter.contest"))
-        add(r("farming.pestHighlighter.enableStereoHarmonyHelperForContest", "pest_highlighter.stereo_helper"))
+        addAll(PEST_SECTIONS.rules("farming.pestHighlighter.enabled", listOf("highlight_pests")))
+        add(joined(
+            "farming.pestHighlighter.enabled", "pests.stereo_helper",
+            unlessOff("farming.pestHighlighter.enableStereoHarmonyHelperForContest"),
+        ))
+        add(r("farming.pestHighlighter.vinylHighlighter", "pests.vinyl"))
+        add(r("farming.pestHighlighter.contestHighlighter", "pests.contest"))
+        add(joined(
+            "farming.pestHighlighter.enableStereoHarmonyHelperForContest", "pests.stereo_helper",
+            allOn("farming.pestHighlighter.enabled", "farming.pestHighlighter.enableStereoHarmonyHelperForContest"),
+        ))
         add(r("farming.mouseLock.lockMouseGroundOnly", "farming_mouse_lock.ground_only"))
         add(r("farming.plotsWidget.enabled", "plots_widget"))
-        add(r("farming.visitorHelper.enabled", "visitor_shopping_list"))
-        add(r("farming.visitorHelper.showInGardenOnly", "visitor_shopping_list.outside_garden", Converters.not))
+        addAll(section("farming.visitorHelper.enabled", "visitors", "show_shopping_list"))
+        add(r("farming.visitorHelper.showInGardenOnly", "visitors.outside_garden", Converters.not))
         add(r("farming.greenhouse.enabled", "greenhouse_helper"))
         add(r("farming.greenhouse.showMutationSlot", "greenhouse_helper.mutation_spots"))
         add(r("foraging.enableTreeFelledNotification", "tree_progress.tree_felled_alert"))
@@ -859,12 +896,15 @@ internal object SkyblockerSource : ConfigSource {
         add(r("otherLocations.spidersDen.relics.enableRelicsHelper", "spiders_den"))
         add(r("otherLocations.spidersDen.relics.highlightFoundRelics", "spiders_den.show_found_relics"))
 
-        add(r("slayers.enableHud", "slayer_tracker"))
-        add(r("slayers.bossSpawnAlert", "slayer_tracker.spawn_alert"))
-        add(r("slayers.slainTime", "slayer_tracker.kill_time_message"))
-        add(r("slayers.highlightUnclaimedRewards", "slayer_tracker.unclaimed_rewards"))
-        add(r("slayers.callMaddox.sendMessageOnFail", "slayer_tracker.call_maddox_on_fail"))
-        add(r("slayers.callMaddox.sendMessageOnKill", "slayer_tracker.call_maddox_on_kill"))
+        addAll(section("slayers.enableHud", "slayer", "quest_tracker"))
+        add(r(
+            "slayers.bossSpawnAlert", "slayer.spawn_and_kill_popups",
+            Converters.whenOn(allOn("slayers.enableHud", "slayers.bossSpawnAlert"), true),
+        ))
+        add(r("slayers.slainTime", "slayer.kill_time_message"))
+        add(r("slayers.highlightUnclaimedRewards", "slayer.unclaimed_rewards"))
+        add(r("slayers.callMaddox.sendMessageOnFail", "slayer.call_maddox_on_fail"))
+        add(r("slayers.callMaddox.sendMessageOnKill", "slayer.call_maddox_on_kill"))
         add(r("slayers.hideSlayerMinibossSpawn", "slayer_cleanup.hide_miniboss_spawn_chat", filtered))
         add(r("slayers.blazeSlayer.hideHellionShield", "slayer_cleanup.hide_attunement_spam", filtered))
         add(r("slayers.blazeSlayer.muteBlazeSounds", "slayer_cleanup.mute_blaze_sounds"))
@@ -873,29 +913,25 @@ internal object SkyblockerSource : ConfigSource {
         add(r("slayers.spiderSlayer.muteSpiderSounds", "slayer_cleanup.mute_spider_sounds"))
         for (k in listOf("hideSlayerMinibossSpawn", "blazeSlayer.hideHellionShield")) add(r("slayers.$k", "slayer_cleanup", filtered))
         for (k in listOf("blazeSlayer.muteBlazeSounds", "wolfSlayer.muteWolfSounds", "spiderSlayer.muteSpiderSounds")) add(r("slayers.$k", "slayer_cleanup"))
-        add(r("slayers.highlightBosses", "slayer_boss_fight.highlight_boss", notOff))
-        add(r("slayers.highlightMinis", "slayer_boss_fight.highlight_miniboss", notOff))
-        add(r("slayers.highlightColor", "slayer_boss_fight.boss_color", color))
-        add(r("slayers.highlightColor", "slayer_boss_fight.miniboss_color", color))
-        add(r("slayers.miniBossSpawnAlert", "slayer_boss_fight.miniboss_alert"))
-        add(r("slayers.endermanSlayer.lazerTimer", "voidgloom_slayer.lazer_timer"))
-        add(r("slayers.endermanSlayer.enableYangGlyphsNotification", "voidgloom_slayer.voidgloom_helpers", whenAllAgree(
+        add(r("slayers.highlightBosses", "slayer.highlight_boss", notOff))
+        add(r("slayers.highlightMinis", "slayer.highlight_miniboss", notOff))
+        add(r("slayers.highlightColor", "slayer.boss_color", color))
+        add(r("slayers.highlightColor", "slayer.miniboss_color", color))
+        add(r("slayers.miniBossSpawnAlert", "slayer.miniboss_alert"))
+        add(r("slayers.endermanSlayer.lazerTimer", "slayer.lazer_timer"))
+        add(r("slayers.endermanSlayer.enableYangGlyphsNotification", "slayer.voidgloom_helpers", whenAllAgree(
             "slayers.endermanSlayer.enableYangGlyphsNotification",
             "slayers.endermanSlayer.highlightBeacons",
             "slayers.endermanSlayer.highlightNukekubiHeads",
         )))
-        add(r("slayers.blazeSlayer.attunementHighlights", "inferno_slayer.attunement_highlights"))
-        add(r("slayers.vampireSlayer.enableHolyIceIndicator", "riftstalker_slayer.holy_ice_alert"))
-        add(r("slayers.vampireSlayer.holyIceIndicatorTickDelay", "riftstalker_slayer.holy_ice_delay", Converters.scale(MILLIS_PER_TICK)))
+        add(r("slayers.blazeSlayer.attunementHighlights", "slayer.attunement_highlights"))
+        add(r("slayers.vampireSlayer.enableHolyIceIndicator", "slayer.holy_ice_alert"))
+        add(r("slayers.vampireSlayer.holyIceIndicatorTickDelay", "slayer.holy_ice_delay", Converters.scale(MILLIS_PER_TICK)))
         for (k in listOf("enableEffigyWaypoints", "enableManiaIndicator", "enableHealingMelonIndicator")) add(r("slayers.vampireSlayer.$k", "stillgore_chateau"))
         add(r("slayers.vampireSlayer.enableEffigyWaypoints", "stillgore_chateau.effigy_waypoints"))
         add(r("slayers.vampireSlayer.enableManiaIndicator", "stillgore_chateau.mania_floor"))
         add(r("slayers.vampireSlayer.enableHealingMelonIndicator", "stillgore_chateau.healing_alert"))
         add(r("slayers.vampireSlayer.healingMelonHealthThreshold", "stillgore_chateau.healing_threshold", Converters.num))
-
-        add(r("misc.richPresence.enableRichPresence", "discord_presence"))
-        add(r("misc.richPresence.info", "discord_presence.second_line", Converters.map(mapOf("PURSE" to "Purse", "BITS" to "Bits", "LOCATION" to "Area"))))
-        add(r("misc.richPresence.customMessage", "discord_presence.custom_text", Converters.text))
 
         add(r("dungeons.dungeonMap.mapX", "dungeon_map.map_hud", positionFromFields("dungeons.dungeonMap.mapY", "dungeons.dungeonMap.mapScaling", SKYBLOCKER_MAP_PIXELS / GSM_MAP_PIXELS)))
         add(r("dungeons.dungeonScore.scoreX", "dungeon_score.position", positionFromFields("dungeons.dungeonScore.scoreY", "dungeons.dungeonScore.scoreScaling")))

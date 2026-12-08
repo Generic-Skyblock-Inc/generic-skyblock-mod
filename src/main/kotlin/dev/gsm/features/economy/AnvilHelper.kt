@@ -6,6 +6,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AnvilHelperLogic.Book
 import dev.gsm.features.economy.AnvilHelperLogic.Outcome
@@ -15,7 +16,6 @@ import dev.gsm.util.highlightSlot
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.item.ItemStack
@@ -110,7 +110,7 @@ internal object AnvilHelper : Feature(
 
     private fun enchantments(stack: ItemStack): Map<String, Int> {
         if (stack.isEmpty || SkyBlockItemUtil.metadata(stack).id != "ENCHANTED_BOOK") return emptyMap()
-        val levels = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getCompound("enchantments")?.orElse(null) ?: return emptyMap()
+        val levels = SkyBlockItemData.tag(stack)?.getCompound("enchantments")?.orElse(null) ?: return emptyMap()
         return levels.keySet().associateWith { levels.getInt(it).orElse(0) }.filterValues { it > 0 }
     }
 }

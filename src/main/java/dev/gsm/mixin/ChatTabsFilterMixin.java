@@ -3,7 +3,7 @@ package dev.gsm.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.gsm.features.general.ChatTabs;
+import dev.gsm.features.chat.ChatTabs;
 import java.util.function.Predicate;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;

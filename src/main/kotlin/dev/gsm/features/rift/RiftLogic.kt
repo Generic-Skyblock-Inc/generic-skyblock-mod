@@ -1,7 +1,6 @@
 package dev.gsm.features.rift
 
 import dev.gsm.core.config.GsmPaths
-import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudText
@@ -110,7 +109,7 @@ internal object RiftLogic {
         private data class InstructionsJson(val instructions: List<String>)
 
         fun parse(content: String): List<String> {
-            val instructions = SkyHanniRepo.json.decodeFromString<InstructionsJson>(content).instructions
+            val instructions = JsonFiles.compactJson.decodeFromString<InstructionsJson>(content).instructions
                 .map { it.trim() }.filter { it.isNotEmpty() }
             require(instructions.isNotEmpty()) { "No dance room instructions" }
             return instructions
@@ -214,7 +213,7 @@ internal class EnigmaSoulCatalog private constructor(private val souls: List<Sou
 
     companion object {
         fun parse(content: String): EnigmaSoulCatalog {
-            val areas = SkyHanniRepo.json.decodeFromString<SoulsJson>(content).areas
+            val areas = JsonFiles.compactJson.decodeFromString<SoulsJson>(content).areas
             val souls = areas.flatMap { (area, entries) -> entries.map { Soul(area, it.name.trim(), position(it.position)) } }
             require(souls.isNotEmpty()) { "No enigma souls" }
             return EnigmaSoulCatalog(souls)

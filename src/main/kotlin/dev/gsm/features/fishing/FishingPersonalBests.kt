@@ -12,21 +12,19 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
-import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @GsmFeature
 internal object FishingPersonalBests : Feature(
     "fishing_personal_bests", "Fishing Personal Bests", "streak and festival records, see them with /gsm fishingpb", Category.FISHING,
 ) {
-    private val numbers = NumberFormat.getIntegerInstance(Locale.US)
     private val dates = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
     private val reels = ReelWatch()
     private val classifier = ReelClassifier()
@@ -87,7 +85,7 @@ internal object FishingPersonalBests : Feature(
         for (record in FishingRecord.entries) {
             val best = data.records[record.key]
             val at = best?.at?.let { " (${dates.format(Instant.ofEpochMilli(it))})" }.orEmpty()
-            context.source.sendFeedback(ClientFeedback.chatMessage("${record.label}: ${numbers.format(best?.amount ?: 0)}$at"))
+            context.source.sendFeedback(ClientFeedback.chatMessage("${record.label}: ${formatInteger(best?.amount ?: 0)}$at"))
         }
         1
     }

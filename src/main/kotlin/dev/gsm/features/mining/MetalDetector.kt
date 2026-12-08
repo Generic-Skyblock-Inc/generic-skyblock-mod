@@ -14,10 +14,11 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.mining.MetalDetectorLogic.Outcome
 import dev.gsm.features.mining.MetalDetectorLogic.Point
-import dev.gsm.features.mining.MiningWaypointRender.Mark
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.WaypointMarks
+import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -49,7 +50,7 @@ internal object MetalDetector : Feature(
         listen<WorldRenderEvent>(GsmMod.events) { event ->
             if (!inMines()) return@listen
             val shown = marks
-            MiningWaypointRender.render(event, shown, MiningWaypointRender.Style.BOX, beacon.value && shown.size == 1)
+            WaypointMarks.render(event, shown, WaypointMarks.Style.BOX, beacon.value && shown.size == 1)
         }
         listen<SoundPlayCheck>(GsmMod.events) { check ->
             if (muteDetector.value && inMines() && holdingDetector() && check.sound.identifier.toString() == DETECTOR_SOUND) check.cancel()

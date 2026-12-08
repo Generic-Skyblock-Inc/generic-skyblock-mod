@@ -13,17 +13,8 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.dungeons.map.DungeonMapLeap
-import dev.gsm.features.dungeons.map.DungeonMapRoomScanner
-import dev.gsm.features.dungeons.map.DungeonMapRoomText
-import dev.gsm.features.dungeons.map.DungeonMapTeam
-import dev.gsm.features.dungeons.map.MapLeapMarker
-import dev.gsm.features.dungeons.map.MapRoomIdentity
-import dev.gsm.features.dungeons.map.MapTeammate
-import dev.gsm.features.dungeons.map.PlayerNameMode
-import dev.gsm.features.dungeons.map.RoomSecretTracker
-import dev.gsm.features.dungeons.map.RoomTextMode
 import dev.gsm.features.dungeons.score.DungeonScore as DungeonScoreHud
+import dev.gsm.features.settings.ClassColors
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager

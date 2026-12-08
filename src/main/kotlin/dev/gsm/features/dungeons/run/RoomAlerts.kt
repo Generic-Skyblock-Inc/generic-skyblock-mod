@@ -8,6 +8,8 @@ import dev.gsm.features.dungeons.IdentifiedRoom
 import dev.gsm.features.dungeons.RoomCheckmark
 import dev.gsm.features.dungeons.RoomTile
 import dev.gsm.features.dungeons.RoomType
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudText
 
 internal class RoomClearWatcher {
     private val checkmarks = mutableMapOf<DungeonMapCell, RoomCheckmark>()
@@ -114,6 +116,13 @@ internal class RareRoomAlerts {
 
     companion object {
         val RARE_ROOMS = setOf("Trinity", "Tomioka", "Duncan")
+    }
+}
+
+internal object RoomInfoLines {
+    fun lines(roomName: String?, found: Int?, total: Int?): List<HudLine> = buildList {
+        if (roomName != null) add(HudText.text(roomName.lowercase(), HudText.AQUA))
+        if (found != null && total != null && total > 0) add(HudText.line("secrets", "$found/$total", HudText.progressColor(found, total)))
     }
 }
 

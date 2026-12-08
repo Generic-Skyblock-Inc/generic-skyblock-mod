@@ -85,7 +85,7 @@ internal object Launcher : Feature(
             "feature:${feature.id}", LaunchKind.FEATURE, feature.name, feature.category.uiName,
             primary = toggle ?: settings,
             secondary = settings.takeIf { toggle != null && feature.settings.isNotEmpty() },
-            keywords = listOf(feature.description.lowercase()) + feature.settings.map { it.name.lowercase() },
+            keywords = listOfNotNull(feature.description.lowercase(), feature.category.searchAlias) + feature.settings.map { it.name.lowercase() },
             category = feature.category,
             here = here,
             state = if (feature.toggleable) feature::enabled else null,

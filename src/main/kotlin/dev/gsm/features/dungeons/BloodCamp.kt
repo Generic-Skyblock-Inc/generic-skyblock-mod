@@ -18,7 +18,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.blood.BloodCampHelper
-import dev.gsm.features.dungeons.run.DungeonMapReader
 import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
 import dev.gsm.features.dungeons.run.LevelRoomIdentifier
 import dev.gsm.ui.hud.HudLine
@@ -28,6 +27,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.SortedMapStore
+import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.nowMs
 import kotlinx.serialization.builtins.serializer
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
@@ -85,7 +85,7 @@ internal object BloodCamp : Feature(
         if (stored.isEmpty()) {
             ClientFeedback.sendClientMessage("blood camps: no pbs recorded yet")
         } else {
-            val summary = stored.entries.joinToString(", ") { (floor, ms) -> "$floor ${formatTerminalSeconds(ms)}" }
+            val summary = stored.entries.joinToString(", ") { (floor, ms) -> "$floor ${formatSecondsHundredths(ms)}" }
             ClientFeedback.sendClientMessage("blood camp pbs: $summary")
         }
         1
@@ -94,7 +94,7 @@ internal object BloodCamp : Feature(
     override fun onDisable() = clear()
 
     private fun watcherLine(remainingMs: Long): HudLine =
-        HudLine(listOf(HudSpan("watcher moves in ", HudText.LABEL), HudSpan(formatTerminalSeconds(remainingMs), HudText.AQUA)))
+        HudLine(listOf(HudSpan("watcher moves in ", HudText.LABEL), HudSpan(formatSecondsHundredths(remainingMs), HudText.AQUA)))
 
     private fun clear() {
         watcher.clear()
@@ -136,7 +136,7 @@ internal object BloodCamp : Feature(
         val delay = watcher.observe(line, serverTick)
         if (!wasOpen && watcher.bloodOpened) bloodOpenedAtMs = nowMs()
         if (delay != null && watcherTimer.value) {
-            ClientFeedback.sendClientMessage("watcher moves in ${formatTerminalSeconds(delay * MS_PER_TICK)}")
+            ClientFeedback.sendClientMessage("watcher moves in ${formatSecondsHundredths(delay * MS_PER_TICK)}")
         }
     }
 
@@ -150,11 +150,11 @@ internal object BloodCamp : Feature(
             stored[key] = elapsedMs
             runCatching { campPbs.save(stored) }
         }
-        val formatted = formatTerminalSeconds(elapsedMs)
+        val formatted = formatSecondsHundredths(elapsedMs)
         val suffix = when {
             prev == null -> ", first pb"
-            isNew -> ", new pb, was ${formatTerminalSeconds(prev)}"
-            else -> ", pb ${formatTerminalSeconds(prev)}"
+            isNew -> ", new pb, was ${formatSecondsHundredths(prev)}"
+            else -> ", pb ${formatSecondsHundredths(prev)}"
         }
         ClientFeedback.sendClientMessage("blood camp ($key): $formatted$suffix")
     }

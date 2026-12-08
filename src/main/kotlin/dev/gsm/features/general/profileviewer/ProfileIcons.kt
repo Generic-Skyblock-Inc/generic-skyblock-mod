@@ -7,7 +7,7 @@ import com.mojang.authlib.properties.PropertyMap
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
-import dev.gsm.features.general.itemlist.RepoItemStacks
+import dev.gsm.features.inventory.itemlist.RepoItemStacks
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.Identifier

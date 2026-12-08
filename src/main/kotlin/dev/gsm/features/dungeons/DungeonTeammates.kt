@@ -12,17 +12,17 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.dungeons.run.DungeonDeathLog
 import dev.gsm.features.dungeons.run.DupeClasses
-import dev.gsm.features.dungeons.run.LegacyText
 import dev.gsm.features.dungeons.run.LowHealthWatcher
 import dev.gsm.features.dungeons.run.TeammateHealthParser
+import dev.gsm.features.settings.ClassColors
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.util.LegacyText
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -159,7 +159,7 @@ internal object DungeonTeammates : Feature(
         val objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR) ?: return
         val teammates = scoreboard.listPlayerScores(objective).mapNotNull { score ->
             val line = PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(score.owner()), score.ownerName())
-            TeammateHealthParser.parse(LegacyText.of(line))
+            TeammateHealthParser.parse(LegacyText.of(line, bold = true, emptySegments = false))
         }
         for (teammate in lowHealth.observe(teammates, player.gameProfile.name())) {
             PopupManager.banner("${teammate.name} is low", "${teammate.health} hp", HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value())

@@ -1,7 +1,7 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import net.minecraft.util.Mth
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
@@ -24,22 +24,20 @@ internal object RoomPuzzleLogic {
 
     fun puzzleForCore(hash: Int): RoomPuzzle? = puzzleCores[hash]
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     private fun resource(name: String): String =
         checkNotNull(RoomPuzzleLogic::class.java.getResourceAsStream("/assets/gsm/puzzles/$name")) { "Missing puzzle data $name" }
             .use { it.readBytes().decodeToString() }
 
     val waterSolutions: Map<String, Map<String, Map<String, Map<String, List<Double>>>>> by lazy {
-        json.decodeFromString(resource("water-solutions.json"))
+        JsonFiles.compactJson.decodeFromString(resource("water-solutions.json"))
     }
-    val boulderSolutions: Map<String, List<List<Int>>> by lazy { json.decodeFromString(resource("boulder-solutions.json")) }
+    val boulderSolutions: Map<String, List<List<Int>>> by lazy { JsonFiles.compactJson.decodeFromString(resource("boulder-solutions.json")) }
     val beamPairs: List<Pair<RoomPos, RoomPos>> by lazy {
-        json.decodeFromString<List<List<Int>>>(resource("creeper-beams-solutions.json")).map {
+        JsonFiles.compactJson.decodeFromString<List<List<Int>>>(resource("creeper-beams-solutions.json")).map {
             RoomPos(it[0], it[1], it[2]) to RoomPos(it[3], it[4], it[5])
         }
     }
-    val iceFillFloors: IceFillFloors by lazy { json.decodeFromString(resource("ice-fill-floors.json")) }
+    val iceFillFloors: IceFillFloors by lazy { JsonFiles.compactJson.decodeFromString(resource("ice-fill-floors.json")) }
 
     enum class Lever(val pos: RoomPos, val solutionKey: String) {
         COAL(RoomPos(20, 61, 10), "coal_block"),

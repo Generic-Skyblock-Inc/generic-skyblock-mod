@@ -13,7 +13,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
-import dev.gsm.features.dungeons.score.DungeonScore as ScoreHud
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -27,7 +26,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object DungeonTimers : Feature(
-    "dungeon_timers", "Dungeon Timers", "class cooldowns, key, run and requeue timers", Category.DUNGEONS,
+    "dungeon_timer_huds", "Dungeon Timers", "class cooldowns, key and requeue timers", Category.DUNGEONS,
 ) {
     private val abilities = group("Class Abilities") { toggle("ability_cooldowns", "Class Ability Cooldowns", true) }
     private val abilityHud = group("Class Abilities") {
@@ -41,11 +40,6 @@ internal object DungeonTimers : Feature(
     private val keyHud = group("Keys") {
         hud("key_hud", "Key Timer", HudBounds(x = -8f, y = 120f, anchor = HudAnchor.TOP_RIGHT), listOf("wither key: 14s"))
     }
-    private val runTimer = group("Run Timer") { toggle("run_timer", "Real and in Game Time", true) }
-    private val runHud = group("Run Timer") {
-        hud("run_hud", "Run Timer", HudBounds(x = 8f, y = 160f),
-            listOf("real: 5:12.3", "in game: 5:08", "lag: 3.3s", "solo 300: 4:55.1"))
-    }
     private val requeue = group("Requeue") { toggle("requeue_cooldown", "Requeue Cooldown", true) }
     private val requeueHud = group("Requeue") {
         hud("requeue_hud", "Requeue Cooldown", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf("requeue: 24s"))
@@ -57,7 +51,6 @@ internal object DungeonTimers : Feature(
     private val keys = DungeonKeyTracker()
     private val keyHold = KeyHoldTimer()
     private val requeueCooldown = RequeueCooldown()
-    private val solo = SoloClearTimer()
     private val plingSound = SoundEvents.NOTE_BLOCK_PLING.value().location()
     private val fireworkSound = SoundEvents.FIREWORK_ROCKET_LAUNCH.location()
     private var run = -1
@@ -85,7 +78,6 @@ internal object DungeonTimers : Feature(
             if (!keyTimer.value || !inCatacombs()) return@registerLineHud emptyList()
             keyHold.held(nowMs()).map { (kind, held) -> keyLine(kind, held) }
         }
-        HudManager.registerLineHud(this, runHud, everyFrame = true, islands = catacombs, preview = ::runPreview, lines = ::runLines)
         HudManager.registerLineHud(this, requeueHud, preview = { listOf(requeueLine(24_000)) }) {
             val remaining = requeueCooldown.remaining(nowMs())?.takeIf { requeue.value && GsmMod.skyBlock.inSkyBlock }
                 ?: return@registerLineHud emptyList()
@@ -105,7 +97,6 @@ internal object DungeonTimers : Feature(
         spring.reset()
         keys.clear()
         keyHold.clear()
-        solo.clear()
     }
 
     private fun inCatacombs(): Boolean = GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island in catacombs
@@ -126,9 +117,6 @@ internal object DungeonTimers : Feature(
         }
         val player = event.client.player
         if (player == null || !wearingSpringBoots(player) || !player.isShiftKeyDown || !player.onGround()) spring.reset()
-        if (inCatacombs()) {
-            solo.observe(DungeonState.teammates.size == 1, ScoreHud.currentScore()?.total, DungeonState.realElapsedMs())
-        }
     }
 
     private fun onSound(event: SoundEvent) {
@@ -144,21 +132,6 @@ internal object DungeonTimers : Feature(
 
     private fun wearingSpringBoots(player: LocalPlayer): Boolean =
         SkyBlockItemUtil.metadata(player.getItemBySlot(EquipmentSlot.FEET)).id == SPRING_BOOTS
-
-    private fun runLines(): List<HudLine> {
-        if (!runTimer.value || !inCatacombs() || DungeonState.progress == null) return emptyList()
-        val real = DungeonState.realElapsedMs() ?: return emptyList()
-        val scoreboard = DungeonState.scoreboardSeconds
-        return listOfNotNull(
-            realLine(real),
-            inGameLine(scoreboard),
-            RunClock.lagMs(real, scoreboard)?.let(::lagLine),
-            solo.clearedAtMs?.let(::soloLine),
-        )
-    }
-
-    private fun runPreview(): List<HudLine> =
-        listOf(realLine(312_300), inGameLine(308), lagLine(3_300), soloLine(295_100))
 
     private fun abilityLine(ability: ClassAbility, remainingMs: Long): HudLine =
         HudText.line(ability.label.lowercase(Locale.ROOT), RunClock.formatSeconds(remainingMs), HudText.WARN)
@@ -187,15 +160,6 @@ internal object DungeonTimers : Feature(
     }
 
     private fun requeueLine(remainingMs: Long): HudLine = HudText.line("requeue", "${(remainingMs + 999) / 1000}s", HudText.WARN)
-
-    private fun realLine(realMs: Long): HudLine = HudText.line("real", RunClock.format(realMs), HudText.AQUA)
-
-    private fun inGameLine(seconds: Int): HudLine =
-        HudText.line("in game", "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}")
-
-    private fun lagLine(lagMs: Long): HudLine = HudText.line("lag", RunClock.formatSeconds(lagMs), HudText.WARN)
-
-    private fun soloLine(clearedMs: Long): HudLine = HudText.line("solo 300", RunClock.format(clearedMs), HudText.GOOD)
 
     private const val SPRING_BOOTS = "SPRING_BOOTS"
     private const val FULL_CHARGE_PERCENT = 100

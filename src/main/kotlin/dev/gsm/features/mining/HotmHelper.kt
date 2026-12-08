@@ -25,6 +25,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatInteger
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
@@ -36,7 +37,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
-import java.text.NumberFormat
 import java.util.Locale
 
 @GsmFeature
@@ -167,14 +167,14 @@ internal object HotmHelper : Feature(
         val level = HotmLogic.slot(metadata.lore).level ?: return
         val powder = perk.powder.label.lowercase()
         val progress = "%.1f".format(Locale.US, perk.progressPercent(level))
-        event.lines.add(line("spent: ${number(perk.spentAt(level))} $powder ($progress%)"))
+        event.lines.add(line("spent: ${formatInteger(perk.spentAt(level))} $powder ($progress%)"))
         if (level < perk.maxLevel) {
-            event.lines.add(line("next level: ${number(perk.costFor(level + 1))} $powder"))
+            event.lines.add(line("next level: ${formatInteger(perk.costFor(level + 1))} $powder"))
             val steps = minOf(10, perk.maxLevel - level)
             if (steps > 1) {
-                event.lines.add(line("next ${steps}x: ${number(perk.costForMultiple(level, steps))} $powder"))
+                event.lines.add(line("next ${steps}x: ${formatInteger(perk.costForMultiple(level, steps))} $powder"))
             }
-            event.lines.add(line("to max: ${number(perk.costToMax(level))} $powder"))
+            event.lines.add(line("to max: ${formatInteger(perk.costToMax(level))} $powder"))
         }
     }
 
@@ -252,8 +252,6 @@ internal object HotmHelper : Feature(
     }
 
     private fun line(text: String): Component = Component.literal(text).withStyle(ChatFormatting.GRAY)
-
-    private fun number(value: Long): String = NumberFormat.getIntegerInstance(Locale.US).format(value)
 
     private const val PRESETS = "Presets"
     private const val NAME_ARGUMENT = "name"
