@@ -38,9 +38,7 @@ internal class ChatFadeClock {
     fun opacity(key: Any, now: Long, durationMs: Long): Float {
         dropExpired(now, durationMs)
         val entry = recent.firstOrNull { it.key === key } ?: return FULL
-        val progress = ((now - entry.addedAt).toFloat() / durationMs).coerceIn(0f, 1f)
-        val remaining = 1f - progress
-        return FULL - remaining * remaining * remaining
+        return ((now - entry.addedAt).toFloat() / durationMs).coerceIn(HIDDEN, FULL)
     }
 
     fun clear() = recent.clear()
@@ -50,6 +48,7 @@ internal class ChatFadeClock {
     }
 
     private companion object {
+        const val HIDDEN = 0f
         const val FULL = 1f
     }
 }
