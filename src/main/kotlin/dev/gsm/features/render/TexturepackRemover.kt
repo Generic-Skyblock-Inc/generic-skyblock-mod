@@ -100,6 +100,8 @@ internal object TexturepackRemover : Feature(
 
     fun entry(items: Items, id: String): Entry? = items.entries[id.replace(':', '-')]
 
+    fun vanillaLook(id: String): Entry? = items.value?.let { entry(it, id) }
+
     private fun fallbackEntry(id: String): Entry? {
         val neu = NeuRepo.index?.item(id) ?: return null
         val path = LegacyItemIds.modernPath(neu.minecraftId, neu.damage)

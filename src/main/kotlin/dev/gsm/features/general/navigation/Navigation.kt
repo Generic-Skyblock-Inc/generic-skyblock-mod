@@ -194,6 +194,20 @@ internal object Navigation : Feature(
         return applyMatch(NavigationLogic.resolveNpcTarget(target, island, graph, playerPos, NeuRepo.index), island, graph, playerPos)
     }
 
+    val idle: Boolean get() = active == null && pending == null
+
+    fun isHeadedTo(position: GraphVec): Boolean =
+        active?.target == position || (pending as? PendingNavigation.Coordinates)?.position == position
+
+    fun navigateToCoordinates(label: String, position: GraphVec): Boolean {
+        if (!enabled) return false
+        val state = GsmMod.skyBlock
+        if (!state.inSkyBlock || state.island == SkyBlockIsland.UNKNOWN) return false
+        val player = Minecraft.getInstance().player ?: return false
+        startCoordinates(state.island, label, position, playerBlockPos(player.x, player.eyeY, player.z))
+        return true
+    }
+
     fun stop(quiet: Boolean = false): Boolean {
         val hadActive = active != null || pending != null
         active = null
@@ -241,15 +255,7 @@ internal object Navigation : Feature(
         val graph = IslandGraphs.graph(island)
 
         NavigationLogic.parseCoordinates(trimmed)?.let { coords ->
-            if (graph == null && IslandGraphs.hasGraph(island)) {
-                IslandGraphs.preload(island)
-                val label = "${coords.x.toInt()} ${coords.y.toInt()} ${coords.z.toInt()}"
-                pending = PendingNavigation.Coordinates(island, label, coords, nowMs() + LOADING_TIMEOUT_MS)
-                ClientFeedback.sendClientMessage("loading ${island.displayName.lowercase()} graph")
-                return 1
-            }
-            val label = "${coords.x.toInt()} ${coords.y.toInt()} ${coords.z.toInt()}"
-            startActive(island, label, coords, explicitGoals = emptyList(), allowRerouting = false, graph = graph, playerPos = playerPos)
+            startCoordinates(island, "${coords.x.toInt()} ${coords.y.toInt()} ${coords.z.toInt()}", coords, playerPos)
             return 1
         }
 
@@ -261,6 +267,17 @@ internal object Navigation : Feature(
         }
 
         return if (applyMatch(NavigationLogic.resolveQuery(trimmed, island, graph, playerPos, NeuRepo.index), island, graph, playerPos)) 1 else 0
+    }
+
+    private fun startCoordinates(island: SkyBlockIsland, label: String, position: GraphVec, playerPos: GraphVec) {
+        val graph = IslandGraphs.graph(island)
+        if (graph == null && IslandGraphs.hasGraph(island)) {
+            IslandGraphs.preload(island)
+            pending = PendingNavigation.Coordinates(island, label, position, nowMs() + LOADING_TIMEOUT_MS)
+            ClientFeedback.sendClientMessage("loading ${island.displayName.lowercase()} graph")
+            return
+        }
+        startActive(island, label, position, explicitGoals = emptyList(), allowRerouting = false, graph = graph, playerPos = playerPos)
     }
 
     private fun applyMatch(

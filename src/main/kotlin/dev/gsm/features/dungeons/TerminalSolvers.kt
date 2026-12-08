@@ -14,6 +14,10 @@ data class TerminalSlot(
 data class OrderedTerminalSlot(val index: Int, val order: Int)
 data class RubixSolution(val target: String, val deltas: Map<Int, Int>)
 
+data class MelodyState(val pointer: Int, val targetColumn: Int, val button: Int) {
+    val aligned: Boolean get() = pointer % 9 == targetColumn
+}
+
 class TerminalClicks(private val pendingTimeoutMs: Long = PENDING_TIMEOUT_MS) {
     private data class PendingClick(val index: Int, val stateId: Int, val sentAt: Long, val delta: Int)
 
@@ -158,18 +162,23 @@ object TerminalSolvers {
     }
 
     fun melody(slots: List<TerminalSlot>): List<Int> {
-        if (slots.any { it.item in melodyButtons && (it.index % 9 != 7 || it.index / 9 !in 1..MELODY_LAST_ROW) }) return emptyList()
-        if (slots.any { it.item == "lime_stained_glass_pane" && (it.index / 9 !in 1..MELODY_LAST_ROW || it.index % 9 !in 1..5) }) return emptyList()
-        if (slots.any { it.item == "magenta_stained_glass_pane" && (it.index / 9 != 0 && it.index / 9 != MELODY_MARKER_ROW || it.index % 9 !in 1..5) }) return emptyList()
+        val state = melodyState(slots) ?: return emptyList()
+        return if (state.aligned) listOf(state.pointer, state.button) else listOf(state.pointer)
+    }
+
+    fun melodyState(slots: List<TerminalSlot>): MelodyState? {
+        if (slots.any { it.item in melodyButtons && (it.index % 9 != 7 || it.index / 9 !in 1..MELODY_LAST_ROW) }) return null
+        if (slots.any { it.item == "lime_stained_glass_pane" && (it.index / 9 !in 1..MELODY_LAST_ROW || it.index % 9 !in 1..5) }) return null
+        if (slots.any { it.item == "magenta_stained_glass_pane" && (it.index / 9 != 0 && it.index / 9 != MELODY_MARKER_ROW || it.index % 9 !in 1..5) }) return null
         val targetColumn = slots.asSequence().filter {
             (it.index / 9 == 0 || it.index / 9 == MELODY_MARKER_ROW) && it.index % 9 in 1..5 && it.item == "magenta_stained_glass_pane"
-        }.map { it.index % 9 }.distinct().singleOrNull() ?: return emptyList()
+        }.map { it.index % 9 }.distinct().singleOrNull() ?: return null
         val button = slots.filter {
             it.index / 9 in 1..MELODY_LAST_ROW && it.index % 9 == 7 && it.item == "lime_terracotta"
-        }.singleOrNull() ?: return emptyList()
+        }.singleOrNull() ?: return null
         val marker = slots.singleOrNull {
             it.index / 9 == button.index / 9 && it.index % 9 in 1..5 && it.item == "lime_stained_glass_pane"
-        } ?: return emptyList()
-        return if (targetColumn == marker.index % 9) listOf(marker.index, button.index) else listOf(marker.index)
+        } ?: return null
+        return MelodyState(marker.index, targetColumn, button.index)
     }
 }

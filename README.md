@@ -21,7 +21,7 @@
    | 26.2 | [0.161.0+26.2 or newer](https://modrinth.com/mod/fabric-api/versions?g=26.2) | [1.13.10+kotlin.2.3.20 or newer](https://modrinth.com/mod/fabric-language-kotlin/versions) |
    | 26.3 | [0.162.0+26.3 or newer](https://modrinth.com/mod/fabric-api/versions?g=26.3) | [1.13.10+kotlin.2.3.20 or newer](https://modrinth.com/mod/fabric-language-kotlin/versions) |
 
-3. download the mod for your minecraft version, **[26.2](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.2.jar)** or **[26.3](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.3.jar)**, older versions are on the [releases page](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases), or use **[generic-skyblock-loader](https://github.com/Generic-Skyblock-Inc/generic-skyblock-loader)** to auto update before minecraft starts
+3. download the mod for your minecraft version, **[26.2](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.2.jar)** or **[26.3](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest/download/gsm-26.3.jar)**, older versions are on the [releases page](https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/releases), or use **[generic-skyblock-loader](https://github.com/Generic-Skyblock-Inc/generic-skyblock-loader)** to auto update and hot reload in-game
 4. put all downloaded `.jar` files into your `.minecraft/mods` folder
 5. launch minecraft with the **fabric** profile, java 25 or newer is required
 

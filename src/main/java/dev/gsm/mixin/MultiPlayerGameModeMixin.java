@@ -69,4 +69,13 @@ abstract class MultiPlayerGameModeMixin {
     private void gsm$onEntityInteract(Player player, Entity entity, EntityHitResult hit, InteractionHand hand, CallbackInfoReturnable<InteractionResult> callback) {
         if (InteractionHooks.cancelEntityInteract(player, entity, hit, hand)) callback.setReturnValue(InteractionResult.CONSUME);
     }
+
+    @Inject(
+        method = "attack(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/Entity;)V",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void gsm$onEntityAttack(Player player, Entity entity, CallbackInfo callback) {
+        if (InteractionHooks.cancelEntityAttack(player, entity)) callback.cancel();
+    }
 }

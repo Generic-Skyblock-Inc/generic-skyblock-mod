@@ -221,6 +221,10 @@ fun drawFittedSlotBadge(graphics: GuiGraphicsExtractor, x: Int, y: Int, text: St
     drawSlotLabel(graphics, x, y, text, color, scale, if (topLeft) SlotLabelAlignment.LEFT else SlotLabelAlignment.RIGHT)
 }
 
+fun drawCenteredSlotLabel(graphics: GuiGraphicsExtractor, x: Int, y: Int, text: String, color: Int) {
+    drawSlotLabel(graphics, x, y, text, color, 1f, SlotLabelAlignment.CENTER)
+}
+
 private enum class SlotLabelAlignment { LEFT, RIGHT, CENTER }
 
 private fun drawSlotLabel(

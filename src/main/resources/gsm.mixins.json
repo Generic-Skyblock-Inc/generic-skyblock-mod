@@ -25,6 +25,7 @@
     "AbstractSignEditScreenMixin",
     "SoundEngineMixin",
     "ParticleEngineMixin",
+    "ContainerOverlayHudMixin",
     "HudTitleMixin",
     "ActionbarStatsMixin",
     "HudSidebarAreaMixin",

@@ -168,6 +168,8 @@ internal object CroesusLogic {
         return Summary(unclaimed, estimated, unviewed)
     }
 
+    fun marketIds(name: String): List<String> = contentIds(stripFormatting(name).trim(), name)
+
     private fun contentIds(name: String, legacyLine: String): List<String> {
         essence.matchEntire(name)?.let { return listOf("ESSENCE_${SkyBlockNumbers.normalizeItemId(it.groupValues[1])}") }
         book.matchEntire(name)?.let { match ->

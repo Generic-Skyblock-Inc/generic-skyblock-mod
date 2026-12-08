@@ -39,6 +39,7 @@ class GsmPaths(val root: Path) {
     val crystalPbsFile: Path = dungeonsDir.resolve("crystal-pbs.json")
     val bloodCampsFile: Path = dungeonsDir.resolve("blood-camps.json")
     val runSplitsPbsFile: Path = dungeonsDir.resolve("run-splits-pbs.json")
+    val dungeonRunsFile: Path = dungeonsDir.resolve("runs.json")
 
     val slayersDir: Path = dataDir.resolve("slayers")
     val slayerProfitFile: Path = slayersDir.resolve("profit.json")

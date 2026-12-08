@@ -28,12 +28,13 @@ internal object DungeonUtilityLogic {
         return mages[playerName.lowercase()]?.let { Mage(it, mages.size == 1) }
     }
 
-    fun gyroCooldownTicks(mage: Mage?): Long {
-        if (mage == null) return GYRO_COOLDOWN_TICKS
+    fun mageCooldownMultiplier(mage: Mage?): Double {
+        if (mage == null) return 1.0
         val levelReduction = mage.level.coerceIn(0, 50) / 2
-        val multiplier = 0.75 - levelReduction * if (mage.solo) 0.02 else 0.01
-        return (GYRO_COOLDOWN_TICKS * multiplier).roundToLong()
+        return 0.75 - levelReduction * if (mage.solo) 0.02 else 0.01
     }
+
+    fun gyroCooldownTicks(mage: Mage?): Long = (GYRO_COOLDOWN_TICKS * mageCooldownMultiplier(mage)).roundToLong()
 
     fun isGravityStormCast(message: String): Boolean = gravityStorm.containsMatchIn(message)
 
@@ -130,17 +131,25 @@ internal object DungeonUtilityLogic {
 
     class GyroTracker {
         private var cooldownUntil = 0L
+        private var cooldownTicks = 0L
 
         fun confirmCast(tick: Long, mage: Mage?): Boolean {
             if (remaining(tick) > 0) return false
-            cooldownUntil = tick + gyroCooldownTicks(mage)
+            cooldownTicks = gyroCooldownTicks(mage)
+            cooldownUntil = tick + cooldownTicks
             return true
         }
 
         fun remaining(tick: Long): Long = (cooldownUntil - tick).coerceAtLeast(0)
 
+        fun remainingFraction(tick: Long): Float {
+            val remaining = remaining(tick)
+            return if (remaining == 0L) 0f else (remaining.toFloat() / cooldownTicks).coerceIn(0f, 1f)
+        }
+
         fun clear() {
             cooldownUntil = 0
+            cooldownTicks = 0
         }
     }
 

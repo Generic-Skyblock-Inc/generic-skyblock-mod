@@ -106,6 +106,12 @@ internal object ContainerOverlays {
 
     fun isCovered(screen: AbstractContainerScreen<*>): Boolean = covering(screen) != null
 
+    @JvmStatic
+    fun hidesCrosshair(): Boolean {
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return false
+        return isCovered(screen)
+    }
+
     fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? =
         covering(screen)?.hoveredStack(screen, mouseX, mouseY)?.takeUnless { it.isEmpty }
 

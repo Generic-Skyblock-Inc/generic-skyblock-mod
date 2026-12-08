@@ -5,14 +5,13 @@ import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.SoundEvent
 import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.DungeonUtilityLogic.RagnarockTracker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.sounds.SoundEvents
 
-internal abstract class ItemTimer(private val itemId: String) {
+internal abstract class ItemTimer(val itemId: String) {
     private val consumers = mutableListOf<() -> Boolean>()
     protected var tick = 0L
         private set
@@ -63,6 +62,8 @@ internal object GyroCooldown : ItemTimer("GYROKINETIC_WAND") {
 
     fun remainingTicks(): Long? = tracker.remaining(tick).takeIf { it > 0 }
 
+    fun remainingFraction(): Float = tracker.remainingFraction(tick)
+
     override fun onUse(player: LocalPlayer) {
         useTick = tick
     }
@@ -72,12 +73,7 @@ internal object GyroCooldown : ItemTimer("GYROKINETIC_WAND") {
         val used = useTick ?: return
         if (tick - used > CAST_WINDOW_TICKS) return
         val player = Minecraft.getInstance().player ?: return
-        val mage = if (GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS) {
-            DungeonUtilityLogic.mageInParty(player.gameProfile.name, GsmMod.skyBlock.tabLines)
-        } else {
-            null
-        }
-        tracker.confirmCast(tick, mage)
+        tracker.confirmCast(tick, DungeonItemUse.mage(player))
         useTick = null
     }
 

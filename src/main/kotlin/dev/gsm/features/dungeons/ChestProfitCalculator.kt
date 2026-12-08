@@ -9,6 +9,7 @@ import java.util.Locale
 internal object ChestProfitCalculator {
     data class Reward(val name: String, val marketId: String?, val count: Int, val lore: List<String> = emptyList())
     data class Cost(val coins: Long, val keys: Int)
+    data class RewardValue(val name: String, val id: String?, val count: Int, val coins: Double?)
     data class Profit(val gross: Double, val cost: Double, val estimated: Boolean) {
         val net: Double get() = gross - cost
     }
@@ -35,6 +36,7 @@ internal object ChestProfitCalculator {
     private val coinCost = Regex("""([\d,]+) Coins""")
     private val keyCost = Regex("""(?:Requires a )?Dungeon Chest Key(?: x([\d,]+))?""")
     private val essence = Regex("""([A-Za-z]+) Essence(?: x([\d,]+))?""")
+    private val quantitySuffix = Regex(""" x[\d,]+$""")
 
     fun openCost(lore: List<String>, freeChest: Boolean): Cost? {
         var coins: Long? = null
@@ -73,19 +75,21 @@ internal object ChestProfitCalculator {
     fun pricing(countEssence: Boolean, price: (String) -> Double?): (String) -> Double? =
         if (countEssence) price else { id -> if (id.startsWith(ESSENCE_PREFIX)) 0.0 else price(id) }
 
-    fun calculate(rewards: Iterable<Reward>, cost: Cost, price: (String) -> Double?): Profit {
-        var gross = 0.0
-        var estimated = false
-        for (reward in rewards) {
-            val essence = findEssence(reward)
-            val id = essence?.first ?: reward.marketId
-            val quote = id?.let(price)
-            if (quote == null) estimated = true
-            else gross += quote * (essence?.second ?: reward.count)
-        }
+    fun calculate(rewards: Iterable<Reward>, cost: Cost, price: (String) -> Double?): Profit =
+        total(rewards.map { value(it, price) }, cost, price)
+
+    fun value(reward: Reward, price: (String) -> Double?): RewardValue {
+        val essence = findEssence(reward)
+        val id = essence?.first ?: reward.marketId
+        val count = essence?.second ?: reward.count
+        val name = stripFormatting(reward.name).trim().replace(quantitySuffix, "")
+        return RewardValue(name, id, count, id?.let(price)?.let { it * count })
+    }
+
+    fun total(values: List<RewardValue>, cost: Cost, price: (String) -> Double?): Profit {
         val keyQuote = if (cost.keys == 0) 0.0 else price(CHEST_KEY_ID)
-        if (keyQuote == null) estimated = true
-        return Profit(gross, cost.coins + cost.keys * (keyQuote ?: 0.0), estimated)
+        val estimated = keyQuote == null || values.any { it.coins == null }
+        return Profit(values.sumOf { it.coins ?: 0.0 }, cost.coins + cost.keys * (keyQuote ?: 0.0), estimated)
     }
 
     private fun findEssence(reward: Reward): Pair<String, Int>? {

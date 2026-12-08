@@ -6,7 +6,7 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
-import dev.gsm.core.event.HudRenderEvent
+import dev.gsm.core.event.HotbarSlotRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
@@ -16,6 +16,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.BreakerCharges
 import dev.gsm.features.dungeons.DungeonItemUse
+import dev.gsm.features.dungeons.DungeonUtilityLogic
 import dev.gsm.features.dungeons.DungeonUtilityLogic.RagnarockTracker
 import dev.gsm.features.dungeons.GyroCooldown
 import dev.gsm.features.dungeons.RagnarockCast
@@ -24,6 +25,8 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ColorUtil
+import dev.gsm.util.drawCenteredSlotLabel
 import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.nowMs
 import dev.gsm.util.slotScreenX
@@ -32,16 +35,27 @@ import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.InteractionResult
+import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
+import java.util.WeakHashMap
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToLong
 
 @GsmFeature
 internal object ItemCooldowns : Feature(
     "item_cooldowns", "Item Cooldowns", "cooldowns and timers for your items", Category.HUD, defaultEnabled = true,
 ) {
     private val slotOverlay = group("Display") { toggle("slot_overlay", "Show on Item Slots", true) }
+    private val slotStyle = group("Display") {
+        dropdown("slot_style", "Slot Style", SlotCooldownStyle.entries.map { it.label }, SlotCooldownStyle.VANILLA.label) {
+            slotOverlay.value
+        }
+    }
     private val gyroCooldown = group("Items") { toggle("gyro_timer", "Gyrokinetic Wand Cooldown", true) }
     private val ragnarockTimer = group("Items") {
         toggle("ragnarock_timer", "Ragnarock Timer", true).describedAs("cast and strength buff time")
@@ -53,6 +67,7 @@ internal object ItemCooldowns : Feature(
     private val display = hud("hud", "Item Cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT),
         listOf("instant transmission: 2.4s"))
     private val tracker = AbilityCooldownTracker()
+    private val parsedAbilities = WeakHashMap<ItemStack, ParsedAbilities>()
     private var breaker: BreakerCharges? = null
     private var holdingBreaker = false
     private var breakerScanTick = 0L
@@ -62,30 +77,44 @@ internal object ItemCooldowns : Feature(
         RagnarockCast.trackWhile { enabled && ragnarockTimer.value }
         TacticalInsertionTeleport.trackWhile { enabled && tacticalInsertionTimer.value }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
+            val player = Minecraft.getInstance().player ?: return@listen
             val now = nowMs()
             if (event.actionbar) {
-                AbilityParser.manaAbility(event.plain)?.let { name -> abilityByName(name)?.let { tracker.cast(it, now) } }
+                val ability = AbilityParser.manaAbility(event.plain)?.let { abilityByName(player, it) } ?: return@listen
+                tracker.cast(ability, now, cooldownMs(ability, player))
             } else {
-                AbilityParser.cooldownRemaining(event.plain)?.let { remaining -> heldAbility()?.let { tracker.correct(it, remaining, now) } }
+                val remaining = AbilityParser.cooldownRemaining(event.plain) ?: return@listen
+                val ability = heldAbility(player) ?: return@listen
+                tracker.correct(ability, remaining, now, cooldownMs(ability, player))
             }
         }
         UseItemCallback.EVENT.register { player, _, hand ->
-            if (enabled && GsmMod.skyBlock.inSkyBlock && player === Minecraft.getInstance().player) {
-                val ability = AbilityParser.abilities(lore(player.getItemInHand(hand)))
-                    .firstOrNull { it.triggeredBy(player.isShiftKeyDown) && !it.usesMana }
-                if (ability != null) tracker.cast(ability, nowMs())
+            val self = Minecraft.getInstance().player
+            if (enabled && GsmMod.skyBlock.inSkyBlock && self != null && player === self) {
+                val ability = abilities(self.getItemInHand(hand)).firstOrNull { it.triggeredBy(self.isShiftKeyDown) && !it.usesMana }
+                if (ability != null) tracker.cast(ability, nowMs(), cooldownMs(ability, self))
             }
             InteractionResult.PASS
         }
         listen<ClientTickEvent>(GsmMod.events) { event -> updateBreaker(event.client.player) }
-        listen<HudRenderEvent>(GsmMod.events) { event -> if (slotOverlay.value) drawHotbar(event.graphics) }
+        listen<HotbarSlotRenderEvent.Before>(GsmMod.events) { event ->
+            if (shownStyle() != SlotCooldownStyle.RED_AND_GREEN) return@listen
+            val cooldown = slotCooldown(event.stack, nowMs()) ?: return@listen
+            drawBackground(event.graphics, event.x, event.y, cooldown)
+        }
+        listen<HotbarSlotRenderEvent.After>(GsmMod.events) { event ->
+            val style = shownStyle() ?: return@listen
+            val cooldown = slotCooldown(event.stack, nowMs()) as? SlotCooldown.Active ?: return@listen
+            drawOverItem(event.graphics, event.x, event.y, style, cooldown)
+        }
+        listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
+            if (shownStyle() != SlotCooldownStyle.RED_AND_GREEN) return@listen
+            forEachSlotOnCooldown(event.screen) { slot, cooldown -> drawBackground(event.graphics, slot.x, slot.y, cooldown) }
+        }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
-            val now = nowMs()
-            if (!slotOverlay.value || !tracker.anyActive(now)) return@listen
-            for (slot in event.screen.menu.slots) {
-                if (!slot.isActive || !slot.hasItem()) continue
-                val fraction = remainingFraction(slot.item, now) ?: continue
-                drawCooldown(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), fraction)
+            val style = shownStyle() ?: return@listen
+            forEachSlotOnCooldown(event.screen) { slot, cooldown ->
+                drawOverItem(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), style, cooldown)
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
@@ -95,6 +124,7 @@ internal object ItemCooldowns : Feature(
 
     override fun onDisable() {
         tracker.reset()
+        parsedAbilities.clear()
         clearBreaker()
     }
 
@@ -151,53 +181,120 @@ internal object ItemCooldowns : Feature(
         breakerScanTick = 0
     }
 
-    private fun lore(stack: ItemStack): List<String> = SkyBlockItemUtil.metadata(stack).lore.map(::stripFormatting)
+    private fun abilities(
+        stack: ItemStack, metadata: SkyBlockItemUtil.Metadata = SkyBlockItemUtil.metadata(stack),
+    ): List<AbilityParser.Ability> {
+        if (stack.isEmpty || metadata.id == GyroCooldown.itemId) return emptyList()
+        parsedAbilities[stack]?.takeIf { it.lore === metadata.lore }?.let { return it.abilities }
+        val abilities = AbilityParser.abilities(metadata.lore.map(::stripFormatting))
+        parsedAbilities[stack] = ParsedAbilities(metadata.lore, abilities)
+        return abilities
+    }
 
-    private fun abilityByName(name: String): AbilityParser.Ability? {
-        val player = Minecraft.getInstance().player ?: return null
+    private fun abilityByName(player: LocalPlayer, name: String): AbilityParser.Ability? {
         val inventory = player.inventory
         for (index in 0 until inventory.containerSize) {
-            AbilityParser.abilities(lore(inventory.getItem(index))).firstOrNull { it.name == name }?.let { return it }
+            abilities(inventory.getItem(index)).firstOrNull { it.name == name }?.let { return it }
         }
         return null
     }
 
-    private fun heldAbility(): AbilityParser.Ability? {
-        val player = Minecraft.getInstance().player ?: return null
-        return AbilityParser.abilities(lore(player.mainHandItem)).firstOrNull { it.triggeredBy(player.isShiftKeyDown) }
+    private fun heldAbility(player: LocalPlayer): AbilityParser.Ability? =
+        abilities(player.mainHandItem).firstOrNull { it.triggeredBy(player.isShiftKeyDown) }
+
+    private fun cooldownMs(ability: AbilityParser.Ability, player: LocalPlayer): Long =
+        (ability.cooldownMs * DungeonUtilityLogic.mageCooldownMultiplier(DungeonItemUse.mage(player))).roundToLong()
+
+    private fun shownStyle(): SlotCooldownStyle? = if (slotOverlay.value) SlotCooldownStyle.fromLabel(slotStyle.value) else null
+
+    private fun slotCooldown(stack: ItemStack, now: Long): SlotCooldown? {
+        if (stack.isEmpty) return null
+        val metadata = SkyBlockItemUtil.metadata(stack)
+        if (metadata.id == GyroCooldown.itemId) return gyroSlotCooldown()
+        val abilities = abilities(stack, metadata)
+        if (abilities.isEmpty()) return null
+        return abilities.mapNotNull { tracker.remaining(it, now) }.maxByOrNull { it.remainingMs } ?: SlotCooldown.Ready
     }
 
-    private fun remainingFraction(stack: ItemStack, now: Long): Float? =
-        AbilityParser.abilities(lore(stack)).mapNotNull { tracker.fraction(it, now) }.maxOrNull()
+    private fun gyroSlotCooldown(): SlotCooldown? {
+        if (!gyroCooldown.value) return null
+        val remainingTicks = GyroCooldown.remainingTicks() ?: return SlotCooldown.Ready
+        return SlotCooldown.Active(remainingTicks * MS_PER_TICK, GyroCooldown.remainingFraction())
+    }
 
-    private fun drawHotbar(graphics: GuiGraphicsExtractor) {
-        val player = Minecraft.getInstance().player ?: return
+    private fun anyOnCooldown(now: Long): Boolean =
+        tracker.anyActive(now) || (gyroCooldown.value && GyroCooldown.remainingTicks() != null)
+
+    private inline fun forEachSlotOnCooldown(screen: AbstractContainerScreen<*>, draw: (Slot, SlotCooldown.Active) -> Unit) {
         val now = nowMs()
-        if (!tracker.anyActive(now)) return
-        val center = graphics.guiWidth() / 2
-        val y = graphics.guiHeight() - HOTBAR_BOTTOM_OFFSET
-        for (index in 0 until HOTBAR_SLOTS) {
-            val fraction = remainingFraction(player.inventory.getItem(index), now) ?: continue
-            drawCooldown(graphics, center - HOTBAR_HALF_WIDTH + index * HOTBAR_SLOT_STEP + 2, y, fraction)
+        if (!anyOnCooldown(now)) return
+        for (slot in screen.menu.slots) {
+            if (!slot.isActive || !slot.hasItem()) continue
+            val cooldown = slotCooldown(slot.item, now) as? SlotCooldown.Active ?: continue
+            draw(slot, cooldown)
         }
     }
 
-    private fun drawCooldown(graphics: GuiGraphicsExtractor, x: Int, y: Int, fraction: Float) {
-        val height = (SLOT_SIZE * fraction).toInt().coerceIn(1, SLOT_SIZE)
-        graphics.fill(x, y + SLOT_SIZE - height, x + SLOT_SIZE, y + SLOT_SIZE, OVERLAY_COLOR)
+    private fun drawBackground(graphics: GuiGraphicsExtractor, x: Int, y: Int, cooldown: SlotCooldown) {
+        val color = when (cooldown) {
+            is SlotCooldown.Active -> ON_COOLDOWN_COLOR
+            SlotCooldown.Ready -> READY_COLOR
+        }
+        graphics.fill(x, y, x + SLOT_SIZE, y + SLOT_SIZE, color)
     }
 
-    private const val HOTBAR_SLOTS = 9
-    private const val HOTBAR_HALF_WIDTH = 90
-    private const val HOTBAR_SLOT_STEP = 20
-    private const val HOTBAR_BOTTOM_OFFSET = 19
+    private fun drawOverItem(graphics: GuiGraphicsExtractor, x: Int, y: Int, style: SlotCooldownStyle, cooldown: SlotCooldown.Active) {
+        when (style) {
+            SlotCooldownStyle.VANILLA -> {
+                val top = y + floor(SLOT_SIZE * (1f - cooldown.fraction)).toInt()
+                graphics.fill(x, top, x + SLOT_SIZE, top + ceil(SLOT_SIZE * cooldown.fraction).toInt(), VANILLA_SWEEP_COLOR)
+            }
+            SlotCooldownStyle.SECONDS -> {
+                graphics.fill(x, y, x + SLOT_SIZE, y + SLOT_SIZE, SECONDS_DIM_COLOR)
+                drawCenteredSlotLabel(graphics, x, y, SlotCooldown.seconds(cooldown.remainingMs), SECONDS_TEXT_COLOR)
+            }
+            SlotCooldownStyle.RED_AND_GREEN -> Unit
+        }
+    }
+
+    private class ParsedAbilities(val lore: List<String>, val abilities: List<AbilityParser.Ability>)
+
     private const val SLOT_SIZE = 16
-    private const val OVERLAY_COLOR = 0x80FFFFFF.toInt()
+    private const val VANILLA_SWEEP_COLOR = Int.MAX_VALUE
+    private const val SECONDS_DIM_COLOR = 0x80000000.toInt()
+    private const val SECONDS_TEXT_COLOR = -1
+    private val ON_COOLDOWN_COLOR = ColorUtil.withAlpha(0xFF5555, 0xB0)
+    private val READY_COLOR = ColorUtil.withAlpha(0x55FF55, 0xB0)
     private const val MS_PER_TICK = 50L
     private const val BREAKER_SCAN_INTERVAL = 10L
     private const val RAGNAROCK_LABEL = "ragnarock"
     private const val GYRO_LABEL = "gyro"
     private const val TACTICAL_INSERTION_LABEL = "tac"
+}
+
+internal enum class SlotCooldownStyle(val label: String) {
+    VANILLA("Vanilla"),
+    SECONDS("Seconds"),
+    RED_AND_GREEN("Red and Green");
+
+    companion object {
+        fun fromLabel(label: String): SlotCooldownStyle = entries.firstOrNull { it.label == label } ?: VANILLA
+    }
+}
+
+internal sealed interface SlotCooldown {
+    data class Active(val remainingMs: Long, val fraction: Float) : SlotCooldown
+
+    data object Ready : SlotCooldown
+
+    companion object {
+        private const val WHOLE_SECONDS_FROM_TENTHS = 100L
+
+        fun seconds(remainingMs: Long): String {
+            val tenths = ceil(remainingMs / 100.0).toLong()
+            return if (tenths < WHOLE_SECONDS_FROM_TENTHS) "${tenths / 10}.${tenths % 10}" else ceil(remainingMs / 1000.0).toLong().toString()
+        }
+    }
 }
 
 internal object AbilityParser {
@@ -260,24 +357,24 @@ internal class AbilityCooldownTracker {
 
     private val casts = mutableMapOf<String, Cast>()
 
-    fun cast(ability: AbilityParser.Ability, now: Long) {
+    fun cast(ability: AbilityParser.Ability, now: Long, cooldownMs: Long = ability.cooldownMs) {
         val existing = casts[ability.name]
         if (existing != null && existing.endsAt > now) return
-        casts[ability.name] = Cast(ability, now, now + ability.cooldownMs)
+        casts[ability.name] = Cast(ability, now, now + cooldownMs)
     }
 
-    fun correct(ability: AbilityParser.Ability, remainingMs: Long, now: Long) {
+    fun correct(ability: AbilityParser.Ability, remainingMs: Long, now: Long, cooldownMs: Long = ability.cooldownMs) {
         val existing = casts[ability.name]
-        val startedAt = existing?.startedAt ?: (now + remainingMs - ability.cooldownMs)
+        val startedAt = existing?.startedAt ?: (now + remainingMs - cooldownMs)
         casts[ability.name] = Cast(ability, startedAt, now + remainingMs)
     }
 
-    fun fraction(ability: AbilityParser.Ability, now: Long): Float? {
+    fun remaining(ability: AbilityParser.Ability, now: Long): SlotCooldown.Active? {
         val cast = casts[ability.name] ?: return null
         val remaining = cast.endsAt - now
         if (remaining <= 0) return null
         val total = (cast.endsAt - cast.startedAt).coerceAtLeast(1)
-        return (remaining.toFloat() / total).coerceIn(0f, 1f)
+        return SlotCooldown.Active(remaining, (remaining.toFloat() / total).coerceIn(0f, 1f))
     }
 
     fun anyActive(now: Long): Boolean = casts.values.any { it.endsAt > now }

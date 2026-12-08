@@ -24,7 +24,11 @@ internal data class TerminalCell(val slot: Int, val x: Int, val y: Int, val size
 }
 
 internal class TerminalGridLayout private constructor(val x: Int, val y: Int, val width: Int, val height: Int, val cells: List<TerminalCell>) {
+    val cellSize: Int get() = cells.first().size
+
     fun slotAt(px: Int, py: Int): Int? = cells.firstOrNull { it.contains(px, py) }?.slot
+
+    fun cell(slot: Int): TerminalCell? = cells.firstOrNull { it.slot == slot }
 
     companion object {
         const val PADDING = 6

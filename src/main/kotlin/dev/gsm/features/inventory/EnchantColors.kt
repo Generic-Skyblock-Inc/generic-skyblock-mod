@@ -1,13 +1,11 @@
 package dev.gsm.features.inventory
 
-import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.repo.RepoData
-import dev.gsm.core.repo.repoCacheDir
+import dev.gsm.core.repo.NeuConstants
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockRarity
@@ -66,20 +64,13 @@ internal object EnchantColors : Feature("enchant_colors", "Enchant Colors", "col
 
 internal object EnchantRepo {
     val catalog = SkyHanniRepo.constant("Enchants", EnchantCatalog::parse)
-    private val neuConstants = RepoData(NEU_RAW_URL) { repoCacheDir.resolve("neu-constants") }
-    val pools = neuConstants.file("constants/enchants.json", EnchantPools::parse)
-
-    init {
-        CoreShutdown.onStop { neuConstants.close() }
-    }
+    val pools = NeuConstants.file("enchants.json", EnchantPools::parse)
 
     fun applied(stack: ItemStack): Set<String> {
         val custom = SkyBlockItemData.tag(stack) ?: return emptySet()
         val enchantments = custom.getCompound("enchantments").orElse(null) ?: return emptySet()
         return enchantments.keySet().mapTo(mutableSetOf()) { it.lowercase(Locale.ROOT) }
     }
-
-    private const val NEU_RAW_URL = "https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master"
 }
 
 internal enum class EnchantTier { PERFECT, GREAT, GOOD, POOR, ULTIMATE }

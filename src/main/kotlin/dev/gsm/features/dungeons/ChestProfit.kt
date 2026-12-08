@@ -31,8 +31,6 @@ internal object ChestProfit : Feature(
     "chest_profit", "Dungeon Chest Profit", "dungeon chest profit, croesus and kismet", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS, SkyBlockIsland.DUNGEON_HUB),
 ) {
-    private val chestTypes = setOf("Wood", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock")
-
     private val croesusRunStates = group("Croesus") { toggle("croesus_run_states", "Mark Opened Runs", true) }
     private val croesusProfit = group("Croesus") { toggle("croesus_profit", "Croesus Chest Profit", true) }
     private val croesusSummary = group("Croesus") { toggle("croesus_summary", "Unclaimed Value Summary", true) }
@@ -125,18 +123,22 @@ internal object ChestProfit : Feature(
         return prices
     }
 
+    internal fun rewardPrices(): (String) -> Double? = rewardPrices(pricingSnapshot())
+
+    internal fun kismetPrice(): Double? = CroesusOverlay.costPrice(pricingSnapshot(), ChestProfitCalculator.KISMET_ID)
+
+    private fun rewardPrices(prices: PriceService.Snapshot): (String) -> Double? {
+        val price = ChestProfitCalculator.pricing(countEssence.value, prices::unitPrice)
+        return { id -> if (id == ChestProfitCalculator.CHEST_KEY_ID) CroesusOverlay.costPrice(prices, id) else price(id) }
+    }
+
     private fun croesusOptions() =
         CroesusOverlay.Options(croesusRunStates.value, croesusProfit.value, croesusSummary.value, countEssence.value)
 
     private fun update(screen: AbstractContainerScreen<*>) {
-        val type = screen.title.string.removeSuffix(" Chest")
-        if (type !in chestTypes) {
-            if (currentScreen != null) clear()
-            return
-        }
         val slots = screen.chestSlots()
-        val open = slots.getOrNull(OPEN_CHEST_SLOT)?.item
-        if (open == null || open.isEmpty || open.hoverName.string != "Open Reward Chest") {
+        val type = RewardChestReader.chestType(screen.title.string, slots)
+        if (type == null) {
             if (currentScreen != null) clear()
             return
         }
@@ -148,13 +150,9 @@ internal object ChestProfit : Feature(
             board = DungeonBoardRevision()
         }
         if (board.update(slots)) {
-            rewardCost = ChestProfitCalculator.openCost(SkyBlockItemUtil.metadata(open).lore, type == "Wood")
-            rewards = slots.asSequence().take(REWARD_SLOTS).filter { !it.item.isEmpty }.mapNotNull { slot ->
-                val item = slot.item
-                val data = SkyBlockItemUtil.metadata(item)
-                if (data.id == null && " Essence" !in data.displayName && data.lore.none { " Essence" in it }) return@mapNotNull null
-                ChestProfitCalculator.Reward(data.displayName, data.marketId, item.count, data.lore)
-            }.toList()
+            val chest = RewardChestReader.read(type, slots)
+            rewardCost = chest.cost
+            rewards = chest.rewards
             rerollSlot = slots.getOrNull(REROLL_SLOT)?.takeIf { !it.item.isEmpty }?.let { slot ->
                 val data = SkyBlockItemUtil.metadata(slot.item)
                 ChestProfitCalculator.rerollState(data.displayName, data.lore)?.let { slot to it }
@@ -173,10 +171,7 @@ internal object ChestProfit : Feature(
             reroll = null
             return
         }
-        val price = ChestProfitCalculator.pricing(countEssence.value, prices::unitPrice)
-        val profit = ChestProfitCalculator.calculate(rewards, cost) { id ->
-            if (id == ChestProfitCalculator.CHEST_KEY_ID) CroesusOverlay.costPrice(prices, id) else price(id)
-        }
+        val profit = ChestProfitCalculator.calculate(rewards, cost, rewardPrices(prices))
         val estimate = if (profit.estimated) " est." else ""
         val sign = if (profit.net > 0) "+" else ""
         val text = "profit $sign${formatCoins(profit.net)}$estimate (${formatCoins(profit.gross)} - ${formatCoins(profit.cost)})"
@@ -218,9 +213,7 @@ internal object ChestProfit : Feature(
         reroll = null
     }
 
-    private const val OPEN_CHEST_SLOT = 31
     private const val REROLL_SLOT = 50
-    private const val REWARD_SLOTS = 27
     private const val BADGE_SCALE = 0.6f
     private const val HEADER_BORDER = 0xDF171C20.toInt()
     private const val HEADER_ALPHA = 0xDF

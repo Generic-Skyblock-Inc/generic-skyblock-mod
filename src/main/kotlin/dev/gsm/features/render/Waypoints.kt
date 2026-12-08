@@ -10,6 +10,8 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.general.navigation.GraphVec
+import dev.gsm.features.general.navigation.Navigation
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -28,9 +30,23 @@ internal object Waypoints : Feature(
     private val fromChat = group(CHAT) {
         toggle("read_chat", "Chat Waypoints", true).describedAs("marks coordinates people send in chat")
     }
+    private val chatChannels = group(CHAT) {
+        multiSelect(
+            "chat_channels", "Chat Channels", WaypointParser.Channel.labels, WaypointParser.Channel.labels.toSet(),
+            visibleWhen = { fromChat.value },
+        )
+    }
     private val ttl = group(CHAT) { slider("chat_lifetime", "Chat Lifetime (s)", 60.0, 5.0..300.0) }
+    private val chatPath = group(CHAT) {
+        dropdown(
+            "chat_path", "Path to Chat Waypoints", ChatPath.entries.map { it.label }, ChatPath.OFF.label,
+            visibleWhen = { fromChat.value },
+        )
+    }.describedAs("needs navigation on, automatic keeps a path you started yourself")
     private val maxDistance = group(LOOK) { slider("max_distance", "Render Distance", 256.0, 32.0..512.0) }
     private val beacon = group(LOOK) { toggle("beacon", "Beacon Line") }
+    private val tracer = group(LOOK) { toggle("tracer", "Tracer Line") }
+        .describedAs("line from your crosshair to chat and manual waypoints")
     private val tint = group(LOOK) { color("color", "Waypoint Color", 0xFF8AD5AF.toInt()) }
     private val throughWalls = group(LOOK) { toggle("through_walls", "Show Through Walls", true) }
     private val removeOnArrival = toggle("remove_on_arrival", "Remove When You Reach It")
@@ -57,14 +73,20 @@ internal object Waypoints : Feature(
         WaypointLibrary(WaypointGroupStore(paths.resolveFile(paths.waypointGroupsFile)), routes::reset)
     }
 
+    private enum class ChatPath(val label: String) { OFF("Off"), CLICK("Click in Chat"), AUTOMATIC("Automatic") }
+
     @Volatile
     private var waypoints = emptyList<WaypointParser.Waypoint>()
+    private var chatPathTarget: GraphVec? = null
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && fromChat.value) {
-                WaypointParser.parse(event.plain, nowMs(), (ttl.value * 1_000).toLong())?.let(::add)
-            }
+            if (event.actionbar || !fromChat.value) return@listen
+            val waypoint = WaypointParser.parse(event.plain, nowMs(), (ttl.value * 1_000).toLong()) ?: return@listen
+            if (waypoint.channel != null && waypoint.channel.label !in chatChannels.value) return@listen
+            val alreadyMarked = active().any { it.position == waypoint.position }
+            add(waypoint)
+            if (!alreadyMarked) pathTo(waypoint)
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
             val now = nowMs()
@@ -195,6 +217,30 @@ internal object Waypoints : Feature(
         }
     }
 
+    private fun pathTo(waypoint: WaypointParser.Waypoint) {
+        val mode = ChatPath.entries.firstOrNull { it.label == chatPath.value } ?: ChatPath.OFF
+        if (mode == ChatPath.OFF || waypoint.channel == null || sentByMe(waypoint)) return
+        if (!Navigation.enabled || !GsmMod.skyBlock.inSkyBlock) return
+        val (x, y, z) = waypoint.position
+        if (mode == ChatPath.CLICK) {
+            ClientFeedback.sendClickable("click for a path to ${waypoint.name}", "/gsm nav $x $y $z")
+            return
+        }
+        val followsChatPath = chatPathTarget?.let(Navigation::isHeadedTo) == true
+        if (!Navigation.idle && !followsChatPath) return
+        val target = GraphVec(x.toDouble(), y.toDouble(), z.toDouble())
+        if (Navigation.navigateToCoordinates(waypoint.name, target)) chatPathTarget = target
+    }
+
+    private fun sentByMe(waypoint: WaypointParser.Waypoint): Boolean =
+        waypoint.channel == WaypointParser.Channel.SENT_PRIVATE ||
+            waypoint.sender == Minecraft.getInstance().player?.gameProfile?.name()
+
+    private fun tracerStart(tickDelta: Float): Vec3? {
+        val player = Minecraft.getInstance().player ?: return null
+        return player.getEyePosition(tickDelta).add(player.getViewVector(tickDelta).scale(TRACER_START_DISTANCE))
+    }
+
     private fun render(event: WorldRenderEvent) {
         val markers = active()
         val groups = if (showGroups.value) groupsHere().filter { it.enabled } else emptyList()
@@ -206,18 +252,23 @@ internal object Waypoints : Feature(
         val color = ARGB.opaque(tint.value)
         val fill = ColorUtil.withAlpha(color, 0x26)
         val depth = if (throughWalls.value) GizmoDepth.THROUGH_WALLS else GizmoDepth.TESTED
+        val tracerStart = if (tracer.value && markers.isNotEmpty()) tracerStart(event.tickDelta) else null
         WorldRenderUtil.drawGizmos(event.context, depth) {
-            fun mark(position: WaypointParser.Position, name: String, stroke: Int, fill: Int) {
+            fun mark(position: WaypointParser.Position, name: String, stroke: Int, fill: Int): Boolean {
                 val (x, y, z) = position
                 val centerX = x + 0.5
                 val centerY = y + 0.5
                 val centerZ = z + 0.5
-                if (camera.distanceToSqr(centerX, centerY, centerZ) > maxDistanceSquared) return
+                if (camera.distanceToSqr(centerX, centerY, centerZ) > maxDistanceSquared) return false
                 WorldRenderUtil.emitBlockBox(this, x, y, z, stroke, fill)
                 WorldRenderUtil.emitDistanceText(this, labelScaleOrigin, centerX, centerY + labelHeight, centerZ, name, stroke)
                 if (beacon.value) WorldRenderUtil.emitBeacon(this, centerX, centerY, centerZ, stroke, height = 48.0, lineWidth = 1.5f)
+                return true
             }
-            for (marker in markers) mark(marker.position, marker.name, color, fill)
+            for (marker in markers) {
+                val shown = mark(marker.position, marker.name, color, fill)
+                if (shown && tracerStart != null) addLine(tracerStart, center(marker.position), color, 1.5f)
+            }
             for (group in groups) {
                 val groupColor = ARGB.opaque(group.color)
                 val groupFill = ColorUtil.withAlpha(groupColor, 0x26)
@@ -245,5 +296,9 @@ internal object Waypoints : Feature(
     private const val GROUPS = "Groups"
     private const val ROUTES = "Routes"
 
+    private const val TRACER_START_DISTANCE = 2.0
+
     private fun center(point: SavedWaypoint) = Vec3(point.x + 0.5, point.y + 0.5, point.z + 0.5)
+
+    private fun center(position: WaypointParser.Position) = Vec3(position.x + 0.5, position.y + 0.5, position.z + 0.5)
 }

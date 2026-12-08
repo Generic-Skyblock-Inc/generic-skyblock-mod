@@ -14,7 +14,36 @@ internal object WaypointParser {
         override fun toString() = "$x, $y, $z"
     }
 
-    data class Waypoint(val position: Position, val label: String?, val sender: String?, val expiresAt: Long?) {
+    enum class Channel(val label: String) {
+        PARTY("Party"),
+        GUILD("Guild"),
+        COOP("Co-op"),
+        PRIVATE("Private"),
+        SENT_PRIVATE("Private"),
+        PUBLIC("All Chat"),
+        ;
+
+        companion object {
+            val labels = entries.map { it.label }.distinct()
+
+            fun ofPrefix(prefix: String): Channel = when (prefix) {
+                "Party" -> PARTY
+                "Guild", "Officer" -> GUILD
+                "Co-op" -> COOP
+                "From" -> PRIVATE
+                "To" -> SENT_PRIVATE
+                else -> PUBLIC
+            }
+        }
+    }
+
+    data class Waypoint(
+        val position: Position,
+        val label: String?,
+        val sender: String?,
+        val expiresAt: Long?,
+        val channel: Channel? = null,
+    ) {
         val name: String get() = label ?: sender ?: "Waypoint"
 
         fun isActive(now: Long): Boolean = expiresAt == null || now < expiresAt
@@ -30,7 +59,7 @@ internal object WaypointParser {
     private const val ARRIVAL_DISTANCE = 3.0
 
     private const val number = """([+-]?\d+(?:\.\d+)?)"""
-    private val sender = Regex("""(?:(?:Party|Guild|Officer|Co-op|From|To)\s*(?:>\s*)?)?(?:\[[^\[\]\r\n]+]\s*)*([A-Za-z0-9_]{1,16})(?:\s*\[[^\[\]\r\n]+])*:\s+(.+)""")
+    private val sender = Regex("""(?:(Party|Guild|Officer|Co-op|From|To)\s*(?:>\s*)?)?(?:\[[^\[\]\r\n]+]\s*)*([A-Za-z0-9_]{1,16})(?:\s*\[[^\[\]\r\n]+])*:\s+(.+)""")
     private val axes = Regex("""(?<![\w])x\s*[:=]\s*$number(?:\s*,\s*|\s+)y\s*[:=]\s*$number(?:\s*,\s*|\s+)z\s*[:=]\s*$number(?![\w.])""", RegexOption.IGNORE_CASE)
     private val triple = Regex("""$number(?:\s*,\s*|\s+)$number(?:\s*,\s*|\s+)$number""")
     private val bracketed = Regex("""\[\s*(${triple.pattern})\s*]|\(\s*(${triple.pattern})\s*\)""")
@@ -41,23 +70,23 @@ internal object WaypointParser {
         val clean = stripFormatting(raw).trim()
         val startsWithLabel = waypointPrefix.find(clean)?.range?.first == 0
         val author = if (startsWithLabel) null else sender.matchEntire(clean)?.takeUnless {
-            it.groupValues[1].equals("x", true)
+            it.groupValues[2].equals("x", true)
         }
-        val text = author?.groupValues?.get(2) ?: clean
-        val senderName = author?.groupValues?.get(1)
+        val text = author?.groupValues?.get(3) ?: clean
+        val origin = author?.let { Origin(it.groupValues[2], Channel.ofPrefix(it.groupValues[1])) }
         val axesMatch = axes.find(text)
-        if (axesMatch != null) return waypoint(axesMatch, labelAround(text, axesMatch), senderName, now + ttlMillis)
+        if (axesMatch != null) return waypoint(axesMatch, labelAround(text, axesMatch), origin, now + ttlMillis)
 
         val prefix = waypointPrefix.find(text)?.takeIf { it.range.first == 0 } ?: return null
         val bracket = bracketed.find(text, prefix.range.last + 1)
         if (bracket != null) {
             val coordinates = triple.matchEntire(bracket.value.substring(1, bracket.value.length - 1).trim()) ?: return null
-            return waypoint(coordinates, labelAround(text, bracket), senderName, now + ttlMillis)
+            return waypoint(coordinates, labelAround(text, bracket), origin, now + ttlMillis)
         }
 
         val coordinatesText = text.drop(prefix.range.last + 1).trim()
         val coordinates = triple.matchEntire(coordinatesText) ?: return null
-        return waypoint(coordinates, null, senderName, now + ttlMillis)
+        return waypoint(coordinates, null, origin, now + ttlMillis)
     }
 
     fun cleanLabel(raw: String): String? =
@@ -70,7 +99,9 @@ internal object WaypointParser {
         return cleanLabel(before.ifBlank { after })
     }
 
-    private fun waypoint(match: MatchResult, label: String?, sender: String?, expiresAt: Long): Waypoint? {
+    private data class Origin(val sender: String, val channel: Channel)
+
+    private fun waypoint(match: MatchResult, label: String?, origin: Origin?, expiresAt: Long): Waypoint? {
         val (x, y, z) = match.destructured
         val preciseX = x.toDoubleOrNull() ?: return null
         val preciseY = y.toDoubleOrNull() ?: return null
@@ -79,6 +110,6 @@ internal object WaypointParser {
             preciseZ !in MIN_XZ.toDouble()..MAX_XZ.toDouble()
         ) return null
         val position = Position(preciseX.toInt(), preciseY.toInt(), preciseZ.toInt())
-        return Waypoint(position, label, sender, expiresAt)
+        return Waypoint(position, label, origin?.sender, expiresAt, origin?.channel)
     }
 }
