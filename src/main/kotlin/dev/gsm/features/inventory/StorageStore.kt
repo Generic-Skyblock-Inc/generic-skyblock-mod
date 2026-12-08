@@ -397,14 +397,13 @@ internal object StorageLayout {
 
     fun layout(pages: List<Pair<StoragePage, Int>>, left: Int, top: Int, columns: Int): Layout {
         require(columns > 0)
-        val heights = IntArray(columns)
-        val panels = pages.map { (page, rows) ->
-            val column = heights.indices.minBy { heights[it] }
-            val panel = Panel(page, left + column * (PANEL_WIDTH + GAP), top + heights[column], rows)
-            heights[column] += panel.height + GAP
-            panel
+        var rowTop = top
+        val panels = pages.chunked(columns).flatMap { row ->
+            val placed = row.mapIndexed { column, (page, rows) -> Panel(page, left + column * (PANEL_WIDTH + GAP), rowTop, rows) }
+            rowTop += placed.maxOf { it.height } + GAP
+            placed
         }
-        return Layout(panels, (heights.max() - GAP).coerceAtLeast(0))
+        return Layout(panels, (rowTop - top - GAP).coerceAtLeast(0))
     }
 }
 
