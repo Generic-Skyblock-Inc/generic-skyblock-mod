@@ -113,7 +113,7 @@ internal object ConfigTransfer : Feature(
                 PortableSetup.CHAT_TABS -> ChatTabs.reloadTabs()
                 PortableSetup.INVENTORY_BUTTONS -> InventoryButtons.reloadButtons()
                 PortableSetup.ITEM_FAVOURITES -> ItemList.reloadFavourites()
-                PortableSetup.WAYPOINT_GROUPS -> Waypoints.reloadGroups()
+                PortableSetup.WAYPOINT_GROUPS -> Waypoints.library.reload()
                 PortableSetup.DUNGEON_WAYPOINTS -> DungeonWaypoints.reloadWaypoints()
                 PortableSetup.SECRET_ROUTES -> SecretRoutes.reloadRoutes()
             }

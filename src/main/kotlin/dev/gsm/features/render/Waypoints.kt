@@ -10,15 +10,16 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.GsmUiBridge
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.util.ARGB
 import net.minecraft.world.phys.Vec3
-import org.slf4j.LoggerFactory
-import java.io.IOException
 
 @GsmFeature
 internal object Waypoints : Feature(
@@ -31,24 +32,33 @@ internal object Waypoints : Feature(
     private val maxDistance = group(LOOK) { slider("max_distance", "Render Distance", 256.0, 32.0..512.0) }
     private val beacon = group(LOOK) { toggle("beacon", "Beacon Line") }
     private val tint = group(LOOK) { color("color", "Waypoint Color", 0xFF8AD5AF.toInt()) }
+    private val throughWalls = group(LOOK) { toggle("through_walls", "Show Through Walls", true) }
     private val removeOnArrival = toggle("remove_on_arrival", "Remove When You Reach It")
     private val showGroups = group(GROUPS) { toggle("show_groups", "Show Saved Groups", true) }
     private val numberGroupPoints = group(GROUPS) { toggle("number_points", "Number Group Waypoints") }
+
+    init {
+        group(GROUPS) {
+            action("edit", "Edit Waypoints") { Minecraft.getInstance().schedule(GsmUiBridge::openWaypoints) }
+                .describedAs("groups, routes, import and export")
+            action("import_clipboard", "Import from Clipboard", ::reportClipboardImport)
+                .describedAs("takes skyblocker, skytils, firmament and coleweight waypoints")
+        }
+    }
+
     private val routeReach = group(ROUTES) { slider("route_reach", "Next Point Distance", 3.0, 1.0..10.0) }
         .describedAs("how close you get before an ordered route moves on")
     private val nextPointKey = group(ROUTES) { keybind("next_point_key", "Next Point Key") }
     private val previousPointKey = group(ROUTES) { keybind("previous_point_key", "Previous Point Key") }
     private val nearestPointKey = group(ROUTES) { keybind("nearest_point_key", "Skip to Nearest Point Key") }
     private val routes = WaypointRoutes()
-    private val logger = LoggerFactory.getLogger(Waypoints::class.java)
-    private val store by lazy { WaypointGroupStore(GsmPaths.default.let { paths -> paths.resolveFile(paths.waypointGroupsFile) }) }
+    val library by lazy {
+        val paths = GsmPaths.default
+        WaypointLibrary(WaypointGroupStore(paths.resolveFile(paths.waypointGroupsFile)), routes::reset)
+    }
 
     @Volatile
     private var waypoints = emptyList<WaypointParser.Waypoint>()
-
-    @Volatile
-    private var groupBook: WaypointGroupBook? = null
-    private var groupsUnreadable = false
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -106,21 +116,15 @@ internal object Waypoints : Feature(
 
     fun active(now: Long = nowMs()): List<WaypointParser.Waypoint> = waypoints.filter { it.isActive(now) }
 
-    fun reloadGroups() {
-        groupBook = null
-        groupsUnreadable = false
-        routes.reset()
-    }
-
     fun currentIsland(): String? = if (GsmMod.skyBlock.inSkyBlock) IslandModes.mode(GsmMod.skyBlock.island) else null
 
-    fun groupsHere(): List<WaypointGroup> = currentIsland()?.let { island -> loadedGroups()?.on(island) }.orEmpty()
+    fun groupsHere(): List<WaypointGroup> = currentIsland()?.let(library::on).orEmpty()
 
     fun groupNames(): List<String> = groupsHere().map { it.name }
 
     fun addToGroup(name: String, position: WaypointParser.Position, label: String?): WaypointGroup {
         require(position.valid) { "invalid position" }
-        return mutateGroups { book, island ->
+        return editHere { book, island ->
             book.addPoint(island, name, SavedWaypoint(position.x, position.y, position.z, label?.let(WaypointParser::cleanLabel)))
         }
     }
@@ -128,20 +132,17 @@ internal object Waypoints : Feature(
     fun saveActiveAsGroup(name: String): WaypointGroup {
         val markers = active()
         require(markers.isNotEmpty()) { "no waypoints to save" }
-        return mutateGroups { book, island ->
+        return editHere { book, island ->
             markers.map { book.addPoint(island, name, SavedWaypoint(it.position.x, it.position.y, it.position.z, it.label)) }.last()
         }
     }
 
-    fun toggleGroup(name: String): WaypointGroup = mutateGroups { book, island ->
-        val group = book.find(island, name) ?: throw IllegalArgumentException("no group $name here")
-        book.setEnabled(island, group.name, !group.enabled) ?: group
-    }
+    fun toggleGroup(name: String): WaypointGroup = changeHere(name) { it.copy(enabled = !it.enabled) }
 
-    fun toggleOrdered(name: String): WaypointGroup = mutateGroups { book, island ->
-        val group = book.find(island, name) ?: throw IllegalArgumentException("no group $name here")
-        routes.forget(group)
-        book.setOrdered(island, group.name, !group.ordered) ?: group
+    fun toggleOrdered(name: String): WaypointGroup = changeHere(name) { it.copy(ordered = !it.ordered) }
+
+    fun removeGroup(name: String): WaypointGroup = editHere { book, island ->
+        book.remove(island, name) ?: throw IllegalArgumentException("no group $name here")
     }
 
     fun stepRoutes(step: RouteStep): List<Pair<WaypointGroup, RouteStop>> {
@@ -152,10 +153,6 @@ internal object Waypoints : Feature(
     private fun routesHere(): List<WaypointGroup> =
         if (showGroups.value) groupsHere().filter { it.enabled && it.ordered && it.waypoints.isNotEmpty() } else emptyList()
 
-    fun removeGroup(name: String): WaypointGroup = mutateGroups { book, island ->
-        book.remove(island, name) ?: throw IllegalArgumentException("no group $name here")
-    }
-
     fun exportGroups(format: WaypointFormat, name: String?): Pair<String, Int> {
         val here = groupsHere()
         val chosen = if (name == null) here else listOfNotNull(here.firstOrNull { it.name.equals(name.trim(), true) })
@@ -163,44 +160,26 @@ internal object Waypoints : Feature(
         return WaypointFormats.encode(format, chosen) to chosen.sumOf { it.waypoints.size }
     }
 
-    fun importGroups(text: String): List<WaypointGroup> {
-        val island = currentIsland() ?: throw IllegalStateException("join skyblock to import waypoints")
-        val imported = WaypointFormats.decode(text, island)
-        return mutateGroups { book, _ -> book.import(imported.groups) }
+    fun importFromClipboard(): String =
+        WaypointLibrary.importSummary(library.import(Minecraft.getInstance().keyboardHandler.clipboard, currentIsland()))
+
+    private fun changeHere(name: String, change: (WaypointGroup) -> WaypointGroup): WaypointGroup = editHere { book, island ->
+        book.change(island, name, change) ?: throw IllegalArgumentException("no group $name here")
     }
 
-    private fun <T> mutateGroups(change: (WaypointGroupBook, String) -> T): T {
+    private fun <T> editHere(change: (WaypointGroupBook, String) -> T): T {
         val island = currentIsland() ?: throw IllegalStateException("join skyblock to edit waypoint groups")
-        val book = loadedGroups() ?: throw IllegalStateException("saved waypoints couldnt be read")
-        val updated = WaypointGroupBook(book.groups)
-        val result = change(updated, island)
-        if (updated.groups == book.groups) return result
-        try {
-            store.save(updated.groups)
-        } catch (error: Exception) {
-            if (error !is IOException && error !is SecurityException) throw error
-            logger.warn("Could not save waypoint groups", error)
-            throw IllegalStateException("couldnt save waypoints", error)
-        }
-        groupBook = updated
-        return result
+        return library.edit { change(it, island) }
     }
 
-    private fun loadedGroups(): WaypointGroupBook? {
-        groupBook?.let { return it }
-        if (groupsUnreadable) return null
-        val loaded = try {
-            WaypointGroupBook(store.load())
-        } catch (error: IOException) {
-            logger.warn("Could not read waypoint groups", error)
-            groupsUnreadable = true
-            return null
+    private fun reportClipboardImport() {
+        try {
+            ClientFeedback.sendClientMessage(importFromClipboard())
         } catch (error: IllegalArgumentException) {
-            logger.warn("Waypoint groups were corrupt, starting fresh", error)
-            WaypointGroupBook()
+            ClientFeedback.sendClientError(error.message ?: "invalid waypoints")
+        } catch (error: IllegalStateException) {
+            ClientFeedback.sendClientError(error.message ?: "couldnt import waypoints")
         }
-        groupBook = loaded
-        return loaded
     }
 
     private fun add(waypoint: WaypointParser.Waypoint) {
@@ -226,7 +205,8 @@ internal object Waypoints : Feature(
         val maxDistanceSquared = maxDistance.value * maxDistance.value
         val color = ARGB.opaque(tint.value)
         val fill = ColorUtil.withAlpha(color, 0x26)
-        WorldRenderUtil.drawGizmos(event.context) {
+        val depth = if (throughWalls.value) GizmoDepth.THROUGH_WALLS else GizmoDepth.TESTED
+        WorldRenderUtil.drawGizmos(event.context, depth) {
             fun mark(position: WaypointParser.Position, name: String, stroke: Int, fill: Int) {
                 val (x, y, z) = position
                 val centerX = x + 0.5

@@ -299,6 +299,10 @@ object GsmCommands {
 
     @GsmCommand
     internal fun waypointCommands() = literal("wp", "waypoints, groups and routes")
+        .then(literal("edit", "opens the waypoint editor").executes { context ->
+            context.source.client.schedule(GsmUiBridge::openWaypoints)
+            1
+        })
         .then(addWaypointCommand())
         .then(literal("clear", "removes every waypoint").executes { context ->
             Waypoints.clear()
@@ -336,8 +340,7 @@ object GsmCommands {
         .then(waypointExportCommands())
         .then(literal("import", "imports waypoints from your clipboard").executes { context ->
             waypointAction(context) {
-                val imported = Waypoints.importGroups(context.source.client.keyboardHandler.clipboard)
-                "imported ${imported.sumOf { it.waypoints.size }} waypoints into ${imported.joinToString { it.name }}"
+                Waypoints.importFromClipboard()
             }
         })
 

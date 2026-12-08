@@ -10,6 +10,7 @@ import dev.gsm.ui.screen.GsmConfigScreen
 import dev.gsm.ui.screen.GsmSkijaScreen
 import dev.gsm.ui.screen.HotkeyEditorScreen
 import dev.gsm.ui.screen.LauncherScreen
+import dev.gsm.ui.screen.WaypointsScreen
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.UiDraw
@@ -37,6 +38,9 @@ internal object GsmUiInit {
         }
         GsmUiBridge.configImport = {
             openWhenSkijaReady { it.gui.setScreen(ConfigImportScreen(it.gui.screen())) }
+        }
+        GsmUiBridge.waypointEditor = {
+            openWhenSkijaReady { it.gui.setScreen(WaypointsScreen(it.gui.screen())) }
         }
         GsmUiBridge.launcher = {
             openWhenSkijaReady { it.gui.setScreen(LauncherScreen(it.gui.screen())) }

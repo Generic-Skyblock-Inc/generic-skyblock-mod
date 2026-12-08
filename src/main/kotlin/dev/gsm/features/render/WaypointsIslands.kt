@@ -30,7 +30,8 @@ internal object IslandModes {
         SkyBlockIsland.JERRYS_WORKSHOP to "winter",
         SkyBlockIsland.CRITTER_SAFARI to "safari",
     )
-    private val known = modes.values.toSet()
+    val all: List<String> = modes.values.distinct()
+    private val known = all.toSet()
     private val byName = SkyBlockIsland.entries.mapNotNull { island ->
         modes[island]?.let { mode -> listOf(island.name.lowercase() to mode, island.displayName.lowercase() to mode) }
     }.flatten().toMap()

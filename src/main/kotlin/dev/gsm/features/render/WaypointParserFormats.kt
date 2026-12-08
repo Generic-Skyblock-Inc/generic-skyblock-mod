@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -27,6 +28,7 @@ internal enum class WaypointFormat(val id: String) {
     SKYTILS("skytils"),
     FIRMAMENT("firmament"),
     COLEWEIGHT("coleweight"),
+    SKYBLOCKER("skyblocker"),
 }
 
 internal object WaypointFormats {
@@ -35,14 +37,26 @@ internal object WaypointFormats {
     private const val SKYTILS_MARKER = "<Skytils-Waypoint-Data>"
     private const val SKYTILS_PREFIX = "$SKYTILS_MARKER(V1):"
     private const val FIRMAMENT_PREFIX = "FIRM_WAYPOINTS/"
+    private const val SKYBLOCKER_PREFIX = "[Skyblocker-Waypoint-Data-V1]"
+    private const val SKYBLOCKER_ORDERED_PREFIX = "[Skyblocker::OrderedWaypoints::v1]"
+    private const val SKYBLOCKER_ALPHA = 0.5
+    private const val MAX_NAME_NESTING = 16
     private val json = Json { ignoreUnknownKeys = true }
 
     data class Imported(val format: WaypointFormat, val groups: List<WaypointGroup>)
 
-    fun decode(text: String, defaultIsland: String): Imported {
+    fun decode(text: String, defaultIsland: String?): Imported {
         val raw = text.trim()
         require(raw.isNotEmpty()) { "clipboard is empty" }
         require(raw.length <= MAX_INPUT_CHARS) { "too much waypoint data" }
+        if (raw.startsWith(SKYBLOCKER_PREFIX)) {
+            val content = gunzip(base64(raw.removePrefix(SKYBLOCKER_PREFIX)))
+            return Imported(WaypointFormat.SKYBLOCKER, skyblocker(parse(content)))
+        }
+        if (raw.startsWith(SKYBLOCKER_ORDERED_PREFIX)) {
+            val content = gunzip(base64(raw.removePrefix(SKYBLOCKER_ORDERED_PREFIX)))
+            return Imported(WaypointFormat.SKYBLOCKER, skyblockerOrdered(parse(content), here(defaultIsland)))
+        }
         if (raw.startsWith(SKYTILS_MARKER)) {
             require(raw.startsWith(SKYTILS_PREFIX)) { "unknown skytils waypoint version" }
             val content = gunzip(base64(raw.removePrefix(SKYTILS_PREFIX)))
@@ -60,29 +74,94 @@ internal object WaypointFormats {
         WaypointFormat.SKYTILS -> SKYTILS_PREFIX + Base64.getEncoder().encodeToString(gzip(skytilsJson(groups).toString()))
         WaypointFormat.FIRMAMENT -> Base64.getEncoder().encodeToString((FIRMAMENT_PREFIX + firmamentJson(groups)).encodeToByteArray())
         WaypointFormat.COLEWEIGHT -> coleweightJson(groups).toString()
+        WaypointFormat.SKYBLOCKER -> SKYBLOCKER_PREFIX + Base64.getEncoder().encodeToString(gzip(skyblockerJson(groups).toString()))
     }
 
-    private fun decodeJson(root: JsonElement, defaultIsland: String): Imported = when {
-        root is JsonArray -> Imported(WaypointFormat.COLEWEIGHT, listOf(numberedRoute(pointGroup("coleweight", defaultIsland, root))))
+    private fun here(defaultIsland: String?): String =
+        requireNotNull(defaultIsland) { "these waypoints have no island, join skyblock to import them" }
+
+    private fun decodeJson(root: JsonElement, defaultIsland: String?): Imported = when {
+        root is JsonArray && root.any { it is JsonObject && "island" in it && "waypoints" in it } ->
+            Imported(WaypointFormat.SKYBLOCKER, skyblocker(root))
+        root is JsonArray -> Imported(WaypointFormat.COLEWEIGHT, listOf(numberedRoute(pointGroup("coleweight", here(defaultIsland), root))))
         root is JsonObject && "categories" in root -> Imported(WaypointFormat.SKYTILS, skytils(root, defaultIsland))
         root is JsonObject && "waypoints" in root -> Imported(WaypointFormat.FIRMAMENT, listOf(firmament(root, defaultIsland)))
         else -> throw IllegalArgumentException("unknown waypoint format")
     }
 
-    private fun skytils(root: JsonElement, defaultIsland: String): List<WaypointGroup> {
+    private fun skyblocker(root: JsonElement): List<WaypointGroup> {
+        val stored = root as? JsonArray ?: throw IllegalArgumentException("unknown waypoint format")
+        val groups = stored.filterIsInstance<JsonObject>().mapNotNull { group ->
+            val island = group.text("island")?.let(IslandModes::normalize) ?: return@mapNotNull null
+            skyblockerGroup(group, island, group.flag("ordered") == true)
+        }
+        require(groups.isNotEmpty()) { "no waypoints" }
+        return groups
+    }
+
+    private fun skyblockerOrdered(root: JsonElement, island: String): List<WaypointGroup> {
+        val stored = root as? JsonObject ?: throw IllegalArgumentException("unknown waypoint format")
+        val groups = stored.values.filterIsInstance<JsonObject>().mapNotNull { skyblockerGroup(it, island, ordered = true) }
+        require(groups.isNotEmpty()) { "no waypoints" }
+        return groups
+    }
+
+    private fun skyblockerGroup(group: JsonObject, island: String, ordered: Boolean): WaypointGroup? {
+        val stored = (group["waypoints"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val shown = stored.filter { it.flag("shouldRender") != false }
+        val kept = shown.ifEmpty { stored }.mapNotNull { entry -> skyblockerPoint(entry)?.let { entry to it } }
+            .take(WaypointGroup.MAX_WAYPOINTS)
+        if (kept.isEmpty()) return null
+        val color = kept.map { (entry, _) -> skyblockerColor(entry) }.distinct().singleOrNull() ?: WaypointGroup.DEFAULT_COLOR
+        return WaypointGroup(
+            name = group.text("name")?.let(WaypointGroup::cleanName) ?: "imported",
+            island = island,
+            enabled = shown.isNotEmpty() && group.flag("enabled") != false,
+            color = color,
+            waypoints = kept.map { it.second },
+            ordered = ordered,
+        )
+    }
+
+    private fun skyblockerPoint(entry: JsonObject): SavedWaypoint? {
+        val pos = entry["pos"] as? JsonArray ?: return null
+        if (pos.size != 3) return null
+        val x = pos[0].blockCoordinate() ?: return null
+        val y = pos[1].blockCoordinate() ?: return null
+        val z = pos[2].blockCoordinate() ?: return null
+        if (!WaypointParser.Position(x, y, z).valid) return null
+        return SavedWaypoint(x, y, z, WaypointParser.cleanLabel(plainText(entry["name"], MAX_NAME_NESTING)))
+    }
+
+    private fun skyblockerColor(entry: JsonObject): Int? {
+        val components = entry["colorComponents"] as? JsonArray ?: return null
+        if (components.size != 3) return null
+        return opaqueColor(components.map { (it as? JsonPrimitive)?.doubleOrNull?.takeIf(Double::isFinite) ?: return null })
+    }
+
+    private fun plainText(component: JsonElement?, nestingLeft: Int): String = when {
+        nestingLeft == 0 -> ""
+        component is JsonPrimitive -> component.contentOrNull.orEmpty()
+        component is JsonArray -> component.joinToString("") { plainText(it, nestingLeft - 1) }
+        component is JsonObject ->
+            (component["text"] as? JsonPrimitive)?.contentOrNull.orEmpty() + plainText(component["extra"], nestingLeft - 1)
+        else -> ""
+    }
+
+    private fun skytils(root: JsonElement, defaultIsland: String?): List<WaypointGroup> {
         val categories = (root as? JsonObject)?.get("categories") as? JsonArray ?: throw IllegalArgumentException("no waypoint categories")
         return categories.mapNotNull { element ->
             val category = element as? JsonObject ?: return@mapNotNull null
-            val island = category.text("island")?.let(IslandModes::normalize) ?: defaultIsland
+            val island = category.text("island")?.let(IslandModes::normalize) ?: here(defaultIsland)
             val points = category["waypoints"] as? JsonArray ?: return@mapNotNull null
             pointGroup(category.text("name") ?: "skytils", island, points)
         }
     }
 
-    private fun firmament(root: JsonElement, defaultIsland: String): WaypointGroup {
+    private fun firmament(root: JsonElement, defaultIsland: String?): WaypointGroup {
         val group = root as? JsonObject ?: throw IllegalArgumentException("firmament waypoints must be an object")
         val points = group["waypoints"] as? JsonArray ?: throw IllegalArgumentException("no waypoints")
-        return pointGroup(group.text("label") ?: "firmament", defaultIsland, points).copy(ordered = group.flag("isOrdered") == true)
+        return pointGroup(group.text("label") ?: "firmament", here(defaultIsland), points).copy(ordered = group.flag("isOrdered") == true)
     }
 
     private fun numberedRoute(group: WaypointGroup): WaypointGroup {
@@ -112,9 +191,12 @@ internal object WaypointFormats {
 
     private fun color(entry: JsonObject): Int? {
         (entry["color"] as? JsonPrimitive)?.intOrNull?.let { return it or OPAQUE }
-        val channels = listOf("r", "g", "b").map {
+        return opaqueColor(listOf("r", "g", "b").map {
             (entry[it] as? JsonPrimitive)?.doubleOrNull?.takeIf(Double::isFinite) ?: return null
-        }
+        })
+    }
+
+    private fun opaqueColor(channels: List<Double>): Int {
         val scale = if (channels.all { it <= 1.0 }) 255.0 else 1.0
         val (r, g, b) = channels.map { (it * scale).roundToInt().coerceIn(0, 255) }
         return OPAQUE or (r shl 16) or (g shl 8) or b
@@ -170,6 +252,31 @@ internal object WaypointFormats {
         })
     }
 
+    private fun skyblockerJson(groups: List<WaypointGroup>) = buildJsonArray {
+        for (group in groups) add(buildJsonObject {
+            put("name", group.name)
+            put("island", group.island)
+            putJsonArray("waypoints") {
+                for (point in group.waypoints) add(buildJsonObject {
+                    putJsonArray("pos") {
+                        add(point.x)
+                        add(point.y)
+                        add(point.z)
+                    }
+                    put("name", point.name ?: "")
+                    putJsonArray("colorComponents") {
+                        add((group.color shr 16 and 0xFF) / 255.0)
+                        add((group.color shr 8 and 0xFF) / 255.0)
+                        add((group.color and 0xFF) / 255.0)
+                    }
+                    put("alpha", SKYBLOCKER_ALPHA)
+                    put("shouldRender", group.enabled)
+                })
+            }
+            put("ordered", group.ordered)
+        })
+    }
+
     private fun parse(text: String): JsonElement = try {
         json.parseToJsonElement(text)
     } catch (_: SerializationException) {
@@ -199,15 +306,17 @@ internal object WaypointFormats {
             output.toString(Charsets.UTF_8)
         }
     } catch (_: IOException) {
-        throw IllegalArgumentException("broken skytils waypoint data")
+        throw IllegalArgumentException("broken waypoint data")
     }
 
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
 
     private fun JsonObject.flag(key: String): Boolean? = (this[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
 
-    private fun JsonObject.coordinate(key: String): Int? {
-        val value = (this[key] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() } ?: return null
+    private fun JsonObject.coordinate(key: String): Int? = this[key].blockCoordinate()
+
+    private fun JsonElement?.blockCoordinate(): Int? {
+        val value = (this as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() } ?: return null
         if (value !in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble()) return null
         return floor(value).toInt()
     }

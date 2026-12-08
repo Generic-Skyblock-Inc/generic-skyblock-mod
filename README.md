@@ -45,7 +45,7 @@
 * `/gsm nav <npc>` draws a path to an npc
 * `/gsm hud` lets you move hud widgets and filter them by world
 * `/gsm pv [name]` shows someones skyblock profile
-* `/gsm wp` waypoints, groups, import and export
+* `/gsm wp edit` waypoint editor: groups, routes, import and export
 * `/gsm remind 1h30m text` sets a reminder
 * `/gsm routes` records and plays back dungeon secret routes
 * `/gsm config` opens config transfer

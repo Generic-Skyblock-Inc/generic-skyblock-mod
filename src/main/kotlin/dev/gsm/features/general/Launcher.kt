@@ -120,6 +120,7 @@ internal object Launcher : Feature(
         page("menu", "GSM Menu", GsmUiBridge::openMain),
         page("hud", "HUD Editor", GsmUiBridge::openHud),
         page("aliases", "Edit Aliases", GsmUiBridge::openAliases),
+        page("waypoints", "Edit Waypoints", GsmUiBridge::openWaypoints),
         page("chat_tabs", "Edit Chat Tabs") { GsmUiBridge.openChatTabs() },
     )
 
