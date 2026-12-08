@@ -19,7 +19,6 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.FileTime
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
@@ -53,9 +52,6 @@ class NeuRepoSource internal constructor(
 
     @Volatile
     private var current: NeuRepoIndex? = null
-
-    @Volatile
-    private var checkedAt: Long? = null
 
     @Volatile
     private var cacheChecked = false
@@ -114,14 +110,10 @@ class NeuRepoSource internal constructor(
             cacheChecked = true
         }
         val now = clock()
-        if (!RepoSchedule.isStale(checkedAt, now)) {
-            nextCheckAt = RepoSchedule.nextCheckAfterSuccess(checkedAt ?: now)
-            return
-        }
         nextCheckAt = try {
-            refresh(now)
+            refresh()
             lastFailure = null
-            RepoSchedule.nextCheckAfterSuccess(now)
+            now + CHECK_INTERVAL_MILLIS
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -142,9 +134,7 @@ class NeuRepoSource internal constructor(
             val marker = versionPath()
             val reusable = Files.isRegularFile(marker) && !prunedEntriesNowRead(archive)
             val version = if (reusable) BoundedBody.read(Files.newInputStream(marker), MAX_VERSION_BYTES).trim() else ""
-            val modified = if (reusable) Files.getLastModifiedTime(marker).toMillis() else null
             current = parse(archive, version)
-            checkedAt = modified
         } catch (interrupted: InterruptedException) {
             throw interrupted
         } catch (failure: Exception) {
@@ -168,7 +158,7 @@ class NeuRepoSource internal constructor(
         }
     }
 
-    private suspend fun refresh(now: Long) {
+    private suspend fun refresh() {
         val directory = archivePath().parent
         Files.createDirectories(directory)
         val download = Files.createTempFile(directory, TEMP_PREFIX, ".zip")
@@ -177,15 +167,12 @@ class NeuRepoSource internal constructor(
             val version = runInterruptible { download(download) }
             if (version == null) {
                 check(current != null) { "HTTP 304 without a cached NEU repo" }
-                checkedAt = now
-                touchVersion(now)
                 return
             }
             runInterruptible { prune(download, pruned) }
             val parsed = runInterruptible { parse(pruned, version) }
             if (closed.get()) return
             current = parsed
-            checkedAt = now
             storeCache(pruned, version)
         } finally {
             Files.deleteIfExists(download)
@@ -264,16 +251,6 @@ class NeuRepoSource internal constructor(
         }
     }
 
-    private fun touchVersion(now: Long) {
-        try {
-            val marker = versionPath()
-            if (!Files.isRegularFile(marker)) return
-            Files.setLastModifiedTime(marker, FileTime.fromMillis(now))
-        } catch (failure: Exception) {
-            logger.warn("Could not update NEU repo cache time: {}", failure.message)
-        }
-    }
-
     private fun archivePath(): Path = cacheRoot.resolve("neu/NotEnoughUpdates-REPO.zip")
 
     private fun versionPath(): Path = cacheRoot.resolve("neu/version.txt")
@@ -291,5 +268,6 @@ class NeuRepoSource internal constructor(
         const val TEMP_PREFIX = "gsm-neu-"
         const val OVERLAY_DIRECTORY = "itemsOverlay/"
         val STALE_TEMP_MILLIS = Duration.ofHours(1).toMillis()
+        val CHECK_INTERVAL_MILLIS = Duration.ofHours(1).toMillis()
     }
 }
