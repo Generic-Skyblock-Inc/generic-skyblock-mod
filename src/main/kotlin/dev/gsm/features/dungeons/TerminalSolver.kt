@@ -138,7 +138,7 @@ internal object TerminalSolver : Feature(
 
     override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
         val type = terminalTypeFor(screen) ?: return null
-        val index = customGuiLayout(screen, type).slotAt(mouseX, mouseY) ?: return null
+        val index = customGuiLayout(type, screen.width, screen.height).slotAt(mouseX, mouseY) ?: return null
         return screen.chestSlots().getOrNull(index)?.takeIf { it.isActive }?.item
     }
 
@@ -152,12 +152,22 @@ internal object TerminalSolver : Feature(
         val solver = terminalFor(screen) ?: return
         ContainerOverlays.drawBackdrop(graphics, screen)
         val hints = refresh(solver, screen)
-        val layout = customGuiLayout(screen, type)
-        val aids = aids(solver)
-        val slots = screen.chestSlots().map(::terminalSlot)
+        val layout = customGuiLayout(type, screen.width, screen.height)
+        val board = TerminalBoardView(layout, screen.chestSlots().map(::terminalSlot), hints)
+        drawCustomGui(graphics, solver, board, mouseX, mouseY)
+    }
+
+    val showsCustomGui: Boolean get() = enabled && customGui.value
+
+    fun practiceSolver(title: String): TerminalHints? = if (enabled) solverFor(title) else null
+
+    fun customGuiLayout(type: TerminalType, screenWidth: Int, screenHeight: Int): TerminalGridLayout =
+        TerminalLooks.layout(look(), type, screenWidth, screenHeight, customGuiSize.value)
+
+    fun drawCustomGui(graphics: GuiGraphicsExtractor, solver: TerminalHints, board: TerminalBoardView, mouseX: Int, mouseY: Int) {
         val accent = ColorUtil.withAlpha(solutionColor.value, 0xFF)
         val frame = TerminalLookFrame(
-            type, layout, hints, slots, solver.melody, aids, accent, mouseX, mouseY, screen.height,
+            solver.type, board.layout, board.hints, board.slots, solver.melody, aids(solver), accent, mouseX, mouseY,
         )
         TerminalLooks.draw(graphics, Minecraft.getInstance().font, look(), frame)
     }
@@ -220,8 +230,7 @@ internal object TerminalSolver : Feature(
 
     private fun refresh(solver: TerminalHints, screen: AbstractContainerScreen<*>): List<TerminalHints.Hint> {
         val hints = solver.hints(screen.chestSlots(), screen.menu.stateId, nowMs())
-        val beat = metronome.beat(solver.melody)
-        if (beat != null && melodyMetronome.value) playBeat(beat)
+        playMelodyBeat(metronome.beat(solver.melody))
         return hints
     }
 
@@ -233,13 +242,10 @@ internal object TerminalSolver : Feature(
 
     private fun look(): TerminalLook = TerminalLook.of(guiLook.value)
 
-    private fun customGuiLayout(screen: AbstractContainerScreen<*>, type: TerminalType): TerminalGridLayout =
-        TerminalLooks.layout(look(), type, screen.width, screen.height, customGuiSize.value)
-
     private fun clickCustomGui(screen: AbstractContainerScreen<*>, click: OverlayClick) {
         val type = terminalTypeFor(screen) ?: return
         terminalFor(screen) ?: return
-        val index = customGuiLayout(screen, type).slotAt(click.x, click.y) ?: return
+        val index = customGuiLayout(type, screen.width, screen.height).slotAt(click.x, click.y) ?: return
         val slots = screen.chestSlots()
         val slot = slots.getOrNull(index)?.takeIf { it.isActive && it.hasItem() } ?: return
         val player = Minecraft.getInstance().player ?: return
@@ -249,24 +255,31 @@ internal object TerminalSolver : Feature(
 
     private fun recordClick(solver: TerminalHints, index: Int, stateId: Int, now: Long, delta: Int) {
         if (!solver.click(index, stateId, now, delta)) return
-        val remaining = solver.remainingClicks
-        when {
-            risingPitch.value && solver.type != TerminalType.MELODY -> when {
-                remaining == 1 -> ClientFeedback.playSound(
-                    SoundEvents.NOTE_BLOCK_CHIME.value(), LAST_CLICK_VOLUME, TerminalSpeedAids.LAST_CLICK_PITCH,
-                )
-                remaining > 1 -> ClientFeedback.playSound(
-                    SoundEvents.EXPERIENCE_ORB_PICKUP, RISING_VOLUME, TerminalSpeedAids.risingPitch(remaining, solver.totalClicks),
-                )
-            }
-            clickSound.value -> ClientFeedback.playSound(SoundEvents.BLAZE_HURT, volume = 1f, pitch = 1f)
-        }
+        if (!playRisingPitch(solver) && clickSound.value) ClientFeedback.playSound(SoundEvents.BLAZE_HURT, volume = 1f, pitch = 1f)
     }
 
-    private fun playBeat(beat: MelodyBeat) = when (beat) {
-        MelodyBeat.TWO_AWAY -> ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.6f, 0.9f)
-        MelodyBeat.ONE_AWAY -> ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.85f, 1.35f)
-        MelodyBeat.ALIGNED -> ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 0.9f, 1.8f)
+    fun playRisingPitch(solver: TerminalHints): Boolean {
+        if (!risingPitch.value || solver.type == TerminalType.MELODY) return false
+        val remaining = solver.remainingClicks
+        when {
+            remaining == 1 -> ClientFeedback.playSound(
+                SoundEvents.NOTE_BLOCK_CHIME.value(), LAST_CLICK_VOLUME, TerminalSpeedAids.LAST_CLICK_PITCH,
+            )
+            remaining > 1 -> ClientFeedback.playSound(
+                SoundEvents.EXPERIENCE_ORB_PICKUP, RISING_VOLUME, TerminalSpeedAids.risingPitch(remaining, solver.totalClicks),
+            )
+        }
+        return true
+    }
+
+    fun playMelodyBeat(beat: MelodyBeat?) {
+        if (!melodyMetronome.value) return
+        when (beat) {
+            MelodyBeat.TWO_AWAY -> ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.6f, 0.9f)
+            MelodyBeat.ONE_AWAY -> ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.85f, 1.35f)
+            MelodyBeat.ALIGNED -> ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 0.9f, 1.8f)
+            null -> Unit
+        }
     }
 
     override fun onDisable() {
@@ -288,11 +301,14 @@ internal object TerminalSolver : Feature(
         if (validScreen !== currentScreen) {
             currentScreen = validScreen
             metronome = MelodyMetronome()
-            terminal = validScreen?.title?.string
-                ?.takeIf { title -> TerminalType.fromTitle(title)?.label in solvedTerminals.value }
-                ?.let { TerminalHints.forTitle(it, TerminalHintStyle(ColorUtil.rgb(solutionColor.value), orderNumbers.value, pingQueue.value)) }
+            terminal = validScreen?.title?.string?.let(::solverFor)
         }
         return terminal
+    }
+
+    private fun solverFor(title: String): TerminalHints? {
+        if (TerminalType.fromTitle(title)?.label !in solvedTerminals.value) return null
+        return TerminalHints.forTitle(title, TerminalHintStyle(ColorUtil.rgb(solutionColor.value), orderNumbers.value, pingQueue.value))
     }
 }
 
@@ -375,9 +391,13 @@ internal class TerminalHints private constructor(
             predicted = shown
             return shown.hints
         }
+        return hintsForBoard(slots.mapNotNull(::terminalSlot), stateId, nowMs)
+    }
+
+    fun hintsForBoard(slots: List<TerminalSlot>, stateId: Int, nowMs: Long = 0L): List<Hint> {
         clicks.confirm(stateId)
         clicks.expire(nowMs)
-        board = slots.mapNotNull(::terminalSlot)
+        board = slots
         solveBoard()
         return shown.hints
     }

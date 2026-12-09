@@ -29,12 +29,13 @@ internal class TerminalLookFrame(
     val accent: Int,
     val mouseX: Int,
     val mouseY: Int,
-    val screenHeight: Int,
 ) {
     fun hovers(cell: TerminalCell): Boolean = cell.contains(mouseX, mouseY)
 
     fun pendingLabel(slot: Int): String? = TerminalCellViews.view(type, slots.getOrNull(slot), null).label
 }
+
+internal class TerminalBoardView(val layout: TerminalGridLayout, val slots: List<TerminalSlot?>, val hints: List<TerminalHints.Hint>)
 
 internal interface TerminalLookPainter {
     fun gap(cell: Int): Int

@@ -1,10 +1,12 @@
 package dev.gsm.features.dungeons.termsim
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.features.dungeons.TerminalBoardView
 import dev.gsm.features.dungeons.TerminalCellViews
 import dev.gsm.features.dungeons.TerminalGrid
 import dev.gsm.features.dungeons.TerminalGridLayout
 import dev.gsm.features.dungeons.TerminalSlot
+import dev.gsm.features.dungeons.TerminalSolver
 import dev.gsm.features.dungeons.TerminalType
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
@@ -31,6 +33,8 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
     private var session: TermSimSession? = startMode?.let(::newSession)
     private var confirmReset = false
     private val stacks = HashMap<TerminalSlot, ItemStack>()
+    private var solver: TermSimSolver? = null
+    private var solverBoard: TermSimBoard? = null
 
     override fun init() {
         val current = session
@@ -97,7 +101,9 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
     )
 
     override fun tick() {
-        session?.tick()
+        val current = session ?: return
+        current.tick()
+        solver(current.board)?.let { TerminalSolver.playMelodyBeat(it.melodyBeat(nowMs())) }
     }
 
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
@@ -121,7 +127,22 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
             val text = "last ${run.type.label.lowercase()} ${seconds(run.millis)}, misclicks ${run.misclicks}$note"
             graphics.centeredText(font, text, width / 2, MARGIN + 28, if (run.newBest) UiTheme.accent else UiTheme.muted)
         }
-        val layout = layout(board.type)
+        val layout = layout(board)
+        val gui = customGui(board)
+        val hovered = if (gui != null) drawCustomGui(graphics, gui, layout, mouseX, mouseY) else drawItemGrid(graphics, board, layout, mouseX, mouseY)
+        hovered?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
+    }
+
+    private fun drawCustomGui(
+        graphics: GuiGraphicsExtractor, gui: TermSimSolver, layout: TerminalGridLayout, mouseX: Int, mouseY: Int,
+    ): ItemStack? {
+        TerminalSolver.drawCustomGui(graphics, gui.solver, TerminalBoardView(layout, gui.slots, gui.hints(nowMs())), mouseX, mouseY)
+        return layout.slotAt(mouseX, mouseY)?.let(gui.board::slot)?.let(::stack)
+    }
+
+    private fun drawItemGrid(
+        graphics: GuiGraphicsExtractor, board: TermSimBoard, layout: TerminalGridLayout, mouseX: Int, mouseY: Int,
+    ): ItemStack? {
         val padding = TerminalGridLayout.PADDING
         RoundedBoxes.outlined(
             graphics, layout.x - padding, layout.y - padding, layout.x + layout.width + padding, layout.y + layout.height + padding,
@@ -142,7 +163,7 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
             graphics.itemDecorations(font, stack, itemX, itemY, view.label)
             if (inside) hovered = stack
         }
-        hovered?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
+        return hovered
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
@@ -153,9 +174,14 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
             InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_MIDDLE -> OverlayButton.LEFT
             else -> return false
         }
-        val index = layout(current.board.type).slotAt(floor(event.x()).toInt(), floor(event.y()).toInt()) ?: return false
+        val board = current.board
+        val index = layout(board).slotAt(floor(event.x()).toInt(), floor(event.y()).toInt()) ?: return false
+        val solver = solver(board)
+        solver?.beforeClick(index, button, nowMs())
         when (current.click(index, button)) {
-            TermSimClick.CORRECT -> ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 1f, pitch = 1f)
+            TermSimClick.CORRECT -> if (solver == null || !TerminalSolver.playRisingPitch(solver.solver)) {
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 1f, pitch = 1f)
+            }
             TermSimClick.SOLVED -> {
                 stacks.clear()
                 ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP, volume = 1f, pitch = 1f)
@@ -166,8 +192,19 @@ internal class TermSimScreen(startMode: TermSimMode?) : Screen(Component.literal
         return true
     }
 
-    private fun layout(type: TerminalType): TerminalGridLayout =
-        TerminalGridLayout.centered(TerminalGrid.of(type), 0, HEADER, width, height - HEADER, CELL_SIZE, CELL_GAP)
+    private fun layout(board: TermSimBoard): TerminalGridLayout =
+        if (customGui(board) != null) TerminalSolver.customGuiLayout(board.type, width, height)
+        else TerminalGridLayout.centered(TerminalGrid.of(board.type), 0, HEADER, width, height - HEADER, CELL_SIZE, CELL_GAP)
+
+    private fun customGui(board: TermSimBoard): TermSimSolver? = solver(board)?.takeIf { TerminalSolver.showsCustomGui }
+
+    private fun solver(board: TermSimBoard): TermSimSolver? {
+        if (solverBoard !== board) {
+            solverBoard = board
+            solver = TerminalSolver.practiceSolver(board.title)?.let { TermSimSolver(board, it) }
+        }
+        return solver
+    }
 
     private fun stack(slot: TerminalSlot): ItemStack = stacks.getOrPut(slot) {
         val item = Identifier.tryParse(slot.item)?.let { BuiltInRegistries.ITEM.getOptional(it).orElse(null) } ?: Items.BARRIER

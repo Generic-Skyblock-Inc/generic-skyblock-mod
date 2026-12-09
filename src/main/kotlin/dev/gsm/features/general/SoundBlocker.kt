@@ -15,13 +15,16 @@ import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.client.resources.sounds.SoundInstance
+import net.minecraft.resources.Identifier
+import net.minecraft.sounds.SoundEvent
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @GsmFeature
 internal object SoundBlocker : Feature(
-    "sound_blocker", "Sound Manager", "mutes or scales volume per sound id", Category.GENERAL,
+    "sound_blocker", "Sound Manager", "volume slider per sound id", Category.GENERAL,
 ) {
     private val sounds = text("sounds", "Sound Rules")
         .describedAs("sound ids or id=percent, comma separated, * at end matches a prefix")
@@ -30,6 +33,11 @@ internal object SoundBlocker : Feature(
         .describedAs("mutes the error sound when an ability is on cooldown or out of mana")
     private val recentlyLogged = mutableMapOf<String, Long>()
     private val recentIds = ArrayDeque<String>()
+    private var previewing = false
+
+    @Volatile
+    internal var recentVersion = 0L
+        private set
 
     @Volatile
     private var cooldownChatAt = 0L
@@ -45,8 +53,10 @@ internal object SoundBlocker : Feature(
         }
         listen<SoundPlayCheck>(GsmMod.events) { check ->
             val id = check.sound.identifier.toString()
-            recordRecent(id)
-            if (logSounds.value) log(id)
+            if (!previewing) {
+                recordRecent(id)
+                if (logSounds.value) log(id)
+            }
             if (blockAbilityCooldownSound.value &&
                 SoundBlockerLogic.isAbilityCooldownSound(id, safePitch(check.sound, id), nowMs() - cooldownChatAt)
             ) {
@@ -85,8 +95,23 @@ internal object SoundBlocker : Feature(
     internal fun setSoundVolume(id: String, percent: Int) {
         val trimmed = id.trim()
         if (SoundBlockerLogic.normalizeId(trimmed).isEmpty()) return
-        val updated = SoundBlockerLogic.upsert(rules(), trimmed, percent.coerceIn(0, 100))
+        val updated = SoundBlockerLogic.upsert(rules(), trimmed, percent)
         sounds.value = SoundBlockerLogic.format(updated)
+    }
+
+    internal fun preview(id: String) {
+        val identifier = Identifier.tryParse(SoundBlockerLogic.normalizeId(id)) ?: return
+        val client = Minecraft.getInstance()
+        previewing = true
+        try {
+            client.soundManager.play(SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(identifier), 1f, 1f))
+        } finally {
+            previewing = false
+        }
+    }
+
+    internal fun toggleMute(id: String) {
+        sounds.value = SoundBlockerLogic.format(SoundBlockerLogic.toggledMute(rules(), id))
     }
 
     internal fun removeRule(id: String) {
@@ -117,6 +142,7 @@ internal object SoundBlocker : Feature(
             recentIds.addFirst(id)
             while (recentIds.size > MAX_RECENT_SOUNDS) recentIds.removeLast()
         }
+        recentVersion++
     }
 
     private fun rules(): List<SoundBlockerLogic.Rule> {
@@ -135,7 +161,7 @@ internal object SoundBlocker : Feature(
     }
 
     private const val LOG_REPEAT_MS = 3_000L
-    private const val MAX_RECENT_SOUNDS = 40
+    private const val MAX_RECENT_SOUNDS = 100
 }
 
 internal object SoundBlockerLogic {
@@ -143,6 +169,8 @@ internal object SoundBlockerLogic {
 
     data class Parsed(val source: String, val rules: List<Rule>)
 
+    const val MAX_VOLUME_PERCENT = 200
+    const val UNCHANGED_VOLUME_PERCENT = 100
     private const val COOLDOWN_WINDOW_MS = 180L
     private const val DEFAULT_NAMESPACE = "minecraft"
 
@@ -158,7 +186,7 @@ internal object SoundBlockerLogic {
         val eq = trimmed.indexOf('=')
         val rawId = if (eq >= 0) trimmed.substring(0, eq).trim() else trimmed
         val volume = if (eq >= 0) {
-            trimmed.substring(eq + 1).trim().removeSuffix("%").toDoubleOrNull()?.roundToInt()?.coerceIn(0, 100) ?: 0
+            trimmed.substring(eq + 1).trim().removeSuffix("%").toDoubleOrNull()?.roundToInt()?.coerceIn(0, MAX_VOLUME_PERCENT) ?: 0
         } else 0
         val prefix = rawId.endsWith('*')
         val id = normalizeId(rawId)
@@ -168,10 +196,20 @@ internal object SoundBlockerLogic {
     fun upsert(rules: List<Rule>, id: String, volumePercent: Int): List<Rule> {
         val normalized = normalizeId(id)
         val prefix = id.trim().endsWith('*')
-        val next = Rule(normalized, prefix, volumePercent.coerceIn(0, 100))
+        val next = Rule(normalized, prefix, volumePercent.coerceIn(0, MAX_VOLUME_PERCENT))
         val index = rules.indexOfFirst { it.id == normalized && it.prefix == prefix }
         if (index < 0) return rules + next
         return rules.toMutableList().apply { this[index] = next }
+    }
+
+    fun toggledMute(rules: List<Rule>, key: String): List<Rule> {
+        val prefix = key.trim().endsWith('*')
+        val id = normalizeId(key)
+        if (id.isEmpty()) return rules
+        val current = if (prefix) rules.firstOrNull { it.prefix && it.id == id }?.volumePercent else volumePercent(id, rules)
+        if (current != 0) return upsert(rules, key, 0)
+        val without = rules.filterNot { it.id == id && it.prefix == prefix }
+        return if (!prefix && volumePercent(id, without) == 0) upsert(without, key, UNCHANGED_VOLUME_PERCENT) else without
     }
 
     fun format(rules: List<Rule>): String = rules.joinToString(", ") { rule ->
@@ -182,9 +220,12 @@ internal object SoundBlockerLogic {
     fun matches(id: String, rules: List<Rule>): Boolean =
         volumeScale(id, rules)?.let { it <= 0f } == true
 
-    fun volumeScale(id: String, rules: List<Rule>): Float? {
-        val match = rules.firstOrNull { if (it.prefix) id.startsWith(it.id) else id == it.id } ?: return null
-        return match.volumePercent / 100f
+    fun volumeScale(id: String, rules: List<Rule>): Float? = volumePercent(id, rules)?.let { it / 100f }
+
+    fun volumePercent(id: String, rules: List<Rule>): Int? {
+        val match = rules.firstOrNull { !it.prefix && it.id == id }
+            ?: rules.firstOrNull { it.prefix && id.startsWith(it.id) }
+        return match?.volumePercent
     }
 
     fun isAbilityCooldownChat(raw: String): Boolean {

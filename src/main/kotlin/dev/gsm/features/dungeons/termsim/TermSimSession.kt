@@ -1,5 +1,9 @@
 package dev.gsm.features.dungeons.termsim
 
+import dev.gsm.features.dungeons.MelodyBeat
+import dev.gsm.features.dungeons.MelodyMetronome
+import dev.gsm.features.dungeons.TerminalHints
+import dev.gsm.features.dungeons.TerminalSlot
 import dev.gsm.features.dungeons.TerminalType
 import dev.gsm.util.OverlayButton
 import kotlin.random.Random
@@ -47,6 +51,26 @@ internal class TermSimRecords(initial: Map<TerminalType, Long> = emptyMap()) {
     fun clear() = best.clear()
 
     fun snapshot(): Map<TerminalType, Long> = best.toMap()
+}
+
+internal class TermSimSolver(val board: TermSimBoard, val solver: TerminalHints) {
+    private val metronome = MelodyMetronome()
+    private var revision = 0
+
+    val slots: List<TerminalSlot?> get() = List(board.type.chestSize, board::slot)
+
+    fun hints(nowMs: Long): List<TerminalHints.Hint> = solver.hintsForBoard(board.slots, revision, nowMs)
+
+    fun melodyBeat(nowMs: Long): MelodyBeat? {
+        hints(nowMs)
+        return metronome.beat(solver.melody)
+    }
+
+    fun beforeClick(index: Int, button: OverlayButton, nowMs: Long) {
+        hints(nowMs)
+        solver.click(index, revision, nowMs, if (button == OverlayButton.RIGHT) -1 else 1)
+        revision++
+    }
 }
 
 internal data class TermSimRun(val type: TerminalType, val millis: Long, val misclicks: Int, val newBest: Boolean)

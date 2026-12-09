@@ -184,7 +184,9 @@ internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and
     }
     private val ignoreHaste = group("Animations") { toggle("ignore_haste", "Ignore Haste on Swing") }
     private val noHandSway = group("Animations") { toggle("no_hand_sway", "No Hand Sway") }
-    private val swordBlock = group("Old Animations") { toggle("sword_block", "1.8 Sword Block") }
+    private val swordBlock = group("Old Animations") {
+        toggle("sword_block", "1.8 Sword Block").describedAs("hold use with a sword, visual only")
+    }
     private val stopBreakingWhileBlocking = group("Old Animations") {
         toggle("stop_breaking_while_blocking", "Stop Breaking While Blocking", true, visibleWhen = { swordBlock.value })
     }
@@ -193,6 +195,9 @@ internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and
     }
     private val oldBowPosition = group("Old Animations") { toggle("old_bow_position", "Old Bow Position") }
     private val oldRodPosition = group("Old Animations") { toggle("old_rod_position", "Old Fishing Rod Position") }
+
+    const val SWORD_BLOCK_ARM_PITCH = -0.7853982f
+    const val SWORD_BLOCK_ARM_YAW = 0.5235988f
 
     @JvmStatic
     fun active(): Boolean = enabled

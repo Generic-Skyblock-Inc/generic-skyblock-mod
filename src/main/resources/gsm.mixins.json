@@ -40,6 +40,7 @@
     "NoRenderArmorMixin",
     "NoRenderHeadLayerMixin",
     "ViewmodelMixin",
+    "SwordBlockArmMixin",
     "ChatComponentAccess",
     "ChatComponentToolsMixin",
     "ChatPeekHudMixin",
