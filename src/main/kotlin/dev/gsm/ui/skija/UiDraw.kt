@@ -1,9 +1,11 @@
 package dev.gsm.ui.skija
 
+import dev.gsm.ui.skija.gpu.SkijaGpu
 import io.github.humbleui.skija.Canvas
 import io.github.humbleui.skija.FilterBlurMode
 import io.github.humbleui.skija.MaskFilter
 import io.github.humbleui.skija.Paint
+import io.github.humbleui.skija.PathBuilder
 import io.github.humbleui.skija.PaintMode
 import io.github.humbleui.skija.PaintStrokeCap
 import io.github.humbleui.skija.PaintStrokeJoin
@@ -29,6 +31,35 @@ internal data class UiRect(val x: Float, val y: Float, val w: Float, val h: Floa
         right > other.x && other.right > x && bottom > other.y && other.bottom > y
     fun scaled(factor: Float) = UiRect(x * factor, y * factor, w * factor, h * factor)
     fun inset(amount: Float) = UiRect(x + amount, y + amount, (w - amount * 2).coerceAtLeast(0f), (h - amount * 2).coerceAtLeast(0f))
+}
+
+internal fun Canvas.drawRoundedRect(rrect: RRect, paint: Paint) {
+    if (!SkijaGpu.avoidInstancedRRects || paint.mode != PaintMode.FILL) {
+        drawRRect(rrect, paint)
+        return
+    }
+    val radii = rrect._radii.let { r ->
+        when (r.size) {
+            1 -> FloatArray(8) { r[0] }
+            2 -> FloatArray(8) { r[it % 2] }
+            4 -> FloatArray(8) { r[it / 2] }
+            else -> r.copyOf()
+        }
+    }
+    val w = rrect.right - rrect.left
+    val h = rrect.bottom - rrect.top
+    val fit = minOf(1f, w / (radii[0] + radii[2]).coerceAtLeast(1e-6f), w / (radii[4] + radii[6]).coerceAtLeast(1e-6f),
+        h / (radii[1] + radii[7]).coerceAtLeast(1e-6f), h / (radii[3] + radii[5]).coerceAtLeast(1e-6f))
+    if (fit < 1f) for (i in radii.indices) radii[i] *= fit
+    val weight = .70710678f
+    PathBuilder().use { builder ->
+        builder.moveTo(rrect.left + radii[0], rrect.top).lineTo(rrect.right - radii[2], rrect.top)
+            .conicTo(rrect.right, rrect.top, rrect.right, rrect.top + radii[3], weight)
+            .lineTo(rrect.right, rrect.bottom - radii[5]).conicTo(rrect.right, rrect.bottom, rrect.right - radii[4], rrect.bottom, weight)
+            .lineTo(rrect.left + radii[6], rrect.bottom).conicTo(rrect.left, rrect.bottom, rrect.left, rrect.bottom - radii[7], weight)
+            .lineTo(rrect.left, rrect.top + radii[1]).conicTo(rrect.left, rrect.top, rrect.left + radii[0], rrect.top, weight)
+            .closePath().snapshot()
+    }.use { drawPath(it, paint) }
 }
 
 internal data class UiHint(val input: String, val effect: String)
@@ -94,7 +125,7 @@ internal class UiDraw(
         paint.color = color
         val edges = snap(box)
         painted(edges)
-        if (radius > 0) canvas.drawRRect(RRect.makeXYWH(edges.x, edges.y, edges.w, edges.h, radius), paint)
+        if (radius > 0) canvas.drawRoundedRect(RRect.makeXYWH(edges.x, edges.y, edges.w, edges.h, radius), paint)
         else canvas.drawRect(edges.rect, paint)
     }
 
@@ -105,7 +136,7 @@ internal class UiDraw(
         paint.mode = PaintMode.STROKE
         paint.strokeWidth = hairline
         try {
-            canvas.drawRRect(RRect.makeXYWH(edges.x, edges.y, edges.w, edges.h, (radius - hairline / 2).coerceAtLeast(0f)), paint)
+            canvas.drawRoundedRect(RRect.makeXYWH(edges.x, edges.y, edges.w, edges.h, (radius - hairline / 2).coerceAtLeast(0f)), paint)
         } finally {
             paint.mode = PaintMode.FILL
         }
@@ -142,7 +173,7 @@ internal class UiDraw(
         paint.color = SHADOW_COLOR
         paint.maskFilter = blur
         try {
-            canvas.drawRRect(RRect.makeXYWH(box.x, box.y + SHADOW_OFFSET, box.w, box.h, radius), paint)
+            canvas.drawRoundedRect(RRect.makeXYWH(box.x, box.y + SHADOW_OFFSET, box.w, box.h, radius), paint)
         } finally {
             paint.maskFilter = null
         }
@@ -466,7 +497,7 @@ internal class UiDraw(
             paint.color = -1
             paint.shader = it
             try {
-                canvas.drawRRect(RRect.makeXYWH(box.x, box.y, box.w, box.h, radius), paint)
+                canvas.drawRoundedRect(RRect.makeXYWH(box.x, box.y, box.w, box.h, radius), paint)
             } finally {
                 paint.shader = null
             }
@@ -500,16 +531,22 @@ internal class UiDraw(
 internal enum class Direction { UP, DOWN, LEFT, RIGHT }
 
 internal object UiAnim {
+    var moving = false
+
     fun seconds(previous: Long, now: Long) =
         if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceAtLeast(0f)
 
     fun appear(since: Long, durationNanos: Long = POPUP_FADE_NANOS): Float {
         val progress = 1f - ((System.nanoTime() - since) / durationNanos.toFloat()).coerceIn(0f, 1f)
+        if (progress > 0f) moving = true
         return 1f - progress * progress * progress
     }
 
     private const val POPUP_FADE_NANOS = 140_000_000L
 
-    fun approach(value: Float, target: Float, seconds: Float, rate: Float = 18f): Float =
-        if (abs(value - target) < .05f) target else target + (value - target) * exp(-rate * seconds)
+    fun approach(value: Float, target: Float, seconds: Float, rate: Float = 18f): Float {
+        if (abs(value - target) < .05f) return target
+        moving = true
+        return target + (value - target) * exp(-rate * seconds)
+    }
 }

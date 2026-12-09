@@ -2,6 +2,7 @@ package dev.gsm.features.general.profileviewer
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.skija.SkijaFonts
+import dev.gsm.ui.skija.UiAnim
 import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiIcon
 import dev.gsm.ui.skija.UiRect
@@ -350,6 +351,7 @@ internal object ProfileDraw {
     }
 
     fun spinner(draw: UiDraw, cx: Float, cy: Float, radius: Float, angleDegrees: Float) {
+        UiAnim.moving = true
         val rect = Rect.makeXYWH(cx - radius, cy - radius, radius * 2, radius * 2)
         Paint().use { paint ->
             paint.isAntiAlias = true

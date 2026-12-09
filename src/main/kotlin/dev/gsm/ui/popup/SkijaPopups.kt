@@ -4,6 +4,7 @@ import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.SkijaSurface
+import dev.gsm.ui.skija.drawRoundedRect
 import dev.gsm.util.ColorUtil.scaleAlpha
 import dev.gsm.util.ColorUtil.withAlpha
 import io.github.humbleui.skija.Canvas
@@ -13,7 +14,6 @@ import io.github.humbleui.skija.Paint
 import io.github.humbleui.skija.PaintMode
 import io.github.humbleui.skija.Shader
 import io.github.humbleui.types.RRect
-import io.github.humbleui.types.Rect
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import org.slf4j.LoggerFactory
@@ -148,7 +148,6 @@ internal object SkijaPopups {
         val subtitleLines: List<String>,
         val frame: PopupFrame,
         val pixelsPerUnit: Float,
-        val alphaStep: Int,
         val fontGeneration: Long,
     )
 
@@ -203,10 +202,7 @@ internal object SkijaPopups {
         if (guiScale <= 0 || guiPerUnit <= 0f) return
         val pixelsPerUnit = guiPerUnit * guiScale
         val frame = PopupFrame.of(popup.box.w, popup.box.h, pixelsPerUnit)
-        val signature = Signature(
-            popup.entry, popup.titleLines, popup.subtitleLines, frame, pixelsPerUnit,
-            (popup.alpha * 255f).roundToInt(), SkijaFonts.generation,
-        )
+        val signature = Signature(popup.entry, popup.titleLines, popup.subtitleLines, frame, pixelsPerUnit, SkijaFonts.generation)
         val margin = frame.margin
         if (signature != card.signature) {
             card.surface.update(frame.width + 2 * margin, frame.height + 2 * margin) { canvas ->
@@ -217,7 +213,7 @@ internal object SkijaPopups {
         }
         val left = (popup.box.x * pixelsPerUnit).roundToInt()
         val top = (popup.box.y * pixelsPerUnit).roundToInt()
-        card.surface.blit(graphics, (left - margin).toFloat() / guiScale, (top - margin).toFloat() / guiScale, guiScale)
+        card.surface.blit(graphics, (left - margin).toFloat() / guiScale, (top - margin).toFloat() / guiScale, guiScale, popup.alpha)
         val timer = frame.timer(popup.remainingFraction, popup.metrics.centered) ?: return
         val pose = graphics.pose()
         pose.pushMatrix()
@@ -231,22 +227,18 @@ internal object SkijaPopups {
     }
 
     private fun paint(canvas: Canvas, popup: PopupPlacement, frame: PopupFrame, pixelsPerUnit: Float) {
-        val alpha = (popup.alpha * 255f).roundToInt().coerceIn(0, 255)
-        if (alpha == 0) return
         val width = frame.width.toFloat()
         val height = frame.height.toFloat()
-        val margin = frame.margin.toFloat()
-        if (alpha < 255) canvas.saveLayerAlpha(Rect.makeLTRB(-margin, -margin, width + margin, height + margin), alpha)
         Paint().setAntiAlias(true).use { paint ->
             val shadowOffset = (SHADOW_OFFSET * pixelsPerUnit).roundToInt().toFloat()
             MaskFilter.makeBlur(FilterBlurMode.NORMAL, SHADOW_SIGMA * pixelsPerUnit).use { blur ->
                 paint.color = SHADOW
                 paint.maskFilter = blur
-                canvas.drawRRect(RRect.makeXYWH(0f, shadowOffset, width, height, frame.radius), paint)
+                canvas.drawRoundedRect(RRect.makeXYWH(0f, shadowOffset, width, height, frame.radius), paint)
                 paint.maskFilter = null
             }
             paint.color = BACKGROUND
-            canvas.drawRRect(RRect.makeXYWH(0f, 0f, width, height, frame.radius), paint)
+            canvas.drawRoundedRect(RRect.makeXYWH(0f, 0f, width, height, frame.radius), paint)
 
             val accent = popup.titleColor
             val line = frame.line.toFloat()
@@ -256,7 +248,7 @@ internal object SkijaPopups {
                 paint.shader = shader
                 paint.mode = PaintMode.STROKE
                 paint.strokeWidth = line
-                canvas.drawRRect(RRect.makeXYWH(line / 2, line / 2, width - line, height - line, frame.radius - line / 2), paint)
+                canvas.drawRoundedRect(RRect.makeXYWH(line / 2, line / 2, width - line, height - line, frame.radius - line / 2), paint)
                 paint.shader = null
                 paint.mode = PaintMode.FILL
             }

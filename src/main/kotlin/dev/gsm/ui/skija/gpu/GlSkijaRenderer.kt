@@ -4,8 +4,11 @@ import io.github.humbleui.skija.BackendRenderTarget
 import io.github.humbleui.skija.Canvas
 import io.github.humbleui.skija.ColorType
 import io.github.humbleui.skija.DirectContext
+import io.github.humbleui.skija.Picture
+import io.github.humbleui.skija.PictureRecorder
 import io.github.humbleui.skija.Surface
 import io.github.humbleui.skija.SurfaceOrigin
+import io.github.humbleui.types.Rect
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11C
 import org.lwjgl.opengl.GL12C
@@ -26,9 +29,19 @@ import java.util.IdentityHashMap
 internal class GlSkijaRenderer<T : Any> : AutoCloseable {
     private var context: DirectContext? = null
     private val targets = IdentityHashMap<T, GlTarget>()
+    private val deferred = IdentityHashMap<T, DeferredDraw>()
 
-    fun render(texture: T, textureId: Int, width: Int, height: Int, draw: (Canvas) -> Unit) {
+    fun render(texture: T, textureId: Int, width: Int, height: Int, batch: Boolean = false, draw: (Canvas) -> Unit) {
         require(width > 0 && height > 0) { "Render target must not be empty: ${width}x$height" }
+        if (batch) {
+            val picture = PictureRecorder().use { recorder ->
+                val canvas = recorder.beginRecording(Rect.makeWH(width.toFloat(), height.toFloat()))
+                draw(canvas)
+                recorder.finishRecordingAsPicture()
+            }
+            deferred.put(texture, DeferredDraw(textureId, width, height, picture))?.close()
+            return
+        }
         val saved = GlStateSnapshot.capture()
         try {
             val skia = context ?: DirectContext.makeGL().also { context = it }
@@ -50,6 +63,35 @@ internal class GlSkijaRenderer<T : Any> : AutoCloseable {
         }
     }
 
+    fun flushBatch() {
+        if (deferred.isEmpty()) return
+        val draws = deferred.toList()
+        deferred.clear()
+        try {
+            val saved = GlStateSnapshot.capture()
+            try {
+                val skia = context ?: DirectContext.makeGL().also { context = it }
+                GlStateSnapshot.neutralize()
+                skia.resetGLAll()
+                for ((texture, pending) in draws) {
+                    val canvas = targetFor(skia, texture, pending.textureId, pending.width, pending.height).surface.canvas
+                    canvas.clear(0)
+                    canvas.drawPicture(pending.picture)
+                }
+                skia.flushAndSubmit(false)
+            } finally {
+                saved.restore()
+            }
+        } finally {
+            draws.forEach { it.second.close() }
+        }
+    }
+
+    private fun discardDeferred() {
+        deferred.values.forEach(DeferredDraw::close)
+        deferred.clear()
+    }
+
     private fun targetFor(skia: DirectContext, texture: T, textureId: Int, width: Int, height: Int): GlTarget =
         targets[texture]?.takeIf { it.textureId == textureId && it.width == width && it.height == height } ?: run {
             targets.remove(texture)?.close()
@@ -57,6 +99,7 @@ internal class GlSkijaRenderer<T : Any> : AutoCloseable {
         }
 
     fun releaseTarget(texture: T) {
+        deferred.remove(texture)?.close()
         if (texture !in targets) return
         val saved = GlStateSnapshot.capture()
         try {
@@ -67,6 +110,7 @@ internal class GlSkijaRenderer<T : Any> : AutoCloseable {
     }
 
     fun abandon() {
+        discardDeferred()
         val skia = context
         context = null
         skia.use {
@@ -76,6 +120,7 @@ internal class GlSkijaRenderer<T : Any> : AutoCloseable {
     }
 
     override fun close() {
+        discardDeferred()
         val skia = context
         val saved = if (skia != null || targets.isNotEmpty()) GlStateSnapshot.capture() else null
         context = null
@@ -100,6 +145,10 @@ internal class GlSkijaRenderer<T : Any> : AutoCloseable {
             }
         }
         failure?.let { throw it }
+    }
+
+    private class DeferredDraw(val textureId: Int, val width: Int, val height: Int, val picture: Picture) : AutoCloseable {
+        override fun close() = picture.close()
     }
 
     private class GlTarget(

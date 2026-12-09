@@ -7,6 +7,7 @@ import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaSurface
 import dev.gsm.ui.skija.UiFont
+import dev.gsm.ui.skija.drawRoundedRect
 import io.github.humbleui.skija.BlendMode
 import io.github.humbleui.skija.Canvas
 import io.github.humbleui.skija.ColorFilter
@@ -44,18 +45,22 @@ import net.minecraft.util.ARGB
 import net.minecraft.util.FormattedCharSequence
 import org.slf4j.LoggerFactory
 import kotlin.math.ceil
+import kotlin.math.floor
 
 internal object SkijaHudText {
     private const val VECTOR_FONT_SIZE = 9f
     private const val VECTOR_SHADOW_OFFSET = 1f
 
     private val logger = LoggerFactory.getLogger(SkijaHudText::class.java)
-    private val surface = SkijaSurface("hud_text")
+    private const val PLACEMENT_PADDING = 4f
+    private const val SURFACE_GRANULARITY = 32
+
     private val scoreboardSurface = SkijaSurface("scoreboard_text")
     private val providerList = GlyphProviderDefinition.Conditional.CODEC.listOf()
     private var generation = 0L
     private var atlas: Atlas? = null
-    private var frame: Frame? = null
+    private val layers = HashMap<HudWidget, PlacedLayer>()
+    private var layerSerial = 0
     private var scoreboardKey: Any? = null
 
     private data class FontKey(val id: Identifier, val options: Set<FontOption>, val generation: Long)
@@ -130,7 +135,13 @@ internal object SkijaHudText {
                 placement.scale == current.scale && dimmed == (preview && !current.widget.feature.enabled)
     }
 
-    private data class Frame(val key: LayerKey, val entries: List<Entry>)
+    private class PlacedLayer(val surface: SkijaSurface) {
+        var key: LayerKey? = null
+        var entry: Entry? = null
+        var x = 0
+        var y = 0
+        var used = false
+    }
 
     private data class ScoreboardRenderKey(
         val width: Int, val height: Int, val pixelWidth: Int, val pixelHeight: Int, val guiScale: Int,
@@ -165,42 +176,66 @@ internal object SkijaHudText {
     ) {
         val client = Minecraft.getInstance()
         val window = client.window
-        if (placements.isEmpty() || window.width <= 0 || window.height <= 0 || window.guiScale <= 0) return
+        if (window.width <= 0 || window.height <= 0 || window.guiScale <= 0) return
 
         val key = LayerKey(window.width, window.height, window.guiScale, style, font, generation)
-        val previous = frame
-        if (previous == null || previous.key != key || previous.entries.size != placements.size ||
-            placements.indices.any { !previous.entries[it].matches(placements[it], preview) }
-        ) {
-            val entries = placements.map { Entry(it, preview && !it.widget.feature.enabled) }
-            if (style.usesVectorFont) {
-                SkijaFonts.select(style.menuFont)
-                surface.update(key.width, key.height) { canvas ->
-                    canvas.scale(key.guiScale.toFloat(), key.guiScale.toFloat())
-                    VectorPainter(canvas).use { painter ->
-                        for ((placement, dimmed) in entries) painter.draw(placement, style, dimmed)
+        val guiScale = key.guiScale.toFloat()
+        layers.values.forEach { it.used = false }
+        var glyphs: Atlas? = null
+        for (placement in placements) {
+            val layer = layers.getOrPut(placement.widget) { PlacedLayer(SkijaSurface("hud_text/${layerSerial++}")) }
+            layer.used = true
+            val dimmed = preview && !placement.widget.feature.enabled
+            if (layer.key != key || layer.entry?.matches(placement, preview) != true) {
+                val rect = placement.rect
+                val padding = PLACEMENT_PADDING * placement.scale * guiScale
+                val left = floor(rect.x * guiScale - padding).toInt()
+                val top = floor(rect.y * guiScale - padding).toInt()
+                val width = ceil((rect.x + rect.width) * guiScale + padding).toInt() - left
+                val height = ceil((rect.y + rect.height) * guiScale + padding).toInt() - top
+                if (width <= 0 || height <= 0) continue
+                layer.key = null
+                if (style.usesVectorFont) {
+                    SkijaFonts.select(style.menuFont)
+                    layer.surface.update(width, height, SURFACE_GRANULARITY) { canvas ->
+                        canvas.translate(-left.toFloat(), -top.toFloat())
+                        canvas.scale(guiScale, guiScale)
+                        VectorPainter(canvas).use { it.draw(placement, style, dimmed) }
+                    }
+                } else {
+                    val atlasGlyphs = glyphs ?: glyphAtlas(client.resourceManager, style).also { glyphs = it }
+                    layer.surface.update(width, height, SURFACE_GRANULARITY) { canvas ->
+                        canvas.translate(-left.toFloat(), -top.toFloat())
+                        canvas.scale(guiScale, guiScale)
+                        Painter(canvas, font, atlasGlyphs).use { it.draw(placement, style, dimmed) }
                     }
                 }
-            } else {
-                val options = buildSet {
-                    if (style.forceUnicode) add(FontOption.UNIFORM)
-                    if (style.japaneseGlyphVariants) add(FontOption.JAPANESE_VARIANTS)
-                }
-                val fontKey = FontKey((style.font as FontDescription.Resource).id, options, generation)
-                val glyphs = atlas?.takeIf { it.key == fontKey } ?: buildAtlas(client.resourceManager, fontKey).also {
-                    atlas?.close()
-                    atlas = it
-                }
-                surface.update(key.width, key.height) { canvas ->
-                    canvas.scale(key.guiScale.toFloat(), key.guiScale.toFloat())
-                    Painter(canvas, font, glyphs).use { painter ->
-                        for ((placement, dimmed) in entries) painter.draw(placement, style, dimmed)
-                    }
-                }
+                layer.key = key
+                layer.entry = Entry(placement, dimmed)
+                layer.x = left
+                layer.y = top
             }
-            frame = Frame(key, entries)
+            layer.surface.blit(graphics, layer.x / guiScale, layer.y / guiScale, key.guiScale)
         }
-        surface.blit(graphics, 0f, 0f, key.guiScale)
+        val iterator = layers.values.iterator()
+        while (iterator.hasNext()) {
+            val layer = iterator.next()
+            if (layer.used) continue
+            iterator.remove()
+            layer.surface.close()
+        }
+    }
+
+    private fun glyphAtlas(resources: ResourceManager, style: HudStyle): Atlas {
+        val options = buildSet {
+            if (style.forceUnicode) add(FontOption.UNIFORM)
+            if (style.japaneseGlyphVariants) add(FontOption.JAPANESE_VARIANTS)
+        }
+        val fontKey = FontKey((style.font as FontDescription.Resource).id, options, generation)
+        return atlas?.takeIf { it.key == fontKey } ?: buildAtlas(resources, fontKey).also {
+            atlas?.close()
+            atlas = it
+        }
     }
 
     fun renderScoreboard(
@@ -234,8 +269,8 @@ internal object SkijaHudText {
     }
 
     fun clearLayer() {
-        frame = null
-        surface.close()
+        layers.values.forEach { it.surface.close() }
+        layers.clear()
         scoreboardKey = null
         scoreboardSurface.close()
     }
@@ -335,7 +370,7 @@ internal object SkijaHudText {
                 if (ARGB.alpha(style.background) > 0 && !dimmed) {
                     paint.mode = PaintMode.FILL
                     paint.color = style.background
-                    canvas.drawRRect(roundedBox(ceil(rect.width / scale), ceil(rect.height / scale)), paint)
+                    canvas.drawRoundedRect(roundedBox(ceil(rect.width / scale), ceil(rect.height / scale)), paint)
                 }
                 for (span in checkNotNull(placement.measurement).spans) {
                     val base = placement.textColor(span.color, dimmed)
@@ -351,13 +386,13 @@ internal object SkijaHudText {
             if (background != null) {
                 paint.mode = PaintMode.FILL
                 paint.color = background
-                canvas.drawRRect(roundedBox(width, height), paint)
+                canvas.drawRoundedRect(roundedBox(width, height), paint)
             }
             if (outline != null) {
                 paint.mode = PaintMode.STROKE
                 paint.strokeWidth = 1f
                 paint.color = outline
-                canvas.drawRRect(roundedBox((width - 1f).coerceAtLeast(0f), (height - 1f).coerceAtLeast(0f), .5f), paint)
+                canvas.drawRoundedRect(roundedBox((width - 1f).coerceAtLeast(0f), (height - 1f).coerceAtLeast(0f), .5f), paint)
                 paint.mode = PaintMode.FILL
             }
         }
@@ -520,7 +555,7 @@ internal object SkijaHudText {
                 canvas.scale(scale, scale)
                 if (ARGB.alpha(style.background) > 0 && !dimmed) {
                     backdrop.color = style.background
-                    canvas.drawRRect(roundedBox(ceil(rect.width / scale), ceil(rect.height / scale)), backdrop)
+                    canvas.drawRoundedRect(roundedBox(ceil(rect.width / scale), ceil(rect.height / scale)), backdrop)
                 }
                 for (span in checkNotNull(placement.measurement).spans) {
                     val base = placement.textColor(span.color, dimmed)

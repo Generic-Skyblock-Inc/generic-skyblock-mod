@@ -21,6 +21,8 @@ import com.mojang.blaze3d.systems.GpuDevice
 import com.mojang.blaze3d.systems.RenderSystem
 import io.github.humbleui.skija.Canvas
 import net.minecraft.client.renderer.texture.AbstractTexture
+import org.lwjgl.opengl.GL
+import org.lwjgl.opengl.GL11C
 import org.slf4j.LoggerFactory
 
 internal enum class UiTextureMode { RENDER_TARGET, RASTER_UPLOAD }
@@ -84,6 +86,7 @@ internal class GpuUiTexture(
 
 internal sealed interface GpuSkijaBackend {
     fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit)
+    fun finishBatch()
     fun close(abandon: Boolean)
 }
 
@@ -91,8 +94,10 @@ private class GlBackend : GpuSkijaBackend {
     private val renderer = GlSkijaRenderer<GlTexture>()
     override fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit) {
         val texture = target.texture as GlTexture
-        renderer.render(texture, texture.glId(), target.width, target.height, draw)
+        renderer.render(texture, texture.glId(), target.width, target.height, batch, draw)
     }
+
+    override fun finishBatch() = renderer.flushBatch()
 
     fun releaseTarget(texture: GlTexture) = renderer.releaseTarget(texture)
 
@@ -105,7 +110,7 @@ private class VulkanBackend(device: VulkanDevice) : GpuSkijaBackend {
     override fun render(target: GpuUiTexture, batch: Boolean, draw: (Canvas) -> Unit) =
         renderer.render(target.texture as VulkanGpuTexture, batch, draw)
 
-    fun submit() = renderer.submit()
+    override fun finishBatch() = renderer.submit()
 
     fun releaseTarget(texture: VulkanGpuTexture) = renderer.releaseTarget(texture)
 
@@ -125,6 +130,8 @@ internal object SkijaGpu {
     @Volatile private var lostDevice: GpuDevice? = null
     private val textures = mutableSetOf<GpuUiTexture>()
     var extractingGui = false
+        private set
+    var avoidInstancedRRects = false
         private set
 
     fun backend(): GpuSkijaBackend? {
@@ -181,9 +188,9 @@ internal object SkijaGpu {
 
     private fun finishGuiBatch() {
         checkDevice()
-        val backend = (state as? State.Active)?.backend as? VulkanBackend ?: return
+        val backend = (state as? State.Active)?.backend ?: return
         try {
-            backend.submit()
+            backend.finishBatch()
         } catch (failure: GpuDeviceLossException) {
             closeBackend(State.Unavailable, abandon = true)?.let(failure::addSuppressed)
             throw failure
@@ -271,8 +278,14 @@ internal object SkijaGpu {
     }
 
     private fun probe(device: GpuDevice): GpuSkijaBackend? {
+        avoidInstancedRRects = false
         return when (val name = device.deviceInfo.backendName()) {
-            "OpenGL" -> GlBackend()
+            "OpenGL" -> {
+                avoidInstancedRRects = java.lang.Boolean.getBoolean("gsm.noInstancedRRects") ||
+                    (GL11C.glGetString(GL11C.GL_VENDOR)?.contains("Intel") == true && !GL.getCapabilities().OpenGL43)
+                if (avoidInstancedRRects) logger.info("Drawing GPU UI rounded rectangles as paths on this OpenGL driver")
+                GlBackend()
+            }
             "Vulkan" -> VulkanBackend(backendOf(device) as? VulkanDevice ?: error("Vulkan backend is not a VulkanDevice"))
             else -> {
                 logger.info("GPU UI rendering not supported on the {} backend, using CPU rendering", name)

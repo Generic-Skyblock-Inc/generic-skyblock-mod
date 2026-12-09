@@ -85,6 +85,8 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         HudManager.drawPlacements(graphics, placements, font, style, preview = true, selected = active())
     }
 
+    override fun contentKey(): Any = placements.map { it.rect }
+
     internal override fun draw(draw: UiDraw, seconds: Float) {
         draw(draw, seconds, screenRect(), chromeScale())
     }

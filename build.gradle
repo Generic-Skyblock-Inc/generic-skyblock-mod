@@ -382,34 +382,10 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
 
 sourceSets.main.kotlin.srcDir(generateGsmRegistry)
 
-def testsRequested = gradle.startParameter.taskNames.any {
-    def name = it.tokenize(':').last()
-    name in ['test', 'testClasses', 'compileTestKotlin'] || name.startsWith('skijaGlBenchmark')
-}
-
-if (renderPearl) {
-    sourceSets.test.kotlin.exclude('**/GlStateBenchmark.kt')
-} else {
-    def skijaGlBenchmark = tasks.register('skijaGlBenchmark') {
-        group = 'verification'
-        description = 'Benchmarks GL state save/restore around Skija rendering with Mesa glthread on and off'
-    }
-    ['On': 'true', 'Off': 'false'].each { mode, glthread ->
-        def benchmark = tasks.register("skijaGlBenchmarkGlthread${mode}", JavaExec) {
-            group = 'verification'
-            classpath = sourceSets.test.runtimeClasspath
-            mainClass = 'dev.gsm.ui.skija.gpu.GlStateBenchmarkKt'
-            environment 'mesa_glthread', glthread
-            systemProperties project.properties.findAll { it.key.startsWith('gsm.bench') }
-        }
-        skijaGlBenchmark.configure { dependsOn benchmark }
-    }
-    tasks.named('skijaGlBenchmarkGlthreadOff') { mustRunAfter 'skijaGlBenchmarkGlthreadOn' }
-}
+def testsRequested = gradle.startParameter.taskNames.any { it.tokenize(':').last() in ['test', 'testClasses', 'compileTestKotlin'] }
 
 tasks.named('test') {
     useJUnitPlatform()
-    failOnNoDiscoveredTests = false
     onlyIf { testsRequested }
 }
 
