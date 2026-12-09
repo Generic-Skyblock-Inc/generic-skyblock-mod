@@ -1,7 +1,6 @@
 package dev.gsm.features.render
 
 import dev.gsm.GsmMod
-import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.ParticleSpawnCheck
 import dev.gsm.core.event.TooltipEvent
@@ -14,18 +13,15 @@ import net.minecraft.client.gui.components.toasts.RecipeToast
 import net.minecraft.client.gui.components.toasts.SystemToast
 import net.minecraft.client.gui.components.toasts.Toast
 import net.minecraft.client.gui.components.toasts.TutorialToast
-import net.minecraft.client.player.LocalPlayer
 import net.minecraft.client.renderer.entity.state.AvatarRenderState
 import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.core.particles.ParticleTypes
-import net.minecraft.world.effect.MobEffectInstance
-import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.ExperienceOrb
 import net.minecraft.world.entity.LightningBolt
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.item.FallingBlockEntity
-import net.minecraft.world.entity.projectile.FireworkRocketEntity
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.projectile.FireworkRocketEntity
 
 @GsmFeature
 internal object NoRender : Feature("no_render", "No Render", "hides visual clutter", Category.RENDER) {
@@ -167,149 +163,3 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
 }
 
 internal fun isBlankTooltip(lines: List<String>): Boolean = lines.all { stripFormatting(it).isBlank() }
-
-@GsmFeature
-internal object Fullbright : Feature("fullbright", "Fullbright", "lights up everything", Category.RENDER) {
-    private val mode = dropdown("mode", "Mode", FullbrightMode.entries.map(FullbrightMode::label), FullbrightMode.AMBIENT.label)
-    private var appliedNightVision: MobEffectInstance? = null
-
-    const val GAMMA_BRIGHTNESS = 1600f
-
-    init {
-        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { event -> syncNightVision(event.client.player) }
-    }
-
-    override fun onDisable() = removeNightVision(Minecraft.getInstance().player)
-
-    @JvmStatic
-    fun lightsAmbient(): Boolean = enabled && currentMode() == FullbrightMode.AMBIENT
-
-    @JvmStatic
-    fun boostsGamma(): Boolean = enabled && currentMode() == FullbrightMode.GAMMA
-
-    private fun currentMode(): FullbrightMode = FullbrightMode.fromLabel(mode.value)
-
-    private fun syncNightVision(player: LocalPlayer?) {
-        if (player == null) return
-        if (currentMode() != FullbrightMode.POTION) {
-            removeNightVision(player)
-            return
-        }
-        if (player.hasEffect(MobEffects.NIGHT_VISION)) return
-        val effect = MobEffectInstance(MobEffects.NIGHT_VISION, MobEffectInstance.INFINITE_DURATION, 0, false, false, false)
-        player.addEffect(effect)
-        appliedNightVision = effect
-    }
-
-    private fun removeNightVision(player: LocalPlayer?) {
-        val effect = appliedNightVision ?: return
-        appliedNightVision = null
-        if (player != null && player.getEffect(MobEffects.NIGHT_VISION) === effect) player.removeEffect(MobEffects.NIGHT_VISION)
-    }
-}
-
-internal enum class FullbrightMode(val label: String) {
-    AMBIENT("Ambient"),
-    GAMMA("Gamma"),
-    POTION("Potion");
-
-    companion object {
-        fun fromLabel(label: String): FullbrightMode = entries.first { it.label == label }
-    }
-}
-
-@GsmFeature
-internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and animates your held item", Category.RENDER) {
-    private val offsetX = group("Transform") { slider("offset_x", "Offset X", 0.0, -1.0..1.0) }
-    private val offsetY = group("Transform") { slider("offset_y", "Offset Y", 0.0, -1.0..1.0) }
-    private val offsetZ = group("Transform") { slider("offset_z", "Offset Z", 0.0, -1.0..1.0) }
-    private val rotateX = group("Transform") { slider("rotate_x", "Rotate X", 0.0, -180.0..180.0) }
-    private val rotateY = group("Transform") { slider("rotate_y", "Rotate Y", 0.0, -180.0..180.0) }
-    private val rotateZ = group("Transform") { slider("rotate_z", "Rotate Z", 0.0, -180.0..180.0) }
-    private val itemScale = group("Transform") { slider("scale", "Scale", 1.0, 0.1..2.0) }
-    private val swingSpeed = group("Animations") {
-        stepper("swing_speed", "Swing Speed", 1.0, 0.25..2.5, 0.05) { "${Math.round(it * 100)}%" }
-    }
-    private val ignoreHaste = group("Animations") { toggle("ignore_haste", "Ignore Haste on Swing") }
-    private val noHandSway = group("Animations") { toggle("no_hand_sway", "No Hand Sway") }
-    private val swordBlock = group("Old Animations") {
-        toggle("sword_block", "1.8 Sword Block").describedAs("hold use with a sword, visual only")
-    }
-    private val stopBreakingWhileBlocking = group("Old Animations") {
-        toggle("stop_breaking_while_blocking", "Stop Breaking While Blocking", true, visibleWhen = { swordBlock.value })
-    }
-    private val fastCrouch = group("Old Animations") {
-        toggle("fast_crouch", "Fast Crouch").describedAs("client side camera eye height snap only")
-    }
-    private val oldBowPosition = group("Old Animations") { toggle("old_bow_position", "Old Bow Position") }
-    private val oldRodPosition = group("Old Animations") { toggle("old_rod_position", "Old Fishing Rod Position") }
-
-    const val SWORD_BLOCK_ARM_PITCH = -0.7853982f
-    const val SWORD_BLOCK_ARM_YAW = 0.5235988f
-
-    @JvmStatic
-    fun active(): Boolean = enabled
-
-    @JvmStatic
-    fun offsetX(mainHand: Boolean): Float = offsetX.value.toFloat() * if (mainHand) 1f else -1f
-
-    @JvmStatic
-    fun offsetY(): Float = offsetY.value.toFloat()
-
-    @JvmStatic
-    fun offsetZ(): Float = offsetZ.value.toFloat()
-
-    @JvmStatic
-    fun rotateX(): Float = rotateX.value.toFloat()
-
-    @JvmStatic
-    fun rotateY(mainHand: Boolean): Float = rotateY.value.toFloat() * if (mainHand) 1f else -1f
-
-    @JvmStatic
-    fun rotateZ(mainHand: Boolean): Float = rotateZ.value.toFloat() * if (mainHand) 1f else -1f
-
-    @JvmStatic
-    fun scale(): Float = itemScale.value.toFloat()
-
-    @JvmStatic
-    fun disablesHandSway(): Boolean = enabled && noHandSway.value
-
-    @JvmStatic
-    fun usesFastCrouch(): Boolean = enabled && fastCrouch.value
-
-    @JvmStatic
-    fun usesOldBow(): Boolean = enabled && oldBowPosition.value
-
-    @JvmStatic
-    fun usesOldRod(): Boolean = enabled && oldRodPosition.value
-
-    @JvmStatic
-    fun isSwordBlocking(hand: net.minecraft.world.InteractionHand, stack: net.minecraft.world.item.ItemStack): Boolean {
-        if (!enabled || !swordBlock.value || hand != net.minecraft.world.InteractionHand.MAIN_HAND) return false
-        if (!stack.`is`(net.minecraft.tags.ItemTags.SWORDS)) return false
-        val client: net.minecraft.client.Minecraft? = net.minecraft.client.Minecraft.getInstance()
-        return client != null && client.gui.screen() == null && client.options.keyUse.isDown
-    }
-
-    @JvmStatic
-    fun blocksMiningWhileSwordBlocking(): Boolean {
-        if (!enabled || !swordBlock.value || !stopBreakingWhileBlocking.value) return false
-        val client: net.minecraft.client.Minecraft? = net.minecraft.client.Minecraft.getInstance()
-        val player = client?.player ?: return false
-        return isSwordBlocking(net.minecraft.world.InteractionHand.MAIN_HAND, player.mainHandItem)
-    }
-
-    @JvmStatic
-    fun swingDuration(vanillaDuration: Int): Int {
-        if (!enabled) return vanillaDuration
-        val base = if (ignoreHaste.value) 6 else vanillaDuration
-        return ViewmodelLogic.swingDuration(base, swingSpeed.value)
-    }
-}
-
-internal object ViewmodelLogic {
-    fun swingDuration(baseTicks: Int, speedMultiplier: Double): Int {
-        val safeSpeed = speedMultiplier.coerceIn(0.25, 2.5)
-        return Math.round(baseTicks / safeSpeed).toInt().coerceAtLeast(1)
-    }
-}

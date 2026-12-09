@@ -490,6 +490,10 @@ internal object NoFrillsSource : ConfigSource {
         add(value("viewmodel", "rotX", 0.0, "viewmodel.rotate_x", Converters.num))
         add(value("viewmodel", "rotY", 0.0, "viewmodel.rotate_y", Converters.num))
         add(value("viewmodel", "rotZ", 0.0, "viewmodel.rotate_z", Converters.num))
+        add(value("viewmodel", "swingX", 1.0, "viewmodel.swing_x", Converters.num))
+        add(value("viewmodel", "swingY", 1.0, "viewmodel.swing_y", Converters.num))
+        add(value("viewmodel", "swingZ", 1.0, "viewmodel.swing_z", Converters.num))
+        add(flag("viewmodel", "applyToHand", false, "viewmodel.apply_to_fist"))
         val viewmodelScaleY = known("viewmodel.scaleY", 1.0)
         val viewmodelScaleZ = known("viewmodel.scaleZ", 1.0)
         add(value("viewmodel", "scaleX", 1.0, "viewmodel.scale") { v, src, _ ->

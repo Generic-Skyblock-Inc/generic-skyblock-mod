@@ -32,8 +32,11 @@ object HudText {
     const val WHITE = 0xFFFFFFFF.toInt()
     const val GRAY = 0xFFAAAAAA.toInt()
     const val RED = 0xFFFF5555.toInt()
+    const val DARK_RED = 0xFFAA0000.toInt()
     const val GREEN = 0xFF55FF55.toInt()
     const val AQUA = 0xFF55FFFF.toInt()
+    const val DARK_AQUA = 0xFF00AAAA.toInt()
+    const val GOLD = 0xFFFFAA00.toInt()
     const val YELLOW = 0xFFFFFF55.toInt()
 
     const val TITLE = 0xFF55FFFF.toInt()

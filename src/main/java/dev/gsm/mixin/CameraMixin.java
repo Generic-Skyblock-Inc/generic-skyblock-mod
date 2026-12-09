@@ -34,12 +34,10 @@ abstract class CameraMixin {
 
     @Inject(method = "tick()V", at = @At("TAIL"))
     private void gsm$fastCrouch(CallbackInfo callback) {
-        if (!Viewmodel.usesFastCrouch()) return;
-        Entity current = entity();
-        if (current != null && current == Minecraft.getInstance().player) {
-            eyeHeight = current.getEyeHeight();
-            eyeHeightOld = eyeHeight;
-        }
+        Float snapped = Viewmodel.fastCrouchEyeHeight(entity());
+        if (snapped == null) return;
+        eyeHeight = snapped;
+        eyeHeightOld = snapped;
     }
 
     @Inject(method = "alignWithEntity(F)V", at = @At("TAIL"))

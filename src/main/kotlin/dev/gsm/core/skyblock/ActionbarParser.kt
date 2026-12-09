@@ -11,6 +11,8 @@ object ActionbarParser {
         val maxMana: Int? = null,
         val overflowMana: Int? = null,
         val secrets: Secrets? = null,
+        val vitality: Int? = null,
+        val maxVitality: Int? = null,
     )
 
     data class Secrets(val found: Int, val total: Int)
@@ -23,6 +25,7 @@ object ActionbarParser {
     private val defense = Regex("""$START$NUMBER\s*[❈\uE008]""")
     private val mana = Regex("""$RATIO\s*[✎\uE003]""")
     private val overflow = Regex("""$START$NUMBER\s*[ʬ\uE017]""")
+    private val vitality = Regex("""$RATIO\s*[♨\uE028]""")
     private val secrets = Regex("""$RATIO\s+Secrets\b""", RegexOption.IGNORE_CASE)
     private val segmentGap = Regex(""" {3,}""")
     private const val SEGMENT_SEPARATOR = "     "
@@ -31,6 +34,7 @@ object ActionbarParser {
         val plain = if ('§' in text) formatting.replace(text, "") else text
         val hp = health.find(plain)
         val mp = mana.find(plain)
+        val vp = vitality.find(plain)
         val secretMatch = secrets.find(plain)
         val found = secretMatch.number()
         val total = secretMatch.number(2)
@@ -42,6 +46,8 @@ object ActionbarParser {
             maxMana = mp.number(2),
             overflowMana = overflow.find(plain).number(),
             secrets = if (found != null && total != null && found <= total) Secrets(found, total) else null,
+            vitality = vp.number(),
+            maxVitality = vp.number(2),
         )
     }
 
@@ -53,7 +59,8 @@ object ActionbarParser {
 
     private fun isStatSegment(segment: String): Boolean {
         val plain = formatting.replace(segment, "")
-        return health.containsMatchIn(plain) || defense.containsMatchIn(plain) || mana.containsMatchIn(plain)
+        return health.containsMatchIn(plain) || defense.containsMatchIn(plain) || mana.containsMatchIn(plain) ||
+            vitality.containsMatchIn(plain)
     }
 
     private fun MatchResult?.number(group: Int = 1): Int? =

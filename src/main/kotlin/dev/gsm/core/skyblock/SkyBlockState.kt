@@ -36,6 +36,10 @@ class SkyBlockState {
         private set
     var secrets: ActionbarParser.Secrets? = null
         private set
+    var vitality: Int? = null
+        private set
+    var maxVitality: Int? = null
+        private set
     var scoreboardLines: List<String> = emptyList()
         private set
     var tabLines: List<String> = emptyList()
@@ -55,6 +59,7 @@ class SkyBlockState {
     private var manaSeenAt = 0L
     private var overflowSeenAt = 0L
     private var secretsSeenAt = 0L
+    private var vitalitySeenAt = 0L
 
     internal fun onText(scoreboard: ScoreboardUpdateEvent, tab: TabListUpdateEvent, objectiveName: String? = null) {
         val tabChanged = tab.lines != tabLines
@@ -127,6 +132,11 @@ class SkyBlockState {
             secrets = stats.secrets
             secretsSeenAt = time
         }
+        if (stats.vitality != null && stats.maxVitality != null) {
+            vitality = stats.vitality
+            maxVitality = stats.maxVitality
+            vitalitySeenAt = time
+        }
     }
 
     internal fun expireActionbarStats(time: Long = nowMs()) {
@@ -141,6 +151,10 @@ class SkyBlockState {
         }
         if (time - overflowSeenAt > 5_000) overflowMana = null
         if (time - secretsSeenAt > 5_000) secrets = null
+        if (time - vitalitySeenAt > 5_000) {
+            vitality = null
+            maxVitality = null
+        }
     }
 
     internal fun reset(hypixel: Boolean = false) {
@@ -189,6 +203,8 @@ class SkyBlockState {
         maxMana = null
         overflowMana = null
         secrets = null
+        vitality = null
+        maxVitality = null
         cold = null
         chatCold = null
         commissions = emptyMap()
