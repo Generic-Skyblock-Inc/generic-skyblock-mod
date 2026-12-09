@@ -19,6 +19,7 @@ abstract class NoRenderLightmapMixin {
             renderState.darknessEffectScale = 0f;
             renderState.brightness = Minecraft.getInstance().options.gamma().get().floatValue();
         }
-        if (Fullbright.active()) renderState.nightVisionEffectIntensity = 1f;
+        if (Fullbright.lightsAmbient()) renderState.ambientColor = LightmapRenderStateExtractor.WHITE;
+        if (Fullbright.boostsGamma()) renderState.brightness = Fullbright.GAMMA_BRIGHTNESS;
     }
 }
