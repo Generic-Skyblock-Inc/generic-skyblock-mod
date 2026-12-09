@@ -17,6 +17,26 @@ object SkyBlockNumbers {
     private val enchantmentName = Regex("(.+)\\s+([IVXLCDM]+|[0-9]+)", RegexOption.IGNORE_CASE)
     private val essenceName = Regex("(.+) Essence(?: x[0-9,]+)?", RegexOption.IGNORE_CASE)
     private val shardName = Regex("(?:Attribute )?(.+) Shard", RegexOption.IGNORE_CASE)
+    private val marketIdsByNameId = mapOf(
+        "POTATO" to "POTATO_ITEM",
+        "POTATOES" to "POTATO",
+        "CARROT" to "CARROT_ITEM",
+        "MELON" to "MELON_BLOCK",
+        "MELON_SLICE" to "MELON",
+        "ENCHANTED_MELON" to "ENCHANTED_MELON_BLOCK",
+        "ENCHANTED_MELON_SLICE" to "ENCHANTED_MELON",
+        "SULPHUR" to "SULPHUR_ORE",
+        "GUNPOWDER" to "SULPHUR",
+        "SILEX" to "SIL_EX",
+        "AMALGAMATED_CRIMSONITE" to "AMALGAMATED_CRIMSONITE_NEW",
+        "LONG_GRASS" to "LONG_GRASS-1",
+        "FLAMEBREAKER_HELMET" to "FLAME_BREAKER_HELMET",
+        "FLAMEBREAKER_CHESTPLATE" to "FLAME_BREAKER_CHESTPLATE",
+        "FLAMEBREAKER_LEGGINGS" to "FLAME_BREAKER_LEGGINGS",
+        "FLAMEBREAKER_BOOTS" to "FLAME_BREAKER_BOOTS",
+    )
+
+    private val enchantmentIdsByName = mapOf("LOOTING" to "LOOTING_NEW")
 
     fun parseGroupedDouble(raw: String): Double? = ungroup(stripFormatting(raw).trim())?.let(::parseDecimal)
 
@@ -66,7 +86,7 @@ object SkyBlockNumbers {
 
     fun candidateMarketIds(displayName: String): List<String> {
         val name = petLevelPrefix.replaceFirst(orderPrefix.replaceFirst(cleanItemName(displayName), ""), "").trim()
-        val id = itemId(name)
+        val id = itemId(name).let { marketIdsByNameId[it] ?: it }
         if (id.isEmpty()) return emptyList()
 
         val book = bookPrefix.find(name)
@@ -74,7 +94,7 @@ object SkyBlockNumbers {
         val enchantment = enchantmentName.matchEntire(enchantmentText)?.let { match ->
             val (enchantmentName, levelText) = match.destructured
             val level = levelText.toIntOrNull() ?: parseRomanNumeral(levelText)
-            val enchantmentId = itemId(enchantmentName)
+            val enchantmentId = itemId(enchantmentName).let { enchantmentIdsByName[it] ?: it }
             if (level != null && level in 1..3999 && enchantmentId.isNotEmpty()) "ENCHANTMENT_${enchantmentId}_$level" else null
         }
         if (book != null && enchantment != null) return listOf(enchantment, id)

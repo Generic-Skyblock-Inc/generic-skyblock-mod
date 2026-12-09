@@ -34,7 +34,7 @@ internal object DianaLogic {
         DAEDALUS_STICK("Daedalus Stick", "DAEDALUS_STICK"),
         MINOS_RELIC("Minos Relic", "MINOS_RELIC"),
         CHIMERA("Chimera", "ENCHANTMENT_ULTIMATE_CHIMERA_1", Regex("""Enchanted Book.*\bChimera\b.*""")),
-        LOOTING_7("Looting 7", "ENCHANTMENT_LOOTING_7", Regex("""Enchanted Book.*\bLooting (?:7|VII)\b.*""")),
+        LOOTING_7("Looting 7", "ENCHANTMENT_LOOTING_NEW_7", Regex("""Enchanted Book.*\bLooting (?:7|VII)\b.*""")),
         MANTI_CORE("Manti-core", "MANTI_CORE"),
         FATEFUL_STINGER("Fateful Stinger", "FATEFUL_STINGER"),
         FABLED_STINGER("Fabled Stinger", "FABLED_STINGER"),

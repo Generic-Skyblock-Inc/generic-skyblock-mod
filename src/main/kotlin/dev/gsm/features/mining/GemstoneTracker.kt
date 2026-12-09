@@ -16,7 +16,6 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
-import net.minecraft.network.chat.HoverEvent
 
 @GsmFeature
 internal object GemstoneTracker : Feature(
@@ -45,10 +44,7 @@ internal object GemstoneTracker : Feature(
         val now = nowMs()
         GemstoneTrackerLogic.pristine(event.plain)?.let { session.addPristine(it, now) }
         if (!SackParser.isSackMessage(event.plain)) return
-        for (part in event.formatted.toFlatList()) {
-            val hover = part.style.hoverEvent as? HoverEvent.ShowText ?: continue
-            for (gain in GemstoneTrackerLogic.sackGains(SackParser.changes(hover.value().string))) session.add(gain, now)
-        }
+        for (gain in GemstoneTrackerLogic.sackGains(SackParser.chatChanges(event.formatted))) session.addSack(gain, now)
     }
 
     private fun hudLines(): List<HudLine> {

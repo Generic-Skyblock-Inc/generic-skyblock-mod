@@ -17,6 +17,7 @@ import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatShortDuration
+import dev.gsm.util.hourlyRate
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import java.util.Locale
@@ -137,10 +138,7 @@ internal class SkillRateTracker(private val idleMs: Long) {
             remaining = if (gain.current != null && gain.needed != null) (gain.needed - gain.current).coerceAtLeast(0.0) else null
         }
 
-        fun xpPerHour(): Double? {
-            if (activeMs <= 0 || rateGained <= 0) return null
-            return rateGained * HOUR_MS / activeMs
-        }
+        fun xpPerHour(): Double? = if (rateGained <= 0) null else hourlyRate(rateGained, activeMs)
 
         fun millisToLevel(): Long? {
             val left = remaining ?: return null

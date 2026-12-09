@@ -154,6 +154,7 @@ internal object GardenSuiteLogic {
         private var inventorySince: Long? = null
         private var lastSackReportAt: Long? = null
         private val rebaseInventory = mutableSetOf<Crop>()
+        private var transferUntil = Long.MIN_VALUE
         private var contestCrop: Crop? = null
         private var contestCollected: Long? = null
         private val clock = ActiveClock(MAX_IDLE_MILLIS)
@@ -189,13 +190,17 @@ internal object GardenSuiteLogic {
                 lastSackReportAt = now
                 maxOf(inventorySince ?: now, previousReport ?: (now - SACK_REPORT_MILLIS))
             } else null
-            if (previous != null && counts != null) {
+            if (previous != null && counts != null && now >= transferUntil) {
                 for ((crop, count) in counts) {
                     if (crop == contestCrop || crop in rebaseInventory) continue
                     record(crop, count - (previous[crop] ?: 0), now, activeSince)
                 }
             }
             rebaseInventory.clear()
+        }
+
+        fun externalTransfer(now: Long) {
+            transferUntil = now + TRANSFER_SETTLE_MILLIS
         }
 
         fun rates(price: (String) -> Double?): FarmingRates? {
@@ -217,6 +222,7 @@ internal object GardenSuiteLogic {
             inventorySince = null
             lastSackReportAt = null
             rebaseInventory.clear()
+            transferUntil = Long.MIN_VALUE
             contestCrop = null
             contestCollected = null
             clock.reset()
@@ -232,6 +238,7 @@ internal object GardenSuiteLogic {
     private const val MAX_IDLE_MILLIS = 5_000L
     private const val SACK_REPORT_MILLIS = 30_000L
     private const val MAX_SACK_REPORT_MILLIS = 35_000L
+    private const val TRANSFER_SETTLE_MILLIS = 1_000L
     private const val COMPACTOR_RATIO = 160
     private const val NUMBER = """[\d,]+(?:\.\d+)?[KMB]?"""
     private val offersAccepted = Regex("""Offers Accepted:\s*([\d,]+)""", RegexOption.IGNORE_CASE)

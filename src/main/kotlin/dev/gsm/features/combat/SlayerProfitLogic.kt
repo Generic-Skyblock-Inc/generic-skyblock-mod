@@ -1,7 +1,7 @@
 package dev.gsm.features.combat
 
 import dev.gsm.features.combat.SlayerBossLogic.Family
-import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.features.hud.SackParser
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.cleanText
 import kotlinx.serialization.Serializable
@@ -13,7 +13,7 @@ internal class SlayerProfitStore(path: Path) : SortedMapStore<SlayerProfitLogic.
 
 internal object SlayerProfitLogic {
     data class Drop(val id: String, val name: String)
-    data class SackGain(val name: String, val amount: Int)
+    data class SackDrop(val id: String, val amount: Long)
 
     const val ATTRIBUTION_GRACE_MS = 20_000L
     const val INVENTORY_SETTLE_MS = 1_000L
@@ -78,9 +78,6 @@ internal object SlayerProfitLogic {
         ),
     )
     private val names = drops.values.flatten().associate { it.id to it.name }
-    private val sackLine = Regex("""\+([\d,]+) (.+) \((.+)\)""")
-    private val sackWithdraw = Regex("""Moved [\d,]+ .+ from your Sacks to your inventory\.?""")
-    private val stashPickup = Regex("""You picked up .+ from your (?:item|material) stash!?""")
 
     fun drops(family: Family): List<Drop> = drops[family].orEmpty()
 
@@ -97,19 +94,9 @@ internal object SlayerProfitLogic {
 
     fun isSackMessage(raw: String): Boolean = cleanText(raw).startsWith("[Sacks]")
 
-    fun isInventoryTransfer(raw: String): Boolean {
-        val line = cleanText(raw)
-        return sackWithdraw.matches(line) || stashPickup.matches(line)
-    }
-
-    fun sackGains(hoverText: String): List<SackGain> {
-        val lines = hoverText.lines().map(::cleanText)
-        if (lines.firstOrNull()?.startsWith("Added") != true) return emptyList()
-        return lines.mapNotNull { line ->
-            val match = sackLine.matchEntire(line) ?: return@mapNotNull null
-            val amount = SkyBlockNumbers.parseGroupedInt(match.groupValues[1])?.takeIf { it > 0 } ?: return@mapNotNull null
-            SackGain(match.groupValues[2], amount)
-        }
+    fun sackDrops(family: Family, changes: List<SackParser.Change>): List<SackDrop> = changes.mapNotNull { change ->
+        if (change.delta <= 0) return@mapNotNull null
+        dropForName(family, change.name)?.let { SackDrop(it, change.delta) }
     }
 
     @Serializable

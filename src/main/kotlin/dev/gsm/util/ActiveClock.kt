@@ -43,7 +43,7 @@ internal class ActiveClock(private val pauseAfterMs: Long) {
     }
 }
 
-private const val MIN_RATE_MS = 1_000L
+private const val MIN_RATE_MS = 30_000L
 
 internal fun hourlyRate(amount: Double, elapsedMs: Long, minElapsedMs: Long = MIN_RATE_MS): Double? =
     if (elapsedMs < minElapsedMs) null else amount * 3_600_000 / elapsedMs

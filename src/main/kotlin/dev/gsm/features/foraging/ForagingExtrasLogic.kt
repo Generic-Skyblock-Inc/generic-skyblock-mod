@@ -96,8 +96,19 @@ internal class ForagingSession {
         private val skillGain = Regex("""\+([\d,]+(?:\.\d+)?) Foraging \(([^)]*)\)""")
         private val treeGift = Regex("""You helped cut ([\d.]+)% of the (.+?) Tree\.""")
         private val logName = Regex("""^(?:Enchanted )?.+ (?:Log|Wood)$""")
+        private val logSuffix = Regex(""" (?:Log|Wood)$""")
+        private val vanillaLogIds = mapOf(
+            "Oak" to "LOG", "Spruce" to "LOG:1", "Birch" to "LOG:2", "Jungle" to "LOG:3", "Acacia" to "LOG_2", "Dark Oak" to "LOG_2:1",
+        )
 
         fun isLog(name: String): Boolean = logName.matches(name)
+
+        fun marketIds(name: String): List<String> {
+            val enchanted = name.startsWith("Enchanted ")
+            val wood = logSuffix.replace(name.removePrefix("Enchanted "), "")
+            val vanilla = vanillaLogIds[wood] ?: return SkyBlockNumbers.candidateMarketIds(name)
+            return listOf(if (enchanted) "ENCHANTED_${SkyBlockNumbers.normalizeItemId(wood)}_LOG" else vanilla)
+        }
 
         fun logMultiplier(name: String): Long = if (name.startsWith("Enchanted ")) ENCHANTED_LOG_UNITS else 1L
 
@@ -117,6 +128,52 @@ internal class ForagingSession {
             HudText.line("trees", trees.toString(), HudText.GOOD).spans +
                 HudSpan(" (${"%.1f".format(java.util.Locale.ROOT, wholeTrees)} whole)", HudText.MUTED),
         )
+    }
+}
+
+internal class LogInventoryDelta(private val settleMs: Long = SETTLE_MS) {
+    data class Gain(val name: String, val amount: Long)
+
+    private class Pending(val gain: Gain, val observedAt: Long)
+
+    private var last: Map<String, Long>? = null
+    private val pending = ArrayDeque<Pending>()
+
+    fun observe(inventoryLogs: Map<String, Long>, now: Long) {
+        val units = rawUnits(inventoryLogs)
+        val previous = last
+        last = units
+        if (previous == null) return
+        for ((name, amount) in units) {
+            val gained = amount - (previous[name] ?: 0L)
+            if (gained > 0) pending.addLast(Pending(Gain(name, gained), now))
+        }
+    }
+
+    fun settled(now: Long): List<Gain> = buildList {
+        while (pending.firstOrNull()?.let { now - it.observedAt >= settleMs } == true) add(pending.removeFirst().gain)
+    }
+
+    fun externalTransfer() {
+        pending.clear()
+        last = null
+    }
+
+    fun invalidate() {
+        last = null
+    }
+
+    fun reset() = externalTransfer()
+
+    companion object {
+        const val SETTLE_MS = 1_000L
+
+        private fun rawUnits(logs: Map<String, Long>): Map<String, Long> = buildMap {
+            for ((name, count) in logs) {
+                val raw = name.removePrefix("Enchanted ")
+                put(raw, (get(raw) ?: 0L) + count * ForagingSession.logMultiplier(name))
+            }
+        }
     }
 }
 

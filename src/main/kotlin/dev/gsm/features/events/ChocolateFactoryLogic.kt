@@ -363,7 +363,7 @@ internal object ChocolateShopLogic {
         val costs = GardenMenusLogic.costs(lore)
         val chocolate = costs.firstOrNull { it.name.equals(CHOCOLATE, ignoreCase = true) }?.count ?: return null
         val other = costs.filterNot { it.name.equals(CHOCOLATE, ignoreCase = true) }
-            .sumOf { cost -> (priceOf(cost.name) ?: 0.0) * cost.count }
+            .sumOf { cost -> (priceOf(cost.name) ?: return null) * cost.count }
         val perChocolate = GardenMenusLogic.perUnit(itemValue, other, chocolate) ?: return null
         return Offer(name, chocolate, perChocolate * PER_MILLION)
     }

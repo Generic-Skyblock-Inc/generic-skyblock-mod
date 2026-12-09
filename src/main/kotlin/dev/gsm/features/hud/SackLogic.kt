@@ -24,6 +24,8 @@ internal object SackParser {
     data class Stored(val name: String, val amount: Long)
 
     private val changeLine = Regex("""^([+-][\d,]+) (.+) \((.+)\)$""")
+    private val sackWithdraw = Regex("""Moved [\d,]+ .+ from your Sacks to your inventory\.?""")
+    private val stashPickup = Regex("""You picked up .+ from your (?:item|material) stash!?""")
     private val sackTitle = Regex("""^.+ Sack$""")
     private val storedLine = Regex("""^Stored: ([\d,.]+[kKmMbB]?)/\S+$""")
     private val gemstoneItem = Regex("""^(?:. )?(?:(?:Rough|Flawed|Fine) )?([^ ]+) Gemstones?$""")
@@ -31,6 +33,11 @@ internal object SackParser {
     private val gemstoneName = Regex("""^(Rough|Flawed|Fine|Flawless|Perfect) (\w+) Gemstone$""")
 
     fun isSackMessage(plain: String): Boolean = stripFormatting(plain).trim().startsWith("[Sacks]")
+
+    fun isInventoryTransfer(plain: String): Boolean {
+        val line = stripFormatting(plain).trim()
+        return sackWithdraw.matches(line) || stashPickup.matches(line)
+    }
 
     fun chatChanges(formatted: Component): List<Change> = formatted.toFlatList().asSequence()
         .mapNotNull { (it.style.hoverEvent as? HoverEvent.ShowText)?.value()?.string }

@@ -46,17 +46,19 @@ internal object GemstoneTrackerLogic {
 
         val isEmpty: Boolean get() = roughUnits.isEmpty()
 
-        fun add(gain: Gain, now: Long) {
-            val last = lastGainAt
-            if (last != null && now - last in 0..IDLE_TIMEOUT_MS) uptimeMs += now - last
-            lastGainAt = now
-            roughUnits.addUnits(gain)
-        }
+        fun addSack(gain: Gain, now: Long) = add(gain, now, SACK_REPORT_MS)
 
         fun addPristine(gain: Gain, now: Long) {
-            add(gain, now)
+            add(gain, now, reportedOverMs = 0)
             pristineUnits.addUnits(gain)
             pristineProcs++
+        }
+
+        private fun add(gain: Gain, now: Long, reportedOverMs: Long) {
+            val last = lastGainAt
+            uptimeMs += if (last != null && now - last in 0..IDLE_TIMEOUT_MS) now - last else reportedOverMs
+            lastGainAt = now
+            roughUnits.addUnits(gain)
         }
 
         fun value(sellAs: Tier, price: (String) -> Double?): Double = valueOf(roughUnits, sellAs, price)
@@ -86,6 +88,7 @@ internal object GemstoneTrackerLogic {
         }
     }
 
+    private const val SACK_REPORT_MS = 30_000L
     private const val MIN_UPTIME_MS = 10_000L
     private const val HOUR_MS = 3_600_000.0
 }

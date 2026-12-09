@@ -163,8 +163,9 @@ internal class BestiaryMobProgress(entry: BestiaryEntry, now: Long) {
     fun killsPerHour(now: Long): Double? {
         val kills = killsInWindow(now)
         if (kills < MIN_KILLS_FOR_RATE) return null
-        val elapsed = (now - recent.first().at).coerceAtLeast(MIN_ELAPSED_MS)
-        return kills * HOUR_MS.toDouble() / elapsed
+        val first = recent.first()
+        val elapsed = (now - first.at).coerceAtLeast(MIN_ELAPSED_MS)
+        return (kills - first.amount) * HOUR_MS.toDouble() / elapsed
     }
 
     fun millisToNextTier(now: Long): Long? {

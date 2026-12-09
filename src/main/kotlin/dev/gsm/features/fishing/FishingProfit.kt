@@ -38,7 +38,7 @@ internal object FishingProfit : Feature(
     private val drops = linkedMapOf<String?, Long>()
     private val baitUsed = linkedMapOf<String, Long>()
     private val consumablesUsed = linkedMapOf<String, Long>()
-    private val recentDropTimes = mutableMapOf<String, Long>()
+    private val chatDrops = ChatDropCredit()
     private var catchesCount = 0L
     private val activity = FishingActivity()
     internal fun tracksBaitCost(): Boolean = enabled && trackBaitCost.value
@@ -79,11 +79,8 @@ internal object FishingProfit : Feature(
                 if (sackDrops.isNotEmpty()) {
                     activity.markActive(now)
                     for ((id, count) in sackDrops) {
-                        val lastAt = recentDropTimes[id]
-                        if (lastAt == null || now - lastAt > DEDUPE_WINDOW_MS) {
-                            drops[id] = (drops[id] ?: 0L) + count
-                            recentDropTimes[id] = now
-                        }
+                        val fresh = chatDrops.consume(id, count, now)
+                        if (fresh > 0L) drops[id] = (drops[id] ?: 0L) + fresh
                     }
                     return@listen
                 }
@@ -94,7 +91,7 @@ internal object FishingProfit : Feature(
                 activity.hasCatch(sources, now)
             } ?: return@listen
             activity.markActive(now)
-            drop.id?.let { recentDropTimes[it] = now }
+            drop.id?.let { chatDrops.add(it, drop.count.toLong(), now) }
             drops[drop.id] = (drops[drop.id] ?: 0) + drop.count
         }
         HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
@@ -121,7 +118,7 @@ internal object FishingProfit : Feature(
             consumablesUsed = consumablesUsed,
             includeBait = trackBaitCost.value,
             includeConsumables = trackBaitCost.value || showCosts.value || showNetProfit.value,
-            unitPrice = { id -> prices.unitPrice(id) },
+            unitPrice = { id -> prices.bazaar[id]?.buyPrice?.takeIf { it > 0.0 && it.isFinite() } ?: prices.lowestBinQuote(id) },
         )
         val net = total - costsCoins
         val netPerHour = hourlyRate(net, elapsed)?.let(::formatCoins)
@@ -160,11 +157,9 @@ internal object FishingProfit : Feature(
         drops.clear()
         baitUsed.clear()
         consumablesUsed.clear()
-        recentDropTimes.clear()
+        chatDrops.clear()
         catchesCount = 0L
     }
-
-    private const val DEDUPE_WINDOW_MS = 3_000L
 }
 
 internal object FishingProfitLogic {
@@ -253,7 +248,7 @@ internal object FishingProfitLogic {
 
     fun fromSackChanges(changes: List<SackParser.Change>): List<Pair<String, Long>> = changes.mapNotNull { change ->
         if (change.delta <= 0L) return@mapNotNull null
-        val id = SackParser.marketIds(change.name).firstOrNull()
+        val id = FishingParsers.knownItemId(change.name) ?: SackParser.marketIds(change.name).firstOrNull()
             ?: change.name.uppercase().replace(' ', '_').replace("'", "")
         id to change.delta
     }
@@ -268,6 +263,40 @@ internal object FishingProfitLogic {
             val id = name.uppercase().replace(' ', '_').replace("'", "")
             id to count
         }.toList()
+    }
+}
+
+internal class ChatDropCredit(private val windowMs: Long = SACK_REPORT_WINDOW_MS) {
+    private class Credit(var amount: Long, val at: Long)
+
+    private val credits = mutableMapOf<String, ArrayDeque<Credit>>()
+
+    fun add(id: String, amount: Long, now: Long) {
+        if (amount > 0L) credits.getOrPut(id, ::ArrayDeque).addLast(Credit(amount, now))
+    }
+
+    fun consume(id: String, amount: Long, now: Long): Long {
+        val queue = credits[id] ?: return amount
+        var remaining = amount
+        while (remaining > 0L) {
+            val credit = queue.firstOrNull() ?: break
+            if (now - credit.at > windowMs) {
+                queue.removeFirst()
+                continue
+            }
+            val used = minOf(credit.amount, remaining)
+            credit.amount -= used
+            remaining -= used
+            if (credit.amount == 0L) queue.removeFirst()
+        }
+        if (queue.isEmpty()) credits.remove(id)
+        return remaining
+    }
+
+    fun clear() = credits.clear()
+
+    companion object {
+        const val SACK_REPORT_WINDOW_MS = 40_000L
     }
 }
 

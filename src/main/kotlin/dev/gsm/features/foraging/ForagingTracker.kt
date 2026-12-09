@@ -14,11 +14,9 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.hud.SackParser
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
-import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.SwapGrace
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
-import net.minecraft.network.chat.HoverEvent
 import net.minecraft.world.item.ItemStack
 
 @GsmFeature
@@ -33,13 +31,13 @@ internal object ForagingTracker : Feature(
 
     private val session = ForagingSession()
     private val recentAxe = SwapGrace<String>()
-    private var inventoryLogs: Map<String, Long>? = null
+    private val inventoryLogs = LogInventoryDelta()
     private var ticks = 0
 
     init {
         action("reset_session", "Reset Foraging Tracker") {
             session.reset()
-            inventoryLogs = null
+            inventoryLogs.reset()
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) session.actionbar(event.plain, nowMs()) else onChat(event)
@@ -48,7 +46,9 @@ internal object ForagingTracker : Feature(
             val now = nowMs()
             session.tick(now)
             recentAxe.update(it.client.player?.mainHandItem?.let(::heldAxe), now)
+            if (it.client.gui.screen() != null) inventoryLogs.invalidate()
             if (++ticks % INVENTORY_SCAN_TICKS == 0) scanInventory(it.client, now)
+            for (gain in inventoryLogs.settled(now)) session.gainedItem(gain.name, gain.amount, now)
         }
         GsmMod.events.subscribe<WorldChangeEvent> { pauseSession() }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
@@ -61,7 +61,7 @@ internal object ForagingTracker : Feature(
     override fun onDisable() = pauseSession()
 
     private fun pauseSession() {
-        inventoryLogs = null
+        inventoryLogs.reset()
         recentAxe.clear()
         session.pause(nowMs())
     }
@@ -69,17 +69,15 @@ internal object ForagingTracker : Feature(
     private fun onChat(event: ChatMessageEvent) {
         val now = nowMs()
         session.chat(event.plain, now)
+        if (SackParser.isInventoryTransfer(event.plain)) inventoryLogs.externalTransfer()
         if (!SackParser.isSackMessage(event.plain)) return
-        for (part in event.formatted.toFlatList()) {
-            val hover = part.style.hoverEvent as? HoverEvent.ShowText ?: continue
-            for (change in SackParser.changes(hover.value().string)) session.gainedItem(change.name, change.delta, now)
-        }
+        for (change in SackParser.chatChanges(event.formatted)) session.gainedItem(change.name, change.delta, now)
     }
 
     private fun scanInventory(client: Minecraft, now: Long) {
         val player = client.player
         if (player == null || client.gui.screen() != null || recentAxe.value(now) == null) {
-            inventoryLogs = null
+            inventoryLogs.invalidate()
             return
         }
         val counts = buildMap<String, Long> {
@@ -89,10 +87,7 @@ internal object ForagingTracker : Feature(
                 if (ForagingSession.isLog(name)) put(name, (get(name) ?: 0) + stack.count)
             }
         }
-        val previous = inventoryLogs
-        inventoryLogs = counts
-        if (previous == null) return
-        for ((name, count) in counts) session.gainedItem(name, count - (previous[name] ?: 0), now)
+        inventoryLogs.observe(counts, now)
     }
 
     private fun heldAxe(stack: ItemStack): String? = ForagingLogic.axeId(SkyBlockItemUtil.metadata(stack).id)
@@ -104,7 +99,7 @@ internal object ForagingTracker : Feature(
     }
 
     private fun logPrice(name: String): Double? =
-        SkyBlockNumbers.candidateMarketIds(name).firstNotNullOfOrNull { GsmMod.prices.currentSnapshot().unitPrice(it) }
+        ForagingSession.marketIds(name).firstNotNullOfOrNull { GsmMod.prices.currentSnapshot().unitPrice(it) }
 
     private const val INVENTORY_SCAN_TICKS = 10
 }

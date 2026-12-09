@@ -17,6 +17,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.combat.SlayerBossLogic.FightUpdate
 import dev.gsm.features.combat.SlayerProfitLogic.Ledger
 import dev.gsm.features.economy.EconomyPrices
+import dev.gsm.features.hud.SackParser
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -26,7 +27,6 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
-import net.minecraft.network.chat.HoverEvent
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.phys.AABB
 import org.slf4j.LoggerFactory
@@ -132,17 +132,11 @@ internal object SlayerProfit : Feature(
         if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return
         val now = nowMs()
         onFightUpdate(fight.chat(event.plain, now), now)
-        if (SlayerProfitLogic.isInventoryTransfer(event.plain)) inventory.externalTransfer(now)
+        if (SackParser.isInventoryTransfer(event.plain)) inventory.externalTransfer(now)
         if (!SlayerProfitLogic.isSackMessage(event.plain)) return
         val boss = attribution.current(now) ?: return
         val family = SlayerProfitLogic.family(boss) ?: return
-        for (part in event.formatted.toFlatList()) {
-            val hover = part.style.hoverEvent as? HoverEvent.ShowText ?: continue
-            for (gain in SlayerProfitLogic.sackGains(hover.value().string)) {
-                val id = SlayerProfitLogic.dropForName(family, gain.name) ?: continue
-                recordDrop(boss, id, gain.amount)
-            }
-        }
+        for (drop in SlayerProfitLogic.sackDrops(family, SackParser.chatChanges(event.formatted))) recordDrop(boss, drop.id, drop.amount)
     }
 
     private fun onFightUpdate(update: FightUpdate?, now: Long) {
@@ -156,9 +150,9 @@ internal object SlayerProfit : Feature(
         saveTotals()
     }
 
-    private fun recordDrop(boss: String, id: String, amount: Int) {
-        session.recordDrop(boss, id, amount.toLong())
-        totals.recordDrop(boss, id, amount.toLong())
+    private fun recordDrop(boss: String, id: String, amount: Long) {
+        session.recordDrop(boss, id, amount)
+        totals.recordDrop(boss, id, amount)
         totalsDirty = true
     }
 
@@ -192,7 +186,7 @@ internal object SlayerProfit : Feature(
     }
 
     private fun recordGains(gains: List<SlayerProfitLogic.Gain>) {
-        for (gain in gains) recordDrop(gain.boss, gain.id, gain.amount)
+        for (gain in gains) recordDrop(gain.boss, gain.id, gain.amount.toLong())
     }
 
     private fun sellValues(): (String) -> Double? {

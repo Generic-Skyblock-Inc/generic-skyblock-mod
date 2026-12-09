@@ -156,8 +156,8 @@ internal data class DragonStats(
         )
     }
 
-    fun profit(price: (String) -> Double?): Double =
-        loot.entries.sumOf { (id, amount) -> (price(id) ?: 0.0) * amount } - eyesPlaced * (price(SUMMONING_EYE) ?: 0.0)
+    fun profit(price: (String) -> Double?, costPrice: (String) -> Double?): Double =
+        loot.entries.sumOf { (id, amount) -> (price(id) ?: 0.0) * amount } - eyesPlaced * (costPrice(SUMMONING_EYE) ?: 0.0)
 
     companion object {
         const val SUMMONING_EYE = "SUMMONING_EYE"

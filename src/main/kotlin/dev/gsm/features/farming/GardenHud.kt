@@ -192,6 +192,7 @@ internal object GardenHud : Feature(
 
     private fun observeChat(event: ChatMessageEvent) {
         GardenProfileStore.observeChat(event.plain)
+        if (SackParser.isInventoryTransfer(event.plain)) farming.externalTransfer(nowMs())
         if (SackParser.isSackMessage(event.plain) && sackCrops.observe(SackParser.chatChanges(event.formatted))) {
             pendingSackHarvest = true
         }

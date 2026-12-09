@@ -264,7 +264,8 @@ internal object ChocolateFactory : Feature(
             val id = item.marketId ?: item.id ?: return@mapNotNull null
             val value = prices.unitPrice(id)?.times(slot.item.count) ?: return@mapNotNull null
             ChocolateShopLogic.offer(stripFormatting(item.displayName).trim(), item.lore, value) { name ->
-                prices.unitPrice(SkyBlockNumbers.normalizeItemId(name))
+                val costId = SkyBlockNumbers.normalizeItemId(name)
+                prices.bazaar[costId]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.lowestBinQuote(costId)
             }
         }
         val best = offers.sortedByDescending { it.coinsPerMillion }.take(rows)

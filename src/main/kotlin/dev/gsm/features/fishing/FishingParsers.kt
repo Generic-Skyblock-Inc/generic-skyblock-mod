@@ -135,7 +135,7 @@ internal object FishingParsers {
         "Raw Cod" to "RAW_FISH", "Raw Salmon" to "RAW_FISH:1", "Tropical Fish" to "RAW_FISH:2",
         "Pufferfish" to "RAW_FISH:3", "Enchanted Raw Cod" to "ENCHANTED_RAW_FISH",
         "Enchanted Tropical Fish" to "ENCHANTED_CLOWNFISH", "Clay" to "CLAY_BALL",
-        "Rusty Coin" to "RUSTY_COIN",
+        "Rusty Coin" to "RUSTY_COIN", "Lily Pad" to "WATER_LILY", "Ink Sac" to "INK_SACK",
     )
     private val musicDiscIds = mapOf(
         "13" to "GOLD_RECORD", "Cat" to "GREEN_RECORD", "Blocks" to "RECORD_3", "Chirp" to "RECORD_4",
@@ -255,6 +255,8 @@ internal object FishingParsers {
             ?: SkyBlockNumbers.normalizeItemId(name)
         return id.takeIf(String::isNotEmpty)?.let { Drop(it, amount) }
     }
+
+    fun knownItemId(name: String): String? = rareItemIds[name] ?: treasureItemIds[name]
 
     fun npcSellPrice(id: String): Double? = when {
         id == "RUSTY_COIN" -> 1_000.0

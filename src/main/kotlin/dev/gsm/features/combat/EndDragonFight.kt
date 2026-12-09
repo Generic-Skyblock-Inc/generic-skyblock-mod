@@ -152,7 +152,9 @@ internal object EndDragonFight : Feature(
                 ensureDragonStatsLoaded()
                 if (dragonStatsState == StatsState.LOADED && dragonStats.totalKills > 0) {
                     val prices = GsmMod.prices.currentSnapshot()
-                    val profit = dragonStats.profit(prices::unitPrice)
+                    val profit = dragonStats.profit(prices::unitPrice) { id ->
+                        prices.bazaar[id]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.unitPrice(id)
+                    }
                     add(dragonsLine(dragonStats.totalKills, profit))
                     add(HudText.line("Since rare drop", dragonStats.sinceUnique.toString(), HudText.AQUA))
                 }

@@ -45,8 +45,7 @@ internal object EconomyPrices {
         snapshot.bazaar[id]?.buyPrice?.let(::positivePrice) ?: snapshot.lowestBinQuote(id)
 
     fun sellValue(snapshot: Snapshot, id: String, npcPrice: Double?): Double? =
-        listOfNotNull(snapshot.bazaarSellQuote(id), snapshot.lowestBinQuote(id), npcPrice?.let(::positivePrice))
-            .maxOrNull()
+        listOfNotNull(snapshot.unitPrice(id), npcPrice?.let(::positivePrice)).maxOrNull()
 
     fun positivePrice(price: Double): Double? = price.takeIf { it > 0.0 && it.isFinite() }
 
