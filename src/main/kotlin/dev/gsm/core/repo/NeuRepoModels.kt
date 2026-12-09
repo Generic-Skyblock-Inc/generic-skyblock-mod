@@ -2,6 +2,7 @@ package dev.gsm.core.repo
 
 import dev.gsm.util.stripFormatting
 import java.net.URI
+import java.util.Locale
 
 data class NeuIngredient(val id: String, val count: Double) {
     val isCoins: Boolean get() = id == COINS
@@ -167,6 +168,23 @@ data class NeuPetNumbers(
         if (maxLevel <= minLevel) return high
         val t = ((level - minLevel).toDouble() / (maxLevel - minLevel)).coerceIn(0.0, 1.0)
         return low + (high - low) * t
+    }
+
+    fun fill(line: String, level: Int): String {
+        val stats = statPlaceholder.replace(line) { m -> stat(m.groupValues[1], level)?.let(::format) ?: m.value }
+        return otherPlaceholder.replace(stats) { m -> m.groupValues[1].toIntOrNull()?.let { other(it, level) }?.let(::format) ?: m.value }
+    }
+
+    private fun format(value: Double): String {
+        val rounded = kotlin.math.round(value)
+        if (kotlin.math.abs(value - rounded) < 0.005) return rounded.toLong().toString()
+        val pattern = if (kotlin.math.abs(value) < 1.0) "%.2f" else "%.1f"
+        return pattern.format(Locale.US, value).trimEnd('0').trimEnd('.')
+    }
+
+    private companion object {
+        val statPlaceholder = Regex("""\{([A-Za-z_]+)\}""")
+        val otherPlaceholder = Regex("""\{(\d+)\}""")
     }
 }
 

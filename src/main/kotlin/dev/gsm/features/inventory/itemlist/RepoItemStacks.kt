@@ -9,6 +9,7 @@ import dev.gsm.core.data.PriceService
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuItem
 import dev.gsm.core.repo.NeuItemOverlay
+import dev.gsm.core.repo.NeuPetNumbers
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.NpcSellPrices
@@ -56,24 +57,32 @@ internal object RepoItemStacks {
 
     private class Tooltip(
         val index: NeuRepoIndex, val id: String, val count: Double, val note: String?,
-        val prices: PriceService.Snapshot, val sellPrices: NpcSellPrices?, val advanced: Boolean, val lines: List<Component>,
+        val prices: PriceService.Snapshot, val sellPrices: NpcSellPrices?, val advanced: Boolean, val maxedPets: Boolean,
+        val lines: List<Component>,
     )
 
     private var lastTooltip: Tooltip? = null
 
     fun tooltip(index: NeuRepoIndex, id: String, count: Double = 1.0, note: String? = null): List<Component> {
         val advanced = Minecraft.getInstance().options.advancedItemTooltips
+        val maxedPets = Minecraft.getInstance().hasShiftDown()
         val prices = GsmMod.prices.currentSnapshot()
         val sellPrices = if (id == NeuIngredient.COINS) null else NeuRepo.npcSellPrices.value
         lastTooltip?.let {
             if (it.index === index && it.id == id && it.count == count && it.note == note && it.prices === prices &&
-                it.sellPrices === sellPrices && it.advanced == advanced) return it.lines
+                it.sellPrices === sellPrices && it.advanced == advanced && it.maxedPets == maxedPets) return it.lines
         }
         val lines = buildList {
             val item = index.item(id)
             when {
                 id == NeuIngredient.COINS -> add(Component.literal("coins").withStyle(ChatFormatting.GOLD))
                 item == null -> add(Component.literal(id).withStyle(ChatFormatting.RED))
+                ItemListLogic.isPet(item) -> {
+                    val pet = ItemListLogic.petPreview(item, ItemListLogic.petNumbers(index, item) ?: NeuPetNumbers(), maxedPets)
+                    add(Component.literal(pet.name))
+                    pet.lore.forEach { add(Component.literal(it)) }
+                    pet.maxLevel?.let { add(Component.literal("shift for lvl $it").withStyle(ChatFormatting.DARK_GRAY)) }
+                }
                 else -> {
                     val name = ItemListLogic.displayName(item)
                     val title = if (name == item.plainName) item.displayName else item.displayName.takeWhileFormatting() + name
@@ -92,7 +101,7 @@ internal object RepoItemStacks {
             }
             if (advanced) add(Component.literal(id).withStyle(ChatFormatting.DARK_GRAY))
         }
-        lastTooltip = Tooltip(index, id, count, note, prices, sellPrices, advanced, lines)
+        lastTooltip = Tooltip(index, id, count, note, prices, sellPrices, advanced, maxedPets, lines)
         return lines
     }
 

@@ -144,9 +144,6 @@ internal object ProfileItemStacks {
         return null
     }
 
-    private val petStatPlaceholder = Regex("""\{([A-Za-z_]+)\}""")
-    private val petOtherPlaceholder = Regex("""\{(\d+)\}""")
-
     internal fun resolvePetLore(neuLore: List<String>, numbers: NeuPetNumbers?, level: Int): List<String> {
         val out = ArrayList<String>()
         for (raw in neuLore.drop(1)) {
@@ -156,27 +153,12 @@ internal object ProfileItemStacks {
                 if (out.isNotEmpty() && out.last().isNotEmpty()) out += ""
                 continue
             }
-            var line = raw
-            if (numbers != null) {
-                line = petStatPlaceholder.replace(line) { m ->
-                    numbers.stat(m.groupValues[1], level)?.let(::formatPetNumber) ?: m.value
-                }
-                line = petOtherPlaceholder.replace(line) { m ->
-                    m.groupValues[1].toIntOrNull()?.let { numbers.other(it, level) }?.let(::formatPetNumber) ?: m.value
-                }
-            }
+            val line = numbers?.fill(raw, level) ?: raw
             if ('{' in line && '}' in line) continue
             out += line
         }
         while (out.isNotEmpty() && out.last().isEmpty()) out.removeLast()
         return out
-    }
-
-    private fun formatPetNumber(value: Double): String {
-        val rounded = kotlin.math.round(value)
-        if (kotlin.math.abs(value - rounded) < 0.005) return rounded.toLong().toString()
-        val pattern = if (kotlin.math.abs(value) < 1.0) "%.2f" else "%.1f"
-        return pattern.format(Locale.US, value).trimEnd('0').trimEnd('.')
     }
 
     internal fun synthesizedLore(extra: CompoundTag): List<String> {

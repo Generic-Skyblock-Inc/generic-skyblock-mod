@@ -115,17 +115,10 @@ internal class ItemCatalog(val index: NeuRepoIndex) {
             }
         }
         val built = index.items.values.map { item ->
-            val pet = petNumbersFor(item)
+            val pet = ItemListLogic.petNumbers(index, item)
             CatalogEntry(item, reforgeByStone[item.id].orEmpty(), pet)
         }
         ItemListLogic.sorted(built, ItemSort.NAME, emptySet())
-    }
-
-    private fun petNumbersFor(item: NeuItem): NeuPetNumbers? {
-        if (!item.plainName.contains("{LVL}") || ';' !in item.id) return null
-        val petType = item.id.substringBeforeLast(';')
-        val rarity = ItemListLogic.rarityOf(item.lore) ?: return null
-        return index.petNumbers[petType]?.get(rarity)
     }
 
     fun matching(
@@ -148,6 +141,8 @@ internal class ItemCatalog(val index: NeuRepoIndex) {
         return ItemListLogic.sorted(matches, sort, favourites, reversed, prices.byId)
     }
 }
+
+internal data class PetPreview(val name: String, val lore: List<String>, val maxLevel: Int?)
 
 internal data class ItemPage(val index: Int, val count: Int, val range: IntRange)
 
@@ -403,9 +398,27 @@ internal object ItemListLogic {
 
     private val rarityLine = Regex("""^(?:a )?(${SkyBlockRarity.LABEL_PATTERN})\b""")
     private val notRarity = Regex("""^RARE CROPS?$""")
+    const val PET_LEVEL = "{LVL}"
     private val levelPlaceholder = Regex("""\[Lvl \{LVL}]\s*""")
 
     fun cleanName(name: String): String = levelPlaceholder.replace(name, "")
+
+    fun isPet(item: NeuItem): Boolean = item.plainName.contains(PET_LEVEL) && ';' in item.id
+
+    fun petNumbers(index: NeuRepoIndex, item: NeuItem): NeuPetNumbers? {
+        if (!isPet(item)) return null
+        val rarity = rarityOf(item.lore) ?: return null
+        return index.petNumbers[item.id.substringBeforeLast(';')]?.get(rarity)
+    }
+
+    fun petPreview(item: NeuItem, numbers: NeuPetNumbers, maxed: Boolean): PetPreview {
+        val level = if (maxed) numbers.maxLevel else numbers.minLevel
+        return PetPreview(
+            name = item.displayName.replace(PET_LEVEL, level.toString()),
+            lore = item.lore.map { numbers.fill(it, level) },
+            maxLevel = numbers.maxLevel.takeUnless { maxed },
+        )
+    }
 
     fun displayName(item: NeuItem, rarity: String? = null): String {
         val name = cleanName(item.plainName).ifEmpty { item.id }
