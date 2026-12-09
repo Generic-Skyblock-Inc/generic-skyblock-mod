@@ -39,6 +39,9 @@ internal sealed interface HudWorld {
             return (listOf(Everywhere) + islandWorlds).filter { world -> widgets.any(world::shows) }
         }
 
+        fun here(island: SkyBlockIsland?, widgets: Collection<HudWidget>): HudWorld =
+            island?.let(::of)?.takeIf { it in available(widgets) } ?: Everywhere
+
         fun containing(widget: HudWidget, widgets: Collection<HudWidget>): HudWorld? =
             available(widgets).firstOrNull { it.shows(widget) }
     }

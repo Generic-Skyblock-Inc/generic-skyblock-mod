@@ -26,17 +26,19 @@ internal object Mayor : Feature(
     "mayor", "Mayor", "current mayor, perks and election timers", Category.EVENTS,
     defaultEnabled = true,
 ) {
+    private val showHud = group("Display") { toggle("show_hud", "Mayor HUD") }
     private val mayorHud = group("Display") {
         hud("mayor_hud", "Mayor", HudBounds(x = -8f, y = 170f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("mayor: Diana", " Mythological Ritual", "minister: Paul, EZPZ", "election opens: 2d 4h"))
+            listOf("mayor: Diana", " Mythological Ritual", "minister: Paul, EZPZ", "election opens: 2d 4h"), visibleWhen = showHud::value)
     }
-    private val showPerks = group("Display") { toggle("show_perks", "Show Perks", true) }
+    private val showPerks = group("Display") { toggle("show_perks", "Show Perks", true, visibleWhen = showHud::value) }
     private val hudIslands = group("Display") {
         multiSelect(
             "hud_islands",
             "HUD Islands",
             SkyBlockIsland.entries.filter { it != SkyBlockIsland.UNKNOWN }.map { it.displayName },
             emptySet(),
+            visibleWhen = showHud::value,
         ).describedAs("leave empty to show on every island")
     }
     private val jerryTimer = group("Jerry") {
@@ -138,7 +140,7 @@ internal object Mayor : Feature(
     }
 
     private fun hudLines(): List<HudLine> {
-        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
+        if (!showHud.value || !GsmMod.skyBlock.inSkyBlock) return emptyList()
         val allowed = hudIslands.value
         if (allowed.isNotEmpty() && GsmMod.skyBlock.island.displayName !in allowed) return emptyList()
         return MayorLogic.lines(snapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt.takeIf { jerryTimer.value }, nowMs(), showPerks.value)

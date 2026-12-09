@@ -43,7 +43,7 @@ internal object Sacks : Feature(
     private val showDisplay = group("Display") { toggle("display", "Show Display", true) }
     private val display = group("Display") {
         hud("hud", "Sack Display", HudBounds(x = 8f, y = 114f),
-            listOf("Enchanted Coal: 1,280 (2.9K)", "Hard Stone: 52,331 (1.1K)", "Total: 4K"))
+            listOf("Enchanted Coal: 1,280 (2.9K)", "Hard Stone: 52,331 (1.1K)", "Total: 4K"), visibleWhen = { showDisplay.value })
     }
     private val maxItems = group("Display") {
         slider("max_items", "Max Items Shown", 10.0, 1.0..30.0, visibleWhen = { showDisplay.value })

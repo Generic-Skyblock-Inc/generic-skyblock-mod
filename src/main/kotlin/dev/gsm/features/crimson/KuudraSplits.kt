@@ -1,6 +1,7 @@
 package dev.gsm.features.crimson
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.feature.Category
@@ -33,7 +34,7 @@ internal object KuudraSplits : Feature(
     private const val BOSS_HEALTH_COLOR = HudText.RED
 
     private val hudPosition = hud(
-        "splits_position", "Kuudra Splits", HudBounds(x = 8f, y = 8f),
+        "splits_position", "Kuudra Splits", HudBounds(x = -8f, y = 0f, anchor = HudAnchor.CENTER_RIGHT),
         listOf("Phase: Build, 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72%, 3 building", "FRESH 8.2s, 2 active"),
     )
     private val phaseAlerts = group("Alerts") { toggle("phase_alerts", "Phase Alerts", true) }

@@ -29,7 +29,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     private val display = hud("hud", "Quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
         listOf("quiver: flint arrow x1,234"))
     private val poisonDisplay = hud("poison_hud", "Arrow Poison", HudBounds(x = 0f, y = -92f, anchor = HudAnchor.BOTTOM_CENTER),
-        listOf("toxic poison x64", "twilight poison x32"))
+        listOf("toxic poison x64", "twilight poison x32"), visibleWhen = { showPoison.value })
     private val showPoison = toggle("arrow_poison", "Arrow Poison HUD", true).describedAs("toxic and twilight poison in your inventory")
     private val onlyWithBow = toggle("only_with_bow", "Only While Holding a Bow", true)
     private val noArrowsAlert = toggle("no_arrows_alert", "No Arrows Alert", true)

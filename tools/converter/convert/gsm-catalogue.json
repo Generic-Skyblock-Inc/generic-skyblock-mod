@@ -6965,7 +6965,19 @@
             "category": "RENDER",
             "defaultEnabled": false,
             "toggleable": true,
-            "settings": []
+            "settings": [
+                {
+                    "id": "mode",
+                    "name": "Mode",
+                    "kind": "dropdown",
+                    "default": "Ambient",
+                    "options": [
+                        "Ambient",
+                        "Gamma",
+                        "Potion"
+                    ]
+                }
+            ]
         },
         {
             "id": "galatea",
@@ -7352,6 +7364,13 @@
                     "kind": "color",
                     "default": 5636095,
                     "alpha": false
+                },
+                {
+                    "id": "class_colors",
+                    "name": "Class Colors in Dungeons",
+                    "kind": "toggle",
+                    "description": "teammates get their class color",
+                    "default": true
                 }
             ]
         },
@@ -9544,6 +9563,13 @@
             "defaultEnabled": true,
             "toggleable": true,
             "settings": [
+                {
+                    "id": "show_hud",
+                    "name": "Mayor HUD",
+                    "kind": "toggle",
+                    "group": "Display",
+                    "default": false
+                },
                 {
                     "id": "mayor_hud",
                     "name": "Mayor",
@@ -16499,16 +16525,6 @@
                     "name": "Lookup Key",
                     "kind": "keybind",
                     "default": "key.keyboard.f1"
-                },
-                {
-                    "id": "wiki",
-                    "name": "Wiki",
-                    "kind": "dropdown",
-                    "default": "Official",
-                    "options": [
-                        "Official",
-                        "Community"
-                    ]
                 }
             ]
         },

@@ -113,7 +113,7 @@ patcherCoordsWaypoint (enabled, color, duration): newly mapped -> waypoints[on, 
 not mapped: taming sixty helper, other tab completions, reverse party transfer, short party commands, party kick reason, warp shortcuts, command cooldown fixes, other party commands, minion name, upgrade helper, last clicked, emptied time, xp and inferno options, stranded, area navigation list and titles, effect expire warnings, other particle hiders, theodolite circles, trapper warp and accept key and cooldown, teleport pads, quick mod menu switch, highlight party members, bits features, enchanted clock, century party and fruit bowl highlighters, cake soul alert, frog mask, colorful tooltips, glowing dropped items, boop party, auto join skyblock (automation), hideTemporaryArmorStands, brewing stand overlay, skyblock xp bar, xp in inventory, color month names, CH join, movement speed, server restart title, limbo time, lesser orb hider, roman numerals, charge bottle, hideFarEntities, last storage, custom todos, spider relic pathfinder, gfs piggy bank, user luck, npc day limit, coral fish, ex coop, click and particle fixes, tracker global settings
 
 == gui ==
-mayorOverlay (enabled, showPerks, position): mapped -> mayor[on, show_perks, mayor_hud]
+mayorOverlay (enabled, showPerks, position): mapped -> mayor[on + show_hud, show_perks, mayor_hud]
 tpsDisplay + position: mapped -> lag_meter[on, hud]
 tabWidget.enabled + display: newly mapped -> tab_hud[on, widgets], only when every shown widget is one of Profile, Players, Pet, Stats, Collection (otherwise SkyHanni keeps drawing the widgets gsm lacks)
 customScoreboard.* and timeFormat24h: mapped -> custom_scoreboard[...] (SkyHanni moved the scoreboard to its own mod, the rules only fire for older configs)

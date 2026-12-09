@@ -19,7 +19,11 @@ class HudWidget internal constructor(
     val islands: Set<SkyBlockIsland> = feature.islands,
 ) {
     val id: String = "${feature.id}.${setting.id}"
+    val label: String get() = (if (feature.settings.count { it is HudElementSetting } > 1) setting.name else feature.name).trimEnd('.')
+
+    val shown: Boolean get() = feature.enabled && setting.visibleWhen()
+    val offInSettings: Boolean get() = feature.enabled && !setting.visibleWhen()
 
     internal fun matchesEditorFilters(enabledOnly: Boolean, world: HudWorld?) =
-        (!enabledOnly || feature.enabled) && (world == null || world.shows(this))
+        (!enabledOnly || shown) && (world == null || world.shows(this))
 }

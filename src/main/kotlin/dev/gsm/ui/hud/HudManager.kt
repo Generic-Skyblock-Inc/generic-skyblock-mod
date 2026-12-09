@@ -109,7 +109,7 @@ object HudManager {
 
     private data class LayoutItem(val widget: HudWidget, val bounds: HudBounds, val rect: HudRect, val enabled: Boolean) {
         fun matches(placement: Placement): Boolean =
-            widget === placement.widget && bounds == placement.bounds && rect == placement.rect && enabled == widget.feature.enabled
+            widget === placement.widget && bounds == placement.bounds && rect == placement.rect && enabled == widget.shown
     }
 
     private data class LayoutResult(val context: LayoutContext, val items: List<LayoutItem>, val rects: List<HudRect>)
@@ -214,7 +214,7 @@ object HudManager {
             } else {
                 arrangeWithReservations(placements, viewport, vanillaSidebar)
             }
-            val items = placements.map { LayoutItem(it.widget, it.bounds, it.rect, it.widget.feature.enabled) }
+            val items = placements.map { LayoutItem(it.widget, it.bounds, it.rect, it.widget.shown) }
             lastLayout = LayoutResult(context, items, resolved)
             resolved
         }
@@ -248,13 +248,13 @@ object HudManager {
     ): List<HudRect> {
         val (fixed, flowing) = placements.filter { it.widget.layoutRole != HudLayoutRole.OVERLAY }.partition {
             it.widget.setting === pinned || it.bounds != it.widget.setting.defaultValue ||
-                (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.feature.enabled)
+                (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.shown)
         }
         val obstacles = listOfNotNull(vanillaSidebar).map(::HudOccupant) +
             fixed.map { HudOccupant(reserved(it), it.widget.islands) }
         val slots = flowing.map { HudLayoutSlot(reserved(it), HudPush.awayFrom(it.bounds.anchor), it.widget.islands) }
         val arranged = HudLayoutMath.arrange(slots, obstacles, viewport, HudLayoutMath.WIDGET_GAP,
-            priority = { index -> if (flowing[index].widget.feature.enabled) 0 else 1 },
+            priority = { index -> if (flowing[index].widget.shown) 0 else 1 },
             mayShiftColumns = { true },
         )
         val shifted = flowing.indices.associate { index ->
@@ -321,6 +321,7 @@ object HudManager {
 
     internal fun placements(
         viewport: HudSize, preview: Boolean, style: HudStyle, enabledOnly: Boolean = false, worldFilter: HudWorld? = null,
+        pinned: HudElementSetting? = null,
     ): MutableList<Placement> {
         val client = Minecraft.getInstance()
         val font = client.font
@@ -340,9 +341,8 @@ object HudManager {
             { font.width(it).toFloat() }
         }
         return widgets.values.mapNotNullTo(ArrayList()) { widget ->
-            val feature = widget.feature
-            if (preview && !widget.matchesEditorFilters(enabledOnly, worldFilter)) return@mapNotNullTo null
-            if (!preview && (!feature.enabled || (widget.islands.isNotEmpty() && island !in widget.islands))) {
+            if (preview && widget.setting !== pinned && !widget.matchesEditorFilters(enabledOnly, worldFilter)) return@mapNotNullTo null
+            if (!preview && (!widget.shown || (widget.islands.isNotEmpty() && island !in widget.islands))) {
                 preparedContent.remove(widget)
                 return@mapNotNullTo null
             }
@@ -390,7 +390,7 @@ object HudManager {
             SkijaHudText.clearLayer()
         }
         for (placement in batches.native) {
-            placement.draw(graphics, font, style, dimmed = preview && !placement.widget.feature.enabled)
+            placement.draw(graphics, font, style, dimmed = preview && !placement.widget.shown)
         }
     }
 

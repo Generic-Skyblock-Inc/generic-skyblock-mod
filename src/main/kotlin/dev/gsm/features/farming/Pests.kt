@@ -27,7 +27,8 @@ internal object Pests : Feature(
 ) {
     private val showHud = group("HUD") { toggle("pest_hud", "Pests and Sprays HUD", true) }
     private val display = group("HUD") {
-        hud("pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"))
+        hud("pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"),
+            visibleWhen = showHud::value)
     }
     private val showBaitType = group("HUD") { toggle("show_bait_type", "Show Spray Bait Targets", true) { showHud.value } }
     private val alerts = group("Alerts") {
@@ -59,7 +60,7 @@ internal object Pests : Feature(
     private val profitHud = group("Profit") {
         hud("pest_profit", "Pest Profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
             "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
-        ))
+        ), visibleWhen = trackProfit::value)
     }
     private val profitRows = group("Profit") { slider("rows", "Items Shown", 8.0, 1.0..30.0) { trackProfit.value } }
     private val hideDropChat = group("Profit") { toggle("hide_chat", "Hide Pest Drop Chat") { trackProfit.value } }

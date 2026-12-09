@@ -185,7 +185,7 @@ internal object SkijaHudText {
         for (placement in placements) {
             val layer = layers.getOrPut(placement.widget) { PlacedLayer(SkijaSurface("hud_text/${layerSerial++}")) }
             layer.used = true
-            val dimmed = preview && !placement.widget.feature.enabled
+            val dimmed = preview && !placement.widget.shown
             if (layer.key != key || layer.entry?.matches(placement, preview) != true) {
                 val rect = placement.rect
                 val padding = PLACEMENT_PADDING * placement.scale * guiScale

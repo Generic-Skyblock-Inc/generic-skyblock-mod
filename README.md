@@ -43,7 +43,7 @@
 * right control opens the launcher, search features, warps and commands
 * every command is under `/gsm`, `/gsm help` lists them all and `/gsm help wp` shows one
 * `/gsm nav <npc>` draws a path to an npc
-* `/gsm hud` lets you move hud widgets and filter them by world
+* `/gsm hud` lets you move hud widgets, turn them on or off and filter them by world
 * `/gsm pv [name]` shows someones skyblock profile
 * `/gsm wp edit` waypoint editor: groups, routes, import and export
 * `/gsm remind 1h30m text` sets a reminder

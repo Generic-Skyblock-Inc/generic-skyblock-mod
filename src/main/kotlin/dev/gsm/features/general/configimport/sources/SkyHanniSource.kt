@@ -761,7 +761,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("inventory.chocolateFactory.chocolateShopPrice.enabled", "chocolate_factory.shop_price"))
         add(r("inventory.chocolateFactory.chocolateUpgradeWarnings.upgradeWarning", "chocolate_factory.upgrade_ready_alert"))
         add(r("inventory.chocolateFactory.rabbitWarning.rabbitWarningLevel", "chocolate_factory.stray_rabbit_alert", noneOf("NONE")))
-        add(r("gui.mayorOverlay.enabled", "mayor"))
+        addAll(section("gui.mayorOverlay.enabled", "mayor", "show_hud"))
         add(r("gui.mayorOverlay.showPerks", "mayor.show_perks"))
 
         add(r("inventory.customWardrobe.enabled", "custom_wardrobe"))

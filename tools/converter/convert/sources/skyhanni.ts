@@ -623,7 +623,7 @@ const rules: Rule[] = [
   r("inventory.chocolateFactory.chocolateShopPrice.enabled", "chocolate_factory.shop_price"),
   r("inventory.chocolateFactory.chocolateUpgradeWarnings.upgradeWarning", "chocolate_factory.upgrade_ready_alert"),
   r("inventory.chocolateFactory.rabbitWarning.rabbitWarningLevel", "chocolate_factory.stray_rabbit_alert", noneOf("NONE")),
-  r("gui.mayorOverlay.enabled", "mayor"),
+  ...section("gui.mayorOverlay.enabled", "mayor", "show_hud"),
   r("gui.mayorOverlay.showPerks", "mayor.show_perks"),
 
   // ---- inventory and gui ----

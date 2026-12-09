@@ -5,7 +5,7 @@ import dev.gsm.ui.skija.popupBounds
 import kotlin.math.abs
 
 internal enum class HudDockAction(val width: Float) {
-    WORLD(136f), FILTER(76f), GRID(28f), UNDO(28f), RESET(28f), HELP(28f), DONE(54f),
+    WORLD(136f), FILTER(76f), WIDGETS(28f), GRID(28f), UNDO(28f), RESET(28f), HELP(28f), DONE(54f),
 }
 
 internal data class HudToolbarLayout(val bar: UiRect, val controls: Map<HudDockAction, UiRect>) {
@@ -84,7 +84,7 @@ internal data class HudToolbarLayout(val bar: UiRect, val controls: Map<HudDockA
 }
 
 internal enum class HudInspectorAction(val width: Float) {
-    SMALLER(24f), LARGER(24f), TOGGLE(32f), SETTINGS(24f),
+    SMALLER(22f), LARGER(22f), RESET(22f), TOGGLE(32f), SETTINGS(22f),
 }
 
 internal data class HudInspectorLayout(
@@ -104,7 +104,7 @@ internal data class HudInspectorLayout(
             val area = screen.inset(GAP)
             val actions = HudInspectorAction.entries.filter { toggleable || it != HudInspectorAction.TOGGLE }
             val controlsWidth = actions.fold(0f) { width, action -> width + action.width } + CONTROL_GAP * (actions.size - 1)
-            for (width in listOf(minOf(256f, area.w), minOf(136f, area.w)).distinct()) {
+            for (width in listOf(minOf(256f, area.w), minOf(146f, area.w)).distinct()) {
                 val compact = width - controlsWidth - PADDING * 3 < 94f
                 val height = if (compact) 68f else 44f
                 if (width < controlsWidth + PADDING * 2 || area.h < height) continue

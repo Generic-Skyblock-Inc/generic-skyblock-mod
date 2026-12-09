@@ -76,7 +76,7 @@ internal object TrophyFish : Feature(
         hud("trophy_hud", "Trophy Fish Session", HudBounds(x = 8f, y = 8f), listOf(
             "Session total: 9", "Diamond: 1   Gold: 1", "Silver: 3   Bronze: 4",
             "Last catch: Blobfish (Diamond)", "Unique fish: 5", "Since Golden Fish / Diamond: 0",
-        ))
+        ), visibleWhen = sessionTracker::value)
     }
     private val hideEmptySession = group("Session") { toggle("hide_empty_trophy_hud", "Hide When Empty", true) }
     private val onlyWhenFishing = group("Session") { toggle("only_when_fishing", "Only Show While Fishing") }

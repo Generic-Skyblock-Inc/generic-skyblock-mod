@@ -1,6 +1,7 @@
 package dev.gsm.ui.hud
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.ui.screen.GsmConfigScreen
@@ -43,10 +44,15 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private var dragging: Drag? = null
     private var snap: HudSnap? = null
     private var enabledOnly = rememberedEnabledOnly
-    private var worldFilter = rememberedWorldFilter
+    private var worldFilter: HudWorld? = when (val picked = rememberedWorldFilter) {
+        null -> HudWorld.here(GsmMod.skyBlock.island.takeIf { GsmMod.skyBlock.inSkyBlock }, HudManager.registeredWidgets)
+        else -> picked.world
+    }
     private val worldsByLabel = HudWorld.available(HudManager.registeredWidgets).associateBy { it.label }
     private var worldDropdown: DropdownPopup? = null
     private var worldPopupBox: UiRect? = null
+    private var widgetList: HudWidgetList? = null
+    private var widgetListBox: UiRect? = null
     private var shortcutsOpen = false
     private var shortcutsBox: UiRect? = null
     private var shortcutsOffset = 0
@@ -54,7 +60,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private var dockOpacity = 1f
     private var gridVisible = false
 
-    private val popupOpen get() = worldDropdown != null || shortcutsOpen
+    private val popupOpen get() = worldDropdown != null || widgetList != null || shortcutsOpen
     private var placements = emptyList<HudManager.Placement>()
     private val undo = ArrayDeque<Map<HudElementSetting, BoundsEdit>>()
     private var saveAt: Long? = null
@@ -62,7 +68,6 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
 
     init {
         HudManager.registeredWidgets.firstOrNull { it.setting === focus }?.let { widget ->
-            if (!widget.feature.enabled) enabledOnly = false
             if (!widget.matchesEditorFilters(enabledOnly = false, worldFilter)) {
                 worldFilter = HudWorld.containing(widget, HudManager.registeredWidgets)
             }
@@ -73,7 +78,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         val style = HudManager.style()
         val viewport = viewport()
         val drag = dragging
-        val measured = HudManager.placements(viewport, preview = true, style, enabledOnly, worldFilter)
+        val measured = HudManager.placements(viewport, preview = true, style, enabledOnly, worldFilter, pinned = selected)
         if (drag != null) {
             val index = measured.indexOfFirst { drag.setting === it.widget.setting && drag.initial == it.bounds }
             if (index >= 0) {
@@ -104,6 +109,10 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
 
         if (gridVisible) drawGrid(draw, screen)
         drawGuides(draw, screen)
+        if (dragging == null) {
+            placements.filter { it !== hovered && it !== selectedPlacement }
+                .forEach { draw.border(it.rect.uiRect().inset(-3f), RESTING_FRAME, UiTheme.markRadius) }
+        }
         if (hovered != null && hovered !== selectedPlacement) {
             drawWidgetFrame(draw, hovered.rect.uiRect(), selected = false)
         }
@@ -112,7 +121,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         }
         if (placements.isEmpty()) {
             val hiddenByFilter = enabledOnly && HudManager.registeredWidgets.any { it.matchesEditorFilters(enabledOnly = false, worldFilter) }
-            val empty = if (hiddenByFilter) "no enabled hud widgets, press f to show all" else "no hud widgets"
+            val empty = if (hiddenByFilter) "no hud widgets on here, press w to turn some on" else "no hud widgets"
             draw.centered(empty, screen, UiTheme.text)
         }
 
@@ -127,6 +136,9 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         try {
             draw.canvas.scale(chromeScale, chromeScale)
             val chrome = draw.scaled(chromeScale)
+            if (hovered != null && hovered !== selectedPlacement && !popupOpen) {
+                drawWidgetTag(chrome, chromeScreen, hovered.rect.uiRect().scaled(1f / chromeScale), hovered.widget.label)
+            }
             chrome.withHoverSuppressed(popupOpen || dragging != null) {
                 if (dockOpacity > 0f) {
                     if (dockOpacity < 1f) chrome.canvas.saveLayerAlpha(toolbar.bar.inset(-24f).rect, (dockOpacity * 255).roundToInt())
@@ -139,7 +151,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
                 if (inspector != null && selectedPlacement != null) drawInspector(chrome, inspector, selectedPlacement)
             }
             drawSaveFailure(chrome, chromeScreen, toolbar)
-            if (popupOpen) drawPopup(chrome, chromeScreen, toolbar)
+            if (popupOpen) drawPopup(chrome, chromeScreen, toolbar, seconds)
             else if (dragging == null) drawControlTooltip(chrome, chromeScreen, toolbar, inspector)
         } finally {
             draw.canvas.restore()
@@ -179,6 +191,17 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         draw.border(frame, if (selected) UiTheme.accent else UiTheme.secondary, UiTheme.markRadius)
     }
 
+    private fun drawWidgetTag(draw: UiDraw, screen: UiRect, widget: UiRect, label: String) {
+        val width = minOf(SkijaFonts.measureWidth(label, UiTheme.smallSize) + 14f, screen.w - 8f)
+        val height = 18f
+        val x = widget.x.coerceIn(screen.x + 4f, maxOf(screen.x + 4f, screen.right - width - 4f))
+        val above = widget.y - height - 6f
+        val y = if (above >= screen.y + 4f) above else minOf(widget.bottom + 6f, screen.bottom - height - 4f)
+        val tag = UiRect(x, y, width, height)
+        draw.panel(tag, UiTheme.popup, UiTheme.markRadius)
+        draw.text(label, tag.x + 7f, tag.cy, UiTheme.text, UiTheme.smallSize, tag.w - 14f)
+    }
+
     private fun drawToolbar(draw: UiDraw, toolbar: HudToolbarLayout) {
         draw.shadow(toolbar.bar)
         draw.panel(toolbar.bar, UiTheme.panel)
@@ -190,6 +213,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
                     draw.text(worldFilterLabel(), box.x + 9f, box.cy, maxWidth = box.w - 27f)
                 }
                 HudDockAction.FILTER -> draw.button(box, if (enabledOnly) "Enabled" else "All HUDs", active = enabledOnly)
+                HudDockAction.WIDGETS -> drawIconButton(draw, box, UiIcon.EYE, active = widgetList != null)
                 HudDockAction.GRID -> drawIconButton(draw, box, UiIcon.GRID, active = gridVisible)
                 HudDockAction.UNDO -> drawIconButton(draw, box, UiIcon.UNDO, enabled = undo.isNotEmpty())
                 HudDockAction.RESET -> drawIconButton(draw, box, UiIcon.RESET)
@@ -213,15 +237,17 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private fun drawInspector(draw: UiDraw, layout: HudInspectorLayout, placement: HudManager.Placement) {
         draw.shadow(layout.panel)
         draw.panel(layout.panel, UiTheme.panel)
-        val enabled = placement.widget.feature.enabled
+        val enabled = placement.widget.shown
         val info = layout.info
-        draw.text(placementName(placement), info.x, info.cy - 8f, if (enabled) UiTheme.text else UiTheme.secondary,
+        draw.text(placement.widget.label, info.x, info.cy - 8f, if (enabled) UiTheme.text else UiTheme.secondary,
             maxWidth = info.w, strong = true)
         draw.text(placementDetail(placement), info.x, info.cy + 8f, UiTheme.muted, UiTheme.smallSize, info.w, mono = true)
         for ((action, box) in layout.controls) {
             when (action) {
                 HudInspectorAction.SMALLER -> draw.button(box, "−")
                 HudInspectorAction.LARGER -> draw.button(box, "+")
+                HudInspectorAction.RESET -> drawIconButton(draw, box, UiIcon.RESET,
+                    enabled = placement.widget.setting.bounds != placement.widget.setting.defaultValue)
                 HudInspectorAction.TOGGLE -> draw.button(box, if (enabled) "On" else "Off", active = enabled)
                 HudInspectorAction.SETTINGS -> drawIconButton(draw, box, UiIcon.SETTINGS)
             }
@@ -236,6 +262,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
                 SkijaFonts.measureWidth(it, UiTheme.bodySize) > toolbar[HudDockAction.WORLD].w - 27f
             }
             HudDockAction.FILTER -> if (enabledOnly) "Show All Widgets" else "Show Enabled Widgets"
+            HudDockAction.WIDGETS -> "Widget List"
             HudDockAction.GRID -> "Toggle Grid"
             HudDockAction.UNDO -> "Undo"
             HudDockAction.RESET -> if (worldFilter == null) "Reset All Widgets" else "Reset Visible Widgets"
@@ -243,6 +270,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             HudDockAction.DONE, null -> when (widgetAction) {
                 HudInspectorAction.SMALLER -> "Scale Down"
                 HudInspectorAction.LARGER -> "Scale Up"
+                HudInspectorAction.RESET -> "Reset Position"
                 HudInspectorAction.TOGGLE -> "Toggle Widget"
                 HudInspectorAction.SETTINGS -> "Settings"
                 null -> null
@@ -265,11 +293,15 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         draw.centered(saveFailure, notice, UiTheme.error, UiTheme.smallSize)
     }
 
-    private fun drawPopup(draw: UiDraw, screen: UiRect, toolbar: HudToolbarLayout) {
+    private fun drawPopup(draw: UiDraw, screen: UiRect, toolbar: HudToolbarLayout, seconds: Float) {
         val area = hudEditorPopupArea(screen, toolbar.bar)
         worldDropdown?.let { popup ->
             val anchor = hudEditorPopupAnchor(toolbar.bar, toolbar[HudDockAction.WORLD])
             worldPopupBox = popup.draw(draw, anchor, area, minWidth = WORLD_POPUP_WIDTH)
+        }
+        widgetList?.let { list ->
+            val anchor = hudEditorPopupAnchor(toolbar.bar, toolbar[HudDockAction.WIDGETS])
+            widgetListBox = list.draw(draw, anchor, area, selectedWidget(), seconds)
         }
         if (!shortcutsOpen) return
         val anchor = hudEditorPopupAnchor(toolbar.bar, toolbar[HudDockAction.HELP])
@@ -296,12 +328,6 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         }
     }
 
-    private fun placementName(placement: HudManager.Placement): String {
-        val feature = placement.widget.feature
-        val name = if (feature.settings.count { it is HudElementSetting } > 1) placement.widget.setting.name else feature.name
-        return name.trimEnd('.')
-    }
-
     private fun placementDetail(placement: HudManager.Placement): String {
         val scaleText = String.format(Locale.ROOT, "%.2f", placement.scale).trimEnd('0').trimEnd('.')
         return "${placement.rect.x.roundToInt()}, ${placement.rect.y.roundToInt()}  ${scaleText}x"
@@ -323,6 +349,16 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             }
             return true
         }
+        widgetList?.let { list ->
+            val scale = chromeScale()
+            val popupX = x / scale
+            val popupY = y / scale
+            if (widgetListBox?.contains(popupX, popupY) != true) closeWidgetList()
+            else if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+                list.hit(popupX, popupY)?.let(::useWidgetListHit)
+            }
+            return true
+        }
         val scale = chromeScale()
         val chromeX = x / scale
         val chromeY = y / scale
@@ -338,7 +374,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         val hit = at(x, y)
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             if (onChrome(chromeX, chromeY, toolbar, inspector) || hit == null) return false
-            toggleWidget(hit)
+            toggleWidget(hit.widget)
             return true
         }
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
@@ -348,7 +384,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             action != null -> activateDock(action)
             widgetAction != null && placement != null -> activateInspector(widgetAction, placement)
             onChrome(chromeX, chromeY, toolbar, inspector) -> Unit
-            hit != null && doubleClick && previousWidget === hit.widget.setting -> openSettings(hit)
+            hit != null && doubleClick && previousWidget === hit.widget.setting -> openSettings(hit.widget)
             hit != null -> {
                 val setting = hit.widget.setting
                 lastClickedWidget = setting
@@ -364,6 +400,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         when (action) {
             HudDockAction.WORLD -> openWorldDropdown()
             HudDockAction.FILTER -> setEnabledOnly(!enabledOnly)
+            HudDockAction.WIDGETS -> openWidgetList()
             HudDockAction.GRID -> toggleGrid()
             HudDockAction.UNDO -> undoBounds()
             HudDockAction.RESET -> reset(editableSettings())
@@ -376,18 +413,20 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         when (action) {
             HudInspectorAction.SMALLER -> scaleWidget(placement, -.1f)
             HudInspectorAction.LARGER -> scaleWidget(placement, .1f)
-            HudInspectorAction.TOGGLE -> toggleWidget(placement)
-            HudInspectorAction.SETTINGS -> openSettings(placement)
+            HudInspectorAction.RESET -> reset(listOf(placement.widget.setting))
+            HudInspectorAction.TOGGLE -> toggleWidget(placement.widget)
+            HudInspectorAction.SETTINGS -> openSettings(placement.widget)
         }
     }
 
-    private fun openSettings(placement: HudManager.Placement) {
-        minecraft.gui.setScreen(GsmConfigScreen(this, placement.widget.feature))
+    private fun openSettings(widget: HudWidget) {
+        minecraft.gui.setScreen(GsmConfigScreen(this, widget.feature))
     }
 
-    private fun toggleWidget(placement: HudManager.Placement) {
-        selected = placement.widget.setting
-        val feature = placement.widget.feature
+    private fun toggleWidget(widget: HudWidget) {
+        if (widget.offInSettings) return openSettings(widget)
+        selected = widget.setting
+        val feature = widget.feature
         if (!feature.toggleable) return
         feature.enabled = !feature.enabled
         saveAt = nowMs()
@@ -430,6 +469,11 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         worldDropdown?.let { popup ->
             val scale = chromeScale()
             if (worldPopupBox?.contains(x.toFloat() / scale, y.toFloat() / scale) == true) popup.scroll(scrollY)
+            return true
+        }
+        widgetList?.let { list ->
+            val scale = chromeScale()
+            if (widgetListBox?.contains(x.toFloat() / scale, y.toFloat() / scale) == true) list.scroll(scrollY)
             return true
         }
         val scale = chromeScale()
@@ -486,6 +530,16 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             }
             return true
         }
+        widgetList?.let { list ->
+            when {
+                event.isEscape || event.key() == InputConstants.KEY_W -> closeWidgetList()
+                event.isConfirmation -> list.focusedWidget?.let(::selectWidget)
+                event.key() == InputConstants.KEY_SPACE -> list.focusedWidget?.let(::toggleWidget)
+                event.key() == InputConstants.KEY_UP -> list.move(-1)
+                event.key() == InputConstants.KEY_DOWN -> list.move(1)
+            }
+            return true
+        }
         if (shortcutsOpen) {
             when {
                 event.isEscape || event.key() == InputConstants.KEY_H -> closeShortcuts()
@@ -514,6 +568,10 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         }
         if (event.key() == InputConstants.KEY_I) {
             openWorldDropdown()
+            return true
+        }
+        if (event.key() == InputConstants.KEY_W) {
+            openWidgetList()
             return true
         }
         if (event.key() == InputConstants.KEY_R && event.hasShiftDown()) {
@@ -599,10 +657,34 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         worldPopupBox = null
     }
 
+    private fun openWidgetList() {
+        widgetList = HudWidgetList(HudManager.registeredWidgets.filter { it.matchesEditorFilters(enabledOnly = false, worldFilter) })
+    }
+
+    private fun closeWidgetList() {
+        widgetList = null
+        widgetListBox = null
+    }
+
+    private fun useWidgetListHit(hit: HudWidgetList.Hit) {
+        when (hit.part) {
+            HudWidgetList.Part.ROW -> selectWidget(hit.widget)
+            HudWidgetList.Part.TOGGLE -> toggleWidget(hit.widget)
+            HudWidgetList.Part.SETTINGS -> openSettings(hit.widget)
+        }
+    }
+
+    private fun selectWidget(widget: HudWidget) {
+        closeWidgetList()
+        selected = widget.setting
+    }
+
+    private fun selectedWidget() = HudManager.registeredWidgets.firstOrNull { it.setting === selected }
+
     private fun chooseWorld(option: String) {
         closeWorldDropdown()
         worldFilter = worldsByLabel[option]
-        rememberedWorldFilter = worldFilter
+        rememberedWorldFilter = PickedWorld(worldFilter)
         applyFilters()
     }
 
@@ -612,7 +694,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             finishDrag()
             clearSelection()
         }
-        placements = placements.filter { it.widget.matchesEditorFilters(enabledOnly, worldFilter) }
+        placements = placements.filter { it.widget.setting === selected || it.widget.matchesEditorFilters(enabledOnly, worldFilter) }
     }
 
     private fun clearSelection() {
@@ -695,6 +777,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     override fun resize(width: Int, height: Int) {
         finishDrag()
         closeWorldDropdown()
+        closeWidgetList()
         closeShortcuts()
         dockOpacity = 1f
         placements = emptyList()
@@ -731,9 +814,11 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     }
     private fun HudRect.uiRect() = UiRect(x, y, width, height)
 
+    private data class PickedWorld(val world: HudWorld?)
+
     private companion object {
         var rememberedEnabledOnly = true
-        var rememberedWorldFilter: HudWorld? = null
+        var rememberedWorldFilter: PickedWorld? = null
         const val ALL_WORLDS = "All Worlds"
         const val WORLD_POPUP_WIDTH = 180f
         const val saveFailure = "couldnt save hud changes"
@@ -743,11 +828,13 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             UiHint("shift+arrows", "nudge 5 px"), UiHint("shift+drag", "skip snap"),
             UiHint("right click", "on or off"), UiHint("double click", "settings"),
             UiHint("g", "toggle grid"), UiHint("f", "filter widgets"), UiHint("i", "filter worlds"),
+            UiHint("w", "widget list"), UiHint("space", "on or off in list"),
             UiHint("r", "reset widget"), UiHint("shift+r", "reset visible"),
             UiHint("ctrl+z", "undo"), UiHint("esc", "cancel or close"),
         )
         const val UNDO_LIMIT = 32
         const val GRID_COLOR = 0x2CAEC1DE
+        const val RESTING_FRAME = 0x30FFFFFF
         const val HOTBAR_CLEARANCE = 44f
     }
 }
