@@ -33,6 +33,7 @@ internal sealed interface LaunchRow {
 
 internal object LauncherSearch {
     const val FREQUENT_LIMIT = 6
+    const val FREQUENT_MIN_SCORE = LaunchUses.USE / 2
     const val NUMBERED = 9
 
     fun rows(entries: List<LaunchEntry>, query: String, uses: Map<String, Int>, hereLabel: String?): List<LaunchRow> {
@@ -57,7 +58,7 @@ internal object LauncherSearch {
     }
 
     private fun browse(entries: List<LaunchEntry>, uses: Map<String, Int>, hereLabel: String?): List<Pair<String?, List<LaunchEntry>>> {
-        val frequent = entries.filter { (uses[it.id] ?: 0) > 0 }
+        val frequent = entries.filter { (uses[it.id] ?: 0) >= FREQUENT_MIN_SCORE }
             .sortedWith(compareByDescending<LaunchEntry> { uses.getValue(it.id) }.thenBy { it.title })
             .take(FREQUENT_LIMIT)
         val shown = frequent.mapTo(HashSet()) { it.id }
@@ -90,7 +91,7 @@ internal object LauncherSearch {
     }
 
     private fun bonus(entry: LaunchEntry, uses: Map<String, Int>): Int =
-        (if (entry.here) 60 else 0) + minOf(uses[entry.id] ?: 0, 20) * 5 - if (entry.kind == LaunchKind.SETTING) 50 else 0
+        (if (entry.here) 60 else 0) + minOf(uses[entry.id] ?: 0, 20 * LaunchUses.USE) * 5 / LaunchUses.USE - if (entry.kind == LaunchKind.SETTING) 50 else 0
 
     fun words(text: String): List<String> = text.lowercase().split(wordBreak).filter(String::isNotEmpty)
 
@@ -135,12 +136,15 @@ internal class LaunchUses(path: Path) {
 
     companion object {
         const val KEPT = 64
+        const val USE = 100
+        private const val KEEP_PERCENT_PER_USE = 95
 
         fun record(uses: Map<String, Int>, id: String): Map<String, Int> {
-            val count = (uses[id] ?: 0) + 1
-            val others = uses - id
+            val aged = uses.mapValues { it.value * KEEP_PERCENT_PER_USE / 100 }
+            val score = (aged[id] ?: 0) + USE
+            val others = (aged - id).filterValues { it > 0 }
             val kept = if (others.size < KEPT) others else others.entries.sortedByDescending { it.value }.take(KEPT - 1).associate { it.key to it.value }
-            return kept + (id to count)
+            return kept + (id to score)
         }
     }
 }

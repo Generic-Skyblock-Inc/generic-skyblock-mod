@@ -35,6 +35,7 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
     private var selected = 0
     private var revealSelected = false
     private var openKeyReleased = false
+    private var closeOnOpenKeyRelease = false
     private var panel = UiRect(0f, 0f, 0f, 0f)
     private var list = panel
     private var hitRows = emptyList<Pair<LaunchRow.Item, UiRect>>()
@@ -199,9 +200,11 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
 
     override fun keyPressed(event: KeyEvent): Boolean {
         refreshRows()
+        val openKey = InputUtil.matchesKey(Launcher.openKey.value, event)
+        closeOnOpenKeyRelease = openKey && openKeyReleased
+        if (openKey) return true
         val chosen = items.getOrNull(selected)?.entry
         when {
-            InputUtil.matchesKey(Launcher.openKey.value, event) -> if (openKeyReleased) onClose()
             event.isEscape -> if (search.value.isEmpty()) onClose() else search.replace("")
             event.isConfirmation -> chosen?.let { activate(it, event.hasShiftDown()) }
             event.key() == InputConstants.KEY_DOWN -> move(1)
@@ -220,6 +223,12 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
             }
             else -> return search.key(event) || super.keyPressed(event)
         }
+        return true
+    }
+
+    override fun keyReleased(event: KeyEvent): Boolean {
+        if (!InputUtil.matchesKey(Launcher.openKey.value, event)) return super.keyReleased(event)
+        if (closeOnOpenKeyRelease) onClose()
         return true
     }
 

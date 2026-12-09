@@ -96,7 +96,9 @@ internal object Launcher : Feature(
         val open = LaunchAction("settings", keepOpen = false) { GsmUiBridge.openFeature(feature, setting.name) }
         val toggle = booleanSetting(setting)
         val primary = when {
-            toggle != null -> LaunchAction("toggle", keepOpen = true) { toggle.value = !toggle.value }
+            toggle != null -> LaunchAction("toggle", keepOpen = true) {
+                if (!FeatureSettingToggle.flip(feature, toggle)) GsmUiBridge.openFeature(feature, setting.name)
+            }
             setting is ActionSetting -> LaunchAction("run", keepOpen = false, setting::run)
             else -> open
         }
@@ -108,7 +110,7 @@ internal object Launcher : Feature(
             keywords = listOf(setting.description.lowercase(), feature.description.lowercase()),
             category = feature.category,
             here = here,
-            state = if (toggle != null) toggle::value else null,
+            state = toggle?.let { { FeatureSettingToggle.isOn(feature, it) } },
         )
     }
 
@@ -164,4 +166,16 @@ internal object Launcher : Feature(
         logger.warn("Launcher usage was corrupt, starting fresh", error)
         emptyMap()
     }
+}
+
+internal object FeatureSettingToggle {
+    fun isOn(feature: Feature, toggle: Setting<Boolean>): Boolean = toggle.value && featureOn(feature)
+
+    fun flip(feature: Feature, toggle: Setting<Boolean>): Boolean {
+        if (!featureOn(feature)) return false
+        toggle.value = !toggle.value
+        return true
+    }
+
+    private fun featureOn(feature: Feature): Boolean = feature.enabled || !feature.toggleable
 }
