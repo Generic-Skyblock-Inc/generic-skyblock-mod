@@ -46,6 +46,8 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
         search.active = true
     }
 
+    override fun uiScale() = framedMenuScale()
+
     internal override fun draw(draw: UiDraw, seconds: Float) {
         if (!InputUtil.isHeld(Launcher.openKey.value)) openKeyReleased = true
         refreshRows()
