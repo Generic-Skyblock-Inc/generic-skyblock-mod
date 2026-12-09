@@ -30,6 +30,11 @@ internal object SboSource : ConfigSource {
     private fun both(from: String, feature: String, setting: String): List<Rule> =
         listOf(r(from, feature), r(from, "$feature.$setting"))
 
+    private val turnsOn = Converters.ifTrue(true)
+
+    private fun dianaPart(from: String, setting: String): List<Rule> =
+        listOf(r(from, "diana", turnsOn), r(from, "diana.$setting"))
+
     private fun selected(v: Any?): List<String> =
         asList(v)?.filterIsInstance<String>()?.map { it.lowercase(Locale.ROOT) }.orEmpty()
 
@@ -53,6 +58,7 @@ internal object SboSource : ConfigSource {
         "autopet" to listOf("Autopet"),
         "implosion" to listOf("ability hit counts"),
         "sacks" to listOf("sack changes"),
+        "kill_combo" to listOf("Kill combos"),
     )
 
     private val hiddenMessages: Convert = { v, _, _ ->
@@ -75,6 +81,13 @@ internal object SboSource : ConfigSource {
         }
     }
 
+    private val spawnTitleTimes = listOf("rareMobTitleFadeInTime", "rareMobTitleStayTime", "rareMobTitleFadeOutTime")
+
+    private val spawnTitleShown: Convert = { _, src, _ ->
+        val ticks = spawnTitleTimes.mapNotNull { finiteNumber(src[it]) }
+        if (ticks.isEmpty()) SKIP else ticks.any { it > 0.0 }
+    }
+
     private data class OverlayDefault(val x: Double, val y: Double, val scale: Double)
 
     private fun overlayPosition(defaults: OverlayDefault, shown: (SourceValues) -> Boolean = { true }): Convert = { v, src, _ ->
@@ -93,25 +106,30 @@ internal object SboSource : ConfigSource {
     private val topLeftTen = OverlayDefault(10.0, 10.0, 1.0)
     private val pickupLogDefault = OverlayDefault(5.0, 5.0, 1.0)
     private val loadoutKeysOn = listOf("loadoutKeybinds")
+    private val chainEndTitleOn = listOf("showTitleWhenChainEnds")
 
     override val rules: List<Rule> = buildList {
-        add(r("spadeGuess", "diana.spade_guess"))
-        add(r("arrowGuess", "diana.arrow_guess"))
-        add(r("closeBurrowDetection", "diana.burrow_waypoints"))
+        addAll(dianaPart("spadeGuess", "spade_guess"))
+        addAll(dianaPart("arrowGuess", "arrow_guess"))
+        addAll(dianaPart("closeBurrowDetection", "burrow_waypoints"))
         add(r("showBeaconBeam", "diana.beacon"))
         add(r("showTitleWhenChainEnds", "diana.use_spade_reminder"))
+        add(r("showTitleWhenFailure", "diana.use_spade_reminder", turnsOn, chainEndTitleOn))
+        addAll(dianaPart("muteBuggedSpadeSounds", "mute_spade"))
         add(r("StartColor", "diana.start_color", Converters.opaqueColor))
         add(r("MobColor", "diana.mob_color", Converters.opaqueColor))
         add(r("TreasureColor", "diana.treasure_color", Converters.opaqueColor))
         add(r("ClosestGuessColor", "diana.guess_color", Converters.opaqueColor))
+        add(r("RareMobColor", "diana.inquisitor_color", Converters.opaqueColor))
         add(r("guessWarpKey", "diana.warp_key", Converters.key))
         add(r("allowedWarps", "diana.warps", ownedWarps))
-        add(r("sphinxSolver", "diana.sphinx_answer"))
-        add(r("HighlightRareMobs", "diana.highlight_inquisitor"))
-        add(r("shareRareMob", "diana.share_inquisitor_coords"))
+        addAll(dianaPart("sphinxSolver", "sphinx_answer"))
+        addAll(dianaPart("HighlightRareMobs", "highlight_inquisitor"))
+        addAll(dianaPart("shareRareMob", "share_inquisitor_coords"))
         add(r("ShareMobs", "diana.shared_mob_types", mobNames))
-        add(r("receiveRareMob", "diana.party_mob_waypoints"))
+        addAll(dianaPart("receiveRareMob", "party_mob_waypoints"))
         add(r("ReceiveMobs", "diana.received_mob_types", mobNames))
+        add(r("rareMobTitleStayTime", "diana.inquisitor_alert", spawnTitleShown))
         add(r("lootTracker", "diana.show_loot", lootInTracker))
         add(r("${OVERLAY_POSITION}Diana Loot", "diana.diana_hud", overlayPosition(topLeftTen) { trackerShown(it["lootTracker"]) }))
         add(r("${OVERLAY_POSITION}Diana Mobs", "diana.diana_hud", overlayPosition(topLeftTen) { trackerShown(it["mobTracker"]) }))
@@ -152,7 +170,8 @@ internal object SboSource : ConfigSource {
     private val subSwitches: Map<String, Map<String, List<String>>> = mapOf(
         "Burrows" to mapOf(
             "Burrow Detection" to listOf("spadeGuess", "arrowGuess", "closeBurrowDetection"),
-            "Guesses" to listOf("showTitleWhenChainEnds"),
+            "Guesses" to listOf("showTitleWhenChainEnds", "showTitleWhenFailure"),
+            "Spade" to listOf("muteBuggedSpadeSounds"),
         ),
         "Waypoints" to mapOf(
             "Beacon Beam" to listOf("showBeaconBeam"),
@@ -162,6 +181,9 @@ internal object SboSource : ConfigSource {
             "Sharing" to listOf("shareRareMob", "receiveRareMob"),
             "Highlight" to listOf("HighlightRareMobs"),
             "Sphinx" to listOf("sphinxSolver"),
+        ),
+        "Trackers" to mapOf(
+            "Trackers" to listOf("lootTracker", "mobTracker"),
         ),
         "General" to mapOf(
             "Overlays" to listOf("bobberOverlay", "pickuplogOverlay"),
@@ -255,12 +277,17 @@ internal object SboSource : ConfigSource {
 
     private val stateFiles = listOf(
         "SboData.json", "sbo_achievements.json", "pastDianaEvents.json", "dianaTrackerTotal.json", "dianaTrackerSession.json",
-        "dianaTrackerMayor.json", "partyFinderConfigState.json", "soundSettingsData.json",
+        "dianaTrackerMayor.json", "dianaStats.json", "partyFinderConfigState.json", "soundSettingsData.json", "sbocustomizer.json",
     )
+
+    private val accountFolder = Regex("(?:^|/)sbo/[0-9a-f]{32}/")
+
+    private fun inAccountFolder(path: String): Boolean =
+        accountFolder.containsMatchIn(path.replace('\\', '/').lowercase(Locale.ROOT))
 
     private fun isStateFile(path: String, json: Map<String, Any?>): Boolean {
         if ("resetVersion" in json && "mobsSinceInq" in json && "inqsSinceChim" in json) return true
-        return stateFiles.any { pathEndsWith(path, "sbo/$it") }
+        return inAccountFolder(path) || stateFiles.any { pathEndsWith(path, "sbo/$it") }
     }
 
     override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {

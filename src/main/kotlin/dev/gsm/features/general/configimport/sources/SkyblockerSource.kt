@@ -24,6 +24,7 @@ import dev.gsm.features.general.configimport.argb
 import dev.gsm.features.general.configimport.asList
 import dev.gsm.features.general.configimport.asMap
 import dev.gsm.features.general.configimport.defaultWith
+import dev.gsm.features.general.configimport.exactInt
 import dev.gsm.features.general.configimport.fileName
 import dev.gsm.features.general.configimport.finiteNumber
 import dev.gsm.features.general.configimport.flattenObject
@@ -99,7 +100,56 @@ internal object SkyblockerSource : ConfigSource {
         if (found.size == paths.size && found.all { it == found[0] }) found[0] else SKIP
     }
 
+    private fun unlessAllOff(vararg paths: String): Convert = { _, src, _ ->
+        val found = switches(src, paths.toList())
+        when {
+            found.any { it } -> true
+            found.size == paths.size -> false
+            else -> SKIP
+        }
+    }
+
+    private fun replacing(placeholder: String, value: String): Convert = { v, _, _ ->
+        if (v is String) v.replace(placeholder, value) else SKIP
+    }
+
     private val killMessages = arrayOf("dungeons.mimicMessage.sendMimicMessage", "dungeons.princeMessage.sendPrinceMessage")
+    private val lividHighlights = arrayOf("dungeons.livid.enableLividColorGlow", "dungeons.livid.enableLividColorBoundingBox")
+    private val starredMobHighlights = arrayOf("dungeons.starredMobGlow", "dungeons.starredMobBoundingBoxes")
+    private val scoreMessages = arrayOf("dungeons.dungeonScore.enableDungeonScore270Message", "dungeons.dungeonScore.enableDungeonScore300Message")
+    private val scoreSounds = arrayOf("dungeons.dungeonScore.enableDungeonScore270Sound", "dungeons.dungeonScore.enableDungeonScore300Sound")
+    private val voidgloomHelpers = arrayOf(
+        "slayers.endermanSlayer.enableYangGlyphsNotification",
+        "slayers.endermanSlayer.highlightBeacons",
+        "slayers.endermanSlayer.highlightNukekubiHeads",
+    )
+    private const val SLOT_TEXT_MODE = "uiAndVisuals.slotText.slotTextMode"
+    private fun slotText(id: String) = "uiAndVisuals.slotText.textEnabled.$id"
+    private val minionAndCakeTexts = arrayOf(slotText("minion_level"), slotText("potion_level"), slotText("new_year_cake_year"))
+    private val menuLevelTexts = arrayOf(slotText("skill_level"), slotText("collection"))
+    private val shownSlotText: Convert = { v, src, _ ->
+        if (v == true && src[SLOT_TEXT_MODE] != "DISABLED") true else SKIP
+    }
+    private val quickQuantitySlots = (1..3).map { "uiAndVisuals.bazaarQuickQuantities.slot${it}Quantity" }
+    private val quickQuantities: Convert = { _, src, _ ->
+        val amounts = quickQuantitySlots.map { exactInt(src[it]) }
+        if (amounts.all { it != null && it > 0 }) amounts.joinToString(", ") else SKIP
+    }
+    private const val FULL_FLAME_HEIGHT = 100.0
+    private val loweredFlames: Convert = { height, _, _ ->
+        finiteNumber(height)?.let { it < FULL_FLAME_HEIGHT } ?: SKIP
+    }
+    private val storageColumns: Convert = { perRow, _, _ ->
+        finiteNumber(perRow)?.takeIf { it > 0.0 } ?: SKIP
+    }
+    private val shardMobColors = listOf(
+        "hunting.moongladeMobs.hideonleafGlowColor" to "hideonleaf_color",
+        "hunting.moongladeMobs.shellwiseGlowColor" to "shellwise_color",
+        "hunting.moongladeMobs.coralotGlowColor" to "coralot_color",
+        "hunting.moongladeMobs.invisibugGlowColor" to "invisibug_color",
+        "hunting.torrhusMobs.hideonsunHighlightColor" to "hideonsun_color",
+        "hunting.torrhusMobs.blueJayHighlightColor" to "blue_jay_color",
+    )
     private const val FANCY_AUCTION_HOUSE = "uiAndVisuals.fancyAuctionHouse.enabled"
     private const val SECRET_WAYPOINTS = "dungeons.secretWaypoints.enableSecretWaypoints"
     private val alwaysShownWaypointTypes = listOf("Secret", "Etherwarp", "Move", "Look", "Block", "None")
@@ -117,6 +167,7 @@ internal object SkyblockerSource : ConfigSource {
     }
     private fun eventReminder(event: String) = "eventNotifications.events.$event.enabled"
     private val darkAuctionReminder = eventReminder("Dark Auction")
+    private val jacobContestReminder = eventReminder("Jacob's Farming Contest")
     private val otherEventReminders = listOf(
         "New Year Celebration" to "New Year Celebration",
         "Spooky Festival" to "Spooky Festival",
@@ -195,6 +246,7 @@ internal object SkyblockerSource : ConfigSource {
         val initial: InitialPlacement? = null,
         val sizeRatio: ((SourceValues) -> Double)? = null,
         val shownAs: List<String>? = null,
+        val enables: List<String> = emptyList(),
         val options: Map<String, List<String>> = emptyMap(),
     )
 
@@ -223,6 +275,7 @@ internal object SkyblockerSource : ConfigSource {
             "hud_crystals", "crystal_hollows.crystals_map", listOf("crystal_hollows"),
             initial = InitialPlacement(Point(1.0, 0.0), Point(1.0, 0.0), -5.0, -5.0),
             sizeRatio = crystalsMapRatio,
+            enables = listOf("crystal_hollows"),
         ),
         HudWidget(
             "hud_fishing", "barn_timer.timer",
@@ -232,11 +285,16 @@ internal object SkyblockerSource : ConfigSource {
             ),
         ),
         HudWidget("hud_lasso", "lasso_timer.lasso_hud", foragingIslands, shownAs = listOf("lasso_timer")),
-        HudWidget("hud_treeprogress", "tree_progress.tree_progress_hud", foragingIslands, shownAs = listOf("tree_progress.tree_progress")),
+        HudWidget(
+            "hud_treeprogress", "tree_progress.tree_progress_hud", foragingIslands,
+            shownAs = listOf("tree_progress.tree_progress"),
+            enables = listOf("tree_progress"),
+        ),
         HudWidget(
             "sweep_details", "tree_progress.sweep_details_hud",
             foragingIslands + listOf("foraging_1", "garden", "hub"),
             shownAs = listOf("tree_progress.sweep_details"),
+            enables = listOf("tree_progress"),
         ),
         HudWidget("powder_mining_tracker", "powder_session.powder_hud", listOf("crystal_hollows"), shownAs = listOf("powder_session")),
         HudWidget(
@@ -251,10 +309,18 @@ internal object SkyblockerSource : ConfigSource {
             initial = InitialPlacement(Point(0.0, 1.0), topLeft, 5.0, 5.0),
             shownAs = listOf("commission_waypoints", "commission_waypoints.show_commissions"),
         ),
-        HudWidget("composter", null, listOf("garden"), shownAs = listOf("composter_menu")),
+        HudWidget("composter", null, listOf("garden"), shownAs = emptyList()),
         HudWidget("dungeon_buffs", "blessings_hud.hud", listOf("dungeon"), shownAs = listOf("blessings_hud")),
         HudWidget("active_effects", "effect_timers.hud", shownAs = listOf("effect_timers")),
-        HudWidget("dungeon_deaths", "dungeon_teammates.death_hud", listOf("dungeon"), shownAs = listOf("dungeon_teammates.death_counter")),
+        HudWidget(
+            "dungeon_deaths", "dungeon_teammates.death_hud", listOf("dungeon"),
+            shownAs = listOf("dungeon_teammates.death_counter"),
+            enables = listOf("dungeon_teammates"),
+        ),
+        HudWidget("pet", "pet_hud.hud", enables = listOf("pet_hud")),
+        HudWidget("forges", "forge.forge_hud", enables = listOf("forge")),
+        HudWidget("crop_milestones", "crop_milestones.crop_milestone", listOf("garden"), enables = listOf("crop_milestones")),
+        HudWidget("dungeon_puzzles", "puzzle_timers.puzzle_hud", listOf("dungeon"), enables = listOf("puzzle_timers")),
     )
 
     private val legacyWidgetIds = mapOf(
@@ -339,7 +405,7 @@ internal object SkyblockerSource : ConfigSource {
         }
         for (widget in hudWidgets) {
             val shownIn = inOwnLocations(widget, placements[widget.id].orEmpty())
-            if (widget.shownAs != null) values["hudWidgets.${widget.id}.shown"] = shownIn.isNotEmpty()
+            if (widget.shownAs != null || widget.enables.isNotEmpty()) values["hudWidgets.${widget.id}.shown"] = shownIn.isNotEmpty()
             for (option in widget.options.keys) {
                 values["hudWidgets.${widget.id}.$option"] = shownIn.any { it.options[option] != false }
             }
@@ -400,6 +466,7 @@ internal object SkyblockerSource : ConfigSource {
         buildList {
             if (widget.hud != null) add(r("hudWidgets.${widget.id}", widget.hud, widgetPosition(widget)))
             for (to in widget.shownAs.orEmpty()) add(r("hudWidgets.${widget.id}.shown", to))
+            for (to in widget.enables) add(r("hudWidgets.${widget.id}.shown", to, Converters.ifTrue(true)))
             for ((option, targets) in widget.options) {
                 for (to in targets) add(r("hudWidgets.${widget.id}.$option", to))
             }
@@ -498,6 +565,65 @@ internal object SkyblockerSource : ConfigSource {
         }
     }
 
+    private val standaloneSwitches: List<Pair<String, List<String>>> = listOf(
+        "floor_boss_solvers" to listOf("dungeons.theProfessor.floor3GuardianHealthDisplay", *lividHighlights, "dungeons.livid.enableLividColorTitle"),
+        "terminal_progress" to listOf("dungeons.goldor.enableGoldorWaypoints"),
+        "mimic_detector" to listOf("dungeons.batMessage.sendBatMessage"),
+        "dungeon_highlights" to listOf("dungeons.doorHighlight.enableDoorHighlight", *starredMobHighlights, "dungeons.highlightDoorKeys"),
+        "dungeon_score" to listOf(
+            "dungeons.dungeonScore.enableDungeonScore270Title", "dungeons.dungeonScore.enableDungeonScore300Title", *scoreMessages, *scoreSounds,
+        ),
+        "chest_profit" to listOf("dungeons.dungeonChestProfit.croesusProfit", "dungeons.croesusHelper"),
+        "dungeon_item_helpers" to listOf("dungeons.salvageHelper", "dungeons.sellableItemsHighlighter", "general.itemTooltip.dungeonQuality"),
+        "dungeon_teammates" to listOf("dungeons.classBasedPlayerGlow"),
+        "item_value_tooltip" to listOf("general.itemTooltip.enableObtainedDate"),
+        "museum_overlay" to listOf("general.itemTooltip.enableMuseumInfo"),
+        "container_preview" to listOf("uiAndVisuals.compactorDeletorPreview"),
+        "cakes" to listOf("helpers.enableNewYearCakesHelper"),
+        "mayor" to listOf("helpers.jerry.enableJerryTimer"),
+        "carnival" to listOf("helpers.carnival.zombieShootoutHelper"),
+        "century_raffle" to listOf("helpers.centuryRaffle.enableRaffleTaskHighlight"),
+        "barn_timer" to listOf("helpers.fishing.seaCreatureCapNotification"),
+        "kuudra_waypoints" to listOf("crimsonIsle.kuudra.supplyWaypoints", "crimsonIsle.kuudra.ballistaBuildWaypoints"),
+        "kuudra_pearls" to listOf("crimsonIsle.kuudra.safeSpotWaypoints", "crimsonIsle.kuudra.pearlWaypoints"),
+        "kuudra_alerts" to listOf("crimsonIsle.kuudra.noArrowPoisonWarning", "crimsonIsle.kuudra.dangerWarning"),
+        "dojo_helpers" to listOf(
+            "enableForceHelper", "enableStaminaHelper", "enableMasteryHelper", "enableDisciplineHelper", "enableSwiftnessHelper",
+            "enableControlHelper", "enableTenacityHelper",
+        ).map { "crimsonIsle.dojo.$it" },
+        "pickaxe_ability" to listOf("mining.enableDrillFuel", "mining.pickobulusHelper.enablePickobulusHelper"),
+        "dwarven_solvers" to listOf("mining.dwarvenMines.solveFetchur", "mining.dwarvenMines.solvePuzzler"),
+        "commission_waypoints" to listOf("mining.commissionHighlight"),
+        "crystal_hollows" to listOf("mining.crystalsWaypoints.findInChat", "mining.crystalsWaypoints.wishingCompassSolver"),
+        "cold" to listOf("mining.glacite.coldOverlay"),
+        "tree_progress" to listOf("foraging.enableTreeFelledNotification", "foraging.sweepOverlay.enableSweepOverlay"),
+        "galatea" to listOf(
+            "foraging.moongladeMarsh.solveForestTemplePuzzle", "foraging.moongladeMarsh.enableLushlilacHighlighter",
+            "foraging.moongladeMarsh.enableSeaLumiesHighlighter", "foraging.moongladeMarsh.enableTunerSolver",
+            "hunting.moongladeMobs.silencePhantoms",
+        ),
+        "torrhus_canyon" to listOf(
+            "solveDesertTemplePuzzles", "enableRubyVeilshroomHighlighter", "enableHoneyhiveHighlighter",
+        ).map { "foraging.torrhusCanyon.$it" },
+        "hunting_menus" to listOf("hunting.huntingBox.enabled"),
+        "shard_mob_highlights" to listOf(
+            "hunting.moongladeMobs.highlightHideonleaf", "hunting.moongladeMobs.highlightShellwise", "hunting.moongladeMobs.highlightCoralot",
+            "hunting.moongladeMobs.highlightInvisibug", "hunting.torrhusMobs.highlightHideonsun", "hunting.torrhusMobs.highlightBlueJay",
+        ),
+        "trapper_helpers" to listOf("otherLocations.barn.enableCallTrevorMessage"),
+        "colosseum" to listOf("otherLocations.rift.blobbercystGlow"),
+        "zealots_and_nodes" to listOf("otherLocations.end.waypoint"),
+        "slayer" to listOf(
+            "slayers.slainTime", "slayers.highlightUnclaimedRewards", "slayers.callMaddox.sendMessageOnFail", "slayers.callMaddox.sendMessageOnKill",
+            "slayers.miniBossSpawnAlert", "slayers.endermanSlayer.lazerTimer", "slayers.blazeSlayer.attunementHighlights",
+            "slayers.vampireSlayer.enableHolyIceIndicator", "slayers.vampireSlayer.enableSteakStakeIndicator",
+        ),
+        "slayer_cleanup" to listOf("slayers.wolfSlayer.hideSvenPupNametag"),
+    )
+    private val standaloneSwitchRules: List<Rule> = standaloneSwitches.flatMap { (feature, paths) ->
+        paths.map { from -> r(from, feature, Converters.ifTrue(true)) }
+    }
+
     private val statusBarRules: List<Rule> = listOf(
         "health" to "show_health", "intelligence" to "show_mana", "defense" to "show_defense",
         "experience" to "show_experience", "speed" to "show_speed", "air" to "show_air",
@@ -518,18 +644,22 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.leapOverlay.enableLeapOverlay", "spirit_leap"))
         add(r("dungeons.leapOverlay.enableLeapOverlay", "spirit_leap.vanilla_menu", Converters.not))
         add(r("dungeons.leapOverlay.enableLeapMessage", "spirit_leap.party_chat"))
+        add(r("dungeons.leapOverlay.leapMessage", "spirit_leap.party_message", replacing("[name]", "{name}")))
+        add(r("dungeons.leapOverlay.showMap", "spirit_leap.map_leap"))
 
         add(r("dungeons.puzzleSolvers.solveTicTacToe", "dungeon_puzzles.tic_tac_toe"))
         add(r("dungeons.puzzleSolvers.solveThreeWeirdos", "dungeon_puzzles.three_weirdos"))
         add(r("dungeons.puzzleSolvers.creeperSolver", "dungeon_puzzles.creeper_beams"))
+        add(r("dungeons.puzzleSolvers.waterboardOneFlow", "dungeon_puzzles.water_board"))
         add(r("dungeons.puzzleSolvers.previewWaterPath", "dungeon_puzzles.water_path"))
+        add(r("dungeons.puzzleSolvers.previewLeverEffects", "dungeon_puzzles.water_preview"))
         add(r("dungeons.puzzleSolvers.blazeSolver", "dungeon_puzzles.blaze"))
         add(r("dungeons.puzzleSolvers.solveBoulder", "dungeon_puzzles.boulder"))
         add(r("dungeons.puzzleSolvers.solveIceFill", "dungeon_puzzles.ice_fill"))
         add(r("dungeons.puzzleSolvers.solveSilverfish", "dungeon_puzzles.ice_path"))
         add(r("dungeons.puzzleSolvers.solveTrivia", "dungeon_puzzles.quiz"))
         add(r("dungeons.puzzleSolvers.solveTeleportMaze", "dungeon_puzzles.tp_maze"))
-        for (k in listOf("solveTicTacToe", "solveThreeWeirdos", "creeperSolver", "blazeSolver", "solveBoulder", "solveIceFill", "solveSilverfish", "solveTrivia", "solveTeleportMaze")) {
+        for (k in listOf("solveTicTacToe", "solveThreeWeirdos", "creeperSolver", "waterboardOneFlow", "blazeSolver", "solveBoulder", "solveIceFill", "solveSilverfish", "solveTrivia", "solveTeleportMaze")) {
             add(r("dungeons.puzzleSolvers.$k", "dungeon_puzzles"))
         }
 
@@ -537,7 +667,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.theProfessor.fireFreezeStaffTimer", "professor_helper.fire_freeze_alert"))
         add(r("dungeons.theProfessor.floor3GuardianHealthDisplay", "floor_boss_solvers.guardian_health"))
 
-        add(r("dungeons.livid.enableLividColorBoundingBox", "floor_boss_solvers.livid_highlight"))
+        for (from in lividHighlights) add(r(from, "floor_boss_solvers.livid_highlight", anyOn(*lividHighlights)))
         add(r("dungeons.livid.enableLividColorTitle", "floor_boss_solvers.livid_title"))
         add(r("dungeons.livid.customColor", "floor_boss_solvers.livid_color", color, listOf("dungeons.livid.enableSolidColor")))
 
@@ -549,6 +679,7 @@ internal object SkyblockerSource : ConfigSource {
             "dungeons.terminals.solveStartsWith" to "Starts With",
             "dungeons.terminals.solveColor" to "Select All",
         ))))
+        add(r("dungeons.terminals.blockIncorrectClicks", "terminal_solvers.block_wrong"))
 
         add(r("dungeons.devices.solveSimonSays", "device_solvers.simon_says"))
         add(r("dungeons.devices.solveLightsOn", "device_solvers.lights_on"))
@@ -588,12 +719,13 @@ internal object SkyblockerSource : ConfigSource {
 
         add(r("dungeons.dungeonScore.enableScoreHUD", "dungeon_score"))
         add(r("dungeons.dungeonScore.enableDungeonScore270Title", "dungeon_score.alert_s"))
-        add(r("dungeons.dungeonScore.enableDungeonScore270Message", "dungeon_score.party_chat", anyOn("dungeons.dungeonScore.enableDungeonScore270Message", "dungeons.dungeonScore.enableDungeonScore300Message")))
-        add(r("dungeons.dungeonScore.dungeonScore270Message", "dungeon_score.message_s", Converters.text))
+        for (from in scoreMessages) add(r(from, "dungeon_score.party_chat", anyOn(*scoreMessages)))
+        add(r("dungeons.dungeonScore.dungeonScore270Message", "dungeon_score.message_s", replacing("[score]", "270")))
         add(r("dungeons.dungeonScore.enableDungeonScore300Title", "dungeon_score.alert_s_plus"))
-        add(r("dungeons.dungeonScore.dungeonScore300Message", "dungeon_score.message_s_plus", Converters.text))
-        add(r("dungeons.dungeonScore.enableDungeonScore300Sound", "dungeon_score.alert_sound"))
+        add(r("dungeons.dungeonScore.dungeonScore300Message", "dungeon_score.message_s_plus", replacing("[score]", "300")))
+        for (from in scoreSounds) add(r(from, "dungeon_score.alert_sound", anyOn(*scoreSounds)))
         add(r("dungeons.dungeonScore.enableDungeonCryptsMessage", "crypt_reminder"))
+        add(r("dungeons.dungeonScore.enableDungeonCryptsMessage", "crypt_reminder.crypt_party_chat"))
         add(r("dungeons.dungeonScore.dungeonCryptsMessage", "crypt_reminder.crypt_message", { v, _, _ ->
             if (v is String) v.replace(cryptsPlaceholder, "{crypts}") else SKIP
         }))
@@ -611,7 +743,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.playerSecretsTracker", "run_summary", Converters.ifTrue(true)))
         add(joined("dungeons.playerSecretsTracker", "run_summary.parts", Converters.ifTrue(listOf("Secrets per Player"))))
         add(r("dungeons.classBasedPlayerGlow", "dungeon_teammates.class_boxes"))
-        add(r("dungeons.starredMobGlow", "dungeon_highlights.highlight_starred"))
+        for (from in starredMobHighlights) add(r(from, "dungeon_highlights.highlight_starred", anyOn(*starredMobHighlights)))
         add(r("dungeons.highlightDoorKeys", "dungeon_highlights.highlight_keys"))
         add(r("dungeons.fancyPartyFinder", "party_finder"))
         add(r("dungeons.dungeonSplits", "run_timer", shownByMainConfig("dungeon_splits")))
@@ -637,8 +769,12 @@ internal object SkyblockerSource : ConfigSource {
             "chat.hideToggleBeekeeper" to "sky mall, lottery and beekeeper",
             "chat.hideShowOff" to "show off",
             "chat.hideDeath" to "deaths",
+            "chat.hideAOTE" to "blocks in the way",
         )) { it != "PASS" && it is String }))
-        for (k in listOf("hideAbility", "hideAds", "hideAutopet", "hideCombo", "hideHeal", "hideImplosion", "hideTeleportPad", "hideShowOff", "hideDeath")) {
+        for (k in listOf(
+            "hideAbility", "hideAds", "hideAutopet", "hideCombo", "hideHeal", "hideImplosion", "hideTeleportPad", "hideShowOff",
+            "hideDeath", "hideAOTE", "hideMoltenWave", "hideSpiritSceptre", "hideToggleSkyMall", "hideToggleLottery", "hideToggleBeekeeper",
+        )) {
             add(r("chat.$k", "chat_filter", filtered))
         }
         add(r("chat.hideAds", "chat_filter.built_in", { v, _, _ ->
@@ -654,6 +790,7 @@ internal object SkyblockerSource : ConfigSource {
 
         add(r("general.quiverWarning.enableQuiverWarning", "quiver_hud"))
         add(r("general.quiverWarning.enableQuiverWarning", "quiver_hud.low_arrows_alert"))
+        add(r("general.quiverWarning.enableQuiverWarning", "quiver_hud.no_arrows_alert"))
         add(r("general.itemList.enableItemList", "item_list"))
         add(r("general.itemTooltip.enableNPCPrice", "item_value_tooltip.npc_sell_price"))
         add(r("general.itemTooltip.enableMotesPrice", "item_value_tooltip.motes_price"))
@@ -663,6 +800,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("general.itemTooltip.enableObtainedDate", "item_value_tooltip.obtained_date"))
         add(r("general.itemTooltip.enableEstimatedItemValue", "item_value_tooltip.estimated_value"))
         add(r("general.itemTooltip.enableCraftingCost", "item_value_tooltip.craft_cost", notOff))
+        add(r("general.itemTooltip.enableCraftingCost", "item_value_tooltip", Converters.whenOn(notOff, true)))
         for (k in listOf("enableNPCPrice", "enableMotesPrice", "enableAvgBIN", "enableLowestBIN", "enableBazaarPrice", "enableEstimatedItemValue")) {
             add(r("general.itemTooltip.$k", "item_value_tooltip"))
         }
@@ -679,6 +817,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("general.shortcuts.enableCommandShortcuts", "command_aliases", allOn("general.shortcuts.enableShortcuts", "general.shortcuts.enableCommandShortcuts")))
         add(r("general.shortcuts.enableKeyBindingShortcuts", "command_hotkeys", allOn("general.shortcuts.enableShortcuts", "general.shortcuts.enableKeyBindingShortcuts")))
         add(r("general.itemInfoDisplay.itemRarityBackgrounds", "item_rarity"))
+        add(r("general.itemInfoDisplay.itemBackgroundOpacity", "item_rarity.opacity", Converters.num))
         add(r("general.wikiLookup.enableWikiLookup", "wiki_lookup"))
         for (from in rareDropEffects) add(r(from, "rare_drop_popup", Converters.ifTrue(true)))
         add(r("general.specialEffects.displayItemName", "rare_drop_popup.item_animation_name"))
@@ -691,10 +830,15 @@ internal object SkyblockerSource : ConfigSource {
         add(r("uiAndVisuals.hideEmptyTooltips", "no_render.empty_tooltips"))
         add(r("crimsonIsle.extendNetherFog", "no_render"))
         add(r("crimsonIsle.extendNetherFog", "no_render.nether_fog_darkening"))
+        add(r("uiAndVisuals.flameOverlay.flameHeight", "no_render", Converters.whenOn(loweredFlames, true)))
+        add(r("uiAndVisuals.flameOverlay.flameHeight", "no_render.low_fire", loweredFlames))
         add(r("uiAndVisuals.chestValue.enableChestValue", "chest_value"))
         add(r("uiAndVisuals.itemCooldown.enableItemCooldowns", "item_cooldowns"))
         add(r("uiAndVisuals.museumOverlay", "museum_overlay"))
         add(r("uiAndVisuals.storageOverlay.enabled", "storage_overlay"))
+        add(r("uiAndVisuals.storageOverlay.storagesPerRow", "storage_overlay.columns", storageColumns))
+        add(r("uiAndVisuals.inventorySearch.enabled", "container_search", notOff))
+        add(r("uiAndVisuals.inventorySearch.ctrlK", "container_search.focus_key", Converters.ifTrue("key.keyboard.k", "key.keyboard.f")))
         add(r("uiAndVisuals.tabHud.tabHudEnabled", "tab_hud", { shown, src, _ ->
             if (shown is Boolean) shown && src["uiAndVisuals.tabHud.showVanillaTabByDefault"] != true else SKIP
         }))
@@ -732,12 +876,15 @@ internal object SkyblockerSource : ConfigSource {
         add(r("uiAndVisuals.searchOverlay.enableAuctionHouse", "search_overlay"))
         add(r("uiAndVisuals.searchOverlay.enableBazaar", "search_overlay.bazaar"))
         add(r("uiAndVisuals.searchOverlay.enableAuctionHouse", "search_overlay.auction_house"))
+        add(r("uiAndVisuals.searchOverlay.maxSuggestions", "search_overlay.suggestions", Converters.num))
         add(r("uiAndVisuals.bazaarQuickQuantities.enabled", "bazaar_quick_quantities"))
         add(r("uiAndVisuals.bazaarQuickQuantities.closeSignOnUse", "bazaar_quick_quantities.close_sign_on_use"))
+        add(r("uiAndVisuals.bazaarQuickQuantities.slot1Quantity", "bazaar_quick_quantities.amounts", quickQuantities))
         add(r("uiAndVisuals.inputCalculator.enabled", "input_calculator"))
         add(r("uiAndVisuals.inputCalculator.requiresEquals", "input_calculator.require_equals"))
         add(r("uiAndVisuals.inputCalculator.closeSignsWithEnter", "input_calculator.close_with_enter"))
         add(r("uiAndVisuals.compactDamage.enabled", "compact_damage"))
+        add(r("uiAndVisuals.compactDamage.maxPrecision", "compact_damage.precision", Converters.num))
         add(r("uiAndVisuals.healthBars.enabled", "mob_health_bars"))
         add(r("uiAndVisuals.healthBars.hideFullHealth", "mob_health_bars.skip_full_health"))
         add(r("uiAndVisuals.healthBars.removeHealthFromName", "mob_health_bars.keep_numbers", { _, src, _ ->
@@ -745,12 +892,17 @@ internal object SkyblockerSource : ConfigSource {
             if (removed.isNotEmpty()) !removed.all { it } else SKIP
         }))
         add(r("uiAndVisuals.itemPickup.enabled", "item_pickup_log", shownByMainConfig("item_pickup")))
-        add(r("uiAndVisuals.slotText.slotTextMode", "item_badges", Converters.map(mapOf("ENABLED" to true, "DISABLED" to false))))
+        add(r(SLOT_TEXT_MODE, "item_badges", Converters.map(mapOf("ENABLED" to true, "DISABLED" to false))))
         add(r("uiAndVisuals.slotText.textEnabled.pet_level", "item_badges.pet_level"))
         add(r("uiAndVisuals.slotText.textEnabled.enchantment_level", "item_badges.book_tier"))
         add(r("uiAndVisuals.slotText.textEnabled.enchantment_abbreviation", "item_badges.book_initials"))
+        for (from in minionAndCakeTexts) add(r(from, "item_badges.minion_and_cake", unlessAllOff(*minionAndCakeTexts)))
+        for (from in menuLevelTexts) add(r(from, "item_badges.menu_level", unlessAllOff(*menuLevelTexts)))
+        add(r("uiAndVisuals.slotText.textEnabled.hotm_perk_level", "hotm_helper", shownSlotText))
         add(r("uiAndVisuals.slotText.textEnabled.hotm_perk_level", "hotm_helper.show_levels"))
+        add(r("uiAndVisuals.slotText.textEnabled.hotf_perk_level", "hotf", shownSlotText))
         add(r("uiAndVisuals.slotText.textEnabled.hotf_perk_level", "hotf.hotf_levels"))
+        add(r("uiAndVisuals.gyroOverlay.gyroOverlayMode", "gyrokinetic_wand", Converters.whenOn(notOff, true)))
         add(r("uiAndVisuals.gyroOverlay.gyroOverlayMode", "gyrokinetic_wand.gyro_preview", notOff))
         add(r("uiAndVisuals.gyroOverlay.gyroOverlayColor", "gyrokinetic_wand.gyro_ready_color", color))
 
@@ -758,6 +910,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("helpers.enableBitsTooltip", "bits_shop_value"))
         add(r("helpers.enableWardrobeHelper", "wardrobe_keybinds"))
         add(r("helpers.enableAnvilHelper", "anvil_helper"))
+        addAll(section("helpers.enableCopyUnderbidPrice", "auction_helpers", "auto_copy_underbid"))
         add(r("helpers.mythologicalRitual.enableMythologicalRitualHelper", "diana"))
         for (k in listOf("enableChronomatronSolver", "enableSuperpairsSolver", "enableUltrasequencerSolver")) {
             add(r("helpers.experiments.$k", "experiment_solvers"))
@@ -797,7 +950,9 @@ internal object SkyblockerSource : ConfigSource {
             add(r(from, "skyblock_events.other_event_alerts", pick(otherEventReminders)))
         }
         add(r("eventNotifications.reminderSound", "skyblock_events.alert_sound", { v, _, _ -> if (v is String) v != "NONE" else SKIP }))
-        add(r("helpers.greatSpookEvent.enableMathTeacherHelper", "spooky_festival"))
+        add(r(jacobContestReminder, "garden_alerts", Converters.whenOn(reminderOn, true)))
+        add(r(jacobContestReminder, "garden_alerts.jacob_countdown_alert", reminderOn))
+        addAll(section("helpers.greatSpookEvent.enableMathTeacherHelper", "spooky_festival", "math_solver"))
         add(r("helpers.centuryRaffle.enableRaffleTaskHighlight", "century_raffle.raffle_tasks"))
 
         add(r("crimsonIsle.kuudra.supplyWaypoints", "kuudra_waypoints.supply_waypoints"))
@@ -805,6 +960,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("crimsonIsle.kuudra.safeSpotWaypoints", "kuudra_pearls.safe_spots"))
         add(r("crimsonIsle.kuudra.pearlWaypoints", "kuudra_pearls.pearl_waypoints"))
         add(r("crimsonIsle.kuudra.noArrowPoisonWarning", "kuudra_alerts.arrow_poison_warning"))
+        add(r("crimsonIsle.kuudra.arrowPoisonThreshold", "kuudra_alerts.arrow_poison_minimum", Converters.num))
         add(r("crimsonIsle.kuudra.dangerWarning", "kuudra_alerts.danger_warning"))
         add(r("crimsonIsle.kuudra.kuudraGlow", "kuudra_hitbox"))
         add(r("crimsonIsle.dojo.enableForceHelper", "dojo_helpers.force_helper"))
@@ -821,9 +977,12 @@ internal object SkyblockerSource : ConfigSource {
         add(r("mining.dwarvenMines.solvePuzzler", "dwarven_solvers.puzzler_solver"))
         add(r("mining.crystalHollows.metalDetectorHelper", "metal_detector"))
         add(r("mining.crystalHollows.chestHighlighter", "powder_chests"))
+        add(r("mining.crystalHollows.chestHighlightColor", "powder_chests.color", Converters.opaqueColor))
         add(r("mining.crystalHollows.enablePowderTracker", "powder_session", shownByMainConfig("powder_mining_tracker")))
         add(r("mining.commissionHighlight", "commission_waypoints.highlight_done"))
+        add(r("mining.crystalsHud.enabled", "crystal_hollows", Converters.whenOn(shownByMainConfig("hud_crystals"), true)))
         add(r("mining.crystalsWaypoints.enabled", "crystal_hollows"))
+        add(r("mining.crystalsWaypoints.enabled", "crystal_hollows.mark_areas"))
         add(r("mining.crystalsWaypoints.findInChat", "crystal_hollows.read_chat"))
         add(r("mining.crystalsWaypoints.wishingCompassSolver", "crystal_hollows.wishing_compass"))
         add(r("mining.commissionWaypoints.mode", "commission_waypoints", notOff))
@@ -836,7 +995,8 @@ internal object SkyblockerSource : ConfigSource {
         add(r("mining.glacite.fossilSolver", "fossil_solver"))
         add(r("mining.glacite.enableCorpseFinder", "mineshaft"))
         add(r("mining.glacite.enableCorpseFinder", "mineshaft.corpse_waypoints"))
-        add(r("mining.glacite.enableParsingChatCorpseFinder", "mineshaft.corpse_chat"))
+        add(r("mining.glacite.enableCorpseFinder", "mineshaft.corpse_chat"))
+        add(r("mining.glacite.enableCorpseProfitTracker", "mineshaft", Converters.ifTrue(true)))
 
         addAll(PEST_SECTIONS.rules("farming.pestHighlighter.enabled", listOf("highlight_pests")))
         add(joined(
@@ -859,13 +1019,17 @@ internal object SkyblockerSource : ConfigSource {
         add(r("foraging.moongladeMarsh.solveForestTemplePuzzle", "galatea.forest_temple_solver"))
         add(r("foraging.moongladeMarsh.enableLushlilacHighlighter", "galatea.lushlilac_highlight"))
         add(r("foraging.moongladeMarsh.enableSeaLumiesHighlighter", "galatea.sea_lumies_highlight"))
+        add(r("foraging.moongladeMarsh.seaLumiesMinimumCount", "galatea.sea_lumies_minimum", Converters.num))
         add(r("foraging.moongladeMarsh.enableTunerSolver", "galatea.tuner_solver"))
+        add(r("foraging.moongladeMarsh.enableTreeBreakProgress", "tree_progress", Converters.whenOn(shownByMainConfig("hud_treeprogress"), true)))
         add(r("foraging.moongladeMarsh.enableTreeBreakProgress", "tree_progress.tree_progress", shownByMainConfig("hud_treeprogress")))
+        add(r("foraging.moongladeMarsh.enableSweepDetailsWidget", "tree_progress", Converters.whenOn(shownByMainConfig("sweep_details"), true)))
         add(r("foraging.moongladeMarsh.enableSweepDetailsWidget", "tree_progress.sweep_details", shownByMainConfig("sweep_details")))
         add(r("foraging.torrhusCanyon.solveDesertTemplePuzzles", "torrhus_canyon.desert_temple_solver"))
         add(r("foraging.torrhusCanyon.enableRubyVeilshroomHighlighter", "torrhus_canyon.ruby_veilshroom_highlight"))
         add(r("foraging.torrhusCanyon.enableHoneyhiveHighlighter", "torrhus_canyon.honeyhive_highlight"))
         add(r("foraging.sweepOverlay.enableSweepOverlay", "tree_progress.sweep_overlay"))
+        add(r("foraging.sweepOverlay.sweepOverlayColor", "tree_progress.sweep_overlay_color", Converters.opaqueColor))
         add(r("hunting.huntingBox.enabled", "hunting_menus.hunting_box_helper"))
         add(r("hunting.lassoHud.enabled", "lasso_timer", shownByMainConfig("hud_lasso")))
         add(r("hunting.moongladeMobs.silencePhantoms", "galatea.silence_phantoms"))
@@ -875,9 +1039,12 @@ internal object SkyblockerSource : ConfigSource {
         add(r("hunting.moongladeMobs.highlightInvisibug", "shard_mob_highlights.highlight_invisibug"))
         add(r("hunting.torrhusMobs.highlightHideonsun", "shard_mob_highlights.highlight_hideonsun"))
         add(r("hunting.torrhusMobs.highlightBlueJay", "shard_mob_highlights.highlight_blue_jay"))
+        for ((from, setting) in shardMobColors) add(r(from, "shard_mob_highlights.$setting", Converters.opaqueColor))
+        addAll(section("hunting.floorDrops.highlightFloorDrops", "shard_labels", "floor_drop_labels"))
 
         add(r("otherLocations.barn.enableGlowingMushroomHelper", "glowing_mushrooms"))
         add(r("otherLocations.barn.enablePeltAnimalHighlighter", "trapper_helpers"))
+        add(r("otherLocations.barn.enablePeltAnimalHighlighter", "trapper_helpers.highlight_animal"))
         add(r("otherLocations.barn.enableCallTrevorMessage", "trapper_helpers.call_trevor"))
         for (k in listOf("solveHungryHiker", "solveTreasureHunter")) add(r("otherLocations.barn.$k", "island_helpers"))
         add(r("otherLocations.barn.solveHungryHiker", "island_helpers.hungry_hiker"))
@@ -893,6 +1060,8 @@ internal object SkyblockerSource : ConfigSource {
         add(r("otherLocations.end.hudEnabled", "zealots_and_nodes", shownByMainConfig("hud_end")))
         add(r("otherLocations.end.zealotKillsEnabled", "zealots_and_nodes.zealot_counter", shownByMainConfig("hud_end", "zealot_kills")))
         add(r("otherLocations.end.protectorLocationEnabled", "zealots_and_nodes.protector_tracker", shownByMainConfig("hud_end", "protector_location")))
+        add(r("otherLocations.end.muteEndermanSounds", "slayer_cleanup"))
+        add(r("otherLocations.end.muteEndermanSounds", "slayer_cleanup.mute_enderman_sounds"))
         add(r("otherLocations.spidersDen.relics.enableRelicsHelper", "spiders_den"))
         add(r("otherLocations.spidersDen.relics.highlightFoundRelics", "spiders_den.show_found_relics"))
 
@@ -913,18 +1082,21 @@ internal object SkyblockerSource : ConfigSource {
         add(r("slayers.spiderSlayer.muteSpiderSounds", "slayer_cleanup.mute_spider_sounds"))
         for (k in listOf("hideSlayerMinibossSpawn", "blazeSlayer.hideHellionShield")) add(r("slayers.$k", "slayer_cleanup", filtered))
         for (k in listOf("blazeSlayer.muteBlazeSounds", "wolfSlayer.muteWolfSounds", "spiderSlayer.muteSpiderSounds")) add(r("slayers.$k", "slayer_cleanup"))
+        for (k in listOf("highlightBosses", "highlightMinis")) add(r("slayers.$k", "slayer", Converters.whenOn(notOff, true)))
         add(r("slayers.highlightBosses", "slayer.highlight_boss", notOff))
         add(r("slayers.highlightMinis", "slayer.highlight_miniboss", notOff))
         add(r("slayers.highlightColor", "slayer.boss_color", color))
         add(r("slayers.highlightColor", "slayer.miniboss_color", color))
         add(r("slayers.miniBossSpawnAlert", "slayer.miniboss_alert"))
         add(r("slayers.endermanSlayer.lazerTimer", "slayer.lazer_timer"))
-        add(r("slayers.endermanSlayer.enableYangGlyphsNotification", "slayer.voidgloom_helpers", whenAllAgree(
-            "slayers.endermanSlayer.enableYangGlyphsNotification",
-            "slayers.endermanSlayer.highlightBeacons",
-            "slayers.endermanSlayer.highlightNukekubiHeads",
-        )))
+        for (from in voidgloomHelpers) {
+            add(r(from, "slayer", Converters.whenOn(whenAllAgree(*voidgloomHelpers), true)))
+            add(r(from, "slayer.voidgloom_helpers", whenAllAgree(*voidgloomHelpers)))
+        }
         add(r("slayers.blazeSlayer.attunementHighlights", "slayer.attunement_highlights"))
+        for (k in listOf("enableHolyIceIndicator", "enableSteakStakeIndicator")) {
+            add(r("slayers.vampireSlayer.$k", "slayer.riftstalker_slayer", Converters.ifTrue(true)))
+        }
         add(r("slayers.vampireSlayer.enableHolyIceIndicator", "slayer.holy_ice_alert"))
         add(r("slayers.vampireSlayer.holyIceIndicatorTickDelay", "slayer.holy_ice_delay", Converters.scale(MILLIS_PER_TICK)))
         for (k in listOf("enableEffigyWaypoints", "enableManiaIndicator", "enableHealingMelonIndicator")) add(r("slayers.vampireSlayer.$k", "stillgore_chateau"))
@@ -932,6 +1104,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("slayers.vampireSlayer.enableManiaIndicator", "stillgore_chateau.mania_floor"))
         add(r("slayers.vampireSlayer.enableHealingMelonIndicator", "stillgore_chateau.healing_alert"))
         add(r("slayers.vampireSlayer.healingMelonHealthThreshold", "stillgore_chateau.healing_threshold", Converters.num))
+        addAll(standaloneSwitchRules)
 
         add(r("dungeons.dungeonMap.mapX", "dungeon_map.map_hud", positionFromFields("dungeons.dungeonMap.mapY", "dungeons.dungeonMap.mapScaling", SKYBLOCKER_MAP_PIXELS / GSM_MAP_PIXELS)))
         add(r("dungeons.dungeonScore.scoreX", "dungeon_score.position", positionFromFields("dungeons.dungeonScore.scoreY", "dungeons.dungeonScore.scoreScaling")))

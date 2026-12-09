@@ -120,6 +120,33 @@ internal object SkyHanniSource : ConfigSource {
     private val bound: Convert = { v, _, _ -> finiteNumber(v)?.let { it != UNBOUND_KEY_CODE.toDouble() } ?: SKIP }
     private val negative: Convert = { v, _, _ -> finiteNumber(v)?.let { -abs(it) } ?: SKIP }
     private val ampersandColors: Convert = { v, _, _ -> if (v is String) v.replace("&&", "&") else SKIP }
+    private fun listsAny(entries: Collection<String>): Convert = { v, _, _ -> asList(v)?.any { it in entries } ?: SKIP }
+    private fun entriesAs(table: Map<String, String>): Convert = { v, _, _ ->
+        asList(v)?.mapNotNull { entry -> (entry as? String)?.let { table[it] } }?.distinct() ?: SKIP
+    }
+    private val percentOfFactor: Convert = { v, _, _ -> finiteNumber(v)?.takeIf { it > 0.0 }?.let { 100.0 / it } ?: SKIP }
+
+    private const val DUNGEON_MESSAGES = "chat.dungeonFilteredMessageTypes"
+    private val dungeonMessages = mapOf(
+        "PREPARE" to "prep and start", "START" to "prep and start", "AMBIENCE" to "ambience", "PICKUP" to "pickups",
+        "REMINDER" to "key reminders", "BUFF" to "blessings and buffs", "NOT_POSSIBLE" to "cant do that", "DAMAGE" to "damage taken",
+        "ABILITY" to "abilities", "PUZZLE" to "puzzle chatter", "END" to "essence rewards",
+    )
+
+    private const val TAB_WIDGETS_ON = "gui.tabWidget.enabled"
+    private const val TAB_WIDGETS = "gui.tabWidget.display"
+    private val tabWidgets = mapOf(
+        "PROFILE" to "Profile", "PLAYER_LIST" to "Players", "PET" to "Pet", "STATS" to "Stats", "COLLECTION" to "Collection",
+    )
+    private val showsOnlyPortedTabWidgets: Convert = { v, src, _ ->
+        val shown = asList(src[TAB_WIDGETS])
+        if (v is Boolean) v && !shown.isNullOrEmpty() && shown.all { it in tabWidgets.keys } else SKIP
+    }
+
+    private val dianaWarps = listOf("hub", "castle", "wizard", "crypt", "stonks", "da", "taylor", "museum")
+    private val warpsNotIgnored: Convert = { v, _, _ ->
+        asList(v)?.let { ignored -> dianaWarps.filter { it.uppercase() !in ignored } } ?: SKIP
+    }
 
     private const val LEAP_OVERLAY = "dungeon.spiritLeapOverlay.enabled"
     private const val LEAP_KEYS = "dungeon.spiritLeapOverlay.spiritLeapKeybindConfig"
@@ -163,9 +190,10 @@ internal object SkyHanniSource : ConfigSource {
         "rift.area.colosseum.highlightBlobbercysts", "rift.area.colosseum.killZoneWarning", "rift.area.colosseum.tentacleWaypoints",
     )
     private val gardenMenus = listOf(
-        "garden.skyMart.copperPrice", "garden.anitaShop.medalProfitEnabled", "garden.jacobContest.ffForContest",
-        "garden.jacobContest.timesNeeded.enabled", "garden.jacobContest.zorroCapeProtection",
+        "garden.skyMart.copperPrice", "garden.skyMart.brassPrice", "garden.anitaShop.medalProfitEnabled",
+        "garden.jacobContest.ffForContest", "garden.jacobContest.timesNeeded.enabled", "garden.jacobContest.zorroCapeProtection",
     )
+    private val skyMartPrices = listOf("garden.skyMart.copperPrice", "garden.skyMart.brassPrice")
     private val contestTargets = listOf("garden.jacobContest.ffForContest", "garden.jacobContest.timesNeeded.enabled")
     private val mirrorverseParkour = listOf(
         "rift.area.mirrorverse.lavaMazeConfig.enabled", "rift.area.mirrorverse.tubulatorConfig.enabled",
@@ -199,8 +227,12 @@ internal object SkyHanniSource : ConfigSource {
     private val huntingMobs = listOf("birries", "hideonleaf", "hideonsun", "invisibug")
     private val slayerTracker = listOf(
         "slayer.slayerBossWarning.enabled", "slayer.timeToKillMessage", "slayer.slayerTimeMessages.timeToKill",
-        "slayer.questWarningTitle", "slayer.cocoonTitle",
+        "slayer.questWarningTitle", "slayer.cocoonTitle", "slayer.remainingKills", "slayer.slayerRemainingKills.display",
     )
+    private val evolvingItemTimes = listOf("inventory.evolvingItems.timeHeldInLore", "inventory.evolvingItems.timeLeftInLore")
+    private const val STACKING_ENCHANT_PROGRESS = "inventory.enchantParsing.stackingEnchantProgress"
+    private val leveledMenuItems = listOf("SKILL_LEVEL", "COLLECTION_LEVEL")
+    private const val CHAT_WAYPOINTS = "misc.patcherCoordsWaypoint"
     private val ownVampireBoss = listOf("slayer.vampire.ownBoss", "slayer.vampire.boss")
 
     private fun r(from: String, to: String, convert: Convert? = null, whenPaths: List<String> = emptyList()) =
@@ -304,8 +336,11 @@ internal object SkyHanniSource : ConfigSource {
             "dungeon.objectHider.hidePremiumFlesh" to "premium flesh",
             "dungeon.objectHider.hideJournalEntry" to "journal entries",
         ))))
+        add(r(DUNGEON_MESSAGES, "dungeon_cleanup", listsAny(dungeonMessages.keys)))
+        add(r(DUNGEON_MESSAGES, "dungeon_cleanup.hidden_messages", entriesAs(dungeonMessages)))
         add(r("dungeon.secretChime.enabled", "secret_clicks.secret_chime"))
         add(r("dungeon.clickedBlocks.enabled", "secret_clicks.secret_boxes"))
+        add(r("dungeon.clickedBlocks.chestColor", "secret_clicks.secret_box_color", color))
         add(r("dungeon.clickedBlocks.lockedChestColor", "secret_clicks.locked_box_color", color))
         add(r("dungeon.secretChime.soundPitch", "secret_clicks.secret_pitch", Converters.num))
         add(r("dungeon.showMilestonesDisplay", "dungeon_run_stats"))
@@ -364,6 +399,8 @@ internal object SkyHanniSource : ConfigSource {
         add(r("chat.filterType.friendJoinLeft", "chat_filter.hide_join_leave_spam"))
         add(r("chat.filterType.friendJoinLeft", "chat_filter"))
         add(r("chat.filterType.watchDog", "chat_filter"))
+        add(r("chat.hideSacksChange", "chat_filter"))
+        add(r("misc.pets.hideAutopet", "chat_filter"))
         add(r("chat.playerMessage.enable", "player_chat_format"))
         add(r("chat.playerMessage.useLevelColorForName", "player_chat_format.level_color_name"))
         add(r("chat.playerMessage.playerRankHider", "player_chat_format.ranks", Converters.ifTrue("hide")))
@@ -373,7 +410,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("chat.peekChat", "chat_tools.peek_key", skyhanniKey))
         add(r("chat.skyBlockXPInChat", "skill_progress.skyblock_xp_chat"))
 
-        add(r("combat.damageIndicator.enabled", "mob_health_bars"))
         add(r("combat.quiverConfig.quiverDisplay.enabled", "quiver_hud"))
         add(r("combat.quiverConfig.lowQuiverNotification", "quiver_hud.low_arrows_alert"))
         add(r("combat.quiverConfig.quiverDisplay.whenToShow", "quiver_hud.only_with_bow", oneOf("ONLY_BOW_HAND")))
@@ -417,8 +453,11 @@ internal object SkyHanniSource : ConfigSource {
         add(r("slayer.vampire.killerSpring.highlight", "slayer.killer_spring_highlight"))
 
         add(r("fishing.trophyFishing.chatMessages.enabled", "trophy_fish_tracker.compact_chat"))
-        add(r("fishing.trophyFishing.chatMessages.tooltip", "trophy_fish_tracker.tooltip_counts"))
-        add(r("fishing.trophyFishing.display.enabled", "trophy_fish_tracker.session_tracker"))
+        add(r("fishing.trophyFishing.totalFishCaught", "trophy_fish_tracker.tooltip_counts"))
+        add(r("fishing.trophyFishing.display.enabled", "trophy_fish_tracker.profile_counts", Converters.ifTrue(true)))
+        for (alert in listOf("goldAlert", "diamondAlert")) {
+            add(r("fishing.trophyFishing.chatMessages.$alert", "trophy_fish_tracker", Converters.ifTrue(true)))
+        }
         add(r("fishing.trophyFishing.chatMessages.goldAlert", "trophy_fish_tracker.rarity_alerts", pick(listOf(
             "fishing.trophyFishing.chatMessages.goldAlert" to "gold",
             "fishing.trophyFishing.chatMessages.diamondAlert" to "diamond",
@@ -470,7 +509,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("fishing.lootshareRange", "lootshare_range"))
         add(r("fishing.healthDisplay.limit", "sea_creature_alert.health_rows", Converters.num))
         add(r("fishing.seaCreatureKillTimer", "sea_creature_alert.kill_time"))
-        add(r("fishing.compactDoubleHook", "sea_creature_alert.double_hook"))
         add(r("fishing.shortenFishingMessage", "sea_creature_alert.catch_chat", Converters.ifTrue("short")))
         add(r("fishing.fishingProfitTracker.enabled", "fishing_profit"))
         add(r("fishing.seaCreatureTracker.enabled", "sea_creature_tracker"))
@@ -499,6 +537,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("mining.darkMonolith.title.enabled", "dark_monolith.dark_monolith_title"))
         add(r("mining.crystalHollowsAreaWalls.enabled", "crystal_hollows.area_walls"))
         add(r("mining.crystalHollowsAreaWalls.enabled", "crystal_hollows"))
+        addAll(both("mining.crystalHighlighter.enabled", "crystal_hollows", "nucleus_barriers"))
         add(r("mining.crystalNucleusTracker.enabled", "crystal_nucleus.nucleus_profit"))
         add(r("mining.crystalNucleusTracker.professorUsage", "crystal_nucleus.professor_payment", Converters.map(mapOf(
             "ROBOT_PARTS" to "Robot parts", "PRECURSOR_APPARATUS" to "Precursor apparatus",
@@ -552,10 +591,11 @@ internal object SkyHanniSource : ConfigSource {
         add(r("crimsonIsle.reputationHelper.rescueMission.hostagePath", "rescue_mission"))
         add(r("crimsonIsle.reputationHelper.rescueMission.variant", "rescue_mission.rescue_variant", Converters.map(mapOf("ONE" to "1", "TWO" to "2"))))
         add(r("crimsonIsle.volcanoExplosivity", "crimson_bosses.volcano_explosivity"))
+        add(r("crimsonIsle.minibossRespawnTimer", "crimson_bosses", Converters.ifTrue(true)))
         add(r("crimsonIsle.vanquisherShare.enabled", "vanquisher_alert.share_vanquisher_coords"))
         add(r("crimsonIsle.showDojoRankDisplay", "dojo_helpers.rank_display"))
 
-        for (k in listOf("timer.enabled", "motesOrbs.enabled", "cruxTalisman.enabled", "punchcard.highlight", "motes.motesPerSession", "area.mountaintop.ubikReminder")) {
+        for (k in listOf("timer.enabled", "motesOrbs.enabled", "cruxTalisman.enabled", "punchcard.gui", "motes.motesPerSession", "area.mountaintop.ubikReminder")) {
             add(r("rift.$k", "rift_info"))
         }
         add(r("rift.motes.motesPerSession", "rift_info.motes_display"))
@@ -564,8 +604,9 @@ internal object SkyHanniSource : ConfigSource {
         add(r("rift.timer.maxTime", "rift_info.rift_timer_max"))
         add(r("rift.motesOrbs.enabled", "rift_info.motes_orbs"))
         add(r("rift.cruxTalisman.enabled", "rift_info.crux_display"))
-        add(r("rift.punchcard.highlight", "rift_info.punchcard"))
+        add(r("rift.punchcard.gui", "rift_info.punchcard"))
         add(r("rift.enigmaSoulWaypoints.enabled", "enigma_souls"))
+        add(r("rift.enigmaSoulWaypoints.color", "enigma_souls.missing_color", color))
         add(r("rift.area.westVillage.verminTracker.enabled", "west_village.vermin_counter"))
         add(r("rift.area.westVillage.gunthersRace.enabled", "west_village.gunther_race"))
         add(r("rift.area.westVillage.hacking.solver", "west_village.kloon_hacking"))
@@ -581,7 +622,8 @@ internal object SkyHanniSource : ConfigSource {
         add(r("rift.area.dreadfarm.wiltedBerberis.enabled", "dreadfarm.wilted_berberis"))
         add(r("rift.area.dreadfarm.agaricusCap", "dreadfarm"))
         add(r("rift.area.dreadfarm.agaricusCap", "dreadfarm.agaricus_cap"))
-        add(r("rift.area.dreadfarm.voltCrux.voltRange", "dreadfarm.volt_lightning"))
+        addAll(both("rift.area.dreadfarm.voltCrux.voltRange", "dreadfarm", "volt_lightning"))
+        addAll(both("rift.area.dreadfarm.voltCrux.voltMoodMeter", "dreadfarm", "volt_mood"))
         add(r("rift.area.mirrorverse.craftingRoom.enabled", "mirrorverse"))
         add(r("rift.area.mirrorverse.craftingRoom.enabled", "mirrorverse.crafting_room"))
         add(r("rift.area.mirrorverse.danceRoomHelper.enabled", "mirrorverse"))
@@ -607,13 +649,12 @@ internal object SkyHanniSource : ConfigSource {
         add(r("garden.visitors.shoppingList.showPrice", "visitors.show_prices"))
         addAll(any(listOf("garden.visitors.shoppingList.inBazaarAlley", "garden.visitors.shoppingList.inFarmingAreas"), "visitors.outside_garden"))
         addAll(section(VISITOR_STATS, "visitors", "show_stats"))
-        add(r(VISITOR_STATS, "visitors.alert_rarities", Converters.ifTrue(listOf("legendary", "mythic", "special"))))
-        add(r(VISITOR_STATS, "visitors.charmed_alert", Converters.ifTrue(true)))
-        add(r("garden.visitors.compactRewardChat", "visitors.compact_chat", whileOn(VISITOR_STATS)))
-        add(r("garden.visitors.hideChat", "visitors.hide_dialogue", whileOn(VISITOR_STATS)))
+        add(r("garden.visitors.compactRewardChat", "visitors.compact_chat"))
+        add(r("garden.visitors.hideChat", "visitors.hide_dialogue"))
         addAll(section("garden.visitors.inventory.showPrice", "visitors", "show_offer_profit"))
         addAll(any(listOf("garden.visitors.rewardWarning.notifyInChat", "garden.visitors.rewardWarning.showOverName"), "visitors.rare_reward_warning"))
         add(r("garden.visitors.timer.sixthVisitorWarning", "garden_alerts.visitor_full_alert", whileOn("garden.visitors.timer.enabled")))
+        addAll(gardenLines("garden.visitors.timer.enabled", listOf("Visitors", "Next Visitor")))
         for (from in composterSwitches) {
             add(r(from, "composter_menu"))
             addAll(gardenLines(from, listOf("Composter", "Composter Levels")))
@@ -623,6 +664,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("garden.composters.notifyLow.enabled", "garden_alerts.low_alert"))
         add(r("garden.composters.notifyLow.organicMatter", "garden_alerts.low_organic_matter", Converters.scale(0.001)))
         add(r("garden.composters.notifyLow.fuel", "garden_alerts.low_fuel", Converters.scale(0.001)))
+        addAll(gardenLines("garden.jacobContest.nextContest.display", listOf("Jacob Contest")))
         add(r("garden.jacobContest.nextContest.warn", "garden_alerts.jacob_countdown_alert"))
         add(r("garden.jacobContest.nextContest.warnTime", "garden_alerts.alert_lead_minutes", Converters.scale(1.0 / 60.0)))
         addAll(either(listOf("garden.armorDropTracker.enabled", "garden.rareCropTracker.enabled"), "rare_crops"))
@@ -630,7 +672,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("garden.jacobContest.contestSummary.enabled", "jacob_contest_summary"))
         add(r("garden.jacobContest.contestSummary.enabled", "jacob_contest_summary.chat_summary"))
         for (from in gardenMenus) add(r(from, "garden_menus"))
-        add(r("garden.skyMart.copperPrice", "garden_menus.skymart_prices"))
+        addAll(either(skyMartPrices, "garden_menus.skymart_prices"))
         add(r("garden.anitaShop.medalProfitEnabled", "garden_menus.anita_prices"))
         addAll(any(contestTargets, "garden_menus.contest_targets"))
         addAll(both("garden.jacobContest.personalBests.increaseFF", "jacob_contest_summary", "personal_best"))
@@ -670,6 +712,8 @@ internal object SkyHanniSource : ConfigSource {
             add(r("$path.reducingPercent", "farming_mouse_lock.reduced_percent", Converters.num))
             add(r("$path.onGround", "farming_mouse_lock.ground_only"))
         }
+        addAll(both("garden.sensitivityReducer.enabled", "farming_mouse_lock", "auto_reduce"))
+        add(r("garden.sensitivityReducer.reducingFactor", "farming_mouse_lock.reduced_percent", percentOfFactor))
 
         add(r("event.bingo.bingoCard.enabled", "bingo_card"))
         add(r("event.bingo.bingoCard.bingoSplashGuide", "bingo_card.goal_tips"))
@@ -687,17 +731,23 @@ internal object SkyHanniSource : ConfigSource {
         add(r("event.diana.rareMobsSharing.shareMobToggles.minosInquisitor", "diana.shared_mob_types", pick(dianaMobs("shareMobToggles"))))
         add(r("event.diana.rareMobsSharing.receiveMobToggles.minosInquisitor", "diana.received_mob_types", pick(dianaMobs("receiveMobToggles"))))
         add(r("event.diana.petWarning", "diana.griffin_warning"))
+        for (burrow in listOf("start", "mob", "treasure")) {
+            add(r("event.diana.burrowCustomization.${burrow}BurrowColor", "diana.${burrow}_color", color))
+        }
+        add(r("event.diana.ignoredWarpsList", "diana.warps", warpsNotIgnored))
         add(r("event.diana.rareMobsSharing.enabled", "diana.share_inquisitor_coords"))
         add(r("event.winter.frozenTreasureTracker.enabled", "winter_island.frozen_treasure"))
         add(r("event.winter.jyrreTimer.enabled", "winter_island.jyrre_timer"))
         add(r("event.winter.newYearCakeReminder", "cakes.new_year_cake_reminder"))
+        add(r("inventory.cakeTracker.enabled", "cakes.new_year_cake_helper"))
+        add(r("event.anniversaryCelebration400.highlightDailyTasks", "century_raffle.raffle_tasks"))
         add(r("event.hoppityEggs.hoppityCallWarning.enabled", "hoppitys_hunt.call_warning"))
         add(r("event.hoppityEggs.eventSummary.enabled", "hoppitys_hunt.event_summary"))
         add(r("event.hoppityEggs.waypoints.enabled", "hoppitys_hunt.egg_locator"))
         add(r("event.hoppityEggs.chat.compact", "hoppitys_hunt.compact_chat"))
         add(r("event.spooky.spookyChests.enabled", "spooky_festival.spooky_chest_alert"))
         add(r("event.spooky.spookyChests.playSound", "spooky_festival.spooky_chest_sound"))
-        add(r("event.spook.primalFearSolver.math", "spooky_festival.math_solver"))
+        add(joined("event.spook.primalFearSolver.math", "spooky_festival.math_solver"))
         add(r("event.spook.primalFearTimer", "spooky_festival.primal_fear_alert"))
         add(r("event.carnival.zombieShootout.enabled", "carnival.shootout_highlight"))
         add(r("event.carnival.zombieShootout.zombieTimer", "carnival.shootout_timers"))
@@ -709,6 +759,8 @@ internal object SkyHanniSource : ConfigSource {
         add(r("inventory.chocolateFactory.barnCapacityThreshold", "chocolate_factory.barn_warning_space", Converters.num))
         add(r("inventory.chocolateFactory.timeTowerReminder", "chocolate_factory.time_tower_reminder"))
         add(r("inventory.chocolateFactory.chocolateShopPrice.enabled", "chocolate_factory.shop_price"))
+        add(r("inventory.chocolateFactory.chocolateUpgradeWarnings.upgradeWarning", "chocolate_factory.upgrade_ready_alert"))
+        add(r("inventory.chocolateFactory.rabbitWarning.rabbitWarningLevel", "chocolate_factory.stray_rabbit_alert", noneOf("NONE")))
         add(r("gui.mayorOverlay.enabled", "mayor"))
         add(r("gui.mayorOverlay.showPerks", "mayor.show_perks"))
 
@@ -731,7 +783,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("inventory.pageScrolling.invertScroll", "input_tweaks.invert_page_scroll"))
         for (from in auctionHelpers) add(r(from, "auction_helpers"))
         add(r("inventory.auctions.auctionOutbid", "auction_helpers.outbid_alert"))
-        add(r("inventory.auctions.autoCopyUnderbidPrice", "auction_helpers.auto_copy_underbid"))
+        add(joined("inventory.auctions.autoCopyUnderbidPrice", "auction_helpers.auto_copy_underbid"))
         add(r("inventory.auctions.copyUnderbidKeybind", "auction_helpers.copy_underbid_key", skyhanniKey))
         add(r("inventory.anvilCombineHelper", "anvil_helper"))
         add(r("inventory.anvilCombineHelper", "anvil_helper.highlight_matches"))
@@ -745,6 +797,14 @@ internal object SkyHanniSource : ConfigSource {
         add(r("inventory.experimentationTable.superpairs.clickedItemsVisible.enabled", "experiment_solvers"))
         add(r("inventory.experimentationTable.superpairs.clickedItemsVisible.enabled", "experiment_solvers.superpairs_items"))
         add(r("inventory.experimentationTable.superpairs.highlightPairs", "experiment_solvers.superpairs_highlights"))
+        addAll(both("inventory.personalCompactor.enabled", "container_preview", "compactors"))
+        add(r(STACKING_ENCHANT_PROGRESS, "tooltip_info", Converters.ifTrue(true), listOf("inventory.enchantParsing.colorParsing")))
+        add(r(STACKING_ENCHANT_PROGRESS, "tooltip_info.stacking_enchant_progress", whileOn("inventory.enchantParsing.colorParsing")))
+        for (from in evolvingItemTimes) add(r(from, "tooltip_info", Converters.ifTrue(true)))
+        addAll(any(evolvingItemTimes, "tooltip_info.evolving_item_progress"))
+        add(r("inventory.itemNumberAsStackSize", "item_badges.menu_level", Converters.whenOn(listsAny(leveledMenuItems), true)))
+        add(r(TAB_WIDGETS_ON, "tab_hud", showsOnlyPortedTabWidgets))
+        add(r(TAB_WIDGETS, "tab_hud.widgets", entriesAs(tabWidgets), listOf(TAB_WIDGETS_ON)))
         add(r("gui.customScoreboard.enabled", "custom_scoreboard"))
         add(r("gui.customScoreboard.display.mayor.showMayorPerks", "custom_scoreboard.mayor_perks"))
         add(r("gui.customScoreboard.display.mayor.showTimeTillNextMayor", "custom_scoreboard.mayor_timer"))
@@ -800,8 +860,13 @@ internal object SkyHanniSource : ConfigSource {
         add(r("misc.nonGodPotEffect.displayEnabled", "effect_timers"))
         add(r("misc.commands.betterWiki.enabled", "wiki_lookup"))
         add(r("misc.commands.betterWiki.wikiKeybind", "wiki_lookup.key", skyhanniKey))
+        addAll(both("$CHAT_WAYPOINTS.enabled", "waypoints", "read_chat"))
+        add(r("$CHAT_WAYPOINTS.color", "waypoints.color", color))
+        add(r("$CHAT_WAYPOINTS.duration", "waypoints.chat_lifetime", Converters.num))
 
         add(r("skillProgress.enabled", "skill_progress"))
+        add(r("skillProgress.skillETADisplayConfig.enabled", "skill_progress", Converters.ifTrue(true)))
+        add(r("skillProgress.skillETADisplayConfig.enabled", "skill_progress.show_eta"))
         add(r("hunting.lassoDisplay", "lasso_timer"))
         add(r("hunting.shardTracker.enabled", "hunting_tracker.shard_tracker"))
         add(r("hunting.safari.checklist.enabled", "hunting_tracker.safari_checklist"))

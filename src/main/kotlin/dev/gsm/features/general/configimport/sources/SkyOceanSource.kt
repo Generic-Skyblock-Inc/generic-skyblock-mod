@@ -26,6 +26,7 @@ import dev.gsm.features.general.configimport.finiteNumber
 import dev.gsm.features.general.configimport.flattenObject
 import dev.gsm.features.general.configimport.gsmSetting
 import dev.gsm.features.general.configimport.isObject
+import dev.gsm.features.general.configimport.ownerSwitchPaths
 import dev.gsm.features.general.configimport.versionText
 import dev.gsm.features.inventory.ButtonAnchor
 import java.util.Locale
@@ -36,8 +37,8 @@ internal object SkyOceanSource : ConfigSource {
     private fun r(from: String, to: String, convert: Convert? = null, whenPaths: List<String> = emptyList()) =
         Rule(from, to, convert, whenPaths)
 
-    private fun turnsOn(from: String, feature: String, convert: Convert = Converters.bool, whenPaths: List<String> = emptyList()): Rule =
-        r(from, feature, { v, src, context -> if (convert(v, src, context) == true) true else SKIP }, whenPaths)
+    private fun turnsOn(from: String, to: String, convert: Convert = Converters.bool, whenPaths: List<String> = emptyList()): Rule =
+        r(from, to, { v, src, context -> if (convert(v, src, context) == true) true else SKIP }, whenPaths)
 
     private fun readAll(paths: List<String>, src: SourceValues): List<Any?> = paths.map { src[it] }
 
@@ -60,11 +61,14 @@ internal object SkyOceanSource : ConfigSource {
     private val hotspotShapes = listOf("fishing.hotspot.circleSurface", "fishing.hotspot.circleOutline", "fishing.hotspot.circleColumn")
     private val wormholeShapes = listOf("fishing.wormhole.circleSurface", "fishing.wormhole.circleOutline", "fishing.wormhole.circleColumn")
     private val hotmTooltipLines = listOf("mining.hotmTotalProgress", "mining.hotmDisplayShiftCost", "mining.hotmDisplayTotalLeft")
-    private val hotfTooltipLines = listOf("foraging.hotfTotalProgress", "foraging.hotfDisplayShiftCost", "foraging.hotfDisplayTotalLeft")
+    private val hotfTooltipLines = listOf("foraging.hotfTotalProgress", "foraging.hotfDisplayShiftCost")
     private val craftHelperHideCompleted = listOf("misc.crafthelper.hideCompleted", "misc.crafthelper.rawFormatterHideCompleted")
     private const val SHAFT_ANNOUNCEMENT = "mining.mineshaft.shaftAnnouncement"
-    private val cropFeverCoinRain = onWith("garden.crop_fever_effect.coinRain")
-    private val pestTrackerSections = listOf("pest_hud", "spawn_alert", "crop_fever_alert")
+    private const val RARITY_OUTLINES = "inventory.enabled"
+    private val rarityOutlineOptions = listOf(
+        "sampleAmount", "sampleDistance", "alphaCutoff", "outlineAlpha", "baseRarityGlint", "kernelType", "common", "uncommon", "rare",
+        "epic", "legendary", "mythic", "divine", "ultimate", "special", "verySpecial", "admin",
+    ).mapTo(HashSet()) { "inventory.$it" }
 
     private val hotspotParticlesHidden: Convert = { v, src, _ ->
         readAll(hotspotShapes, src).any { it == true } && v == true
@@ -129,11 +133,15 @@ internal object SkyOceanSource : ConfigSource {
         add(r("chat.sackNotificationItems", "sacks.items", commaList, listOf("chat.enableSackNotification")))
 
         add(r("slayer.enableBlazeHighlight", "slayer.attunement_highlights"))
+        add(turnsOn("slayer.enableBlazeHighlight", "slayer"))
         add(r("slayer.highlightOwnBoss", "slayer.highlight_boss"))
+        add(turnsOn("slayer.highlightOwnBoss", "slayer"))
         add(r("slayer.highlightMini", "slayer.highlight_miniboss"))
+        add(turnsOn("slayer.highlightMini", "slayer"))
         add(r("slayer.highlightBigBoys", "slayer.highlight_big_boys", { _, src, _ -> src["slayer.highlightMini"] == true }))
 
         add(r("fishing.enableTrophyNumbers", "trophy_fish_tracker.compact_chat"))
+        add(turnsOn("fishing.enableTrophyNumbers", "trophy_fish_tracker"))
         add(r("fishing.lavaReplacement", "lava_replacement"))
         add(r("fishing.fixBobber", "fishing_extras.fix_bobber"))
         add(turnsOn("fishing.fixBobber", "fishing_extras"))
@@ -143,22 +151,31 @@ internal object SkyOceanSource : ConfigSource {
         add(turnsOn("fishing.hideOtherBobbers", "fishing_cleanup"))
         add(r("fishing.hotspot.warning", "fishing_spots.hotspot_gone"))
         add(turnsOn("fishing.hotspot.warning", "fishing_spots"))
-        add(r("fishing.hotspot.circleSurface", "fishing_spots.hotspot_circle", anyOn(hotspotShapes)))
-        add(turnsOn("fishing.hotspot.circleSurface", "fishing_spots", anyOn(hotspotShapes)))
+        for (shape in hotspotShapes) {
+            add(r(shape, "fishing_spots.hotspot_circle", anyOn(hotspotShapes)))
+            add(turnsOn(shape, "fishing_spots", anyOn(hotspotShapes)))
+        }
         add(r("fishing.hotspot.hideParticles", "fishing_spots.hide_spot_particles", hotspotParticlesHidden))
         add(r("fishing.wormhole.warning", "fishing_spots.wormhole_gone"))
         add(turnsOn("fishing.wormhole.warning", "fishing_spots"))
-        add(r("fishing.wormhole.circleSurface", "fishing_spots.wormhole_finder", anyOn(wormholeShapes)))
-        add(turnsOn("fishing.wormhole.circleSurface", "fishing_spots", anyOn(wormholeShapes)))
+        for (shape in wormholeShapes) {
+            add(r(shape, "fishing_spots.wormhole_finder", anyOn(wormholeShapes)))
+            add(turnsOn(shape, "fishing_spots", anyOn(wormholeShapes)))
+        }
 
         add(r("foraging.hotfStackSize", "hotf.hotf_levels"))
-        add(r("foraging.hotfTotalProgress", "hotf.tooltip_details", anyOn(hotfTooltipLines)))
+        add(turnsOn("foraging.hotfStackSize", "hotf"))
+        for (line in hotfTooltipLines) {
+            add(r(line, "hotf.tooltip_details", anyOn(hotfTooltipLines)))
+            add(turnsOn(line, "hotf", anyOn(hotfTooltipLines)))
+        }
         add(r("foraging.hotfReminder", "hotf.hotf_reminder"))
+        add(turnsOn("foraging.hotfReminder", "hotf"))
+        add(turnsOn("foraging.reminderTitle", "hotf.hotf_reminder", onWith("foraging.hotfReminder")))
         add(r("foraging.galatea.muteThePhantoms", "galatea.silence_phantoms"))
+        add(turnsOn("foraging.galatea.muteThePhantoms", "galatea"))
 
-        add(r("garden.pestBaitType", "pests.show_bait_type"))
-        addAll(PEST_SECTIONS.rules("garden.pestWarning", pestTrackerSections + "pest_warning"))
-        addAll(PEST_SECTIONS.rules("garden.crop_fever_effect.enabled", pestTrackerSections + "coin_rain_overlay", cropFeverCoinRain))
+        addAll(PEST_SECTIONS.rules("garden.pestWarning", listOf("pest_warning")))
         add(r("garden.deskPestHighlight", "garden_menus.desk_pest_highlight"))
         add(turnsOn("garden.deskPestHighlight", "garden_menus"))
 
@@ -166,6 +183,7 @@ internal object SkyOceanSource : ConfigSource {
         add(r("inventory.enabled", "item_rarity"))
 
         add(r("lore_modifiers.dungeonQuality", "dungeon_item_helpers.quality_tooltip"))
+        add(turnsOn("lore_modifiers.dungeonQuality", "dungeon_item_helpers"))
         add(r("lore_modifiers.enableStoragePreview", "container_preview"))
         add(r("lore_modifiers.enableStoragePreview", "container_preview.storage_pages", Converters.ifTrue(true)))
         add(r("lore_modifiers.museumDonation", "museum_overlay.donated_tooltip"))
@@ -175,6 +193,7 @@ internal object SkyOceanSource : ConfigSource {
 
         add(r("mining.modifyCommissions", "commission_waypoints.highlight_done"))
         add(r("mining.modifyCommissions", "commission_waypoints.highlight_progress"))
+        add(turnsOn("mining.modifyCommissions", "commission_waypoints"))
         add(r("mining.chAreaWalls", "crystal_hollows.area_walls"))
         add(turnsOn("mining.chAreaWalls", "crystal_hollows"))
         add(r("mining.puzzlerSolver", "dwarven_solvers.puzzler_solver"))
@@ -190,12 +209,16 @@ internal object SkyOceanSource : ConfigSource {
         add(r("mining.forgeReminderBusy", "forge.skip_when_busy"))
         add(r("mining.hotmStackSize", "hotm_helper.show_levels"))
         add(turnsOn("mining.hotmStackSize", "hotm_helper"))
-        add(r("mining.hotmTotalProgress", "hotm_helper.powder_tooltip", anyOn(hotmTooltipLines)))
-        add(turnsOn("mining.hotmTotalProgress", "hotm_helper", anyOn(hotmTooltipLines)))
+        for (line in hotmTooltipLines) {
+            add(r(line, "hotm_helper.powder_tooltip", anyOn(hotmTooltipLines)))
+            add(turnsOn(line, "hotm_helper", anyOn(hotmTooltipLines)))
+        }
         add(r("mining.hotmReminder", "hotm_helper.upgrade_reminder"))
         add(turnsOn("mining.hotmReminder", "hotm_helper"))
+        add(turnsOn("mining.reminderTitle", "hotm_helper.upgrade_reminder", onWith("mining.hotmReminder")))
         add(r("mining.metalDetectorSolver", "metal_detector"))
         add(r("mining.showTitleOnFind", "metal_detector.found_alert"))
+        add(turnsOn("mining.playDingOnFind", "metal_detector.found_alert", onWith("mining.showTitleOnFind")))
         add(r("mining.scatha.wormAnnouncer", "scatha"))
         add(r("mining.scatha.wormAnnouncer", "scatha.spawn_alert"))
         add(r("mining.scatha.wormCooldown", "scatha"))
@@ -211,6 +234,7 @@ internal object SkyOceanSource : ConfigSource {
         add(r("mining.mineshaft.corpseWaypoint", "mineshaft.corpse_waypoints"))
         add(turnsOn("mining.mineshaft.corpseWaypoint", "mineshaft"))
         add(r("mining.mineshaft.keyAnnouncement", "mineshaft.missing_keys_alert"))
+        add(turnsOn("mining.mineshaft.keyAnnouncement", "mineshaft"))
 
         add(r("hotkeys.enabled", "command_hotkeys"))
 
@@ -220,6 +244,8 @@ internal object SkyOceanSource : ConfigSource {
         }
         add(r("misc.hideEntityFire", "no_render.entity_fire"))
         add(turnsOn("misc.hideEntityFire", "no_render"))
+        add(r("misc.hideImplosions", "no_render.explosions"))
+        add(turnsOn("misc.hideImplosions", "no_render"))
         add(r("misc.transparentArmorSelf", "no_render.own_armor", fullyTransparent))
         add(turnsOn("misc.transparentArmorSelf", "no_render", fullyTransparent))
         add(r("misc.transparentArmorOthers", "no_render.others_armor", fullyTransparent))
@@ -230,11 +256,16 @@ internal object SkyOceanSource : ConfigSource {
         add(r("misc.anvilHelper", "anvil_helper.highlight_matches"))
         add(turnsOn("misc.anvilHelper", "anvil_helper"))
         add(r("misc.itemStarStacksize", "item_badges.stars"))
+        add(turnsOn("misc.itemStarStacksize", "item_badges"))
         add(r("misc.showHiddenPetCandy", "pet_extras.candy_count"))
+        add(turnsOn("misc.showHiddenPetCandy", "pet_extras"))
 
         add(r("misc.crafthelper.enabled", "craft_helper"))
+        add(turnsOn("misc.crafthelper.enableOverlay", "craft_helper"))
         add(r("misc.crafthelper.quickSet", "craft_helper.quick_set"))
-        add(r("misc.crafthelper.hideCompleted", "craft_helper.hide_completed", anyOn(craftHelperHideCompleted)))
+        for (path in craftHelperHideCompleted) {
+            add(r(path, "craft_helper.hide_completed", anyOn(craftHelperHideCompleted)))
+        }
         add(r("misc.crafthelper.disallowedSources", "craft_helper.count_sacks", lacks("SACKS")))
         add(r("misc.crafthelper.disallowedSources", "craft_helper.count_storage", lacks("STORAGE")))
 
@@ -348,4 +379,9 @@ internal object SkyOceanSource : ConfigSource {
     }
 
     override fun ignoresUnmapped(path: String): Boolean = path.startsWith("buttons.")
+
+    override fun ownerSwitches(path: String): List<String> {
+        val owners = ownerSwitchPaths(path)
+        return if (path in rarityOutlineOptions) owners else owners - RARITY_OUTLINES
+    }
 }

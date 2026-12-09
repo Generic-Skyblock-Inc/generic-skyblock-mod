@@ -95,6 +95,8 @@ internal interface ConfigSource {
     val rules: List<Rule>
     fun portable(values: SourceValues, context: ConversionContext): PortableData = PortableData()
     fun ignoresUnmapped(path: String): Boolean = false
+    fun staysOnInOldMod(path: String): Boolean = false
+    fun filesNotInUse(files: List<UploadedFile>): Set<String> = emptySet()
     fun ownerSwitches(path: String): List<String> = ownerSwitchPaths(path)
 }
 

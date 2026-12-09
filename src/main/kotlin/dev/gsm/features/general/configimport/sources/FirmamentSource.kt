@@ -104,6 +104,7 @@ internal object FirmamentSource : ConfigSource {
     private const val MACROS = "storage.macros.comboActions"
     private const val BUTTONS = "storage.inventory-buttons.buttons"
     private const val LOCK_KEY = "slot-locking.lock"
+    private const val LEGACY_BACKUP_FOLDER = "firmament-legacy-config-"
     private const val UNBOUND = ""
 
     private fun gsmKey(binding: Any?): String? {
@@ -134,6 +135,12 @@ internal object FirmamentSource : ConfigSource {
             "key.keyboard.left.shift", "key.keyboard.right.shift" -> true
             else -> SKIP
         }
+    }
+
+    private val offWhenUnbound: Convert = { v, _, _ -> if (gsmKey(v) == UNBOUND) false else SKIP }
+
+    private fun trueOnlyWith(switch: String): Convert = { v, src, _ ->
+        if (v !is Boolean || (v && src[switch] != true)) SKIP else v
     }
 
     private val bindKeyApartFromLock: Convert = { v, src, _ ->
@@ -306,6 +313,16 @@ internal object FirmamentSource : ConfigSource {
     private fun boundKey(from: String, feature: String, setting: String): List<Rule> =
         listOf(r(from, feature, bound), r(from, "$feature.$setting", key))
 
+    private fun onlyParts(
+        from: String, feature: String, kept: List<String>, dropped: List<String>, read: Convert = Converters.bool,
+    ): List<Rule> = buildList {
+        add(r(from, feature, Converters.whenOn(read, true)))
+        for (part in kept) add(r(from, "$feature.$part", read))
+        for (part in dropped) add(r(from, "$feature.$part", Converters.whenOn(read, false)))
+    }
+
+    private val commissionWaypointParts = listOf("dwarven", "glacite", "emissaries", "base_camp", "highlight_progress")
+
     override val rules: List<Rule> = buildList {
         addAll(both("copy-chat.copy-chat", "chat_tools", "copy_right_click"))
         addAll(boundKey("fixes.peek-chat", "chat_tools", "peek_key"))
@@ -313,13 +330,16 @@ internal object FirmamentSource : ConfigSource {
         add(r("chat-links.image-enabled", "chat_image_preview"))
         add(r("chat-links.allowed-hosts", "chat_image_preview.hosts", Converters.text))
         add(r("auto-completions.warp-complete", "command_completions"))
+        add(r("quick-commands.dh", "shortcuts", Converters.ifTrue(true)))
+        add(r("quick-commands.dh", "shortcuts.warp_commands", Converters.ifTrue(true)))
         add(r("quick-commands.dh", "shortcuts.disabled_defaults", Converters.ifTrue(SKIP, listOf("dh"))))
 
+        add(r("carnival.bombs-solver", "carnival", Converters.ifTrue(true)))
         add(r("carnival.bombs-solver", "carnival.fruit_solver"))
         addAll(both("diana.ancestral-spade", "diana", "spade_guess"))
         addAll(both("diana.nearby-waypoints", "diana", "burrow_waypoints"))
         add(r("diana.ancestral-teleport", "diana.warp_key", key))
-        add(r("composter.no-more-noises", "composter_menu.mute_composter_sounds"))
+        addAll(onlyParts("composter.no-more-noises", "composter_menu", listOf("mute_composter_sounds"), listOf("overlay")))
 
         addAll(both("fixes.hide-potion-effects-hud", "no_render", "status_effects"))
         addAll(both("fixes.hide-mob-effects", "no_render", "inventory_effects"))
@@ -329,16 +349,18 @@ internal object FirmamentSource : ConfigSource {
         addAll(both("missing-enchantments.enabled", "tooltip_info", "missing_enchants"))
         add(r("missing-enchantments.show-missing-enchantments", "tooltip_info.missing_on_shift", onlyWhileShiftHeld))
         addAll(both("lore-timers.show", "tooltip_info", "countdown_ends"))
-        add(r("lore-timers.show-creation", "item_value_tooltip.obtained_date"))
+        add(r("lore-timers.show-creation", "item_value_tooltip.obtained_date", trueOnlyWith("price-data.enable-always")))
         add(r("price-data.enable-always", "item_value_tooltip"))
         add(r("price-data.enable-keybind", "item_value_tooltip.only_on_shift", onlyWhileShiftHeld))
+        add(r("price-data.stack-size-keybind", "item_value_tooltip.stack_total", offWhenUnbound))
         add(r("price-data.avg-lowest-bin-days", "item_value_tooltip.avg_bin", Converters.map(mapOf(
             "OFF" to false, "ONEDAYAVGLOWESTBIN" to true, "THREEDAYAVGLOWESTBIN" to true, "SEVENDAYAVGLOWESTBIN" to true,
         ))))
         addAll(both("save-cursor-position.enable", "input_tweaks", "save_cursor"))
         add(r("save-cursor-position.tolerance", "input_tweaks.cursor_window", Converters.num))
         add(r("item-rarity-cosmetics.background", "item_rarity"))
-        add(r("item-rarity-cosmetics.background-hotbar", "item_rarity.hotbar"))
+        add(r("item-rarity-cosmetics.background-hotbar", "item_rarity.hotbar", trueOnlyWith("item-rarity-cosmetics.background")))
+        addAll(onlyParts("item-hotkeys.global-trade-interface", "search_overlay", emptyList(), listOf("auction_house", "bazaar"), bound))
         add(r("item-hotkeys.global-trade-interface", "search_overlay.market_lookup_key", key))
 
         add(r("wardrobe-keybinds.wardrobe-keybinds", "wardrobe_keybinds"))
@@ -352,6 +374,7 @@ internal object FirmamentSource : ConfigSource {
         add(r("slot-locking.bind", "slot_binding.bind_key", bindKeyApartFromLock))
         add(r("slot-locking.lock-uuid", "item_protection.protect_key", key))
 
+        add(r("pets.highlight-pet", "pet_extras", Converters.ifTrue(true)))
         add(r("pets.highlight-pet", "pet_extras.active_highlight"))
         add(r("pets.pet-overlay", "pet_hud"))
         add(r("pets.pet-overlay-hud", "pet_hud.hud", position()))
@@ -363,10 +386,10 @@ internal object FirmamentSource : ConfigSource {
         add(r("storage-overlay.always-replace", "storage_overlay"))
         add(r("storage-overlay.rows", "storage_overlay.columns", Converters.num))
         add(r("storage-overlay.scroll-speed", "storage_overlay.scroll_speed", Converters.num))
-        add(r("storage-overlay.inverse-scroll", "storage_overlay.invert_scroll"))
-        add(r("storage-overlay.retain-scroll", "storage_overlay.keep_scroll"))
+        add(r("storage-overlay.inverse-scroll", "storage_overlay.invert_scroll", trueOnlyWith("storage-overlay.always-replace")))
+        add(r("storage-overlay.retain-scroll", "storage_overlay.keep_scroll", trueOnlyWith("storage-overlay.always-replace")))
 
-        add(r("commissions.highlight-completed", "commission_waypoints.highlight_done"))
+        addAll(onlyParts("commissions.highlight-completed", "commission_waypoints", listOf("highlight_done"), commissionWaypointParts))
         addAll(both("pickaxe-info.ability-cooldown", "pickaxe_ability", "crosshair_cooldown"))
         addAll(both("pickaxe-info.ability-cooldown-toast", "pickaxe_ability", "ready_alert"))
         addAll(both("pickaxe-info.fuel-bar", "pickaxe_ability", "fuel_bar"))
@@ -375,7 +398,7 @@ internal object FirmamentSource : ConfigSource {
         add(r("pristine-profit.fine-gemstones", "gemstone_tracker.sell_as", Converters.ifTrue("Fine", "Flawed")))
         add(r("pristine-profit.position", "gemstone_tracker.gemstone_hud", position()))
 
-        add(r("fairy-souls.show", "fairy_souls"))
+        addAll(both("fairy-souls.show", "fairy_souls", "show_found"))
         add(r("waypoints.temp-waypoint-duration", "waypoints", positive))
         add(r("waypoints.temp-waypoint-duration", "waypoints.read_chat", positive))
         add(r("waypoints.temp-waypoint-duration", "waypoints.chat_lifetime", secondsWhenPositive))
@@ -411,6 +434,7 @@ internal object FirmamentSource : ConfigSource {
         if (!file.lowercase(Locale.ROOT).endsWith(".json")) return null
         val name = file.substring(0, file.length - ".json".length)
         val dirParts = parts.dropLast(1)
+        if (dirParts.any { it.lowercase(Locale.ROOT).startsWith(LEGACY_BACKUP_FOLDER) }) return null
         val root = dirParts.indexOfLast { it.equals("firmament", ignoreCase = true) }
         if (root < 0) return Place(Folder.LOOSE, name)
         val inside = dirParts.subList(root + 1, dirParts.size)
@@ -440,6 +464,9 @@ internal object FirmamentSource : ConfigSource {
     }
 
     private val unconvertibleConfigs = listOf("configconfig.", "developer.", "repo.")
+    private val settingsOfSwitchlessFeatures = setOf(
+        "fixes.peek-chat-scroll", "inventory-buttons-config.only-inv", "waypoints.show-index",
+    )
 
     override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {
         val spot = place(file.path) ?: return null
@@ -458,4 +485,6 @@ internal object FirmamentSource : ConfigSource {
         )
 
     override fun ignoresUnmapped(path: String): Boolean = unconvertibleConfigs.any { path.startsWith(it) }
+
+    override fun staysOnInOldMod(path: String): Boolean = path in settingsOfSwitchlessFeatures
 }

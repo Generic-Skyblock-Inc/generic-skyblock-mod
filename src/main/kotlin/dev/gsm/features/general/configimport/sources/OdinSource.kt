@@ -71,6 +71,12 @@ internal object OdinSource : ConfigSource {
         if (v is Boolean) mimicPartyMessages.any { src[it] == true } else SKIP
     }
 
+    private const val MELODY_START_SWITCH = "melody message/send melody message"
+    private val melodyStartSettings = listOf(MELODY_START_SWITCH, "melody message/melody message")
+    private val announcesMelodyStart: Convert = { v, src, _ ->
+        if (v is Boolean) v && src[MELODY_START_SWITCH] != false && melodyStartSettings.any(src::containsKey) else SKIP
+    }
+
     private fun plain(name: String): String = name.lowercase(Locale.ROOT).replace(nonAlnum, "")
 
     private fun choice(table: Map<String, Any?>): Convert {
@@ -87,9 +93,26 @@ internal object OdinSource : ConfigSource {
 
     private val filledStyle = choice(mapOf("Filled" to true, "Filled Outline" to true, "Outline" to false))
 
-    private fun whileOn(module: String): Convert = { v, src, _ ->
-        if (v is Boolean) v && src[module.lowercase(Locale.ROOT)] == true else SKIP
+    private fun whileOn(vararg switches: String): Convert = { v, src, _ ->
+        if (v is Boolean) v && switches.all { src[it.lowercase(Locale.ROOT)] == true } else SKIP
     }
+
+    private fun whileAnyOn(module: String, vararg settings: String): Convert = { v, src, _ ->
+        val owner = module.lowercase(Locale.ROOT)
+        if (v is Boolean) src[owner] == true && settings.any { src["$owner/${it.lowercase(Locale.ROOT)}"] == true } else SKIP
+    }
+
+    private fun hudEnabled(src: SourceValues, hud: String): Boolean =
+        asMap(src[hud.lowercase(Locale.ROOT)])?.get("enabled") != false
+
+    private fun whileShown(vararg huds: String): Convert = { v, src, _ ->
+        if (v is Boolean) v && huds.any { hudEnabled(src, it) } else SKIP
+    }
+
+    private val solvedWithoutMelody = listOf("Correct Panes", "Change Colors", "Click in Order", "Starts With", "Select All")
+    private val orbPickupSounds = setOf("entity.experience_orb.pickup", "minecraft:entity.experience_orb.pickup")
+    private val partyCommandOn = whileOn("Chat Commands", "Chat Commands/Party Commands")
+    private val melodyProgressOn = whileOn("Melody Message/Melody Progress")
 
     private val labelEraSelectors = listOf(
         "performance hud/direction", "wither dragons/timer style", "leap menu/sorting", "terminal solver/render type", "terminal solver/mode",
@@ -246,6 +269,7 @@ internal object OdinSource : ConfigSource {
         )))
         add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers", whenPaths = listOf("Puzzle Solvers")))
         add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers.puzzle_times"))
+        add(Rule("Puzzle Solvers/Draft prompt", "puzzle_timers", whenPaths = listOf("Puzzle Solvers")))
         add(Rule("Puzzle Solvers/Draft prompt", "puzzle_timers.draft_prompt"))
         addAll(module("Puzzle HUD", "puzzle_timers", listOf(entry("Show Player Names", "puzzle_timers.show_players"))))
 
@@ -272,14 +296,16 @@ internal object OdinSource : ConfigSource {
             entry("Client Prediction", "terminal_solvers.ping_queue"),
             entry("Show Numbers", "terminal_solvers.order_numbers"),
             entry("Panes", "terminal_solvers.solution_color", color),
+            entry("Stop Melody Solver", "terminal_solvers.solved_terminals", Converters.ifTrue(solvedWithoutMelody)),
         )))
-        addAll(module("Terminal Sounds", emptyList(), listOf(
-            entry("Click Sounds", "terminal_solvers.click_sound", whileOn("Terminal Sounds")),
-            entry("Complete Sounds", "terminal_solvers.complete_sound", whileOn("Terminal Sounds")),
-        )))
+        for ((setting, target) in listOf("Click Sounds" to "click_sound", "Complete Sounds" to "complete_sound")) {
+            add(Rule("Terminal Sounds", "terminal_solvers.$target", whileOn("Terminal Solver", "Terminal Sounds/$setting")))
+            add(Rule("Terminal Sounds/$setting", "terminal_solvers.$target", whileOn("Terminal Sounds", "Terminal Solver")))
+        }
         addAll(module("Terminal Times", listOf("terminal_times"), listOf(
-            entry("Terminal Times", "terminal_times.solve_times"),
-            entry("Terminal Splits", "terminal_times.section_splits"),
+            entry("Terminal Times", "terminal_times.solve_times", whileOn("Terminal Times")),
+            entry("Terminal Splits", "terminal_times.section_splits", whileOn("Terminal Times")),
+            entry("Terminal Splits", "terminal_times.terminal_timestamps", whileOn("Terminal Times")),
         )))
         addAll(module("Terminal Titles", listOf("terminal_progress", "terminal_progress.custom_titles"), listOf(
             entry("Self Only", "terminal_progress.own_titles_only"),
@@ -290,7 +316,7 @@ internal object OdinSource : ConfigSource {
             "terminal titles/replace lever" to "lever",
             "terminal titles/replace device" to "device",
         ))))
-        addAll(module(listOf("Terminals Status", "Inactive Waypoints"), listOf("terminal_progress.inactive_waypoints"), listOf(
+        addAll(module(listOf("Terminals Status", "Inactive Waypoints"), listOf("terminal_progress", "terminal_progress.inactive_waypoints"), listOf(
             entry(listOf("Waypoint color", "Color"), "terminal_progress.waypoint_color", color),
             entry("Hide Default", "terminal_progress.hide_hypixel_labels"),
             entry("Show", "terminal_progress.waypoint_kinds", choice(mapOf(
@@ -311,9 +337,10 @@ internal object OdinSource : ConfigSource {
             entry("Melody Progress", "terminal_times.melody_progress", whileOn("Melody Message")),
             entry("Melody Message", "terminal_times.melody_message", Converters.text),
         )))
-        add(Rule("Melody Message", "terminal_times.melody_announce", { v, src, _ ->
-            if (v is Boolean) v && src["melody message/send melody message"] != false else SKIP
-        }))
+        add(Rule("Melody Message", "terminal_times.melody_announce", announcesMelodyStart))
+        add(Rule("Melody Message", "terminal_times.melody_progress", melodyProgressOn))
+        add(Rule("Melody Message", "terminal_times", Converters.whenOn(announcesMelodyStart, true)))
+        add(Rule("Melody Message", "terminal_times", Converters.whenOn(melodyProgressOn, true)))
 
         addAll(module("Wither Dragons", "m7_dragons", listOf(
             entry("Dragon Timer", "m7_dragons.spawn_timer_3d"),
@@ -337,8 +364,9 @@ internal object OdinSource : ConfigSource {
         addAll(module("Tick Timers", listOf("floor_boss_solvers"), listOf(
             entry("Display in Ticks", "floor_boss_solvers.timer_format", Converters.ifTrue("ticks", "seconds and ticks")),
         )))
-        add(Rule("Tick Timers", "floor_boss_solvers.goldor_timers"))
-        add(Rule("Tick Timers", "floor_boss_solvers.storm_timers"))
+        add(Rule("Tick Timers", "floor_boss_solvers.goldor_timers", whileShown("Tick Timers/Goldor Hud")))
+        add(Rule("Tick Timers", "floor_boss_solvers.storm_timers", whileShown("Tick Timers/Storm Tick Hud", "Tick Timers/Storm PY Hud")))
+        add(Rule("Tick Timers", "floor_boss_solvers.storm_pad_timer", whileShown("Tick Timers/Storm Pad Hud", "Tick Timers/Storm Lightning Hud")))
         add(Rule("Tick Timers", "floor_boss_solvers.necron_timer"))
 
         addAll(module("Blessing Display", "blessings_hud", listOf(
@@ -386,6 +414,13 @@ internal object OdinSource : ConfigSource {
             entry("Requeue Delay", "auto_requeue.delay_sec", Converters.num),
             entry("Disable on leave/kick", "auto_requeue.abort_on_leave"),
         )))
+        add(Rule("Dungeon Queue", "dungeon_timer_huds.requeue_cooldown", { v, src, context ->
+            val shown = odinHudEnabled(src["dungeon queue/warp cooldown"], src, context) == true
+            if (v == true && shown && src["dungeon queue/announce kick"] != true) true else SKIP
+        }))
+        add(Rule("Dungeon Queue/Warp Cooldown", "dungeon_timer_huds", Converters.whenOn(odinHudEnabled, true), listOf("Dungeon Queue")))
+        add(Rule("Spring Boots", "dungeon_timer_huds", Converters.whenOn(whileShown("Spring Boots/Spring Boots"), true)))
+        add(Rule("Spring Boots", "dungeon_timer_huds.spring_boots", whileShown("Spring Boots/Spring Boots")))
         addAll(module("Highlight", listOf("dungeon_highlights"), listOf(
             entry("Highlight Starred Mobs", "dungeon_highlights.highlight_starred"),
             entry("Highlight color", "dungeon_highlights.starred_color", color),
@@ -445,15 +480,24 @@ internal object OdinSource : ConfigSource {
             entry("Mark Trapped Chests", "mimic_detector.trapped_chests"),
         )))
         addAll(module("Better Party Finder", emptyList(), listOf(
+            entry("Stats display", "party_finder", Converters.ifTrue(true)),
             entry("Stats display", "party_finder.join_stats", whileOn("Better Party Finder")),
         )))
         addAll(module("Room Clear", listOf("room_info", "room_info.room_cleared_alert")))
+        add(Rule("Map Info/Room Secrets", "room_info", Converters.whenOn(odinHudEnabled, true), listOf("Map Info")))
+        addAll(module("Secrets Counter", "player_secrets"))
+        add(Rule("Secrets Counter", "run_summary", Converters.ifTrue(true)))
+        add(Rule("Secrets Counter", "run_summary.parts", Converters.ifTrue(listOf("Secrets per Player")), merge = RuleMerge.COMBINE))
         addAll(module("Secret Clicked", "secret_clicks", listOf(
             entry("Secret Boxes", "secret_clicks.secret_boxes"),
             entry(listOf("Box color", "Color"), "secret_clicks.secret_box_color", color),
             entry("Locked Color", "secret_clicks.locked_box_color", color),
             entry("Time To Stay", "secret_clicks.secret_box_seconds", Converters.num),
             entry("Secret Chime", "secret_clicks.secret_chime"),
+            entry("Chime Sound Pitch", "secret_clicks.secret_pitch", { v, src, context ->
+                if (src["secret clicked/chime sound"] in orbPickupSounds) Converters.num(v, src, context) else SKIP
+            }),
+            entry("Close Chest On Input", "secret_clicks.any_key_closes_chest"),
         )))
         addAll(module("Dungeon Waypoints", "dungeon_waypoints", listOf(
             entry("Filled", "dungeon_waypoints.filled"),
@@ -471,6 +515,10 @@ internal object OdinSource : ConfigSource {
             entry("Room Text", "dungeon_map.room_text", choice(mapOf("Both" to "name and secrets", "Room Name" to "name", "Room Secrets" to "secrets"))),
             entry("Text Scaling", "dungeon_map.room_text_scale", timesDefault(0.45)),
             entry("Player Names Scaling", "dungeon_map.name_scale", timesDefault(0.75)),
+            entry("Player Head Scale", "dungeon_map.marker_scale", Converters.num),
+            entry("Background Color", "dungeon_map.background_alpha", { v, src, context ->
+                (color(v, src, context) as? Int)?.let { round2((it ushr 24) / 255.0) } ?: SKIP
+            }),
             entry("Normal Room", "dungeon_map.normal_color", color),
             entry("Puzzle Room", "dungeon_map.puzzle_color", color),
             entry("Trap Room", "dungeon_map.trap_color", color),
@@ -508,13 +556,24 @@ internal object OdinSource : ConfigSource {
             entry("Dynamic Waypoints", "kuudra_pearls.dynamic_pearls"),
             entry("Hide Far Waypoints", "kuudra_pearls.hide_far_pearls"),
         )))
-        addAll(module("Pre-Spot Alert", listOf("kuudra_pearls"), listOf(entry("Show Crate Priority", "kuudra_pearls.crate_priority"))))
-        addAll(module("Supply Helper", listOf("kuudra_waypoints"), listOf(
-            entry("Supplies Waypoints", "kuudra_waypoints.supply_waypoints"),
-            entry("Supply Waypoint Color", "kuudra_waypoints.supply_color", color),
-            entry("Send Supply Time", "kuudra_splits.announce_supply_time", whileOn("Supply Helper")),
+        addAll(module("Pre-Spot Alert", emptyList(), listOf(
+            entry("Show Crate Priority", "kuudra_pearls"),
+            entry("Show Crate Priority", "kuudra_pearls.crate_priority", whileOn("Pre-Spot Alert")),
         )))
-        addAll(module("Build Helper", listOf("kuudra_waypoints", "kuudra_waypoints.build_piles")))
+        addAll(module("Supply Helper", listOf("kuudra_waypoints"), listOf(
+            entry(
+                listOf("Supplies Waypoints", "Supply Drop Waypoints"),
+                "kuudra_waypoints.supply_waypoints",
+                whileAnyOn("Supply Helper", "Supplies Waypoints", "Supply Drop Waypoints"),
+            ),
+            entry("Supply Waypoint Color", "kuudra_waypoints.supply_color", color),
+            entry("Send Supply Time", "kuudra_splits"),
+            entry("Send Supply Time", "kuudra_splits.supply_times", whileOn("Supply Helper")),
+        )))
+        addAll(module("Build Helper", emptyList(), listOf(
+            entry("Unfinished Waypoints", "kuudra_waypoints"),
+            entry("Unfinished Waypoints", "kuudra_waypoints.build_piles", whileOn("Build Helper")),
+        )))
         addAll(module("Vesuvius", listOf("kuudra_profit", "kuudra_profit.vesuvius_solver"), listOf(
             entry("Kuudra Pet Bonus", "kuudra_profit.kuudra_pet_bonus", Converters.num),
             entry("Lava Leech Bonus", "kuudra_profit.lava_leech_bonus", Converters.num),
@@ -550,16 +609,29 @@ internal object OdinSource : ConfigSource {
             entry("Hide Explosion Particles", "no_render.explosions"),
             entry("Hide Fire Overlay", "no_render.fire_overlay"),
         )))
-        addAll(module("Temporary Waypoints", "waypoints", listOf(entry("From Party Chat", "waypoints.read_chat", whileOn("Temporary Waypoints")))))
-        addAll(module("Waypoints", "waypoints", listOf(entry("From Party Chat", "waypoints.read_chat"))))
+        addAll(module("Temporary Waypoints", "waypoints", listOf(
+            entry(listOf("From Party Chat", "From All Chat"), "waypoints.read_chat", whileAnyOn("Temporary Waypoints", "From Party Chat", "From All Chat")),
+        )))
+        add(Rule("Temporary Waypoints/From Party Chat", "waypoints.chat_channels", pick(listOf(
+            "temporary waypoints/from party chat" to "Party",
+            "temporary waypoints/from all chat" to "All Chat",
+        ))))
+        add(Rule("Waypoints", "waypoints", { v, src, _ ->
+            if (v is Boolean && src.containsKey("waypoints/from party chat")) v else SKIP
+        }))
+        add(Rule("Waypoints/From Party Chat", "waypoints.read_chat"))
+        add(Rule("Camera", "client_tweaks", Converters.ifTrue(true)))
+        add(Rule("Camera", "client_tweaks.camera", merge = RuleMerge.COMBINE))
+        add(Rule("Camera", "client_tweaks.skip_front_camera"))
         addAll(module("Click GUI", emptyList(), listOf(entry("Color", "gsm_settings.accent_color", color))))
 
-        addAll(module("Chat Commands", emptyList(), listOf(
-            entry("Party Commands", "party_commands"),
-            entry("Coords (coords)", "party_commands.coordinates"),
-            entry("Ping", "party_commands.ping"),
-            entry("FPS", "party_commands.fps"),
-            entry("DT", "party_commands.downtime"),
+        for ((setting, target) in listOf("Coords (coords)" to "coordinates", "Ping" to "ping", "FPS" to "fps", "DT" to "downtime")) {
+            add(Rule("Chat Commands/$setting", "party_commands", Converters.whenOn(partyCommandOn, true)))
+            add(Rule("Chat Commands/$setting", "party_commands.$target", partyCommandOn))
+        }
+        add(Rule("Command Keybinds", "command_hotkeys", Converters.ifTrue(true)))
+        addAll(module("No Cursor Reset", listOf("input_tweaks", "input_tweaks.save_cursor"), listOf(
+            entry("Unhook Timeout", "input_tweaks.cursor_window", Converters.num),
         )))
         addAll(module(listOf("Wardrobe Keybinds", "Loadout Keybinds"), listOf("wardrobe_keybinds")))
         addAll(module("Wardrobe Keybinds", emptyList(), buildList {
@@ -578,6 +650,7 @@ internal object OdinSource : ConfigSource {
 
         addAll(hud("Dungeon Map", "Dungeon Map", "dungeon_map.map_hud"))
         addAll(hud("Map Info", "Full Hud", "dungeon_score.position"))
+        addAll(hud("Map Info", "Room Secrets", "room_info.room_info_hud", "room_info.room_info"))
         addAll(hud("Puzzle HUD", listOf("Puzzle HUD", "Puzzle HUD Position"), "puzzle_timers.puzzle_hud"))
         addAll(hud("Puzzle Solvers", "Quiz Timer Hud", "dungeon_puzzles.quiz_timer_hud", "dungeon_puzzles.quiz_timer"))
         addAll(hud("Splits", "Splits Display HUD", "run_timer.hud"))

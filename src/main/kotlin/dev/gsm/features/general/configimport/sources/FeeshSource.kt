@@ -8,6 +8,7 @@ import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
@@ -33,6 +34,15 @@ internal object FeeshSource : ConfigSource {
     private const val GENERAL = "General."
     private const val OVERLAY_POSITION = "overlay."
     private const val DATA = "data."
+    private const val CATCH_SOUNDS = "sounds.catch"
+    private const val RARE_CREATURE_ALERT = "${ALERTS}alertOnRareSeaCreatures"
+    private const val ALERTED_CREATURES = "${ALERTS}alertOnSeaCreaturesList"
+    private const val RARE_CREATURE_SHARE = "${CHAT}shareRareSeaCreatures"
+    private const val SOUND_MODE = "${GENERAL}soundMode"
+    private const val CUSTOM_SOUND_MODE = "MEME"
+    private const val VANQUISHER = "VANQUISHER"
+    private const val BUNDLED_SOUND_PREFIX = "feesh_"
+    private const val SOUND_RULE_BREAKERS = ",=/\\:"
     private const val BARN_DESPAWN_WARNING_SECONDS = 60.0
     private const val LAVA_WORLDS = "${WORLD}lavaReplacementWorlds"
     private const val CRIMSON_ISLE_LAVA = "CRIMSON_ISLE"
@@ -48,14 +58,62 @@ internal object FeeshSource : ConfigSource {
     private fun both(from: String, feature: String, setting: String): List<Rule> =
         listOf(r(from, feature), r(from, "$feature.$setting"))
 
+    private fun sharedSwitch(from: String, feature: String, setting: String): List<Rule> =
+        listOf(r(from, feature), Rule(from, "$feature.$setting", merge = RuleMerge.COMBINE))
+
+    private fun turnsOn(from: String, feature: String): Rule = r(from, feature, Converters.ifTrue(true))
+
+    private fun turnsOnWith(from: String, feature: String, setting: String, convert: Convert? = null): List<Rule> =
+        listOf(turnsOn(from, feature), r(from, "$feature.$setting", convert))
+
     private fun selected(v: Any?): List<String> = asList(v)?.filterIsInstance<String>().orEmpty()
 
-    private val gsmCreatureNames = mapOf("JUMPIN_JACK" to "Jumpin' Jack")
+    private val gsmCreatureNames = mapOf(
+        "JUMPIN_JACK" to "Jumpin' Jack",
+        "HUB_GUARDIAN" to "Guardian Defender",
+        "OUTPOST_PROTECTOR" to "Deep Sea Protector",
+    )
 
     private fun enumWords(name: String): String = name.lowercase(Locale.ROOT).replace('_', ' ')
 
+    private fun fishingCreatures(v: Any?): List<String> =
+        selected(v).filter { it != VANQUISHER }.map { gsmCreatureNames[it] ?: enumWords(it) }
+
     private val creatureNames: Convert = { v, _, _ ->
-        if (v is List<*>) selected(v).map { gsmCreatureNames[it] ?: enumWords(it) } else SKIP
+        if (v is List<*>) fishingCreatures(v) else SKIP
+    }
+
+    private fun vanquisherListed(switch: String): Convert = { v, src, _ ->
+        if (v is List<*>) VANQUISHER in selected(v) && src[switch] == true else SKIP
+    }
+
+    private fun alertedCreatures(src: SourceValues): Set<String> =
+        if (src[RARE_CREATURE_ALERT] == true) fishingCreatures(src[ALERTED_CREATURES]).mapTo(HashSet()) { it.lowercase(Locale.ROOT) } else emptySet()
+
+    private fun soundListCreature(key: String): String {
+        val feeshName = key.uppercase(Locale.ROOT).replace("'", "").replace(' ', '_')
+        return (gsmCreatureNames[feeshName] ?: enumWords(feeshName)).lowercase(Locale.ROOT)
+    }
+
+    private fun isCustomSoundFile(source: String): Boolean =
+        source.lowercase(Locale.ROOT).endsWith(".ogg") && !source.startsWith(BUNDLED_SOUND_PREFIX) && source.none { it in SOUND_RULE_BREAKERS }
+
+    private fun customCatchSounds(v: Any?, src: SourceValues): List<String> {
+        if (src[SOUND_MODE] != CUSTOM_SOUND_MODE) return emptyList()
+        val alerted = alertedCreatures(src)
+        return asMap(v).orEmpty().mapNotNull { (key, sound) ->
+            val creature = soundListCreature(key)
+            val source = (asMap(sound)?.get("source") as? String)?.trim()
+            if (source != null && creature in alerted && isCustomSoundFile(source)) "$creature=$source" else null
+        }
+    }
+
+    private val hasCustomCatchSounds: Convert = { v, src, _ ->
+        if (customCatchSounds(v, src).isNotEmpty()) true else SKIP
+    }
+
+    private val customCatchSoundRules: Convert = { v, src, _ ->
+        customCatchSounds(v, src).takeIf { it.isNotEmpty() }?.joinToString(", ") ?: SKIP
     }
 
     private val enumNames: Convert = { v, _, _ ->
@@ -186,57 +244,64 @@ internal object FeeshSource : ConfigSource {
     )
 
     override val rules: List<Rule> = buildList {
-        addAll(both("${ALERTS}alertOnRareSeaCreatures", "sea_creature_alert", "rare"))
-        add(r("${ALERTS}alertOnSeaCreaturesList", "sea_creature_alert.creatures", creatureNames))
-        add(r("${GENERAL}soundMode", "sea_creature_alert.sound", Converters.map(mapOf("OFF" to false, "NORMAL" to true, "MEME" to true))))
-        add(r("${CHAT}shareRareSeaCreatures", "sea_creature_alert.share_rare_sc_coords"))
+        addAll(both(RARE_CREATURE_ALERT, "sea_creature_alert", "rare"))
+        add(r(ALERTED_CREATURES, "sea_creature_alert.creatures", creatureNames))
+        add(r(SOUND_MODE, "sea_creature_alert.sound", Converters.map(mapOf("OFF" to false, "NORMAL" to true, CUSTOM_SOUND_MODE to true))))
+        add(r(RARE_CREATURE_SHARE, "sea_creature_alert.share_rare_sc_coords", whenPaths = listOf(RARE_CREATURE_ALERT)))
         add(r("${CHAT}compactSeaCreaturesMessages", "sea_creature_alert.catch_chat", Converters.ifTrue("short")))
         add(r("${OVERLAYS}seaCreaturesHpOverlay", "sea_creature_alert"))
         add(r("${OVERLAYS}seaCreaturesHpOverlayMaxCount", "sea_creature_alert.health_rows", Converters.num))
         add(position("seaCreaturesHpTracker", "sea_creature_alert.own_health"))
+        add(r(CATCH_SOUNDS, "sea_creature_alert.custom_sounds", hasCustomCatchSounds))
+        add(r(CATCH_SOUNDS, "sea_creature_alert.custom_sound_rules", customCatchSoundRules))
 
-        add(r("${ALERTS}alertOnRareDrops", "rare_drop_popup", Converters.ifTrue(true)))
+        add(r(ALERTED_CREATURES, "vanquisher_alert", Converters.whenOn(vanquisherListed(RARE_CREATURE_ALERT), true)))
+        add(r("${CHAT}shareSeaCreaturesList", "vanquisher_alert.share_vanquisher_coords", vanquisherListed(RARE_CREATURE_SHARE)))
+
+        add(turnsOn("${ALERTS}alertOnRareDrops", "rare_drop_popup"))
 
         for ((setting, alert) in fishingAlerts) addAll(both("$ALERTS$setting", "fishing_alerts", alert))
         add(r("${ALERTS}alertOnDayNightOnlyWhenFishing", "fishing_alerts.day_night_fishing_only"))
-        addAll(both("${ALERTS}alertOnSpiritMaskUsed", "invincibility_hud", "proc_alert"))
-        addAll(both("${ALERTS}alertOnSpiritMaskBack", "invincibility_hud", "ready_alert"))
+        addAll(turnsOnWith("${ALERTS}alertOnSpiritMaskUsed", "invincibility_hud", "proc_alert"))
+        addAll(turnsOnWith("${ALERTS}alertOnSpiritMaskBack", "invincibility_hud", "ready_alert"))
 
-        add(r("${ALERTS}alertOnTrophyFishDiscovered", "trophy_fish_tracker.discovery_alert"))
-        add(r("${ALERTS}alertOnTrophyFrogDiscovered", "trophy_fish_tracker.frog_discovery_alert"))
-        add(r("${CHAT}shareTrophyFishDiscovered", "trophy_fish_tracker.share_fish_discovery"))
-        add(r("${CHAT}shareTrophyFrogDiscovered", "trophy_fish_tracker.share_frog_discovery"))
-        add(r("${CHAT}hideTrophyFishCatches", "trophy_fish_tracker.hide_repeats", hiddenTrophyRarities))
+        addAll(turnsOnWith("${ALERTS}alertOnTrophyFishDiscovered", "trophy_fish_tracker", "discovery_alert"))
+        addAll(turnsOnWith("${ALERTS}alertOnTrophyFrogDiscovered", "trophy_fish_tracker", "frog_discovery_alert"))
+        addAll(turnsOnWith("${CHAT}shareTrophyFishDiscovered", "trophy_fish_tracker", "share_fish_discovery"))
+        addAll(turnsOnWith("${CHAT}shareTrophyFrogDiscovered", "trophy_fish_tracker", "share_frog_discovery"))
+        addAll(turnsOnWith("${CHAT}hideTrophyFishCatches", "trophy_fish_tracker", "hide_repeats", hiddenTrophyRarities))
 
         addAll(both("${ALERTS}alertOnGoldenFishSpawn", "golden_fish", "golden_fish_spawn_alert"))
 
-        addAll(both("${ALERTS}alertOnHotspotSeen", "fishing_spots", "hotspot_found"))
+        addAll(sharedSwitch("${ALERTS}alertOnHotspotSeen", "fishing_spots", "hotspot_found"))
+        addAll(sharedSwitch("${CHAT}messageOnHotspotFound", "fishing_spots", "hotspot_found"))
         addAll(both("${ALERTS}alertOnHotspotGone", "fishing_spots", "hotspot_gone"))
         addAll(both("${ALERTS}alertOnWormholeGone", "fishing_spots", "wormhole_gone"))
 
         add(r("${OVERLAYS}barnFishingTimerOverlay", "barn_timer"))
-        add(r("${ALERTS}alertOnSeaCreaturesPersonalCap", "barn_timer.personal_cap_alert"))
-        add(r("${ALERTS}alertOnSeaCreaturesCountThreshold", "barn_timer.global_cap_alert"))
+        addAll(both("${ALERTS}alertOnSeaCreaturesPersonalCap", "barn_timer", "personal_cap_alert"))
+        addAll(both("${ALERTS}alertOnSeaCreaturesCountThreshold", "barn_timer", "global_cap_alert"))
         add(r("${ALERTS}seaCreaturesCountThreshold_Hub", "barn_timer.threshold_hub", Converters.num))
         add(r("${ALERTS}seaCreaturesCountThreshold_CrimsonIsle", "barn_timer.threshold_crimson_isle", Converters.num))
         add(r("${ALERTS}seaCreaturesCountThreshold_CrystalHollows", "barn_timer.threshold_crystal_hollows", Converters.num))
         add(r("${ALERTS}seaCreaturesCountThreshold_Galatea", "barn_timer.threshold_galatea", Converters.num))
         add(r("${ALERTS}seaCreaturesCountThreshold_Default", "barn_timer.threshold_other", Converters.num))
+        add(r("${ALERTS}alertOnSeaCreaturesTimerThreshold", "barn_timer"))
         add(r("${ALERTS}alertOnSeaCreaturesTimerThreshold", "barn_timer.warning_seconds", Converters.ifTrue(BARN_DESPAWN_WARNING_SECONDS, 0.0)))
         add(position("barnFishingTimer", "barn_timer.timer"))
 
         add(r("${OVERLAYS}deployablesTimerOverlay", "deployables"))
-        add(r("${ALERTS}alertOnDeployableExpiresSoon", "deployables.expiry_alert"))
+        addAll(both("${ALERTS}alertOnDeployableExpiresSoon", "deployables", "expiry_alert"))
         add(position("deployablesTimer", "deployables.hud"))
 
         add(r("${OVERLAYS}weatherTimerOverlay", "weather_alert"))
         add(r("${OVERLAYS}rainTimerOverlay", "weather_alert"))
-        add(r("${ALERTS}alertOnWeatherStartingSoon", "weather_alert.alert_soon"))
+        addAll(both("${ALERTS}alertOnWeatherStartingSoon", "weather_alert", "alert_soon"))
         add(r("${ALERTS}alertOnWeatherEventTypes", "weather_alert.events", enumNames))
         add(position("weatherTimer", "weather_alert.hud"))
 
         add(r("${OVERLAYS}fishingFestivalTrackerOverlay", "fishing_festival"))
-        add(r("${ALERTS}alertOnFishingFestivalEnded", "fishing_festival.festival_summary"))
+        addAll(both("${ALERTS}alertOnFishingFestivalEnded", "fishing_festival", "festival_summary"))
         add(r("${ALERTS}trackPersonalBestFishingFestival", "fishing_personal_bests"))
         add(position("fishingFestivalTracker", "fishing_festival.festival_hud"))
 
@@ -277,6 +342,8 @@ internal object FeeshSource : ConfigSource {
 
         for ((setting, label) in slotTexts) addAll(both("$ITEMS$setting", "fishing_items", label))
         add(r("${ITEMS}trashBooksHighlighterNames", "fishing_items.trash_book_names", joinedNames))
+        addAll(turnsOnWith("${ITEMS}showAutoRecombFlag", "item_badges", "recomb_indicator", Converters.ifTrue(true)))
+        addAll(turnsOnWith("${ITEMS}showExpertiseKillsTooltip", "tooltip_info", "stacking_enchant_progress", Converters.ifTrue(true)))
 
         add(r("${WORLD}replaceLavaWithWater", "lava_replacement", lavaReplaced))
         add(r(LAVA_WORLDS, "lava_replacement.islands", lavaIslands))
@@ -336,18 +403,23 @@ internal object FeeshSource : ConfigSource {
         }
     }
 
-    private val soundLists = setOf("usercatchsounds.json", "userdropsounds.json")
+    private const val CATCH_SOUND_LIST = "usercatchsounds.json"
+
+    private val soundLists = setOf(CATCH_SOUND_LIST, "userdropsounds.json")
 
     private fun isSoundList(path: String, json: Map<String, Any?>): Boolean {
         if (fileName(path) !in soundLists) return false
         return json.values.all { sound -> asMap(sound)?.get("source") is String }
     }
 
+    private fun soundListValues(path: String, json: Map<String, Any?>): Map<String, Any?> =
+        if (fileName(path) == CATCH_SOUND_LIST) mapOf(CATCH_SOUNDS to json) else emptyMap()
+
     override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {
         val json = asMap(file.json) ?: return null
         if (isFeeshConfig(file.path, json)) return Reading(flattenObject(json))
         if (isTrackerData(json)) return Reading(trackerDataValues(json))
-        if (isSoundList(file.path, json)) return Reading(emptyMap())
+        if (isSoundList(file.path, json)) return Reading(soundListValues(file.path, json))
         if (isOverlayCoordsFile(file.path, json)) return Reading(overlayValues(json))
         return null
     }

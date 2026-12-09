@@ -1,7 +1,6 @@
 package dev.gsm.features.general.configimport
 
 import dev.gsm.core.feature.FeatureRegistry
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -36,37 +35,16 @@ internal data class ModSwitchPlan(
 
 internal object OldModSwitchPlanner {
     fun portedPaths(
-        mod: SourceId,
+        source: ConfigSource,
         values: Map<String, Any?>,
         applied: List<AppliedRule>,
     ): Set<String> {
         val out = LinkedHashSet<String>()
         for (rule in applied) {
-            if (rule.mod != mod) continue
+            if (rule.mod != source.id || source.staysOnInOldMod(rule.from)) continue
             val primitive = rule.value as? JsonPrimitive ?: continue
             if (primitive.isString || primitive.booleanOrNull != true) continue
             if (values[rule.from] == true) out.add(rule.from)
-        }
-        return out
-    }
-
-    fun allowedPaths(
-        ported: Set<String>,
-        values: Map<String, Any?>,
-    ): Set<String> {
-        if (ported.isEmpty()) return emptySet()
-        val unportedEnabled = values.entries
-            .filter { (path, value) -> value == true && path !in ported }
-            .map { it.key }
-        if (unportedEnabled.isEmpty()) return LinkedHashSet(ported)
-        val out = LinkedHashSet<String>(ported.size)
-        for (path in ported) {
-            val blocked = unportedEnabled.any { other ->
-                other.length > path.length &&
-                    (other[path.length] == '/' || other[path.length] == '.') &&
-                    other.startsWith(path)
-            }
-            if (!blocked) out.add(path)
         }
         return out
     }
@@ -125,44 +103,50 @@ internal object OldModSwitchPlanner {
         conversion: ConversionResult,
         registry: FeatureRegistry,
     ): ModSwitchPlan {
-        val stayOnCount = conversion.unmapped.count { it.mod == source.id }
-        val ported = portedPaths(source.id, mergedValues, conversion.applied)
-        val allowed = allowedPaths(ported, mergedValues)
-        if (allowed.isEmpty()) {
-            return ModSwitchPlan(source.id, emptyList(), 0, stayOnCount)
+        val unmapped = conversion.unmapped.filter { it.mod == source.id }.map { it.path }
+        val ported = portedPaths(source, mergedValues, conversion.applied)
+        if (ported.isEmpty()) {
+            return ModSwitchPlan(source.id, emptyList(), 0, unmapped.size)
         }
         val plannedFiles = mutableListOf<PlannedFileSwitches>()
         for (file in files) {
             if (file.fromDrop) continue
             val relPath = file.configRelativePath() ?: continue
-            planFile(source, file, relPath, ported, allowed, registry)?.let(plannedFiles::add)
+            planFile(source, file, relPath, ported, registry)?.let(plannedFiles::add)
         }
         val turnOffCount = plannedFiles.sumOf { it.locations.size }
+        val plannedPaths = plannedFiles.flatMapTo(HashSet()) { it.plannedPaths }
+        val stayOnCount = unmapped.count { path -> source.ownerSwitches(path).none(plannedPaths::contains) }
         return ModSwitchPlan(source.id, plannedFiles, turnOffCount, stayOnCount)
     }
 
-    fun takenOverPaths(mod: SourceId, conversion: ConversionResult): Set<String> =
+    fun takenOverPaths(mod: SourceId, conversion: ConversionResult, registry: FeatureRegistry): Set<String> =
         conversion.applied
             .filter { it.mod == mod && it.value == JsonPrimitive(true) }
             .groupBy({ it.from }, { it.to })
-            .filterValues { targets -> targets.all { finalValue(conversion.config, it) == JsonPrimitive(true) } }
+            .filterValues { targets -> targets.all { runsInGsm(conversion.config, it, registry) } }
             .keys
 
-    private fun finalValue(config: JsonObject, target: String): JsonElement? {
-        val feature = config[target.substringBefore('.')] as? JsonObject ?: return null
-        return feature[if ('.' in target) target.substringAfter('.') else "enabled"]
+    private fun runsInGsm(config: JsonObject, target: String, registry: FeatureRegistry): Boolean {
+        val featureId = target.substringBefore('.')
+        val record = config[featureId] as? JsonObject ?: return false
+        val setting = if ('.' in target) target.substringAfter('.') else "enabled"
+        if (record[setting] != JsonPrimitive(true)) return false
+        val importedSwitch = record["enabled"] ?: return registry[featureId]?.enabled == true
+        return importedSwitch == JsonPrimitive(true)
     }
 
     fun selectedSwitches(
         plans: Map<SourceId, ModSwitchPlan>,
         selection: ImportSelection,
         conversion: ConversionResult,
+        registry: FeatureRegistry,
     ): PendingSwitchWork? {
         if (ImportPart.SETTINGS !in selection.parts) return null
         val byPath = LinkedHashMap<String, LinkedHashSet<List<LocationSegment>>>()
         for (modId in selection.mods) {
             val plan = plans[modId] ?: continue
-            val takenOver = takenOverPaths(modId, conversion)
+            val takenOver = takenOverPaths(modId, conversion, registry)
             for (file in plan.files) {
                 val locations = file.switches.filter { takenOver.containsAll(it.paths) }.map { it.location }
                 if (locations.isEmpty()) continue
@@ -195,7 +179,6 @@ internal object OldModSwitchPlanner {
         file: ScannedFile,
         relativePath: String,
         ported: Set<String>,
-        mergedAllowed: Set<String>,
         registry: FeatureRegistry,
     ): PlannedFileSwitches? {
         val parsed = JsonPositionParser.parse(file.text) ?: return null
@@ -212,11 +195,10 @@ internal object OldModSwitchPlanner {
         } catch (_: Exception) {
             return null
         } ?: return null
-        val allowed = allowedPaths(ported, baseReading.values).intersect(mergedAllowed)
-        val activeAllowed = baseReading.values.entries
-            .filter { (path, value) -> value == true && path in allowed }
+        val activePorted = baseReading.values.entries
+            .filter { (path, value) -> value == true && path in ported }
             .map { it.key }
-        if (activeAllowed.isEmpty()) return null
+        if (activePorted.isEmpty()) return null
 
         val literals = materialized.trueLiterals
         val chosen = mutableListOf<TrueLiteral>()
@@ -235,7 +217,7 @@ internal object OldModSwitchPlanner {
             if (
                 diff.unexpected.isEmpty() &&
                 diff.turnedOff.isNotEmpty() &&
-                diff.turnedOff.all { it in allowed } &&
+                diff.turnedOff.all { it in ported } &&
                 JsonPositionParser.resolve(parsed, literal.location) == literal.offset
             ) {
                 chosen += literal
@@ -255,7 +237,7 @@ internal object OldModSwitchPlanner {
                 null
             }
             for (i in lo until hi) literals[i].set(true)
-            if (probed != null && activeAllowed.all { path -> probed.values[path] == true }) {
+            if (probed != null && activePorted.all { path -> probed.values[path] == true }) {
                 return
             }
             val mid = (lo + hi) ushr 1

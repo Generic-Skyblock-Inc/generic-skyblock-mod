@@ -133,6 +133,13 @@ internal object ConfigImportLogic {
     ): ImportScanSnapshot {
         val deduped = LinkedHashMap<String, ScannedFile>()
         for (file in files) deduped[file.path.lowercase(Locale.ROOT)] = file
+        val scannedFromFolder = deduped.values.filter { !it.fromDrop }.map { UploadedFile(it.path, it.text) }
+        for (source in sources) {
+            for (path in source.filesNotInUse(scannedFromFolder)) {
+                val key = path.lowercase(Locale.ROOT)
+                if (deduped[key]?.fromDrop == false) deduped.remove(key)
+            }
+        }
         val uploaded = deduped.values.map { UploadedFile(it.path, it.text) }
         val read = readFiles(sources, uploaded, registry)
         val byModFiles = LinkedHashMap<SourceId, MutableList<String>>()
@@ -270,7 +277,7 @@ internal object ConfigImportLogic {
             waypointGroupCount = if (PortableSetup.WAYPOINT_GROUPS in selectedSetups) raw.builtSetups.waypointGroups.size else 0,
             unmappedCount = raw.unmapped.size,
             problems = raw.problems,
-            oldModSwitches = OldModSwitchPlanner.selectedSwitches(switchPlans, selection, raw),
+            oldModSwitches = OldModSwitchPlanner.selectedSwitches(switchPlans, selection, raw, registry),
         )
     }
 

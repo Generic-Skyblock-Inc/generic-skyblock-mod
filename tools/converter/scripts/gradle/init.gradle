@@ -1,0 +1,16 @@
+def probeSources = System.getenv('GSM_CONVERTER_PROBE_SOURCES')
+def probeProject = System.getenv('GSM_CONVERTER_PROBE_PROJECT')
+
+allprojects {
+    afterEvaluate { project ->
+        if (project.name != probeProject || !project.plugins.hasPlugin('org.jetbrains.kotlin.jvm')) return
+        project.sourceSets.test.kotlin.srcDir(probeSources)
+        project.tasks.named('test') {
+            ['gsm.converter.catalogue', 'gsm.converter.verify'].each { name ->
+                def value = System.getenv(name.toUpperCase().replace('.', '_'))
+                if (value) systemProperty name, value
+            }
+            outputs.upToDateWhen { false }
+        }
+    }
+}

@@ -75,6 +75,7 @@ internal object SbaSource : ConfigSource {
         "VOIDGLOOM_SLAYER_TRACKER" to listOf(DefaultSpot(SbaAnchor.TOP_RIGHT, -216.0, 87.0, 1.0)),
         "INFERNO_SLAYER_TRACKER" to listOf(DefaultSpot(SbaAnchor.TOP_RIGHT, -216.0, 87.0, 1.0)),
         "RIFTSTALKER_SLAYER_TRACKER" to listOf(DefaultSpot(SbaAnchor.TOP_RIGHT, -167.0, 31.0, 1.0)),
+        "DRAGON_STATS_TRACKER" to listOf(DefaultSpot(SbaAnchor.TOP_LEFT, 51.0, 70.76433, 1.0)),
         "DRILL_FUEL_BAR" to listOf(
             DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, 49.0, -36.0, 1.0),
             DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, 0.0, -115.5, 1.0),
@@ -175,6 +176,9 @@ internal object SbaSource : ConfigSource {
     private val iconAndClock = textElement(Extent(ICON_WIDTH + MINUTES_AND_SECONDS_WIDTH, ICON_ROW_HEIGHT))
     private val iconAndText = textElement(Extent(height = ICON_ROW_HEIGHT))
     private fun slayerTracker(textMode: String) = textElement { source -> if (source[textMode] == true) Extent() else Extent(height = 56.0) }
+    private val dragonTracker = textElement { source ->
+        if (source["DRAGON_STATS_TRACKER.DRAGON_TRACKER_TEXT_MODE"] == true) Extent() else Extent(100.0, 100.0)
+    }
 
     private val pickupLog = Element(extent = { source ->
         if (source["ITEM_PICKUP_LOG.RENDER_ITEM_ON_LOG"] == false) {
@@ -201,6 +205,7 @@ internal object SbaSource : ConfigSource {
 
     private const val CHROMA_COLOR = -2
     private const val BOSS_APPROACH_PERCENT = 85.0
+    private const val SLAYER_TRACKER_MODE = "Total"
 
     private val sbaColor: Convert = { v, _, _ ->
         val c = int32(v)
@@ -230,18 +235,16 @@ internal object SbaSource : ConfigSource {
     private fun switches(from: String, feature: String, setting: String): List<Rule> =
         listOf(on(from, feature), on(from, "$feature.$setting"))
 
-    private data class HiddenMessages(val option: String, val needs: List<String>)
+    private data class HiddenMessages(val option: String, val switch: String, val parents: List<String> = emptyList())
 
     private val hiddenMessageRules = listOf(
-        HiddenMessages("teleport pads", listOf("DISABLE_TELEPORT_PAD_MESSAGES")),
-        HiddenMessages("ability hit counts", listOf("SPIRIT_SCEPTRE_DISPLAY", "SPIRIT_SCEPTRE_DISPLAY.DISABLE_SPIRIT_SCEPTRE_MESSAGES")),
+        HiddenMessages("teleport pads", "DISABLE_TELEPORT_PAD_MESSAGES"),
+        HiddenMessages("ability hit counts", "SPIRIT_SCEPTRE_DISPLAY.DISABLE_SPIRIT_SCEPTRE_MESSAGES", listOf("SPIRIT_SCEPTRE_DISPLAY")),
     )
-    private val messageHidingSwitches = hiddenMessageRules.map { it.needs.first() }
 
     private fun hiddenOptions(source: SourceValues): List<String> =
-        hiddenMessageRules.filter { allOn(it.needs, source) }.map { it.option }
+        hiddenMessageRules.filter { allOn(it.parents + it.switch, source) }.map { it.option }
 
-    private val hidesMessages: Convert = { _, source, _ -> hiddenOptions(source).isNotEmpty() }
     private val hiddenMessages: Convert = { _, source, _ ->
         val options = hiddenOptions(source)
         if (options.isNotEmpty()) options else SKIP
@@ -269,6 +272,7 @@ internal object SbaSource : ConfigSource {
         add(on("SPEED_PERCENTAGE", "status_bars.show_speed"))
         addAll(anyOf(listOf("HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"), "status_bars.hide_vanilla"))
         for (name in listOf("HEALTH_TEXT", "MANA_TEXT", "DEFENCE_TEXT")) add(on(name, "actionbar_hud"))
+        add(on("OVERFLOW_MANA", "actionbar_hud", listOf("MANA_TEXT")))
 
         for ((timer, _) in eventTimers) {
             add(on(timer, "skyblock_events"))
@@ -289,11 +293,16 @@ internal object SbaSource : ConfigSource {
         add(on("TREVOR_THE_TRAPPER_FEATURES", "trapper_helpers"))
         add(on("ENTITY_OUTLINES.TREVOR_HIGHLIGHT_TRACKED_ENTITY", "trapper_helpers.highlight_animal"))
         add(on("TREVOR_THE_TRAPPER_FEATURES.TREVOR_HIGHLIGHT_TRACKED_ENTITY", "trapper_helpers.highlight_animal"))
+        add(on("TREVOR_THE_TRAPPER_FEATURES.TREVOR_HIGHLIGHT_TRACKED_ENTITY", "trapper_helpers.rarity_colors"))
 
         for (name in zealotCounters + "ENDSTONE_PROTECTOR_DISPLAY") add(on(name, "zealots_and_nodes"))
         addAll(anyOf(zealotCounters, "zealots_and_nodes.zealot_counter"))
         add(on("ENDSTONE_PROTECTOR_DISPLAY", "zealots_and_nodes.protector_tracker"))
-        for (boss in slayerTrackers) add(on("${boss}_SLAYER_TRACKER", "slayer_profit"))
+        addAll(switches("DRAGON_STATS_TRACKER", "dragon_fight", "dragon_profit"))
+        for (boss in slayerTrackers) {
+            add(on("${boss}_SLAYER_TRACKER", "slayer_profit"))
+            add(r("${boss}_SLAYER_TRACKER", "slayer_profit.mode", Converters.ifTrue(SLAYER_TRACKER_MODE)))
+        }
         add(on("BOSS_APPROACH_ALERT", "slayer.boss_soon_alert"))
         add(r("BOSS_APPROACH_ALERT", "slayer.boss_soon_percent", Converters.ifTrue(BOSS_APPROACH_PERCENT)))
         addAll(switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hide_sven_pup_names"))
@@ -327,6 +336,10 @@ internal object SbaSource : ConfigSource {
         addAll(switches("DONT_RESET_CURSOR_INVENTORY", "input_tweaks", "save_cursor"))
         add(on("LOCK_SLOTS", "slot_lock"))
         addAll(switches("SHOW_ITEM_COOLDOWNS", "item_cooldowns", "slot_overlay"))
+        addAll(switches("TICKER_CHARGES_DISPLAY", "item_charge_badges", "tickers"))
+        addAll(switches("SPIRIT_SCEPTRE_DISPLAY", "item_charge_badges", "sceptre_hits"))
+        addAll(switches("SHOW_SWORD_KILLS", "item_charge_badges", "sword_kills"))
+        addAll(switches("THUNDER_BOTTLE_DISPLAY", "fishing_items", "bottle_charge"))
         addAll(switches("HIDE_EFFECTS_HUD", "no_render", "status_effects"))
         addAll(switches("DISABLE_EMPTY_GLASS_PANES", "no_render", "empty_tooltips"))
 
@@ -336,16 +349,19 @@ internal object SbaSource : ConfigSource {
         add(on("REPLACE_ROMAN_NUMERALS_WITH_NUMBERS", "enchant_colors.arabic_levels"))
         add(on("$ENCHANTS.SHOW_MISSING_ENCHANTS", "tooltip_info", listOf(ENCHANTS)))
         add(on("$ENCHANTS.SHOW_MISSING_ENCHANTS", "tooltip_info.missing_enchants"))
+        addAll(switches("SHOW_STACKING_ENCHANT_PROGRESS", "tooltip_info", "stacking_enchant_progress"))
+        addAll(switches("SHOW_SKYBLOCK_ITEM_ID", "item_data_copy", "id_in_tooltip"))
         add(on(PRICES, "item_value_tooltip"))
         add(on("$PRICES.NPC_SELL_PRICES_IN_TOOLTIP", "item_value_tooltip.npc_sell_price"))
         add(on("$PRICES.LOWEST_BIN_PRICES_IN_TOOLTIP", "item_value_tooltip.lowest_bin"))
         add(on("$PRICES.BAZAAR_PRICES_IN_TOOLTIP", "item_value_tooltip.bazaar"))
         add(on("$PRICES.LBIN_AVERAGE_PRICES_IN_TOOLTIP", "item_value_tooltip.avg_bin"))
+        add(r("$PRICES.ALWAYS_SHOW_BULK_PRICE", "item_value_tooltip.stack_total", Converters.ifTrue(true)))
 
         addAll(switches("CHAT_MESSAGE_COPYING", "chat_tools", "copy_ctrl_click"))
-        for (from in messageHidingSwitches) {
-            add(r(from, "chat_filter", hidesMessages))
-            add(r(from, "chat_filter.hide", hiddenMessages))
+        for (hidden in hiddenMessageRules) {
+            add(on(hidden.switch, "chat_filter", hidden.parents))
+            add(r(hidden.switch, "chat_filter.hide", hiddenMessages))
         }
         addAll(switches("LEGENDARY_SEA_CREATURE_WARNING", "sea_creature_alert", "rare"))
         add(on("NO_ARROWS_LEFT_ALERT", "quiver_hud.no_arrows_alert"))
@@ -374,6 +390,7 @@ internal object SbaSource : ConfigSource {
         for (boss in slayerTrackers) {
             add(hudWhileOn("${boss}_SLAYER_TRACKER", "slayer_profit.profit", slayerTracker("${boss}_SLAYER_TRACKER.${boss}_TRACKER_TEXT_MODE")))
         }
+        add(hud("DRAGON_STATS_TRACKER", "dragon_fight.dragon_hud", dragonTracker))
         add(hud("DUNGEONS_MAP_DISPLAY", "dungeon_map.map_hud", dungeonMap))
         add(hud("SHOW_DUNGEON_MILESTONE", "dungeon_run_stats.milestone_hud", textElement(Extent(height = 17.0))))
         add(hud("DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "dungeon_run_stats.essence_hud", textElement(Extent(69.0, 90.0))))
@@ -442,6 +459,8 @@ internal object SbaSource : ConfigSource {
         "TURN_ALL_TEXTS_CHROMA",
     )
 
+    private val settingsNothingReads = setOf("ENTITY_OUTLINES.OUTLINE_DUNGEON_TEAMMATES", "ENTITY_OUTLINES.ITEM_GLOW")
+
     private data class DataFile(val name: String, val keys: Map<String, Boolean>)
 
     private val dataFiles = listOf(
@@ -464,5 +483,6 @@ internal object SbaSource : ConfigSource {
         return Reading(flatten(features))
     }
 
-    override fun ignoresUnmapped(path: String): Boolean = path.substringBefore('.') in ownMenuSwitches
+    override fun ignoresUnmapped(path: String): Boolean =
+        path.substringBefore('.') in ownMenuSwitches || path in settingsNothingReads
 }

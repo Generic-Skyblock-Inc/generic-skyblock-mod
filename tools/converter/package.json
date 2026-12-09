@@ -1,0 +1,23 @@
+{
+  "name": "gsm-config-converter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx bot/main.ts",
+    "test": "node --experimental-strip-types --no-warnings --test \"convert/**/*.test.ts\" \"bot/**/*.test.ts\"",
+    "convert": "node --experimental-strip-types --no-warnings scripts/convert.ts",
+    "catalogue": "node scripts/gradle.mjs catalogue",
+    "reference": "node --experimental-strip-types --no-warnings scripts/reference.ts",
+    "verify": "node scripts/gradle.mjs verify",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
