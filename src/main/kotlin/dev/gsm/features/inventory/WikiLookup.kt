@@ -7,6 +7,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuItem
 import dev.gsm.features.inventory.itemlist.ItemList
+import dev.gsm.features.inventory.itemlist.ItemLookup
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.stripFormatting
@@ -24,43 +25,38 @@ internal object WikiLookup : Feature(
     "wiki_lookup", "Wiki Lookup", "opens the wiki page of the hovered item", Category.INVENTORY, defaultEnabled = true,
 ) {
     private val key = keybind("key", "Lookup Key", "key.keyboard.f1")
-    private val wiki = dropdown("wiki", "Wiki", WikiLookupLogic.Wiki.entries.map { it.label }, WikiLookupLogic.Wiki.OFFICIAL.label)
 
     init {
         listen<KeyPressEvent>(GsmMod.events, priority = 20) { event ->
             if (event.consumed || !InputUtil.matchesKey(key.value, event.key) || ContainerSearch.screenTakesText()) return@listen
             val lookup = ItemList.hoveredLookup() ?: return@listen
             event.consume()
-            open(lookup.query)
+            open(lookup)
         }
     }
 
-    fun open(query: String) {
-        if (enabled) {
-            val selected = WikiLookupLogic.Wiki.entries.first { it.label == wiki.value }
-            val url = WikiLookupLogic.url(selected, query)
-            //? if >=26.3 {
-            /*Blaze3D.openUri(url)
-            *///?} else {
-            Util.getPlatform().openUri(url)
-            //?}
-            ClientFeedback.sendClientMessage("opening ${selected.label.lowercase()} wiki: $query")
-        }
+    fun open(lookup: ItemLookup) {
+        val url = WikiLookupLogic.url(lookup)
+        //? if >=26.3 {
+        /*Blaze3D.openUri(url)
+        *///?} else {
+        Util.getPlatform().openUri(url)
+        //?}
+        ClientFeedback.sendClientMessage("opening wiki: ${lookup.query}")
     }
 }
 
 internal object WikiLookupLogic {
-    enum class Wiki(val label: String, val searchUrl: String) {
-        OFFICIAL("Official", "https://wiki.hypixel.net/index.php?search="),
-        COMMUNITY("Community", "https://hypixelskyblock.minecraft.wiki/index.php?search="),
-    }
+    private const val SEARCH_URL = "https://hypixelskyblock.minecraft.wiki/index.php?search="
 
     private val levelPrefix = Regex("""^\[Lvl \d+]\s*""")
     private val decorations = Regex("""[✪⚚➊➋➌➍➎✦]""")
     private val whitespace = Regex("""\s+""")
 
-    fun url(wiki: Wiki, query: String): URI =
-        URI.create(wiki.searchUrl + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&go=Go")
+    fun url(lookup: ItemLookup): URI = lookup.wikiPage ?: searchUrl(lookup.query)
+
+    private fun searchUrl(query: String): URI =
+        URI.create(SEARCH_URL + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&go=Go")
 
     fun query(item: NeuItem): String = when {
         item.minecraftId.substringAfter(':') == "enchanted_book" && ';' in item.id -> words(item.id.substringBefore(';'))

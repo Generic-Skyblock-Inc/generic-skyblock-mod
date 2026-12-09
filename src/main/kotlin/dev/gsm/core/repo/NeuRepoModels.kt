@@ -1,6 +1,7 @@
 package dev.gsm.core.repo
 
 import dev.gsm.util.stripFormatting
+import java.net.URI
 
 data class NeuIngredient(val id: String, val count: Double) {
     val isCoins: Boolean get() = id == COINS
@@ -34,6 +35,9 @@ data class NeuItem(
     val damage: Int = 0,
     val glint: Boolean = false,
     val info: List<String> = emptyList(),
+    val wikiPage: URI? = null,
+    val requirements: List<String> = emptyList(),
+    val craftRequirements: List<String> = emptyList(),
     val location: NeuLocation? = null,
 ) {
     val plainName: String = stripFormatting(displayName).trim()

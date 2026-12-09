@@ -13,7 +13,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.RepoData
-import dev.gsm.core.repo.repoCacheDir
+import dev.gsm.core.repo.repoSourceDir
 import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.features.inventory.itemlist.LegacyItemIds
 import dev.gsm.util.JsonFiles
@@ -59,7 +59,7 @@ internal object TexturepackRemover : Feature(
     @Serializable
     private data class RawEntry(val model: String, val texture: String? = null)
 
-    private val data = RepoData("https://data.starred.foo") { repoCacheDir.resolve("starred") }
+    private val data = RepoData("https://data.starred.foo") { repoSourceDir { starredRepoDir } }
     private val items = data.file("items.json", ::parse)
 
     private val none = Entry(Identifier.withDefaultNamespace("air"), null)

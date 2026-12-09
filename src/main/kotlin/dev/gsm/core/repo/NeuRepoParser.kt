@@ -2,6 +2,7 @@ package dev.gsm.core.repo
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import dev.gsm.core.net.BoundedBody
+import dev.gsm.util.stripFormatting
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -14,6 +15,8 @@ import net.minecraft.SharedConstants
 import net.minecraft.nbt.TagParser
 import net.minecraft.resources.Identifier
 import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 import java.nio.file.Path
 import java.util.zip.ZipFile
 import kotlin.math.floor
@@ -146,15 +149,20 @@ internal object NeuRepoParser {
     fun item(root: JsonObject): ParsedItem {
         val id = root.string("internalname")?.takeIf(String::isNotBlank) ?: error("Missing internalname")
         val nbt = root.string("nbttag")
+        val info = root.stringList("info").filter(String::isNotBlank)
+        val lore = root.stringList("lore")
         val item = NeuItem(
             id = id,
             displayName = root.string("displayname").orEmpty(),
-            lore = root.stringList("lore"),
+            lore = lore,
             minecraftId = root.string("itemid").orEmpty(),
             skullTexture = nbt?.let { skullValue.find(it)?.groupValues?.get(1) },
             damage = root.number("damage")?.toInt() ?: 0,
             glint = nbt?.contains("ench:[") == true,
-            info = root.stringList("info").filter(String::isNotBlank),
+            info = info.filter { webLink(it) == null },
+            wikiPage = info.firstNotNullOfOrNull(::webLink),
+            requirements = useRequirements(lore),
+            craftRequirements = craftRequirements(root),
             location = npcLocation(root),
         )
         val recipes = buildList {
@@ -162,6 +170,33 @@ internal object NeuRepoParser {
             (root["recipes"] as? JsonArray)?.forEach { element -> (element as? JsonObject)?.let { recipe(it, id) }?.let { add(it) } }
         }
         return ParsedItem(item, recipes)
+    }
+
+    private val requirementLine = Regex("""^❣\s*Requires\s+""")
+    private val slayerRequirement = Regex("""^([A-Z]+)_(\d+)$""")
+    private val slayerNames = mapOf("ZOMBIE" to "Zombie", "SPIDER" to "Spider", "WOLF" to "Wolf", "EMAN" to "Enderman", "BLAZE" to "Blaze", "VAMPIRE" to "Vampire")
+
+    private fun useRequirements(lore: List<String>): List<String> {
+        val lines = lore.map { stripFormatting(it).trim() }
+        return lines.mapIndexedNotNull { i, line ->
+            if (!requirementLine.containsMatchIn(line)) return@mapIndexedNotNull null
+            val continued = lines.getOrNull(i + 1)?.takeIf { line.last() !in ".!" && it.isNotEmpty() && !requirementLine.containsMatchIn(it) }
+            listOfNotNull(line.replaceFirst(requirementLine, ""), continued).joinToString(" ").trimEnd('.', '!')
+        }
+    }
+
+    private fun craftRequirements(root: JsonObject): List<String> = listOfNotNull(
+        root.string("crafttext")?.let(::stripFormatting)?.trim()?.removePrefix("Requires")?.trimStart(':', ' ')?.takeIf(String::isNotEmpty),
+        root.string("slayer_req")?.let(slayerRequirement::matchEntire)?.let { match ->
+            val (type, level) = match.destructured
+            slayerNames[type]?.let { "$it Slayer $level" }
+        },
+    ).distinct()
+
+    private fun webLink(raw: String): URI? = try {
+        URI(stripFormatting(raw).trim()).takeIf { it.scheme?.lowercase() in setOf("http", "https") && it.host != null && it.userInfo == null }
+    } catch (_: URISyntaxException) {
+        null
     }
 
     fun overlay(content: String): NeuItemOverlay {

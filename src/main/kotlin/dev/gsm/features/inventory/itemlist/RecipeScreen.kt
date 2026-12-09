@@ -16,7 +16,6 @@ import kotlin.math.ceil
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.screens.ConfirmLinkScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -131,10 +130,6 @@ internal class RecipeScreen(
             PaneClick.Handled -> true
             is PaneClick.Open -> {
                 navigate(result.query)
-                true
-            }
-            is PaneClick.Link -> {
-                ConfirmLinkScreen.confirmLinkNow(this, result.uri, false)
                 true
             }
             is PaneClick.Craft -> {

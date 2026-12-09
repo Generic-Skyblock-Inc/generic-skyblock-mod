@@ -52,6 +52,7 @@ internal class ItemListPanel(
         val favourites: Set<String>,
         val onlyFavourites: Boolean,
         val filter: ItemFilter,
+        val hidden: Set<String>,
         val entries: List<CatalogEntry>,
     )
 
@@ -336,17 +337,18 @@ internal class ItemListPanel(
         val lore = searchLore()
         val favourite = favourites()
         val currentFilter = filter
+        val hidden = AlphaItems.hiddenOnThisServer(currentCatalog.index)
         filtered?.takeIf {
             it.catalog === currentCatalog && it.query == query && it.sort == currentSort && it.reversed == reverse &&
                 it.priceVersion == sortPrices.version && it.searchLore == lore && it.favourites === favourite &&
-                it.onlyFavourites == onlyFavourites && it.filter == currentFilter
+                it.onlyFavourites == onlyFavourites && it.filter == currentFilter && it.hidden === hidden
         }?.let { return it.entries }
         if (filtered?.query != query || filtered?.sort != currentSort || filtered?.reversed != reverse ||
             filtered?.onlyFavourites != onlyFavourites || filtered?.filter != currentFilter) {
             firstItem = 0
         }
-        val entries = currentCatalog.matching(activeSearch, currentSort, lore, favourite, onlyFavourites, reverse, sortPrices, currentFilter)
-        filtered = Filtered(currentCatalog, query, currentSort, reverse, sortPrices.version, lore, favourite, onlyFavourites, currentFilter, entries)
+        val entries = currentCatalog.matching(activeSearch, currentSort, lore, favourite, onlyFavourites, reverse, sortPrices, currentFilter, hidden)
+        filtered = Filtered(currentCatalog, query, currentSort, reverse, sortPrices.version, lore, favourite, onlyFavourites, currentFilter, hidden, entries)
         return entries
     }
 

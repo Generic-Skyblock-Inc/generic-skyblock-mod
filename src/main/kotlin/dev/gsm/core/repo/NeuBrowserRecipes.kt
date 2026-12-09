@@ -51,7 +51,7 @@ internal class NeuBrowserRecipes(private val index: NeuRepoIndex) {
         val resolved = index.resolve(id)
         val pages = byItem[resolved].orEmpty()
         val item = index.items[resolved] ?: return pages
-        if (item.info.isEmpty()) return pages
+        if (item.info.isEmpty() && item.requirements.isEmpty()) return pages
         return withInfo.computeIfAbsent(resolved) { pages + NeuRecipe.Info(item) }
     }
 

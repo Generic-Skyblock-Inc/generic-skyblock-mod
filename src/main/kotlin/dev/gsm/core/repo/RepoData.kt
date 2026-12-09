@@ -15,9 +15,11 @@ import kotlinx.coroutines.runInterruptible
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
@@ -25,7 +27,7 @@ import java.nio.file.attribute.FileTime
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal val repoCacheDir by lazy { GsmPaths.default.run { resolveDir(repoDir) } }
+internal fun repoSourceDir(source: GsmPaths.() -> Path): Path = GsmPaths.default.run { resolveRepoSource(source()) }
 
 class RepoData internal constructor(
     private val baseUrl: String,
@@ -50,15 +52,20 @@ class RepoData internal constructor(
 
     fun <T : Any> file(path: String, parse: (String) -> T): RepoFile<T> {
         requireValidPath(path)
-        return RepoFile(path, path, parse, { body, _ -> body }, parse)
+        return RepoFile(path, "", path, parse, { body, _ -> body }, parse)
     }
 
-    fun <T : Any> file(path: String, parse: (String) -> T, cache: CompactCache<T>): RepoFile<T> {
+    fun <T : Any> file(
+        path: String, parse: (String) -> T, cache: CompactCache<T>, query: Map<String, String> = emptyMap(),
+    ): RepoFile<T> {
         requireValidPath(path)
         requireValidPath(cache.path)
         require(cache.path != path) { "Compact cache must not replace the raw repo path: $path" }
-        return RepoFile(path, cache.path, parse, { _, parsed -> cache.encode(parsed) }, cache.decode)
+        val encoded = query.entries.joinToString("&") { (key, value) -> "${encode(key)}=${encode(value)}" }
+        return RepoFile(path, encoded, cache.path, parse, { _, parsed -> cache.encode(parsed) }, cache.decode)
     }
+
+    private fun encode(part: String): String = URLEncoder.encode(part, StandardCharsets.UTF_8)
 
     private fun requireValidPath(path: String) = require(FILE_PATH.matches(path) && ".." !in path) { "Invalid repo path: $path" }
 
@@ -68,6 +75,7 @@ class RepoData internal constructor(
 
     inner class RepoFile<T : Any> internal constructor(
         val path: String,
+        private val query: String,
         private val cacheFile: String,
         private val parse: (String) -> T,
         private val storedForm: (body: String, parsed: T) -> String,
@@ -169,7 +177,8 @@ class RepoData internal constructor(
 
         private suspend fun fetch(now: Long) {
             val currentEtag = etag.takeIf { current != null }
-            val request = HttpRequest.newBuilder(URI.create("${baseUrl.trimEnd('/')}/$path"))
+            val url = "${baseUrl.trimEnd('/')}/$path" + if (query.isEmpty()) "" else "?$query"
+            val request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(REQUEST_TIMEOUT)
                 .header("User-Agent", USER_AGENT)
                 .apply { if (currentEtag != null) header("If-None-Match", currentEtag) }

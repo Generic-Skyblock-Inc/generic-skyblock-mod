@@ -38,6 +38,7 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.net.URI
 import java.nio.file.Path
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -68,12 +69,12 @@ internal class ItemFavouritesStore(resolvePath: () -> Path) {
     }
 }
 
-internal data class ItemLookup(val query: String, val bazaarProduct: String?) {
+internal data class ItemLookup(val query: String, val bazaarProduct: String?, val wikiPage: URI? = null) {
     val marketCommand get() = if (bazaarProduct == null) "ahs $query" else "bz $query"
 
     companion object {
         fun from(item: NeuItem, products: Map<String, *>) =
-            ItemLookup(WikiLookupLogic.query(item), ItemListLogic.bazaarProduct(item, products))
+            ItemLookup(WikiLookupLogic.query(item), ItemListLogic.bazaarProduct(item, products), item.wikiPage)
 
         fun from(metadata: SkyBlockItemUtil.Metadata, index: NeuRepoIndex?, products: Map<String, *>): ItemLookup? {
             val item = metadata.marketId?.let { index?.item(it) }
@@ -202,9 +203,8 @@ internal object ItemList : Feature(
     }) {
         val index = NeuRepo.index ?: return ClientFeedback.sendActionbar("item repo is still loading")
         val item = index.item(query.itemId)
-        val potion = query.mode == RecipeMode.RECIPES && item?.let(ViewRecipeCommand::potion) != null
-        val hasLocation = query.mode == RecipeMode.RECIPES && item?.location != null
-        if (!potion && !hasLocation && RecipeLookup.find(index, query).isEmpty()) {
+        val itemPage = query.mode == RecipeMode.RECIPES && item != null
+        if (!itemPage && RecipeLookup.find(index, query).isEmpty()) {
             ClientFeedback.sendActionbar("no ${query.mode.label} for ${RepoItemStacks.displayName(index, query.itemId)}")
             return
         }

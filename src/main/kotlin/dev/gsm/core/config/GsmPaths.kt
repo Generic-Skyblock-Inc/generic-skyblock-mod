@@ -88,7 +88,17 @@ class GsmPaths(val root: Path) {
     val oldModBackupDir: Path = dataDir.resolve("config-import-backups")
 
     val repoDir: Path = cacheDir.resolve("repo")
+    val neuRepoDir: Path = repoDir.resolve("neu")
+    val skyHanniRepoDir: Path = repoDir.resolve("skyhanni")
+    val hypixelRepoDir: Path = repoDir.resolve("hypixel")
+    val wikiRepoDir: Path = repoDir.resolve("wiki")
+    val starredRepoDir: Path = repoDir.resolve("starred")
     val binHistoryFile: Path = cacheDir.resolve("bin-history.bin")
+
+    private val legacyRepoDirs = mapOf(
+        neuRepoDir.resolve("constants") to repoDir.resolve("neu-constants/constants"),
+        skyHanniRepoDir.resolve("constants") to repoDir.resolve("constants"),
+    )
 
     private val absoluteRoot = root.toAbsolutePath().normalize()
     private val resolved = mutableSetOf<Path>()
@@ -157,6 +167,12 @@ class GsmPaths(val root: Path) {
         }
         resolved.add(key)
         return target
+    }
+
+    fun resolveRepoSource(source: Path): Path {
+        resolveDir(repoDir)
+        for ((target, legacy) in legacyRepoDirs) if (target.startsWith(source)) resolveDir(target, legacy)
+        return source
     }
 
     @Synchronized

@@ -251,9 +251,9 @@ class NeuRepoSource internal constructor(
         }
     }
 
-    private fun archivePath(): Path = cacheRoot.resolve("neu/NotEnoughUpdates-REPO.zip")
+    private fun archivePath(): Path = cacheRoot.resolve("NotEnoughUpdates-REPO.zip")
 
-    private fun versionPath(): Path = cacheRoot.resolve("neu/version.txt")
+    private fun versionPath(): Path = cacheRoot.resolve("version.txt")
 
     private companion object {
         val REQUEST_TIMEOUT: Duration = Duration.ofSeconds(30)

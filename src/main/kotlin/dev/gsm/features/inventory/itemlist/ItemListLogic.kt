@@ -131,11 +131,13 @@ internal class ItemCatalog(val index: NeuRepoIndex) {
     fun matching(
         query: ContainerSearchState, sort: ItemSort, lore: Boolean, favourites: Set<String>, onlyFavourites: Boolean,
         reversed: Boolean = false, prices: SortPrices = SortPrices.NONE, filter: ItemFilter = ItemFilter(),
+        hidden: Set<String> = emptySet(),
     ): List<CatalogEntry> {
         val hasQuery = query.clauses.isNotEmpty()
-        val matches = if (!hasQuery && !onlyFavourites && !filter.active) entries else entries.filter { entry ->
+        val matches = if (!hasQuery && !onlyFavourites && !filter.active && hidden.isEmpty()) entries else entries.filter { entry ->
             val searchableName = if (filter.scope == SearchMatchScope.NAME) entry.sortName else entry.searchName
-            (!onlyFavourites || entry.item.id in favourites) &&
+            entry.item.id !in hidden &&
+                (!onlyFavourites || entry.item.id in favourites) &&
                 filter.matches(entry) &&
                 query.matchesPrepared(searchableName, entry.loreIndex, entry.rarity, lore, filter.scope)
         }
