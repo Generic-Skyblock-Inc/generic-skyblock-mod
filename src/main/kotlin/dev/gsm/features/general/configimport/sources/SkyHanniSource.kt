@@ -872,6 +872,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("hunting.safari.checklist.enabled", "hunting_tracker.safari_checklist"))
         add(r("hunting.fusionKeybinds.repeatFusionKeybind", "hunting_menus.repeat_fusion_key", skyhanniKey))
         add(r("hunting.fusionKeybinds.confirmFusionKeybind", "hunting_menus.confirm_fusion_key", skyhanniKey))
+        add(r("inventory.attributeShards.huntingBoxValue", "hunting_menus.hunting_box_value"))
         for (mob in huntingMobs) {
             add(r("hunting.mobHighlight.$mob.enabled", "shard_mob_highlights.highlight_$mob"))
             add(r("hunting.mobHighlight.$mob.color", "shard_mob_highlights.${mob}_color", color))

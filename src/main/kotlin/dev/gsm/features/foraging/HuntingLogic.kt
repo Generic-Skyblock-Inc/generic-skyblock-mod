@@ -54,6 +54,24 @@ internal object HuntingLogic {
         return if (plain.last().startsWith("Requires")) ShardStatus.NEEDS_UNLOCK else ShardStatus.READY
     }
 
+    data class BoxShard(val name: String, val rarity: ShardRarity?, val owned: Int)
+
+    data class BoxShardValue(val shard: BoxShard, val instantSell: Double)
+
+    data class BoxValue(val shards: List<BoxShardValue>, val totalShards: Long, val instantSell: Double, val instantBuy: Double)
+
+    fun boxValue(shards: List<BoxShard>, instantSellPrice: (String) -> Double?, instantBuyPrice: (String) -> Double?): BoxValue {
+        val owned = shards.filter { it.owned > 0 }
+        return BoxValue(
+            shards = owned.mapNotNull { shard ->
+                instantSellPrice(shard.name)?.let { BoxShardValue(shard, it * shard.owned) }
+            }.sortedByDescending(BoxShardValue::instantSell),
+            totalShards = owned.sumOf { it.owned.toLong() },
+            instantSell = owned.sumOf { (instantSellPrice(it.name) ?: 0.0) * it.owned },
+            instantBuy = owned.sumOf { (instantBuyPrice(it.name) ?: 0.0) * it.owned },
+        )
+    }
+
     const val MAX_ATTRIBUTE_LEVEL = 10
 
     fun attributeLevel(name: String): Int? {
