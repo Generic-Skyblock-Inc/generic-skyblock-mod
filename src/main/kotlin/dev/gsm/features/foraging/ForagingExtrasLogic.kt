@@ -1,5 +1,6 @@
 package dev.gsm.features.foraging
 
+import dev.gsm.features.hud.SackParser
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -58,6 +59,18 @@ internal class ForagingSession {
         if (amount <= 0 || !isLog(plain)) return
         logs[plain] = (logs[plain] ?: 0) + amount
         activity(now)
+    }
+
+    fun sackChanges(changes: List<SackParser.Change>, now: Long) {
+        val logChanges = changes.map { it.copy(name = stripFormatting(it.name).trim()) }.filter { isLog(it.name) }
+        for ((raw, family) in logChanges.groupBy { it.name.removePrefix("Enchanted ") }) {
+            val units = family.sumOf { it.delta * logMultiplier(it.name) }
+            if (units <= 0) continue
+            val enchanted = "Enchanted $raw"
+            val enchantedGained = family.filter { it.name == enchanted }.sumOf { it.delta }.coerceIn(0, units / ENCHANTED_LOG_UNITS)
+            gainedItem(enchanted, enchantedGained, now)
+            gainedItem(raw, units - enchantedGained * ENCHANTED_LOG_UNITS, now)
+        }
     }
 
     fun logValue(price: (String) -> Double?): Double = logs.entries.sumOf { (name, amount) -> (price(name) ?: 0.0) * amount }

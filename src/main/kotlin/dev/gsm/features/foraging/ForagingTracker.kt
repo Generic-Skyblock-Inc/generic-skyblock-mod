@@ -70,8 +70,7 @@ internal object ForagingTracker : Feature(
         val now = nowMs()
         session.chat(event.plain, now)
         if (SackParser.isInventoryTransfer(event.plain)) inventoryLogs.externalTransfer()
-        if (!SackParser.isSackMessage(event.plain)) return
-        for (change in SackParser.chatChanges(event.formatted)) session.gainedItem(change.name, change.delta, now)
+        if (SackParser.isSackMessage(event.plain)) session.sackChanges(SackParser.chatChanges(event.formatted), now)
     }
 
     private fun scanInventory(client: Minecraft, now: Long) {
