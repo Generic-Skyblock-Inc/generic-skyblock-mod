@@ -32,6 +32,7 @@ import dev.gsm.util.InputUtil
 import dev.gsm.util.SkyBlockCalculator
 import dev.gsm.util.containerBounds
 import dev.gsm.util.occupiedOverlayBounds
+import dev.gsm.util.panelBounds
 import dev.gsm.util.placeUnoccupiedPanel
 import dev.gsm.util.reserveOverlayBounds
 import dev.gsm.util.dimSlot
@@ -47,7 +48,6 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.item.ItemStack
 import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal object ContainerSearchBar {
@@ -59,11 +59,7 @@ internal object ContainerSearchBar {
     fun rect(bounds: HudBounds, viewport: HudSize): HudRect =
         HudLayoutMath.resolve(bounds.copy(width = size.width, height = size.height), size, viewport)
 
-    fun bounds(rect: HudRect): ContainerPanelBounds {
-        val left = floor(rect.x).toInt()
-        val top = floor(rect.y).toInt()
-        return ContainerPanelBounds(left, top, ceil(rect.right).toInt() - left, ceil(rect.bottom).toInt() - top)
-    }
+    fun bounds(rect: HudRect): ContainerPanelBounds = rect.panelBounds()
 
     fun place(preferred: HudRect, width: Int, height: Int, occupied: List<ContainerPanelBounds>): HudRect? {
         val rect = bounds(preferred)

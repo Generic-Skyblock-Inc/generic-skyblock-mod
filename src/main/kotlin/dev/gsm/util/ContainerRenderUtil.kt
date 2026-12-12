@@ -3,6 +3,8 @@ package dev.gsm.util
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.InventoryButtonsScreenAccess
+import dev.gsm.ui.hud.HudRect
+import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.skija.RoundedBoxes
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -30,6 +32,12 @@ internal data class ContainerPanelBounds(val x: Int, val y: Int, val width: Int,
         x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height
 
     fun contains(px: Int, py: Int): Boolean = px in x until x + width && py in y until y + height
+}
+
+internal fun HudRect.panelBounds(): ContainerPanelBounds {
+    val left = floor(x).toInt()
+    val top = floor(y).toInt()
+    return ContainerPanelBounds(left, top, ceil(right).toInt() - left, ceil(bottom).toInt() - top)
 }
 
 internal enum class PanelSide { LEFT, RIGHT }
@@ -315,16 +323,37 @@ fun drawChestHeader(
 ) {
     val guiWidth = graphics.guiWidth()
     if (lines.isEmpty() || guiWidth <= 0) return
-    val font = Minecraft.getInstance().font
-    val preferredWidth = lines.maxOf { font.width(it) } + 2 * PANEL_PADDING + TEXT_SHADOW_SIZE
-    val height = panelHeight(lines.size, font.lineHeight + PANEL_LINE_GAP)
+    val panel = headerPanelBounds(lines)
     val bounds = screen as AbstractContainerScreenAccess
     val placement = placeChestHeader(
         guiWidth, graphics.guiHeight(), bounds.`gsm$getLeftPos`(), bounds.`gsm$getTopPos`(), bounds.`gsm$getImageWidth`(),
-        preferredWidth, height, rightAligned, occupiedOverlayBounds(screen),
+        panel.width, panel.height, rightAligned, occupiedOverlayBounds(screen),
     ) ?: return
     reserveOverlayBounds(screen, placement)
     drawPanel(graphics, placement, lines, borderColor, bgAlpha)
+}
+
+private fun headerPanelBounds(lines: List<Component>): ContainerPanelBounds {
+    val font = Minecraft.getInstance().font
+    val width = lines.maxOf { font.width(it) } + 2 * PANEL_PADDING + TEXT_SHADOW_SIZE
+    return ContainerPanelBounds(0, 0, width, panelHeight(lines.size, font.lineHeight + PANEL_LINE_GAP))
+}
+
+internal fun headerPanelSize(lines: List<Component>): HudSize =
+    headerPanelBounds(lines).let { HudSize(it.width.toFloat(), it.height.toFloat()) }
+
+internal fun drawHeaderPanel(
+    graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, lines: List<Component>, borderColor: Int, bgAlpha: Int,
+) {
+    val pose = graphics.pose()
+    pose.pushMatrix()
+    try {
+        pose.translate(rect.x, rect.y)
+        pose.scale(scale, scale)
+        drawPanel(graphics, headerPanelBounds(lines), lines, borderColor, bgAlpha)
+    } finally {
+        pose.popMatrix()
+    }
 }
 
 private fun panelHeight(lineCount: Int, lineHeight: Int): Int =

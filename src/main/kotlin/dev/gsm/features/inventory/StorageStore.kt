@@ -11,6 +11,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.ui.hud.HudRect
+import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
@@ -337,6 +338,7 @@ internal object StorageLayout {
     const val CELL = 18
     const val PADDING = 4
     const val HEADER = 12
+    const val HEADER_TEXT_INSET = 3
     const val GAP = 6
     const val PANEL_WIDTH = 9 * CELL + 2 * PADDING
     const val HOTBAR_GAP = 4
@@ -373,6 +375,17 @@ internal object StorageLayout {
         fun scrollAt(y: Int, grab: Int): Int =
             (((y - grab - top).toDouble() / (height - thumbHeight).coerceAtLeast(1)) * maxScroll).roundToInt().coerceIn(0, maxScroll)
         fun contains(px: Int, py: Int) = px in x - 2 until x + 5 && py in top until top + height
+    }
+
+    fun headerSpace(
+        panel: Panel, scroll: Int, viewportTop: Int, viewportBottom: Int, titleWidth: Int, countWidth: Int,
+    ): ContainerPanelBounds? {
+        val top = panel.y - scroll + HEADER_TEXT_INSET
+        val height = HEADER - HEADER_TEXT_INSET
+        if (top < viewportTop || top + height > viewportBottom) return null
+        val left = panel.gridX + titleWidth + GAP
+        val right = panel.x + PANEL_WIDTH - PADDING - if (countWidth > 0) countWidth + GAP else 0
+        return if (right > left) ContainerPanelBounds(left, top, right - left, height) else null
     }
 
     fun inventoryCell(containerSlot: Int): Cell? = when (containerSlot) {

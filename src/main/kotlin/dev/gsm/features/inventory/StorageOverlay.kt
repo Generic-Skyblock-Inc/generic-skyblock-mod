@@ -15,6 +15,7 @@ import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerOverlay
 import dev.gsm.util.ContainerOverlays
+import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.OverlayButton
 import dev.gsm.util.dimSlot
 import dev.gsm.util.nowMs
@@ -330,7 +331,7 @@ internal object StorageOverlay : Feature(
         RoundedBoxes.outlined(
             graphics, left, top, left + StorageLayout.PANEL_WIDTH, top + StorageLayout.INVENTORY_HEIGHT, UiTheme.panel, UiTheme.outline,
         )
-        graphics.text(font, INVENTORY_LABEL, gridX, top + 2, UiTheme.secondary, false)
+        graphics.text(font, INVENTORY_LABEL, gridX, top + StorageLayout.HEADER_TEXT_INSET, UiTheme.secondary, false)
         drawGrid(graphics, gridX, gridY, 3)
         drawGrid(graphics, gridX, gridY + 3 * StorageLayout.CELL + StorageLayout.HOTBAR_GAP, 1)
     }
@@ -398,16 +399,11 @@ internal object StorageOverlay : Feature(
             else -> UiTheme.outline
         }
         RoundedBoxes.outlined(graphics, panel.x, panel.y, right, bottom, UiTheme.panel, border)
-        val label = panel.page.label.lowercase()
-        val title = when {
-            pending -> "$label (opening)"
-            live -> "$label (active)"
-            else -> label
-        }
-        graphics.text(font, title, panel.x + StorageLayout.PADDING, panel.y + 2, if (live) UiTheme.accent else UiTheme.secondary, false)
+        val title = panelTitle(panel.page, live, pending)
+        graphics.text(font, title, panel.x + StorageLayout.PADDING, panel.y + StorageLayout.HEADER_TEXT_INSET, if (live) UiTheme.accent else UiTheme.secondary, false)
         if (found != null && found.searched(panel.page)) {
             val count = found.label(panel.page)
-            graphics.text(font, count, right - StorageLayout.PADDING - font.width(count), panel.y + 2, UiTheme.secondary, false)
+            graphics.text(font, count, right - StorageLayout.PADDING - font.width(count), panel.y + StorageLayout.HEADER_TEXT_INSET, UiTheme.secondary, false)
         }
         if (live && ready) {
             drawGrid(graphics, panel.gridX, panel.gridY, panel.rows)
@@ -443,6 +439,25 @@ internal object StorageOverlay : Feature(
         if (!hovered) return null
         val slot = panel.slotAt(mouseX, mouseY) ?: return null
         return cached.items.getOrNull(slot)?.takeUnless(ItemStack::isEmpty)
+    }
+
+    private fun panelTitle(page: StoragePage, live: Boolean, pending: Boolean): String {
+        val label = page.label.lowercase()
+        return when {
+            pending -> "$label (opening)"
+            live -> "$label (active)"
+            else -> label
+        }
+    }
+
+    internal fun livePageHeaderSpace(screen: AbstractContainerScreen<*>): ContainerPanelBounds? {
+        val live = livePage ?: return null
+        val panel = layout.panels.firstOrNull { it.page == live } ?: return null
+        val font = Minecraft.getInstance().font
+        val viewport = pageViewport(screen)
+        val title = panelTitle(live, live = true, pending = navigation.pending(nowMs()) == live)
+        val count = currentMatches(screen)?.takeIf { it.searched(live) }?.label(live).orEmpty()
+        return StorageLayout.headerSpace(panel, renderedScroll, viewport.top, viewport.bottom, font.width(title), font.width(count))
     }
 
     private fun currentMatches(screen: AbstractContainerScreen<*>): StorageSearchMatches<StoragePage>? {
