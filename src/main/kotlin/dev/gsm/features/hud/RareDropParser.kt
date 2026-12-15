@@ -53,6 +53,7 @@ internal object RareDropParser {
     private val dyeAnnouncement = Regex(
         """^\s*(SUPER WOW|WOW)! (?:\[[^\]]+] )?(\w{1,16}) (?:found|lootshared) (?:an? )?(.+? Dye)(?: #[\d,]+)?!.*$""",
     )
+    private val rewardBroadcast = Regex("""^.+?\s+found\s+an?\s+.+[!.]?$""", RegexOption.IGNORE_CASE)
     private const val SELF = "You"
     private const val DYE_SUFFIX = " Dye"
     private const val DYE_ID_PREFIX = "DYE_"
@@ -84,6 +85,7 @@ internal object RareDropParser {
         val tier = tierLabels.getValue(match.groupValues[1])
         val tierColor = text.colorAt(match.groups[1]!!.range.first) ?: tier.defaultColor
         var body = match.groupValues[2].trim()
+        if (tier == Tier.RARE_REWARD && rewardBroadcast.matches(body)) return null
         var magicFind: Int? = null
         while (true) {
             val suffix = bonus.find(body) ?: break
