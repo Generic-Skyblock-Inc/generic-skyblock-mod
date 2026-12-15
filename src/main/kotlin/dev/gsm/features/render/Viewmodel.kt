@@ -108,7 +108,8 @@ internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and
         if (!enabled || !swordBlock.value || hand != InteractionHand.MAIN_HAND) return false
         if (!stack.`is`(ItemTags.SWORDS)) return false
         val client: Minecraft? = Minecraft.getInstance()
-        return client != null && client.gui.screen() == null && client.options.keyUse.isDown
+        val player = client?.player ?: return false
+        return client.gui.screen() == null && client.options.keyUse.isDown && !player.isUsingItem
     }
 
     @JvmStatic
