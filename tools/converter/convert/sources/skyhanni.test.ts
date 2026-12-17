@@ -534,3 +534,42 @@ test("skyhanni chat coordinate waypoints become gsm chat waypoints", () => {
   assert.equal(c.color, 0xc24bc540 | 0);
   assert.equal(c.chat_lifetime, 90);
 });
+
+test("skyhanni pest traps, visitor highlight, blocks per second and optimal speed convert", () => {
+  const on = convertSkyhanni({ garden: {
+    pests: { pestTrap: { warningConfig: { enabledWarnings: ["NO_BAIT", "UNPLACED_TRAPS"] } } },
+    visitors: { highlightStatus: "COLOR" },
+    cropMilestones: { progress: false, text: ["TITLE", "BLOCKS_PER_SECOND"] },
+    gardenBpsTracker: { showDisplay: true, uptimeDisplayText: ["TITLE", "BPS"] },
+    optimalSpeeds: { showOnHUD: false, warning: true, customSpeed: {
+      wheat: 93, netherWart: 116, melon: 400, sunMoonFlower: 300, cactus: 464, mushroom: 900,
+    } },
+  } }).config;
+  assert.ok(!listed(on.pests.alerts, "Pest Trap Full"));
+  assert.ok(listed(on.pests.alerts, "Pest Trap No Bait"));
+  assert.ok(listed(on.pests.alerts, "Pest Spawn"));
+  assert.equal(on.visitors.enabled, true);
+  assert.equal(on.visitors.highlight, true);
+  assert.equal(on.garden_info_hud.enabled, true);
+  assert.ok(listed(on.garden_info_hud.lines, "Blocks per Second"));
+  assert.ok(listed(on.garden_info_hud.lines, "Farming Speed"));
+  assert.equal(on.garden_info_hud.speed_warning, true);
+  assert.equal(on.garden_info_hud.custom_speeds, "nether wart 116, melon 400, sunflower 300, moonflower 300");
+
+  const off = convertSkyhanni({ garden: {
+    pests: { pestTrap: { warningConfig: { enabledWarnings: [] } } },
+    visitors: { highlightStatus: "NAME" },
+    cropMilestones: { progress: true, text: ["TITLE", "CROPS_PER_MINUTE"] },
+    optimalSpeeds: { showOnHUD: false, warning: false, customSpeed: { wheat: 93, melon: 155 } },
+  } }).config;
+  assert.ok(!listed(off.pests.alerts, "Pest Trap Full"));
+  assert.ok(!listed(off.pests.alerts, "Pest Trap No Bait"));
+  assert.equal(off.visitors.highlight, false);
+  assert.equal(off.visitors.enabled, undefined);
+  assert.equal(off.garden_info_hud.enabled, undefined);
+  assert.ok(!listed(off.garden_info_hud.lines, "Blocks per Second"));
+  assert.ok(!listed(off.garden_info_hud.lines, "Farming Speed"));
+  assert.ok(listed(off.garden_info_hud.lines, "Visitors"));
+  assert.equal(off.garden_info_hud.speed_warning, false);
+  assert.equal(off.garden_info_hud.custom_speeds, undefined);
+});

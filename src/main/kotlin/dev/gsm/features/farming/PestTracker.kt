@@ -19,10 +19,13 @@ internal class PestAlerts(
     val cooldown: () -> Boolean,
     val sprayExpired: () -> Boolean,
     val cropFever: () -> Boolean,
+    val trapFull: () -> Boolean,
+    val trapNoBait: () -> Boolean,
 )
 
 internal class PestTracker(private val alerts: PestAlerts) {
     private val sprays = GardenSprays()
+    private val traps = PestTrapWatch()
     private var currentPlot: GardenParsers.PlotPests? = null
     private var alive: Int? = null
     private var warnedHighPests = false
@@ -157,6 +160,8 @@ internal class PestTracker(private val alerts: PestAlerts) {
             repellentTier = it.tier
             repellentEnds = nowMs() + it.remaining
         }
+        traps.newlyFull(lines)?.let { if (alerts.trapFull()) trapToast("Pest Trap Full", it) }
+        traps.newlyWithoutBait(lines)?.let { if (alerts.trapNoBait()) trapToast("Pest Trap No Bait", it) }
     }
 
     fun observeSidebar(lines: List<String>) {
@@ -186,7 +191,13 @@ internal class PestTracker(private val alerts: PestAlerts) {
         ticks = 0
     }
 
-    fun resetSprays() = sprays.reset()
+    fun resetSession() {
+        sprays.reset()
+        traps.reset()
+    }
+
+    private fun trapToast(title: String, numbers: Set<Int>) =
+        PopupManager.toast(title, numbers.joinToString { "#$it" }, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = title)
 
     private fun pestsLine(label: String, count: Int): HudLine =
         HudText.line(label, count.toString(), if (count > 0) HudText.BAD else HudText.GOOD)
@@ -232,6 +243,24 @@ internal class PestTracker(private val alerts: PestAlerts) {
 
     private companion object {
         const val SPRAY_CHECK_TICKS = 20
+    }
+}
+
+internal class PestTrapWatch {
+    private var full = emptySet<Int>()
+    private var noBait = emptySet<Int>()
+
+    fun newlyFull(lines: List<String>): Set<Int>? = GardenParsers.fullTraps(lines)?.let { current ->
+        current.takeIf { (it - full).isNotEmpty() }.also { full = current }
+    }
+
+    fun newlyWithoutBait(lines: List<String>): Set<Int>? = GardenParsers.noBaitTraps(lines)?.let { current ->
+        current.takeIf { (it - noBait).isNotEmpty() }.also { noBait = current }
+    }
+
+    fun reset() {
+        full = emptySet()
+        noBait = emptySet()
     }
 }
 

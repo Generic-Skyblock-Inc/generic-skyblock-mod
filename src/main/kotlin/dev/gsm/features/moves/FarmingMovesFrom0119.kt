@@ -23,6 +23,8 @@ private val pestLists = mapOf(
     ),
     "alerts" to listOf(
         ListedToggle("spawn_alert", true, PestAlert.SPAWN.label),
+        ListedToggle("spawn_alert", true, PestAlert.TRAP_FULL.label),
+        ListedToggle("spawn_alert", true, PestAlert.TRAP_NO_BAIT.label),
         ListedToggle("pest_warning", true, PestAlert.HIGH_PESTS.label),
         ListedToggle("cooldown_alert", false, PestAlert.COOLDOWN.label),
         ListedToggle("spray_expired_alert", false, PestAlert.SPRAY_EXPIRED.label),

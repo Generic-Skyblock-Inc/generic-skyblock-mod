@@ -39,6 +39,9 @@ internal object GardenParsers {
     private val plots = Regex("""(?:Active )?Plots:\s*(.*)""", RegexOption.IGNORE_CASE)
     private val cooldown = Regex("""Cooldown: (.+)""")
     private val repellent = Regex("""Repellent: (.+?) \(([^()]+)\)""")
+    private val fullTraps = Regex("""Full Traps: (.+)""")
+    private val noBaitTraps = Regex("""No Bait: (.+)""")
+    private val trapNumber = Regex("""#(\d+)""")
     private const val PEST_WIDGET_LINES = 10
     private const val COOLDOWN_READY = "READY"
     private const val COOLDOWN_MAX_PESTS = "MAX PESTS"
@@ -122,6 +125,16 @@ internal object GardenParsers {
         if (heading < 0) emptyList() else lines.drop(heading + 1).take(PEST_WIDGET_LINES).takeWhile(String::isNotEmpty)
 
     fun hasNoRepellent(raw: List<String>): Boolean = pestWidget(raw).any { it.equals("Repellent: None", true) }
+
+    fun fullTraps(raw: List<String>): Set<Int>? = trapNumbers(raw, fullTraps)
+
+    fun noBaitTraps(raw: List<String>): Set<Int>? = trapNumbers(raw, noBaitTraps)
+
+    private fun trapNumbers(raw: List<String>, label: Regex): Set<Int>? = raw.firstNotNullOfOrNull { line ->
+        val value = label.matchEntire(cleanText(line))?.groupValues?.get(1) ?: return@firstNotNullOfOrNull null
+        if (value.equals("None", true)) emptySet()
+        else trapNumber.findAll(value).mapNotNullTo(sortedSetOf<Int>()) { it.groupValues[1].toIntOrNull() }.takeIf { it.isNotEmpty() }
+    }
 
     fun sidebarPests(raw: List<String>): Int? = raw.firstNotNullOfOrNull { line ->
         val text = cleanText(line).trimStart('⏣', 'ф', '\uE067', '\uE020').trim()

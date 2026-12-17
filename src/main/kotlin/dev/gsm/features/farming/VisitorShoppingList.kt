@@ -5,6 +5,8 @@ import dev.gsm.core.config.Setting
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorItem
+import dev.gsm.features.hud.SackItem
+import dev.gsm.features.hud.Sacks
 import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
@@ -51,15 +53,14 @@ internal class VisitorShoppingList(
         if (GsmMod.skyBlock.island == SkyBlockIsland.GARDEN) {
             (client.gui.screen() as? AbstractContainerScreen<*>)?.let(::readVisitorMenu)
         }
-        inventory = if (showInventory.value) buildMap {
-            for (stack in player.inventory.nonEquipmentItems) {
-                if (stack.isEmpty) continue
-                val metadata = SkyBlockItemUtil.metadata(stack)
-                val id = metadata.id ?: GardenSuiteLogic.bazaarId(metadata.displayName)
-                put(id, (get(id) ?: 0L) + stack.count)
-            }
-        } else emptyMap()
+        val carried = player.inventory.nonEquipmentItems.filterNot { it.isEmpty }.map { stack ->
+            val metadata = SkyBlockItemUtil.metadata(stack)
+            (metadata.id ?: GardenSuiteLogic.bazaarId(metadata.displayName)) to stack.count.toLong()
+        }
+        inventory = VisitorShoppingParsers.ownedItems(carried, Sacks.storedItems())
     }
+
+    fun states(): Map<String, VisitorState> = book.states(inventory)
 
     fun clear() {
         book.clear()
@@ -91,7 +92,7 @@ internal class VisitorShoppingList(
             var priced = 0
             var missing = 0
             for (need in needs) {
-                val owned = inventory[need.id] ?: 0L
+                val owned = if (showInventory.value) inventory[need.id] ?: 0L else 0L
                 val required = need.count - owned
                 if (required <= 0) continue
                 missing++
@@ -146,6 +147,7 @@ internal class VisitorShoppingList(
 internal object VisitorShoppingParsers {
     private val visitorHeader = Regex("""Visitors:\s*\((\d+)\)""", RegexOption.IGNORE_CASE)
     private val trailingMarks = Regex("""[^\p{L}\p{N}.')]+$""")
+    private val newTag = Regex("""\s+NEW!$""")
 
     fun tabVisitors(raw: List<String>): List<String>? {
         val lines = raw.map { stripFormatting(it) }
@@ -161,7 +163,15 @@ internal object VisitorShoppingParsers {
     fun acceptedVisitor(raw: String): String? =
         GardenVisitorsLogic.accepted(raw)?.name
 
-    fun visitorName(raw: String): String = stripFormatting(raw).trim().replace(trailingMarks, "").trim()
+    fun visitorName(raw: String): String = stripFormatting(raw).trim().replace(newTag, "").replace(trailingMarks, "").trim()
+
+    fun ownedItems(carried: List<Pair<String, Long>>, sacks: Map<String, SackItem>): Map<String, Long> = buildMap {
+        for ((id, count) in carried) put(id, (get(id) ?: 0L) + count)
+        for ((name, item) in sacks) {
+            val id = item.id ?: GardenSuiteLogic.bazaarId(name)
+            put(id, (get(id) ?: 0L) + item.amount)
+        }
+    }
 }
 
 internal class VisitorShoppingBook {
@@ -205,6 +215,15 @@ internal class VisitorShoppingBook {
     }
 
     fun unopenedVisitors(): List<String> = visitors.values.filter { it.items == null }.map(Visitor::name)
+
+    fun states(owned: Map<String, Long>): Map<String, VisitorState> = visitors.mapValues { (_, visitor) ->
+        val items = visitor.items
+        when {
+            items == null -> VisitorState.NEW
+            items.all { (owned[it.id] ?: 0L) >= it.count } -> VisitorState.READY
+            else -> VisitorState.WAITING
+        }
+    }
 
     fun clear() {
         visitors.clear()

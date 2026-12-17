@@ -23,12 +23,15 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDecimal
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.sounds.SoundEvents
 import java.util.EnumSet
 
 internal enum class GardenHudLine(val label: String, val shownByDefault: Boolean) {
@@ -42,6 +45,8 @@ internal enum class GardenHudLine(val label: String, val shownByDefault: Boolean
     CROP_FORTUNE("Crop Fortune", false),
     CROPS_PER_HOUR("Crops per Hour", true),
     COINS_PER_HOUR("Coins per Hour", true),
+    BLOCKS_PER_SECOND("Blocks per Second", true),
+    FARMING_SPEED("Farming Speed", true),
     CROP_MONEY("Money per Crop", false),
     GARDEN_LEVEL("Garden Level", false),
     FARMING_WEIGHT("Farming Weight", false),
@@ -57,6 +62,7 @@ internal object GardenHud : Feature(
         listOf(
             "Visitors: 4/5", "Next Visitor: 01:20", "Composter: 03:50 left", "Jacob: Carrot, 15:14",
             "Medal: Gold, 18,000 target", "Farming Fortune: 810", "Crops/hr: 580,000", "Coins/hr: 5.3M",
+            "Blocks/s: 19.8", "Speed: 150, optimal 155",
         ),
     )
     private val lines = multiSelect(
@@ -71,6 +77,13 @@ internal object GardenHud : Feature(
     private val cropMoneyRows = group("Money per Crop") {
         slider("rows", "Crops Shown", 5.0, 1.0..13.0) { shows(GardenHudLine.CROP_MONEY) }
     }
+    private val customSpeeds = group("Farming Speed") {
+        text("custom_speeds", "Custom Speeds") { shows(GardenHudLine.FARMING_SPEED) }
+            .describedAs("crop and speed for your farm, like melon 400, cactus 464")
+    }
+    private val speedWarning = group("Farming Speed") {
+        toggle("speed_warning", "Wrong Speed Warning") { shows(GardenHudLine.FARMING_SPEED) }.describedAs("only while farming")
+    }
 
     private val farming = GardenSuiteLogic.FarmingSession()
     private val sackCrops = GardenSackCrops()
@@ -82,6 +95,9 @@ internal object GardenHud : Feature(
     )
     private val gardenLevel = GardenLevelTracker()
     private val farmingWeight = FarmingWeightTracker()
+    private val blocks = BlocksPerSecond()
+    private val wrongSpeed = SpeedWarning()
+    private var parsedSpeeds = "" to emptyMap<Crop, Int>()
     private var pendingSackHarvest = false
     private var gardenActive = false
     private var tab: GardenSuiteLogic.GardenTab? = null
@@ -112,6 +128,10 @@ internal object GardenHud : Feature(
             GardenProfileStore.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        ClientPlayerBlockBreakEvents.AFTER.register { level, _, _, state ->
+            if (!gardenActive) return@register
+            CropBreaks.crop(state, FarmingStatsLogic.isNight(level.overworldClockTime))?.let { blocks.record(nowMs(), it) }
+        }
         HudManager.registerCustomHud(this, gardenHud, ::hudContent)
     }
 
@@ -141,6 +161,24 @@ internal object GardenHud : Feature(
         observeHeldTool(client, shown)
         if (GardenHudLine.GARDEN_LEVEL in shown) gardenLevel.readMenu(client) else gardenLevel.clear()
         observeInventory(client)
+        if (GardenHudLine.FARMING_SPEED in shown && speedWarning.value) checkSpeed(client)
+    }
+
+    private fun checkSpeed(client: Minecraft) {
+        val player = client.player ?: return
+        val crop = heldTool.current
+        val now = nowMs()
+        val current = FarmingSpeed.walkSpeed(player)
+        val optimal = crop?.let(::optimalSpeed)
+        if (!wrongSpeed.check(crop, current, optimal, blocks.farming(now, crop), now)) return
+        ClientFeedback.sendTitle("Wrong Speed", "$current, optimal $optimal")
+        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+    }
+
+    private fun optimalSpeed(crop: Crop): Int {
+        val text = customSpeeds.value
+        if (parsedSpeeds.first != text) parsedSpeeds = text to FarmingSpeed.customSpeeds(text)
+        return FarmingSpeed.optimal(crop, parsedSpeeds.second)
     }
 
     private fun observeHeldTool(client: Minecraft, shown: Set<GardenHudLine>) {
@@ -151,7 +189,7 @@ internal object GardenHud : Feature(
             cropMoney.clear()
         }
         if (!tracksWeight) farmingWeight.clear()
-        if (!tracksMoney && !tracksWeight && GardenHudLine.CROP_FORTUNE !in shown) {
+        if (!tracksMoney && !tracksWeight && GardenHudLine.CROP_FORTUNE !in shown && GardenHudLine.FARMING_SPEED !in shown) {
             heldTool.clear()
             return
         }
@@ -227,6 +265,8 @@ internal object GardenHud : Feature(
                 GardenHudLine.CROP_FORTUNE -> cropFortuneLines()
                 GardenHudLine.CROPS_PER_HOUR -> listOfNotNull(rates?.let { cropsPerHourLine(formatDecimal(it.cropsPerHour, 2)) })
                 GardenHudLine.COINS_PER_HOUR -> listOfNotNull(rates?.coinsPerHour?.let { coinsPerHourLine(formatCoins(it)) })
+                GardenHudLine.BLOCKS_PER_SECOND -> listOfNotNull(blocks.rate(nowMs())?.let { blocksLine(formatDecimal(it, 1)) })
+                GardenHudLine.FARMING_SPEED -> listOfNotNull(farmingSpeedLine())
                 GardenHudLine.CROP_MONEY -> cropMoney.lines()
                 GardenHudLine.GARDEN_LEVEL -> gardenLevel.lines()
                 GardenHudLine.FARMING_WEIGHT -> farmingWeight.lines(heldTool.crop)
@@ -245,6 +285,8 @@ internal object GardenHud : Feature(
         GardenHudLine.CROP_FORTUNE -> listOf(fortuneLine("Wheat Fortune", "210"), totalFortuneLine("1,020"))
         GardenHudLine.CROPS_PER_HOUR -> listOf(cropsPerHourLine("580,000"))
         GardenHudLine.COINS_PER_HOUR -> listOf(coinsPerHourLine("5.3M"))
+        GardenHudLine.BLOCKS_PER_SECOND -> listOf(blocksLine("19.8"))
+        GardenHudLine.FARMING_SPEED -> listOf(speedLine(150, 155))
         GardenHudLine.CROP_MONEY -> cropMoney.previewLines()
         GardenHudLine.GARDEN_LEVEL -> gardenLevel.previewLines()
         GardenHudLine.FARMING_WEIGHT -> farmingWeight.previewLines()
@@ -317,6 +359,20 @@ internal object GardenHud : Feature(
 
     private fun coinsPerHourLine(coins: String): HudLine = HudText.line("Coins/hr", coins, HudText.COINS)
 
+    private fun blocksLine(rate: String): HudLine = HudText.line("Blocks/s", rate, HudText.AQUA)
+
+    private fun farmingSpeedLine(): HudLine? {
+        val crop = heldTool.crop ?: return null
+        val player = Minecraft.getInstance().player ?: return null
+        return speedLine(FarmingSpeed.walkSpeed(player), optimalSpeed(crop))
+    }
+
+    private fun speedLine(current: Int, optimal: Int): HudLine = HudLine(listOf(
+        HudSpan("Speed: ", HudText.LABEL),
+        HudSpan(current.toString(), if (current == optimal) HudText.GOOD else HudText.BAD),
+        HudSpan(", optimal $optimal", HudText.MUTED),
+    ))
+
     private fun clear() {
         gardenActive = false
         tab = null
@@ -331,6 +387,8 @@ internal object GardenHud : Feature(
         cropMoney.clear()
         gardenLevel.clear()
         farmingWeight.clear()
+        blocks.clear()
+        wrongSpeed.clear()
     }
 
     private const val JACOB_COLOR = 0xFFFFFF55.toInt()

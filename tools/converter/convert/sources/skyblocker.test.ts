@@ -393,7 +393,7 @@ test("skyblocker: settings from before its renames still convert", () => {
   assert.deepEqual(c.pickaxe_ability, { enabled: true, pickobulus_preview: true });
   assert.deepEqual(c.pests, {
     enabled: true,
-    alerts: [],
+    alerts: ["Pest Trap Full", "Pest Trap No Bait"],
     highlight_colors: ["Contest Crop"],
     show: ["Spray Bait Targets", "Highlight Pests", "Stereo Harmony Helper"],
   });

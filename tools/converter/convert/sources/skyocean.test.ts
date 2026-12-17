@@ -191,7 +191,7 @@ test("skyocean: foraging, garden, inventory and lore convert", () => {
   const c = result.config;
   assert.deepEqual(c.hotf, { enabled: true, hotf_levels: false, hotf_reminder: true, tooltip_details: true });
   assert.deepEqual(c.galatea, { enabled: true, silence_phantoms: true });
-  assert.deepEqual(c.pests, { enabled: true, alerts: ["High Pest Count"], show: ["Spray Bait Targets"] });
+  assert.deepEqual(c.pests, { enabled: true, alerts: ["High Pest Count", "Pest Trap Full", "Pest Trap No Bait"], show: ["Spray Bait Targets"] });
   assert.deepEqual(c.garden_menus, { enabled: true, desk_pest_highlight: true });
   assert.deepEqual(c.inventory_buttons, { enabled: false });
   assert.deepEqual(c.item_rarity, { enabled: true });
@@ -205,7 +205,7 @@ test("skyocean: foraging, garden, inventory and lore convert", () => {
 
 test("skyocean: a pest warning that is off leaves the other pest sections alone", () => {
   const result = convertWith(skyocean, { [CONFIG_PATH]: config({ garden: { pestWarning: false } }) });
-  assert.deepEqual(result.config.pests, { alerts: ["Pest Spawn", "Crop Fever", "Coin Rain Overlay"] });
+  assert.deepEqual(result.config.pests, { alerts: ["Pest Spawn", "Pest Trap Full", "Pest Trap No Bait", "Crop Fever", "Coin Rain Overlay"] });
 });
 
 test("skyocean: the crop fever effects and the trap bait panel have no gsm match", () => {

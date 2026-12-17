@@ -210,6 +210,32 @@ internal object SkyHanniSource : ConfigSource {
     private const val PEST_VACUUM_GUESS = "garden.pests.pestWaypoint.enabled"
     private const val VISITOR_STATS = "garden.visitors.dropsStatistics.enabled"
     private val composterSwitches = listOf("garden.composters.displayEnabled", "garden.composters.overlay")
+    private const val PEST_TRAP_WARNINGS = "garden.pests.pestTrap.warningConfig.enabledWarnings"
+    private const val VISITOR_HIGHLIGHT = "garden.visitors.highlightStatus"
+    private val visitorColors = oneOf("COLOR", "BOTH")
+    private const val MILESTONE_TEXT = "garden.cropMilestones.text"
+    private const val BPS_TRACKER_TEXT = "garden.gardenBpsTracker.uptimeDisplayText"
+    private val blocksPerSecondShown: Convert = { _, src, _ ->
+        src["garden.cropMilestones.progress"] == true && asList(src[MILESTONE_TEXT])?.contains("BLOCKS_PER_SECOND") == true ||
+            src["garden.gardenBpsTracker.showDisplay"] == true && asList(src[BPS_TRACKER_TEXT])?.contains("BPS") == true
+    }
+    private val speedLine = listOf("garden.optimalSpeeds.showOnHUD", "garden.optimalSpeeds.warning")
+    private const val CUSTOM_SPEED = "garden.optimalSpeeds.customSpeed"
+    private const val MAX_FARMING_SPEED = 500
+    private val cropSpeeds = listOf(
+        Triple("wheat", 93, listOf("wheat")), Triple("carrot", 93, listOf("carrot")), Triple("potato", 93, listOf("potato")),
+        Triple("netherWart", 93, listOf("nether wart")), Triple("pumpkin", 155, listOf("pumpkin")), Triple("melon", 155, listOf("melon")),
+        Triple("cocoaBeans", 155, listOf("cocoa beans")), Triple("sugarCane", 328, listOf("sugar cane")),
+        Triple("sunMoonFlower", 328, listOf("sunflower", "moonflower")), Triple("wildRose", 328, listOf("wild rose")),
+        Triple("cactus", 464, listOf("cactus")), Triple("mushroom", 233, listOf("mushroom")),
+    )
+    private val customSpeeds: Convert = { _, src, _ ->
+        val changed = cropSpeeds.flatMap { (field, default, names) ->
+            val speed = finiteNumber(src["$CUSTOM_SPEED.$field"])?.toInt()?.takeIf { it in 1..MAX_FARMING_SPEED && it != default }
+            if (speed == null) emptyList() else names.map { "$it $speed" }
+        }
+        if (changed.isEmpty()) SKIP else changed.joinToString(", ")
+    }
     private val dungeonTimerSwitches = listOf("dungeon.creationCooldown.enabled", "dungeon.springBootsNotification")
     private val dianaMobsTable = listOf(
         "minosInquisitor" to "Minos Inquisitor", "sphinx" to "Sphinx", "kingMinos" to "King Minos", "manticore" to "Manticore",
@@ -258,6 +284,10 @@ internal object SkyHanniSource : ConfigSource {
         r(from, "garden_info_hud", Converters.whenOn(read, true)),
         joined(from, "garden_info_hud.lines", defaultWith("garden_info_hud.lines", lines, read)),
     )
+
+    private fun gardenLine(froms: List<String>, line: String, shown: Convert = anyOn(froms)): List<Rule> = froms.flatMap { from ->
+        listOf(r(from, "garden_info_hud", Converters.whenOn(shown, true)), r(from, "garden_info_hud.lines[$line]", shown))
+    }
 
     private val hudDefaults: Map<String, Triple<Double, Double, Double>> = mapOf(
         "gui.customScoreboard.position" to Triple(10.0, 80.0, 1.0),
@@ -656,6 +686,8 @@ internal object SkyHanniSource : ConfigSource {
         add(r("garden.visitors.hideChat", "visitors.hide_dialogue"))
         addAll(section("garden.visitors.inventory.showPrice", "visitors", "show_offer_profit"))
         addAll(any(listOf("garden.visitors.rewardWarning.notifyInChat", "garden.visitors.rewardWarning.showOverName"), "visitors.rare_reward_warning"))
+        add(r(VISITOR_HIGHLIGHT, "visitors", Converters.whenOn(visitorColors, true)))
+        add(joined(VISITOR_HIGHLIGHT, "visitors.highlight", visitorColors))
         add(r("garden.visitors.timer.sixthVisitorWarning", "garden_alerts.visitor_full_alert", whileOn("garden.visitors.timer.enabled")))
         addAll(gardenLines("garden.visitors.timer.enabled", listOf("Visitors", "Next Visitor")))
         for (from in composterSwitches) {
@@ -689,6 +721,10 @@ internal object SkyHanniSource : ConfigSource {
         ))
         addAll(gardenLines("garden.gardenLevels.display", listOf("Garden Level")))
         add(r("garden.cropMilestones.progress", "crop_milestones"))
+        addAll(gardenLine(listOf(MILESTONE_TEXT, BPS_TRACKER_TEXT), "Blocks per Second", blocksPerSecondShown))
+        addAll(gardenLine(speedLine, "Farming Speed"))
+        add(r("garden.optimalSpeeds.warning", "garden_info_hud.speed_warning"))
+        addAll(either(cropSpeeds.map { "$CUSTOM_SPEED.${it.first}" }, "garden_info_hud.custom_speeds", customSpeeds))
         for (from in pestTracker) addAll(PEST_SECTIONS.rules(from, pestTrackerSections))
         add(joined("garden.pests.pestSpawn.showTitle", "pests.alerts[Pest Spawn]", whileAnyOn(pestTracker)))
         add(r("garden.pests.spray.expiryNotification", "pests.alerts[Spray Expired]", whileAnyOn(pestTracker)))
@@ -697,6 +733,8 @@ internal object SkyHanniSource : ConfigSource {
         addAll(PLOT_SECTIONS.rules(PEST_VACUUM_GUESS, listOf("parts[Plot Border]")))
         addAll(PEST_SECTIONS.rules(PEST_VACUUM_GUESS, listOf("show[Vacuum Trail Waypoint]", "show[Infested Plot Waypoints]")))
         add(r("garden.pests.pestTimer.cooldownOverWarning", "pests.alerts[Pest Cooldown]", whileAnyOn(pestTracker)))
+        add(r(PEST_TRAP_WARNINGS, "pests.alerts[Pest Trap Full]", listsEntry("TRAP_FULL")))
+        add(r(PEST_TRAP_WARNINGS, "pests.alerts[Pest Trap No Bait]", listsEntry("NO_BAIT")))
         addAll(PEST_SECTIONS.rules("garden.pests.pestProfitTracker.enabled", emptyList()))
         add(r("garden.pests.pestProfitTracker.enabled", "pests.show[Profit Tracker]"))
         add(r("garden.pests.pestProfitTracker.hideChat", "pests.hide_chat"))

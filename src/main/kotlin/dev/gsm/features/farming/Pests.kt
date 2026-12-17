@@ -35,6 +35,8 @@ internal enum class PestPart(val label: String, val shownByDefault: Boolean) {
 internal enum class PestAlert(val label: String, val shownByDefault: Boolean) {
     SPAWN("Pest Spawn", true),
     HIGH_PESTS("High Pest Count", true),
+    TRAP_FULL("Pest Trap Full", true),
+    TRAP_NO_BAIT("Pest Trap No Bait", true),
     COOLDOWN("Pest Cooldown", false),
     SPRAY_EXPIRED("Spray Expired", false),
     CROP_FEVER("Crop Fever", true),
@@ -79,6 +81,8 @@ internal object Pests : Feature(
         cooldown = { alertOn(PestAlert.COOLDOWN) },
         sprayExpired = { alertOn(PestAlert.SPRAY_EXPIRED) },
         cropFever = { alertOn(PestAlert.CROP_FEVER) },
+        trapFull = { alertOn(PestAlert.TRAP_FULL) },
+        trapNoBait = { alertOn(PestAlert.TRAP_NO_BAIT) },
     ))
     private val highlighter = PestHighlighter(
         { shows(PestPart.HIGHLIGHT) }, pestColor,
@@ -141,7 +145,7 @@ internal object Pests : Feature(
             GardenProfileStore.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
-            tracker.resetSprays()
+            tracker.resetSession()
             highlighter.forgetVinyl()
             plotMarkers.clear()
         }
@@ -165,7 +169,7 @@ internal object Pests : Feature(
 
     override fun onDisable() {
         tracker.clearPests()
-        tracker.resetSprays()
+        tracker.resetSession()
         highlighter.clear()
         plotMarkers.clear()
     }

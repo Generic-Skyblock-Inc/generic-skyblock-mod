@@ -6797,7 +6797,9 @@
                         "Jacob Contest",
                         "Farming Fortune",
                         "Crops per Hour",
-                        "Coins per Hour"
+                        "Coins per Hour",
+                        "Blocks per Second",
+                        "Farming Speed"
                     ],
                     "options": [
                         "Visitors",
@@ -6810,6 +6812,8 @@
                         "Crop Fortune",
                         "Crops per Hour",
                         "Coins per Hour",
+                        "Blocks per Second",
+                        "Farming Speed",
                         "Money per Crop",
                         "Garden Level",
                         "Farming Weight"
@@ -6837,6 +6841,22 @@
                         1.0,
                         13.0
                     ]
+                },
+                {
+                    "id": "custom_speeds",
+                    "name": "Custom Speeds",
+                    "kind": "text",
+                    "group": "Farming Speed",
+                    "description": "crop and speed for your farm, like melon 400, cactus 464",
+                    "default": ""
+                },
+                {
+                    "id": "speed_warning",
+                    "name": "Wrong Speed Warning",
+                    "kind": "toggle",
+                    "group": "Farming Speed",
+                    "description": "only while farming",
+                    "default": false
                 }
             ]
         },
@@ -8095,6 +8115,22 @@
             ]
         },
         {
+            "id": "item_customization",
+            "name": "Item Customization",
+            "description": "rename, dye and trim your own items, only you see it",
+            "category": "INVENTORY",
+            "defaultEnabled": true,
+            "toggleable": true,
+            "settings": [
+                {
+                    "id": "customize_key",
+                    "name": "Customize Key",
+                    "kind": "keybind",
+                    "default": ""
+                }
+            ]
+        },
+        {
             "id": "item_data_copy",
             "name": "Copy Item Data",
             "description": "keys that copy the hovered item",
@@ -8732,6 +8768,36 @@
                     "kind": "toggle",
                     "group": "Party",
                     "default": false
+                }
+            ]
+        },
+        {
+            "id": "kuudra_tracker",
+            "name": "Kuudra Tracker",
+            "description": "run times and chest profit per hour",
+            "category": "CRIMSON",
+            "defaultEnabled": false,
+            "toggleable": true,
+            "settings": [
+                {
+                    "id": "tracker",
+                    "name": "Kuudra Tracker",
+                    "kind": "hud",
+                    "default": {
+                        "x": -8.0,
+                        "y": 150.0,
+                        "anchor": "TOP_RIGHT"
+                    }
+                },
+                {
+                    "id": "scope",
+                    "name": "Show",
+                    "kind": "dropdown",
+                    "default": "Session",
+                    "options": [
+                        "Session",
+                        "Total"
+                    ]
                 }
             ]
         },
@@ -10196,12 +10262,16 @@
                     "default": [
                         "Pest Spawn",
                         "High Pest Count",
+                        "Pest Trap Full",
+                        "Pest Trap No Bait",
                         "Crop Fever",
                         "Coin Rain Overlay"
                     ],
                     "options": [
                         "Pest Spawn",
                         "High Pest Count",
+                        "Pest Trap Full",
+                        "Pest Trap No Bait",
                         "Pest Cooldown",
                         "Spray Expired",
                         "Crop Fever",
@@ -13354,7 +13424,7 @@
                 },
                 {
                     "id": "health",
-                    "name": "Health bar",
+                    "name": "Health Bar",
                     "kind": "hud",
                     "default": {
                         "x": -46.0,
@@ -13364,7 +13434,7 @@
                 },
                 {
                     "id": "mana",
-                    "name": "Mana bar",
+                    "name": "Mana Bar",
                     "kind": "hud",
                     "default": {
                         "x": 46.0,
@@ -13374,7 +13444,7 @@
                 },
                 {
                     "id": "defense",
-                    "name": "Defense bar",
+                    "name": "Defense Bar",
                     "kind": "hud",
                     "default": {
                         "x": -46.0,
@@ -13384,7 +13454,7 @@
                 },
                 {
                     "id": "experience",
-                    "name": "Experience bar",
+                    "name": "Experience Bar",
                     "kind": "hud",
                     "default": {
                         "x": 46.0,
@@ -13394,7 +13464,7 @@
                 },
                 {
                     "id": "speed",
-                    "name": "Speed bar",
+                    "name": "Speed Bar",
                     "kind": "hud",
                     "default": {
                         "x": -46.0,
@@ -13404,7 +13474,7 @@
                 },
                 {
                     "id": "air",
-                    "name": "Air bar",
+                    "name": "Air Bar",
                     "kind": "hud",
                     "default": {
                         "x": 46.0,
@@ -13414,7 +13484,7 @@
                 },
                 {
                     "id": "stats",
-                    "name": "Stats text",
+                    "name": "Stats Text",
                     "kind": "hud",
                     "default": {
                         "y": -68.0,
@@ -15189,6 +15259,14 @@
                     "name": "Rare Reward Warning",
                     "kind": "toggle",
                     "group": "Offer Profit",
+                    "default": true
+                },
+                {
+                    "id": "highlight",
+                    "name": "Highlight Visitors",
+                    "kind": "toggle",
+                    "group": "Highlight",
+                    "description": "yellow new, red missing items, green ready",
                     "default": true
                 },
                 {

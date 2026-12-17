@@ -13,6 +13,7 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -41,6 +42,9 @@ internal object Visitors : Feature(
     }
     private val rareRewardWarning = group("Offer Profit") {
         toggle("rare_reward_warning", "Rare Reward Warning", true) { showOfferProfit.value }
+    }
+    private val highlight = group("Highlight") {
+        toggle("highlight", "Highlight Visitors", true).describedAs("yellow new, red missing items, green ready")
     }
     private val showShoppingList = group("Shopping List") { toggle("show_shopping_list", "Shopping List HUD") }
     private val shoppingHud = group("Shopping List") {
@@ -86,6 +90,7 @@ internal object Visitors : Feature(
     private val offerPanel = VisitorOfferPanel(maxCoinsPerCopper, copperValueCoins, rareRewardWarning)
     private val shoppingList = VisitorShoppingList(showPrices, showInventory, showNewVisitors, outsideGarden)
     private val tracker = VisitorTracker(showStats, dropLines, rarityAlert, charmedAlert, compactChat, hideDialogue)
+    private val highlighter = VisitorHighlighter()
 
     init {
         inGarden<ChatReceiveCheck> { check ->
@@ -103,21 +108,24 @@ internal object Visitors : Feature(
         inGarden<ClientTickEvent> { event ->
             tracker.tick(event.client)
             if (showOfferProfit.value) offerPanel.update(event.client.gui.screen() as? AbstractContainerScreen<*>) else offerPanel.clear()
+            if (highlight.value) highlighter.tick(event.client, shoppingList::states) else highlighter.clear()
         }
         inGarden<ContainerRenderEvent> { event -> if (showOfferProfit.value) offerPanel.render(event) }
         inGarden<TooltipEvent> { event -> if (showOfferProfit.value) offerPanel.addTooltip(event) }
-        listen<TabListUpdateEvent>(GsmMod.events) { event -> if (showShoppingList.value) shoppingList.observeTab(event.lines) }
+        inGarden<WorldRenderEvent> { event -> if (highlight.value) highlighter.render(event) }
+        listen<TabListUpdateEvent>(GsmMod.events) { event -> if (tracksVisitors()) shoppingList.observeTab(event.lines) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (showShoppingList.value && !event.actionbar) shoppingList.observeChat(event.plain)
+            if (tracksVisitors() && !event.actionbar) shoppingList.observeChat(event.plain)
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
-            if (showShoppingList.value) shoppingList.tick(event.client) else shoppingList.clear()
+            if (tracksVisitors()) shoppingList.tick(event.client) else shoppingList.clear()
         }
         GsmMod.events.subscribe<WorldChangeEvent> {
             tracker.worldChanged()
             GardenProfileStore.worldChanged()
             offerPanel.clear()
             shoppingList.worldChanged()
+            highlighter.clear()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
@@ -139,6 +147,8 @@ internal object Visitors : Feature(
 
     override fun onDisable() = clear()
 
+    private fun tracksVisitors(): Boolean = showShoppingList.value || highlight.value
+
     private inline fun <reified T : GsmEvent> inGarden(noinline handler: (T) -> Unit): AutoCloseable =
         GsmMod.events.subscribe(islandScope = garden, enabledCheck = { enabled }, handler = handler)
 
@@ -146,5 +156,6 @@ internal object Visitors : Feature(
         tracker.clear()
         offerPanel.clear()
         shoppingList.clear()
+        highlighter.forget()
     }
 }

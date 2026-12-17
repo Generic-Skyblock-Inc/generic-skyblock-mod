@@ -142,6 +142,33 @@ const PEST_PLOT_BORDERS = "garden.pests.pestFinder.showPlotInWorld";
 const PEST_VACUUM_GUESS = "garden.pests.pestWaypoint.enabled";
 const VISITOR_STATS = "garden.visitors.dropsStatistics.enabled";
 const COMPOSTER_SWITCHES = ["garden.composters.displayEnabled", "garden.composters.overlay"];
+const PEST_TRAP_WARNINGS = "garden.pests.pestTrap.warningConfig.enabledWarnings";
+const VISITOR_HIGHLIGHT = "garden.visitors.highlightStatus";
+const visitorColors = oneOf("COLOR", "BOTH");
+const MILESTONE_TEXT = "garden.cropMilestones.text";
+const BPS_TRACKER_TEXT = "garden.gardenBpsTracker.uptimeDisplayText";
+const listHas = (list: unknown, entry: string) => Array.isArray(list) && list.includes(entry);
+const blocksPerSecondShown: Convert = (_v, src) =>
+  (src.get("garden.cropMilestones.progress") === true && listHas(src.get(MILESTONE_TEXT), "BLOCKS_PER_SECOND"))
+  || (src.get("garden.gardenBpsTracker.showDisplay") === true && listHas(src.get(BPS_TRACKER_TEXT), "BPS"));
+const SPEED_LINE = ["garden.optimalSpeeds.showOnHUD", "garden.optimalSpeeds.warning"];
+const CUSTOM_SPEED = "garden.optimalSpeeds.customSpeed";
+const MAX_FARMING_SPEED = 500;
+const CROP_SPEEDS: [string, number, string[]][] = [
+  ["wheat", 93, ["wheat"]], ["carrot", 93, ["carrot"]], ["potato", 93, ["potato"]],
+  ["netherWart", 93, ["nether wart"]], ["pumpkin", 155, ["pumpkin"]], ["melon", 155, ["melon"]],
+  ["cocoaBeans", 155, ["cocoa beans"]], ["sugarCane", 328, ["sugar cane"]],
+  ["sunMoonFlower", 328, ["sunflower", "moonflower"]], ["wildRose", 328, ["wild rose"]],
+  ["cactus", 464, ["cactus"]], ["mushroom", 233, ["mushroom"]],
+];
+const customSpeeds: Convert = (_v, src) => {
+  const changed = CROP_SPEEDS.flatMap(([field, fallback, names]) => {
+    const raw = src.get(`${CUSTOM_SPEED}.${field}`);
+    const speed = finite(raw) ? Math.trunc(raw) : undefined;
+    return speed === undefined || speed < 1 || speed > MAX_FARMING_SPEED || speed === fallback ? [] : names.map((name) => `${name} ${speed}`);
+  });
+  return changed.length === 0 ? SKIP : changed.join(", ");
+};
 const DUNGEON_TIMER_SWITCHES = ["dungeon.creationCooldown.enabled", "dungeon.springBootsNotification"];
 const DIANA_MOBS: [string, string][] = [
   ["minosInquisitor", "Minos Inquisitor"], ["sphinx", "Sphinx"], ["kingMinos", "King Minos"], ["manticore", "Manticore"],
@@ -183,6 +210,8 @@ const gardenLines = (from: string, lines: string[], read: Convert = as.bool): Ru
   r(from, "garden_info_hud", as.whenOn(read, true)),
   joined(from, "garden_info_hud.lines", defaultWith("garden_info_hud.lines", lines, read)),
 ];
+const gardenLine = (froms: string[], line: string, shown: Convert = anyOn(froms)): Rule[] =>
+  froms.flatMap((from) => [r(from, "garden_info_hud", as.whenOn(shown, true)), r(from, `garden_info_hud.lines[${line}]`, shown)]);
 
 const rules: Rule[] = [
   // ---- dungeons ----
@@ -518,6 +547,8 @@ const rules: Rule[] = [
   r("garden.visitors.hideChat", "visitors.hide_dialogue"),
   ...section("garden.visitors.inventory.showPrice", "visitors", "show_offer_profit"),
   ...any(["garden.visitors.rewardWarning.notifyInChat", "garden.visitors.rewardWarning.showOverName"], "visitors.rare_reward_warning"),
+  r(VISITOR_HIGHLIGHT, "visitors", as.whenOn(visitorColors, true)),
+  joined(VISITOR_HIGHLIGHT, "visitors.highlight", visitorColors),
   r("garden.visitors.timer.sixthVisitorWarning", "garden_alerts.visitor_full_alert", whileOn("garden.visitors.timer.enabled")),
   ...gardenLines("garden.visitors.timer.enabled", ["Visitors", "Next Visitor"]),
   ...COMPOSTER_SWITCHES.flatMap((from) => [r(from, "composter_menu"), ...gardenLines(from, ["Composter", "Composter Levels"])]),
@@ -548,6 +579,10 @@ const rules: Rule[] = [
   ),
   ...gardenLines("garden.gardenLevels.display", ["Garden Level"]),
   r("garden.cropMilestones.progress", "crop_milestones"),
+  ...gardenLine([MILESTONE_TEXT, BPS_TRACKER_TEXT], "Blocks per Second", blocksPerSecondShown),
+  ...gardenLine(SPEED_LINE, "Farming Speed"),
+  r("garden.optimalSpeeds.warning", "garden_info_hud.speed_warning"),
+  ...either(CROP_SPEEDS.map(([field]) => `${CUSTOM_SPEED}.${field}`), "garden_info_hud.custom_speeds", customSpeeds),
   ...PEST_TRACKER.flatMap((from) => sectionRules(PEST_SECTIONS, from, PEST_TRACKER_SECTIONS)),
   joined("garden.pests.pestSpawn.showTitle", "pests.alerts[Pest Spawn]", whileAnyOn(PEST_TRACKER)),
   r("garden.pests.spray.expiryNotification", "pests.alerts[Spray Expired]", whileAnyOn(PEST_TRACKER)),
@@ -556,6 +591,8 @@ const rules: Rule[] = [
   ...sectionRules(PLOT_SECTIONS, PEST_VACUUM_GUESS, ["parts[Plot Border]"]),
   ...sectionRules(PEST_SECTIONS, PEST_VACUUM_GUESS, ["show[Vacuum Trail Waypoint]", "show[Infested Plot Waypoints]"]),
   r("garden.pests.pestTimer.cooldownOverWarning", "pests.alerts[Pest Cooldown]", whileAnyOn(PEST_TRACKER)),
+  r(PEST_TRAP_WARNINGS, "pests.alerts[Pest Trap Full]", listsEntry("TRAP_FULL")),
+  r(PEST_TRAP_WARNINGS, "pests.alerts[Pest Trap No Bait]", listsEntry("NO_BAIT")),
   ...sectionRules(PEST_SECTIONS, "garden.pests.pestProfitTracker.enabled", []),
   r("garden.pests.pestProfitTracker.enabled", "pests.show[Profit Tracker]"),
   r("garden.pests.pestProfitTracker.hideChat", "pests.hide_chat"),

@@ -31,6 +31,7 @@ visitors.dropsStatistics.enabled: fixed -> no longer sets visitors.alert_raritie
 visitors.compactRewardChat, visitors.hideChat: fixed -> visitors[compact_chat, hide_dialogue] now follow their own switch, not the stats display
 visitors.inventory.showPrice: mapped -> visitors[on, show_offer_profit]
 visitors.rewardWarning (notifyInChat, showOverName): mapped -> visitors.rare_reward_warning
+visitors.highlightStatus: newly mapped -> visitors[on, highlight], on for Color Only and Both (the status colors are fixed in both mods)
 visitors.timer.enabled: newly mapped -> garden_info_hud[on, lines Visitors and Next Visitor]
 visitors.timer.sixthVisitorWarning: mapped -> garden_alerts.visitor_full_alert
 composters (displayEnabled, overlay, warnAlmostEmpty, notifyLow.*): mapped -> composter_menu[on, overlay], garden_info_hud[lines], garden_alerts[composter_alerts, low_alert, low_organic_matter, low_fuel]
@@ -43,12 +44,16 @@ skyMart.brassPrice (current name since config 150): newly mapped -> garden_menus
 rareCropTracker / old armorDropTracker (enabled, hideChat, position): mapped -> rare_crops[on, hide_rare_crop_chat, rare_crops]
 moneyPerHours, farmingFortunes, gardenLevels, eliteFarmersLeaderboards WEIGHT: mapped -> garden_info_hud[on, lines, rows]
 cropMilestones (progress, next.showOnlyBest, positions): mapped -> crop_milestones[on, best_crop_count, crop_milestone, best_crops]
+cropMilestones.text BLOCKS_PER_SECOND with progress, gardenBpsTracker BPS with showDisplay: newly mapped -> garden_info_hud[on, line Blocks per Second], off when neither shows it
+optimalSpeeds (showOnHUD, warning): newly mapped -> garden_info_hud[on, line Farming Speed, speed_warning], the line stays on for the warning because gsm warns from it
+optimalSpeeds.customSpeed.*: newly mapped -> garden_info_hud.custom_speeds, only crops off the default speed, sunMoonFlower sets sunflower and moonflower
 pests (pestFinder, spray, pestSpawn, pestWaypoint, pestTimer.cooldownOverWarning, pestProfitTracker): mapped -> pests[...], plots.parts "Plot Border"
+pests.pestTrap.warningConfig.enabledWarnings TRAP_FULL, NO_BAIT: newly mapped -> pests.alerts Pest Trap Full and Pest Trap No Bait
 yawPitchDisplay, cropStartLocation, greenhouse, dnaAnalyzerSolver: mapped -> yaw_and_pitch, crop_start_location[mode], greenhouse_helper[phantomleaf_solver, dna_solver, growth_stage]
 mouseSensitivityReducer (autoEnable, keybind, reducingPercent, onGround): mapped -> farming_mouse_lock[on, auto_reduce, reduce_key or lock_key, reduced_percent, ground_only]
 old sensitivityReducer.enabled: newly mapped -> farming_mouse_lock[on, auto_reduce]
 old sensitivityReducer.reducingFactor: newly mapped -> farming_mouse_lock.reduced_percent as 100 / factor
-not mapped: optimalSpeeds, optimalAngles, farmingLane, keyBind (tool key rebinds), noBreakItems, number.* stack sizes, cropMilestones overflow, custom goals, best display layout and mushroomPetPerk, composter upgrade and inventory options, pestTimer display, pestTrap, stereoHarmony, pesthunterShop, mantidDisplay, plotMenuHighlighting, plotIcon, plotPrice, plotBorderKey, gardenCommands hotkeys, atmosphericFilterDisplay, hoeLevelDisplay, cropFeverTracker, seeThroughWindow, tooltipTweak, gardenBpsTracker, farmingToolkit, helpCarrolyn, showLogBookStats, burrowingSporesNotificationType, copyMilestoneData, visitor charmed and reward warning lists, visitor inventory helpers, leaderboards other than weight, the layout options of the money, fortune, level and contest displays and every separate garden display position (gsm has one garden hud with fixed lines), mouse reducer showGui, onlyPlot and unlockOnTeleport
+not mapped: optimalSpeeds onlyWarnRanchers and rancher boots overlay, optimalAngles, farmingLane, keyBind (tool key rebinds), noBreakItems, number.* stack sizes, cropMilestones overflow, custom goals, best display layout and mushroomPetPerk, composter upgrade and inventory options, pestTimer display, pestTrap release hotkey, unplaced traps warning and warning style, stereoHarmony, pesthunterShop, mantidDisplay, plotMenuHighlighting, plotIcon, plotPrice, plotBorderKey, gardenCommands hotkeys, atmosphericFilterDisplay, hoeLevelDisplay, cropFeverTracker, seeThroughWindow, tooltipTweak, gardenBpsTracker blocks broken and tracker options, farmingToolkit, helpCarrolyn, showLogBookStats, burrowingSporesNotificationType, copyMilestoneData, visitor charmed and reward warning lists, visitor inventory helpers, highlightStatus Name Only (status text over the head), highlightVisitors outside the garden, leaderboards other than weight, the layout options of the money, fortune, level and contest displays and every separate garden display position (gsm has one garden hud with fixed lines), mouse reducer showGui, onlyPlot and unlockOnTeleport
 
 == fishing ==
 trophyFishing.chatMessages (enabled, goldAlert, diamondAlert, duplicateHider, bronzeHider, silverHider): mapped -> trophy_fish_tracker[compact_chat, rarity_alerts, hide_repeats]
