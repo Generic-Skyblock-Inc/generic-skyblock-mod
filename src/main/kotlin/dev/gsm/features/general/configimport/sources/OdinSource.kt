@@ -578,6 +578,7 @@ internal object OdinSource : ConfigSource {
             entry("Kuudra Pet Bonus", "kuudra_profit.kuudra_pet_bonus", Converters.num),
             entry("Lava Leech Bonus", "kuudra_profit.lava_leech_bonus", Converters.num),
         )))
+        addAll(module("Kuudra Tracker", "kuudra_tracker"))
 
         addAll(module("Etherwarp", "teleport_overlay", listOf(
             entry("Show Guess", "teleport_overlay.transmission", Converters.ifTrue(SKIP, "none")),

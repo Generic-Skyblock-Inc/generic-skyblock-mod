@@ -405,3 +405,8 @@ test("odin map and secret click extras convert", () => {
   const otherSound = converted([mod("Secret Clicked", true, { "Chime Sound": "entity.blaze.hurt", "Chime Sound Pitch": 0.8 })]);
   assert.equal(otherSound.secret_clicks.secret_pitch, undefined);
 });
+
+test("odin kuudra tracker switches on the gsm kuudra tracker", () => {
+  assert.equal(converted([mod("Kuudra Tracker", true, { Lines: 10 })]).kuudra_tracker.enabled, true);
+  assert.equal(converted([mod("Kuudra Tracker", false, { Lines: 10 })]).kuudra_tracker.enabled, false);
+});

@@ -94,7 +94,7 @@ Build Helper: fixed -> sub toggles only. Unfinished Waypoints -> kuudra_waypoint
 Fresh Tools: mapped -> kuudra_splits, fresh_timer, announce_fresh
 Kuudra Info: sub toggles only. Highlight Kuudra -> kuudra_hitbox, kuudra_color
   not mapped: Kuudra HP, Health Display, Health Size, Use Scaled
-Kuudra Tracker: not mapped: profit tracker with its own stored data, no gsm equivalent
+Kuudra Tracker: newly mapped -> kuudra_tracker. its stored loot counts and the hud drawn beside the chest menu are not carried over
 Misc: not mapped: Mana Drain and kuudra Auto Requeue (gsm auto_requeue is dungeons only)
 Pearl Waypoints: mapped -> kuudra_pearls, pearl_waypoints, dynamic_pearls, hide_far_pearls
 Pre-Spot Alert: fixed -> sub toggles only. Show Crate Priority -> kuudra_pearls + kuudra_pearls.crate_priority. The module is no longer switched off (gsm does not announce a missing pre in party chat)

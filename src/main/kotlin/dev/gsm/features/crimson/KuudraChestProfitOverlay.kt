@@ -41,6 +41,7 @@ internal object KuudraChestProfitOverlay : Feature(
     private const val KEY_COLOR = 0xFFAAAAAA.toInt()
     private const val PANEL_ALPHA = 0xDF
     private const val VESUVIUS_UPDATE_INTERVAL = 5
+    private const val REROLL_SHARD = "Reroll Shard"
     private val kuudraOnly = setOf(SkyBlockIsland.KUUDRA)
     private val crimsonIsleOnly = setOf(SkyBlockIsland.CRIMSON_ISLE)
 
@@ -51,10 +52,13 @@ internal object KuudraChestProfitOverlay : Feature(
     private val keyPriceTooltip = toggle("key_price_tooltip", "Kuudra Key Cost Tooltip", true)
     private val kuudraPetBonus = slider("kuudra_pet_bonus", "Kuudra Pet Essence Bonus %", 0.0, 0.0..20.0)
     private val lavaLeechBonus = slider("lava_leech_bonus", "Lava Leech Essence Bonus %", 0.0, 0.0..13.0)
-    private val essenceMultiplier: Double
+    internal val essenceMultiplier: Double
         get() = KuudraChestProfit.essenceMultiplier(kuudraPetBonus.value, lavaLeechBonus.value)
 
-    private data class RewardSlot(val slot: Slot, val reward: KuudraChestProfit.Reward)
+    internal data class RewardSlot(val slot: Slot, val reward: KuudraChestProfit.Reward)
+    internal data class RewardChest(
+        val open: Slot, val cost: KuudraChestProfit.Cost, val slots: List<RewardSlot>, val rewards: List<KuudraChestProfit.Reward>,
+    )
     private data class SlotValue(val slot: Slot, val label: String, val color: Int)
     private data class ChestOverlay(val header: List<Component>, val color: Int, val slots: List<SlotValue>)
     private data class VesuviusSlot(val slot: Slot, val color: Int, val label: String?)
@@ -107,9 +111,7 @@ internal object KuudraChestProfitOverlay : Feature(
         chestOverlay = buildChestOverlay(chest, slots, prices, multiplier)
     }
 
-    private fun buildChestOverlay(
-        chest: KuudraChestProfit.Chest, slots: List<Slot>, prices: PriceService.Snapshot, essenceMultiplier: Double,
-    ): ChestOverlay? {
+    internal fun readRewardChest(chest: KuudraChestProfit.Chest, slots: List<Slot>): RewardChest? {
         val open = slots.getOrNull(OPEN_CHEST_SLOT)?.takeIf { !it.item.isEmpty } ?: return null
         val openData = SkyBlockItemUtil.metadata(open.item)
         if (openData.displayName !in setOf("Open Reward Chest", "Free Chest", "Paid Chest")) return null
@@ -117,25 +119,38 @@ internal object KuudraChestProfitOverlay : Feature(
         val rewardSlots = slots.take(FIRST_CONTROL_ROW).mapNotNull { slot ->
             if (slot.item.isEmpty) return@mapNotNull null
             val metadata = SkyBlockItemUtil.metadata(slot.item)
+            if (metadata.displayName == REROLL_SHARD) return@mapNotNull null
             val reward = KuudraChestProfit.Reward(metadata.displayName, metadata.marketId, slot.item.count, metadata.lore)
             if (metadata.id == null && !KuudraChestProfit.isRewardPreview(reward)) return@mapNotNull null
             RewardSlot(slot, reward)
         }
         val rewards = if (rewardSlots.isEmpty()) KuudraChestProfit.rewardsFromLore(openData.lore) else rewardSlots.map(RewardSlot::reward)
-        if (rewards.isEmpty()) return null
-        val profit = KuudraChestProfit.calculate(rewards, cost, prices::unitPrice, essenceMultiplier) { id ->
-            prices.bazaar[id]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.unitPrice(id)
-        }
+        return if (rewards.isEmpty()) null else RewardChest(open, cost, rewardSlots, rewards)
+    }
+
+    private fun chestProfit(
+        rewards: List<KuudraChestProfit.Reward>, cost: KuudraChestProfit.Cost, prices: PriceService.Snapshot,
+        multiplier: Double = essenceMultiplier,
+    ): KuudraChestProfit.Profit = KuudraChestProfit.calculate(rewards, cost, prices::unitPrice, multiplier) { buyPrice(prices, it) }
+
+    internal fun buyPrice(prices: PriceService.Snapshot, id: String): Double? =
+        prices.bazaar[id]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.unitPrice(id)
+
+    private fun buildChestOverlay(
+        chest: KuudraChestProfit.Chest, slots: List<Slot>, prices: PriceService.Snapshot, essenceMultiplier: Double,
+    ): ChestOverlay? {
+        val read = readRewardChest(chest, slots) ?: return null
+        val profit = chestProfit(read.rewards, read.cost, prices, essenceMultiplier)
         val sign = if (profit.net > 0) "+" else ""
         val estimate = if (profit.estimated) " est" else ""
         val label = "profit: $sign${formatCoins(profit.net)}$estimate, cost: ${formatCoins(profit.cost)}"
-        val values = rewardSlots.zip(profit.rewardValues) { reward, value ->
+        val values = read.slots.zip(profit.rewardValues) { reward, value ->
             SlotValue(reward.slot, value?.let(::formatCoins) ?: "?", if (value == null) LOSS_COLOR else PROFIT_COLOR)
         }
         val costLabel = if (profit.cost == 0.0) "Free" else "-${formatCoins(profit.cost)}"
         val color = if (profit.net >= 0) PROFIT_COLOR else LOSS_COLOR
         val header = listOf(Component.literal(label).withColor(ColorUtil.rgb(color)))
-        return ChestOverlay(header, color, values + SlotValue(open, costLabel, LOSS_COLOR))
+        return ChestOverlay(header, color, values + SlotValue(read.open, costLabel, LOSS_COLOR))
     }
 
     private fun renderChest(event: ContainerRenderEvent) {
@@ -191,10 +206,7 @@ internal object KuudraChestProfitOverlay : Feature(
             val chest = VesuviusMenu.chest(metadata.displayName) ?: return@mapNotNull null
             val cost = KuudraChestProfit.openCost(chest, metadata.lore) ?: return@mapNotNull null
             val rewards = KuudraChestProfit.rewardsFromLore(metadata.lore).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val profit = KuudraChestProfit.calculate(rewards, cost, prices::unitPrice, essenceMultiplier) { id ->
-                prices.bazaar[id]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.unitPrice(id)
-            }
-            slot to profit
+            slot to chestProfit(rewards, cost, prices)
         }
         if (chests.isEmpty()) return null
         val best = chests.maxBy { it.second.net }
@@ -235,9 +247,7 @@ internal object KuudraChestProfitOverlay : Feature(
         if (!keyPriceTooltip.value) return
         val key = KuudraChestProfit.keyById(SkyBlockItemUtil.metadata(event.stack).id) ?: return
         val prices = GsmMod.prices.currentSnapshot()
-        val price = KuudraChestProfit.keyPrice(key, prices::unitPrice) { id ->
-            prices.bazaar[id]?.buyPrice?.takeIf { it.isFinite() && it > 0 } ?: prices.unitPrice(id)
-        }
+        val price = KuudraChestProfit.keyPrice(key, prices::unitPrice) { buyPrice(prices, it) }
         val label = if (price.crafted) "craft cost" else "key cost"
         event.lines.add(Component.literal("$label: ${formatCoins(price.coins)}").withColor(ColorUtil.rgb(KEY_COLOR)))
     }

@@ -95,6 +95,13 @@ internal object VesuviusMenu {
 
     fun isRunMenu(title: String): Boolean = stripFormatting(title).trim().startsWith(RUN_MENU_PREFIX)
 
+    fun runTier(title: String): KuudraChestProfit.Key? {
+        val plain = stripFormatting(title).trim()
+        if (!plain.startsWith(RUN_MENU_PREFIX)) return null
+        val tier = plain.removePrefix(RUN_MENU_PREFIX).substringBefore(' ')
+        return KuudraChestProfit.Key.entries.firstOrNull { it.name.equals(tier, ignoreCase = true) }
+    }
+
     fun lootState(name: String, lore: List<String>): LootState? {
         if (stripFormatting(name).trim() != HOLLOW) return null
         val lines = lore.map { stripFormatting(it).trim() }

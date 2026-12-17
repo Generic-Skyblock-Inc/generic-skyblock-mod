@@ -38,6 +38,7 @@ internal class ProfileScoped<S : Any>(
     private var confirmed = false
     private var tabFresh = false
     private var opened: Opened<S>? = null
+    private val kept = mutableMapOf<Pair<UUID, String>, S>()
     private var linked: String? = null
 
     init {
@@ -91,6 +92,7 @@ internal class ProfileScoped<S : Any>(
 
     fun flush() {
         (opened?.value as? ProfileData)?.flush()
+        kept.values.forEach { (it as ProfileData).flush() }
     }
 
     private fun follow(uuid: UUID) {
@@ -114,7 +116,8 @@ internal class ProfileScoped<S : Any>(
         val uuid = account()?.takeIf { it == owner } ?: return null
         opened?.takeIf { it.account == uuid && it.profile == name }?.let { return it.value }
         flush()
-        val value = try {
+        opened?.let { old -> if (old.value is ProfileData) kept[old.account to old.profile] = old.value }
+        val value = kept.remove(uuid to name) ?: try {
             open(uuid, name)
         } catch (error: Exception) {
             if (error !is IOException && error !is SecurityException && error !is IllegalArgumentException) throw error

@@ -492,6 +492,7 @@ const rules: Rule[] = [
     ["Kuudra Pet Bonus", "kuudra_profit.kuudra_pet_bonus", as.num],
     ["Lava Leech Bonus", "kuudra_profit.lava_leech_bonus", as.num],
   ]),
+  ...module("Kuudra Tracker", "kuudra_tracker"),
 
   // ---- render ----
   ...module("Etherwarp", "teleport_overlay", [
