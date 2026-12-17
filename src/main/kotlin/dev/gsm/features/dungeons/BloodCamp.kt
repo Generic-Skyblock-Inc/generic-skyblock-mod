@@ -121,17 +121,18 @@ internal object BloodCamp : Feature(
         }
         if (progress.bloodCleared || progress.bossEntered || DungeonState.runFinished) watcher.clear()
         if (DungeonState.runFinished) {
-            bloodCamp.clear()
+            bloodCamp.clearHeads()
             return
         }
         val player = event.client.player ?: return
         val level = event.client.level ?: return
-        if (bloodLanding.value) updateBloodCamp(level, player, progress) else bloodCamp.clear()
+        if (bloodLanding.value) updateBloodCamp(level, player, progress) else bloodCamp.clearHeads()
     }
 
     private fun onChat(line: String) {
         syncRun()
         if (DungeonState.runFinished) return
+        bloodCamp.onChat(line)
         val wasOpen = watcher.bloodOpened
         val delay = watcher.observe(line, serverTick)
         if (!wasOpen && watcher.bloodOpened) bloodOpenedAtMs = nowMs()
@@ -161,11 +162,11 @@ internal object BloodCamp : Feature(
 
     private fun updateBloodCamp(level: ClientLevel, player: LocalPlayer, progress: DungeonProgress) {
         if (!watcher.bloodOpened || progress.bloodCleared || progress.bossEntered) {
-            bloodCamp.clear()
+            bloodCamp.clearHeads()
             return
         }
         val tiles = bloodTiles(level, player)
-        if (tiles.isEmpty()) bloodCamp.clear() else bloodCamp.update(level, player, tiles, DungeonState.teammates.keys, tick)
+        if (tiles.isEmpty()) bloodCamp.clearHeads() else bloodCamp.update(level, player, tiles, serverTick)
     }
 
     private fun bloodTiles(level: ClientLevel, player: LocalPlayer): Set<RoomTile> {
@@ -180,7 +181,7 @@ internal object BloodCamp : Feature(
 
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || DungeonState.runFinished || !bloodLanding.value) return
-        Minecraft.getInstance().level?.let { bloodCamp.render(event, it, bloodLandingColor.value, tick) }
+        Minecraft.getInstance().level?.let { bloodCamp.render(event, it, bloodLandingColor.value, serverTick) }
     }
 
     private const val ROOM_IDENTIFY_RETRY_TICKS = 20L

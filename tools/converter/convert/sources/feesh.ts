@@ -1,5 +1,5 @@
 import {
-  as, fileName, finite, flattenObject, hud as hudValue, isObject, pathEndsWith, SKIP,
+  as, fileName, finite, FISHING_TRACKER_SECTIONS, flattenObject, hud as hudValue, isObject, pathEndsWith, sectionRules, SKIP,
   type Convert, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 
@@ -147,19 +147,19 @@ const AREA_TRACKERS: [overlay: string, toggle: string][] = [
 ];
 
 const FISHING_ALERTS: [setting: string, alert: string][] = [
-  ["alertOnNessieDestination", "nessie_destination"],
-  ["alertOnSaltExpired", "salt_expired"],
-  ["alertOnPetLevelUp", "pet_maxed"],
-  ["showPetLevelUpPrice", "pet_maxed_price"],
-  ["alertOnDayNight", "day_night"],
-  ["alertOnFishingBagDisabled", "bait_sack_disabled"],
-  ["alertOnAnyReindrake", "any_reindrake"],
-  ["alertOnPlayerDeath", "player_death"],
-  ["alertOnNonFishingArmor", "no_fishing_armor"],
-  ["alertOnChumBucketAutoPickup", "chum_bucket_picked_up"],
-  ["alertOnThunderBottleCharged", "bottle_charged"],
-  ["alertOnOutOfAir", "out_of_air"],
-  ["alertOnConsumableExpiresSoon", "consumable_expiring"],
+  ["alertOnNessieDestination", "world[Nessie Destination]"],
+  ["alertOnSaltExpired", "gear[Salt Expired]"],
+  ["alertOnPetLevelUp", "pets[Pet Maxed]"],
+  ["showPetLevelUpPrice", "pets[Maxed Pet Price]"],
+  ["alertOnDayNight", "world[Day and Night Start]"],
+  ["alertOnFishingBagDisabled", "gear[Bait Sack Disabled]"],
+  ["alertOnAnyReindrake", "world[Any Reindrake]"],
+  ["alertOnPlayerDeath", "world[Player Death While Fishing]"],
+  ["alertOnNonFishingArmor", "gear[No Fishing Armor]"],
+  ["alertOnChumBucketAutoPickup", "gear[Chum Bucket Picked Up]"],
+  ["alertOnThunderBottleCharged", "gear[Bottle Charged]"],
+  ["alertOnOutOfAir", "world[Out of Air]"],
+  ["alertOnConsumableExpiresSoon", "gear[Consumable Expiring Soon]"],
 ];
 
 const SLOT_TEXTS: [setting: string, label: string][] = [
@@ -237,17 +237,17 @@ const rules: Rule[] = [
 
   r(`${OVERLAYS}fishingFestivalTrackerOverlay`, "fishing_festival"),
   ...both(`${ALERTS}alertOnFishingFestivalEnded`, "fishing_festival", "festival_summary"),
-  r(`${ALERTS}trackPersonalBestFishingFestival`, "fishing_personal_bests"),
+  ...sectionRules(FISHING_TRACKER_SECTIONS, `${ALERTS}trackPersonalBestFishingFestival`, ["parts[Personal Bests]"]),
   position("fishingFestivalTracker", "fishing_festival.festival_hud"),
 
   ...both(`${OVERLAYS}baitTrackerOverlay`, "fishing_bait", "bait_display"),
   ...both(`${ALERTS}alertOnBaitChanged`, "fishing_bait", "bait_change_warning"),
   position("baitTracker", "fishing_bait.bait_hud"),
 
-  r(`${OVERLAYS}seaCreaturesTrackerOverlay`, "sea_creature_tracker"),
-  r(`${OVERLAYS}showSeaCreaturesPercentage`, "sea_creature_tracker.show_share"),
-  r(`${OVERLAYS}seaCreaturesTrackerShowTop`, "sea_creature_tracker.max_rows", as.num),
-  position("seaCreaturesTracker", "sea_creature_tracker.tracker"),
+  ...sectionRules(FISHING_TRACKER_SECTIONS, `${OVERLAYS}seaCreaturesTrackerOverlay`, ["parts[Sea Creatures]"]),
+  r(`${OVERLAYS}showSeaCreaturesPercentage`, "fishing_tracker.show_share"),
+  r(`${OVERLAYS}seaCreaturesTrackerShowTop`, "fishing_tracker.max_rows", as.num),
+  position("seaCreaturesTracker", "fishing_tracker.sea_creature_hud"),
 
   r(`${OVERLAYS}fishingProfitTrackerOverlay`, "fishing_profit"),
   r(`${OVERLAYS}shouldShowCostsInFishingProfitTracker`, "fishing_profit.show_costs"),
@@ -258,8 +258,8 @@ const rules: Rule[] = [
   r(`${OVERLAYS}fishingHookTimerOverlay`, "bobber_timer"),
   position("fishingHookTimer", "bobber_timer.bobber_hud", "CENTER"),
 
-  r(`${OVERLAYS}efficiencyTrackerOverlay`, "fishing_efficiency"),
-  position("efficiencyTracker", "fishing_efficiency.efficiency_hud"),
+  ...sectionRules(FISHING_TRACKER_SECTIONS, `${OVERLAYS}efficiencyTrackerOverlay`, ["parts[Efficiency]"]),
+  position("efficiencyTracker", "fishing_tracker.efficiency_hud"),
 
   r(`${OVERLAYS}nearbyEntitiesCounterOverlay`, "fishing_extras", countsBobbers),
   r(`${OVERLAY_POSITION}nearbyEntitiesCounter`, "fishing_extras.bobbin_hud", bobberCounterPosition),
@@ -268,10 +268,10 @@ const rules: Rule[] = [
   r(`${DATA}archfiendDiceProfit.viewMode`, "archfiend_dice.view", viewMode),
   position("archfiendDiceProfitTracker", "archfiend_dice.tracker"),
 
-  ...AREA_TRACKERS.map(([, toggle]) => r(`${OVERLAYS}${toggle}`, "fishing_trackers")),
-  ...AREA_TRACKERS.map(([overlay, toggle]) => position(overlay, "fishing_trackers.tracker", undefined, [`${OVERLAYS}${toggle}`])),
-  r(`${DATA}magmaCoreFishing.viewMode`, "fishing_trackers.view", viewMode, [`${OVERLAYS}magmaCoreFishingTrackerOverlay`]),
-  r(`${DATA}treasureFishing.viewMode`, "fishing_trackers.view", viewMode, [`${OVERLAYS}treasureFishingTrackerOverlay`]),
+  ...AREA_TRACKERS.flatMap(([, toggle]) => sectionRules(FISHING_TRACKER_SECTIONS, `${OVERLAYS}${toggle}`, ["parts[Catches Since]"])),
+  ...AREA_TRACKERS.map(([overlay, toggle]) => position(overlay, "fishing_tracker.tracker", undefined, [`${OVERLAYS}${toggle}`])),
+  r(`${DATA}magmaCoreFishing.viewMode`, "fishing_tracker.view", viewMode, [`${OVERLAYS}magmaCoreFishingTrackerOverlay`]),
+  r(`${DATA}treasureFishing.viewMode`, "fishing_tracker.view", viewMode, [`${OVERLAYS}treasureFishingTrackerOverlay`]),
 
   r(`${OVERLAYS}overlaysBackgroundColor1`, "gsm_settings.hud_opacity", backgroundOpacity, [`${OVERLAYS}overlaysBackground`]),
 

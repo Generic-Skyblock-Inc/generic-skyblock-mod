@@ -21,30 +21,11 @@
             ]
         },
         {
-            "id": "actionbar_hud",
-            "name": "Action Bar Stats",
-            "description": "moves health, defense and mana out of the action bar",
-            "category": "HUD",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "stats",
-                    "name": "Action Bar Stats",
-                    "kind": "hud",
-                    "default": {
-                        "y": -68.0,
-                        "anchor": "BOTTOM_CENTER"
-                    }
-                }
-            ]
-        },
-        {
             "id": "anvil_helper",
             "name": "Anvil Book Value",
             "description": "shows if combining enchanted books is worth it",
             "category": "ECONOMY",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -127,15 +108,6 @@
                     "default": false
                 }
             ]
-        },
-        {
-            "id": "arrow_fix",
-            "name": "Arrow Fix",
-            "description": "disables bow pullback animation on shortbows",
-            "category": "RENDER",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": []
         },
         {
             "id": "ashfang",
@@ -980,26 +952,6 @@
             ]
         },
         {
-            "id": "chat_fade",
-            "name": "Chat Fade In",
-            "description": "new chat messages fade in smoothly",
-            "category": "CHAT",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "duration_ms",
-                    "name": "Fade Time (ms)",
-                    "kind": "slider",
-                    "default": 200.0,
-                    "range": [
-                        50.0,
-                        1000.0
-                    ]
-                }
-            ]
-        },
-        {
             "id": "chat_filter",
             "name": "Chat Filter",
             "description": "hide selected skyblock messages and repeats",
@@ -1083,23 +1035,6 @@
                     "kind": "toggle",
                     "group": "Repeats",
                     "default": false
-                }
-            ]
-        },
-        {
-            "id": "chat_image_preview",
-            "name": "Chat Image Preview",
-            "description": "hover an image link in chat to see it",
-            "category": "CHAT",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "hosts",
-                    "name": "Allowed Hosts",
-                    "kind": "text",
-                    "description": "comma separated, only these get fetched",
-                    "default": "i.imgur.com, cdn.discordapp.com, media.discordapp.net, i.redd.it"
                 }
             ]
         },
@@ -1653,7 +1588,7 @@
         {
             "id": "chat_tools",
             "name": "Chat Tools",
-            "description": "copy, peek, scroll, search and timestamps",
+            "description": "copy, peek, scroll, search, timestamps, fade in and image previews",
             "category": "CHAT",
             "defaultEnabled": false,
             "toggleable": true,
@@ -1750,6 +1685,40 @@
                     "kind": "toggle",
                     "group": "History",
                     "default": false
+                },
+                {
+                    "id": "fade_in",
+                    "name": "Fade In New Messages",
+                    "kind": "toggle",
+                    "group": "Fade In",
+                    "default": false
+                },
+                {
+                    "id": "fade_time",
+                    "name": "Fade Time (ms)",
+                    "kind": "slider",
+                    "group": "Fade In",
+                    "default": 200.0,
+                    "range": [
+                        50.0,
+                        1000.0
+                    ]
+                },
+                {
+                    "id": "image_preview",
+                    "name": "Image Link Preview",
+                    "kind": "toggle",
+                    "group": "Image Preview",
+                    "description": "hover an image link in chat to see it",
+                    "default": false
+                },
+                {
+                    "id": "image_hosts",
+                    "name": "Allowed Hosts",
+                    "kind": "text",
+                    "group": "Image Preview",
+                    "description": "comma separated, only these get fetched",
+                    "default": "i.imgur.com, cdn.discordapp.com, media.discordapp.net, i.redd.it"
                 }
             ]
         },
@@ -1758,7 +1727,7 @@
             "name": "Dungeon Chest Profit",
             "description": "dungeon chest profit, croesus and kismet",
             "category": "DUNGEONS",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -1868,6 +1837,15 @@
                     "name": "Show in Dungeons",
                     "kind": "toggle",
                     "default": true
+                },
+                {
+                    "id": "position",
+                    "name": "Position",
+                    "kind": "hud",
+                    "default": {
+                        "y": 8.0,
+                        "anchor": "TOP_CENTER"
+                    }
                 }
             ]
         },
@@ -1999,7 +1977,7 @@
         {
             "id": "client_tweaks",
             "name": "Client Tweaks",
-            "description": "unfocused limits, loading screens, time and camera",
+            "description": "unfocused limits, loading screens, time, camera and items",
             "category": "GENERAL",
             "defaultEnabled": false,
             "toggleable": true,
@@ -2129,6 +2107,31 @@
                     "kind": "toggle",
                     "group": "Camera",
                     "default": false
+                },
+                {
+                    "id": "arrow_fix",
+                    "name": "No Shortbow Pullback",
+                    "kind": "toggle",
+                    "group": "Items",
+                    "default": false
+                },
+                {
+                    "id": "smooth_teleport",
+                    "name": "Smooth Teleport",
+                    "kind": "toggle",
+                    "group": "Items",
+                    "default": false
+                },
+                {
+                    "id": "glide_time",
+                    "name": "Glide Time (ms)",
+                    "kind": "slider",
+                    "group": "Items",
+                    "default": 100.0,
+                    "range": [
+                        25.0,
+                        300.0
+                    ]
                 }
             ]
         },
@@ -2137,7 +2140,7 @@
             "name": "Cold",
             "description": "cold hud, overlay and alert",
             "category": "MINING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -2204,7 +2207,7 @@
             "name": "Colosseum",
             "description": "bacte tentacle hits, kill zone warning and blobbercyst",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -2259,7 +2262,7 @@
             "name": "Commissions",
             "description": "commission hud and waypoints",
             "category": "MINING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -2385,7 +2388,7 @@
             "name": "Composter",
             "description": "refill prices in the composter menu",
             "category": "FARMING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -2809,7 +2812,7 @@
             "name": "Crystal Hollows",
             "description": "hollows waypoints and compass solver",
             "category": "MINING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -3090,25 +3093,20 @@
                     "default": false
                 },
                 {
-                    "id": "mayor_timer",
-                    "name": "Time Until Next Mayor",
-                    "kind": "toggle",
+                    "id": "mayor_details",
+                    "name": "Mayor Details",
+                    "kind": "multi",
                     "group": "Lines",
-                    "default": true
-                },
-                {
-                    "id": "mayor_perks",
-                    "name": "Mayor Perks",
-                    "kind": "toggle",
-                    "group": "Lines",
-                    "default": true
-                },
-                {
-                    "id": "minister",
-                    "name": "Minister",
-                    "kind": "toggle",
-                    "group": "Lines",
-                    "default": true
+                    "default": [
+                        "Timer",
+                        "Perks",
+                        "Minister"
+                    ],
+                    "options": [
+                        "Timer",
+                        "Perks",
+                        "Minister"
+                    ]
                 },
                 {
                     "id": "party_everywhere",
@@ -3195,25 +3193,16 @@
                     ]
                 },
                 {
-                    "id": "hide_chat",
-                    "name": "Hide When Chat Is Open",
-                    "kind": "toggle",
+                    "id": "hide_when",
+                    "name": "Hide When",
+                    "kind": "multi",
                     "group": "Visibility",
-                    "default": false
-                },
-                {
-                    "id": "hide_f3",
-                    "name": "Hide When F3 Is Open",
-                    "kind": "toggle",
-                    "group": "Visibility",
-                    "default": false
-                },
-                {
-                    "id": "hide_tab",
-                    "name": "Hide When Tab Is Held",
-                    "kind": "toggle",
-                    "group": "Visibility",
-                    "default": false
+                    "default": [],
+                    "options": [
+                        "Chat Open",
+                        "F3 Open",
+                        "Tab Held"
+                    ]
                 },
                 {
                     "id": "toggle_key",
@@ -3433,35 +3422,21 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "simon_says",
-                    "name": "Simon Says Solver",
-                    "kind": "toggle",
-                    "group": "Simon Says",
-                    "default": true
-                },
-                {
-                    "id": "simon_next_color",
-                    "name": "Next Button",
-                    "kind": "color",
-                    "group": "Simon Says",
-                    "default": 2136342357,
-                    "alpha": true
-                },
-                {
-                    "id": "simon_second_color",
-                    "name": "Second Button",
-                    "kind": "color",
-                    "group": "Simon Says",
-                    "default": 2147461632,
-                    "alpha": true
-                },
-                {
-                    "id": "simon_later_color",
-                    "name": "Later Buttons",
-                    "kind": "color",
-                    "group": "Simon Says",
-                    "default": 2147439957,
-                    "alpha": true
+                    "id": "solvers",
+                    "name": "Solvers",
+                    "kind": "multi",
+                    "default": [
+                        "Simon Says",
+                        "Arrow Align",
+                        "Arrows Device",
+                        "Lights On"
+                    ],
+                    "options": [
+                        "Simon Says",
+                        "Arrow Align",
+                        "Arrows Device",
+                        "Lights On"
+                    ]
                 },
                 {
                     "id": "simon_announce",
@@ -3479,41 +3454,11 @@
                     "default": false
                 },
                 {
-                    "id": "arrow_align",
-                    "name": "Arrow Align Solver",
-                    "kind": "toggle",
-                    "group": "Arrow Align",
-                    "default": true
-                },
-                {
-                    "id": "arrows_device",
-                    "name": "Arrows Device Solver",
-                    "kind": "toggle",
-                    "group": "Arrows Device",
-                    "default": true
-                },
-                {
                     "id": "arrows_complete_alert",
                     "name": "Device Complete Alert",
                     "kind": "toggle",
                     "group": "Arrows Device",
                     "default": true
-                },
-                {
-                    "id": "arrows_marked_color",
-                    "name": "Hit Blocks",
-                    "kind": "color",
-                    "group": "Arrows Device",
-                    "default": 2136342527,
-                    "alpha": true
-                },
-                {
-                    "id": "arrows_target_color",
-                    "name": "Target Block",
-                    "kind": "color",
-                    "group": "Arrows Device",
-                    "default": 2147440127,
-                    "alpha": true
                 },
                 {
                     "id": "arrows_aims",
@@ -3523,41 +3468,50 @@
                     "default": false
                 },
                 {
-                    "id": "arrows_first_aim_color",
-                    "name": "First Aim",
+                    "id": "next_color",
+                    "name": "Next Color",
                     "kind": "color",
-                    "group": "Arrows Device",
+                    "group": "Colors",
                     "default": 2136342357,
                     "alpha": true
                 },
                 {
-                    "id": "arrows_second_aim_color",
-                    "name": "Second Aim",
+                    "id": "second_color",
+                    "name": "Second Color",
                     "kind": "color",
-                    "group": "Arrows Device",
+                    "group": "Colors",
                     "default": 2147461632,
                     "alpha": true
                 },
                 {
-                    "id": "arrows_third_aim_color",
-                    "name": "Third Aim",
+                    "id": "later_color",
+                    "name": "Later Color",
                     "kind": "color",
-                    "group": "Arrows Device",
+                    "group": "Colors",
                     "default": 2147439957,
                     "alpha": true
                 },
                 {
-                    "id": "lights_on",
-                    "name": "Lights on Solver",
-                    "kind": "toggle",
-                    "group": "Lights On",
-                    "default": true
+                    "id": "arrows_marked_color",
+                    "name": "Hit Block Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": 2136342527,
+                    "alpha": true
+                },
+                {
+                    "id": "arrows_target_color",
+                    "name": "Target Block Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": 2147440127,
+                    "alpha": true
                 },
                 {
                     "id": "lights_on_color",
                     "name": "Lever Color",
                     "kind": "color",
-                    "group": "Lights On",
+                    "group": "Colors",
                     "default": -1073785515,
                     "alpha": true
                 }
@@ -3572,110 +3526,24 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "diana_hud",
-                    "name": "Diana Tracker",
-                    "kind": "hud",
-                    "group": "Display",
-                    "default": {
-                        "x": 8.0,
-                        "y": 8.0
-                    }
-                },
-                {
-                    "id": "show_loot",
-                    "name": "Show Loot in Tracker",
-                    "kind": "toggle",
-                    "group": "Display",
-                    "default": true
-                },
-                {
-                    "id": "mob_percentages",
-                    "name": "Show Rare Mob Percentages",
-                    "kind": "toggle",
-                    "group": "Display",
-                    "default": false
-                },
-                {
-                    "id": "highlight_inquisitor",
-                    "name": "Highlight Rare Mobs",
-                    "kind": "toggle",
-                    "group": "Display",
-                    "default": true
-                },
-                {
-                    "id": "inquisitor_color",
-                    "name": "Rare Mob Color",
-                    "kind": "color",
-                    "group": "Display",
-                    "default": -40864,
-                    "alpha": true
-                },
-                {
-                    "id": "burrow_waypoints",
-                    "name": "Burrow Waypoints",
-                    "kind": "toggle",
+                    "id": "burrows",
+                    "name": "Burrows",
+                    "kind": "multi",
                     "group": "Burrows",
-                    "default": true
-                },
-                {
-                    "id": "spade_guess",
-                    "name": "Spade Guess",
-                    "kind": "toggle",
-                    "group": "Burrows",
-                    "default": true
-                },
-                {
-                    "id": "arrow_guess",
-                    "name": "Arrow Guess",
-                    "kind": "toggle",
-                    "group": "Burrows",
-                    "default": true
-                },
-                {
-                    "id": "beacon",
-                    "name": "Beacon Line",
-                    "kind": "toggle",
-                    "group": "Burrows",
-                    "default": true
-                },
-                {
-                    "id": "use_spade_reminder",
-                    "name": "Use Spade Reminder",
-                    "kind": "toggle",
-                    "group": "Burrows",
-                    "default": true
-                },
-                {
-                    "id": "start_color",
-                    "name": "Start Color",
-                    "kind": "color",
-                    "group": "Burrows",
-                    "default": -11141291,
-                    "alpha": true
-                },
-                {
-                    "id": "mob_color",
-                    "name": "Mob Color",
-                    "kind": "color",
-                    "group": "Burrows",
-                    "default": -43691,
-                    "alpha": true
-                },
-                {
-                    "id": "treasure_color",
-                    "name": "Treasure Color",
-                    "kind": "color",
-                    "group": "Burrows",
-                    "default": -22016,
-                    "alpha": true
-                },
-                {
-                    "id": "guess_color",
-                    "name": "Guess Color",
-                    "kind": "color",
-                    "group": "Burrows",
-                    "default": -1,
-                    "alpha": true
+                    "default": [
+                        "Burrow Waypoints",
+                        "Spade Guess",
+                        "Arrow Guess",
+                        "Beacon Line",
+                        "Use Spade Reminder"
+                    ],
+                    "options": [
+                        "Burrow Waypoints",
+                        "Spade Guess",
+                        "Arrow Guess",
+                        "Beacon Line",
+                        "Use Spade Reminder"
+                    ]
                 },
                 {
                     "id": "warp_key",
@@ -3718,61 +3586,28 @@
                     "default": false
                 },
                 {
-                    "id": "inquisitor_alert",
-                    "name": "Rare Mob Popup",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
-                },
-                {
-                    "id": "griffin_warning",
-                    "name": "Griffin Pet Warning",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
-                },
-                {
-                    "id": "sphinx_answer",
-                    "name": "Sphinx Answer",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
-                },
-                {
-                    "id": "hide_common_mob_chat",
-                    "name": "Hide Common Mob Dig Messages",
-                    "kind": "toggle",
-                    "group": "Chat",
-                    "default": false
-                },
-                {
-                    "id": "mute_spade",
-                    "name": "Mute Spade Sounds",
-                    "kind": "toggle",
-                    "group": "Sounds",
-                    "description": "mutes the spade dings and bugged music",
-                    "default": false
-                },
-                {
-                    "id": "share_inquisitor_coords",
-                    "name": "Share Rare Mob Coordinates",
-                    "kind": "toggle",
-                    "group": "Party Chat",
-                    "description": "click the chat message to send your coords to party",
-                    "default": false
-                },
-                {
-                    "id": "party_mob_waypoints",
-                    "name": "Waypoints for Shared Rare Mobs",
-                    "kind": "toggle",
-                    "group": "Party Chat",
-                    "default": true
+                    "id": "rare_mobs",
+                    "name": "Rare Mobs",
+                    "kind": "multi",
+                    "group": "Rare Mobs",
+                    "description": "share coordinates asks you to click a chat message to send them to party",
+                    "default": [
+                        "Popup",
+                        "Highlight",
+                        "Waypoints from Party"
+                    ],
+                    "options": [
+                        "Popup",
+                        "Highlight",
+                        "Share Coordinates",
+                        "Waypoints from Party"
+                    ]
                 },
                 {
                     "id": "shared_mob_types",
                     "name": "Mobs to Share",
                     "kind": "multi",
-                    "group": "Party Chat",
+                    "group": "Rare Mobs",
                     "default": [
                         "Minos Inquisitor",
                         "Sphinx",
@@ -3790,7 +3625,7 @@
                     "id": "received_mob_types",
                     "name": "Mobs to Show from Party",
                     "kind": "multi",
-                    "group": "Party Chat",
+                    "group": "Rare Mobs",
                     "default": [
                         "Minos Inquisitor",
                         "Sphinx",
@@ -3803,6 +3638,95 @@
                         "King Minos",
                         "Manticore"
                     ]
+                },
+                {
+                    "id": "alerts",
+                    "name": "Alerts",
+                    "kind": "multi",
+                    "group": "Chat and Sounds",
+                    "default": [
+                        "Griffin Pet Warning",
+                        "Sphinx Answer"
+                    ],
+                    "options": [
+                        "Griffin Pet Warning",
+                        "Sphinx Answer"
+                    ]
+                },
+                {
+                    "id": "hide",
+                    "name": "Hide",
+                    "kind": "multi",
+                    "group": "Chat and Sounds",
+                    "description": "spade sounds are the spade dings and bugged music",
+                    "default": [],
+                    "options": [
+                        "Common Mob Dig Messages",
+                        "Spade Sounds"
+                    ]
+                },
+                {
+                    "id": "diana_hud",
+                    "name": "Diana Tracker",
+                    "kind": "hud",
+                    "group": "Tracker",
+                    "default": {
+                        "x": 8.0,
+                        "y": 8.0
+                    }
+                },
+                {
+                    "id": "tracker_lines",
+                    "name": "Tracker Lines",
+                    "kind": "multi",
+                    "group": "Tracker",
+                    "default": [
+                        "Loot"
+                    ],
+                    "options": [
+                        "Loot",
+                        "Rare Mob Percentages"
+                    ]
+                },
+                {
+                    "id": "inquisitor_color",
+                    "name": "Rare Mob Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -40864,
+                    "alpha": true
+                },
+                {
+                    "id": "start_color",
+                    "name": "Start Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -11141291,
+                    "alpha": true
+                },
+                {
+                    "id": "mob_color",
+                    "name": "Mob Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -43691,
+                    "alpha": true
+                },
+                {
+                    "id": "treasure_color",
+                    "name": "Treasure Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -22016,
+                    "alpha": true
+                },
+                {
+                    "id": "guess_color",
+                    "name": "Guess Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -1,
+                    "alpha": true
                 }
             ]
         },
@@ -3876,7 +3800,7 @@
             "name": "Dragon Fight",
             "description": "dragon health, damage, weight and loot profit",
             "category": "COMBAT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -3920,7 +3844,7 @@
             "name": "Dreadfarm",
             "description": "wilted berberis, volt moods and agaricus cap timer",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -4125,40 +4049,29 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "highlight_starred",
-                    "name": "Starred Mobs and Fels",
-                    "kind": "toggle",
-                    "default": true
-                },
-                {
-                    "id": "highlight_minibosses",
-                    "name": "Minibosses",
-                    "kind": "toggle",
-                    "default": true
-                },
-                {
-                    "id": "highlight_keys",
-                    "name": "Dropped Keys",
-                    "kind": "toggle",
-                    "default": true
+                    "id": "highlights",
+                    "name": "Highlight",
+                    "kind": "multi",
+                    "default": [
+                        "Starred Mobs and Fels",
+                        "Minibosses",
+                        "Dropped Keys",
+                        "Secret Bats"
+                    ],
+                    "options": [
+                        "Starred Mobs and Fels",
+                        "Minibosses",
+                        "Dropped Keys",
+                        "Secret Bats",
+                        "Skeleton Masters",
+                        "Wither and Blood Doors"
+                    ]
                 },
                 {
                     "id": "key_toast",
                     "name": "Key Drop Popup",
                     "kind": "toggle",
                     "default": true
-                },
-                {
-                    "id": "highlight_bats",
-                    "name": "Secret Bats",
-                    "kind": "toggle",
-                    "default": true
-                },
-                {
-                    "id": "highlight_skeleton_masters",
-                    "name": "Skeleton Masters",
-                    "kind": "toggle",
-                    "default": false
                 },
                 {
                     "id": "filled",
@@ -4170,6 +4083,7 @@
                     "id": "starred_color",
                     "name": "Starred Mob Color",
                     "kind": "color",
+                    "group": "Colors",
                     "default": -11412,
                     "alpha": true
                 },
@@ -4177,6 +4091,7 @@
                     "id": "miniboss_color",
                     "name": "Miniboss Color",
                     "kind": "color",
+                    "group": "Colors",
                     "default": -2324993,
                     "alpha": true
                 },
@@ -4184,6 +4099,7 @@
                     "id": "key_color",
                     "name": "Wither Key Color",
                     "kind": "color",
+                    "group": "Colors",
                     "default": -10953237,
                     "alpha": true
                 },
@@ -4191,6 +4107,7 @@
                     "id": "blood_key_color",
                     "name": "Blood Key Color",
                     "kind": "color",
+                    "group": "Colors",
                     "default": -764062,
                     "alpha": true
                 },
@@ -4198,6 +4115,7 @@
                     "id": "bat_color",
                     "name": "Bat Color",
                     "kind": "color",
+                    "group": "Colors",
                     "default": -3539111,
                     "alpha": true
                 },
@@ -4205,29 +4123,23 @@
                     "id": "skeleton_master_color",
                     "name": "Skeleton Master Color",
                     "kind": "color",
+                    "group": "Colors",
                     "default": -30147,
                     "alpha": true
                 },
                 {
-                    "id": "door_highlight",
-                    "name": "Highlight Wither and Blood Doors",
-                    "kind": "toggle",
-                    "group": "Doors",
-                    "default": false
-                },
-                {
                     "id": "locked_door_color",
-                    "name": "No Key Color",
+                    "name": "Door Without Key Color",
                     "kind": "color",
-                    "group": "Doors",
+                    "group": "Colors",
                     "default": -43691,
                     "alpha": true
                 },
                 {
                     "id": "openable_door_color",
-                    "name": "Has Key Color",
+                    "name": "Door With Key Color",
                     "kind": "color",
-                    "group": "Doors",
+                    "group": "Colors",
                     "default": -11141291,
                     "alpha": true
                 }
@@ -4582,11 +4494,74 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "water_board",
-                    "name": "Water Board Solver",
+                    "id": "solvers",
+                    "name": "Solvers",
+                    "kind": "multi",
+                    "default": [
+                        "Water Board",
+                        "Teleport Maze",
+                        "Creeper Beams",
+                        "Boulder",
+                        "Ice Fill",
+                        "Blaze",
+                        "Tic Tac Toe",
+                        "Ice Path",
+                        "Three Weirdos",
+                        "Quiz"
+                    ],
+                    "options": [
+                        "Water Board",
+                        "Teleport Maze",
+                        "Creeper Beams",
+                        "Boulder",
+                        "Ice Fill",
+                        "Blaze",
+                        "Tic Tac Toe",
+                        "Ice Path",
+                        "Three Weirdos",
+                        "Quiz"
+                    ]
+                },
+                {
+                    "id": "lines",
+                    "name": "Lines",
+                    "kind": "multi",
+                    "default": [
+                        "Water Path",
+                        "Water Preview",
+                        "Next Lever",
+                        "Best Pad",
+                        "Second Blaze",
+                        "Next Blaze Label"
+                    ],
+                    "options": [
+                        "Water Path",
+                        "Water Preview",
+                        "Next Lever",
+                        "Best Pad",
+                        "Next Lantern",
+                        "Beam Pairs",
+                        "Next Boulder",
+                        "Second Blaze",
+                        "Next Blaze Label"
+                    ]
+                },
+                {
+                    "id": "filled_boxes",
+                    "name": "Filled Boxes",
                     "kind": "toggle",
-                    "group": "Water Board",
                     "default": true
+                },
+                {
+                    "id": "block_wrong",
+                    "name": "Block Wrong Clicks",
+                    "kind": "multi",
+                    "description": "hold sneak to bypass",
+                    "default": [],
+                    "options": [
+                        "Tic Tac Toe",
+                        "Quiz"
+                    ]
                 },
                 {
                     "id": "water_dynamic",
@@ -4597,42 +4572,11 @@
                     "default": true
                 },
                 {
-                    "id": "water_objective",
-                    "name": "Water Board Plan",
-                    "kind": "dropdown",
-                    "group": "Water Board",
-                    "default": "safest",
-                    "options": [
-                        "fastest",
-                        "safest",
-                        "easiest",
-                        "balanced"
-                    ]
-                },
-                {
-                    "id": "water_reaction_ms",
-                    "name": "Reaction Time (ms)",
-                    "kind": "slider",
-                    "group": "Water Board",
-                    "default": 400.0,
-                    "range": [
-                        150.0,
-                        1000.0
-                    ]
-                },
-                {
                     "id": "water_click_sound",
                     "name": "Click Sound",
                     "kind": "toggle",
                     "group": "Water Board",
                     "default": true
-                },
-                {
-                    "id": "water_show_sim",
-                    "name": "Show Simulated Water",
-                    "kind": "toggle",
-                    "group": "Water Board",
-                    "default": false
                 },
                 {
                     "id": "water_optimized",
@@ -4642,139 +4586,6 @@
                     "default": false
                 },
                 {
-                    "id": "water_tracer",
-                    "name": "Next Lever Tracer",
-                    "kind": "toggle",
-                    "group": "Water Board",
-                    "default": true
-                },
-                {
-                    "id": "water_first_color",
-                    "name": "Next Lever",
-                    "kind": "color",
-                    "group": "Water Board",
-                    "default": 5635925,
-                    "alpha": false
-                },
-                {
-                    "id": "water_second_color",
-                    "name": "Lever After",
-                    "kind": "color",
-                    "group": "Water Board",
-                    "default": 16755200,
-                    "alpha": false
-                },
-                {
-                    "id": "water_path",
-                    "name": "Water Path",
-                    "kind": "toggle",
-                    "group": "Water Board",
-                    "default": true
-                },
-                {
-                    "id": "water_preview",
-                    "name": "Path After Next Lever",
-                    "kind": "toggle",
-                    "group": "Water Board",
-                    "default": true
-                },
-                {
-                    "id": "water_path_color",
-                    "name": "Water Path Color",
-                    "kind": "color",
-                    "group": "Water Board",
-                    "default": 5614335,
-                    "alpha": false
-                },
-                {
-                    "id": "tp_maze",
-                    "name": "Teleport Maze Solver",
-                    "kind": "toggle",
-                    "group": "Teleport Maze",
-                    "default": true
-                },
-                {
-                    "id": "tp_maze_tracer",
-                    "name": "Best Pad Tracer",
-                    "kind": "toggle",
-                    "group": "Teleport Maze",
-                    "default": true
-                },
-                {
-                    "id": "tp_maze_filled",
-                    "name": "Filled Pads",
-                    "kind": "toggle",
-                    "group": "Teleport Maze",
-                    "default": true
-                },
-                {
-                    "id": "tp_maze_one_color",
-                    "name": "Only Pad",
-                    "kind": "color",
-                    "group": "Teleport Maze",
-                    "default": 5635925,
-                    "alpha": false
-                },
-                {
-                    "id": "tp_maze_many_color",
-                    "name": "Possible Pads",
-                    "kind": "color",
-                    "group": "Teleport Maze",
-                    "default": 16755200,
-                    "alpha": false
-                },
-                {
-                    "id": "tp_maze_visited_color",
-                    "name": "Used Pads",
-                    "kind": "color",
-                    "group": "Teleport Maze",
-                    "default": 16733525,
-                    "alpha": false
-                },
-                {
-                    "id": "tp_maze_tracer_color",
-                    "name": "Tracer",
-                    "kind": "color",
-                    "group": "Teleport Maze",
-                    "default": 5636095,
-                    "alpha": false
-                },
-                {
-                    "id": "creeper_beams",
-                    "name": "Creeper Beams Solver",
-                    "kind": "toggle",
-                    "group": "Creeper Beams",
-                    "default": true
-                },
-                {
-                    "id": "creeper_beams_lines",
-                    "name": "Lines Between Pairs",
-                    "kind": "toggle",
-                    "group": "Creeper Beams",
-                    "default": false
-                },
-                {
-                    "id": "creeper_beams_filled",
-                    "name": "Filled Boxes",
-                    "kind": "toggle",
-                    "group": "Creeper Beams",
-                    "default": true
-                },
-                {
-                    "id": "beams_tracer",
-                    "name": "Optimal Lantern Tracer",
-                    "kind": "toggle",
-                    "group": "Creeper Beams",
-                    "default": false
-                },
-                {
-                    "id": "boulder",
-                    "name": "Boulder Solver",
-                    "kind": "toggle",
-                    "group": "Boulder",
-                    "default": true
-                },
-                {
                     "id": "boulder_all",
                     "name": "Show All Clicks",
                     "kind": "toggle",
@@ -4782,55 +4593,11 @@
                     "default": false
                 },
                 {
-                    "id": "boulder_filled",
-                    "name": "Filled Boxes",
-                    "kind": "toggle",
-                    "group": "Boulder",
-                    "default": false
-                },
-                {
-                    "id": "boulder_tracer",
-                    "name": "Optimal Step Tracer",
-                    "kind": "toggle",
-                    "group": "Boulder",
-                    "default": false
-                },
-                {
-                    "id": "boulder_color",
-                    "name": "Click",
-                    "kind": "color",
-                    "group": "Boulder",
-                    "default": 5635925,
-                    "alpha": false
-                },
-                {
-                    "id": "ice_fill",
-                    "name": "Ice Fill Solver",
-                    "kind": "toggle",
-                    "group": "Ice Fill",
-                    "default": true
-                },
-                {
                     "id": "ice_fill_optimized",
                     "name": "Optimized Patterns",
                     "kind": "toggle",
                     "group": "Ice Fill",
                     "default": false
-                },
-                {
-                    "id": "ice_fill_color",
-                    "name": "Route",
-                    "kind": "color",
-                    "group": "Ice Fill",
-                    "default": 16733695,
-                    "alpha": false
-                },
-                {
-                    "id": "blaze",
-                    "name": "Blaze Solver",
-                    "kind": "toggle",
-                    "group": "Blaze",
-                    "default": true
                 },
                 {
                     "id": "blaze_order",
@@ -4841,15 +4608,9 @@
                     "options": [
                         "Auto",
                         "Higher",
-                        "Lower"
+                        "Lower",
+                        "Auto Reversed"
                     ]
-                },
-                {
-                    "id": "blaze_invert",
-                    "name": "Invert Order",
-                    "kind": "toggle",
-                    "group": "Blaze",
-                    "default": false
                 },
                 {
                     "id": "blaze_count",
@@ -4861,20 +4622,6 @@
                         1.0,
                         10.0
                     ]
-                },
-                {
-                    "id": "blaze_line",
-                    "name": "Line to Second Blaze",
-                    "kind": "toggle",
-                    "group": "Blaze",
-                    "default": true
-                },
-                {
-                    "id": "blaze_label",
-                    "name": "Next Label",
-                    "kind": "toggle",
-                    "group": "Blaze",
-                    "default": true
                 },
                 {
                     "id": "blaze_done_party",
@@ -4891,75 +4638,6 @@
                     "default": false
                 },
                 {
-                    "id": "next_color",
-                    "name": "Next Blaze",
-                    "kind": "color",
-                    "group": "Blaze",
-                    "default": 5635925,
-                    "alpha": false
-                },
-                {
-                    "id": "second_color",
-                    "name": "Second Blaze and Line",
-                    "kind": "color",
-                    "group": "Blaze",
-                    "default": 16777045,
-                    "alpha": false
-                },
-                {
-                    "id": "other_color",
-                    "name": "Later Blazes",
-                    "kind": "color",
-                    "group": "Blaze",
-                    "default": 16777215,
-                    "alpha": false
-                },
-                {
-                    "id": "tic_tac_toe",
-                    "name": "Tic Tac Toe Solver",
-                    "kind": "toggle",
-                    "group": "Tic Tac Toe",
-                    "default": true
-                },
-                {
-                    "id": "tic_tac_toe_block_wrong",
-                    "name": "Block Wrong Buttons",
-                    "kind": "toggle",
-                    "group": "Tic Tac Toe",
-                    "description": "hold sneak to bypass",
-                    "default": false
-                },
-                {
-                    "id": "button_color",
-                    "name": "Move",
-                    "kind": "color",
-                    "group": "Tic Tac Toe",
-                    "default": 5635925,
-                    "alpha": false
-                },
-                {
-                    "id": "ice_path",
-                    "name": "Ice Path Solver",
-                    "kind": "toggle",
-                    "group": "Ice Path",
-                    "default": true
-                },
-                {
-                    "id": "ice_color",
-                    "name": "Route",
-                    "kind": "color",
-                    "group": "Ice Path",
-                    "default": 5636095,
-                    "alpha": false
-                },
-                {
-                    "id": "three_weirdos",
-                    "name": "Three Weirdos Solver",
-                    "kind": "toggle",
-                    "group": "Three Weirdos",
-                    "default": false
-                },
-                {
                     "id": "weirdos_title",
                     "name": "Title",
                     "kind": "toggle",
@@ -4972,21 +4650,6 @@
                     "kind": "toggle",
                     "group": "Three Weirdos",
                     "default": true
-                },
-                {
-                    "id": "weirdos_color",
-                    "name": "Chest Color",
-                    "kind": "color",
-                    "group": "Three Weirdos",
-                    "default": 5635925,
-                    "alpha": false
-                },
-                {
-                    "id": "quiz",
-                    "name": "Quiz Solver",
-                    "kind": "toggle",
-                    "group": "Quiz",
-                    "default": false
                 },
                 {
                     "id": "quiz_highlight",
@@ -5013,19 +4676,43 @@
                     }
                 },
                 {
-                    "id": "quiz_block_wrong",
-                    "name": "Block Wrong Answers",
-                    "kind": "toggle",
-                    "group": "Quiz",
-                    "description": "hold sneak to bypass",
-                    "default": false
+                    "id": "do_now_color",
+                    "name": "Do Now Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": 5635925,
+                    "alpha": false
                 },
                 {
-                    "id": "quiz_color",
-                    "name": "Answer Color",
+                    "id": "do_next_color",
+                    "name": "Do Next Color",
                     "kind": "color",
-                    "group": "Quiz",
-                    "default": 5635925,
+                    "group": "Colors",
+                    "default": 16755200,
+                    "alpha": false
+                },
+                {
+                    "id": "other_color",
+                    "name": "Other Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": 16777215,
+                    "alpha": false
+                },
+                {
+                    "id": "tp_maze_visited_color",
+                    "name": "Used Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": 16733525,
+                    "alpha": false
+                },
+                {
+                    "id": "water_path_color",
+                    "name": "Water Path Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": 5614335,
                     "alpha": false
                 }
             ]
@@ -5159,14 +4846,6 @@
                     "id": "hide_in_boss",
                     "name": "Hide in Boss",
                     "kind": "toggle",
-                    "default": false
-                },
-                {
-                    "id": "paul",
-                    "name": "Paul +10",
-                    "kind": "toggle",
-                    "group": "Score",
-                    "description": "use when ezpz is active",
                     "default": false
                 },
                 {
@@ -5851,7 +5530,7 @@
             "name": "Experiment Solvers",
             "description": "next click in chronomatron and ultrasequencer, remembers superpairs items",
             "category": "INVENTORY",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -5998,22 +5677,6 @@
             ]
         },
         {
-            "id": "fished_item_names",
-            "name": "Fished Item Names",
-            "description": "shows what you just fished above the item",
-            "category": "FISHING",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "show_baits",
-                    "name": "Show Baits",
-                    "kind": "toggle",
-                    "default": false
-                }
-            ]
-        },
-        {
             "id": "fishing_alerts",
             "name": "Fishing Alerts",
             "description": "fishing reminders and warnings",
@@ -6022,145 +5685,69 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "bait_sack_disabled",
-                    "name": "Bait Sack Disabled",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "description": "open your bait sack once to sync",
-                    "default": true
+                    "id": "gear",
+                    "name": "Gear",
+                    "kind": "multi",
+                    "description": "open your bait sack once to sync it",
+                    "default": [
+                        "Bait Sack Disabled",
+                        "No Fishing Armor",
+                        "Bottle Charged",
+                        "Chum Bucket Full",
+                        "Salt Expired",
+                        "Consumable Expiring Soon"
+                    ],
+                    "options": [
+                        "Bait Sack Disabled",
+                        "No Fishing Armor",
+                        "Fail Cast",
+                        "Missing Rod Part",
+                        "Bottle Charged",
+                        "Chum Bucket Full",
+                        "Chum Bucket Picked Up",
+                        "Salt Expired",
+                        "Consumable Expiring Soon"
+                    ]
                 },
                 {
-                    "id": "no_fishing_armor",
-                    "name": "No Fishing Armor",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": true
-                },
-                {
-                    "id": "fail_cast",
-                    "name": "Fail Cast Alert",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": false
-                },
-                {
-                    "id": "missing_rod_piece",
-                    "name": "Missing Rod Part Warning",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": false
-                },
-                {
-                    "id": "bottle_charged",
-                    "name": "Bottle Charged Alert",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": true
-                },
-                {
-                    "id": "chum_bucket_ready",
-                    "name": "Chum Bucket Full",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": true
-                },
-                {
-                    "id": "chum_bucket_picked_up",
-                    "name": "Chum Bucket Picked Up",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": false
-                },
-                {
-                    "id": "salt_expired",
-                    "name": "Salt Expired",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": true
-                },
-                {
-                    "id": "consumable_expiring",
-                    "name": "Consumable Expiring Soon",
-                    "kind": "toggle",
-                    "group": "Gear",
-                    "default": true
-                },
-                {
-                    "id": "day_night",
-                    "name": "Day and Night Start",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
+                    "id": "world",
+                    "name": "World",
+                    "kind": "multi",
+                    "default": [
+                        "Out of Air",
+                        "Nessie Destination",
+                        "Lootshare Drop",
+                        "Jawbus Invuln and Death"
+                    ],
+                    "options": [
+                        "Day and Night Start",
+                        "Out of Air",
+                        "Nessie Destination",
+                        "Any Reindrake",
+                        "No Tiki Armor",
+                        "Player Death While Fishing",
+                        "Lootshare Drop",
+                        "Jawbus Invuln and Death"
+                    ]
                 },
                 {
                     "id": "day_night_fishing_only",
                     "name": "Only While Fishing",
                     "kind": "toggle",
-                    "group": "World",
                     "default": true
                 },
                 {
-                    "id": "out_of_air",
-                    "name": "Out of Air",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": true
-                },
-                {
-                    "id": "nessie_destination",
-                    "name": "Nessie Destination",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": true
-                },
-                {
-                    "id": "any_reindrake",
-                    "name": "Any Reindrake",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "no_tiki",
-                    "name": "No Tiki Armor Warning",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "player_death",
-                    "name": "Player Death While Fishing",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "lootshare_alert",
-                    "name": "Lootshare Drop Alert",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": true
-                },
-                {
-                    "id": "jawbus_alert",
-                    "name": "Jawbus Invuln and Death Alert",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": true
-                },
-                {
-                    "id": "pet_maxed",
-                    "name": "Pet Maxed",
-                    "kind": "toggle",
-                    "group": "Pets",
-                    "default": true
-                },
-                {
-                    "id": "pet_maxed_price",
-                    "name": "Maxed Pet Price",
-                    "kind": "toggle",
-                    "group": "Pets",
-                    "default": true
+                    "id": "pets",
+                    "name": "Pets",
+                    "kind": "multi",
+                    "default": [
+                        "Pet Maxed",
+                        "Maxed Pet Price"
+                    ],
+                    "options": [
+                        "Pet Maxed",
+                        "Maxed Pet Price"
+                    ]
                 }
             ]
         },
@@ -6265,38 +5852,43 @@
             ]
         },
         {
-            "id": "fishing_efficiency",
-            "name": "Fishing Efficiency",
-            "description": "catches and sea creatures per hour",
-            "category": "FISHING",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "efficiency_hud",
-                    "name": "Fishing Efficiency",
-                    "kind": "hud",
-                    "default": {
-                        "x": 8.0,
-                        "y": 124.0
-                    }
-                }
-            ]
-        },
-        {
             "id": "fishing_extras",
             "name": "Fishing Extras",
-            "description": "bobber fix, bobbin time, frozen blaze, ink, lotus and shuriken",
+            "description": "lava bobber fix, small fishing huds and highlights",
             "category": "FISHING",
             "defaultEnabled": false,
             "toggleable": true,
             "settings": [
                 {
-                    "id": "fix_bobber",
-                    "name": "Fix Lava Bobber",
+                    "id": "extras",
+                    "name": "Extras",
+                    "kind": "multi",
+                    "description": "lava bobber fix stops the bobber sinking in lava",
+                    "default": [
+                        "Lava Bobber Fix",
+                        "Bobbin' Time",
+                        "Frozen Blaze",
+                        "Ink and Rain",
+                        "Lotus Atoll",
+                        "Shuriken Mobs"
+                    ],
+                    "options": [
+                        "Lava Bobber Fix",
+                        "Bobbin' Time",
+                        "Frozen Blaze",
+                        "Ink and Rain",
+                        "Lotus Atoll",
+                        "Shuriken Mobs",
+                        "Fished Item Names",
+                        "Sulphur Skitter",
+                        "Thunder Sparks"
+                    ]
+                },
+                {
+                    "id": "show_baits",
+                    "name": "Show Baits",
                     "kind": "toggle",
-                    "description": "stops the fishing bobber from sinking in lava",
-                    "default": true
+                    "default": false
                 },
                 {
                     "id": "bobbin_hud",
@@ -6335,17 +5927,24 @@
                     }
                 },
                 {
-                    "id": "shuriken_highlight",
-                    "name": "Highlight Shuriken Mobs",
-                    "kind": "toggle",
-                    "description": "highlights visible sea creatures marked with a shuriken",
-                    "default": true
-                },
-                {
                     "id": "shuriken_color",
                     "name": "Shuriken Color",
                     "kind": "color",
                     "default": -11141291,
+                    "alpha": true
+                },
+                {
+                    "id": "skitter_color",
+                    "name": "Skitter Box Color",
+                    "kind": "color",
+                    "default": -22016,
+                    "alpha": true
+                },
+                {
+                    "id": "spark_color",
+                    "name": "Thunder Spark Color",
+                    "kind": "color",
+                    "default": -171,
                     "alpha": true
                 }
             ]
@@ -6428,15 +6027,6 @@
                     "default": true
                 }
             ]
-        },
-        {
-            "id": "fishing_personal_bests",
-            "name": "Fishing Personal Bests",
-            "description": "streak and festival records, see them with /gsm fishingpb",
-            "category": "FISHING",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": []
         },
         {
             "id": "fishing_profit",
@@ -6577,16 +6167,34 @@
             ]
         },
         {
-            "id": "fishing_trackers",
-            "name": "Catches Since",
-            "description": "catches since rare sea creatures and drops",
+            "id": "fishing_tracker",
+            "name": "Fishing Tracker",
+            "description": "catches since, sea creatures, efficiency and personal bests",
             "category": "FISHING",
             "defaultEnabled": false,
             "toggleable": true,
             "settings": [
                 {
+                    "id": "parts",
+                    "name": "Show",
+                    "kind": "multi",
+                    "description": "see personal bests with /gsm fishingpb",
+                    "default": [
+                        "Catches Since",
+                        "Sea Creatures",
+                        "Efficiency",
+                        "Personal Bests"
+                    ],
+                    "options": [
+                        "Catches Since",
+                        "Sea Creatures",
+                        "Efficiency",
+                        "Personal Bests"
+                    ]
+                },
+                {
                     "id": "shown",
-                    "name": "Tracker",
+                    "name": "Catches Since Tracker",
                     "kind": "dropdown",
                     "default": "auto",
                     "options": [
@@ -6620,11 +6228,51 @@
                 },
                 {
                     "id": "tracker",
-                    "name": "Fishing Tracker",
+                    "name": "Catches Since",
                     "kind": "hud",
                     "default": {
                         "x": 8.0,
                         "y": 66.0
+                    }
+                },
+                {
+                    "id": "count_double_hooks",
+                    "name": "Count Double Hooks Twice",
+                    "kind": "toggle",
+                    "default": true
+                },
+                {
+                    "id": "show_share",
+                    "name": "Show Percentages",
+                    "kind": "toggle",
+                    "default": true
+                },
+                {
+                    "id": "max_rows",
+                    "name": "Rows Shown",
+                    "kind": "slider",
+                    "default": 10.0,
+                    "range": [
+                        1.0,
+                        40.0
+                    ]
+                },
+                {
+                    "id": "sea_creature_hud",
+                    "name": "Sea Creatures",
+                    "kind": "hud",
+                    "default": {
+                        "x": 8.0,
+                        "y": 8.0
+                    }
+                },
+                {
+                    "id": "efficiency_hud",
+                    "name": "Fishing Efficiency",
+                    "kind": "hud",
+                    "default": {
+                        "x": 8.0,
+                        "y": 124.0
                     }
                 }
             ]
@@ -6926,7 +6574,7 @@
             "name": "Fossil Excavator Solver",
             "description": "highlights likely fossil tiles",
             "category": "MINING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -7197,7 +6845,7 @@
             "name": "Garden Menus",
             "description": "shop prices and contest rewards",
             "category": "FARMING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -7278,7 +6926,7 @@
             "name": "Geyser",
             "description": "geyser box and cloud hiding",
             "category": "FISHING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -7396,7 +7044,7 @@
             "name": "Golden Fish",
             "description": "golden fish timer, highlight and alerts",
             "category": "FISHING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -7748,7 +7396,7 @@
             "name": "HOTM",
             "description": "perk highlights and powder costs in the hotm menu",
             "category": "MINING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -7811,6 +7459,22 @@
                     "name": "Highlight Upgradable Shards",
                     "kind": "toggle",
                     "default": true
+                },
+                {
+                    "id": "hunting_box_value",
+                    "name": "Hunting Box Value",
+                    "kind": "toggle",
+                    "default": true
+                },
+                {
+                    "id": "hunting_box_value_rows",
+                    "name": "Value Rows",
+                    "kind": "slider",
+                    "default": 10.0,
+                    "range": [
+                        0.0,
+                        28.0
+                    ]
                 },
                 {
                     "id": "attribute_levels",
@@ -8229,7 +7893,7 @@
             "name": "Farming Islands",
             "description": "farming islands npc solvers and dicer titles",
             "category": "FARMING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -8772,7 +8436,7 @@
             "name": "Jacob Contest Summary",
             "description": "contest results and personal bests",
             "category": "FARMING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -9030,8 +8694,8 @@
                     "name": "Kuudra Splits",
                     "kind": "hud",
                     "default": {
-                        "x": 8.0,
-                        "y": 8.0
+                        "x": -8.0,
+                        "anchor": "CENTER_RIGHT"
                     }
                 },
                 {
@@ -9252,7 +8916,7 @@
             "name": "Living Cave",
             "description": "living metal blocks and suit progress",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -9404,19 +9068,12 @@
         },
         {
             "id": "mage_beam",
-            "name": "Mage Beam Tracer",
+            "name": "Mage Beam",
             "description": "replaces mage beam particles with a fading line",
             "category": "DUNGEONS",
             "defaultEnabled": false,
             "toggleable": true,
             "settings": [
-                {
-                    "id": "beam_color",
-                    "name": "Beam Color",
-                    "kind": "color",
-                    "default": -11141121,
-                    "alpha": true
-                },
                 {
                     "id": "line_width",
                     "name": "Line Width",
@@ -9454,6 +9111,13 @@
                     "name": "Hide Vanilla Beam Particles",
                     "kind": "toggle",
                     "default": false
+                },
+                {
+                    "id": "beam_color",
+                    "name": "Beam Color",
+                    "kind": "color",
+                    "default": -11141121,
+                    "alpha": true
                 }
             ]
         },
@@ -9645,7 +9309,7 @@
             "name": "Metal Detector Solver",
             "description": "finds the divan treasure",
             "category": "MINING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -9741,7 +9405,7 @@
             "name": "Glacite Mineshaft",
             "description": "shaft type and corpse finder",
             "category": "MINING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -10058,7 +9722,7 @@
             "name": "Minion Profit",
             "description": "profit estimate and next upgrade cost in the minion menu",
             "category": "ECONOMY",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": []
         },
@@ -10067,7 +9731,7 @@
             "name": "Mirrorverse",
             "description": "dance room, parkour routes and crafting room mirror",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -10145,7 +9809,7 @@
             "name": "Mountaintop",
             "description": "sun gecko fight and timite evolve timer",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -10167,7 +9831,7 @@
             "name": "Museum Overlay",
             "description": "lists undonated items you carry and the cheapest missing ones",
             "category": "ECONOMY",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -10252,209 +9916,73 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "fire_overlay",
-                    "name": "Hide Fire Overlay",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
+                    "id": "overlays",
+                    "name": "Overlays",
+                    "kind": "multi",
+                    "default": [],
+                    "options": [
+                        "Fire",
+                        "Lower Fire",
+                        "Status Effect Icons",
+                        "Hurt Cam",
+                        "Nausea and Portal Wobble",
+                        "Blindness",
+                        "Darkness",
+                        "Underwater",
+                        "Water Fog Fade",
+                        "Nether Fog Darkening",
+                        "In Wall",
+                        "Held Item Name"
+                    ]
                 },
                 {
-                    "id": "low_fire",
-                    "name": "Low Fire Overlay",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
+                    "id": "players",
+                    "name": "Players",
+                    "kind": "multi",
+                    "default": [],
+                    "options": [
+                        "Own Armor",
+                        "Other Players Armor",
+                        "Stuck Arrows and Stingers"
+                    ]
                 },
                 {
-                    "id": "status_effects",
-                    "name": "Hide Status Effect Icons",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
+                    "id": "world",
+                    "name": "World",
+                    "kind": "multi",
+                    "default": [],
+                    "options": [
+                        "Lightning",
+                        "Exp Orbs",
+                        "Falling Blocks",
+                        "Fireworks",
+                        "Dying Mobs",
+                        "Fire on Entities"
+                    ]
                 },
                 {
-                    "id": "hurt_cam",
-                    "name": "No Hurt Cam",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
+                    "id": "particles",
+                    "name": "Particles",
+                    "kind": "multi",
+                    "default": [],
+                    "options": [
+                        "Explosions",
+                        "Flame and Smoke",
+                        "Portal"
+                    ]
                 },
                 {
-                    "id": "nausea",
-                    "name": "Hide Nausea and Portal Wobble",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
-                },
-                {
-                    "id": "blindness",
-                    "name": "Hide Blindness",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
-                },
-                {
-                    "id": "darkness",
-                    "name": "Hide Darkness",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
-                },
-                {
-                    "id": "water_overlay",
-                    "name": "Hide Underwater Overlay",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
-                },
-                {
-                    "id": "instant_water_fog",
-                    "name": "Instant Water Fog",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "description": "no underwater fog fade in",
-                    "default": false
-                },
-                {
-                    "id": "nether_fog_darkening",
-                    "name": "No Nether Fog Darkening",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
-                },
-                {
-                    "id": "in_wall_overlay",
-                    "name": "Hide in Wall Overlay",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
-                },
-                {
-                    "id": "held_item_name",
-                    "name": "Hide Held Item Name",
-                    "kind": "toggle",
-                    "group": "Overlays",
-                    "default": false
-                },
-                {
-                    "id": "own_armor",
-                    "name": "Hide Own Armor",
-                    "kind": "toggle",
-                    "group": "Armor",
-                    "default": false
-                },
-                {
-                    "id": "others_armor",
-                    "name": "Hide Other Players Armor",
-                    "kind": "toggle",
-                    "group": "Armor",
-                    "default": false
-                },
-                {
-                    "id": "stuck_arrows",
-                    "name": "Hide Stuck Arrows and Stingers",
-                    "kind": "toggle",
-                    "group": "Armor",
-                    "default": false
-                },
-                {
-                    "id": "lightning",
-                    "name": "Hide Lightning",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "explosions",
-                    "name": "Hide Explosions",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "exp_orbs",
-                    "name": "Hide Exp Orbs",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "falling_blocks",
-                    "name": "Hide Falling Blocks",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "fireworks",
-                    "name": "Hide Fireworks",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "dying_mobs",
-                    "name": "Hide Dying Mobs",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "entity_fire",
-                    "name": "Hide Fire on Entities",
-                    "kind": "toggle",
-                    "group": "World",
-                    "default": false
-                },
-                {
-                    "id": "fire_particles",
-                    "name": "Hide Flame and Smoke Particles",
-                    "kind": "toggle",
-                    "group": "Particles",
-                    "default": false
-                },
-                {
-                    "id": "portal_particles",
-                    "name": "Hide Portal Particles",
-                    "kind": "toggle",
-                    "group": "Particles",
-                    "default": false
-                },
-                {
-                    "id": "empty_tooltips",
-                    "name": "Hide Blank Tooltips",
-                    "kind": "toggle",
-                    "group": "Menus",
-                    "description": "menu filler like glass panes",
-                    "default": false
-                },
-                {
-                    "id": "inventory_effects",
-                    "name": "Hide Effects in Inventory",
-                    "kind": "toggle",
-                    "group": "Menus",
-                    "default": false
-                },
-                {
-                    "id": "recipe_book_button",
-                    "name": "Hide Recipe Book Button",
-                    "kind": "toggle",
-                    "group": "Menus",
-                    "default": false
-                },
-                {
-                    "id": "tutorial_toasts",
-                    "name": "Hide Tutorial and Recipe Toasts",
-                    "kind": "toggle",
-                    "group": "Toasts",
-                    "default": false
-                },
-                {
-                    "id": "chat_warning_toast",
-                    "name": "Hide Insecure Chat Toast",
-                    "kind": "toggle",
-                    "group": "Toasts",
-                    "default": false
+                    "id": "menus",
+                    "name": "Menus",
+                    "kind": "multi",
+                    "default": [],
+                    "options": [
+                        "Blank Tooltips",
+                        "Effects in Inventory",
+                        "Recipe Book Button",
+                        "Tutorial and Recipe Toasts",
+                        "Insecure Chat Toast"
+                    ]
                 }
             ]
         },
@@ -10632,156 +10160,81 @@
             "name": "Pests",
             "description": "pest hud, alerts, highlights, plot markers and drop profit",
             "category": "FARMING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
-                    "id": "pest_hud",
-                    "name": "Pests and Sprays HUD",
-                    "kind": "toggle",
-                    "group": "HUD",
-                    "default": true
+                    "id": "show",
+                    "name": "Show",
+                    "kind": "multi",
+                    "description": "stereo harmony helper marks vinyls for the jacob crop",
+                    "default": [
+                        "Pests HUD",
+                        "Spray Bait Targets",
+                        "Highlight Pests",
+                        "Stereo Harmony Helper",
+                        "Infested Plot Borders",
+                        "Infested Plot Waypoints",
+                        "Vacuum Trail Waypoint"
+                    ],
+                    "options": [
+                        "Pests HUD",
+                        "Spray Bait Targets",
+                        "Highlight Pests",
+                        "Stereo Harmony Helper",
+                        "Infested Plot Borders",
+                        "Infested Plot Waypoints",
+                        "Vacuum Trail Waypoint",
+                        "Profit Tracker"
+                    ]
+                },
+                {
+                    "id": "alerts",
+                    "name": "Alerts",
+                    "kind": "multi",
+                    "description": "high pest count alerts at 4 or more pests",
+                    "default": [
+                        "Pest Spawn",
+                        "High Pest Count",
+                        "Crop Fever",
+                        "Coin Rain Overlay"
+                    ],
+                    "options": [
+                        "Pest Spawn",
+                        "High Pest Count",
+                        "Pest Cooldown",
+                        "Spray Expired",
+                        "Crop Fever",
+                        "Coin Rain Overlay"
+                    ]
+                },
+                {
+                    "id": "highlight_colors",
+                    "name": "Highlight Colors",
+                    "kind": "multi",
+                    "description": "green for jacob crop pests, aqua for pests your vinyl attracts",
+                    "default": [
+                        "Contest Crop",
+                        "Vinyl"
+                    ],
+                    "options": [
+                        "Contest Crop",
+                        "Vinyl"
+                    ]
                 },
                 {
                     "id": "pests",
                     "name": "Pests and Sprays",
                     "kind": "hud",
-                    "group": "HUD",
                     "default": {
                         "x": 8.0,
                         "y": 96.0
                     }
                 },
                 {
-                    "id": "show_bait_type",
-                    "name": "Show Spray Bait Targets",
-                    "kind": "toggle",
-                    "group": "HUD",
-                    "default": true
-                },
-                {
-                    "id": "spawn_alert",
-                    "name": "Spawn Alert",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
-                },
-                {
-                    "id": "pest_warning",
-                    "name": "High Pest Warning",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "description": "alerts when 4 or more pests are alive",
-                    "default": true
-                },
-                {
-                    "id": "cooldown_alert",
-                    "name": "Pest Cooldown Alert",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": false
-                },
-                {
-                    "id": "spray_expired_alert",
-                    "name": "Spray Expired Alert",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": false
-                },
-                {
-                    "id": "crop_fever_alert",
-                    "name": "Crop Fever Alert",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
-                },
-                {
-                    "id": "coin_rain_overlay",
-                    "name": "Coin Rain Overlay",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
-                },
-                {
-                    "id": "highlight_pests",
-                    "name": "Highlight Pests",
-                    "kind": "toggle",
-                    "group": "Highlight",
-                    "default": true
-                },
-                {
-                    "id": "pest_color",
-                    "name": "Pest Color",
-                    "kind": "color",
-                    "group": "Highlight",
-                    "default": 11939584,
-                    "alpha": false
-                },
-                {
-                    "id": "contest",
-                    "name": "Contest Crop Color",
-                    "kind": "toggle",
-                    "group": "Highlight",
-                    "description": "green for pests of the jacob crop",
-                    "default": true
-                },
-                {
-                    "id": "vinyl",
-                    "name": "Vinyl Color",
-                    "kind": "toggle",
-                    "group": "Highlight",
-                    "description": "aqua for pests your vinyl attracts",
-                    "default": true
-                },
-                {
-                    "id": "stereo_helper",
-                    "name": "Stereo Harmony Helper",
-                    "kind": "toggle",
-                    "group": "Highlight",
-                    "description": "marks vinyls for the jacob crop",
-                    "default": true
-                },
-                {
-                    "id": "infested_borders",
-                    "name": "Infested Plot Borders",
-                    "kind": "toggle",
-                    "group": "Plots",
-                    "default": true
-                },
-                {
-                    "id": "pest_finder",
-                    "name": "Infested Plot Waypoints",
-                    "kind": "toggle",
-                    "group": "Plots",
-                    "default": true
-                },
-                {
-                    "id": "vacuum_guess",
-                    "name": "Vacuum Trail Waypoint",
-                    "kind": "toggle",
-                    "group": "Plots",
-                    "default": true
-                },
-                {
-                    "id": "infested_color",
-                    "name": "Infested Color",
-                    "kind": "color",
-                    "group": "Plots",
-                    "default": 16733525,
-                    "alpha": false
-                },
-                {
-                    "id": "profit_tracker",
-                    "name": "Profit Tracker",
-                    "kind": "toggle",
-                    "group": "Profit",
-                    "default": false
-                },
-                {
                     "id": "pest_profit",
                     "name": "Pest Profit",
                     "kind": "hud",
-                    "group": "Profit",
                     "default": {
                         "y": -36.0,
                         "anchor": "BOTTOM_CENTER"
@@ -10791,7 +10244,6 @@
                     "id": "rows",
                     "name": "Items Shown",
                     "kind": "slider",
-                    "group": "Profit",
                     "default": 8.0,
                     "range": [
                         1.0,
@@ -10802,8 +10254,21 @@
                     "id": "hide_chat",
                     "name": "Hide Pest Drop Chat",
                     "kind": "toggle",
-                    "group": "Profit",
                     "default": false
+                },
+                {
+                    "id": "pest_color",
+                    "name": "Pest Color",
+                    "kind": "color",
+                    "default": 11939584,
+                    "alpha": false
+                },
+                {
+                    "id": "infested_color",
+                    "name": "Infested Color",
+                    "kind": "color",
+                    "default": 16733525,
+                    "alpha": false
                 }
             ]
         },
@@ -11059,39 +10524,26 @@
             ]
         },
         {
-            "id": "player_secrets",
-            "name": "Player Secrets Tracker",
-            "description": "secrets each teammate found this run",
-            "category": "DUNGEONS",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "hud",
-                    "name": "Player Secrets",
-                    "kind": "hud",
-                    "default": {
-                        "x": -8.0,
-                        "y": 56.0,
-                        "anchor": "TOP_RIGHT"
-                    }
-                },
-                {
-                    "id": "party_chat",
-                    "name": "Send Summary in Party Chat",
-                    "kind": "toggle",
-                    "default": false
-                }
-            ]
-        },
-        {
-            "id": "plot_borders",
-            "name": "Plot Border",
-            "description": "border of the plot you stand in",
+            "id": "plots",
+            "name": "Garden Plots",
+            "description": "plot map beside your inventory and the border of your plot",
             "category": "FARMING",
             "defaultEnabled": false,
             "toggleable": true,
             "settings": [
+                {
+                    "id": "parts",
+                    "name": "Show",
+                    "kind": "multi",
+                    "default": [
+                        "Plot Map",
+                        "Plot Border"
+                    ],
+                    "options": [
+                        "Plot Map",
+                        "Plot Border"
+                    ]
+                },
                 {
                     "id": "border_color",
                     "name": "Border Color",
@@ -11100,15 +10552,6 @@
                     "alpha": false
                 }
             ]
-        },
-        {
-            "id": "plots_widget",
-            "name": "Plot Map",
-            "description": "plot map beside your inventory",
-            "category": "FARMING",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": []
         },
         {
             "id": "popup_alerts",
@@ -11875,7 +11318,7 @@
             "name": "Rift Info",
             "description": "rift time, motes, punchcard and crux talisman progress",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -12027,7 +11470,7 @@
                     "id": "parts",
                     "name": "Included Parts",
                     "kind": "multi",
-                    "description": "run time, phase times, room splits and secrets need their own feature on",
+                    "description": "run time, phase times and room splits need their own feature on, secrets need tracking on",
                     "default": [
                         "Score and Stats",
                         "Run Time",
@@ -12044,6 +11487,28 @@
                 {
                     "id": "hide_hypixel_summary",
                     "name": "Hide Hypixel Summary",
+                    "kind": "toggle",
+                    "default": false
+                },
+                {
+                    "id": "player_secrets",
+                    "name": "Track Teammate Secrets",
+                    "kind": "toggle",
+                    "default": false
+                },
+                {
+                    "id": "secrets_hud",
+                    "name": "Player Secrets",
+                    "kind": "hud",
+                    "default": {
+                        "x": -8.0,
+                        "y": 56.0,
+                        "anchor": "TOP_RIGHT"
+                    }
+                },
+                {
+                    "id": "secrets_party_chat",
+                    "name": "Send Secrets in Party Chat",
                     "kind": "toggle",
                     "default": false
                 }
@@ -12448,47 +11913,6 @@
             ]
         },
         {
-            "id": "sea_creature_tracker",
-            "name": "Sea Creature Tracker",
-            "description": "counts sea creatures caught this session",
-            "category": "FISHING",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "count_double_hooks",
-                    "name": "Count Double Hooks Twice",
-                    "kind": "toggle",
-                    "default": true
-                },
-                {
-                    "id": "show_share",
-                    "name": "Show Percentages",
-                    "kind": "toggle",
-                    "default": true
-                },
-                {
-                    "id": "max_rows",
-                    "name": "Rows Shown",
-                    "kind": "slider",
-                    "default": 10.0,
-                    "range": [
-                        1.0,
-                        40.0
-                    ]
-                },
-                {
-                    "id": "tracker",
-                    "name": "Sea Creatures",
-                    "kind": "hud",
-                    "default": {
-                        "x": 8.0,
-                        "y": 8.0
-                    }
-                }
-            ]
-        },
-        {
             "id": "search_overlay",
             "name": "AH and Bazaar Search",
             "description": "item search with suggestions for auction house and bazaar search signs",
@@ -12729,53 +12153,66 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "chests",
-                    "name": "Chests",
+                    "id": "secrets",
+                    "name": "Show",
+                    "kind": "multi",
+                    "default": [
+                        "Chests",
+                        "Items",
+                        "Bats",
+                        "Levers",
+                        "Wither Essence",
+                        "Redstone Keys"
+                    ],
+                    "options": [
+                        "Chests",
+                        "Items",
+                        "Bats",
+                        "Levers",
+                        "Wither Essence",
+                        "Redstone Keys",
+                        "Fairy Souls"
+                    ]
+                },
+                {
+                    "id": "labels",
+                    "name": "Labels",
                     "kind": "toggle",
-                    "group": "Secrets",
+                    "group": "Rendering",
                     "default": true
                 },
                 {
-                    "id": "items",
-                    "name": "Items",
+                    "id": "distance",
+                    "name": "Distance in Labels",
                     "kind": "toggle",
-                    "group": "Secrets",
-                    "default": true
-                },
-                {
-                    "id": "bats",
-                    "name": "Bats",
-                    "kind": "toggle",
-                    "group": "Secrets",
-                    "default": true
-                },
-                {
-                    "id": "levers",
-                    "name": "Levers",
-                    "kind": "toggle",
-                    "group": "Secrets",
-                    "default": true
-                },
-                {
-                    "id": "essence",
-                    "name": "Wither Essence",
-                    "kind": "toggle",
-                    "group": "Secrets",
-                    "default": true
-                },
-                {
-                    "id": "redstone_keys",
-                    "name": "Redstone Keys",
-                    "kind": "toggle",
-                    "group": "Secrets",
-                    "default": true
-                },
-                {
-                    "id": "fairy_souls",
-                    "name": "Fairy Souls",
-                    "kind": "toggle",
-                    "group": "Secrets",
+                    "group": "Rendering",
                     "default": false
+                },
+                {
+                    "id": "filled",
+                    "name": "Filled Boxes",
+                    "kind": "toggle",
+                    "group": "Rendering",
+                    "default": true
+                },
+                {
+                    "id": "adaptive_box_size",
+                    "name": "Adaptive Box Size",
+                    "kind": "toggle",
+                    "group": "Rendering",
+                    "description": "size essence and redstone key boxes to the skull block",
+                    "default": false
+                },
+                {
+                    "id": "line_width",
+                    "name": "Line Width",
+                    "kind": "slider",
+                    "group": "Rendering",
+                    "default": 2.0,
+                    "range": [
+                        1.0,
+                        5.0
+                    ]
                 },
                 {
                     "id": "chest_color",
@@ -12832,46 +12269,6 @@
                     "group": "Colors",
                     "default": 16733695,
                     "alpha": false
-                },
-                {
-                    "id": "labels",
-                    "name": "Labels",
-                    "kind": "toggle",
-                    "group": "Rendering",
-                    "default": true
-                },
-                {
-                    "id": "distance",
-                    "name": "Distance in Labels",
-                    "kind": "toggle",
-                    "group": "Rendering",
-                    "default": false
-                },
-                {
-                    "id": "filled",
-                    "name": "Filled Boxes",
-                    "kind": "toggle",
-                    "group": "Rendering",
-                    "default": true
-                },
-                {
-                    "id": "adaptive_box_size",
-                    "name": "Adaptive Box Size",
-                    "kind": "toggle",
-                    "group": "Rendering",
-                    "description": "size essence and redstone key boxes to the skull block",
-                    "default": false
-                },
-                {
-                    "id": "line_width",
-                    "name": "Line Width",
-                    "kind": "slider",
-                    "group": "Rendering",
-                    "default": 2.0,
-                    "range": [
-                        1.0,
-                        5.0
-                    ]
                 }
             ]
         },
@@ -12925,124 +12322,29 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "highlight_hideonleaf",
-                    "name": "Highlight Hideonleaf",
-                    "kind": "toggle",
-                    "group": "Galatea",
-                    "default": true
-                },
-                {
-                    "id": "hideonleaf_color",
-                    "name": "Hideonleaf Color",
-                    "kind": "color",
-                    "group": "Galatea",
-                    "default": -75715,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_shellwise",
-                    "name": "Highlight Shellwise",
-                    "kind": "toggle",
-                    "group": "Galatea",
-                    "default": true
-                },
-                {
-                    "id": "shellwise_color",
-                    "name": "Shellwise Color",
-                    "kind": "color",
-                    "group": "Galatea",
-                    "default": -425955,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_coralot",
-                    "name": "Highlight Coralot",
-                    "kind": "toggle",
-                    "group": "Galatea",
-                    "default": true
-                },
-                {
-                    "id": "coralot_color",
-                    "name": "Coralot Color",
-                    "kind": "color",
-                    "group": "Galatea",
-                    "default": -12827478,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_invisibug",
-                    "name": "Highlight Invisibug",
-                    "kind": "toggle",
-                    "group": "Galatea",
-                    "default": true
-                },
-                {
-                    "id": "invisibug_color",
-                    "name": "Invisibug Color",
-                    "kind": "color",
-                    "group": "Galatea",
-                    "default": -43691,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_birries",
-                    "name": "Highlight Birries",
-                    "kind": "toggle",
-                    "group": "Galatea",
-                    "default": true
-                },
-                {
-                    "id": "birries_color",
-                    "name": "Birries Color",
-                    "kind": "color",
-                    "group": "Galatea",
-                    "default": -11141291,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_hideonsun",
-                    "name": "Highlight Hideonsun",
-                    "kind": "toggle",
-                    "group": "Torrhus Canyon",
-                    "default": true
-                },
-                {
-                    "id": "hideonsun_color",
-                    "name": "Hideonsun Color",
-                    "kind": "color",
-                    "group": "Torrhus Canyon",
-                    "default": -15295332,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_blue_jay",
-                    "name": "Highlight Blue Jay",
-                    "kind": "toggle",
-                    "group": "Torrhus Canyon",
-                    "default": true
-                },
-                {
-                    "id": "blue_jay_color",
-                    "name": "Blue Jay Color",
-                    "kind": "color",
-                    "group": "Torrhus Canyon",
-                    "default": -10585066,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_cinderbat",
-                    "name": "Highlight Cinderbat",
-                    "kind": "toggle",
-                    "group": "Crimson Isle",
-                    "default": true
-                },
-                {
-                    "id": "cinderbat_color",
-                    "name": "Cinderbat Color",
-                    "kind": "color",
-                    "group": "Crimson Isle",
-                    "default": -16711936,
-                    "alpha": true
+                    "id": "mobs",
+                    "name": "Mobs",
+                    "kind": "multi",
+                    "default": [
+                        "Hideonleaf",
+                        "Shellwise",
+                        "Coralot",
+                        "Invisibug",
+                        "Birries",
+                        "Hideonsun",
+                        "Blue Jay",
+                        "Cinderbat"
+                    ],
+                    "options": [
+                        "Hideonleaf",
+                        "Shellwise",
+                        "Coralot",
+                        "Invisibug",
+                        "Birries",
+                        "Hideonsun",
+                        "Blue Jay",
+                        "Cinderbat"
+                    ]
                 }
             ]
         },
@@ -13291,14 +12593,14 @@
                     "id": "show_boss_hud",
                     "name": "Boss HUD",
                     "kind": "toggle",
-                    "group": "HUD",
+                    "group": "Boss",
                     "default": true
                 },
                 {
                     "id": "boss_hud",
                     "name": "Slayer Boss",
                     "kind": "hud",
-                    "group": "HUD",
+                    "group": "Boss",
                     "default": {
                         "x": -8.0,
                         "y": 56.0,
@@ -13306,69 +12608,40 @@
                     }
                 },
                 {
-                    "id": "spawn_and_kill_popups",
-                    "name": "Spawn and Kill Popups",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
+                    "id": "alerts",
+                    "name": "Alerts",
+                    "kind": "multi",
+                    "group": "Boss",
+                    "default": [
+                        "Spawn and Kill",
+                        "Miniboss"
+                    ],
+                    "options": [
+                        "Spawn and Kill",
+                        "Miniboss"
+                    ]
                 },
                 {
-                    "id": "miniboss_alert",
-                    "name": "Miniboss Alert",
-                    "kind": "toggle",
-                    "group": "Alerts",
-                    "default": true
-                },
-                {
-                    "id": "highlight_boss",
-                    "name": "Boss Highlight",
-                    "kind": "toggle",
-                    "group": "World Highlights",
-                    "default": true
-                },
-                {
-                    "id": "boss_color",
-                    "name": "Boss Color",
-                    "kind": "color",
-                    "group": "World Highlights",
-                    "default": -44462,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_miniboss",
-                    "name": "Miniboss Highlight",
-                    "kind": "toggle",
-                    "group": "World Highlights",
-                    "default": true
-                },
-                {
-                    "id": "miniboss_color",
-                    "name": "Miniboss Color",
-                    "kind": "color",
-                    "group": "World Highlights",
-                    "default": -27842,
-                    "alpha": true
-                },
-                {
-                    "id": "highlight_big_boys",
-                    "name": "Big Boy Highlight",
-                    "kind": "toggle",
-                    "group": "World Highlights",
-                    "default": true
-                },
-                {
-                    "id": "big_boy_color",
-                    "name": "Big Boy Color",
-                    "kind": "color",
-                    "group": "World Highlights",
-                    "default": -49537,
-                    "alpha": true
+                    "id": "highlights",
+                    "name": "Highlights",
+                    "kind": "multi",
+                    "group": "Boss",
+                    "default": [
+                        "Boss",
+                        "Minibosses",
+                        "Big Boys"
+                    ],
+                    "options": [
+                        "Boss",
+                        "Minibosses",
+                        "Big Boys"
+                    ]
                 },
                 {
                     "id": "quest_minibosses_only",
                     "name": "Only Minibosses of Your Quest",
                     "kind": "toggle",
-                    "group": "World Highlights",
+                    "group": "Boss",
                     "default": false
                 },
                 {
@@ -13390,23 +12663,24 @@
                     }
                 },
                 {
-                    "id": "quest_warning",
-                    "name": "Quest Warning",
-                    "kind": "toggle",
+                    "id": "quest_alerts",
+                    "name": "Quest Alerts",
+                    "kind": "multi",
                     "group": "Quest",
-                    "description": "warns when you hit slayer mobs without the right quest",
-                    "default": false
-                },
-                {
-                    "id": "boss_soon_alert",
-                    "name": "Boss Spawning Soon Alert",
-                    "kind": "toggle",
-                    "group": "Quest",
-                    "default": true
+                    "default": [
+                        "Boss Soon",
+                        "Cocoon"
+                    ],
+                    "options": [
+                        "Quest Warning",
+                        "Boss Soon",
+                        "Cocoon",
+                        "Unclaimed Rewards"
+                    ]
                 },
                 {
                     "id": "boss_soon_percent",
-                    "name": "Alert at Quest Percent",
+                    "name": "Boss Soon at Quest Percent",
                     "kind": "slider",
                     "group": "Quest",
                     "default": 90.0,
@@ -13416,160 +12690,104 @@
                     ]
                 },
                 {
-                    "id": "cocoon_alert",
-                    "name": "Cocoon Alert",
-                    "kind": "toggle",
+                    "id": "chat_messages",
+                    "name": "Chat Messages",
+                    "kind": "multi",
                     "group": "Quest",
-                    "default": true
+                    "default": [
+                        "Kill Time"
+                    ],
+                    "options": [
+                        "Kill Time",
+                        "Spawn Time",
+                        "Maddox on Fail",
+                        "Maddox After Kill"
+                    ]
                 },
                 {
-                    "id": "kill_time_message",
-                    "name": "Kill Time Message",
-                    "kind": "toggle",
-                    "group": "Quest",
-                    "default": true
+                    "id": "helpers",
+                    "name": "Boss Helpers",
+                    "kind": "multi",
+                    "group": "Helpers",
+                    "default": [
+                        "Tarantula",
+                        "Voidgloom",
+                        "Inferno",
+                        "Riftstalker"
+                    ],
+                    "options": [
+                        "Tarantula",
+                        "Voidgloom",
+                        "Inferno",
+                        "Riftstalker"
+                    ]
                 },
                 {
-                    "id": "spawn_time_message",
-                    "name": "Spawn Time Message",
-                    "kind": "toggle",
-                    "group": "Quest",
-                    "default": false
+                    "id": "tarantula",
+                    "name": "Tarantula",
+                    "kind": "multi",
+                    "group": "Helpers",
+                    "default": [
+                        "Egg Sac Hits",
+                        "Hatchling Alert"
+                    ],
+                    "options": [
+                        "Egg Sac Hits",
+                        "Hatchling Alert"
+                    ]
                 },
                 {
-                    "id": "call_maddox_on_fail",
-                    "name": "Call Maddox on Quest Fail",
-                    "kind": "toggle",
-                    "group": "Quest",
-                    "default": false
+                    "id": "voidgloom",
+                    "name": "Voidgloom",
+                    "kind": "multi",
+                    "group": "Helpers",
+                    "default": [
+                        "Beacons and Nukekubi"
+                    ],
+                    "options": [
+                        "Beacons and Nukekubi",
+                        "Lazer Timer"
+                    ]
                 },
                 {
-                    "id": "call_maddox_on_kill",
-                    "name": "Call Maddox After a Kill",
-                    "kind": "toggle",
-                    "group": "Quest",
-                    "default": false
+                    "id": "inferno",
+                    "name": "Inferno",
+                    "kind": "multi",
+                    "group": "Helpers",
+                    "default": [
+                        "Attunements and Pillars",
+                        "Fire Pits",
+                        "Demon HUD",
+                        "Dagger Hint"
+                    ],
+                    "options": [
+                        "Attunements and Pillars",
+                        "Fire Pits",
+                        "Demon HUD",
+                        "Dagger Hint",
+                        "Attunement Highlights"
+                    ]
                 },
                 {
-                    "id": "unclaimed_rewards",
-                    "name": "Highlight Unclaimed Slayer Rewards",
-                    "kind": "toggle",
-                    "group": "Quest",
-                    "default": false
-                },
-                {
-                    "id": "tarantula_slayer",
-                    "name": "Tarantula Helpers",
-                    "kind": "toggle",
-                    "group": "Tarantula",
-                    "default": true
-                },
-                {
-                    "id": "egg_sac_hits",
-                    "name": "Egg Sac Hits",
-                    "kind": "toggle",
-                    "group": "Tarantula",
-                    "default": true
-                },
-                {
-                    "id": "hatchling_alert",
-                    "name": "Hatchling Alert",
-                    "kind": "toggle",
-                    "group": "Tarantula",
-                    "default": true
-                },
-                {
-                    "id": "voidgloom_slayer",
-                    "name": "Voidgloom Helpers",
-                    "kind": "toggle",
-                    "group": "Voidgloom",
-                    "default": true
-                },
-                {
-                    "id": "voidgloom_helpers",
-                    "name": "Beacon and Nukekubi Alerts",
-                    "kind": "toggle",
-                    "group": "Voidgloom",
-                    "default": true
-                },
-                {
-                    "id": "beacon_color",
-                    "name": "Beacon Color",
-                    "kind": "color",
-                    "group": "Voidgloom",
-                    "default": -11930113,
-                    "alpha": true
-                },
-                {
-                    "id": "lazer_timer",
-                    "name": "Lazer Phase Timer",
-                    "kind": "toggle",
-                    "group": "Voidgloom",
-                    "default": false
-                },
-                {
-                    "id": "inferno_slayer",
-                    "name": "Inferno Helpers",
-                    "kind": "toggle",
-                    "group": "Inferno",
-                    "default": true
-                },
-                {
-                    "id": "blaze_helpers",
-                    "name": "Attunements and Fire Pillars",
-                    "kind": "toggle",
-                    "group": "Inferno",
-                    "default": true
-                },
-                {
-                    "id": "fire_pits_warning",
-                    "name": "Fire Pits Warning",
-                    "kind": "toggle",
-                    "group": "Inferno",
-                    "default": true
-                },
-                {
-                    "id": "demon_hud",
-                    "name": "Demon HP and Timer",
-                    "kind": "toggle",
-                    "group": "Inferno",
-                    "default": true
-                },
-                {
-                    "id": "dagger_hint",
-                    "name": "Dagger to Use",
-                    "kind": "toggle",
-                    "group": "Inferno",
-                    "default": true
-                },
-                {
-                    "id": "attunement_highlights",
-                    "name": "Attunement Highlights",
-                    "kind": "toggle",
-                    "group": "Inferno",
-                    "description": "colours the boss and demons by dagger attunement",
-                    "default": false
-                },
-                {
-                    "id": "riftstalker_slayer",
-                    "name": "Riftstalker Helpers",
-                    "kind": "toggle",
-                    "group": "Riftstalker",
-                    "description": "steak, twinclaws, mania and ichor alerts",
-                    "default": true
-                },
-                {
-                    "id": "holy_ice_alert",
-                    "name": "Holy Ice Indicator",
-                    "kind": "toggle",
-                    "group": "Riftstalker",
-                    "default": true
+                    "id": "riftstalker",
+                    "name": "Riftstalker",
+                    "kind": "multi",
+                    "group": "Helpers",
+                    "description": "steak, twinclaws, mania and ichor alerts always show",
+                    "default": [
+                        "Holy Ice",
+                        "Killer Springs"
+                    ],
+                    "options": [
+                        "Holy Ice",
+                        "Killer Springs"
+                    ]
                 },
                 {
                     "id": "holy_ice_delay",
                     "name": "Holy Ice Delay (ms)",
                     "kind": "slider",
-                    "group": "Riftstalker",
+                    "group": "Helpers",
                     "default": 250.0,
                     "range": [
                         0.0,
@@ -13577,11 +12795,36 @@
                     ]
                 },
                 {
-                    "id": "killer_spring_highlight",
-                    "name": "Killer Spring Highlight",
-                    "kind": "toggle",
-                    "group": "Riftstalker",
-                    "default": true
+                    "id": "boss_color",
+                    "name": "Boss",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -44462,
+                    "alpha": true
+                },
+                {
+                    "id": "miniboss_color",
+                    "name": "Miniboss",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -27842,
+                    "alpha": true
+                },
+                {
+                    "id": "big_boy_color",
+                    "name": "Big Boy",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -49537,
+                    "alpha": true
+                },
+                {
+                    "id": "beacon_color",
+                    "name": "Beacon",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -11930113,
+                    "alpha": true
                 }
             ]
         },
@@ -13634,60 +12877,28 @@
             "toggleable": true,
             "settings": [
                 {
-                    "id": "hide_miniboss_spawn_chat",
-                    "name": "Hide Miniboss Spawn Messages",
-                    "kind": "toggle",
-                    "group": "Hide",
-                    "default": false
+                    "id": "hidden",
+                    "name": "Hide",
+                    "kind": "multi",
+                    "default": [],
+                    "options": [
+                        "Miniboss Spawn Messages",
+                        "Attunement and Hellion Chat",
+                        "Particles During Your Boss",
+                        "Sven Pup Nametags"
+                    ]
                 },
                 {
-                    "id": "hide_attunement_spam",
-                    "name": "Hide Attunement and Hellion Chat",
-                    "kind": "toggle",
-                    "group": "Hide",
-                    "default": false
-                },
-                {
-                    "id": "hide_boss_particles",
-                    "name": "Hide Particles During Your Boss",
-                    "kind": "toggle",
-                    "group": "Hide",
-                    "default": false
-                },
-                {
-                    "id": "hide_sven_pup_names",
-                    "name": "Hide Sven Pup Nametags",
-                    "kind": "toggle",
-                    "group": "Hide",
-                    "default": false
-                },
-                {
-                    "id": "mute_wolf_sounds",
-                    "name": "Mute Wolf Sounds",
-                    "kind": "toggle",
-                    "group": "Sounds",
-                    "default": false
-                },
-                {
-                    "id": "mute_spider_sounds",
-                    "name": "Mute Spider Sounds",
-                    "kind": "toggle",
-                    "group": "Sounds",
-                    "default": false
-                },
-                {
-                    "id": "mute_blaze_sounds",
-                    "name": "Mute Blaze Sounds",
-                    "kind": "toggle",
-                    "group": "Sounds",
-                    "default": false
-                },
-                {
-                    "id": "mute_enderman_sounds",
-                    "name": "Mute Enderman Sounds",
-                    "kind": "toggle",
-                    "group": "Sounds",
-                    "default": false
+                    "id": "muted",
+                    "name": "Mute Sounds",
+                    "kind": "multi",
+                    "default": [],
+                    "options": [
+                        "Wolf",
+                        "Spider",
+                        "Blaze",
+                        "Enderman"
+                    ]
                 }
             ]
         },
@@ -13786,7 +12997,7 @@
             "name": "Slot Lock",
             "description": "protects locked inventory slots",
             "category": "INVENTORY",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -13811,26 +13022,6 @@
                     "kind": "color",
                     "default": -1329549,
                     "alpha": true
-                }
-            ]
-        },
-        {
-            "id": "smooth_teleport",
-            "name": "Smooth Teleport",
-            "description": "smooth the camera during teleports",
-            "category": "RENDER",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "duration",
-                    "name": "Glide Time (ms)",
-                    "kind": "slider",
-                    "default": 100.0,
-                    "range": [
-                        25.0,
-                        300.0
-                    ]
                 }
             ]
         },
@@ -14120,65 +13311,51 @@
         {
             "id": "status_bars",
             "name": "Status Bars",
-            "description": "styled health, mana, defense, xp, speed and air bars",
+            "description": "styled health, mana, defense, xp, speed and air bars and action bar stats",
             "category": "HUD",
             "defaultEnabled": false,
             "toggleable": true,
             "settings": [
                 {
-                    "id": "hide_vanilla",
-                    "name": "Hide Vanilla Bars",
-                    "kind": "toggle",
-                    "description": "hearts, hunger, armor, air and xp in skyblock",
-                    "default": true
+                    "id": "bars",
+                    "name": "Bars",
+                    "kind": "multi",
+                    "description": "stats text is health, defense, mana and vitality in one line",
+                    "default": [
+                        "Health",
+                        "Mana",
+                        "Defense",
+                        "Experience",
+                        "Speed",
+                        "Air"
+                    ],
+                    "options": [
+                        "Health",
+                        "Mana",
+                        "Defense",
+                        "Experience",
+                        "Speed",
+                        "Air",
+                        "Stats Text"
+                    ]
                 },
                 {
-                    "id": "show_health",
-                    "name": "Health Bar",
-                    "kind": "toggle",
-                    "group": "Bars",
-                    "default": true
-                },
-                {
-                    "id": "show_mana",
-                    "name": "Mana Bar",
-                    "kind": "toggle",
-                    "group": "Bars",
-                    "default": true
-                },
-                {
-                    "id": "show_defense",
-                    "name": "Defense Bar",
-                    "kind": "toggle",
-                    "group": "Bars",
-                    "default": true
-                },
-                {
-                    "id": "show_experience",
-                    "name": "Experience Bar",
-                    "kind": "toggle",
-                    "group": "Bars",
-                    "default": true
-                },
-                {
-                    "id": "show_speed",
-                    "name": "Speed Bar",
-                    "kind": "toggle",
-                    "group": "Bars",
-                    "default": true
-                },
-                {
-                    "id": "show_air",
-                    "name": "Air Bar",
-                    "kind": "toggle",
-                    "group": "Bars",
-                    "default": true
+                    "id": "hide",
+                    "name": "Hide",
+                    "kind": "multi",
+                    "description": "vanilla bars are hearts, hunger, armor, air and xp in skyblock",
+                    "default": [
+                        "Vanilla Bars"
+                    ],
+                    "options": [
+                        "Vanilla Bars",
+                        "Action Bar Stats"
+                    ]
                 },
                 {
                     "id": "health",
                     "name": "Health bar",
                     "kind": "hud",
-                    "group": "Bars",
                     "default": {
                         "x": -46.0,
                         "y": -25.0,
@@ -14189,7 +13366,6 @@
                     "id": "mana",
                     "name": "Mana bar",
                     "kind": "hud",
-                    "group": "Bars",
                     "default": {
                         "x": 46.0,
                         "y": -25.0,
@@ -14200,7 +13376,6 @@
                     "id": "defense",
                     "name": "Defense bar",
                     "kind": "hud",
-                    "group": "Bars",
                     "default": {
                         "x": -46.0,
                         "y": -36.0,
@@ -14211,7 +13386,6 @@
                     "id": "experience",
                     "name": "Experience bar",
                     "kind": "hud",
-                    "group": "Bars",
                     "default": {
                         "x": 46.0,
                         "y": -36.0,
@@ -14222,7 +13396,6 @@
                     "id": "speed",
                     "name": "Speed bar",
                     "kind": "hud",
-                    "group": "Bars",
                     "default": {
                         "x": -46.0,
                         "y": -47.0,
@@ -14233,10 +13406,18 @@
                     "id": "air",
                     "name": "Air bar",
                     "kind": "hud",
-                    "group": "Bars",
                     "default": {
                         "x": 46.0,
                         "y": -47.0,
+                        "anchor": "BOTTOM_CENTER"
+                    }
+                },
+                {
+                    "id": "stats",
+                    "name": "Stats text",
+                    "kind": "hud",
+                    "default": {
+                        "y": -68.0,
                         "anchor": "BOTTOM_CENTER"
                     }
                 }
@@ -14247,7 +13428,7 @@
             "name": "Stillgore Château",
             "description": "blood effigies, mania floor, low health and splatter hearts",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -14372,23 +13553,6 @@
                     "name": "Hide Lobby ID",
                     "kind": "toggle",
                     "default": true
-                }
-            ]
-        },
-        {
-            "id": "sulphur_skitter",
-            "name": "Sulphur Skitter",
-            "description": "shows the fishing area around the nearest sponge",
-            "category": "FISHING",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "skitter_color",
-                    "name": "Skitter Box Color",
-                    "kind": "color",
-                    "default": -22016,
-                    "alpha": true
                 }
             ]
         },
@@ -14889,7 +14053,7 @@
             "name": "Terminal Solvers",
             "description": "shows which slots to click",
             "category": "DUNGEONS",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -15187,23 +14351,6 @@
             ]
         },
         {
-            "id": "thunder_sparks",
-            "name": "Thunder Sparks",
-            "description": "highlights thunder sparks you can see",
-            "category": "FISHING",
-            "defaultEnabled": false,
-            "toggleable": true,
-            "settings": [
-                {
-                    "id": "color",
-                    "name": "Color",
-                    "kind": "color",
-                    "default": -171,
-                    "alpha": true
-                }
-            ]
-        },
-        {
             "id": "tooltip_info",
             "name": "Tooltip Info",
             "description": "countdown end times, missing enchants, enchant progress and armor dye info",
@@ -15384,7 +14531,7 @@
             "name": "Trapper",
             "description": "finds trevors animal and times the cooldown",
             "category": "FARMING",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -15895,6 +15042,14 @@
                     ]
                 },
                 {
+                    "id": "apply_to_fist",
+                    "name": "Apply to Fist",
+                    "kind": "toggle",
+                    "group": "Transform",
+                    "description": "moves and scales your empty hand too",
+                    "default": false
+                },
+                {
                     "id": "swing_speed",
                     "name": "Swing Speed",
                     "kind": "slider",
@@ -15912,6 +15067,39 @@
                     "kind": "toggle",
                     "group": "Animations",
                     "default": false
+                },
+                {
+                    "id": "swing_x",
+                    "name": "Swing X",
+                    "kind": "slider",
+                    "group": "Animations",
+                    "default": 1.0,
+                    "range": [
+                        0.0,
+                        2.0
+                    ]
+                },
+                {
+                    "id": "swing_y",
+                    "name": "Swing Y",
+                    "kind": "slider",
+                    "group": "Animations",
+                    "default": 1.0,
+                    "range": [
+                        0.0,
+                        2.0
+                    ]
+                },
+                {
+                    "id": "swing_z",
+                    "name": "Swing Z",
+                    "kind": "slider",
+                    "group": "Animations",
+                    "default": 1.0,
+                    "range": [
+                        0.0,
+                        2.0
+                    ]
                 },
                 {
                     "id": "no_hand_sway",
@@ -16474,7 +15662,7 @@
             "name": "West Village",
             "description": "kloon terminals, vermin counter and gunther race path",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -16570,7 +15758,7 @@
             "name": "Wyld Woods",
             "description": "larva and odonata highlights and shy crux warning",
             "category": "RIFT",
-            "defaultEnabled": false,
+            "defaultEnabled": true,
             "toggleable": true,
             "settings": [
                 {
@@ -16642,14 +15830,6 @@
                     "default": true
                 },
                 {
-                    "id": "node_color",
-                    "name": "Node Color",
-                    "kind": "color",
-                    "group": "Ender Nodes",
-                    "default": -11141121,
-                    "alpha": true
-                },
-                {
                     "id": "zealot_counter",
                     "name": "Zealot Counter",
                     "kind": "toggle",
@@ -16662,14 +15842,6 @@
                     "kind": "toggle",
                     "group": "Zealots",
                     "default": true
-                },
-                {
-                    "id": "special_color",
-                    "name": "Special Zealot Color",
-                    "kind": "color",
-                    "group": "Zealots",
-                    "default": -43521,
-                    "alpha": true
                 },
                 {
                     "id": "protector_tracker",
@@ -16693,6 +15865,22 @@
                         "x": 8.0,
                         "y": 8.0
                     }
+                },
+                {
+                    "id": "node_color",
+                    "name": "Node Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -11141121,
+                    "alpha": true
+                },
+                {
+                    "id": "special_color",
+                    "name": "Special Zealot Color",
+                    "kind": "color",
+                    "group": "Colors",
+                    "default": -43521,
+                    "alpha": true
                 }
             ]
         },

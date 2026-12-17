@@ -70,22 +70,32 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
     val tabHeight = group("Appearance") { stepper("tab_height", "Tab Height", 14.0, 11.0..20.0, 1.0) }
     val tabPadding = group("Appearance") { stepper("tab_padding", "Horizontal Padding", 6.0, 3.0..12.0, 1.0) }
     val tabGap = group("Appearance") { stepper("tab_gap", "Tab Spacing", 2.0, 0.0..8.0, 1.0) }
-    val cornerRadius = group("Appearance") { stepper("corner_radius", "Corner Radius", 3.0, 0.0..8.0, 1.0) }
+    val cornerRadius = group("Appearance") {
+        stepper("corner_radius", "Corner Radius", 3.0, 0.0..8.0, 1.0, visibleWhen = { tabStyle() !in squareOrRoundStyles })
+    }
     val xOffset = group("Appearance") { stepper("x_offset", "Horizontal Offset", 2.0, 0.0..40.0, 1.0) }
     val yOffset = group("Appearance") { stepper("y_offset", "Bottom Offset", 15.0, 0.0..30.0, 1.0) }
 
     val backgroundColor = group("Colors") { color("background_color", "Tab Background", 0x8C101216.toInt()) }
     val hoverColor = group("Colors") { color("hover_color", "Hovered Background", 0xB820242D.toInt()) }
-    val selectedColor = group("Colors") { color("selected_color", "Selected Background", 0xDC262B36.toInt()) }
+    val selectedColor = group("Colors") {
+        color("selected_color", "Selected Background", 0xDC262B36.toInt(), visibleWhen = { tabStyle() !in accentFilledStyles })
+    }
     val accentColor = group("Colors") { color("accent_color", "Accent Color", 0xFF4A8CF7.toInt()) }
     val borderColor = group("Colors") { color("border_color", "Border Color", 0x38FFFFFF) }
     val textColor = group("Colors") { color("text_color", "Text Color", 0xFFB8BDC7.toInt()) }
     val selectedTextColor = group("Colors") { color("selected_text_color", "Selected Text Color", 0xFFFFFFFF.toInt()) }
-    val unreadColor = group("Colors") { color("unread_color", "Unread Color", 0xFFFFD166.toInt()) }
+    val unreadColor = group("Colors") {
+        color("unread_color", "Unread Color", 0xFFFFD166.toInt(), visibleWhen = {
+            ChatUnreadStyle.parse(unreadStyle.value) != ChatUnreadStyle.HIDDEN
+        })
+    }
     val stripColor = group("Colors") {
         color("strip_color", "Strip Background Color", 0x780A0C0F, visibleWhen = { stripBackground.value })
     }
 
+    private val squareOrRoundStyles = setOf(ChatTabStyle.VANILLA, ChatTabStyle.PILL)
+    private val accentFilledStyles = setOf(ChatTabStyle.SOLID, ChatTabStyle.OUTLINED)
     private val state = ChatTabState()
     private val classified = WeakHashMap<Component, ClassifiedChatMessage>()
     private val recentSenders = ArrayDeque<String>()
@@ -155,6 +165,8 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
     }
 
     fun recentPlayers(): List<String> = recentSenders.toList()
+
+    private fun tabStyle(): ChatTabStyle = ChatTabStyle.parse(style.value)
 
     fun applyAppearance(preset: ChatTabAppearance) {
         style.value = preset.style.label

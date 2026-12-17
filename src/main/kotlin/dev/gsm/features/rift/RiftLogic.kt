@@ -14,19 +14,19 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 internal object RiftLogic {
-    enum class Area(private val sidebarName: String) {
+    enum class Area(private vararg val sidebarNames: String) {
         MIRRORVERSE("Mirrorverse"),
-        STILLGORE_CHATEAU("Stillgore Ch"),
+        STILLGORE_CHATEAU("Stillgore Ch", "Oubliette"),
         COLOSSEUM("Colosseum"),
         DREADFARM("Dreadfarm"),
-        WEST_VILLAGE("West Village"),
+        WEST_VILLAGE("West Village", "Infested House"),
         LIVING_CAVE("Living Cave"),
         LIVING_STILLNESS("Living Stillness");
 
         companion object {
             fun of(area: String?): Area? {
                 val name = area?.trim() ?: return null
-                return entries.firstOrNull { name.startsWith(it.sidebarName, ignoreCase = true) }
+                return entries.firstOrNull { entry -> entry.sidebarNames.any { name.startsWith(it, ignoreCase = true) } }
             }
         }
     }
@@ -231,7 +231,6 @@ internal class EnigmaSoulTracker(private val souls: List<Position>) {
     private val found = LinkedHashSet<Position>()
 
     val foundSouls: Set<Position> get() = found.toSet()
-    val total: Int get() = souls.size
 
     fun isFound(soul: Position): Boolean = soul in found
 

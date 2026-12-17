@@ -24,32 +24,52 @@ import net.minecraft.world.InteractionResult
 internal object Slayer : Feature(
     "slayer", "Slayer", "boss hud, alerts, quest tracker and boss helpers", Category.COMBAT, defaultEnabled = true,
 ) {
-    private const val HUD = "HUD"
-    private const val ALERTS = "Alerts"
-    private const val HIGHLIGHTS = "World Highlights"
+    enum class Alert(val label: String) { SPAWN_AND_KILL("Spawn and Kill"), MINIBOSS("Miniboss") }
+    enum class Highlight(val label: String) { BOSS("Boss"), MINIBOSSES("Minibosses"), BIG_BOYS("Big Boys") }
+    enum class QuestAlert(val label: String) {
+        QUEST_WARNING("Quest Warning"), BOSS_SOON("Boss Soon"), COCOON("Cocoon"), UNCLAIMED_REWARDS("Unclaimed Rewards"),
+    }
+    enum class QuestMessage(val label: String) {
+        KILL_TIME("Kill Time"), SPAWN_TIME("Spawn Time"), MADDOX_ON_FAIL("Maddox on Fail"),
+        MADDOX_AFTER_KILL("Maddox After Kill"),
+    }
+    enum class Helper(val label: String) {
+        TARANTULA("Tarantula"), VOIDGLOOM("Voidgloom"), INFERNO("Inferno"), RIFTSTALKER("Riftstalker"),
+    }
+    enum class TarantulaHelper(val label: String) { EGG_SAC_HITS("Egg Sac Hits"), HATCHLING_ALERT("Hatchling Alert") }
+    enum class VoidgloomHelper(val label: String) { BEACONS("Beacons and Nukekubi"), LAZER_TIMER("Lazer Timer") }
+    enum class InfernoHelper(val label: String) {
+        ATTUNEMENTS("Attunements and Pillars"), FIRE_PITS("Fire Pits"), DEMON_HUD("Demon HUD"), DAGGER_HINT("Dagger Hint"),
+        ATTUNEMENT_HIGHLIGHTS("Attunement Highlights"),
+    }
+    enum class RiftstalkerHelper(val label: String) { HOLY_ICE("Holy Ice"), KILLER_SPRINGS("Killer Springs") }
+
+    private const val BOSS = "Boss"
     private const val QUEST = "Quest"
+    private const val HELPERS = "Helpers"
+    private const val COLORS = "Colors"
     private const val MINIBOSS_COLOR = 0xFFFF933E.toInt()
     private const val BIG_BOY_COLOR = 0xFFFF3E7F.toInt()
 
-    private val showBossHud = group(HUD) { toggle("show_boss_hud", "Boss HUD", true) }
-    private val bossHud = group(HUD) {
+    private val showBossHud = group(BOSS) { toggle("show_boss_hud", "Boss HUD", true) }
+    private val bossHud = group(BOSS) {
         hud("boss_hud", "Slayer Boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "attunement: auric, firedust ✔",
                 "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"), visibleWhen = showBossHud::value)
     }
-    private val boss = SlayerBoss(
-        active = { enabled },
-        hudShown = showBossHud,
-        spawnAndKillPopups = group(ALERTS) { toggle("spawn_and_kill_popups", "Spawn and Kill Popups", true) },
-        minibossAlert = group(ALERTS) { toggle("miniboss_alert", "Miniboss Alert", true) },
-        highlightBoss = group(HIGHLIGHTS) { toggle("highlight_boss", "Boss Highlight", true) },
-        bossColor = group(HIGHLIGHTS) { color("boss_color", "Boss Color", 0xFFFF5252.toInt()) },
-        highlightMiniboss = group(HIGHLIGHTS) { toggle("highlight_miniboss", "Miniboss Highlight", true) },
-        minibossColor = group(HIGHLIGHTS) { color("miniboss_color", "Miniboss Color", MINIBOSS_COLOR) },
-        highlightBigBoys = group(HIGHLIGHTS) { toggle("highlight_big_boys", "Big Boy Highlight", true) },
-        bigBoyColor = group(HIGHLIGHTS) { color("big_boy_color", "Big Boy Color", BIG_BOY_COLOR) },
-        questMinibossesOnly = group(HIGHLIGHTS) { toggle("quest_minibosses_only", "Only Minibosses of Your Quest") },
-    )
+    private val alerts = group(BOSS) {
+        multiSelect("alerts", "Alerts", Alert.entries.map(Alert::label), Alert.entries.mapTo(mutableSetOf(), Alert::label))
+    }
+    private val highlights = group(BOSS) {
+        multiSelect("highlights", "Highlights", Highlight.entries.map(Highlight::label),
+            Highlight.entries.mapTo(mutableSetOf(), Highlight::label))
+    }
+    private val questMinibossesOnly = group(BOSS) {
+        toggle("quest_minibosses_only", "Only Minibosses of Your Quest") {
+            Alert.MINIBOSS.label in alerts.value ||
+                Highlight.MINIBOSSES.label in highlights.value || Highlight.BIG_BOYS.label in highlights.value
+        }
+    }
 
     private val questTracker = group(QUEST) {
         toggle("quest_tracker", "Quest Tracker").describedAs("quest progress, boss times and maddox calls")
@@ -59,64 +79,121 @@ internal object Slayer : Feature(
             listOf("Quest: Voidgloom Seraph IV", "left: 1.2k xp, ~4 kills", "Boss: 00:17", "Last kill: 00:31", "pb: 28.4s",
                 "lvl 7 in 120,000 xp, ~240 bosses", "Bosses: 6"), visibleWhen = questTracker::value)
     }
-    private val quest = group(QUEST) {
-        SlayerQuest(
-            wanted = { enabled && questTracker.value },
-            questWarning = toggle("quest_warning", "Quest Warning", visibleWhen = questTracker::value)
-                .describedAs("warns when you hit slayer mobs without the right quest"),
-            bossSoonAlert = toggle("boss_soon_alert", "Boss Spawning Soon Alert", true, questTracker::value),
-            bossSoonPercent = slider("boss_soon_percent", "Alert at Quest Percent", 90.0, 50.0..99.0, questTracker::value),
-            cocoonAlert = toggle("cocoon_alert", "Cocoon Alert", true, questTracker::value),
-            killTimes = toggle("kill_time_message", "Kill Time Message", true, questTracker::value),
-            spawnTimes = toggle("spawn_time_message", "Spawn Time Message", visibleWhen = questTracker::value),
-            maddoxOnFail = toggle("call_maddox_on_fail", "Call Maddox on Quest Fail", visibleWhen = questTracker::value),
-            maddoxOnKill = toggle("call_maddox_on_kill", "Call Maddox After a Kill", visibleWhen = questTracker::value),
-            rewardHighlight = toggle("unclaimed_rewards", "Highlight Unclaimed Slayer Rewards", visibleWhen = questTracker::value),
-        )
+    private val questAlerts = group(QUEST) {
+        multiSelect("quest_alerts", "Quest Alerts", QuestAlert.entries.map(QuestAlert::label),
+            setOf(QuestAlert.BOSS_SOON.label, QuestAlert.COCOON.label), questTracker::value)
+    }
+    private val bossSoonPercent = group(QUEST) {
+        slider("boss_soon_percent", "Boss Soon at Quest Percent", 90.0, 50.0..99.0) {
+            questTracker.value && QuestAlert.BOSS_SOON.label in questAlerts.value
+        }
+    }
+    private val questMessages = group(QUEST) {
+        multiSelect("chat_messages", "Chat Messages", QuestMessage.entries.map(QuestMessage::label),
+            setOf(QuestMessage.KILL_TIME.label), questTracker::value)
     }
 
-    private val tarantula = group("Tarantula") {
-        val helpers = toggle("tarantula_slayer", "Tarantula Helpers", true)
-        TarantulaSlayer(
-            active = { enabled && helpers.value },
-            eggSacHits = toggle("egg_sac_hits", "Egg Sac Hits", true, helpers::value),
-            hatchlingAlert = toggle("hatchling_alert", "Hatchling Alert", true, helpers::value),
-        )
+    private val helpers = group(HELPERS) {
+        multiSelect("helpers", "Boss Helpers", Helper.entries.map(Helper::label),
+            Helper.entries.mapTo(mutableSetOf(), Helper::label))
+    }
+    private val tarantulaHelpers = group(HELPERS) {
+        multiSelect("tarantula", "Tarantula", TarantulaHelper.entries.map(TarantulaHelper::label),
+            TarantulaHelper.entries.mapTo(mutableSetOf(), TarantulaHelper::label)) { Helper.TARANTULA.label in helpers.value }
+    }
+    private val voidgloomHelpers = group(HELPERS) {
+        multiSelect("voidgloom", "Voidgloom", VoidgloomHelper.entries.map(VoidgloomHelper::label),
+            setOf(VoidgloomHelper.BEACONS.label)) { Helper.VOIDGLOOM.label in helpers.value }
+    }
+    private val infernoHelpers = group(HELPERS) {
+        multiSelect("inferno", "Inferno", InfernoHelper.entries.map(InfernoHelper::label),
+            (InfernoHelper.entries - InfernoHelper.ATTUNEMENT_HIGHLIGHTS).mapTo(mutableSetOf(), InfernoHelper::label)) {
+            Helper.INFERNO.label in helpers.value
+        }
+    }
+    private val riftstalkerHelpers = group(HELPERS) {
+        multiSelect("riftstalker", "Riftstalker", RiftstalkerHelper.entries.map(RiftstalkerHelper::label),
+            RiftstalkerHelper.entries.mapTo(mutableSetOf(), RiftstalkerHelper::label)) {
+            Helper.RIFTSTALKER.label in helpers.value
+        }.describedAs("steak, twinclaws, mania and ichor alerts always show")
+    }
+    private val holyIceDelay = group(HELPERS) {
+        slider("holy_ice_delay", "Holy Ice Delay (ms)", 250.0, 0.0..1_500.0) {
+            Helper.RIFTSTALKER.label in helpers.value && RiftstalkerHelper.HOLY_ICE.label in riftstalkerHelpers.value
+        }
     }
 
-    private val voidgloom = group("Voidgloom") {
-        val helpers = toggle("voidgloom_slayer", "Voidgloom Helpers", true)
-        VoidgloomSlayer(
-            active = { enabled && helpers.value },
-            beaconAlerts = toggle("voidgloom_helpers", "Beacon and Nukekubi Alerts", true, helpers::value),
-            beaconColor = color("beacon_color", "Beacon Color", 0xFF49F5FF.toInt(), helpers::value),
-            lazerTimer = toggle("lazer_timer", "Lazer Phase Timer", visibleWhen = helpers::value),
-        )
+    private val bossColor = group(COLORS) {
+        color("boss_color", "Boss", 0xFFFF5252.toInt(), visibleWhen = {
+            Highlight.BOSS.label in highlights.value || Alert.SPAWN_AND_KILL.label in alerts.value
+        })
+    }
+    private val minibossColor = group(COLORS) {
+        color("miniboss_color", "Miniboss", MINIBOSS_COLOR, visibleWhen = {
+            Highlight.MINIBOSSES.label in highlights.value || Alert.MINIBOSS.label in alerts.value
+        })
+    }
+    private val bigBoyColor = group(COLORS) {
+        color("big_boy_color", "Big Boy", BIG_BOY_COLOR, visibleWhen = {
+            Highlight.BIG_BOYS.label in highlights.value || Alert.MINIBOSS.label in alerts.value
+        })
+    }
+    private val beaconColor = group(COLORS) {
+        color("beacon_color", "Beacon", 0xFF49F5FF.toInt(), visibleWhen = {
+            Helper.VOIDGLOOM.label in helpers.value && VoidgloomHelper.BEACONS.label in voidgloomHelpers.value
+        })
     }
 
-    private val inferno = group("Inferno") {
-        val helpers = toggle("inferno_slayer", "Inferno Helpers", true)
-        InfernoSlayer(
-            active = { enabled && helpers.value },
-            attunementsAndPillars = toggle("blaze_helpers", "Attunements and Fire Pillars", true, helpers::value),
-            firePitsWarning = toggle("fire_pits_warning", "Fire Pits Warning", true, helpers::value),
-            demonHud = toggle("demon_hud", "Demon HP and Timer", true, helpers::value),
-            daggerHint = toggle("dagger_hint", "Dagger to Use", true, helpers::value),
-            attunementHighlights = toggle("attunement_highlights", "Attunement Highlights", visibleWhen = helpers::value)
-                .describedAs("colours the boss and demons by dagger attunement"),
-        )
-    }
-
-    private val riftstalker = group("Riftstalker") {
-        val helpers = toggle("riftstalker_slayer", "Riftstalker Helpers", true)
-            .describedAs("steak, twinclaws, mania and ichor alerts")
-        RiftstalkerSlayer(
-            active = { enabled && helpers.value },
-            holyIceAlert = toggle("holy_ice_alert", "Holy Ice Indicator", true, helpers::value),
-            holyIceDelay = slider("holy_ice_delay", "Holy Ice Delay (ms)", 250.0, 0.0..1_500.0, helpers::value),
-            killerSprings = toggle("killer_spring_highlight", "Killer Spring Highlight", true, helpers::value),
-        )
-    }
+    private val boss = SlayerBoss(
+        active = { enabled },
+        hudShown = showBossHud,
+        spawnAndKillPopups = { Alert.SPAWN_AND_KILL.label in alerts.value },
+        minibossAlert = { Alert.MINIBOSS.label in alerts.value },
+        highlightBoss = { Highlight.BOSS.label in highlights.value },
+        bossColor = bossColor,
+        highlightMiniboss = { Highlight.MINIBOSSES.label in highlights.value },
+        minibossColor = minibossColor,
+        highlightBigBoys = { Highlight.BIG_BOYS.label in highlights.value },
+        bigBoyColor = bigBoyColor,
+        questMinibossesOnly = questMinibossesOnly,
+    )
+    private val quest = SlayerQuest(
+        wanted = { enabled && questTracker.value },
+        questWarning = { QuestAlert.QUEST_WARNING.label in questAlerts.value },
+        bossSoonAlert = { QuestAlert.BOSS_SOON.label in questAlerts.value },
+        bossSoonPercent = bossSoonPercent,
+        cocoonAlert = { QuestAlert.COCOON.label in questAlerts.value },
+        killTimes = { QuestMessage.KILL_TIME.label in questMessages.value },
+        spawnTimes = { QuestMessage.SPAWN_TIME.label in questMessages.value },
+        maddoxOnFail = { QuestMessage.MADDOX_ON_FAIL.label in questMessages.value },
+        maddoxOnKill = { QuestMessage.MADDOX_AFTER_KILL.label in questMessages.value },
+        rewardHighlight = { QuestAlert.UNCLAIMED_REWARDS.label in questAlerts.value },
+    )
+    private val tarantula = TarantulaSlayer(
+        active = { helping(Helper.TARANTULA) },
+        eggSacHits = { TarantulaHelper.EGG_SAC_HITS.label in tarantulaHelpers.value },
+        hatchlingAlert = { TarantulaHelper.HATCHLING_ALERT.label in tarantulaHelpers.value },
+    )
+    private val voidgloom = VoidgloomSlayer(
+        active = { helping(Helper.VOIDGLOOM) },
+        beaconAlerts = { VoidgloomHelper.BEACONS.label in voidgloomHelpers.value },
+        beaconColor = beaconColor,
+        lazerTimer = { VoidgloomHelper.LAZER_TIMER.label in voidgloomHelpers.value },
+    )
+    private val inferno = InfernoSlayer(
+        active = { helping(Helper.INFERNO) },
+        attunementsAndPillars = { InfernoHelper.ATTUNEMENTS.label in infernoHelpers.value },
+        firePitsWarning = { InfernoHelper.FIRE_PITS.label in infernoHelpers.value },
+        demonHud = { InfernoHelper.DEMON_HUD.label in infernoHelpers.value },
+        daggerHint = { InfernoHelper.DAGGER_HINT.label in infernoHelpers.value },
+        attunementHighlights = { InfernoHelper.ATTUNEMENT_HIGHLIGHTS.label in infernoHelpers.value },
+    )
+    private val riftstalker = RiftstalkerSlayer(
+        active = { helping(Helper.RIFTSTALKER) },
+        holyIceAlert = { RiftstalkerHelper.HOLY_ICE.label in riftstalkerHelpers.value },
+        holyIceDelay = holyIceDelay,
+        killerSprings = { RiftstalkerHelper.KILLER_SPRINGS.label in riftstalkerHelpers.value },
+    )
 
     private val fighters = listOf(boss, tarantula, voidgloom, inferno, riftstalker)
 
@@ -163,4 +240,6 @@ internal object Slayer : Feature(
         quest.sync()
         SlayerFight.followerDisabled()
     }
+
+    private fun helping(helper: Helper): Boolean = enabled && helper.label in helpers.value
 }

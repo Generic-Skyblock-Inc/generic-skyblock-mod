@@ -3,6 +3,7 @@ package dev.gsm.features.economy
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuRecipe
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.skyblock.SkyBlockRarity
 
 internal data class PricedItem(val id: String, val amount: Double, val unitPrice: Double?) {
     val coins: Double get() = (unitPrice ?: 0.0) * amount
@@ -169,15 +170,10 @@ internal class ItemValueEstimator(
         private const val VANILLA_EFFICIENCY = 5
         private const val DEFAULT_BUNDLE_AMOUNT = 5
         private val masterStarIds = listOf("FIRST", "SECOND", "THIRD", "FOURTH", "FIFTH").map { "${it}_MASTER_STAR" }
-        private val reforgeRarities = listOf("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC")
 
         internal fun applyRarity(rarity: String?, recombobulated: Boolean): String? {
-            val index = reforgeRarities.indexOf(rarity ?: return null)
-            return when {
-                index < 0 -> "LEGENDARY"
-                recombobulated -> reforgeRarities.getOrNull(index - 1)
-                else -> rarity
-            }
+            val tier = SkyBlockRarity.ofLabel(rarity ?: return null)?.takeIf { it <= SkyBlockRarity.MYTHIC } ?: return "LEGENDARY"
+            return if (recombobulated) SkyBlockRarity.entries.getOrNull(tier.ordinal - 1)?.label else rarity
         }
 
         internal fun enchantmentId(name: String, level: Int): String {

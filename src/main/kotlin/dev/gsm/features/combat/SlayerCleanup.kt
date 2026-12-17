@@ -15,22 +15,25 @@ import net.minecraft.world.entity.decoration.ArmorStand
 internal object SlayerCleanup : Feature(
     "slayer_cleanup", "Slayer Cleanup", "hides slayer chat, particles and nametags and mutes mob sounds", Category.COMBAT,
 ) {
-    private val hideMinibossSpawnChat = group("Hide") { toggle("hide_miniboss_spawn_chat", "Hide Miniboss Spawn Messages") }
-    private val hideAttunementSpam = group("Hide") { toggle("hide_attunement_spam", "Hide Attunement and Hellion Chat") }
-    private val hideBossParticles = group("Hide") { toggle("hide_boss_particles", "Hide Particles During Your Boss") }
-    private val hideSvenPups = group("Hide") { toggle("hide_sven_pup_names", "Hide Sven Pup Nametags") }
-    private val mutedSounds = mapOf(
-        Family.SVEN to group("Sounds") { toggle("mute_wolf_sounds", "Mute Wolf Sounds") },
-        Family.TARANTULA to group("Sounds") { toggle("mute_spider_sounds", "Mute Spider Sounds") },
-        Family.INFERNO to group("Sounds") { toggle("mute_blaze_sounds", "Mute Blaze Sounds") },
-        Family.VOIDGLOOM to group("Sounds") { toggle("mute_enderman_sounds", "Mute Enderman Sounds") },
-    )
+    enum class Hidden(val label: String) {
+        MINIBOSS_SPAWN_CHAT("Miniboss Spawn Messages"), ATTUNEMENT_CHAT("Attunement and Hellion Chat"),
+        BOSS_PARTICLES("Particles During Your Boss"), SVEN_PUP_NAMES("Sven Pup Nametags"),
+    }
+    enum class Muted(val label: String, val family: Family) {
+        WOLF("Wolf", Family.SVEN), SPIDER("Spider", Family.TARANTULA), BLAZE("Blaze", Family.INFERNO),
+        ENDERMAN("Enderman", Family.VOIDGLOOM),
+    }
+
+    private val hidden = multiSelect("hidden", "Hide", Hidden.entries.map(Hidden::label))
+    private val muted = multiSelect("muted", "Mute Sounds", Muted.entries.map(Muted::label))
 
     init {
         SlayerFight.follow(this)
         listen<ChatReceiveCheck>(GsmMod.events, handler = ::hideChat)
         listen<ParticleSpawnCheck>(GsmMod.events) { check ->
-            if (hideBossParticles.value && GsmMod.skyBlock.inSkyBlock && SlayerFight.spawnedAtMs != null) check.cancel()
+            if (Hidden.BOSS_PARTICLES.label in hidden.value && GsmMod.skyBlock.inSkyBlock && SlayerFight.spawnedAtMs != null) {
+                check.cancel()
+            }
         }
         listen<EntityRenderCheck>(GsmMod.events, handler = ::hidePupName)
         listen<SoundPlayCheck>(GsmMod.events, handler = ::muteSound)
@@ -42,16 +45,16 @@ internal object SlayerCleanup : Feature(
 
     private fun hideChat(check: ChatReceiveCheck) {
         if (check.message.actionbar || !GsmMod.skyBlock.inSkyBlock) return
-        val hidden = when (SlayerHelpersLogic.chatSpam(check.message.plain)) {
-            SlayerHelpersLogic.ChatSpam.ATTUNEMENT -> hideAttunementSpam.value
-            SlayerHelpersLogic.ChatSpam.MINIBOSS_SPAWN -> hideMinibossSpawnChat.value
-            null -> false
+        val spam = when (SlayerHelpersLogic.chatSpam(check.message.plain)) {
+            SlayerHelpersLogic.ChatSpam.ATTUNEMENT -> Hidden.ATTUNEMENT_CHAT
+            SlayerHelpersLogic.ChatSpam.MINIBOSS_SPAWN -> Hidden.MINIBOSS_SPAWN_CHAT
+            null -> return
         }
-        if (hidden) check.hide()
+        if (spam.label in hidden.value) check.hide()
     }
 
     private fun hidePupName(check: EntityRenderCheck) {
-        if (!hideSvenPups.value || !GsmMod.skyBlock.inSkyBlock) return
+        if (Hidden.SVEN_PUP_NAMES.label !in hidden.value || !GsmMod.skyBlock.inSkyBlock) return
         val stand = check.entity as? ArmorStand ?: return
         val name = stand.customName ?: return
         if (SlayerHelpersLogic.isSvenPupName(name.string)) check.hide()
@@ -60,7 +63,7 @@ internal object SlayerCleanup : Feature(
     private fun muteSound(check: SoundPlayCheck) {
         if (!GsmMod.skyBlock.inSkyBlock) return
         val family = SlayerHelpersLogic.soundFamily(check.sound.identifier.path) ?: return
-        if (mutedSounds[family]?.value != true) return
+        if (Muted.entries.none { it.family == family && it.label in muted.value }) return
         if (SlayerHelpersLogic.mutesOn(family, GsmMod.skyBlock.island, SlayerFight.questFamily)) check.cancel()
     }
 }

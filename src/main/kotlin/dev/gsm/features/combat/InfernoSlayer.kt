@@ -1,6 +1,5 @@
 package dev.gsm.features.combat
 
-import dev.gsm.core.config.Setting
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.combat.SlayerBossLogic.Attunement
 import dev.gsm.features.combat.SlayerBossLogic.Demon
@@ -31,15 +30,15 @@ import java.util.Locale
 
 internal class InfernoSlayer(
     active: () -> Boolean,
-    private val attunementsAndPillars: Setting<Boolean>,
-    private val firePitsWarning: Setting<Boolean>,
-    private val demonHud: Setting<Boolean>,
-    private val daggerHint: Setting<Boolean>,
-    private val attunementHighlights: Setting<Boolean>,
+    private val attunementsAndPillars: () -> Boolean,
+    private val firePitsWarning: () -> Boolean,
+    private val demonHud: () -> Boolean,
+    private val daggerHint: () -> Boolean,
+    private val attunementHighlights: () -> Boolean,
 ) : SlayerFightPart(active, setOf(SkyBlockIsland.CRIMSON_ISLE)) {
-    private val pillarHighlight = Highlight(Shape.PILLAR) { PILLAR_COLOR.takeIf { enabled && attunementsAndPillars.value } }
+    private val pillarHighlight = Highlight(Shape.PILLAR) { PILLAR_COLOR.takeIf { enabled && attunementsAndPillars() } }
     private val shieldHighlights = Shield.entries.associateWith { shield ->
-        Highlight(Shape.NAMETAG) { shield.color.takeIf { enabled && attunementHighlights.value } }
+        Highlight(Shape.NAMETAG) { shield.color.takeIf { enabled && attunementHighlights() } }
     }
 
     private var lastAttunement: Attunement? = null
@@ -49,32 +48,32 @@ internal class InfernoSlayer(
     private var currentAttunement: Attunement? = null
     private val firePits = SlayerBossLogic.FirePits()
 
-    override val scansWithoutBoss: Boolean get() = attunementHighlights.value
+    override val scansWithoutBoss: Boolean get() = attunementHighlights()
 
     override fun chat(plain: String) {
         if (SlayerFight.spawnedAtMs == null || SlayerFight.lastQuestFamily != Family.INFERNO) return
-        if (attunementsAndPillars.value && plain.startsWith("Strike using the ")) {
+        if (attunementsAndPillars() && plain.startsWith("Strike using the ")) {
             SlayerBossLogic.attunement(plain)?.let(::announceAttunement)
         }
     }
 
     override fun mobsScanned(scan: SlayerFight.MobScan) {
-        if (!attunementHighlights.value) return
+        if (!attunementHighlights()) return
         applyShieldHighlights(scan.nearby, scan.tags, scan.highlights)
     }
 
     override fun mechanicsScanned(scan: SlayerFight.BossScan) {
         if (scan.family != Family.INFERNO) return
-        if (attunementHighlights.value) applyShieldHighlights(scan.nearby, scan.tags, scan.highlights)
+        if (attunementHighlights()) applyShieldHighlights(scan.nearby, scan.tags, scan.highlights)
         val origin = scan.origin
         scanDemons(origin, scan.tags, scan.now)
         if (firePits.update(SlayerFight.quest?.tier?.let(SkyBlockNumbers::parseRomanNumeral), scan.boss.nametag.health) &&
-            firePitsWarning.value
+            firePitsWarning()
         ) {
             PopupManager.banner("fire pits", "get off the ground", accentColor = PILLAR_COLOR, durationMs = 2_000,
                 sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "slayer_fire_pits")
         }
-        if (!attunementsAndPillars.value) {
+        if (!attunementsAndPillars()) {
             currentAttunement = null
             return
         }
@@ -122,7 +121,7 @@ internal class InfernoSlayer(
     }
 
     private fun scanDemons(origin: Vec3, tags: List<Tag>, now: Long) {
-        demons = if (!demonHud.value) emptyMap() else tags.asSequence()
+        demons = if (!demonHud()) emptyMap() else tags.asSequence()
             .filter { it.stand.distanceToSqr(origin) <= MECHANIC_RANGE * MECHANIC_RANGE }
             .mapNotNull { it.classification.demon }
             .associateBy { it.demon }
@@ -137,7 +136,7 @@ internal class InfernoSlayer(
     }
 
     private fun attunementLine(attunement: Attunement): HudLine {
-        if (!daggerHint.value) return attunementHudLine(attunement, null)
+        if (!daggerHint()) return attunementHudLine(attunement, null)
         val held = Minecraft.getInstance().player?.mainHandItem?.hoverName?.string?.let(SlayerBossLogic::heldDagger)
             ?: return attunementHudLine(attunement, null)
         return attunementHudLine(attunement, if (held == SlayerBossLogic.dagger(attunement)) DaggerHint.HELD else DaggerHint.WRONG)

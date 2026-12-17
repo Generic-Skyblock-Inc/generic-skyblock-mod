@@ -33,7 +33,7 @@ import java.io.IOException
 @GsmFeature
 internal object EndDragonFight : Feature(
     "dragon_fight", "Dragon Fight", "dragon health, damage, weight and loot profit", Category.COMBAT,
-    setOf(SkyBlockIsland.THE_END),
+    setOf(SkyBlockIsland.THE_END), defaultEnabled = true,
 ) {
     private val dragonInfo = toggle("dragon_info", "Dragon Fight Info", true).describedAs("health, your damage, place and weight")
     private val dragonProfit = toggle("dragon_profit", "Dragon Profit Tracker", true)

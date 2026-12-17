@@ -56,27 +56,53 @@ internal enum class DungeonHighlightKind(val priority: Int) {
     }
 }
 
+internal enum class DungeonHighlightTarget(val label: String, val shownByDefault: Boolean) {
+    STARRED("Starred Mobs and Fels", true),
+    MINIBOSSES("Minibosses", true),
+    KEYS("Dropped Keys", true),
+    BATS("Secret Bats", true),
+    SKELETON_MASTERS("Skeleton Masters", false),
+    DOORS("Wither and Blood Doors", false),
+}
+
 @GsmFeature
 internal object DungeonHighlights : Feature(
     "dungeon_highlights", "Dungeon Highlights", "marks dungeon mobs, keys and doors", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val highlightStarred = toggle("highlight_starred", "Starred Mobs and Fels", true)
-    private val highlightMinibosses = toggle("highlight_minibosses", "Minibosses", true)
-    private val highlightKeys = toggle("highlight_keys", "Dropped Keys", true)
-    private val keyToast = toggle("key_toast", "Key Drop Popup", true)
-    private val highlightBats = toggle("highlight_bats", "Secret Bats", true)
-    private val highlightSkeletonMasters = toggle("highlight_skeleton_masters", "Skeleton Masters")
+    private val shownTargets = multiSelect(
+        "highlights", "Highlight", DungeonHighlightTarget.entries.map(DungeonHighlightTarget::label),
+        DungeonHighlightTarget.entries.filter(DungeonHighlightTarget::shownByDefault).mapTo(LinkedHashSet(), DungeonHighlightTarget::label),
+    )
+    private val keyToast = toggle("key_toast", "Key Drop Popup", true, visibleWhen = { shows(DungeonHighlightTarget.KEYS) })
     private val filled = toggle("filled", "Filled Boxes", true)
-    private val starredColor = color("starred_color", "Starred Mob Color", 0xFFFFD36C.toInt())
-    private val minibossColor = color("miniboss_color", "Miniboss Color", 0xFFDC85FF.toInt())
-    private val keyColor = color("key_color", "Wither Key Color", 0xFF58DDEB.toInt())
-    private val bloodKeyColor = color("blood_key_color", "Blood Key Color", 0xFFF45762.toInt())
-    private val batColor = color("bat_color", "Bat Color", 0xFFC9FF59.toInt())
-    private val skeletonMasterColor = color("skeleton_master_color", "Skeleton Master Color", 0xFFFF8A3D.toInt())
-    private val doorHighlight = group("Doors") { toggle("door_highlight", "Highlight Wither and Blood Doors") }
-    private val lockedDoorColor = group("Doors") { color("locked_door_color", "No Key Color", 0xFFFF5555.toInt()) }
-    private val openableDoorColor = group("Doors") { color("openable_door_color", "Has Key Color", 0xFF55FF55.toInt()) }
+    private val starredColor = group("Colors") {
+        color("starred_color", "Starred Mob Color", 0xFFFFD36C.toInt(), visibleWhen = { shows(DungeonHighlightTarget.STARRED) })
+    }
+    private val minibossColor = group("Colors") {
+        color("miniboss_color", "Miniboss Color", 0xFFDC85FF.toInt(), visibleWhen = { shows(DungeonHighlightTarget.MINIBOSSES) })
+    }
+    private val keyColor = group("Colors") {
+        color("key_color", "Wither Key Color", 0xFF58DDEB.toInt(), visibleWhen = { shows(DungeonHighlightTarget.KEYS) })
+    }
+    private val bloodKeyColor = group("Colors") {
+        color("blood_key_color", "Blood Key Color", 0xFFF45762.toInt(), visibleWhen = { shows(DungeonHighlightTarget.KEYS) })
+    }
+    private val batColor = group("Colors") {
+        color("bat_color", "Bat Color", 0xFFC9FF59.toInt(), visibleWhen = { shows(DungeonHighlightTarget.BATS) })
+    }
+    private val skeletonMasterColor = group("Colors") {
+        color(
+            "skeleton_master_color", "Skeleton Master Color", 0xFFFF8A3D.toInt(),
+            visibleWhen = { shows(DungeonHighlightTarget.SKELETON_MASTERS) },
+        )
+    }
+    private val lockedDoorColor = group("Colors") {
+        color("locked_door_color", "Door Without Key Color", 0xFFFF5555.toInt(), visibleWhen = { shows(DungeonHighlightTarget.DOORS) })
+    }
+    private val openableDoorColor = group("Colors") {
+        color("openable_door_color", "Door With Key Color", 0xFF55FF55.toInt(), visibleWhen = { shows(DungeonHighlightTarget.DOORS) })
+    }
 
     @Volatile
     private var highlights = emptyMap<LivingEntity, DungeonHighlightKind>()
@@ -100,6 +126,8 @@ internal object DungeonHighlights : Feature(
     }
 
     override fun onDisable() = clear()
+
+    private fun shows(target: DungeonHighlightTarget): Boolean = target.label in shownTargets.value
 
     private fun clear() {
         highlights = emptyMap()
@@ -128,7 +156,7 @@ internal object DungeonHighlights : Feature(
 
     private fun updateDoors(event: ClientTickEvent) {
         val progress = DungeonState.progress ?: return
-        if (DungeonState.runFinished || !doorHighlight.value || progress.bossEntered) {
+        if (DungeonState.runFinished || !shows(DungeonHighlightTarget.DOORS) || progress.bossEntered) {
             doors = emptyMap()
             return
         }
@@ -157,9 +185,7 @@ internal object DungeonHighlights : Feature(
     private fun scan(event: ClientTickEvent) {
         syncRun()
         updateDoors(event)
-        if (!highlightStarred.value && !highlightMinibosses.value && !highlightKeys.value && !highlightBats.value &&
-            !highlightSkeletonMasters.value
-        ) {
+        if (DungeonHighlightTarget.entries.none { it != DungeonHighlightTarget.DOORS && shows(it) }) {
             highlights = emptyMap()
             return
         }
@@ -175,14 +201,14 @@ internal object DungeonHighlights : Feature(
         }
         val nearbyEntities = nearby.toHashSet()
         names.keys.retainAll(nearbyEntities)
-        val mobs = nearby.filterNot { it is ArmorStand }
+        val mobs = nearby.filterNot { it is ArmorStand || it.isInvisible }
         val columns = mobs.filterNot { it is Bat }.groupBy { MobColumn(column(it.x), column(it.z)) }
         val found = mutableMapOf<LivingEntity, DungeonHighlightKind>()
         for (mob in mobs) {
             val kind = when {
                 mob is Bat -> if (SecretWaypointLogic.isSecretBat(mob.maxHealth)) DungeonHighlightKind.BAT else continue
-                mob.type === EntityTypes.ENDERMAN -> DungeonHighlightKind.FEL
-                highlightMinibosses.value && classify(mob, mob.displayName) == DungeonHighlightKind.MINIBOSS -> DungeonHighlightKind.MINIBOSS
+                shows(DungeonHighlightTarget.MINIBOSSES) && classify(mob, mob.displayName) == DungeonHighlightKind.MINIBOSS ->
+                    DungeonHighlightKind.MINIBOSS
                 else -> continue
             }
             if (isShown(kind)) found[mob] = kind
@@ -196,7 +222,7 @@ internal object DungeonHighlights : Feature(
                     announceKey(stand, kind)
                     stand
                 }
-                else -> findMob(stand, kind, nearbyEntities, columns) ?: stand
+                else -> findMob(stand, kind, nearbyEntities, columns) ?: continue
             }
             val previous = found[target]
             if (previous == null || kind.priority > previous.priority) found[target] = kind
@@ -219,7 +245,9 @@ internal object DungeonHighlights : Feature(
         fun matchesKind(mob: LivingEntity) = kind != DungeonHighlightKind.FEL || mob.type === EntityTypes.ENDERMAN
 
         val vehicle = stand.vehicle as? LivingEntity
-        if (vehicle != null && vehicle in nearby && vehicle !is ArmorStand && vehicle !is Bat && matchesKind(vehicle)) return vehicle
+        if (vehicle != null && vehicle in nearby && vehicle !is ArmorStand && vehicle !is Bat && !vehicle.isInvisible &&
+            matchesKind(vehicle)
+        ) return vehicle
 
         var closest: LivingEntity? = null
         var bestDistance = Double.POSITIVE_INFINITY
@@ -247,11 +275,11 @@ internal object DungeonHighlights : Feature(
     private fun column(coordinate: Double): Int = Mth.floor(coordinate) shr 2
 
     private fun isShown(kind: DungeonHighlightKind): Boolean = when (kind) {
-        DungeonHighlightKind.STARRED, DungeonHighlightKind.FEL -> highlightStarred.value
-        DungeonHighlightKind.MINIBOSS -> highlightMinibosses.value
-        DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> highlightKeys.value
-        DungeonHighlightKind.BAT -> highlightBats.value
-        DungeonHighlightKind.SKELETON_MASTER -> highlightSkeletonMasters.value || highlightStarred.value
+        DungeonHighlightKind.STARRED, DungeonHighlightKind.FEL -> shows(DungeonHighlightTarget.STARRED)
+        DungeonHighlightKind.MINIBOSS -> shows(DungeonHighlightTarget.MINIBOSSES)
+        DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> shows(DungeonHighlightTarget.KEYS)
+        DungeonHighlightKind.BAT -> shows(DungeonHighlightTarget.BATS)
+        DungeonHighlightKind.SKELETON_MASTER -> shows(DungeonHighlightTarget.SKELETON_MASTERS) || shows(DungeonHighlightTarget.STARRED)
     }
 
     private fun tint(kind: DungeonHighlightKind): Int = ARGB.opaque(when (kind) {
@@ -260,7 +288,8 @@ internal object DungeonHighlights : Feature(
         DungeonHighlightKind.WITHER_KEY -> keyColor.value
         DungeonHighlightKind.BLOOD_KEY -> bloodKeyColor.value
         DungeonHighlightKind.BAT -> batColor.value
-        DungeonHighlightKind.SKELETON_MASTER -> if (highlightSkeletonMasters.value) skeletonMasterColor.value else starredColor.value
+        DungeonHighlightKind.SKELETON_MASTER ->
+            if (shows(DungeonHighlightTarget.SKELETON_MASTERS)) skeletonMasterColor.value else starredColor.value
     })
 
     private fun announceKey(stand: ArmorStand, kind: DungeonHighlightKind) {
@@ -302,6 +331,7 @@ internal object DungeonHighlights : Feature(
                         WorldRenderUtil.emitBox(this, AABB.ofSize(center, 0.8, 0.8, 0.8), color, keyFill)
                     }
                     else -> {
+                        if (entity.isInvisible) continue
                         val bounds = entity.interpolatedBox(event.tickDelta, inflate = 0.06)
                         WorldRenderUtil.emitBox(this, bounds, color, if (fill) ColorUtil.withAlpha(color, 0x24) else 0)
                     }

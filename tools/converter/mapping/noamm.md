@@ -66,7 +66,7 @@ Room Alerts: mapped -> room_info.room_cleared_alert, room_secrets_alert
   not mapped: Display Time, hud position (gsm shows a title)
 Salvage Overlay: mapped -> dungeon_item_helpers.salvage_highlight, highlight_color
   not mapped: 50% quality color
-Score Calculator: mapped -> dungeon_score, paul, hide_in_boss, alert_s, alert_s_plus, message_s, message_s_plus, party_chat, score hud position; mimic_detector, party_chat, bat_alerts
+Score Calculator: mapped -> dungeon_score, hide_in_boss, alert_s, alert_s_plus, message_s, message_s_plus, party_chat, score hud position; mimic_detector, party_chat, bat_alerts
   newly mapped: bundle switch -> dungeon_score.alert_time (noamm always prints the milestone time in chat)
   newly mapped: Message / Message (300) -> message_s / message_s_plus when only the party message is on
   fixed: 270/300 score message alone now turns the gsm alert on, gsm only sends party chat with the alert
@@ -166,7 +166,7 @@ Warp Shortcuts (old module): mapped -> shortcuts.warp_commands
 
 ## misc
 
-Arrow Fix: mapped -> arrow_fix
+Arrow Fix: mapped -> client_tweaks, client_tweaks.arrow_fix
 Auto Sprint: not mapped: gsm has no auto sprint
 Block Overlay: mapped -> block_overlay, style, fill_color, stroke_color, line_width
   not mapped: Phase, Hide with Etherwarp
@@ -198,8 +198,8 @@ Scrollable Tooltip, No Cursor Reset (old modules): mapped -> input_tweaks.scroll
 ## visual
 
 Animations: mapped -> viewmodel, scale, ignore_haste, no_hand_sway
-  newly mapped: X/Y/Z -> offset_x/y/z, Rotation X/Y/Z -> rotate_x/y/z, Swing Speed -> swing_speed (e^value, gsm stores a multiplier)
-  not mapped: swingX/Y/Z, Disable Equip Animation, Disable Swing Animation, Terminator Only
+  newly mapped: X/Y/Z -> offset_x/y/z, Rotation X/Y/Z -> rotate_x/y/z, Swing Speed -> swing_speed (e^value, gsm stores a multiplier), swingX/Y/Z -> swing_x/y/z
+  not mapped: Disable Equip Animation, Disable Swing Animation, Terminator Only
 Arrow Poison: mapped -> quiver_hud.arrow_poison, hud position
   fixed: now also switches quiver_hud on (the feature starts off)
 Blessing Display: mapped -> blessings_hud, shown, five colors, hud position
@@ -220,8 +220,8 @@ Party HUD: not mapped: no gsm equivalent
 Pet Display: mapped (sub toggles only) -> pet_hud, show_level, pet_extras.active_highlight, hud position
   not mapped: Pet Name, Pet Item, Pet Skin, Auto Pet Title, Dungeons Only, Highlight Color
 Pet Menu: not mapped: replaces the pets menu with a wheel, gsm's pet wheel is opened by its own key from favourites
-Player HUD: newly mapped (sub toggles only) -> actionbar_hud from Elements Health, Defense, Mana
-  newly mapped: Hide from Actionbar Health, Defense, Mana -> actionbar_hud while one of those three elements is shown (gsm hides the action bar text its hud replaces)
+Player HUD: newly mapped (sub toggles only) -> status_bars, status_bars.bars "Stats Text" from Elements Health, Defense, Mana
+  newly mapped: Hide from Actionbar Health, Defense, Mana -> status_bars.hide "Action Bar Stats" while one of those three elements is shown (gsm hides the action bar text its hud replaces)
   not mapped: Overflow Mana, Vitality, Effective HP, Speed elements, the other action bar hiders, Hide Food/Health/Armor bar, per stat hud positions
 Player Opacity: not mapped: no gsm equivalent
 Render Optimizer: mapped (sub toggles only) -> no_render falling_blocks, lightning, dying_mobs, exp_orbs, entity_fire; dungeon_cleanup.hide_non_star_nametags

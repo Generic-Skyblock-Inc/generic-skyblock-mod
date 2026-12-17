@@ -25,35 +25,11 @@ import net.minecraft.world.entity.projectile.FireworkRocketEntity
 
 @GsmFeature
 internal object NoRender : Feature("no_render", "No Render", "hides visual clutter", Category.RENDER) {
-    private val fireOverlay = group("Overlays") { toggle("fire_overlay", "Hide Fire Overlay") }
-    private val lowFire = group("Overlays") { toggle("low_fire", "Low Fire Overlay") }
-    private val statusEffects = group("Overlays") { toggle("status_effects", "Hide Status Effect Icons") }
-    private val hurtCam = group("Overlays") { toggle("hurt_cam", "No Hurt Cam") }
-    private val nausea = group("Overlays") { toggle("nausea", "Hide Nausea and Portal Wobble") }
-    private val blindness = group("Overlays") { toggle("blindness", "Hide Blindness") }
-    private val darkness = group("Overlays") { toggle("darkness", "Hide Darkness") }
-    private val waterOverlay = group("Overlays") { toggle("water_overlay", "Hide Underwater Overlay") }
-    private val instantWaterFog = group("Overlays") { toggle("instant_water_fog", "Instant Water Fog").describedAs("no underwater fog fade in") }
-    private val netherFogDarkening = group("Overlays") { toggle("nether_fog_darkening", "No Nether Fog Darkening") }
-    private val inWallOverlay = group("Overlays") { toggle("in_wall_overlay", "Hide in Wall Overlay") }
-    private val heldItemName = group("Overlays") { toggle("held_item_name", "Hide Held Item Name") }
-    private val ownArmor = group("Armor") { toggle("own_armor", "Hide Own Armor") }
-    private val othersArmor = group("Armor") { toggle("others_armor", "Hide Other Players Armor") }
-    private val stuckArrows = group("Armor") { toggle("stuck_arrows", "Hide Stuck Arrows and Stingers") }
-    private val lightning = group("World") { toggle("lightning", "Hide Lightning") }
-    private val explosions = group("World") { toggle("explosions", "Hide Explosions") }
-    private val expOrbs = group("World") { toggle("exp_orbs", "Hide Exp Orbs") }
-    private val fallingBlocks = group("World") { toggle("falling_blocks", "Hide Falling Blocks") }
-    private val fireworks = group("World") { toggle("fireworks", "Hide Fireworks") }
-    private val dyingMobs = group("World") { toggle("dying_mobs", "Hide Dying Mobs") }
-    private val entityFire = group("World") { toggle("entity_fire", "Hide Fire on Entities") }
-    private val fireParticles = group("Particles") { toggle("fire_particles", "Hide Flame and Smoke Particles") }
-    private val portalParticles = group("Particles") { toggle("portal_particles", "Hide Portal Particles") }
-    private val emptyTooltips = group("Menus") { toggle("empty_tooltips", "Hide Blank Tooltips").describedAs("menu filler like glass panes") }
-    private val inventoryEffects = group("Menus") { toggle("inventory_effects", "Hide Effects in Inventory") }
-    private val recipeBookButton = group("Menus") { toggle("recipe_book_button", "Hide Recipe Book Button") }
-    private val tutorialToasts = group("Toasts") { toggle("tutorial_toasts", "Hide Tutorial and Recipe Toasts") }
-    private val chatWarningToast = group("Toasts") { toggle("chat_warning_toast", "Hide Insecure Chat Toast") }
+    private val overlays = multiSelect("overlays", "Overlays", NoRenderOverlay.entries.map(NoRenderOverlay::label))
+    private val players = multiSelect("players", "Players", NoRenderPlayer.entries.map(NoRenderPlayer::label))
+    private val world = multiSelect("world", "World", NoRenderWorld.entries.map(NoRenderWorld::label))
+    private val particles = multiSelect("particles", "Particles", NoRenderParticle.entries.map(NoRenderParticle::label))
+    private val menus = multiSelect("menus", "Menus", NoRenderMenu.entries.map(NoRenderMenu::label))
     private val explosionParticles = setOf(
         ParticleTypes.EXPLOSION, ParticleTypes.EXPLOSION_EMITTER, ParticleTypes.GUST, ParticleTypes.GUST_EMITTER_LARGE,
     )
@@ -68,84 +44,91 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
         GsmMod.events.subscribe<EntityRenderCheck>(enabledCheck = { enabled }) { check ->
             val entity = check.entity
             val hidden = when (entity) {
-                is LightningBolt -> lightning.value
-                is ExperienceOrb -> expOrbs.value
-                is FallingBlockEntity -> fallingBlocks.value
-                is FireworkRocketEntity -> fireworks.value
+                is LightningBolt -> hides(NoRenderWorld.LIGHTNING)
+                is ExperienceOrb -> hides(NoRenderWorld.EXP_ORBS)
+                is FallingBlockEntity -> hides(NoRenderWorld.FALLING_BLOCKS)
+                is FireworkRocketEntity -> hides(NoRenderWorld.FIREWORKS)
                 is Player -> false
-                is LivingEntity -> dyingMobs.value && entity.isDeadOrDying
+                is LivingEntity -> hides(NoRenderWorld.DYING_MOBS) && entity.isDeadOrDying
                 else -> false
             }
             if (hidden) check.hide()
         }
-        GsmMod.events.subscribe<TooltipEvent>(priority = TOOLTIP_PRIORITY, enabledCheck = { enabled && emptyTooltips.value }) { event ->
+        GsmMod.events.subscribe<TooltipEvent>(priority = TOOLTIP_PRIORITY, enabledCheck = { hides(NoRenderMenu.BLANK_TOOLTIPS) }) { event ->
             if (GsmMod.skyBlock.inSkyBlock && isBlankTooltip(event.lines.map { it.string })) event.lines.clear()
         }
         GsmMod.events.subscribe<ParticleSpawnCheck>(enabledCheck = { enabled }) { check ->
             val type = check.particle.type
-            val hidden = (explosions.value && type in explosionParticles) ||
-                (fireParticles.value && type in flameParticles) ||
-                (portalParticles.value && type in portalParticleTypes)
+            val hidden = (hides(NoRenderParticle.EXPLOSIONS) && type in explosionParticles) ||
+                (hides(NoRenderParticle.FLAME_AND_SMOKE) && type in flameParticles) ||
+                (hides(NoRenderParticle.PORTAL) && type in portalParticleTypes)
             if (hidden) check.cancel()
         }
     }
 
-    @JvmStatic
-    fun hidesFireOverlay(): Boolean = enabled && fireOverlay.value
+    private fun hides(option: NoRenderOverlay): Boolean = enabled && option.label in overlays.value
+
+    private fun hides(option: NoRenderPlayer): Boolean = enabled && option.label in players.value
+
+    private fun hides(option: NoRenderWorld): Boolean = enabled && option.label in world.value
+
+    private fun hides(option: NoRenderParticle): Boolean = enabled && option.label in particles.value
+
+    private fun hides(option: NoRenderMenu): Boolean = enabled && option.label in menus.value
 
     @JvmStatic
-    fun fireOverlayDrop(): Float = if (enabled && lowFire.value) LOW_FIRE_DROP else 0f
+    fun hidesFireOverlay(): Boolean = hides(NoRenderOverlay.FIRE)
 
     @JvmStatic
-    fun hidesStatusEffects(): Boolean = enabled && statusEffects.value
+    fun fireOverlayDrop(): Float = if (hides(NoRenderOverlay.LOWER_FIRE)) LOW_FIRE_DROP else 0f
 
     @JvmStatic
-    fun hidesHurtCam(): Boolean = enabled && hurtCam.value
+    fun hidesStatusEffects(): Boolean = hides(NoRenderOverlay.STATUS_EFFECTS)
 
     @JvmStatic
-    fun hidesNausea(): Boolean = enabled && nausea.value
+    fun hidesHurtCam(): Boolean = hides(NoRenderOverlay.HURT_CAM)
 
     @JvmStatic
-    fun hidesBlindness(): Boolean = enabled && blindness.value
+    fun hidesNausea(): Boolean = hides(NoRenderOverlay.NAUSEA)
 
     @JvmStatic
-    fun hidesDarkness(): Boolean = enabled && darkness.value
+    fun hidesBlindness(): Boolean = hides(NoRenderOverlay.BLINDNESS)
 
     @JvmStatic
-    fun hidesWaterOverlay(): Boolean = enabled && waterOverlay.value
+    fun hidesDarkness(): Boolean = hides(NoRenderOverlay.DARKNESS)
 
     @JvmStatic
-    fun instantWaterFog(): Boolean = enabled && instantWaterFog.value
+    fun hidesWaterOverlay(): Boolean = hides(NoRenderOverlay.UNDERWATER)
 
     @JvmStatic
-    fun noNetherFogDarkening(): Boolean = enabled && netherFogDarkening.value
+    fun instantWaterFog(): Boolean = hides(NoRenderOverlay.WATER_FOG_FADE)
 
     @JvmStatic
-    fun hidesInWallOverlay(): Boolean = enabled && inWallOverlay.value
+    fun noNetherFogDarkening(): Boolean = hides(NoRenderOverlay.NETHER_FOG_DARKENING)
 
     @JvmStatic
-    fun hidesHeldItemName(): Boolean = enabled && heldItemName.value
+    fun hidesInWallOverlay(): Boolean = hides(NoRenderOverlay.IN_WALL)
 
     @JvmStatic
-    fun hidesStuckArrows(): Boolean = enabled && stuckArrows.value
+    fun hidesHeldItemName(): Boolean = hides(NoRenderOverlay.HELD_ITEM_NAME)
 
     @JvmStatic
-    fun hidesEntityFire(): Boolean = enabled && entityFire.value
+    fun hidesStuckArrows(): Boolean = hides(NoRenderPlayer.STUCK_ARROWS)
 
     @JvmStatic
-    fun hidesInventoryEffects(): Boolean = enabled && inventoryEffects.value
+    fun hidesEntityFire(): Boolean = hides(NoRenderWorld.ENTITY_FIRE)
 
     @JvmStatic
-    fun hidesRecipeBookButton(): Boolean = enabled && recipeBookButton.value
+    fun hidesInventoryEffects(): Boolean = hides(NoRenderMenu.INVENTORY_EFFECTS)
 
     @JvmStatic
-    fun hidesToast(toast: Toast): Boolean {
-        if (!enabled) return false
-        return when (toast) {
-            is TutorialToast, is RecipeToast -> tutorialToasts.value
-            is SystemToast -> chatWarningToast.value && toast.token == SystemToast.SystemToastId.UNSECURE_SERVER_WARNING
-            else -> false
-        }
+    fun hidesRecipeBookButton(): Boolean = hides(NoRenderMenu.RECIPE_BOOK_BUTTON)
+
+    @JvmStatic
+    fun hidesToast(toast: Toast): Boolean = when (toast) {
+        is TutorialToast, is RecipeToast -> hides(NoRenderMenu.TUTORIAL_TOASTS)
+        is SystemToast -> hides(NoRenderMenu.INSECURE_CHAT_TOAST) && toast.token == SystemToast.SystemToastId.UNSECURE_SERVER_WARNING
+        else -> false
     }
 
     @JvmStatic
@@ -153,13 +136,57 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
         if (!enabled || state !is AvatarRenderState || state.isInvisible) return false
         val client = Minecraft.getInstance()
         val ownId = client.player?.id
-        if (state.id == ownId) return ownArmor.value
-        if (!othersArmor.value) return false
+        if (state.id == ownId) return hides(NoRenderPlayer.OWN_ARMOR)
+        if (!hides(NoRenderPlayer.OTHERS_ARMOR)) return false
         val entity = client.level?.getEntity(state.id) as? Player ?: return false
         return entity.uuid.version() == REAL_PLAYER_UUID_VERSION
     }
 
     private const val REAL_PLAYER_UUID_VERSION = 4
+}
+
+internal enum class NoRenderOverlay(val label: String) {
+    FIRE("Fire"),
+    LOWER_FIRE("Lower Fire"),
+    STATUS_EFFECTS("Status Effect Icons"),
+    HURT_CAM("Hurt Cam"),
+    NAUSEA("Nausea and Portal Wobble"),
+    BLINDNESS("Blindness"),
+    DARKNESS("Darkness"),
+    UNDERWATER("Underwater"),
+    WATER_FOG_FADE("Water Fog Fade"),
+    NETHER_FOG_DARKENING("Nether Fog Darkening"),
+    IN_WALL("In Wall"),
+    HELD_ITEM_NAME("Held Item Name"),
+}
+
+internal enum class NoRenderPlayer(val label: String) {
+    OWN_ARMOR("Own Armor"),
+    OTHERS_ARMOR("Other Players Armor"),
+    STUCK_ARROWS("Stuck Arrows and Stingers"),
+}
+
+internal enum class NoRenderWorld(val label: String) {
+    LIGHTNING("Lightning"),
+    EXP_ORBS("Exp Orbs"),
+    FALLING_BLOCKS("Falling Blocks"),
+    FIREWORKS("Fireworks"),
+    DYING_MOBS("Dying Mobs"),
+    ENTITY_FIRE("Fire on Entities"),
+}
+
+internal enum class NoRenderParticle(val label: String) {
+    EXPLOSIONS("Explosions"),
+    FLAME_AND_SMOKE("Flame and Smoke"),
+    PORTAL("Portal"),
+}
+
+internal enum class NoRenderMenu(val label: String) {
+    BLANK_TOOLTIPS("Blank Tooltips"),
+    INVENTORY_EFFECTS("Effects in Inventory"),
+    RECIPE_BOOK_BUTTON("Recipe Book Button"),
+    TUTORIAL_TOASTS("Tutorial and Recipe Toasts"),
+    INSECURE_CHAT_TOAST("Insecure Chat Toast"),
 }
 
 internal fun isBlankTooltip(lines: List<String>): Boolean = lines.all { stripFormatting(it).isBlank() }

@@ -48,11 +48,16 @@ internal enum class FishingArea(
             TrackedCreature("Wiki Tiki", CatchScope.HOTSPOT),
         ),
         listOf(TrackedDrop("Tiki Mask", "Wiki Tiki")),
-        extraIslands = setOf(SkyBlockIsland.HUB),
+        extraIslands = setOf(
+            SkyBlockIsland.HUB, SkyBlockIsland.BACKWATER_BAYOU, SkyBlockIsland.JERRYS_WORKSHOP, SkyBlockIsland.LOTUS_ATOLL,
+            SkyBlockIsland.THE_PARK, SkyBlockIsland.TORRHUS_CANYON,
+        ),
     );
 
     companion object {
-        fun of(island: SkyBlockIsland): FishingArea? = entries.firstOrNull { it.island == island || island in it.extraIslands }
+        fun of(island: SkyBlockIsland): FishingArea? = on(island).firstOrNull()
+
+        fun on(island: SkyBlockIsland): List<FishingArea> = entries.filter { it.island == island || island in it.extraIslands }
     }
 }
 
@@ -101,7 +106,7 @@ internal object AreaTracking {
 
 internal object FishingTrackerParsers {
     private val treasure = Regex("""(?:[⛃♪\p{Co}]\s*)?(GOOD|GREAT|OUTSTANDING|MUSICAL)(?: JUNK)? CATCH!\s*(.*)""")
-    private val rareDrop = Regex("""(?:VERY |CRAZY )?RARE DROP!\s+(.+?)(?:\s+x[\d,]+)?(?:\s+\(\+[\d,.]+%? .*?Magic Find\))?""")
+    private val rareDrop = Regex("""(?:VERY |CRAZY )?RARE DROP!\s+(.+?)(?:\s+x[\d,]+)?(?:\s+\(\+[\d,.]+%?\s*[✯\uE01A]?\s*Magic Find\))?""")
     private val dye = Regex("""(?:SUPER )?WOW! (.+?) (?:found|lootshared)(?: an?)? (.+? Dye)(?: #[\d,]+)?!.*""")
     private val rank = Regex("""^\[[^]]+]\s*""")
     const val MAGMA_CORE = "Magma Core"

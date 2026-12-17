@@ -3,8 +3,8 @@ package dev.gsm.features.crimson
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.stripFormatting
-import java.util.Locale
 
 internal object MatriarchPearls {
     const val AREA = "Belly of the Beast"
@@ -56,13 +56,11 @@ internal class AshfangTimers {
 
         fun isAshfangMob(name: String): Boolean = "Ashfang " in stripFormatting(name)
 
-        fun freezeLine(remainingMs: Long): HudLine = HudText.line("Ashfang freeze", "${seconds(remainingMs)}s", HudText.BAD)
+        fun freezeLine(remainingMs: Long): HudLine = HudText.line("Ashfang freeze", formatSecondsTenths(remainingMs), HudText.BAD)
 
         fun resetLine(remainingMs: Long): HudLine =
-            if (remainingMs > 0) HudText.line("Ashfang reset", "${seconds(remainingMs)}s", HudText.AQUA)
+            if (remainingMs > 0) HudText.line("Ashfang reset", formatSecondsTenths(remainingMs), HudText.AQUA)
             else HudText.line("Ashfang reset", "now", HudText.WARN)
-
-        private fun seconds(ms: Long): String = String.format(Locale.ROOT, "%.1f", ms / 1000.0)
     }
 }
 

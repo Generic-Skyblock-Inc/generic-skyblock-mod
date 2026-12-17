@@ -39,15 +39,15 @@ import java.io.IOException
 
 internal class SlayerQuest(
     private val wanted: () -> Boolean,
-    private val questWarning: Setting<Boolean>,
-    private val bossSoonAlert: Setting<Boolean>,
+    private val questWarning: () -> Boolean,
+    private val bossSoonAlert: () -> Boolean,
     private val bossSoonPercent: Setting<Double>,
-    private val cocoonAlert: Setting<Boolean>,
-    private val killTimes: Setting<Boolean>,
-    private val spawnTimes: Setting<Boolean>,
-    private val maddoxOnFail: Setting<Boolean>,
-    private val maddoxOnKill: Setting<Boolean>,
-    private val rewardHighlight: Setting<Boolean>,
+    private val cocoonAlert: () -> Boolean,
+    private val killTimes: () -> Boolean,
+    private val spawnTimes: () -> Boolean,
+    private val maddoxOnFail: () -> Boolean,
+    private val maddoxOnKill: () -> Boolean,
+    private val rewardHighlight: () -> Boolean,
 ) {
     private val logger = LoggerFactory.getLogger(SlayerQuest::class.java)
     private val store by lazy { SlayerTimesStore(with(GsmPaths.default) { resolveFile(slayerTimesFile) }) }
@@ -122,12 +122,12 @@ internal class SlayerQuest(
         trackKills { spawned = tracker.scoreboard(next, now) }
         val quest = tracker.quest ?: return
         lastQuestBoss = quest.boss
-        if (spawned && spawnTimes.value) {
+        if (spawned && spawnTimes()) {
             tracker.lastSpawnTime?.let { ClientFeedback.sendClientMessage(SlayerQuestLogic.spawnMessage(quest.boss, it)) }
         }
         val progress = quest.progress?.let(SlayerQuestLogic::progress) ?: return
         spawnEstimate.update(progress)
-        if (spawnSoon.update(progress, bossSoonPercent.value / 100.0) && bossSoonAlert.value) {
+        if (spawnSoon.update(progress, bossSoonPercent.value / 100.0) && bossSoonAlert()) {
             ClientFeedback.sendTitle("boss spawning soon", quest.boss, stay = 30)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
         }
@@ -141,22 +141,22 @@ internal class SlayerQuest(
 
     private fun onKill() {
         val boss = tracker.quest?.boss ?: lastQuestBoss ?: return
-        if (tracker.bossCocooned && cocoonAlert.value) {
+        if (tracker.bossCocooned && cocoonAlert()) {
             ClientFeedback.sendTitle("boss cocooned", "hatches in 5s", stay = 30)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 1.6f)
         }
         val killMs = tracker.lastKill
         val record = killMs?.let { time -> activeBests()?.record(boss, time)?.also { saveBests() } }
-        if (!killTimes.value) return
+        if (!killTimes()) return
         SlayerQuestLogic.killMessage(boss, killMs, tracker.lastQuestTime, record)?.let(ClientFeedback::sendClientMessage)
     }
 
     private fun callMaddox(plain: String) {
         if (GsmMod.skyBlock.island == SkyBlockIsland.RIFT) return
-        if (maddoxOnFail.value && SlayerHelpersLogic.isQuestFailure(plain)) {
+        if (maddoxOnFail() && SlayerHelpersLogic.isQuestFailure(plain)) {
             ClientFeedback.sendClickable("quest failed, click to call maddox", SlayerHelpersLogic.MADDOX_COMMAND)
         }
-        if (maddoxOnKill.value && SlayerHelpersLogic.isQuestComplete(plain)) {
+        if (maddoxOnKill() && SlayerHelpersLogic.isQuestComplete(plain)) {
             ClientFeedback.sendClickable("quest complete, click to call maddox", SlayerHelpersLogic.MADDOX_COMMAND)
         }
     }
@@ -173,7 +173,7 @@ internal class SlayerQuest(
     }
 
     private fun checkQuest(entity: Entity) {
-        if (!questWarning.value || !GsmMod.skyBlock.inSkyBlock) return
+        if (!questWarning() || !GsmMod.skyBlock.inSkyBlock) return
         val areaFamily = SlayerHelpersLogic.areaFamily(GsmMod.skyBlock.area) ?: return
         if (mobFamily(entity) != areaFamily) return
         val questFamily = SlayerFight.questFamily
@@ -189,7 +189,7 @@ internal class SlayerQuest(
         awaitingQuestSinceMs = if (SlayerFight.awaitingNextQuest) awaitingQuestSinceMs ?: now else null
         val level = client.level ?: return
         val player = client.player ?: return
-        if (!questWarning.value || !GsmMod.skyBlock.inSkyBlock || SlayerHelpersLogic.areaFamily(GsmMod.skyBlock.area) == null) return
+        if (!questWarning() || !GsmMod.skyBlock.inSkyBlock || SlayerHelpersLogic.areaFamily(GsmMod.skyBlock.area) == null) return
         val range = SlayerHelpersLogic.QUEST_WARNING_RANGE
         checkNearbyHits(player, level.getEntitiesOfClass(LivingEntity::class.java, player.boundingBox.inflate(range)) {
             it !== player && it.isAlive && it !is ArmorStand
@@ -204,7 +204,7 @@ internal class SlayerQuest(
     }
 
     fun renderRewards(event: ContainerRenderEvent.BeforeSlots) {
-        if (!tracking || !rewardHighlight.value || !GsmMod.skyBlock.inSkyBlock) return
+        if (!tracking || !rewardHighlight() || !GsmMod.skyBlock.inSkyBlock) return
         if (!SlayerHelpersLogic.isRewardsMenu(event.screen.title.string)) return
         for (slot in event.screen.chestSlots()) {
             if (slot.item.isEmpty) continue

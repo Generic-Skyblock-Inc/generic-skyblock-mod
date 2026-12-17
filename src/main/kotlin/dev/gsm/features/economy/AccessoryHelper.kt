@@ -11,6 +11,8 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AccessoryHelperLogic.Owned
+import dev.gsm.features.inventory.ProfileScoped
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawSidePanel
 import dev.gsm.util.formatCoins
@@ -31,14 +33,10 @@ internal object AccessoryHelper : Feature(
 
     private val maxSuggestions = slider("max_suggestions", "Suggestions", 10.0, 1.0..25.0)
 
-    private val store by lazy {
-        EconomyStore(
-            { with(GsmPaths.default) { resolveFile(accessoriesFile) } },
-            MapSerializer(Int.serializer(), ListSerializer(Owned.serializer())),
-            emptyMap(),
-        )
+    private val profiles = ProfileScoped.tracked("accessories") { uuid, profile ->
+        val path = GsmPaths.default.run { profileFile(uuid.toString(), profile, "accessories", "accessories", resolveFile(accessoriesFile)) }
+        EconomyValue(path, MapSerializer(Int.serializer(), ListSerializer(Owned.serializer())), emptyMap())
     }
-    private var pages: Map<Int, List<Owned>>? = null
     private var accessoryCache: Pair<NeuRepoIndex, Pair<List<AccessoryHelperLogic.Accessory>, Map<String, String>>>? = null
     private var summaryKey: Any? = null
     private var panel: List<Component> = emptyList()
@@ -50,17 +48,16 @@ internal object AccessoryHelper : Feature(
         }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
         action("clear", "Clear Saved Accessories") {
-            pages = emptyMap()
-            store.save(emptyMap())
+            val saved = profiles.writable ?: return@action ClientFeedback.sendClientMessage("profile not detected yet")
+            saved.update(emptyMap())
             summaryKey = null
         }
     }
 
-    private fun owned(): Map<Int, List<Owned>> = pages ?: store.load().also { pages = it }
-
     private fun update(screen: AbstractContainerScreen<*>?) {
         val page = screen?.let { AccessoryHelperLogic.bagPage(it.title.string) }
-        if (screen == null || page == null) {
+        val saved = profiles.current
+        if (screen == null || page == null || saved == null) {
             panel = emptyList()
             summaryKey = null
             return
@@ -72,19 +69,16 @@ internal object AccessoryHelper : Feature(
                 val id = metadata.id ?: return@mapNotNull null
                 AccessoryHelperLogic.accessoryRarity(metadata.lore)?.let { Owned(id, it) }
             }
-            val next = owned().filterKeys { it <= page.pages } + (page.page to items)
-            if (next != pages) {
-                pages = next
-                store.save(next)
-            }
+            profiles.writable?.let { it.update(it.current.filterKeys { number -> number <= page.pages } + (page.page to items)) }
         }
         val index = NeuRepo.index ?: return
         val snapshot = GsmMod.prices.currentSnapshot()
+        val pages = saved.current
         val key = Triple(index, snapshot.snapshotVersion, pages) to maxSuggestions.value
         if (key == summaryKey) return
         summaryKey = key
         val (accessories, families) = accessories(index)
-        val summary = AccessoryHelperLogic.summary(accessories, owned().values.flatten(), families,
+        val summary = AccessoryHelperLogic.summary(accessories, pages.values.flatten(), families,
             { id -> EconomyPrices.buyCost(snapshot, id) }, maxSuggestions.value.toInt())
         panel = panelLines(summary)
     }

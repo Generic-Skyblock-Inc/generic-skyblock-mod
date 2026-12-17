@@ -32,12 +32,12 @@ import kotlin.math.abs
 
 internal class VoidgloomSlayer(
     active: () -> Boolean,
-    private val beaconAlerts: Setting<Boolean>,
+    private val beaconAlerts: () -> Boolean,
     private val beaconColor: Setting<Int>,
-    private val lazerTimer: Setting<Boolean>,
+    private val lazerTimer: () -> Boolean,
 ) : SlayerFightPart(active, setOf(SkyBlockIsland.THE_END)) {
-    private val beaconHighlight = Highlight(Shape.SKULL) { beaconColor.value.takeIf { enabled && beaconAlerts.value } }
-    private val nukekubiHighlight = Highlight(Shape.SKULL) { NUKEKUBI_COLOR.takeIf { enabled && beaconAlerts.value } }
+    private val beaconHighlight = Highlight(Shape.SKULL) { beaconColor.value.takeIf { enabled && beaconAlerts() } }
+    private val nukekubiHighlight = Highlight(Shape.SKULL) { NUKEKUBI_COLOR.takeIf { enabled && beaconAlerts() } }
 
     private data class BeaconScan(val atMs: Long, val center: Vec3, val blocks: Set<BlockPos>)
     private data class LazerTarget(val boss: LivingEntity, val remainingMs: Long)
@@ -58,7 +58,7 @@ internal class VoidgloomSlayer(
     private var lazerTarget: LazerTarget? = null
 
     override fun chat(plain: String) {
-        if (SlayerFight.spawnedAtMs == null || SlayerFight.lastQuestFamily != Family.VOIDGLOOM || !beaconAlerts.value) return
+        if (SlayerFight.spawnedAtMs == null || SlayerFight.lastQuestFamily != Family.VOIDGLOOM || !beaconAlerts()) return
         if (Mechanic.BEACON !in SlayerBossLogic.mechanics(plain, Family.VOIDGLOOM)) return
         val now = nowMs()
         lastGlyphSignalMs = now
@@ -67,7 +67,7 @@ internal class VoidgloomSlayer(
 
     override fun mechanicsScanned(scan: SlayerFight.BossScan) {
         if (scan.family != Family.VOIDGLOOM) return
-        if (!beaconAlerts.value) {
+        if (!beaconAlerts()) {
             clearBeacons()
             return
         }
@@ -184,7 +184,7 @@ internal class VoidgloomSlayer(
             return
         }
         lazerScanDelay = LAZER_SCAN_INTERVAL_TICKS - 1
-        if (family != Family.VOIDGLOOM || !lazerTimer.value) {
+        if (family != Family.VOIDGLOOM || !lazerTimer()) {
             lazer.reset()
             lazerTarget = null
             return
@@ -228,7 +228,7 @@ internal class VoidgloomSlayer(
         WorldRenderUtil.drawGizmos(event.context) {
             val color = ARGB.opaque(beaconColor.value)
             val fill = ColorUtil.withAlpha(color, 0x30)
-            if (beaconAlerts.value) for (pos in beacons) WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, color, fill)
+            if (beaconAlerts()) for (pos in beacons) WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, color, fill)
             lazerShown?.let { (boss, remaining) ->
                 val position: Vec3 = boss.getPosition(event.tickDelta).add(0.0, boss.bbHeight + 1.5, 0.0)
                 WorldRenderUtil.emitDistanceText(this, camera, position.x, position.y, position.z,

@@ -49,7 +49,7 @@ import kotlin.math.ceil
 @GsmFeature
 internal object TrapperHelpers : Feature(
     "trapper_helpers", "Trapper", "finds trevors animal and times the cooldown", Category.FARMING,
-    setOf(SkyBlockIsland.FARMING_ISLANDS),
+    setOf(SkyBlockIsland.FARMING_ISLANDS), defaultEnabled = true,
 ) {
     private val highlight = toggle("highlight_animal", "Highlight Animal", true)
     private val animalColor = color("animal_color", "Animal Color", 0xFF55FF55.toInt())

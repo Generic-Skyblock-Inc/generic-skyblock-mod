@@ -66,7 +66,7 @@ internal object DianaLogic {
     private val coins = Regex("""Wow! You dug out ([\d,]+) coins!""")
     private val treasure = Regex("""(?:(?:(?:VERY|CRAZY) )?RARE DROP!|Wow!) You dug out (?:a |an )?(.+)!""")
     private val justDug = Regex("""[\p{L} ]+! You just dug out (?:a |an )?(.+?)!.*""")
-    private val mobDrop = Regex("""(?:(?:VERY|CRAZY|INSANE) )?RARE DROP! (?:an? )?(.+?)(?: \(\+[\d,.]+% ✯ Magic Find\))?!?""")
+    private val mobDrop = Regex("""(?:(?:VERY|CRAZY|INSANE) )?RARE DROP! (?:an? )?(.+?)(?: \(\+[\d,.]+%? ?[✯\uE01A] Magic Find\))?!?""")
     private val dye = Regex("""WOW! (?:\[[^\]]+] )?(\w{1,16}) found an? Mythological Dye.*""")
     private val death = Regex("""☠ You (?:were killed by .+|died.*|fell .+|burned to death.*|suffocated.*|drowned.*)""")
     private const val CLEARED = "Poof! You have cleared your griffin burrows!"

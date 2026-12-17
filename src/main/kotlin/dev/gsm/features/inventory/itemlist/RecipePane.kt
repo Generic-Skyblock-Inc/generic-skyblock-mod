@@ -13,14 +13,13 @@ import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.LegacyText
 import dev.gsm.util.OverlayButton
 import dev.gsm.ui.skija.UiTheme
-import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
-import net.minecraft.network.chat.TextColor
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
@@ -319,7 +318,7 @@ internal class RecipePane(
 
     private fun legacyColor(formatted: String): Int? {
         val code = colorCode.find(formatted)?.groupValues?.get(1)?.single() ?: return null
-        return ChatFormatting.getByCode(code)?.let(TextColor::fromLegacyFormat)?.let { 0xFF000000.toInt() or it.value }
+        return LegacyText.rgb(code)?.let { 0xFF000000.toInt() or it }
     }
 
     private fun emptyLines(): List<Pair<String, Int>> {

@@ -1,7 +1,6 @@
 package dev.gsm.features.mining
 
 import dev.gsm.GsmMod
-import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.mining.MiningSuiteLogic.Powder
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
@@ -98,18 +97,17 @@ internal object MiningLoot {
     fun powderNamed(name: String): Powder? =
         powderName.matchEntire(name)?.groupValues?.get(1)?.let { label -> Powder.entries.first { it.label.equals(label, true) } }
 
-    fun itemId(name: String, repoId: (String) -> String?): String? {
-        gemstone.matchEntire(name)?.let { match ->
-            val (tier, gem) = match.destructured
-            return "${tier.uppercase()}_${gem.uppercase()}_GEM"
-        }
+    fun itemId(name: String, pricedId: (String) -> String?): String? {
         val candidates = SkyBlockNumbers.candidateMarketIds(name)
         if (name.startsWith(ENCHANTED_BOOK)) return candidates.firstOrNull()
-        return repoId(name) ?: candidates.firstOrNull()
+        return pricedId(name) ?: candidates.firstOrNull()
     }
 
-    fun unitPrice(name: String): Double? = itemId(name) { NeuRepo.index?.itemsNamed(it)?.firstOrNull()?.id }
-        ?.let(GsmMod.prices.currentSnapshot()::unitPrice)
+    fun unitPrice(name: String): Double? {
+        val prices = GsmMod.prices.currentSnapshot()
+        return itemId(name) { SkyBlockNumbers.candidateMarketIds(it).firstOrNull { id -> prices.unitPrice(id) != null } }
+            ?.let(prices::unitPrice)
+    }
 
     fun costPrice(id: String): Double? {
         val prices = GsmMod.prices.currentSnapshot()
@@ -118,9 +116,6 @@ internal object MiningLoot {
 
     private val dropLine = Regex("""(.+?)(?: x([\d,]+))?""")
     private val powderName = Regex("""(Mithril|Gemstone|Glacite) Powder""", RegexOption.IGNORE_CASE)
-    private val gemstone = Regex(
-        """(Rough|Flawed|Fine|Flawless|Perfect) (Ruby|Amethyst|Jade|Sapphire|Amber|Topaz|Jasper|Opal|Aquamarine|Citrine|Onyx|Peridot) Gemstone""",
-    )
     private const val ENCHANTED_BOOK = "Enchanted Book"
     private const val ITEM_INDENT = "    "
     private const val SEPARATOR = '▬'

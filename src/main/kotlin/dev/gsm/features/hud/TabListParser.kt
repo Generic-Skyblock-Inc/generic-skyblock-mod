@@ -24,7 +24,7 @@ internal object TabListParser {
     private const val BOLD = "§l"
     private val playersColumn = Regex("""(?:Players|Coop|Party) \(\d+\)|Island""")
     private val guestsHeader = Regex("""Guests \(\d+\)""")
-    private val infoColumn = Regex("""(?:Account )?Info""")
+    private val infoColumn = Regex("""(?:Account )?Info|(?:Player|Dungeon) Stats""")
     private val eventSections = setOf("Event", "Events", "Election", "Fire Sales", "Fire Sale")
 
     fun parse(entries: List<List<HudSpan>>): List<Section> {

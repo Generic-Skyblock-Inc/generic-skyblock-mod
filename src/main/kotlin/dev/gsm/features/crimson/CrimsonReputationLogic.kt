@@ -77,6 +77,13 @@ internal class DailyBossesStore(path: Path) : JsonStore<DailyBossesData>(
 ) {
     constructor(paths: GsmPaths, uuid: UUID) :
         this(paths.accountFile(uuid.toString(), "crimson-dailies", "crimson-dailies"))
+
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) : this(
+        paths.profileFile(
+            uuid.toString(), profile, "crimson-dailies", "crimson-dailies",
+            paths.accountFile(uuid.toString(), "crimson-dailies", "crimson-dailies"),
+        ),
+    )
 }
 
 internal class ReputationQuestCatalog private constructor(private val locations: Map<String, Position>) {

@@ -87,7 +87,6 @@ internal object ChocolateFactoryLogic {
     private const val DECIMAL = """$INTEGER(?:\.\d+)?"""
     private val balance = Regex("""($INTEGER) Chocolate""")
     private val production = Regex("""(?<![+\d.,])($DECIMAL) Chocolate per second""")
-    private val cost = Regex("""\bCost:?\s+($INTEGER) Chocolate\b""")
     private val status = Regex("""\bStatus: (ACTIVE|INACTIVE)\b""")
     private val towerCharges = Regex("""\bCharges: (\d+)/\d+""")
     private val totalMultiplier = Regex("""\bTotal Multiplier: ($DECIMAL)x\b""")
@@ -114,7 +113,7 @@ internal object ChocolateFactoryLogic {
         val cleanSlots = slots.map { slot ->
             slot.copy(name = stripFormatting(slot.name).trim(), lore = slot.lore.map { stripFormatting(it).trim() })
         }
-        val dashboard = cleanSlots.filter { cost.valueIn(it.lore) == null }
+        val dashboard = cleanSlots.filter { cost(it.lore) == null }
         val dashboardLines = (dashboard.filter { it.index == PRODUCTION_SLOT } + dashboard.filter { it.index != PRODUCTION_SLOT })
             .flatMap { listOf(it.name) + it.lore }
         val chocolate = dashboardLines.firstNotNullOfOrNull { balance.matchEntire(it)?.groupValues?.get(1)?.asDecimal() }
@@ -132,7 +131,7 @@ internal object ChocolateFactoryLogic {
     }
 
     private fun upgrade(slot: SlotLore, production: BigDecimal?, multiplier: BigDecimal?): Upgrade? {
-        val price = cost.valueIn(slot.lore) ?: return null
+        val price = cost(slot.lore) ?: return null
         val flat = flatGain.valuesIn(slot.lore).ifEmpty {
             slot.lore.mapNotNull { bareGain.matchEntire(it)?.groupValues?.get(1)?.asDecimal() }
         }
@@ -145,6 +144,9 @@ internal object ChocolateFactoryLogic {
         }
         return Upgrade(slot.index, price, delta).takeIf { delta.signum() > 0 }
     }
+
+    private fun cost(lore: List<String>): BigDecimal? =
+        GardenMenusLogic.costs(lore).firstOrNull { it.name.equals(CHOCOLATE, ignoreCase = true) }?.count?.toBigDecimal()
 
     private fun increase(values: List<BigDecimal>): BigDecimal = when (values.size) {
         1 -> values.single()
@@ -162,6 +164,7 @@ internal object ChocolateFactoryLogic {
     private fun String.asDecimal(): BigDecimal? = replace(",", "").toBigDecimalOrNull()
 
     private const val PRODUCTION_SLOT = 45
+    private const val CHOCOLATE = "Chocolate"
 }
 
 internal object ChocolateFactoryStatsLogic {

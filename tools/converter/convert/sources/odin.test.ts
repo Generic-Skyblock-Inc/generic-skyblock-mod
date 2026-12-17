@@ -79,8 +79,7 @@ test("odin selectors read as label or as enum constant", () => {
     mod("Invincibility Timer", true, { Show: "When Active" }),
   ]).config;
   assert.equal(labels.spirit_leap.sort, "class");
-  assert.equal(labels.dungeon_puzzles.creeper_beams_filled, true);
-  assert.equal(labels.dungeon_puzzles.boulder_filled, false);
+  assert.equal(labels.dungeon_puzzles.filled_boxes, false);
   assert.equal(labels.dungeon_highlights.filled, true);
   assert.equal(labels.teleport_overlay.box_style, "Both");
   assert.equal(labels.dungeon_map.room_text, "name");
@@ -94,8 +93,7 @@ test("odin selectors read as label or as enum constant", () => {
     mod("Terminals Status", true, { Show: "TermsAndLevers" }),
   ]).config;
   assert.equal(constants.spirit_leap.sort, "alphabetical");
-  assert.equal(constants.dungeon_puzzles.creeper_beams_filled, true);
-  assert.equal(constants.dungeon_puzzles.boulder_filled, true);
+  assert.equal(constants.dungeon_puzzles.filled_boxes, true);
   assert.equal(constants.teleport_overlay.box_style, "Outline");
   assert.equal(constants.invincibility_hud.hide_when_idle, false);
   assert.deepEqual(constants.terminal_progress.waypoint_kinds, ["terminals", "levers"]);
@@ -134,13 +132,12 @@ test("odin settings convert under their old and new names", () => {
   assert.equal(old.blood_camp.watcher_timer, true);
   assert.equal(old.dungeon_score.alert_s_plus, false);
   assert.equal(old.dungeon_score.alert_time, true);
-  assert.equal(old.dungeon_score.paul, true);
   assert.equal(old.dungeon_puzzles.blaze_count, 4);
   assert.equal(old.teleport_overlay.color, 0x7fffaa00);
   assert.equal(old.teleport_overlay.box_style, "Outline");
   assert.equal(old.waypoints.read_chat, false);
   assert.equal(old.secret_clicks.secret_box_color, 0x66ffaa00);
-  assert.equal(old.dungeon_highlights.highlight_keys, true);
+  assert.equal((old.dungeon_highlights.highlights as string[]).includes("Dropped Keys"), true);
   assert.equal(old.dungeon_highlights.key_color, 0xcc000000 | 0);
 
   const current = convertOdin([
@@ -264,8 +261,7 @@ test("odin settings of a module that is off do not switch on gsm behaviour", () 
   assert.equal(c.terminal_times.melody_announce, false);
   assert.equal(c.party_finder.join_stats, false);
   assert.equal(c.kuudra_hitbox.enabled, false);
-  assert.equal(c.actionbar_hud.enabled, true);
-  assert.equal(c.status_bars, undefined);
+  assert.deepEqual(c.status_bars, { enabled: true, bars: ["Stats Text"], hide: ["Action Bar Stats"] });
 });
 
 const shownHud = { relX: 0.01, relY: 0.01, width: 40, height: 9, scale: 1, enabled: true };
@@ -314,8 +310,7 @@ test("odin modules that only feed a gsm sub setting switch its feature on too", 
   assert.deepEqual(c.dungeon_timer_huds, { enabled: true, requeue_cooldown: true, spring_boots: true });
   assert.equal(c.auto_requeue.enabled, false);
   assert.deepEqual(c.room_info, { enabled: true, room_cleared_alert: false, room_info: true });
-  assert.equal(c.player_secrets.enabled, true);
-  assert.deepEqual(c.run_summary, { enabled: true, parts: ["Secrets per Player"] });
+  assert.deepEqual(c.run_summary, { enabled: true, player_secrets: true, parts: ["Secrets per Player"] });
   assert.deepEqual(c.party_finder, { enabled: true, join_stats: true });
   assert.deepEqual(c.client_tweaks, { enabled: true, camera: true, skip_front_camera: true });
   assert.deepEqual(c.input_tweaks, { enabled: true, save_cursor: true, cursor_window: 150 });

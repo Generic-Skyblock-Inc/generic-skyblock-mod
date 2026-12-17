@@ -1,6 +1,5 @@
 package dev.gsm.features.farming
 
-import dev.gsm.core.config.Setting
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -15,11 +14,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.sounds.SoundEvents
 
 internal class PestAlerts(
-    val spawn: Setting<Boolean>,
-    val highPests: Setting<Boolean>,
-    val cooldown: Setting<Boolean>,
-    val sprayExpired: Setting<Boolean>,
-    val cropFever: Setting<Boolean>,
+    val spawn: () -> Boolean,
+    val highPests: () -> Boolean,
+    val cooldown: () -> Boolean,
+    val sprayExpired: () -> Boolean,
+    val cropFever: () -> Boolean,
 )
 
 internal class PestTracker(private val alerts: PestAlerts) {
@@ -48,13 +47,13 @@ internal class PestTracker(private val alerts: PestAlerts) {
         val clean = stripFormatting(plain).trim()
         if (PestExtrasLogic.isCropFeverStart(clean)) {
             cropFeverUntil = now + PestExtrasLogic.CROP_FEVER_MS
-            if (alerts.cropFever.value) {
+            if (alerts.cropFever()) {
                 ClientFeedback.sendTitle("Crop Fever", "active for 60s")
                 ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
             }
         } else if (PestExtrasLogic.isCropFeverEnd(clean)) {
             cropFeverUntil = null
-            if (alerts.cropFever.value) ClientFeedback.sendClientMessage("crop fever ended")
+            if (alerts.cropFever()) ClientFeedback.sendClientMessage("crop fever ended")
         }
         if (PestExtrasLogic.isCoinRainStart(clean)) {
             coinRainUntil = now + PestExtrasLogic.COIN_RAIN_MS
@@ -69,7 +68,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
                 checkHighPestWarning()
             }
             plots = (plots + affected).distinct()
-            if (alerts.spawn.value) {
+            if (alerts.spawn()) {
                 val title = if (count == 1) "Pest Spawned" else "$count Pests Spawned"
                 ClientFeedback.sendTitle(title, affected.joinToString())
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
@@ -206,7 +205,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
         val previous = cooldown
         cooldown = current
         cooldownEnds = (current as? GardenParsers.PestCooldown.Waiting)?.let { nowMs() + it.remaining }
-        if (alerts.cooldown.value && previous is GardenParsers.PestCooldown.Waiting && current == GardenParsers.PestCooldown.Ready) {
+        if (alerts.cooldown() && previous is GardenParsers.PestCooldown.Waiting && current == GardenParsers.PestCooldown.Ready) {
             ClientFeedback.sendTitle("Pests Can Spawn")
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
         }
@@ -214,7 +213,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
 
     private fun expireSprays() {
         val expired = sprays.expire(nowMs())
-        if (!alerts.sprayExpired.value || expired.isEmpty()) return
+        if (!alerts.sprayExpired() || expired.isEmpty()) return
         PopupManager.toast("Spray Expired", expired.joinToString { "plot $it" })
     }
 
@@ -224,7 +223,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
             warnedHighPests = false
             return
         }
-        if (alerts.highPests.value && !warnedHighPests) {
+        if (alerts.highPests() && !warnedHighPests) {
             warnedHighPests = true
             ClientFeedback.sendTitle("$current Pests Alive", "farming fortune reduced")
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
@@ -298,12 +297,14 @@ internal object PestExtrasLogic {
     const val COIN_RAIN_MS = 60_000L
 
     private val baitMap = mapOf(
-        "plant matter" to "Fly, Locust, Mosquito",
-        "dung" to "Beetle, Earthworm",
+        "plant matter" to "Locust, Slug",
+        "dung" to "Beetle, Fly",
         "honey jar" to "Cricket, Moth",
-        "cheese" to "Rat",
-        "tasty cheese" to "Rat",
-        "compost" to "Mite, Slug",
+        "cheese" to "Mite, Rat",
+        "tasty cheese" to "Mite, Rat",
+        "compost" to "Earthworm, Mosquito",
+        "jelly" to "Praying Mantis, Firefly, Dragonfly",
+        "moondew" to "Lunar Moth",
     )
 
     fun baitTargets(bait: String): String? = baitMap[bait.trim().lowercase()]

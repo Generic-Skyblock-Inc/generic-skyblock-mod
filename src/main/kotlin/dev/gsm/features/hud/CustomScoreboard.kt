@@ -79,7 +79,7 @@ internal object CustomScoreboard : Feature(
         ScoreboardEntry.entries.filter { it.shownByDefault }.mapTo(linkedSetOf()) { it.label })
     private val order = text("order", "Line Order").describedAs("comma separated entries")
     private val customTitle = text("custom_title", "Custom Title").describedAs("use & for colors")
-    private val compactPurse = toggle("compact_purse", "Compact Purse")
+    private val compactPurse = toggle("compact_purse", "Compact Purse", visibleWhen = { shows(ScoreboardEntry.PURSE) })
     private val gaps = toggle("gaps", "Gaps Between Groups", true)
     private val hideVanilla = toggle("hide_vanilla", "Hide Vanilla Sidebar", true)
 
@@ -91,22 +91,34 @@ internal object CustomScoreboard : Feature(
     }
     private val hideZero = group("Numbers") { toggle("hide_zero", "Hide Zero Values") }
 
-    private val time24h = group("Lines") { toggle("time_24h", "24h IRL Time") }
-    private val profileName = group("Lines") { toggle("profile_name", "Profile Name Instead of Type") }
-    private val magicalPower = group("Lines") { toggle("magical_power", "Magical Power Next to Power", true) }
-    private val arrowPercent = group("Lines") { toggle("arrow_percent", "Arrows as Percent") }
-    private val mayorTimer = group("Lines") { toggle("mayor_timer", "Time Until Next Mayor", true) }
-    private val mayorPerks = group("Lines") { toggle("mayor_perks", "Mayor Perks", true) }
-    private val minister = group("Lines") { toggle("minister", "Minister", true) }
-    private val partyEverywhere = group("Lines") {
-        toggle("party_everywhere", "Party Everywhere", true).describedAs("otherwise limited to dungeon hub, crimson and mines")
+    private val time24h = group("Lines") { toggle("time_24h", "24h IRL Time", visibleWhen = { shows(ScoreboardEntry.IRL_TIME) }) }
+    private val profileName = group("Lines") {
+        toggle("profile_name", "Profile Name Instead of Type", visibleWhen = { shows(ScoreboardEntry.PROFILE) })
     }
-    private val partyLimit = group("Lines") { slider("party_limit", "Max Party Members", 5.0, 1.0..10.0) }
+    private val magicalPower = group("Lines") {
+        toggle("magical_power", "Magical Power Next to Power", true) { shows(ScoreboardEntry.MAXWELL_POWER) }
+    }
+    private val arrowPercent = group("Lines") {
+        toggle("arrow_percent", "Arrows as Percent", visibleWhen = { shows(ScoreboardEntry.QUIVER) })
+    }
+    private val mayorDetails = group("Lines") {
+        multiSelect("mayor_details", "Mayor Details", MayorDetail.entries.map(MayorDetail::label),
+            MayorDetail.entries.mapTo(linkedSetOf(), MayorDetail::label)) { shows(ScoreboardEntry.MAYOR) }
+    }
+    private val partyEverywhere = group("Lines") {
+        toggle("party_everywhere", "Party Everywhere", true) { shows(ScoreboardEntry.PARTY) }
+            .describedAs("otherwise limited to dungeon hub, crimson and mines")
+    }
+    private val partyLimit = group("Lines") { slider("party_limit", "Max Party Members", 5.0, 1.0..10.0) { shows(ScoreboardEntry.PARTY) } }
 
     private val background = group("Appearance") { toggle("background", "Background") }
-    private val backgroundColor = group("Appearance") { color("background_color", "Background Color", 0x80000000.toInt()) }
+    private val backgroundColor = group("Appearance") {
+        color("background_color", "Background Color", 0x80000000.toInt(), visibleWhen = { background.value })
+    }
     private val outline = group("Appearance") { toggle("outline", "Outline") }
-    private val outlineColor = group("Appearance") { color("outline_color", "Outline Color", 0xFF32A1DB.toInt()) }
+    private val outlineColor = group("Appearance") {
+        color("outline_color", "Outline Color", 0xFF32A1DB.toInt(), visibleWhen = { outline.value })
+    }
     private val padding = group("Appearance") { slider("padding", "Padding", 2.0, 0.0..10.0) }
     private val titleAlign = group("Appearance") {
         dropdown("title_align", "Title Alignment", ScoreboardAlign.entries.map { it.label }, ScoreboardAlign.CENTER.label)
@@ -115,14 +127,14 @@ internal object CustomScoreboard : Feature(
         dropdown("line_align", "Line Alignment", ScoreboardAlign.entries.map { it.label }, ScoreboardAlign.LEFT.label)
     }
 
-    private val hideInChat = group("Visibility") { toggle("hide_chat", "Hide When Chat Is Open") }
-    private val hideInF3 = group("Visibility") { toggle("hide_f3", "Hide When F3 Is Open") }
-    private val hideInTab = group("Visibility") { toggle("hide_tab", "Hide When Tab Is Held") }
+    private val hideWhen = group("Visibility") {
+        multiSelect("hide_when", "Hide When", ScoreboardCover.entries.map(ScoreboardCover::label))
+    }
     private val toggleKey = group("Visibility") { keybind("toggle_key", "Show or Hide Key") }
 
     private val prefixes = group("Prefixes") {
         ScoreboardPrefix.entries.associateWith { prefix ->
-            text("prefix_${prefix.id}", prefix.default).describedAs("blank keeps ${prefix.default}, & for colors")
+            text("prefix_${prefix.id}", prefix.default) { shows(prefix.entry) }.describedAs("blank keeps ${prefix.default}, & for colors")
         }
     }
 
@@ -225,11 +237,14 @@ internal object CustomScoreboard : Feature(
     private fun hidesVanilla(): Boolean =
         enabled && GsmMod.skyBlock.inSkyBlock && (hiddenByKey || hideVanilla.value && board != null && rows.isNotEmpty())
 
+    private fun shows(entry: ScoreboardEntry): Boolean = entry.label in entries.value
+
     private fun hiddenByScreen(): Boolean {
         val client = Minecraft.getInstance()
-        return hiddenByKey || (hideInChat.value && client.gui.screen() is ChatScreen) ||
-            (hideInF3.value && client.debugEntries.isOverlayVisible) ||
-            (hideInTab.value && client.options.keyPlayerList.isDown)
+        val covers = hideWhen.value
+        return hiddenByKey || (ScoreboardCover.CHAT.label in covers && client.gui.screen() is ChatScreen) ||
+            (ScoreboardCover.F3.label in covers && client.debugEntries.isOverlayVisible) ||
+            (ScoreboardCover.TAB.label in covers && client.options.keyPlayerList.isDown)
     }
 
     private fun readTab(lines: List<String>) {
@@ -309,9 +324,9 @@ internal object CustomScoreboard : Feature(
             profileName = profileName.value,
             magicalPower = magicalPower.value,
             arrowPercent = arrowPercent.value,
-            mayorTimer = mayorTimer.value,
-            mayorPerks = mayorPerks.value,
-            minister = minister.value,
+            mayorTimer = MayorDetail.TIMER.label in mayorDetails.value,
+            mayorPerks = MayorDetail.PERKS.label in mayorDetails.value,
+            minister = MayorDetail.MINISTER.label in mayorDetails.value,
             partyEverywhere = partyEverywhere.value,
             partyLimit = partyLimit.value.toInt(),
         )
@@ -410,4 +425,16 @@ internal object CustomScoreboard : Feature(
         val player = Minecraft.getInstance().player ?: return null
         return "${player.uuid}/$profile"
     }
+}
+
+internal enum class MayorDetail(val label: String) {
+    TIMER("Timer"),
+    PERKS("Perks"),
+    MINISTER("Minister"),
+}
+
+internal enum class ScoreboardCover(val label: String) {
+    CHAT("Chat Open"),
+    F3("F3 Open"),
+    TAB("Tab Held"),
 }

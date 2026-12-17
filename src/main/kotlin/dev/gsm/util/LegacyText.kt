@@ -8,9 +8,9 @@ import net.minecraft.network.chat.TextColor
 import java.util.Optional
 
 object LegacyText {
-    private val colorCodes: Map<Int, Char> = "0123456789abcdef".mapNotNull { code ->
-        ChatFormatting.getByCode(code)?.let(TextColor::fromLegacyFormat)?.let { it.value to code }
-    }.toMap()
+    private val colorCodes: Map<Int, Char> = "0123456789abcdef".mapNotNull { code -> rgb(code)?.let { it to code } }.toMap()
+
+    fun rgb(code: Char): Int? = ChatFormatting.getByCode(code)?.let(TextColor::fromLegacyFormat)?.value
 
     fun of(
         component: Component,

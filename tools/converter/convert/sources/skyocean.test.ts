@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SCREEN, gsmFeatures, gsmSetting, type Context, type Result, type Source } from "../engine.ts";
+import { DEFAULT_SCREEN, gsmFeatures, gsmSetting, ruleTarget, type Context, type Result, type Source } from "../engine.ts";
 import { convertWith } from "../testing.ts";
 import { odin } from "./odin.ts";
 import { skyblocker } from "./skyblocker.ts";
@@ -58,12 +58,14 @@ const takenOverBy = (result: Result, from: string): string[] =>
 test("skyocean: every rule points at a gsm feature or setting", () => {
   const bad: string[] = [];
   for (const rule of skyocean.rules) {
-    const [featureId, settingId] = rule.to.split(".", 2);
+    const { featureId, settingId, entry } = ruleTarget(rule.to);
     const feature = gsmFeatures.get(featureId);
+    const setting = gsmSetting(`${featureId}.${settingId}`);
     if (!feature) bad.push(`${rule.from} to ${rule.to}: no feature`);
     else if (!settingId && !feature.toggleable) bad.push(`${rule.from} to ${rule.to}: feature cannot be switched`);
-    else if (settingId && !gsmSetting(rule.to)) bad.push(`${rule.from} to ${rule.to}: no setting`);
-    else if (settingId && gsmSetting(rule.to)?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (settingId && !setting) bad.push(`${rule.from} to ${rule.to}: no setting`);
+    else if (setting?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (entry && !setting?.options?.includes(entry)) bad.push(`${rule.from} to ${rule.to}: no entry`);
   }
   assert.deepEqual(bad, []);
 });
@@ -144,11 +146,15 @@ test("skyocean: chat, slayer and fishing convert", () => {
   const c = result.config;
   assert.deepEqual(c.sacks, { enabled: true, chat_items: true, display: false, items: "Glossy Gemstone, Enchanted Titanium" });
   assert.deepEqual(c.slayer, {
-    enabled: true, attunement_highlights: true, highlight_big_boys: false, highlight_boss: true, highlight_miniboss: false,
+    enabled: true,
+    highlights: ["Boss"],
+    inferno: ["Attunements and Pillars", "Fire Pits", "Demon HUD", "Dagger Hint", "Attunement Highlights"],
   });
   assert.deepEqual(c.trophy_fish_tracker, { enabled: true, compact_chat: true });
   assert.deepEqual(c.lava_replacement, { enabled: false });
-  assert.deepEqual(c.fishing_extras, { enabled: true, fix_bobber: true });
+  assert.deepEqual(c.fishing_extras, {
+    enabled: true, extras: ["Lava Bobber Fix", "Bobbin' Time", "Frozen Blaze", "Ink and Rain", "Lotus Atoll", "Shuriken Mobs"],
+  });
   assert.deepEqual(c.bobber_timer, { enabled: true, bobber_timer: true });
   assert.deepEqual(c.fishing_cleanup, { hide_others_bobbers: false });
   assert.deepEqual(c.fishing_spots, {
@@ -166,7 +172,7 @@ test("skyocean: big boys follow the miniboss highlight and hidden hotspot partic
       fishing: { hotspot: { circleSurface: false, circleOutline: false, hideParticles: true } },
     }),
   });
-  assert.deepEqual(result.config.slayer, { enabled: true, highlight_big_boys: true, highlight_miniboss: true });
+  assert.deepEqual(result.config.slayer, { enabled: true, highlights: ["Boss", "Minibosses", "Big Boys"] });
   assert.deepEqual(result.config.fishing_spots, { hide_spot_particles: false, hotspot_circle: false });
 });
 
@@ -185,10 +191,7 @@ test("skyocean: foraging, garden, inventory and lore convert", () => {
   const c = result.config;
   assert.deepEqual(c.hotf, { enabled: true, hotf_levels: false, hotf_reminder: true, tooltip_details: true });
   assert.deepEqual(c.galatea, { enabled: true, silence_phantoms: true });
-  assert.deepEqual(c.pests, {
-    enabled: true, coin_rain_overlay: false, crop_fever_alert: false, highlight_pests: false, infested_borders: false, pest_finder: false,
-    pest_hud: false, pest_warning: true, spawn_alert: false, stereo_helper: false, vacuum_guess: false,
-  });
+  assert.deepEqual(c.pests, { enabled: true, alerts: ["High Pest Count"], show: ["Spray Bait Targets"] });
   assert.deepEqual(c.garden_menus, { enabled: true, desk_pest_highlight: true });
   assert.deepEqual(c.inventory_buttons, { enabled: false });
   assert.deepEqual(c.item_rarity, { enabled: true });
@@ -202,7 +205,7 @@ test("skyocean: foraging, garden, inventory and lore convert", () => {
 
 test("skyocean: a pest warning that is off leaves the other pest sections alone", () => {
   const result = convertWith(skyocean, { [CONFIG_PATH]: config({ garden: { pestWarning: false } }) });
-  assert.deepEqual(result.config.pests, { pest_warning: false });
+  assert.deepEqual(result.config.pests, { alerts: ["Pest Spawn", "Crop Fever", "Coin Rain Overlay"] });
 });
 
 test("skyocean: the crop fever effects and the trap bait panel have no gsm match", () => {
@@ -309,7 +312,7 @@ test("skyocean: a single ported option switches its gsm feature on", () => {
     assert.ok(!("enabled" in (off.config[feature] ?? {})), `${category}.${option} switched ${feature}`);
   }
   const bigBoysOnly = convertWith(skyocean, { [CONFIG_PATH]: config({ slayer: { highlightMini: false, highlightBigBoys: true } }) });
-  assert.deepEqual(bigBoysOnly.config.slayer, { highlight_big_boys: false, highlight_miniboss: false });
+  assert.deepEqual(bigBoysOnly.config.slayer, { highlights: ["Boss"] });
 });
 
 test("skyocean: mining converts with its dropdown, sliders and shaft titles", () => {
@@ -389,7 +392,7 @@ test("skyocean: misc and the craft helper convert", () => {
   });
   const c = result.config;
   assert.deepEqual(c.command_hotkeys, { enabled: true });
-  assert.deepEqual(c.no_render, { enabled: true, entity_fire: false, explosions: true, lightning: true, own_armor: true });
+  assert.deepEqual(c.no_render, { enabled: true, particles: ["Explosions"], players: ["Own Armor"], world: ["Lightning"] });
   assert.deepEqual(c.previous_servers, { enabled: true, warn_rejoin: true, warn_window: 15 });
   assert.deepEqual(c.anvil_helper, { enabled: true, highlight_matches: true });
   assert.deepEqual(c.item_badges, { enabled: true, stars: true });
@@ -415,7 +418,7 @@ test("skyocean: the craft helper overlay alone turns the gsm craft helper on", (
 
 test("skyocean: lightning is read from the place older configs kept it", () => {
   const result = convertWith(skyocean, { [CONFIG_PATH]: { ...config({ misc: { hideLightning: true } }), "rconfig:version": 11 } });
-  assert.deepEqual(result.config.no_render, { enabled: true, lightning: true });
+  assert.deepEqual(result.config.no_render, { enabled: true, world: ["Lightning"] });
   assert.deepEqual(result.unmapped, []);
 });
 
@@ -428,7 +431,7 @@ test("skyocean: a switched off option never switches a wider gsm feature off", (
     }),
   });
   for (const [id, record] of Object.entries(result.config)) assert.ok(!("enabled" in record), `${id} was switched`);
-  assert.deepEqual(result.config.no_render, { entity_fire: false });
+  assert.deepEqual(result.config.no_render, { world: [] });
 });
 
 test("skyocean: switches with no gsm match are listed and inventory buttons are not", () => {

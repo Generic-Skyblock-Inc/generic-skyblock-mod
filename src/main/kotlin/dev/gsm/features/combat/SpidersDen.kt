@@ -38,7 +38,9 @@ internal object SpidersDen : Feature(
     setOf(SkyBlockIsland.SPIDERS_DEN),
 ) {
     private val relicWaypoints = group("Relics") { toggle("relic_waypoints", "Relic Waypoints", true) }
-    private val showFoundRelics = group("Relics") { toggle("show_found_relics", "Show Found Relics") }
+    private val showFoundRelics = group("Relics") {
+        toggle("show_found_relics", "Show Found Relics", visibleWhen = relicWaypoints::value)
+    }
     private val arachneAltar = group("Arachne") {
         toggle("arachne_altar", "Arachne Altar Waypoint", true).describedAs("shows the altar once someone places a calling")
     }

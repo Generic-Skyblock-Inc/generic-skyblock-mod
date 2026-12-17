@@ -22,17 +22,39 @@ import dev.gsm.util.perHour
 import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.decoration.ArmorStand
 import java.util.Locale
+import kotlin.math.roundToInt
+
+internal enum class FishingTrackerPart(val label: String) {
+    CATCHES_SINCE("Catches Since"),
+    SEA_CREATURES("Sea Creatures"),
+    EFFICIENCY("Efficiency"),
+    PERSONAL_BESTS("Personal Bests"),
+}
 
 @GsmFeature
 internal object FishingTrackers : Feature(
-    "fishing_trackers", "Catches Since", "catches since rare sea creatures and drops", Category.FISHING,
+    "fishing_tracker", "Fishing Tracker", "catches since, sea creatures, efficiency and personal bests", Category.FISHING,
 ) {
-    private val shown = dropdown("shown", "Tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO)
-    private val view = dropdown("view", "Treasure and Magma Core", listOf(SESSION, TOTAL), SESSION)
-    private val catchMessages = toggle("catch_messages", "Catch Messages", true)
-    private val display = hud("tracker", "Fishing Tracker", HudBounds(x = 8f, y = 66f), listOf(
+    private val parts = multiSelect(
+        "parts", "Show", FishingTrackerPart.entries.map { it.label }, FishingTrackerPart.entries.mapTo(mutableSetOf()) { it.label },
+    ).describedAs("see personal bests with /gsm fishingpb")
+    private val shown = dropdown(
+        "shown", "Catches Since Tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO,
+    ) { shows(FishingTrackerPart.CATCHES_SINCE) }
+    private val view = dropdown("view", "Treasure and Magma Core", listOf(SESSION, TOTAL), SESSION) { shows(FishingTrackerPart.CATCHES_SINCE) }
+    private val catchMessages = toggle("catch_messages", "Catch Messages", true) { shows(FishingTrackerPart.CATCHES_SINCE) }
+    private val display = hud("tracker", "Catches Since", HudBounds(x = 8f, y = 66f), listOf(
         "Titanoboa: 12 since last, avg 340", "Titanoboa Shed: 5, 223 Titanoboa since last",
-    ))
+    )) { shows(FishingTrackerPart.CATCHES_SINCE) }
+    private val countDoubleHooks = toggle("count_double_hooks", "Count Double Hooks Twice", true) { shows(FishingTrackerPart.SEA_CREATURES) }
+    private val showShare = toggle("show_share", "Show Percentages", true) { shows(FishingTrackerPart.SEA_CREATURES) }
+    private val maxRows = slider("max_rows", "Rows Shown", 10.0, 1.0..40.0) { shows(FishingTrackerPart.SEA_CREATURES) }
+    private val seaCreatureHud = hud("sea_creature_hud", "Sea Creatures", HudBounds(x = 8f, y = 8f), listOf(
+        "Sea Walker: 12 (40%)", "Night Squid: 9 (30%)", "Sea Guardian: 9 (30%)", "Total: 30",
+    )) { shows(FishingTrackerPart.SEA_CREATURES) }
+    private val efficiencyHud = hud("efficiency_hud", "Fishing Efficiency", HudBounds(x = 8f, y = 124f), listOf(
+        "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
+    )) { shows(FishingTrackerPart.EFFICIENCY) }
 
     private val sessionTreasure = TreasureCounts()
     private val sessionMagma = MagmaCoreCounts()
@@ -46,6 +68,7 @@ internal object FishingTrackers : Feature(
     private var lastRareName: String? = null
     private var lastRareSince: Int = 0
     private var ticks = 0
+    private val shownParts = ShownParts(FishingTrackerPart.entries, ::stop)
 
     internal fun partyStatReply(kind: String): String? {
         val data = sessionProfile
@@ -75,24 +98,61 @@ internal object FishingTrackers : Feature(
     }
 
     init {
-        action("reset_shown", "Reset Shown Tracker", ::resetShown)
-        listen<FishingCatch>(GsmMod.events, handler = ::caught)
-        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) chat(event.plain) }
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
+        action("reset_shown", "Reset Shown Tracker", { shows(FishingTrackerPart.CATCHES_SINCE) }, ::resetShown)
+        action("reset_sea_creatures", "Reset Sea Creatures", { shows(FishingTrackerPart.SEA_CREATURES) }, SeaCreatureTracker::reset)
+        action("reset_efficiency", "Reset Efficiency", { shows(FishingTrackerPart.EFFICIENCY) }, FishingEfficiency::reset)
+        listen<FishingCatch>(GsmMod.events) { catch ->
+            if (shows(FishingTrackerPart.CATCHES_SINCE)) caught(catch)
+            if (shows(FishingTrackerPart.SEA_CREATURES)) SeaCreatureTracker.record(catch.creature, if (countDoubleHooks.value) catch.quantity else 1)
+            if (shows(FishingTrackerPart.EFFICIENCY)) FishingEfficiency.caught(catch)
+            if (shows(FishingTrackerPart.PERSONAL_BESTS)) FishingPersonalBests.caught(catch)
+        }
+        listen<ChatMessageEvent>(GsmMod.events) { event ->
+            if (event.actionbar) return@listen
+            if (shows(FishingTrackerPart.CATCHES_SINCE)) chat(event.plain)
+            if (shows(FishingTrackerPart.PERSONAL_BESTS)) FishingPersonalBests.chat(event.plain)
+        }
+        listen<ClientTickEvent>(GsmMod.events) { event ->
+            shownParts.update(::shows)
+            if (shows(FishingTrackerPart.CATCHES_SINCE)) tick(event.client)
+            if (shows(FishingTrackerPart.EFFICIENCY)) FishingEfficiency.tick(event.client)
+            if (shows(FishingTrackerPart.PERSONAL_BESTS)) FishingPersonalBests.tick(event.client)
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            if (shows(FishingTrackerPart.CATCHES_SINCE)) leaveWorld()
+            if (shows(FishingTrackerPart.EFFICIENCY)) FishingEfficiency.leaveWorld()
+            if (shows(FishingTrackerPart.PERSONAL_BESTS)) FishingPersonalBests.clear()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
-            leaveWorld()
+            shownParts.stopAll()
             selectProfile(null)
         }
         HudManager.registerLineHud(this, display, preview = ::previewLines) { lines(nowMs()) }
+        HudManager.registerLineHud(this, seaCreatureHud, preview = { SeaCreatureTracker.previewLines(showShare.value) }) {
+            SeaCreatureTracker.lines(maxRows.value.roundToInt(), showShare.value)
+        }
+        HudManager.registerLineHud(this, efficiencyHud, "efficiency", preview = FishingEfficiency::previewLines, lines = FishingEfficiency::lines)
     }
 
-    override fun onDisable() {
-        leaveWorld()
-        cocoonedCount = 0
-        lastRareName = null
-        lastRareSince = 0
+    override fun onDisable() = shownParts.stopAll()
+
+    private fun stop(part: FishingTrackerPart) {
+        when (part) {
+            FishingTrackerPart.CATCHES_SINCE -> {
+                leaveWorld()
+                cocoonedCount = 0
+                lastRareName = null
+                lastRareSince = 0
+            }
+            FishingTrackerPart.SEA_CREATURES -> SeaCreatureTracker.reset()
+            FishingTrackerPart.EFFICIENCY -> FishingEfficiency.resetSession()
+            FishingTrackerPart.PERSONAL_BESTS -> FishingPersonalBests.clear()
+        }
     }
+
+    internal fun tracksPersonalBests(): Boolean = enabled && shows(FishingTrackerPart.PERSONAL_BESTS)
+
+    private fun shows(part: FishingTrackerPart): Boolean = part.label in parts.value
 
     private fun profile(): FishingProfileData? =
         FishingProfiles.current()?.also(::selectProfile)
@@ -122,7 +182,7 @@ internal object FishingTrackers : Feature(
     private fun caught(catch: FishingCatch) {
         val data = profile() ?: return
         val island = GsmMod.skyBlock.island
-        FishingArea.of(island)?.let { area ->
+        for (area in FishingArea.on(island)) {
             val counts = data.areas.getOrPut(area.name) { AreaCounts() }
             val context = CatchContext(inHotspot = hotspotAt?.let { catch.time - it in 0..HOTSPOT_MEMORY_MS } == true, GsmMod.skyBlock.area)
             AreaTracking.caught(area, counts, catch.creature, catch.quantity, context, System.currentTimeMillis()).forEach { note ->
@@ -171,9 +231,11 @@ internal object FishingTrackers : Feature(
             FishingProfiles.save()
             return
         }
-        val area = FishingArea.of(GsmMod.skyBlock.island) ?: return
-        val note = AreaTracking.dropped(area, data.areas.getOrPut(area.name) { AreaCounts() }, item, System.currentTimeMillis()) ?: return
-        announce(note)
+        val notes = FishingArea.on(GsmMod.skyBlock.island).mapNotNull { area ->
+            AreaTracking.dropped(area, data.areas.getOrPut(area.name) { AreaCounts() }, item, System.currentTimeMillis())
+        }
+        if (notes.isEmpty()) return
+        notes.forEach(::announce)
         FishingProfiles.save()
     }
 

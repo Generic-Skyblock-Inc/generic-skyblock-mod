@@ -15,7 +15,7 @@ Alerts
   - ownSeaCreatureAlertTemplates, partySeaCreatureAlertTemplates, seaCreatureAlertDurationTicks, catch/doubleHook/cocoon title templates: not mapped: gsm titles are fixed
 - alertOnRareDrops: mapped -> rare_drop_popup (on only, never turns the gsm popup off)
   - alertOnRareDropTypes, alertOnRareDropsSource, alertOnRareDropsPriceMode, own/partyRareDropAlertTemplates, rareDropAlertDurationTicks, drop title templates: not mapped: gsm popup filters by value, no item list, party source or templates
-- alertOnNessieDestination: mapped -> fishing_alerts, fishing_alerts.nessie_destination
+- alertOnNessieDestination: mapped -> fishing_alerts, fishing_alerts.world "Nessie Destination"
   - autoShareNessieDestination: not mapped: gsm does not auto send it
 - alertOnPuddleJumperTimer, puddleJumperTimerSeconds: not mapped: gsm has no puddle jumper timer
 - alertOnTrophyFishDiscovered: fixed -> trophy_fish_tracker, trophy_fish_tracker.discovery_alert (had no feature rule, so the feesh switch stayed on)
@@ -28,29 +28,29 @@ Alerts
 - alertOnSeaCreaturesTimerThreshold: fixed -> barn_timer, barn_timer.warning_seconds (60 on, 0 off; now turns barn_timer on)
 - alertOnDeployableExpiresSoon: fixed -> deployables, deployables.expiry_alert (now turns deployables on)
   - alertOnDeployableTypes, deployableExpiresSoonSeconds, shortLivingDeployableExpiresSoonSeconds: not mapped: gsm warns for every deployable at a fixed time
-- alertOnConsumableExpiresSoon: mapped -> fishing_alerts, fishing_alerts.consumable_expiring
-- alertOnSaltExpired: mapped -> fishing_alerts, fishing_alerts.salt_expired
-- alertOnPetLevelUp, showPetLevelUpPrice: mapped -> fishing_alerts, fishing_alerts.pet_maxed, pet_maxed_price
+- alertOnConsumableExpiresSoon: mapped -> fishing_alerts, fishing_alerts.gear "Consumable Expiring Soon"
+- alertOnSaltExpired: mapped -> fishing_alerts, fishing_alerts.gear "Salt Expired"
+- alertOnPetLevelUp, showPetLevelUpPrice: mapped -> fishing_alerts, fishing_alerts.pets "Pet Maxed", "Maxed Pet Price"
 - alertOnHotspotSeen: fixed -> fishing_spots, fishing_spots.hotspot_found (now combined with messageOnHotspotFound, either one keeps the gsm found alert on)
 - alertOnHotspotGone: mapped -> fishing_spots, fishing_spots.hotspot_gone
 - alertOnWormholeGone: mapped -> fishing_spots, fishing_spots.wormhole_gone
 - alertOnWeatherStartingSoon: fixed -> weather_alert, weather_alert.alert_soon (now turns weather_alert on)
   - alertOnWeatherEventTypes: mapped -> weather_alert.events
   - alertOnWeatherEndingSoon: not mapped: gsm alerts when weather starts, not when it ends
-- alertOnDayNight, alertOnDayNightOnlyWhenFishing: mapped -> fishing_alerts, fishing_alerts.day_night, day_night_fishing_only
+- alertOnDayNight, alertOnDayNightOnlyWhenFishing: mapped -> fishing_alerts, fishing_alerts.world "Day and Night Start", day_night_fishing_only
 - alertOnFishingFestivalEnded: fixed -> fishing_festival, fishing_festival.festival_summary (now turns fishing_festival on)
-- trackPersonalBestFishingFestival: mapped -> fishing_personal_bests
-- alertOnFishingBagDisabled: mapped -> fishing_alerts, fishing_alerts.bait_sack_disabled
+- trackPersonalBestFishingFestival: mapped -> fishing_tracker.parts "Personal Bests"
+- alertOnFishingBagDisabled: mapped -> fishing_alerts, fishing_alerts.gear "Bait Sack Disabled"
 - alertOnBaitChanged: mapped -> fishing_bait, fishing_bait.bait_change_warning
 - alertOnBaitRunningOut: not mapped: gsm only warns when there is no bait at all
-- alertOnAnyReindrake: mapped -> fishing_alerts, fishing_alerts.any_reindrake
-- alertOnPlayerDeath: mapped -> fishing_alerts, fishing_alerts.player_death
-- alertOnNonFishingArmor: mapped -> fishing_alerts, fishing_alerts.no_fishing_armor
+- alertOnAnyReindrake: mapped -> fishing_alerts, fishing_alerts.world "Any Reindrake"
+- alertOnPlayerDeath: mapped -> fishing_alerts, fishing_alerts.world "Player Death While Fishing"
+- alertOnNonFishingArmor: mapped -> fishing_alerts, fishing_alerts.gear "No Fishing Armor"
 - alertOnLootshareMessage: not mapped: gsm lootshare_alert reacts to the LOOT SHARE reward line, not to a party lootshare call
-- alertOnChumBucketAutoPickup: mapped -> fishing_alerts, fishing_alerts.chum_bucket_picked_up
+- alertOnChumBucketAutoPickup: mapped -> fishing_alerts, fishing_alerts.gear "Chum Bucket Picked Up"
 - alertOnGoldenFishSpawn: mapped -> golden_fish, golden_fish.golden_fish_spawn_alert
-- alertOnThunderBottleCharged: mapped -> fishing_alerts, fishing_alerts.bottle_charged
-- alertOnOutOfAir: mapped -> fishing_alerts, fishing_alerts.out_of_air
+- alertOnThunderBottleCharged: mapped -> fishing_alerts, fishing_alerts.gear "Bottle Charged"
+- alertOnOutOfAir: mapped -> fishing_alerts, fishing_alerts.world "Out of Air"
 - alertOnWormTheFishCaught: not mapped: gsm has no worm the fish alert
 - alertOnFishingWithWrongTool: not mapped: gsm has no wrong tool alert
 - alertOnSackDropsIntoInventory (worklist only, removed from feesh): not mapped: gsm has none
@@ -79,7 +79,7 @@ Overlays
   - overlaysBackgroundColor2, overlaysBorder, overlaysBorderColor, overlaysBorderWidth, every *CustomStyle: not mapped: gsm huds share one background, no gradient, border or per hud style
 - overlayButtonsRequireCtrlClick, bulkResetTrackersList: not mapped: gsm huds have no buttons
 - trackersAutoPauseSeconds: not mapped: gsm pause time is fixed
-- seaCreaturesTrackerOverlay: mapped -> sea_creature_tracker, show_share, max_rows, position
+- seaCreaturesTrackerOverlay: mapped -> fishing_tracker.parts "Sea Creatures", show_share, max_rows, sea_creature_hud
   - seaCreaturesTrackerMode, seaCreaturesTrackerSorting, countCocoonedSeaCreatures, showCocoonedStatistics, showSeaCreaturesDoubleHookStatistics, resetSeaCreaturesTrackerSessionOnGameClosed: not mapped: gsm tracker is session only, sorted by count, no cocoon or double hook columns
 - fishingProfitTrackerOverlay: mapped -> fishing_profit, show_costs, show_net_profit, show_catches, position
   - price modes, HideCheaperThan, HideCheaperThanTotal, ShowTop, shouldShowTotalProfit, shouldAnnounceRareDropsWhenPickup, shouldBeInactiveWhenInTrophyArmor, shouldHideTimerInTotal, reset on game closed: not mapped: no such option in gsm
@@ -94,12 +94,12 @@ Overlays
 - fishingHookTimerOverlay: mapped -> bobber_timer, position
   - fishingHookTimerMode, fishingHookFishArrivedTemplate, fishingHookFishTimerTemplate: not mapped: gsm shows cast timer and bite countdown with fixed text
 - baitTrackerOverlay: mapped -> fishing_bait, fishing_bait.bait_display, position
-- efficiencyTrackerOverlay: mapped -> fishing_efficiency, position
+- efficiencyTrackerOverlay: mapped -> fishing_tracker.parts "Efficiency", efficiency_hud
   - efficiencyTrackerStats: not mapped: gsm lines are fixed
 - weatherTimerOverlay (and old rainTimerOverlay): mapped -> weather_alert, position
 - fishingFestivalTrackerOverlay: mapped -> fishing_festival, position
-- jerryWorkshop, bayou, waterHotspots, crimsonIsle, galateaWater, torrhusCanyon, lotusAtoll, treasureFishing, magmaCoreFishing tracker overlays: mapped -> fishing_trackers (one gsm tracker that follows the island), position of the first one that is on
-  - fishing_trackers.shown is left on auto: picking one tracker would show it on every island
+- jerryWorkshop, bayou, waterHotspots, crimsonIsle, galateaWater, torrhusCanyon, lotusAtoll, treasureFishing, magmaCoreFishing tracker overlays: mapped -> fishing_tracker.parts "Catches Since" (one gsm tracker that follows the island), position of the first one that is on
+  - fishing_tracker.shown is left on auto: picking one tracker would show it on every island
   - magmaCoreFishingTrackerPriceMode, reset on game closed: not mapped: no such option in gsm
 - archfiendDiceProfitTrackerOverlay: mapped -> archfiend_dice, position, view
 

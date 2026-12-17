@@ -19,6 +19,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.ContainerOverlay
 import dev.gsm.util.ContainerOverlays
+import dev.gsm.util.OverlayButton
 import dev.gsm.util.OverlayClick
 import dev.gsm.util.OverlayTarget
 import dev.gsm.util.chestSlots
@@ -46,7 +47,7 @@ import kotlin.math.abs
 @GsmFeature
 internal object TerminalSolver : Feature(
     "terminal_solvers", "Terminal Solvers", "shows which slots to click", Category.DUNGEONS,
-    setOf(SkyBlockIsland.CATACOMBS),
+    setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ), ContainerOverlay {
     private const val SLOT_SIZE = 16
     private const val BRIGHT_FILL_ALPHA = 0x80
@@ -244,13 +245,15 @@ internal object TerminalSolver : Feature(
 
     private fun clickCustomGui(screen: AbstractContainerScreen<*>, click: OverlayClick) {
         val type = terminalTypeFor(screen) ?: return
-        terminalFor(screen) ?: return
+        val solver = terminalFor(screen) ?: return
         val index = customGuiLayout(type, screen.width, screen.height).slotAt(click.x, click.y) ?: return
-        val slots = screen.chestSlots()
-        val slot = slots.getOrNull(index)?.takeIf { it.isActive && it.hasItem() } ?: return
-        val player = Minecraft.getInstance().player ?: return
-        if (screen.menu !== player.containerMenu || !screen.menu.carried.isEmpty) return
-        ContainerOverlays.clickSlot(screen, slot.index, click.button)
+        val slot = screen.chestSlots().getOrNull(index)?.takeIf { it.isActive && (it.hasItem() || solver.hasItem(it.index)) } ?: return
+        if (screen.menu !== Minecraft.getInstance().player?.containerMenu) return
+        if (type == TerminalType.RUBIX && click.button == OverlayButton.RIGHT) {
+            ContainerOverlays.clickSlot(screen, slot.index, OverlayButton.RIGHT)
+        } else {
+            ContainerOverlays.middleClickSlot(screen, slot.index)
+        }
     }
 
     private fun recordClick(solver: TerminalHints, index: Int, stateId: Int, now: Long, delta: Int) {
@@ -351,6 +354,8 @@ internal class TerminalHints private constructor(
     private var shown = TerminalSolution()
     private var predicted = TerminalSolution()
     private var lastClicked: Int? = null
+    private var heldStateId: Int? = null
+    private var heldAtMs = 0L
 
     var totalClicks = 0
         private set
@@ -378,6 +383,10 @@ internal class TerminalHints private constructor(
         val hint = shown.hints.firstOrNull { it.index == index } ?: return false
         if (!hint.correctClick) return false
         clicks.click(index, stateId, nowMs, delta, allowMultiple = allowMultipleClicks)
+        if (allowMultipleClicks) {
+            heldStateId = stateId
+            heldAtMs = nowMs
+        }
         lastClicked = index
         solveBoard()
         totalClicks = maxOf(totalClicks, remainingClicks + 1)
@@ -397,9 +406,17 @@ internal class TerminalHints private constructor(
     fun hintsForBoard(slots: List<TerminalSlot>, stateId: Int, nowMs: Long = 0L): List<Hint> {
         clicks.confirm(stateId)
         clicks.expire(nowMs)
-        board = slots
+        if (!holdsBoard(stateId, nowMs)) board = slots
         solveBoard()
         return shown.hints
+    }
+
+    fun hasItem(index: Int): Boolean = board.any { it.index == index }
+
+    private fun holdsBoard(stateId: Int, nowMs: Long): Boolean {
+        if (heldStateId == stateId && nowMs - heldAtMs < TerminalClicks.PENDING_TIMEOUT_MS) return true
+        heldStateId = null
+        return false
     }
 
     private fun solveBoard() {

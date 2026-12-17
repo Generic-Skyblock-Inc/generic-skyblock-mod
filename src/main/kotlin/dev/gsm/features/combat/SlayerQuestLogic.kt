@@ -46,7 +46,7 @@ internal object SlayerQuestLogic {
     private val levelPattern = Regex(
         """(Zombie|Spider|Wolf|Enderman|Blaze|Vampire) Slayer LVL (\d+) - (?:Next LVL in ([\d,]+) XP!|LVL MAXED OUT!)""",
     )
-    private val fifthTierNames = setOf("Atoned Horror", "Conjoined Brood")
+    private val fifthTierNames = setOf("Atoned Horror", "Conjoined Brood", "Packmaster Soul")
     private val standardXp = intArrayOf(5, 25, 100, 500, 1_500)
     private val vampireXp = intArrayOf(10, 25, 60, 120, 150)
     private val tierColors = listOf(HudText.GREEN, HudText.YELLOW, HudText.RED, 0xFFAA0000.toInt(), 0xFFAA00AA.toInt())

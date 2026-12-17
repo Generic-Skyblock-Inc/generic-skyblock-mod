@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gsmFeatures, readFiles } from "../engine.ts";
+import { gsmFeatures, readFiles, ruleTarget } from "../engine.ts";
 import { convertWith } from "../testing.ts";
 import { sba } from "./sba.ts";
 
@@ -82,12 +82,13 @@ test("sba has no portable data and every rule points at a gsm feature or setting
   assert.equal(sba.portable, undefined);
   const bad: string[] = [];
   for (const rule of sba.rules) {
-    const [featureId, settingId] = rule.to.split(".", 2);
+    const { featureId, settingId, entry } = ruleTarget(rule.to);
     const target = gsmFeatures.get(featureId);
     const setting = target?.settings.find((s) => s.id === settingId);
     if (!target) bad.push(`${rule.from} to ${rule.to}: no feature`);
     else if (settingId && !setting) bad.push(`${rule.from} to ${rule.to}: no setting`);
     else if (setting?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (entry && !setting?.options?.includes(entry)) bad.push(`${rule.from} to ${rule.to}: no entry`);
     else if (!settingId && !target.toggleable) bad.push(`${rule.from} to ${rule.to}: feature cannot be switched`);
   }
   assert.deepEqual(bad, []);
@@ -113,17 +114,22 @@ test("sba bars and stat texts", () => {
     MANA_TEXT: feature(true, { MANA_TEXT_ICON: false }),
     DEFENCE_TEXT: feature(false),
   });
-  assert.deepEqual(result.config.status_bars, { enabled: true, hide_vanilla: true, show_health: false, show_mana: true, show_speed: true });
-  assert.deepEqual(result.config.actionbar_hud, { enabled: true });
+  assert.deepEqual(result.config.status_bars, {
+    enabled: true,
+    bars: ["Mana", "Defense", "Experience", "Speed", "Air", "Stats Text"],
+    hide: ["Vanilla Bars", "Action Bar Stats"],
+  });
   assert.deepEqual(result.problems, []);
 
   const overflow = (manaText: boolean) => convertSba({ MANA_TEXT: feature(manaText), OVERFLOW_MANA: feature(true) });
-  assert.deepEqual(overflow(true).config.actionbar_hud, { enabled: true });
+  assert.deepEqual(overflow(true).config.status_bars, { enabled: true, bars: ["Stats Text"], hide: ["Action Bar Stats"] });
   assert.deepEqual(overflow(true).unmapped, []);
-  assert.deepEqual(overflow(false).config.actionbar_hud, { enabled: false });
+  assert.deepEqual(overflow(false).config.status_bars, {
+    bars: ["Health", "Mana", "Defense", "Experience", "Speed", "Air"], hide: ["Vanilla Bars"],
+  });
 
   const off = convertSba({ HEALTH_BAR: feature(false), MANA_BAR: feature(false), HIDE_FOOD_ARMOR_BAR: feature(false), HIDE_HEALTH_BAR: feature(false) });
-  assert.deepEqual(off.config.status_bars, { enabled: false, hide_vanilla: false, show_health: false, show_mana: false });
+  assert.deepEqual(off.config.status_bars, { enabled: false, bars: ["Defense", "Experience", "Speed", "Air"], hide: [] });
 });
 
 test("sba dungeon features", () => {
@@ -171,8 +177,8 @@ test("sba slayer, end and fishing features", () => {
   assert.deepEqual(config.slayer_profit, { enabled: true, mode: "Total" });
   assert.deepEqual(config.dragon_fight, { enabled: true, dragon_profit: true });
   assert.deepEqual(config.fishing_items, { enabled: true, bottle_charge: true });
-  assert.deepEqual(config.slayer, { boss_soon_alert: true, boss_soon_percent: 85 });
-  assert.deepEqual(config.slayer_cleanup, { enabled: true, hide_sven_pup_names: true });
+  assert.deepEqual(config.slayer, { boss_soon_percent: 85, quest_alerts: ["Boss Soon", "Cocoon"] });
+  assert.deepEqual(config.slayer_cleanup, { enabled: true, hidden: ["Sven Pup Nametags"] });
   assert.deepEqual(config.zealots_and_nodes, { enabled: true, protector_tracker: false, zealot_counter: true });
   assert.deepEqual(config.fishing_bait, { enabled: true, bait_display: true });
   assert.deepEqual(config.sea_creature_alert, { enabled: true, rare: true });
@@ -186,7 +192,7 @@ test("sba slayer, end and fishing features", () => {
     DRAGON_STATS_TRACKER: feature(false),
     TREVOR_THE_TRAPPER_FEATURES: feature(true, { TREVOR_HIGHLIGHT_TRACKED_ENTITY: true }),
   }).config;
-  assert.deepEqual(quiet.slayer, { boss_soon_alert: false });
+  assert.deepEqual(quiet.slayer, { quest_alerts: ["Cocoon"] });
   assert.deepEqual(quiet.slayer_profit, { enabled: false });
   assert.deepEqual(quiet.dragon_fight, { enabled: false, dragon_profit: false });
   assert.deepEqual(quiet.trapper_helpers, { enabled: true, highlight_animal: true, rarity_colors: true });
@@ -222,7 +228,7 @@ test("sba inventory, tooltip and alert features", () => {
   assert.deepEqual(config.input_tweaks, { enabled: true, save_cursor: true });
   assert.deepEqual(config.slot_lock, { enabled: true });
   assert.deepEqual(config.item_cooldowns, { enabled: false, slot_overlay: false });
-  assert.deepEqual(config.no_render, { enabled: true, empty_tooltips: false, status_effects: true });
+  assert.deepEqual(config.no_render, { enabled: true, menus: [], overlays: ["Status Effect Icons"] });
   assert.deepEqual(config.item_value_tooltip, { enabled: true, avg_bin: false, bazaar: true, lowest_bin: false, npc_sell_price: true });
   assert.deepEqual(config.quiver_hud, { no_arrows_alert: true });
   assert.deepEqual(config.auction_helpers, { outbid_alert: false });

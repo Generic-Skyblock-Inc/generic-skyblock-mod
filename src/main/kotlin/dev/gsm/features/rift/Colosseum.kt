@@ -17,6 +17,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -25,13 +26,12 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.monster.cubemob.Slime
-import java.util.Locale
 import kotlin.math.ceil
 
 @GsmFeature
 internal object Colosseum : Feature(
     "colosseum", "Colosseum", "bacte tentacle hits, kill zone warning and blobbercyst", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val blobbercyst = toggle("blobbercyst", "Highlight Blobbercyst", true)
     private val killZone = toggle("kill_zone", "Kill Zone Warning", true)
@@ -69,7 +69,7 @@ internal object Colosseum : Feature(
 
     internal fun killZoneLine(leftMs: Long): HudLine = HudLine(listOf(
         HudSpan("back to the arena ", HudText.BAD),
-        HudSpan(String.format(Locale.ROOT, "%.1fs", leftMs / 1000.0), HudText.WARN),
+        HudSpan(formatSecondsTenths(leftMs), HudText.WARN),
     ))
 
     private fun clearWorld() {

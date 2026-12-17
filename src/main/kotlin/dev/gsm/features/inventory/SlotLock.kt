@@ -9,6 +9,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
@@ -48,19 +49,20 @@ import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
+import java.util.UUID
 
 internal enum class LockStyle(val label: String) { PADLOCK("padlock"), TINT("tint") }
 
 @GsmFeature
 internal object SlotLock : Feature(
-    "slot_lock", "Slot Lock", "protects locked inventory slots", Category.INVENTORY,
+    "slot_lock", "Slot Lock", "protects locked inventory slots", Category.INVENTORY, defaultEnabled = true,
 ) {
     private val key = keybind("lock_key", "Lock Slot Key", "key.keyboard.l")
     private val style = dropdown("lock_style", "Lock Style", LockStyle.entries.map(LockStyle::label), LockStyle.PADLOCK.label)
     private val lockColor = color("lock_color", "Lock Color", 0xFFEBB673.toInt())
-    private val locks by lazy { SlotLockStore(with(GsmPaths.default) { resolveFile(lockedSlotsFile) }) }
     private val logger = LoggerFactory.getLogger(SlotLock::class.java)
-    private var loaded = false
+    private val profiles = ProfileScoped.tracked("locked slots") { uuid, profile -> SlotLockStore(GsmPaths.default, uuid, profile).apply { load() } }
+    private var onSkyBlock = false
     private const val OPAQUE = 0xFF000000.toInt()
     private const val PADLOCK_SHACKLE = 0xFF6D4B31.toInt()
     private const val TINT_ALPHA = 0x50
@@ -70,6 +72,7 @@ internal object SlotLock : Feature(
             if (!event.consumed && handleKey(event.key)) event.consume()
         }
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
+            val locks = activeLocks() ?: return@listen
             val inventory = Minecraft.getInstance().player?.inventory ?: return@listen
             for (slot in event.screen.menu.slots) {
                 if (!slot.isActive || !locks.protects(slot.inventoryIndex(inventory))) continue
@@ -77,8 +80,13 @@ internal object SlotLock : Feature(
             }
         }
         listen<HotbarSlotRenderEvent.Before>(GsmMod.events) { event ->
-            if (locks.protects(event.inventorySlot)) drawLockMarker(event.graphics, event.x, event.y)
+            if (activeLocks()?.protects(event.inventorySlot) == true) drawLockMarker(event.graphics, event.x, event.y)
         }
+    }
+
+    private fun activeLocks(): SlotLockStore? {
+        onSkyBlock = SlotLockGuard.stillOnSkyBlock(onSkyBlock, GsmMod.skyBlock)
+        return if (onSkyBlock) profiles.current else null
     }
 
     private fun drawLockMarker(graphics: GuiGraphicsExtractor, x: Int, y: Int) {
@@ -92,17 +100,6 @@ internal object SlotLock : Feature(
         }
     }
 
-    override fun onEnable() {
-        loaded = try {
-            locks.load()
-            true
-        } catch (error: Exception) {
-            if (error !is IOException && error !is IllegalArgumentException) throw error
-            logger.warn("Could not read locked slots", error)
-            false
-        }
-    }
-
     private fun handleKey(event: KeyEvent): Boolean {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock || !InputUtil.matchesKey(key.value, event)) return false
         if (ContainerSearch.screenTakesText()) return false
@@ -110,8 +107,9 @@ internal object SlotLock : Feature(
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return false
         val inventory = client.player?.inventory ?: return false
         val index = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.inventoryIndex(inventory) ?: return false
-        if (!loaded) {
-            ClientFeedback.sendActionbar("couldnt read locked slots")
+        val locks = profiles.writable
+        if (locks == null) {
+            ClientFeedback.sendActionbar(if (profiles.key != null && profiles.current == null) "couldnt read locked slots" else "profile not detected yet")
             return true
         }
         try {
@@ -127,7 +125,8 @@ internal object SlotLock : Feature(
     @JvmStatic
     fun blockHotbarAction(offhandSwap: Boolean): Boolean {
         if (!offhandSwap && ItemProtection.blockHotbarDrop()) return true
-        if (!enabled || !GsmMod.skyBlock.inSkyBlock) return false
+        if (!enabled) return false
+        val locks = activeLocks() ?: return false
         val player = Minecraft.getInstance().player ?: return false
         val inventory = player.inventory
         val blocked = if (offhandSwap) locks.protectsClick(inventory.selectedSlot, Inventory.SLOT_OFFHAND)
@@ -142,25 +141,26 @@ internal object SlotLock : Feature(
     }
 
     private fun shouldBlockContainerClick(containerId: Int, slotNumber: Int, button: Int, input: ContainerInput, player: Player): Boolean {
-        if (!enabled || !GsmMod.skyBlock.inSkyBlock || locks.isEmpty) return false
+        if (!enabled) return false
+        val locks = activeLocks()?.takeUnless { it.isEmpty } ?: return false
         val menu = player.containerMenu
         if (menu.containerId != containerId) return false
         val inventory = player.inventory
         val slot = menu.slots.getOrNull(slotNumber)
         val target = slot?.inventoryIndex(inventory)
         if (input == ContainerInput.PICKUP_ALL && slot != null && (!slot.hasItem() || !slot.mayPickup(player))) {
-            return pickupAllTouchesLock(menu, player, button != 0)
+            return pickupAllTouchesLock(locks, menu, player, button != 0)
         }
         val swap = button.takeIf { input == ContainerInput.SWAP && (it in 0..8 || it == Inventory.SLOT_OFFHAND) }
         if (locks.protectsClick(target, swap)) return true
         if (slot == null || slot.item.isEmpty) return false
         if (input == ContainerInput.QUICK_MOVE && button in 0..1 && menu is InventoryMenu && slot.mayPickup(player)) {
             val destinations = inventoryMoveSlots(menu, slotNumber, player, slot.item)
-            return SlotLockGuard.wouldQuickMoveAffectLockedSlot(slot.item.count, moveDestinations(destinations, inventory, slot.item))
+            return SlotLockGuard.wouldQuickMoveAffectLockedSlot(slot.item.count, moveDestinations(locks, destinations, inventory, slot.item))
         }
         if (target != null) return false
         if (input == ContainerInput.QUICK_MOVE && button in 0..1 && slot.container !== inventory &&
-            slot.mayPickup(player) && quickMoveTouchesLock(menu, inventory, slotNumber, slot.item)
+            slot.mayPickup(player) && quickMoveTouchesLock(locks, menu, inventory, slotNumber, slot.item)
         ) return true
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return false
         if (screen.menu !== menu) return false
@@ -178,7 +178,7 @@ internal object SlotLock : Feature(
         }
     }
 
-    private fun pickupAllTouchesLock(menu: AbstractContainerMenu, player: Player, reverse: Boolean): Boolean {
+    private fun pickupAllTouchesLock(locks: SlotLockStore, menu: AbstractContainerMenu, player: Player, reverse: Boolean): Boolean {
         val carried = menu.carried
         if (carried.isEmpty) return false
         var space = carried.maxStackSize - carried.count
@@ -198,7 +198,9 @@ internal object SlotLock : Feature(
         return false
     }
 
-    private fun quickMoveTouchesLock(menu: AbstractContainerMenu, inventory: Inventory, sourceIndex: Int, source: ItemStack): Boolean {
+    private fun quickMoveTouchesLock(
+        locks: SlotLockStore, menu: AbstractContainerMenu, inventory: Inventory, sourceIndex: Int, source: ItemStack,
+    ): Boolean {
         val reverse = when (menu) {
             is AbstractMountInventoryMenu, is BeaconMenu, is BrewingStandMenu, is ChestMenu, is CrafterMenu,
             is DispenserMenu, is EnchantmentMenu, is HopperMenu, is ShulkerBoxMenu -> true
@@ -211,7 +213,7 @@ internal object SlotLock : Feature(
         }
         val slots = if (reverse) menu.slots.asReversed() else menu.slots
         val inventorySlots = slots.filter { slot -> slot.inventoryIndex(inventory)?.let { it < Inventory.INVENTORY_SIZE } == true }
-        val destinations = moveDestinations(inventorySlots, inventory, source)
+        val destinations = moveDestinations(locks, inventorySlots, inventory, source)
         val repeatsWithRemainder = !(menu is CraftingMenu && sourceIndex == 0 || menu is StonecutterMenu && sourceIndex == 1)
         return SlotLockGuard.wouldQuickMoveAffectLockedSlot(source.count, destinations, repeatsWithRemainder)
     }
@@ -240,7 +242,9 @@ internal object SlotLock : Feature(
         }
     }
 
-    private fun moveDestinations(slots: List<Slot>, inventory: Inventory, source: ItemStack): List<SlotLockGuard.Destination> =
+    private fun moveDestinations(
+        locks: SlotLockStore, slots: List<Slot>, inventory: Inventory, source: ItemStack,
+    ): List<SlotLockGuard.Destination> =
         slots.mapNotNull { slot ->
             val index = slot.inventoryIndex(inventory) ?: return@mapNotNull null
             val item = slot.item
@@ -270,6 +274,9 @@ internal object SlotLock : Feature(
 
 internal class SlotLockStore(path: Path) :
     ToggleSetStore<Int>(path, "gsm-slot-lock-", Int.serializer(), "Invalid inventory slot index", { validIndex(it) }) {
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this(paths.profileFile(uuid.toString(), profile, "locked-slots", "locked-slots", paths.resolveFile(paths.lockedSlotsFile)))
+
     fun protects(index: Int?): Boolean = contains(index)
 
     fun protectsClick(target: Int?, swapTarget: Int? = null): Boolean = protects(target) || protects(swapTarget)
@@ -281,6 +288,15 @@ internal class SlotLockStore(path: Path) :
 
 internal object SlotLockGuard {
     data class Destination(val locked: Boolean, val mergeSpace: Int = 0, val emptySpace: Int = 0)
+
+    fun stillOnSkyBlock(wasOnSkyBlock: Boolean, state: SkyBlockState): Boolean {
+        val location = state.hypixelLocation
+        return when {
+            state.inSkyBlock || location?.inSkyBlock == true -> true
+            location != null || state.scoreboardLines.isNotEmpty() -> false
+            else -> wasOnSkyBlock
+        }
+    }
 
     fun wouldQuickMoveAffectLockedSlot(
         count: Int,

@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 @GsmFeature
 internal object GoldenFish : Feature(
     "golden_fish", "Golden Fish", "golden fish timer, highlight and alerts", Category.FISHING,
-    setOf(SkyBlockIsland.CRIMSON_ISLE),
+    setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
     private val timer = toggle("golden_fish_timer", "Golden Fish Timer", true)
     private val highlight = toggle("golden_fish_highlight", "Highlight Golden Fish", true)

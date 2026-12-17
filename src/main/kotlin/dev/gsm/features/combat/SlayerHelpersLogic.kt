@@ -23,7 +23,7 @@ internal object SlayerHelpersLogic {
     private val shieldPattern = Regex("""\b(ASHEN|AURIC|SPIRIT|CRYSTAL|IMMUNE)\b""")
     private val rewardsMenu = Regex(""".*Slayer LVL Rewards""")
     private val attunementSpam = Regex("""Strike using the .+ attunement on your dagger!|Your hit was reduced by Hellion Shield!""")
-    private val minibossSpawn = Regex("""SLAYER MINI-BOSS .+ has spawned!""")
+    private val minibossSpawn = Regex("""(?:SLAYER MINIBOSS! The|MINIBOSS! An?) .+ spawned!""")
     private val svenPup = Regex("""(?:\[Lv\d+] )?Sven Pup\b.*""")
 
     fun shield(raw: String): Shield? = shieldPattern.find(cleanText(raw))?.groupValues?.get(1)?.let(Shield::valueOf)

@@ -4,22 +4,16 @@ import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.WorldRenderEvent
-import dev.gsm.features.dungeons.DungeonPuzzles.blaze
 import dev.gsm.features.dungeons.DungeonPuzzles.blazeCount
 import dev.gsm.features.dungeons.DungeonPuzzles.blazeDoneParty
-import dev.gsm.features.dungeons.DungeonPuzzles.blazeLabel
-import dev.gsm.features.dungeons.DungeonPuzzles.blazeLine
 import dev.gsm.features.dungeons.DungeonPuzzles.blazeOrder
+import dev.gsm.features.dungeons.DungeonPuzzles.blocksWrongClicks
+import dev.gsm.features.dungeons.DungeonPuzzles.doNextColor
+import dev.gsm.features.dungeons.DungeonPuzzles.doNowColor
+import dev.gsm.features.dungeons.DungeonPuzzles.draws
 import dev.gsm.features.dungeons.DungeonPuzzles.hideBlazesAfterSolve
-import dev.gsm.features.dungeons.DungeonPuzzles.icePath
-import dev.gsm.features.dungeons.DungeonPuzzles.icePathColor
-import dev.gsm.features.dungeons.DungeonPuzzles.invertBlaze
-import dev.gsm.features.dungeons.DungeonPuzzles.laterBlazeColor
-import dev.gsm.features.dungeons.DungeonPuzzles.nextBlazeColor
-import dev.gsm.features.dungeons.DungeonPuzzles.secondBlazeColor
-import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToe
-import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToeBlockWrong
-import dev.gsm.features.dungeons.DungeonPuzzles.ticTacToeColor
+import dev.gsm.features.dungeons.DungeonPuzzles.otherColor
+import dev.gsm.features.dungeons.DungeonPuzzles.solves
 import dev.gsm.features.dungeons.WorldPuzzleLogic.BlazeOrder
 import dev.gsm.features.dungeons.WorldPuzzleLogic.IceCell
 import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
@@ -126,9 +120,9 @@ internal object WorldPuzzles {
             currentTile = tile
         }
         tick++
-        if (blaze.value && tick % 3 == 0L) scanBlazes(level, position)
-        if (ticTacToe.value && tick % 4 == 0L) scanBoard(level, position)
-        if (icePath.value && tick % 5 == 0L) scanIcePath(level, position)
+        if (solves(PuzzleSolver.BLAZE) && tick % 3 == 0L) scanBlazes(level, position)
+        if (solves(PuzzleSolver.TIC_TAC_TOE) && tick % 4 == 0L) scanBoard(level, position)
+        if (solves(PuzzleSolver.ICE_PATH) && tick % 5 == 0L) scanIcePath(level, position)
     }
 
     private fun inPuzzleArea() = !DungeonState.runFinished && DungeonState.progress?.bossEntered != true
@@ -147,7 +141,7 @@ internal object WorldPuzzles {
     }
 
     fun onEntityRender(check: EntityRenderCheck) {
-        if (!hideBlazesAfterSolve.value || !inPuzzleArea() || run != DungeonState.run) return
+        if (!solves(PuzzleSolver.BLAZE) || !hideBlazesAfterSolve.value || !inPuzzleArea() || run != DungeonState.run) return
         val entity = check.entity
         if (entity is Blaze) {
             if (entity.health <= 0f || Tile.at(entity.blockPosition()) == solvedBlazeTile) check.hide()
@@ -159,7 +153,7 @@ internal object WorldPuzzles {
     }
 
     fun onBlockInteract(event: BlockInteractEvent) {
-        if (event.hand != InteractionHand.MAIN_HAND || !ticTacToe.value || !ticTacToeBlockWrong.value) return
+        if (event.hand != InteractionHand.MAIN_HAND || !blocksWrongClicks(PuzzleSolver.TIC_TAC_TOE)) return
         if (event.player.isShiftKeyDown || !inPuzzleArea() || run != DungeonState.run) return
         val currentBoard = board ?: return
         if (buttonBoxes.isEmpty()) return
@@ -189,9 +183,10 @@ internal object WorldPuzzles {
         val order = when (blazeOrder.value) {
             "Higher" -> BlazeOrder.HIGHER
             "Lower" -> BlazeOrder.LOWER
+            DungeonPuzzles.AUTO_REVERSED -> if (detected == BlazeOrder.HIGHER) BlazeOrder.LOWER else BlazeOrder.HIGHER
             else -> detected
         }
-        val sorted = WorldPuzzleLogic.sortBlazes(blazes, if (invertBlaze.value) opposite(order) else order, BlazeTag::maxHealth)
+        val sorted = WorldPuzzleLogic.sortBlazes(blazes, order, BlazeTag::maxHealth)
         val seenBlazeIds = HashSet<Int>()
         val boxes = sorted.asSequence().mapNotNull { tag ->
             val stand = tag.stand
@@ -204,11 +199,6 @@ internal object WorldPuzzles {
             }
         }.take(blazeCount.value.roundToInt()).toList()
         blazeTargets = if (boxes.isEmpty()) null else BlazeTargets(boxes)
-    }
-
-    private fun opposite(order: BlazeOrder) = when (order) {
-        BlazeOrder.HIGHER -> BlazeOrder.LOWER
-        BlazeOrder.LOWER -> BlazeOrder.HIGHER
     }
 
     private fun scanBoard(level: ClientLevel, origin: Vec3) {
@@ -322,34 +312,34 @@ internal object WorldPuzzles {
 
     fun render(event: WorldRenderEvent) {
         if (!inPuzzleArea() || run != DungeonState.run) return
-        val targets = blazeTargets.takeIf { blaze.value }
-        val buttons = buttonBoxes.takeIf { ticTacToe.value }.orEmpty()
-        val route = iceRoute.takeIf { icePath.value }.orEmpty()
+        val targets = blazeTargets.takeIf { solves(PuzzleSolver.BLAZE) }
+        val buttons = buttonBoxes.takeIf { solves(PuzzleSolver.TIC_TAC_TOE) }.orEmpty()
+        val route = iceRoute.takeIf { solves(PuzzleSolver.ICE_PATH) }.orEmpty()
         if (targets == null && buttons.isEmpty() && route.size < 2) return
         WorldRenderUtil.drawGizmos(event.context) {
             if (targets != null) {
                 for ((index, box) in targets.boxes.withIndex()) {
                     val tint = ARGB.opaque(when (index) {
-                        0 -> nextBlazeColor.value
-                        1 -> secondBlazeColor.value
-                        else -> laterBlazeColor.value
+                        0 -> doNowColor.value
+                        1 -> doNextColor.value
+                        else -> otherColor.value
                     })
                     WorldRenderUtil.emitBox(this, box, tint)
                 }
-                if (blazeLabel.value) {
-                    val style = TextGizmo.Style.forColorAndCentered(ARGB.opaque(nextBlazeColor.value)).withScale(1f)
+                if (draws(PuzzleLine.NEXT_BLAZE_LABEL)) {
+                    val style = TextGizmo.Style.forColorAndCentered(ARGB.opaque(doNowColor.value)).withScale(1f)
                     addText(targets.labelPosition, "next", style)
                 }
-                if (blazeLine.value && targets.tracer.isNotEmpty()) {
-                    WorldRenderUtil.emitPolyline(this, targets.tracer, ARGB.opaque(secondBlazeColor.value))
+                if (draws(PuzzleLine.SECOND_BLAZE) && targets.tracer.isNotEmpty()) {
+                    WorldRenderUtil.emitPolyline(this, targets.tracer, ARGB.opaque(doNextColor.value))
                 }
             }
             if (buttons.isNotEmpty()) {
-                val tint = ARGB.opaque(ticTacToeColor.value)
+                val tint = ARGB.opaque(doNowColor.value)
                 for (pos in buttons) WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, tint)
             }
             if (route.size >= 2) {
-                val tint = ARGB.opaque(icePathColor.value)
+                val tint = ARGB.opaque(doNowColor.value)
                 WorldRenderUtil.emitPolyline(this, route, tint)
             }
         }

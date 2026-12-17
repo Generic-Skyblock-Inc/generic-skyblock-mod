@@ -22,10 +22,13 @@ import java.net.URI
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.util.HexFormat
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
@@ -186,14 +189,15 @@ internal class GsmSessionAuth(
         token.profileId == profileId && token.expiresAtMs - now > REFRESH_MARGIN_MS
 
     private suspend fun authenticate(session: ValidSession): ApiResult<String> {
-        val serverId = when (val challenge = requestChallenge()) {
-            is ApiResult.Ok -> challenge.value
-            is ApiResult.Failed -> return challenge
+        val challenge = when (val issued = requestChallenge()) {
+            is ApiResult.Ok -> issued.value
+            is ApiResult.Failed -> return issued
             ApiResult.NoKey -> return ApiResult.NoKey
         }
-        val joined = joinMojangSession(session, serverId)
+        val nonce = newNonce()
+        val joined = joinMojangSession(session, joinServerId(nonce, challenge))
         if (joined != null) return joined
-        return verifySession(session, serverId)
+        return verifySession(session, challenge, nonce)
     }
 
     private suspend fun requestChallenge(): ApiResult<String> {
@@ -205,9 +209,9 @@ internal class GsmSessionAuth(
             is SendOutcome.Reply -> when (reply.http.status) {
                 200 -> {
                     val json = parseJsonObject(reply.http.body) ?: return ApiResult.Failed("malformed response")
-                    val serverId = (json["serverId"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                    val challenge = (json["serverId"] as? JsonPrimitive)?.contentOrNull?.takeIf { HEX_40.matches(it) }
                         ?: return ApiResult.Failed("malformed response")
-                    ApiResult.Ok(serverId)
+                    ApiResult.Ok(challenge)
                 }
                 429 -> {
                     rateGate.observe(reply.http)
@@ -239,12 +243,13 @@ internal class GsmSessionAuth(
         }
     }
 
-    private suspend fun verifySession(session: ValidSession, serverId: String): ApiResult<String> {
+    private suspend fun verifySession(session: ValidSession, challenge: String, nonce: String): ApiResult<String> {
         if (rateGate.isBlocked()) return ApiResult.Failed(RATE_LIMITED, ApiFailure.RATE_LIMITED)
         val uri = parseUri("$baseUrl/api/auth/verify") ?: return ApiResult.Failed("invalid backend url")
         val payload = buildJsonObject {
             put("username", session.username)
-            put("serverId", serverId)
+            put("serverId", challenge)
+            put("nonce", nonce)
         }.toString()
         val verifyStartedAt = clock()
         val headers = mapOf("Content-Type" to "application/json", "Accept" to "application/json")
@@ -303,6 +308,17 @@ internal class GsmSessionAuth(
         const val VERIFY_FAILED = "could not verify minecraft session"
         const val RATE_LIMITED = "rate limited"
         private const val MAX_TOKEN_TTL_SECONDS = 7L * 24 * 60 * 60
+        private const val JOIN_SERVER_ID_PREFIX = "gsm-auth-v1:"
+        private val HEX_40 = Regex("[0-9a-f]{40}")
+        private val random = SecureRandom()
+
+        private fun newNonce(): String = HexFormat.of().formatHex(ByteArray(20).also { random.nextBytes(it) })
+
+        internal fun joinServerId(nonce: String, challenge: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest("$JOIN_SERVER_ID_PREFIX$nonce:$challenge".toByteArray(StandardCharsets.UTF_8))
+            return HexFormat.of().formatHex(digest, 0, 20)
+        }
 
         internal fun parseJsonObject(body: String): JsonObject? = try {
             Json.parseToJsonElement(body) as? JsonObject

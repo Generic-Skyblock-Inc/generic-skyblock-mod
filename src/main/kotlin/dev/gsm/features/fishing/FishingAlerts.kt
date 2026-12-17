@@ -27,28 +27,10 @@ import net.minecraft.world.phys.AABB
 
 @GsmFeature
 internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fishing reminders and warnings", Category.FISHING) {
-    private val baitSack = group("Gear") {
-        toggle("bait_sack_disabled", "Bait Sack Disabled", true).describedAs("open your bait sack once to sync")
-    }
-    private val noArmor = group("Gear") { toggle("no_fishing_armor", "No Fishing Armor", true) }
-    private val failCast = group("Gear") { toggle("fail_cast", "Fail Cast Alert") }
-    private val missingRodPiece = group("Gear") { toggle("missing_rod_piece", "Missing Rod Part Warning") }
-    private val bottleCharged = group("Gear") { toggle("bottle_charged", "Bottle Charged Alert", true) }
-    private val chumReady = group("Gear") { toggle("chum_bucket_ready", "Chum Bucket Full", true) }
-    private val chumPickedUp = group("Gear") { toggle("chum_bucket_picked_up", "Chum Bucket Picked Up") }
-    private val saltExpired = group("Gear") { toggle("salt_expired", "Salt Expired", true) }
-    private val consumableExpiring = group("Gear") { toggle("consumable_expiring", "Consumable Expiring Soon", true) }
-    private val dayNight = group("World") { toggle("day_night", "Day and Night Start") }
-    private val dayNightFishingOnly = group("World") { toggle("day_night_fishing_only", "Only While Fishing", true) }
-    private val outOfAir = group("World") { toggle("out_of_air", "Out of Air", true) }
-    private val nessie = group("World") { toggle("nessie_destination", "Nessie Destination", true) }
-    private val reindrake = group("World") { toggle("any_reindrake", "Any Reindrake") }
-    private val noTiki = group("World") { toggle("no_tiki", "No Tiki Armor Warning") }
-    private val playerDeath = group("World") { toggle("player_death", "Player Death While Fishing") }
-    private val lootshareAlert = group("World") { toggle("lootshare_alert", "Lootshare Drop Alert", true) }
-    private val jawbusAlert = group("World") { toggle("jawbus_alert", "Jawbus Invuln and Death Alert", true) }
-    private val petMaxed = group("Pets") { toggle("pet_maxed", "Pet Maxed", true) }
-    private val petPrice = group("Pets") { toggle("pet_maxed_price", "Maxed Pet Price", true) }
+    private val gear = alertList(FishingAlert.Group.GEAR).describedAs("open your bait sack once to sync it")
+    private val world = alertList(FishingAlert.Group.WORLD)
+    private val dayNightFishingOnly = toggle("day_night_fishing_only", "Only While Fishing", true) { on(FishingAlert.DAY_NIGHT) }
+    private val pets = alertList(FishingAlert.Group.PETS)
 
     private val armorWarning = ArmorWarning()
     private val dayNightWatch = DayNightWatch()
@@ -67,13 +49,14 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private var fishedAt: Long? = null
     private var fullBuckets = emptySet<Int>()
     private var ticks = 0
+    private val shownAlerts = ShownParts(FishingAlert.entries, ::stop)
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) chat(event) }
         listen<FishingCatch>(GsmMod.events) { catch ->
             lastCatchAt = catch.time
-            if (jawbusAlert.value && catch.creature == "Lord Jawbus") {
+            if (on(FishingAlert.JAWBUS) && catch.creature == "Lord Jawbus") {
                 jawbusAlive = true
                 jawbusSpawnedAt = catch.time
                 jawbusSeenEntity = false
@@ -88,21 +71,21 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private fun chat(event: ChatMessageEvent) {
         val plain = event.plain
         val clean = cleanFishingText(plain)
-        if (baitSack.value) BaitSackState.fromChat(plain)?.let(::baitSackChanged)
-        if (bottleCharged.value && FishingAlertsLogic.isBottleCharged(clean)) alert("bottle charged")
-        if (lootshareAlert.value) LootshareChat.parse(event.formatted)?.let(::lootShared)
-        if (playerDeath.value && fishedRecently(nowMs()) && clean.startsWith("☠ ") && clean.contains(" was killed by ")) {
+        if (on(FishingAlert.BAIT_SACK)) BaitSackState.fromChat(plain)?.let(::baitSackChanged)
+        if (on(FishingAlert.BOTTLE_CHARGED) && FishingAlertsLogic.isBottleCharged(clean)) alert("bottle charged")
+        if (on(FishingAlert.LOOTSHARE)) LootshareChat.parse(event.formatted)?.let(::lootShared)
+        if (on(FishingAlert.PLAYER_DEATH) && fishedRecently(nowMs()) && clean.startsWith("☠ ") && clean.contains(" was killed by ")) {
             alert("player died", clean.removePrefix("☠ ").substringBefore(" was killed"))
         }
-        if (jawbusAlert.value && jawbusAlive && ':' !in clean && clean.contains("Lord Jawbus") && clean.contains("slain", ignoreCase = true)) {
+        if (on(FishingAlert.JAWBUS) && jawbusAlive && ':' !in clean && clean.contains("Lord Jawbus") && clean.contains("slain", ignoreCase = true)) {
             jawbusAlive = false
             jawbusSeenEntity = false
             alert("lord jawbus killed")
         }
-        if (chumPickedUp.value && ChumBucketState.pickedUp(plain)) alert("chum bucket picked up")
-        if (saltExpired.value) SaltAlerts.expiredSalt(plain)?.let { alert("${it.lowercase()} expired") }
-        if (consumableExpiring.value) consumableWatch.onChat(plain)?.let { alert("${it.lowercase()} expires soon") }
-        if (reindrake.value && GsmMod.skyBlock.island == SkyBlockIsland.JERRYS_WORKSHOP) {
+        if (on(FishingAlert.CHUM_BUCKET_PICKED_UP) && ChumBucketState.pickedUp(plain)) alert("chum bucket picked up")
+        if (on(FishingAlert.SALT_EXPIRED)) SaltAlerts.expiredSalt(plain)?.let { alert("${it.lowercase()} expired") }
+        if (on(FishingAlert.CONSUMABLE_EXPIRING)) consumableWatch.onChat(plain)?.let { alert("${it.lowercase()} expires soon") }
+        if (on(FishingAlert.ANY_REINDRAKE) && GsmMod.skyBlock.island == SkyBlockIsland.JERRYS_WORKSHOP) {
             ReindrakeSummons.parse(plain)?.let { summon ->
                 val own = Minecraft.getInstance().player?.gameProfile?.name()
                 if (!summon.player.equals(own, ignoreCase = true)) {
@@ -110,7 +93,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
                 }
             }
         }
-        if (petMaxed.value || petPrice.value) PetLevels.maxed(plain)?.let { petLevelled(it, event) }
+        if (on(FishingAlert.PET_MAXED) || on(FishingAlert.MAXED_PET_PRICE)) PetLevels.maxed(plain)?.let { petLevelled(it, event) }
     }
 
     private fun lootShared(share: LootshareMessage) {
@@ -120,8 +103,8 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     }
 
     private fun petLevelled(maxed: PetLevels.Maxed, event: ChatMessageEvent) {
-        if (petMaxed.value) alert("${maxed.pet.lowercase()} maxed", "level ${maxed.level}")
-        if (!petPrice.value) return
+        if (on(FishingAlert.PET_MAXED)) alert("${maxed.pet.lowercase()} maxed", "level ${maxed.level}")
+        if (!on(FishingAlert.MAXED_PET_PRICE)) return
         val rarity = fishingPetRarity(event.formatted, maxed.pet)
         val levelOne = rarity?.let { SkyBlockItemUtil.petMarketId(PetLevels.petType(maxed.pet), it) }
         val prices = GsmMod.prices.snapshot
@@ -138,6 +121,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     }
 
     private fun tick(client: Minecraft) {
+        shownAlerts.update(::on)
         val player = client.player ?: return
         val level = client.level ?: return
         val now = nowMs()
@@ -147,7 +131,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         if (hook == null && castStartedAt != null) {
             val dur = now - (castStartedAt ?: now)
             castStartedAt = null
-            if (failCast.value && GsmMod.skyBlock.inSkyBlock && dur in 50L..450L && now - lastCatchAt > 1_000L &&
+            if (on(FishingAlert.FAIL_CAST) && GsmMod.skyBlock.inSkyBlock && dur in 50L..450L && now - lastCatchAt > 1_000L &&
                 player.mainHandItem.`is`(Items.FISHING_ROD)
             ) {
                 ClientFeedback.sendActionbar("fail cast")
@@ -156,7 +140,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         }
         if (hookInLiquid) fishedAt = now
         if (++ticks % CHECK_TICKS != 0) return
-        if (missingRodPiece.value && hookInLiquid && player.mainHandItem.`is`(Items.FISHING_ROD)) {
+        if (on(FishingAlert.MISSING_ROD_PART) && hookInLiquid && player.mainHandItem.`is`(Items.FISHING_ROD)) {
             val meta = SkyBlockItemUtil.metadata(player.mainHandItem)
             if (meta.id != lastRodId) {
                 lastRodId = meta.id
@@ -171,7 +155,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
                 rodPartWarned = false
             }
         }
-        if (noTiki.value && hookInLiquid && GsmMod.skyBlock.island == SkyBlockIsland.SPIDERS_DEN) {
+        if (on(FishingAlert.NO_TIKI) && hookInLiquid && GsmMod.skyBlock.island == SkyBlockIsland.SPIDERS_DEN) {
             val wornIds = ARMOR_SLOTS.mapNotNull { SkyBlockItemUtil.metadata(player.getItemBySlot(it)).id }
             if (wornIds.none { "TIKI" in it }) {
                 if (!noTikiWarned) {
@@ -183,24 +167,24 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
             }
         }
         if (jawbusAlive) checkJawbusAlive(level, player, now)
-        if (baitSack.value) {
+        if (on(FishingAlert.BAIT_SACK)) {
             readBaitSackMenu(client)
             checkBaitSack(client, player, hookInLiquid)
         }
-        if (noArmor.value && armorWarning.observe(armor(player), hookInLiquid, now)) alert("equip fishing armor")
-        if (chumReady.value) checkChumBuckets(level, player)
-        if (dayNight.value && (!dayNightFishingOnly.value || fishedRecently(now))) {
+        if (on(FishingAlert.NO_ARMOR) && armorWarning.observe(armor(player), hookInLiquid, now)) alert("equip fishing armor")
+        if (on(FishingAlert.CHUM_BUCKET_FULL)) checkChumBuckets(level, player)
+        if (on(FishingAlert.DAY_NIGHT) && (!dayNightFishingOnly.value || fishedRecently(now))) {
             when (dayNightWatch.update(GsmMod.skyBlock.scoreboardLines)) {
                 DayPhase.DAY -> alert("day started")
                 DayPhase.NIGHT -> alert("night started")
                 null -> Unit
             }
         }
-        if (outOfAir.value && GsmMod.skyBlock.island in AIR_ISLANDS && airWatch.update(player.airSupply, player.maxAirSupply)) {
+        if (on(FishingAlert.OUT_OF_AIR) && GsmMod.skyBlock.island in AIR_ISLANDS && airWatch.update(player.airSupply, player.maxAirSupply)) {
             ClientFeedback.sendTitle("out of air soon")
             ClientFeedback.playSound(SoundEvents.PLAYER_HURT_DROWN)
         }
-        if (nessie.value && GsmMod.skyBlock.island == SkyBlockIsland.GALATEA && fishedRecently(now)) watchNessie(level, player, now)
+        if (on(FishingAlert.NESSIE) && GsmMod.skyBlock.island == SkyBlockIsland.GALATEA && fishedRecently(now)) watchNessie(level, player, now)
     }
 
     private fun readBaitSackMenu(client: Minecraft) {
@@ -281,7 +265,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
         } else if (jawbusSeenEntity && elapsed > JAWBUS_GRACE_MS) {
             jawbusAlive = false
             jawbusSeenEntity = false
-            if (jawbusAlert.value) alert("lord jawbus killed")
+            if (on(FishingAlert.JAWBUS)) alert("lord jawbus killed")
         }
     }
 
@@ -290,27 +274,50 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
 
     private fun fishedRecently(now: Long): Boolean = fishedAt?.let { now - it <= RECENT_FISHING_MS } == true
 
+    private fun alertList(group: FishingAlert.Group) = FishingAlert.entries.filter { it.group == group }.let { alerts ->
+        multiSelect(group.id, group.title, alerts.map { it.label }, alerts.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label })
+    }
+
+    private fun on(alert: FishingAlert): Boolean = alert.label in when (alert.group) {
+        FishingAlert.Group.GEAR -> gear
+        FishingAlert.Group.WORLD -> world
+        FishingAlert.Group.PETS -> pets
+    }.value
+
     private fun alert(title: String, subtitle: String = "") {
         ClientFeedback.sendTitle(title, subtitle)
         ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
     }
 
+    private fun stop(alert: FishingAlert) {
+        when (alert) {
+            FishingAlert.BAIT_SACK -> baitSackWarned = false
+            FishingAlert.NO_ARMOR -> armorWarning.clear()
+            FishingAlert.MISSING_ROD_PART -> {
+                rodPartWarned = false
+                lastRodId = null
+            }
+            FishingAlert.CHUM_BUCKET_FULL -> fullBuckets = emptySet()
+            FishingAlert.CONSUMABLE_EXPIRING -> consumableWatch.clear()
+            FishingAlert.DAY_NIGHT -> dayNightWatch.clear()
+            FishingAlert.OUT_OF_AIR -> airWatch.clear()
+            FishingAlert.NESSIE -> nessieWatch.clear()
+            FishingAlert.NO_TIKI -> noTikiWarned = false
+            FishingAlert.JAWBUS -> {
+                jawbusAlive = false
+                jawbusSpawnedAt = 0L
+                jawbusSeenEntity = false
+            }
+            FishingAlert.FAIL_CAST, FishingAlert.BOTTLE_CHARGED, FishingAlert.CHUM_BUCKET_PICKED_UP, FishingAlert.SALT_EXPIRED,
+            FishingAlert.ANY_REINDRAKE, FishingAlert.PLAYER_DEATH, FishingAlert.LOOTSHARE, FishingAlert.PET_MAXED,
+            FishingAlert.MAXED_PET_PRICE -> Unit
+        }
+    }
+
     private fun clear() {
-        armorWarning.clear()
-        dayNightWatch.clear()
-        airWatch.clear()
-        nessieWatch.clear()
-        consumableWatch.clear()
-        baitSackWarned = false
-        rodPartWarned = false
-        noTikiWarned = false
+        shownAlerts.stopAll()
         castStartedAt = null
-        jawbusAlive = false
-        jawbusSpawnedAt = 0L
-        jawbusSeenEntity = false
-        lastRodId = null
         fishedAt = null
-        fullBuckets = emptySet()
         ticks = 0
     }
 
@@ -324,6 +331,31 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     private const val NESSIE = "Nessie"
     private val AIR_ISLANDS = setOf(SkyBlockIsland.GALATEA, SkyBlockIsland.TORRHUS_CANYON)
     private val ARMOR_SLOTS = listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
+}
+
+internal enum class FishingAlert(val group: Group, val label: String, val shownByDefault: Boolean) {
+    BAIT_SACK(Group.GEAR, "Bait Sack Disabled", true),
+    NO_ARMOR(Group.GEAR, "No Fishing Armor", true),
+    FAIL_CAST(Group.GEAR, "Fail Cast", false),
+    MISSING_ROD_PART(Group.GEAR, "Missing Rod Part", false),
+    BOTTLE_CHARGED(Group.GEAR, "Bottle Charged", true),
+    CHUM_BUCKET_FULL(Group.GEAR, "Chum Bucket Full", true),
+    CHUM_BUCKET_PICKED_UP(Group.GEAR, "Chum Bucket Picked Up", false),
+    SALT_EXPIRED(Group.GEAR, "Salt Expired", true),
+    CONSUMABLE_EXPIRING(Group.GEAR, "Consumable Expiring Soon", true),
+    DAY_NIGHT(Group.WORLD, "Day and Night Start", false),
+    OUT_OF_AIR(Group.WORLD, "Out of Air", true),
+    NESSIE(Group.WORLD, "Nessie Destination", true),
+    ANY_REINDRAKE(Group.WORLD, "Any Reindrake", false),
+    NO_TIKI(Group.WORLD, "No Tiki Armor", false),
+    PLAYER_DEATH(Group.WORLD, "Player Death While Fishing", false),
+    LOOTSHARE(Group.WORLD, "Lootshare Drop", true),
+    JAWBUS(Group.WORLD, "Jawbus Invuln and Death", true),
+    PET_MAXED(Group.PETS, "Pet Maxed", true),
+    MAXED_PET_PRICE(Group.PETS, "Maxed Pet Price", true),
+    ;
+
+    enum class Group(val id: String, val title: String) { GEAR("gear", "Gear"), WORLD("world", "World"), PETS("pets", "Pets") }
 }
 
 internal object FishingAlertsLogic {

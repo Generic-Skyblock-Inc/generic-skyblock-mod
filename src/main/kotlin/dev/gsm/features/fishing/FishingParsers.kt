@@ -114,7 +114,7 @@ internal object FishingParsers {
     private val nameplate = Regex("""(?:\[Lv\.?\s*[\d,]+]\s*)?[^\p{L}]*?(\p{L}[\p{L}' -]*?)(?:\s+ᛤ)?(?:\s+([\d,.]+[kKmMbB]?)(?:/([\d,.]+[kKmMbB]?))?\s*[❤♥\p{Co}].*)?""")
     private const val CORRUPTED_PREFIX = "Corrupted "
 
-    private val rareDrop = Regex("""(?:VERY |CRAZY )?RARE DROP!\s+(.+?)(?:\s+\(\+[\d,.]+%? .*?Magic Find\))?""")
+    private val rareDrop = Regex("""(?:VERY |CRAZY )?RARE DROP!\s+(.+?)(?:\s+\(\+[\d,.]+%?\s*[✯\uE01A]?\s*Magic Find\))?""")
     private val book = Regex("""Enchanted Book \((Flash|Charm) (I|1)\)""", RegexOption.IGNORE_CASE)
     private val essence = Regex("""(.+) Essence""")
     private val shard = Regex("""(.+) Shard""")

@@ -1,40 +1,11 @@
 package dev.gsm.features.farming
 
-import dev.gsm.GsmMod
-import dev.gsm.core.event.WorldRenderEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.GardenPlotsLogic.PlotArea
 import dev.gsm.util.WorldRenderUtil
-import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.gizmos.GizmoPrimitives
-import net.minecraft.util.ARGB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.floor
-
-@GsmFeature
-internal object PlotBorders : Feature(
-    "plot_borders", "Plot Border", "border of the plot you stand in",
-    Category.FARMING, setOf(SkyBlockIsland.GARDEN),
-) {
-    private val borderColor = color("border_color", "Border Color", 0x55FFFF)
-
-    init {
-        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-    }
-
-    private fun render(event: WorldRenderEvent) {
-        val player = Minecraft.getInstance().player ?: return
-        val current = GardenPlotsLogic.plotAt(player.x, player.z)?.let(GardenPlotsLogic::area) ?: return
-        if (Pests.outlinesInfested(current.plot)) return
-        WorldRenderUtil.drawGizmos(event.context) {
-            PlotBorder.emit(this, current, PlotBorder.baseY(player), ARGB.opaque(borderColor.value))
-        }
-    }
-}
 
 internal object PlotBorder {
     private const val BELOW_PLAYER = 3

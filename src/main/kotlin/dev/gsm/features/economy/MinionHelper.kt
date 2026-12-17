@@ -24,7 +24,7 @@ import net.minecraft.network.chat.Component
 @GsmFeature
 internal object MinionHelper : Feature(
     "minion_helper", "Minion Profit", "profit estimate and next upgrade cost in the minion menu", Category.ECONOMY,
-    setOf(SkyBlockIsland.PRIVATE_ISLAND, SkyBlockIsland.HUB),
+    setOf(SkyBlockIsland.PRIVATE_ISLAND, SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
     private const val UPDATE_INTERVAL = 10
     private const val MINION_SLOT = 4

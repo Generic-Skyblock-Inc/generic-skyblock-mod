@@ -1,5 +1,6 @@
 package dev.gsm.util
 
+import dev.gsm.core.data.MarketNames
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 
 object SkyBlockNumbers {
@@ -17,6 +18,7 @@ object SkyBlockNumbers {
     private val enchantmentName = Regex("(.+)\\s+([IVXLCDM]+|[0-9]+)", RegexOption.IGNORE_CASE)
     private val essenceName = Regex("(.+) Essence(?: x[0-9,]+)?", RegexOption.IGNORE_CASE)
     private val shardName = Regex("(?:Attribute )?(.+) Shard", RegexOption.IGNORE_CASE)
+    private val gemstoneId = Regex("^((?:ROUGH|FLAWED|FINE|FLAWLESS|PERFECT)_[A-Z]+)_GEMSTONE$")
     private val marketIdsByNameId = mapOf(
         "POTATO" to "POTATO_ITEM",
         "POTATOES" to "POTATO",
@@ -82,11 +84,21 @@ object SkyBlockNumbers {
         }
     }
 
+    fun romanLevel(level: Int): String = if (level in 1..3999) toRomanNumeral(level) else level.toString()
+
     fun normalizeItemId(displayName: String): String = itemId(cleanItemName(displayName))
 
     fun candidateMarketIds(displayName: String): List<String> {
-        val name = petLevelPrefix.replaceFirst(orderPrefix.replaceFirst(cleanItemName(displayName), ""), "").trim()
-        val id = itemId(name).let { marketIdsByNameId[it] ?: it }
+        val text = orderPrefix.replaceFirst(cleanItemName(displayName), "")
+        val name = petLevelPrefix.replaceFirst(text, "").trim()
+        val nameId = itemId(name)
+        val derived = derivedMarketIds(name, nameId)
+        val known = if (petLevelPrefix.containsMatchIn(text)) emptyList() else MarketNames.ids(nameId)
+        return if (known.isEmpty()) derived else (known + derived).distinct()
+    }
+
+    private fun derivedMarketIds(name: String, nameId: String): List<String> {
+        val id = marketIdsByNameId[nameId] ?: gemstoneId.replace(nameId, "$1_GEM")
         if (id.isEmpty()) return emptyList()
 
         val book = bookPrefix.find(name)

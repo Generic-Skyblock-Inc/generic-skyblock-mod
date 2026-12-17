@@ -30,7 +30,6 @@ internal object SackParser {
     private val storedLine = Regex("""^Stored: ([\d,.]+[kKmMbB]?)/\S+$""")
     private val gemstoneItem = Regex("""^(?:. )?(?:(?:Rough|Flawed|Fine) )?([^ ]+) Gemstones?$""")
     private val gemstoneLine = Regex("""^(Rough|Flawed|Fine): (\d+(?:\.\d+)?(?:,\d+)*[kKmM]?)(?: \(\d+(?:\.\d+)?(?:,\d+)*[kKmM]?\))?$""")
-    private val gemstoneName = Regex("""^(Rough|Flawed|Fine|Flawless|Perfect) (\w+) Gemstone$""")
 
     fun isSackMessage(plain: String): Boolean = stripFormatting(plain).trim().startsWith("[Sacks]")
 
@@ -70,12 +69,7 @@ internal object SackParser {
         }
     }
 
-    fun marketIds(name: String): List<String> {
-        gemstoneName.matchEntire(name)?.let { match ->
-            return listOf("${match.groupValues[1].uppercase()}_${match.groupValues[2].uppercase()}_GEM")
-        }
-        return SkyBlockNumbers.candidateMarketIds(name)
-    }
+    fun marketIds(name: String): List<String> = SkyBlockNumbers.candidateMarketIds(name)
 }
 
 internal class SackContents(initial: Map<String, SackItem> = emptyMap()) {
@@ -126,8 +120,6 @@ internal object SackValues {
 
 internal object SackChatLine {
     data class Value(val added: Double, val removed: Double, val unpriced: Int)
-
-    fun marketIds(name: String, repoIds: List<String>): List<String> = (repoIds + SackParser.marketIds(name)).distinct()
 
     fun value(changes: List<SackParser.Change>, unitPrice: (String) -> Double?): Value {
         var added = 0.0

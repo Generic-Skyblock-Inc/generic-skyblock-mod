@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gsmFeatures, gsmSetting, type ConvertOptions, type Screen, type Source } from "../engine.ts";
+import { gsmFeatures, gsmSetting, ruleTarget, type ConvertOptions, type Screen, type Source } from "../engine.ts";
 import { convertWith } from "../testing.ts";
 import { nofrills } from "./nofrills.ts";
 import { odin } from "./odin.ts";
@@ -15,6 +15,7 @@ const CYAN = -16711681;
 const HALF_GREEN = 0x7f00ff00;
 const GREEN_WITHOUT_ALPHA = 0x00ff00;
 const RGB = 0xffffff;
+const listed = (list: unknown, entry: string) => (list as string[]).includes(entry);
 
 type Config = Record<string, Record<string, unknown>>;
 
@@ -38,12 +39,14 @@ const element = (settings: Record<string, unknown> = {}) => ({ enabled: true, ad
 test("nofrills: every rule points at a gsm feature or setting", () => {
   const bad: string[] = [];
   for (const rule of nofrills.rules) {
-    const [featureId, settingId] = rule.to.split(".", 2);
+    const { featureId, settingId, entry } = ruleTarget(rule.to);
     const feature = gsmFeatures.get(featureId);
+    const setting = gsmSetting(`${featureId}.${settingId}`);
     if (!feature) bad.push(`${rule.from} to ${rule.to}: no feature`);
     else if (!settingId && !feature.toggleable) bad.push(`${rule.from} to ${rule.to}: feature cannot be switched`);
-    else if (settingId && !gsmSetting(rule.to)) bad.push(`${rule.from} to ${rule.to}: no setting`);
-    else if (settingId && gsmSetting(rule.to)?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (settingId && !setting) bad.push(`${rule.from} to ${rule.to}: no setting`);
+    else if (setting?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (entry && !setting?.options?.includes(entry)) bad.push(`${rule.from} to ${rule.to}: no entry`);
   }
   assert.deepEqual(bad, []);
 });
@@ -116,10 +119,10 @@ test("nofrills: general features", () => {
     enabled: true, chat_channels: ["All Chat"], chat_lifetime: 45, read_chat: true, remove_on_arrival: true,
   });
   assert.equal(config.no_render.enabled, true);
-  assert.equal(config.no_render.explosions, true);
-  assert.equal(config.no_render.status_effects, true);
-  assert.equal(config.no_render.inventory_effects, true);
-  assert.equal(config.no_render.fire_overlay, false);
+  assert.equal(listed(config.no_render.particles, "Explosions"), true);
+  assert.equal(listed(config.no_render.overlays, "Status Effect Icons"), true);
+  assert.equal(listed(config.no_render.menus, "Effects in Inventory"), true);
+  assert.equal(listed(config.no_render.overlays, "Fire"), false);
   assert.equal(config.item_protection.protect_starred, true);
   assert.equal(config.item_protection.value_threshold_millions, 25);
   assert.deepEqual(config.auto_requeue, { enabled: true, delay_sec: 3 });
@@ -139,9 +142,9 @@ test("nofrills: sub options follow their module switch", () => {
     enabled: false, bazaar: false, craft_cost: false, lowest_bin: false, motes_price: false, npc_sell_price: false,
   });
   assert.deepEqual(config.price_paid, { enabled: false });
-  assert.equal(config.no_render.explosions, false);
+  assert.equal(listed(config.no_render.particles, "Explosions"), false);
   assert.equal(config.slayer_cleanup.enabled, undefined);
-  assert.equal(config.slayer_cleanup.mute_enderman_sounds, false);
+  assert.equal(listed(config.slayer_cleanup.muted, "Enderman"), false);
   assert.equal(config.dungeon_class_colors, undefined);
   assert.equal(config.input_tweaks, undefined);
 });
@@ -180,15 +183,15 @@ test("nofrills: dungeon features", () => {
   });
 
   assert.equal(config.device_solvers.enabled, true);
-  assert.equal(config.device_solvers.simon_says, true);
+  assert.equal(listed(config.device_solvers.solvers, "Simon Says"), true);
   assert.equal(config.device_solvers.simon_block_wrong, true);
-  assert.equal(config.device_solvers.arrows_device, true);
-  assert.equal(config.device_solvers.arrow_align, false);
+  assert.equal(listed(config.device_solvers.solvers, "Arrows Device"), true);
+  assert.equal(listed(config.device_solvers.solvers, "Arrow Align"), false);
   assert.deepEqual(config.terminal_solvers.solved_terminals, ["Correct Panes", "Starts With", "Select All"]);
   assert.equal(config.terminal_solvers.order_numbers, true);
   assert.equal(config.terminal_solvers.block_wrong, true);
   assert.equal(config.dungeon_highlights.enabled, true);
-  assert.equal(config.dungeon_highlights.highlight_starred, true);
+  assert.equal(listed(config.dungeon_highlights.highlights, "Starred Mobs and Fels"), true);
   assert.equal(config.dungeon_highlights.filled, true);
   assert.equal((config.dungeon_highlights.starred_color as number) & RGB, CYAN & RGB);
   assert.equal((config.floor_boss_solvers.livid_color as number) & RGB, GREEN & RGB);
@@ -200,7 +203,7 @@ test("nofrills: dungeon features", () => {
   assert.deepEqual(config.spirit_leap, { party_chat: true, party_message: "Leaping to {name}" });
   assert.equal(config.dungeon_boss.announce_leap, true);
   assert.deepEqual(config.dungeon_score, {
-    enabled: true, alert_s: false, alert_s_plus: true, message_s: "270", party_chat: true, paul: true,
+    enabled: true, alert_s: false, alert_s_plus: true, message_s: "270", party_chat: true,
   });
   assert.deepEqual(config.secret_clicks, { enabled: true, secret_chime: true });
   assert.equal(config.m7_dragons.spawn_alert, true);
@@ -234,14 +237,14 @@ test("nofrills: kuudra and slayer features", () => {
   assert.equal((config.kuudra_waypoints.supply_color as number) & RGB, CYAN & RGB);
   assert.deepEqual(config.kuudra_profit, { enabled: true, kuudra_pet_bonus: 12, reward_chest_profit: true });
   assert.equal(config.slayer.enabled, true);
-  assert.equal(config.slayer.highlight_boss, true);
-  assert.equal(config.slayer.miniboss_alert, true);
+  assert.equal(listed(config.slayer.highlights, "Boss"), true);
+  assert.equal(listed(config.slayer.alerts, "Miniboss"), true);
   assert.equal(config.slayer.quest_tracker, true);
-  assert.equal(config.slayer.kill_time_message, true);
-  assert.equal(config.slayer.voidgloom_slayer, true);
-  assert.equal(config.slayer.voidgloom_helpers, true);
-  assert.equal(config.slayer.spawn_and_kill_popups, undefined);
-  assert.deepEqual(config.slayer_cleanup, { hide_attunement_spam: false });
+  assert.equal(listed(config.slayer.chat_messages, "Kill Time"), true);
+  assert.equal(listed(config.slayer.helpers, "Voidgloom"), true);
+  assert.equal(listed(config.slayer.voidgloom, "Beacons and Nukekubi"), true);
+  assert.equal(listed(config.slayer.alerts, "Spawn and Kill"), true);
+  assert.deepEqual(config.slayer_cleanup, { hidden: [] });
 });
 
 test("nofrills: fishing, hunting, mining and farming features", () => {
@@ -261,7 +264,7 @@ test("nofrills: fishing, hunting, mining and farming features", () => {
 
   assert.deepEqual(config.sea_creature_alert, { enabled: true, rare: true, sound: false });
   assert.deepEqual(config.fishing_spots, { enabled: true, radar_guess: true });
-  assert.equal(config.shard_mob_highlights.highlight_cinderbat, true);
+  assert.equal(listed(config.shard_mob_highlights.mobs, "Cinderbat"), true);
   assert.deepEqual(config.hunting_menus, { enabled: true, repeat_fusion_key: "key.keyboard.r" });
   assert.equal(config.honeycomb_timer.enabled, true);
   assert.deepEqual(config.scatha, { enabled: true, cooldown_alert: false, spawn_alert: true });
@@ -269,13 +272,13 @@ test("nofrills: fishing, hunting, mining and farming features", () => {
   assert.equal((config.zealots_and_nodes.node_color as number) & RGB, CYAN & RGB);
   assert.deepEqual(config.commission_waypoints, { enabled: true, highlight_done: true });
   assert.deepEqual(config.farming_mouse_lock, { enabled: true, lock_key: "key.keyboard.grave.accent" });
-  assert.deepEqual(config.plot_borders, { enabled: false });
+  assert.deepEqual(config.plots, { parts: ["Plot Map"] });
   assert.equal(config.pests.enabled, true);
-  assert.equal(config.pests.infested_borders, true);
-  assert.equal(config.pests.pest_finder, true);
-  assert.equal(config.pests.vacuum_guess, true);
-  assert.equal(config.pests.pest_hud, false);
-  assert.equal(config.pests.highlight_pests, false);
+  assert.equal(listed(config.pests.show, "Infested Plot Borders"), true);
+  assert.equal(listed(config.pests.show, "Infested Plot Waypoints"), true);
+  assert.equal(listed(config.pests.show, "Vacuum Trail Waypoint"), true);
+  assert.equal(listed(config.pests.show, "Pests HUD"), false);
+  assert.equal(listed(config.pests.show, "Highlight Pests"), false);
   assert.equal((config.pests.infested_color as number) & RGB, CYAN & RGB);
   assert.deepEqual(config.watering_helper, { enabled: true, hide_watering_particles: true, water_labels: true });
 });
@@ -304,6 +307,7 @@ test("nofrills: tweaks", () => {
   assert.deepEqual(config.viewmodel, {
     enabled: true, fast_crouch: true, ignore_haste: true,
     offset_x: 0.08, offset_y: 0, offset_z: -0.22, rotate_x: 0, rotate_y: 15, rotate_z: 0, scale: 0.75, swing_speed: 0.4,
+    swing_x: 1, swing_y: 1, swing_z: 1, apply_to_fist: false,
   });
 });
 
@@ -409,7 +413,7 @@ test("nofrills: hud elements need to be enabled and added", () => {
   assert.deepEqual(config.quiver_hud, { enabled: true, only_with_bow: false });
   assert.deepEqual(config.lag_meter, { enabled: true, stall_ms: 750 });
   assert.deepEqual(config.floor_boss_solvers, { enabled: true, goldor_timers: false, storm_pad_timer: true });
-  assert.deepEqual(config.slayer, { enabled: true, cocoon_alert: true, quest_tracker: true });
+  assert.deepEqual(config.slayer, { enabled: true, quest_alerts: ["Boss Soon", "Cocoon"], quest_tracker: true });
 });
 
 test("nofrills: a moved hud element keeps its place", () => {
@@ -521,7 +525,7 @@ test("nofrills: blocked sounds", () => {
   });
 
   assert.deepEqual(config.sound_blocker, { enabled: true, sounds: "minecraft:entity.enderman.scream, entity.ghast.hurt" });
-  assert.deepEqual(config.slayer_cleanup, { enabled: true, mute_enderman_sounds: true });
+  assert.deepEqual(config.slayer_cleanup, { enabled: true, muted: ["Enderman"] });
   assert.deepEqual(config.fishing_cleanup, { mute_reindrake_gifts: false });
   assert.deepEqual(config.composter_menu, { mute_composter_sounds: true });
 });
@@ -717,18 +721,26 @@ test("nofrills: melody progress, dragon spawn boxes and score messages", () => {
 test("nofrills: slayer boss parts", () => {
   const blaze = converted({ bossHighlight: { enabled: true }, spawnAlert: { enabled: true } });
   assert.deepEqual(blaze.slayer, {
-    enabled: true, attunement_highlights: true, highlight_boss: true, inferno_slayer: true, spawn_and_kill_popups: true,
+    enabled: true,
+    alerts: ["Spawn and Kill", "Miniboss"],
+    helpers: ["Tarantula", "Voidgloom", "Inferno", "Riftstalker"],
+    highlights: ["Boss", "Minibosses", "Big Boys"],
+    inferno: ["Attunements and Pillars", "Fire Pits", "Demon HUD", "Dagger Hint", "Attunement Highlights"],
   });
 
+  const allHelpers = ["Tarantula", "Voidgloom", "Inferno", "Riftstalker"];
   const vampire = converted({ chaliceHighlight: { enabled: true }, stakeAlert: { enabled: false } });
-  assert.deepEqual(vampire.slayer, { enabled: true, riftstalker_slayer: true });
+  assert.deepEqual(vampire.slayer, { enabled: true, helpers: allHelpers });
 
   const legacy = run({ stakeAlert: { enabled: true } });
-  assert.deepEqual(legacy.config.slayer, { enabled: true, riftstalker_slayer: true });
+  assert.deepEqual(legacy.config.slayer, { enabled: true, helpers: allHelpers });
   assert.deepEqual(legacy.unmapped, []);
 
   const off = converted({ bossHighlight: { enabled: false }, spawnAlert: { enabled: false }, chaliceHighlight: { enabled: false } });
-  assert.deepEqual(off.slayer, { attunement_highlights: false, highlight_boss: false });
+  assert.deepEqual(off.slayer, {
+    highlights: ["Minibosses", "Big Boys"],
+    inferno: ["Attunements and Pillars", "Fire Pits", "Demon HUD", "Dagger Hint"],
+  });
 });
 
 test("nofrills: inventory and dungeon map element options", () => {

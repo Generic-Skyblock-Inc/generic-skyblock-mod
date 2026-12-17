@@ -77,7 +77,7 @@ internal object SlayerBossLogic {
     private val bigBoys = setOf(
         "Deformed Revenant", "Atoned Champion", "Atoned Revenant",
         "Mutant Tarantula", PRIMORDIAL_VISCOUNT,
-        "Sven Alpha", "Voidcrazed Maniac", "Burningsoul Demon",
+        "Sven Alpha", "Primal Soul", "Voidcrazed Maniac", "Burningsoul Demon",
     )
 
     private val mobs = buildMap {
@@ -89,7 +89,8 @@ internal object SlayerBossLogic {
             "Revenant Sycophant", "Revenant Champion", "Deformed Revenant", "Atoned Champion", "Atoned Revenant")
         register(Family.TARANTULA, listOf("Tarantula Broodfather", "Conjoined Brood"),
             "Tarantula Vermin", "Tarantula Beast", "Mutant Tarantula", PRIMORDIAL_JOCKEY, PRIMORDIAL_VISCOUNT)
-        register(Family.SVEN, listOf("Sven Packmaster"), "Pack Enforcer", "Sven Follower", "Sven Alpha")
+        register(Family.SVEN, listOf("Sven Packmaster", "Packmaster Soul"),
+            "Pack Enforcer", "Sven Follower", "Sven Alpha", "Follower Soul", "Primal Soul")
         register(Family.VOIDGLOOM, listOf("Voidgloom Seraph"), "Voidling Devotee", "Voidling Radical", "Voidcrazed Maniac")
         register(Family.INFERNO, listOf("Inferno Demonlord"), "Flare Demon", "Kindleheart Demon", "Burningsoul Demon")
         register(Family.BLOODFIEND, listOf("Riftstalker Bloodfiend", "Bloodfiend"))

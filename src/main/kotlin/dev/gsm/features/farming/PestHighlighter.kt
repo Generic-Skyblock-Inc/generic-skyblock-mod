@@ -24,10 +24,10 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.ItemStack
 
 internal class PestHighlighter(
-    private val highlightPests: Setting<Boolean>,
+    private val highlightPests: () -> Boolean,
     private val pestColor: Setting<Int>,
-    private val contestColor: Setting<Boolean>,
-    private val vinylColor: Setting<Boolean>,
+    private val contestColor: () -> Boolean,
+    private val vinylColor: () -> Boolean,
 ) {
     private data class Tracked(val stand: ArmorStand, val pest: Pest)
     private data class StereoCache(val screen: AbstractContainerScreen<*>, val stateId: Int, val crop: Crop?, val marks: Map<Int, StereoMark>)
@@ -45,13 +45,13 @@ internal class PestHighlighter(
         if (ticks++ % SCAN_TICKS != 0) return
         val level = client.level ?: return
         contestCrop = GardenSuiteLogic.jacobContest(GsmMod.skyBlock.scoreboardLines)?.crop
-        if (!highlightPests.value) {
+        if (!highlightPests()) {
             tracked = emptyList()
             colors = emptyMap()
             return
         }
-        val activeContest = contestCrop.takeIf { contestColor.value }
-        val vinylCrop = PestHighlighterLogic.vinylCrop(playingVinyl).takeIf { vinylColor.value }
+        val activeContest = contestCrop.takeIf { contestColor() }
+        val vinylCrop = PestHighlighterLogic.vinylCrop(playingVinyl).takeIf { vinylColor() }
         val stands = level.entitiesForRendering().filterIsInstance<ArmorStand>()
         val nametags = stands.mapNotNull { stand ->
             stand.customName?.string?.let(PestHighlighterLogic::pestFromNametag)?.let { Tracked(stand, it) }

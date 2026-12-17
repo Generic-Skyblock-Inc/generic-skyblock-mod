@@ -31,7 +31,7 @@ import net.minecraft.world.entity.LivingEntity
 
 @GsmFeature
 internal object Commissions : Feature(
-    "commission_waypoints", "Commissions", "commission hud and waypoints", Category.MINING, glaciteIslands,
+    "commission_waypoints", "Commissions", "commission hud and waypoints", Category.MINING, glaciteIslands, defaultEnabled = true,
 ) {
     private val showHud = group(HUD) { toggle("show_commissions", "Show Commissions") }
     private val hideDoneInHud = group(HUD) { toggle("hide_done_commissions", "Hide Done Commissions") }

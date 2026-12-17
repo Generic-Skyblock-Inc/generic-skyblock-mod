@@ -1,16 +1,8 @@
 package dev.gsm.features.fishing
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
-import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
 import dev.gsm.command.literal
-import dev.gsm.core.event.ChatMessageEvent
-import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
@@ -21,35 +13,24 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@GsmFeature
-internal object FishingPersonalBests : Feature(
-    "fishing_personal_bests", "Fishing Personal Bests", "streak and festival records, see them with /gsm fishingpb", Category.FISHING,
-) {
+internal object FishingPersonalBests {
     private val dates = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
     private val reels = ReelWatch()
     private val classifier = ReelClassifier()
     private val treasureStreaks = TreasureStreaks()
     private val doubleHookStreak = Streak()
 
-    init {
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        listen<FishingCatch>(GsmMod.events, handler = ::caught)
-        listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar) FishingTrackerParsers.treasureTier(event.plain)?.let { classifier.treasure(it, nowMs()) }
-        }
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-    }
-
-    override fun onDisable() = clear()
-
-    internal fun festivalEnded(sharks: Int, greatWhites: Int) {
-        if (!enabled) return
+    fun festivalEnded(sharks: Int, greatWhites: Int) {
+        if (!FishingTrackers.tracksPersonalBests()) return
         offer(FishingRecord.FESTIVAL_SHARKS, sharks)
         offer(FishingRecord.FESTIVAL_GREAT_WHITES, greatWhites)
     }
 
-    private fun tick(client: Minecraft) {
+    fun chat(plain: String) {
+        FishingTrackerParsers.treasureTier(plain)?.let { classifier.treasure(it, nowMs()) }
+    }
+
+    fun tick(client: Minecraft) {
         val player = client.player ?: return
         val level = client.level ?: return
         val now = nowMs()
@@ -61,7 +42,7 @@ internal object FishingPersonalBests : Feature(
         }
     }
 
-    private fun caught(catch: FishingCatch) {
+    fun caught(catch: FishingCatch) {
         if (catch.quantity > 1) doubleHookStreak.extend() else offer(FishingRecord.DOUBLE_HOOK_STREAK, doubleHookStreak.end())
     }
 
@@ -90,7 +71,7 @@ internal object FishingPersonalBests : Feature(
         1
     }
 
-    private fun clear() {
+    fun clear() {
         reels.clear()
         classifier.clear()
         treasureStreaks.clear()

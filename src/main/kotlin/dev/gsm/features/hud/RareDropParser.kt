@@ -2,6 +2,7 @@ package dev.gsm.features.hud
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.core.skyblock.SkyBlockRarity
+import dev.gsm.util.LegacyText
 import dev.gsm.util.SkyBlockNumbers
 
 internal object RareDropParser {
@@ -68,13 +69,8 @@ internal object RareDropParser {
     private val petLevel = Regex("""^\[Lvl \d+] """)
     private val rarityWord = Regex("""^(COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC) (.+)$""")
     private val bookPrefix = "Enchanted Book"
-    private val colors = mapOf(
-        '0' to 0x000000, '1' to 0x0000AA, '2' to 0x00AA00, '3' to 0x00AAAA, '4' to 0xAA0000, '5' to 0xAA00AA, '6' to 0xFFAA00,
-        '7' to 0xAAAAAA, '8' to 0x555555, '9' to 0x5555FF, 'a' to 0x55FF55, 'b' to 0x55FFFF, 'c' to 0xFF5555, 'd' to 0xFF55FF,
-        'e' to 0xFFFF55, 'f' to 0xFFFFFF,
-    )
 
-    fun argb(code: Char): Int = (colors[code] ?: 0xFFFFFF) or 0xFF000000.toInt()
+    fun argb(code: Char): Int = (LegacyText.rgb(code) ?: 0xFFFFFF) or 0xFF000000.toInt()
 
     fun parse(legacy: String, playerName: String? = null): Drop? {
         val text = ColoredText.of(legacy)
@@ -125,14 +121,13 @@ internal object RareDropParser {
         return Drop(tier, item, amount, magicFind, itemColor, tierColor, petRarity)
     }
 
-    fun marketIds(drop: Drop, repoIds: List<String>): List<String> {
+    fun marketIds(drop: Drop): List<String> {
         val candidates = SkyBlockNumbers.candidateMarketIds(drop.item)
-        val pet = drop.petRarity?.let { rarity -> candidates.firstOrNull()?.let { SkyBlockItemUtil.petMarketId(it, rarity) } }
+        val pet = drop.petRarity?.let { SkyBlockItemUtil.petMarketId(SkyBlockNumbers.normalizeItemId(drop.item), it) }
         val ordered = when {
             pet != null -> listOf(pet)
-            drop.tier == Tier.DYE || drop.tier == Tier.LOOTSHARED_DYE -> listOfNotNull(dyeMarketId(drop.item)) + repoIds + candidates
-            drop.item.startsWith(bookPrefix) -> candidates + repoIds
-            else -> repoIds + candidates
+            drop.tier == Tier.DYE || drop.tier == Tier.LOOTSHARED_DYE -> listOfNotNull(dyeMarketId(drop.item)) + candidates
+            else -> candidates
         }
         return ordered.distinct()
     }
@@ -152,7 +147,7 @@ internal object RareDropParser {
     }
 
     private fun dyeMarketId(item: String): String? =
-        SkyBlockNumbers.candidateMarketIds(item.removeSuffix(DYE_SUFFIX)).firstOrNull()?.let { DYE_ID_PREFIX + it }
+        SkyBlockNumbers.normalizeItemId(item.removeSuffix(DYE_SUFFIX)).takeIf(String::isNotEmpty)?.let { DYE_ID_PREFIX + it }
 
     private fun unwrap(text: String): String {
         if (!text.startsWith('(') || !text.endsWith(')')) return text
@@ -178,7 +173,7 @@ internal object RareDropParser {
                     val char = legacy[index]
                     if (char == '§' && index + 1 < legacy.length) {
                         val code = legacy[index + 1].lowercaseChar()
-                        if (code in RareDropParser.colors) color = code else if (code == 'r') color = null
+                        if (LegacyText.rgb(code) != null) color = code else if (code == 'r') color = null
                         index += 2
                         continue
                     }

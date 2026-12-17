@@ -68,53 +68,101 @@ import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import kotlin.math.ceil
 
+internal enum class DianaBurrowPart(val label: String) {
+    WAYPOINTS("Burrow Waypoints"),
+    SPADE_GUESS("Spade Guess"),
+    ARROW_GUESS("Arrow Guess"),
+    BEACON("Beacon Line"),
+    SPADE_REMINDER("Use Spade Reminder"),
+}
+
+internal enum class DianaRareMobPart(val label: String, val shownByDefault: Boolean) {
+    POPUP("Popup", true),
+    HIGHLIGHT("Highlight", true),
+    SHARE_COORDS("Share Coordinates", false),
+    PARTY_WAYPOINTS("Waypoints from Party", true),
+}
+
+internal enum class DianaAlert(val label: String) {
+    GRIFFIN_WARNING("Griffin Pet Warning"),
+    SPHINX_ANSWER("Sphinx Answer"),
+}
+
+internal enum class DianaHide(val label: String) {
+    COMMON_MOB_CHAT("Common Mob Dig Messages"),
+    SPADE_SOUNDS("Spade Sounds"),
+}
+
+internal enum class DianaTrackerLine(val label: String, val shownByDefault: Boolean) {
+    LOOT("Loot", true),
+    RARE_MOB_PERCENTAGES("Rare Mob Percentages", false),
+}
+
 @GsmFeature
 internal object Diana : Feature(
     "diana", "Diana Ritual", "tracks griffin burrows and alerts for rare mobs", Category.EVENTS,
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
-    private val dianaHud = group("Display") {
+    private val burrowParts = group("Burrows") {
+        multiSelect("burrows", "Burrows", DianaBurrowPart.entries.map { it.label }, DianaBurrowPart.entries.mapTo(mutableSetOf()) { it.label })
+    }
+    private val warpKey = group("Burrows") { keybind("warp_key", "Warp to Guess Key") }
+    private val warps = group("Burrows") { multiSelect("warps", "Warps You Have", DianaWarps.names, DianaWarps.names.toSet()) }
+    private val clearOnWorldChange = group("Burrows") { toggle("clear_on_world_change", "Clear Burrows on Every World Change") }
+
+    private val rareMobParts = group("Rare Mobs") {
+        multiSelect(
+            "rare_mobs", "Rare Mobs", DianaRareMobPart.entries.map { it.label },
+            DianaRareMobPart.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+        ).describedAs("share coordinates asks you to click a chat message to send them to party")
+    }
+    private val sharedMobTypes = group("Rare Mobs") {
+        multiSelect(
+            "shared_mob_types", "Mobs to Share", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet(),
+            { rareMob(DianaRareMobPart.SHARE_COORDS) },
+        )
+    }
+    private val receivedMobTypes = group("Rare Mobs") {
+        multiSelect(
+            "received_mob_types", "Mobs to Show from Party", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet(),
+            { rareMob(DianaRareMobPart.PARTY_WAYPOINTS) },
+        )
+    }
+
+    private val alerts = group("Chat and Sounds") {
+        multiSelect("alerts", "Alerts", DianaAlert.entries.map { it.label }, DianaAlert.entries.mapTo(mutableSetOf()) { it.label })
+    }
+    private val hidden = group("Chat and Sounds") {
+        multiSelect("hide", "Hide", DianaHide.entries.map { it.label }).describedAs("spade sounds are the spade dings and bugged music")
+    }
+
+    private val dianaHud = group("Tracker") {
         hud("diana_hud", "Diana Tracker", HudBounds(x = 8f, y = 8f), listOf(
             "chain: 2/4", "burrows: 12", "mobs: 23", "minos inquisitor: 1 (4 since)", "griffin feather x3: 45K",
             "minos relic x1: 1.2M", "coins: 340K", "profit: 1.6M", "per burrow: 133K",
         ))
     }
-    private val showLoot = group("Display") { toggle("show_loot", "Show Loot in Tracker", true) }
-    private val mobPercentages = group("Display") { toggle("mob_percentages", "Show Rare Mob Percentages") }
-    private val highlightRareMobs = group("Display") { toggle("highlight_inquisitor", "Highlight Rare Mobs", true) }
-    private val rareMobColor = group("Display") { color("inquisitor_color", "Rare Mob Color", 0xFFFF6060.toInt()) }
-
-    private val burrowWaypoints = group("Burrows") { toggle("burrow_waypoints", "Burrow Waypoints", true) }
-    private val spadeGuess = group("Burrows") { toggle("spade_guess", "Spade Guess", true) }
-    private val arrowGuess = group("Burrows") { toggle("arrow_guess", "Arrow Guess", true) }
-    private val beacon = group("Burrows") { toggle("beacon", "Beacon Line", true) }
-    private val useSpadeReminder = group("Burrows") { toggle("use_spade_reminder", "Use Spade Reminder", true) }
-    private val startColor = group("Burrows") { color("start_color", "Start Color", 0xFF55FF55.toInt()) }
-    private val mobColor = group("Burrows") { color("mob_color", "Mob Color", 0xFFFF5555.toInt()) }
-    private val treasureColor = group("Burrows") { color("treasure_color", "Treasure Color", 0xFFFFAA00.toInt()) }
-    private val guessColor = group("Burrows") { color("guess_color", "Guess Color", 0xFFFFFFFF.toInt()) }
-    private val warpKey = group("Burrows") { keybind("warp_key", "Warp to Guess Key") }
-    private val warps = group("Burrows") { multiSelect("warps", "Warps You Have", DianaWarps.names, DianaWarps.names.toSet()) }
-    private val clearOnWorldChange = group("Burrows") { toggle("clear_on_world_change", "Clear Burrows on Every World Change") }
-
-    private val rareMobAlert = group("Alerts") { toggle("inquisitor_alert", "Rare Mob Popup", true) }
-    private val griffinWarning = group("Alerts") { toggle("griffin_warning", "Griffin Pet Warning", true) }
-    private val sphinxAnswer = group("Alerts") { toggle("sphinx_answer", "Sphinx Answer", true) }
-    private val hideCommonMobChat = group("Chat") { toggle("hide_common_mob_chat", "Hide Common Mob Dig Messages") }
-    private val muteSpade = group("Sounds") {
-        toggle("mute_spade", "Mute Spade Sounds").describedAs("mutes the spade dings and bugged music")
+    private val trackerLines = group("Tracker") {
+        multiSelect(
+            "tracker_lines", "Tracker Lines", DianaTrackerLine.entries.map { it.label },
+            DianaTrackerLine.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+        )
     }
 
-    private val shareRareMobCoords = group("Party Chat") {
-        toggle("share_inquisitor_coords", "Share Rare Mob Coordinates", default = false)
-            .describedAs("click the chat message to send your coords to party")
+    private val rareMobColor = group("Colors") {
+        color("inquisitor_color", "Rare Mob Color", 0xFFFF6060.toInt(), {
+            rareMob(DianaRareMobPart.POPUP) || rareMob(DianaRareMobPart.HIGHLIGHT) || rareMob(DianaRareMobPart.PARTY_WAYPOINTS)
+        })
     }
-    private val partyMobWaypoints = group("Party Chat") { toggle("party_mob_waypoints", "Waypoints for Shared Rare Mobs", true) }
-    private val sharedMobTypes = group("Party Chat") {
-        multiSelect("shared_mob_types", "Mobs to Share", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
+    private val startColor = group("Colors") { color("start_color", "Start Color", 0xFF55FF55.toInt(), { burrow(DianaBurrowPart.WAYPOINTS) }) }
+    private val mobColor = group("Colors") { color("mob_color", "Mob Color", 0xFFFF5555.toInt(), { burrow(DianaBurrowPart.WAYPOINTS) }) }
+    private val treasureColor = group("Colors") {
+        color("treasure_color", "Treasure Color", 0xFFFFAA00.toInt(), { burrow(DianaBurrowPart.WAYPOINTS) })
     }
-    private val receivedMobTypes = group("Party Chat") {
-        multiSelect("received_mob_types", "Mobs to Show from Party", DianaLogic.rareCreatureNames, DianaLogic.rareCreatureNames.toSet())
+    private val guessColor = group("Colors") {
+        color("guess_color", "Guess Color", 0xFFFFFFFF.toInt(), {
+            burrow(DianaBurrowPart.SPADE_GUESS) || burrow(DianaBurrowPart.ARROW_GUESS) || burrow(DianaBurrowPart.WAYPOINTS)
+        })
     }
 
     private val SPADES = setOf("ANCESTRAL_SPADE", "ARCHAIC_SPADE", "DEIFIC_SPADE")
@@ -151,10 +199,10 @@ internal object Diana : Feature(
 
     init {
         group("Burrows") { action("clear", "Clear Burrows") { clearBurrows() } }
-        group("Display") { action("reset_tracker", "Reset Tracker") { session = DianaLogic.Session() } }
+        group("Tracker") { action("reset_tracker", "Reset Tracker") { session = DianaLogic.Session() } }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
-            if (hideCommonMobChat.value && DianaLogic.isCommonMobDig(check.message.plain)) check.hide()
+            if (hides(DianaHide.COMMON_MOB_CHAT) && DianaLogic.isCommonMobDig(check.message.plain)) check.hide()
         }
         listen<TabListUpdateEvent>(GsmMod.events) { pets.updateTab(it.lines) }
         listen<SkyBlockTextUpdateEvent>(GsmMod.events) { syncHubServer() }
@@ -193,7 +241,7 @@ internal object Diana : Feature(
 
     private fun warpToGuess() {
         val player = Minecraft.getInstance().player ?: return
-        val target = throwGuess?.takeIf { spadeGuess.value && it in burrows.guesses }?.pos
+        val target = throwGuess?.takeIf { burrow(DianaBurrowPart.SPADE_GUESS) && it in burrows.guesses }?.pos
             ?: burrows.guesses.lastOrNull(::showsGuess)?.pos
         if (target == null) {
             ClientFeedback.sendActionbar("no burrow guess yet")
@@ -215,6 +263,16 @@ internal object Diana : Feature(
     }
 
     private fun active() = enabled && GsmMod.skyBlock.island == SkyBlockIsland.HUB
+
+    private fun burrow(part: DianaBurrowPart): Boolean = part.label in burrowParts.value
+
+    private fun rareMob(part: DianaRareMobPart): Boolean = part.label in rareMobParts.value
+
+    private fun alert(alert: DianaAlert): Boolean = alert.label in alerts.value
+
+    private fun hides(hide: DianaHide): Boolean = hide.label in hidden.value
+
+    private fun trackerLine(line: DianaTrackerLine): Boolean = line.label in trackerLines.value
 
     private fun syncHubServer() {
         val server = PreviousServersLogic.serverId(GsmMod.skyBlock.scoreboardLines)
@@ -254,12 +312,12 @@ internal object Diana : Feature(
         val player = client.player ?: return
         val level = client.level ?: return
         val now = nowMs()
-        val trackingParticles = burrowWaypoints.value || spadeGuess.value || arrowGuess.value
+        val trackingParticles = burrow(DianaBurrowPart.WAYPOINTS) || burrow(DianaBurrowPart.SPADE_GUESS) || burrow(DianaBurrowPart.ARROW_GUESS)
         if (trackingParticles) attachParticleTap(client, level) else particleTap.detach()
         spadeHeldTicks = if (holdingSpade(player)) spadeHeldTicks + 1 else 0
         burrows.tickUnseen(player.position(), trackingParticles && spadeHeldTicks >= PARTICLES_SHOWN_TICKS)
         burrows.expire(now)
-        if (spadeGuess.value) spadeSolver.checkShortTrail(now)?.let { placeSpadeGuess(it, now) }
+        if (burrow(DianaBurrowPart.SPADE_GUESS)) spadeSolver.checkShortTrail(now)?.let { placeSpadeGuess(it, now) }
         arrowDueMs?.let { due ->
             if (now < due) return@let
             arrowDueMs = null
@@ -306,11 +364,11 @@ internal object Diana : Feature(
         when (signal) {
             is ParticleSignal.Burrow -> {
                 val pos = particle.burrowBlock
-                if (burrowWaypoints.value || burrows.burrow(pos) != null) foundBurrow(pos, signal.type, now)
+                if (burrow(DianaBurrowPart.WAYPOINTS) || burrows.burrow(pos) != null) foundBurrow(pos, signal.type, now)
             }
             ParticleSignal.Gone -> burrows.remove(particle.burrowBlock, now)
-            ParticleSignal.SpadeTrail -> if (spadeGuess.value) spadeSolver.particle(position, now)?.let { placeSpadeGuess(it, now) }
-            is ParticleSignal.Arrow -> if (arrowGuess.value && nearDig(player, position)) {
+            ParticleSignal.SpadeTrail -> if (burrow(DianaBurrowPart.SPADE_GUESS)) spadeSolver.particle(position, now)?.let { placeSpadeGuess(it, now) }
+            is ParticleSignal.Arrow -> if (burrow(DianaBurrowPart.ARROW_GUESS) && nearDig(player, position)) {
                 arrowSolver.particle(position, signal.color, now)?.let { candidates -> arrowGuessed(candidates, now) }
             }
         }
@@ -347,7 +405,7 @@ internal object Diana : Feature(
             return InteractionResult.PASS
         }
         val now = nowMs()
-        if ((spadeGuess.value || muteSpade.value) && spadeSolver.use(player.eyePosition, player.lookAngle, now)) {
+        if ((burrow(DianaBurrowPart.SPADE_GUESS) || hides(DianaHide.SPADE_SOUNDS)) && spadeSolver.use(player.eyePosition, player.lookAngle, now)) {
             throwGuess?.let(burrows::removeGuess)
             throwGuess = null
             refreshMarks()
@@ -357,7 +415,7 @@ internal object Diana : Feature(
     }
 
     private fun warnWithoutGriffin(now: Long) {
-        if (!griffinWarning.value) return
+        if (!alert(DianaAlert.GRIFFIN_WARNING)) return
         val status = pets.status ?: return
         if (status.pet?.name == GRIFFIN) return
         if (lastPetWarningMs?.let { now - it < PET_WARNING_INTERVAL_MS } == true) return
@@ -378,12 +436,12 @@ internal object Diana : Feature(
                 sound.resolve(Minecraft.getInstance().soundManager)
                 //?}
                 spadeSolver.note(sound.pitch, now)
-                if (muteSpade.value) check.cancel()
+                if (hides(DianaHide.SPADE_SOUNDS)) check.cancel()
             }
             return
         }
         val realMusic = sound.isRelative && sound.x == 0.0 && sound.y == 0.0 && sound.z == 0.0
-        if (muteSpade.value && path.startsWith(MUSIC) && !realMusic && Minecraft.getInstance().player?.let(::hasSpade) == true) check.cancel()
+        if (hides(DianaHide.SPADE_SOUNDS) && path.startsWith(MUSIC) && !realMusic && Minecraft.getInstance().player?.let(::hasSpade) == true) check.cancel()
     }
 
     private fun onChat(event: ChatMessageEvent) {
@@ -418,7 +476,7 @@ internal object Diana : Feature(
         dugPos()?.let { burrows.remove(it, now) }
         if (!finished) {
             arrowSolver.reset()
-            if (arrowGuess.value) arrowDueMs = now + ARROW_WAIT_MS
+            if (burrow(DianaBurrowPart.ARROW_GUESS)) arrowDueMs = now + ARROW_WAIT_MS
             return
         }
         arrowDueMs = null
@@ -434,12 +492,12 @@ internal object Diana : Feature(
     }
 
     private fun remindSpade() {
-        if (useSpadeReminder.value && spadeGuess.value) ClientFeedback.sendTitle("", "§euse spade", fadeIn = 0, stay = 30, fadeOut = 5)
+        if (burrow(DianaBurrowPart.SPADE_REMINDER) && burrow(DianaBurrowPart.SPADE_GUESS)) ClientFeedback.sendTitle("", "§euse spade", fadeIn = 0, stay = 30, fadeOut = 5)
     }
 
     private fun rareMobSpawned(creature: Creature, mobsSince: Int) {
         val name = creature.displayName.lowercase()
-        if (rareMobAlert.value) {
+        if (rareMob(DianaRareMobPart.POPUP)) {
             PopupManager.banner(
                 name,
                 subtitle = "after $mobsSince mobs",
@@ -447,7 +505,7 @@ internal object Diana : Feature(
                 sound = SoundEvents.EXPERIENCE_ORB_PICKUP,
             )
         }
-        if (shareRareMobCoords.value && creature.displayName in sharedMobTypes.value) {
+        if (rareMob(DianaRareMobPart.SHARE_COORDS) && creature.displayName in sharedMobTypes.value) {
             val position = Minecraft.getInstance().player?.blockPosition() ?: return
             val text = ClientFeedback.formatCoords(position.x, position.y, position.z, "${creature.displayName}!")
             ClientFeedback.prefillChat("click to share $name coords", "/pc $text")
@@ -455,14 +513,14 @@ internal object Diana : Feature(
     }
 
     private fun receiveSharedMob(mob: DianaLogic.SharedMob) {
-        if (!partyMobWaypoints.value || mob.creature.displayName !in receivedMobTypes.value) return
+        if (!rareMob(DianaRareMobPart.PARTY_WAYPOINTS) || mob.creature.displayName !in receivedMobTypes.value) return
         if (mob.player.equals(Minecraft.getInstance().player?.name?.string, ignoreCase = true)) return
         val now = nowMs()
         sharedMobs = sharedMobs.filterNot { it.mob.player == mob.player } + SharedMark(mob, now + SHARED_MOB_MS)
     }
 
     private fun readSphinx(plain: String) {
-        if (!sphinxAnswer.value) return
+        if (!alert(DianaAlert.SPHINX_ANSWER)) return
         val now = nowMs()
         DianaLogic.sphinxAnswer(plain)?.let {
             sphinxPending = it to now
@@ -480,9 +538,10 @@ internal object Diana : Feature(
 
     private fun refreshMarks() {
         val options = listOf(
-            burrowWaypoints.value, spadeGuess.value, arrowGuess.value, startColor.value, mobColor.value, treasureColor.value, guessColor.value,
+            burrow(DianaBurrowPart.WAYPOINTS), burrow(DianaBurrowPart.SPADE_GUESS), burrow(DianaBurrowPart.ARROW_GUESS),
+            startColor.value, mobColor.value, treasureColor.value, guessColor.value,
         )
-        val visibleShared = if (partyMobWaypoints.value) {
+        val visibleShared = if (rareMob(DianaRareMobPart.PARTY_WAYPOINTS)) {
             sharedMobs.filter { it.mob.creature.displayName in receivedMobTypes.value }
         } else emptyList()
         if (burrows.version == renderedVersion && options == renderedOptions && visibleShared.isEmpty() && !renderedShared) return
@@ -491,7 +550,7 @@ internal object Diana : Feature(
         renderedShared = visibleShared.isNotEmpty()
         val now = nowMs()
         marks = buildList {
-            if (burrowWaypoints.value) {
+            if (burrow(DianaBurrowPart.WAYPOINTS)) {
                 for (burrow in burrows.allBurrows) add(mark(burrow.pos, burrow.type.label, burrowColor(burrow.type)))
             }
             for (guess in burrows.guesses) {
@@ -506,8 +565,8 @@ internal object Diana : Feature(
     }
 
     private fun showsGuess(guess: BurrowMap.Guess) = when (guess.source) {
-        BurrowMap.GuessSource.SPADE -> spadeGuess.value
-        BurrowMap.GuessSource.ARROW -> arrowGuess.value
+        BurrowMap.GuessSource.SPADE -> burrow(DianaBurrowPart.SPADE_GUESS)
+        BurrowMap.GuessSource.ARROW -> burrow(DianaBurrowPart.ARROW_GUESS)
     }
 
     private fun mark(pos: BlockPos, label: String, color: Int) = WaypointMarks.Mark(Position(pos.x, pos.y, pos.z), label, color)
@@ -544,10 +603,10 @@ internal object Diana : Feature(
             for (creature in Creature.entries.filter(Creature::rare)) {
                 val count = current.mobs[creature] ?: 0
                 if (count == 0 && current.mobsSinceRare.isEmpty()) continue
-                val share = if (mobPercentages.value) DianaLogic.percentOf(count, current.totalMobs)?.let { ", $it" }.orEmpty() else ""
+                val share = if (trackerLine(DianaTrackerLine.RARE_MOB_PERCENTAGES)) DianaLogic.percentOf(count, current.totalMobs)?.let { ", $it" }.orEmpty() else ""
                 add(rareMobLine(creature, count, current.since(creature), share))
             }
-            if (showLoot.value) {
+            if (trackerLine(DianaTrackerLine.LOOT)) {
                 for ((drop, amount, value) in loot) add(lootLine(drop, amount, value))
             }
             if (current.coins > 0) add(coinsLine("coins", current.coins.toDouble()))
@@ -585,7 +644,7 @@ internal object Diana : Feature(
         HudText.line(label, formatCoins(coins), if (coins < 0) HudText.BAD else HudText.COINS)
 
     private fun findRareMobs(player: LocalPlayer, level: ClientLevel) {
-        if (!highlightRareMobs.value) {
+        if (!rareMob(DianaRareMobPart.HIGHLIGHT)) {
             rareMobScan.reset()
             nearbyRareMobs = emptyList()
             return
@@ -601,9 +660,9 @@ internal object Diana : Feature(
     }
 
     private fun render(event: WorldRenderEvent) {
-        if (!checkHubServer) WaypointMarks.render(event, marks, WaypointMarks.Style.BOX, beacon.value)
+        if (!checkHubServer) WaypointMarks.render(event, marks, WaypointMarks.Style.BOX, burrow(DianaBurrowPart.BEACON))
         val targets = nearbyRareMobs
-        if (!highlightRareMobs.value || targets.isEmpty()) return
+        if (!rareMob(DianaRareMobPart.HIGHLIGHT) || targets.isEmpty()) return
         val color = ARGB.opaque(rareMobColor.value)
         val fill = ColorUtil.withAlpha(color, 0x24)
         WorldRenderUtil.drawGizmos(event.context) {

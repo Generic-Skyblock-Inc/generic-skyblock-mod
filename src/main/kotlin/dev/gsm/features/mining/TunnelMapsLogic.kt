@@ -1,6 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.util.JsonFiles
+import dev.gsm.util.LegacyText
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -42,12 +43,8 @@ internal object TunnelMapsLogic {
         "Umber", "Tungsten", "Mithril", "Campfire", "Fairy Soul Lake", "Fairy Soul Dr. Stone", "Fairy Soul Citrine",
     )
 
-    private val colorCodes = mapOf(
-        '0' to 0x000000, '1' to 0x0000AA, '2' to 0x00AA00, '3' to 0x00AAAA, '4' to 0xAA0000, '5' to 0xAA00AA,
-        '6' to 0xFFAA00, '7' to 0xAAAAAA, '8' to 0x555555, '9' to 0x5555FF, 'a' to 0x55FF55, 'b' to 0x55FFFF,
-        'c' to 0xFF5555, 'd' to 0xFF55FF, 'e' to 0xFFFF55, 'f' to 0xFFFFFF,
-    )
     private val ignoredCommissions = Regex("""Glacite|Scrap""", RegexOption.IGNORE_CASE)
+    private val collectorSuffix = Regex("""\s+Collector\b.*""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): Graph {
         val root = JsonFiles.compactJson.parseToJsonElement(text).jsonObject
@@ -95,7 +92,7 @@ internal object TunnelMapsLogic {
     fun commissionTarget(commissions: Map<String, String>, names: Collection<String>): String? =
         commissions.entries.firstNotNullOfOrNull { (commission, progress) ->
             if (CommissionWaypointsLogic.isDone(progress) || ignoredCommissions.containsMatchIn(commission)) return@firstNotNullOfOrNull null
-            val wanted = commission.replace(Regex("""\s+Collector\b.*""", RegexOption.IGNORE_CASE), "").trim()
+            val wanted = commission.replace(collectorSuffix, "").trim()
             if (wanted.isEmpty()) return@firstNotNullOfOrNull null
             names.firstOrNull { it.equals(wanted, true) } ?: names.firstOrNull { it.startsWith(wanted, true) }
         }
@@ -156,7 +153,7 @@ internal object TunnelMapsLogic {
     private fun leadingColor(raw: String): Int? {
         val index = raw.indexOf('§')
         if (index < 0 || index + 1 >= raw.length) return null
-        return colorCodes[raw[index + 1].lowercaseChar()]
+        return LegacyText.rgb(raw[index + 1])
     }
 
     private const val REACHED_SQ = 6.0 * 6.0

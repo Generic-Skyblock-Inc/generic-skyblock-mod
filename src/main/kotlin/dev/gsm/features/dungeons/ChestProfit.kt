@@ -29,7 +29,7 @@ import net.minecraft.world.inventory.Slot
 @GsmFeature
 internal object ChestProfit : Feature(
     "chest_profit", "Dungeon Chest Profit", "dungeon chest profit, croesus and kismet", Category.DUNGEONS,
-    setOf(SkyBlockIsland.CATACOMBS, SkyBlockIsland.DUNGEON_HUB),
+    setOf(SkyBlockIsland.CATACOMBS, SkyBlockIsland.DUNGEON_HUB), defaultEnabled = true,
 ) {
     private val croesusRunStates = group("Croesus") { toggle("croesus_run_states", "Mark Opened Runs", true) }
     private val croesusProfit = group("Croesus") { toggle("croesus_profit", "Croesus Chest Profit", true) }

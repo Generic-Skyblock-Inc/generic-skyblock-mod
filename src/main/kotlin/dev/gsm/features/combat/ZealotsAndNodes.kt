@@ -56,17 +56,19 @@ internal object ZealotsAndNodes : Feature(
     private val enderNodes = group(NODES) {
         toggle("ender_nodes", "Ender Node Helper", true).describedAs("marks mineable ender nodes")
     }
-    private val nodeColor = group(NODES) { color("node_color", "Node Color", 0xFF55FFFF.toInt()) }
     private val zealotCounter = group(ZEALOTS) { toggle("zealot_counter", "Zealot Counter", true) }
     private val specialZealots = group(ZEALOTS) { toggle("special_zealots", "Highlight Special Zealots", true) }
-    private val specialColor = group(ZEALOTS) { color("special_color", "Special Zealot Color", 0xFFFF55FF.toInt()) }
     private val protector = group(PROTECTOR) { toggle("protector_tracker", "Protector Tracker", true) }
     private val protectorWaypoint = group(PROTECTOR) {
-        toggle("protector_waypoint", "Waypoint When Imminent", true)
+        toggle("protector_waypoint", "Waypoint When Imminent", true, protector::value)
     }
     private val display = hud("end_hud", "The End", HudBounds(x = 8f, y = 8f), listOf(
         "Zealots since eye: 112", "Zealot kills: 4,210", "Kills per eye: 381.8", "Protector: stage 3", "Location: Center",
     ))
+    private val nodeColor = group(COLORS) { color("node_color", "Node Color", 0xFF55FFFF.toInt(), enderNodes::value) }
+    private val specialColor = group(COLORS) {
+        color("special_color", "Special Zealot Color", 0xFFFF55FF.toInt(), specialZealots::value)
+    }
 
     private val logger = LoggerFactory.getLogger("GSM End")
     private val particleTap = ParticlePacketTap(logger, "ender node")
@@ -334,6 +336,7 @@ internal object ZealotsAndNodes : Feature(
     private const val NODES = "Ender Nodes"
     private const val ZEALOTS = "Zealots"
     private const val PROTECTOR = "End Stone Protector"
+    private const val COLORS = "Colors"
     private const val SCAN_INTERVAL = 4
     private const val PROTECTOR_SCAN_TICKS = 100
     private const val SPECIAL_RANGE = 48.0

@@ -300,8 +300,11 @@ internal object NeuRepoParser {
         }
     }
 
+    private val modifierJunk = Regex("""[^a-z0-9\s_-]""")
+    private val modifierSeparators = Regex("""[\s-]""")
+
     internal fun nbtModifier(reforgeName: String): String =
-        reforgeName.lowercase().replace(Regex("""[^a-z0-9\s_-]"""), "").replace(Regex("""[\s-]"""), "_")
+        reforgeName.lowercase().replace(modifierJunk, "").replace(modifierSeparators, "_")
 
     fun starUpgrades(root: JsonObject): Map<String, NeuStarUpgrades> = buildMap {
         for ((id, element) in root) {

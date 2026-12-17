@@ -5,6 +5,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.SortedMapStore
+import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
@@ -253,7 +254,7 @@ internal class SunGeckoFight {
         ))
 
         fun comboTimerLine(leftMs: Long): HudLine =
-            HudLine(listOf(HudSpan("combo timer ", HudText.LABEL), HudSpan(String.format(Locale.ROOT, "%.1fs", leftMs / 1000.0), HudText.AQUA)))
+            HudLine(listOf(HudSpan("combo timer ", HudText.LABEL), HudSpan(formatSecondsTenths(leftMs), HudText.AQUA)))
 
         fun bossHealth(name: String): Health? {
             val plain = stripFormatting(name)

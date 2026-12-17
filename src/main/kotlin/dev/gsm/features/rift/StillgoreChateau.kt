@@ -41,7 +41,7 @@ import java.util.Optional
 @GsmFeature
 internal object StillgoreChateau : Feature(
     "stillgore_chateau", "Stillgore Château", "blood effigies, mania floor, low health and splatter hearts", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val effigies = toggle("effigy_waypoints", "Blood Effigy Waypoints", true)
     private val healing = toggle("healing_alert", "Low Health Alert", true)

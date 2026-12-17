@@ -2,24 +2,26 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import {
-  as, convert, defaultWith, gsmFeatures, hudText, PEST_SECTIONS, readFiles, sectionRules, type Result, type Rule, type Source,
+  as, convert, defaultWith, gsmFeatures, hudText, PEST_SECTIONS, readFiles, ruleTarget, sectionRules, type Result, type Rule, type Source,
 } from "./engine.ts";
 import { sources } from "./sources/index.ts";
 import { odin } from "./sources/odin.ts";
 import { skyblocker } from "./sources/skyblocker.ts";
 import { skyhanni } from "./sources/skyhanni.ts";
-import { shareCode } from "./share.ts";
+import { configFile, shareCode } from "./share.ts";
 import { convertWith } from "./testing.ts";
 
 for (const source of sources) {
   test(`${source.id}: every rule points at a gsm feature or setting`, () => {
     const bad: string[] = [];
     for (const rule of source.rules) {
-      const [featureId, settingId] = rule.to.split(".", 2);
+      const { featureId, settingId, entry } = ruleTarget(rule.to);
       const feature = gsmFeatures.get(featureId);
+      const setting = feature?.settings.find((s) => s.id === settingId);
       if (!feature) bad.push(`${rule.from} -> ${rule.to}: no feature`);
-      else if (settingId && !feature.settings.some((s) => s.id === settingId)) bad.push(`${rule.from} -> ${rule.to}: no setting`);
-      else if (settingId && feature.settings.find((s) => s.id === settingId)?.local) bad.push(`${rule.from} -> ${rule.to}: local setting`);
+      else if (settingId && !setting) bad.push(`${rule.from} -> ${rule.to}: no setting`);
+      else if (setting?.local) bad.push(`${rule.from} -> ${rule.to}: local setting`);
+      else if (entry && !setting?.options?.includes(entry)) bad.push(`${rule.from} -> ${rule.to}: no entry`);
       else if (!settingId && !feature.toggleable) bad.push(`${rule.from} -> ${rule.to}: feature cannot be switched`);
     }
     assert.deepEqual(bad, []);
@@ -49,8 +51,8 @@ test("combined rules keep a switch on when any rule turns it on and join their l
   const rules: Rule[] = [
     { from: "hud", to: "slayer.quest_tracker", merge: "combine" },
     { from: "alerts", to: "slayer.quest_tracker", merge: "combine" },
-    { from: "hud", to: "slayer.kill_time_message" },
-    { from: "alerts", to: "slayer.kill_time_message" },
+    { from: "hud", to: "slayer.chat_messages[Kill Time]" },
+    { from: "alerts", to: "slayer.chat_messages[Kill Time]" },
     { from: "splits", to: "run_timer.lines", as: as.ifTrue(["Splits"]), merge: "combine" },
     { from: "clock", to: "run_timer.lines", as: as.ifTrue(["In Game Time", "Lag"]), merge: "combine" },
     { from: "lag", to: "run_timer.lines", as: as.whenOn(as.bool, ["Lag", "Solo 300"]), merge: "combine" },
@@ -59,7 +61,7 @@ test("combined rules keep a switch on when any rule turns it on and join their l
   ];
   const c = convertRules(rules, { hud: true, alerts: false, splits: true, clock: true, lag: true, weight: true, level: true }).config;
   assert.equal(c.slayer.quest_tracker, true);
-  assert.equal(c.slayer.kill_time_message, false);
+  assert.equal((c.slayer.chat_messages as string[]).includes("Kill Time"), false);
   assert.deepEqual(c.run_timer.lines, ["Splits", "In Game Time", "Lag", "Solo 300"]);
   const gardenLines = c.garden_info_hud.lines as string[];
   assert.equal(new Set(gardenLines).size, gardenLines.length);
@@ -73,20 +75,27 @@ test("combined rules keep a switch on when any rule turns it on and join their l
 
 test("section switches turn a merged feature on with only the imported sections", () => {
   const rules = [
-    ...sectionRules(PEST_SECTIONS, "highlighter", ["highlight_pests"]),
-    ...sectionRules(PEST_SECTIONS, "tracker", ["pest_hud", "spawn_alert"]),
+    ...sectionRules(PEST_SECTIONS, "highlighter", ["show[Highlight Pests]"]),
+    ...sectionRules(PEST_SECTIONS, "tracker", ["show[Pests HUD]", "alerts[Pest Spawn]"]),
   ];
+  const listed = (pests: Record<string, unknown>, target: string) => {
+    const { settingId, entry } = ruleTarget(`pests.${target}`);
+    return (pests[settingId!] as string[]).includes(entry!);
+  };
   const one = convertRules(rules, { highlighter: true, tracker: false }).config.pests;
   assert.equal(one.enabled, true);
-  for (const toggle of PEST_SECTIONS.switches) assert.equal(one[toggle], toggle === "highlight_pests", toggle);
+  for (const target of PEST_SECTIONS.switches) assert.equal(listed(one, target), target === "show[Highlight Pests]", target);
 
   const both = convertRules(rules, { highlighter: true, tracker: true }).config.pests;
-  assert.deepEqual(PEST_SECTIONS.switches.filter((toggle) => both[toggle] === true).sort(), ["highlight_pests", "pest_hud", "spawn_alert"]);
+  assert.deepEqual(
+    PEST_SECTIONS.switches.filter((target) => listed(both, target)).sort(),
+    ["alerts[Pest Spawn]", "show[Highlight Pests]", "show[Pests HUD]"],
+  );
 
   const none = convertRules(rules, { highlighter: false, tracker: false }).config.pests;
   assert.equal(none.enabled, undefined);
-  assert.equal(none.highlight_pests, false);
-  assert.equal(none.vacuum_guess, undefined);
+  assert.equal(listed(none, "show[Highlight Pests]"), false);
+  assert.equal(listed(none, "show[Vacuum Trail Waypoint]"), true);
 });
 
 test("parts of client tweaks switched on by different mods all stay on", () => {
@@ -126,14 +135,15 @@ test("odin config converts", () => {
   const result = convertWith(odin, { "odin-config.json": odinConfig });
   const c = result.config;
   assert.equal(c.dungeon_puzzles.enabled, true);
-  assert.equal(c.dungeon_puzzles.water_board, false);
-  assert.equal(c.dungeon_puzzles.water_first_color, 0x00ff00); // no alpha on this gsm setting
+  assert.deepEqual(c.dungeon_puzzles.solvers, [
+    "Teleport Maze", "Creeper Beams", "Boulder", "Ice Fill", "Blaze", "Tic Tac Toe", "Ice Path", "Three Weirdos", "Quiz",
+  ]);
+  assert.equal(c.dungeon_puzzles.do_now_color, 0x00ff00); // no alpha on this gsm setting
   assert.equal(c.dungeon_puzzles.blaze_count, 3);
-  assert.equal(c.dungeon_puzzles.boulder_filled, false);
+  assert.equal(c.dungeon_puzzles.filled_boxes, false);
   assert.equal(c.device_solvers.enabled, true); // simon on, arrow align off: any on wins
-  assert.equal(c.device_solvers.simon_says, true);
-  assert.equal(c.device_solvers.arrow_align, false);
-  assert.equal(c.device_solvers.simon_next_color, 0x7f55ff55 | 0);
+  assert.deepEqual(c.device_solvers.solvers, ["Simon Says", "Arrows Device", "Lights On"]);
+  assert.equal(c.device_solvers.next_color, 0x7f55ff55 | 0);
   assert.equal(c.dungeon_map.enabled, false);
   assert.equal(c.dungeon_map.room_text, "secrets");
   assert.equal(c.wardrobe_keybinds.next_page, "key.keyboard.right");
@@ -146,7 +156,8 @@ test("share code is what the mod reads", async () => {
   const code = await shareCode({ dungeon_map: { enabled: false } });
   assert.match(code, /^GSM1:/);
   const json = JSON.parse(gunzipSync(Buffer.from(code.slice(5), "base64")).toString("utf8"));
-  assert.deepEqual(json, { v: 1, config: { dungeon_map: { enabled: false } } });
+  assert.deepEqual(json, { v: 1, config: { dungeon_map: { enabled: false }, _defaults: 1 } });
+  assert.deepEqual(JSON.parse(configFile({ dungeon_map: { enabled: false } })), { dungeon_map: { enabled: false }, _defaults: 1 });
 });
 
 test("other files are refused with a reason", () => {

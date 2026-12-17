@@ -4,6 +4,8 @@ import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.net.BoundedBody
 import dev.gsm.core.net.GsmBackendUrl
 import dev.gsm.core.net.newHttpClient
+import dev.gsm.core.repo.NeuRepo
+import dev.gsm.core.repo.NeuRepoIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,11 +32,14 @@ class PriceService internal constructor(
     bazaarUrl: String,
     lowestBinUrls: List<String>,
     private val binHistory: BinHistoryStore? = null,
+    private val itemRepo: () -> NeuRepoIndex? = { null },
+    private val clock: () -> Long = System::nanoTime,
 ) : AutoCloseable {
     constructor() : this(
         "https://api.hypixel.net/v2/skyblock/bazaar",
         listOf("${GsmBackendUrl.resolve()}/api/prices/lowestbin", "https://api.eliteskyblock.com/resources/auctions/neu"),
         BinHistoryStore({ GsmPaths.default.run { resolveFile(binHistoryFile) } }),
+        { NeuRepo.index },
     )
 
     data class BazaarPrice(
@@ -76,7 +81,12 @@ class PriceService internal constructor(
 
     fun currentSnapshot(): Snapshot = snapshots.get()
 
-    private val bazaarFeed = Feed(listOf(bazaarUrl)) { root ->
+    private val namesBuilding = AtomicBoolean()
+
+    @Volatile
+    private var namesSource: Pair<NeuRepoIndex, Map<String, BazaarPrice>>? = null
+
+    private val bazaarFeed = Feed(listOf(bazaarUrl), BAZAAR_INTERVAL) { root ->
         check((root["success"] as? JsonPrimitive)?.booleanOrNull == true) { "Bazaar response failed" }
         val products = root["products"] as? JsonObject ?: error("Missing Bazaar products")
         val prices = buildMap {
@@ -94,7 +104,7 @@ class PriceService internal constructor(
         snapshots.updateAndGet { it.copy(bazaar = prices, snapshotVersion = it.snapshotVersion + 1) }
     }
 
-    private val lowestBinFeed = Feed(lowestBinUrls, binHistory?.let { it::loadIfNeeded }) { root ->
+    private val lowestBinFeed = Feed(lowestBinUrls, LOWEST_BIN_INTERVAL, binHistory?.let { it::loadIfNeeded }) { root ->
         val prices = buildMap {
             for ((id, amount) in root) amount.price()?.takeIf { it > 0.0 }?.let { put(id, it) }
         }
@@ -122,6 +132,26 @@ class PriceService internal constructor(
         if (closed.get()) return
         bazaarFeed.refreshIfDue()
         lowestBinFeed.refreshIfDue()
+        refreshMarketNames()
+    }
+
+    private fun refreshMarketNames() {
+        val index = itemRepo() ?: return
+        val bazaar = snapshot.bazaar
+        val built = namesSource
+        if (built != null && built.first === index && built.second === bazaar) return
+        if (!namesBuilding.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                val previous = namesSource
+                if (previous == null || previous.first !== index || previous.second.keys != bazaar.keys) {
+                    MarketNames.use(MarketNames.build(index.items.values, bazaar.keys))
+                }
+                namesSource = index to bazaar
+            } finally {
+                namesBuilding.set(false)
+            }
+        }
     }
 
     override fun close() {
@@ -130,6 +160,7 @@ class PriceService internal constructor(
 
     private inner class Feed(
         urls: List<String>,
+        private val interval: Long,
         private val beforeRefresh: (() -> Unit)? = null,
         private val publish: (JsonObject) -> Unit,
     ) {
@@ -137,44 +168,54 @@ class PriceService internal constructor(
             HttpRequest.newBuilder(URI.create(it)).timeout(Duration.ofSeconds(20)).GET().build()
         }
         private val refreshing = AtomicBoolean()
+        private var failedRefreshes = 0
 
         @Volatile
-        private var lastAttempt: Long? = null
+        private var nextAttempt: Long? = null
 
         fun refreshIfDue() {
-            val now = System.nanoTime()
-            if (lastAttempt?.let { now - it < REFRESH_INTERVAL } == true || !refreshing.compareAndSet(false, true)) return
-            if (lastAttempt?.let { now - it < REFRESH_INTERVAL } == true) {
+            if (!isDue() || !refreshing.compareAndSet(false, true)) return
+            if (!isDue()) {
                 refreshing.set(false)
                 return
             }
-            lastAttempt = now
             scope.launch {
+                var refreshed = false
                 try {
-                    beforeRefresh?.invoke()
-                    val failures = mutableListOf<String>()
-                    for (request in requests) {
-                        if (closed.get()) return@launch
-                        try {
-                            val response = runInterruptible {
-                                BoundedBody.send(client.value, request, HttpResponse.BodyHandlers.ofString(), MAX_BODY_BYTES)
-                            }
-                            check(response.statusCode() == 200) { "HTTP ${response.statusCode()}" }
-                            val root = Json.parseToJsonElement(response.body()) as? JsonObject
-                                ?: error("Expected a JSON object")
-                            if (!closed.get()) publish(root)
-                            return@launch
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            failures += "${request.uri()}: ${failure.message}"
-                        }
-                    }
-                    if (!closed.get()) logger.warn("Could not refresh prices: {}", failures.joinToString("; "))
+                    refreshed = refresh()
                 } finally {
+                    failedRefreshes = if (refreshed) 0 else failedRefreshes + 1
+                    nextAttempt = clock() + if (refreshed) interval else retryDelay(failedRefreshes, interval)
                     refreshing.set(false)
                 }
             }
+        }
+
+        private fun isDue(): Boolean = nextAttempt?.let { clock() - it >= 0 } ?: true
+
+        private suspend fun refresh(): Boolean {
+            beforeRefresh?.invoke()
+            val failures = mutableListOf<String>()
+            for (request in requests) {
+                if (closed.get()) return false
+                try {
+                    val response = runInterruptible {
+                        BoundedBody.send(client.value, request, HttpResponse.BodyHandlers.ofString(), MAX_BODY_BYTES)
+                    }
+                    check(response.statusCode() == 200) { "HTTP ${response.statusCode()}" }
+                    val root = Json.parseToJsonElement(response.body()) as? JsonObject
+                        ?: error("Expected a JSON object")
+                    if (closed.get()) return false
+                    publish(root)
+                    return true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    failures += "${request.uri()}: ${failure.message}"
+                }
+            }
+            if (!closed.get()) logger.warn("Could not refresh prices: {}", failures.joinToString("; "))
+            return false
         }
     }
 
@@ -186,8 +227,13 @@ class PriceService internal constructor(
             (it as? JsonObject)?.get("pricePerUnit").price()?.takeIf { price -> price > 0.0 }
         }
 
-    private companion object {
-        val REFRESH_INTERVAL = Duration.ofMinutes(10).toNanos()
-        const val MAX_BODY_BYTES = 16 * 1024 * 1024
+    internal companion object {
+        val BAZAAR_INTERVAL = Duration.ofMinutes(2).toNanos()
+        val LOWEST_BIN_INTERVAL = Duration.ofMinutes(5).toNanos()
+        val FIRST_RETRY = Duration.ofSeconds(15).toNanos()
+        private const val MAX_BODY_BYTES = 16 * 1024 * 1024
+
+        fun retryDelay(failures: Int, interval: Long): Long =
+            (FIRST_RETRY shl (failures - 1).coerceIn(0, 8)).coerceAtMost(interval)
     }
 }

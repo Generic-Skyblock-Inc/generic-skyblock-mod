@@ -43,7 +43,7 @@ skyMart.brassPrice (current name since config 150): newly mapped -> garden_menus
 rareCropTracker / old armorDropTracker (enabled, hideChat, position): mapped -> rare_crops[on, hide_rare_crop_chat, rare_crops]
 moneyPerHours, farmingFortunes, gardenLevels, eliteFarmersLeaderboards WEIGHT: mapped -> garden_info_hud[on, lines, rows]
 cropMilestones (progress, next.showOnlyBest, positions): mapped -> crop_milestones[on, best_crop_count, crop_milestone, best_crops]
-pests (pestFinder, spray, pestSpawn, pestWaypoint, pestTimer.cooldownOverWarning, pestProfitTracker): mapped -> pests[...], plot_borders[on]
+pests (pestFinder, spray, pestSpawn, pestWaypoint, pestTimer.cooldownOverWarning, pestProfitTracker): mapped -> pests[...], plots.parts "Plot Border"
 yawPitchDisplay, cropStartLocation, greenhouse, dnaAnalyzerSolver: mapped -> yaw_and_pitch, crop_start_location[mode], greenhouse_helper[phantomleaf_solver, dna_solver, growth_stage]
 mouseSensitivityReducer (autoEnable, keybind, reducingPercent, onGround): mapped -> farming_mouse_lock[on, auto_reduce, reduce_key or lock_key, reduced_percent, ground_only]
 old sensitivityReducer.enabled: newly mapped -> farming_mouse_lock[on, auto_reduce]
@@ -57,11 +57,11 @@ trophyFishing.display.enabled: fixed -> trophy_fish_tracker.profile_counts (was 
 trophyFishing.totalFishCaught: fixed -> trophy_fish_tracker.tooltip_counts (the rule read chatMessages.tooltip, which is the chat hover, not the item tooltip)
 trophyFishing.display.position: mapped -> trophy_fish_tracker.tracker
 compactDoubleHook: fixed -> rule removed (gsm double_hook is a double hook alert, not chat compaction)
-geyserOptions, sulphurSkitterBox, goldenFishTimer: mapped -> geyser[...], sulphur_skitter[on, skitter_color], golden_fish[...]
+geyserOptions, sulphurSkitterBox, goldenFishTimer: mapped -> geyser[...], fishing_extras.extras "Sulphur Skitter", skitter_color, golden_fish[...]
 wormholeFinder, guessHotspotRadar: mapped -> fishing_spots[wormhole_finder, wormhole_gone, radar_guess]
-thunderSpark, barnTimer, bobberTimer, chumBucketHider, muteBanshee, fishedItemName, fishingBaitDisplay, fishingBaitWarnings: mapped -> thunder_sparks, barn_timer, bobber_timer, fishing_cleanup, fished_item_names, fishing_bait
+thunderSpark, barnTimer, bobberTimer, chumBucketHider, muteBanshee, fishedItemName, fishingBaitDisplay, fishingBaitWarnings: mapped -> fishing_extras.extras "Thunder Sparks", barn_timer, bobber_timer, fishing_cleanup, fishing_extras.extras "Fished Item Names", fishing_bait
 rareCatches (alertOwnCatches, alertOtherCatches, announceRareInParty, playSound), seaCreatureKillTimer, shortenFishingMessage, healthDisplay.limit: mapped -> sea_creature_alert[...]
-lootshareRange, fishingProfitTracker, seaCreatureTracker, totemOfCorruption, lavaReplacement, sharkFishCounter: mapped -> lootshare_range, fishing_profit, sea_creature_tracker, totem_of_corruption, lava_replacement, fishing_festival
+lootshareRange, fishingProfitTracker, seaCreatureTracker, totemOfCorruption, lavaReplacement, sharkFishCounter: mapped -> lootshare_range, fishing_profit, fishing_tracker.parts "Sea Creatures", totem_of_corruption, lava_replacement, fishing_festival
 not mapped: trophy display layout options, fishingHookDisplay, healthDisplay.enabled and pos (gsm health rows have no own switch), cocoonSettings, commonSeaCreatureHider, lineToHotspot, guessHotspotRadarPathFind, flayHideDistance, seaCreatureKillTimerOwnMobsOnly, rareCatches highlight and creature list, barnTimer per island and time alert options, compactDoubleHook, lavaReplacement options, tracker settings
 
 == mining ==

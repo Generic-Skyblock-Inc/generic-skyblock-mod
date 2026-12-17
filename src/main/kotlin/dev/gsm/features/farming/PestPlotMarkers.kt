@@ -20,9 +20,9 @@ import org.slf4j.LoggerFactory
 import kotlin.math.sqrt
 
 internal class PestPlotMarkers(
-    private val infestedBorders: Setting<Boolean>,
-    private val infestedWaypoints: Setting<Boolean>,
-    private val vacuumGuess: Setting<Boolean>,
+    private val infestedBorders: () -> Boolean,
+    private val infestedWaypoints: () -> Boolean,
+    private val vacuumGuess: () -> Boolean,
     private val infestedColor: Setting<Int>,
 ) {
     private val logger = LoggerFactory.getLogger("GSM Pest Plots")
@@ -37,7 +37,7 @@ internal class PestPlotMarkers(
     fun tick(client: Minecraft) {
         val player = client.player ?: return
         val level = client.level ?: return
-        if (!vacuumGuess.value) {
+        if (!vacuumGuess()) {
             clear()
             return
         }
@@ -73,17 +73,17 @@ internal class PestPlotMarkers(
         val pestGuess = guess
         val color = ARGB.opaque(infestedColor.value)
         WorldRenderUtil.drawGizmos(event.context) {
-            if (infestedBorders.value) {
+            if (infestedBorders()) {
                 for (area in infested) PlotBorder.emit(this, area, base, color)
             }
-            if (infestedWaypoints.value) {
+            if (infestedWaypoints()) {
                 for (area in infested) {
                     if (area.plot == currentName) continue
                     WorldRenderUtil.emitBeacon(this, area.centerX, base.toDouble(), area.centerZ, color, BEACON_HEIGHT, 3f)
                     WorldRenderUtil.emitDistanceText(this, camera, area.centerX, base + LABEL_HEIGHT, area.centerZ, plotLabel(area), color)
                 }
             }
-            if (vacuumGuess.value && pestGuess != null) {
+            if (vacuumGuess() && pestGuess != null) {
                 val box = AABB(pestGuess.x - 0.5, pestGuess.y - 0.5, pestGuess.z - 0.5, pestGuess.x + 0.5, pestGuess.y + 0.5, pestGuess.z + 0.5)
                 WorldRenderUtil.emitBox(this, box, ARGB.opaque(GUESS_COLOR), ColorUtil.withAlpha(GUESS_COLOR, 0x40))
                 WorldRenderUtil.emitBeacon(this, pestGuess.x, pestGuess.y, pestGuess.z, ARGB.opaque(GUESS_COLOR), BEACON_HEIGHT, 2f)

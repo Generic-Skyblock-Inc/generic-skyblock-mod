@@ -25,7 +25,8 @@ partyCommands: mapped -> party_commands, prefix, downtime, coordinates
   warp, transfer, allinv, queue, kick, self, grace: not mapped, gsm has no such commands
 viewmodel: mapped -> viewmodel, ignore_haste, offsets, rotations, scale (only when all three axes match)
   speed: newly mapped -> viewmodel.swing_speed (6 / swing ticks, 0 is skipped)
-  noEquipAnim, applyToHand, noBowSwing, noSwingReset, swingX/Y/Z: not mapped
+  swingX/Y/Z, applyToHand: mapped -> viewmodel.swing_x/y/z, apply_to_fist
+  noEquipAnim, noBowSwing, noSwingReset: not mapped
 customKeybinds: mapped -> command_hotkeys plus the binds as hotkeys (keyboard keys without a modifier or filter)
 chatRules: mapped -> chat_ruleset, three hide slots and three alert slots
   noWhitespace: fixed -> the pattern now allows surrounding spaces for Equals, StartsWith and EndsWith
@@ -107,8 +108,8 @@ radarSolver: mapped -> fishing_spots, radar_guess
   color, tracer, tracerColor: not mapped, gsm radar_color is the particle line, not the guess beam
 
 ## Hunting
-invisibugHighlight: mapped -> shard_mob_highlights, highlight_invisibug, invisibug_color
-cinderbatHighlight: mapped -> shard_mob_highlights, highlight_cinderbat, cinderbat_color
+invisibugHighlight: mapped -> shard_mob_highlights, shard_mob_highlights.mobs "Invisibug" (color not mapped, gsm has one color per mob list)
+cinderbatHighlight: mapped -> shard_mob_highlights, shard_mob_highlights.mobs "Cinderbat" (color not mapped)
 fusionKeybinds: mapped -> hunting_menus, repeat_fusion_key, confirm_fusion_key
   cancel: not mapped
 lassoAlert: mapped -> lasso_timer, lasso_reel_alert
@@ -150,7 +151,7 @@ dungeonChestValue: mapped -> chest_profit, reward_chest_profit
 relicHighlight: mapped -> king_relics, cauldron_waypoints
 classNametags: newly mapped -> dungeon_teammates, class_name_tags, class_prefix
   scale: not mapped
-scoreCalculator: mapped -> dungeon_score, paul, alert_s, alert_s_plus, party_chat
+scoreCalculator: mapped -> dungeon_score, alert_s, alert_s_plus, party_chat
   msg270, msg300: newly mapped -> dungeon_score.message_s, message_s_plus (only while that message is sent)
   title270, title300 text and sounds: not mapped, gsm uses one text for title and party message
 platformHighlight: not mapped: gsm has no necron platform highlight
@@ -209,7 +210,7 @@ commissionHighlight: mapped -> commission_waypoints, highlight_done
 ## Farming
 mouseLock: mapped -> farming_mouse_lock, lock_key
 shroomHighlight: mapped -> glowing_mushrooms, color
-plotBorders: mapped -> pests (pest_finder, infested_borders, infested_color), plot_borders from current, border_color
+plotBorders: mapped -> pests (pest_finder, infested_borders, infested_color), plots, plots.parts "Plot Border" from current, border_color
   all, allColor: not mapped, gsm draws the current and infested plots only
 vacuumSolver: mapped -> pests, vacuum_guess, pest_finder
   color, tracer, tracerColor: not mapped

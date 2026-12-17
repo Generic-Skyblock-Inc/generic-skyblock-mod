@@ -1,62 +1,40 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudBounds
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudLine
-import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatInteger
 import kotlin.math.roundToInt
 
-@GsmFeature
-internal object SeaCreatureTracker : Feature(
-    "sea_creature_tracker", "Sea Creature Tracker", "counts sea creatures caught this session", Category.FISHING,
-) {
-    private val countDoubleHooks = toggle("count_double_hooks", "Count Double Hooks Twice", true)
-    private val showShare = toggle("show_share", "Show Percentages", true)
-    private val maxRows = slider("max_rows", "Rows Shown", 10.0, 1.0..40.0)
-    private val display = hud("tracker", "Sea Creatures", HudBounds(x = 8f, y = 8f), listOf(
-        "Sea Walker: 12 (40%)", "Night Squid: 9 (30%)", "Sea Guardian: 9 (30%)", "Total: 30",
-    ))
+internal object SeaCreatureTracker {
     private val counts = SeaCreatureCounts()
 
-    init {
-        action("reset_session", "Reset Session", counts::reset)
-        listen<FishingCatch>(GsmMod.events) { catch ->
-            counts.record(catch.creature, if (countDoubleHooks.value) catch.quantity else 1)
-        }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { counts.reset() }
-        HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::lines)
-    }
+    fun record(creature: String, quantity: Int) = counts.record(creature, quantity)
 
-    private fun lines(): List<HudLine> {
+    fun reset() = counts.reset()
+
+    fun lines(maxRows: Int, showShare: Boolean): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val total = counts.total
         if (total == 0L) return emptyList()
-        return counts.rows().take(maxRows.value.roundToInt()).map(::rowLine) + totalLine(total)
+        return counts.rows().take(maxRows).map { rowLine(it, showShare) } + totalLine(total)
     }
 
-    private fun previewLines(): List<HudLine> = listOf(
-        rowLine(SeaCreatureCounts.Row("Sea Walker", 12, 0.4)),
-        rowLine(SeaCreatureCounts.Row("Night Squid", 9, 0.3)),
-        rowLine(SeaCreatureCounts.Row("Sea Guardian", 9, 0.3)),
+    fun previewLines(showShare: Boolean): List<HudLine> = listOf(
+        rowLine(SeaCreatureCounts.Row("Sea Walker", 12, 0.4), showShare),
+        rowLine(SeaCreatureCounts.Row("Night Squid", 9, 0.3), showShare),
+        rowLine(SeaCreatureCounts.Row("Sea Guardian", 9, 0.3), showShare),
         totalLine(30),
     )
 
-    private fun rowLine(row: SeaCreatureCounts.Row): HudLine {
+    private fun rowLine(row: SeaCreatureCounts.Row, showShare: Boolean): HudLine {
         val line = HudText.line(row.creature, formatInteger(row.count))
-        if (!showShare.value) return line
+        if (!showShare) return line
         return HudLine(line.spans + HudSpan(" (${(row.share * 100).roundToInt()}%)", HudText.MUTED))
     }
 
     private fun totalLine(total: Long): HudLine = HudText.line("total", formatInteger(total), HudText.AQUA)
-
-    override fun onDisable() = counts.reset()
 }
 
 internal class SeaCreatureCounts {

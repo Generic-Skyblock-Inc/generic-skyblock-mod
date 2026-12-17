@@ -23,7 +23,6 @@ internal enum class ForgeReminderAction(val label: String) {
 internal object ForgeLogic {
     data class ActionButton(val label: String, val command: String, val hover: String)
 
-    private val forgeRow = Regex("""([1-9]\d*)\)\h*(.+)""")
     private const val FORGE_LABEL_PREFIX = "forge ready: "
     private const val TAB_SLOT_PREFIX = "forge:slot:"
     private const val TAB_SYNC_TOLERANCE_MS = 90_000L
@@ -57,7 +56,7 @@ internal object ForgeLogic {
         val header = cleaned.indexOfFirst { it.equals("Forges:", ignoreCase = true) }
         if (header < 0) return false
         val next = cleaned.getOrNull(header + 1) ?: return false
-        return forgeRow.matches(next)
+        return MiningSuiteLogic.forgeRow.matches(next)
     }
 
     fun syncTabSlots(existing: List<Reminder>, tabSlots: List<ForgeSlot>, now: Long): List<Reminder> {

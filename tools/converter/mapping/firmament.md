@@ -13,8 +13,8 @@ How Firmament differs from the other mods:
 
 - Copy Chat (copy-chat.copy-chat): mapped -> chat_tools, chat_tools.copy_right_click
 - Chat Links
-  - image-enabled: mapped -> chat_image_preview
-  - allowed-hosts: mapped -> chat_image_preview.hosts
+  - image-enabled: mapped -> chat_tools, chat_tools.image_preview
+  - allowed-hosts: mapped -> chat_tools.image_hosts
   - links-enabled: not mapped: gsm doesnt make plain links clickable
   - allow-all-hosts: not mapped: gsm always uses the host list
   - position: not mapped: gsm draws the preview at the cursor

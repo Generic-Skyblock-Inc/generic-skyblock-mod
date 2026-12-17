@@ -245,8 +245,16 @@ test("skyblocker: slayer fight helpers carry over", () => {
   } }) });
   const c = result.config;
   assert.deepEqual(c.slayer, {
-    enabled: true, attunement_highlights: true, boss_color: -47104, highlight_boss: true, highlight_miniboss: false, holy_ice_alert: true,
-    holy_ice_delay: 250, lazer_timer: true, miniboss_alert: true, miniboss_color: -47104, riftstalker_slayer: true, voidgloom_helpers: true,
+    enabled: true,
+    alerts: ["Spawn and Kill", "Miniboss"],
+    boss_color: -47104,
+    helpers: ["Tarantula", "Voidgloom", "Inferno", "Riftstalker"],
+    highlights: ["Boss", "Big Boys"],
+    holy_ice_delay: 250,
+    inferno: ["Attunements and Pillars", "Fire Pits", "Demon HUD", "Dagger Hint", "Attunement Highlights"],
+    miniboss_color: -47104,
+    riftstalker: ["Holy Ice", "Killer Springs"],
+    voidgloom: ["Beacons and Nukekubi", "Lazer Timer"],
   });
   assert.deepEqual(c.stillgore_chateau, {
     enabled: true, effigy_waypoints: false, healing_alert: false, healing_threshold: 4, mania_floor: true,
@@ -306,9 +314,7 @@ test("skyblocker: status bars keep which bars are shown", () => {
     [MAIN]: main({ uiAndVisuals: { bars: { enableBars: true } } }),
     [STATUS_BARS]: { health: bar(true), intelligence: bar(false), defense: bar(true), experience: bar(false), speed: bar(true), air: bar(false), vitality: bar(true) },
   });
-  assert.deepEqual(result.config.status_bars, {
-    enabled: true, show_air: false, show_defense: true, show_experience: false, show_health: true, show_mana: false, show_speed: true,
-  });
+  assert.deepEqual(result.config.status_bars, { enabled: true, bars: ["Health", "Defense", "Speed"] });
   assert.deepEqual(unmappedPaths(result), ["statusBars.vitality.enabled"]);
   assert.ok(!claims(STATUS_BARS, { health: { enabled: true } }));
 });
@@ -381,13 +387,17 @@ test("skyblocker: settings from before its renames still convert", () => {
   }) });
   const c = result.config;
   assert.deepEqual(c.galatea, { enabled: true, tuner_solver: true });
-  assert.deepEqual(c.shard_mob_highlights, { enabled: true, highlight_shellwise: true });
+  assert.deepEqual(c.shard_mob_highlights, {
+    enabled: true, mobs: ["Hideonleaf", "Shellwise", "Coralot", "Invisibug", "Birries", "Hideonsun", "Blue Jay", "Cinderbat"],
+  });
   assert.deepEqual(c.pickaxe_ability, { enabled: true, pickobulus_preview: true });
   assert.deepEqual(c.pests, {
-    enabled: true, coin_rain_overlay: false, crop_fever_alert: false, highlight_pests: true, infested_borders: false, pest_finder: false,
-    pest_hud: false, pest_warning: false, spawn_alert: false, stereo_helper: true, vacuum_guess: false, vinyl: false,
+    enabled: true,
+    alerts: [],
+    highlight_colors: ["Contest Crop"],
+    show: ["Spray Bait Targets", "Highlight Pests", "Stereo Harmony Helper"],
   });
-  assert.deepEqual(c.plots_widget, { enabled: true });
+  assert.deepEqual(c.plots, { enabled: true, parts: ["Plot Map"] });
   assert.deepEqual(c.visitors, { enabled: true, outside_garden: false, show_shopping_list: true });
   assert.deepEqual(result.unmapped, []);
 });
@@ -420,7 +430,7 @@ test("skyblocker: more switches with a clear gsm match", () => {
   assert.deepEqual(c.commission_waypoints, { enabled: true, highlight_done: true });
   assert.deepEqual(c.island_helpers, { enabled: true, hungry_hiker: true, treasure_hunter: false });
   assert.deepEqual(c.zealots_and_nodes, { enabled: true, protector_waypoint: true });
-  assert.deepEqual(c.smooth_teleport, { enabled: true });
+  assert.deepEqual(c.client_tweaks, { enabled: true, smooth_teleport: true });
   assert.deepEqual(c.item_badges, { book_tier: false, pet_level: true });
   assert.deepEqual(c.hotm_helper, { enabled: true, show_levels: true });
   assert.deepEqual(c.dungeon_score, { enabled: true, party_chat: true });
@@ -475,7 +485,7 @@ test("skyblocker: bazaar order icons, cheap bin highlight and nether fog convert
   }) }).config;
   const config = convertedWith(true);
   assert.deepEqual(config.market_overlay, { enabled: true, highlight_ah_deals: true, highlight_orders: true });
-  assert.deepEqual(config.no_render, { enabled: true, nether_fog_darkening: true });
+  assert.deepEqual(config.no_render, { enabled: true, overlays: ["Nether Fog Darkening"] });
   assert.deepEqual(config.greenhouse_helper, { enabled: true, mutation_spots: false });
   assert.deepEqual(convertedWith(false).market_overlay, { enabled: true, highlight_orders: true });
 });
@@ -541,7 +551,11 @@ test("skyblocker: fairy soul waypoints, tooltip extras, bazaar sign helpers and 
     helpers: { bazaar: { enableBazaarMax: true, enableReorderHelper: false } },
   }) });
   const c = result.config;
-  assert.deepEqual(c.secret_waypoints, { enabled: true, fairy_souls: true, adaptive_box_size: true });
+  assert.deepEqual(c.secret_waypoints, {
+    enabled: true,
+    adaptive_box_size: true,
+    secrets: ["Chests", "Items", "Bats", "Levers", "Wither Essence", "Redstone Keys", "Fairy Souls"],
+  });
   assert.deepEqual(c.item_value_tooltip, { enabled: true, motes_price: true });
   assert.deepEqual(c.pet_extras, { enabled: true, george_price: true });
   assert.deepEqual(c.tooltip_info, {
@@ -662,14 +676,22 @@ test("skyblocker: leap message and map, waterboard and wrong click blocking conv
   assert.deepEqual(c.spirit_leap, {
     enabled: true, map_leap: false, party_chat: true, party_message: "Leaped to {name}!", vanilla_menu: false,
   });
-  assert.deepEqual(c.dungeon_puzzles, { enabled: true, water_board: true, water_path: false, water_preview: true });
+  assert.deepEqual(c.dungeon_puzzles, {
+    enabled: true,
+    lines: ["Water Preview", "Next Lever", "Best Pad", "Second Blaze", "Next Blaze Label"],
+    solvers: ["Water Board", "Teleport Maze", "Creeper Beams", "Boulder", "Ice Fill", "Blaze", "Tic Tac Toe", "Ice Path", "Three Weirdos", "Quiz"],
+  });
   assert.deepEqual(c.terminal_solvers, { block_wrong: true });
   assert.deepEqual(result.problems, []);
 
   const previewOnly = convertWith(skyblocker, { [MAIN]: main({ dungeons: {
     puzzleSolvers: { waterboardOneFlow: false, previewWaterPath: true },
   } }) }).config;
-  assert.deepEqual(previewOnly.dungeon_puzzles, { enabled: false, water_board: false, water_path: true });
+  assert.deepEqual(previewOnly.dungeon_puzzles, {
+    enabled: false,
+    lines: ["Water Path", "Water Preview", "Next Lever", "Best Pad", "Second Blaze", "Next Blaze Label"],
+    solvers: ["Teleport Maze", "Creeper Beams", "Boulder", "Ice Fill", "Blaze", "Tic Tac Toe", "Ice Path", "Three Weirdos", "Quiz"],
+  });
 });
 
 test("skyblocker: livid and starred mobs highlight when either the glow or the box was on", () => {
@@ -679,8 +701,10 @@ test("skyblocker: livid and starred mobs highlight when either the glow or the b
   assert.deepEqual(highlights(true, false).floor_boss_solvers, { enabled: true, livid_highlight: true });
   assert.deepEqual(highlights(false, true).floor_boss_solvers, { enabled: true, livid_highlight: true });
   assert.deepEqual(highlights(false, false).floor_boss_solvers, { livid_highlight: false });
-  assert.deepEqual(highlights(true, false).dungeon_highlights, { enabled: true, highlight_starred: true });
-  assert.deepEqual(highlights(false, false).dungeon_highlights, { highlight_starred: false });
+  assert.deepEqual(highlights(true, false).dungeon_highlights, {
+    enabled: true, highlights: ["Starred Mobs and Fels", "Minibosses", "Dropped Keys", "Secret Bats"],
+  });
+  assert.deepEqual(highlights(false, false).dungeon_highlights, { highlights: ["Minibosses", "Dropped Keys", "Secret Bats"] });
 });
 
 test("skyblocker: score alerts keep their sound, party text and crypt party message", () => {
@@ -723,7 +747,7 @@ test("skyblocker: sliders, search and sign amounts carry over", () => {
   const c = result.config;
   assert.deepEqual(c.item_rarity, { enabled: true, opacity: 0.5 });
   assert.deepEqual(c.quiver_hud, { enabled: true, low_arrows_alert: true, no_arrows_alert: true });
-  assert.deepEqual(c.no_render, { enabled: true, low_fire: true });
+  assert.deepEqual(c.no_render, { enabled: true, overlays: ["Lower Fire"] });
   assert.deepEqual(c.storage_overlay, { enabled: true, columns: 4 });
   assert.deepEqual(c.container_search, { enabled: true, focus_key: "key.keyboard.k" });
   assert.deepEqual(c.search_overlay, { enabled: true, bazaar: true, suggestions: 5 });
@@ -735,7 +759,7 @@ test("skyblocker: sliders, search and sign amounts carry over", () => {
     flameOverlay: { flameHeight: 100 }, storageOverlay: { storagesPerRow: 0 }, inventorySearch: { enabled: "OFF", ctrlK: false },
     bazaarQuickQuantities: { slot1Quantity: 28, slot2Quantity: 0, slot3Quantity: 256 },
   } }) }).config;
-  assert.deepEqual(untouched.no_render, { low_fire: false });
+  assert.deepEqual(untouched.no_render, { overlays: [] });
   assert.equal(untouched.storage_overlay, undefined);
   assert.deepEqual(untouched.container_search, { enabled: false, focus_key: "key.keyboard.f" });
   assert.equal(untouched.bazaar_quick_quantities, undefined);
@@ -806,12 +830,12 @@ test("skyblocker: shard colors, floor drops, trevor and enderman sounds convert"
   assert.deepEqual(c.galatea, { enabled: true, sea_lumies_highlight: true, sea_lumies_minimum: 3 });
   assert.deepEqual(c.tree_progress, { enabled: true, sweep_overlay: true, sweep_overlay_color: 0xffff9600 | 0 });
   assert.deepEqual(c.shard_mob_highlights, {
-    blue_jay_color: 0xff5e7c16 | 0, hideonleaf_color: 0xfffed83d | 0, highlight_hideonleaf: false,
+    mobs: ["Shellwise", "Coralot", "Invisibug", "Birries", "Hideonsun", "Blue Jay", "Cinderbat"],
   });
   assert.deepEqual(c.shard_labels, { enabled: true, floor_drop_labels: true });
   assert.deepEqual(c.trapper_helpers, { enabled: true, call_trevor: true, highlight_animal: false });
-  assert.deepEqual(c.slayer_cleanup, { enabled: true, hide_sven_pup_names: true, mute_enderman_sounds: true });
-  assert.deepEqual(c.slayer, { enabled: true, holy_ice_alert: false, riftstalker_slayer: true });
+  assert.deepEqual(c.slayer_cleanup, { enabled: true, hidden: ["Sven Pup Nametags"], muted: ["Enderman"] });
+  assert.deepEqual(c.slayer, { enabled: true, helpers: ["Tarantula", "Voidgloom", "Inferno", "Riftstalker"], riftstalker: ["Killer Springs"] });
   assert.deepEqual(result.problems, []);
 });
 

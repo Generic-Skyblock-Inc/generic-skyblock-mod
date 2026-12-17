@@ -18,6 +18,8 @@ internal enum class SearchLocation(val key: String, val label: String) {
 
 internal data class SearchSign(val inputLines: Int, val currentQuery: String)
 
+private val lineBreakOrTab = Regex("""\R|\t""")
+
 internal class SearchQueryEditor(
     initial: String, private val limit: Int, private val readClipboard: () -> String, writeClipboard: (String) -> Unit,
 ) {
@@ -34,7 +36,7 @@ internal class SearchQueryEditor(
 
     fun insert(text: String) {
         val available = limit - value.length + kotlin.math.abs(caret - anchor)
-        val clipped = text.replace(Regex("""\R|\t"""), " ").filterNot(Char::isISOControl).take(available).dropLastWhile(Char::isHighSurrogate)
+        val clipped = text.replace(lineBreakOrTab, " ").filterNot(Char::isISOControl).take(available).dropLastWhile(Char::isHighSurrogate)
         if (clipped.isNotEmpty()) field.insertText(clipped)
     }
 

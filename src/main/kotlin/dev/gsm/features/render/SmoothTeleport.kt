@@ -1,12 +1,8 @@
 package dev.gsm.features.render
 
 import dev.gsm.GsmMod
-import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.general.ClientTweaks
 import dev.gsm.util.nowMs
-import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -19,34 +15,21 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 
-@GsmFeature
-internal object SmoothTeleport : Feature(
-    "smooth_teleport", "Smooth Teleport", "smooth the camera during teleports", Category.RENDER,
-) {
+internal object SmoothTeleport {
     private val logger = LoggerFactory.getLogger(SmoothTeleport::class.java)
-    private val duration = slider("duration", "Glide Time (ms)", 100.0, 25.0..300.0)
     private val glide = CameraGlide()
     private val recentUse = TeleportUseWindow(USE_WINDOW_MS)
     private var pending: Vec3? = null
     private var reportedFailure = false
 
-    init {
-        GsmMod.events.subscribe<WorldChangeEvent> { reset() }
-        UseItemCallback.EVENT.register { player, level, hand -> onUse(player, level, hand) }
-    }
-
-    private fun onUse(player: Player, level: Level, hand: InteractionHand): InteractionResult {
+    fun onUse(player: Player, level: Level, hand: InteractionHand): InteractionResult {
         guarded {
             if (level !is ClientLevel || player !is LocalPlayer || hand != InteractionHand.MAIN_HAND) return@guarded
-            if (!enabled || !GsmMod.skyBlock.inSkyBlock) return@guarded
+            if (!ClientTweaks.smoothTeleports() || !GsmMod.skyBlock.inSkyBlock) return@guarded
             if (TeleportItems.ability(player.mainHandItem, player.isShiftKeyDown) == null) return@guarded
             recentUse.use(nowMs())
         }
         return InteractionResult.PASS
-    }
-
-    override fun onDisable() {
-        reset()
     }
 
     @JvmStatic
@@ -55,7 +38,7 @@ internal object SmoothTeleport : Feature(
         if (!client.isSameThread) return@guarded
         pending = null
         val now = nowMs()
-        if (!recentUse.consume(now) || !enabled || !GsmMod.skyBlock.inSkyBlock) return@guarded
+        if (!recentUse.consume(now) || !ClientTweaks.smoothTeleports() || !GsmMod.skyBlock.inSkyBlock) return@guarded
         val player = client.player ?: return@guarded
         val remaining = glide.remaining(now)
         val eye = player.eyePosition
@@ -65,14 +48,14 @@ internal object SmoothTeleport : Feature(
     @JvmStatic
     fun afterServerTeleport() = guarded {
         val client = Minecraft.getInstance()
-        if (!client.isSameThread || !enabled) return@guarded
+        if (!client.isSameThread || !ClientTweaks.smoothTeleports()) return@guarded
         val before = pending ?: return@guarded
         pending = null
         val player = client.player ?: return@guarded
         val level = client.level ?: return@guarded
         val after = player.eyePosition
         if (blocked(level, player, before, after)) return@guarded
-        glide.start(before.x - after.x, before.y - after.y, before.z - after.z, nowMs(), duration.value.toLong(), MAX_DISTANCE)
+        glide.start(before.x - after.x, before.y - after.y, before.z - after.z, nowMs(), ClientTweaks.glideTimeMs(), MAX_DISTANCE)
     }
 
     private fun blocked(level: ClientLevel, player: LocalPlayer, from: Vec3, to: Vec3): Boolean =
@@ -80,7 +63,7 @@ internal object SmoothTeleport : Feature(
 
     @JvmStatic
     fun cameraOffset(position: Vec3): Vec3 {
-        if (!enabled || !glide.active) return position
+        if (!ClientTweaks.smoothTeleports() || !glide.active) return position
         return try {
             val remaining = glide.remaining(nowMs())
             if (remaining <= 0.0) position
@@ -92,7 +75,7 @@ internal object SmoothTeleport : Feature(
         }
     }
 
-    private fun reset() {
+    fun reset() {
         pending = null
         recentUse.clear()
         glide.stop()

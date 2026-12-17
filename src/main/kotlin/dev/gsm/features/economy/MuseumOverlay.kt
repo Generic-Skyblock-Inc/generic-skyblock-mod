@@ -44,7 +44,7 @@ import kotlin.math.sign
 @GsmFeature
 internal object MuseumOverlay : Feature(
     "museum_overlay", "Museum Overlay", "lists undonated items you carry and the cheapest missing ones", Category.ECONOMY,
-    islands = setOf(SkyBlockIsland.HUB),
+    islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
     private const val PANEL_BORDER = 0xFFB08A3E.toInt()
     private const val PANEL_PADDING = 4

@@ -10,8 +10,8 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.features.settings.ClassColors
+import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
-import dev.gsm.util.stripFormatting
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityEvent
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -70,7 +70,7 @@ internal object DungeonState {
         val catacombs = setOf(SkyBlockIsland.CATACOMBS)
         events.subscribe<SkyBlockTextUpdateEvent> { onTextUpdate(skyBlock, it) }
         events.subscribe<ChatMessageEvent>(islandScope = catacombs) {
-            if (!it.actionbar) onChat(events, stripFormatting(it.plain).trim())
+            if (!it.actionbar) onChat(events, cleanText(it.plain))
         }
         events.subscribe<WorldChangeEvent> { reset() }
         events.subscribe<ServerDisconnectEvent> { reset() }
@@ -114,9 +114,10 @@ internal object DungeonState {
     }
 
     private fun onTab(lines: List<String>) {
-        onText(lines)
-        teammates = lines.mapNotNull { line ->
-            val match = teamRow.find(line.trim()) ?: return@mapNotNull null
+        val rows = lines.map(::cleanText)
+        onText(rows)
+        teammates = rows.mapNotNull { line ->
+            val match = teamRow.find(line) ?: return@mapNotNull null
             val (name, role) = match.destructured
             val player = name.lowercase()
             val dungeonClass = if (role.equals("dead", ignoreCase = true)) {
@@ -129,7 +130,7 @@ internal object DungeonState {
     }
 
     private fun onText(lines: List<String>) {
-        val rows = lines.map { it.trim() }
+        val rows = lines.map(::cleanText)
         var state = progress ?: return
         for (line in rows) {
             val time = readElapsed(elapsed, line)

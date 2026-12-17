@@ -13,25 +13,31 @@ internal enum class TrophyRarity(val label: String, val color: Int) {
     DIAMOND("diamond", 0xFF55FFFF.toInt()),
 }
 
-internal enum class TrophyFishType(val displayName: String, val bronzeMagmafish: Int) {
-    SULPHUR_SKITTER("Sulphur Skitter", 40),
-    OBFUSCATED_1("Obfuscated 1", 16),
-    STEAMING_HOT_FLOUNDER("Steaming-Hot Flounder", 20),
-    OBFUSCATED_2("Obfuscated 2", 40),
-    GUSHER("Gusher", 32),
-    BLOBFISH("Blobfish", 4),
-    SLUGFISH("Slugfish", 40),
-    OBFUSCATED_3("Obfuscated 3", 480),
-    FLYFISH("Flyfish", 48),
-    LAVAHORSE("Lavahorse", 12),
-    MANA_RAY("Mana Ray", 40),
-    VOLCANIC_STONEFISH("Volcanic Stonefish", 30),
-    VANILLE("Vanille", 80),
-    SKELETON_FISH("Skeleton Fish", 48),
-    MOLDFIN("Moldfin", 48),
-    SOUL_FISH("Soul Fish", 48),
-    KARATE_FISH("Karate Fish", 80),
-    GOLDEN_FISH("Golden Fish", 400);
+internal enum class TrophyFishType(
+    val displayName: String,
+    val bronzeMagmafish: Int,
+    val silverMagmafish: Int,
+    val goldMagmafish: Int,
+    val diamondMagmafish: Int,
+) {
+    SULPHUR_SKITTER("Sulphur Skitter", 40, 60, 80, 120),
+    OBFUSCATED_1("Obfuscated 1", 16, 24, 32, 48),
+    STEAMING_HOT_FLOUNDER("Steaming-Hot Flounder", 20, 28, 40, 60),
+    OBFUSCATED_2("Obfuscated 2", 40, 60, 80, 120),
+    GUSHER("Gusher", 32, 48, 64, 96),
+    BLOBFISH("Blobfish", 4, 8, 12, 16),
+    SLUGFISH("Slugfish", 40, 60, 80, 120),
+    OBFUSCATED_3("Obfuscated 3", 400, 700, 1000, 1300),
+    FLYFISH("Flyfish", 32, 48, 64, 96),
+    LAVAHORSE("Lavahorse", 12, 16, 20, 24),
+    MANA_RAY("Mana Ray", 40, 60, 80, 120),
+    VOLCANIC_STONEFISH("Volcanic Stonefish", 20, 28, 40, 60),
+    VANILLE("Vanille", 80, 120, 160, 240),
+    SKELETON_FISH("Skeleton Fish", 32, 48, 64, 96),
+    MOLDFIN("Moldfin", 32, 48, 64, 96),
+    SOUL_FISH("Soul Fish", 32, 48, 64, 96),
+    KARATE_FISH("Karate Fish", 40, 60, 80, 120),
+    GOLDEN_FISH("Golden Fish", 400, 700, 1000, 1300);
 
     companion object {
         private val byKey = entries.associateBy { key(it.displayName) }
@@ -78,9 +84,9 @@ internal object TrophyFishLogic {
 
     fun magmafishValue(fish: TrophyFishType, rarity: TrophyRarity): Int = when (rarity) {
         TrophyRarity.BRONZE -> fish.bronzeMagmafish
-        TrophyRarity.SILVER -> fish.bronzeMagmafish * 2
-        TrophyRarity.GOLD -> fish.bronzeMagmafish * 4
-        TrophyRarity.DIAMOND -> fish.bronzeMagmafish * 10
+        TrophyRarity.SILVER -> fish.silverMagmafish
+        TrophyRarity.GOLD -> fish.goldMagmafish
+        TrophyRarity.DIAMOND -> fish.diamondMagmafish
     }
 
     fun parseSackSlot(name: String, lore: List<String>): Map<TrophyRarity, Int>? {

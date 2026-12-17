@@ -1,29 +1,39 @@
 package dev.gsm.features.general
 
+import com.google.common.collect.MapMaker
 import dev.gsm.GsmMod
 import dev.gsm.core.event.CategoryVolumeCheck
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WindowFocusEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemData
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.render.SmoothTeleport
+import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.CameraType
 import net.minecraft.client.Minecraft
 import net.minecraft.core.Holder
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.clock.WorldClock
 import net.minecraft.world.clock.WorldClocks
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.CustomData
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 @GsmFeature
 internal object ClientTweaks : Feature(
-    "client_tweaks", "Client Tweaks", "unfocused limits, loading screens, time and camera", Category.GENERAL,
+    "client_tweaks", "Client Tweaks", "unfocused limits, loading screens, time, camera and items", Category.GENERAL,
 ) {
     private const val UNFOCUSED = "Unfocused"
     private const val LOADING_SCREENS = "Loading Screens"
     private const val TIME = "Time"
     private const val CAMERA = "Camera"
+    private const val ITEMS = "Items"
 
     private val unfocused = group(UNFOCUSED) { toggle("unfocused", "Unfocused Tweaks") }
     private val muteAudio = group(UNFOCUSED) { toggle("mute_audio", "Mute When Unfocused", true, unfocused::value) }
@@ -60,6 +70,11 @@ internal object ClientTweaks : Feature(
     }
     private val skipFrontCamera = group(CAMERA) { toggle("skip_front_camera", "Skip Front Camera", visibleWhen = camera::value) }
 
+    private val arrowFix = group(ITEMS) { toggle("arrow_fix", "No Shortbow Pullback") }
+    private val smoothTeleport = group(ITEMS) { toggle("smooth_teleport", "Smooth Teleport") }
+    private val glideTime = group(ITEMS) { slider("glide_time", "Glide Time (ms)", 100.0, 25.0..300.0, smoothTeleport::value) }
+
+    private val shortbowCache = MapMaker().weakKeys().makeMap<CustomData, Boolean>()
     private var appliedRevision = -1L
 
     init {
@@ -79,6 +94,8 @@ internal object ClientTweaks : Feature(
                 refreshTime()
             }
         }
+        GsmMod.events.subscribe<WorldChangeEvent> { SmoothTeleport.reset() }
+        UseItemCallback.EVENT.register { player, level, hand -> SmoothTeleport.onUse(player, level, hand) }
     }
 
     override fun onEnable() {
@@ -89,6 +106,7 @@ internal object ClientTweaks : Feature(
     override fun onDisable() {
         refreshAudio()
         refreshTime()
+        SmoothTeleport.reset()
     }
 
     @JvmStatic
@@ -116,6 +134,19 @@ internal object ClientTweaks : Feature(
     @JvmStatic
     fun nextCameraType(next: CameraType): CameraType =
         if (enabled && camera.value && skipFrontCamera.value && next == CameraType.THIRD_PERSON_FRONT) CameraType.FIRST_PERSON else next
+
+    @JvmStatic
+    fun stopsPullback(stack: ItemStack): Boolean {
+        if (!enabled || !arrowFix.value || !GsmMod.skyBlock.inSkyBlock || !stack.`is`(Items.BOW)) return false
+        val customData = SkyBlockItemData.component(stack) ?: return false
+        return shortbowCache.computeIfAbsent(customData) {
+            ClientTweaksLogic.isShortbow(SkyBlockItemUtil.metadata(stack).lore)
+        }
+    }
+
+    fun smoothTeleports(): Boolean = enabled && smoothTeleport.value
+
+    fun glideTimeMs(): Long = glideTime.value.toLong()
 
     private fun mutesAudio(): Boolean = unfocused.value && muteAudio.value
 

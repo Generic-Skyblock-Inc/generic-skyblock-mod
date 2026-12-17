@@ -15,6 +15,7 @@ import dev.gsm.features.economy.AuctionHelpersLogic.OwnAuction
 import dev.gsm.features.economy.MarketOverlayLogic.AuctionStatus
 import dev.gsm.features.economy.MarketOverlayLogic.Menu
 import dev.gsm.features.inventory.ContainerSearch
+import dev.gsm.features.inventory.ProfileScoped
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.AbstractSignEditScreenAccess
 import dev.gsm.ui.hud.HudLine
@@ -61,14 +62,10 @@ internal object AuctionHelpers : Feature(
         listOf("Hyperion 950M 11h 4m", "Wither Relic 12.5M sold"))
     private val maxLines = slider("max_lines", "Max Lines", 8.0, 1.0..20.0)
 
-    private val store by lazy {
-        EconomyStore(
-            { with(GsmPaths.default) { resolveFile(auctionsFile) } },
-            ListSerializer(OwnAuction.serializer()),
-            emptyList(),
-        )
+    private val profiles = ProfileScoped.tracked("auctions") { uuid, profile ->
+        val path = GsmPaths.default.run { profileFile(uuid.toString(), profile, "auctions", "auctions", resolveFile(auctionsFile)) }
+        EconomyValue(path, ListSerializer(OwnAuction.serializer()), emptyList())
     }
-    private var auctions: List<OwnAuction>? = null
     private var createBinItem: Pair<String, Int>? = null
     private var pendingUnderbid: Long? = null
     private var ticks = 0
@@ -91,19 +88,11 @@ internal object AuctionHelpers : Feature(
 
     override fun onDisable() = clearPrice()
 
-    private fun current(): List<OwnAuction> = auctions ?: store.load().also { auctions = it }
-
-    private fun update(next: List<OwnAuction>) {
-        if (next == auctions) return
-        auctions = next
-        store.save(next)
-    }
-
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar) return
         when (val change = AuctionHelpersLogic.parseChat(event.plain)) {
             is AuctionHelpersLogic.ChatUpdate.Sold -> {
-                update(AuctionHelpersLogic.markSold(current(), change))
+                profiles.writable?.let { it.update(AuctionHelpersLogic.markSold(it.current, change)) }
                 if (soldAlert.value) {
                     PopupManager.banner("auction sold", "${change.item} for ${formatCoins(change.price)}", SOLD_COLOR,
                         sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "auction_sold")
@@ -141,6 +130,7 @@ internal object AuctionHelpers : Feature(
     }
 
     private fun readManageAuctions(screen: AbstractContainerScreen<*>) {
+        val auctions = profiles.writable ?: return
         val slots = screen.chestSlots().filter { it.isActive && it.hasItem() }
         if (slots.isEmpty()) return
         val now = System.currentTimeMillis()
@@ -148,18 +138,19 @@ internal object AuctionHelpers : Feature(
             val metadata = SkyBlockItemUtil.metadata(slot.item)
             AuctionHelpersLogic.parseOwnAuction(metadata.displayName, metadata.lore, now)
         }
-        update(parsed)
+        auctions.update(parsed)
     }
 
     private fun checkExpired() {
-        val before = current()
+        val auctions = profiles.writable ?: return
+        val before = auctions.current
         val after = AuctionHelpersLogic.expire(before, System.currentTimeMillis())
         if (after == before) return
         if (expiredAlert.value) {
             after.filterIndexed { index, auction -> auction.status == AuctionStatus.EXPIRED && before[index].status != AuctionStatus.EXPIRED }
                 .forEach { PopupManager.banner("auction expired", it.item, EXPIRED_COLOR, tag = "auction_expired") }
         }
-        update(after)
+        auctions.update(after)
     }
 
     private fun copyHovered(): Boolean {
@@ -217,6 +208,6 @@ internal object AuctionHelpers : Feature(
 
     private fun hudLines(): List<HudLine> {
         val now = System.currentTimeMillis()
-        return current().take(maxLines.value.toInt()).map { AuctionHelpersLogic.hudLine(it, now) }
+        return profiles.current?.current.orEmpty().take(maxLines.value.toInt()).map { AuctionHelpersLogic.hudLine(it, now) }
     }
 }

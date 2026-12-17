@@ -1,9 +1,6 @@
 package dev.gsm.features.chat
 
 import com.mojang.blaze3d.platform.NativeImage
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.net.newHttpClient
 import dev.gsm.features.chat.ChatImagePreviewLogic.PreviewSize
 import dev.gsm.ui.skija.SkijaNatives
@@ -21,12 +18,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.ActiveTextCollector
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.ChatComponent
-import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.network.chat.ClickEvent
@@ -42,12 +37,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Duration
 
-@GsmFeature
-internal object ChatImagePreview : Feature(
-    "chat_image_preview", "Chat Image Preview", "hover an image link in chat to see it", Category.CHAT,
-) {
-    private val hostsSetting = text("hosts", "Allowed Hosts", ChatImagePreviewLogic.DEFAULT_HOSTS)
-        .describedAs("comma separated, only these get fetched")
+internal object ChatImagePreview {
     private const val HOVER_DELAY_NANOS = 400_000_000L
     private const val MAX_IN_FLIGHT = 2
     private const val MAX_CACHED = 16
@@ -91,24 +81,14 @@ internal object ChatImagePreview : Feature(
     private var textureCount = 0
     private var generation = 0
 
-    init {
-        ScreenEvents.AFTER_INIT.register { minecraft, screen, _, _ ->
-            if (screen !is ChatScreen) return@register
-            ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ ->
-                if (enabled) render(minecraft, graphics, mouseX, mouseY)
-            }
-        }
-    }
-
-    override fun onDisable() {
+    fun clear() {
         generation++
         cache.values.forEach(::discard)
         cache.clear()
         hovered = null
     }
 
-    private fun allowedHosts(): Set<String> {
-        val text = hostsSetting.value
+    private fun allowedHosts(text: String): Set<String> {
         if (text != hostsText) {
             hostsText = text
             hosts = ChatImagePreviewLogic.parseHosts(text)
@@ -116,8 +96,9 @@ internal object ChatImagePreview : Feature(
         return hosts
     }
 
-    private fun render(minecraft: Minecraft, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        val uri = hoveredLink(minecraft, mouseX, mouseY)?.let { ChatImagePreviewLogic.imageUri(it, allowedHosts()) }
+    fun render(minecraft: Minecraft, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, allowedHostsText: String) {
+        val allowed = allowedHosts(allowedHostsText)
+        val uri = hoveredLink(minecraft, mouseX, mouseY)?.let { ChatImagePreviewLogic.imageUri(it, allowed) }
         val now = System.nanoTime()
         if (uri != hovered) {
             hovered = uri
@@ -126,7 +107,7 @@ internal object ChatImagePreview : Feature(
         if (uri == null) return
         when (val preview = cache[uri.toString()]) {
             is Preview.Ready -> draw(graphics, preview, mouseX, mouseY)
-            null -> if (now - hoverStart >= HOVER_DELAY_NANOS) startFetch(minecraft, uri)
+            null -> if (now - hoverStart >= HOVER_DELAY_NANOS) startFetch(minecraft, uri, allowed)
             else -> Unit
         }
     }
@@ -154,11 +135,10 @@ internal object ChatImagePreview : Feature(
         )
     }
 
-    private fun startFetch(minecraft: Minecraft, uri: URI) {
+    private fun startFetch(minecraft: Minecraft, uri: URI, hostsAtRequest: Set<String>) {
         if (!SkijaNatives.isReady) return
         if (cache.values.count { it is Preview.Loading } >= MAX_IN_FLIGHT) return
         val key = uri.toString()
-        val hostsAtRequest = allowedHosts()
         val fetchGeneration = generation
         val job = scope.launch {
             val decoded = try {

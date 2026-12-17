@@ -25,7 +25,7 @@ internal class RunSplitsTracker {
         if (message == DungeonBossMessage.RunStarting) {
             clear()
             floor = currentFloor
-            startedAtMs = nowMs
+            startedAtMs = nowMs + RunSplitsLogic.LAST_COUNTDOWN_MS
             return null
         }
         val start = startedAtMs ?: return null
@@ -52,6 +52,8 @@ internal class RunSplitsTracker {
 }
 
 internal object RunSplitsLogic {
+    const val LAST_COUNTDOWN_MS = 1_000L
+
     fun formatMillis(millis: Long): String {
         val clamped = millis.coerceAtLeast(0L)
         val totalSeconds = clamped / 1_000L

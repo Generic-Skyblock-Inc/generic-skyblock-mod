@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gsmFeatures, gsmSetting, type ConvertOptions, type Result } from "../engine.ts";
+import { gsmFeatures, gsmSetting, ruleTarget, type ConvertOptions, type Result } from "../engine.ts";
 import { convertWith } from "../testing.ts";
 import { noamm } from "./noamm.ts";
 
@@ -44,16 +44,17 @@ const FAINT_RED = 0x3cff0000;
 
 test("every rule points at a gsm switch or setting that can be shared", () => {
   for (const rule of noamm.rules) {
-    const [featureId, settingId] = rule.to.split(".", 2);
+    const { featureId, settingId, entry } = ruleTarget(rule.to);
     const feature = gsmFeatures.get(featureId);
     assert.ok(feature, `${rule.from} -> ${rule.to}`);
     if (settingId === undefined) {
       assert.ok(feature.toggleable, `${rule.to} has no switch`);
       continue;
     }
-    const setting = gsmSetting(rule.to);
+    const setting = gsmSetting(`${featureId}.${settingId}`);
     assert.ok(setting, `${rule.from} -> ${rule.to}`);
     assert.notEqual(setting.local, true, `${rule.to} stays on this device`);
+    if (entry) assert.ok(setting.options?.includes(entry), `${rule.from} -> ${rule.to}`);
   }
 });
 
@@ -119,16 +120,11 @@ test("puzzle solvers are told apart by the padding on their switch names", () =>
   ]);
   assert.deepEqual(config.dungeon_puzzles, {
     enabled: true,
-    blaze: true,
     blaze_count: 3,
-    boulder: false,
     boulder_all: true,
-    ice_path: false,
-    next_color: 0x00ff00,
-    quiz: true,
+    do_now_color: 0xff0000,
     quiz_timer: false,
-    water_board: true,
-    water_first_color: 0xff0000,
+    solvers: ["Water Board", "Teleport Maze", "Creeper Beams", "Ice Fill", "Blaze", "Tic Tac Toe", "Three Weirdos", "Quiz"],
   });
 });
 
@@ -161,12 +157,12 @@ test("a sub option only switches a gsm feature while its module is on", () => {
   const active = convertModules([on("Camera", options)]);
   assert.equal(active.fullbright.enabled, true);
   assert.deepEqual(active.client_tweaks, { enabled: true, camera: true, skip_front_camera: true });
-  assert.deepEqual(active.no_render, { enabled: true, fire_overlay: true });
+  assert.deepEqual(active.no_render, { enabled: true, overlays: ["Fire"] });
 
   const dormant = convertModules([off("Camera", options)]);
   assert.equal(dormant.fullbright.enabled, false);
   assert.deepEqual(dormant.client_tweaks, { camera: false, skip_front_camera: false });
-  assert.deepEqual(dormant.no_render, { enabled: false, fire_overlay: false });
+  assert.deepEqual(dormant.no_render, { enabled: false, overlays: [] });
 });
 
 test("a part of a wider gsm feature sets its own toggle and leaves the switch alone", () => {
@@ -259,7 +255,6 @@ test("score calculator feeds the score and mimic features", () => {
     message_s: "270 score",
     message_s_plus: "300 for the party",
     party_chat: true,
-    paul: true,
   });
   assert.deepEqual(config.mimic_detector, { enabled: true, bat_alerts: true, party_chat: true });
 
@@ -333,7 +328,7 @@ test("general and render modules land on their gsm features", () => {
     protect_key: "key.keyboard.l",
     protect_starred: true,
   });
-  assert.deepEqual(config.no_render, { enabled: true, exp_orbs: false, falling_blocks: true });
+  assert.deepEqual(config.no_render, { enabled: true, world: ["Falling Blocks"] });
   assert.deepEqual(config.dungeon_cleanup, { enabled: true, hide_non_star_nametags: true });
   assert.deepEqual(config.viewmodel, { enabled: true, ignore_haste: true, scale: 0.5 });
   assert.equal(config.compact_damage.enabled, true);
@@ -353,6 +348,7 @@ test("the held item keeps its place, turn and swing speed", () => {
     rotate_x: 20,
     rotate_y: -15,
     rotate_z: 5,
+    swing_x: 2,
     swing_speed: 1.65,
   });
   assert.equal(convertModules([on("Animations", { "Swing Speed": 0 })]).viewmodel.swing_speed, 1);
@@ -364,7 +360,7 @@ test("camera distance and effect hiding land on client tweaks and no render", ()
     on("Camera", { "Custom Camera Distance": true, "Camera Distance": 7.5, "Disable Blindness": true, "Disable Nausea": false }),
   ]);
   assert.deepEqual(custom.client_tweaks, { enabled: true, camera: true, third_person_distance: 7.5 });
-  assert.deepEqual(custom.no_render, { enabled: true, blindness: true, darkness: true, nausea: false });
+  assert.deepEqual(custom.no_render, { enabled: true, overlays: ["Blindness", "Darkness"] });
 
   const vanilla = convertModules([on("Camera", { "Custom Camera Distance": false, "Camera Distance": 7.5 })]);
   assert.deepEqual(vanilla.client_tweaks, { camera: false });
@@ -411,7 +407,9 @@ test("renamed modules and keys from older builds still convert", () => {
     on("Fps Display"),
     on("I4 Helper", { "Complate Color": RED }),
   ]);
-  assert.deepEqual(config.dungeon_highlights, { enabled: true, highlight_bats: true, highlight_starred: true });
+  assert.deepEqual(config.dungeon_highlights, {
+    enabled: true, highlights: ["Starred Mobs and Fels", "Minibosses", "Dropped Keys", "Secret Bats"],
+  });
   assert.deepEqual(config.dungeon_boss, { boss_bar_health: true });
   assert.deepEqual(config.teleport_overlay, {
     enabled: true,
@@ -468,7 +466,7 @@ test("colors are signed argb ints and keep the alpha gsm uses", () => {
     on("Terminal ESP", { Mode: 0, "Fill Color": FAINT_RED, "Outline Color": GREEN }),
   ]);
   assert.equal(config.dungeon_highlights.key_color, RED);
-  assert.equal(config.device_solvers.simon_next_color, 0x7f00ff00);
+  assert.equal(config.device_solvers.next_color, 0x7f00ff00);
   assert.equal(config.block_overlay.fill_color, FAINT_RED);
   assert.equal(config.block_overlay.stroke_color, GREEN);
   assert.equal(config.gsm_settings.accent_color, 0xff0000);
@@ -614,7 +612,7 @@ test("hud elements still at a default spot are skipped", () => {
     element("Inventory Search", 480, 499),
     element("LeapCounter", 300, 120),
   ]);
-  assert.deepEqual(result.config, { arrow_fix: { enabled: true } });
+  assert.deepEqual(result.config, { client_tweaks: { enabled: true, arrow_fix: true } });
   assert.equal(result.screenUsed, false);
 });
 
@@ -689,13 +687,17 @@ test("player hud stats move to the action bar stats hud and take the action bar 
   const shown = convertConfig(current([
     on("Player HUD", { Elements: { Health: true, Defense: false, Mana: false, Speed: true }, "Hide from Actionbar": { Health: true, Vitality: true } }),
   ]));
-  assert.deepEqual(shown.config.actionbar_hud, { enabled: true });
+  assert.deepEqual(shown.config.status_bars, { enabled: true, bars: ["Stats Text"], hide: ["Action Bar Stats"] });
   assert.deepEqual(
-    shown.applied.filter((rule) => rule.to === "actionbar_hud" && rule.value === true).map((rule) => rule.from).sort(),
-    ["player hud/elements/health", "player hud/hide from actionbar/health"],
+    shown.applied.filter((rule) => rule.to.startsWith("status_bars") && rule.value === true).map((rule) => `${rule.from} -> ${rule.to}`).sort(),
+    [
+      "player hud/elements/health -> status_bars",
+      "player hud/elements/health -> status_bars.bars[Stats Text]",
+      "player hud/hide from actionbar/health -> status_bars.hide[Action Bar Stats]",
+    ],
   );
   assert.deepEqual(shown.unmapped.map((entry) => entry.path).sort(), ["player hud/elements/speed", "player hud/hide from actionbar/vitality"]);
 
   const onlyHidden = convertConfig(current([on("Player HUD", { Elements: { Health: false }, "Hide from Actionbar": { Health: true } })]));
-  assert.deepEqual(onlyHidden.config.actionbar_hud, { enabled: false });
+  assert.deepEqual(onlyHidden.config.status_bars, { bars: ["Health", "Mana", "Defense", "Experience", "Speed", "Air"] });
 });

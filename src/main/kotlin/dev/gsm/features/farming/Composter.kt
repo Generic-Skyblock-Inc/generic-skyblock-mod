@@ -23,7 +23,7 @@ import net.minecraft.network.chat.Component
 @GsmFeature
 internal object Composter : Feature(
     "composter_menu", "Composter", "refill prices in the composter menu",
-    Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+    Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val overlay = toggle("overlay", "Refill Prices in Menu", true)
     private val muteNoises = toggle("mute_composter_sounds", "Mute Composter Sounds")

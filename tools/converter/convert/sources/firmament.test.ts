@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SCREEN, gsmFeatures, gsmSetting, readFiles, type Source } from "../engine.ts";
+import { DEFAULT_SCREEN, gsmFeatures, gsmSetting, readFiles, ruleTarget, type Source } from "../engine.ts";
 import { convertWith } from "../testing.ts";
 import { firmament } from "./firmament.ts";
 import { odin } from "./odin.ts";
@@ -21,12 +21,14 @@ const claims = (source: Source, path: string, json: unknown) => source.read({ pa
 test("firmament: every rule points at a gsm feature or setting", () => {
   const bad: string[] = [];
   for (const rule of firmament.rules) {
-    const [featureId, settingId] = rule.to.split(".", 2);
+    const { featureId, settingId, entry } = ruleTarget(rule.to);
     const feature = gsmFeatures.get(featureId);
+    const setting = gsmSetting(`${featureId}.${settingId}`);
     if (!feature) bad.push(`${rule.from} to ${rule.to}: no feature`);
     else if (!settingId && !feature.toggleable) bad.push(`${rule.from} to ${rule.to}: feature cannot be switched`);
-    else if (settingId && !gsmSetting(rule.to)) bad.push(`${rule.from} to ${rule.to}: no setting`);
-    else if (settingId && gsmSetting(rule.to)?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (settingId && !setting) bad.push(`${rule.from} to ${rule.to}: no setting`);
+    else if (setting?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (entry && !setting?.options?.includes(entry)) bad.push(`${rule.from} to ${rule.to}: no entry`);
   }
   assert.deepEqual(bad, []);
 });
@@ -123,13 +125,13 @@ test("firmament: switches and settings convert", () => {
     "config/firmament/configconfig.json": { "enable-moulconfig": true },
   });
   const c = result.config;
-  assert.deepEqual(c.chat_tools, { enabled: true, copy_right_click: false, peek_key: "key.keyboard.p", peek_scroll: true });
-  assert.deepEqual(c.chat_image_preview, { enabled: true, hosts: "i.imgur.com,example.org" });
+  assert.deepEqual(c.chat_tools, {
+    enabled: true, copy_right_click: false, image_hosts: "i.imgur.com,example.org", image_preview: true, peek_key: "key.keyboard.p",
+    peek_scroll: true,
+  });
   assert.equal(c.command_completions.enabled, false);
   assert.deepEqual(c.shortcuts, { disabled_defaults: ["dh"] });
-  assert.deepEqual(c.no_render, {
-    enabled: true, hurt_cam: true, inventory_effects: true, recipe_book_button: false, status_effects: false,
-  });
+  assert.deepEqual(c.no_render, { enabled: true, menus: ["Effects in Inventory"], overlays: ["Hurt Cam"] });
   assert.deepEqual(c.input_tweaks, { enabled: true, cursor_window: 3000, save_cursor: true });
   assert.deepEqual(c.storage_overlay, { enabled: true, columns: 8, invert_scroll: true, keep_scroll: false, scroll_speed: 30 });
   assert.deepEqual(c.waypoints, { enabled: true, chat_lifetime: 45, number_points: true, read_chat: true });
@@ -176,7 +178,9 @@ test("firmament: keybinds carry the key, never a modifier combo", () => {
   assert.deepEqual(c.wardrobe_keybinds, {
     enabled: true, equip_1: "", next_page: "key.keyboard.d", previous_page: "key.mouse.4",
   });
-  assert.deepEqual(c.diana, { enabled: true, burrow_waypoints: false, spade_guess: true, warp_key: "key.mouse.middle" });
+  assert.deepEqual(c.diana, {
+    enabled: true, burrows: ["Spade Guess", "Arrow Guess", "Beacon Line", "Use Spade Reminder"], warp_key: "key.mouse.middle",
+  });
   assert.deepEqual(c.slot_lock, { enabled: true, lock_key: "key.keyboard.l" });
   assert.deepEqual(c.slot_binding, { enabled: true, bind_key: "key.keyboard.k" });
   assert.equal(c.item_protection, undefined);
@@ -435,4 +439,16 @@ test("firmament: an unbound key leaves the stack total and the market search off
   });
   assert.deepEqual(boundKeys.config.item_value_tooltip, { enabled: true });
   assert.equal(boundKeys.config.search_overlay, undefined);
+});
+
+test("firmament: image preview alone switches on only that part of chat tools", () => {
+  const chatTools = (files: Record<string, unknown>) => convertWith(firmament, files).config.chat_tools;
+  assert.deepEqual(chatTools({ "config/firmament/chat-links.json": { "image-enabled": true } }), {
+    enabled: true, copy_ctrl_click: false, copy_right_click: false, image_preview: true,
+  });
+  assert.deepEqual(chatTools({
+    "config/firmament/chat-links.json": { "image-enabled": true },
+    "config/firmament/copy-chat.json": { "copy-chat": true },
+  }), { enabled: true, copy_right_click: true, image_preview: true });
+  assert.deepEqual(chatTools({ "config/firmament/chat-links.json": { "image-enabled": false } }), { image_preview: false });
 });

@@ -15,18 +15,18 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.block.Blocks
-import java.util.Locale
 
 @GsmFeature
 internal object Mountaintop : Feature(
     "mountaintop", "Mountaintop", "sun gecko fight and timite evolve timer", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val sunGecko = toggle("sun_gecko", "Sun Gecko Helper", true)
     private val timite = toggle("timite_timer", "Timite Evolve Timer", true)
@@ -54,7 +54,7 @@ internal object Mountaintop : Feature(
         return listOf(timiteLine(remaining))
     }
 
-    internal fun timiteLine(remainingMs: Long): HudLine = HudText.line("Timite", String.format(Locale.ROOT, "%.1fs", remainingMs / 1000.0), HudText.AQUA)
+    internal fun timiteLine(remainingMs: Long): HudLine = HudText.line("Timite", formatSecondsTenths(remainingMs), HudText.AQUA)
 
     internal fun sunGeckoLines(now: Long): List<HudLine> =
         if (enabled && sunGecko.value && inTimeChamber) gecko.lines(now, hasComboMania) else emptyList()

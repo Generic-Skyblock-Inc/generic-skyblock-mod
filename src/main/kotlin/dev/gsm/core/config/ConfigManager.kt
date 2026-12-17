@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Files
@@ -46,8 +47,8 @@ class ConfigManager @JvmOverloads constructor(
     fun load(migrate: () -> Unit = {}) {
         val features = registry.features
         try {
-            val sharedConfig = readConfig(shared.path, shared.label, features)
-            val localConfig = readConfig(paths.resolveFile(local.path), local.label, features)
+            val sharedConfig = readConfig(shared.path, shared.label, features, restoreOldDefaults = true)
+            val localConfig = readConfig(paths.resolveFile(local.path), local.label, features, restoreOldDefaults = false)
             applyRecords(features, sharedConfig.records, localConfig.records)
             shared.text = sharedConfig.text
             local.text = localConfig.text
@@ -75,7 +76,7 @@ class ConfigManager @JvmOverloads constructor(
     fun save(): Boolean {
         if (loadFailed) return false
         val revision = registry.configRevision
-        val sharedRoot = currentRoot(Scope.SHARED)
+        val sharedRoot = sharedRoot(keepEmpty = false)
         val localRoot = currentRoot(Scope.LOCAL)
         val stagedLocal = stageLocalDefaults(localRoot)
         if (!persist(local, stagedLocal) || !persist(shared, sharedRoot)) return false
@@ -93,28 +94,37 @@ class ConfigManager @JvmOverloads constructor(
     }
 
     @Synchronized
-    fun exportText(): String = prettyJson.encodeToString(currentRoot(Scope.SHARED))
+    fun exportText(): String {
+        val root = sharedRoot(keepEmpty = true)
+        val released = registry.features.map(Feature::id).filterNot(moves.introduced::contains)
+        val anchor = released.minOrNull()?.takeIf { root.isNotEmpty() && root.keys.none(released::contains) }
+        return prettyJson.encodeToString(if (anchor == null) root else JsonObject(mapOf(anchor to JsonObject(emptyMap())) + root))
+    }
 
     @Synchronized
     fun importText(text: String) {
         require(!loadFailed) { "reload the config before importing" }
-        val root = prettyJson.parseToJsonElement(text).requireObject("config")
+        val file = prettyJson.parseToJsonElement(text).requireObject("config")
+        val root = JsonObject(file - DEFAULTS_REVISION)
         val features = registry.features
         val savedFeatures = moves.apply(readFeatures(root, features))
         require(root.isEmpty() || (savedFeatures !== root && root.size == 1 && savedFeatures.isEmpty()) ||
             features.any { it.id in savedFeatures }) {
             "not a gsm config"
         }
-        val records = readRecords(features, savedFeatures) { throw SerializationException(it) }
+        val restored = withOldDefaults(file, savedFeatures, emptyIsFresh = false)
+        val records = readRecords(features, restored) { throw SerializationException(it) }
         applyRecords(features, records, localRecords = null)
         savedRevision = null
     }
 
-    private fun readConfig(path: Path, label: String, features: List<Feature>): LoadedConfig {
+    private fun readConfig(path: Path, label: String, features: List<Feature>, restoreOldDefaults: Boolean): LoadedConfig {
         var damagedRecord = false
         val loaded = JsonFiles.readRecoverable(path) { content, markCorrupt ->
-            val root = prettyJson.parseToJsonElement(content).requireObject(label)
-            val records = readRecords(features, moves.apply(readFeatures(root, features))) {
+            val file = prettyJson.parseToJsonElement(content).requireObject(label)
+            val savedFeatures = moves.apply(readFeatures(JsonObject(file - DEFAULTS_REVISION), features))
+            val restored = if (restoreOldDefaults) withOldDefaults(file, savedFeatures, emptyIsFresh = true) else savedFeatures
+            val records = readRecords(features, restored) {
                 damagedRecord = true
                 markCorrupt()
             }
@@ -122,6 +132,12 @@ class ConfigManager @JvmOverloads constructor(
         }
         if (damagedRecord) logger.warn("Recovered malformed GSM feature records at {}", path)
         return loaded ?: LoadedConfig(null, emptyMap())
+    }
+
+    private fun withOldDefaults(file: JsonObject, savedFeatures: JsonObject, emptyIsFresh: Boolean): JsonObject {
+        if (emptyIsFresh && savedFeatures.isEmpty()) return savedFeatures
+        val savedRevision = (file[DEFAULTS_REVISION] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0
+        return moves.restoreOldDefaults(savedFeatures, savedRevision)
     }
 
     private fun readRecords(
@@ -167,6 +183,12 @@ class ConfigManager @JvmOverloads constructor(
             }
         }
         for (feature in features) feature.enabled = sharedRecords[feature]?.enabled ?: feature.defaultEnabled
+    }
+
+    private fun sharedRoot(keepEmpty: Boolean): JsonObject {
+        val root = currentRoot(Scope.SHARED)
+        if (moves.defaultsRevision == 0 || (root.isEmpty() && !keepEmpty)) return root
+        return JsonObject(root + (DEFAULTS_REVISION to JsonPrimitive(moves.defaultsRevision)))
     }
 
     private fun currentRoot(scope: Scope): JsonObject = JsonObject(buildMap {
@@ -262,6 +284,7 @@ class ConfigManager @JvmOverloads constructor(
 
     private companion object {
         const val UNREADABLE_CONFIG = "config is unreadable, reload it before saving"
+        const val DEFAULTS_REVISION = "_defaults"
         val logger = LoggerFactory.getLogger(ConfigManager::class.java)
 
         fun readFeatures(root: JsonObject, features: List<Feature>): JsonObject =

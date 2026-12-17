@@ -19,6 +19,9 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
 @GsmFeature
@@ -47,7 +50,8 @@ internal object Mayor : Feature(
     private val perkpocalypseAlert = group("Jerry") { toggle("perkpocalypse_alert", "Perkpocalypse Switch Alert", true) }
 
     private var snapshot: MayorLogic.Snapshot? = null
-    internal val currentSnapshot: MayorLogic.Snapshot? get() = snapshot
+    private var snapshotEndsAt = 0L
+    internal val currentSnapshot: MayorLogic.Snapshot? get() = snapshotAt(System.currentTimeMillis())
     private var perkpocalypse: MayorLogic.PerkpocalypsePerk? = null
     internal val currentPerkpocalypse: MayorLogic.PerkpocalypsePerk? get() = perkpocalypse
     private var nextFetchAt = 0L
@@ -83,19 +87,33 @@ internal object Mayor : Feature(
         if (!GsmMod.skyBlock.inSkyBlock) return
         val now = nowMs()
         val wallNow = System.currentTimeMillis()
-        if (!fetching && now >= nextFetchAt) fetch()
+        refreshData()
         tickJerry(now)
         tickPerkpocalypse(wallNow)
         (event.client.gui.screen() as? AbstractContainerScreen<*>)?.let { readCalendar(it, wallNow) }
     }
 
+    internal fun refreshData() {
+        if (!fetching && nowMs() >= nextFetchAt) fetch()
+    }
+
+    internal fun snapshotAt(wallNow: Long): MayorLogic.Snapshot? = snapshot?.takeIf { wallNow < snapshotEndsAt }
+
+    internal fun accept(json: JsonObject, receivedAt: Long): Boolean {
+        val next = MayorLogic.parse(json) ?: return false
+        val electedIn = (((json["mayor"] as? JsonObject)?.get("election") as? JsonObject)?.get("year") as? JsonPrimitive)?.longOrNull
+        snapshot = next
+        snapshotEndsAt = MayorLogic.termEndsAt(electedIn?.let { SkyBlockCalendar.EPOCH_MS + (it + 1) * SkyBlockCalendar.YEAR_MS } ?: receivedAt)
+        return true
+    }
+
     private fun fetch() {
         fetching = true
-        val job = GsmApi.api.fetch({ election(FETCH_INTERVAL_MS) }) { result ->
+        val maxAge = if (currentSnapshot == null) RETRY_INTERVAL_MS else FETCH_INTERVAL_MS
+        val job = GsmApi.api.fetch({ election(maxAge) }) { result ->
             fetching = false
-            val next = if (result is ApiResult.Ok) MayorLogic.parse(result.value) else null
-            if (next != null) snapshot = next
-            nextFetchAt = nowMs() + if (next != null) FETCH_INTERVAL_MS else RETRY_INTERVAL_MS
+            if (result is ApiResult.Ok) accept(result.value, System.currentTimeMillis())
+            nextFetchAt = nowMs() + if (currentSnapshot != null) FETCH_INTERVAL_MS else RETRY_INTERVAL_MS
         }
         if (job == null) fetching = false
     }
@@ -127,7 +145,7 @@ internal object Mayor : Feature(
     }
 
     private fun tickPerkpocalypse(wallNow: Long) {
-        if (snapshot?.isJerry != true) {
+        if (currentSnapshot?.isJerry != true) {
             perkSwitchAt = null
             return
         }
@@ -143,7 +161,7 @@ internal object Mayor : Feature(
         if (!showHud.value || !GsmMod.skyBlock.inSkyBlock) return emptyList()
         val allowed = hudIslands.value
         if (allowed.isNotEmpty() && GsmMod.skyBlock.island.displayName !in allowed) return emptyList()
-        return MayorLogic.lines(snapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt.takeIf { jerryTimer.value }, nowMs(), showPerks.value)
+        return MayorLogic.lines(currentSnapshot, System.currentTimeMillis(), perkpocalypse, jerryReadyAt.takeIf { jerryTimer.value }, nowMs(), showPerks.value)
     }
 
     private fun previewLines(): List<HudLine> = listOf(

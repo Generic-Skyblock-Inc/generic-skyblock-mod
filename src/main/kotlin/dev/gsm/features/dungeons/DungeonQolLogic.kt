@@ -149,6 +149,7 @@ internal class WatcherMoveTimer {
         private const val CHAT_DELAY_TICKS = 2
         private const val MOVE_LINE = "[BOSS] The Watcher: Let's see how you can handle this."
         private val OPEN_LINES = setOf(
+            "[BOSS] The Watcher: Congratulations, you made it through the Entrance.",
             "[BOSS] The Watcher: Things feel a little more roomy now, eh?",
             "[BOSS] The Watcher: Oh.. hello?",
             "[BOSS] The Watcher: I'm starting to get tired of seeing you around here...",

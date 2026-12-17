@@ -28,7 +28,7 @@ import net.minecraft.network.chat.Component
 @GsmFeature
 internal object GardenMenus : Feature(
     "garden_menus", "Garden Menus", "shop prices and contest rewards",
-    Category.FARMING,
+    Category.FARMING, defaultEnabled = true,
 ) {
     private val skyMartPrices = toggle("skymart_prices", "SkyMart Coins per Copper", true)
     private val anitaPrices = toggle("anita_prices", "Anita Coins per Medal", true)

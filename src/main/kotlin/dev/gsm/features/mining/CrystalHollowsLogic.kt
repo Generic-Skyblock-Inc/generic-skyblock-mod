@@ -60,10 +60,9 @@ internal object CrystalHollowsLogic {
         "Sapphire" to HollowsLocation.LOST_PRECURSOR_CITY,
         "Topaz" to HollowsLocation.KHAZAD_DUM,
     )
-    private val crystalFound = Regex("""✦\h*CRYSTAL FOUND\h*\([1-5]/5\)""")
-    private val crystalName = Regex("""([A-Za-z]+) Crystal""")
     private val bareTriple = Regex("""(?<![\d.-])(\d{3})(?:\h*,\h*|\h+)(\d{2,3})(?:\h*,\h*|\h+)(\d{3})(?![\d.])""")
     private val words = Regex("""[^\p{L}]+""")
+    private val signedNumber = Regex("""[+-]?\d+""")
     private const val UNKNOWN_REPLACE_DISTANCE = 50
 
     fun inHollows(x: Double, y: Double, z: Double): Boolean =
@@ -95,7 +94,7 @@ internal object CrystalHollowsLogic {
             Position(x.toInt(), y.toInt(), z.toInt())
         } ?: return null
         if (!inHollows(position)) return null
-        val location = keywordLocation(body.replace(Regex("""[+-]?\d+"""), " ")) ?: return null
+        val location = keywordLocation(body.replace(signedNumber, " ")) ?: return null
         return SharedLocation(location, position)
     }
 
@@ -106,9 +105,9 @@ internal object CrystalHollowsLogic {
             for (line in raw.lineSequence().map(::cleanText).filter(String::isNotEmpty)) {
                 locationForNpc(line)?.let(::add)
                 if (awaitingCrystalName) {
-                    crystalName.matchEntire(line)?.groupValues?.get(1)?.let(crystalLocations::get)?.let(::add)
+                    MiningSuiteLogic.crystalName.matchEntire(line)?.groupValues?.get(1)?.let(crystalLocations::get)?.let(::add)
                 }
-                awaitingCrystalName = crystalFound.matches(line)
+                awaitingCrystalName = MiningSuiteLogic.crystalFound.matches(line)
             }
         }
 

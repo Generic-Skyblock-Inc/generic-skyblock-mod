@@ -29,19 +29,42 @@ import net.minecraft.world.entity.projectile.FishingHook
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
+internal enum class FishingExtra(val label: String, val shownByDefault: Boolean) {
+    LAVA_BOBBER_FIX("Lava Bobber Fix", true),
+    BOBBIN_TIME("Bobbin' Time", true),
+    FROZEN_BLAZE("Frozen Blaze", true),
+    INK_AND_RAIN("Ink and Rain", true),
+    LOTUS_ATOLL("Lotus Atoll", true),
+    SHURIKEN_MOBS("Shuriken Mobs", true),
+    FISHED_ITEM_NAMES("Fished Item Names", false),
+    SULPHUR_SKITTER("Sulphur Skitter", false),
+    THUNDER_SPARKS("Thunder Sparks", false),
+}
+
 @GsmFeature
 internal object FishingExtras : Feature(
-    "fishing_extras", "Fishing Extras", "bobber fix, bobbin time, frozen blaze, ink, lotus and shuriken", Category.FISHING,
+    "fishing_extras", "Fishing Extras", "lava bobber fix, small fishing huds and highlights", Category.FISHING,
 ) {
-    private val fixBobber = toggle("fix_bobber", "Fix Lava Bobber", true)
-        .describedAs("stops the fishing bobber from sinking in lava")
-    private val bobbinHud = hud("bobbin_hud", "Bobbin' Time HUD", HudBounds(x = 8f, y = 266f), listOf("Bobbin' Time: 3/5 (+2.4%)"))
-    private val frozenBlazeHud = hud("frozen_blaze_hud", "Frozen Blaze HUD", HudBounds(x = 8f, y = 284f), listOf("Frozen Blaze: 4 mobs"))
-    private val inkHud = hud("ink_hud", "Ink and Rain HUD", HudBounds(x = 8f, y = 302f), listOf("Ink Sacs: 64", "Rain: active"))
-    private val lotusHud = hud("lotus_hud", "Lotus Atoll HUD", HudBounds(x = 8f, y = 326f), listOf("Lily Pads: 42", "Frogcoins: 120"))
-    private val shurikenHighlight = toggle("shuriken_highlight", "Highlight Shuriken Mobs", true)
-        .describedAs("highlights visible sea creatures marked with a shuriken")
-    private val shurikenColor = color("shuriken_color", "Shuriken Color", 0xFF55FF55.toInt(), visibleWhen = { shurikenHighlight.value })
+    private val extras = multiSelect(
+        "extras", "Extras", FishingExtra.entries.map { it.label },
+        FishingExtra.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+    ).describedAs("lava bobber fix stops the bobber sinking in lava")
+    private val showBaits = toggle("show_baits", "Show Baits") { shows(FishingExtra.FISHED_ITEM_NAMES) }
+    private val bobbinHud = hud("bobbin_hud", "Bobbin' Time HUD", HudBounds(x = 8f, y = 266f), listOf("Bobbin' Time: 3/5 (+2.4%)")) {
+        shows(FishingExtra.BOBBIN_TIME)
+    }
+    private val frozenBlazeHud = hud("frozen_blaze_hud", "Frozen Blaze HUD", HudBounds(x = 8f, y = 284f), listOf("Frozen Blaze: 4 mobs")) {
+        shows(FishingExtra.FROZEN_BLAZE)
+    }
+    private val inkHud = hud("ink_hud", "Ink and Rain HUD", HudBounds(x = 8f, y = 302f), listOf("Ink Sacs: 64", "Rain: active")) {
+        shows(FishingExtra.INK_AND_RAIN)
+    }
+    private val lotusHud = hud("lotus_hud", "Lotus Atoll HUD", HudBounds(x = 8f, y = 326f), listOf("Lily Pads: 42", "Frogcoins: 120")) {
+        shows(FishingExtra.LOTUS_ATOLL)
+    }
+    private val shurikenColor = color("shuriken_color", "Shuriken Color", 0xFF55FF55.toInt(), { shows(FishingExtra.SHURIKEN_MOBS) })
+    private val skitterColor = color("skitter_color", "Skitter Box Color", 0xFFFFAA00.toInt(), { shows(FishingExtra.SULPHUR_SKITTER) })
+    private val sparkColor = color("spark_color", "Thunder Spark Color", 0xFFFFFF55.toInt(), { shows(FishingExtra.THUNDER_SPARKS) })
 
     private var nearbyBobbers = 0
     private var bobbinTotalLevel = 0
@@ -54,88 +77,147 @@ internal object FishingExtras : Feature(
     private var sessionFrogcoins = 0
     private var shurikenTargets = emptyList<AABB>()
     private var ticks = 0
+    private val shownExtras = ShownParts(FishingExtra.entries, ::stop)
 
     @JvmStatic
-    fun fixBobberEnabled(): Boolean = enabled && fixBobber.value && GsmMod.skyBlock.inSkyBlock
+    fun fixBobberEnabled(): Boolean = enabled && shows(FishingExtra.LAVA_BOBBER_FIX) && GsmMod.skyBlock.inSkyBlock
 
     init {
         FishingSessionState.ensureSubscribed()
-        action("reset_session", "Reset Session Counters", ::resetCounters)
+        action("reset_session", "Reset Session Counters", { shows(FishingExtra.INK_AND_RAIN) || shows(FishingExtra.LOTUS_ATOLL) }) {
+            stop(FishingExtra.INK_AND_RAIN)
+            stop(FishingExtra.LOTUS_ATOLL)
+        }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<FishingCatch>(GsmMod.events) { catch ->
+            if (!shows(FishingExtra.INK_AND_RAIN)) return@listen
             if (catch.creature.equals("Squid", ignoreCase = true) || catch.creature.equals("Night Squid", ignoreCase = true)) {
                 sessionSquids += catch.quantity
             }
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (event.actionbar) return@listen
+            val ink = shows(FishingExtra.INK_AND_RAIN)
+            val lotus = shows(FishingExtra.LOTUS_ATOLL)
+            if (event.actionbar || !ink && !lotus) return@listen
             val plain = stripFormatting(event.plain)
             if (SackParser.isSackMessage(plain)) {
                 val changes = SackParser.chatChanges(event.formatted)
                 if (changes.isNotEmpty()) {
-                    sessionInk += FishingExtrasLogic.inkGainFromSack(changes)
-                    sessionLilyPads += FishingExtrasLogic.lilyPadGainFromSack(changes)
-                    sessionFrogcoins += FishingExtrasLogic.frogcoinGainFromSack(changes)
+                    if (ink) sessionInk += FishingExtrasLogic.inkGainFromSack(changes)
+                    if (lotus) {
+                        sessionLilyPads += FishingExtrasLogic.lilyPadGainFromSack(changes)
+                        sessionFrogcoins += FishingExtrasLogic.frogcoinGainFromSack(changes)
+                    }
                     return@listen
                 }
             }
-            FishingExtrasLogic.parseInkGain(plain)?.let { sessionInk += it }
-            FishingExtrasLogic.parseLilyPadGain(plain)?.let { sessionLilyPads += it }
-            FishingExtrasLogic.parseFrogcoinGain(plain)?.let { sessionFrogcoins += it }
+            if (ink) FishingExtrasLogic.parseInkGain(plain)?.let { sessionInk += it }
+            if (lotus) {
+                FishingExtrasLogic.parseLilyPadGain(plain)?.let { sessionLilyPads += it }
+                FishingExtrasLogic.parseFrogcoinGain(plain)?.let { sessionFrogcoins += it }
+            }
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> {
             nearbyBobbers = 0
             nearbyBlazeMobs = 0
             shurikenTargets = emptyList()
+            clearHelpers()
         }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { resetCounters() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { shownExtras.stopAll() }
         HudManager.registerLineHud(this, bobbinHud, preview = { listOf(HudText.line("Bobbin' Time", "3/5 (+2.4%)", HudText.AQUA)) }, lines = ::bobbinLines)
         HudManager.registerLineHud(this, frozenBlazeHud, preview = { listOf(HudText.line("Frozen Blaze", "4 mobs", HudText.WARN)) }, lines = ::frozenBlazeLines)
         HudManager.registerLineHud(this, inkHud, preview = { listOf(HudText.line("Ink Sacs", "64", HudText.VALUE), HudText.line("Rain", "active", HudText.GOOD)) }, lines = ::inkLines)
         HudManager.registerLineHud(this, lotusHud, islands = setOf(SkyBlockIsland.LOTUS_ATOLL), preview = { listOf(HudText.line("Lily Pads", "42", HudText.GOOD), HudText.line("Frogcoins", "120", HudText.COINS)) }, lines = ::lotusLines)
     }
 
-    override fun onDisable() = resetCounters()
+    override fun onDisable() = shownExtras.stopAll()
+
+    private fun shows(extra: FishingExtra): Boolean = extra.label in extras.value
+
+    private fun clearHelpers() {
+        FishedItemNames.clear()
+        SulphurSkitter.clear()
+        ThunderSparks.clear()
+    }
+
+    private fun stop(extra: FishingExtra) {
+        when (extra) {
+            FishingExtra.LAVA_BOBBER_FIX -> Unit
+            FishingExtra.BOBBIN_TIME -> {
+                nearbyBobbers = 0
+                bobbinTotalLevel = 0
+            }
+            FishingExtra.FROZEN_BLAZE -> {
+                wearingFrozenBlaze = false
+                nearbyBlazeMobs = 0
+            }
+            FishingExtra.INK_AND_RAIN -> {
+                raining = false
+                sessionInk = 0
+                sessionSquids = 0
+            }
+            FishingExtra.LOTUS_ATOLL -> {
+                sessionLilyPads = 0
+                sessionFrogcoins = 0
+            }
+            FishingExtra.SHURIKEN_MOBS -> shurikenTargets = emptyList()
+            FishingExtra.FISHED_ITEM_NAMES -> FishedItemNames.clear()
+            FishingExtra.SULPHUR_SKITTER -> SulphurSkitter.clear()
+            FishingExtra.THUNDER_SPARKS -> ThunderSparks.clear()
+        }
+    }
 
     private fun tick(client: Minecraft) {
+        shownExtras.update(::shows)
+        if (shows(FishingExtra.FISHED_ITEM_NAMES)) FishedItemNames.tick(client, showBaits.value)
+        val crimson = GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE
+        if (crimson && shows(FishingExtra.SULPHUR_SKITTER)) SulphurSkitter.tick(client)
+        if (crimson && shows(FishingExtra.THUNDER_SPARKS)) ThunderSparks.tick(client)
         if (++ticks % SCAN_TICKS != 0) return
         val level = client.level ?: return
         val player = client.player ?: return
         val pos = player.position()
-        raining = level.isRaining || level.isThundering
+        if (shows(FishingExtra.INK_AND_RAIN)) raining = level.isRaining || level.isThundering
 
-        nearbyBobbers = if (FishingSessionState.isFishing()) {
-            level.getEntitiesOfClass(FishingHook::class.java, AABB.ofSize(pos, BOBBIN_RANGE * 2.0, BOBBIN_RANGE * 2.0, BOBBIN_RANGE * 2.0)) {
-                it.isAlive && it.position().distanceToSqr(pos) <= BOBBIN_RANGE * BOBBIN_RANGE
-            }.size
-        } else 0
-
-        val armorIds = ARMOR_SLOTS.mapNotNull { SkyBlockItemUtil.metadata(player.getItemBySlot(it)).id }
-        bobbinTotalLevel = ARMOR_SLOTS.sumOf { slot ->
-            SkyBlockItemData.tag(player.getItemBySlot(slot))
-                ?.getCompound("enchantments")?.orElse(null)
-                ?.getInt("bobbin_time")?.orElse(0) ?: 0
+        if (shows(FishingExtra.BOBBIN_TIME)) {
+            nearbyBobbers = if (FishingSessionState.isFishing()) {
+                level.getEntitiesOfClass(FishingHook::class.java, AABB.ofSize(pos, BOBBIN_RANGE * 2.0, BOBBIN_RANGE * 2.0, BOBBIN_RANGE * 2.0)) {
+                    it.isAlive && it.position().distanceToSqr(pos) <= BOBBIN_RANGE * BOBBIN_RANGE
+                }.size
+            } else 0
+            bobbinTotalLevel = ARMOR_SLOTS.sumOf { slot ->
+                SkyBlockItemData.tag(player.getItemBySlot(slot))
+                    ?.getCompound("enchantments")?.orElse(null)
+                    ?.getInt("bobbin_time")?.orElse(0) ?: 0
+            }
         }
-        wearingFrozenBlaze = armorIds.count { it.startsWith("FROZEN_BLAZE_") } >= 3
-        nearbyBlazeMobs = if (wearingFrozenBlaze) {
-            level.getEntitiesOfClass(Mob::class.java, AABB.ofSize(pos, BLAZE_RANGE * 2.0, BLAZE_RANGE * 2.0, BLAZE_RANGE * 2.0)) {
-                it.isAlive && it is Enemy && it.position().distanceToSqr(pos) <= BLAZE_RANGE * BLAZE_RANGE
-            }.size
-        } else 0
 
-        shurikenTargets = if (shurikenHighlight.value) {
-            level.getEntitiesOfClass(ArmorStand::class.java, AABB.ofSize(pos, SHURIKEN_RANGE * 2.0, SHURIKEN_RANGE * 2.0, SHURIKEN_RANGE * 2.0)) { stand ->
+        if (shows(FishingExtra.FROZEN_BLAZE)) {
+            wearingFrozenBlaze = ARMOR_SLOTS.mapNotNull { SkyBlockItemUtil.metadata(player.getItemBySlot(it)).id }
+                .count { it.startsWith("FROZEN_BLAZE_") } >= 3
+            nearbyBlazeMobs = if (wearingFrozenBlaze) {
+                level.getEntitiesOfClass(Mob::class.java, AABB.ofSize(pos, BLAZE_RANGE * 2.0, BLAZE_RANGE * 2.0, BLAZE_RANGE * 2.0)) {
+                    it.isAlive && it is Enemy && it.position().distanceToSqr(pos) <= BLAZE_RANGE * BLAZE_RANGE
+                }.size
+            } else 0
+        }
+
+        if (shows(FishingExtra.SHURIKEN_MOBS)) {
+            shurikenTargets = level.getEntitiesOfClass(ArmorStand::class.java, AABB.ofSize(pos, SHURIKEN_RANGE * 2.0, SHURIKEN_RANGE * 2.0, SHURIKEN_RANGE * 2.0)) { stand ->
                 stand.isAlive && stand.hasCustomName() && FishingExtrasLogic.isShurikenTag(stand.customName?.string.orEmpty()) && player.hasLineOfSight(stand)
             }.map { stand ->
                 val center = stand.position()
                 AABB(center.x - 0.6, center.y - 2.0, center.z - 0.6, center.x + 0.6, center.y, center.z + 0.6)
             }
-        } else emptyList()
+        }
     }
 
     private fun render(event: WorldRenderEvent) {
-        if (!shurikenHighlight.value || shurikenTargets.isEmpty()) return
+        if (shows(FishingExtra.FISHED_ITEM_NAMES)) FishedItemNames.render(event)
+        if (shows(FishingExtra.SULPHUR_SKITTER)) SulphurSkitter.render(event, skitterColor.value)
+        if (shows(FishingExtra.THUNDER_SPARKS)) ThunderSparks.render(event, sparkColor.value)
+        if (!shows(FishingExtra.SHURIKEN_MOBS) || shurikenTargets.isEmpty()) return
         val color = shurikenColor.value
         WorldRenderUtil.drawGizmos(event.context) {
             for (box in shurikenTargets) {
@@ -173,18 +255,6 @@ internal object FishingExtras : Feature(
             HudText.line("Lily Pads", "$sessionLilyPads", HudText.GOOD),
             HudText.line("Frogcoins", "$sessionFrogcoins", HudText.COINS),
         )
-    }
-
-    private fun resetCounters() {
-        nearbyBobbers = 0
-        bobbinTotalLevel = 0
-        nearbyBlazeMobs = 0
-        wearingFrozenBlaze = false
-        sessionInk = 0
-        sessionSquids = 0
-        sessionLilyPads = 0
-        sessionFrogcoins = 0
-        shurikenTargets = emptyList()
     }
 
     private const val SCAN_TICKS = 5

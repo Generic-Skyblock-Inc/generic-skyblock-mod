@@ -6,10 +6,12 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ColorUtil
@@ -18,6 +20,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import java.util.EnumMap
 import kotlin.math.roundToInt
@@ -33,9 +36,11 @@ internal fun fitStatusBarText(width: Int, left: Int, right: Int): StatusBarTextP
 
 @GsmFeature
 internal object StatusBars : Feature(
-    "status_bars", "Status Bars", "styled health, mana, defense, xp, speed and air bars", Category.HUD,
+    "status_bars", "Status Bars", "styled health, mana, defense, xp, speed and air bars and action bar stats", Category.HUD,
 ) {
-    private const val BARS = "Bars"
+    const val STATS_TEXT = "Stats Text"
+    const val VANILLA_BARS = "Vanilla Bars"
+    const val ACTION_BAR_STATS = "Action Bar Stats"
     private const val WIDTH = 89
     private const val HEIGHT = 9
     private const val ICON_WIDTH = 10
@@ -46,14 +51,18 @@ internal object StatusBars : Feature(
     private const val TEXT = 0xFFFFFFFF.toInt()
     private val size = HudSize(WIDTH.toFloat(), HEIGHT.toFloat())
 
-    private val hideVanilla = toggle("hide_vanilla", "Hide Vanilla Bars", true)
-        .describedAs("hearts, hunger, armor, air and xp in skyblock")
-    private val shown = StatusBarKind.entries.associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
-        group(BARS) { toggle("show_${kind.id}", "${kind.label} Bar", true) }
-    }
+    private val bars = multiSelect(
+        "bars", "Bars", StatusBarKind.entries.map(StatusBarKind::label) + STATS_TEXT,
+        StatusBarKind.entries.mapTo(linkedSetOf(), StatusBarKind::label),
+    ).describedAs("stats text is health, defense, mana and vitality in one line")
+    private val hidden = multiSelect("hide", "Hide", listOf(VANILLA_BARS, ACTION_BAR_STATS), setOf(VANILLA_BARS))
+        .describedAs("vanilla bars are hearts, hunger, armor, air and xp in skyblock")
     private val huds = StatusBarKind.entries.associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
-        group(BARS) { hud(kind.id, "${kind.label} bar", defaultBounds(kind)) }
+        hud(kind.id, "${kind.label} Bar", defaultBounds(kind), visibleWhen = { kind.label in bars.value })
     }
+    private val statsText = hud(
+        "stats", "Stats Text", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER), visibleWhen = { STATS_TEXT in bars.value },
+    )
     private val previews = EnumMap<StatusBarKind, StatusBarReading>(StatusBarKind::class.java).apply {
         put(StatusBarKind.HEALTH, checkNotNull(StatusBarsLogic.health(1650, 1500)))
         put(StatusBarKind.MANA, checkNotNull(StatusBarsLogic.mana(950, 1200, 200)))
@@ -69,6 +78,17 @@ internal object StatusBars : Feature(
                 val reading = if (preview) previews.getValue(kind) else liveReading(kind)
                 reading?.let { content(kind, it) }
             }
+        }
+        HudManager.registerCustomHud(this, statsText) { preview ->
+            val state = GsmMod.skyBlock
+            if (!preview && !state.inSkyBlock) return@registerCustomHud null
+            val stats = if (preview) ActionbarHudLogic.PREVIEW else ActionbarParser.Stats(
+                health = state.health, maxHealth = state.maxHealth, defense = state.defense,
+                mana = state.mana, maxMana = state.maxMana, overflowMana = state.overflowMana,
+                vitality = state.vitality, maxVitality = state.maxVitality,
+            )
+            val spans = ActionbarHudLogic.spans(stats)
+            if (spans.isEmpty()) null else HudText.row(spans)
         }
         hideWhenReplaced(VanillaHudElements.HEALTH_BAR, StatusBarKind.HEALTH)
         hideWhenReplaced(VanillaHudElements.ARMOR_BAR, StatusBarKind.DEFENSE)
@@ -88,11 +108,20 @@ internal object StatusBars : Feature(
         }
     }
 
-    private fun hidingVanilla(): Boolean = enabled && hideVanilla.value && GsmMod.skyBlock.inSkyBlock
+    @JvmStatic
+    fun withoutStats(message: Component): Component {
+        val replaced = ACTION_BAR_STATS in hidden.value || STATS_TEXT in bars.value
+        if (!enabled || !replaced || !GsmMod.skyBlock.inSkyBlock) return message
+        val text = message.string
+        val remaining = ActionbarParser.withoutStats(text)
+        return if (remaining == text) message else Component.literal(remaining)
+    }
+
+    private fun hidingVanilla(): Boolean = enabled && VANILLA_BARS in hidden.value && GsmMod.skyBlock.inSkyBlock
 
     private fun liveReading(kind: StatusBarKind): StatusBarReading? {
         val state = GsmMod.skyBlock
-        if (!enabled || !state.inSkyBlock || !shown.getValue(kind).value) return null
+        if (!enabled || !state.inSkyBlock || kind.label !in bars.value) return null
         val player = Minecraft.getInstance().player ?: return null
         return when (kind) {
             StatusBarKind.HEALTH -> {

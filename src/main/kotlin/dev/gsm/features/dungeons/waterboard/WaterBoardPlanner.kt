@@ -1,5 +1,6 @@
 package dev.gsm.features.dungeons.waterboard
 
+import dev.gsm.CoreShutdown
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.abs
@@ -32,19 +33,14 @@ internal object WaterReplan {
     fun keep(old: WaterPlan?): Boolean = old != null && old.solved
 }
 
-internal enum class WaterObjective(val label: String) {
-    FASTEST("fastest"),
-    SAFEST("safest"),
-    EASIEST("easiest"),
-    BALANCED("balanced"),
+internal enum class WaterObjective {
+    FASTEST,
+    SAFEST,
+    EASIEST,
+    BALANCED,
     ;
 
     val trials: Boolean get() = this == SAFEST || this == BALANCED
-
-    companion object {
-        val labels: List<String> = entries.map(WaterObjective::label)
-        fun of(label: String): WaterObjective = entries.firstOrNull { it.label.equals(label, ignoreCase = true) } ?: SAFEST
-    }
 }
 
 internal class WaterBoardPlanner(private val spacing: Spacing = Spacing(), private val hold: Int = HOLD) {
@@ -528,6 +524,10 @@ internal class WaterBoardPlanner(private val spacing: Spacing = Spacing(), priva
                 isDaemon = true
                 priority = Thread.MIN_PRIORITY
             }
+        }
+
+        init {
+            CoreShutdown.onStop { pool.shutdownNow() }
         }
     }
 }

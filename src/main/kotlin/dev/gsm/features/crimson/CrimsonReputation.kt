@@ -15,6 +15,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.inventory.ProfileScoped
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.util.ClientFeedback
@@ -24,7 +25,6 @@ import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import org.slf4j.LoggerFactory
 import java.io.IOException
-import java.util.UUID
 
 @GsmFeature
 internal object CrimsonReputation : Feature(
@@ -48,6 +48,7 @@ internal object CrimsonReputation : Feature(
         toggle("npc_sack_hints", "Sack Hints", true).describedAs("click to get what pablo, sirih or avorius ask for from sacks")
 
     private val reputation = ReputationTracker()
+    private val dailies = CrimsonDailies
     private val questCatalog = SkyHanniRepo.constant("CrimsonIsleReputation", ReputationQuestCatalog::parse)
     private val npcHintAt = mutableMapOf<CrimsonNpc, Long>()
     private var questScanDelay = 0
@@ -61,13 +62,10 @@ internal object CrimsonReputation : Feature(
         listen<ClientTickEvent>(GsmMod.events) { updateQuestMarks() }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::renderQuestMarks)
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> {
-            clearWorld()
-            CrimsonDailies.forget()
-        }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
         HudManager.registerLineHud(this, reputationHud, title = "Reputation", preview = ::previewLines) {
             val quests = if (reputationHelper.value) reputation.hudLines(hideReadyQuests.value) else emptyList()
-            quests + CrimsonDailies.hudLines(dailyMinibosses.value, dailyKuudra.value)
+            quests + dailies.hudLines(dailyMinibosses.value, dailyKuudra.value)
         }
     }
 
@@ -91,7 +89,7 @@ internal object CrimsonReputation : Feature(
 
     private fun updateTab(lines: List<String>) {
         reputation.updateTab(lines)
-        if (reputation.questWidgetFound) CrimsonDailies.questsSeen(reputation.quests.mapTo(mutableSetOf()) { it.name })
+        if (reputation.questWidgetFound) dailies.questsSeen(lines, reputation.quests.mapTo(mutableSetOf()) { it.name })
     }
 
     private fun clearWorld() {
@@ -104,7 +102,7 @@ internal object CrimsonReputation : Feature(
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar) return
         reputation.onChat(event.plain)
-        CrimsonDailies.onChat(event.plain)
+        dailies.onChat(event.plain)
         CrimsonNpcRequests.parse(event.plain)?.let(::onNpcRequest)
     }
 
@@ -146,51 +144,35 @@ internal object CrimsonReputation : Feature(
 
 internal object CrimsonDailies {
     private val logger = LoggerFactory.getLogger("GSM Crimson")
-    private var owner: UUID? = null
-    private var store: DailyBossesStore? = null
-    private var bosses: DailyBosses? = null
 
-    fun onChat(message: String) = update { it.onChat(message) }
+    private class ProfileDailies(val store: DailyBossesStore, val bosses: DailyBosses)
 
-    fun kuudraComplete(tier: KuudraChestProfit.Key) = update { it.kuudraComplete(tier) }
-
-    fun questsSeen(names: Set<String>) = update { it.questsSeen(names) }
-
-    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<HudLine> =
-        if (!showMinibosses && !showKuudra) emptyList() else loaded()?.hudLines(showMinibosses, showKuudra).orEmpty()
-
-    fun forget() {
-        owner = null
-        store = null
-        bosses = null
+    private val profiles = ProfileScoped.tracked("crimson dailies") { uuid, profile ->
+        val store = DailyBossesStore(GsmPaths.default, uuid, profile)
+        try {
+            ProfileDailies(store, DailyBosses(store.load()))
+        } catch (corrupt: IllegalArgumentException) {
+            logger.warn("Crimson dailies were corrupt, starting fresh", corrupt)
+            ProfileDailies(store, DailyBosses())
+        }
     }
 
-    private fun update(change: (DailyBosses) -> Boolean) {
-        val current = loaded() ?: return
-        if (!change(current)) return
+    fun onChat(message: String) = update(profiles.writable) { it.onChat(message) }
+
+    fun kuudraComplete(tier: KuudraChestProfit.Key) = update(profiles.writable) { it.kuudraComplete(tier) }
+
+    fun questsSeen(tabLines: List<String>, names: Set<String>) = update(profiles.writableFor(tabLines)) { it.questsSeen(names) }
+
+    fun hudLines(showMinibosses: Boolean, showKuudra: Boolean): List<HudLine> =
+        if (!showMinibosses && !showKuudra) emptyList() else profiles.current?.bosses?.hudLines(showMinibosses, showKuudra).orEmpty()
+
+    private fun update(target: ProfileDailies?, change: (DailyBosses) -> Boolean) {
+        val current = target ?: return
+        if (!change(current.bosses)) return
         try {
-            store?.save(current.data)
+            current.store.save(current.bosses.data)
         } catch (error: IOException) {
             logger.warn("Could not save crimson dailies", error)
         }
-    }
-
-    private fun loaded(): DailyBosses? {
-        val uuid = Minecraft.getInstance().player?.uuid ?: return null
-        if (owner == uuid) return bosses
-        forget()
-        owner = uuid
-        bosses = try {
-            val next = DailyBossesStore(GsmPaths.default, uuid).also { store = it }
-            DailyBosses(next.load())
-        } catch (corrupt: IllegalArgumentException) {
-            logger.warn("Crimson dailies were corrupt, starting fresh", corrupt)
-            DailyBosses()
-        } catch (unreadable: IOException) {
-            logger.warn("Could not read crimson dailies, tracking this session only", unreadable)
-            store = null
-            DailyBosses()
-        }
-        return bosses
     }
 }

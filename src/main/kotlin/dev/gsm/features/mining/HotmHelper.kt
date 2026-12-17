@@ -41,7 +41,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object HotmHelper : Feature(
-    "hotm_helper", "HOTM", "perk highlights and powder costs in the hotm menu", Category.MINING,
+    "hotm_helper", "HOTM", "perk highlights and powder costs in the hotm menu", Category.MINING, defaultEnabled = true,
 ) {
     private val highlightPerks = toggle("highlight_perks", "Highlight Perks", true)
     private val showLevels = toggle("show_levels", "Show Perk Levels", true)

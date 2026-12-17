@@ -21,72 +21,91 @@ import dev.gsm.ui.hud.HudManager
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
+internal enum class PestPart(val label: String, val shownByDefault: Boolean) {
+    HUD("Pests HUD", true),
+    BAIT_TARGETS("Spray Bait Targets", true),
+    HIGHLIGHT("Highlight Pests", true),
+    STEREO_HELPER("Stereo Harmony Helper", true),
+    INFESTED_BORDERS("Infested Plot Borders", true),
+    INFESTED_WAYPOINTS("Infested Plot Waypoints", true),
+    VACUUM_TRAIL("Vacuum Trail Waypoint", true),
+    PROFIT_TRACKER("Profit Tracker", false),
+}
+
+internal enum class PestAlert(val label: String, val shownByDefault: Boolean) {
+    SPAWN("Pest Spawn", true),
+    HIGH_PESTS("High Pest Count", true),
+    COOLDOWN("Pest Cooldown", false),
+    SPRAY_EXPIRED("Spray Expired", false),
+    CROP_FEVER("Crop Fever", true),
+    COIN_RAIN("Coin Rain Overlay", true),
+}
+
+internal enum class PestHighlightColor(val label: String) {
+    CONTEST("Contest Crop"),
+    VINYL("Vinyl"),
+}
+
 @GsmFeature
 internal object Pests : Feature(
-    "pests", "Pests", "pest hud, alerts, highlights, plot markers and drop profit", Category.FARMING, setOf(SkyBlockIsland.GARDEN),
+    "pests", "Pests", "pest hud, alerts, highlights, plot markers and drop profit", Category.FARMING, setOf(SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
-    private val showHud = group("HUD") { toggle("pest_hud", "Pests and Sprays HUD", true) }
-    private val display = group("HUD") {
-        hud("pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"),
-            visibleWhen = showHud::value)
-    }
-    private val showBaitType = group("HUD") { toggle("show_bait_type", "Show Spray Bait Targets", true) { showHud.value } }
-    private val alerts = group("Alerts") {
-        PestAlerts(
-            spawn = toggle("spawn_alert", "Spawn Alert", true),
-            highPests = toggle("pest_warning", "High Pest Warning", true).describedAs("alerts when 4 or more pests are alive"),
-            cooldown = toggle("cooldown_alert", "Pest Cooldown Alert"),
-            sprayExpired = toggle("spray_expired_alert", "Spray Expired Alert"),
-            cropFever = toggle("crop_fever_alert", "Crop Fever Alert", true),
-        )
-    }
-    private val coinRainOverlay = group("Alerts") { toggle("coin_rain_overlay", "Coin Rain Overlay", true) }
-    private val highlightPests = group("Highlight") { toggle("highlight_pests", "Highlight Pests", true) }
-    private val pestColor = group("Highlight") { color("pest_color", "Pest Color", 0xB62F00, { highlightPests.value }) }
-    private val contestColor = group("Highlight") {
-        toggle("contest", "Contest Crop Color", true) { highlightPests.value }.describedAs("green for pests of the jacob crop")
-    }
-    private val vinylColor = group("Highlight") {
-        toggle("vinyl", "Vinyl Color", true) { highlightPests.value }.describedAs("aqua for pests your vinyl attracts")
-    }
-    private val stereoHelper = group("Highlight") {
-        toggle("stereo_helper", "Stereo Harmony Helper", true).describedAs("marks vinyls for the jacob crop")
-    }
-    private val infestedBorders = group("Plots") { toggle("infested_borders", "Infested Plot Borders", true) }
-    private val infestedWaypoints = group("Plots") { toggle("pest_finder", "Infested Plot Waypoints", true) }
-    private val vacuumGuess = group("Plots") { toggle("vacuum_guess", "Vacuum Trail Waypoint", true) }
-    private val infestedColor = group("Plots") { color("infested_color", "Infested Color", 0xFF5555) }
-    private val trackProfit = group("Profit") { toggle("profit_tracker", "Profit Tracker") }
-    private val profitHud = group("Profit") {
-        hud("pest_profit", "Pest Profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
-            "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
-        ), visibleWhen = trackProfit::value)
-    }
-    private val profitRows = group("Profit") { slider("rows", "Items Shown", 8.0, 1.0..30.0) { trackProfit.value } }
-    private val hideDropChat = group("Profit") { toggle("hide_chat", "Hide Pest Drop Chat") { trackProfit.value } }
+    private val parts = multiSelect(
+        "show", "Show", PestPart.entries.map { it.label }, PestPart.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+    ).describedAs("stereo harmony helper marks vinyls for the jacob crop")
+    private val alerts = multiSelect(
+        "alerts", "Alerts", PestAlert.entries.map { it.label }, PestAlert.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+    ).describedAs("high pest count alerts at 4 or more pests")
+    private val highlightColors = multiSelect(
+        "highlight_colors", "Highlight Colors", PestHighlightColor.entries.map { it.label },
+        PestHighlightColor.entries.mapTo(mutableSetOf()) { it.label }, { shows(PestPart.HIGHLIGHT) },
+    ).describedAs("green for jacob crop pests, aqua for pests your vinyl attracts")
+    private val display = hud(
+        "pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"),
+    ) { shows(PestPart.HUD) }
+    private val profitHud = hud("pest_profit", "Pest Profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
+        "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
+    )) { shows(PestPart.PROFIT_TRACKER) }
+    private val profitRows = slider("rows", "Items Shown", 8.0, 1.0..30.0) { shows(PestPart.PROFIT_TRACKER) }
+    private val hideDropChat = toggle("hide_chat", "Hide Pest Drop Chat") { shows(PestPart.PROFIT_TRACKER) }
+    private val pestColor = color("pest_color", "Pest Color", 0xB62F00, { shows(PestPart.HIGHLIGHT) })
+    private val infestedColor = color(
+        "infested_color", "Infested Color", 0xFF5555, { shows(PestPart.INFESTED_BORDERS) || shows(PestPart.INFESTED_WAYPOINTS) },
+    )
 
-    private val tracker = PestTracker(alerts)
-    private val highlighter = PestHighlighter(highlightPests, pestColor, contestColor, vinylColor)
-    private val plotMarkers = PestPlotMarkers(infestedBorders, infestedWaypoints, vacuumGuess, infestedColor)
+    private val tracker = PestTracker(PestAlerts(
+        spawn = { alertOn(PestAlert.SPAWN) },
+        highPests = { alertOn(PestAlert.HIGH_PESTS) },
+        cooldown = { alertOn(PestAlert.COOLDOWN) },
+        sprayExpired = { alertOn(PestAlert.SPRAY_EXPIRED) },
+        cropFever = { alertOn(PestAlert.CROP_FEVER) },
+    ))
+    private val highlighter = PestHighlighter(
+        { shows(PestPart.HIGHLIGHT) }, pestColor,
+        { PestHighlightColor.CONTEST.label in highlightColors.value }, { PestHighlightColor.VINYL.label in highlightColors.value },
+    )
+    private val plotMarkers = PestPlotMarkers(
+        { shows(PestPart.INFESTED_BORDERS) }, { shows(PestPart.INFESTED_WAYPOINTS) }, { shows(PestPart.VACUUM_TRAIL) }, infestedColor,
+    )
 
     internal val infestedPlots: List<String> get() = tracker.infestedPlots
 
-    internal val showsSprays: Boolean get() = enabled && showHud.value
+    internal val showsSprays: Boolean get() = enabled && shows(PestPart.HUD)
 
     internal fun activeSprays(now: Long): Map<String, GardenSprays.Spray> = tracker.activeSprays(now)
 
     internal fun outlinesInfested(plot: String): Boolean =
-        enabled && infestedBorders.value && tracker.infestedPlots.any { GardenPlotsLogic.area(it)?.plot == plot }
+        enabled && shows(PestPart.INFESTED_BORDERS) && tracker.infestedPlots.any { GardenPlotsLogic.area(it)?.plot == plot }
 
     init {
-        group("Profit") { action("reset", "Reset Pest Profit", { trackProfit.value }) { PestProfitTracker.reset() } }
+        action("reset", "Reset Pest Profit", { shows(PestPart.PROFIT_TRACKER) }) { PestProfitTracker.reset() }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             GardenProfileStore.observeTab(event.lines)
             tracker.observeTab(event.lines)
         }
         listen<ScoreboardUpdateEvent>(GsmMod.events) { tracker.observeSidebar(it.lines) }
         listen<ChatReceiveCheck>(GsmMod.events) { check ->
-            if (trackProfit.value && hideDropChat.value && !check.message.actionbar &&
+            if (shows(PestPart.PROFIT_TRACKER) && hideDropChat.value && !check.message.actionbar &&
                 PestProfitTracker.isDropMessage(check.message.plain)
             ) check.hide()
         }
@@ -95,7 +114,7 @@ internal object Pests : Feature(
             GardenProfileStore.observeChat(event.plain)
             tracker.observeChat(event.plain)
             plotMarkers.observeChat(event.plain)
-            if (trackProfit.value) PestProfitTracker.observeChat(event.plain)
+            if (shows(PestPart.PROFIT_TRACKER)) PestProfitTracker.observeChat(event.plain)
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
             tracker.tick()
@@ -106,8 +125,8 @@ internal object Pests : Feature(
             highlighter.render(event)
             plotMarkers.render(event, tracker.infestedPlots)
         }
-        listen<HudRenderEvent>(GsmMod.events) { event -> if (coinRainOverlay.value) tracker.renderCoinRain(event.graphics) }
-        listen<ContainerRenderEvent>(GsmMod.events) { event -> if (stereoHelper.value) highlighter.renderStereo(event) }
+        listen<HudRenderEvent>(GsmMod.events) { event -> if (alertOn(PestAlert.COIN_RAIN)) tracker.renderCoinRain(event.graphics) }
+        listen<ContainerRenderEvent>(GsmMod.events) { event -> if (shows(PestPart.STEREO_HELPER)) highlighter.renderStereo(event) }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*> && screen.title.string == PestHighlighterLogic.STEREO_TITLE) {
                 ScreenEvents.remove(screen).register {
@@ -127,12 +146,16 @@ internal object Pests : Feature(
             plotMarkers.clear()
         }
         HudManager.registerLineHud(this, display, preview = { tracker.previewLines() }) {
-            if (showHud.value) tracker.lines(showBaitType.value) else emptyList()
+            if (shows(PestPart.HUD)) tracker.lines(shows(PestPart.BAIT_TARGETS)) else emptyList()
         }
         HudManager.registerLineHud(this, profitHud, preview = { PestProfitTracker.previewLines() }) {
-            if (trackProfit.value) PestProfitTracker.lines(profitRows.value.toInt()) else emptyList()
+            if (shows(PestPart.PROFIT_TRACKER)) PestProfitTracker.lines(profitRows.value.toInt()) else emptyList()
         }
     }
+
+    private fun shows(part: PestPart): Boolean = part.label in parts.value
+
+    private fun alertOn(alert: PestAlert): Boolean = alert.label in alerts.value
 
     override fun onEnable() {
         if (GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return

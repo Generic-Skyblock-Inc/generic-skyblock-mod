@@ -38,7 +38,7 @@ import kotlin.math.floor
 @GsmFeature
 internal object WestVillage : Feature(
     "west_village", "West Village", "kloon terminals, vermin counter and gunther race path", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val kloonWaypoints = toggle("kloon_waypoints", "Kloon Terminal Waypoints", true).describedAs("wear the visor to see unfinished terminals")
     private val kloonHacking = toggle("kloon_hacking", "Kloon Hacking Helper", true).describedAs("marks the right buttons and terminal color")

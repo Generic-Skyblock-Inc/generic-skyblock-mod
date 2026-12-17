@@ -249,7 +249,7 @@ export function convert(inputs: Input[], options: ConvertOptions = {}): Result {
         continue;
       }
 
-      const [featureId, settingId] = rule.to.split(".", 2);
+      const { featureId, settingId, entry } = ruleTarget(rule.to);
       const feature = gsmFeatures.get(featureId);
       if (!feature) {
         problems.push({ mod, from: rule.from, to: rule.to, reason: "gsm has no such feature" });
@@ -271,14 +271,15 @@ export function convert(inputs: Input[], options: ConvertOptions = {}): Result {
         continue;
       }
       if (setting.local) continue;
-      const checked = check(setting, value);
+      const checked = entry === undefined ? check(setting, value) : checkEntry(setting, entry, value);
       if (typeof checked === "string") {
         problems.push({ mod, from: rule.from, to: rule.to, reason: checked });
         continue;
       }
       let record = settings.get(featureId);
       if (!record) settings.set(featureId, (record = new Map()));
-      record.set(settingId, rule.merge === "combine" ? combined(record.get(settingId), checked.value) : checked.value);
+      const key = entry === undefined ? settingId : `${settingId}[${entry}]`;
+      record.set(key, rule.merge === "combine" ? combined(record.get(key), checked.value) : checked.value);
       applied.push({ mod, from: rule.from, to: rule.to, value: checked.value });
     }
     if (source.portable) portable = mergePortable(portable, source.portable(values, context));
@@ -292,6 +293,7 @@ export function convert(inputs: Input[], options: ConvertOptions = {}): Result {
     if (section in built.setups && !enabled.has(feature)) enabled.set(feature, true);
   }
 
+  for (const [featureId, record] of settings) foldEntries(featureId, record);
   const config: Result["config"] = {};
   const ids = new Set([...settings.keys(), ...enabled.keys()]);
   for (const id of [...ids].sort()) {
@@ -302,6 +304,38 @@ export function convert(inputs: Input[], options: ConvertOptions = {}): Result {
     config[id] = record;
   }
   return { config, setups: built.setups, setupSummary: built.summary, applied, problems, unmapped, screenUsed };
+}
+
+const ENTRY_TARGET = /^([^.[\]]+)\.([^.[\]]+)\[([^[\]]+)\]$/;
+
+export function ruleTarget(to: string): { featureId: string; settingId?: string; entry?: string } {
+  const entry = to.match(ENTRY_TARGET);
+  if (entry) return { featureId: entry[1], settingId: entry[2], entry: entry[3] };
+  const [featureId, settingId] = to.split(".", 2);
+  return { featureId, settingId };
+}
+
+function checkEntry(s: GsmSetting, entry: string, value: unknown): { value: unknown } | string {
+  if (s.kind !== "multi" || !s.options?.includes(entry)) return `gsm has no entry "${entry}"`;
+  return typeof value === "boolean" ? { value } : "needs true or false";
+}
+
+function foldEntries(featureId: string, record: Map<string, unknown>) {
+  const picks = new Map<string, Map<string, boolean>>();
+  for (const [key, value] of record) {
+    const entry = ruleTarget(`${featureId}.${key}`).entry;
+    if (entry === undefined) continue;
+    const settingId = key.slice(0, key.indexOf("["));
+    if (!picks.has(settingId)) picks.set(settingId, new Map());
+    picks.get(settingId)!.set(entry, value === true);
+    record.delete(key);
+  }
+  for (const [settingId, chosen] of picks) {
+    const setting = gsmSetting(`${featureId}.${settingId}`)!;
+    const base = record.get(settingId) ?? setting.default;
+    const listed = Array.isArray(base) ? base : [];
+    record.set(settingId, setting.options!.filter((option) => chosen.get(option) ?? listed.includes(option)));
+  }
 }
 
 function combined(earlier: unknown, value: unknown): unknown {
@@ -481,13 +515,15 @@ export function defaultWith(target: string, entries: string[], read: Convert = a
 
 export type SectionSwitches = { feature: string; switches: string[] };
 
-export function sectionRules(sections: SectionSwitches, from: string, on: string[], read: Convert = as.bool): Rule[] {
+export function sectionRules(
+  sections: SectionSwitches, from: string, on: string[], read: Convert = as.bool, others: Convert = as.whenOn(read, false),
+): Rule[] {
   return [
     { from, to: sections.feature, as: as.whenOn(read, true) },
     ...sections.switches.map((id): Rule => ({
       from,
       to: `${sections.feature}.${id}`,
-      as: on.includes(id) ? read : as.whenOn(read, false),
+      as: on.includes(id) ? read : others,
       merge: "combine",
     })),
   ];
@@ -496,11 +532,32 @@ export function sectionRules(sections: SectionSwitches, from: string, on: string
 export const PEST_SECTIONS: SectionSwitches = {
   feature: "pests",
   switches: [
-    "pest_hud", "spawn_alert", "pest_warning", "crop_fever_alert", "coin_rain_overlay", "highlight_pests", "stereo_helper",
-    "infested_borders", "pest_finder", "vacuum_guess",
+    "show[Pests HUD]", "alerts[Pest Spawn]", "alerts[High Pest Count]", "alerts[Crop Fever]", "alerts[Coin Rain Overlay]",
+    "show[Highlight Pests]", "show[Stereo Harmony Helper]", "show[Infested Plot Borders]", "show[Infested Plot Waypoints]",
+    "show[Vacuum Trail Waypoint]",
   ],
 };
 export const SACK_SECTIONS: SectionSwitches = { feature: "sacks", switches: ["display", "chat_items"] };
+export const PLOT_SECTIONS: SectionSwitches = { feature: "plots", switches: ["parts[Plot Map]", "parts[Plot Border]"] };
+export const STATUS_BAR_SECTIONS: SectionSwitches = {
+  feature: "status_bars",
+  switches: [
+    "bars[Health]", "bars[Mana]", "bars[Defense]", "bars[Experience]", "bars[Speed]", "bars[Air]", "bars[Stats Text]", "hide[Vanilla Bars]",
+    "hide[Action Bar Stats]",
+  ],
+};
+export const FISHING_TRACKER_SECTIONS: SectionSwitches = {
+  feature: "fishing_tracker",
+  switches: ["parts[Catches Since]", "parts[Sea Creatures]", "parts[Efficiency]", "parts[Personal Bests]"],
+};
+export const FISHING_EXTRA_SECTIONS: SectionSwitches = {
+  feature: "fishing_extras",
+  switches: [
+    "extras[Lava Bobber Fix]", "extras[Bobbin' Time]", "extras[Frozen Blaze]", "extras[Ink and Rain]", "extras[Lotus Atoll]",
+    "extras[Shuriken Mobs]", "extras[Fished Item Names]", "extras[Sulphur Skitter]", "extras[Thunder Sparks]",
+  ],
+};
+export const CHAT_TOOL_SECTIONS: SectionSwitches = { feature: "chat_tools", switches: ["copy_right_click", "copy_ctrl_click", "image_preview"] };
 
 const GLFW_NAMES: Record<number, string> = {
   32: "space", 39: "apostrophe", 44: "comma", 45: "minus", 46: "period", 47: "slash", 59: "semicolon", 61: "equal",

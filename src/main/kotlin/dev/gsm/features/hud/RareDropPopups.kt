@@ -87,9 +87,8 @@ internal object RareDropPopups : Feature(
     }
 
     private fun onDrop(drop: Drop) {
-        val repoIds = NeuRepo.index?.itemsNamed(drop.item)?.map { it.id }.orEmpty()
-        val value = RareDropParser.estimateValue(drop, RareDropParser.marketIds(drop, repoIds), sellValues())
-        if (play(RareDropAnimation.classifyDrop(drop, repoIds), value)) AutoScreenshot.onRareDrop(drop.displayItem)
+        val value = RareDropParser.estimateValue(drop, RareDropParser.marketIds(drop), sellValues())
+        if (play(RareDropAnimation.classifyDrop(drop), value)) AutoScreenshot.onRareDrop(drop.displayItem)
         val price = value?.let { "${formatCoins(it)} coins" }
         if (price != null && showChatValue.value) ClientFeedback.sendClientMessage("${drop.displayItem}: $price")
         if (announceInParty.value && (drop.tier.rank >= Tier.CRAZY_RARE.rank || (value != null && value >= minAnnounceValue.value))) {

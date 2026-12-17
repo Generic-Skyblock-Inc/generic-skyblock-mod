@@ -18,7 +18,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.particles.ParticleTypes
-import net.minecraft.util.ARGB
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.ambient.Bat
 import net.minecraft.world.entity.animal.axolotl.Axolotl
@@ -37,24 +36,20 @@ internal object ShardMobHighlights : Feature(
     "shard_mob_highlights", "Shard Mob Highlights", "boxes around shard mobs", Category.FORAGING,
     ForagingLogic.skyBlockIslands + SkyBlockIsland.CRIMSON_ISLE, defaultEnabled = true,
 ) {
-    private val hideonleaf = group("Galatea") { toggle("highlight_hideonleaf", "Highlight Hideonleaf", true) }
-    private val hideonleafColor = group("Galatea") { color("hideonleaf_color", "Hideonleaf Color", 0xFFFED83D.toInt()) }
-    private val shellwise = group("Galatea") { toggle("highlight_shellwise", "Highlight Shellwise", true) }
-    private val shellwiseColor = group("Galatea") { color("shellwise_color", "Shellwise Color", 0xFFF9801D.toInt()) }
-    private val coralot = group("Galatea") { toggle("highlight_coralot", "Highlight Coralot", true) }
-    private val coralotColor = group("Galatea") { color("coralot_color", "Coralot Color", 0xFF3C44AA.toInt()) }
-    private val invisibug = group("Galatea") { toggle("highlight_invisibug", "Highlight Invisibug", true) }
-    private val invisibugColor = group("Galatea") { color("invisibug_color", "Invisibug Color", 0xFFFF5555.toInt()) }
-    private val birries = group("Galatea") { toggle("highlight_birries", "Highlight Birries", true) }
-    private val birriesColor = group("Galatea") { color("birries_color", "Birries Color", 0xFF55FF55.toInt()) }
-    private val hideonsun = group("Torrhus Canyon") { toggle("highlight_hideonsun", "Highlight Hideonsun", true) }
-    private val hideonsunColor = group("Torrhus Canyon") { color("hideonsun_color", "Hideonsun Color", 0xFF169C9C.toInt()) }
-    private val blueJay = group("Torrhus Canyon") { toggle("highlight_blue_jay", "Highlight Blue Jay", true) }
-    private val blueJayColor = group("Torrhus Canyon") { color("blue_jay_color", "Blue Jay Color", 0xFF5E7C16.toInt()) }
-    private val cinderbat = group("Crimson Isle") { toggle("highlight_cinderbat", "Highlight Cinderbat", true) }
-    private val cinderbatColor = group("Crimson Isle") { color("cinderbat_color", "Cinderbat Color", 0xFF00FF00.toInt()) }
+    enum class ShardMob(val label: String, val color: Int) {
+        HIDEONLEAF("Hideonleaf", 0xFFFED83D.toInt()),
+        SHELLWISE("Shellwise", 0xFFF9801D.toInt()),
+        CORALOT("Coralot", 0xFF3C44AA.toInt()),
+        INVISIBUG("Invisibug", 0xFFFF5555.toInt()),
+        BIRRIES("Birries", 0xFF55FF55.toInt()),
+        HIDEONSUN("Hideonsun", 0xFF169C9C.toInt()),
+        BLUE_JAY("Blue Jay", 0xFF5E7C16.toInt()),
+        CINDERBAT("Cinderbat", 0xFF00FF00.toInt()),
+    }
 
-    private enum class ShardMob { HIDEONLEAF, SHELLWISE, CORALOT, BIRRIES, HIDEONSUN, BLUE_JAY, CINDERBAT }
+    private val shown = multiSelect(
+        "mobs", "Mobs", ShardMob.entries.map(ShardMob::label), ShardMob.entries.mapTo(mutableSetOf(), ShardMob::label),
+    )
 
     @Volatile
     private var mobs: Map<LivingEntity, ShardMob> = emptyMap()
@@ -96,12 +91,12 @@ internal object ShardMobHighlights : Feature(
         }
         val island = ForagingLogic.island(GsmMod.skyBlock.island)
         val onCrimsonIsle = GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE
-        mobs = if (island == null && !(onCrimsonIsle && cinderbat.value)) emptyMap() else {
+        mobs = if (island == null && !(onCrimsonIsle && shows(ShardMob.CINDERBAT))) emptyMap() else {
             level.getEntitiesOfClass(LivingEntity::class.java, player.boundingBox.inflate(MOB_RANGE)) { it.isAlive }
                 .mapNotNull { entity -> classify(entity, island)?.takeIf { visible(it, entity, player) }?.let { entity to it } }
                 .toMap()
         }
-        if (invisibug.value && island == ForagingIsland.GALATEA) {
+        if (shows(ShardMob.INVISIBUG) && island == ForagingIsland.GALATEA) {
             startInvisibugTap(client, level)
             invisibugs = visibleInvisibugs(level, player)
         } else {
@@ -145,36 +140,28 @@ internal object ShardMobHighlights : Feature(
     }
 
     private fun classify(entity: LivingEntity, island: ForagingIsland?): ShardMob? = when (island) {
-        null -> ShardMob.CINDERBAT.takeIf { entity is Bat && cinderbat.value && HuntingLogic.isCinderbat(entity.health, entity.maxHealth) }
+        null -> ShardMob.CINDERBAT.takeIf { entity is Bat && HuntingLogic.isCinderbat(entity.health, entity.maxHealth) }
         ForagingIsland.GALATEA -> when {
-            entity is Shulker && entity.color == DyeColor.GREEN && hideonleaf.value -> ShardMob.HIDEONLEAF
-            entity is Turtle && shellwise.value -> ShardMob.SHELLWISE
-            entity is Axolotl && coralot.value -> ShardMob.CORALOT
-            entity is Tadpole && birries.value -> ShardMob.BIRRIES
+            entity is Shulker && entity.color == DyeColor.GREEN -> ShardMob.HIDEONLEAF
+            entity is Turtle -> ShardMob.SHELLWISE
+            entity is Axolotl -> ShardMob.CORALOT
+            entity is Tadpole -> ShardMob.BIRRIES
             else -> null
         }
         ForagingIsland.TORRHUS_CANYON -> when {
-            entity is Shulker && entity.color in sunShulkers && hideonsun.value -> ShardMob.HIDEONSUN
-            entity is Parrot && entity.variant == Parrot.Variant.BLUE && blueJay.value -> ShardMob.BLUE_JAY
+            entity is Shulker && entity.color in sunShulkers -> ShardMob.HIDEONSUN
+            entity is Parrot && entity.variant == Parrot.Variant.BLUE -> ShardMob.BLUE_JAY
             else -> null
         }
-    }
+    }?.takeIf(::shows)
+
+    private fun shows(mob: ShardMob): Boolean = mob.label in shown.value
 
     private fun visible(mob: ShardMob, entity: LivingEntity, player: LocalPlayer): Boolean = when (mob) {
         ShardMob.BIRRIES -> entity.distanceToSqr(player) <= BIRRIES_RANGE * BIRRIES_RANGE && player.hasLineOfSight(entity)
         ShardMob.CINDERBAT -> player.hasLineOfSight(entity)
         else -> true
     }
-
-    private fun color(mob: ShardMob): Int = ARGB.opaque(when (mob) {
-        ShardMob.HIDEONLEAF -> hideonleafColor.value
-        ShardMob.SHELLWISE -> shellwiseColor.value
-        ShardMob.CORALOT -> coralotColor.value
-        ShardMob.BIRRIES -> birriesColor.value
-        ShardMob.HIDEONSUN -> hideonsunColor.value
-        ShardMob.BLUE_JAY -> blueJayColor.value
-        ShardMob.CINDERBAT -> cinderbatColor.value
-    })
 
     private fun render(event: WorldRenderEvent) {
         val targets = mobs
@@ -183,10 +170,10 @@ internal object ShardMobHighlights : Feature(
         WorldRenderUtil.drawGizmos(event.context) {
             for ((entity, mob) in targets) {
                 if (!entity.isAlive) continue
-                val color = color(mob)
+                val color = mob.color
                 WorldRenderUtil.emitBox(this, entity.interpolatedBox(event.tickDelta, inflate = 0.05), color, ColorUtil.withAlpha(color, 0x30))
             }
-            val bugColor = ARGB.opaque(invisibugColor.value)
+            val bugColor = ShardMob.INVISIBUG.color
             for (bug in bugs) {
                 val box = AABB.ofSize(bug.add(0.0, INVISIBUG_LIFT, 0.0), INVISIBUG_SIZE, INVISIBUG_SIZE, INVISIBUG_SIZE)
                 WorldRenderUtil.emitBox(this, box, bugColor, ColorUtil.withAlpha(bugColor, 0x50))

@@ -43,7 +43,7 @@ internal class SlayerStatsTracker {
         private val meterLine = Regex("""RNG Meter - ([\d,]+) Stored XP""")
         private val families = listOf(
             "Revenant Horror" to "Zombie", "Atoned Horror" to "Zombie", "Tarantula Broodfather" to "Spider",
-            "Sven Packmaster" to "Wolf", "Voidgloom Seraph" to "Enderman", "Inferno Demonlord" to "Blaze",
+            "Sven Packmaster" to "Wolf", "Packmaster Soul" to "Wolf", "Voidgloom Seraph" to "Enderman", "Inferno Demonlord" to "Blaze",
             "Riftstalker Bloodfiend" to "Vampire",
         )
 

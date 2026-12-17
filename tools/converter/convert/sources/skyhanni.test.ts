@@ -5,6 +5,7 @@ import { skyhanni } from "./skyhanni.ts";
 
 type Json = Record<string, unknown>;
 const convertSkyhanni = (config: Json) => convertWith(skyhanni, { "config.json": { lastVersion: 146, dungeon: {}, ...config } });
+const listed = (list: unknown, entry: string) => (list as string[]).includes(entry);
 const position = (x: number, y: number, scale = 1) => ({ x, y, scale, centerX: false, centerY: true, ignoreCustomScale: false });
 
 const UNBOUND = -1;
@@ -122,8 +123,8 @@ test("skyhanni settings renamed by its config updates still convert", () => {
   }).config;
   assert.equal(old.slayer.enabled, true);
   assert.equal(old.slayer.quest_tracker, true);
-  assert.equal(old.slayer.kill_time_message, true);
-  assert.equal(old.slayer.holy_ice_alert, false);
+  assert.equal(listed(old.slayer.chat_messages, "Kill Time"), true);
+  assert.equal(listed(old.slayer.riftstalker, "Holy Ice"), false);
   assert.equal(old.pet_hud.enabled, true);
   assert.deepEqual(old.pet_hud.hud, { x: 40, y: 60 });
   assert.equal(old.rare_crops.enabled, true);
@@ -131,7 +132,7 @@ test("skyhanni settings renamed by its config updates still convert", () => {
   assert.equal(old.galatea.tuner_solver, false);
 
   const renamed = convertSkyhanni({ lastVersion: 149, slayer: { vampire: { boss: { twinClawsTitle: true } } } }).config;
-  assert.equal(renamed.slayer.holy_ice_alert, true);
+  assert.equal(listed(renamed.slayer.riftstalker, "Holy Ice"), true);
 });
 
 test("skyhanni settings without a gsm counterpart switch nothing on", () => {
@@ -180,8 +181,7 @@ test("skyhanni trackers, garden, chocolate factory and enchant settings convert"
   assert.equal(c.foraging_tracker.only_holding_axe, true);
   assert.equal(c.lasso_timer.enabled, true);
   assert.equal(c.hunting_tracker.safari_checklist, false);
-  assert.equal(c.shard_mob_highlights.highlight_birries, false);
-  assert.equal(c.shard_mob_highlights.birries_color, 0xff00ff00 | 0);
+  assert.equal(listed(c.shard_mob_highlights.mobs, "Birries"), false);
   assert.equal(c.matriarch.enabled, true);
   assert.equal(c.visitors.enabled, true);
   assert.equal(c.visitors.show_shopping_list, true);
@@ -192,10 +192,10 @@ test("skyhanni trackers, garden, chocolate factory and enchant settings convert"
   assert.equal(c.composter_menu.overlay, true);
   assert.ok((c.garden_info_hud.lines as string[]).includes("Composter Levels"));
   assert.equal(c.pests.enabled, true);
-  assert.equal(c.pests.pest_hud, true);
-  assert.equal(c.pests.spawn_alert, false);
-  assert.equal(c.pests.highlight_pests, false);
-  assert.equal(c.pests.spray_expired_alert, true);
+  assert.equal(listed(c.pests.show, "Pests HUD"), true);
+  assert.equal(listed(c.pests.alerts, "Pest Spawn"), false);
+  assert.equal(listed(c.pests.show, "Highlight Pests"), false);
+  assert.equal(listed(c.pests.alerts, "Spray Expired"), true);
   assert.equal(c.jacob_contest_summary.enabled, true);
   assert.equal(c.jacob_contest_summary.chat_summary, true);
   assert.equal(c.chocolate_factory.time_tower_reminder, false);
@@ -219,18 +219,18 @@ test("skyhanni slayer fight settings convert", () => {
     },
     combat: { damageIndicator: { enabled: false, enderSlayer: { laserPhaseTimer: true } } },
   }).config;
-  assert.equal(c.slayer.highlight_miniboss, true);
-  assert.equal(c.slayer.voidgloom_helpers, true);
+  assert.equal(listed(c.slayer.highlights, "Minibosses"), true);
+  assert.equal(listed(c.slayer.voidgloom, "Beacons and Nukekubi"), true);
   assert.equal(c.slayer.beacon_color, 0xffff0058 | 0);
-  assert.equal(c.slayer.lazer_timer, false);
-  assert.equal(c.slayer.fire_pits_warning, true);
-  assert.equal(c.slayer.blaze_helpers, true);
-  assert.equal(c.slayer.dagger_hint, true);
-  assert.equal(c.slayer.attunement_highlights, true);
-  assert.equal(c.slayer.holy_ice_alert, true);
+  assert.equal(listed(c.slayer.voidgloom, "Lazer Timer"), false);
+  assert.equal(listed(c.slayer.inferno, "Fire Pits"), true);
+  assert.equal(listed(c.slayer.inferno, "Attunements and Pillars"), true);
+  assert.equal(listed(c.slayer.inferno, "Dagger Hint"), true);
+  assert.equal(listed(c.slayer.inferno, "Attunement Highlights"), true);
+  assert.equal(listed(c.slayer.riftstalker, "Holy Ice"), true);
   assert.equal(c.slayer.holy_ice_delay, 300);
-  assert.equal(c.slayer.killer_spring_highlight, false);
-  assert.equal(c.slayer.egg_sac_hits, undefined);
+  assert.equal(listed(c.slayer.riftstalker, "Killer Springs"), false);
+  assert.equal(c.slayer.tarantula, undefined);
   assert.equal(c.slayer.quest_tracker, undefined);
 });
 
@@ -260,8 +260,8 @@ test("skyhanni lists and enums pick gsm options", () => {
   assert.equal(c.totem_of_corruption.totem_range, true);
   assert.equal(c.totem_of_corruption.totem_warning_seconds, 5);
   assert.equal(c.no_render.enabled, true);
-  assert.equal(c.no_render.own_armor, false);
-  assert.equal(c.no_render.others_armor, true);
+  assert.equal(listed(c.no_render.players, "Own Armor"), false);
+  assert.equal(listed(c.no_render.players, "Other Players Armor"), true);
   assert.equal(c.previous_servers.warn_window, 2);
   assert.equal(c.custom_scoreboard.number_display, "number first");
   assert.equal(c.custom_scoreboard.line_align, "center");
@@ -333,7 +333,7 @@ test("skyhanni stored data and dev flags are not listed as unmapped", () => {
 
 test("skyhanni quest warning follows its own switch, not the title option", () => {
   const warning = (questWarning: boolean, questWarningTitle: boolean) =>
-    convertSkyhanni({ slayer: { questWarning, questWarningTitle } }).config.slayer.quest_warning;
+    listed(convertSkyhanni({ slayer: { questWarning, questWarningTitle } }).config.slayer.quest_alerts, "Quest Warning");
   assert.equal(warning(true, false), true);
   assert.equal(warning(false, true), false);
 });
@@ -372,7 +372,7 @@ test("skyhanni small helpers with a gsm counterpart convert", () => {
   assert.deepEqual(config.input_tweaks, { enabled: true, middle_click_fix: true });
   assert.deepEqual(config.market_overlay, { enabled: true, highlight_orders: true });
   assert.deepEqual(config.bingo_card, { enabled: true, goal_tips: true });
-  assert.equal(config.diana.use_spade_reminder, true);
+  assert.equal(listed(config.diana.burrows, "Use Spade Reminder"), true);
   assert.deepEqual(unmapped, []);
 });
 

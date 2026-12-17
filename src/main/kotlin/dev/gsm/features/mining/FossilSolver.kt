@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
 @GsmFeature
 internal object FossilSolver : Feature(
     "fossil_solver", "Fossil Excavator Solver", "highlights likely fossil tiles", Category.MINING,
-    setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS),
+    setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland.GLACITE_TUNNELS), defaultEnabled = true,
 ) {
     private val showChances = toggle("show_chances", "Shade Tiles by Fossil Chance", true)
     private val showPanel = toggle("show_panel", "Info Panel", true)

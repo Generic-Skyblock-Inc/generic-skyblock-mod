@@ -24,28 +24,28 @@ import java.util.UUID
 internal class SlayerBoss(
     active: () -> Boolean,
     private val hudShown: Setting<Boolean>,
-    private val spawnAndKillPopups: Setting<Boolean>,
-    private val minibossAlert: Setting<Boolean>,
-    private val highlightBoss: Setting<Boolean>,
+    private val spawnAndKillPopups: () -> Boolean,
+    private val minibossAlert: () -> Boolean,
+    private val highlightBoss: () -> Boolean,
     private val bossColor: Setting<Int>,
-    private val highlightMiniboss: Setting<Boolean>,
+    private val highlightMiniboss: () -> Boolean,
     private val minibossColor: Setting<Int>,
-    private val highlightBigBoys: Setting<Boolean>,
+    private val highlightBigBoys: () -> Boolean,
     private val bigBoyColor: Setting<Int>,
     private val questMinibossesOnly: Setting<Boolean>,
 ) : SlayerFightPart(active) {
-    private val bossHighlight = Highlight(Shape.NAMETAG) { bossColor.value.takeIf { enabled && highlightBoss.value } }
-    private val minibossHighlight = Highlight(Shape.NAMETAG) { minibossColor.value.takeIf { enabled && highlightMiniboss.value } }
-    private val bigBoyHighlight = Highlight(Shape.NAMETAG) { bigBoyColor.value.takeIf { enabled && highlightBigBoys.value } }
+    private val bossHighlight = Highlight(Shape.NAMETAG) { bossColor.value.takeIf { enabled && highlightBoss() } }
+    private val minibossHighlight = Highlight(Shape.NAMETAG) { minibossColor.value.takeIf { enabled && highlightMiniboss() } }
+    private val bigBoyHighlight = Highlight(Shape.NAMETAG) { bigBoyColor.value.takeIf { enabled && highlightBigBoys() } }
 
     private var hitsShield: Int? = null
     private val rngMeters = mutableMapOf<Family?, RngMeter>()
     private val seenMinibosses = mutableSetOf<UUID>()
 
-    override val scansWithoutBoss: Boolean get() = highlightMiniboss.value || highlightBigBoys.value || minibossAlert.value
+    override val scansWithoutBoss: Boolean get() = highlightMiniboss() || highlightBigBoys() || minibossAlert()
 
     override fun fightUpdated(update: FightUpdate) {
-        if (!spawnAndKillPopups.value) return
+        if (!spawnAndKillPopups()) return
         val notice = SlayerBossLogic.notice(update)
         when (notice.style) {
             NoticeStyle.BANNER -> PopupManager.banner(notice.title, notice.subtitle,
@@ -55,17 +55,17 @@ internal class SlayerBoss(
     }
 
     override fun mobsScanned(scan: SlayerFight.MobScan) {
-        if (!highlightMiniboss.value && !highlightBigBoys.value && !minibossAlert.value) return
+        if (!highlightMiniboss() && !highlightBigBoys() && !minibossAlert()) return
         val questFamily = SlayerFight.questFamily
         for ((tag, nametag) in scan.mobs) {
             if (!SlayerBossLogic.minibossShown(nametag.mob, questFamily, questMinibossesOnly.value)) continue
             val isBigBoy = nametag.mob.bigBoy
-            val shouldHighlight = if (isBigBoy) highlightBigBoys.value else highlightMiniboss.value
+            val shouldHighlight = if (isBigBoy) highlightBigBoys() else highlightMiniboss()
             if (shouldHighlight) {
                 val body = SlayerFight.findBody(tag.stand, nametag, scan.nearby)
                 scan.highlights.putIfAbsent(body ?: tag.stand, if (isBigBoy) bigBoyHighlight else minibossHighlight)
             }
-            if (minibossAlert.value && seenMinibosses.add(tag.stand.uuid)) {
+            if (minibossAlert() && seenMinibosses.add(tag.stand.uuid)) {
                 val accent = ARGB.opaque(if (isBigBoy) bigBoyColor.value else minibossColor.value)
                 PopupManager.toast("Slayer Miniboss", nametag.mob.name, accentColor = accent)
             }
@@ -73,7 +73,7 @@ internal class SlayerBoss(
     }
 
     override fun bossFound(scan: SlayerFight.BossScan) {
-        if (highlightBoss.value) scan.highlights[scan.boss.entity] = bossHighlight
+        if (highlightBoss()) scan.highlights[scan.boss.entity] = bossHighlight
         if (scan.family != Family.VOIDGLOOM) return
         hitsShield = scan.boss.nametag.shieldHits ?: run {
             val position = scan.boss.tag.stand.position()

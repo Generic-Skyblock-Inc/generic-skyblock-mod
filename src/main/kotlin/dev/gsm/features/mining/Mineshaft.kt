@@ -4,7 +4,6 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
-import dev.gsm.core.event.BlockUpdateEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
@@ -36,18 +35,16 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
-import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
-import net.minecraft.world.level.block.Blocks
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
 @GsmFeature
 internal object Mineshaft : Feature(
     "mineshaft", "Glacite Mineshaft", "shaft type and corpse finder", Category.MINING,
-    setOf(SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT),
+    setOf(SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT), defaultEnabled = true,
 ) {
     private val hud = group(DISPLAY) {
         hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 8f), listOf(
@@ -94,7 +91,6 @@ internal object Mineshaft : Feature(
     private val logger = LoggerFactory.getLogger(Mineshaft::class.java)
     private val locator = MineshaftLogic.CorpseLocator()
     private val corpseProfit = MineshaftLogic.CorpseProfit()
-    private val pityTracker = MineshaftLogic.PityCounter()
     private val profiles = StorageProfileSelector()
     private var profile: String? = null
     private var statsKey: String? = null
@@ -119,23 +115,10 @@ internal object Mineshaft : Feature(
         }
         GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && MiningParsers.isMineshaftSpawn(event.plain)) {
-                pityTracker.reset()
-                if (portalAlert.value) {
-                    ClientFeedback.sendTitle("Glacite Mineshaft")
-                    ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
-                }
+            if (!event.actionbar && portalAlert.value && MiningParsers.isMineshaftSpawn(event.plain)) {
+                ClientFeedback.sendTitle("Glacite Mineshaft")
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
-        }
-        listen<BlockUpdateEvent>(GsmMod.events) { event ->
-            if (!pityCounterEnabled.value || GsmMod.skyBlock.island != SkyBlockIsland.GLACITE_TUNNELS) return@listen
-            if (event.oldState.isAir || event.oldState.block == event.newState.block) return@listen
-            val mined = event.newState.isAir || event.newState.`is`(Blocks.BEDROCK) || event.newState.`is`(Blocks.COBBLESTONE)
-            if (!mined) return@listen
-            val player = Minecraft.getInstance().player ?: return@listen
-            if (event.pos.distToCenterSqr(player.x, player.y, player.z) > 36.0) return@listen
-            val blockId = BuiltInRegistries.BLOCK.getKey(event.oldState.block).path
-            pityTracker.blockBroken(blockId)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
@@ -151,7 +134,6 @@ internal object Mineshaft : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             changeProfile(null)
             entrance.reset()
-            pityTracker.reset()
             clear()
             corpseProfit.reset()
         }
@@ -163,7 +145,6 @@ internal object Mineshaft : Feature(
 
     override fun onDisable() {
         entrance.reset()
-        pityTracker.reset()
         clear()
         corpseProfit.reset()
     }
@@ -185,7 +166,6 @@ internal object Mineshaft : Feature(
 
     private fun detected(type: ShaftType) {
         shaft = type
-        pityTracker.reset()
         if (announceType.value) ClientFeedback.sendClientMessage("mineshaft: ${type.label.lowercase()}")
         if (shareShaft.value) {
             ClientFeedback.prefillChat("share ${type.label.lowercase()} shaft to party", "/pc Mineshaft: ${type.label}")
@@ -317,9 +297,7 @@ internal object Mineshaft : Feature(
         if (GsmMod.skyBlock.island == SkyBlockIsland.GLACITE_TUNNELS) {
             return buildList {
                 if (caveIn != null && caveIn > 0) add(caveInLine(caveIn))
-                if (pityCounterEnabled.value && pityTracker.pity > 0) {
-                    add(HudText.line("shaft pity", "${pityTracker.pity}/${MineshaftLogic.PityCounter.PITY_CAP}", HudText.AQUA))
-                }
+                if (pityCounterEnabled.value) add(pityLine(MineshaftLogic.pity(GsmMod.skyBlock.tabLines)))
             }
         }
         val started = entrance.enteredAt ?: return emptyList()
@@ -355,6 +333,10 @@ internal object Mineshaft : Feature(
 
     private fun shaftLine(type: ShaftType?): HudLine =
         if (type == null) HudText.line("shaft", "unknown", HudText.MUTED) else HudText.line("shaft", type.label.lowercase(), HudText.AQUA)
+
+    private fun pityLine(pity: MineshaftLogic.Pity?): HudLine =
+        if (pity == null) HudText.line("shaft pity", "tab widget off", HudText.MUTED)
+        else HudText.line("shaft pity", "${pity.progress}/${pity.cap}", HudText.AQUA)
 
     private fun caveInLine(remaining: Long): HudLine =
         if (remaining > 0) HudText.line("cave-in", formatDuration(remaining + 999), HudText.AQUA)

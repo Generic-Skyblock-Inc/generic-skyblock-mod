@@ -49,7 +49,9 @@ internal object SlayerProfit : Feature(
             "drop value: 3.0M", "per boss: 250k"))
     private val mode = dropdown("mode", "Show", listOf(SESSION, TOTAL), SESSION)
     private val groundLabels = group("Items on Ground") { toggle("ground_labels", "Label Valuable Drops", true) }
-    private val minimumLabelValue = group("Items on Ground") { slider("minimum_value", "Minimum Value", 50_000.0, 0.0..5_000_000.0) }
+    private val minimumLabelValue = group("Items on Ground") {
+        slider("minimum_value", "Minimum Value", 50_000.0, 0.0..5_000_000.0, groundLabels::value)
+    }
 
     private data class GroundLabel(val item: ItemEntity, val text: String)
 

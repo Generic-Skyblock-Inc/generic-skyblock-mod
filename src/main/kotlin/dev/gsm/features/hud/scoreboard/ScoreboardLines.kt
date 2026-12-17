@@ -22,24 +22,24 @@ internal enum class NumberDisplay(val label: String) {
     NUMBER_FIRST_WHITE_LABEL("number first, white label"),
 }
 
-internal enum class ScoreboardPrefix(val id: String, val default: String) {
-    PURSE("purse", "Purse"),
-    PIGGY("piggy", "Piggy"),
-    BANK("bank", "Bank"),
-    BITS("bits", "Bits"),
-    GEMS("gems", "Gems"),
-    COPPER("copper", "Copper"),
-    MOTES("motes", "Motes"),
-    NORTH_STARS("north_stars", "North Stars"),
-    SOWDUST("sowdust", "Sowdust"),
-    SOULFLOW("soulflow", "Soulflow"),
-    HEAT("heat", "Heat"),
-    COLD("cold", "Cold"),
-    ISLAND("island", "Island"),
-    LEVEL("level", "SB Level"),
-    PET("pet", "Pet"),
-    POWER("power", "Power"),
-    TUNINGS("tunings", "Tunings"),
+internal enum class ScoreboardPrefix(val id: String, val default: String, val entry: ScoreboardEntry) {
+    PURSE("purse", "Purse", ScoreboardEntry.PURSE),
+    PIGGY("piggy", "Piggy", ScoreboardEntry.PURSE),
+    BANK("bank", "Bank", ScoreboardEntry.BANK),
+    BITS("bits", "Bits", ScoreboardEntry.BITS),
+    GEMS("gems", "Gems", ScoreboardEntry.GEMS),
+    COPPER("copper", "Copper", ScoreboardEntry.COPPER),
+    MOTES("motes", "Motes", ScoreboardEntry.MOTES),
+    NORTH_STARS("north_stars", "North Stars", ScoreboardEntry.NORTH_STARS),
+    SOWDUST("sowdust", "Sowdust", ScoreboardEntry.SOWDUST),
+    SOULFLOW("soulflow", "Soulflow", ScoreboardEntry.SOULFLOW),
+    HEAT("heat", "Heat", ScoreboardEntry.HEAT),
+    COLD("cold", "Cold", ScoreboardEntry.COLD),
+    ISLAND("island", "Island", ScoreboardEntry.ISLAND),
+    LEVEL("level", "SB Level", ScoreboardEntry.SKYBLOCK_LEVEL),
+    PET("pet", "Pet", ScoreboardEntry.PET),
+    POWER("power", "Power", ScoreboardEntry.MAXWELL_POWER),
+    TUNINGS("tunings", "Tunings", ScoreboardEntry.MAXWELL_TUNINGS),
 }
 
 internal data class MayorInfo(
@@ -137,6 +137,8 @@ internal object ScoreboardLines {
     private val statColors = mapOf(
         '❤' to RED, '❈' to GREEN, '✦' to WHITE, '❁' to RED, '✎' to AQUA, '☠' to BLUE, '☣' to BLUE,
         '⚔' to YELLOW, '⫽' to RED, '❂' to GOLD, '☯' to AQUA, '♣' to AQUA, '❣' to RED,
+        '\uE010' to RED, '\uE008' to GREEN, '\uE022' to WHITE, '\uE00D' to RED, '\uE003' to AQUA, '\uE007' to BLUE,
+        '\uE02C' to BLUE, '\uE001' to YELLOW, '\uE00B' to RED, '\uE027' to GOLD, '\uE013' to AQUA, '\uE011' to RED,
     )
     private val powderColors = mapOf(
         ScoreboardTabData.PowderKind.MITHRIL to DARK_GREEN,

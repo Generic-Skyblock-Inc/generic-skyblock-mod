@@ -42,7 +42,7 @@ internal object DungeonBossParser {
     fun parse(raw: String): DungeonBossMessage? {
         val line = stripFormatting(raw).trim()
         when (line) {
-            "Dungeon starts in 1 second." -> return DungeonBossMessage.RunStarting
+            "Starting in 1 second.", "Dungeon starts in 1 second." -> return DungeonBossMessage.RunStarting
             "[BOSS] The Watcher: That will be enough for now." -> return DungeonBossMessage.BloodFull
             "[BOSS] The Watcher: You have proven yourself. You may pass." -> return DungeonBossMessage.BloodReady
             "[BOSS] Maxor: WELL! WELL! WELL! LOOK WHO'S HERE!" -> return DungeonBossMessage.PhaseStarted(DungeonBossPhase.MAXOR)

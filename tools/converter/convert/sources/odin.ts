@@ -1,5 +1,5 @@
 import {
-  argb, as, finite, hud as hudValue, isObject, pick, SKIP,
+  argb, as, finite, hud as hudValue, isObject, pick, sectionRules, SKIP, STATUS_BAR_SECTIONS,
   type Context, type Convert, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 import type { PortableData, PortableHotkey } from "../setups.ts";
@@ -148,38 +148,38 @@ const whenSplitsSent = (value: unknown): Convert => (_, src, context) =>
 const rules: Rule[] = [
   // ---- dungeon puzzles ----
   ...module("Puzzle Solvers", "dungeon_puzzles", [
-    ["Water Board Solver", "dungeon_puzzles.water_board"],
+    ["Water Board Solver", "dungeon_puzzles.solvers[Water Board]"],
     ["Optimized Solutions", "dungeon_puzzles.water_optimized"],
-    [["Water Tracer", "Show Tracer"], "dungeon_puzzles.water_tracer"],
-    ["Tracer Color First", "dungeon_puzzles.water_first_color", color],
-    ["Tracer Color Second", "dungeon_puzzles.water_second_color", color],
-    ["TP Maze Solver", "dungeon_puzzles.tp_maze"],
-    ["Color for one", "dungeon_puzzles.tp_maze_one_color", color],
-    ["Color for multiple", "dungeon_puzzles.tp_maze_many_color", color],
+    [["Water Tracer", "Show Tracer"], "dungeon_puzzles.lines[Next Lever]"],
+    ["Tracer Color First", "dungeon_puzzles.do_now_color", color],
+    ["Tracer Color Second", "dungeon_puzzles.do_next_color", color],
+    ["TP Maze Solver", "dungeon_puzzles.solvers[Teleport Maze]"],
+    ["Color for one", "dungeon_puzzles.do_now_color", color],
+    ["Color for multiple", "dungeon_puzzles.do_next_color", color],
     ["Color for visited", "dungeon_puzzles.tp_maze_visited_color", color],
-    ["Maze Tracer", "dungeon_puzzles.tp_maze_tracer"],
-    ["Tracer Color", "dungeon_puzzles.tp_maze_tracer_color", color],
-    ["Ice Fill Solver", "dungeon_puzzles.ice_fill"],
-    ["Ice Fill Color", "dungeon_puzzles.ice_fill_color", color],
+    ["Maze Tracer", "dungeon_puzzles.lines[Best Pad]"],
+    ["Tracer Color", "dungeon_puzzles.do_now_color", color],
+    ["Ice Fill Solver", "dungeon_puzzles.solvers[Ice Fill]"],
+    ["Ice Fill Color", "dungeon_puzzles.do_now_color", color],
     ["Use Optimized Patterns", "dungeon_puzzles.ice_fill_optimized"],
-    ["Blaze Solver", "dungeon_puzzles.blaze"],
-    ["Blaze Solver Next Line", "dungeon_puzzles.blaze_line"],
+    ["Blaze Solver", "dungeon_puzzles.solvers[Blaze]"],
+    ["Blaze Solver Next Line", "dungeon_puzzles.lines[Second Blaze]"],
     [["Blaze Solver Line", "Blaze Solver Lines"], "dungeon_puzzles.blaze_count", as.num],
-    ["First Color", "dungeon_puzzles.next_color", color],
-    ["Second Color", "dungeon_puzzles.second_color", color],
+    ["First Color", "dungeon_puzzles.do_now_color", color],
+    ["Second Color", "dungeon_puzzles.do_next_color", color],
     ["Other Color", "dungeon_puzzles.other_color", color],
     ["Send Complete", "dungeon_puzzles.blaze_done_party"],
-    ["Creeper Beams Solver", "dungeon_puzzles.creeper_beams"],
-    ["Beams Style", "dungeon_puzzles.creeper_beams_filled", filledStyle],
-    ["Beams Tracer", "dungeon_puzzles.beams_tracer"],
-    ["Weirdos Solver", "dungeon_puzzles.three_weirdos"],
-    ["Weirdos Correct Color", "dungeon_puzzles.weirdos_color", color],
-    ["Quiz Solver", "dungeon_puzzles.quiz"],
-    ["Quiz Color", "dungeon_puzzles.quiz_color", color],
-    ["Boulder Solver", "dungeon_puzzles.boulder"],
+    ["Creeper Beams Solver", "dungeon_puzzles.solvers[Creeper Beams]"],
+    ["Beams Style", "dungeon_puzzles.filled_boxes", filledStyle],
+    ["Beams Tracer", "dungeon_puzzles.lines[Next Lantern]"],
+    ["Weirdos Solver", "dungeon_puzzles.solvers[Three Weirdos]"],
+    ["Weirdos Correct Color", "dungeon_puzzles.do_now_color", color],
+    ["Quiz Solver", "dungeon_puzzles.solvers[Quiz]"],
+    ["Quiz Color", "dungeon_puzzles.do_now_color", color],
+    ["Boulder Solver", "dungeon_puzzles.solvers[Boulder]"],
     ["Show All Boulder Clicks", "dungeon_puzzles.boulder_all"],
-    ["Boulder Style", "dungeon_puzzles.boulder_filled", filledStyle],
-    ["Boulder Color", "dungeon_puzzles.boulder_color", color],
+    ["Boulder Style", "dungeon_puzzles.filled_boxes", filledStyle],
+    ["Boulder Color", "dungeon_puzzles.do_now_color", color],
   ]),
   // Odin keeps its puzzle timers and the architect draft prompt inside Puzzle Solvers
   { from: "Puzzle Solvers/Puzzle Timers", to: "puzzle_timers", when: ["Puzzle Solvers"] },
@@ -189,22 +189,22 @@ const rules: Rule[] = [
   ...module("Puzzle HUD", "puzzle_timers", [["Show Player Names", "puzzle_timers.show_players"]]),
 
   // ---- f7 devices and terminals ----
-  ...module("Simon Says", ["device_solvers", "device_solvers.simon_says"], [
-    ["First Color", "device_solvers.simon_next_color", color],
-    ["Second Color", "device_solvers.simon_second_color", color],
-    ["Third Color", "device_solvers.simon_later_color", color],
+  ...module("Simon Says", ["device_solvers", "device_solvers.solvers[Simon Says]"], [
+    ["First Color", "device_solvers.next_color", color],
+    ["Second Color", "device_solvers.second_color", color],
+    ["Third Color", "device_solvers.later_color", color],
     ["Announce Progress", "device_solvers.simon_announce"],
     ["Block Wrong Clicks", "device_solvers.simon_block_wrong"],
   ]),
-  ...module("Arrow Align", ["device_solvers", "device_solvers.arrow_align"]),
-  ...module("Arrows Device", ["device_solvers", "device_solvers.arrows_device"], [
+  ...module("Arrow Align", ["device_solvers", "device_solvers.solvers[Arrow Align]"]),
+  ...module("Arrows Device", ["device_solvers", "device_solvers.solvers[Arrows Device]"], [
     ["Marked Position", "device_solvers.arrows_marked_color", color],
     ["Target Position", "device_solvers.arrows_target_color", color],
     ["Device complete alert", "device_solvers.arrows_complete_alert"],
     ["Show Aim Positions", "device_solvers.arrows_aims"],
-    ["First Aim Position", "device_solvers.arrows_first_aim_color", color],
-    ["Second Aim Position", "device_solvers.arrows_second_aim_color", color],
-    ["Third Aim Position", "device_solvers.arrows_third_aim_color", color],
+    ["First Aim Position", "device_solvers.next_color", color],
+    ["Second Aim Position", "device_solvers.second_color", color],
+    ["Third Aim Position", "device_solvers.later_color", color],
   ]),
   ...module("Terminal Solver", "terminal_solvers", [
     [["Render type", "Mode"], "terminal_solvers.custom_gui", choice({ Odin: false, Normal: false, "Custom GUI": true })],
@@ -312,14 +312,14 @@ const rules: Rule[] = [
     ["Highlight Profitable", "chest_profit.croesus_profit"],
     ["Include Essence", "chest_profit.count_essence"],
   ]),
-  ...module("Door Highlight", ["dungeon_highlights", "dungeon_highlights.door_highlight", "dungeon_highlights.highlight_keys"], [
+  ...module("Door Highlight", ["dungeon_highlights", "dungeon_highlights.highlights[Wither and Blood Doors]", "dungeon_highlights.highlights[Dropped Keys]"], [
     ["Door Highlight Color", "dungeon_highlights.locked_door_color", color],
     ["Openable Door Color", "dungeon_highlights.openable_door_color", color],
     ["Announce Key Spawn", "dungeon_highlights.key_toast"],
     ["Wither Color", "dungeon_highlights.key_color", color],
     ["Blood Color", "dungeon_highlights.blood_key_color", color],
   ]),
-  ...module("Key Highlight", ["dungeon_highlights", "dungeon_highlights.highlight_keys"], [
+  ...module("Key Highlight", ["dungeon_highlights", "dungeon_highlights.highlights[Dropped Keys]"], [
     ["Announce Key Spawn", "dungeon_highlights.key_toast"],
     ["Wither Color", "dungeon_highlights.key_color", color],
     ["Blood Color", "dungeon_highlights.blood_key_color", color],
@@ -337,7 +337,7 @@ const rules: Rule[] = [
   { from: "Spring Boots", to: "dungeon_timer_huds", as: as.whenOn(whileShown("Spring Boots/Spring Boots"), true) },
   { from: "Spring Boots", to: "dungeon_timer_huds.spring_boots", as: whileShown("Spring Boots/Spring Boots") },
   ...module("Highlight", ["dungeon_highlights"], [
-    ["Highlight Starred Mobs", "dungeon_highlights.highlight_starred"],
+    ["Highlight Starred Mobs", "dungeon_highlights.highlights[Starred Mobs and Fels]"],
     ["Highlight color", "dungeon_highlights.starred_color", color],
     ["Render Style", "dungeon_highlights.filled", filledStyle],
     ["Hide non-starred names", "dungeon_cleanup.hide_non_star_nametags"],
@@ -382,7 +382,6 @@ const rules: Rule[] = [
   ...module("Map Info", "dungeon_score", [
     [["300 Score Alert", "300 Score Title"], "dungeon_score.alert_s_plus"],
     [["300 Score Alert", "Print Score Time"], "dungeon_score.alert_time"],
-    ["Paul Settings", "dungeon_score.paul", choice({ "Force Enable": true, "Force Disable": false })],
     ["Disable in boss", "dungeon_score.hide_in_boss"],
   ]),
   ...module("Mimic", "mimic_detector", [
@@ -399,8 +398,8 @@ const rules: Rule[] = [
   ]),
   ...module("Room Clear", ["room_info", "room_info.room_cleared_alert"]),
   { from: "Map Info/Room Secrets", to: "room_info", as: as.whenOn(odinHudEnabled, true), when: ["Map Info"] },
-  ...module("Secrets Counter", "player_secrets"),
   { from: "Secrets Counter", to: "run_summary", as: as.ifTrue(true) },
+  { from: "Secrets Counter", to: "run_summary.player_secrets", as: as.ifTrue(true) },
   { from: "Secrets Counter", to: "run_summary.parts", as: as.ifTrue(["Secrets per Player"]), merge: "combine" },
   ...module("Secret Clicked", "secret_clicks", [
     ["Secret Boxes", "secret_clicks.secret_boxes"],
@@ -518,12 +517,12 @@ const rules: Rule[] = [
     ["Show Ping", "system_info_hud.show_ping"],
   ]),
   ...module("Render Optimizer", "no_render", [
-    ["Hide Falling Blocks", "no_render.falling_blocks"],
-    ["Hide Lightning", "no_render.lightning"],
-    ["Hide Experience Orbs", "no_render.exp_orbs"],
-    [["Hide Death Animation", "Hide Dying Mobs"], "no_render.dying_mobs"],
-    ["Hide Explosion Particles", "no_render.explosions"],
-    ["Hide Fire Overlay", "no_render.fire_overlay"],
+    ["Hide Falling Blocks", "no_render.world[Falling Blocks]"],
+    ["Hide Lightning", "no_render.world[Lightning]"],
+    ["Hide Experience Orbs", "no_render.world[Exp Orbs]"],
+    [["Hide Death Animation", "Hide Dying Mobs"], "no_render.world[Dying Mobs]"],
+    ["Hide Explosion Particles", "no_render.particles[Explosions]"],
+    ["Hide Fire Overlay", "no_render.overlays[Fire]"],
   ]),
   ...module("Temporary Waypoints", "waypoints", [
     [["From Party Chat", "From All Chat"], "waypoints.read_chat", whileAnyOn("Temporary Waypoints", "From Party Chat", "From All Chat")],
@@ -562,7 +561,7 @@ const rules: Rule[] = [
     ["Bind set key", "slot_binding.bind_key", key],
     [["Bind Color", "Line Color"], "slot_binding.bound_color", color],
   ]),
-  ...module("Player Display", "actionbar_hud"),
+  ...sectionRules(STATUS_BAR_SECTIONS, "Player Display", ["bars[Stats Text]", "hide[Action Bar Stats]"]),
   // ---- hud positions ----
   // A toggleable Odin HUD's own on/off is carried only where gsm has the same switch.
   ...hud("Dungeon Map", "Dungeon Map", "dungeon_map.map_hud"),

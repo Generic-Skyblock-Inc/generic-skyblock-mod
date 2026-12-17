@@ -79,7 +79,9 @@ internal object FloorBossSolvers : Feature(
     private val spiritBowBox = group("F4 / M4") { toggle("spirit_bow_box", "Spirit Bow Box", true) }
     private val spiritBowTimer = group("F4 / M4") { toggle("spirit_bow_timer", "Spirit Bow Timer", true) }
     private val lividHighlight = group("F5 / M5") { toggle("livid_highlight", "Livid Highlight", true) }
-    private val lividColor = group("F5 / M5") { color("livid_color", "Livid Color", 0xFFFF55FF.toInt()) }
+    private val lividColor = group("F5 / M5") {
+        color("livid_color", "Livid Color", 0xFFFF55FF.toInt(), visibleWhen = { lividHighlight.value })
+    }
     private val lividTitle = group("F5 / M5") { toggle("livid_title", "Show Correct Livid Name") }
     private val lividIceSpray = group("F5 / M5") { toggle("livid_ice_spray", "Ice Spray Reminder", true) }
     private val hideWrongLivids = group("F5 / M5") { toggle("hide_wrong_livids", "Hide Wrong Livids") }
@@ -94,7 +96,9 @@ internal object FloorBossSolvers : Feature(
     private val necronTimer = group("F7 / M7") { toggle("necron_timer", "Necron DPS Timer", true) }
     private val stormPadTimer = group("F7 / M7") { toggle("storm_pad_timer", "Storm Pad and Lightning", true) }
     private val witherHighlight = group("F7 / M7") { toggle("wither_highlight", "Visible Wither Boss Highlight") }
-    private val witherColor = group("F7 / M7") { color("wither_color", "Wither Color", 0xFFFF5555.toInt()) }
+    private val witherColor = group("F7 / M7") {
+        color("wither_color", "Wither Color", 0xFFFF5555.toInt(), visibleWhen = { witherHighlight.value })
+    }
 
     private data class PotLabel(val position: BlockPos, val text: String, val color: Int, val ticks: Int)
     private data class CoreCount(val inside: Int, val total: Int)

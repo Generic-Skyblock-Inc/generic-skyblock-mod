@@ -5,6 +5,7 @@ import dev.gsm.core.feature.FeatureRegistry
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
+import dev.gsm.features.general.configimport.FISHING_TRACKER_SECTIONS
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
@@ -212,19 +213,19 @@ internal object FeeshSource : ConfigSource {
     )
 
     private val fishingAlerts = listOf(
-        "alertOnNessieDestination" to "nessie_destination",
-        "alertOnSaltExpired" to "salt_expired",
-        "alertOnPetLevelUp" to "pet_maxed",
-        "showPetLevelUpPrice" to "pet_maxed_price",
-        "alertOnDayNight" to "day_night",
-        "alertOnFishingBagDisabled" to "bait_sack_disabled",
-        "alertOnAnyReindrake" to "any_reindrake",
-        "alertOnPlayerDeath" to "player_death",
-        "alertOnNonFishingArmor" to "no_fishing_armor",
-        "alertOnChumBucketAutoPickup" to "chum_bucket_picked_up",
-        "alertOnThunderBottleCharged" to "bottle_charged",
-        "alertOnOutOfAir" to "out_of_air",
-        "alertOnConsumableExpiresSoon" to "consumable_expiring",
+        "alertOnNessieDestination" to "world[Nessie Destination]",
+        "alertOnSaltExpired" to "gear[Salt Expired]",
+        "alertOnPetLevelUp" to "pets[Pet Maxed]",
+        "showPetLevelUpPrice" to "pets[Maxed Pet Price]",
+        "alertOnDayNight" to "world[Day and Night Start]",
+        "alertOnFishingBagDisabled" to "gear[Bait Sack Disabled]",
+        "alertOnAnyReindrake" to "world[Any Reindrake]",
+        "alertOnPlayerDeath" to "world[Player Death While Fishing]",
+        "alertOnNonFishingArmor" to "gear[No Fishing Armor]",
+        "alertOnChumBucketAutoPickup" to "gear[Chum Bucket Picked Up]",
+        "alertOnThunderBottleCharged" to "gear[Bottle Charged]",
+        "alertOnOutOfAir" to "world[Out of Air]",
+        "alertOnConsumableExpiresSoon" to "gear[Consumable Expiring Soon]",
     )
 
     private val slotTexts = listOf(
@@ -302,17 +303,17 @@ internal object FeeshSource : ConfigSource {
 
         add(r("${OVERLAYS}fishingFestivalTrackerOverlay", "fishing_festival"))
         addAll(both("${ALERTS}alertOnFishingFestivalEnded", "fishing_festival", "festival_summary"))
-        add(r("${ALERTS}trackPersonalBestFishingFestival", "fishing_personal_bests"))
+        addAll(FISHING_TRACKER_SECTIONS.rules("${ALERTS}trackPersonalBestFishingFestival", listOf("parts[Personal Bests]")))
         add(position("fishingFestivalTracker", "fishing_festival.festival_hud"))
 
         addAll(both("${OVERLAYS}baitTrackerOverlay", "fishing_bait", "bait_display"))
         addAll(both("${ALERTS}alertOnBaitChanged", "fishing_bait", "bait_change_warning"))
         add(position("baitTracker", "fishing_bait.bait_hud"))
 
-        add(r("${OVERLAYS}seaCreaturesTrackerOverlay", "sea_creature_tracker"))
-        add(r("${OVERLAYS}showSeaCreaturesPercentage", "sea_creature_tracker.show_share"))
-        add(r("${OVERLAYS}seaCreaturesTrackerShowTop", "sea_creature_tracker.max_rows", Converters.num))
-        add(position("seaCreaturesTracker", "sea_creature_tracker.tracker"))
+        addAll(FISHING_TRACKER_SECTIONS.rules("${OVERLAYS}seaCreaturesTrackerOverlay", listOf("parts[Sea Creatures]")))
+        add(r("${OVERLAYS}showSeaCreaturesPercentage", "fishing_tracker.show_share"))
+        add(r("${OVERLAYS}seaCreaturesTrackerShowTop", "fishing_tracker.max_rows", Converters.num))
+        add(position("seaCreaturesTracker", "fishing_tracker.sea_creature_hud"))
 
         add(r("${OVERLAYS}fishingProfitTrackerOverlay", "fishing_profit"))
         add(r("${OVERLAYS}shouldShowCostsInFishingProfitTracker", "fishing_profit.show_costs"))
@@ -323,8 +324,8 @@ internal object FeeshSource : ConfigSource {
         add(r("${OVERLAYS}fishingHookTimerOverlay", "bobber_timer"))
         add(position("fishingHookTimer", "bobber_timer.bobber_hud", Alignment.CENTER))
 
-        add(r("${OVERLAYS}efficiencyTrackerOverlay", "fishing_efficiency"))
-        add(position("efficiencyTracker", "fishing_efficiency.efficiency_hud"))
+        addAll(FISHING_TRACKER_SECTIONS.rules("${OVERLAYS}efficiencyTrackerOverlay", listOf("parts[Efficiency]")))
+        add(position("efficiencyTracker", "fishing_tracker.efficiency_hud"))
 
         add(r("${OVERLAYS}nearbyEntitiesCounterOverlay", "fishing_extras", countsBobbers))
         add(r("${OVERLAY_POSITION}nearbyEntitiesCounter", "fishing_extras.bobbin_hud", bobberCounterPosition))
@@ -333,10 +334,10 @@ internal object FeeshSource : ConfigSource {
         add(r("${DATA}archfiendDiceProfit.viewMode", "archfiend_dice.view", viewMode))
         add(position("archfiendDiceProfitTracker", "archfiend_dice.tracker"))
 
-        for ((_, toggle) in areaTrackers) add(r("$OVERLAYS$toggle", "fishing_trackers"))
-        for ((overlay, toggle) in areaTrackers) add(position(overlay, "fishing_trackers.tracker", null, listOf("$OVERLAYS$toggle")))
-        add(r("${DATA}magmaCoreFishing.viewMode", "fishing_trackers.view", viewMode, listOf("${OVERLAYS}magmaCoreFishingTrackerOverlay")))
-        add(r("${DATA}treasureFishing.viewMode", "fishing_trackers.view", viewMode, listOf("${OVERLAYS}treasureFishingTrackerOverlay")))
+        for ((_, toggle) in areaTrackers) addAll(FISHING_TRACKER_SECTIONS.rules("$OVERLAYS$toggle", listOf("parts[Catches Since]")))
+        for ((overlay, toggle) in areaTrackers) add(position(overlay, "fishing_tracker.tracker", null, listOf("$OVERLAYS$toggle")))
+        add(r("${DATA}magmaCoreFishing.viewMode", "fishing_tracker.view", viewMode, listOf("${OVERLAYS}magmaCoreFishingTrackerOverlay")))
+        add(r("${DATA}treasureFishing.viewMode", "fishing_tracker.view", viewMode, listOf("${OVERLAYS}treasureFishingTrackerOverlay")))
 
         add(r("${OVERLAYS}overlaysBackgroundColor1", "gsm_settings.hud_opacity", backgroundOpacity, listOf("${OVERLAYS}overlaysBackground")))
 

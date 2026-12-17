@@ -15,6 +15,7 @@ import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
 import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
+import dev.gsm.features.general.configimport.STATUS_BAR_SECTIONS
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
 import dev.gsm.features.general.configimport.SourceValues
@@ -430,36 +431,36 @@ internal object NoammSource : ConfigSource {
 
     private val baseRules: List<Rule> = buildList {
         addAll(module("Puzzle Solvers", "dungeon_puzzles", listOf(
-            entry(solverSwitch(0), "dungeon_puzzles.blaze"),
+            entry(solverSwitch(0), "dungeon_puzzles.solvers[Blaze]"),
             entry("Blaze Done Message", "dungeon_puzzles.blaze_done_party"),
             entry("Blazes to Highlight", "dungeon_puzzles.blaze_count", Converters.num),
-            entry("First Blaze", "dungeon_puzzles.next_color", color),
-            entry("Second Blaze", "dungeon_puzzles.second_color", color),
+            entry("First Blaze", "dungeon_puzzles.do_now_color", color),
+            entry("Second Blaze", "dungeon_puzzles.do_next_color", color),
             entry("Other Blazes", "dungeon_puzzles.other_color", color),
-            entry(solverSwitch(1), "dungeon_puzzles.boulder"),
+            entry(solverSwitch(1), "dungeon_puzzles.solvers[Boulder]"),
             entry("Show All Moves", "dungeon_puzzles.boulder_all"),
-            entry("Boulder Click color", "dungeon_puzzles.boulder_color", color),
-            entry(solverSwitch(2), "dungeon_puzzles.creeper_beams"),
-            entry("Render Lines", "dungeon_puzzles.creeper_beams_lines"),
-            entry(solverSwitch(3), "dungeon_puzzles.quiz"),
-            entry("Answer Color", "dungeon_puzzles.quiz_color", color),
+            entry("Boulder Click color", "dungeon_puzzles.do_now_color", color),
+            entry(solverSwitch(2), "dungeon_puzzles.solvers[Creeper Beams]"),
+            entry("Render Lines", "dungeon_puzzles.lines[Beam Pairs]"),
+            entry(solverSwitch(3), "dungeon_puzzles.solvers[Quiz]"),
+            entry("Answer Color", "dungeon_puzzles.do_now_color", color),
             entry("Quiz Timer", "dungeon_puzzles.quiz_timer"),
-            entry("Block Wrong Clicks", "dungeon_puzzles.quiz_block_wrong"),
-            entry(solverSwitch(4), "dungeon_puzzles.tp_maze"),
-            entry("Tracer", "dungeon_puzzles.tp_maze_tracer"),
-            entry("Correct Pad Color", "dungeon_puzzles.tp_maze_one_color", color),
+            entry("Block Wrong Clicks", "dungeon_puzzles.block_wrong[Quiz]"),
+            entry(solverSwitch(4), "dungeon_puzzles.solvers[Teleport Maze]"),
+            entry("Tracer", "dungeon_puzzles.lines[Best Pad]"),
+            entry("Correct Pad Color", "dungeon_puzzles.do_now_color", color),
             entry("Wrong Pad Color", "dungeon_puzzles.tp_maze_visited_color", color),
-            entry(solverSwitch(5), "dungeon_puzzles.three_weirdos"),
-            entry("Correct Chest Color", "dungeon_puzzles.weirdos_color", color),
-            entry(solverSwitch(6), "dungeon_puzzles.tic_tac_toe"),
-            entry("Prevent Miss Click", "dungeon_puzzles.tic_tac_toe_block_wrong"),
-            entry("Highlight Color", "dungeon_puzzles.button_color", color),
-            entry(solverSwitch(7), "dungeon_puzzles.water_board"),
-            entry("Water Board Click Color", "dungeon_puzzles.water_first_color", color),
-            entry("Next Click Color", "dungeon_puzzles.water_second_color", color),
-            entry(solverSwitch(8), "dungeon_puzzles.ice_fill"),
-            entry("Ice Fill Line Color", "dungeon_puzzles.ice_fill_color", color),
-            entry(solverSwitch(9), "dungeon_puzzles.ice_path"),
+            entry(solverSwitch(5), "dungeon_puzzles.solvers[Three Weirdos]"),
+            entry("Correct Chest Color", "dungeon_puzzles.do_now_color", color),
+            entry(solverSwitch(6), "dungeon_puzzles.solvers[Tic Tac Toe]"),
+            entry("Prevent Miss Click", "dungeon_puzzles.block_wrong[Tic Tac Toe]"),
+            entry("Highlight Color", "dungeon_puzzles.do_now_color", color),
+            entry(solverSwitch(7), "dungeon_puzzles.solvers[Water Board]"),
+            entry("Water Board Click Color", "dungeon_puzzles.do_now_color", color),
+            entry("Next Click Color", "dungeon_puzzles.do_next_color", color),
+            entry(solverSwitch(8), "dungeon_puzzles.solvers[Ice Fill]"),
+            entry("Ice Fill Line Color", "dungeon_puzzles.do_now_color", color),
+            entry(solverSwitch(9), "dungeon_puzzles.solvers[Ice Path]"),
         )))
         addAll(module("Architect Draft", emptyList(), listOf(entry("Announce Draft", "puzzle_timers.draft_announce")), Scope.SHARED))
         add(turnsOn("Architect Draft/Announce Draft", "puzzle_timers"))
@@ -510,7 +511,6 @@ internal object NoammSource : ConfigSource {
         )))
         addAll(module("Score Calculator", emptyList(), listOf(
             entry(listOf("HUD Element", "270 score Title", "300 score Title", "270 score message", "300 score message"), "dungeon_score"),
-            entry("Force Paul", "dungeon_score.paul"),
             entry("Hide in Boss", "dungeon_score.hide_in_boss"),
             entry("270 score Title", "dungeon_score.alert_s", eitherOn("Score Calculator", "270 score message")),
             entry("Title Message", "dungeon_score.message_s", plainText),
@@ -548,12 +548,12 @@ internal object NoammSource : ConfigSource {
             entry("Secret Waypoints", "secret_waypoints"),
             entry("Mode", "secret_waypoints.filled", Converters.index(listOf(true, false, true))),
             entry("Line Width", "secret_waypoints.line_width", Converters.num),
-            entry("Chest Waypoints", "secret_waypoints.chests"),
-            entry("Item Waypoints", "secret_waypoints.items"),
-            entry("Bat Waypoints", "secret_waypoints.bats"),
-            entry("Essence Waypoints", "secret_waypoints.essence"),
-            entry("Redstone Key Waypoints", "secret_waypoints.redstone_keys"),
-            entry("Lever Waypoints", "secret_waypoints.levers"),
+            entry("Chest Waypoints", "secret_waypoints.secrets[Chests]"),
+            entry("Item Waypoints", "secret_waypoints.secrets[Items]"),
+            entry("Bat Waypoints", "secret_waypoints.secrets[Bats]"),
+            entry("Essence Waypoints", "secret_waypoints.secrets[Wither Essence]"),
+            entry("Redstone Key Waypoints", "secret_waypoints.secrets[Redstone Keys]"),
+            entry("Lever Waypoints", "secret_waypoints.secrets[Levers]"),
             entry("Chest Color", "secret_waypoints.chest_color", color),
             entry("Item Color", "secret_waypoints.item_color", color),
             entry("Bat Color", "secret_waypoints.bat_color", color),
@@ -591,7 +591,7 @@ internal object NoammSource : ConfigSource {
         )))
         addAll(module("Dungeon Map", emptyList(), listOf(
             entry("Box Wither Doors", "dungeon_highlights"),
-            entry("Box Wither Doors", "dungeon_highlights.door_highlight"),
+            entry("Box Wither Doors", "dungeon_highlights.highlights[Wither and Blood Doors]"),
             tinted(listOf("No Key Color", "No Key Color "), "dungeon_highlights.locked_door_color"),
             tinted(listOf("Has Key Color", "Has Key Color "), "dungeon_highlights.openable_door_color"),
         ), Scope.SHARED))
@@ -600,21 +600,21 @@ internal object NoammSource : ConfigSource {
             entry("Mimic ESP", "mimic_detector.trapped_chests"),
             tinted("Mimic ESP Color", "mimic_detector.trapped_color"),
         ), Scope.SHARED))
-        addAll(module("Star Mob ESP", listOf("dungeon_highlights", "dungeon_highlights.highlight_starred"), listOf(
-            entry("Highlight Bats", "dungeon_highlights.highlight_bats"),
+        addAll(module("Star Mob ESP", listOf("dungeon_highlights", "dungeon_highlights.highlights[Starred Mobs and Fels]"), listOf(
+            entry("Highlight Bats", "dungeon_highlights.highlights[Secret Bats]"),
             tinted("Star Mob Color", "dungeon_highlights.starred_color"),
             tinted("Bat Color", "dungeon_highlights.bat_color"),
         ), Scope.SHARED))
         addAll(module("Door Keys", emptyList(), listOf(
             entry(listOf("Wither Key", "Blood Key"), "dungeon_highlights"),
-            entry("Wither Key", "dungeon_highlights.highlight_keys", eitherOn("Door Keys", "Blood Key")),
+            entry("Wither Key", "dungeon_highlights.highlights[Dropped Keys]", eitherOn("Door Keys", "Blood Key")),
             tinted("Wither Key Color", "dungeon_highlights.key_color"),
             tinted("Blood Key Color", "dungeon_highlights.blood_key_color"),
         ), Scope.SHARED))
         add(replacedWhile("Door Keys", listOf("Wither Key", "Blood Key"), "dungeon_highlights"))
         addAll(module("Door ESP", emptyList(), listOf(
             entry("Blood rush doors", "dungeon_highlights"),
-            entry("Blood rush doors", "dungeon_highlights.door_highlight"),
+            entry("Blood rush doors", "dungeon_highlights.highlights[Wither and Blood Doors]"),
             tinted("No Key Color ", "dungeon_highlights.locked_door_color"),
             tinted("Has Key Color ", "dungeon_highlights.openable_door_color"),
         ), Scope.SHARED))
@@ -642,14 +642,14 @@ internal object NoammSource : ConfigSource {
             entry("Spawn Timer", "king_relics.relic_spawn_timer"),
             entry("Place Timer", "king_relics.relic_pbs"),
         )))
-        addAll(module("Simon Says", listOf("device_solvers", "device_solvers.simon_says"), listOf(
+        addAll(module("Simon Says", listOf("device_solvers", "device_solvers.solvers[Simon Says]"), listOf(
             entry("Block Wrong Clicks", "device_solvers.simon_block_wrong"),
-            tinted("First Color", "device_solvers.simon_next_color"),
-            tinted("Second Color", "device_solvers.simon_second_color"),
-            tinted("Other Color", "device_solvers.simon_later_color"),
+            tinted("First Color", "device_solvers.next_color"),
+            tinted("Second Color", "device_solvers.second_color"),
+            tinted("Other Color", "device_solvers.later_color"),
         ), Scope.SHARED))
-        addAll(module("Arrow Align", listOf("device_solvers", "device_solvers.arrow_align")))
-        addAll(module("I4 Helper", listOf("device_solvers", "device_solvers.arrows_device"), listOf(
+        addAll(module("Arrow Align", listOf("device_solvers", "device_solvers.solvers[Arrow Align]")))
+        addAll(module("I4 Helper", listOf("device_solvers", "device_solvers.solvers[Arrows Device]"), listOf(
             tinted("Target Color", "device_solvers.arrows_target_color"),
             tinted(listOf("Complate Color", "Complete Color"), "device_solvers.arrows_marked_color"),
         ), Scope.SHARED))
@@ -765,10 +765,9 @@ internal object NoammSource : ConfigSource {
             entry("tank", "dungeon_class_colors.tank_color", color),
         )))
         addAll(module("Click Gui", emptyList(), listOf(entry("Accent Color", "gsm_settings.accent_color", color))))
-        addAll(module("Chat", emptyList(), listOf(
-            entry("Ctrl Click to Copy", "chat_tools"),
-            entry("Ctrl Click to Copy", "chat_tools.copy_ctrl_click"),
-        )))
+        addAll(module("Chat", emptyList(), listOf(entry("Ctrl Click to Copy", "chat_tools"))))
+        add(joined("Chat/Ctrl Click to Copy", "chat_tools.copy_ctrl_click"))
+        add(joined(DORMANT + "Chat/Ctrl Click to Copy", "chat_tools.copy_ctrl_click"))
         addAll(module("Enchant Colors", "enchant_colors", listOf(
             entry("Levels as Numbers", "enchant_colors.arabic_levels"),
             entry("Bold Max Level", "enchant_colors.bold_perfect"),
@@ -847,7 +846,8 @@ internal object NoammSource : ConfigSource {
             )))
         }
 
-        addAll(module("Arrow Fix", "arrow_fix"))
+        add(turnsOn("Arrow Fix", "client_tweaks"))
+        add(joined("Arrow Fix", "client_tweaks.arrow_fix"))
         addAll(module("Block Overlay", "block_overlay", listOf(
             entry("Mode", "block_overlay.style", Converters.index(listOf("outline", "filled", "both"))),
             entry("Fill Color", "block_overlay.fill_color", color),
@@ -867,12 +867,12 @@ internal object NoammSource : ConfigSource {
                 listOf("Hide Fire Overlay", "Hide Water Overlay", "Hide Block Overlay", "Disable Blindness", "Disable Nausea"),
                 "no_render",
             ),
-            entry("Hide Fire Overlay", "no_render.fire_overlay"),
-            entry("Hide Water Overlay", "no_render.water_overlay"),
-            entry("Hide Block Overlay", "no_render.in_wall_overlay"),
-            entry("Disable Blindness", "no_render.blindness"),
-            entry("Disable Blindness", "no_render.darkness"),
-            entry("Disable Nausea", "no_render.nausea"),
+            entry("Hide Fire Overlay", "no_render.overlays[Fire]"),
+            entry("Hide Water Overlay", "no_render.overlays[Underwater]"),
+            entry("Hide Block Overlay", "no_render.overlays[In Wall]"),
+            entry("Disable Blindness", "no_render.overlays[Blindness]"),
+            entry("Disable Blindness", "no_render.overlays[Darkness]"),
+            entry("Disable Nausea", "no_render.overlays[Nausea and Portal Wobble]"),
         ), Scope.SHARED))
         add(joined("Camera", "client_tweaks.camera", offWithModule))
         for (cameraTweak in listOf("Camera/Disable Front Camera", "Camera/Custom Camera Distance")) {
@@ -881,19 +881,19 @@ internal object NoammSource : ConfigSource {
         }
         addAll(module("Render Optimizer", emptyList(), listOf(
             entry(listOf("Hide Falling Blocks", "Hide Lightning Bolts", "Hide Dead Mobs", "Hide XP Orbs", "Hide Fire On Entities"), "no_render"),
-            entry("Hide Falling Blocks", "no_render.falling_blocks"),
-            entry("Hide Lightning Bolts", "no_render.lightning"),
-            entry("Hide Dead Mobs", "no_render.dying_mobs"),
-            entry("Hide XP Orbs", "no_render.exp_orbs"),
-            entry("Hide Fire On Entities", "no_render.entity_fire"),
+            entry("Hide Falling Blocks", "no_render.world[Falling Blocks]"),
+            entry("Hide Lightning Bolts", "no_render.world[Lightning]"),
+            entry("Hide Dead Mobs", "no_render.world[Dying Mobs]"),
+            entry("Hide XP Orbs", "no_render.world[Exp Orbs]"),
+            entry("Hide Fire On Entities", "no_render.world[Fire on Entities]"),
             entry("Hide Non Star Mob's Nametag", "dungeon_cleanup.hide_non_star_nametags"),
         ), Scope.SHARED))
         add(turnsOn("Render Optimizer/Hide Non Star Mob's Nametag", "dungeon_cleanup"))
-        addAll(module("Hide Recipe Book", listOf("no_render", "no_render.recipe_book_button")))
+        addAll(module("Hide Recipe Book", listOf("no_render", "no_render.menus[Recipe Book Button]")))
         addAll(module("Tweaks", emptyList(), listOf(
             entry(listOf("Hide Recipe Book", "Hide Hotbar Tooltips"), "no_render"),
-            entry("Hide Recipe Book", "no_render.recipe_book_button"),
-            entry("Hide Hotbar Tooltips", "no_render.held_item_name"),
+            entry("Hide Recipe Book", "no_render.menus[Recipe Book Button]"),
+            entry("Hide Hotbar Tooltips", "no_render.overlays[Held Item Name]"),
         ), Scope.SHARED))
         addAll(module("Inventory Search", "container_search", listOf(
             entry("Search Lore", "container_search.search_lore"),
@@ -976,10 +976,12 @@ internal object NoammSource : ConfigSource {
             entry("Display Options/Pet Level", "pet_hud.show_level"),
         )))
         addAll(module("Pet Display", emptyList(), listOf(entry("Highlight Active pet", "pet_extras.active_highlight")), Scope.SHARED))
-        addAll(module("Player HUD", emptyList(), listOf(
-            entry(actionBarStats.map { "Elements/$it" }, "actionbar_hud"),
-            entry(actionBarStats.map { "Hide from Actionbar/$it" }, "actionbar_hud", hiddenWhileShownAsHud),
-        )))
+        for (stat in actionBarStats) {
+            addAll(STATUS_BAR_SECTIONS.rules("Player HUD/Elements/$stat", listOf("bars[Stats Text]")).map { it.copy(whenPaths = listOf("Player HUD")) })
+        }
+        for (stat in actionBarStats) {
+            add(joined("Player HUD/Hide from Actionbar/$stat", "status_bars.hide[Action Bar Stats]", hiddenWhileShownAsHud, listOf("Player HUD")))
+        }
         add(turnsOn("Arrow Poison", "quiver_hud"))
         addAll(module("Arrow Poison", "quiver_hud.arrow_poison"))
         addAll(module("Scoreboard", "custom_scoreboard", listOf(

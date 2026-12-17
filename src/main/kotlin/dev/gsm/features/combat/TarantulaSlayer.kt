@@ -1,6 +1,5 @@
 package dev.gsm.features.combat
 
-import dev.gsm.core.config.Setting
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.combat.SlayerBossLogic.EggSac
 import dev.gsm.features.combat.SlayerBossLogic.Family
@@ -14,14 +13,14 @@ import java.util.UUID
 
 internal class TarantulaSlayer(
     active: () -> Boolean,
-    private val eggSacHits: Setting<Boolean>,
-    private val hatchlingAlert: Setting<Boolean>,
+    private val eggSacHits: () -> Boolean,
+    private val hatchlingAlert: () -> Boolean,
 ) : SlayerFightPart(active, setOf(SkyBlockIsland.SPIDERS_DEN, SkyBlockIsland.CRIMSON_ISLE)) {
     private var eggSac: EggSac? = null
     private val seenEggSacs = mutableSetOf<UUID>()
 
     override fun chat(plain: String) {
-        if (hatchlingAlert.value && SlayerBossLogic.isHatchlingWarning(plain)) {
+        if (hatchlingAlert() && SlayerBossLogic.isHatchlingWarning(plain)) {
             PopupManager.banner("boss invulnerable", "kill the hatchlings", accentColor = EGG_SAC_COLOR,
                 durationMs = 2_000, tag = "slayer_hatchlings")
         }
@@ -29,7 +28,7 @@ internal class TarantulaSlayer(
 
     override fun mechanicsScanned(scan: SlayerFight.BossScan) {
         if (scan.family != Family.TARANTULA) return
-        if (!eggSacHits.value) {
+        if (!eggSacHits()) {
             eggSac = null
             return
         }

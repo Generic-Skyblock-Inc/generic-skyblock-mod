@@ -1,5 +1,5 @@
 import {
-  argb, as, finite, hud as hudValue, isObject, keyName, mouseName, SKIP,
+  argb, as, CHAT_TOOL_SECTIONS, finite, hud as hudValue, isObject, keyName, mouseName, sectionRules, SKIP,
   type Convert, type Reading, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 import type { PortableData, PortableHotkey, PortableInventoryButton } from "../setups.ts";
@@ -97,6 +97,11 @@ const bound: Convert = (v) => {
   const name = gsmKey(v);
   return name === undefined ? SKIP : name !== UNBOUND;
 };
+
+const unlessChatToolsOn: Convert = (v, source, context) =>
+  source.get("copy-chat.copy-chat") === true || bound(source.get("fixes.peek-chat"), source, context) === true
+    ? SKIP
+    : as.whenOn(as.bool, false)(v, source, context);
 
 const onlyWhileShiftHeld: Convert = (v) => {
   const name = gsmKey(v);
@@ -245,11 +250,12 @@ const onlyParts = (from: string, feature: string, kept: string[], dropped: strin
 const COMMISSION_WAYPOINT_PARTS = ["dwarven", "glacite", "emissaries", "base_camp", "highlight_progress"];
 
 const rules: Rule[] = [
-  ...both("copy-chat.copy-chat", "chat_tools", "copy_right_click"),
+  r("copy-chat.copy-chat", "chat_tools"),
+  { from: "copy-chat.copy-chat", to: "chat_tools.copy_right_click", merge: "combine" },
   ...boundKey("fixes.peek-chat", "chat_tools", "peek_key"),
   r("fixes.peek-chat-scroll", "chat_tools.peek_scroll"),
-  r("chat-links.image-enabled", "chat_image_preview"),
-  r("chat-links.allowed-hosts", "chat_image_preview.hosts", as.text),
+  ...sectionRules(CHAT_TOOL_SECTIONS, "chat-links.image-enabled", ["image_preview"], as.bool, unlessChatToolsOn),
+  r("chat-links.allowed-hosts", "chat_tools.image_hosts", as.text),
   r("auto-completions.warp-complete", "command_completions"),
   r("quick-commands.dh", "shortcuts", as.ifTrue(true)),
   r("quick-commands.dh", "shortcuts.warp_commands", as.ifTrue(true)),
@@ -257,15 +263,15 @@ const rules: Rule[] = [
 
   r("carnival.bombs-solver", "carnival", as.ifTrue(true)),
   r("carnival.bombs-solver", "carnival.fruit_solver"),
-  ...both("diana.ancestral-spade", "diana", "spade_guess"),
-  ...both("diana.nearby-waypoints", "diana", "burrow_waypoints"),
+  ...both("diana.ancestral-spade", "diana", "burrows[Spade Guess]"),
+  ...both("diana.nearby-waypoints", "diana", "burrows[Burrow Waypoints]"),
   r("diana.ancestral-teleport", "diana.warp_key", key),
   ...onlyParts("composter.no-more-noises", "composter_menu", ["mute_composter_sounds"], ["overlay"]),
 
-  ...both("fixes.hide-potion-effects-hud", "no_render", "status_effects"),
-  ...both("fixes.hide-mob-effects", "no_render", "inventory_effects"),
-  ...both("fixes.disable-hurt-cam", "no_render", "hurt_cam"),
-  ...both("fixes.hide-recipe-book", "no_render", "recipe_book_button"),
+  ...both("fixes.hide-potion-effects-hud", "no_render", "overlays[Status Effect Icons]"),
+  ...both("fixes.hide-mob-effects", "no_render", "menus[Effects in Inventory]"),
+  ...both("fixes.disable-hurt-cam", "no_render", "overlays[Hurt Cam]"),
+  ...both("fixes.hide-recipe-book", "no_render", "menus[Recipe Book Button]"),
 
   ...both("missing-enchantments.enabled", "tooltip_info", "missing_enchants"),
   r("missing-enchantments.show-missing-enchantments", "tooltip_info.missing_on_shift", onlyWhileShiftHeld),

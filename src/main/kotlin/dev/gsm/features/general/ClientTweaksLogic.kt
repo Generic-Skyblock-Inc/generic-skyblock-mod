@@ -1,5 +1,6 @@
 package dev.gsm.features.general
 
+import dev.gsm.util.stripFormatting
 import kotlin.math.roundToLong
 
 internal object ClientTweaksLogic {
@@ -17,6 +18,9 @@ internal object ClientTweaksLogic {
         preset.fixedTicks ?: customTicks.roundToLong().coerceIn(0L, 23_999L)
 
     fun cameraDistance(vanilla: Float, distance: Double): Float = (vanilla * distance / VANILLA_CAMERA_DISTANCE).toFloat()
+
+    fun isShortbow(lore: List<String>): Boolean =
+        lore.any { stripFormatting(it).trim().startsWith("Shortbow:", ignoreCase = true) }
 }
 
 internal enum class TimePreset(val label: String, val fixedTicks: Long?) {

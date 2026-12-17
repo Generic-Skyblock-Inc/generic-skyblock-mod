@@ -1,18 +1,20 @@
 package dev.gsm.features.events
 
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
+import java.util.UUID
 
 internal object HoppityChat {
     enum class Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY, MYTHIC, DIVINE }
 
     sealed interface Message {
         data class EggFound(val meal: HoppityLogic.Meal?) : Message
-        data class RabbitFound(val name: String, val rarity: Rarity) : Message
+        data class RabbitFound(val name: String, val rarity: Rarity?) : Message
         data class NewRabbit(val reward: String) : Message
         data class Duplicate(val chocolate: Long) : Message
         data object CallStarted : Message
@@ -22,7 +24,7 @@ internal object HoppityChat {
 
     private val mealNames = HoppityLogic.Meal.entries.joinToString("|") { it.displayName }
     private val eggFound = Regex("""HOPPITY'S HUNT You found a (?:Chocolate ($mealNames) Egg(?: [^\r\n]+)?|Hitman Egg)!""")
-    private val rabbitFound = Regex("""HOPPITY'S HUNT You found (.+) \((COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE)\)!""")
+    private val rabbitFound = Regex("""HOPPITY'S HUNT You found (?!an? )(.+?)(?: \((COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE)\))?!""")
     private val newRabbit = Regex("""NEW RABBIT! (.+)""")
     private val duplicate = Regex("""DUPLICATE RABBIT! \+(\d{1,3}(?:,\d{3})*) Chocolate""")
     private val callStarted = Regex("""✆ Hoppity ✆.*""")
@@ -37,7 +39,9 @@ internal object HoppityChat {
             }
             return Message.EggFound(meal)
         }
-        rabbitFound.matchEntire(line)?.let { return Message.RabbitFound(it.groupValues[1], Rarity.valueOf(it.groupValues[2])) }
+        rabbitFound.matchEntire(line)?.let { match ->
+            return Message.RabbitFound(match.groupValues[1], match.groups[2]?.value?.let(Rarity::valueOf))
+        }
         newRabbit.matchEntire(line)?.let { return Message.NewRabbit(it.groupValues[1].trim()) }
         duplicate.matchEntire(line)?.let { match ->
             return SkyBlockNumbers.parseGroupedLong(match.groupValues[1])?.let(Message::Duplicate)
@@ -94,7 +98,9 @@ internal object HoppityChat {
 
         private fun eggLabel(): String? = egg?.let { "${it.meal?.displayName?.lowercase() ?: "hitman"} egg" }
 
-        private fun rabbitLabel(): String? = rabbit?.let { "${it.name} (${it.rarity.name.lowercase()})" }
+        private fun rabbitLabel(): String? = rabbit?.let { found ->
+            found.name + found.rarity?.let { " (${it.name.lowercase()})" }.orEmpty()
+        }
 
         private fun reset() {
             egg = null
@@ -177,4 +183,7 @@ internal object HoppityChat {
     private const val COMPACT_WAIT_MS = 1_500L
 }
 
-internal class HoppitySummaryStore(path: Path) : JsonStore<HoppityChat.Summary?>(path, "gsm-hoppity-", HoppityChat.Summary.serializer(), null)
+internal class HoppitySummaryStore(path: Path) : JsonStore<HoppityChat.Summary?>(path, "gsm-hoppity-", HoppityChat.Summary.serializer(), null) {
+    constructor(paths: GsmPaths, uuid: UUID, profile: String) :
+        this(paths.profileFile(uuid.toString(), profile, "hoppity", "hoppity", paths.resolveFile(paths.hoppitySummaryFile)))
+}

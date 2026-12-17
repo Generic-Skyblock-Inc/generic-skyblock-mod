@@ -272,9 +272,9 @@ internal class DragonFight {
         const val UNKNOWN_PLACE = 13
         const val ESSENCE = 5
         const val SUPERIOR_ESSENCE = 10
-        val dragonHp = Regex("""Dragon HP: ([\d,]+) ❤""")
+        val dragonHp = Regex("""Dragon HP: ([\d,]+) [❤\uE010]""")
         val yourDamage = Regex("""Your Damage: ([\d,.]+)""")
-        val tabDamage = Regex("""^\s*(.+): ([\d.]+[kM]?)❤$""")
+        val tabDamage = Regex("""^\s*(.+): ([\d.]+[kM]?)[❤\uE010]$""")
     }
 }
 

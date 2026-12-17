@@ -14,6 +14,7 @@ import dev.gsm.features.general.configimport.PortableHotkey
 import dev.gsm.features.general.configimport.PortableInventoryButton
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SACK_SECTIONS
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
@@ -132,18 +133,18 @@ internal object SkyOceanSource : ConfigSource {
         addAll(SACK_SECTIONS.rules("chat.enableSackNotification", listOf("chat_items")))
         add(r("chat.sackNotificationItems", "sacks.items", commaList, listOf("chat.enableSackNotification")))
 
-        add(r("slayer.enableBlazeHighlight", "slayer.attunement_highlights"))
+        add(r("slayer.enableBlazeHighlight", "slayer.inferno[Attunement Highlights]"))
         add(turnsOn("slayer.enableBlazeHighlight", "slayer"))
-        add(r("slayer.highlightOwnBoss", "slayer.highlight_boss"))
+        add(r("slayer.highlightOwnBoss", "slayer.highlights[Boss]"))
         add(turnsOn("slayer.highlightOwnBoss", "slayer"))
-        add(r("slayer.highlightMini", "slayer.highlight_miniboss"))
+        add(r("slayer.highlightMini", "slayer.highlights[Minibosses]"))
         add(turnsOn("slayer.highlightMini", "slayer"))
-        add(r("slayer.highlightBigBoys", "slayer.highlight_big_boys", { _, src, _ -> src["slayer.highlightMini"] == true }))
+        add(r("slayer.highlightBigBoys", "slayer.highlights[Big Boys]", { _, src, _ -> src["slayer.highlightMini"] == true }))
 
         add(r("fishing.enableTrophyNumbers", "trophy_fish_tracker.compact_chat"))
         add(turnsOn("fishing.enableTrophyNumbers", "trophy_fish_tracker"))
         add(r("fishing.lavaReplacement", "lava_replacement"))
-        add(r("fishing.fixBobber", "fishing_extras.fix_bobber"))
+        add(Rule("fishing.fixBobber", "fishing_extras.extras[Lava Bobber Fix]", merge = RuleMerge.COMBINE))
         add(turnsOn("fishing.fixBobber", "fishing_extras"))
         add(r("fishing.bobberTime", "bobber_timer"))
         add(r("fishing.bobberTime", "bobber_timer.bobber_timer", Converters.ifTrue(true)))
@@ -175,7 +176,7 @@ internal object SkyOceanSource : ConfigSource {
         add(r("foraging.galatea.muteThePhantoms", "galatea.silence_phantoms"))
         add(turnsOn("foraging.galatea.muteThePhantoms", "galatea"))
 
-        addAll(PEST_SECTIONS.rules("garden.pestWarning", listOf("pest_warning")))
+        addAll(PEST_SECTIONS.rules("garden.pestWarning", listOf("alerts[High Pest Count]")))
         add(r("garden.deskPestHighlight", "garden_menus.desk_pest_highlight"))
         add(turnsOn("garden.deskPestHighlight", "garden_menus"))
 
@@ -239,16 +240,16 @@ internal object SkyOceanSource : ConfigSource {
         add(r("hotkeys.enabled", "command_hotkeys"))
 
         for (path in listOf("environmental.hideLightning", "misc.hideLightning")) {
-            add(r(path, "no_render.lightning"))
+            add(r(path, "no_render.world[Lightning]"))
             add(turnsOn(path, "no_render"))
         }
-        add(r("misc.hideEntityFire", "no_render.entity_fire"))
+        add(r("misc.hideEntityFire", "no_render.world[Fire on Entities]"))
         add(turnsOn("misc.hideEntityFire", "no_render"))
-        add(r("misc.hideImplosions", "no_render.explosions"))
+        add(r("misc.hideImplosions", "no_render.particles[Explosions]"))
         add(turnsOn("misc.hideImplosions", "no_render"))
-        add(r("misc.transparentArmorSelf", "no_render.own_armor", fullyTransparent))
+        add(r("misc.transparentArmorSelf", "no_render.players[Own Armor]", fullyTransparent))
         add(turnsOn("misc.transparentArmorSelf", "no_render", fullyTransparent))
-        add(r("misc.transparentArmorOthers", "no_render.others_armor", fullyTransparent))
+        add(r("misc.transparentArmorOthers", "no_render.players[Other Players Armor]", fullyTransparent))
         add(turnsOn("misc.transparentArmorOthers", "no_render", fullyTransparent))
         add(r("misc.previousServer", "previous_servers.warn_rejoin"))
         add(turnsOn("misc.previousServer", "previous_servers"))

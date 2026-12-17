@@ -7,7 +7,7 @@ internal object SlayerParsers {
     enum class Message { STARTED, SLAIN, COCOONED, ENDED }
     data class Quest(val boss: String, val progress: String?, val phase: Phase)
 
-    private val boss = Regex("""(?:Revenant Horror|Atoned Horror|Tarantula Broodfather|Conjoined Brood|Sven Packmaster|Voidgloom Seraph|Inferno Demonlord|Riftstalker Bloodfiend|Bloodfiend)(?: (?:VI|IV|V|III|II|I))?""")
+    private val boss = Regex("""(?:Revenant Horror|Atoned Horror|Tarantula Broodfather|Conjoined Brood|Sven Packmaster|Packmaster Soul|Voidgloom Seraph|Inferno Demonlord|Riftstalker Bloodfiend|Bloodfiend)(?: (?:VI|IV|V|III|II|I))?""")
     private val progress = Regex("""(?:\([\d,.]+[kKmM]?\s*/\s*[\d,.]+[kKmM]?\)\s*Combat (?:XP|Xp)|[\d,.]+[kKmM]?\s*/\s*[\d,.]+[kKmM]?\s*(?:Combat (?:XP|Xp)|Kills?)|(?:Combat (?:XP|Xp)|Kills?):\s*[\d,.]+[kKmM]?\s*/\s*[\d,.]+[kKmM]?)""")
 
     fun scoreboard(raw: List<String>): Quest? {

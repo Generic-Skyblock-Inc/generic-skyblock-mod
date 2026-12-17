@@ -6,15 +6,15 @@ A sub setting only works in SBA while its feature is on.
 
 ## Bars and stat texts
 
-HEALTH_BAR: mapped -> status_bars, status_bars.show_health, status_bars.health (position)
-MANA_BAR: mapped -> status_bars, status_bars.show_mana, status_bars.mana (position)
-HEALTH_TEXT: mapped -> actionbar_hud (position not mapped: three SBA texts, one gsm row)
-MANA_TEXT: mapped -> actionbar_hud
-DEFENCE_TEXT: mapped -> actionbar_hud
-OVERFLOW_MANA: newly mapped -> actionbar_hud, only while MANA_TEXT is on (gsm shows overflow inside the mana number, no own position or color)
-SPEED_PERCENTAGE: mapped -> status_bars.show_speed, status_bars.speed (position). setting only, does not switch status_bars on
-HIDE_FOOD_ARMOR_BAR: mapped -> status_bars.hide_vanilla (works only with status_bars on)
-HIDE_HEALTH_BAR: mapped -> status_bars.hide_vanilla (works only with status_bars on)
+HEALTH_BAR: mapped -> status_bars, status_bars.bars "Health", status_bars.health (position)
+MANA_BAR: mapped -> status_bars, status_bars.bars "Mana", status_bars.mana (position)
+HEALTH_TEXT: mapped -> status_bars, status_bars.bars "Stats Text" and hide "Action Bar Stats" (position not mapped: three SBA texts, one gsm row). other bars are cleared only when no SBA bar is on
+MANA_TEXT: mapped -> same as HEALTH_TEXT
+DEFENCE_TEXT: mapped -> same as HEALTH_TEXT
+OVERFLOW_MANA: newly mapped -> same as HEALTH_TEXT, only while MANA_TEXT is on (gsm shows overflow inside the mana number, no own position or color)
+SPEED_PERCENTAGE: mapped -> status_bars.bars "Speed", status_bars.speed (position). setting only, does not switch status_bars on
+HIDE_FOOD_ARMOR_BAR: mapped -> status_bars.hide "Vanilla Bars" (works only with status_bars on)
+HIDE_HEALTH_BAR: mapped -> status_bars.hide "Vanilla Bars" (works only with status_bars on)
 HEALTH_BAR.CHANGE_BAR_COLOR_WITH_POTIONS, bar and text colors, rift options, text icons: not mapped: gsm bars have fixed colors and no such options
 SKELETON_BAR: not mapped: no skeleton helmet bone bar in gsm
 HEALTH_UPDATES: not mapped: no health change text in gsm

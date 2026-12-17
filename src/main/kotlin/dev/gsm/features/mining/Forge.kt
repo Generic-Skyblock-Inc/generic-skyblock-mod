@@ -57,7 +57,7 @@ internal object Forge : Feature(
     }
 
     private val forge = MiningSuiteLogic.ForgeTracker()
-    private val reminderTimer = ForgeLogic.ReminderTimer()
+    private val reminderTimers = ProfileReminderTimers()
     private var forgeDeadlines: Map<Int, Long> = emptyMap()
     private var ticks = 0
 
@@ -91,12 +91,13 @@ internal object Forge : Feature(
                 put(slot.number, deadline)
             }
         }
-        if (forgeReadyAlerts.value && ForgeLogic.hasForgeSection(lines) && ReminderSchedule.ensureLoaded()) {
+        val reminders = if (forgeReadyAlerts.value && ForgeLogic.hasForgeSection(lines)) ReminderSchedule.writableFor(lines) else null
+        if (reminders != null) {
             val wallNow = System.currentTimeMillis()
-            val existing = ReminderSchedule.book.all().filter(ReminderParsers.ContainerKind.FORGE::owns)
+            val existing = reminders.book.all().filter(ReminderParsers.ContainerKind.FORGE::owns)
             val synced = ForgeLogic.syncTabSlots(existing, forge.slots, wallNow)
-            if (ReminderSchedule.book.replaceGroup(ReminderParsers.ContainerKind.FORGE.idPrefix, synced)) {
-                ReminderSchedule.save()
+            if (reminders.book.replaceGroup(ReminderParsers.ContainerKind.FORGE.idPrefix, synced)) {
+                reminders.save()
             }
             if (ready.isNotEmpty()) announceDueReminders()
         }
@@ -104,17 +105,18 @@ internal object Forge : Feature(
 
     private fun announceDueReminders() {
         if (!forgeReadyAlerts.value) {
-            reminderTimer.reset()
+            reminderTimers.reset()
             return
         }
         if (!GsmMod.skyBlock.inSkyBlock) return
+        val profile = ReminderSchedule.profileKey ?: return
         val now = System.currentTimeMillis()
         val dueItems = ReminderSchedule.due(now, ReminderParsers.ContainerKind.FORGE::owns)
-            .map(ForgeLogic::itemName)
+            ?.map(ForgeLogic::itemName) ?: return
         val busy = viewingForgeScreen() ||
             (skipWhenBusy.value && ForgeLogic.isBusy(GsmMod.skyBlock.island, DungeonState.runFinished))
         val delayMs = reminderDelay.value.toLong().coerceAtLeast(1L) * 60_000L
-        val items = reminderTimer.dueToAnnounce(dueItems, now, delayMs, busy) ?: return
+        val items = reminderTimers.dueToAnnounce(profile, dueItems, now, delayMs, busy) ?: return
         val summary = ForgeLogic.formatReadyItems(items)
         PopupManager.toast("Forge Ready", summary, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = REMINDER_TAG)
         ClientFeedback.sendComponent(buildReminderMessage(summary))
@@ -172,9 +174,18 @@ internal object Forge : Feature(
 
     private fun clear() {
         clearTab()
-        reminderTimer.reset()
+        reminderTimers.reset()
     }
 
     private const val REMINDER_CHECK_TICKS = 20
     private const val REMINDER_TAG = "forge:reminder"
+}
+
+internal class ProfileReminderTimers {
+    private val timers = HashMap<String, ForgeLogic.ReminderTimer>()
+
+    fun dueToAnnounce(profile: String, dueItems: List<String>, now: Long, delayMs: Long, busy: Boolean): List<String>? =
+        timers.getOrPut(profile) { ForgeLogic.ReminderTimer() }.dueToAnnounce(dueItems, now, delayMs, busy)
+
+    fun reset() = timers.clear()
 }

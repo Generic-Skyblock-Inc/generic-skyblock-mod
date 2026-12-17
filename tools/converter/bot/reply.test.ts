@@ -30,7 +30,7 @@ test("a small conversion puts the share code in the message", async () => {
   const reply = buildReply(outcome, DEFAULT_WINDOW);
   withinDiscordLimits(reply);
   const code = reply.content.match(/GSM1:[A-Za-z0-9+/=]+/)![0];
-  assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(code.slice(5), "base64")).toString()), { v: 1, config: { dungeon_map: { enabled: true } } });
+  assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(code.slice(5), "base64")).toString()), { v: 1, config: { dungeon_map: { enabled: true }, _defaults: 1 } });
   assert.deepEqual(reply.files.map((f) => f.name), ["config.json"]);
   assert.match(reply.content, /odin-config\.json\*\*: Odin/);
 });

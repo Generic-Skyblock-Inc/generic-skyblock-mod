@@ -18,6 +18,7 @@ import dev.gsm.features.economy.ItemValueEstimator
 import dev.gsm.features.economy.ItemValueRules
 import dev.gsm.features.inventory.EnchantRepo
 import dev.gsm.features.inventory.itemlist.RepoItemStacks
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -178,15 +179,9 @@ internal object ProfileItemStacks {
                         .joinToString(" ") { it.replaceFirstChar(Char::titlecase) }
                 }
                 val prefix = if (ultimate) "§d§l" else "§9"
-                "$prefix$clean ${romanNumeral(lvl)}"
+                "$prefix$clean ${SkyBlockNumbers.romanLevel(lvl)}"
             }
         }
-    }
-
-    private fun romanNumeral(value: Int): String = when (value) {
-        1 -> "I"; 2 -> "II"; 3 -> "III"; 4 -> "IV"; 5 -> "V"
-        6 -> "VI"; 7 -> "VII"; 8 -> "VIII"; 9 -> "IX"; 10 -> "X"
-        else -> value.toString()
     }
 
     internal fun petRepoId(pet: PetStats, index: NeuRepoIndex?): String? {

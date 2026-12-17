@@ -30,7 +30,7 @@ import net.minecraft.world.phys.AABB
 @GsmFeature
 internal object Mirrorverse : Feature(
     "mirrorverse", "Mirrorverse", "dance room, parkour routes and crafting room mirror", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val parkourRoutes = toggle("mirrorverse_waypoints", "Parkour Routes", true)
         .describedAs("marks the lava maze, upside down and turbulator blocks")

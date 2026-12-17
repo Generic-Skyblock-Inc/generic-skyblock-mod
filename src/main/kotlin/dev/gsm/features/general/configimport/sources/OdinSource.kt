@@ -13,6 +13,7 @@ import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
 import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
+import dev.gsm.features.general.configimport.STATUS_BAR_SECTIONS
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
 import dev.gsm.features.general.configimport.SourceValues
@@ -234,38 +235,38 @@ internal object OdinSource : ConfigSource {
 
     private val rawRules: List<Rule> = buildList {
         addAll(module("Puzzle Solvers", "dungeon_puzzles", listOf(
-            entry("Water Board Solver", "dungeon_puzzles.water_board"),
+            entry("Water Board Solver", "dungeon_puzzles.solvers[Water Board]"),
             entry("Optimized Solutions", "dungeon_puzzles.water_optimized"),
-            entry(listOf("Water Tracer", "Show Tracer"), "dungeon_puzzles.water_tracer"),
-            entry("Tracer Color First", "dungeon_puzzles.water_first_color", color),
-            entry("Tracer Color Second", "dungeon_puzzles.water_second_color", color),
-            entry("TP Maze Solver", "dungeon_puzzles.tp_maze"),
-            entry("Color for one", "dungeon_puzzles.tp_maze_one_color", color),
-            entry("Color for multiple", "dungeon_puzzles.tp_maze_many_color", color),
+            entry(listOf("Water Tracer", "Show Tracer"), "dungeon_puzzles.lines[Next Lever]"),
+            entry("Tracer Color First", "dungeon_puzzles.do_now_color", color),
+            entry("Tracer Color Second", "dungeon_puzzles.do_next_color", color),
+            entry("TP Maze Solver", "dungeon_puzzles.solvers[Teleport Maze]"),
+            entry("Color for one", "dungeon_puzzles.do_now_color", color),
+            entry("Color for multiple", "dungeon_puzzles.do_next_color", color),
             entry("Color for visited", "dungeon_puzzles.tp_maze_visited_color", color),
-            entry("Maze Tracer", "dungeon_puzzles.tp_maze_tracer"),
-            entry("Tracer Color", "dungeon_puzzles.tp_maze_tracer_color", color),
-            entry("Ice Fill Solver", "dungeon_puzzles.ice_fill"),
-            entry("Ice Fill Color", "dungeon_puzzles.ice_fill_color", color),
+            entry("Maze Tracer", "dungeon_puzzles.lines[Best Pad]"),
+            entry("Tracer Color", "dungeon_puzzles.do_now_color", color),
+            entry("Ice Fill Solver", "dungeon_puzzles.solvers[Ice Fill]"),
+            entry("Ice Fill Color", "dungeon_puzzles.do_now_color", color),
             entry("Use Optimized Patterns", "dungeon_puzzles.ice_fill_optimized"),
-            entry("Blaze Solver", "dungeon_puzzles.blaze"),
-            entry("Blaze Solver Next Line", "dungeon_puzzles.blaze_line"),
+            entry("Blaze Solver", "dungeon_puzzles.solvers[Blaze]"),
+            entry("Blaze Solver Next Line", "dungeon_puzzles.lines[Second Blaze]"),
             entry(listOf("Blaze Solver Line", "Blaze Solver Lines"), "dungeon_puzzles.blaze_count", Converters.num),
-            entry("First Color", "dungeon_puzzles.next_color", color),
-            entry("Second Color", "dungeon_puzzles.second_color", color),
+            entry("First Color", "dungeon_puzzles.do_now_color", color),
+            entry("Second Color", "dungeon_puzzles.do_next_color", color),
             entry("Other Color", "dungeon_puzzles.other_color", color),
             entry("Send Complete", "dungeon_puzzles.blaze_done_party"),
-            entry("Creeper Beams Solver", "dungeon_puzzles.creeper_beams"),
-            entry("Beams Style", "dungeon_puzzles.creeper_beams_filled", filledStyle),
-            entry("Beams Tracer", "dungeon_puzzles.beams_tracer"),
-            entry("Weirdos Solver", "dungeon_puzzles.three_weirdos"),
-            entry("Weirdos Correct Color", "dungeon_puzzles.weirdos_color", color),
-            entry("Quiz Solver", "dungeon_puzzles.quiz"),
-            entry("Quiz Color", "dungeon_puzzles.quiz_color", color),
-            entry("Boulder Solver", "dungeon_puzzles.boulder"),
+            entry("Creeper Beams Solver", "dungeon_puzzles.solvers[Creeper Beams]"),
+            entry("Beams Style", "dungeon_puzzles.filled_boxes", filledStyle),
+            entry("Beams Tracer", "dungeon_puzzles.lines[Next Lantern]"),
+            entry("Weirdos Solver", "dungeon_puzzles.solvers[Three Weirdos]"),
+            entry("Weirdos Correct Color", "dungeon_puzzles.do_now_color", color),
+            entry("Quiz Solver", "dungeon_puzzles.solvers[Quiz]"),
+            entry("Quiz Color", "dungeon_puzzles.do_now_color", color),
+            entry("Boulder Solver", "dungeon_puzzles.solvers[Boulder]"),
             entry("Show All Boulder Clicks", "dungeon_puzzles.boulder_all"),
-            entry("Boulder Style", "dungeon_puzzles.boulder_filled", filledStyle),
-            entry("Boulder Color", "dungeon_puzzles.boulder_color", color),
+            entry("Boulder Style", "dungeon_puzzles.filled_boxes", filledStyle),
+            entry("Boulder Color", "dungeon_puzzles.do_now_color", color),
         )))
         add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers", whenPaths = listOf("Puzzle Solvers")))
         add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers.puzzle_times"))
@@ -273,22 +274,22 @@ internal object OdinSource : ConfigSource {
         add(Rule("Puzzle Solvers/Draft prompt", "puzzle_timers.draft_prompt"))
         addAll(module("Puzzle HUD", "puzzle_timers", listOf(entry("Show Player Names", "puzzle_timers.show_players"))))
 
-        addAll(module("Simon Says", listOf("device_solvers", "device_solvers.simon_says"), listOf(
-            entry("First Color", "device_solvers.simon_next_color", color),
-            entry("Second Color", "device_solvers.simon_second_color", color),
-            entry("Third Color", "device_solvers.simon_later_color", color),
+        addAll(module("Simon Says", listOf("device_solvers", "device_solvers.solvers[Simon Says]"), listOf(
+            entry("First Color", "device_solvers.next_color", color),
+            entry("Second Color", "device_solvers.second_color", color),
+            entry("Third Color", "device_solvers.later_color", color),
             entry("Announce Progress", "device_solvers.simon_announce"),
             entry("Block Wrong Clicks", "device_solvers.simon_block_wrong"),
         )))
-        addAll(module("Arrow Align", listOf("device_solvers", "device_solvers.arrow_align")))
-        addAll(module("Arrows Device", listOf("device_solvers", "device_solvers.arrows_device"), listOf(
+        addAll(module("Arrow Align", listOf("device_solvers", "device_solvers.solvers[Arrow Align]")))
+        addAll(module("Arrows Device", listOf("device_solvers", "device_solvers.solvers[Arrows Device]"), listOf(
             entry("Marked Position", "device_solvers.arrows_marked_color", color),
             entry("Target Position", "device_solvers.arrows_target_color", color),
             entry("Device complete alert", "device_solvers.arrows_complete_alert"),
             entry("Show Aim Positions", "device_solvers.arrows_aims"),
-            entry("First Aim Position", "device_solvers.arrows_first_aim_color", color),
-            entry("Second Aim Position", "device_solvers.arrows_second_aim_color", color),
-            entry("Third Aim Position", "device_solvers.arrows_third_aim_color", color),
+            entry("First Aim Position", "device_solvers.next_color", color),
+            entry("Second Aim Position", "device_solvers.second_color", color),
+            entry("Third Aim Position", "device_solvers.later_color", color),
         )))
         addAll(module("Terminal Solver", "terminal_solvers", listOf(
             entry(listOf("Render type", "Mode"), "terminal_solvers.custom_gui", choice(mapOf("Odin" to false, "Normal" to false, "Custom GUI" to true))),
@@ -397,14 +398,14 @@ internal object OdinSource : ConfigSource {
             entry("Highlight Profitable", "chest_profit.croesus_profit"),
             entry("Include Essence", "chest_profit.count_essence"),
         )))
-        addAll(module("Door Highlight", listOf("dungeon_highlights", "dungeon_highlights.door_highlight", "dungeon_highlights.highlight_keys"), listOf(
+        addAll(module("Door Highlight", listOf("dungeon_highlights", "dungeon_highlights.highlights[Wither and Blood Doors]", "dungeon_highlights.highlights[Dropped Keys]"), listOf(
             entry("Door Highlight Color", "dungeon_highlights.locked_door_color", color),
             entry("Openable Door Color", "dungeon_highlights.openable_door_color", color),
             entry("Announce Key Spawn", "dungeon_highlights.key_toast"),
             entry("Wither Color", "dungeon_highlights.key_color", color),
             entry("Blood Color", "dungeon_highlights.blood_key_color", color),
         )))
-        addAll(module("Key Highlight", listOf("dungeon_highlights", "dungeon_highlights.highlight_keys"), listOf(
+        addAll(module("Key Highlight", listOf("dungeon_highlights", "dungeon_highlights.highlights[Dropped Keys]"), listOf(
             entry("Announce Key Spawn", "dungeon_highlights.key_toast"),
             entry("Wither Color", "dungeon_highlights.key_color", color),
             entry("Blood Color", "dungeon_highlights.blood_key_color", color),
@@ -422,7 +423,7 @@ internal object OdinSource : ConfigSource {
         add(Rule("Spring Boots", "dungeon_timer_huds", Converters.whenOn(whileShown("Spring Boots/Spring Boots"), true)))
         add(Rule("Spring Boots", "dungeon_timer_huds.spring_boots", whileShown("Spring Boots/Spring Boots")))
         addAll(module("Highlight", listOf("dungeon_highlights"), listOf(
-            entry("Highlight Starred Mobs", "dungeon_highlights.highlight_starred"),
+            entry("Highlight Starred Mobs", "dungeon_highlights.highlights[Starred Mobs and Fels]"),
             entry("Highlight color", "dungeon_highlights.starred_color", color),
             entry("Render Style", "dungeon_highlights.filled", filledStyle),
             entry("Hide non-starred names", "dungeon_cleanup.hide_non_star_nametags"),
@@ -468,7 +469,6 @@ internal object OdinSource : ConfigSource {
         addAll(module("Map Info", "dungeon_score", listOf(
             entry(listOf("300 Score Alert", "300 Score Title"), "dungeon_score.alert_s_plus"),
             entry(listOf("300 Score Alert", "Print Score Time"), "dungeon_score.alert_time"),
-            entry("Paul Settings", "dungeon_score.paul", choice(mapOf("Force Enable" to true, "Force Disable" to false))),
             entry("Disable in boss", "dungeon_score.hide_in_boss"),
         )))
         addAll(module("Mimic", "mimic_detector", listOf(
@@ -485,8 +485,8 @@ internal object OdinSource : ConfigSource {
         )))
         addAll(module("Room Clear", listOf("room_info", "room_info.room_cleared_alert")))
         add(Rule("Map Info/Room Secrets", "room_info", Converters.whenOn(odinHudEnabled, true), listOf("Map Info")))
-        addAll(module("Secrets Counter", "player_secrets"))
         add(Rule("Secrets Counter", "run_summary", Converters.ifTrue(true)))
+        add(Rule("Secrets Counter", "run_summary.player_secrets", Converters.ifTrue(true)))
         add(Rule("Secrets Counter", "run_summary.parts", Converters.ifTrue(listOf("Secrets per Player")), merge = RuleMerge.COMBINE))
         addAll(module("Secret Clicked", "secret_clicks", listOf(
             entry("Secret Boxes", "secret_clicks.secret_boxes"),
@@ -602,12 +602,12 @@ internal object OdinSource : ConfigSource {
             entry("Show Ping", "system_info_hud.show_ping"),
         )))
         addAll(module("Render Optimizer", "no_render", listOf(
-            entry("Hide Falling Blocks", "no_render.falling_blocks"),
-            entry("Hide Lightning", "no_render.lightning"),
-            entry("Hide Experience Orbs", "no_render.exp_orbs"),
-            entry(listOf("Hide Death Animation", "Hide Dying Mobs"), "no_render.dying_mobs"),
-            entry("Hide Explosion Particles", "no_render.explosions"),
-            entry("Hide Fire Overlay", "no_render.fire_overlay"),
+            entry("Hide Falling Blocks", "no_render.world[Falling Blocks]"),
+            entry("Hide Lightning", "no_render.world[Lightning]"),
+            entry("Hide Experience Orbs", "no_render.world[Exp Orbs]"),
+            entry(listOf("Hide Death Animation", "Hide Dying Mobs"), "no_render.world[Dying Mobs]"),
+            entry("Hide Explosion Particles", "no_render.particles[Explosions]"),
+            entry("Hide Fire Overlay", "no_render.overlays[Fire]"),
         )))
         addAll(module("Temporary Waypoints", "waypoints", listOf(
             entry(listOf("From Party Chat", "From All Chat"), "waypoints.read_chat", whileAnyOn("Temporary Waypoints", "From Party Chat", "From All Chat")),
@@ -646,7 +646,7 @@ internal object OdinSource : ConfigSource {
             entry("Bind set key", "slot_binding.bind_key", key),
             entry(listOf("Bind Color", "Line Color"), "slot_binding.bound_color", color),
         )))
-        addAll(module("Player Display", "actionbar_hud"))
+        addAll(STATUS_BAR_SECTIONS.rules("Player Display", listOf("bars[Stats Text]", "hide[Action Bar Stats]")))
 
         addAll(hud("Dungeon Map", "Dungeon Map", "dungeon_map.map_hud"))
         addAll(hud("Map Info", "Full Hud", "dungeon_score.position"))

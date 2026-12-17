@@ -1,5 +1,6 @@
 package dev.gsm.features.inventory
 
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatInteger
 import dev.gsm.util.formatShortDuration
 import net.minecraft.ChatFormatting
@@ -11,7 +12,7 @@ internal object StackingEnchantProgress {
     data class EnchantDef(val id: String, val label: String, val counterKey: String, val unit: String, val thresholds: IntArray)
     data class Progress(val label: String, val nextLevel: Int, val current: Long, val target: Long, val unit: String) {
         fun format(): String {
-            return "${label.lowercase(Locale.ROOT)} ${romanLevel(nextLevel)}: ${formatInteger(current)}/${formatInteger(target)} $unit"
+            return "${label.lowercase(Locale.ROOT)} ${SkyBlockNumbers.romanLevel(nextLevel)}: ${formatInteger(current)}/${formatInteger(target)} $unit"
         }
     }
 
@@ -24,10 +25,6 @@ internal object StackingEnchantProgress {
         EnchantDef("absorb", "Absorb", "absorb_logs_chopped", "logs", intArrayOf(0, 1_000, 5_000, 25_000, 100_000, 250_000, 1_000_000, 2_500_000, 10_000_000, 25_000_000)),
         EnchantDef("toxophilite", "Toxophilite", "toxophilite_combat_xp", "combat xp", intArrayOf(0, 50_000, 100_000, 250_000, 500_000, 1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000)),
     ).associateBy { it.id }
-
-    private val roman = arrayOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
-
-    fun romanLevel(level: Int): String = roman.getOrNull(level) ?: level.toString()
 
     fun read(custom: CompoundTag): List<Progress> {
         val enchants = custom.getCompound("enchantments").orElse(null) ?: return emptyList()

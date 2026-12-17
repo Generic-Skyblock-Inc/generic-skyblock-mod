@@ -285,10 +285,9 @@ internal object SpiritLeap : Feature(
             ClientFeedback.sendActionbar("cant leap to ${entry.name}")
             return
         }
-        val player = Minecraft.getInstance().player ?: return
-        if (screen.menu !== player.containerMenu || !screen.menu.carried.isEmpty) return
+        if (screen.menu !== Minecraft.getInstance().player?.containerMenu) return
         val head = screen.chestSlots().getOrNull(slot)?.takeIf { it.isActive }?.let(heads::forSlot) ?: return
         if (head.status != LeapStatus.READY || !head.name.equals(entry.name, ignoreCase = true)) return
-        ContainerOverlays.clickSlot(screen, slot, OverlayButton.LEFT)
+        ContainerOverlays.middleClickSlot(screen, slot)
     }
 }

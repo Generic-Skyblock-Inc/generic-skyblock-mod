@@ -1,5 +1,10 @@
+const DEFAULTS_REVISION = 1;
+
+const withDefaultsRevision = (config: Record<string, unknown>): Record<string, unknown> => ({ ...config, _defaults: DEFAULTS_REVISION });
+
 export function shareJson(config: Record<string, unknown>, setups: Record<string, unknown> = {}): string {
-  return JSON.stringify(Object.keys(setups).length ? { v: 1, config, setups } : { v: 1, config });
+  const marked = withDefaultsRevision(config);
+  return JSON.stringify(Object.keys(setups).length ? { v: 1, config: marked, setups } : { v: 1, config: marked });
 }
 
 export async function shareCode(config: Record<string, unknown>, setups: Record<string, unknown> = {}): Promise<string> {
@@ -12,5 +17,5 @@ export async function shareCode(config: Record<string, unknown>, setups: Record<
 }
 
 export function configFile(config: Record<string, unknown>): string {
-  return JSON.stringify(config, null, 2) + "\n";
+  return JSON.stringify(withDefaultsRevision(config), null, 2) + "\n";
 }

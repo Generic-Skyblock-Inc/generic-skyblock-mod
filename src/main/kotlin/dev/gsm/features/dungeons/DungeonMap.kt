@@ -55,21 +55,26 @@ internal object DungeonMap : Feature(
     private val showScoreFooter = toggle("show_score_footer", "Score Footer", true)
     private val showPlayerArrows = toggle("show_player_arrows", "Player Arrows", true)
     private val showRoomLabels = toggle("show_room_labels", "Room Labels", true)
-    private val roomText = dropdown("room_text", "Room Text", RoomTextMode.entries.map { it.label }, RoomTextMode.NAME_AND_SECRETS.label)
+    private val roomText = dropdown(
+        "room_text", "Room Text", RoomTextMode.entries.map { it.label }, RoomTextMode.NAME_AND_SECRETS.label,
+        visibleWhen = { showRoomLabels.value },
+    )
     private val hideInBoss = toggle("hide_in_boss", "Hide in Boss")
-    private val bossPeekKey = keybind("boss_peek_key", "Hold to Show in Boss")
+    private val bossPeekKey = keybind("boss_peek_key", "Hold to Show in Boss", visibleWhen = { hideInBoss.value })
     private val backgroundAlpha = slider("background_alpha", "Background Opacity", 0.72, 0.2..0.95)
     private val showBorder = toggle("show_border", "Border", true)
     private val showCheckmarks = toggle("show_checkmarks", "Checkmarks", true)
-    private val checkmarkScale = slider("checkmark_scale", "Checkmark Size", 1.0, 0.5..2.0)
-    private val roomTextScale = slider("room_text_scale", "Room Text Size", 1.0, 0.5..1.5)
+    private val checkmarkScale = slider("checkmark_scale", "Checkmark Size", 1.0, 0.5..2.0, visibleWhen = { showCheckmarks.value })
+    private val roomTextScale = slider("room_text_scale", "Room Text Size", 1.0, 0.5..1.5, visibleWhen = { showRoomLabels.value })
     private val doorWidth = slider("door_width", "Door Width", 0.38, 0.2..0.7)
     private val markerScale = group("Players") { slider("marker_scale", "Marker Size", 1.0, 0.5..2.0) }
     private val playerHeads = group("Players") { toggle("player_heads", "Player Heads", true) }
     private val playerNames = group("Players") {
         dropdown("player_names", "Player Names", PlayerNameMode.entries.map { it.label }, PlayerNameMode.HOLDING_LEAP.label)
     }
-    private val nameScale = group("Players") { slider("name_scale", "Name Size", 1.0, 0.5..2.0) }
+    private val nameScale = group("Players") {
+        slider("name_scale", "Name Size", 1.0, 0.5..2.0, visibleWhen = { playerNames.value != PlayerNameMode.NEVER.label })
+    }
     private val classColoredNames = group("Players") { toggle("class_colored_names", "Class Colored Names") }
     private val selfColor = group("Players") { color("self_color", "You", 0xFFFFFF) }
     private val teammateColor = group("Players") { color("teammate_color", "Teammates", 0x9BD9F5) }
@@ -152,10 +157,9 @@ internal object DungeonMap : Feature(
         val inBoss = DungeonState.progress?.bossEntered == true
         trackRooms(level, player, inBoss)
         val stack = player.inventory.getItem(MAP_SLOT)
-        val id = if (stack.`is`(Items.FILLED_MAP)) stack.get(DataComponents.MAP_ID) else null
+        val id = (if (stack.`is`(Items.FILLED_MAP)) stack.get(DataComponents.MAP_ID) else null) ?: cachedMap?.id
         val map = id?.let(level::getMapData)
         if (id == null || map == null) {
-            if (!inBoss) clearMap()
             updatePlayers(emptyList())
             return
         }

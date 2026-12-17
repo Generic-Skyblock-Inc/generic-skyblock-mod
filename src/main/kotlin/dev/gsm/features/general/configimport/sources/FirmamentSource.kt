@@ -1,6 +1,7 @@
 package dev.gsm.features.general.configimport.sources
 
 import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.features.general.configimport.CHAT_TOOL_SECTIONS
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
@@ -11,6 +12,7 @@ import dev.gsm.features.general.configimport.PortableHotkey
 import dev.gsm.features.general.configimport.PortableInventoryButton
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
@@ -127,6 +129,11 @@ internal object FirmamentSource : ConfigSource {
     private val bound: Convert = { v, _, _ ->
         val name = gsmKey(v)
         if (name == null) SKIP else name != UNBOUND
+    }
+
+    private val unlessChatToolsOn: Convert = { v, source, context ->
+        if (source["copy-chat.copy-chat"] == true || bound(source["fixes.peek-chat"], source, context) == true) SKIP
+        else Converters.whenOn(Converters.bool, false)(v, source, context)
     }
 
     private val onlyWhileShiftHeld: Convert = { v, _, _ ->
@@ -324,11 +331,12 @@ internal object FirmamentSource : ConfigSource {
     private val commissionWaypointParts = listOf("dwarven", "glacite", "emissaries", "base_camp", "highlight_progress")
 
     override val rules: List<Rule> = buildList {
-        addAll(both("copy-chat.copy-chat", "chat_tools", "copy_right_click"))
+        add(r("copy-chat.copy-chat", "chat_tools"))
+        add(Rule("copy-chat.copy-chat", "chat_tools.copy_right_click", merge = RuleMerge.COMBINE))
         addAll(boundKey("fixes.peek-chat", "chat_tools", "peek_key"))
         add(r("fixes.peek-chat-scroll", "chat_tools.peek_scroll"))
-        add(r("chat-links.image-enabled", "chat_image_preview"))
-        add(r("chat-links.allowed-hosts", "chat_image_preview.hosts", Converters.text))
+        addAll(CHAT_TOOL_SECTIONS.rules("chat-links.image-enabled", listOf("image_preview"), Converters.bool, unlessChatToolsOn))
+        add(r("chat-links.allowed-hosts", "chat_tools.image_hosts", Converters.text))
         add(r("auto-completions.warp-complete", "command_completions"))
         add(r("quick-commands.dh", "shortcuts", Converters.ifTrue(true)))
         add(r("quick-commands.dh", "shortcuts.warp_commands", Converters.ifTrue(true)))
@@ -336,15 +344,15 @@ internal object FirmamentSource : ConfigSource {
 
         add(r("carnival.bombs-solver", "carnival", Converters.ifTrue(true)))
         add(r("carnival.bombs-solver", "carnival.fruit_solver"))
-        addAll(both("diana.ancestral-spade", "diana", "spade_guess"))
-        addAll(both("diana.nearby-waypoints", "diana", "burrow_waypoints"))
+        addAll(both("diana.ancestral-spade", "diana", "burrows[Spade Guess]"))
+        addAll(both("diana.nearby-waypoints", "diana", "burrows[Burrow Waypoints]"))
         add(r("diana.ancestral-teleport", "diana.warp_key", key))
         addAll(onlyParts("composter.no-more-noises", "composter_menu", listOf("mute_composter_sounds"), listOf("overlay")))
 
-        addAll(both("fixes.hide-potion-effects-hud", "no_render", "status_effects"))
-        addAll(both("fixes.hide-mob-effects", "no_render", "inventory_effects"))
-        addAll(both("fixes.disable-hurt-cam", "no_render", "hurt_cam"))
-        addAll(both("fixes.hide-recipe-book", "no_render", "recipe_book_button"))
+        addAll(both("fixes.hide-potion-effects-hud", "no_render", "overlays[Status Effect Icons]"))
+        addAll(both("fixes.hide-mob-effects", "no_render", "menus[Effects in Inventory]"))
+        addAll(both("fixes.disable-hurt-cam", "no_render", "overlays[Hurt Cam]"))
+        addAll(both("fixes.hide-recipe-book", "no_render", "menus[Recipe Book Button]"))
 
         addAll(both("missing-enchantments.enabled", "tooltip_info", "missing_enchants"))
         add(r("missing-enchantments.show-missing-enchantments", "tooltip_info.missing_on_shift", onlyWhileShiftHeld))

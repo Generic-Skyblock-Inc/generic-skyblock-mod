@@ -1,6 +1,7 @@
 package dev.gsm.core.skyblock
 
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.LegacyText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 
@@ -74,8 +75,7 @@ internal class PetTracker {
         while (offset < text.length && visible <= index) {
             if (text[offset] == '§' && offset + 1 < text.length) {
                 val code = text[offset + 1].lowercaseChar()
-                val paletteIndex = "0123456789abcdef".indexOf(code)
-                if (paletteIndex >= 0) color = ColorUtil.withAlpha(legacyColors[paletteIndex], 0xFF)
+                LegacyText.rgb(code)?.let { color = ColorUtil.withAlpha(it, 0xFF) }
                 if (code == 'r') color = null
                 offset += 2
             } else {
@@ -90,9 +90,5 @@ internal class PetTracker {
         val manualSwap = Regex("""You (?<action>summoned|despawned) your (?:\[Lvl (?<level>\d+)] )?(?<name>.+?)(?: ✦)?!""")
         val autopetSwap = Regex("""Autopet equipped your \[Lvl (?<level>\d+)] (?:\[\d+✦] )?(?<name>.+?)(?: ✦)?!(?: VIEW RULE(?: \(\d+\))?)?""")
         val tabPet = Regex("""\[Lvl (?<level>\d+(?:,\d{3})*)] (?:\[\d+✦] )?(?<name>.+?)(?: ✦)?""")
-        val legacyColors = intArrayOf(
-            0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
-            0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
-        )
     }
 }

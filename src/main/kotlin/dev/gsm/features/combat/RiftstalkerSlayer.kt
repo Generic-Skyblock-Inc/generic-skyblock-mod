@@ -15,13 +15,13 @@ import java.util.Locale
 
 internal class RiftstalkerSlayer(
     active: () -> Boolean,
-    private val holyIceAlert: Setting<Boolean>,
+    private val holyIceAlert: () -> Boolean,
     private val holyIceDelay: Setting<Double>,
-    private val killerSprings: Setting<Boolean>,
+    private val killerSprings: () -> Boolean,
 ) : SlayerFightPart(active, setOf(SkyBlockIsland.RIFT)) {
     private val ichorHighlight = Highlight(Shape.SKULL) { ICHOR_COLOR.takeIf { enabled } }
     private val steakHighlight = Highlight(Shape.NAMETAG) { STEAK_COLOR.takeIf { enabled } }
-    private val killerSpringHighlight = Highlight(Shape.SKULL) { KILLER_SPRING_COLOR.takeIf { enabled && killerSprings.value } }
+    private val killerSpringHighlight = Highlight(Shape.SKULL) { KILLER_SPRING_COLOR.takeIf { enabled && killerSprings() } }
 
     private var vampirePhases = emptySet<Mechanic>()
     private val holyIce = SlayerBossLogic.HolyIce()
@@ -45,7 +45,7 @@ internal class RiftstalkerSlayer(
             }
         }
         twinclawsSeconds = twinclaws
-        if (holyIce.update(Mechanic.TWINCLAWS in phases, scan.now, holyIceDelay.value.toLong()) && holyIceAlert.value) {
+        if (holyIce.update(Mechanic.TWINCLAWS in phases, scan.now, holyIceDelay.value.toLong()) && holyIceAlert()) {
             PopupManager.banner("holy ice", "twinclaws incoming", accentColor = HOLY_ICE_COLOR, durationMs = 1_500,
                 sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_holy_ice")
         }
@@ -53,7 +53,7 @@ internal class RiftstalkerSlayer(
             if (stand.distanceToSqr(position) > MECHANIC_RANGE * MECHANIC_RANGE) continue
             when (SlayerFight.skullMechanic(stand)) {
                 Mechanic.ICHOR -> scan.highlights[stand] = ichorHighlight
-                Mechanic.KILLER_SPRING -> if (killerSprings.value) scan.highlights[stand] = killerSpringHighlight
+                Mechanic.KILLER_SPRING -> if (killerSprings()) scan.highlights[stand] = killerSpringHighlight
                 else -> Unit
             }
         }

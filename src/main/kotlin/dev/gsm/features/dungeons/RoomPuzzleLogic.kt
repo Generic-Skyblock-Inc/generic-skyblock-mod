@@ -17,7 +17,7 @@ internal object RoomPuzzleLogic {
     private val puzzleCores = mapOf(
         RoomPuzzle.BOULDER to listOf(-1129249963, 1047612794, 1280589896, -609854937),
         RoomPuzzle.CREEPER_BEAMS to listOf(1264110624, 866773091, -1655263707),
-        RoomPuzzle.ICE_FILL to listOf(-1871216735, 72131612, -1404774853),
+        RoomPuzzle.ICE_FILL to listOf(-1871216735, 72131612, -1404774853, -1936614296, 1408903757, 1631109472),
         RoomPuzzle.TELEPORT_MAZE to listOf(799715466),
         RoomPuzzle.WATER_BOARD to listOf(379499781, -1229365170, -589525429),
     ).flatMap { (puzzle, cores) -> cores.map { it to puzzle } }.toMap()

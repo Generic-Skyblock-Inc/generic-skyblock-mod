@@ -16,7 +16,7 @@ internal object ScathaLogic {
     }
 
     private val nameplate = Regex("""\[Lv\d+]\h.*?\b(Stoneworm|Worm|Scatha)\h+[\d,.]+[kM]?(?:/[\d,.]+[kM]?)?❤""")
-    private val petDrop = Regex("""PET DROP! Scatha(?: \(\+\d+%? ?✯ Magic Find\))?""")
+    private val petDrop = Regex("""PET DROP! Scatha(?: \(\+\d+%? ?[✯\uE01A] Magic Find\))?""")
 
     fun isSpawnMessage(raw: String): Boolean = cleanText(raw) == "You hear the sound of something approaching..."
 

@@ -5,6 +5,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockCalculator
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatRemaining
@@ -136,16 +137,18 @@ internal object CakeLogic {
     data class CenturyCake(val stat: String, val durationMs: Long)
 
     private val newYearCakeClaimed = Regex("""You claimed a New Year Cake!""")
-    private val newYearCakeItem = Regex("""New Year Cake \(Year (\d{1,5})\)""")
-    private val newYearCakePurchase = Regex("""You purchased New Year Cake \(Year (\d{1,5})\) for .+ coins!""")
+    private val newYearCakeItem = Regex("""New Year Cake \(Year ([\d,]+)\)""")
+    private val newYearCakePurchase = Regex("""You purchased New Year Cake \(Year ([\d,]+)\) for .+ coins!""")
     private val centuryCake = Regex("""(?:Big )?Yum! You (?:gain|refresh) \+?[\d.,]+\S*\s*(.+?) for (\d+) ?(hours|hour|h)!""")
     private val raffleLine = Regex("""^Century Raffle\s+[\d:]+$""")
 
     fun isNewYearCakeClaim(raw: String): Boolean = newYearCakeClaimed.matches(cleanText(raw))
 
-    fun newYearCakeYear(itemName: String): Int? = newYearCakeItem.matchEntire(cleanText(itemName))?.groupValues?.get(1)?.toIntOrNull()
+    fun newYearCakeYear(itemName: String): Int? =
+        newYearCakeItem.matchEntire(cleanText(itemName))?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)
 
-    fun purchasedNewYearCake(raw: String): Int? = newYearCakePurchase.matchEntire(cleanText(raw))?.groupValues?.get(1)?.toIntOrNull()
+    fun purchasedNewYearCake(raw: String): Int? =
+        newYearCakePurchase.matchEntire(cleanText(raw))?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)
 
     fun centuryCake(raw: String): CenturyCake? {
         val match = centuryCake.matchEntire(cleanText(raw)) ?: return null

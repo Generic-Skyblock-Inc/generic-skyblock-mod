@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gsmFeatures, gsmSetting, type Source } from "../engine.ts";
+import { gsmFeatures, gsmSetting, ruleTarget, type Source } from "../engine.ts";
 import { convertWith } from "../testing.ts";
 import { sbo } from "./sbo.ts";
 
@@ -21,12 +21,14 @@ const OPAQUE_PURPLE = 0xff9933cc | 0;
 test("sbo: every rule points at a gsm feature or setting", () => {
   const bad: string[] = [];
   for (const rule of sbo.rules) {
-    const [featureId, settingId] = rule.to.split(".", 2);
+    const { featureId, settingId, entry } = ruleTarget(rule.to);
     const feature = gsmFeatures.get(featureId);
+    const setting = gsmSetting(`${featureId}.${settingId}`);
     if (!feature) bad.push(`${rule.from} to ${rule.to}: no feature`);
     else if (!settingId && !feature.toggleable) bad.push(`${rule.from} to ${rule.to}: feature cannot be switched`);
-    else if (settingId && !gsmSetting(rule.to)) bad.push(`${rule.from} to ${rule.to}: no setting`);
-    else if (settingId && gsmSetting(rule.to)?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (settingId && !setting) bad.push(`${rule.from} to ${rule.to}: no setting`);
+    else if (setting?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (entry && !setting?.options?.includes(entry)) bad.push(`${rule.from} to ${rule.to}: no entry`);
   }
   assert.deepEqual(bad, []);
   assert.ok(sbo.label && sbo.where);
@@ -108,25 +110,19 @@ test("sbo: diana settings convert", () => {
     Trackers: { lootTracker: "event", mobTracker: "off" },
   }) });
   assert.deepEqual(result.config.diana, {
-    arrow_guess: false,
-    beacon: false,
-    burrow_waypoints: true,
+    alerts: ["Griffin Pet Warning", "Sphinx Answer"],
+    burrows: ["Burrow Waypoints", "Spade Guess"],
     enabled: true,
     guess_color: OPAQUE_PURPLE,
-    highlight_inquisitor: true,
+    hide: ["Spade Sounds"],
     inquisitor_color: 0xffffd600 | 0,
     mob_color: 0xffff5555 | 0,
-    mute_spade: true,
-    party_mob_waypoints: false,
+    rare_mobs: ["Popup", "Highlight", "Share Coordinates"],
     received_mob_types: ["Minos Inquisitor", "Manticore", "King Minos", "Sphinx"],
-    share_inquisitor_coords: true,
     shared_mob_types: ["Minos Inquisitor", "King Minos"],
-    show_loot: true,
-    spade_guess: true,
-    sphinx_answer: true,
     start_color: OPAQUE_GREEN,
+    tracker_lines: ["Loot"],
     treasure_color: 0xffffaa00 | 0,
-    use_spade_reminder: false,
     warps: ["hub", "wizard", "da", "castle"],
   });
   assert.deepEqual(result.config.waypoints, { enabled: true, beacon: false, color: 0xff00aaff | 0, read_chat: true });
@@ -143,14 +139,14 @@ test("sbo: switches gsm takes over point at the diana feature", () => {
     Burrows: { spadeGuess: true, arrowGuess: false, closeBurrowDetection: true, muteBuggedSpadeSounds: true },
     "Rare Mobs": { shareRareMob: true, receiveRareMob: true, HighlightRareMobs: true, sphinxSolver: true },
   }) });
-  assert.deepEqual(gsmSwitches(result, "spadeGuess"), ["diana", "diana.spade_guess"]);
+  assert.deepEqual(gsmSwitches(result, "spadeGuess"), ["diana", "diana.burrows[Spade Guess]"]);
   assert.deepEqual(gsmSwitches(result, "arrowGuess"), []);
-  assert.deepEqual(gsmSwitches(result, "closeBurrowDetection"), ["diana", "diana.burrow_waypoints"]);
-  assert.deepEqual(gsmSwitches(result, "muteBuggedSpadeSounds"), ["diana", "diana.mute_spade"]);
-  assert.deepEqual(gsmSwitches(result, "shareRareMob"), ["diana", "diana.share_inquisitor_coords"]);
-  assert.deepEqual(gsmSwitches(result, "receiveRareMob"), ["diana", "diana.party_mob_waypoints"]);
-  assert.deepEqual(gsmSwitches(result, "HighlightRareMobs"), ["diana", "diana.highlight_inquisitor"]);
-  assert.deepEqual(gsmSwitches(result, "sphinxSolver"), ["diana", "diana.sphinx_answer"]);
+  assert.deepEqual(gsmSwitches(result, "closeBurrowDetection"), ["diana", "diana.burrows[Burrow Waypoints]"]);
+  assert.deepEqual(gsmSwitches(result, "muteBuggedSpadeSounds"), ["diana", "diana.hide[Spade Sounds]"]);
+  assert.deepEqual(gsmSwitches(result, "shareRareMob"), ["diana", "diana.rare_mobs[Share Coordinates]"]);
+  assert.deepEqual(gsmSwitches(result, "receiveRareMob"), ["diana", "diana.rare_mobs[Waypoints from Party]"]);
+  assert.deepEqual(gsmSwitches(result, "HighlightRareMobs"), ["diana", "diana.rare_mobs[Highlight]"]);
+  assert.deepEqual(gsmSwitches(result, "sphinxSolver"), ["diana", "diana.alerts[Sphinx Answer]"]);
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.unmapped, []);
 });
@@ -161,8 +157,10 @@ test("sbo: switched off diana settings leave the gsm feature alone", () => {
     "Rare Mobs": { shareRareMob: false, sphinxSolver: false },
   }) });
   assert.deepEqual(result.config.diana, {
-    arrow_guess: false, burrow_waypoints: false, mute_spade: false, share_inquisitor_coords: false, spade_guess: false,
-    sphinx_answer: false,
+    alerts: ["Griffin Pet Warning"],
+    burrows: ["Beacon Line", "Use Spade Reminder"],
+    hide: [],
+    rare_mobs: ["Popup", "Highlight", "Waypoints from Party"],
   });
   assert.deepEqual(result.problems, []);
 });
@@ -171,13 +169,14 @@ test("sbo: the failure title is taken over only with the chain end title", () =>
   const titles = (showTitleWhenChainEnds: boolean, showTitleWhenFailure: boolean) =>
     convertWith(sbo, { [CONFIG]: config({ Burrows: { showTitleWhenChainEnds, showTitleWhenFailure } }) });
   const both = titles(true, true);
-  assert.deepEqual(both.config.diana, { use_spade_reminder: true });
-  assert.deepEqual(gsmSwitches(both, "showTitleWhenFailure"), ["diana.use_spade_reminder"]);
+  const allBurrows = ["Burrow Waypoints", "Spade Guess", "Arrow Guess", "Beacon Line", "Use Spade Reminder"];
+  assert.deepEqual(both.config.diana, { burrows: allBurrows });
+  assert.deepEqual(gsmSwitches(both, "showTitleWhenFailure"), ["diana.burrows[Use Spade Reminder]"]);
   const chainEndOnly = titles(true, false);
-  assert.deepEqual(chainEndOnly.config.diana, { use_spade_reminder: true });
+  assert.deepEqual(chainEndOnly.config.diana, { burrows: allBurrows });
   assert.deepEqual(gsmSwitches(chainEndOnly, "showTitleWhenFailure"), []);
   const failureOnly = titles(false, true);
-  assert.deepEqual(failureOnly.config.diana, { use_spade_reminder: false });
+  assert.deepEqual(failureOnly.config.diana, { burrows: ["Burrow Waypoints", "Spade Guess", "Arrow Guess", "Beacon Line"] });
   assert.deepEqual(gsmSwitches(failureOnly, "showTitleWhenFailure"), []);
   assert.deepEqual(failureOnly.unmapped, []);
 });
@@ -185,10 +184,12 @@ test("sbo: the failure title is taken over only with the chain end title", () =>
 test("sbo: spawn title times decide the rare mob popup", () => {
   const popup = (times: Record<string, unknown>) =>
     convertWith(sbo, { [CONFIG]: config({ "Rare Mobs": times }) }).config.diana;
-  assert.deepEqual(popup({ rareMobTitleFadeInTime: 0, rareMobTitleStayTime: 60, rareMobTitleFadeOutTime: 0 }), { inquisitor_alert: true });
-  assert.deepEqual(popup({ rareMobTitleFadeInTime: 0, rareMobTitleStayTime: 0, rareMobTitleFadeOutTime: 0 }), { inquisitor_alert: false });
-  assert.deepEqual(popup({ rareMobTitleFadeInTime: 5, rareMobTitleStayTime: 0, rareMobTitleFadeOutTime: 0 }), { inquisitor_alert: true });
-  assert.deepEqual(popup({ rareMobTitleStayTime: 0 }), { inquisitor_alert: false });
+  const shown = { rare_mobs: ["Popup", "Highlight", "Waypoints from Party"] };
+  const hidden = { rare_mobs: ["Highlight", "Waypoints from Party"] };
+  assert.deepEqual(popup({ rareMobTitleFadeInTime: 0, rareMobTitleStayTime: 60, rareMobTitleFadeOutTime: 0 }), shown);
+  assert.deepEqual(popup({ rareMobTitleFadeInTime: 0, rareMobTitleStayTime: 0, rareMobTitleFadeOutTime: 0 }), hidden);
+  assert.deepEqual(popup({ rareMobTitleFadeInTime: 5, rareMobTitleStayTime: 0, rareMobTitleFadeOutTime: 0 }), shown);
+  assert.deepEqual(popup({ rareMobTitleStayTime: 0 }), hidden);
   assert.equal(popup({ rareMobTitleStayTime: "long" }), undefined);
   assert.equal(popup({ rareMobTitleFadeInTime: 5 }), undefined);
 });
@@ -245,8 +246,11 @@ test("sbo: switched off subs count as off", () => {
   }) });
   const c = result.config;
   assert.deepEqual(c.diana, {
-    arrow_guess: false, enabled: true, mute_spade: false, party_mob_waypoints: false, share_inquisitor_coords: false, spade_guess: false,
-    sphinx_answer: true, use_spade_reminder: true,
+    alerts: ["Griffin Pet Warning", "Sphinx Answer"],
+    burrows: ["Burrow Waypoints", "Beacon Line", "Use Spade Reminder"],
+    enabled: true,
+    hide: [],
+    rare_mobs: ["Popup", "Highlight"],
   });
   assert.deepEqual(c.fishing_extras, { enabled: false });
   assert.deepEqual(c.chat_filter, { enabled: false });
@@ -264,7 +268,7 @@ test("sbo: switched off title and tracker subs count as off", () => {
     }),
     [OVERLAYS]: overlays({ "Diana Loot": at(640, 48), "Diana Mobs": at(30, 90) }),
   });
-  assert.deepEqual(result.config.diana, { use_spade_reminder: false });
+  assert.deepEqual(result.config.diana, { burrows: ["Burrow Waypoints", "Spade Guess", "Arrow Guess", "Beacon Line"] });
   assert.deepEqual(gsmSwitches(result, "showTitleWhenFailure"), []);
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.unmapped, []);
@@ -289,15 +293,14 @@ test("sbo: the old layout converts like the new one", () => {
   } });
   const c = result.config;
   assert.deepEqual(c.diana, {
-    burrow_waypoints: false,
+    burrows: ["Spade Guess", "Arrow Guess", "Beacon Line", "Use Spade Reminder"],
     enabled: true,
     guess_color: 0xff00f6ff | 0,
+    rare_mobs: ["Popup", "Highlight", "Share Coordinates", "Waypoints from Party"],
     received_mob_types: ["Manticore"],
-    share_inquisitor_coords: true,
     shared_mob_types: ["Minos Inquisitor", "Sphinx"],
-    show_loot: false,
-    spade_guess: true,
     start_color: OPAQUE_GREEN,
+    tracker_lines: [],
     warps: ["hub", "wizard", "da"],
   });
   assert.deepEqual(c.chat_filter, { enabled: true, hide: ["Ability cooldowns", "warping", "blocks in the way", "Autopet"] });
@@ -322,7 +325,7 @@ test("sbo: overlay positions carry over, defaults are skipped", () => {
   });
   assert.deepEqual(result.config.item_pickup_log, { hud: { x: 120, y: 300, scale: 1.5 } });
   assert.equal(result.config.fishing_extras, undefined);
-  assert.deepEqual(result.config.diana, { diana_hud: { x: 640, y: 48, scale: 0.8 }, show_loot: true });
+  assert.deepEqual(result.config.diana, { diana_hud: { x: 640, y: 48, scale: 0.8 }, tracker_lines: ["Loot"] });
   assert.equal(result.screenUsed, false);
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.setups, {});
@@ -332,8 +335,8 @@ test("sbo: the mob tracker position wins and a hidden tracker has none", () => {
   const positions = overlays({ pickuplog: at(5, 5), bobberOverlay: at(44, 66), "Diana Loot": at(640, 48), "Diana Mobs": at(30, 90) });
   const trackers = (lootTracker: string, mobTracker: string) =>
     convertWith(sbo, { [CONFIG]: config({ Trackers: { lootTracker, mobTracker } }), [OVERLAYS]: positions }).config;
-  assert.deepEqual(trackers("total", "event").diana, { diana_hud: { x: 30, y: 90 }, show_loot: true });
-  assert.deepEqual(trackers("off", "event").diana, { diana_hud: { x: 30, y: 90 }, show_loot: false });
+  assert.deepEqual(trackers("total", "event").diana, { diana_hud: { x: 30, y: 90 }, tracker_lines: ["Loot"] });
+  assert.deepEqual(trackers("off", "event").diana, { diana_hud: { x: 30, y: 90 }, tracker_lines: [] });
   const hidden = trackers("off", "off");
   assert.equal(hidden.diana, undefined);
   assert.equal(hidden.item_pickup_log, undefined);

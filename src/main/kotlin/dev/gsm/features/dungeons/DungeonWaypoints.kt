@@ -94,7 +94,7 @@ internal object DungeonWaypoints : Feature(
     }
     private val labels = group("Rendering") { toggle("labels", "Labels", true) }
     private val hideUsed = group("Rendering") { toggle("hide_used", "Hide Used Secret and Etherwarp Waypoints", true) }
-    private val labelScale = group("Rendering") { slider("label_scale", "Label Size", 1.0, 0.5..3.0) }
+    private val labelScale = group("Rendering") { slider("label_scale", "Label Size", 1.0, 0.5..3.0, visibleWhen = { labels.value }) }
     private val editHud = group("Rendering") {
         hud("edit_hud", "Edit Mode HUD", HudBounds(x = 8f, y = 260f), listOf("dwp edit: Normal (Admin)", "pack: default (4)"))
     }

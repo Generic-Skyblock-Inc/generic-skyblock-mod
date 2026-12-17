@@ -8,6 +8,7 @@ import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.PEST_SECTIONS
+import dev.gsm.features.general.configimport.PLOT_SECTIONS
 import dev.gsm.features.general.configimport.PortableData
 import dev.gsm.features.general.configimport.PortableHotkey
 import dev.gsm.features.general.configimport.PortableShortcut
@@ -142,14 +143,6 @@ internal object SkyblockerSource : ConfigSource {
     private val storageColumns: Convert = { perRow, _, _ ->
         finiteNumber(perRow)?.takeIf { it > 0.0 } ?: SKIP
     }
-    private val shardMobColors = listOf(
-        "hunting.moongladeMobs.hideonleafGlowColor" to "hideonleaf_color",
-        "hunting.moongladeMobs.shellwiseGlowColor" to "shellwise_color",
-        "hunting.moongladeMobs.coralotGlowColor" to "coralot_color",
-        "hunting.moongladeMobs.invisibugGlowColor" to "invisibug_color",
-        "hunting.torrhusMobs.hideonsunHighlightColor" to "hideonsun_color",
-        "hunting.torrhusMobs.blueJayHighlightColor" to "blue_jay_color",
-    )
     private const val FANCY_AUCTION_HOUSE = "uiAndVisuals.fancyAuctionHouse.enabled"
     private const val SECRET_WAYPOINTS = "dungeons.secretWaypoints.enableSecretWaypoints"
     private val alwaysShownWaypointTypes = listOf("Secret", "Etherwarp", "Move", "Look", "Block", "None")
@@ -625,9 +618,9 @@ internal object SkyblockerSource : ConfigSource {
     }
 
     private val statusBarRules: List<Rule> = listOf(
-        "health" to "show_health", "intelligence" to "show_mana", "defense" to "show_defense",
-        "experience" to "show_experience", "speed" to "show_speed", "air" to "show_air",
-    ).map { (bar, setting) -> r("statusBars.$bar.enabled", "status_bars.$setting") }
+        "health" to "Health", "intelligence" to "Mana", "defense" to "Defense",
+        "experience" to "Experience", "speed" to "Speed", "air" to "Air",
+    ).map { (bar, entry) -> joined("statusBars.$bar.enabled", "status_bars.bars[$entry]") }
 
     private val cryptsPlaceholder = Regex("\\[crypts]", RegexOption.IGNORE_CASE)
 
@@ -647,18 +640,18 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.leapOverlay.leapMessage", "spirit_leap.party_message", replacing("[name]", "{name}")))
         add(r("dungeons.leapOverlay.showMap", "spirit_leap.map_leap"))
 
-        add(r("dungeons.puzzleSolvers.solveTicTacToe", "dungeon_puzzles.tic_tac_toe"))
-        add(r("dungeons.puzzleSolvers.solveThreeWeirdos", "dungeon_puzzles.three_weirdos"))
-        add(r("dungeons.puzzleSolvers.creeperSolver", "dungeon_puzzles.creeper_beams"))
-        add(r("dungeons.puzzleSolvers.waterboardOneFlow", "dungeon_puzzles.water_board"))
-        add(r("dungeons.puzzleSolvers.previewWaterPath", "dungeon_puzzles.water_path"))
-        add(r("dungeons.puzzleSolvers.previewLeverEffects", "dungeon_puzzles.water_preview"))
-        add(r("dungeons.puzzleSolvers.blazeSolver", "dungeon_puzzles.blaze"))
-        add(r("dungeons.puzzleSolvers.solveBoulder", "dungeon_puzzles.boulder"))
-        add(r("dungeons.puzzleSolvers.solveIceFill", "dungeon_puzzles.ice_fill"))
-        add(r("dungeons.puzzleSolvers.solveSilverfish", "dungeon_puzzles.ice_path"))
-        add(r("dungeons.puzzleSolvers.solveTrivia", "dungeon_puzzles.quiz"))
-        add(r("dungeons.puzzleSolvers.solveTeleportMaze", "dungeon_puzzles.tp_maze"))
+        add(r("dungeons.puzzleSolvers.solveTicTacToe", "dungeon_puzzles.solvers[Tic Tac Toe]"))
+        add(r("dungeons.puzzleSolvers.solveThreeWeirdos", "dungeon_puzzles.solvers[Three Weirdos]"))
+        add(r("dungeons.puzzleSolvers.creeperSolver", "dungeon_puzzles.solvers[Creeper Beams]"))
+        add(r("dungeons.puzzleSolvers.waterboardOneFlow", "dungeon_puzzles.solvers[Water Board]"))
+        add(r("dungeons.puzzleSolvers.previewWaterPath", "dungeon_puzzles.lines[Water Path]"))
+        add(r("dungeons.puzzleSolvers.previewLeverEffects", "dungeon_puzzles.lines[Water Preview]"))
+        add(r("dungeons.puzzleSolvers.blazeSolver", "dungeon_puzzles.solvers[Blaze]"))
+        add(r("dungeons.puzzleSolvers.solveBoulder", "dungeon_puzzles.solvers[Boulder]"))
+        add(r("dungeons.puzzleSolvers.solveIceFill", "dungeon_puzzles.solvers[Ice Fill]"))
+        add(r("dungeons.puzzleSolvers.solveSilverfish", "dungeon_puzzles.solvers[Ice Path]"))
+        add(r("dungeons.puzzleSolvers.solveTrivia", "dungeon_puzzles.solvers[Quiz]"))
+        add(r("dungeons.puzzleSolvers.solveTeleportMaze", "dungeon_puzzles.solvers[Teleport Maze]"))
         for (k in listOf("solveTicTacToe", "solveThreeWeirdos", "creeperSolver", "waterboardOneFlow", "blazeSolver", "solveBoulder", "solveIceFill", "solveSilverfish", "solveTrivia", "solveTeleportMaze")) {
             add(r("dungeons.puzzleSolvers.$k", "dungeon_puzzles"))
         }
@@ -681,10 +674,10 @@ internal object SkyblockerSource : ConfigSource {
         ))))
         add(r("dungeons.terminals.blockIncorrectClicks", "terminal_solvers.block_wrong"))
 
-        add(r("dungeons.devices.solveSimonSays", "device_solvers.simon_says"))
-        add(r("dungeons.devices.solveLightsOn", "device_solvers.lights_on"))
-        add(r("dungeons.devices.solveArrowAlign", "device_solvers.arrow_align"))
-        add(r("dungeons.devices.solveTargetPractice", "device_solvers.arrows_device"))
+        add(r("dungeons.devices.solveSimonSays", "device_solvers.solvers[Simon Says]"))
+        add(r("dungeons.devices.solveLightsOn", "device_solvers.solvers[Lights On]"))
+        add(r("dungeons.devices.solveArrowAlign", "device_solvers.solvers[Arrow Align]"))
+        add(r("dungeons.devices.solveTargetPractice", "device_solvers.solvers[Arrows Device]"))
         for (k in listOf("solveSimonSays", "solveLightsOn", "solveArrowAlign", "solveTargetPractice")) add(r("dungeons.devices.$k", "device_solvers"))
 
         add(r("dungeons.terminalHud.enableTerminalHud", "terminal_progress"))
@@ -692,13 +685,13 @@ internal object SkyblockerSource : ConfigSource {
 
         add(r("dungeons.secretWaypoints.enableSecretWaypoints", "secret_waypoints"))
         add(r("dungeons.secretWaypoints.showSecretText", "secret_waypoints.labels"))
-        add(r("dungeons.secretWaypoints.enableChestWaypoints", "secret_waypoints.chests"))
-        add(r("dungeons.secretWaypoints.enableItemWaypoints", "secret_waypoints.items"))
-        add(r("dungeons.secretWaypoints.enableBatWaypoints", "secret_waypoints.bats"))
-        add(r("dungeons.secretWaypoints.enableWitherWaypoints", "secret_waypoints.essence"))
-        add(r("dungeons.secretWaypoints.enableRedstoneKeyWaypoints", "secret_waypoints.redstone_keys"))
-        add(r("dungeons.secretWaypoints.enableLeverWaypoints", "secret_waypoints.levers"))
-        add(r("dungeons.secretWaypoints.enableFairySoulWaypoints", "secret_waypoints.fairy_souls"))
+        add(r("dungeons.secretWaypoints.enableChestWaypoints", "secret_waypoints.secrets[Chests]"))
+        add(r("dungeons.secretWaypoints.enableItemWaypoints", "secret_waypoints.secrets[Items]"))
+        add(r("dungeons.secretWaypoints.enableBatWaypoints", "secret_waypoints.secrets[Bats]"))
+        add(r("dungeons.secretWaypoints.enableWitherWaypoints", "secret_waypoints.secrets[Wither Essence]"))
+        add(r("dungeons.secretWaypoints.enableRedstoneKeyWaypoints", "secret_waypoints.secrets[Redstone Keys]"))
+        add(r("dungeons.secretWaypoints.enableLeverWaypoints", "secret_waypoints.secrets[Levers]"))
+        add(r("dungeons.secretWaypoints.enableFairySoulWaypoints", "secret_waypoints.secrets[Fairy Souls]"))
         add(r("dungeons.secretWaypoints.adaptiveBoxSize", "secret_waypoints.adaptive_box_size"))
         add(r("dungeons.secretWaypoints.waypointType", "secret_waypoints.filled", Converters.map(mapOf(
             "WAYPOINT" to true, "HIGHLIGHT" to true, "OUTLINED_WAYPOINT" to true, "OUTLINED_HIGHLIGHT" to true, "OUTLINE" to false,
@@ -715,7 +708,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.princeMessage.sendPrinceMessage", "mimic_detector"))
         add(r("dungeons.princeMessage.sendPrinceMessage", "mimic_detector.party_chat", anyOn(*killMessages)))
         add(r("dungeons.batMessage.sendBatMessage", "mimic_detector.bat_alerts"))
-        add(r("dungeons.doorHighlight.enableDoorHighlight", "dungeon_highlights.door_highlight"))
+        add(r("dungeons.doorHighlight.enableDoorHighlight", "dungeon_highlights.highlights[Wither and Blood Doors]"))
 
         add(r("dungeons.dungeonScore.enableScoreHUD", "dungeon_score"))
         add(r("dungeons.dungeonScore.enableDungeonScore270Title", "dungeon_score.alert_s"))
@@ -739,12 +732,12 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.salvageHelper", "dungeon_item_helpers.salvage_highlight"))
         add(r("dungeons.sellableItemsHighlighter", "dungeon_item_helpers.sellable_highlight"))
         add(r("dungeons.bloodCampHelper", "blood_camp"))
-        add(r("dungeons.playerSecretsTracker", "player_secrets"))
         add(r("dungeons.playerSecretsTracker", "run_summary", Converters.ifTrue(true)))
+        add(r("dungeons.playerSecretsTracker", "run_summary.player_secrets", Converters.ifTrue(true)))
         add(joined("dungeons.playerSecretsTracker", "run_summary.parts", Converters.ifTrue(listOf("Secrets per Player"))))
         add(r("dungeons.classBasedPlayerGlow", "dungeon_teammates.class_boxes"))
-        for (from in starredMobHighlights) add(r(from, "dungeon_highlights.highlight_starred", anyOn(*starredMobHighlights)))
-        add(r("dungeons.highlightDoorKeys", "dungeon_highlights.highlight_keys"))
+        for (from in starredMobHighlights) add(r(from, "dungeon_highlights.highlights[Starred Mobs and Fels]", anyOn(*starredMobHighlights)))
+        add(r("dungeons.highlightDoorKeys", "dungeon_highlights.highlights[Dropped Keys]"))
         add(r("dungeons.fancyPartyFinder", "party_finder"))
         add(r("dungeons.dungeonSplits", "run_timer", shownByMainConfig("dungeon_splits")))
         addAll(runSplits("dungeons.dungeonSplits", shownByMainConfig("dungeon_splits")))
@@ -825,13 +818,13 @@ internal object SkyblockerSource : ConfigSource {
         add(r("uiAndVisuals.compactorDeletorPreview", "container_preview.compactors"))
         add(r("uiAndVisuals.fancyCraftingTable", "fancy_crafting_table"))
         add(r("uiAndVisuals.hideStatusEffectOverlay", "no_render"))
-        add(r("uiAndVisuals.hideStatusEffectOverlay", "no_render.status_effects"))
+        add(r("uiAndVisuals.hideStatusEffectOverlay", "no_render.overlays[Status Effect Icons]"))
         add(r("uiAndVisuals.hideEmptyTooltips", "no_render"))
-        add(r("uiAndVisuals.hideEmptyTooltips", "no_render.empty_tooltips"))
+        add(r("uiAndVisuals.hideEmptyTooltips", "no_render.menus[Blank Tooltips]"))
         add(r("crimsonIsle.extendNetherFog", "no_render"))
-        add(r("crimsonIsle.extendNetherFog", "no_render.nether_fog_darkening"))
+        add(r("crimsonIsle.extendNetherFog", "no_render.overlays[Nether Fog Darkening]"))
         add(r("uiAndVisuals.flameOverlay.flameHeight", "no_render", Converters.whenOn(loweredFlames, true)))
-        add(r("uiAndVisuals.flameOverlay.flameHeight", "no_render.low_fire", loweredFlames))
+        add(r("uiAndVisuals.flameOverlay.flameHeight", "no_render.overlays[Lower Fire]", loweredFlames))
         add(r("uiAndVisuals.chestValue.enableChestValue", "chest_value"))
         add(r("uiAndVisuals.itemCooldown.enableItemCooldowns", "item_cooldowns"))
         add(r("uiAndVisuals.museumOverlay", "museum_overlay"))
@@ -870,7 +863,8 @@ internal object SkyblockerSource : ConfigSource {
             "HIGHLIGHT" to "Filled", "OUTLINE" to "Outline", "OUTLINED_HIGHLIGHT" to "Both",
         ))))
         for (k in listOf("enableWeirdTransmission", "enableInstantTransmission", "enableEtherTransmission", "enableSinrecallTransmission", "enableWitherImpact")) {
-            add(r("uiAndVisuals.smoothAOTE.$k", "smooth_teleport"))
+            add(r("uiAndVisuals.smoothAOTE.$k", "client_tweaks", Converters.ifTrue(true)))
+            add(joined("uiAndVisuals.smoothAOTE.$k", "client_tweaks.smooth_teleport"))
         }
         add(r("uiAndVisuals.searchOverlay.enableBazaar", "search_overlay"))
         add(r("uiAndVisuals.searchOverlay.enableAuctionHouse", "search_overlay"))
@@ -998,19 +992,19 @@ internal object SkyblockerSource : ConfigSource {
         add(r("mining.glacite.enableCorpseFinder", "mineshaft.corpse_chat"))
         add(r("mining.glacite.enableCorpseProfitTracker", "mineshaft", Converters.ifTrue(true)))
 
-        addAll(PEST_SECTIONS.rules("farming.pestHighlighter.enabled", listOf("highlight_pests")))
+        addAll(PEST_SECTIONS.rules("farming.pestHighlighter.enabled", listOf("show[Highlight Pests]")))
         add(joined(
-            "farming.pestHighlighter.enabled", "pests.stereo_helper",
+            "farming.pestHighlighter.enabled", "pests.show[Stereo Harmony Helper]",
             unlessOff("farming.pestHighlighter.enableStereoHarmonyHelperForContest"),
         ))
-        add(r("farming.pestHighlighter.vinylHighlighter", "pests.vinyl"))
-        add(r("farming.pestHighlighter.contestHighlighter", "pests.contest"))
+        add(r("farming.pestHighlighter.vinylHighlighter", "pests.highlight_colors[Vinyl]"))
+        add(r("farming.pestHighlighter.contestHighlighter", "pests.highlight_colors[Contest Crop]"))
         add(joined(
-            "farming.pestHighlighter.enableStereoHarmonyHelperForContest", "pests.stereo_helper",
+            "farming.pestHighlighter.enableStereoHarmonyHelperForContest", "pests.show[Stereo Harmony Helper]",
             allOn("farming.pestHighlighter.enabled", "farming.pestHighlighter.enableStereoHarmonyHelperForContest"),
         ))
         add(r("farming.mouseLock.lockMouseGroundOnly", "farming_mouse_lock.ground_only"))
-        add(r("farming.plotsWidget.enabled", "plots_widget"))
+        addAll(PLOT_SECTIONS.rules("farming.plotsWidget.enabled", listOf("parts[Plot Map]")))
         addAll(section("farming.visitorHelper.enabled", "visitors", "show_shopping_list"))
         add(r("farming.visitorHelper.showInGardenOnly", "visitors.outside_garden", Converters.not))
         add(r("farming.greenhouse.enabled", "greenhouse_helper"))
@@ -1033,13 +1027,12 @@ internal object SkyblockerSource : ConfigSource {
         add(r("hunting.huntingBox.enabled", "hunting_menus.hunting_box_helper"))
         add(r("hunting.lassoHud.enabled", "lasso_timer", shownByMainConfig("hud_lasso")))
         add(r("hunting.moongladeMobs.silencePhantoms", "galatea.silence_phantoms"))
-        add(r("hunting.moongladeMobs.highlightHideonleaf", "shard_mob_highlights.highlight_hideonleaf"))
-        add(r("hunting.moongladeMobs.highlightShellwise", "shard_mob_highlights.highlight_shellwise"))
-        add(r("hunting.moongladeMobs.highlightCoralot", "shard_mob_highlights.highlight_coralot"))
-        add(r("hunting.moongladeMobs.highlightInvisibug", "shard_mob_highlights.highlight_invisibug"))
-        add(r("hunting.torrhusMobs.highlightHideonsun", "shard_mob_highlights.highlight_hideonsun"))
-        add(r("hunting.torrhusMobs.highlightBlueJay", "shard_mob_highlights.highlight_blue_jay"))
-        for ((from, setting) in shardMobColors) add(r(from, "shard_mob_highlights.$setting", Converters.opaqueColor))
+        add(r("hunting.moongladeMobs.highlightHideonleaf", "shard_mob_highlights.mobs[Hideonleaf]"))
+        add(r("hunting.moongladeMobs.highlightShellwise", "shard_mob_highlights.mobs[Shellwise]"))
+        add(r("hunting.moongladeMobs.highlightCoralot", "shard_mob_highlights.mobs[Coralot]"))
+        add(r("hunting.moongladeMobs.highlightInvisibug", "shard_mob_highlights.mobs[Invisibug]"))
+        add(r("hunting.torrhusMobs.highlightHideonsun", "shard_mob_highlights.mobs[Hideonsun]"))
+        add(r("hunting.torrhusMobs.highlightBlueJay", "shard_mob_highlights.mobs[Blue Jay]"))
         addAll(section("hunting.floorDrops.highlightFloorDrops", "shard_labels", "floor_drop_labels"))
 
         add(r("otherLocations.barn.enableGlowingMushroomHelper", "glowing_mushrooms"))
@@ -1061,43 +1054,43 @@ internal object SkyblockerSource : ConfigSource {
         add(r("otherLocations.end.zealotKillsEnabled", "zealots_and_nodes.zealot_counter", shownByMainConfig("hud_end", "zealot_kills")))
         add(r("otherLocations.end.protectorLocationEnabled", "zealots_and_nodes.protector_tracker", shownByMainConfig("hud_end", "protector_location")))
         add(r("otherLocations.end.muteEndermanSounds", "slayer_cleanup"))
-        add(r("otherLocations.end.muteEndermanSounds", "slayer_cleanup.mute_enderman_sounds"))
+        add(r("otherLocations.end.muteEndermanSounds", "slayer_cleanup.muted[Enderman]"))
         add(r("otherLocations.spidersDen.relics.enableRelicsHelper", "spiders_den"))
         add(r("otherLocations.spidersDen.relics.highlightFoundRelics", "spiders_den.show_found_relics"))
 
         addAll(section("slayers.enableHud", "slayer", "quest_tracker"))
         add(r(
-            "slayers.bossSpawnAlert", "slayer.spawn_and_kill_popups",
+            "slayers.bossSpawnAlert", "slayer.alerts[Spawn and Kill]",
             Converters.whenOn(allOn("slayers.enableHud", "slayers.bossSpawnAlert"), true),
         ))
-        add(r("slayers.slainTime", "slayer.kill_time_message"))
-        add(r("slayers.highlightUnclaimedRewards", "slayer.unclaimed_rewards"))
-        add(r("slayers.callMaddox.sendMessageOnFail", "slayer.call_maddox_on_fail"))
-        add(r("slayers.callMaddox.sendMessageOnKill", "slayer.call_maddox_on_kill"))
-        add(r("slayers.hideSlayerMinibossSpawn", "slayer_cleanup.hide_miniboss_spawn_chat", filtered))
-        add(r("slayers.blazeSlayer.hideHellionShield", "slayer_cleanup.hide_attunement_spam", filtered))
-        add(r("slayers.blazeSlayer.muteBlazeSounds", "slayer_cleanup.mute_blaze_sounds"))
-        add(r("slayers.wolfSlayer.muteWolfSounds", "slayer_cleanup.mute_wolf_sounds"))
-        add(r("slayers.wolfSlayer.hideSvenPupNametag", "slayer_cleanup.hide_sven_pup_names"))
-        add(r("slayers.spiderSlayer.muteSpiderSounds", "slayer_cleanup.mute_spider_sounds"))
+        add(r("slayers.slainTime", "slayer.chat_messages[Kill Time]"))
+        add(r("slayers.highlightUnclaimedRewards", "slayer.quest_alerts[Unclaimed Rewards]"))
+        add(r("slayers.callMaddox.sendMessageOnFail", "slayer.chat_messages[Maddox on Fail]"))
+        add(r("slayers.callMaddox.sendMessageOnKill", "slayer.chat_messages[Maddox After Kill]"))
+        add(r("slayers.hideSlayerMinibossSpawn", "slayer_cleanup.hidden[Miniboss Spawn Messages]", filtered))
+        add(r("slayers.blazeSlayer.hideHellionShield", "slayer_cleanup.hidden[Attunement and Hellion Chat]", filtered))
+        add(r("slayers.blazeSlayer.muteBlazeSounds", "slayer_cleanup.muted[Blaze]"))
+        add(r("slayers.wolfSlayer.muteWolfSounds", "slayer_cleanup.muted[Wolf]"))
+        add(r("slayers.wolfSlayer.hideSvenPupNametag", "slayer_cleanup.hidden[Sven Pup Nametags]"))
+        add(r("slayers.spiderSlayer.muteSpiderSounds", "slayer_cleanup.muted[Spider]"))
         for (k in listOf("hideSlayerMinibossSpawn", "blazeSlayer.hideHellionShield")) add(r("slayers.$k", "slayer_cleanup", filtered))
         for (k in listOf("blazeSlayer.muteBlazeSounds", "wolfSlayer.muteWolfSounds", "spiderSlayer.muteSpiderSounds")) add(r("slayers.$k", "slayer_cleanup"))
         for (k in listOf("highlightBosses", "highlightMinis")) add(r("slayers.$k", "slayer", Converters.whenOn(notOff, true)))
-        add(r("slayers.highlightBosses", "slayer.highlight_boss", notOff))
-        add(r("slayers.highlightMinis", "slayer.highlight_miniboss", notOff))
+        add(r("slayers.highlightBosses", "slayer.highlights[Boss]", notOff))
+        add(r("slayers.highlightMinis", "slayer.highlights[Minibosses]", notOff))
         add(r("slayers.highlightColor", "slayer.boss_color", color))
         add(r("slayers.highlightColor", "slayer.miniboss_color", color))
-        add(r("slayers.miniBossSpawnAlert", "slayer.miniboss_alert"))
-        add(r("slayers.endermanSlayer.lazerTimer", "slayer.lazer_timer"))
+        add(r("slayers.miniBossSpawnAlert", "slayer.alerts[Miniboss]"))
+        add(r("slayers.endermanSlayer.lazerTimer", "slayer.voidgloom[Lazer Timer]"))
         for (from in voidgloomHelpers) {
             add(r(from, "slayer", Converters.whenOn(whenAllAgree(*voidgloomHelpers), true)))
-            add(r(from, "slayer.voidgloom_helpers", whenAllAgree(*voidgloomHelpers)))
+            add(r(from, "slayer.voidgloom[Beacons and Nukekubi]", whenAllAgree(*voidgloomHelpers)))
         }
-        add(r("slayers.blazeSlayer.attunementHighlights", "slayer.attunement_highlights"))
+        add(r("slayers.blazeSlayer.attunementHighlights", "slayer.inferno[Attunement Highlights]"))
         for (k in listOf("enableHolyIceIndicator", "enableSteakStakeIndicator")) {
-            add(r("slayers.vampireSlayer.$k", "slayer.riftstalker_slayer", Converters.ifTrue(true)))
+            add(r("slayers.vampireSlayer.$k", "slayer.helpers[Riftstalker]", Converters.ifTrue(true)))
         }
-        add(r("slayers.vampireSlayer.enableHolyIceIndicator", "slayer.holy_ice_alert"))
+        add(r("slayers.vampireSlayer.enableHolyIceIndicator", "slayer.riftstalker[Holy Ice]"))
         add(r("slayers.vampireSlayer.holyIceIndicatorTickDelay", "slayer.holy_ice_delay", Converters.scale(MILLIS_PER_TICK)))
         for (k in listOf("enableEffigyWaypoints", "enableManiaIndicator", "enableHealingMelonIndicator")) add(r("slayers.vampireSlayer.$k", "stillgore_chateau"))
         add(r("slayers.vampireSlayer.enableEffigyWaypoints", "stillgore_chateau.effigy_waypoints"))

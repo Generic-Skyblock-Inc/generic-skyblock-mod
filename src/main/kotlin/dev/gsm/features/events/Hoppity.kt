@@ -15,6 +15,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.inventory.ProfileScoped
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -62,11 +63,11 @@ internal object Hoppity : Feature(
     private val particleTap = ParticlePacketTap(logger, "hoppity egg locator")
     private val eggs = HoppityLogic.EggTracker()
     private val compact = HoppityChat.CompactChat()
-    private val summary = HoppityChat.SummaryTracker()
-    private val summaryStore by lazy { HoppitySummaryStore(GsmPaths.default.run { resolveFile(hoppitySummaryFile) }) }
+    private val profiles = ProfileScoped.tracked("hoppity summary") { uuid, profile ->
+        HuntSummary(HoppitySummaryStore(GsmPaths.default, uuid, profile))
+    }
+    private var eggProfile: String? = null
     private val trail = EggLocatorTrail()
-    private var summaryLoaded = false
-    private var summaryLoadTried = false
     private var locatorGuess: LocatorGuess? = null
     private val eggStands = mutableMapOf<Int, BlockPos>()
     private val collectedStands = mutableSetOf<Int>()
@@ -99,7 +100,7 @@ internal object Hoppity : Feature(
     private fun clear() {
         eggs.clear()
         compact.clear()
-        summary.clearPending()
+        profiles.current?.tracker?.clearPending()
         clearWorld()
     }
 
@@ -121,6 +122,7 @@ internal object Hoppity : Feature(
 
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return
+        followProfile()
         val wallNow = System.currentTimeMillis()
         HoppityLogic.parse(event.plain)?.let { message ->
             if (eggs.record(message, wallNow) && eggSpawnAlerts.value && message.event == HoppityLogic.EggEvent.SPAWNED) {
@@ -135,8 +137,8 @@ internal object Hoppity : Feature(
             HoppityChat.Message.CallAnswered -> callEndsAt = null
             else -> Unit
         }
-        loadSummary()
-        if (summaryLoaded && summary.record(message, HoppityLogic.huntYear(wallNow))) saveSummary()
+        val hunt = profiles.writable ?: return
+        if (hunt.tracker.record(message, HoppityLogic.huntYear(wallNow))) saveSummary(hunt)
     }
 
     private fun eggCollected() {
@@ -164,6 +166,7 @@ internal object Hoppity : Feature(
         val client = event.client
         val now = nowMs()
         val wallNow = System.currentTimeMillis()
+        followProfile()
         val inHunt = eggs.updateHunt(wallNow)
         compact.expire(now)?.let(ClientFeedback::sendClientMessage)
         tickCall(now)
@@ -203,23 +206,21 @@ internal object Hoppity : Feature(
         marks = emptyList()
     }
 
-    private fun loadSummary() {
-        if (summaryLoadTried) return
-        summaryLoadTried = true
-        summaryLoaded = try {
-            summary.load(summaryStore.load())
-            true
-        } catch (error: Exception) {
-            if (error !is IOException && error !is IllegalArgumentException) throw error
-            logger.warn("Could not read the hoppity summary", error)
-            false
-        }
+    private class HuntSummary(val store: HoppitySummaryStore) {
+        val tracker = HoppityChat.SummaryTracker().apply { load(store.load()) }
     }
 
-    private fun saveSummary() {
-        val current = summary.summary ?: return
+    private fun followProfile() {
+        val key = profiles.key ?: return
+        if (key == eggProfile) return
+        eggProfile = key
+        eggs.clear()
+    }
+
+    private fun saveSummary(hunt: HuntSummary) {
+        val current = hunt.tracker.summary ?: return
         try {
-            summaryStore.save(current)
+            hunt.store.save(current)
         } catch (error: IOException) {
             logger.warn("Could not save the hoppity summary", error)
         }
@@ -227,16 +228,14 @@ internal object Hoppity : Feature(
 
     private fun reportSummary(wallNow: Long) {
         if (!eventSummary.value) return
-        loadSummary()
-        if (!summaryLoaded) return
-        val due = summary.reportDue(HoppityLogic.huntYear(wallNow)) ?: return
-        saveSummary()
+        val hunt = profiles.writable ?: return
+        val due = hunt.tracker.reportDue(HoppityLogic.huntYear(wallNow)) ?: return
+        saveSummary(hunt)
         HoppityChat.summaryLines(due).forEach(ClientFeedback::sendClientMessage)
     }
 
     private fun showSummary() {
-        loadSummary()
-        val current = summary.summary?.takeUnless { it.isEmpty }
+        val current = profiles.current?.tracker?.summary?.takeUnless { it.isEmpty }
         if (current == null) {
             ClientFeedback.sendClientMessage("no hoppity hunt tracked yet")
             return

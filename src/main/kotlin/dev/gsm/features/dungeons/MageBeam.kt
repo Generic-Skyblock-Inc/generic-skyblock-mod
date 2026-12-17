@@ -21,15 +21,15 @@ import kotlin.math.roundToInt
 
 @GsmFeature
 internal object MageBeam : Feature(
-    "mage_beam", "Mage Beam Tracer", "replaces mage beam particles with a fading line", Category.DUNGEONS,
+    "mage_beam", "Mage Beam", "replaces mage beam particles with a fading line", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val beamColor = color("beam_color", "Beam Color", 0xFF55FFFF.toInt())
     private val lineWidth = slider("line_width", "Line Width", 3.0, 1.0..8.0)
     private val durationMs = slider("duration_ms", "Duration (ms)", 900.0, 200.0..3000.0)
     private val fade = toggle("fade", "Fade Out", true)
     private val hideSheep = toggle("hide_sheep", "Hide Guided Sheep")
     private val cancelBeam = toggle("cancel_beam", "Hide Vanilla Beam Particles")
+    private val beamColor = color("beam_color", "Beam Color", 0xFF55FFFF.toInt())
 
     private val tracker = MageBeamTracker()
 

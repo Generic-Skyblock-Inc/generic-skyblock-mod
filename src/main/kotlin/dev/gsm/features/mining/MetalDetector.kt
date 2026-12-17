@@ -28,7 +28,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 @GsmFeature
 internal object MetalDetector : Feature(
     "metal_detector", "Metal Detector Solver", "finds the divan treasure",
-    Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
+    Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS), defaultEnabled = true,
 ) {
     private val beacon = toggle("beacon", "Beacon Line", true)
     private val foundAlert = toggle("found_alert", "Show Title When Treasure Is Located", true)

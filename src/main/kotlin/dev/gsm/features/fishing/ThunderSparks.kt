@@ -1,15 +1,8 @@
 package dev.gsm.features.fishing
 
-import dev.gsm.GsmMod
-import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
-import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.Minecraft
@@ -17,23 +10,16 @@ import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.phys.AABB
 
-@GsmFeature
-internal object ThunderSparks : Feature(
-    "thunder_sparks", "Thunder Sparks", "highlights thunder sparks you can see", Category.FISHING, setOf(SkyBlockIsland.CRIMSON_ISLE),
-) {
-    private val sparkColor = color("color", "Color", 0xFFFFFF55.toInt())
-
+internal object ThunderSparks {
     private var sparks = emptyList<ArmorStand>()
     private var ticks = 0
 
-    init {
-        listen<ClientTickEvent>(GsmMod.events) { if (ticks++ % SCAN_TICKS == 0) scan(it.client) }
-        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { sparks = emptyList() }
+    fun clear() {
+        sparks = emptyList()
     }
 
-    override fun onDisable() {
-        sparks = emptyList()
+    fun tick(client: Minecraft) {
+        if (ticks++ % SCAN_TICKS == 0) scan(client)
     }
 
     private fun scan(client: Minecraft) {
@@ -50,11 +36,10 @@ internal object ThunderSparks : Feature(
         }
     }
 
-    private fun render(event: WorldRenderEvent) {
+    fun render(event: WorldRenderEvent, color: Int) {
         val shown = sparks.filter { it.isAlive }
         if (shown.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        val color = sparkColor.value
         WorldRenderUtil.drawGizmos(event.context) {
             for (spark in shown) {
                 val at = spark.getPosition(event.tickDelta)

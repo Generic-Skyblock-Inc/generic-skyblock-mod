@@ -1,6 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import java.util.EnumMap
 
@@ -33,10 +34,13 @@ internal object MineshaftLogic {
 
     data class CorpseStatus(val type: CorpseType, val looted: Boolean)
 
+    data class Pity(val progress: Int, val cap: Int)
+
     private val shaftCode = Regex("""\b([A-Z]{4})_?([0-9A-Z])\b""")
     private val serverLine = Regex("""^\d{2}/\d{2}/\d{2}\s+(\S+)""")
     private val corpseLoot = Regex("""(LAPIS|UMBER|TUNGSTEN|VANGUARD) CORPSE LOOT!""", RegexOption.IGNORE_CASE)
     private val corpseRow = Regex("""(\w+): (NOT LOOTED|LOOTED)""", RegexOption.IGNORE_CASE)
+    private val pityRow = Regex("""Glacite Mineshafts: ([\d,]+)/([\d,]+)""")
     private val byCode = ShaftType.entries.associateBy(ShaftType::code)
 
     fun shaftType(sidebar: List<String>): ShaftType? = sidebar.asSequence().flatMap { line ->
@@ -62,6 +66,13 @@ internal object MineshaftLogic {
             val type = CorpseType.entries.firstOrNull { it.label.equals(name, true) } ?: return@mapNotNull null
             CorpseStatus(type, state.equals("LOOTED", true))
         }.toList()
+    }
+
+    fun pity(tab: List<String>): Pity? = tab.firstNotNullOfOrNull { line ->
+        val match = pityRow.matchEntire(stripFormatting(line).trim()) ?: return@firstNotNullOfOrNull null
+        val progress = SkyBlockNumbers.parseGroupedInt(match.groupValues[1]) ?: return@firstNotNullOfOrNull null
+        val cap = SkyBlockNumbers.parseGroupedInt(match.groupValues[2])?.takeIf { it > 0 } ?: return@firstNotNullOfOrNull null
+        Pity(progress, cap)
     }
 
     fun keysNeeded(corpses: List<CorpseStatus>): Map<CorpseType, Int> =
@@ -146,34 +157,5 @@ internal object MineshaftLogic {
         val dy = (a.y - b.y).toLong()
         val dz = (a.z - b.z).toLong()
         return dx * dx + dy * dy + dz * dz
-    }
-
-    class PityCounter {
-        var pity: Int = 0
-            private set
-
-        fun blockBroken(blockId: String) {
-            val weight = pityWeight(blockId)
-            if (weight > 0) pity = (pity + weight).coerceAtMost(PITY_CAP)
-        }
-
-        fun reset() {
-            pity = 0
-        }
-
-        companion object {
-            const val PITY_CAP = 2_000
-
-            fun pityWeight(blockId: String): Int {
-                val id = blockId.lowercase()
-                return when {
-                    "stained_glass" in id -> 4
-                    "packed_ice" in id || "glacite" in id || "prismarine" in id || "wool" in id || "terracotta" in id ||
-                        "clay" in id || "cobblestone" in id || "polished_diorite" in id || "red_sandstone" in id -> 2
-                    "stone" in id || "snow" in id -> 1
-                    else -> 0
-                }
-            }
-        }
     }
 }

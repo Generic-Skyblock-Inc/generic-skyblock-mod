@@ -42,8 +42,7 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
         BuffWatch(ReminderParsers.Buff.BOOSTER_COOKIE, "booster cookie") { cookie.value },
         BuffWatch(ReminderParsers.Buff.GOD_POTION, "god potion") { godPotion.value },
     )
-    private val book = ReminderSchedule.book
-
+    private var buffFile: ReminderFile? = null
     private var ticks = 0
 
     init {
@@ -51,20 +50,15 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
             if (++ticks % CHECK_INTERVAL_TICKS == 0) fireDue(System.currentTimeMillis())
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            if (!ReminderSchedule.ensureLoaded()) return@listen
             val now = System.currentTimeMillis()
-            var changed = false
-            for (watch in buffs) {
-                if (watch.allowed()) changed = watch.update(ReminderParsers.buffState(event.lines, watch.buff), now, leadMs(), book) || changed
-            }
-            if (changed) ReminderSchedule.save()
+            ReminderSchedule.writableFor(event.lines)?.let { updateBuffs(it, event.lines, now) }
             fireDue(now)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             if (enchantedCloak.value) ReminderParsers.cloakReminder(event.plain, System.currentTimeMillis())?.let { reminder ->
-                if (!ReminderSchedule.ensureLoaded()) return@listen
-                if (book.schedule(reminder)) ReminderSchedule.save()
+                val file = ReminderSchedule.writableProfile ?: return@listen
+                if (file.book.schedule(reminder)) file.save()
             }
         }
         ReminderSchedule.watchContainer(ReminderParsers.ContainerKind.STONKS) { enabled && stonksAuction.value }
@@ -73,6 +67,18 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     override fun onEnable() = ReminderSchedule.retryLoad()
 
     private fun leadMs(): Long = (buffLead.value * 60_000).toLong()
+
+    private fun updateBuffs(file: ReminderFile, lines: List<String>, now: Long) {
+        if (file !== buffFile) {
+            buffs.forEach(BuffWatch::reset)
+            buffFile = file
+        }
+        var changed = false
+        for (watch in buffs) {
+            if (watch.allowed()) changed = watch.update(ReminderParsers.buffState(lines, watch.buff), now, leadMs(), file.book) || changed
+        }
+        if (changed) file.save()
+    }
 
     private fun fireDue(now: Long) {
         for (reminder in ReminderSchedule.takeDue(now) { !ReminderParsers.ContainerKind.FORGE.owns(it) }) {
@@ -85,7 +91,7 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     internal fun command(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("remind", "reminds you after a time like 30m, 1h30m or 2d")
         .then(literal("list", "lists your reminders").executes(::listReminders))
         .then(literal("clear", "removes your reminders").executes { context ->
-            updateCustom(context, "cleared your reminders", book::clearCustom)
+            updateCustom(context, "cleared your reminders", ReminderBook::clearCustom)
         })
         .then(argument("time", ReminderDurationArgument)
             .then(argument("text", StringArgumentType.greedyString()).executes { context ->
@@ -105,20 +111,21 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
                     context.source.sendError(ClientFeedback.chatError("reminder time is too far away"))
                     return@executes 0
                 }
-                updateCustom(context, "reminding you in ${ReminderParsers.formatRemaining(millis)}") {
+                updateCustom(context, "reminding you in ${ReminderParsers.formatRemaining(millis)}") { book ->
                     book.schedule(Reminder("${ReminderBook.CUSTOM_PREFIX}$now", text, dueAt))
                 }
             }))
 
-    private fun updateCustom(context: CommandContext<FabricClientCommandSource>, message: String, change: () -> Unit): Int {
-        if (!ReminderSchedule.ensureLoaded()) {
+    private fun updateCustom(context: CommandContext<FabricClientCommandSource>, message: String, change: (ReminderBook) -> Unit): Int {
+        val file = ReminderSchedule.account()
+        if (file == null) {
             context.source.sendError(ClientFeedback.chatError("couldnt read reminders"))
             return 0
         }
-        val previous = book.all()
-        change()
-        if (!ReminderSchedule.save()) {
-            book.load(previous)
+        val previous = file.book.all()
+        change(file.book)
+        if (!file.save()) {
+            file.book.load(previous)
             context.source.sendError(ClientFeedback.chatError("couldnt save reminders"))
             return 0
         }
@@ -127,12 +134,13 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     }
 
     private fun listReminders(context: CommandContext<FabricClientCommandSource>): Int {
-        if (!ReminderSchedule.ensureLoaded()) {
+        val account = ReminderSchedule.account()
+        if (account == null) {
             context.source.sendError(ClientFeedback.chatError("couldnt read reminders"))
             return 0
         }
         val now = System.currentTimeMillis()
-        val pending = book.all().sortedBy(Reminder::dueAt)
+        val pending = listOfNotNull(account, ReminderSchedule.profile).flatMap { it.book.all() }.sortedBy(Reminder::dueAt)
         if (pending.isEmpty()) {
             context.source.sendFeedback(ClientFeedback.chatMessage("no reminders"))
             return 1
@@ -244,6 +252,11 @@ internal class BuffWatch(val buff: ReminderParsers.Buff, private val name: Strin
 
     fun fired(now: Long) {
         firedDeadline = scheduledDeadline ?: now
+    }
+
+    fun reset() {
+        scheduledDeadline = null
+        firedDeadline = null
     }
 
     private companion object {

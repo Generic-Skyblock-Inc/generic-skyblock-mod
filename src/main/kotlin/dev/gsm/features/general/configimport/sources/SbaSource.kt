@@ -9,7 +9,9 @@ import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
+import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
+import dev.gsm.features.general.configimport.STATUS_BAR_SECTIONS
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
 import dev.gsm.features.general.configimport.SourceValues
@@ -216,6 +218,12 @@ internal object SbaSource : ConfigSource {
     private fun allOn(paths: List<String>, source: SourceValues): Boolean = false !in readEach(paths, source)
     private fun anyOn(paths: List<String>): Convert = { _, source, _ -> true in readEach(paths, source) }
 
+    private val actionBarText = listOf("bars[Stats Text]", "hide[Action Bar Stats]")
+    private val overflowManaText: Convert = { v, source, _ -> if (source["MANA_TEXT"] == true && v is Boolean) v else SKIP }
+    private fun unlessBarsShown(read: Convert): Convert = { v, source, context ->
+        if (true in readEach(listOf("HEALTH_BAR", "MANA_BAR"), source)) SKIP else Converters.whenOn(read, false)(v, source, context)
+    }
+
     private val eventTimers = listOf(
         "DARK_AUCTION_TIMER" to "Dark Auction",
         "FARM_EVENT_TIMER" to "Jacob's Farming Contest",
@@ -234,6 +242,8 @@ internal object SbaSource : ConfigSource {
 
     private fun switches(from: String, feature: String, setting: String): List<Rule> =
         listOf(on(from, feature), on(from, "$feature.$setting"))
+
+    private fun joined(rule: Rule): Rule = rule.copy(merge = RuleMerge.COMBINE)
 
     private data class HiddenMessages(val option: String, val switch: String, val parents: List<String> = emptyList())
 
@@ -267,12 +277,16 @@ internal object SbaSource : ConfigSource {
     private const val PRICES = "ITEM_PRICES_IN_TOOLTIP"
 
     override val rules: List<Rule> = buildList {
-        addAll(switches("HEALTH_BAR", "status_bars", "show_health"))
-        addAll(switches("MANA_BAR", "status_bars", "show_mana"))
-        add(on("SPEED_PERCENTAGE", "status_bars.show_speed"))
-        addAll(anyOf(listOf("HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"), "status_bars.hide_vanilla"))
-        for (name in listOf("HEALTH_TEXT", "MANA_TEXT", "DEFENCE_TEXT")) add(on(name, "actionbar_hud"))
-        add(on("OVERFLOW_MANA", "actionbar_hud", listOf("MANA_TEXT")))
+        add(on("HEALTH_BAR", "status_bars"))
+        add(joined(on("HEALTH_BAR", "status_bars.bars[Health]")))
+        add(on("MANA_BAR", "status_bars"))
+        add(joined(on("MANA_BAR", "status_bars.bars[Mana]")))
+        add(joined(on("SPEED_PERCENTAGE", "status_bars.bars[Speed]")))
+        addAll(anyOf(listOf("HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"), "status_bars.hide[Vanilla Bars]").map(::joined))
+        for (name in listOf("HEALTH_TEXT", "MANA_TEXT", "DEFENCE_TEXT")) {
+            addAll(STATUS_BAR_SECTIONS.rules(name, actionBarText, Converters.bool, unlessBarsShown(Converters.bool)))
+        }
+        addAll(STATUS_BAR_SECTIONS.rules("OVERFLOW_MANA", actionBarText, overflowManaText, unlessBarsShown(overflowManaText)))
 
         for ((timer, _) in eventTimers) {
             add(on(timer, "skyblock_events"))
@@ -303,9 +317,9 @@ internal object SbaSource : ConfigSource {
             add(on("${boss}_SLAYER_TRACKER", "slayer_profit"))
             add(r("${boss}_SLAYER_TRACKER", "slayer_profit.mode", Converters.ifTrue(SLAYER_TRACKER_MODE)))
         }
-        add(on("BOSS_APPROACH_ALERT", "slayer.boss_soon_alert"))
+        add(on("BOSS_APPROACH_ALERT", "slayer.quest_alerts[Boss Soon]"))
         add(r("BOSS_APPROACH_ALERT", "slayer.boss_soon_percent", Converters.ifTrue(BOSS_APPROACH_PERCENT)))
-        addAll(switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hide_sven_pup_names"))
+        addAll(switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hidden[Sven Pup Nametags]"))
 
         add(on("DUNGEONS_MAP_DISPLAY", "dungeon_map"))
         add(on("DUNGEONS_MAP_DISPLAY.SHOW_PLAYER_HEADS_ON_MAP", "dungeon_map.player_heads"))
@@ -340,8 +354,8 @@ internal object SbaSource : ConfigSource {
         addAll(switches("SPIRIT_SCEPTRE_DISPLAY", "item_charge_badges", "sceptre_hits"))
         addAll(switches("SHOW_SWORD_KILLS", "item_charge_badges", "sword_kills"))
         addAll(switches("THUNDER_BOTTLE_DISPLAY", "fishing_items", "bottle_charge"))
-        addAll(switches("HIDE_EFFECTS_HUD", "no_render", "status_effects"))
-        addAll(switches("DISABLE_EMPTY_GLASS_PANES", "no_render", "empty_tooltips"))
+        addAll(switches("HIDE_EFFECTS_HUD", "no_render", "overlays[Status Effect Icons]"))
+        addAll(switches("DISABLE_EMPTY_GLASS_PANES", "no_render", "menus[Blank Tooltips]"))
 
         add(on("$ENCHANTS.HIGHLIGHT_ENCHANTMENTS", "enchant_colors", listOf(ENCHANTS)))
         for (tier in enchantTiers) add(r("$ENCHANTS.${tier}_ENCHANT_COLOR", "enchant_colors.${tier.lowercase(Locale.ROOT)}_color", sbaColor))
@@ -358,7 +372,8 @@ internal object SbaSource : ConfigSource {
         add(on("$PRICES.LBIN_AVERAGE_PRICES_IN_TOOLTIP", "item_value_tooltip.avg_bin"))
         add(r("$PRICES.ALWAYS_SHOW_BULK_PRICE", "item_value_tooltip.stack_total", Converters.ifTrue(true)))
 
-        addAll(switches("CHAT_MESSAGE_COPYING", "chat_tools", "copy_ctrl_click"))
+        add(on("CHAT_MESSAGE_COPYING", "chat_tools"))
+        add(joined(on("CHAT_MESSAGE_COPYING", "chat_tools.copy_ctrl_click")))
         for (hidden in hiddenMessageRules) {
             add(on(hidden.switch, "chat_filter", hidden.parents))
             add(r(hidden.switch, "chat_filter.hide", hiddenMessages))

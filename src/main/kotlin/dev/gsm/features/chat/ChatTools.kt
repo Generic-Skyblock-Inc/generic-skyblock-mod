@@ -34,7 +34,9 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 @GsmFeature
-internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scroll, search and timestamps", Category.CHAT) {
+internal object ChatTools : Feature(
+    "chat_tools", "Chat Tools", "copy, peek, scroll, search, timestamps, fade in and image previews", Category.CHAT,
+) {
     private val copyOnRightClick = group("Copy") { toggle("copy_right_click", "Right Click to Copy", true) }
     private val copyOnCtrlClick = group("Copy") { toggle("copy_ctrl_click", "Ctrl+Click to Copy", true) }
     private val copyKey = group("Copy") { keybind("copy_key", "Copy Hovered Message Key") }
@@ -50,7 +52,17 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
     private val timestampSeconds = group("Timestamps") { toggle("timestamp_seconds", "Show Seconds") }
     private val historyLines = group("History") { slider("history_lines", "Chat History Lines", VANILLA_HISTORY.toDouble(), 100.0..2000.0) }
     private val keepOnDisconnect = group("History") { toggle("keep_on_disconnect", "Keep Chat When You Leave a Server") }
+    private val fadeIn = group("Fade In") { toggle("fade_in", "Fade In New Messages") }
+    private val fadeTime = group("Fade In") { slider("fade_time", "Fade Time (ms)", 200.0, 50.0..1000.0, fadeIn::value) }
+    private val imagePreview = group("Image Preview") {
+        toggle("image_preview", "Image Link Preview").describedAs("hover an image link in chat to see it")
+    }
+    private val imageHosts = group("Image Preview") {
+        text("image_hosts", "Allowed Hosts", ChatImagePreviewLogic.DEFAULT_HOSTS, imagePreview::value)
+            .describedAs("comma separated, only these get fetched")
+    }
     internal val history = ChatHistory(HISTORY_SIZE)
+    private val fadeClock = ChatFadeClock()
     private val stacker = ChatStacker(STACK_WINDOW_MS)
     private val rawText = WeakHashMap<Component, String>()
     private var lastAdded: GuiMessage? = null
@@ -78,6 +90,9 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
         GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { event -> ChatScroll.tick(event.client) }
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             if (screen !is ChatScreen) return@register
+            ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ ->
+                if (enabled && imagePreview.value) ChatImagePreview.render(client, graphics, mouseX, mouseY, imageHosts.value)
+            }
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
                 if (!enabled) return@register true
                 val rightClickCopy = copyOnRightClick.value && click.button() == InputConstants.MOUSE_BUTTON_RIGHT
@@ -93,6 +108,8 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
         history.clear()
         stacker.reset()
         lastAdded = null
+        fadeClock.clear()
+        ChatImagePreview.clear()
         ChatScroll.endPeekScroll(Minecraft.getInstance())
     }
 
@@ -200,6 +217,17 @@ internal object ChatTools : Feature("chat_tools", "Chat Tools", "copy, peek, scr
     }
 
     @JvmStatic
+    fun fadeAdded(message: GuiMessage) {
+        if (enabled && fadeIn.value) fadeClock.added(message, nowMs(), fadeTime.value.toLong())
+    }
+
+    @JvmStatic
+    fun fadeAlpha(alpha: Float, message: GuiMessage): Float {
+        if (!enabled || !fadeIn.value) return alpha
+        return alpha * fadeClock.opacity(message, nowMs(), fadeTime.value.toLong())
+    }
+
+    @JvmStatic
     fun peeking(): Boolean {
         if (!enabled || peekKey.value.isEmpty()) return false
         val client = Minecraft.getInstance()
@@ -295,6 +323,34 @@ internal object ChatLineLocator {
         if (y >= chatBottom) return null
         val index = floor((chatBottom - y) / entryHeight).toInt()
         return index.takeIf { it in 0 until linesPerPage }
+    }
+}
+
+internal class ChatFadeClock {
+    private class Entry(val key: Any, val addedAt: Long)
+
+    private val recent = ArrayDeque<Entry>()
+
+    fun added(key: Any, now: Long, durationMs: Long) {
+        dropExpired(now, durationMs)
+        recent.addFirst(Entry(key, now))
+    }
+
+    fun opacity(key: Any, now: Long, durationMs: Long): Float {
+        dropExpired(now, durationMs)
+        val entry = recent.firstOrNull { it.key === key } ?: return FULL
+        return ((now - entry.addedAt).toFloat() / durationMs).coerceIn(HIDDEN, FULL)
+    }
+
+    fun clear() = recent.clear()
+
+    private fun dropExpired(now: Long, durationMs: Long) {
+        while (recent.isNotEmpty() && now - recent.last().addedAt >= durationMs) recent.removeLast()
+    }
+
+    private companion object {
+        const val HIDDEN = 0f
+        const val FULL = 1f
     }
 }
 

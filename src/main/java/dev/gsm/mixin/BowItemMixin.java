@@ -1,6 +1,6 @@
 package dev.gsm.mixin;
 
-import dev.gsm.features.render.ArrowFix;
+import dev.gsm.features.general.ClientTweaks;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -19,7 +19,7 @@ abstract class BowItemMixin {
         cancellable = true
     )
     private void gsm$stopShortbowPullback(Level level, Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> callback) {
-        if (level.isClientSide() && ArrowFix.stopsPullback(player.getItemInHand(hand))) {
+        if (level.isClientSide() && ClientTweaks.stopsPullback(player.getItemInHand(hand))) {
             callback.setReturnValue(InteractionResult.PASS);
         }
     }

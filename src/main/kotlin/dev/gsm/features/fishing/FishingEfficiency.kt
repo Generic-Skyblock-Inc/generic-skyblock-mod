@@ -1,15 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
-import dev.gsm.core.config.HudBounds
-import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudLine
-import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ActiveClock
@@ -19,31 +11,17 @@ import dev.gsm.util.perHour
 import net.minecraft.client.Minecraft
 import java.util.Locale
 
-@GsmFeature
-internal object FishingEfficiency : Feature(
-    "fishing_efficiency", "Fishing Efficiency", "catches and sea creatures per hour", Category.FISHING,
-) {
-    private val hud = hud("efficiency_hud", "Fishing Efficiency", HudBounds(x = 8f, y = 124f), listOf(
-        "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
-    ))
-
+internal object FishingEfficiency {
     private val counts = EfficiencyCounts()
     private val clock = ActiveClock(PAUSE_AFTER_MS)
     private val reels = ReelWatch()
     private var fishedAt: Long? = null
 
-    init {
-        action("reset_efficiency", "Reset Efficiency", ::reset)
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        listen<FishingCatch>(GsmMod.events) { catch -> if (clock.running) counts.seaCreature(catch.quantity) }
-        GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { resetSession() }
-        HudManager.registerLineHud(this, hud, "efficiency", preview = ::previewLines, lines = ::lines)
+    fun caught(catch: FishingCatch) {
+        if (clock.running) counts.seaCreature(catch.quantity)
     }
 
-    override fun onDisable() = resetSession()
-
-    private fun tick(client: Minecraft) {
+    fun tick(client: Minecraft) {
         val player = client.player ?: return
         val level = client.level ?: return
         val now = nowMs()
@@ -57,7 +35,7 @@ internal object FishingEfficiency : Feature(
         if (reels.update(hook?.id, bite, now)) counts.reeled()
     }
 
-    private fun lines(): List<HudLine> {
+    fun lines(): List<HudLine> {
         val now = nowMs()
         if (!GsmMod.skyBlock.inSkyBlock || !fishedRecently(now) || counts.catches == 0 && counts.seaCreatures == 0) return emptyList()
         val elapsed = clock.elapsed
@@ -69,7 +47,7 @@ internal object FishingEfficiency : Feature(
         }
     }
 
-    private fun previewLines(): List<HudLine> = listOf(
+    fun previewLines(): List<HudLine> = listOf(
         rateLine("catches", 500L, 1_000),
         rateLine("sea creatures", 600L, 1_200),
         doubleHookLine(12.5),
@@ -91,17 +69,17 @@ internal object FishingEfficiency : Feature(
 
     private fun fishedRecently(now: Long): Boolean = fishedAt?.let { now - it <= VISIBLE_AFTER_FISHING_MS } == true
 
-    private fun reset() {
+    fun reset() {
         counts.reset()
         clock.reset()
     }
 
-    private fun resetSession() {
+    fun resetSession() {
         leaveWorld()
         reset()
     }
 
-    private fun leaveWorld() {
+    fun leaveWorld() {
         fishedAt = null
         clock.pause()
         reels.clear()

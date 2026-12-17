@@ -111,7 +111,7 @@ class ConverterProbe {
             }
             var checked = 0
             var differing = 0
-            for ((featureId, record) in share.config) {
+            for ((featureId, record) in share.config - "_defaults") {
                 val feature = registry[featureId]
                 if (feature == null) {
                     differing++

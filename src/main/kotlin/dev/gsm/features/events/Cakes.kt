@@ -11,6 +11,8 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.inventory.ProfileData
+import dev.gsm.features.inventory.ProfileScoped
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
@@ -21,6 +23,8 @@ import dev.gsm.util.stripFormatting
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.nio.file.Path
+import java.util.UUID
 
 @GsmFeature
 internal object Cakes : Feature(
@@ -35,11 +39,7 @@ internal object Cakes : Feature(
         .describedAs("green for years you dont own yet")
     private val centuryCakeAlert = toggle("century_cake_alert", "Century Cake Expired Alert", true)
 
-    private val logger = LoggerFactory.getLogger("GSM Cakes")
-    private val cakeStore by lazy { CakeStore(GsmPaths.default.run { resolveFile(cakesFile) }) }
-    private var cakes: CakeLogic.Data? = null
-    private var cakesLoaded = false
-    private var cakesLoadTried = false
+    private val profiles = ProfileScoped.tracked("cakes") { uuid, profile -> ProfileCakes(CakeStore(cakesFile(GsmPaths.default, uuid, profile))) }
     private var lastCakeCheck = 0L
     private var nextNewYearReminder = 0L
     private var ticks = 0
@@ -55,6 +55,40 @@ internal object Cakes : Feature(
     }
 
     override fun onDisable() = clearTimers()
+
+    internal class ProfileCakes(private val store: CakeStore) : ProfileData {
+        private var dirty = false
+        var data: CakeLogic.Data = store.load() ?: CakeLogic.Data()
+            private set
+
+        fun update(change: (CakeLogic.Data) -> CakeLogic.Data) {
+            val next = change(data)
+            if (next == data && !dirty) return
+            data = next
+            dirty = true
+            flush()
+        }
+
+        override fun flush() {
+            if (!dirty) return
+            try {
+                store.save(data)
+                dirty = false
+            } catch (error: IOException) {
+                logger.warn("Could not save cake data", error)
+            }
+        }
+
+        private companion object {
+            val logger = LoggerFactory.getLogger("GSM Cakes")
+        }
+    }
+
+    private fun cakes(): CakeLogic.Data? = profiles.current?.data
+
+    private fun updateCakes(change: (CakeLogic.Data) -> CakeLogic.Data) {
+        profiles.writable?.update(change)
+    }
 
     private fun clearTimers() {
         lastCakeCheck = 0
@@ -82,7 +116,6 @@ internal object Cakes : Feature(
         if (++ticks % SLOW_TICKS != 0) return
         val now = nowMs()
         val wallNow = System.currentTimeMillis()
-        loadCakes()
         tickCenturyCakes(wallNow)
         tickNewYearCake(now, wallNow)
         (event.client.gui.screen() as? AbstractContainerScreen<*>)?.let(::readCakeBag)
@@ -91,7 +124,7 @@ internal object Cakes : Feature(
     private fun tickCenturyCakes(wallNow: Long) {
         val previous = lastCakeCheck
         lastCakeCheck = wallNow
-        val data = cakes ?: return
+        val data = cakes() ?: return
         if (previous == 0L || !centuryCakeAlert.value) return
         val expired = CakeLogic.expired(data.centuryCakes, previous, wallNow)
         if (expired.isNotEmpty()) {
@@ -102,7 +135,8 @@ internal object Cakes : Feature(
     private fun tickNewYearCake(now: Long, wallNow: Long) {
         if (!newYearCakeReminder.value || now < nextNewYearReminder || wallNow < SkyBlockCalendar.EPOCH_MS) return
         val newYear = SkyBlockCalendar.next(SkyBlockCalendar.Event.NEW_YEAR, wallNow)
-        if (!newYear.active(wallNow) || !cakesLoaded || cakes?.newYearCakeClaimedYear == currentYear()) return
+        val data = cakes() ?: return
+        if (!newYear.active(wallNow) || data.newYearCakeClaimedYear == currentYear()) return
         nextNewYearReminder = now + REMINDER_INTERVAL_MS
         PopupManager.toast("new year cake", "grab your free cake from the baker", tag = "new_year_cake")
     }
@@ -110,20 +144,20 @@ internal object Cakes : Feature(
     private fun readCakeBag(screen: AbstractContainerScreen<*>) {
         val title = stripFormatting(screen.title.string).trim()
         if (title == BAKER_TITLE) {
-            if (cakes?.newYearCakeClaimedYear != currentYear()) updateCakes { it.copy(newYearCakeClaimedYear = currentYear()) }
+            if (cakes()?.newYearCakeClaimedYear != currentYear()) updateCakes { it.copy(newYearCakeClaimedYear = currentYear()) }
             return
         }
         if (title != CAKE_BAG_TITLE) return
         val years = screen.chestSlots().mapNotNull { slot ->
             slot.takeIf { it.hasItem() }?.let { CakeLogic.newYearCakeYear(SkyBlockItemUtil.metadata(it.item).displayName) }
         }.toSet()
-        val owned = cakes?.ownedNewYearCakes ?: return
+        val owned = cakes()?.ownedNewYearCakes ?: return
         if (!owned.containsAll(years)) updateCakes { it.copy(ownedNewYearCakes = it.ownedNewYearCakes + years) }
     }
 
     private fun onContainer(event: ContainerRenderEvent) {
         if (!newYearCakeHelper.value || !stripFormatting(event.screen.title.string).trim().startsWith(AUCTIONS_TITLE)) return
-        val owned = cakes?.ownedNewYearCakes?.takeIf { it.isNotEmpty() } ?: return
+        val owned = cakes()?.ownedNewYearCakes?.takeIf { it.isNotEmpty() } ?: return
         for (slot in event.screen.chestSlots()) {
             if (!slot.isActive || !slot.hasItem()) continue
             val year = CakeLogic.newYearCakeYear(SkyBlockItemUtil.metadata(slot.item).displayName) ?: continue
@@ -136,35 +170,9 @@ internal object Cakes : Feature(
         return if (now < SkyBlockCalendar.EPOCH_MS) null else SkyBlockCalendar.dateAt(now).year
     }
 
-    private fun loadCakes() {
-        if (cakesLoadTried) return
-        cakesLoadTried = true
-        cakesLoaded = try {
-            cakes = cakeStore.load() ?: CakeLogic.Data()
-            true
-        } catch (error: Exception) {
-            if (error !is IOException && error !is IllegalArgumentException) throw error
-            logger.warn("Could not read cake data", error)
-            false
-        }
-    }
-
-    private fun updateCakes(change: (CakeLogic.Data) -> CakeLogic.Data) {
-        loadCakes()
-        val current = cakes ?: return
-        val next = change(current)
-        if (next == current) return
-        cakes = next
-        try {
-            cakeStore.save(next)
-        } catch (error: IOException) {
-            logger.warn("Could not save cake data", error)
-        }
-    }
-
     private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
-        return CakeLogic.centuryCakeLines(cakes?.centuryCakes.orEmpty(), System.currentTimeMillis())
+        return CakeLogic.centuryCakeLines(cakes()?.centuryCakes.orEmpty(), System.currentTimeMillis())
     }
 
     private fun previewLines(): List<HudLine> =
@@ -179,3 +187,6 @@ internal object Cakes : Feature(
     private const val SLOW_TICKS = 20
     private const val REMINDER_INTERVAL_MS = 5 * 60_000L
 }
+
+internal fun cakesFile(paths: GsmPaths, uuid: UUID, profile: String): Path =
+    paths.profileFile(uuid.toString(), profile, "cakes", "cakes", paths.resolveFile(paths.cakesFile))

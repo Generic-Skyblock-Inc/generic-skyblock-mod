@@ -21,7 +21,7 @@ import dev.gsm.util.stripFormatting
 
 @GsmFeature
 internal object ContestSummary : Feature(
-    "jacob_contest_summary", "Jacob Contest Summary", "contest results and personal bests", Category.FARMING,
+    "jacob_contest_summary", "Jacob Contest Summary", "contest results and personal bests", Category.FARMING, defaultEnabled = true,
 ) {
     private val chatSummary = toggle("chat_summary", "Chat Summary", true)
     private val popup = toggle("popup", "Popup", true)
@@ -105,7 +105,10 @@ internal class ContestSummaryTracker {
         val finished = if (current != null && continuing == null) summary(current) else null
         val active = continuing ?: Running(contest.crop, endsAt).also { running = it }
         if (endsAt != null) active.endsAt = endsAt
-        contest.medal?.let { active.medal = it }
+        when {
+            contest.medal != null -> active.medal = contest.medal
+            contest.nextMedal?.name == "Bronze" -> active.medal = null
+        }
         contest.collected?.let { collected ->
             if (collected > active.collected) {
                 if (active.firstGainAt == null) active.firstGainAt = now

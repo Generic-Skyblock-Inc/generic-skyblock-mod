@@ -74,7 +74,7 @@ internal object DungeonChatSpamRules {
         DungeonChatSpam.PREPARE to regexes(
             """.+ has started the dungeon countdown\. The dungeon will begin in 1 minute\.""",
             """.+ is now ready!""",
-            """Dungeon starts in \d+ seconds?\.""",
+            """(?:Dungeon starts|Starting) in \d+ seconds?\.""",
             """\[(?:Archer|Berserk|Mage|Healer|Tank)] .+ -> .+""",
         ),
         DungeonChatSpam.PICKUP to regexes(

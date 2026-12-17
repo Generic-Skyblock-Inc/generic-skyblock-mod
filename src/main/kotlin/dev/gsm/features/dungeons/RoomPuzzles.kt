@@ -6,34 +6,18 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ServerTeleportEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.dungeons.DungeonPuzzles.beamFilled
-import dev.gsm.features.dungeons.DungeonPuzzles.beamLines
-import dev.gsm.features.dungeons.DungeonPuzzles.beamTracer
-import dev.gsm.features.dungeons.DungeonPuzzles.beams
-import dev.gsm.features.dungeons.DungeonPuzzles.boulder
 import dev.gsm.features.dungeons.DungeonPuzzles.boulderAll
-import dev.gsm.features.dungeons.DungeonPuzzles.boulderColor
-import dev.gsm.features.dungeons.DungeonPuzzles.boulderFilled
-import dev.gsm.features.dungeons.DungeonPuzzles.boulderTracer
-import dev.gsm.features.dungeons.DungeonPuzzles.iceFill
-import dev.gsm.features.dungeons.DungeonPuzzles.iceFillColor
+import dev.gsm.features.dungeons.DungeonPuzzles.doNextColor
+import dev.gsm.features.dungeons.DungeonPuzzles.doNowColor
+import dev.gsm.features.dungeons.DungeonPuzzles.draws
+import dev.gsm.features.dungeons.DungeonPuzzles.filledBoxes
 import dev.gsm.features.dungeons.DungeonPuzzles.iceFillOptimized
-import dev.gsm.features.dungeons.DungeonPuzzles.maze
-import dev.gsm.features.dungeons.DungeonPuzzles.mazeFilled
-import dev.gsm.features.dungeons.DungeonPuzzles.mazeManyColor
-import dev.gsm.features.dungeons.DungeonPuzzles.mazeOneColor
-import dev.gsm.features.dungeons.DungeonPuzzles.mazeTracer
-import dev.gsm.features.dungeons.DungeonPuzzles.mazeTracerColor
-import dev.gsm.features.dungeons.DungeonPuzzles.mazeVisitedColor
-import dev.gsm.features.dungeons.DungeonPuzzles.water
+import dev.gsm.features.dungeons.DungeonPuzzles.otherColor
+import dev.gsm.features.dungeons.DungeonPuzzles.solves
+import dev.gsm.features.dungeons.DungeonPuzzles.usedColor
 import dev.gsm.features.dungeons.DungeonPuzzles.waterDynamic
-import dev.gsm.features.dungeons.DungeonPuzzles.waterFirstColor
 import dev.gsm.features.dungeons.DungeonPuzzles.waterOptimized
-import dev.gsm.features.dungeons.DungeonPuzzles.waterPath
 import dev.gsm.features.dungeons.DungeonPuzzles.waterPathColor
-import dev.gsm.features.dungeons.DungeonPuzzles.waterPreview
-import dev.gsm.features.dungeons.DungeonPuzzles.waterSecondColor
-import dev.gsm.features.dungeons.DungeonPuzzles.waterTracer
 import dev.gsm.features.dungeons.RoomPuzzleLogic.BoulderStep
 import dev.gsm.features.dungeons.RoomPuzzleLogic.Lever
 import dev.gsm.features.dungeons.RoomPuzzleLogic.RoomPuzzle
@@ -110,11 +94,11 @@ internal object RoomPuzzles {
     fun onBlockUpdate(event: BlockUpdateEvent) {
         if (!active()) return
         val level = Minecraft.getInstance().level ?: return
-        if (water.value && waterDynamic.value) {
+        if (solves(PuzzleSolver.WATER_BOARD) && waterDynamic.value) {
             DynamicWaterBoard.onBlockUpdate(event.pos, event.newState)
         }
         val board = waterBoard
-        if (!waterDynamic.value && board != null && water.value && current == board.room) {
+        if (!waterDynamic.value && board != null && solves(PuzzleSolver.WATER_BOARD) && current == board.room) {
             val lever = board.levers.entries.firstOrNull { it.value == event.pos }?.key
             if (lever != null && event.newState.`is`(Blocks.LEVER)) {
                 val powered = event.newState.getValue(BlockStateProperties.POWERED)
@@ -126,7 +110,7 @@ internal object RoomPuzzles {
             }
         }
         val ice = iceFillRun
-        if (ice != null && iceFill.value && current == ice.room &&
+        if (ice != null && solves(PuzzleSolver.ICE_FILL) && current == ice.room &&
             event.oldState.`is`(Blocks.PACKED_ICE) && event.newState.`is`(Blocks.ICE) &&
             RoomTile.at(event.pos.x, event.pos.z) == ice.room.tile
         ) {
@@ -135,7 +119,7 @@ internal object RoomPuzzles {
     }
 
     fun onServerTeleport(event: ServerTeleportEvent) {
-        if (!active() || !maze.value) return
+        if (!active() || !solves(PuzzleSolver.TELEPORT_MAZE)) return
         val state = mazeRun ?: return
         if (current != state.room) return
         val player = Minecraft.getInstance().player ?: return
@@ -157,7 +141,7 @@ internal object RoomPuzzles {
         val level = event.client.level ?: return
         tick++
         track(level, player)
-        if (water.value && waterDynamic.value) {
+        if (solves(PuzzleSolver.WATER_BOARD) && waterDynamic.value) {
             val activeRoom = current?.takeIf { it.puzzle == RoomPuzzle.WATER_BOARD }
             if (activeRoom != null) {
                 dynamicWaterRoom = activeRoom
@@ -177,12 +161,12 @@ internal object RoomPuzzles {
     fun registerInputCallbacks() {
         ClientTickEvents.START_CLIENT_TICK.register { client ->
             val player = client.player
-            if (player != null && active() && maze.value) checkTeleport(player)
+            if (player != null && active() && solves(PuzzleSolver.TELEPORT_MAZE)) checkTeleport(player)
         }
         UseBlockCallback.EVENT.register { player, level, hand, hit ->
             if (level is ClientLevel && player is LocalPlayer && hand == InteractionHand.MAIN_HAND && active()) {
-                if (water.value && waterDynamic.value) DynamicWaterBoard.onLeverClicked(hit.blockPos)
-                if (boulder.value && currentTile == RoomTile.at(player.blockX, player.blockZ)) clickBoulder(hit.blockPos)
+                if (solves(PuzzleSolver.WATER_BOARD) && waterDynamic.value) DynamicWaterBoard.onLeverClicked(hit.blockPos)
+                if (solves(PuzzleSolver.BOULDER) && currentTile == RoomTile.at(player.blockX, player.blockZ)) clickBoulder(hit.blockPos)
             }
             InteractionResult.PASS
         }
@@ -266,7 +250,7 @@ internal object RoomPuzzles {
     private fun scan(level: ClientLevel) {
         val room = current ?: return
         when (room.puzzle) {
-            RoomPuzzle.WATER_BOARD -> if (water.value) {
+            RoomPuzzle.WATER_BOARD -> if (solves(PuzzleSolver.WATER_BOARD)) {
                 if (waterDynamic.value) {
                     updateDynamicFlow(level, room)
                 } else {
@@ -274,12 +258,12 @@ internal object RoomPuzzles {
                     waterBoard?.takeIf { it.room == room }?.let { updateFlow(level, it) }
                 }
             }
-            RoomPuzzle.CREEPER_BEAMS -> if (beams.value) {
+            RoomPuzzle.CREEPER_BEAMS -> if (solves(PuzzleSolver.CREEPER_BEAMS)) {
                 beamPairs = RoomPuzzleLogic.activeBeams { level.getBlockState(room.real(it)).`is`(Blocks.SEA_LANTERN) }.map {
                     Beam(room.real(it.first), room.real(it.second), beamColors[it.index % beamColors.size])
                 }
             }
-            RoomPuzzle.BOULDER -> if (boulder.value) {
+            RoomPuzzle.BOULDER -> if (solves(PuzzleSolver.BOULDER)) {
                 val layout = RoomPuzzleLogic.boulderLayout(relativeBlocks(level, room))
                 val existing = boulderRun
                 if (existing?.room != room || (existing.steps.size < existing.initialSteps && layout == existing.initialLayout)) {
@@ -287,7 +271,7 @@ internal object RoomPuzzles {
                     if (steps != null) boulderRun = Boulder(room, layout, steps.size, steps.toMutableList())
                 }
             }
-            RoomPuzzle.ICE_FILL -> if (iceFill.value && iceFillRun?.room != room) {
+            RoomPuzzle.ICE_FILL -> if (solves(PuzzleSolver.ICE_FILL) && iceFillRun?.room != room) {
                 val route = RoomPuzzleLogic.iceFillRoute(iceFillOptimized.value, relativeBlocks(level, room))
                 if (route.isNotEmpty()) {
                     val cells = route.map(room::real)
@@ -335,7 +319,7 @@ internal object RoomPuzzles {
     }
 
     private fun updateDynamicFlow(level: ClientLevel, room: PuzzleRoom) {
-        if (!waterPath.value) {
+        if (!draws(PuzzleLine.WATER_PATH)) {
             dynamicFlow = emptyList()
             dynamicPreview = emptyList()
             return
@@ -343,11 +327,11 @@ internal object RoomPuzzles {
         val grid = WaterBoardFlow.board(relativeBlocks(level, room))
         dynamicFlow = grid.streams().map { segment(room, it) }
         val next = DynamicWaterBoard.nextLever()?.let(WaterBoardFlow::block)
-        dynamicPreview = if (waterPreview.value && next != null) grid.streams(next).map { segment(room, it) } else emptyList()
+        dynamicPreview = if (draws(PuzzleLine.WATER_PREVIEW) && next != null) grid.streams(next).map { segment(room, it) } else emptyList()
     }
 
     private fun updateFlow(level: ClientLevel, board: WaterBoard) {
-        if (!waterPath.value) {
+        if (!draws(PuzzleLine.WATER_PATH)) {
             board.flow = emptyList()
             board.preview = emptyList()
             return
@@ -355,7 +339,7 @@ internal object RoomPuzzles {
         val grid = WaterBoardFlow.board(relativeBlocks(level, board.room))
         board.flow = grid.streams().map { segment(board.room, it) }
         val next = board.run.nextLevers().firstOrNull()?.let(WaterBoardFlow::block)
-        board.preview = if (waterPreview.value && next != null) grid.streams(next).map { segment(board.room, it) } else emptyList()
+        board.preview = if (draws(PuzzleLine.WATER_PREVIEW) && next != null) grid.streams(next).map { segment(board.room, it) } else emptyList()
     }
 
     private fun segment(room: PuzzleRoom, stream: WaterBoardFlow.Stream): Segment = Segment(
@@ -396,23 +380,23 @@ internal object RoomPuzzles {
         val eye = WorldRenderUtil.cameraPos(event.context).add(player.getViewVector(event.tickDelta))
         WorldRenderUtil.drawGizmos(event.context) {
             when (room.puzzle) {
-                RoomPuzzle.WATER_BOARD -> if (water.value) {
+                RoomPuzzle.WATER_BOARD -> if (solves(PuzzleSolver.WATER_BOARD)) {
                     if (waterDynamic.value) {
                         val pathColor = ARGB.opaque(waterPathColor.value)
                         for (segment in dynamicFlow) addLine(segment.from, segment.to, pathColor, PATH_WIDTH)
-                        val previewColor = ARGB.opaque(waterFirstColor.value)
+                        val previewColor = ARGB.opaque(doNowColor.value)
                         for (segment in dynamicPreview) dashed(segment, previewColor)
                         DynamicWaterBoard.render(this, room.frame, eye)
                     } else {
                         waterBoard?.takeIf { it.room == room }?.let { renderWater(it, eye) }
                     }
                 }
-                RoomPuzzle.TELEPORT_MAZE -> if (maze.value) mazeRun?.takeIf { it.room == room }?.let { renderMaze(it, eye) }
-                RoomPuzzle.CREEPER_BEAMS -> if (beams.value) renderBeams(eye)
-                RoomPuzzle.BOULDER -> if (boulder.value) boulderRun?.takeIf { it.room == room }?.let { renderBoulder(it, eye) }
-                RoomPuzzle.ICE_FILL -> if (iceFill.value) iceFillRun?.takeIf { it.room == room }?.let {
+                RoomPuzzle.TELEPORT_MAZE -> if (solves(PuzzleSolver.TELEPORT_MAZE)) mazeRun?.takeIf { it.room == room }?.let { renderMaze(it, eye) }
+                RoomPuzzle.CREEPER_BEAMS -> if (solves(PuzzleSolver.CREEPER_BEAMS)) renderBeams(eye)
+                RoomPuzzle.BOULDER -> if (solves(PuzzleSolver.BOULDER)) boulderRun?.takeIf { it.room == room }?.let { renderBoulder(it, eye) }
+                RoomPuzzle.ICE_FILL -> if (solves(PuzzleSolver.ICE_FILL)) iceFillRun?.takeIf { it.room == room }?.let {
                     val remaining = if (it.currentIndex > 0) it.route.drop(it.currentIndex) else it.route
-                    WorldRenderUtil.emitPolyline(this, remaining, ARGB.opaque(iceFillColor.value))
+                    WorldRenderUtil.emitPolyline(this, remaining, ARGB.opaque(doNowColor.value))
                 }
             }
         }
@@ -421,7 +405,7 @@ internal object RoomPuzzles {
     private fun GizmoPrimitives.renderWater(board: WaterBoard, eye: Vec3) {
         val pathColor = ARGB.opaque(waterPathColor.value)
         for (segment in board.flow) addLine(segment.from, segment.to, pathColor, PATH_WIDTH)
-        val previewColor = ARGB.opaque(waterFirstColor.value)
+        val previewColor = ARGB.opaque(doNowColor.value)
         for (segment in board.preview) dashed(segment, previewColor)
         for (label in board.run.labels(serverTick)) {
             val pos = board.levers.getValue(label.lever)
@@ -431,17 +415,17 @@ internal object RoomPuzzles {
         }
         val next = board.run.nextLevers()
         val first = next.firstOrNull()?.let(board.levers::getValue) ?: return
-        val firstColor = ARGB.opaque(waterFirstColor.value)
-        WorldRenderUtil.emitBlockBox(this, first.x, first.y, first.z, firstColor, ARGB.color(0x40, firstColor))
+        val firstColor = ARGB.opaque(doNowColor.value)
+        WorldRenderUtil.emitBlockBox(this, first.x, first.y, first.z, firstColor, if (filledBoxes.value) ARGB.color(0x40, firstColor) else 0)
         val second = next.getOrNull(1)?.let(board.levers::getValue)
         if (second != null && second != first) {
-            val secondColor = ARGB.opaque(waterSecondColor.value)
-            WorldRenderUtil.emitBlockBox(this, second.x, second.y, second.z, secondColor, ARGB.color(0x30, secondColor))
+            val secondColor = ARGB.opaque(doNextColor.value)
+            WorldRenderUtil.emitBlockBox(this, second.x, second.y, second.z, secondColor, if (filledBoxes.value) ARGB.color(0x30, secondColor) else 0)
         }
-        if (!waterTracer.value) return
+        if (!draws(PuzzleLine.NEXT_LEVER)) return
         WorldRenderUtil.emitPolyline(this, listOf(eye, Vec3.atCenterOf(first)), firstColor)
         if (second != null && second != first) {
-            WorldRenderUtil.emitPolyline(this, listOf(Vec3.atCenterOf(first), Vec3.atCenterOf(second)), ARGB.opaque(waterSecondColor.value))
+            WorldRenderUtil.emitPolyline(this, listOf(Vec3.atCenterOf(first), Vec3.atCenterOf(second)), ARGB.opaque(doNextColor.value))
         }
     }
 
@@ -461,28 +445,28 @@ internal object RoomPuzzles {
         val solver = state.solver
         for (pad in solver.pads) {
             val rgb = when (pad) {
-                in solver.likely -> if (solver.likely.size == 1) mazeOneColor.value else mazeManyColor.value
-                in solver.visited -> mazeVisitedColor.value
-                else -> 0xFFFFFF
+                in solver.likely -> if (solver.likely.size == 1) doNowColor.value else doNextColor.value
+                in solver.visited -> usedColor.value
+                else -> otherColor.value
             }
             val box = AABB(pad.x.toDouble(), pad.y.toDouble(), pad.z.toDouble(), pad.x + 1.0, pad.y + MAZE_PAD_HEIGHT, pad.z + 1.0)
-            WorldRenderUtil.emitBox(this, box, ARGB.opaque(rgb), if (mazeFilled.value) ARGB.color(TRANSLUCENT, rgb) else 0)
+            WorldRenderUtil.emitBox(this, box, ARGB.opaque(rgb), if (filledBoxes.value) ARGB.color(TRANSLUCENT, rgb) else 0)
         }
         val best = solver.best ?: return
-        if (mazeTracer.value) {
-            WorldRenderUtil.emitPolyline(this, listOf(eye, Vec3(best.x + 0.5, best.y + 0.8, best.z + 0.5)), ARGB.opaque(mazeTracerColor.value))
+        if (draws(PuzzleLine.BEST_PAD)) {
+            WorldRenderUtil.emitPolyline(this, listOf(eye, Vec3(best.x + 0.5, best.y + 0.8, best.z + 0.5)), ARGB.opaque(doNowColor.value))
         }
     }
 
     private fun GizmoPrimitives.renderBeams(eye: Vec3) {
         for (beam in beamPairs) {
             val stroke = ARGB.opaque(beam.color)
-            val fill = if (beamFilled.value) ARGB.color(TRANSLUCENT, beam.color) else 0
+            val fill = if (filledBoxes.value) ARGB.color(TRANSLUCENT, beam.color) else 0
             WorldRenderUtil.emitBlockBox(this, beam.first.x, beam.first.y, beam.first.z, stroke, fill)
             WorldRenderUtil.emitBlockBox(this, beam.second.x, beam.second.y, beam.second.z, stroke, fill)
-            if (beamLines.value) WorldRenderUtil.emitPolyline(this, listOf(Vec3.atCenterOf(beam.first), Vec3.atCenterOf(beam.second)), stroke)
+            if (draws(PuzzleLine.BEAM_PAIRS)) WorldRenderUtil.emitPolyline(this, listOf(Vec3.atCenterOf(beam.first), Vec3.atCenterOf(beam.second)), stroke)
         }
-        if (beamTracer.value && beamPairs.isNotEmpty()) {
+        if (draws(PuzzleLine.NEXT_LANTERN) && beamPairs.isNotEmpty()) {
             val next = beamPairs.first()
             val firstCenter = Vec3.atCenterOf(next.first)
             val secondCenter = Vec3.atCenterOf(next.second)
@@ -492,14 +476,14 @@ internal object RoomPuzzles {
     }
 
     private fun GizmoPrimitives.renderBoulder(run: Boulder, eye: Vec3) {
-        val tint = ARGB.opaque(boulderColor.value)
-        val fill = if (boulderFilled.value) ARGB.color(TRANSLUCENT, boulderColor.value) else 0
+        val tint = ARGB.opaque(doNowColor.value)
+        val fill = if (filledBoxes.value) ARGB.color(TRANSLUCENT, doNowColor.value) else 0
         val steps = if (boulderAll.value) run.steps else run.steps.take(1)
         for (step in steps) {
             val pos = run.room.real(step.box)
             WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, tint, fill)
         }
-        if (boulderTracer.value) {
+        if (draws(PuzzleLine.NEXT_BOULDER)) {
             val next = run.steps.firstOrNull() ?: return
             val target = Vec3.atCenterOf(run.room.real(next.click))
             WorldRenderUtil.emitPolyline(this, listOf(eye, target), tint)

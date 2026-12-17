@@ -120,7 +120,7 @@ test("an alias named like a gsm default shortcut is kept", () => {
 
 test("an alias named like an object builtin survives into the share json", () => {
   const built = shortcuts(["__proto__", "p accept"], ["constructor", "p leave"]);
-  assert.equal(shareJson({}, built.setups), JSON.stringify({ v: 1, config: {}, setups: { shortcuts: { ["__proto__"]: "p accept", constructor: "p leave" } } }));
+  assert.equal(shareJson({}, built.setups), JSON.stringify({ v: 1, config: { _defaults: 1 }, setups: { shortcuts: { ["__proto__"]: "p accept", constructor: "p leave" } } }));
   assert.ok(shareJson({}, built.setups).includes('"__proto__":"p accept"'));
 });
 

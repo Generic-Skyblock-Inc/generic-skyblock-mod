@@ -33,9 +33,10 @@ object PuzzleSolvers {
         "necron" to "the wither lords",
     )
     private val fairySouls = mapOf(
-        "backwater bayou" to 5, "crimson isle" to 29, "deep caverns" to 21, "dungeon hub" to 7,
-        "gold mine" to 12, "hub" to 80, "jerry's workshop" to 5, "spider's den" to 19,
-        "end" to 12, "farming islands" to 20, "park" to 12,
+        "backwater bayou" to setOf(5), "crimson isle" to setOf(29), "deep caverns" to setOf(21, 22),
+        "dungeon hub" to setOf(7), "gold mine" to setOf(12), "golemforge" to setOf(15), "hub" to setOf(81),
+        "jerry's workshop" to setOf(5), "spider's den" to setOf(19), "end" to setOf(12),
+        "farming islands" to setOf(20), "park" to setOf(12),
     )
     private val wrongSpiders = setOf("zombie spider", "cave spider", "wither skeleton", "dashing spooder", "broodfather", "night spider")
     private val wrongDragons = setOf(
@@ -120,13 +121,13 @@ object PuzzleSolvers {
         }
         if (key.startsWith("how many fairy souls are there in ")) {
             val area = key.removePrefix("how many fairy souls are there in ").removePrefix("the ")
-            return fairySouls[area]?.let { setOf("$it fairy souls") }.orEmpty()
+            return fairySouls[area].orEmpty().mapTo(mutableSetOf()) { "$it fairy souls" }
         }
         return when (key) {
             "glass", "what is the name of the vendor in the hub who sells stained glass" -> setOf("wool weaver")
             "what skyblock year is it" -> setOf("year ${1 + Math.floorDiv(epochSeconds - 1_560_276_000L, 446_400L)}")
-            "how many total fairy souls are there" -> setOf("289 fairy souls")
-            "how many unique minions are there" -> setOf("61 minions")
+            "how many total fairy souls are there" -> setOf("295 fairy souls")
+            "how many unique minions are there" -> setOf("69 minions")
             "what is the name of rick's brother" -> setOf("pat")
             "which brother is on the spider's den" -> setOf("rick")
             "what is the name of the lady of the nether" -> setOf("elle")

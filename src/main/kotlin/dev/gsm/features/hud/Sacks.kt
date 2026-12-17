@@ -111,11 +111,9 @@ internal object Sacks : Feature(
 
     private fun changeValue(changes: List<SackParser.Change>): SackChatLine.Value {
         val snapshot = GsmMod.prices.currentSnapshot()
-        val index = NeuRepo.index
         val npc = NeuRepo.npcSellPrices.value
         return SackChatLine.value(changes) { name ->
-            SackChatLine.marketIds(name, index?.itemsNamed(name)?.map { it.id }.orEmpty())
-                .firstNotNullOfOrNull { id -> EconomyPrices.sellValue(snapshot, id, npc?.price(id)) }
+            SackParser.marketIds(name).firstNotNullOfOrNull { id -> EconomyPrices.sellValue(snapshot, id, npc?.price(id)) }
         }
     }
 

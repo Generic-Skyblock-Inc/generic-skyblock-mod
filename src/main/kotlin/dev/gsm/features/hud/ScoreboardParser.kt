@@ -66,7 +66,7 @@ internal object ScoreboardParser {
         Regex("""^Cold:\s*.+""") to ScoreboardEntry.COLD,
         Regex("""^(?:Pelts|Fossil Dust):\s*.+""") to ScoreboardEntry.CURRENCIES,
     )
-    private val objectiveHeader = Regex("""^(?:Objectives?|Quest):?$""")
+    private val objectiveHeader = Regex("""^(?:Objectives?|Quest):?(?:\s+[⬅⬆⬇⬈⬉⬊⬋➡])?$""")
     private val slayerHeader = Regex("""^Slayer Quest:?$""")
 
     fun parse(title: String, rawLines: List<String>): Board {

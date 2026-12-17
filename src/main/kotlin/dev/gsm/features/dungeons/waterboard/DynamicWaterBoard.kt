@@ -1,7 +1,9 @@
 package dev.gsm.features.dungeons.waterboard
 
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.features.dungeons.DungeonPuzzles
+import dev.gsm.features.dungeons.PuzzleLine
 import dev.gsm.features.dungeons.RoomFrame
 import dev.gsm.features.dungeons.RoomPos
 import dev.gsm.features.dungeons.RoomPuzzleLogic.Lever
@@ -19,7 +21,6 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.LeverBlock
 import net.minecraft.world.level.block.LiquidBlock
 import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
@@ -37,6 +38,8 @@ internal object DynamicWaterBoard {
     private const val CELL = 0
     private const val LEVER = 1
     private const val GATE = 2
+    private const val REACTION_MS = 400.0
+    private val objective = WaterObjective.SAFEST
 
     private val inbox = ConcurrentLinkedQueue<Ev>()
     @Volatile
@@ -61,7 +64,6 @@ internal object DynamicWaterBoard {
     private var failedSearches = 0
     private var failedSource = false
     private var layout = -1
-    private var planFor: WaterObjective? = null
     private var dinged: WaterFlip? = null
     private var clickTicks = -1.0
     private val clickMs = DoubleArray(7) { Double.NaN }
@@ -73,6 +75,7 @@ internal object DynamicWaterBoard {
 
     init {
         coordinator.execute { WaterBoardPlanTable.load() }
+        CoreShutdown.onStop { coordinator.shutdownNow() }
     }
 
     fun reset() {
@@ -92,7 +95,6 @@ internal object DynamicWaterBoard {
         failedSearches = 0
         clickMs.fill(Double.NaN)
         layout = -1
-        planFor = null
         dinged = null
         held = false
         jobUntouched = false
@@ -181,16 +183,7 @@ internal object DynamicWaterBoard {
             }
             tr.gates(now, gates, untouched(tr))
         }
-        val obj = currentObjective()
-        if (planFor != null && planFor != obj) {
-            todo = ArrayList()
-            solveAt = WaterSim.NONE
-            windowOf = emptyMap()
-            job?.cancel(true)
-            job = null
-            dirty = true
-        }
-        managePlan(tr, now, frame, obj)
+        managePlan(tr, now, frame)
         ding(tr)
     }
 
@@ -198,21 +191,23 @@ internal object DynamicWaterBoard {
         if (activeFrame != frame) return
         val tr = tracker ?: return
         val now = clickTick(tr)
-        if (DungeonPuzzles.waterShowSim.value) drawSim(primitives, frame, tr)
         if (todo.isEmpty()) return
         fun worldPos(lever: Int): BlockPos = toWorld(frame, WaterBoardGeometry.LEVER_POS[lever])
         fun center(lever: Int): Vec3 = Vec3.atCenterOf(worldPos(lever))
 
         val firstPos = worldPos(todo[0].lever)
-        val firstColor = ARGB.opaque(DungeonPuzzles.waterFirstColor.value)
-        WorldRenderUtil.emitBlockBox(primitives, firstPos.x, firstPos.y, firstPos.z, firstColor, ARGB.color(0x40, firstColor))
+        val filled = DungeonPuzzles.filledBoxes.value
+        val firstColor = ARGB.opaque(DungeonPuzzles.doNowColor.value)
+        WorldRenderUtil.emitBlockBox(primitives, firstPos.x, firstPos.y, firstPos.z, firstColor, if (filled) ARGB.color(0x40, firstColor) else 0)
         val secondLever = todo.getOrNull(1)?.lever?.takeIf { it != todo[0].lever }
-        val secondColor = ARGB.opaque(DungeonPuzzles.waterSecondColor.value)
+        val secondColor = ARGB.opaque(DungeonPuzzles.doNextColor.value)
         if (secondLever != null) {
             val secondPos = worldPos(secondLever)
-            WorldRenderUtil.emitBlockBox(primitives, secondPos.x, secondPos.y, secondPos.z, secondColor, ARGB.color(0x30, secondColor))
+            WorldRenderUtil.emitBlockBox(
+                primitives, secondPos.x, secondPos.y, secondPos.z, secondColor, if (filled) ARGB.color(0x30, secondColor) else 0,
+            )
         }
-        if (DungeonPuzzles.waterTracer.value) {
+        if (DungeonPuzzles.draws(PuzzleLine.NEXT_LEVER)) {
             WorldRenderUtil.emitPolyline(primitives, listOf(eye, center(todo[0].lever)), firstColor)
             if (secondLever != null) {
                 WorldRenderUtil.emitPolyline(primitives, listOf(center(todo[0].lever), center(secondLever)), secondColor)
@@ -243,26 +238,6 @@ internal object DynamicWaterBoard {
             )
         }
     }
-
-    private fun drawSim(primitives: GizmoPrimitives, frame: RoomFrame, tr: WaterBoardTracker) {
-        val s = tr.head
-        val g = tr.geo
-        val aqua = 0xFF55FFFF.toInt()
-        for (c in s.cells.indices) {
-            val v = s.cells[c]
-            if (v < 0) continue
-            val p = toWorld(frame, intArrayOf(g.x(c), g.y(c), WaterBoardGeometry.PLANE_Z))
-            val h = if (v and 15 >= 8 || v and 15 == 0) 0.9 else 0.9 * (8 - (v and 15)) / 8.0
-            WorldRenderUtil.emitBox(
-                primitives,
-                AABB(p.x + 0.2, p.y.toDouble(), p.z + 0.2, p.x + 0.8, p.y + h, p.z + 0.8),
-                aqua,
-                lineWidth = 1.5f,
-            )
-        }
-    }
-
-    private fun currentObjective(): WaterObjective = WaterObjective.of(DungeonPuzzles.waterObjective.value)
 
     private fun nowMs(): Double = System.nanoTime() / 1e6
 
@@ -315,17 +290,16 @@ internal object DynamicWaterBoard {
         return "${c / 100}.${c / 10 % 10}${c % 10}"
     }
 
-    private fun fromTable(tr: WaterBoardTracker, now: Double, obj: WaterObjective) {
-        val p = WaterBoardPlanTable.lookup(layout, tr.geo.rotation, tr.head.closed, obj)?.at(clickTick(tr)) ?: return
+    private fun fromTable(tr: WaterBoardTracker, now: Double) {
+        val p = WaterBoardPlanTable.lookup(layout, tr.geo.rotation, tr.head.closed, objective)?.at(clickTick(tr)) ?: return
         todo = p.flips.toMutableList()
         solveAt = p.solvedAt
         windowOf = p.flips.zip(p.window).toMap()
-        planFor = obj
         dirty = false
         lastPlanMs = now
     }
 
-    private fun managePlan(tr: WaterBoardTracker, now: Double, frame: RoomFrame, obj: WaterObjective) {
+    private fun managePlan(tr: WaterBoardTracker, now: Double, frame: RoomFrame) {
         val arr = tr.arrivals
         if (arr.size != seenFlips) {
             if (seenFlips == 0 && held && todo.isNotEmpty()) shift(arr[0].first - todo[0].tick)
@@ -356,7 +330,7 @@ internal object DynamicWaterBoard {
             }
         }
         val untouched = untouched(tr)
-        if (untouched && todo.isEmpty() && job == null) fromTable(tr, now, obj)
+        if (untouched && todo.isEmpty() && job == null) fromTable(tr, now)
         held = untouched && todo.isNotEmpty()
         if (held) shift(clickTick(tr) - todo[0].tick)
         val tNow = tr.now(now)
@@ -376,7 +350,7 @@ internal object DynamicWaterBoard {
             val budget = if (untouched) 2500L else if (solveAt == WaterSim.NONE) 1000L else 350L
             val leadTicks = maxOf(
                 WaterBoardTracker.AHEAD,
-                ceil(DungeonPuzzles.waterReactionMs.value / 50.0 + latencyTicks()).toInt(),
+                ceil(REACTION_MS / 50.0 + latencyTicks()).toInt(),
             )
             val ahead = WaterReplan.ahead(leadTicks, budget, untouched)
             val target = tNow + ahead
@@ -406,16 +380,15 @@ internal object DynamicWaterBoard {
                     IntArray(7) { lv -> maxOf(0, spacing.from(r.x + 0.5, r.z + 0.5, lv) - ahead) }
                 }
             }
-            planFor = obj
             val kept = if (untouched) seeds[0] else rest
             job = coordinator.submit<Planned> {
                 val p = planner.plan(
                     base, seeds, budget, Random.Default, first,
                     threads = if (refresh) 1 else WaterBoardPlanner.THREADS,
-                    objective = obj,
-                    iterations = WaterBoardPlanner.iterations(budget, obj),
+                    objective = objective,
+                    iterations = WaterBoardPlanner.iterations(budget, objective),
                 )
-                Planned(p, kept, if (kept.isEmpty()) null else planner.score(base, kept, objective = obj))
+                Planned(p, kept, if (kept.isEmpty()) null else planner.score(base, kept, objective = objective))
             }
         }
     }
@@ -424,8 +397,7 @@ internal object DynamicWaterBoard {
         val p = planned.plan
         val committed = jobCommitted.filter { c -> todo.any { it == c } }
         val rest = if (jobUntouched) startingAt(todo, base.time + 1) else todo.filter { it.tick > base.time }
-        val obj = planFor ?: WaterObjective.FASTEST
-        val old = if (rest.isEmpty()) null else if (rest == planned.rest) planned.old else planner.score(base, rest, objective = obj)
+        val old = if (rest.isEmpty()) null else if (rest == planned.rest) planned.old else planner.score(base, rest, objective = objective)
         val pick = if (WaterReplan.keep(old)) old!! else p
         todo = (committed + pick.flips).sortedBy { it.tick }.toMutableList()
         solveAt = pick.solvedAt

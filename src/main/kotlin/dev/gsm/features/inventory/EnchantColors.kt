@@ -11,6 +11,7 @@ import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockRarity
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.JsonFiles
+import dev.gsm.util.SkyBlockNumbers
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import net.minecraft.ChatFormatting
@@ -30,6 +31,14 @@ internal object EnchantColors : Feature("enchant_colors", "Enchant Colors", "col
     private val boldPerfect = toggle("bold_perfect", "Bold Max Level", true)
     private val arabicLevels = toggle("arabic_levels", "Levels as Numbers")
 
+    private const val CACHE_SIZE = 256
+    private val unchanged: Component = Component.empty()
+    private val recolored = object : LinkedHashMap<String, Component>(CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Component>): Boolean = size > CACHE_SIZE
+    }
+    private var cachedCatalog: EnchantCatalog? = null
+    private var cachedRevision = -1L
+
     init {
         listen<TooltipEvent>(GsmMod.events) { event -> recolor(event.stack, event.lines) }
     }
@@ -37,10 +46,22 @@ internal object EnchantColors : Feature("enchant_colors", "Enchant Colors", "col
     private fun recolor(stack: ItemStack, lines: MutableList<Component>) {
         if (lines.isEmpty() || EnchantRepo.applied(stack).isEmpty()) return
         val catalog = EnchantRepo.catalog.value ?: return
-        for (index in 1 until lines.size) {
-            val segments = LoreEnchantColors.segments(lines[index].string, catalog, arabicLevels.value) ?: continue
-            lines[index] = segments.fold(Component.empty()) { line, segment -> line.append(render(segment)) }
+        val revision = configRevision.value
+        if (catalog !== cachedCatalog || revision != cachedRevision) {
+            recolored.clear()
+            cachedCatalog = catalog
+            cachedRevision = revision
         }
+        for (index in 1 until lines.size) {
+            val text = lines[index].string
+            val line = recolored.getOrPut(text) { recolorLine(text, catalog) }
+            if (line !== unchanged) lines[index] = line
+        }
+    }
+
+    private fun recolorLine(text: String, catalog: EnchantCatalog): Component {
+        val segments = LoreEnchantColors.segments(text, catalog, arabicLevels.value) ?: return unchanged
+        return segments.fold(Component.empty()) { line, segment -> line.append(render(segment)) }
     }
 
     private fun render(segment: EnchantSegment): MutableComponent = when (segment) {
@@ -198,7 +219,7 @@ internal object LoreEnchantColors {
         for (match in enchant.findAll(line)) {
             val (name, numeral, tail) = match.destructured
             val info = catalog.fromLore(name) ?: return null
-            val level = numeral.toIntOrNull() ?: romanToInt(numeral) ?: return null
+            val level = numeral.toIntOrNull() ?: SkyBlockNumbers.parseRomanNumeral(numeral) ?: return null
             result += EnchantSegment.Enchant(if (arabicLevels) "$name $level" else "$name $numeral", info.tier(level))
             when {
                 tail == ", " -> result += EnchantSegment.Separator(tail)
@@ -207,14 +228,4 @@ internal object LoreEnchantColors {
         }
         return result.takeIf { it.isNotEmpty() }
     }
-
-    fun romanToInt(numeral: String): Int? {
-        val values = numeral.map { romanValues[it] ?: return null }
-        return values.indices.sumOf { index ->
-            val value = values[index]
-            if (index + 1 < values.size && values[index + 1] > value) -value else value
-        }
-    }
-
-    private val romanValues = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50, 'C' to 100, 'D' to 500, 'M' to 1000)
 }

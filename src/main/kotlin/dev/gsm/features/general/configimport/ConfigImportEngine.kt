@@ -427,9 +427,7 @@ internal fun convert(
                 continue
             }
 
-            val dot = rule.to.indexOf('.')
-            val featureId = if (dot < 0) rule.to else rule.to.substring(0, dot)
-            val settingId = if (dot < 0) null else rule.to.substring(dot + 1)
+            val (featureId, settingId, entry) = ruleTarget(rule.to)
             val feature = registry[featureId]
             if (feature == null) {
                 problems += RuleProblem(mod, rule.from, rule.to, "gsm has no such feature")
@@ -455,7 +453,7 @@ internal fun convert(
                 continue
             }
             if (setting.localOnly) continue
-            when (val checked = checkSetting(setting, value)) {
+            when (val checked = if (entry == null) checkSetting(setting, value) else checkEntry(setting, entry, value)) {
                 is CheckResult.Error -> {
                     problems += RuleProblem(mod, rule.from, rule.to, checked.reason)
                     continue
@@ -467,7 +465,8 @@ internal fun convert(
                         problems += RuleProblem(mod, rule.from, rule.to, warning)
                     }
                     val record = settings.getOrPut(featureId) { LinkedHashMap() }
-                    record[settingId] = if (combines) combined(record[settingId], checked.element) else checked.element
+                    val key = if (entry == null) settingId else "$settingId[$entry]"
+                    record[key] = if (combines) combined(record[key], checked.element) else checked.element
                     if (combines) combinedTargets += rule.to
                     applied += AppliedRule(mod, rule.from, rule.to, checked.element)
                 }
@@ -497,6 +496,7 @@ internal fun convert(
         }
     }
 
+    for ((featureId, record) in settings) foldEntries(registry, featureId, record)
     val built = buildSetups(portable)
     for ((section, feature) in SETUP_FEATURES) {
         if (section in built.sections && feature !in enabled) enabled[feature] = true
@@ -521,6 +521,39 @@ internal fun convert(
         problems = problems,
         unmapped = unmapped,
     )
+}
+
+internal data class RuleTarget(val feature: String, val setting: String?, val entry: String?)
+
+private val ENTRY_TARGET = Regex("^([^.\\[\\]]+)\\.([^.\\[\\]]+)\\[([^\\[\\]]+)]$")
+
+internal fun ruleTarget(to: String): RuleTarget {
+    ENTRY_TARGET.matchEntire(to)?.let { return RuleTarget(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }
+    val dot = to.indexOf('.')
+    return if (dot < 0) RuleTarget(to, null, null) else RuleTarget(to.substring(0, dot), to.substring(dot + 1), null)
+}
+
+private fun checkEntry(setting: Setting<*>, entry: String, value: Any?): CheckResult {
+    val options = (setting as? ChoiceSetting<*>)?.options.orEmpty()
+    if (setting.kind != SettingKind.MULTI_SELECT || entry !in options) return CheckResult.Error("gsm has no entry \"$entry\"")
+    return if (value is Boolean) CheckResult.Ok(JsonPrimitive(value)) else CheckResult.Error("needs true or false")
+}
+
+private fun foldEntries(registry: FeatureRegistry, featureId: String, record: LinkedHashMap<String, JsonElement>) {
+    val picks = LinkedHashMap<String, LinkedHashMap<String, Boolean>>()
+    val iterator = record.entries.iterator()
+    while (iterator.hasNext()) {
+        val (key, value) = iterator.next()
+        val entry = ruleTarget("$featureId.$key").entry ?: continue
+        picks.getOrPut(key.substringBefore('[')) { LinkedHashMap() }[entry] = value == JsonPrimitive(true)
+        iterator.remove()
+    }
+    for ((settingId, chosen) in picks) {
+        val setting = gsmSetting(registry, "$featureId.$settingId") as ChoiceSetting<*>
+        val listed = (record[settingId] ?: setting.encodeDefault(prettyJson)) as? JsonArray
+        val base = listed.orEmpty().map { (it as JsonPrimitive).content }
+        record[settingId] = JsonArray(setting.options.filter { chosen[it] ?: (it in base) }.map(::JsonPrimitive))
+    }
 }
 
 private fun combined(earlier: JsonElement?, value: JsonElement): JsonElement = when {
@@ -689,20 +722,36 @@ internal fun defaultWith(target: String, entries: List<String>, read: Convert = 
 }
 
 internal class SectionSwitches(val feature: String, vararg val switches: String) {
-    fun rules(from: String, on: Collection<String>, read: Convert = Converters.bool): List<Rule> = buildList {
+    fun rules(
+        from: String, on: Collection<String>, read: Convert = Converters.bool, others: Convert = Converters.whenOn(read, false),
+    ): List<Rule> = buildList {
         add(Rule(from, feature, Converters.whenOn(read, true)))
         for (switch in switches) {
-            val convert = if (switch in on) read else Converters.whenOn(read, false)
+            val convert = if (switch in on) read else others
             add(Rule(from, "$feature.$switch", convert, merge = RuleMerge.COMBINE))
         }
     }
 }
 
 internal val PEST_SECTIONS = SectionSwitches(
-    "pests", "pest_hud", "spawn_alert", "pest_warning", "crop_fever_alert", "coin_rain_overlay", "highlight_pests", "stereo_helper",
-    "infested_borders", "pest_finder", "vacuum_guess",
+    "pests", "show[Pests HUD]", "alerts[Pest Spawn]", "alerts[High Pest Count]", "alerts[Crop Fever]", "alerts[Coin Rain Overlay]",
+    "show[Highlight Pests]", "show[Stereo Harmony Helper]", "show[Infested Plot Borders]", "show[Infested Plot Waypoints]",
+    "show[Vacuum Trail Waypoint]",
 )
 internal val SACK_SECTIONS = SectionSwitches("sacks", "display", "chat_items")
+internal val PLOT_SECTIONS = SectionSwitches("plots", "parts[Plot Map]", "parts[Plot Border]")
+internal val STATUS_BAR_SECTIONS = SectionSwitches(
+    "status_bars", "bars[Health]", "bars[Mana]", "bars[Defense]", "bars[Experience]", "bars[Speed]", "bars[Air]", "bars[Stats Text]",
+    "hide[Vanilla Bars]", "hide[Action Bar Stats]",
+)
+internal val FISHING_TRACKER_SECTIONS = SectionSwitches(
+    "fishing_tracker", "parts[Catches Since]", "parts[Sea Creatures]", "parts[Efficiency]", "parts[Personal Bests]",
+)
+internal val FISHING_EXTRA_SECTIONS = SectionSwitches(
+    "fishing_extras", "extras[Lava Bobber Fix]", "extras[Bobbin' Time]", "extras[Frozen Blaze]", "extras[Ink and Rain]", "extras[Lotus Atoll]",
+    "extras[Shuriken Mobs]", "extras[Fished Item Names]", "extras[Sulphur Skitter]", "extras[Thunder Sparks]",
+)
+internal val CHAT_TOOL_SECTIONS = SectionSwitches("chat_tools", "copy_right_click", "copy_ctrl_click", "image_preview")
 
 internal enum class HexOrder { RGBA, ARGB }
 

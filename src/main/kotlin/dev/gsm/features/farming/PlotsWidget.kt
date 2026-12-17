@@ -6,6 +6,7 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
+import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -17,6 +18,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
@@ -27,12 +29,22 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.network.chat.Component
+import net.minecraft.util.ARGB
+
+internal enum class GardenPlotsPart(val label: String) {
+    PLOT_MAP("Plot Map"),
+    PLOT_BORDER("Plot Border"),
+}
 
 @GsmFeature
 internal object PlotsWidget : Feature(
-    "plots_widget", "Plot Map", "plot map beside your inventory",
+    "plots", "Garden Plots", "plot map beside your inventory and the border of your plot",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
+    private val parts = multiSelect(
+        "parts", "Show", GardenPlotsPart.entries.map { it.label }, GardenPlotsPart.entries.mapTo(mutableSetOf()) { it.label },
+    )
+    private val borderColor = color("border_color", "Border Color", 0x55FFFF, { shows(GardenPlotsPart.PLOT_BORDER) })
     private val counts = PlotsWidgetLogic.PestCounts()
     private var tabPlots = emptyList<String>()
     private var currentPlot: GardenParsers.PlotPests? = null
@@ -47,7 +59,8 @@ internal object PlotsWidget : Feature(
             if (pests.alive == 0) tabPlots = emptyList() else pests.plots?.let { tabPlots = it }
             counts.observe(currentPlot, tabPlots)
         }
-        listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
+        listen<ContainerRenderEvent>(GsmMod.events) { event -> if (shows(GardenPlotsPart.PLOT_MAP)) render(event) }
+        listen<WorldRenderEvent>(GsmMod.events) { event -> if (shows(GardenPlotsPart.PLOT_BORDER)) renderBorder(event) }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is InventoryScreen) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
@@ -66,7 +79,9 @@ internal object PlotsWidget : Feature(
     internal fun knownPests(plot: String): Int? = counts.known[PlotsWidgetLogic.normalize(plot)]
 
     private fun active(): Boolean =
-        enabled && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island == SkyBlockIsland.GARDEN
+        enabled && shows(GardenPlotsPart.PLOT_MAP) && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island == SkyBlockIsland.GARDEN
+
+    private fun shows(part: GardenPlotsPart): Boolean = part.label in parts.value
 
     private fun infested(): List<String> = if (Pests.enabled) Pests.infestedPlots else tabPlots
 
@@ -95,6 +110,15 @@ internal object PlotsWidget : Feature(
         val hovered = PlotsWidgetLogic.cellAt(bounds, event.mouseX.toDouble(), event.mouseY.toDouble())
         for (cell in cells) drawCell(graphics, bounds, cell, cell.index == hovered, now)
         hovered?.let { index -> graphics.setComponentTooltipForNextFrame(font, tooltip(cells[index], now), event.mouseX, event.mouseY) }
+    }
+
+    private fun renderBorder(event: WorldRenderEvent) {
+        val player = Minecraft.getInstance().player ?: return
+        val current = GardenPlotsLogic.plotAt(player.x, player.z)?.let(GardenPlotsLogic::area) ?: return
+        if (Pests.outlinesInfested(current.plot)) return
+        WorldRenderUtil.drawGizmos(event.context) {
+            PlotBorder.emit(this, current, PlotBorder.baseY(player), ARGB.opaque(borderColor.value))
+        }
     }
 
     private fun drawCell(graphics: GuiGraphicsExtractor, bounds: Bounds, cell: Cell, hovered: Boolean, now: Long) {

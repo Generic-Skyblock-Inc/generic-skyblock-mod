@@ -79,7 +79,7 @@ waypoints.enableWaypoints: mapped -> waypoints, groups from waypoints.json carry
   lineColor, lineWidth, allowSkippingWaypoints, allowGoingBackwards: not mapped: no gsm setting
 teleportOverlay.enableTeleportOverlays: mapped -> teleport_overlay with color, wither_impact, sinseeker_scythe, transmission, box_style
   showWhenInAir, enableWeirdTransmission: not mapped: no gsm setting
-smoothAOTE (the five enable switches): mapped -> smooth_teleport
+smoothAOTE (the five enable switches): mapped -> client_tweaks, client_tweaks.smooth_teleport
   predictive, thirdPerson, maximumAddedLag: not mapped: no gsm setting
 searchOverlay.enableBazaar, enableAuctionHouse: mapped -> search_overlay, search_overlay.bazaar, auction_house
   maxSuggestions: newly mapped -> search_overlay.suggestions
@@ -194,7 +194,7 @@ croesusHelper: mapped -> chest_profit.croesus_run_states, fixed -> also turns th
 salvageHelper, sellableItemsHighlighter: mapped -> dungeon_item_helpers.salvage_highlight, sellable_highlight, fixed -> also turn the feature on
   onlyHighlightDonatedItems: not mapped: no gsm setting
 bloodCampHelper: mapped -> blood_camp
-playerSecretsTracker: mapped -> player_secrets, run_summary
+playerSecretsTracker: mapped -> run_summary, run_summary.parts "Secrets per Player"
 classBasedPlayerGlow: mapped -> dungeon_teammates.class_boxes, fixed -> also turns the feature on
 starredMobGlow: fixed -> dungeon_highlights.highlight_starred is on when the glow or the boxes were on, also turns the feature on
 starredMobBoundingBoxes: newly mapped -> dungeon_highlights, dungeon_highlights.highlight_starred
@@ -263,7 +263,7 @@ blockBreakPrediction: not mapped: gsm has no block break prediction
 pestHighlighter.enabled: mapped -> pests, pests.highlight_pests, stereo_helper, vinyl, contest
 mouseLock.lockMouseGroundOnly: mapped -> farming_mouse_lock.ground_only (feature left as is, the skyblocker lock is key driven)
 mouseLock.lockMouseTool: not mapped: full lock while holding a tool, the gsm automatic mode only reduces sensitivity
-plotsWidget.enabled: mapped -> plots_widget
+plotsWidget.enabled: mapped -> plots, plots.parts "Plot Map"
   closeScreenOnPlotClick, x, y: not mapped: no gsm setting
 visitorHelper.enabled: mapped -> visitors, show_shopping_list, outside_garden
   showInStacks: not mapped: no gsm setting

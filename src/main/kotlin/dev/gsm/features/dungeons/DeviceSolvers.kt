@@ -36,38 +36,54 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
+internal enum class DeviceSolver(val label: String) {
+    SIMON_SAYS("Simon Says"),
+    ARROW_ALIGN("Arrow Align"),
+    ARROWS_DEVICE("Arrows Device"),
+    LIGHTS_ON("Lights On"),
+}
+
 @GsmFeature
 internal object DeviceSolvers : Feature(
     "device_solvers", "Device Solvers", "solves the goldor devices", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val simonSays = group("Simon Says") { toggle("simon_says", "Simon Says Solver", true) }
-    private val simonNextColor = group("Simon Says") { color("simon_next_color", "Next Button", 0x7F55FF55) }
-    private val simonSecondColor = group("Simon Says") { color("simon_second_color", "Second Button", 0x7FFFAA00) }
-    private val simonLaterColor = group("Simon Says") { color("simon_later_color", "Later Buttons", 0x7FFF5555) }
-    private val simonAnnounce = group("Simon Says") { toggle("simon_announce", "Announce Progress in Party Chat") }
-    private val simonBlockWrong = group("Simon Says") {
-        toggle("simon_block_wrong", "Block Wrong Buttons").describedAs("hold sneak to bypass")
+    private val solvers = multiSelect(
+        "solvers", "Solvers", DeviceSolver.entries.map(DeviceSolver::label),
+        DeviceSolver.entries.mapTo(LinkedHashSet(), DeviceSolver::label),
+    )
+    private val simonAnnounce = group("Simon Says") {
+        toggle("simon_announce", "Announce Progress in Party Chat", visibleWhen = { solves(DeviceSolver.SIMON_SAYS) })
     }
-    private val arrowAlign = group("Arrow Align") { toggle("arrow_align", "Arrow Align Solver", true) }
-    private val arrowsDevice = group("Arrows Device") { toggle("arrows_device", "Arrows Device Solver", true) }
-    private val arrowsCompleteAlert = group("Arrows Device") { toggle("arrows_complete_alert", "Device Complete Alert", true) }
-    private val arrowsMarkedColor = group("Arrows Device") { color("arrows_marked_color", "Hit Blocks", 0x7F55FFFF) }
-    private val arrowsTargetColor = group("Arrows Device") { color("arrows_target_color", "Target Block", 0x7FFF55FF) }
-    private val arrowsAims = group("Arrows Device") { toggle("arrows_aims", "Show Aim Positions") }
-    private val arrowsAimColors = group("Arrows Device") {
-        listOf(
-            color("arrows_first_aim_color", "First Aim", 0x7F55FF55),
-            color("arrows_second_aim_color", "Second Aim", 0x7FFFAA00),
-            color("arrows_third_aim_color", "Third Aim", 0x7FFF5555),
-        )
+    private val simonBlockWrong = group("Simon Says") {
+        toggle("simon_block_wrong", "Block Wrong Buttons", visibleWhen = { solves(DeviceSolver.SIMON_SAYS) })
+            .describedAs("hold sneak to bypass")
+    }
+    private val arrowsCompleteAlert = group("Arrows Device") {
+        toggle("arrows_complete_alert", "Device Complete Alert", true, visibleWhen = { solves(DeviceSolver.ARROWS_DEVICE) })
+    }
+    private val arrowsAims = group("Arrows Device") {
+        toggle("arrows_aims", "Show Aim Positions", visibleWhen = { solves(DeviceSolver.ARROWS_DEVICE) })
     }
 
-    private val lightsOn = group("Lights On") { toggle("lights_on", "Lights on Solver", true) }
-    private val lightsOnColor = group("Lights On") { color("lights_on_color", "Lever Color", 0xBFFF5555.toInt()) }
+    private val nextColor = group("Colors") { color("next_color", "Next Color", 0x7F55FF55, visibleWhen = ::showsOrderColors) }
+    private val secondColor = group("Colors") { color("second_color", "Second Color", 0x7FFFAA00, visibleWhen = ::showsOrderColors) }
+    private val laterColor = group("Colors") { color("later_color", "Later Color", 0x7FFF5555, visibleWhen = ::showsOrderColors) }
+    private val arrowsMarkedColor = group("Colors") {
+        color("arrows_marked_color", "Hit Block Color", 0x7F55FFFF, visibleWhen = { solves(DeviceSolver.ARROWS_DEVICE) })
+    }
+    private val arrowsTargetColor = group("Colors") {
+        color("arrows_target_color", "Target Block Color", 0x7FFF55FF, visibleWhen = { solves(DeviceSolver.ARROWS_DEVICE) })
+    }
+    private val lightsOnColor = group("Colors") {
+        color("lights_on_color", "Lever Color", 0xBFFF5555.toInt(), visibleWhen = { solves(DeviceSolver.LIGHTS_ON) })
+    }
+    private val aimColors = listOf(nextColor, secondColor, laterColor)
 
     init {
-        group("Arrows Device") { action("arrows_reset", "Reset Arrows Device") { arrows.clear() } }
+        group("Arrows Device") {
+            action("arrows_reset", "Reset Arrows Device", visibleWhen = { solves(DeviceSolver.ARROWS_DEVICE) }) { arrows.clear() }
+        }
     }
 
     private const val ARROW_ALIGN_RANGE_SQ = 200.0
@@ -131,13 +147,13 @@ internal object DeviceSolvers : Feature(
             targetPracticePlate.clear()
             return
         }
-        if (simonSays.value) updateSimon(level) else {
+        if (solves(DeviceSolver.SIMON_SAYS)) updateSimon(level) else {
             simon.clear()
             simonRemaining = emptyList()
         }
-        if (arrowAlign.value) updateArrowAlign(level, player) else align.clear()
-        if (arrowsDevice.value) updateArrows(level, player)
-        unlitLevers = if (lightsOn.value) findUnlitLevers(level) else emptyList()
+        if (solves(DeviceSolver.ARROW_ALIGN)) updateArrowAlign(level, player) else align.clear()
+        if (solves(DeviceSolver.ARROWS_DEVICE)) updateArrows(level, player)
+        unlitLevers = if (solves(DeviceSolver.LIGHTS_ON)) findUnlitLevers(level) else emptyList()
     }
 
     private fun updateSimon(level: ClientLevel) {
@@ -161,7 +177,7 @@ internal object DeviceSolvers : Feature(
         val player = Minecraft.getInstance().player ?: return
         if (!inGoldorPhase(player)) return
         val pos = event.pos
-        if (simonSays.value) {
+        if (solves(DeviceSolver.SIMON_SAYS)) {
             when {
                 pos == simonStart -> {
                     val wasPowered = event.oldState.`is`(Blocks.STONE_BUTTON) && event.oldState.getValue(BlockStateProperties.POWERED)
@@ -181,7 +197,7 @@ internal object DeviceSolvers : Feature(
                 }
             }
         }
-        if (arrowsDevice.value) {
+        if (solves(DeviceSolver.ARROWS_DEVICE)) {
             if (pos == PressurePlateRelease.targetPracticePlate) {
                 val power = if (event.newState.`is`(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE)) event.newState.getValue(BlockStateProperties.POWER) else null
                 if (targetPracticePlate.observe(power)) arrows.clear()
@@ -204,7 +220,7 @@ internal object DeviceSolvers : Feature(
     }
 
     private fun onBlockInteract(event: BlockInteractEvent) {
-        if (event.hand != InteractionHand.MAIN_HAND || !simonSays.value || !inGoldorPhase(event.player)) return
+        if (event.hand != InteractionHand.MAIN_HAND || !solves(DeviceSolver.SIMON_SAYS) || !inGoldorPhase(event.player)) return
         val slot = event.hit.blockPos.east()
         if (slot !in simonSlotSet) return
         if (simonBlockWrong.value && !event.player.isShiftKeyDown && simonRemaining.isNotEmpty() && slot != simonRemaining.first()) {
@@ -218,7 +234,7 @@ internal object DeviceSolvers : Feature(
     }
 
     private fun onEntityInteract(event: EntityInteractEvent) {
-        if (event.hand != InteractionHand.MAIN_HAND || !arrowAlign.value || !inGoldorPhase(event.player)) return
+        if (event.hand != InteractionHand.MAIN_HAND || !solves(DeviceSolver.ARROW_ALIGN) || !inGoldorPhase(event.player)) return
         val frame = event.entity as? ItemFrame ?: return
         if (!frame.item.`is`(Items.ARROW)) return
         val index = ArrowAlignLogic.frameIndex(frame.blockPosition()) ?: return
@@ -285,7 +301,7 @@ internal object DeviceSolvers : Feature(
     }
 
     private fun onChat(line: String) {
-        if (arrows.completed || !arrowsDevice.value) return
+        if (arrows.completed || !solves(DeviceSolver.ARROWS_DEVICE)) return
         val player = Minecraft.getInstance().player ?: return
         if (!inGoldorPhase(player) || !ArrowsDeviceLogic.inRoom(player.x, player.y, player.z)) return
         if (ArrowsDeviceLogic.completedBy(line) == player.gameProfile.name()) completeArrows()
@@ -299,17 +315,17 @@ internal object DeviceSolvers : Feature(
     private fun render(event: WorldRenderEvent) {
         val player = Minecraft.getInstance().player ?: return
         if (!inGoldorPhase(player)) return
-        val simonBoxes = simonRemaining.takeIf { simonSays.value }.orEmpty()
-        val clicks = align.remaining.takeIf { arrowAlign.value }.orEmpty()
-        val levers = unlitLevers.takeIf { lightsOn.value }.orEmpty()
+        val simonBoxes = simonRemaining.takeIf { solves(DeviceSolver.SIMON_SAYS) }.orEmpty()
+        val clicks = align.remaining.takeIf { solves(DeviceSolver.ARROW_ALIGN) }.orEmpty()
+        val levers = unlitLevers.takeIf { solves(DeviceSolver.LIGHTS_ON) }.orEmpty()
         if (simonBoxes.isNotEmpty() || clicks.isNotEmpty() || levers.isNotEmpty()) {
             WorldRenderUtil.drawGizmos(event.context) {
                 for (lever in levers) fillBlock(this, lever, lightsOnColor.value)
                 simonBoxes.forEachIndexed { index, slot ->
                     val color = when (index) {
-                        0 -> simonNextColor.value
-                        1 -> simonSecondColor.value
-                        else -> simonLaterColor.value
+                        0 -> nextColor.value
+                        1 -> secondColor.value
+                        else -> laterColor.value
                     }
                     val box = AABB(slot.x - 0.15, slot.y + 0.37, slot.z + 0.3, slot.x + 0.05, slot.y + 0.63, slot.z + 0.7)
                     WorldRenderUtil.emitBox(this, box, ARGB.opaque(color), color)
@@ -325,7 +341,7 @@ internal object DeviceSolvers : Feature(
                 }
             }
         }
-        if (arrowsDevice.value) renderArrows(event)
+        if (solves(DeviceSolver.ARROWS_DEVICE)) renderArrows(event)
     }
 
     private fun renderArrows(event: WorldRenderEvent) {
@@ -336,11 +352,15 @@ internal object DeviceSolvers : Feature(
         WorldRenderUtil.drawGizmos(event.context) {
             for (pos in marked) fillBlock(this, AABB(pos), arrowsMarkedColor.value)
             target?.let { fillBlock(this, AABB(it), arrowsTargetColor.value) }
-            aims.zip(arrowsAimColors).forEach { (aim, color) ->
+            aims.zip(aimColors).forEach { (aim, color) ->
                 fillBlock(this, AABB.unitCubeFromLowerCorner(aim.position.add(-0.5, -0.5, -0.1)), color.value)
             }
         }
     }
+
+    private fun solves(solver: DeviceSolver): Boolean = solver.label in solvers.value
+
+    private fun showsOrderColors(): Boolean = solves(DeviceSolver.SIMON_SAYS) || solves(DeviceSolver.ARROWS_DEVICE) && arrowsAims.value
 
     private fun fillBlock(primitives: GizmoPrimitives, box: AABB, color: Int) {
         WorldRenderUtil.emitBox(primitives, box, ARGB.opaque(color), color)

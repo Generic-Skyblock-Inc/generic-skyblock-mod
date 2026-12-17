@@ -170,10 +170,16 @@ internal object ContainerOverlays {
         else -> null
     }
 
-    fun clickSlot(screen: AbstractContainerScreen<*>, slot: Int, button: OverlayButton, input: ContainerInput = ContainerInput.PICKUP) {
+    fun clickSlot(screen: AbstractContainerScreen<*>, slot: Int, button: OverlayButton, input: ContainerInput = ContainerInput.PICKUP) =
+        sendClick(screen, slot, button.containerButton, input)
+
+    fun middleClickSlot(screen: AbstractContainerScreen<*>, slot: Int) =
+        sendClick(screen, slot, InputConstants.MOUSE_BUTTON_MIDDLE, ContainerInput.CLONE)
+
+    private fun sendClick(screen: AbstractContainerScreen<*>, slot: Int, button: Int, input: ContainerInput) {
         val client = Minecraft.getInstance()
         val player = client.player ?: return
-        client.gameMode?.handleContainerInput(screen.menu.containerId, slot, button.containerButton, input, player)
+        client.gameMode?.handleContainerInput(screen.menu.containerId, slot, button, input, player)
     }
 
     fun drawBackdrop(graphics: GuiGraphicsExtractor, screen: AbstractContainerScreen<*>) {

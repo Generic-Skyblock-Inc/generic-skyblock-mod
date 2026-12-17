@@ -28,7 +28,7 @@ import java.nio.file.Path
 @GsmFeature
 internal object IslandHelpers : Feature(
     "island_helpers", "Farming Islands", "farming islands npc solvers and dicer titles", Category.FARMING,
-    setOf(SkyBlockIsland.FARMING_ISLANDS, SkyBlockIsland.GARDEN),
+    setOf(SkyBlockIsland.FARMING_ISLANDS, SkyBlockIsland.GARDEN), defaultEnabled = true,
 ) {
     private val hikerSolver = group("Farming Islands") { toggle("hungry_hiker", "Hungry Hiker Solver", true) }
     private val treasureSolver = group("Farming Islands") {

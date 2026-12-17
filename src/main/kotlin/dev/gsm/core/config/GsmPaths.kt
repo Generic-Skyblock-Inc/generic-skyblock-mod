@@ -3,6 +3,7 @@ package dev.gsm.core.config
 import dev.gsm.util.JsonFiles
 import net.fabricmc.loader.api.FabricLoader
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileSystemException
 import java.nio.file.FileVisitResult
@@ -11,6 +12,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.attribute.BasicFileAttributes
 
 class GsmPaths(val root: Path) {
@@ -132,9 +134,26 @@ class GsmPaths(val root: Path) {
         put(binHistoryFile.toAbsolutePath().normalize(), listOf(root.resolve("bin-history.bin")))
     }
 
-    fun profileFile(uuid: String, profile: String, fileName: String, legacyDirName: String): Path {
+    fun profileFile(uuid: String, profile: String, fileName: String, legacyDirName: String, vararg sharedLegacies: Path): Path {
         val target = profilesDir.resolve(uuid).resolve(profile).resolve("$fileName.json")
-        return resolveFile(target, *profileLegacies(legacyDirName, "$uuid/$profile.json"))
+        val claimed = sharedLegacies.map { claimShared(it, uuid, profile) }.toTypedArray()
+        return resolveFile(target, *profileLegacies(legacyDirName, "$uuid/$profile.json"), *claimed)
+    }
+
+    @Synchronized
+    fun claimShared(shared: Path, uuid: String, profile: String): Path {
+        val claimed = profilesDir.resolve(uuid).resolve(profile).resolve("shared-${shared.fileName}")
+        val tagged = shared.resolveSibling("${shared.fileName}.$uuid.$profile")
+        if (Files.exists(tagged, NOFOLLOW_LINKS)) return tagged
+        if (Files.exists(claimed, NOFOLLOW_LINKS) || !Files.isRegularFile(shared, NOFOLLOW_LINKS)) return claimed
+        Files.createDirectories(claimed.toAbsolutePath().parent)
+        val moved = try {
+            Files.move(shared, claimed, ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(shared, tagged, ATOMIC_MOVE)
+        }
+        pruneEmptyParents(shared.toAbsolutePath().normalize().parent)
+        return moved
     }
 
     fun profileDir(uuid: String, profile: String, dirName: String, legacyDirName: String = dirName): Path {

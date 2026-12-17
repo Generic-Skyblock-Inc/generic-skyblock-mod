@@ -33,7 +33,7 @@ import net.minecraft.world.item.Items
 @GsmFeature
 internal object ExperimentSolvers : Feature(
     "experiment_solvers", "Experiment Solvers", "next click in chronomatron and ultrasequencer, remembers superpairs items",
-    Category.INVENTORY, setOf(SkyBlockIsland.PRIVATE_ISLAND),
+    Category.INVENTORY, setOf(SkyBlockIsland.PRIVATE_ISLAND), defaultEnabled = true,
 ) {
     private const val NEXT_CLICK_COLOR = 0x72DDB3
     private const val KNOWN_PAIR_COLOR = 0xF2C55C
@@ -205,8 +205,6 @@ internal class ExperimentPattern(private val chronomatron: Boolean) {
         chronomatron -> if (awaitingNewNote) emptySet() else colors.getOrNull(step)?.let(replayBoard::get).orEmpty()
         else -> numbered.getOrNull(step)?.let(::setOf).orEmpty()
     }
-
-    fun slotAt(step: Int): Int? = slotsAt(step).firstOrNull()
 
     fun awaitsNumber(slot: Int): Boolean =
         phase == ExperimentPhase.REPLAY && !chronomatron && numbered.indexOf(slot) >= playedCount

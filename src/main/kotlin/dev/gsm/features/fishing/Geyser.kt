@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory
 @GsmFeature
 internal object Geyser : Feature(
     "geyser", "Geyser", "geyser box and cloud hiding", Category.FISHING,
-    setOf(SkyBlockIsland.CRIMSON_ISLE),
+    setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
     private val showBox = toggle("geyser_box", "Geyser Box", true)
     private val onlyFishing = toggle("geyser_only_fishing", "Only While Fishing")

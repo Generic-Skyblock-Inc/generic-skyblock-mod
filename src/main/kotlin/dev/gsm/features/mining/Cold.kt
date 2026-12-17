@@ -23,7 +23,7 @@ internal val glaciteIslands = setOf(SkyBlockIsland.DWARVEN_MINES, SkyBlockIsland
 @GsmFeature
 internal object Cold : Feature(
     "cold", "Cold", "cold hud, overlay and alert", Category.MINING,
-    setOf(SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT, SkyBlockIsland.CRITTER_SAFARI),
+    setOf(SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT, SkyBlockIsland.CRITTER_SAFARI), defaultEnabled = true,
 ) {
     private val coldDisplay = group(DISPLAY) {
         hud("cold", "Cold", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER))

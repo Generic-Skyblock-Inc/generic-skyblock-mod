@@ -110,7 +110,7 @@ internal object RareDropAnimation {
         "Puddle Jumper" to "PUDDLE_JUMPER_DIAMOND",
     )
 
-    fun classifyDrop(drop: Drop, repoIds: List<String>): Effect {
+    fun classifyDrop(drop: Drop): Effect {
         val kind = when (drop.tier) {
             Tier.DYE, Tier.LOOTSHARED_DYE -> Kind.DYES
             Tier.RARE_REWARD -> Kind.DUNGEON_DROPS
@@ -121,7 +121,7 @@ internal object RareDropAnimation {
             Kind.RNG_DROPS -> rngItemIds[drop.item]
             else -> null
         }
-        val ids = (listOfNotNull(preferred) + RareDropParser.marketIds(drop, repoIds)).distinct()
+        val ids = (listOfNotNull(preferred) + RareDropParser.marketIds(drop)).distinct()
         return Effect(kind, drop.displayItem, ids, drop.itemArgb, drop.tier.rank)
     }
 

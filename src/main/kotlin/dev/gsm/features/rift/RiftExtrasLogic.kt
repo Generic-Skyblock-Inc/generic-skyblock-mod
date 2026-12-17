@@ -87,7 +87,7 @@ internal class RiftTimer {
         private const val TICK_MS = 1_000L
         private const val MIN_CHANGE_MS = 2_000L
         private const val CHANGE_VISIBLE_MS = 4_000L
-        private val actionbarTime = Regex("""((?:\d+[hms]\s*)+)ф Left""")
+        private val actionbarTime = Regex("""((?:\d+[hms]\s*)+)[ф\uE020] Left""")
 
         fun timeLine(current: Long, max: Long?): HudLine {
             val line = HudText.line("Rift time", RiftDurations.format(current), HudText.AQUA)

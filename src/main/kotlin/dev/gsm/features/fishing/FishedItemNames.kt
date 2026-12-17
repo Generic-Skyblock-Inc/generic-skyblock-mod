@@ -1,12 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
-import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
-import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
-import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.SkullTextures
 import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
@@ -17,26 +12,13 @@ import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
 
-@GsmFeature
-internal object FishedItemNames : Feature(
-    "fished_item_names", "Fished Item Names", "shows what you just fished above the item", Category.FISHING,
-) {
-    private val showBaits = toggle("show_baits", "Show Baits")
-
+internal object FishedItemNames {
     private data class Label(val entity: ItemEntity, val text: String, val color: Int)
 
     private val watch = FishedItemWatch()
     private var labels = emptyList<Label>()
 
-    init {
-        listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
-        listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-    }
-
-    override fun onDisable() = clear()
-
-    private fun tick(client: Minecraft) {
+    fun tick(client: Minecraft, showBaits: Boolean) {
         val player = client.player
         val level = client.level
         if (player == null || level == null || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island == SkyBlockIsland.THE_END ||
@@ -56,7 +38,7 @@ internal object FishedItemNames : Feature(
             val stack = entity.item
             val name = stack.hoverName.string
             val bait = FishedItemWatch.isBait(name, stack.count)
-            if (bait && !showBaits.value) return@mapNotNull null
+            if (bait && !showBaits) return@mapNotNull null
             val texture = SkullTextures.itemTextureHash(stack)
             val coins = skulls != null && COIN_SKULLS.any { skulls.matches(it, texture) }
             val color = if (bait) BAIT_COLOR else stack.hoverName.toFlatList().firstNotNullOfOrNull { it.style.color }?.value
@@ -65,7 +47,7 @@ internal object FishedItemNames : Feature(
         }
     }
 
-    private fun render(event: WorldRenderEvent) {
+    fun render(event: WorldRenderEvent) {
         val shown = labels.filter { it.entity.isAlive }
         if (shown.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
@@ -77,7 +59,7 @@ internal object FishedItemNames : Feature(
         }
     }
 
-    private fun clear() {
+    fun clear() {
         watch.clear()
         labels = emptyList()
     }

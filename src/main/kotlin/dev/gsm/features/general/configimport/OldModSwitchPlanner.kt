@@ -1,6 +1,7 @@
 package dev.gsm.features.general.configimport
 
 import dev.gsm.core.feature.FeatureRegistry
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -128,10 +129,11 @@ internal object OldModSwitchPlanner {
             .keys
 
     private fun runsInGsm(config: JsonObject, target: String, registry: FeatureRegistry): Boolean {
-        val featureId = target.substringBefore('.')
+        val (featureId, setting, entry) = ruleTarget(target)
         val record = config[featureId] as? JsonObject ?: return false
-        val setting = if ('.' in target) target.substringAfter('.') else "enabled"
-        if (record[setting] != JsonPrimitive(true)) return false
+        val value = record[setting ?: "enabled"]
+        val on = if (entry == null) value == JsonPrimitive(true) else (value as? JsonArray)?.contains(JsonPrimitive(entry)) == true
+        if (!on) return false
         val importedSwitch = record["enabled"] ?: return registry[featureId]?.enabled == true
         return importedSwitch == JsonPrimitive(true)
     }

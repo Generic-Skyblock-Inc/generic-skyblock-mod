@@ -38,7 +38,7 @@ internal object FishingSpots : Feature(
     "fishing_spots", "Fishing Spots", "hotspot radar and wormhole finder", Category.FISHING,
     islands = setOf(
         SkyBlockIsland.HUB, SkyBlockIsland.SPIDERS_DEN, SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.THE_PARK,
-        SkyBlockIsland.TORRHUS_CANYON, SkyBlockIsland.BACKWATER_BAYOU, SkyBlockIsland.LOTUS_ATOLL,
+        SkyBlockIsland.TORRHUS_CANYON, SkyBlockIsland.BACKWATER_BAYOU, SkyBlockIsland.LOTUS_ATOLL, SkyBlockIsland.JERRYS_WORKSHOP,
     ),
 ) {
     private val hotspotFound = group("Hotspots") { toggle("hotspot_found", "Found Alert", true) }

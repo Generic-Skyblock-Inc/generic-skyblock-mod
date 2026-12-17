@@ -1,5 +1,5 @@
 import {
-  as, finite, gsmSetting, hud as hudValue, isObject, pathEndsWith, pick, SKIP,
+  as, finite, gsmSetting, hud as hudValue, isObject, pathEndsWith, pick, sectionRules, SKIP, STATUS_BAR_SECTIONS,
   type Convert, type HudAnchor, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 
@@ -162,8 +162,14 @@ const sbaColor: Convert = (v) =>
   typeof v === "number" && Number.isInteger(v) && v !== CHROMA_COLOR ? (v | 0xff000000) | 0 : SKIP;
 
 const readEach = (paths: string[], source: SourceValues): boolean[] => paths.map((path) => source.get(path) === true);
+
 const allOn = (paths: string[], source: SourceValues) => !readEach(paths, source).includes(false);
 const anyOn = (paths: string[]): Convert => (_, source) => readEach(paths, source).includes(true);
+
+const ACTION_BAR_TEXT = ["bars[Stats Text]", "hide[Action Bar Stats]"];
+const overflowManaText: Convert = (v, source) => (source.get("MANA_TEXT") === true && typeof v === "boolean" ? v : SKIP);
+const unlessBarsShown = (read: Convert): Convert => (v, source, context) =>
+  readEach(["HEALTH_BAR", "MANA_BAR"], source).includes(true) ? SKIP : as.whenOn(read, false)(v, source, context);
 
 const EVENT_TIMERS: [path: string, option: string][] = [
   ["DARK_AUCTION_TIMER", "Dark Auction"],
@@ -178,6 +184,7 @@ const shownEvents: Convert = (value, source, context) => {
 const r = (from: string, to: string, convert?: Convert, when?: string[]): Rule => ({ from, to, as: convert, when });
 const on = (from: string, to: string, when?: string[]): Rule => r(from, to, as.bool, when);
 const switches = (from: string, feature: string, setting: string): Rule[] => [on(from, feature), on(from, `${feature}.${setting}`)];
+const joined = (rule: Rule): Rule => ({ ...rule, merge: "combine" });
 
 type HiddenMessages = { option: string; switch: string; parents: string[] };
 
@@ -209,12 +216,15 @@ const TEAMMATE_NAMES = "SHOW_DUNGEON_TEAMMATE_NAME_OVERLAY";
 const PRICES = "ITEM_PRICES_IN_TOOLTIP";
 
 const rules: Rule[] = [
-  ...switches("HEALTH_BAR", "status_bars", "show_health"),
-  ...switches("MANA_BAR", "status_bars", "show_mana"),
-  on("SPEED_PERCENTAGE", "status_bars.show_speed"),
-  ...anyOf(["HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"], "status_bars.hide_vanilla"),
-  ...["HEALTH_TEXT", "MANA_TEXT", "DEFENCE_TEXT"].map((name) => on(name, "actionbar_hud")),
-  on("OVERFLOW_MANA", "actionbar_hud", ["MANA_TEXT"]),
+  on("HEALTH_BAR", "status_bars"),
+  joined(on("HEALTH_BAR", "status_bars.bars[Health]")),
+  on("MANA_BAR", "status_bars"),
+  joined(on("MANA_BAR", "status_bars.bars[Mana]")),
+  joined(on("SPEED_PERCENTAGE", "status_bars.bars[Speed]")),
+  ...anyOf(["HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"], "status_bars.hide[Vanilla Bars]").map(joined),
+  ...["HEALTH_TEXT", "MANA_TEXT", "DEFENCE_TEXT"].flatMap((name) =>
+    sectionRules(STATUS_BAR_SECTIONS, name, ACTION_BAR_TEXT, as.bool, unlessBarsShown(as.bool))),
+  ...sectionRules(STATUS_BAR_SECTIONS, "OVERFLOW_MANA", ACTION_BAR_TEXT, overflowManaText, unlessBarsShown(overflowManaText)),
 
   ...EVENT_TIMERS.flatMap(([timer]) => [on(timer, "skyblock_events"), r(timer, "skyblock_events.hud_events", shownEvents)]),
   on("BIRCH_PARK_RAINMAKER_TIMER", "rain_timer"),
@@ -242,9 +252,9 @@ const rules: Rule[] = [
     on(`${boss}_SLAYER_TRACKER`, "slayer_profit"),
     r(`${boss}_SLAYER_TRACKER`, "slayer_profit.mode", as.ifTrue(SLAYER_TRACKER_MODE)),
   ]),
-  on("BOSS_APPROACH_ALERT", "slayer.boss_soon_alert"),
+  on("BOSS_APPROACH_ALERT", "slayer.quest_alerts[Boss Soon]"),
   r("BOSS_APPROACH_ALERT", "slayer.boss_soon_percent", as.ifTrue(BOSS_APPROACH_PERCENT)),
-  ...switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hide_sven_pup_names"),
+  ...switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hidden[Sven Pup Nametags]"),
 
   on("DUNGEONS_MAP_DISPLAY", "dungeon_map"),
   on("DUNGEONS_MAP_DISPLAY.SHOW_PLAYER_HEADS_ON_MAP", "dungeon_map.player_heads"),
@@ -278,8 +288,8 @@ const rules: Rule[] = [
   ...switches("SPIRIT_SCEPTRE_DISPLAY", "item_charge_badges", "sceptre_hits"),
   ...switches("SHOW_SWORD_KILLS", "item_charge_badges", "sword_kills"),
   ...switches("THUNDER_BOTTLE_DISPLAY", "fishing_items", "bottle_charge"),
-  ...switches("HIDE_EFFECTS_HUD", "no_render", "status_effects"),
-  ...switches("DISABLE_EMPTY_GLASS_PANES", "no_render", "empty_tooltips"),
+  ...switches("HIDE_EFFECTS_HUD", "no_render", "overlays[Status Effect Icons]"),
+  ...switches("DISABLE_EMPTY_GLASS_PANES", "no_render", "menus[Blank Tooltips]"),
 
   on(`${ENCHANTS}.HIGHLIGHT_ENCHANTMENTS`, "enchant_colors", [ENCHANTS]),
   ...ENCHANT_TIERS.map((tier) => r(`${ENCHANTS}.${tier}_ENCHANT_COLOR`, `enchant_colors.${tier.toLowerCase()}_color`, sbaColor)),
@@ -296,7 +306,8 @@ const rules: Rule[] = [
   on(`${PRICES}.LBIN_AVERAGE_PRICES_IN_TOOLTIP`, "item_value_tooltip.avg_bin"),
   r(`${PRICES}.ALWAYS_SHOW_BULK_PRICE`, "item_value_tooltip.stack_total", as.ifTrue(true)),
 
-  ...switches("CHAT_MESSAGE_COPYING", "chat_tools", "copy_ctrl_click"),
+  on("CHAT_MESSAGE_COPYING", "chat_tools"),
+  joined(on("CHAT_MESSAGE_COPYING", "chat_tools.copy_ctrl_click")),
   ...HIDDEN_MESSAGES.flatMap((hidden) => [
     on(hidden.switch, "chat_filter", hidden.parents),
     r(hidden.switch, "chat_filter.hide", hiddenMessages),

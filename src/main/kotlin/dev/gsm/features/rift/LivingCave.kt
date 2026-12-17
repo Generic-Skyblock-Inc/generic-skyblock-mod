@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.Blocks
 @GsmFeature
 internal object LivingCave : Feature(
     "living_cave", "Living Cave", "living metal blocks and suit progress", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val livingMetal = toggle("living_metal", "Living Metal Helper", true)
     private val livingMetalSuit = toggle("living_metal_suit", "Living Metal Suit Progress", true)

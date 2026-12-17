@@ -47,13 +47,13 @@ internal object MiningSuiteLogic {
     )
     private val puzzlerPath = Regex("""\[NPC] Puzzler:\h+([▲▼◀▶]+)""")
     private val puzzlerReward = Regex("""Puzzler gave you [\d,]+ Mithril Powder for solving the puzzle!""")
-    private val forgeRow = Regex("""([1-9]\d*)\)\h*(.+)""")
+    val forgeRow = Regex("""([1-9]\d*)\)\h*(.+)""")
     private val crystalRow = Regex(
         """([A-Za-z]+)(?: Crystal)?\h*:\h*(?:[✖✔]\h+)?(Not Found|Not Placed|Found|Placed)""",
         RegexOption.IGNORE_CASE,
     )
-    private val crystalFound = Regex("""✦\h*CRYSTAL FOUND\h*\([1-5]/5\)""")
-    private val crystalName = Regex("""([A-Za-z]+) Crystal""")
+    val crystalFound = Regex("""✦\h*CRYSTAL FOUND\h*\([1-5]/5\)""")
+    val crystalName = Regex("""([A-Za-z]+) Crystal""")
     private val crystalPlaced = Regex("""✦\h*You placed the ([A-Za-z]+) Crystal!""")
     private val powderRow = Regex("""(Mithril|Gemstone|Glacite)( Powder)?\h*:\h*(?:᠅\h*)?(\d+(?:,\d{3})*)""", RegexOption.IGNORE_CASE)
     private val skymallBuff = Regex(

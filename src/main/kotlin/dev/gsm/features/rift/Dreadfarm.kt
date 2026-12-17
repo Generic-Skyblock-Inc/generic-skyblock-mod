@@ -17,6 +17,7 @@ import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.features.rift.RiftLogic.Area
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -29,12 +30,11 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import org.slf4j.LoggerFactory
-import java.util.Locale
 
 @GsmFeature
 internal object Dreadfarm : Feature(
     "dreadfarm", "Dreadfarm", "wilted berberis, volt moods and agaricus cap timer", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val berberis = toggle("wilted_berberis", "Wilted Berberis Helper", true).describedAs("hold the farming wand")
     private val voltMood = toggle("volt_mood", "Volt Mood Highlight", true)
@@ -158,11 +158,11 @@ internal object Dreadfarm : Feature(
                 WorldRenderUtil.emitCircle(this, position.x, position.y, position.z, VoltMood.LIGHTNING_RANGE, CIRCLE_SEGMENTS, state.color)
                 voltCharges.remainingMs(entity.id, now)?.let { left ->
                     WorldRenderUtil.emitDistanceText(this, camera, position.x, position.y + entity.bbHeight + 0.8, position.z,
-                        String.format(Locale.ROOT, "lightning %.1fs", left / 1000.0), state.color)
+                        "lightning ${formatSecondsTenths(left)}", state.color)
                 }
             }
             if (cap != null) {
-                val label = agaricus.elapsedMs(now)?.let { String.format(Locale.ROOT, "%.1fs", it / 1000.0) } ?: "click!"
+                val label = agaricus.elapsedMs(now)?.let(::formatSecondsTenths) ?: "click!"
                 val color = if (agaricus.ripe) RIPE_COLOR else GROWING_COLOR
                 WorldRenderUtil.emitDistanceText(this, camera, cap.x + 0.5, cap.y + 1.1, cap.z + 0.5, label, color)
             }

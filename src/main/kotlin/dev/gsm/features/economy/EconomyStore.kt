@@ -2,6 +2,7 @@ package dev.gsm.features.economy
 
 import dev.gsm.core.data.PriceService.BazaarPrice
 import dev.gsm.core.data.PriceService.Snapshot
+import dev.gsm.features.inventory.ProfileData
 import dev.gsm.util.JsonStore
 import kotlinx.serialization.KSerializer
 import org.slf4j.LoggerFactory
@@ -37,6 +38,41 @@ internal class EconomyStore<T : Any>(resolvePath: () -> Path, serializer: KSeria
             if (error !is IOException && error !is SecurityException) throw error
             logger.warn("could not save {}", path.fileName, error)
         }
+    }
+}
+
+internal class EconomyValue<T : Any>(path: Path, serializer: KSerializer<T>, empty: T) : ProfileData {
+    private val store = JsonStore(path, "gsm-economy-", serializer, empty) { it == empty }
+    private var dirty = false
+
+    var current: T = try {
+        store.load()
+    } catch (corrupt: IllegalArgumentException) {
+        logger.warn("economy data was corrupt, starting fresh", corrupt)
+        empty
+    }
+        private set
+
+    fun update(next: T) {
+        if (next == current && !dirty) return
+        current = next
+        dirty = true
+        flush()
+    }
+
+    override fun flush() {
+        if (!dirty) return
+        try {
+            store.save(current)
+            dirty = false
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
+            logger.warn("could not save economy data", error)
+        }
+    }
+
+    private companion object {
+        val logger = LoggerFactory.getLogger(EconomyValue::class.java)
     }
 }
 

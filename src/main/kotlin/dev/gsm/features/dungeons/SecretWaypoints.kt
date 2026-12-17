@@ -51,35 +51,39 @@ internal object SecretWaypoints : Feature(
     "secret_waypoints", "Secret Waypoints", "marks secrets in your room until you get them",
     Category.DUNGEONS, islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val shown = group("Secrets") {
-        mapOf(
-            SecretType.CHEST to toggle("chests", "Chests", true),
-            SecretType.ITEM to toggle("items", "Items", true),
-            SecretType.BAT to toggle("bats", "Bats", true),
-            SecretType.LEVER to toggle("levers", "Levers", true),
-            SecretType.ESSENCE to toggle("essence", "Wither Essence", true),
-            SecretType.REDSTONE_KEY to toggle("redstone_keys", "Redstone Keys", true),
-            SecretType.FAIRY_SOUL to toggle("fairy_souls", "Fairy Souls", false),
-        )
-    }
-    private val colors = group("Colors") {
-        mapOf(
-            SecretType.CHEST to color("chest_color", "Chest", 0xFFB040),
-            SecretType.ITEM to color("item_color", "Item", 0x4F8CFF),
-            SecretType.BAT to color("bat_color", "Bat", 0x9CFF57),
-            SecretType.LEVER to color("lever_color", "Lever", 0xF5E050),
-            SecretType.ESSENCE to color("essence_color", "Wither Essence", 0xB070FF),
-            SecretType.REDSTONE_KEY to color("redstone_key_color", "Redstone Key", 0xFF4F4F),
-            SecretType.FAIRY_SOUL to color("fairy_soul_color", "Fairy Soul", 0xFF55FF),
-        )
-    }
+    private val secretLabels = mapOf(
+        SecretType.CHEST to "Chests",
+        SecretType.ITEM to "Items",
+        SecretType.BAT to "Bats",
+        SecretType.LEVER to "Levers",
+        SecretType.ESSENCE to "Wither Essence",
+        SecretType.REDSTONE_KEY to "Redstone Keys",
+        SecretType.FAIRY_SOUL to "Fairy Souls",
+    )
+    private val shown = multiSelect(
+        "secrets", "Show", secretLabels.values.toList(), secretLabels.values.filterTo(LinkedHashSet()) { it != "Fairy Souls" },
+    )
     private val labels = group("Rendering") { toggle("labels", "Labels", true) }
-    private val distance = group("Rendering") { toggle("distance", "Distance in Labels") }
+    private val distance = group("Rendering") { toggle("distance", "Distance in Labels", visibleWhen = { labels.value }) }
     private val filled = group("Rendering") { toggle("filled", "Filled Boxes", true) }
     private val adaptiveBoxSize = group("Rendering") {
-        toggle("adaptive_box_size", "Adaptive Box Size").describedAs("size essence and redstone key boxes to the skull block")
+        toggle(
+            "adaptive_box_size", "Adaptive Box Size",
+            visibleWhen = { isShown(SecretType.ESSENCE) || isShown(SecretType.REDSTONE_KEY) },
+        ).describedAs("size essence and redstone key boxes to the skull block")
     }
     private val lineWidth = group("Rendering") { slider("line_width", "Line Width", 2.0, 1.0..5.0) }
+    private val colors = group("Colors") {
+        mapOf(
+            SecretType.CHEST to secretColor(SecretType.CHEST, "chest_color", "Chest", 0xFFB040),
+            SecretType.ITEM to secretColor(SecretType.ITEM, "item_color", "Item", 0x4F8CFF),
+            SecretType.BAT to secretColor(SecretType.BAT, "bat_color", "Bat", 0x9CFF57),
+            SecretType.LEVER to secretColor(SecretType.LEVER, "lever_color", "Lever", 0xF5E050),
+            SecretType.ESSENCE to secretColor(SecretType.ESSENCE, "essence_color", "Wither Essence", 0xB070FF),
+            SecretType.REDSTONE_KEY to secretColor(SecretType.REDSTONE_KEY, "redstone_key_color", "Redstone Key", 0xFF4F4F),
+            SecretType.FAIRY_SOUL to secretColor(SecretType.FAIRY_SOUL, "fairy_soul_color", "Fairy Soul", 0xFF55FF),
+        )
+    }
     private const val SCAN_INTERVAL = 5L
     private const val MAP_SLOT = 8
     private const val FILL_ALPHA = 0x30
@@ -320,7 +324,10 @@ internal object SecretWaypoints : Feature(
         }
     }
 
-    private fun isShown(type: SecretType) = shown.getValue(type).value
+    private fun isShown(type: SecretType) = secretLabels.getValue(type) in shown.value
+
+    private fun secretColor(type: SecretType, id: String, name: String, default: Int) =
+        color(id, name, default, visibleWhen = { isShown(type) })
 
     private fun render(event: WorldRenderEvent) {
         val visible = markers

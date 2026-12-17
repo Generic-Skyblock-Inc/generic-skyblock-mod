@@ -73,7 +73,7 @@ Leap Menu: mapped -> spirit_leap, party_chat, sort, corner and class keys
   not mapped: Only Classes, Color Style, Background Color, Render Scale, On Key Release (Mode only picks which keys carry over)
 Mage Beam: mapped -> mage_beam, duration_ms, beam_color, cancel_beam
   not mapped: Depth Check, Min Points
-Map Info: mapped -> dungeon_score, alert_s_plus, alert_time, paul (old), hide_in_boss, Full Hud position
+Map Info: mapped -> dungeon_score, alert_s_plus, alert_time, hide_in_boss, Full Hud position
   newly mapped: Room Secrets hud -> room_info + room_info.room_info + room_info.room_info_hud
   not mapped: Highlight Portal, Include Remaining, Remaining Secrets, Width, Deaths, Background Color
 Mimic: mapped -> mimic_detector, party_chat, mimic_text, prince_text, bat_alerts, trapped_chests
@@ -86,7 +86,7 @@ Room Clear: mapped -> room_info, room_info.room_cleared_alert
 Secret Clicked: mapped -> secret_clicks, secret_boxes, box colors, seconds, secret_chime
   newly mapped: Close Chest On Input -> secret_clicks.any_key_closes_chest; Chime Sound Pitch -> secret_clicks.secret_pitch only when Chime Sound is the experience orb pickup (gsm's chime is fixed to that sound)
   not mapped: Box style, Depth check, Box In Boss, Item Boxes, Chime In Boss, sound id, volume
-Secrets Counter: newly mapped -> player_secrets + run_summary + run_summary.parts "Secrets per Player"
+Secrets Counter: newly mapped -> run_summary + run_summary.parts "Secrets per Player"
 
 ## Nether
 
@@ -141,7 +141,7 @@ Command Keybinds: newly mapped -> command_hotkeys (keys already became gsm hotke
 Loadout Keybinds: mapped -> wardrobe_keybinds, equip_10..12, page keys
 No Cursor Reset: newly mapped -> input_tweaks + input_tweaks.save_cursor, Unhook Timeout -> input_tweaks.cursor_window
 Pet Keybinds: not mapped: no gsm equivalent
-Player Display: mapped -> actionbar_hud
+Player Display: mapped -> status_bars, status_bars.bars "Stats Text", status_bars.hide "Action Bar Stats"
   not mapped: per stat huds and colors, Hide Health / Mana / Defense and the rest, Show Icons, Hide Armor / Food / Hearts / XP Level (gsm hides vanilla bars in status_bars, a different feature)
 Quiver Display: mapped -> quiver_hud, hud position
   not mapped: Show Name, Count Color

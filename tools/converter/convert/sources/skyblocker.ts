@@ -1,5 +1,5 @@
 import {
-  argb, as, defaultWith, fileName, finite, flattenObject, hud, isObject, pathEndsWith, PEST_SECTIONS, pick, sectionRules, SKIP,
+  argb, as, defaultWith, fileName, finite, flattenObject, hud, isObject, pathEndsWith, PEST_SECTIONS, pick, PLOT_SECTIONS, sectionRules, SKIP,
   type Convert, type HudAnchor, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 import type { PortableData, PortableHotkey, PortableShortcut, PortableWaypointGroup } from "../setups.ts";
@@ -72,14 +72,6 @@ const quickQuantities: Convert = (_, src) => {
 const FULL_FLAME_HEIGHT = 100;
 const loweredFlames: Convert = (height) => (finite(height) ? height < FULL_FLAME_HEIGHT : SKIP);
 const storageColumns: Convert = (perRow) => (finite(perRow) && perRow > 0 ? perRow : SKIP);
-const SHARD_MOB_COLORS: [path: string, setting: string][] = [
-  ["hunting.moongladeMobs.hideonleafGlowColor", "hideonleaf_color"],
-  ["hunting.moongladeMobs.shellwiseGlowColor", "shellwise_color"],
-  ["hunting.moongladeMobs.coralotGlowColor", "coralot_color"],
-  ["hunting.moongladeMobs.invisibugGlowColor", "invisibug_color"],
-  ["hunting.torrhusMobs.hideonsunHighlightColor", "hideonsun_color"],
-  ["hunting.torrhusMobs.blueJayHighlightColor", "blue_jay_color"],
-];
 const FANCY_AUCTION_HOUSE = "uiAndVisuals.fancyAuctionHouse.enabled";
 const SECRET_WAYPOINTS = "dungeons.secretWaypoints.enableSecretWaypoints";
 const ALWAYS_SHOWN_WAYPOINT_TYPES = ["Secret", "Etherwarp", "Move", "Look", "Block", "None"];
@@ -490,9 +482,9 @@ const STANDALONE_SWITCHES: [feature: string, paths: string[]][] = [
 const standaloneSwitchRules: Rule[] = STANDALONE_SWITCHES.flatMap(([feature, paths]) => paths.map((from) => r(from, feature, as.ifTrue(true))));
 
 const statusBarRules: Rule[] = [
-  ["health", "show_health"], ["intelligence", "show_mana"], ["defense", "show_defense"],
-  ["experience", "show_experience"], ["speed", "show_speed"], ["air", "show_air"],
-].map(([bar, setting]) => r(`statusBars.${bar}.enabled`, `status_bars.${setting}`));
+  ["health", "Health"], ["intelligence", "Mana"], ["defense", "Defense"],
+  ["experience", "Experience"], ["speed", "Speed"], ["air", "Air"],
+].map(([bar, entry]) => joined(`statusBars.${bar}.enabled`, `status_bars.bars[${entry}]`));
 
 const rules: Rule[] = [
   // ---- dungeons ----
@@ -511,18 +503,18 @@ const rules: Rule[] = [
   r("dungeons.leapOverlay.leapMessage", "spirit_leap.party_message", replacing("[name]", "{name}")),
   r("dungeons.leapOverlay.showMap", "spirit_leap.map_leap"),
 
-  r("dungeons.puzzleSolvers.solveTicTacToe", "dungeon_puzzles.tic_tac_toe"),
-  r("dungeons.puzzleSolvers.solveThreeWeirdos", "dungeon_puzzles.three_weirdos"),
-  r("dungeons.puzzleSolvers.creeperSolver", "dungeon_puzzles.creeper_beams"),
-  r("dungeons.puzzleSolvers.waterboardOneFlow", "dungeon_puzzles.water_board"),
-  r("dungeons.puzzleSolvers.previewWaterPath", "dungeon_puzzles.water_path"),
-  r("dungeons.puzzleSolvers.previewLeverEffects", "dungeon_puzzles.water_preview"),
-  r("dungeons.puzzleSolvers.blazeSolver", "dungeon_puzzles.blaze"),
-  r("dungeons.puzzleSolvers.solveBoulder", "dungeon_puzzles.boulder"),
-  r("dungeons.puzzleSolvers.solveIceFill", "dungeon_puzzles.ice_fill"),
-  r("dungeons.puzzleSolvers.solveSilverfish", "dungeon_puzzles.ice_path"),
-  r("dungeons.puzzleSolvers.solveTrivia", "dungeon_puzzles.quiz"),
-  r("dungeons.puzzleSolvers.solveTeleportMaze", "dungeon_puzzles.tp_maze"),
+  r("dungeons.puzzleSolvers.solveTicTacToe", "dungeon_puzzles.solvers[Tic Tac Toe]"),
+  r("dungeons.puzzleSolvers.solveThreeWeirdos", "dungeon_puzzles.solvers[Three Weirdos]"),
+  r("dungeons.puzzleSolvers.creeperSolver", "dungeon_puzzles.solvers[Creeper Beams]"),
+  r("dungeons.puzzleSolvers.waterboardOneFlow", "dungeon_puzzles.solvers[Water Board]"),
+  r("dungeons.puzzleSolvers.previewWaterPath", "dungeon_puzzles.lines[Water Path]"),
+  r("dungeons.puzzleSolvers.previewLeverEffects", "dungeon_puzzles.lines[Water Preview]"),
+  r("dungeons.puzzleSolvers.blazeSolver", "dungeon_puzzles.solvers[Blaze]"),
+  r("dungeons.puzzleSolvers.solveBoulder", "dungeon_puzzles.solvers[Boulder]"),
+  r("dungeons.puzzleSolvers.solveIceFill", "dungeon_puzzles.solvers[Ice Fill]"),
+  r("dungeons.puzzleSolvers.solveSilverfish", "dungeon_puzzles.solvers[Ice Path]"),
+  r("dungeons.puzzleSolvers.solveTrivia", "dungeon_puzzles.solvers[Quiz]"),
+  r("dungeons.puzzleSolvers.solveTeleportMaze", "dungeon_puzzles.solvers[Teleport Maze]"),
   ...["solveTicTacToe", "solveThreeWeirdos", "creeperSolver", "waterboardOneFlow", "blazeSolver", "solveBoulder", "solveIceFill",
     "solveSilverfish", "solveTrivia", "solveTeleportMaze"].map((k) => r(`dungeons.puzzleSolvers.${k}`, "dungeon_puzzles")),
 
@@ -544,10 +536,10 @@ const rules: Rule[] = [
   ])),
   r("dungeons.terminals.blockIncorrectClicks", "terminal_solvers.block_wrong"),
 
-  r("dungeons.devices.solveSimonSays", "device_solvers.simon_says"),
-  r("dungeons.devices.solveLightsOn", "device_solvers.lights_on"),
-  r("dungeons.devices.solveArrowAlign", "device_solvers.arrow_align"),
-  r("dungeons.devices.solveTargetPractice", "device_solvers.arrows_device"),
+  r("dungeons.devices.solveSimonSays", "device_solvers.solvers[Simon Says]"),
+  r("dungeons.devices.solveLightsOn", "device_solvers.solvers[Lights On]"),
+  r("dungeons.devices.solveArrowAlign", "device_solvers.solvers[Arrow Align]"),
+  r("dungeons.devices.solveTargetPractice", "device_solvers.solvers[Arrows Device]"),
   ...["solveSimonSays", "solveLightsOn", "solveArrowAlign", "solveTargetPractice"].map((k) => r(`dungeons.devices.${k}`, "device_solvers")),
 
   r("dungeons.terminalHud.enableTerminalHud", "terminal_progress"),
@@ -555,13 +547,13 @@ const rules: Rule[] = [
 
   r("dungeons.secretWaypoints.enableSecretWaypoints", "secret_waypoints"),
   r("dungeons.secretWaypoints.showSecretText", "secret_waypoints.labels"),
-  r("dungeons.secretWaypoints.enableChestWaypoints", "secret_waypoints.chests"),
-  r("dungeons.secretWaypoints.enableItemWaypoints", "secret_waypoints.items"),
-  r("dungeons.secretWaypoints.enableBatWaypoints", "secret_waypoints.bats"),
-  r("dungeons.secretWaypoints.enableWitherWaypoints", "secret_waypoints.essence"),
-  r("dungeons.secretWaypoints.enableRedstoneKeyWaypoints", "secret_waypoints.redstone_keys"),
-  r("dungeons.secretWaypoints.enableLeverWaypoints", "secret_waypoints.levers"),
-  r("dungeons.secretWaypoints.enableFairySoulWaypoints", "secret_waypoints.fairy_souls"),
+  r("dungeons.secretWaypoints.enableChestWaypoints", "secret_waypoints.secrets[Chests]"),
+  r("dungeons.secretWaypoints.enableItemWaypoints", "secret_waypoints.secrets[Items]"),
+  r("dungeons.secretWaypoints.enableBatWaypoints", "secret_waypoints.secrets[Bats]"),
+  r("dungeons.secretWaypoints.enableWitherWaypoints", "secret_waypoints.secrets[Wither Essence]"),
+  r("dungeons.secretWaypoints.enableRedstoneKeyWaypoints", "secret_waypoints.secrets[Redstone Keys]"),
+  r("dungeons.secretWaypoints.enableLeverWaypoints", "secret_waypoints.secrets[Levers]"),
+  r("dungeons.secretWaypoints.enableFairySoulWaypoints", "secret_waypoints.secrets[Fairy Souls]"),
   r("dungeons.secretWaypoints.adaptiveBoxSize", "secret_waypoints.adaptive_box_size"),
   r("dungeons.secretWaypoints.waypointType", "secret_waypoints.filled", as.map({
     WAYPOINT: true, HIGHLIGHT: true, OUTLINED_WAYPOINT: true, OUTLINED_HIGHLIGHT: true, OUTLINE: false,
@@ -578,7 +570,7 @@ const rules: Rule[] = [
   r("dungeons.princeMessage.sendPrinceMessage", "mimic_detector"),
   r("dungeons.princeMessage.sendPrinceMessage", "mimic_detector.party_chat", anyOn(...KILL_MESSAGES)),
   r("dungeons.batMessage.sendBatMessage", "mimic_detector.bat_alerts"),
-  r("dungeons.doorHighlight.enableDoorHighlight", "dungeon_highlights.door_highlight"),
+  r("dungeons.doorHighlight.enableDoorHighlight", "dungeon_highlights.highlights[Wither and Blood Doors]"),
 
   r("dungeons.dungeonScore.enableScoreHUD", "dungeon_score"),
   r("dungeons.dungeonScore.enableDungeonScore270Title", "dungeon_score.alert_s"),
@@ -601,12 +593,12 @@ const rules: Rule[] = [
   r("dungeons.salvageHelper", "dungeon_item_helpers.salvage_highlight"),
   r("dungeons.sellableItemsHighlighter", "dungeon_item_helpers.sellable_highlight"),
   r("dungeons.bloodCampHelper", "blood_camp"),
-  r("dungeons.playerSecretsTracker", "player_secrets"),
   r("dungeons.playerSecretsTracker", "run_summary", as.ifTrue(true)),
+  r("dungeons.playerSecretsTracker", "run_summary.player_secrets", as.ifTrue(true)),
   joined("dungeons.playerSecretsTracker", "run_summary.parts", as.ifTrue(["Secrets per Player"])),
   r("dungeons.classBasedPlayerGlow", "dungeon_teammates.class_boxes"),
-  ...STARRED_MOB_HIGHLIGHTS.map((from) => r(from, "dungeon_highlights.highlight_starred", anyOn(...STARRED_MOB_HIGHLIGHTS))),
-  r("dungeons.highlightDoorKeys", "dungeon_highlights.highlight_keys"),
+  ...STARRED_MOB_HIGHLIGHTS.map((from) => r(from, "dungeon_highlights.highlights[Starred Mobs and Fels]", anyOn(...STARRED_MOB_HIGHLIGHTS))),
+  r("dungeons.highlightDoorKeys", "dungeon_highlights.highlights[Dropped Keys]"),
   r("dungeons.fancyPartyFinder", "party_finder"),
   r("dungeons.dungeonSplits", "run_timer", shownByMainConfig("dungeon_splits")),
   ...runSplits("dungeons.dungeonSplits", shownByMainConfig("dungeon_splits")),
@@ -679,13 +671,13 @@ const rules: Rule[] = [
   r("uiAndVisuals.compactorDeletorPreview", "container_preview.compactors"),
   r("uiAndVisuals.fancyCraftingTable", "fancy_crafting_table"),
   r("uiAndVisuals.hideStatusEffectOverlay", "no_render"),
-  r("uiAndVisuals.hideStatusEffectOverlay", "no_render.status_effects"),
+  r("uiAndVisuals.hideStatusEffectOverlay", "no_render.overlays[Status Effect Icons]"),
   r("uiAndVisuals.hideEmptyTooltips", "no_render"),
-  r("uiAndVisuals.hideEmptyTooltips", "no_render.empty_tooltips"),
+  r("uiAndVisuals.hideEmptyTooltips", "no_render.menus[Blank Tooltips]"),
   r("crimsonIsle.extendNetherFog", "no_render"),
-  r("crimsonIsle.extendNetherFog", "no_render.nether_fog_darkening"),
+  r("crimsonIsle.extendNetherFog", "no_render.overlays[Nether Fog Darkening]"),
   r("uiAndVisuals.flameOverlay.flameHeight", "no_render", as.whenOn(loweredFlames, true)),
-  r("uiAndVisuals.flameOverlay.flameHeight", "no_render.low_fire", loweredFlames),
+  r("uiAndVisuals.flameOverlay.flameHeight", "no_render.overlays[Lower Fire]", loweredFlames),
   r("uiAndVisuals.chestValue.enableChestValue", "chest_value"),
   r("uiAndVisuals.itemCooldown.enableItemCooldowns", "item_cooldowns"),
   r("uiAndVisuals.museumOverlay", "museum_overlay"),
@@ -719,7 +711,10 @@ const rules: Rule[] = [
     HIGHLIGHT: "Filled", OUTLINE: "Outline", OUTLINED_HIGHLIGHT: "Both",
   })),
   ...["enableWeirdTransmission", "enableInstantTransmission", "enableEtherTransmission", "enableSinrecallTransmission",
-    "enableWitherImpact"].map((k) => r(`uiAndVisuals.smoothAOTE.${k}`, "smooth_teleport")),
+    "enableWitherImpact"].flatMap((k) => [
+    r(`uiAndVisuals.smoothAOTE.${k}`, "client_tweaks", as.ifTrue(true)),
+    joined(`uiAndVisuals.smoothAOTE.${k}`, "client_tweaks.smooth_teleport"),
+  ]),
   r("uiAndVisuals.searchOverlay.enableBazaar", "search_overlay"),
   r("uiAndVisuals.searchOverlay.enableAuctionHouse", "search_overlay"),
   r("uiAndVisuals.searchOverlay.enableBazaar", "search_overlay.bazaar"),
@@ -850,19 +845,19 @@ const rules: Rule[] = [
   r("mining.glacite.enableCorpseProfitTracker", "mineshaft", as.ifTrue(true)),
 
   // ---- farming, foraging, hunting ----
-  ...sectionRules(PEST_SECTIONS, "farming.pestHighlighter.enabled", ["highlight_pests"]),
+  ...sectionRules(PEST_SECTIONS, "farming.pestHighlighter.enabled", ["show[Highlight Pests]"]),
   joined(
-    "farming.pestHighlighter.enabled", "pests.stereo_helper",
+    "farming.pestHighlighter.enabled", "pests.show[Stereo Harmony Helper]",
     unlessOff("farming.pestHighlighter.enableStereoHarmonyHelperForContest"),
   ),
-  r("farming.pestHighlighter.vinylHighlighter", "pests.vinyl"),
-  r("farming.pestHighlighter.contestHighlighter", "pests.contest"),
+  r("farming.pestHighlighter.vinylHighlighter", "pests.highlight_colors[Vinyl]"),
+  r("farming.pestHighlighter.contestHighlighter", "pests.highlight_colors[Contest Crop]"),
   joined(
-    "farming.pestHighlighter.enableStereoHarmonyHelperForContest", "pests.stereo_helper",
+    "farming.pestHighlighter.enableStereoHarmonyHelperForContest", "pests.show[Stereo Harmony Helper]",
     allOn("farming.pestHighlighter.enabled", "farming.pestHighlighter.enableStereoHarmonyHelperForContest"),
   ),
   r("farming.mouseLock.lockMouseGroundOnly", "farming_mouse_lock.ground_only"),
-  r("farming.plotsWidget.enabled", "plots_widget"),
+  ...sectionRules(PLOT_SECTIONS, "farming.plotsWidget.enabled", ["parts[Plot Map]"]),
   ...section("farming.visitorHelper.enabled", "visitors", "show_shopping_list"),
   r("farming.visitorHelper.showInGardenOnly", "visitors.outside_garden", as.not),
   r("farming.greenhouse.enabled", "greenhouse_helper"),
@@ -885,13 +880,12 @@ const rules: Rule[] = [
   r("hunting.huntingBox.enabled", "hunting_menus.hunting_box_helper"),
   r("hunting.lassoHud.enabled", "lasso_timer", shownByMainConfig("hud_lasso")),
   r("hunting.moongladeMobs.silencePhantoms", "galatea.silence_phantoms"),
-  r("hunting.moongladeMobs.highlightHideonleaf", "shard_mob_highlights.highlight_hideonleaf"),
-  r("hunting.moongladeMobs.highlightShellwise", "shard_mob_highlights.highlight_shellwise"),
-  r("hunting.moongladeMobs.highlightCoralot", "shard_mob_highlights.highlight_coralot"),
-  r("hunting.moongladeMobs.highlightInvisibug", "shard_mob_highlights.highlight_invisibug"),
-  r("hunting.torrhusMobs.highlightHideonsun", "shard_mob_highlights.highlight_hideonsun"),
-  r("hunting.torrhusMobs.highlightBlueJay", "shard_mob_highlights.highlight_blue_jay"),
-  ...SHARD_MOB_COLORS.map(([from, setting]) => r(from, `shard_mob_highlights.${setting}`, as.opaqueColor)),
+  r("hunting.moongladeMobs.highlightHideonleaf", "shard_mob_highlights.mobs[Hideonleaf]"),
+  r("hunting.moongladeMobs.highlightShellwise", "shard_mob_highlights.mobs[Shellwise]"),
+  r("hunting.moongladeMobs.highlightCoralot", "shard_mob_highlights.mobs[Coralot]"),
+  r("hunting.moongladeMobs.highlightInvisibug", "shard_mob_highlights.mobs[Invisibug]"),
+  r("hunting.torrhusMobs.highlightHideonsun", "shard_mob_highlights.mobs[Hideonsun]"),
+  r("hunting.torrhusMobs.highlightBlueJay", "shard_mob_highlights.mobs[Blue Jay]"),
   ...section("hunting.floorDrops.highlightFloorDrops", "shard_labels", "floor_drop_labels"),
 
   // ---- other islands ----
@@ -914,44 +908,44 @@ const rules: Rule[] = [
   r("otherLocations.end.zealotKillsEnabled", "zealots_and_nodes.zealot_counter", shownByMainConfig("hud_end", "zealot_kills")),
   r("otherLocations.end.protectorLocationEnabled", "zealots_and_nodes.protector_tracker", shownByMainConfig("hud_end", "protector_location")),
   r("otherLocations.end.muteEndermanSounds", "slayer_cleanup"),
-  r("otherLocations.end.muteEndermanSounds", "slayer_cleanup.mute_enderman_sounds"),
+  r("otherLocations.end.muteEndermanSounds", "slayer_cleanup.muted[Enderman]"),
   r("otherLocations.spidersDen.relics.enableRelicsHelper", "spiders_den"),
   r("otherLocations.spidersDen.relics.highlightFoundRelics", "spiders_den.show_found_relics"),
 
   // ---- slayers ----
   ...section("slayers.enableHud", "slayer", "quest_tracker"),
   r(
-    "slayers.bossSpawnAlert", "slayer.spawn_and_kill_popups",
+    "slayers.bossSpawnAlert", "slayer.alerts[Spawn and Kill]",
     as.whenOn(allOn("slayers.enableHud", "slayers.bossSpawnAlert"), true),
   ),
-  r("slayers.slainTime", "slayer.kill_time_message"),
-  r("slayers.highlightUnclaimedRewards", "slayer.unclaimed_rewards"),
-  r("slayers.callMaddox.sendMessageOnFail", "slayer.call_maddox_on_fail"),
-  r("slayers.callMaddox.sendMessageOnKill", "slayer.call_maddox_on_kill"),
-  r("slayers.hideSlayerMinibossSpawn", "slayer_cleanup.hide_miniboss_spawn_chat", filtered),
-  r("slayers.blazeSlayer.hideHellionShield", "slayer_cleanup.hide_attunement_spam", filtered),
-  r("slayers.blazeSlayer.muteBlazeSounds", "slayer_cleanup.mute_blaze_sounds"),
-  r("slayers.wolfSlayer.muteWolfSounds", "slayer_cleanup.mute_wolf_sounds"),
-  r("slayers.wolfSlayer.hideSvenPupNametag", "slayer_cleanup.hide_sven_pup_names"),
-  r("slayers.spiderSlayer.muteSpiderSounds", "slayer_cleanup.mute_spider_sounds"),
+  r("slayers.slainTime", "slayer.chat_messages[Kill Time]"),
+  r("slayers.highlightUnclaimedRewards", "slayer.quest_alerts[Unclaimed Rewards]"),
+  r("slayers.callMaddox.sendMessageOnFail", "slayer.chat_messages[Maddox on Fail]"),
+  r("slayers.callMaddox.sendMessageOnKill", "slayer.chat_messages[Maddox After Kill]"),
+  r("slayers.hideSlayerMinibossSpawn", "slayer_cleanup.hidden[Miniboss Spawn Messages]", filtered),
+  r("slayers.blazeSlayer.hideHellionShield", "slayer_cleanup.hidden[Attunement and Hellion Chat]", filtered),
+  r("slayers.blazeSlayer.muteBlazeSounds", "slayer_cleanup.muted[Blaze]"),
+  r("slayers.wolfSlayer.muteWolfSounds", "slayer_cleanup.muted[Wolf]"),
+  r("slayers.wolfSlayer.hideSvenPupNametag", "slayer_cleanup.hidden[Sven Pup Nametags]"),
+  r("slayers.spiderSlayer.muteSpiderSounds", "slayer_cleanup.muted[Spider]"),
   ...["hideSlayerMinibossSpawn", "blazeSlayer.hideHellionShield"].map((k) => r(`slayers.${k}`, "slayer_cleanup", filtered)),
   ...["blazeSlayer.muteBlazeSounds", "wolfSlayer.muteWolfSounds", "spiderSlayer.muteSpiderSounds"]
     .map((k) => r(`slayers.${k}`, "slayer_cleanup")),
   ...["highlightBosses", "highlightMinis"].map((k) => r(`slayers.${k}`, "slayer", as.whenOn(notOff, true))),
-  r("slayers.highlightBosses", "slayer.highlight_boss", notOff),
-  r("slayers.highlightMinis", "slayer.highlight_miniboss", notOff),
+  r("slayers.highlightBosses", "slayer.highlights[Boss]", notOff),
+  r("slayers.highlightMinis", "slayer.highlights[Minibosses]", notOff),
   r("slayers.highlightColor", "slayer.boss_color", color),
   r("slayers.highlightColor", "slayer.miniboss_color", color),
-  r("slayers.miniBossSpawnAlert", "slayer.miniboss_alert"),
-  r("slayers.endermanSlayer.lazerTimer", "slayer.lazer_timer"),
+  r("slayers.miniBossSpawnAlert", "slayer.alerts[Miniboss]"),
+  r("slayers.endermanSlayer.lazerTimer", "slayer.voidgloom[Lazer Timer]"),
   ...VOIDGLOOM_HELPERS.flatMap((from) => [
     r(from, "slayer", as.whenOn(whenAllAgree(...VOIDGLOOM_HELPERS), true)),
-    r(from, "slayer.voidgloom_helpers", whenAllAgree(...VOIDGLOOM_HELPERS)),
+    r(from, "slayer.voidgloom[Beacons and Nukekubi]", whenAllAgree(...VOIDGLOOM_HELPERS)),
   ]),
-  r("slayers.blazeSlayer.attunementHighlights", "slayer.attunement_highlights"),
+  r("slayers.blazeSlayer.attunementHighlights", "slayer.inferno[Attunement Highlights]"),
   ...["enableHolyIceIndicator", "enableSteakStakeIndicator"]
-    .map((k) => r(`slayers.vampireSlayer.${k}`, "slayer.riftstalker_slayer", as.ifTrue(true))),
-  r("slayers.vampireSlayer.enableHolyIceIndicator", "slayer.holy_ice_alert"),
+    .map((k) => r(`slayers.vampireSlayer.${k}`, "slayer.helpers[Riftstalker]", as.ifTrue(true))),
+  r("slayers.vampireSlayer.enableHolyIceIndicator", "slayer.riftstalker[Holy Ice]"),
   r("slayers.vampireSlayer.holyIceIndicatorTickDelay", "slayer.holy_ice_delay", as.scale(MILLIS_PER_TICK)),
   ...["enableEffigyWaypoints", "enableManiaIndicator", "enableHealingMelonIndicator"]
     .map((k) => r(`slayers.vampireSlayer.${k}`, "stillgore_chateau")),

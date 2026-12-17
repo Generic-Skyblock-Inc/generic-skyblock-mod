@@ -28,7 +28,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 @GsmFeature
 internal object WyldWoods : Feature(
     "wyld_woods", "Wyld Woods", "larva and odonata highlights and shy crux warning", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val larvas = toggle("larva_highlight", "Larva Highlight", true)
     private val odonatas = toggle("odonata_highlight", "Odonata Highlight", true)

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gsmFeatures, gsmSetting, readFiles, type Source } from "../engine.ts";
+import { gsmFeatures, gsmSetting, readFiles, ruleTarget, type Source } from "../engine.ts";
 import { convertWith } from "../testing.ts";
 import { feesh } from "./feesh.ts";
 import { sbo } from "./sbo.ts";
@@ -30,12 +30,14 @@ const sboOverlays = { overlays: { pickuplog: { x: 5, y: 5, scale: 1 }, bobberOve
 test("feesh: every rule points at a gsm feature or setting", () => {
   const bad: string[] = [];
   for (const rule of feesh.rules) {
-    const [featureId, settingId] = rule.to.split(".", 2);
+    const { featureId, settingId, entry } = ruleTarget(rule.to);
     const feature = gsmFeatures.get(featureId);
+    const setting = gsmSetting(`${featureId}.${settingId}`);
     if (!feature) bad.push(`${rule.from} to ${rule.to}: no feature`);
     else if (!settingId && !feature.toggleable) bad.push(`${rule.from} to ${rule.to}: feature cannot be switched`);
-    else if (settingId && !gsmSetting(rule.to)) bad.push(`${rule.from} to ${rule.to}: no setting`);
-    else if (settingId && gsmSetting(rule.to)?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (settingId && !setting) bad.push(`${rule.from} to ${rule.to}: no setting`);
+    else if (setting?.local) bad.push(`${rule.from} to ${rule.to}: local setting`);
+    else if (entry && !setting?.options?.includes(entry)) bad.push(`${rule.from} to ${rule.to}: no entry`);
   }
   assert.deepEqual(bad, []);
   assert.ok(feesh.label);
@@ -126,9 +128,9 @@ test("feesh: alerts convert", () => {
   assert.equal(c.sea_creature_alert.catch_chat, "short");
   assert.equal(c.rare_drop_popup, undefined);
   assert.equal(c.fishing_alerts.enabled, true);
-  assert.equal(c.fishing_alerts.nessie_destination, true);
-  assert.equal(c.fishing_alerts.any_reindrake, false);
-  assert.equal(c.fishing_alerts.day_night, true);
+  assert.deepEqual(c.fishing_alerts.world, [
+    "Day and Night Start", "Out of Air", "Nessie Destination", "Lootshare Drop", "Jawbus Invuln and Death",
+  ]);
   assert.equal(c.fishing_alerts.day_night_fishing_only, true);
   assert.equal(c.trophy_fish_tracker.enabled, true);
   assert.equal(c.trophy_fish_tracker.discovery_alert, false);
@@ -140,7 +142,7 @@ test("feesh: alerts convert", () => {
   assert.deepEqual(c.deployables, { enabled: true, expiry_alert: true });
   assert.deepEqual(c.weather_alert, { enabled: true, alert_soon: true, events: ["Acid Rain", "Tropical Rain", "Thunderstorm"] });
   assert.deepEqual(c.fishing_festival, { enabled: true, festival_summary: true });
-  assert.deepEqual(c.fishing_personal_bests, { enabled: true });
+  assert.deepEqual(c.fishing_tracker, { enabled: true, parts: ["Personal Bests"] });
   assert.deepEqual(c.fishing_bait, { enabled: false, bait_change_warning: false });
   assert.deepEqual(result.problems, []);
   assert.deepEqual(c.invincibility_hud, { enabled: true, proc_alert: true });
@@ -189,7 +191,7 @@ test("feesh: overlays, items and world rendering convert", () => {
     },
   }) });
   const c = result.config;
-  assert.deepEqual(c.sea_creature_tracker, { enabled: true, max_rows: 12, show_share: false });
+  assert.deepEqual(c.fishing_tracker, { enabled: true, parts: ["Catches Since", "Sea Creatures"], max_rows: 12, show_share: false });
   assert.deepEqual(c.sea_creature_alert, { enabled: true, health_rows: 20 });
   assert.equal(c.barn_timer.enabled, true);
   assert.equal(c.deployables.enabled, false);
@@ -198,10 +200,8 @@ test("feesh: overlays, items and world rendering convert", () => {
   assert.deepEqual(c.fishing_bait, { enabled: true, bait_display: true });
   assert.equal(c.fishing_profit.enabled, true);
   assert.equal(c.bobber_timer.enabled, true);
-  assert.equal(c.fishing_efficiency.enabled, false);
   assert.equal(c.fishing_extras.enabled, true);
   assert.equal(c.archfiend_dice.enabled, true);
-  assert.equal(c.fishing_trackers.enabled, true);
   assert.ok(Math.abs(Number(c.gsm_settings.hud_opacity) - 128 / 255) < 0.01);
   assert.equal(c.gsm_settings.enabled, undefined);
   assert.deepEqual(c.fishing_items, {
@@ -245,7 +245,7 @@ test("feesh: tracker view modes come from data.json", () => {
     [CONFIG]: config({ Overlays: overlays }),
     [DATA]: trackerData({ magmaCoreFishing: "SESSION", treasureFishing: "TOTAL", archfiendDiceProfit: "SESSION" }),
   });
-  assert.deepEqual(result.config.fishing_trackers, { enabled: true, view: "total" });
+  assert.deepEqual(result.config.fishing_tracker, { enabled: true, parts: ["Catches Since"], view: "total" });
   assert.deepEqual(result.config.archfiend_dice, { enabled: true, view: "session" });
   assert.deepEqual(result.problems, []);
 });
@@ -269,7 +269,7 @@ test("feesh: overlay positions carry over by alignment", () => {
     },
   }, { screen });
   const c = result.config;
-  assert.deepEqual(c.sea_creature_tracker.tracker, { x: 24, y: 130, scale: 1.5 });
+  assert.deepEqual(c.fishing_tracker.sea_creature_hud, { x: 24, y: 130, scale: 1.5 });
   assert.deepEqual(c.fishing_profit.profit, { x: -10, y: 60, anchor: "TOP_RIGHT" });
   assert.deepEqual(c.fishing_bait.bait_hud, { y: 300, scale: 0.5, anchor: "TOP_CENTER" });
   assert.deepEqual(c.bobber_timer.bobber_hud, { x: 30, y: 260, scale: 2, anchor: "TOP_CENTER" });
@@ -284,18 +284,24 @@ test("feesh: overlay positions carry over by alignment", () => {
 
 test("feesh: left aligned overlays need no screen size", () => {
   const result = convertWith(feesh, { [COORDS]: { seaCreaturesTracker: coords(24, 130), barnFishingTimer: coords(10, 10) } });
-  assert.deepEqual(result.config, { sea_creature_tracker: { tracker: { x: 24, y: 130 } } });
+  assert.deepEqual(result.config, { fishing_tracker: { sea_creature_hud: { x: 24, y: 130 } } });
   assert.equal(result.screenUsed, false);
 });
 
 test("feesh: the area trackers share one gsm tracker position", () => {
   const positions = { bayouTracker: coords(300, 40), crimsonIsleTracker: coords(50, 60), jerryWorkshopTracker: coords(70, 80) };
   const shown = (overlays: Record<string, boolean>) =>
-    convertWith(feesh, { [CONFIG]: config({ Overlays: overlays }), [COORDS]: positions }).config.fishing_trackers;
-  assert.deepEqual(shown({ bayouTrackerOverlay: true, crimsonIsleTrackerOverlay: true }), { enabled: true, tracker: { x: 300, y: 40 } });
-  assert.deepEqual(shown({ bayouTrackerOverlay: false, crimsonIsleTrackerOverlay: true }), { enabled: true, tracker: { x: 50, y: 60 } });
-  assert.deepEqual(shown({ bayouTrackerOverlay: false, crimsonIsleTrackerOverlay: false }), { enabled: false });
-  assert.equal(convertWith(feesh, { [COORDS]: positions }).config.fishing_trackers, undefined);
+    convertWith(feesh, { [CONFIG]: config({ Overlays: overlays }), [COORDS]: positions }).config.fishing_tracker;
+  assert.deepEqual(
+    shown({ bayouTrackerOverlay: true, crimsonIsleTrackerOverlay: true }),
+    { enabled: true, parts: ["Catches Since"], tracker: { x: 300, y: 40 } },
+  );
+  assert.deepEqual(
+    shown({ bayouTrackerOverlay: false, crimsonIsleTrackerOverlay: true }),
+    { enabled: true, parts: ["Catches Since"], tracker: { x: 50, y: 60 } },
+  );
+  assert.deepEqual(shown({ bayouTrackerOverlay: false, crimsonIsleTrackerOverlay: false }), { parts: ["Sea Creatures", "Efficiency", "Personal Bests"] });
+  assert.equal(convertWith(feesh, { [COORDS]: positions }).config.fishing_tracker, undefined);
 });
 
 test("feesh: the bobber counter position needs the bobbin time counter", () => {
@@ -330,7 +336,10 @@ test("feesh: consumable, threshold, spirit mask ready, trophy shares and profit 
     },
   }) });
   const c = result.config;
-  assert.deepEqual(c.fishing_alerts, { enabled: true, consumable_expiring: true });
+  assert.deepEqual(c.fishing_alerts, {
+    enabled: true,
+    gear: ["Bait Sack Disabled", "No Fishing Armor", "Bottle Charged", "Chum Bucket Full", "Salt Expired", "Consumable Expiring Soon"],
+  });
   assert.deepEqual(c.invincibility_hud, { enabled: true, ready_alert: true });
   assert.deepEqual(c.trophy_fish_tracker, {
     enabled: true,

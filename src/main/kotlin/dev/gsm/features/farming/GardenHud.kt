@@ -265,6 +265,7 @@ internal object GardenHud : Feature(
         add(jacobLine(current.crop.displayName, current.timeLeftMillis?.let(::formatDuration)))
         current.collected?.let { add(HudText.line("Collected", formatDecimal(it, 2))) }
         current.medal?.let { add(medalLine(it)) }
+        current.nextMedal?.let { add(nextMedalLine(it)) }
     }
 
     private fun visitorsLine(visitors: Int): HudLine =
@@ -296,6 +297,15 @@ internal object GardenHud : Feature(
         medal.delta?.let {
             add(HudSpan(", ", HudText.LABEL))
             add(HudSpan("${if (it > 0) "+" else ""}${formatDecimal(it, 2)}", if (it >= 0) HudText.GOOD else HudText.BAD))
+        }
+    })
+
+    private fun nextMedalLine(medal: GardenSuiteLogic.JacobMedal): HudLine = HudLine(buildList {
+        add(HudSpan("Next Medal: ", HudText.LABEL))
+        add(HudSpan(medal.name, MEDAL_COLORS[medal.name.lowercase()] ?: HudText.MUTED))
+        medal.delta?.let {
+            add(HudSpan(", ", HudText.LABEL))
+            add(HudSpan("+${formatDecimal(it, 2)}", HudText.VALUE))
         }
     })
 

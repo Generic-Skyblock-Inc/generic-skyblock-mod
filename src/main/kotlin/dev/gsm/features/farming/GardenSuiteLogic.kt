@@ -8,6 +8,8 @@ import dev.gsm.util.cleanText
 import dev.gsm.util.parseDurationMillis
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 internal object GardenSuiteLogic {
     const val VISITOR_HEAD_SLOT = 13
@@ -113,6 +115,7 @@ internal object GardenSuiteLogic {
         val timeLeftMillis: Long?,
         val collected: Long?,
         val medal: JacobMedal?,
+        val nextMedal: JacobMedal? = null,
     )
     data class Composter(
         val status: String?,
@@ -241,6 +244,7 @@ internal object GardenSuiteLogic {
     private const val TRANSFER_SETTLE_MILLIS = 1_000L
     private const val COMPACTOR_RATIO = 160
     private const val NUMBER = """[\d,]+(?:\.\d+)?[KMB]?"""
+    private const val MEDALS = "Diamond|Platinum|Gold|Silver|Bronze"
     private val offersAccepted = Regex("""Offers Accepted:\s*([\d,]+)""", RegexOption.IGNORE_CASE)
     private val itemQuantity = Regex("""(.+?)\s+[x×]\s*([\d,]+)""", RegexOption.IGNORE_CASE)
     private val numericReward = Regex("""\+\s*($NUMBER)\s+(Copper|Farming XP|Garden Experience|Garden XP)(?:\s+.*)?""", RegexOption.IGNORE_CASE)
@@ -249,8 +253,10 @@ internal object GardenSuiteLogic {
     private val visitorCount = Regex("""Visitors:\s*\(?(\d+)\)?""", RegexOption.IGNORE_CASE)
     private val contestHeading = Regex("""Jacob['’]s (?:Farming )?Contest(?:\s*:\s*(.*))?""", RegexOption.IGNORE_CASE)
     private val contestCrop = Regex("""^(?:[○☘\p{Co}]\s*)?(?:Crop:\s*)?(.+?)(?:\s+Contest)?(?:\s+($NUMBER[dhms](?:\s*\d+[hms])*|\d{1,3}:\d{2}(?::\d{2})?))?$""", RegexOption.IGNORE_CASE)
-    private val collectedCrops = Regex("""(?:Collected(?: Crops)?|Crops Collected):\s*($NUMBER)(?:\s+.*)?""", RegexOption.IGNORE_CASE)
-    private val medal = Regex("""(?:(?:Medal|Bracket):\s*)?(Diamond|Platinum|Gold|Silver|Bronze|No Medal|None)(?:\s*\(Top\s+(\d+(?:\.\d+)?)%\))?(?:(?:\s*:\s*|\s+)([+-]?$NUMBER)(?:\s+.*)?)?""", RegexOption.IGNORE_CASE)
+    private val collectedCrops = Regex("""(?:Collected(?: Crops)?|Crops Collected)(?::\s*|\s+)($NUMBER)(?:\s+.*)?""", RegexOption.IGNORE_CASE)
+    private val heldMedal = Regex("""($MEDALS) with ($NUMBER)""", RegexOption.IGNORE_CASE)
+    private val nextMedal = Regex("""($MEDALS) (?:has|requires) \+($NUMBER)""", RegexOption.IGNORE_CASE)
+    private val medal = Regex("""(?:(?:Medal|Bracket):\s*)?($MEDALS|No Medal|None)(?:\s*\(Top\s+(\d+(?:\.\d+)?)%\))?(?:(?:\s*:\s*|\s+)([+-]?$NUMBER)(?:\s+.*)?)?""", RegexOption.IGNORE_CASE)
     private val sprayLine = Regex("""(?:Spray|Plot Spray|Sprayonator):\s*(.+?)\s*\(([^()]+)\)""", RegexOption.IGNORE_CASE)
     private val fortuneAfter = Regex("""^(?:[☘\p{Co}]\s*)?Farming Fortune\s*:?\s*(?:[☘\p{Co}]\s*)?\+?($NUMBER)(?:\s+.*)?$""", RegexOption.IGNORE_CASE)
     private val fortuneBefore = Regex("""^(?:[☘\p{Co}]\s*)?\+?($NUMBER)\s+(?:[☘\p{Co}]\s*)?Farming Fortune$""", RegexOption.IGNORE_CASE)
@@ -398,19 +404,25 @@ internal object GardenSuiteLogic {
         val timeLeft = inlineTime ?: details.firstNotNullOfOrNull { line ->
             field(line, "Time Left")?.let(::duration) ?: duration(line)
         }
+        val held = details.firstNotNullOfOrNull(heldMedal::matchEntire)
         val collected = details.firstNotNullOfOrNull { line ->
             collectedCrops.matchEntire(line)?.groupValues?.get(1)?.let(::count)
-        }
-        val bracket = details.firstNotNullOfOrNull { line ->
+        } ?: held?.let { count(it.groupValues[2]) }
+        val bracket = held?.let { JacobMedal(medalName(it.groupValues[1]), null, null, null) } ?: details.firstNotNullOfOrNull { line ->
             val match = medal.matchEntire(line) ?: return@firstNotNullOfOrNull null
             val (label, percent, progress) = match.destructured
-            val name = label.lowercase().replaceFirstChar(Char::uppercaseChar)
             val delta = progress.takeIf { it.startsWith('+') || it.startsWith('-') }
                 ?.let { value -> count(value.drop(1))?.let { if (value.startsWith('-')) -it else it } }
-            JacobMedal(name, percent.toDoubleOrNull(), if (delta == null) count(progress) else null, delta)
+            JacobMedal(medalName(label), percent.toDoubleOrNull(), if (delta == null) count(progress) else null, delta)
         }
-        return JacobContest(crop, timeLeft, collected, bracket)
+        val next = details.firstNotNullOfOrNull { line ->
+            val match = nextMedal.matchEntire(line) ?: return@firstNotNullOfOrNull null
+            JacobMedal(medalName(match.groupValues[1]), null, null, count(match.groupValues[2]))
+        }
+        return JacobContest(crop, timeLeft, collected, bracket, next)
     }
+
+    private fun medalName(label: String) = label.lowercase().replaceFirstChar(Char::uppercaseChar)
 
     fun tab(raw: List<String>): GardenTab {
         val lines = raw.map(::cleanText)
@@ -476,7 +488,9 @@ internal object GardenSuiteLogic {
 
     private fun amountAtStart(text: String): Double? = numberAtStart.find(text)?.groupValues?.get(1)?.let(::amount)
 
-    private fun count(raw: String): Long? = amount(raw)?.takeIf { it % 1 == 0.0 && it < Long.MAX_VALUE }?.toLong()
+    private fun count(raw: String): Long? = amount(raw)?.takeIf { it < Long.MAX_VALUE }?.let { value ->
+        value.roundToLong().takeIf { abs(value - it) < 0.001 }
+    }
 
     private fun amount(raw: String): Double? = SkyBlockNumbers.parseCompactNumber(raw)?.takeIf { it >= 0 }
 

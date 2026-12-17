@@ -43,7 +43,7 @@ import java.io.IOException
 @GsmFeature
 internal object RiftInfo : Feature(
     "rift_info", "Rift Info", "rift time, motes, punchcard and crux talisman progress", Category.RIFT,
-    setOf(SkyBlockIsland.RIFT),
+    setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
     private val riftTimer = toggle("rift_timer", "Rift Timer", true)
     private val riftTimerMax = toggle("rift_timer_max", "Show Highest Time Seen", true)
