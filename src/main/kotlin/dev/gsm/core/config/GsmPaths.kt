@@ -79,6 +79,7 @@ class GsmPaths(val root: Path) {
     val lockedSlotsFile: Path = miscDir.resolve("locked-slots.json")
     val slotBindingsFile: Path = miscDir.resolve("slot-bindings.json")
     val protectedItemsFile: Path = miscDir.resolve("protected-items.json")
+    val itemLooksFile: Path = miscDir.resolve("item-customization.json")
     val craftHelperFile: Path = miscDir.resolve("craft-helper.json")
     val remindersFile: Path = miscDir.resolve("reminders.json")
     val launcherFile: Path = miscDir.resolve("launcher.json")

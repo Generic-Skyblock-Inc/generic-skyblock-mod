@@ -100,7 +100,13 @@
     "BowItemMixin",
     "TimeChangerMixin",
     "FishingHookMixin",
-    "NoRenderAtmosphericFogMixin"
+    "NoRenderAtmosphericFogMixin",
+    "CustomDataAccess",
+    "ItemLookTooltipMixin",
+    "ItemLookHudMixin",
+    "ItemLookDyeMixin",
+    "ItemLookTrimMixin",
+    "ItemLookArmorMixin"
   ],
   "injectors": {
     "defaultRequire": 1
