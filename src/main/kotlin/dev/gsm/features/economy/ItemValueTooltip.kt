@@ -107,15 +107,20 @@ internal object ItemValueTooltip : Feature(
     internal class UpgradedValue(val coins: Double, val breakdown: List<Pair<String, String?>>)
 
     internal fun upgradedValue(stack: ItemStack, item: SkyBlockItemUtil.Metadata): UpgradedValue? {
+        val estimate = estimate(stack, item) ?: return null
+        val base = estimate.base?.takeIf { it.unitPrice != null } ?: return null
+        if (estimate.total <= base.coins) return null
+        val repo = NeuRepo.index
+        return UpgradedValue(estimate.total, estimateText(estimate, breakdown = true, { ItemValueNames.name(repo, it) }).drop(1))
+    }
+
+    internal fun estimate(stack: ItemStack, item: SkyBlockItemUtil.Metadata): ItemValueEstimate? {
         val id = item.id ?: return null
         val custom = SkyBlockItemData.tag(stack) ?: return null
         val snapshot = GsmMod.prices.currentSnapshot()
         val repo = NeuRepo.index
         val prices = MarketPrices(snapshot)
-        val estimate = estimate(custom, item, id, repo, prices, repo?.let { craftCalculator(it, prices, snapshot) }) ?: return null
-        val base = estimate.base?.takeIf { it.unitPrice != null } ?: return null
-        if (estimate.total <= base.coins) return null
-        return UpgradedValue(estimate.total, estimateText(estimate, breakdown = true) { ItemValueNames.name(repo, it) }.drop(1))
+        return estimate(custom, item, id, repo, prices, repo?.let { craftCalculator(it, prices, snapshot) })
     }
 
     private fun estimate(
@@ -157,29 +162,32 @@ internal fun motesSellText(unitPrice: Double, count: Int): String {
 private fun formatSmallCoins(amount: Double): String =
     if (amount < 100 && amount % 1.0 != 0.0) String.format(Locale.US, "%.1f", amount) else formatCoins(amount)
 
-internal fun estimateText(estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String): List<Pair<String, String?>> {
+internal fun estimateText(
+    estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String, maxDetails: Int = MAX_DETAIL_LINES,
+): List<Pair<String, String?>> {
     if (estimate.components.isEmpty()) return emptyList()
     return buildList {
-        add("estimated value" to (EconomyPrices.positivePrice(estimate.total)?.let(::formatCoins) ?: "no price"))
+        add("estimated value" to (EconomyPrices.positivePrice(estimate.total)?.let(::formatCoins) ?: NO_PRICE))
         if (!breakdown) return@buildList
         estimate.base?.let { add(" base" to formatPrice(it)) }
         for (component in estimate.components) {
-            val value = if (component.items.any { it.unitPrice != null }) formatCoins(component.coins) else "no price"
+            val value = if (component.items.any { it.unitPrice != null }) formatCoins(component.coins) else NO_PRICE
             add(" ${component.label}" to value)
-            if (component.items.size == 1 && component.items[0].unitPrice != null) continue
+            if (maxDetails == 0 || component.items.size == 1 && component.items[0].unitPrice != null) continue
             val sorted = component.items.sortedByDescending { it.coins }
-            sorted.take(MAX_DETAIL_LINES).forEach { add("   ${amountPrefix(it)}${name(it.id)}" to formatPrice(it)) }
-            if (sorted.size > MAX_DETAIL_LINES) add("   ${sorted.size - MAX_DETAIL_LINES} more" to null)
+            sorted.take(maxDetails).forEach { add("   ${amountPrefix(it)}${name(it.id)}" to formatPrice(it)) }
+            if (sorted.size > maxDetails) add("   ${sorted.size - maxDetails} more" to null)
         }
     }
 }
 
 private const val MAX_DETAIL_LINES = 6
+internal const val NO_PRICE = "no price"
 
 private fun amountPrefix(item: PricedItem): String =
     if (item.amount == 1.0 || item.id == NeuIngredient.COINS) "" else "${formatCoins(item.amount)}x "
 
-private fun formatPrice(item: PricedItem): String = item.unitPrice?.let { formatCoins(item.coins) } ?: "no price"
+private fun formatPrice(item: PricedItem): String = item.unitPrice?.let { formatCoins(item.coins) } ?: NO_PRICE
 
 internal fun avgBinText(averages: List<Pair<AvgBinWindow, Double>>): String? =
     averages.takeIf { it.isNotEmpty() }?.joinToString(" / ") { (window, price) -> "${formatCoins(price)} ${window.label}" }

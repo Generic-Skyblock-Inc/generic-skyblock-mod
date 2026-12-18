@@ -5526,6 +5526,25 @@
             ]
         },
         {
+            "id": "estimated_item_value",
+            "name": "Estimated Item Value",
+            "description": "value of the hovered item and its upgrades, hold shift to expand",
+            "category": "ECONOMY",
+            "defaultEnabled": false,
+            "toggleable": true,
+            "settings": [
+                {
+                    "id": "position",
+                    "name": "Position",
+                    "kind": "hud",
+                    "default": {
+                        "x": 8.0,
+                        "y": 60.0
+                    }
+                }
+            ]
+        },
+        {
             "id": "experiment_solvers",
             "name": "Experiment Solvers",
             "description": "next click in chronomatron and ultrasequencer, remembers superpairs items",

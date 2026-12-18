@@ -7,6 +7,7 @@ import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.economy.EstimatedItemValue
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.SlotAccess
 import dev.gsm.ui.skija.RoundedBoxes
@@ -110,10 +111,13 @@ internal object StorageOverlay : Feature(
     fun renderOverlay(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int): Boolean {
         if (showsStorage(screen)) {
             draw(screen, graphics, mouseX, mouseY)
-            return livePage == null
+            if (livePage != null) return false
+            EstimatedItemValue.drawOver(screen, graphics, mouseX, mouseY)
+            return true
         }
         val overlay = ContainerOverlays.covering(screen) ?: return false
         overlay.draw(screen, graphics, mouseX, mouseY)
+        EstimatedItemValue.drawOver(screen, graphics, mouseX, mouseY)
         return true
     }
 

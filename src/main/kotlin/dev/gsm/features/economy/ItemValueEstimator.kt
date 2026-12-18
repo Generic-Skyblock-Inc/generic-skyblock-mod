@@ -9,7 +9,9 @@ internal data class PricedItem(val id: String, val amount: Double, val unitPrice
     val coins: Double get() = (unitPrice ?: 0.0) * amount
 }
 
-internal data class ValueComponent(val label: String, val items: List<PricedItem>) {
+internal enum class ValueKind { BASE, UPGRADE, STARS, ABILITY, GEMSTONE, ENCHANT, COSMETIC }
+
+internal data class ValueComponent(val label: String, val items: List<PricedItem>, val kind: ValueKind = ValueKind.UPGRADE) {
     val coins: Double get() = items.sumOf { it.coins }
 }
 
@@ -29,7 +31,7 @@ internal class ItemValueEstimator(
             for (upgrade in OneTimeUpgrade.entries) {
                 if (upgrade in item.oneTime) add(ValueComponent(upgrade.label, upgrade.itemIds.map { priced(it, 1.0) }))
             }
-            add(single("power scroll", item.powerScroll))
+            add(single("power scroll", item.powerScroll, ValueKind.ABILITY))
             add(single("enrichment", item.enrichment))
             add(stars(item))
             add(masterStars(item))
@@ -38,15 +40,15 @@ internal class ItemValueEstimator(
                 add(ValueComponent("${upgrade.label} $count/${upgrade.max}", listOf(priced(upgrade.itemId, count.toDouble()))))
             }
             add(silex(item))
-            add(single("skin", item.skin))
-            add(single("dye", item.dye))
-            add(single("rune", item.rune?.takeUnless { isRune(item.id) }))
-            add(group("ability scrolls", item.abilityScrolls))
+            add(single("skin", item.skin, ValueKind.COSMETIC))
+            add(single("dye", item.dye, ValueKind.COSMETIC))
+            add(single("rune", item.rune?.takeUnless { isRune(item.id) }, ValueKind.COSMETIC))
+            add(group("ability scrolls", item.abilityScrolls, ValueKind.ABILITY))
             add(group("boosters", item.boosters))
             add(group("drill parts", item.drillParts))
             add(group("rod parts", item.rodParts))
             add(gemstoneSlots(item))
-            add(group("gemstones", item.gemstones))
+            add(group("gemstones", item.gemstones, ValueKind.GEMSTONE))
             add(enchantments(item))
         }.filterNotNull()
         return ItemValueEstimate(base(item), components)
@@ -75,14 +77,14 @@ internal class ItemValueEstimator(
         val ingredients = NeuIngredient.merge(
             listOf(NeuIngredient(upgrades.essenceId, applied.sumOf { it.essence }.toDouble())) + applied.flatMap { it.items },
         ).filter { it.count > 0.0 }
-        return ValueComponent("stars ${applied.size}/${upgrades.tiers.size}", ingredients.map { priced(it.id, it.count) })
+        return ValueComponent("stars ${applied.size}/${upgrades.tiers.size}", ingredients.map { priced(it.id, it.count) }, ValueKind.STARS)
     }
 
     private fun masterStars(item: ItemModifiers): ValueComponent? {
         if (!item.dungeonItem) return null
         val count = (item.stars - DUNGEON_STARS).coerceAtMost(masterStarIds.size)
         if (count < 1) return null
-        return ValueComponent("master stars $count/${masterStarIds.size}", masterStarIds.take(count).map { priced(it, 1.0) })
+        return ValueComponent("master stars $count/${masterStarIds.size}", masterStarIds.take(count).map { priced(it, 1.0) }, ValueKind.STARS)
     }
 
     private fun hotPotatoBooks(item: ItemModifiers): List<ValueComponent> {
@@ -114,13 +116,13 @@ internal class ItemValueEstimator(
         val costs = repo?.gemstoneSlotCosts?.get(item.id) ?: return null
         val ingredients = NeuIngredient.merge(item.unlockedGemSlots.flatMap { costs[it].orEmpty() })
         if (ingredients.isEmpty()) return null
-        return ValueComponent("gemstone slots", ingredients.map { priced(it.id, it.count) })
+        return ValueComponent("gemstone slots", ingredients.map { priced(it.id, it.count) }, ValueKind.GEMSTONE)
     }
 
     private fun enchantments(item: ItemModifiers): ValueComponent? {
         val items = enchantmentItems(item.id, item.enchantments)
         if (items.isEmpty()) return null
-        return ValueComponent("enchants", items.map { (id, amount) -> priced(id, amount.toDouble()) })
+        return ValueComponent("enchants", items.map { (id, amount) -> priced(id, amount.toDouble()) }, ValueKind.ENCHANT)
     }
 
     internal fun enchantmentItems(itemId: String, enchantments: Map<String, Int>): Map<String, Int> {
@@ -154,11 +156,12 @@ internal class ItemValueEstimator(
         return items
     }
 
-    private fun single(label: String, id: String?): ValueComponent? = id?.let { ValueComponent(label, listOf(priced(it, 1.0))) }
+    private fun single(label: String, id: String?, kind: ValueKind = ValueKind.UPGRADE): ValueComponent? =
+        id?.let { ValueComponent(label, listOf(priced(it, 1.0)), kind) }
 
-    private fun group(label: String, ids: List<String>): ValueComponent? {
+    private fun group(label: String, ids: List<String>, kind: ValueKind = ValueKind.UPGRADE): ValueComponent? {
         if (ids.isEmpty()) return null
-        return ValueComponent(label, ids.groupingBy { it }.eachCount().map { (id, count) -> priced(id, count.toDouble()) })
+        return ValueComponent(label, ids.groupingBy { it }.eachCount().map { (id, count) -> priced(id, count.toDouble()) }, kind)
     }
 
     private fun priced(id: String, amount: Double) = PricedItem(id, amount, prices.price(id))

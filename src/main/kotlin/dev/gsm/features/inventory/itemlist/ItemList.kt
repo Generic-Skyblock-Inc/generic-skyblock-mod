@@ -366,7 +366,7 @@ internal object ItemList : Feature(
         return ItemLookup.from(SkyBlockItemUtil.metadata(stack), NeuRepo.index, products)
     }
 
-    private fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
+    internal fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
         if (ContainerOverlays.isCovered(screen)) return ContainerOverlays.lastHoveredStack(screen)
         if (occupiedOverlayBounds(screen).any { it.contains(mouseX, mouseY) }) return null
         val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return null

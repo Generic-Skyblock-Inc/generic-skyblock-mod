@@ -819,6 +819,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("inventory.chestValueConfig.enableInDungeons", "chest_value.in_dungeons"))
         add(r("inventory.chestValueConfig.itemToShow", "chest_value.top_items", Converters.num))
         add(r("inventory.chestValueConfig.hideBelow", "chest_value.minimum_value", Converters.num))
+        add(r("inventory.estimatedItemValues.enabled", "estimated_item_value"))
         add(r("inventory.pageScrolling.enable", "input_tweaks"))
         add(r("inventory.pageScrolling.enable", "input_tweaks.page_scroll"))
         add(r("inventory.pageScrolling.invertScroll", "input_tweaks.invert_page_scroll"))

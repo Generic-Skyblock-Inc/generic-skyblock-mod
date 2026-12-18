@@ -23,6 +23,8 @@ private const val PANEL_PADDING = 4
 private const val PANEL_LINE_GAP = 2
 private const val SLOT_LABEL_INSET = 1
 private const val TEXT_SHADOW_SIZE = 1
+internal const val SIDE_PANEL_BORDER = 0xFF5F6B7A.toInt()
+internal const val SIDE_PANEL_ALPHA = 0xE0
 
 internal data class ContainerPanelBounds(val x: Int, val y: Int, val width: Int, val height: Int) {
     val textWidth: Int get() = (width - 2 * PANEL_PADDING).coerceAtLeast(0)
@@ -97,9 +99,12 @@ internal fun placeUnoccupiedPanel(
 
 internal fun placeFittedSidePanel(
     chest: ContainerPanelBounds, screenWidth: Int, screenHeight: Int, width: Int, height: Int, occupied: List<ContainerPanelBounds>,
+    preferred: PanelSide = PanelSide.RIGHT,
 ): ContainerPanelBounds? {
     val sides = listOf(PanelSide.RIGHT to screenWidth - (chest.x + chest.width) - 2, PanelSide.LEFT to chest.x - 2)
-    for ((side, space) in sides.sortedByDescending { minOf(it.second, width) }) {
+    val ordered = sides.sortedByDescending { it.first == preferred }
+        .sortedByDescending { (side, space) -> minOf(if (side == preferred) space + 1 else space, width) }
+    for ((side, space) in ordered) {
         val fitted = minOf(width, space)
         if (fitted < minOf(width, 40)) continue
         val bounds = placeSidePanel(chest, screenWidth, screenHeight, side, fitted, height, chest.y, occupied)
@@ -306,7 +311,7 @@ private fun drawPanel(
 }
 
 internal fun ContainerRenderEvent.drawSidePanel(
-    lines: List<Component>, border: Int = 0xFF5F6B7A.toInt(), alpha: Int = 0xE0,
+    lines: List<Component>, border: Int = SIDE_PANEL_BORDER, alpha: Int = SIDE_PANEL_ALPHA,
 ) {
     if (lines.isEmpty()) return
     val font = Minecraft.getInstance().font

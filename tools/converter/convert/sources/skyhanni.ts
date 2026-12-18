@@ -678,6 +678,7 @@ const rules: Rule[] = [
   r("inventory.chestValueConfig.enableInDungeons", "chest_value.in_dungeons"),
   r("inventory.chestValueConfig.itemToShow", "chest_value.top_items", as.num),
   r("inventory.chestValueConfig.hideBelow", "chest_value.minimum_value", as.num),
+  r("inventory.estimatedItemValues.enabled", "estimated_item_value"),
   r("inventory.pageScrolling.enable", "input_tweaks"),
   r("inventory.pageScrolling.enable", "input_tweaks.page_scroll"),
   r("inventory.pageScrolling.invertScroll", "input_tweaks.invert_page_scroll"),
