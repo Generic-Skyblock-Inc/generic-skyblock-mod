@@ -15,6 +15,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
@@ -148,7 +149,7 @@ internal object TerminalProgressHud : Feature(
         if (shown.isEmpty() && closedGate == null) return
         val color = waypointColor.value
         val gColor = gateColor.value
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for (waypoint in shown) {
                 val position = waypoint.position
                 WorldRenderUtil.emitBlockBox(this, position.x, position.y, position.z, color)
@@ -157,7 +158,9 @@ internal object TerminalProgressHud : Feature(
                     TextGizmo.Style.forColorAndCentered(color).withScale(1f),
                 )
             }
-            if (closedGate != null) {
+        }
+        if (closedGate != null) {
+            WorldRenderUtil.drawGizmos(event.context) {
                 WorldRenderUtil.emitBox(this, closedGate, gColor, (gColor and 0x00FFFFFF) or 0x38000000, lineWidth = 2.5f)
             }
         }

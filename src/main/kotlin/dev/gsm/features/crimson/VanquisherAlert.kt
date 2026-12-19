@@ -13,6 +13,7 @@ import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -71,7 +72,7 @@ internal object VanquisherAlert : Feature(
         val pos = marker.position
         val labelHeight = 1.5
         val labelScaleOrigin = WorldRenderUtil.cameraPos(event.context).add(0.0, labelHeight, 0.0)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, HudText.RED)
             WorldRenderUtil.emitDistanceText(
                 this, labelScaleOrigin, pos.x + 0.5, pos.y + 0.5 + labelHeight, pos.z + 0.5, "Vanquisher", HudText.RED,

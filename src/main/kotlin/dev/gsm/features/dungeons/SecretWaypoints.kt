@@ -15,6 +15,7 @@ import dev.gsm.features.dungeons.SecretWaypointLogic.SecretRoom
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretType
 import dev.gsm.features.render.FairySoulsLogic
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents
@@ -330,14 +331,19 @@ internal object SecretWaypoints : Feature(
         color(id, name, default, visibleWhen = { isShown(type) })
 
     private fun render(event: WorldRenderEvent) {
-        val visible = markers
+        val (bats, spots) = markers.partition { it.type == SecretType.BAT }
+        draw(event, spots, GizmoDepth.THROUGH_WALLS)
+        draw(event, bats, GizmoDepth.TESTED)
+    }
+
+    private fun draw(event: WorldRenderEvent, visible: List<Marker>, depth: GizmoDepth) {
         if (visible.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         val showLabels = labels.value
         val showDistance = distance.value
         val fill = filled.value
         val width = lineWidth.value.toFloat()
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, depth) {
             for (marker in visible) {
                 val entity = marker.entity
                 if (entity != null && !entity.isAlive) continue

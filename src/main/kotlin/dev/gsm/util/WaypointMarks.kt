@@ -15,7 +15,7 @@ internal object WaypointMarks {
         if (marks.isEmpty()) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         val labelOrigin = camera.add(0.0, LABEL_HEIGHT, 0.0)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for (mark in marks) {
                 val (x, y, z) = mark.position
                 val color = ARGB.opaque(mark.color)

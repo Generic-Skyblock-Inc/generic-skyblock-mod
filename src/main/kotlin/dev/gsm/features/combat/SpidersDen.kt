@@ -20,6 +20,7 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
@@ -167,7 +168,7 @@ internal object SpidersDen : Feature(
         val altarSpot = den.arachneAltar?.takeIf { arachneAltar.value && altar.summoning && !altar.spawned }
         if (shownRelics.isEmpty() && altarSpot == null) return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for (relic in shownRelics) {
                 val color = if (relic in foundSpots) FOUND_COLOR else RELIC_COLOR
                 mark(this, camera, relic, if (relic in foundSpots) "found relic" else "relic", color)

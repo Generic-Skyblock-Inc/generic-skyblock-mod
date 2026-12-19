@@ -22,6 +22,7 @@ import dev.gsm.features.dungeons.SecretWaypointLogic
 import dev.gsm.features.render.TeleportItems
 import dev.gsm.features.render.TeleportKind
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -466,6 +467,8 @@ internal object SecretRoutes : Feature(
         val width = lineWidth.value.toFloat()
         WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitPolyline(this, path.map { room.frame.realPoint(it).toVec3() }, ARGB.opaque(pathColor.value), width)
+        }
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             val box = marker(step, room)
             val color = ARGB.opaque(if (step.type.secret) secretColor.value else warpColor.value)
             WorldRenderUtil.emitBox(this, box, color, lineWidth = width)

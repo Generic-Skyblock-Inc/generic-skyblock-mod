@@ -28,6 +28,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -596,7 +597,7 @@ internal object DungeonWaypoints : Feature(
         val preview = if (editMode) targetBlock() else null
         if (visible.isEmpty() && preview == null) return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for (waypoint in visible) {
                 val real = room.frame.real(waypoint.pos)
                 val box = room.frame.realShape(waypoint.shape).move(real.x.toDouble(), real.y.toDouble(), real.z.toDouble())

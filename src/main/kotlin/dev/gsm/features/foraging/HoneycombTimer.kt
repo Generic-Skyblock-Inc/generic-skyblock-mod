@@ -13,6 +13,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.foraging.HoneycombTimerLogic.Honeycomb
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -119,7 +120,7 @@ internal object HoneycombTimer : Feature(
         val now = System.currentTimeMillis()
         val camera = WorldRenderUtil.cameraPos(event.context)
         val argb = ARGB.opaque(color.value)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for ((number, comb) in combs) {
                 WorldRenderUtil.emitBlockBox(this, comb.x, comb.y, comb.z, argb, ColorUtil.withAlpha(argb, 0x30))
                 WorldRenderUtil.emitDistanceText(

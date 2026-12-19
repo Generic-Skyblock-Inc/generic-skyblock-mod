@@ -15,6 +15,7 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.util.ARGB
@@ -143,7 +144,7 @@ internal object FairySouls : Feature(
         val maxDistanceSquared = maxDistance.value * maxDistance.value
         val missing = ARGB.opaque(missingColor.value)
         val found = ARGB.opaque(foundColor.value)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for (soul in souls) {
                 val isFound = current.isFound(island, soul)
                 if (isFound && !showFound.value) continue

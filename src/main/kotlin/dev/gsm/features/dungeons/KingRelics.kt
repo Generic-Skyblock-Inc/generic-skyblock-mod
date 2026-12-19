@@ -23,6 +23,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.SortedMapStore
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatSecondsHundredths
 import dev.gsm.util.nowMs
@@ -224,7 +225,7 @@ internal object KingRelics : Feature(
         }
         val traced = classRelic?.takeIf { relicTracer.value && it !in heldRelics && player.y <= WITHER_KING_ARENA_MAX_Y }
         if (targets.isEmpty() && traced == null) return
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for (dragon in targets) {
                 val pos = dragon.relicCauldron
                 WorldRenderUtil.emitBlockBox(this, pos.x, pos.y, pos.z, dragon.color)

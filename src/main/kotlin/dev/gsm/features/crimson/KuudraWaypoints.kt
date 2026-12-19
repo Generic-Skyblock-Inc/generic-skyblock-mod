@@ -10,6 +10,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.crimson.KuudraTracker.Phase
 import dev.gsm.features.crimson.KuudraTracker.SupplyPile
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
@@ -129,7 +130,7 @@ internal object KuudraWaypoints : Feature(
         val labelHeight = 1.0
         val labelScaleOrigin = camera.add(0.0, labelHeight, 0.0)
         val fill = ColorUtil.withAlpha(color, 0x26)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for (marker in current) {
                 val pos = marker.position
                 val centerX = pos.x + 0.5

@@ -16,6 +16,7 @@ import dev.gsm.features.farming.CropStartLogic.Mode
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -99,7 +100,7 @@ internal object CropStartLocation : Feature(
         val start = GardenProfileStore.current()?.cropStartLocations?.get(crop.name)?.takeIf { shown.showsStart }
         val last = if (shown.showsLastFarmed) Minecraft.getInstance().player?.let { lastFarmed.shown(crop, it.x, it.y, it.z) } else null
         if (start == null && last == null) return
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             start?.let { marker(this, camera, it, "$name start", startColor.value) }
             last?.takeIf { it != start }?.let { marker(this, camera, it, "$name last farmed", lastFarmedColor.value) }
         }

@@ -14,6 +14,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.IslandHelpersLogic.HikerRequest
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
@@ -120,7 +121,7 @@ internal object IslandHelpers : Feature(
         if (!onFarmingIslands() || !treasureSolver.value) return
         val target = hunt?.target ?: return
         val camera = WorldRenderUtil.cameraPos(event.context)
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             WorldRenderUtil.emitBlockBox(this, target.x, target.y, target.z, TREASURE_COLOR, ColorUtil.withAlpha(TREASURE_COLOR, 0x40))
             WorldRenderUtil.emitDistanceText(this, camera, target.x + 0.5, target.y + 1.5, target.z + 0.5, "treasure", TREASURE_COLOR)
         }

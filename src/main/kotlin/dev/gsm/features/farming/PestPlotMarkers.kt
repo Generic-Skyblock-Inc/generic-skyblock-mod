@@ -8,6 +8,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenPlotsLogic.PlotArea
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -76,6 +77,8 @@ internal class PestPlotMarkers(
             if (infestedBorders()) {
                 for (area in infested) PlotBorder.emit(this, area, base, color)
             }
+        }
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             if (infestedWaypoints()) {
                 for (area in infested) {
                     if (area.plot == currentName) continue

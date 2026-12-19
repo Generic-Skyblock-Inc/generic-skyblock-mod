@@ -16,6 +16,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ChatMessageFormat
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -159,19 +160,14 @@ internal object FishingSpots : Feature(
         if (shownHotspots.isEmpty() && shownWormholes.isEmpty() && prediction == null) return
         val camera = WorldRenderUtil.cameraPos(event.context)
         WorldRenderUtil.drawGizmos(event.context) {
-            for (hotspot in shownHotspots) {
-                val center = hotspot.position
-                if (hotspotCircle.value) {
+            if (hotspotCircle.value) {
+                for (hotspot in shownHotspots) {
+                    val center = hotspot.position
                     val surfaceY = center.y - 0.9
                     WorldRenderUtil.emitCircle(this, center.x, surfaceY, center.z, FishingSpotsLogic.HOTSPOT_RADIUS, 32, HOTSPOT_COLOR, 2f)
                     WorldRenderUtil.emitCircleSurface(this, center.x, surfaceY, center.z, FishingSpotsLogic.HOTSPOT_RADIUS, 32, ColorUtil.withAlpha(HOTSPOT_COLOR, 0x26))
                     WorldRenderUtil.emitColumn(this, center.x, surfaceY, surfaceY + 4.0, center.z, 0.35, 12, ColorUtil.withAlpha(HOTSPOT_COLOR, 0x30))
-                } else {
-                    WorldRenderUtil.emitBox(this, AABB(center.x - 0.5, center.y - 1.0, center.z - 0.5,
-                        center.x + 0.5, center.y, center.z + 0.5), HOTSPOT_COLOR)
                 }
-                WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 1.0, center.z,
-                    "hotspot: ${hotspot.buff}", HOTSPOT_COLOR, maxDistanceSq = LABEL_RANGE * LABEL_RANGE)
             }
             for (center in shownWormholes) {
                 WorldRenderUtil.emitCircle(this, center.x, center.y, center.z, FishingSpotsLogic.WORMHOLE_RADIUS, 24, WORMHOLE_COLOR, 2f)
@@ -179,6 +175,17 @@ internal object FishingSpots : Feature(
                 WorldRenderUtil.emitColumn(this, center.x, center.y, center.y + 3.5, center.z, 0.4, 12, ColorUtil.withAlpha(WORMHOLE_COLOR, 0x36))
                 WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 1.0, center.z,
                     "wormhole", WORMHOLE_COLOR, maxDistanceSq = LABEL_RANGE * LABEL_RANGE)
+            }
+        }
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
+            for (hotspot in shownHotspots) {
+                val center = hotspot.position
+                if (!hotspotCircle.value) {
+                    WorldRenderUtil.emitBox(this, AABB(center.x - 0.5, center.y - 1.0, center.z - 0.5,
+                        center.x + 0.5, center.y, center.z + 0.5), HOTSPOT_COLOR)
+                }
+                WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 1.0, center.z,
+                    "hotspot: ${hotspot.buff}", HOTSPOT_COLOR, maxDistanceSq = LABEL_RANGE * LABEL_RANGE)
             }
             if (prediction != null) {
                 val base = ARGB.opaque(radarColor.value)
