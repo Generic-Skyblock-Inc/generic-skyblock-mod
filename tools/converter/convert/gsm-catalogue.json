@@ -8544,6 +8544,23 @@
                     "default": true
                 },
                 {
+                    "id": "relic_tracer",
+                    "name": "Relic Tracer",
+                    "kind": "toggle",
+                    "description": "draws a line to your class relic until its picked up",
+                    "default": true
+                },
+                {
+                    "id": "tracer_width",
+                    "name": "Tracer Width",
+                    "kind": "slider",
+                    "default": 2.5,
+                    "range": [
+                        1.0,
+                        6.0
+                    ]
+                },
+                {
                     "id": "relic_spawn_timer",
                     "name": "Relic Spawn Timer",
                     "kind": "toggle",

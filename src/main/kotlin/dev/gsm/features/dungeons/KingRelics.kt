@@ -46,6 +46,7 @@ internal object KingRelics : Feature(
 ) {
     private const val RELIC_DEATH_SOUND_MAX_Y = 100.0
     private const val RELIC_PLACEMENT_RANGE = 1.5
+    private const val WITHER_KING_ARENA_MAX_Y = 45.0
     private val cauldronArea = AABB(47.0, 5.0, 39.0, 62.0, 11.0, 47.0)
 
     private val relicHud = hud(
@@ -54,6 +55,9 @@ internal object KingRelics : Feature(
     )
     private val cauldronWaypoints = toggle("cauldron_waypoints", "Cauldron Waypoints", true)
     private val prePickupCauldron = toggle("pre_pickup_cauldron", "Show Class Cauldron Before Pickup", true)
+    private val relicTracer = toggle("relic_tracer", "Relic Tracer", true)
+        .describedAs("draws a line to your class relic until its picked up")
+    private val tracerWidth = slider("tracer_width", "Tracer Width", 2.5, 1.0..6.0, visibleWhen = { relicTracer.value })
     private val relicSpawnTimer = toggle("relic_spawn_timer", "Relic Spawn Timer", true)
     private val relicPbsEnabled = toggle("relic_pbs", "Track Relic Placement PBs", true)
 
@@ -66,6 +70,7 @@ internal object KingRelics : Feature(
     private val placedRelics = mutableSetOf<WitherDragon>()
     private var run = DungeonState.run
     private var now = 0L
+    private var necronStarted = false
     private var witherKingStarted = false
     private var finished = false
     private var relicsSpawnAt: Long? = null
@@ -95,6 +100,7 @@ internal object KingRelics : Feature(
     private fun clear() {
         run = DungeonState.run
         now = 0
+        necronStarted = false
         witherKingStarted = false
         finished = false
         relicsSpawnAt = null
@@ -112,7 +118,9 @@ internal object KingRelics : Feature(
             finished = true
             return
         }
-        if (message is DungeonBossMessage.PhaseStarted && message.phase == DungeonBossPhase.WITHER_KING) witherKingStarted = true
+        val phase = (message as? DungeonBossMessage.PhaseStarted)?.phase
+        if (phase == DungeonBossPhase.NECRON || line == FloorBossLogic.NECRON_ALTERNATE_OPENING) necronStarted = true
+        if (phase == DungeonBossPhase.WITHER_KING) witherKingStarted = true
         if (!witherKingStarted && DungeonState.progress?.bossEntered != true) return
         val pickup = parseRelicPickup(line) ?: return
         if (pickup.dragon !in placedRelics) heldRelics.putIfAbsent(pickup.dragon, HeldRelic(pickup.player, nowMs()))
@@ -200,19 +208,22 @@ internal object KingRelics : Feature(
         }
     }
 
+    private fun unclaimedClassRelic(self: String): WitherDragon? {
+        if (heldRelics.values.any { it.player.equals(self, ignoreCase = true) }) return null
+        return relicForClass(DungeonState.teammates[self]?.name.orEmpty())?.takeIf { it !in placedRelics }
+    }
+
     private fun render(event: WorldRenderEvent) {
-        if (run != DungeonState.run || finished || !cauldronWaypoints.value) return
+        if (run != DungeonState.run || finished) return
+        val player = Minecraft.getInstance().player ?: return
+        val classRelic = if (necronStarted || witherKingStarted) unclaimedClassRelic(player.gameProfile.name().lowercase()) else null
         val targets = linkedSetOf<WitherDragon>()
-        targets.addAll(heldRelics.keys)
-        if (prePickupCauldron.value && witherKingStarted) {
-            val self = Minecraft.getInstance().player?.gameProfile?.name()?.lowercase()
-            val selfHolding = self != null && heldRelics.values.any { it.player.equals(self, ignoreCase = true) }
-            if (!selfHolding) {
-                val ownClass = self?.let { DungeonState.teammates[it]?.name }.orEmpty()
-                relicForClass(ownClass)?.takeIf { it !in placedRelics }?.let(targets::add)
-            }
+        if (cauldronWaypoints.value) {
+            targets.addAll(heldRelics.keys)
+            if (prePickupCauldron.value && witherKingStarted) classRelic?.let(targets::add)
         }
-        if (targets.isEmpty()) return
+        val traced = classRelic?.takeIf { relicTracer.value && it !in heldRelics && player.y <= WITHER_KING_ARENA_MAX_Y }
+        if (targets.isEmpty() && traced == null) return
         WorldRenderUtil.drawGizmos(event.context) {
             for (dragon in targets) {
                 val pos = dragon.relicCauldron
@@ -220,6 +231,15 @@ internal object KingRelics : Feature(
                 addText(
                     Vec3(pos.x + 0.5, pos.y + 1.4, pos.z + 0.5), "${dragon.label} relic",
                     TextGizmo.Style.forColorAndCentered(dragon.color).withScale(1f),
+                )
+            }
+            if (traced != null) {
+                val eye = WorldRenderUtil.cameraPos(event.context).add(player.getViewVector(event.tickDelta))
+                WorldRenderUtil.emitPolyline(
+                    this,
+                    listOf(eye, Vec3.atCenterOf(traced.relicPad)),
+                    traced.color,
+                    lineWidth = tracerWidth.value.toFloat(),
                 )
             }
         }
