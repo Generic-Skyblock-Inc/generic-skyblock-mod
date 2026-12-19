@@ -56,8 +56,8 @@ internal class ItemValueEstimator(
 
     private fun base(item: ItemModifiers): PricedItem? = when {
         item.id == "ENCHANTED_BOOK" -> null
-        item.id.startsWith("ENCHANTED_BOOK_BUNDLE_") -> PricedItem(item.marketId, 1.0, 0.0)
-        else -> PricedItem(item.marketId, 1.0, prices.price(item.marketId) ?: craftCost(item.id))
+        item.id.startsWith("ENCHANTED_BOOK_BUNDLE_") -> PricedItem(item.priceId, 1.0, 0.0)
+        else -> PricedItem(item.priceId, 1.0, prices.basePrice(item.priceId) ?: craftCost(item.id))
     }
 
     private fun reforgeStone(item: ItemModifiers): ValueComponent? {

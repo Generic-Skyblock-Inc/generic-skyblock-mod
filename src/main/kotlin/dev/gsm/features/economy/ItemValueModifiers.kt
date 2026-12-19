@@ -38,7 +38,7 @@ internal enum class CountedUpgrade(val label: String, val nbtKey: String, val it
 
 internal data class ItemModifiers(
     val id: String,
-    val marketId: String,
+    val priceId: String,
     val rarity: String?,
     val dungeonItem: Boolean,
     val stars: Int,
@@ -70,11 +70,11 @@ internal data class ItemModifiers(
         private val rodPartKeys = listOf("hook", "line", "sinker")
         private val witherScrolls = listOf("IMPLOSION_SCROLL", "WITHER_SHIELD_SCROLL", "SHADOW_WARP_SCROLL")
 
-        fun read(custom: CompoundTag, marketId: String, rarity: String?, lore: List<String>): ItemModifiers? {
+        fun read(custom: CompoundTag, priceId: String, rarity: String?, lore: List<String>): ItemModifiers? {
             val id = SkyBlockItemData.id(custom) ?: return null
             return ItemModifiers(
                 id = id,
-                marketId = marketId,
+                priceId = priceId,
                 rarity = rarity,
                 dungeonItem = lore.any { "DUNGEON " in stripFormatting(it) },
                 stars = custom.positiveInt("upgrade_level") ?: custom.positiveInt("dungeon_item_level") ?: 0,

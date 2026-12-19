@@ -203,7 +203,7 @@ internal object MarketOverlayLogic {
     ): SlotAnalysis {
         val lore = item.lore.map(::cleanText)
         val listing = if (menu != Menu.BAZAAR) readAuctionPrice(lore) else null
-        val lowestBin = item.marketId?.let(prices::lowestBinQuote)
+        val lowestBin = item.priceId?.let(prices::lowestBinQuote)
         val listedUnitPrice = listing?.let { it.coins / count.coerceAtLeast(1) }
         val binPercent = if (listedUnitPrice != null && lowestBin != null) percentFromReference(listedUnitPrice, lowestBin) else null
         val valuePercent = if (listedUnitPrice != null && itemValue != null) percentFromReference(listedUnitPrice, itemValue.coins) else null

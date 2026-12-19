@@ -16,6 +16,7 @@ import dev.gsm.features.economy.ItemModifiers
 import dev.gsm.features.economy.ItemPrices
 import dev.gsm.features.economy.ItemValueEstimator
 import dev.gsm.features.economy.ItemValueRules
+import dev.gsm.features.economy.basePrice
 import dev.gsm.features.inventory.EnchantRepo
 import dev.gsm.features.inventory.itemlist.RepoItemStacks
 import dev.gsm.util.SkyBlockNumbers
@@ -333,7 +334,7 @@ internal data class Networth(val lines: List<NetworthLine>, val topItems: List<V
     val unsoulbound: Double get() = total - soulbound
 }
 
-internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoIndex?, rules: ItemValueRules) {
+internal class ProfileNetworth(private val prices: ItemPrices, private val repo: NeuRepoIndex?, rules: ItemValueRules) {
     private val craftCosts = repo?.let { CraftCostCalculator(it, prices) }
     private val estimator = ItemValueEstimator(prices, repo, rules) { craftCosts?.craftCost(it) }
 
@@ -341,10 +342,10 @@ internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoInde
         if (stack.isEmpty) return 0.0
         val metadata = SkyBlockItemUtil.metadata(stack)
         val id = metadata.id ?: return 0.0
-        val marketId = metadata.marketId ?: id
+        val priceId = metadata.priceId ?: id
         val custom = SkyBlockItemData.tag(stack)
-        val modifiers = custom?.let { ItemModifiers.read(it, marketId, metadata.rarity, metadata.lore) }
-        val unit = modifiers?.let { estimator.estimate(it).total } ?: prices.price(marketId) ?: 0.0
+        val modifiers = custom?.let { ItemModifiers.read(it, priceId, metadata.rarity, metadata.lore) }
+        val unit = modifiers?.let { estimator.estimate(it).total } ?: prices.basePrice(priceId) ?: 0.0
         return unit * stack.count
     }
 
@@ -357,7 +358,9 @@ internal class ProfileNetworth(private val prices: ItemPrices, repo: NeuRepoInde
     fun isSoulbound(pet: PetStats): Boolean = pet.type in soulboundPets
 
     fun petValue(pet: PetStats): Double {
-        val base = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)?.let(prices::price) ?: 0.0
+        val level = ProfileItemStacks.petLevel(pet, repo?.petLeveling)?.level ?: 1
+        val base = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)
+            ?.let { prices.basePrice(SkyBlockItemUtil.petPriceId(it, level)) } ?: 0.0
         val held = pet.heldItem?.let(prices::price) ?: 0.0
         return base + held
     }

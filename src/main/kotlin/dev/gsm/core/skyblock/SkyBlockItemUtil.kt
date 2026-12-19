@@ -23,6 +23,7 @@ object SkyBlockItemUtil {
         val dungeonItemLevel: Int?,
         val isUpgraded: Boolean,
         val uuid: String? = null,
+        val priceId: String? = marketId,
     )
 
     private data class Cached(val components: DataComponentMap, val metadata: Metadata)
@@ -31,6 +32,8 @@ object SkyBlockItemUtil {
     private val empty = Metadata(null, null, "", emptyList(), null, 0, null, null, false)
     private val rarity = Regex("""^(?:Rarity: )?(?:a )?(?:SHINY )?(${SkyBlockRarity.LABEL_PATTERN})(?:\s+[A-Z0-9][A-Z0-9 _’'/-]*?)?(?: a)?(?:\s+\(ID [A-Z]\d+\))?$""")
     private val notRarity = Regex("""^RARE CROPS?$""")
+    private val petLevel = Regex("""\[Lvl (\d{1,3})]""")
+    private val petPriceLevels = listOf(200, 100)
     private val masterStars = "➊➋➌➍➎"
     private val shardItemName = Regex("""^(?:BUY |SELL )?(.+?)(?: Shard(?: x[\d,]+)?)?$""")
     private val renamedShardBazaarIds = mapOf(
@@ -51,6 +54,9 @@ object SkyBlockItemUtil {
         return if (tier != null && type.isNotBlank()) "${type.uppercase()};${tier.ordinal}" else null
     }
 
+    internal fun petPriceId(marketId: String, level: Int): String =
+        petPriceLevels.firstOrNull { level >= it }?.let { "$marketId+$it" } ?: marketId
+
     fun metadata(stack: ItemStack): Metadata {
         if (stack.isEmpty) return empty
         cache[stack]?.let {
@@ -68,14 +74,16 @@ object SkyBlockItemUtil {
         val id = custom?.let(SkyBlockItemData::id)
         val pet = if (id == "PET") custom?.let(SkyBlockItemData::petInfo)?.let(::readPet) else null
         val stars = upgrade ?: dungeonLevel ?: displayStars
+        val marketId = when (id) {
+            "ENCHANTED_BOOK" -> custom.singleLevel("enchantments")?.let { (name, level) -> "ENCHANTMENT_${name}_$level" }
+            "ATTRIBUTE_SHARD" -> shardBazaarId(name)
+            "PET" -> pet?.let { petMarketId(it.type, it.tier) }
+            else -> id
+        }
+        val level = if (pet != null) petLevel.find(name)?.groupValues?.get(1)?.toInt() else null
         val metadata = Metadata(
             id = id,
-            marketId = when (id) {
-                "ENCHANTED_BOOK" -> custom.singleLevel("enchantments")?.let { (name, level) -> "ENCHANTMENT_${name}_$level" }
-                "ATTRIBUTE_SHARD" -> shardBazaarId(name)
-                "PET" -> pet?.let { petMarketId(it.type, it.tier) }
-                else -> id
-            },
+            marketId = marketId,
             displayName = name,
             lore = lore,
             rarity = lore.asReversed().firstNotNullOfOrNull(::readRarity) ?: pet?.tier?.uppercase()?.replace('_', ' '),
@@ -85,6 +93,7 @@ object SkyBlockItemUtil {
             isUpgraded = stars > 0 || (custom?.getInt("rarity_upgrades")?.orElse(0) ?: 0) > 0 ||
                 (custom?.getInt("hot_potato_count")?.orElse(0) ?: 0) > 0 || !pet?.heldItem.isNullOrBlank(),
             uuid = custom?.getString("uuid")?.orElse(null)?.takeIf(String::isNotBlank),
+            priceId = if (marketId != null && level != null) petPriceId(marketId, level) else marketId,
         )
         cache[stack] = Cached(stack.immutableComponents(), metadata)
         return metadata

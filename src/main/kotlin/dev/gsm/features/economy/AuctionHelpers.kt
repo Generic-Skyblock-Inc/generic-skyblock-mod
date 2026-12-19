@@ -118,11 +118,11 @@ internal object AuctionHelpers : Feature(
     private fun readCreateBin(client: Minecraft, screen: AbstractContainerScreen<*>) {
         val stack = screen.chestSlots().getOrNull(CREATE_BIN_ITEM_SLOT)?.item?.takeUnless { it.isEmpty }
             ?: return clearPrice()
-        val marketId = SkyBlockItemUtil.metadata(stack).marketId ?: return clearPrice()
-        val key = marketId to stack.count
+        val priceId = SkyBlockItemUtil.metadata(stack).priceId ?: return clearPrice()
+        val key = priceId to stack.count
         if (key == createBinItem) return
         clearPrice()
-        val unit = GsmMod.prices.currentSnapshot().let { it.lowestBinQuote(marketId) ?: it.unitPrice(marketId) } ?: return
+        val unit = GsmMod.prices.currentSnapshot().let { it.lowestBinQuote(priceId) ?: it.unitPrice(priceId) } ?: return
         val underbid = computeUnderbid(unit * stack.count) ?: return
         createBinItem = key
         pendingUnderbid = underbid
@@ -163,7 +163,7 @@ internal object AuctionHelpers : Feature(
             MarketOverlayLogic.auctionPrice(metadata.lore)?.coins
         } else null
         val snapshot = GsmMod.prices.currentSnapshot()
-        val price = listed ?: metadata.marketId?.let { id -> (snapshot.lowestBinQuote(id) ?: snapshot.unitPrice(id))?.times(stack.count) }
+        val price = listed ?: metadata.priceId?.let { id -> (snapshot.lowestBinQuote(id) ?: snapshot.unitPrice(id))?.times(stack.count) }
         val underbid = price?.let(::computeUnderbid)
         if (underbid == null) {
             ClientFeedback.sendActionbar("no price for this item")

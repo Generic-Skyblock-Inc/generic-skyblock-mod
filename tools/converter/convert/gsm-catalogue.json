@@ -8423,6 +8423,13 @@
                     "default": true
                 },
                 {
+                    "id": "lowest_bin_text",
+                    "name": "Lowest BIN Text",
+                    "kind": "text",
+                    "description": "{price} is the price, use & for colors",
+                    "default": "Lowest BIN: {price}"
+                },
+                {
                     "id": "avg_bin",
                     "name": "Avg BIN",
                     "kind": "toggle",

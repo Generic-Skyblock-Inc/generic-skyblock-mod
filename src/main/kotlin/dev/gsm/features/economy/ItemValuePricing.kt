@@ -12,6 +12,9 @@ internal interface ItemPrices {
     fun isBazaarItem(id: String): Boolean
 }
 
+internal fun ItemPrices.basePrice(priceId: String): Double? =
+    price(priceId) ?: priceId.substringBefore('+').takeIf { it != priceId }?.let(::price)
+
 internal class MarketPrices(private val snapshot: PriceService.Snapshot) : ItemPrices {
     override fun price(id: String): Double? {
         if (id == NeuIngredient.COINS) return 1.0

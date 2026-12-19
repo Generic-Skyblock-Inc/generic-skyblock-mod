@@ -15,6 +15,7 @@ import dev.gsm.core.repo.SkyHanniRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.inventory.ItemNameFormat
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
 import net.minecraft.ChatFormatting
@@ -32,6 +33,8 @@ internal object ItemValueTooltip : Feature(
 ) {
     private val bazaar = toggle("bazaar", "Bazaar", true)
     private val lowestBin = toggle("lowest_bin", "Lowest BIN", true)
+    private val lowestBinText = text("lowest_bin_text", "Lowest BIN Text", DEFAULT_LOWEST_BIN_TEXT, visibleWhen = { lowestBin.value })
+        .describedAs("{price} is the price, use & for colors")
     private val avgBin = toggle("avg_bin", "Avg BIN", true).describedAs("1d 3d and 7d average from gsm price history")
     private val stackTotal = toggle("stack_total", "Stack Total", true)
     private val npcSellPrice = toggle("npc_sell_price", "NPC Sell Price", true)
@@ -64,13 +67,14 @@ internal object ItemValueTooltip : Feature(
         val snapshot = GsmMod.prices.currentSnapshot()
         val count = if (stackTotal.value) stack.count else 1
         return buildList {
-            item.marketId?.let { marketId ->
-                val marketQuote = EconomyPrices.bazaarQuote(snapshot, marketId)
+            item.priceId?.let { priceId ->
+                val marketQuote = EconomyPrices.bazaarQuote(snapshot, priceId)
                 val quote = marketQuote.takeIf { bazaar.value }
-                val bin = if (lowestBin.value) snapshot.lowestBinQuote(marketId) else null
-                valueLines(quote, bin, count, item.isUpgraded).forEach { add(Component.literal(it).withStyle(ChatFormatting.GRAY)) }
+                val bin = if (lowestBin.value) snapshot.lowestBinQuote(priceId) else null
+                valueLines(quote, bin, count, item.isUpgraded, lowestBinText.value)
+                    .forEach { add(ItemNameFormat.parse(it).withStyle(ChatFormatting.GRAY)) }
                 if (avgBin.value && marketQuote == null) {
-                    val averages = AvgBinWindow.entries.mapNotNull { window -> GsmMod.prices.averageLowestBin(marketId, window)?.let { window to it } }
+                    val averages = AvgBinWindow.entries.mapNotNull { window -> GsmMod.prices.averageLowestBin(priceId, window)?.let { window to it } }
                     avgBinText(averages)?.let { add(labelLine("avg bin", it)) }
                 }
             }
@@ -127,7 +131,7 @@ internal object ItemValueTooltip : Feature(
         custom: CompoundTag, item: SkyBlockItemUtil.Metadata, id: String, repo: NeuRepoIndex?, prices: ItemPrices,
         crafting: CraftCostCalculator?,
     ): ItemValueEstimate? {
-        val modifiers = ItemModifiers.read(custom, item.marketId ?: id, item.rarity, item.lore) ?: return null
+        val modifiers = ItemModifiers.read(custom, item.priceId ?: id, item.rarity, item.lore) ?: return null
         return ItemValueEstimator(prices, repo, currentRules()) { crafting?.craftCost(it) }.estimate(modifiers)
     }
 
@@ -192,7 +196,17 @@ private fun formatPrice(item: PricedItem): String = item.unitPrice?.let { format
 internal fun avgBinText(averages: List<Pair<AvgBinWindow, Double>>): String? =
     averages.takeIf { it.isNotEmpty() }?.joinToString(" / ") { (window, price) -> "${formatCoins(price)} ${window.label}" }
 
-internal fun valueLines(bazaar: BazaarPrice?, lowestBin: Double?, count: Int, basePrice: Boolean = false): List<String> {
+internal const val DEFAULT_LOWEST_BIN_TEXT = "Lowest BIN: {price}"
+
+private fun lowestBinLine(template: String, price: Double, basePrice: Boolean): String {
+    val text = template.ifBlank { DEFAULT_LOWEST_BIN_TEXT }
+    val prefix = if (basePrice && text == DEFAULT_LOWEST_BIN_TEXT) "Base " else ""
+    return prefix + text.replace("{price}", formatCoins(price))
+}
+
+internal fun valueLines(
+    bazaar: BazaarPrice?, lowestBin: Double?, count: Int, basePrice: Boolean = false, lowestBinText: String = DEFAULT_LOWEST_BIN_TEXT,
+): List<String> {
     val sell = bazaar?.sellPrice?.let(EconomyPrices::positivePrice)
     val buy = bazaar?.buyPrice?.let(EconomyPrices::positivePrice)
     val bin = lowestBin?.let(EconomyPrices::positivePrice)
@@ -206,7 +220,7 @@ internal fun valueLines(bazaar: BazaarPrice?, lowestBin: Double?, count: Int, ba
             }
         }
         bin != null -> buildList {
-            add("${if (basePrice) "Base Lowest BIN" else "Lowest BIN"}: ${formatCoins(bin)}")
+            add(lowestBinLine(lowestBinText, bin, basePrice))
             if (count > 1) add("${if (basePrice) "Base stack" else "Stack"}: ${marketValue(bin, count)}")
         }
         else -> emptyList()
