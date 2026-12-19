@@ -107,7 +107,8 @@ class ConfigManager @JvmOverloads constructor(
         val file = prettyJson.parseToJsonElement(text).requireObject("config")
         val root = JsonObject(file - DEFAULTS_REVISION)
         val features = registry.features
-        val savedFeatures = moves.apply(readFeatures(root, features))
+        val rawFeatures = readFeatures(root, features)
+        val savedFeatures = moves.apply(rawFeatures, savedRevision(file))
         require(root.isEmpty() || (savedFeatures !== root && root.size == 1 && savedFeatures.isEmpty()) ||
             features.any { it.id in savedFeatures }) {
             "not a gsm config"
@@ -122,7 +123,8 @@ class ConfigManager @JvmOverloads constructor(
         var damagedRecord = false
         val loaded = JsonFiles.readRecoverable(path) { content, markCorrupt ->
             val file = prettyJson.parseToJsonElement(content).requireObject(label)
-            val savedFeatures = moves.apply(readFeatures(JsonObject(file - DEFAULTS_REVISION), features))
+            val rawFeatures = readFeatures(JsonObject(file - DEFAULTS_REVISION), features)
+            val savedFeatures = moves.apply(rawFeatures, if (restoreOldDefaults && rawFeatures.isNotEmpty()) savedRevision(file) else Int.MAX_VALUE)
             val restored = if (restoreOldDefaults) withOldDefaults(file, savedFeatures, emptyIsFresh = true) else savedFeatures
             val records = readRecords(features, restored) {
                 damagedRecord = true
@@ -134,10 +136,12 @@ class ConfigManager @JvmOverloads constructor(
         return loaded ?: LoadedConfig(null, emptyMap())
     }
 
+    private fun savedRevision(file: JsonObject): Int =
+        (file[DEFAULTS_REVISION] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0
+
     private fun withOldDefaults(file: JsonObject, savedFeatures: JsonObject, emptyIsFresh: Boolean): JsonObject {
         if (emptyIsFresh && savedFeatures.isEmpty()) return savedFeatures
-        val savedRevision = (file[DEFAULTS_REVISION] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0
-        return moves.restoreOldDefaults(savedFeatures, savedRevision)
+        return moves.restoreOldDefaults(savedFeatures, savedRevision(file))
     }
 
     private fun readRecords(

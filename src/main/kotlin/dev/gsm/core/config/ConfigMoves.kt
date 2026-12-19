@@ -7,12 +7,19 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
 class ConfigMoves private constructor(private val stages: List<List<Source>>, internal val defaults: List<DefaultChange>) {
-    val defaultsRevision: Int = defaults.maxOfOrNull(DefaultChange::revision) ?: 0
+    val defaultsRevision: Int = maxOf(
+        defaults.maxOfOrNull(DefaultChange::revision) ?: 0,
+        stages.flatten().maxOfOrNull(Source::retiredAt) ?: 0,
+    )
 
-    fun apply(features: JsonObject): JsonObject = stages.fold(features, ::applyStage)
+    fun apply(features: JsonObject, savedRevision: Int = Int.MAX_VALUE): JsonObject =
+        stages.fold(features) { current, sources -> applyStage(current, sources, savedRevision) }
 
-    private fun applyStage(features: JsonObject, sources: List<Source>): JsonObject {
-        val saved = sources.filter { features[it.feature] is JsonObject }
+    private fun applyStage(features: JsonObject, sources: List<Source>, savedRevision: Int): JsonObject {
+        val saved = sources.filter {
+            features[it.feature] is JsonObject ||
+                (it.retired && it.enabledByDefault && savedRevision < it.retiredAt && features.isNotEmpty() && it.feature !in features)
+        }
         if (saved.isEmpty()) return features
         fun record(source: Source, merged: Boolean = false, turnedOn: Boolean = false) = OldRecord(
             features[source.feature] as? JsonObject ?: JsonObject(emptyMap()), source.enabledByDefault, merged, turnedOn,
@@ -114,8 +121,8 @@ class ConfigMoves private constructor(private val stages: List<List<Source>>, in
             defaults += DefaultChange(revision, feature, key, old)
         }
 
-        fun from(feature: String, enabledByDefault: Boolean, configure: Source.() -> Unit) {
-            sources += Source(feature, enabledByDefault).apply(configure)
+        fun from(feature: String, enabledByDefault: Boolean, retiredAt: Int = 0, configure: Source.() -> Unit) {
+            sources += Source(feature, enabledByDefault, retiredAt = retiredAt).apply(configure)
         }
 
         fun fromLive(feature: String, enabledByDefault: Boolean, configure: Source.() -> Unit) {
@@ -125,6 +132,7 @@ class ConfigMoves private constructor(private val stages: List<List<Source>>, in
 
     class Source internal constructor(
         internal val feature: String, internal val enabledByDefault: Boolean, internal val live: Boolean = false,
+        internal val retiredAt: Int = 0,
     ) {
         internal val steps = mutableListOf<Step>()
         internal val dropped = mutableSetOf<String>()

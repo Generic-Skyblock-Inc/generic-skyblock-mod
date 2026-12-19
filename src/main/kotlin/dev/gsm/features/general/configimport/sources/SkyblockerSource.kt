@@ -572,7 +572,7 @@ internal object SkyblockerSource : ConfigSource {
         "item_value_tooltip" to listOf("general.itemTooltip.enableObtainedDate"),
         "museum_overlay" to listOf("general.itemTooltip.enableMuseumInfo"),
         "container_preview" to listOf("uiAndVisuals.compactorDeletorPreview"),
-        "cakes" to listOf("helpers.enableNewYearCakesHelper"),
+        "reminders" to listOf("helpers.enableNewYearCakesHelper"),
         "mayor" to listOf("helpers.jerry.enableJerryTimer"),
         "carnival" to listOf("helpers.carnival.zombieShootoutHelper"),
         "century_raffle" to listOf("helpers.centuryRaffle.enableRaffleTaskHighlight"),
@@ -900,7 +900,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("uiAndVisuals.gyroOverlay.gyroOverlayMode", "gyrokinetic_wand.gyro_preview", notOff))
         add(r("uiAndVisuals.gyroOverlay.gyroOverlayColor", "gyrokinetic_wand.gyro_ready_color", color))
 
-        add(r("helpers.enableNewYearCakesHelper", "cakes.new_year_cake_helper"))
+        add(r("helpers.enableNewYearCakesHelper", "reminders.new_year_cake_helper"))
         add(r("helpers.enableBitsTooltip", "bits_shop_value"))
         add(r("helpers.enableWardrobeHelper", "wardrobe_keybinds"))
         add(r("helpers.enableAnvilHelper", "anvil_helper"))

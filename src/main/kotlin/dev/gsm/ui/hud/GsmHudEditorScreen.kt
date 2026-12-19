@@ -110,8 +110,9 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         if (gridVisible) drawGrid(draw, screen)
         drawGuides(draw, screen)
         if (dragging == null) {
+            val restingFrame = if (selectedPlacement != null) DIMMED_FRAME else RESTING_FRAME
             placements.filter { it !== hovered && it !== selectedPlacement }
-                .forEach { draw.border(it.rect.uiRect().inset(-3f), RESTING_FRAME, UiTheme.markRadius) }
+                .forEach { draw.border(it.rect.uiRect().inset(-3f), restingFrame, UiTheme.markRadius) }
         }
         if (hovered != null && hovered !== selectedPlacement) {
             drawWidgetFrame(draw, hovered.rect.uiRect(), selected = false)
@@ -440,7 +441,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         val placement = active() ?: return false
         val x = event.x().toFloat() - drag.x
         val y = event.y().toFloat() - drag.y
-        if (event.hasShiftDown() && x == drag.start.x && y == drag.start.y) {
+        if (event.hasShiftDown() && x == drag.start.x && y == drag.start.y && drag.setting.bounds.scale == drag.initial.scale) {
             setBounds(drag.setting, drag.initial)
             snap = null
             return true
@@ -485,7 +486,13 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             }
             return true
         }
-        if (!scrollY.isFinite() || scrollY == 0.0 || dragging != null) return false
+        if (!scrollY.isFinite() || scrollY == 0.0) return false
+        val drag = dragging
+        if (drag != null) {
+            val placement = active() ?: return false
+            scaleWhileDragging(drag, placement, x.toFloat(), y.toFloat(), scrollY.toFloat() * .1f)
+            return true
+        }
         val screen = screenRect()
         val toolbar = toolbarLayout(screen, scale)
         val selectedPlacement = active()
@@ -494,6 +501,22 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         val placement = at(x.toFloat(), y.toFloat()) ?: selectedPlacement ?: return false
         scaleWidget(placement, scrollY.toFloat() * .1f)
         return true
+    }
+
+    private fun scaleWhileDragging(drag: Drag, placement: HudManager.Placement, mouseX: Float, mouseY: Float, change: Float) {
+        val bounds = drag.setting.bounds
+        val nextScale = (bounds.scale + change).coerceIn(.5f, 3f)
+        if (nextScale == bounds.scale) return
+        val ratio = nextScale / bounds.scale
+        val layoutBounds = placement.layoutBounds(bounds)
+        val contentWidth = maxOf(layoutBounds.width, placement.size.width)
+        val contentHeight = maxOf(layoutBounds.height, placement.size.height)
+        val rect = HudRect(mouseX - drag.x * ratio, mouseY - drag.y * ratio, contentWidth * nextScale, contentHeight * nextScale)
+        val viewport = viewport()
+        val clamped = HudLayoutMath.clamp(rect, viewport)
+        snap = null
+        dragging = drag.copy(x = mouseX - clamped.x, y = mouseY - clamped.y)
+        setBounds(drag.setting, HudLayoutMath.reanchor(clamped, HudSize(bounds.width, bounds.height), nextScale, viewport))
     }
 
     private fun scaleWidget(placement: HudManager.Placement, change: Float) {
@@ -835,6 +858,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         const val UNDO_LIMIT = 32
         const val GRID_COLOR = 0x2CAEC1DE
         const val RESTING_FRAME = 0x30FFFFFF
+        const val DIMMED_FRAME = 0x16FFFFFF
         const val HOTBAR_CLEARANCE = 44f
     }
 }

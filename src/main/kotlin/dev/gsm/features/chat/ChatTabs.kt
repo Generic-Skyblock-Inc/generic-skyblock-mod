@@ -127,14 +127,13 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is ChatScreen) return@register
-            if (state.ensureValid(visibleTabs())) refreshChat()
             ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ -> render(screen, graphics, mouseX, mouseY) }
             ScreenMouseEvents.allowMouseClick(screen).register { _, click -> handleClick(screen, click.x(), click.y(), click.button()) }
             ScreenMouseEvents.allowMouseScroll(screen).register { _, x, y, _, dy -> !handleScroll(screen, x, y, dy) }
             ScreenKeyboardEvents.allowKeyPress(screen).register { _, key ->
                 if (!enabled) return@register true
                 if (tabCyclesTabs.value && key.key() == InputConstants.KEY_TAB &&
-                    (screen as ChatScreenAccess).`gsm$getInput`().value.isEmpty()
+                    (screen as ChatScreenAccess).`gsm$getInput`()?.value.orEmpty().isEmpty()
                 ) {
                     if (cycleTab(if (key.hasShiftDown()) -1 else 1, screen)) return@register false
                 }
@@ -142,6 +141,7 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
                 if (InputUtil.matchesKey(prevTabKey.value, key) && cycleTab(-1, screen)) return@register false
                 true
             }
+            if (state.ensureValid(visibleTabs())) refreshChat()
         }
     }
 
@@ -278,7 +278,7 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         val cleaned = ChatTabsCodec.normalize(tabs).ifEmpty { ChatTabsCodec.defaultTabs() }
         loaded = cleaned
         compiledAll = cleaned.map(::CompiledChatTab)
-        compiledVisible = compiledAll.filter { it.definition.enabled }
+        compiledVisible = compiledAll.filter { it.definition.enabled }.ifEmpty { compiledAll.take(1) }
         state.ensureValid(compiledVisible)
     }
 
@@ -313,7 +313,7 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         val active = activeTab()?.definition ?: return false
         if (!ChatTabsLogic.requiresPrivatePartner(active)) return false
         val screen = Minecraft.getInstance().gui.screen() as? ChatScreen ?: return false
-        return (screen as ChatScreenAccess).`gsm$getInput`().value.isNotBlank()
+        return (screen as ChatScreenAccess).`gsm$getInput`()?.value?.isNotBlank() == true
     }
 
     @JvmStatic
@@ -377,10 +377,12 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
     }
 
     private fun showsStrip(screen: ChatScreen): Boolean =
-        enabled && (!hideOnCommand.value || !(screen as ChatScreenAccess).`gsm$getInput`().value.startsWith("/"))
+        enabled && (!hideOnCommand.value || (screen as ChatScreenAccess).`gsm$getInput`()?.value?.startsWith("/") != true)
 
     private data class StripGeometry(
         val appearance: ChatTabAppearance,
+        val screenWidth: Int,
+        val screenHeight: Int,
         val top: Int,
         val height: Int,
         val viewportLeft: Int,
@@ -394,12 +396,15 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
     private fun geometry(screen: ChatScreen, font: Font, focusActive: Boolean = false): StripGeometry {
         val look = appearance()
         val tabs = visibleTabs()
+        val window = Minecraft.getInstance().window
+        val screenWidth = screen.width.takeIf { it > 0 } ?: window.guiScaledWidth
+        val screenHeight = screen.height.takeIf { it > 0 } ?: window.guiScaledHeight
         val height = look.tabHeight
-        val top = (screen.height - look.yOffset - height).coerceAtLeast(2)
+        val top = (screenHeight - look.yOffset - height).coerceAtLeast(2)
         val editWidth = if (look.showEditButton) height else 0
         val editGap = if (look.showEditButton) look.tabGap + 2 else 0
         val viewportLeft = look.xOffset
-        val maxRight = (screen.width - 4).coerceAtLeast(viewportLeft + 20)
+        val maxRight = (screenWidth - 4).coerceAtLeast(viewportLeft + 20)
         val viewportRight = (maxRight - editWidth - editGap).coerceAtLeast(viewportLeft)
         val widths = tabs.map { tabWidth(it.definition, state.unread(it.id), look, font) }
         val ranges = ChatTabsLogic.layout(widths, viewportLeft, look.tabGap)
@@ -407,8 +412,8 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         stripScroll = ChatTabsLogic.clampScroll(ranges, viewportLeft, viewportRight - viewportLeft, stripScroll, activeIndex)
         val contentRight = ranges.lastOrNull()?.let { it.last + 1 - stripScroll } ?: viewportLeft
         val editX = minOf(contentRight + editGap, maxRight - editWidth).coerceAtLeast(viewportLeft)
-        val editBox = if (look.showEditButton && editX + editWidth <= screen.width) editX until editX + editWidth else null
-        return StripGeometry(look, top, height, viewportLeft, viewportRight, tabs, ranges, stripScroll, editBox)
+        val editBox = if (look.showEditButton && editX + editWidth <= screenWidth) editX until editX + editWidth else null
+        return StripGeometry(look, screenWidth, screenHeight, top, height, viewportLeft, viewportRight, tabs, ranges, stripScroll, editBox)
     }
 
     private fun handleClick(screen: ChatScreen, x: Double, y: Double, button: Int): Boolean {
@@ -451,6 +456,7 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         val geo = geometry(screen, font)
         val look = geo.appearance
         val radius = effectiveRadius(look)
+        graphics.nextStratum()
 
         if (look.stripBackground && geo.ranges.isNotEmpty()) {
             val stripRight = minOf(geo.viewportRight, geo.ranges.last().last + 1 - geo.scroll)
@@ -459,8 +465,8 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
             graphics.roundedFill(
                 (geo.viewportLeft - pad).coerceAtLeast(0),
                 (geo.top - pad).coerceAtLeast(0),
-                (barRight + pad).coerceAtMost(screen.width),
-                (geo.top + geo.height + pad).coerceAtMost(screen.height),
+                (barRight + pad).coerceAtMost(geo.screenWidth),
+                (geo.top + geo.height + pad).coerceAtMost(geo.screenHeight),
                 look.stripColor,
                 radius,
             )
@@ -506,7 +512,7 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
                 val afterBar = (geo.editBox?.let { it.last + 1 }
                     ?: geo.ranges.lastOrNull()?.let { minOf(geo.viewportRight, it.last + 1 - geo.scroll) }
                     ?: geo.viewportLeft) + 4
-                if (afterBar + hintW <= screen.width - 4) {
+                if (afterBar + hintW <= geo.screenWidth - 4) {
                     graphics.roundedFill(afterBar, geo.top, afterBar + hintW, geo.top + geo.height, look.backgroundColor, radius)
                     val textY = geo.top + (geo.height - font.lineHeight) / 2 + 1
                     graphics.text(font, hint, afterBar + 4, textY, look.textColor, look.textShadow)

@@ -72,7 +72,7 @@ internal object CustomScoreboard : Feature(
 ) {
     private const val QUIVER_SLOT = 8
     private const val SCAN_INTERVAL_TICKS = 10
-    private const val DIMMED_ALPHA = 0x70
+    private const val DIMMED_ALPHA = 0x55
 
     private val display = hud("hud", "Custom Scoreboard", HudBounds(x = -4f, y = 0f, anchor = HudAnchor.CENTER_RIGHT))
     private val entries = multiSelect("entries", "Entries", ScoreboardEntry.entries.map { it.label },
@@ -129,6 +129,7 @@ internal object CustomScoreboard : Feature(
 
     private val hideWhen = group("Visibility") {
         multiSelect("hide_when", "Hide When", ScoreboardCover.entries.map(ScoreboardCover::label))
+            .describedAs("by default inverts the rest so holding tab shows it")
     }
     private val toggleKey = group("Visibility") { keybind("toggle_key", "Show or Hide Key") }
 
@@ -207,7 +208,13 @@ internal object CustomScoreboard : Feature(
         }
         HudManager.registerSidebarHud(this, display) { preview ->
             when {
-                preview -> render(ScoreboardLines.rows(previewData, options()))
+                preview -> {
+                    if (GsmMod.skyBlock.inSkyBlock && board != null) {
+                        refresh()
+                        if (rows.isNotEmpty()) return@registerSidebarHud render(rows)
+                    }
+                    render(ScoreboardLines.rows(previewData, options()))
+                }
                 !GsmMod.skyBlock.inSkyBlock || board == null || hiddenByScreen() -> null
                 else -> render(rows)
             }
@@ -229,6 +236,7 @@ internal object CustomScoreboard : Feature(
     override fun onEnable() {
         val state = GsmMod.skyBlock
         if (!state.inSkyBlock) return
+        if (shows(ScoreboardEntry.MAYOR)) Mayor.refreshData()
         board = ScoreboardParser.parse("SKYBLOCK", state.scoreboardLines)
         readTab(state.tabLines)
         refresh()
@@ -241,10 +249,13 @@ internal object CustomScoreboard : Feature(
 
     private fun hiddenByScreen(): Boolean {
         val client = Minecraft.getInstance()
-        val covers = hideWhen.value
-        return hiddenByKey || (ScoreboardCover.CHAT.label in covers && client.gui.screen() is ChatScreen) ||
-            (ScoreboardCover.F3.label in covers && client.debugEntries.isOverlayVisible) ||
-            (ScoreboardCover.TAB.label in covers && client.options.keyPlayerList.isDown)
+        return isScoreboardHidden(
+            hideWhen.value,
+            hiddenByKey,
+            chatOpen = client.gui.screen() is ChatScreen,
+            f3Open = client.debugEntries.isOverlayVisible,
+            tabHeld = client.options.keyPlayerList.isDown,
+        )
     }
 
     private fun readTab(lines: List<String>) {
@@ -260,6 +271,7 @@ internal object CustomScoreboard : Feature(
 
     private fun onTick(client: Minecraft) {
         if (!GsmMod.skyBlock.inSkyBlock) return
+        if (shows(ScoreboardEntry.MAYOR)) Mayor.refreshData()
         if (ticks++ % SCAN_INTERVAL_TICKS == 0) {
             quiver = client.player?.inventory?.getItem(QUIVER_SLOT)?.let { QuiverReader.read(SkyBlockItemUtil.metadata(it).lore) }
             (client.gui.screen() as? AbstractContainerScreen<*>)?.let(::readContainer)
@@ -352,14 +364,15 @@ internal object CustomScoreboard : Feature(
         }
         val texts = layout.spans.map { style.component(it.span.text) }
         val content = HudContent(emptyList(), HudSize(layout.width.toFloat(), layout.height.toFloat())) { graphics, rect, scale, dimmed ->
+            val outline = appearance.outline?.let { if (dimmed) ARGB.color(ARGB.alpha(it) * DIMMED_ALPHA / 255, it) else it }
             if (style.usesVectorFont) {
                 val spans = layout.spans.mapIndexed { index, placed ->
                     val color = if (dimmed) ARGB.color(DIMMED_ALPHA, placed.span.color) else placed.span.color
                     SkijaHudText.ScoreboardSpan(texts[index], placed.x.toFloat(), placed.y.toFloat(), color)
                 }
-                SkijaHudText.renderScoreboard(graphics, rect, scale, layout.width, layout.height, appearance.background, appearance.outline, spans, style, dimmed)
+                SkijaHudText.renderScoreboard(graphics, rect, scale, layout.width, layout.height, appearance.background, outline, spans, style, dimmed)
             } else {
-                draw(graphics, font, rect, scale, dimmed, layout, texts, appearance, style.shadow)
+                draw(graphics, font, rect, scale, dimmed, layout, texts, appearance.copy(outline = outline), style.shadow)
             }
         }
         renderKey = key
@@ -434,7 +447,21 @@ internal enum class MayorDetail(val label: String) {
 }
 
 internal enum class ScoreboardCover(val label: String) {
+    BY_DEFAULT("By Default"),
     CHAT("Chat Open"),
     F3("F3 Open"),
     TAB("Tab Held"),
+}
+
+internal fun isScoreboardHidden(
+    covers: Set<String>, toggledByKey: Boolean, chatOpen: Boolean, f3Open: Boolean, tabHeld: Boolean,
+): Boolean {
+    val coverActive = (ScoreboardCover.CHAT.label in covers && chatOpen) ||
+        (ScoreboardCover.F3.label in covers && f3Open) ||
+        (ScoreboardCover.TAB.label in covers && tabHeld)
+    return if (ScoreboardCover.BY_DEFAULT.label in covers) {
+        !(coverActive || toggledByKey)
+    } else {
+        toggledByKey || coverActive
+    }
 }

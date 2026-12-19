@@ -5,6 +5,8 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
+import dev.gsm.features.hud.InventoryHud
+import dev.gsm.features.render.Viewmodel
 import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.UiSearchFilter
 import dev.gsm.ui.hud.GsmHudEditorScreen
@@ -19,10 +21,14 @@ import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.icon
 import dev.gsm.util.ColorUtil
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
+import net.minecraft.world.entity.HumanoidArm
+import kotlin.math.ceil
 import kotlin.math.floor
 
 class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: String = "") : GsmSkijaScreen("Generic Skyblock Mod", parent) {
@@ -52,7 +58,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private var listed = emptyList<SearchResult>()
     private var cards = emptyList<Card>()
     private var category = focus?.category ?: lastCategory
-    private var selected: Feature? = focus
+    private var selected: Feature? = focus ?: lastFeature?.takeIf { query.isEmpty() && it.category == category }
+    private var revealSelected = selected != null
     private val displayedFeature = DisplayedFeatureState<Feature>(featurePane::finish)
     private val shown get() = displayedFeature.current
     private var split = false
@@ -68,6 +75,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private var hudButton = searchBox
     private var settingsButton = searchBox
     private var brandBox = searchBox
+    private var inventoryPreviewBox = searchBox
     private var searchWidth = HEADER_CONTROL
     private var sidebarWidth: Float? = null
     private var tooltip: String? = null
@@ -75,15 +83,60 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private val searchModalOpen get() = searching && shown != null
     private val listVisible get() = split || shown == null
     override val settingDragActive get() = featurePane.dragging
+    override val backgroundScrim get() = if (viewmodelPreviewActive()) 0 else UiTheme.scrim
 
     override fun uiScale() = framedMenuScale()
+
+    private fun currentClient(): Minecraft? = Minecraft.getInstance()
+
+    private fun hasLivePlayer(): Boolean = currentClient()?.player != null
+
+    private fun viewmodelPreviewActive(feature: Feature? = shown ?: selected): Boolean = feature === Viewmodel && hasLivePlayer()
+
+    private fun dockedFrame(screen: UiRect, maxWidth: Float): UiRect {
+        val margin = 12f
+        val availableW = (screen.w - margin * 2f).coerceAtLeast(0f)
+        val width = minOf(maxWidth, availableW * 0.48f).coerceAtLeast(minOf(300f, availableW))
+        val height = minOf(MenuCards.FRAME_HEIGHT, (screen.h - margin * 2f).coerceAtLeast(0f))
+        val rightHanded = currentClient()?.player?.mainArm != HumanoidArm.LEFT
+        val x = if (rightHanded) margin else (screen.w - margin - width).coerceAtLeast(margin)
+        return UiRect(x, (screen.h - height) / 2f, width, height)
+    }
+
+    override fun extractOverUi(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, scale: Float) {
+        val well = inventoryPreviewBox
+        if (well.w <= 0f || well.h <= 0f || featurePane.hasActivePopup) return
+        val guiScale = minecraft.window.guiScale.coerceAtLeast(1)
+        val guiPerUi = scale / guiScale
+        val x = well.x * guiPerUi
+        val y = well.y * guiPerUi
+        val w = well.w * guiPerUi
+        val h = well.h * guiPerUi
+        val x0 = ceil(x).toInt() + 1
+        val y0 = ceil(y).toInt() + 1
+        val x1 = floor(x + w).toInt() - 1
+        val y1 = floor(y + h).toInt() - 1
+        if (x1 <= x0 || y1 <= y0) return
+        graphics.nextStratum()
+        graphics.enableScissor(x0, y0, x1, y1)
+        try {
+            InventoryHud.drawLivePreview(graphics, x, y, w, h)
+        } finally {
+            graphics.disableScissor()
+        }
+    }
 
     internal override fun draw(draw: UiDraw, seconds: Float) {
         draw(draw, seconds, UiRect(0f, 0f, uiWidth, uiHeight), GsmMod.features.features, GsmMod.config.lastSaveError)
     }
 
     internal fun draw(draw: UiDraw, seconds: Float, screen: UiRect, features: List<Feature>, saveError: String?) {
-        val frame = MenuCards.frame(screen)
+        inventoryPreviewBox = UiRect(0f, 0f, 0f, 0f)
+        updateSearchResults(features)
+        val categoryResults = resultsByCategory[category].orEmpty()
+        listed = if (searching) results.filter(SearchResult::visible) else categoryResults
+        val dockViewmodel = !searching && selected === Viewmodel && listed.any { it.feature === Viewmodel } && hasLivePlayer()
+        val frame = if (dockViewmodel) dockedFrame(screen, VIEWMODEL_FRAME_WIDTH) else MenuCards.frame(screen)
         val expandedWidth = (frame.w * .22f).coerceIn(minOf(112f, frame.w * .37f), MAX_SIDEBAR)
         val targetWidth = if (sidebarCollapsed) COLLAPSED_SIDEBAR else expandedWidth
         val width = sidebarWidth?.let { UiAnim.approach(it, targetWidth, seconds, SIDEBAR_ANIMATION_RATE) } ?: targetWidth
@@ -93,15 +146,6 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         val main = UiRect(sidebar.right, frame.y, frame.w - width, frame.h)
         val header = main.copy(h = MenuCards.HEADER_HEIGHT)
         val content = UiRect(main.x, header.bottom, main.w, (main.h - MenuCards.HEADER_HEIGHT).coerceAtLeast(0f))
-        draw.shadow(frame, UiTheme.frameRadius)
-        draw.outlined(frame, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
-        draw.clipped(frame.inset(draw.hairline), UiTheme.frameRadius - draw.hairline) { draw.fill(sidebar, UiTheme.frame) }
-        draw.rule(sidebar.right, frame.y, frame.bottom)
-        draw.border(frame, UiTheme.outline, UiTheme.frameRadius)
-
-        updateSearchResults(features)
-        val categoryResults = resultsByCategory[category].orEmpty()
-        listed = if (searching) results.filter(SearchResult::visible) else categoryResults
         split = showsListWithSettings(content.w, searching, listed.size)
         val feature = shownFeature(split, selected, listed.map { it.feature })
         displayedFeature.show(feature)
@@ -110,33 +154,41 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         val searchModal = feature.takeIf { searching && it != null }
         val nonSplitFeature = feature.takeIf { !searching && !split }
         val modalOpen = searchModal != null
+        val dockedSearchModal = searchModal === Viewmodel && hasLivePlayer()
 
-        draw.withHoverSuppressed(modalOpen || featurePane.hasActivePopup) {
-            drawHeaderActions(draw, header, seconds)
-            drawBrand(draw, sidebar, header.cy, collapse, expandedWidth)
-            drawLocation(draw, header, nonSplitFeature)
-            saveError?.let { message ->
-                val x = header.x + FeaturePane.PADDING
-                draw.text(message.lowercase().trimEnd('.'), x, header.bottom - 7, UiTheme.error, UiTheme.smallSize, searchBox.x - 12 - x)
-            }
-            drawSidebar(draw, sidebar, seconds, collapse)
-            if (splitLayout != null && feature != null) {
-                drawResults(draw, splitLayout.list, seconds)
-            } else if (searching || nonSplitFeature == null) {
-                drawResults(draw, content, seconds)
-            } else {
-                contentButtons.clear()
+        if (!dockedSearchModal) {
+            draw.shadow(frame, UiTheme.frameRadius)
+            draw.outlined(frame, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
+            draw.clipped(frame.inset(draw.hairline), UiTheme.frameRadius - draw.hairline) { draw.fill(sidebar, UiTheme.frame) }
+            draw.rule(sidebar.right, frame.y, frame.bottom)
+            draw.border(frame, UiTheme.outline, UiTheme.frameRadius)
+
+            draw.withHoverSuppressed(modalOpen || featurePane.hasActivePopup) {
+                drawHeaderActions(draw, header, seconds)
+                drawBrand(draw, sidebar, header.cy, collapse, expandedWidth)
+                drawLocation(draw, header, nonSplitFeature)
+                saveError?.let { message ->
+                    val x = header.x + FeaturePane.PADDING
+                    draw.text(message.lowercase().trimEnd('.'), x, header.bottom - 7, UiTheme.error, UiTheme.smallSize, searchBox.x - 12 - x)
+                }
+                drawSidebar(draw, sidebar, seconds, collapse)
+                if (splitLayout != null && feature != null) {
+                    drawResults(draw, splitLayout.list, seconds)
+                } else if (searching || nonSplitFeature == null) {
+                    drawResults(draw, content, seconds)
+                } else {
+                    contentButtons.clear()
+                }
             }
         }
         if (searchModal != null) {
-            drawSearchModal(draw, searchModal, settings, frame, screen, seconds)
+            drawSearchModal(draw, searchModal, settings, frame, screen, seconds, docked = dockedSearchModal)
         } else {
             modalBox = UiRect(0f, 0f, 0f, 0f)
             modalCloseBox = modalBox
             if (feature != null) {
                 val pane = splitLayout?.pane ?: content
-                featurePane.draw(draw, feature, settings, pane, screen, seconds, drawOverlay = false)
-                featurePane.overlay(draw)
+                drawFeaturePane(draw, feature, settings, pane, screen, seconds)
             }
         }
         if (!modalOpen) tooltip?.let { draw.tooltip(it, screen) }
@@ -339,7 +391,17 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         contentViewport = layout.viewport
         val cardLayout = layoutCards(right - left)
         cards = cardLayout.cards
-        val top = contentViewport.y + 2 - contentScroll.layout(contentViewport, cardLayout.contentHeight, seconds, trackInset = UiTheme.frameRadius)
+        val scrollOffset = contentScroll.layout(contentViewport, cardLayout.contentHeight, seconds, trackInset = UiTheme.frameRadius)
+        if (revealSelected) {
+            revealSelected = false
+            val target = selected
+            if (target != null) {
+                cards.firstOrNull { it.result.feature === target }?.let {
+                    contentScroll.reveal(it.box.y, it.box.bottom + MenuCards.CARD_GAP + 8)
+                }
+            }
+        }
+        val top = contentViewport.y + 2 - scrollOffset
         draw.clipped(contentViewport) {
             if (listed.isEmpty()) {
                 val message = if (searching) "no matches for \"${search.value.trim()}\"" else "no features in this category"
@@ -409,14 +471,32 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         contentScroll.draw(draw)
     }
 
-    private fun drawSearchModal(
-        draw: UiDraw, feature: Feature, settings: List<SettingEntry>, frame: UiRect, screen: UiRect, seconds: Float,
+    private fun drawFeaturePane(
+        draw: UiDraw, feature: Feature, settings: List<SettingEntry>, pane: UiRect, screen: UiRect, seconds: Float,
     ) {
-        val modalWidth = minOf(MODAL_WIDTH, frame.w - 48f).coerceAtLeast(240f)
-        val modalHeight = minOf(MODAL_HEIGHT, frame.h - 48f).coerceAtLeast(200f)
-        modalBox = UiRect(frame.cx - modalWidth / 2f, frame.cy - modalHeight / 2f, modalWidth, modalHeight)
+        val body = if (feature === InventoryHud && pane.h >= INVENTORY_PREVIEW_MIN_PANE && pane.w >= 140f) {
+            val previewH = minOf(INVENTORY_PREVIEW_HEIGHT, pane.h * 0.34f)
+            val well = UiRect(pane.x + FeaturePane.PADDING, pane.y + 10f, (pane.w - FeaturePane.PADDING * 2f).coerceAtLeast(0f), previewH)
+            draw.outlined(well, UiTheme.frame, UiTheme.outline, UiTheme.cardRadius)
+            inventoryPreviewBox = well
+            UiRect(pane.x, well.bottom + 4f, pane.w, (pane.bottom - well.bottom - 4f).coerceAtLeast(0f))
+        } else pane
+        featurePane.draw(draw, feature, settings, body, screen, seconds, drawOverlay = false)
+        featurePane.overlay(draw)
+    }
+
+    private fun drawSearchModal(
+        draw: UiDraw, feature: Feature, settings: List<SettingEntry>, frame: UiRect, screen: UiRect, seconds: Float, docked: Boolean = false,
+    ) {
+        modalBox = if (docked) {
+            dockedFrame(screen, VIEWMODEL_MODAL_WIDTH)
+        } else {
+            val modalWidth = minOf(MODAL_WIDTH, frame.w - 48f).coerceAtLeast(240f)
+            val modalHeight = minOf(MODAL_HEIGHT, frame.h - 48f).coerceAtLeast(200f)
+            UiRect(frame.cx - modalWidth / 2f, frame.cy - modalHeight / 2f, modalWidth, modalHeight)
+        }
         modalCloseBox = UiRect(modalBox.right - FeaturePane.PADDING - 22f, modalBox.y + (MODAL_HEADER - 28f) / 2f, 28f, 28f)
-        draw.fill(frame, UiTheme.scrim, UiTheme.frameRadius)
+        if (!docked) draw.fill(frame, UiTheme.scrim, UiTheme.frameRadius)
         draw.shadow(modalBox, UiTheme.frameRadius)
         draw.outlined(modalBox, UiTheme.panel, UiTheme.outline, UiTheme.frameRadius)
         val titleX = modalBox.x + FeaturePane.PADDING
@@ -427,8 +507,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         }
         draw.divider(modalBox.x + 1f, modalBox.right - 1f, modalBox.y + MODAL_HEADER)
         val pane = UiRect(modalBox.x, modalBox.y + MODAL_HEADER, modalBox.w, (modalBox.h - MODAL_HEADER).coerceAtLeast(0f))
-        featurePane.draw(draw, feature, settings, pane, screen, seconds, drawOverlay = false)
-        featurePane.overlay(draw)
+        drawFeaturePane(draw, feature, settings, pane, screen, seconds)
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean =
@@ -577,6 +656,13 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     }
 
     override fun removed() {
+        if (!searching) {
+            val current = selected ?: shown
+            if (current != null) {
+                lastCategory = current.category
+                lastFeature = current
+            }
+        }
         search.active = false
         featurePane.finish()
         sideScroll.release()
@@ -608,6 +694,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         category = next
         lastCategory = next
         selected = focus
+        if (!searching) lastFeature = focus
+        revealSelected = focus != null
         cursor = null
         listed = emptyList()
         contentButtons.clear()
@@ -618,6 +706,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     private fun returnToList() {
         displayedFeature.show(null)
         selected = null
+        if (!searching) lastFeature = null
     }
 
     private fun toggleFeature(feature: Feature) {
@@ -633,6 +722,8 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         if (!split) search.active = false
         if (shown !== feature) displayedFeature.show(null)
         if (!searching) category = feature.category
+        lastCategory = feature.category
+        lastFeature = feature
         selected = feature
         featurePane.resetScroll()
     }
@@ -664,10 +755,15 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
         const val BRAND = "Generic Skyblock Mod"
         const val ACTIVE_TINT = 0x26
         const val CHEVRON_COLUMN = 18f
+        const val VIEWMODEL_FRAME_WIDTH = 460f
+        const val VIEWMODEL_MODAL_WIDTH = 420f
+        const val INVENTORY_PREVIEW_HEIGHT = 136f
+        const val INVENTORY_PREVIEW_MIN_PANE = 220f
     }
 }
 
 private var lastCategory = Category.GENERAL
+private var lastFeature: Feature? = null
 private var sidebarCollapsed = true
 
 private const val LIST_CARD_WIDTH = 350f

@@ -128,11 +128,11 @@ internal object SkijaHudText {
     )
 
     private data class Entry(val placement: HudManager.Placement, val dimmed: Boolean) {
-        fun matches(current: HudManager.Placement, preview: Boolean): Boolean =
+        fun matches(current: HudManager.Placement, currentDimmed: Boolean): Boolean =
             placement.widget === current.widget &&
                 (placement.content === current.content || placement.content == current.content) &&
                 placement.measurement === current.measurement && placement.rect == current.rect &&
-                placement.scale == current.scale && dimmed == (preview && !current.widget.feature.enabled)
+                placement.scale == current.scale && dimmed == currentDimmed
     }
 
     private class PlacedLayer(val surface: SkijaSurface) {
@@ -172,7 +172,8 @@ internal object SkijaHudText {
     }
 
     fun render(
-        graphics: GuiGraphicsExtractor, font: Font, style: HudStyle, placements: List<HudManager.Placement>, preview: Boolean,
+        graphics: GuiGraphicsExtractor, font: Font, style: HudStyle, placements: List<HudManager.Placement>,
+        isDimmed: (HudManager.Placement) -> Boolean,
     ) {
         val client = Minecraft.getInstance()
         val window = client.window
@@ -185,8 +186,8 @@ internal object SkijaHudText {
         for (placement in placements) {
             val layer = layers.getOrPut(placement.widget) { PlacedLayer(SkijaSurface("hud_text/${layerSerial++}")) }
             layer.used = true
-            val dimmed = preview && !placement.widget.shown
-            if (layer.key != key || layer.entry?.matches(placement, preview) != true) {
+            val dimmed = isDimmed(placement)
+            if (layer.key != key || layer.entry?.matches(placement, dimmed) != true) {
                 val rect = placement.rect
                 val padding = PLACEMENT_PADDING * placement.scale * guiScale
                 val left = floor(rect.x * guiScale - padding).toInt()

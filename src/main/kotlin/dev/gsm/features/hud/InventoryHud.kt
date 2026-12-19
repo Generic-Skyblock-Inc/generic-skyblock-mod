@@ -110,6 +110,32 @@ internal object InventoryHud : Feature(
         pops.reset()
     }
 
+    internal fun drawLivePreview(graphics: GuiGraphicsExtractor, boxX: Float, boxY: Float, boxW: Float, boxH: Float) {
+        val layout = InventoryHudLayout.compute(
+            includeHotbar = showHotbar.value,
+            includeArmor = showArmor.value,
+            includeArrows = showArrows.value,
+            includeFreeSlots = showFreeSlots.value,
+            vertical = vertical.value,
+            compact = mini.value,
+        )
+        val pad = 6f
+        val availW = (boxW - pad * 2f).coerceAtLeast(1f)
+        val availH = (boxH - pad * 2f).coerceAtLeast(1f)
+        val scale = minOf(availW / layout.width, availH / layout.height, 1.5f).coerceAtLeast(0.25f)
+        val drawW = layout.width * scale
+        val drawH = layout.height * scale
+        val drawX = boxX + (boxW - drawW) / 2f
+        val drawY = boxY + (boxH - drawH) / 2f
+        val player = Minecraft.getInstance().player
+        val hasItems = player != null && (
+            (0 until InventoryHudLayout.TRACKED_SLOTS).any { !player.inventory.getItem(it).isEmpty } ||
+                !player.offhandItem.isEmpty ||
+                listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET).any { !player.getItemBySlot(it).isEmpty }
+        )
+        draw(graphics, HudRect(drawX, drawY, drawW, drawH), scale, dimmed = false, layout = layout, preview = !hasItems)
+    }
+
     private fun prepare(preview: Boolean): HudContent? {
         if (!preview && !visible) return null
         val client = Minecraft.getInstance()

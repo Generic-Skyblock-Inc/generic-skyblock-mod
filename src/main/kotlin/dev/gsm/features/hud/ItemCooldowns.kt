@@ -56,6 +56,12 @@ internal object ItemCooldowns : Feature(
             slotOverlay.value
         }
     }
+    private val separateHuds = group("Display") {
+        toggle("separate_huds", "Separate HUDs").describedAs("give each cooldown its own hud position")
+    }
+    private val abilityTimers = group("Items") {
+        toggle("ability_timers", "Item Ability Timers", true).describedAs("general item ability cooldowns on the hud")
+    }
     private val gyroCooldown = group("Items") { toggle("gyro_timer", "Gyrokinetic Wand Cooldown", true) }
     private val ragnarockTimer = group("Items") {
         toggle("ragnarock_timer", "Ragnarock Timer", true).describedAs("cast and strength buff time")
@@ -64,8 +70,26 @@ internal object ItemCooldowns : Feature(
         toggle("tac_timer", "Tactical Insertion Timer", true).describedAs("time until you teleport back")
     }
     private val breakerCharges = group("Items") { toggle("breaker_charges", "Dungeonbreaker Charges", true) }
-    private val display = hud("hud", "Item Cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT),
-        listOf("instant transmission: 2.4s"))
+    private val display = hud(
+        "hud", "Item Cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT),
+        listOf("instant transmission: 2.4s"),
+    ) { if (separateHuds.value) abilityTimers.value else anyHudTimerEnabled() }
+    private val ragnarockHud = group("Items") {
+        hud("ragnarock_hud", "Ragnarock Timer", HudBounds(x = -8f, y = 160f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("ragnarock: casting 2.4s")) { separateHuds.value && ragnarockTimer.value }
+    }
+    private val gyroHud = group("Items") {
+        hud("gyro_hud", "Gyrokinetic Wand", HudBounds(x = -8f, y = 176f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("gyro: 18.3s")) { separateHuds.value && gyroCooldown.value }
+    }
+    private val tacHud = group("Items") {
+        hud("tac_hud", "Tactical Insertion", HudBounds(x = -8f, y = 192f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("tac: 2.1s")) { separateHuds.value && tacticalInsertionTimer.value }
+    }
+    private val breakerHud = group("Items") {
+        hud("breaker_hud", "Dungeonbreaker", HudBounds(x = -8f, y = 208f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("breaker: 14/20 full in 3s")) { separateHuds.value && breakerCharges.value }
+    }
     private val tracker = AbilityCooldownTracker()
     private val parsedAbilities = WeakHashMap<ItemStack, ParsedAbilities>()
     private var breaker: BreakerCharges? = null
@@ -120,6 +144,18 @@ internal object ItemCooldowns : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
         GsmMod.events.subscribe<WorldChangeEvent> { clearBreaker() }
         HudManager.registerLineHud(this, display, everyFrame = true, preview = ::previewLines, lines = ::lines)
+        HudManager.registerLineHud(this, ragnarockHud, everyFrame = true,
+            preview = { listOf(ragnarockLine(RagnarockTracker.Phase.CAST, 48)) },
+            lines = { if (separateHuds.value && ragnarockTimer.value) listOfNotNull(ragnarockCurrentLine()) else emptyList() })
+        HudManager.registerLineHud(this, gyroHud, everyFrame = true,
+            preview = { listOf(cooldownLine(GYRO_LABEL, 18_300)) },
+            lines = { if (separateHuds.value && gyroCooldown.value) listOfNotNull(gyroCurrentLine()) else emptyList() })
+        HudManager.registerLineHud(this, tacHud, everyFrame = true,
+            preview = { listOf(cooldownLine(TACTICAL_INSERTION_LABEL, 2_100)) },
+            lines = { if (separateHuds.value && tacticalInsertionTimer.value) listOfNotNull(tacCurrentLine()) else emptyList() })
+        HudManager.registerLineHud(this, breakerHud, everyFrame = true,
+            preview = { listOf(breakerLine(BreakerCharges(14, 20))) },
+            lines = { if (separateHuds.value && breakerCharges.value) listOfNotNull(breakerCurrentLine()) else emptyList() })
     }
 
     override fun onDisable() {
@@ -128,23 +164,38 @@ internal object ItemCooldowns : Feature(
         clearBreaker()
     }
 
+    private fun anyHudTimerEnabled(): Boolean =
+        abilityTimers.value || ragnarockTimer.value || gyroCooldown.value || tacticalInsertionTimer.value || breakerCharges.value
+
+    private fun ragnarockCurrentLine(): HudLine? = RagnarockCast.timer()?.let { ragnarockLine(it.phase, it.remainingTicks) }
+
+    private fun gyroCurrentLine(): HudLine? = GyroCooldown.remainingTicks()?.let { cooldownLine(GYRO_LABEL, it * MS_PER_TICK) }
+
+    private fun tacCurrentLine(): HudLine? = TacticalInsertionTeleport.remainingTicks()?.let { cooldownLine(TACTICAL_INSERTION_LABEL, it * MS_PER_TICK) }
+
+    private fun breakerCurrentLine(): HudLine? = breaker?.takeIf { !it.full || holdingBreaker }?.let(::breakerLine)
+
     private fun lines(): List<HudLine> = buildList {
-        if (ragnarockTimer.value) RagnarockCast.timer()?.let { add(ragnarockLine(it.phase, it.remainingTicks)) }
-        if (gyroCooldown.value) GyroCooldown.remainingTicks()?.let { add(cooldownLine(GYRO_LABEL, it * MS_PER_TICK)) }
-        if (tacticalInsertionTimer.value) {
-            TacticalInsertionTeleport.remainingTicks()?.let { add(cooldownLine(TACTICAL_INSERTION_LABEL, it * MS_PER_TICK)) }
+        if (!separateHuds.value) {
+            if (ragnarockTimer.value) ragnarockCurrentLine()?.let(::add)
+            if (gyroCooldown.value) gyroCurrentLine()?.let(::add)
+            if (tacticalInsertionTimer.value) tacCurrentLine()?.let(::add)
         }
-        tracker.active(nowMs()).forEach { (ability, remaining) -> add(cooldownLine(ability.name.lowercase(Locale.ROOT), remaining)) }
-        breaker?.takeIf { !it.full || holdingBreaker }?.let { add(breakerLine(it)) }
+        if (abilityTimers.value) {
+            tracker.active(nowMs()).forEach { (ability, remaining) -> add(cooldownLine(ability.name.lowercase(Locale.ROOT), remaining)) }
+        }
+        if (!separateHuds.value && breakerCharges.value) breakerCurrentLine()?.let(::add)
     }
 
-    private fun previewLines(): List<HudLine> = listOf(
-        ragnarockLine(RagnarockTracker.Phase.CAST, 48),
-        cooldownLine(GYRO_LABEL, 18_300),
-        cooldownLine(TACTICAL_INSERTION_LABEL, 2_100),
-        cooldownLine("instant transmission", 2_400),
-        breakerLine(BreakerCharges(14, 20)),
-    )
+    private fun previewLines(): List<HudLine> = buildList {
+        if (!separateHuds.value) {
+            if (ragnarockTimer.value) add(ragnarockLine(RagnarockTracker.Phase.CAST, 48))
+            if (gyroCooldown.value) add(cooldownLine(GYRO_LABEL, 18_300))
+            if (tacticalInsertionTimer.value) add(cooldownLine(TACTICAL_INSERTION_LABEL, 2_100))
+        }
+        if (abilityTimers.value) add(cooldownLine("instant transmission", 2_400))
+        if (!separateHuds.value && breakerCharges.value) add(breakerLine(BreakerCharges(14, 20)))
+    }
 
     private fun cooldownLine(label: String, remainingMs: Long): HudLine = HudText.line(label, formatSecondsTenths(remainingMs), HudText.WARN)
 

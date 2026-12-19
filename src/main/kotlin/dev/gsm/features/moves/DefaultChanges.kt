@@ -22,4 +22,5 @@ private val solversBeforeWeirdosAndQuiz = PuzzleSolver.entries - PuzzleSolver.TH
 internal fun ConfigMoves.Builder.defaultChanges() {
     turnedOn.forEach { changedDefault(1, it, "enabled", JsonPrimitive(false)) }
     changedDefault(1, "dungeon_puzzles", "solvers", JsonArray(solversBeforeWeirdosAndQuiz.map { JsonPrimitive(it.label) }))
+    changedDefault(2, "deployables", "show_buffs", JsonPrimitive(true))
 }

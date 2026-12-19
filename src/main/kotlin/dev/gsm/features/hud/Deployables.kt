@@ -30,7 +30,7 @@ import java.util.Locale
 
 @GsmFeature
 internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, lantern, umberella, totem and black hole timers", Category.HUD) {
-    private val showBuffs = toggle("show_buffs", "Show Buffs", true)
+    private val showBuffs = toggle("show_buffs", "Show Buffs", false)
     private val expiryAlert = toggle("expiry_alert", "Expiry Alert", true)
         .describedAs("alerts when an active deployable has 10 seconds left or expires")
     private val display = hud("hud", "Deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))

@@ -42,6 +42,7 @@ internal object SkyBlockEvents : Feature(
     init {
         listen<ClientTickEvent>(GsmMod.events) {
             if (!GsmMod.skyBlock.inSkyBlock) return@listen
+            Mayor.refreshData()
             val now = System.currentTimeMillis()
             val mayor = Mayor.currentSnapshot
             val perkpocalypse = Mayor.currentPerkpocalypse

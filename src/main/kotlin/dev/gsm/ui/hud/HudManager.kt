@@ -82,7 +82,7 @@ internal class HudTextMeasurementCache {
 }
 
 object HudManager {
-    private const val DIMMED_ALPHA = 0x70
+    private const val DIMMED_ALPHA = 0x55
     private val widgets = linkedMapOf<String, HudWidget>()
     private val textMeasurements = mutableMapOf<HudWidget, HudTextMeasurementCache>()
     internal val registeredWidgets: Collection<HudWidget> get() = widgets.values.toList()
@@ -384,13 +384,16 @@ object HudManager {
     ) {
         val trial = (GsmSettings.skijaHudText.value || style.usesVectorFont) && SkijaNatives.isReady
         val batches = partitionDrawBatches(placements, selected, useSkijaText = trial, vectorFont = style.usesVectorFont)
+        val isDimmed: (Placement) -> Boolean = { placement ->
+            preview && if (selected != null) placement !== selected else !placement.widget.shown
+        }
         if (trial) {
-            SkijaHudText.render(graphics, font, style, batches.atlas, preview)
+            SkijaHudText.render(graphics, font, style, batches.atlas, isDimmed)
         } else {
             SkijaHudText.clearLayer()
         }
         for (placement in batches.native) {
-            placement.draw(graphics, font, style, dimmed = preview && !placement.widget.shown)
+            placement.draw(graphics, font, style, dimmed = isDimmed(placement))
         }
     }
 

@@ -14,40 +14,78 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
 import dev.gsm.command.literal
+import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.events.CakeLogic
+import dev.gsm.features.events.CakeStore
+import dev.gsm.features.events.SkyBlockCalendar
+import dev.gsm.features.inventory.ProfileData
+import dev.gsm.features.inventory.ProfileScoped
+import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.JsonStore
+import dev.gsm.util.chestSlots
+import dev.gsm.util.highlightSlot
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import dev.gsm.util.sumDurationTokens
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.math.abs
 
 @GsmFeature
-internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, stonks auction, cloak and your own", Category.HUD) {
+internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, cakes, stonks auction, cloak and your own", Category.HUD) {
     private val cookie = group("Buffs") { toggle("booster_cookie", "Booster Cookie Expiry", true) }
     private val godPotion = group("Buffs") { toggle("god_potion", "God Potion Expiry", true) }
     private val buffLead = group("Buffs") { slider("buff_lead_minutes", "Warn Minutes Early", 0.0, 0.0..180.0) }
     private val stonksAuction = group("Timers") { toggle("stonks_auction", "Stonks Auction Ended", true) }
     private val enchantedCloak = group("Timers") { toggle("enchanted_cloak", "Enchanted Cloak Ready", true) }
+    private val cakesHud = group("Cakes") {
+        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"))
+    }
+    private val newYearCakeReminder = group("Cakes") { toggle("new_year_cake_reminder", "New Year Cake Reminder", true) }
+    private val newYearCakeHelper = group("Cakes") {
+        toggle("new_year_cake_helper", "New Year Cake Auction Helper", true).describedAs("green for years you dont own yet")
+    }
+    private val centuryCakeAlert = group("Cakes") { toggle("century_cake_alert", "Century Cake Expired Alert", true) }
     private val buffs = listOf(
         BuffWatch(ReminderParsers.Buff.BOOSTER_COOKIE, "booster cookie") { cookie.value },
         BuffWatch(ReminderParsers.Buff.GOD_POTION, "god potion") { godPotion.value },
     )
+    private val cakeProfiles = ProfileScoped.tracked("cakes") { uuid, profile -> ProfileCakes(CakeStore(cakesFile(GsmPaths.default, uuid, profile))) }
     private var buffFile: ReminderFile? = null
+    private var lastCakeCheck = 0L
+    private var nextNewYearReminder = 0L
     private var ticks = 0
 
     init {
-        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) {
-            if (++ticks % CHECK_INTERVAL_TICKS == 0) fireDue(System.currentTimeMillis())
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { event ->
+            if (++ticks % CHECK_INTERVAL_TICKS != 0) return@subscribe
+            val wallNow = System.currentTimeMillis()
+            fireDue(wallNow)
+            if (GsmMod.skyBlock.inSkyBlock) {
+                tickCenturyCakes(wallNow)
+                tickNewYearCake(nowMs(), wallNow)
+                (event.client.gui.screen() as? AbstractContainerScreen<*>)?.let(::readCakeBag)
+            }
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             val now = System.currentTimeMillis()
@@ -60,11 +98,127 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
                 val file = ReminderSchedule.writableProfile ?: return@listen
                 if (file.book.schedule(reminder)) file.save()
             }
+            if (GsmMod.skyBlock.inSkyBlock) onCakeChat(event.plain)
         }
+        listen<ContainerRenderEvent>(GsmMod.events, handler = ::onCakeContainer)
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clearCakeTimers() }
         ReminderSchedule.watchContainer(ReminderParsers.ContainerKind.STONKS) { enabled && stonksAuction.value }
+        HudManager.registerLineHud(this, cakesHud, preview = ::cakePreviewLines, lines = ::cakeHudLines)
     }
 
     override fun onEnable() = ReminderSchedule.retryLoad()
+
+    override fun onDisable() = clearCakeTimers()
+
+    internal class ProfileCakes(private val store: CakeStore) : ProfileData {
+        private var dirty = false
+        var data: CakeLogic.Data = store.load() ?: CakeLogic.Data()
+            private set
+
+        fun update(change: (CakeLogic.Data) -> CakeLogic.Data) {
+            val next = change(data)
+            if (next == data && !dirty) return
+            data = next
+            dirty = true
+            flush()
+        }
+
+        override fun flush() {
+            if (!dirty) return
+            try {
+                store.save(data)
+                dirty = false
+            } catch (error: IOException) {
+                logger.warn("Could not save cake data", error)
+            }
+        }
+
+        private companion object {
+            val logger = LoggerFactory.getLogger("GSM Cakes")
+        }
+    }
+
+    private fun cakes(): CakeLogic.Data? = cakeProfiles.current?.data
+
+    private fun updateCakes(change: (CakeLogic.Data) -> CakeLogic.Data) {
+        cakeProfiles.writable?.update(change)
+    }
+
+    private fun clearCakeTimers() {
+        lastCakeCheck = 0L
+        nextNewYearReminder = 0L
+    }
+
+    private fun onCakeChat(plain: String) {
+        if (CakeLogic.isNewYearCakeClaim(plain)) {
+            updateCakes { it.copy(newYearCakeClaimedYear = currentYear()) }
+            return
+        }
+        CakeLogic.purchasedNewYearCake(plain)?.let { year ->
+            updateCakes { it.copy(ownedNewYearCakes = it.ownedNewYearCakes + year) }
+            return
+        }
+        val cake = CakeLogic.centuryCake(plain) ?: return
+        val expiresAt = System.currentTimeMillis() + cake.durationMs
+        updateCakes { it.copy(centuryCakes = it.centuryCakes + (cake.stat to expiresAt)) }
+    }
+
+    private fun tickCenturyCakes(wallNow: Long) {
+        val previous = lastCakeCheck
+        lastCakeCheck = wallNow
+        val data = cakes() ?: return
+        if (previous == 0L || !centuryCakeAlert.value) return
+        val expired = CakeLogic.expired(data.centuryCakes, previous, wallNow)
+        if (expired.isNotEmpty()) {
+            PopupManager.toast("century cake expired", expired.joinToString(", ") { it.lowercase() }, tag = "century_cake_expired")
+        }
+    }
+
+    private fun tickNewYearCake(now: Long, wallNow: Long) {
+        if (!newYearCakeReminder.value || now < nextNewYearReminder || wallNow < SkyBlockCalendar.EPOCH_MS) return
+        val newYear = SkyBlockCalendar.next(SkyBlockCalendar.Event.NEW_YEAR, wallNow)
+        val data = cakes() ?: return
+        if (!newYear.active(wallNow) || data.newYearCakeClaimedYear == currentYear()) return
+        nextNewYearReminder = now + CAKE_REMINDER_INTERVAL_MS
+        PopupManager.toast("new year cake", "grab your free cake from the baker", tag = "new_year_cake")
+    }
+
+    private fun readCakeBag(screen: AbstractContainerScreen<*>) {
+        val title = stripFormatting(screen.title.string).trim()
+        if (title == BAKER_TITLE) {
+            if (cakes()?.newYearCakeClaimedYear != currentYear()) updateCakes { it.copy(newYearCakeClaimedYear = currentYear()) }
+            return
+        }
+        if (title != CAKE_BAG_TITLE) return
+        val years = screen.chestSlots().mapNotNull { slot ->
+            slot.takeIf { it.hasItem() }?.let { CakeLogic.newYearCakeYear(SkyBlockItemUtil.metadata(it.item).displayName) }
+        }.toSet()
+        val owned = cakes()?.ownedNewYearCakes ?: return
+        if (!owned.containsAll(years)) updateCakes { it.copy(ownedNewYearCakes = it.ownedNewYearCakes + years) }
+    }
+
+    private fun onCakeContainer(event: ContainerRenderEvent) {
+        if (!newYearCakeHelper.value || !stripFormatting(event.screen.title.string).trim().startsWith(AUCTIONS_TITLE)) return
+        val owned = cakes()?.ownedNewYearCakes?.takeIf { it.isNotEmpty() } ?: return
+        for (slot in event.screen.chestSlots()) {
+            if (!slot.isActive || !slot.hasItem()) continue
+            val year = CakeLogic.newYearCakeYear(SkyBlockItemUtil.metadata(slot.item).displayName) ?: continue
+            event.highlightSlot(slot, if (year in owned) CAKE_RED else CAKE_GREEN)
+        }
+    }
+
+    private fun currentYear(): Long? {
+        val now = System.currentTimeMillis()
+        return if (now < SkyBlockCalendar.EPOCH_MS) null else SkyBlockCalendar.dateAt(now).year
+    }
+
+    private fun cakeHudLines(): List<HudLine> {
+        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
+        return CakeLogic.centuryCakeLines(cakes()?.centuryCakes.orEmpty(), System.currentTimeMillis())
+    }
+
+    private fun cakePreviewLines(): List<HudLine> =
+        listOf(CakeLogic.activeCakesLine(14), CakeLogic.nextCakeLine(PREVIEW_NEXT_CAKE_MS, "Strength"))
 
     private fun leadMs(): Long = (buffLead.value * 60_000).toLong()
 
@@ -152,7 +306,17 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     }
 
     private const val CHECK_INTERVAL_TICKS = 20
+    private const val PREVIEW_NEXT_CAKE_MS = 302 * 60_000L
+    private const val BAKER_TITLE = "Baker"
+    private const val CAKE_BAG_TITLE = "New Year Cake Bag"
+    private const val AUCTIONS_TITLE = "Auctions"
+    private const val CAKE_GREEN = 0x55FF55
+    private const val CAKE_RED = 0xFF5555
+    private const val CAKE_REMINDER_INTERVAL_MS = 5 * 60_000L
 }
+
+internal fun cakesFile(paths: GsmPaths, uuid: UUID, profile: String): Path =
+    paths.profileFile(uuid.toString(), profile, "cakes", "cakes", paths.resolveFile(paths.cakesFile))
 
 internal object ReminderDurationArgument : ArgumentType<Long> {
     private val invalid = SimpleCommandExceptionType(LiteralMessage("use a time like 1h30m"))

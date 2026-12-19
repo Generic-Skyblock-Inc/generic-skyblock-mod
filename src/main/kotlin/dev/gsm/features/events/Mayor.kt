@@ -54,7 +54,7 @@ internal object Mayor : Feature(
     internal val currentSnapshot: MayorLogic.Snapshot? get() = snapshotAt(System.currentTimeMillis())
     private var perkpocalypse: MayorLogic.PerkpocalypsePerk? = null
     internal val currentPerkpocalypse: MayorLogic.PerkpocalypsePerk? get() = perkpocalypse
-    private var nextFetchAt = 0L
+    private var nextFetchAt = Long.MIN_VALUE
     private var fetching = false
     private var jerryReadyAt: Long? = null
     private var jerryNotified = false

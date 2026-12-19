@@ -40,4 +40,16 @@ internal fun ConfigMoves.Builder.eventMovesFrom0119() {
     fromLive("diana", enabledByDefault = true) {
         for ((key, toggles) in dianaLists) ownTogglesToList(key, *toggles.toTypedArray())
     }
+    fromLive("reminders", enabledByDefault = false) {
+        for (toggle in listOf("booster_cookie", "god_potion", "stonks_auction", "enchanted_cloak")) {
+            offWhenMergedOn(toggle)
+        }
+    }
+    from("cakes", enabledByDefault = true, retiredAt = 2) {
+        feature("reminders")
+        gatedToggle("new_year_cake_reminder", default = true, to = "reminders")
+        gatedToggle("new_year_cake_helper", default = true, to = "reminders")
+        gatedToggle("century_cake_alert", default = true, to = "reminders")
+        setting("cakes_hud", to = "reminders")
+    }
 }
