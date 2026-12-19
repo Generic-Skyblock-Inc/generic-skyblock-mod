@@ -32,9 +32,10 @@ internal object MarketOverlayLogic {
         val showValueBreakdown: Boolean,
         val ownOrdersOnly: Boolean = false,
         val playerName: String? = null,
+        val itemValueText: String = DEFAULT_ITEM_VALUE_TEXT,
     )
     data class Highlight(val color: Int, val label: String, val badge: String = label)
-    enum class Tone { LABEL, COINS, CHEAPER, PRICIER, MUTED }
+    enum class Tone { LABEL, COINS, CHEAPER, PRICIER, MUTED, FORMATTED }
     data class TooltipSpan(val text: String, val tone: Tone)
     data class TooltipLine(val spans: List<TooltipSpan>) {
         val plain: String get() = spans.joinToString("") { it.text }
@@ -77,6 +78,7 @@ internal object MarketOverlayLogic {
         }
     }
 
+    const val DEFAULT_ITEM_VALUE_TEXT = "&7item value: &6{price} coins"
     private const val GREEN = 0x55FF55
     private const val RED = 0xFF5555
     private const val CYAN = 0x55FFFF
@@ -278,7 +280,8 @@ internal object MarketOverlayLogic {
                     AuctionPriceKind.STARTING_BID -> "starting bid "
                 }
                 if (valuePercent != null && itemValue != null) {
-                    add(line(label("item value: "), coins("${formatAmount(itemValue.coins)} coins")))
+                    val text = fillPrice(settings.itemValueText, DEFAULT_ITEM_VALUE_TEXT, formatAmount(itemValue.coins))
+                    add(line(TooltipSpan(text, Tone.FORMATTED)))
                     if (settings.showValueBreakdown) addAll(itemValue.breakdown)
                     add(comparison(kind, valuePercent, "item value", itemValue.coins, listedUnitPrice, count, quoteReference = false))
                 } else if (binPercent != null && lowestBin != null) {

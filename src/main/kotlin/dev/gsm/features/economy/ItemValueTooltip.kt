@@ -34,13 +34,16 @@ internal object ItemValueTooltip : Feature(
     private val bazaar = toggle("bazaar", "Bazaar", true)
     private val lowestBin = toggle("lowest_bin", "Lowest BIN", true)
     private val lowestBinText = text("lowest_bin_text", "Lowest BIN Text", DEFAULT_LOWEST_BIN_TEXT, visibleWhen = { lowestBin.value })
-        .describedAs("{price} is the price, use & for colors")
+        .describedAs(PRICE_TEXT_HELP)
     private val avgBin = toggle("avg_bin", "Avg BIN", true).describedAs("1d 3d and 7d average from gsm price history")
     private val stackTotal = toggle("stack_total", "Stack Total", true)
     private val npcSellPrice = toggle("npc_sell_price", "NPC Sell Price", true)
     private val motesPrice = toggle("motes_price", "Motes Price", true)
     private val craftCost = toggle("craft_cost", "Craft Cost", true)
     private val estimatedValue = toggle("estimated_value", "Estimated Value", true)
+    private val estimatedValueText = text(
+        "estimated_value_text", "Estimated Value Text", DEFAULT_ESTIMATED_VALUE_TEXT, visibleWhen = { estimatedValue.value },
+    ).describedAs(PRICE_TEXT_HELP)
     private val valueBreakdown = toggle("value_breakdown", "Value Breakdown", true).describedAs("hold shift to show")
     private val obtainedDate = toggle("obtained_date", "Obtained Date", true)
     private val itemAge = toggle("item_age", "Item Age")
@@ -72,7 +75,7 @@ internal object ItemValueTooltip : Feature(
                 val quote = marketQuote.takeIf { bazaar.value }
                 val bin = if (lowestBin.value) snapshot.lowestBinQuote(priceId) else null
                 valueLines(quote, bin, count, item.isUpgraded, lowestBinText.value)
-                    .forEach { add(ItemNameFormat.parse(it).withStyle(ChatFormatting.GRAY)) }
+                    .forEach { add(formattedLine(it)) }
                 if (avgBin.value && marketQuote == null) {
                     val averages = AvgBinWindow.entries.mapNotNull { window -> GsmMod.prices.averageLowestBin(priceId, window)?.let { window to it } }
                     avgBinText(averages)?.let { add(labelLine("avg bin", it)) }
@@ -95,7 +98,7 @@ internal object ItemValueTooltip : Feature(
             if (estimatedValue.value && custom != null && !MarketOverlay.showsItemValue(stack)) {
                 estimate(custom, item, id, repo, prices, crafting)?.let { estimate ->
                     val showBreakdown = valueBreakdown.value && Minecraft.getInstance().hasShiftDown()
-                    addAll(estimateLines(estimate, showBreakdown) { ItemValueNames.name(repo, it) })
+                    addAll(estimateLines(estimate, estimatedValueText.value, showBreakdown) { ItemValueNames.name(repo, it) })
                 }
             }
             if (obtainedDate.value && custom != null) {
@@ -144,10 +147,19 @@ internal object ItemValueTooltip : Feature(
 private fun labelLine(label: String, value: String, valueColor: ChatFormatting = ChatFormatting.GOLD): Component =
     Component.literal("$label: ").withStyle(ChatFormatting.GRAY).append(Component.literal(value).withStyle(valueColor))
 
-private fun estimateLines(estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String): List<Component> =
-    estimateText(estimate, breakdown, name).map { (text, value) ->
-        if (value == null) Component.literal(text).withStyle(ChatFormatting.DARK_GRAY) else labelLine(text, value)
+private fun estimateLines(estimate: ItemValueEstimate, template: String, breakdown: Boolean, name: (String) -> String): List<Component> =
+    estimateText(estimate, breakdown, name).mapIndexed { index, (text, value) ->
+        when {
+            value == null -> Component.literal(text).withStyle(ChatFormatting.DARK_GRAY)
+            index == 0 -> formattedLine(fillPrice(template, DEFAULT_ESTIMATED_VALUE_TEXT, value))
+            else -> labelLine(text, value)
+        }
     }
+
+internal fun formattedLine(text: String): Component = ItemNameFormat.parse(text).withStyle(ChatFormatting.GRAY)
+
+internal fun fillPrice(template: String, default: String, price: String): String =
+    template.ifBlank { default }.replace("{price}", price)
 
 internal fun npcSellLabel(count: Int): String = if (count > 1) "npc sell stack" else "npc sell"
 
@@ -196,12 +208,13 @@ private fun formatPrice(item: PricedItem): String = item.unitPrice?.let { format
 internal fun avgBinText(averages: List<Pair<AvgBinWindow, Double>>): String? =
     averages.takeIf { it.isNotEmpty() }?.joinToString(" / ") { (window, price) -> "${formatCoins(price)} ${window.label}" }
 
+internal const val PRICE_TEXT_HELP = "{price} is the price, use & for colors"
 internal const val DEFAULT_LOWEST_BIN_TEXT = "Lowest BIN: {price}"
+private const val DEFAULT_ESTIMATED_VALUE_TEXT = "&7estimated value: &6{price}"
 
 private fun lowestBinLine(template: String, price: Double, basePrice: Boolean): String {
-    val text = template.ifBlank { DEFAULT_LOWEST_BIN_TEXT }
-    val prefix = if (basePrice && text == DEFAULT_LOWEST_BIN_TEXT) "Base " else ""
-    return prefix + text.replace("{price}", formatCoins(price))
+    val prefix = if (basePrice && (template.isBlank() || template == DEFAULT_LOWEST_BIN_TEXT)) "Base " else ""
+    return prefix + fillPrice(template, DEFAULT_LOWEST_BIN_TEXT, formatCoins(price))
 }
 
 internal fun valueLines(

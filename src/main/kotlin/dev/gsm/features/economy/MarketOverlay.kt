@@ -42,6 +42,10 @@ internal object MarketOverlay : Feature(
     private val showFlipMarginTooltip = group("Tooltips") { toggle("show_flip_margin_tooltip", "Show Price Differences", true) }
     private val showStackValuesTooltip = group("Tooltips") { toggle("show_stack_values_tooltip", "Show Stack Values", true) }
     private val showUnitPriceTooltip = group("Tooltips") { toggle("show_unit_price_tooltip", "Show Price per Unit", true) }
+    private val itemValueText = group("Tooltips") {
+        text("item_value_text", "Item Value Text", MarketOverlayLogic.DEFAULT_ITEM_VALUE_TEXT, visibleWhen = { showFlipMarginTooltip.value })
+            .describedAs(PRICE_TEXT_HELP)
+    }
     private val showValueBreakdownTooltip = group("Tooltips") {
         toggle("show_value_breakdown_tooltip", "Show Value Breakdown").describedAs("what each upgrade on an auction item is worth")
     }
@@ -67,16 +71,18 @@ internal object MarketOverlay : Feature(
         val showStackValues = showStackValuesTooltip.value
         val showUnitPrice = showUnitPriceTooltip.value
         val showValueBreakdown = showValueBreakdownTooltip.value
+        val valueText = itemValueText.value
         val previous = overlaySettings
         val current = if (previous == null || previous.highlightDeals != showDeals || previous.underpricedPct != underpriced ||
             previous.overpricedPct != overpriced || previous.highlightOrders != showOrders ||
             previous.ownOrdersOnly != ownOnly || previous.playerName != playerName ||
             previous.showSpread != showSpread || previous.showStackValues != showStackValues ||
-            previous.showUnitPrice != showUnitPrice || previous.showValueBreakdown != showValueBreakdown
+            previous.showUnitPrice != showUnitPrice || previous.showValueBreakdown != showValueBreakdown ||
+            previous.itemValueText != valueText
         ) {
             MarketOverlayLogic.Settings(
                 showDeals, underpriced, overpriced, showOrders, showSpread, showStackValues, showUnitPrice, showValueBreakdown,
-                ownOrdersOnly = ownOnly, playerName = playerName,
+                ownOrdersOnly = ownOnly, playerName = playerName, itemValueText = valueText,
             )
                 .also { overlaySettings = it }
         } else previous
@@ -119,19 +125,22 @@ internal object MarketOverlay : Feature(
         event.lines.add(Component.empty())
         for (line in lines) {
             val text = Component.empty()
-            for (span in line.spans) text.append(Component.literal(span.text).withStyle(span.tone.formatting))
+            for (span in line.spans) text.append(component(span))
             event.lines.add(text)
         }
     }
 
-    private val MarketOverlayLogic.Tone.formatting: ChatFormatting
-        get() = when (this) {
+    private fun component(span: MarketOverlayLogic.TooltipSpan): Component {
+        val color = when (span.tone) {
             MarketOverlayLogic.Tone.LABEL -> ChatFormatting.GRAY
             MarketOverlayLogic.Tone.COINS -> ChatFormatting.GOLD
             MarketOverlayLogic.Tone.CHEAPER -> ChatFormatting.GREEN
             MarketOverlayLogic.Tone.PRICIER -> ChatFormatting.RED
             MarketOverlayLogic.Tone.MUTED -> ChatFormatting.DARK_GRAY
+            MarketOverlayLogic.Tone.FORMATTED -> return formattedLine(span.text)
         }
+        return Component.literal(span.text).withStyle(color)
+    }
 
     private fun analysis(slot: Slot): MarketOverlayLogic.SlotAnalysis {
         val stack = slot.item

@@ -5541,6 +5541,13 @@
                         "x": 8.0,
                         "y": 60.0
                     }
+                },
+                {
+                    "id": "total_text",
+                    "name": "Estimated Value Text",
+                    "kind": "text",
+                    "description": "{price} is the price, use & for colors",
+                    "default": "&7Estimated value: &6{price}"
                 }
             ]
         },
@@ -8467,6 +8474,13 @@
                     "default": true
                 },
                 {
+                    "id": "estimated_value_text",
+                    "name": "Estimated Value Text",
+                    "kind": "text",
+                    "description": "{price} is the price, use & for colors",
+                    "default": "&7estimated value: &6{price}"
+                },
+                {
                     "id": "value_breakdown",
                     "name": "Value Breakdown",
                     "kind": "toggle",
@@ -9300,6 +9314,14 @@
                     "kind": "toggle",
                     "group": "Tooltips",
                     "default": true
+                },
+                {
+                    "id": "item_value_text",
+                    "name": "Item Value Text",
+                    "kind": "text",
+                    "group": "Tooltips",
+                    "description": "{price} is the price, use & for colors",
+                    "default": "&7item value: &6{price} coins"
                 },
                 {
                     "id": "show_value_breakdown_tooltip",

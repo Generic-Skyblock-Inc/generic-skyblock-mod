@@ -40,10 +40,11 @@ internal object EstimatedItemValue : Feature(
     "estimated_item_value", "Estimated Item Value", "value of the hovered item and its upgrades, hold shift to expand", Category.ECONOMY,
 ) {
     private val position = hud("position", "Position", HudBounds(x = 8f, y = 60f))
+    private val totalText = text("total_text", "Estimated Value Text", DEFAULT_TOTAL_TEXT).describedAs(PRICE_TEXT_HELP)
     private var latest: Latest? = null
 
     private class Latest(
-        val item: SkyBlockItemUtil.Metadata, val priceVersion: Long,
+        val item: SkyBlockItemUtil.Metadata, val priceVersion: Long, val totalText: String,
         val compact: List<Component>, val expanded: List<Component>,
     )
 
@@ -104,13 +105,18 @@ internal object EstimatedItemValue : Feature(
     private fun value(stack: ItemStack): Latest {
         val item = SkyBlockItemUtil.metadata(stack)
         val priceVersion = GsmMod.prices.snapshotVersion
-        latest?.takeIf { it.item === item && it.priceVersion == priceVersion }?.let { return it }
+        val template = totalText.value
+        latest?.takeIf { it.item === item && it.priceVersion == priceVersion && it.totalText == template }?.let { return it }
         val repo = NeuRepo.index
         val estimate = ItemValueTooltip.estimate(stack, item)
         fun lines(expanded: Boolean) = estimate?.let { value ->
-            EstimatedItemValueLogic.lines(value, expanded) { ItemValueNames.name(repo, it) }.map(::component)
+            components(EstimatedItemValueLogic.lines(value, expanded) { ItemValueNames.name(repo, it) }, template)
         }.orEmpty()
-        return Latest(item, priceVersion, lines(expanded = false), lines(expanded = true)).also { latest = it }
+        return Latest(item, priceVersion, template, lines(expanded = false), lines(expanded = true)).also { latest = it }
+    }
+
+    private fun components(lines: List<Line>, template: String): List<Component> = lines.mapIndexed { index, line ->
+        if (index == 0) formattedLine(EstimatedItemValueLogic.totalText(template, line.value.orEmpty())) else component(line)
     }
 
     private fun component(line: Line): Component {
@@ -130,11 +136,13 @@ internal object EstimatedItemValue : Feature(
             ValueKind.COSMETIC -> ChatFormatting.YELLOW
         }
 
-    private fun previewLines(): List<Component> = listOf(
+    private fun previewLines(): List<Component> = components(listOf(
         Line("Estimated value", "1.1B"), Line(" Base", "812M", ValueKind.BASE), Line(" Recombobulator", "9M", ValueKind.UPGRADE),
         Line(" Stars 5/5", "10.1M", ValueKind.STARS), Line(" Ability scrolls", "270M", ValueKind.ABILITY),
-    ).map(::component)
+    ), totalText.value)
 }
+
+private const val DEFAULT_TOTAL_TEXT = "&7Estimated value: &6{price}"
 
 internal object EstimatedItemValueLogic {
     private const val GAP = 2f
@@ -147,6 +155,9 @@ internal object EstimatedItemValueLogic {
         return estimateText(estimate, breakdown = true, name, maxDetails = if (expanded) Int.MAX_VALUE else 0)
             .map { (label, value) -> Line(capitalized(label), value, kinds[label]) }
     }
+
+    fun totalText(template: String, total: String): String =
+        fillPrice(template, DEFAULT_TOTAL_TEXT, if (total == NO_PRICE) "&8$total" else total)
 
     private fun capitalized(label: String): String {
         val text = label.trimStart()
