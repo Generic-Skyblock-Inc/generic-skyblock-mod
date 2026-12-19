@@ -10,6 +10,7 @@ internal object PowderChestsLogic {
 
     class Tracker {
         private val chests = linkedMapOf<Position, Long>()
+        private val appeared = linkedMapOf<Position, Long>()
         private val pending = ArrayDeque<Long>()
         private var searchTicksLeft = 0
 
@@ -22,14 +23,21 @@ internal object PowderChestsLogic {
             searchTicksLeft = SEARCH_TICKS
         }
 
+        fun appeared(chest: Position, now: Long) {
+            appeared.values.removeIf { now - it > APPEAR_WINDOW_MS }
+            appeared[chest] = now
+        }
+
         fun tick() {
             if (pending.isNotEmpty() && --searchTicksLeft <= 0) pending.clear()
         }
 
-        fun claim(nearbyChests: Collection<Position>, player: Position): Boolean {
-            if (pending.isEmpty()) return false
-            val chest = nearbyChests.asSequence().filter { it !in chests && distanceSquared(it, player) <= MAX_DISTANCE_SQUARED }
-                .minByOrNull { distanceSquared(it, player) } ?: return false
+        fun claim(player: Position): Boolean {
+            val uncoveredAt = pending.firstOrNull() ?: return false
+            val chest = appeared.filter { (chest, at) ->
+                chest !in chests && uncoveredAt - at <= APPEAR_WINDOW_MS && distanceSquared(chest, player) <= MAX_DISTANCE_SQUARED
+            }.keys.minByOrNull { distanceSquared(it, player) } ?: return false
+            appeared.remove(chest)
             chests[chest] = pending.removeFirst()
             return true
         }
@@ -41,6 +49,7 @@ internal object PowderChestsLogic {
 
         fun clear() {
             chests.clear()
+            appeared.clear()
             pending.clear()
             searchTicksLeft = 0
         }
@@ -113,9 +122,10 @@ internal object PowderChestsLogic {
         return dx * dx + dy * dy + dz * dz
     }
 
-    const val SEARCH_RADIUS = 10
+    private const val SEARCH_RADIUS = 10
     private const val MAX_DISTANCE_SQUARED = SEARCH_RADIUS * SEARCH_RADIUS
     private const val SEARCH_TICKS = 40
+    private const val APPEAR_WINDOW_MS = 2_000L
     private const val CHEST_LIFETIME_MS = 60_000L
     private const val MAX_LOCKS = 5
     private const val SPARK_LIFETIME_MS = 250L

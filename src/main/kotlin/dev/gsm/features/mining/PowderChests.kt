@@ -1,6 +1,7 @@
 package dev.gsm.features.mining
 
 import dev.gsm.GsmMod
+import dev.gsm.core.event.BlockUpdateEvent
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ParticlePacketTap
@@ -15,6 +16,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
@@ -53,6 +55,9 @@ internal object PowderChests : Feature(
                 lockPicks.restart()
             }
         }
+        listen<BlockUpdateEvent>(GsmMod.events) { event ->
+            if (event.newState.`is`(Blocks.CHEST) && !event.oldState.`is`(Blocks.CHEST)) tracker.appeared(position(event.pos), nowMs())
+        }
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<ClientTickEvent>(GsmMod.events) { event ->
             val level = event.client.level ?: return@listen
@@ -60,7 +65,7 @@ internal object PowderChests : Feature(
             if (lockPickHelper.value) startParticleTap(event.client, level) else stopParticleTap()
             tracker.tick()
             var changed = false
-            if (tracker.searching) changed = tracker.claim(nearbyChests(level, player.blockPosition()), position(player.blockPosition()))
+            if (tracker.searching) changed = tracker.claim(position(player.blockPosition()))
             if (++ticks % PRUNE_INTERVAL == 0) {
                 val now = nowMs()
                 changed = tracker.prune { tracker.timeLeft(it, now) != null && isChest(level, it) } || changed
@@ -76,7 +81,7 @@ internal object PowderChests : Feature(
             val progress = target?.let { lockPicks.progress() }
             val now = nowMs()
             val camera = WorldRenderUtil.cameraPos(event.context)
-            WorldRenderUtil.drawGizmos(event.context) {
+            WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
                 for (chest in chests) {
                     WorldRenderUtil.emitBlockBox(this, chest.x, chest.y, chest.z, argb, ColorUtil.withAlpha(argb, 0x30))
                     val left = if (chestTimer.value) tracker.timeLeft(chest, now) else null
@@ -85,11 +90,13 @@ internal object PowderChests : Feature(
                             "${(left + 999) / 1000}s", timerColor(left))
                     }
                 }
-                if (spot != null) {
-                    WorldRenderUtil.emitBox(this, AABB.ofSize(spot, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE), argb, argb)
-                }
                 if (target != null && progress != null) {
                     WorldRenderUtil.emitDistanceText(this, camera, target.x + 0.5, target.y + 1.5, target.z + 0.5, progress, argb)
+                }
+            }
+            if (spot != null) {
+                WorldRenderUtil.drawGizmos(event.context) {
+                    WorldRenderUtil.emitBox(this, AABB.ofSize(spot, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE), argb, argb)
                 }
             }
         }
@@ -131,12 +138,6 @@ internal object PowderChests : Feature(
     }
 
     private fun stopParticleTap() = particleTap.detach()
-
-    private fun nearbyChests(level: ClientLevel, center: BlockPos): List<Position> {
-        val radius = PowderChestsLogic.SEARCH_RADIUS
-        return BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))
-            .mapNotNull { pos -> if (level.getBlockState(pos).`is`(Blocks.CHEST)) position(pos) else null }
-    }
 
     private fun isChest(level: ClientLevel, chest: Position): Boolean {
         val pos = BlockPos(chest.x, chest.y, chest.z)
