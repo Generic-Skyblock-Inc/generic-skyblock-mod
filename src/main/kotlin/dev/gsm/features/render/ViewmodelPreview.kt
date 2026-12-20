@@ -14,8 +14,10 @@ import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.state.gui.BlitRenderState
 import net.minecraft.client.renderer.state.gui.GuiRenderState
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.util.ARGB
 import net.minecraft.util.Util
+import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import kotlin.math.ceil
@@ -31,11 +33,11 @@ import com.mojang.blaze3d.textures.GpuTextureView
 //?}
 
 internal object ViewmodelPreview {
-    private enum class Sample(val label: String, val stack: ItemStack?) {
+    private enum class Sample(val label: String, val item: Item?) {
         HELD("Held", null),
-        SWORD("Sword", ItemStack(Items.DIAMOND_SWORD)),
-        BOW("Bow", ItemStack(Items.BOW)),
-        ROD("Rod", ItemStack(Items.FISHING_ROD)),
+        SWORD("Sword", Items.DIAMOND_SWORD),
+        BOW("Bow", Items.BOW),
+        ROD("Rod", Items.FISHING_ROD),
     }
 
     private class Button(val box: UiRect, val press: () -> Unit)
@@ -78,7 +80,10 @@ internal object ViewmodelPreview {
     }
 
     @JvmStatic
-    fun stack(held: ItemStack): ItemStack = sample.stack ?: held
+    fun stack(held: ItemStack): ItemStack {
+        val item = sample.item?.let(BuiltInRegistries.ITEM::wrapAsHolder) ?: return held
+        return if (item.areComponentsBound()) ItemStack(item) else held
+    }
 
     @JvmStatic
     fun attack(): Float =
