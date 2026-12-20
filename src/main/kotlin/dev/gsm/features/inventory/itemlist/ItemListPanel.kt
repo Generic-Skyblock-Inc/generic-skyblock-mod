@@ -5,6 +5,8 @@ import com.mojang.blaze3d.platform.cursor.CursorTypes
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.inventory.ContainerSearchState
+import dev.gsm.features.inventory.SearchField
+import dev.gsm.features.inventory.SearchFieldLook
 import dev.gsm.features.inventory.SearchFocus
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
@@ -433,30 +435,11 @@ internal class ItemListPanel(
     }
 
     private fun drawSearch(graphics: GuiGraphicsExtractor, layout: PanelLayout, matches: Int) {
-        val font = Minecraft.getInstance().font
-        val left = layout.x + ItemListLogic.PADDING
-        val right = layout.x + layout.width - ItemListLogic.PADDING
-        val top = layout.searchY
-        RoundedBoxes.outlined(graphics, left, top, right, top + ItemListLogic.SEARCH_HEIGHT, UiTheme.input,
-            if (search.active) UiTheme.accent else UiTheme.edge, RoundedBoxes.CONTROL_RADIUS)
-        val prompt = search.query.isEmpty()
-        val count = if (layout.columns > 2) matches.toString() else ""
-        val textWidth = (right - left - 6 - if (count.isEmpty()) 0 else font.width(count) + 4).coerceAtLeast(0)
-        val query = search.query
-        val beforeCaret = query.substring(0, search.caret)
-        val start = if (search.active) search.caret - font.plainSubstrByWidth(beforeCaret, (textWidth - 1).coerceAtLeast(0), true).length else 0
-        val text = font.plainSubstrByWidth(if (prompt) "search items" else query.substring(start), textWidth)
-        val textY = top + (ItemListLogic.SEARCH_HEIGHT - font.lineHeight) / 2 + 1
-        fun position(index: Int) = left + 3 + font.width(text.substring(0, (index - start).coerceIn(0, text.length)))
-        if (search.active && search.selectionStart != search.selectionEnd) {
-            graphics.fill(position(search.selectionStart), textY - 1, position(search.selectionEnd), textY + font.lineHeight, UiTheme.selected)
-        }
-        graphics.text(font, text, left + 3, textY, if (prompt) UiTheme.muted else UiTheme.text, false)
-        graphics.text(font, count, right - 3 - font.width(count), textY, UiTheme.muted, false)
-        if (search.active) {
-            val caret = position(search.caret)
-            graphics.fill(caret, textY - 1, caret + 1, textY + font.lineHeight, UiTheme.accent)
-        }
+        SearchField.draw(
+            graphics, layout.x + ItemListLogic.PADDING, layout.searchY, layout.width - 2 * ItemListLogic.PADDING, ItemListLogic.SEARCH_HEIGHT,
+            SearchFieldLook(search, if (layout.columns > 2) matches.toString() else ""),
+            UiTheme.input, UiTheme.edge, RoundedBoxes.CONTROL_RADIUS, inset = 3,
+        )
     }
 
     private companion object {

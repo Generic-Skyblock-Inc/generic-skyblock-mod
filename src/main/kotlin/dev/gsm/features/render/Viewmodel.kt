@@ -103,10 +103,23 @@ internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and
     @JvmStatic
     fun usesOldRod(): Boolean = enabled && oldRodPosition.value
 
+    private var previewBlocking: Boolean? = null
+
+    fun canSwordBlock(stack: ItemStack): Boolean = enabled && swordBlock.value && stack.`is`(ItemTags.SWORDS)
+
+    fun drawPreview(blocking: Boolean, draw: () -> Unit) {
+        previewBlocking = blocking
+        try {
+            draw()
+        } finally {
+            previewBlocking = null
+        }
+    }
+
     @JvmStatic
     fun isSwordBlocking(hand: InteractionHand, stack: ItemStack): Boolean {
-        if (!enabled || !swordBlock.value || hand != InteractionHand.MAIN_HAND) return false
-        if (!stack.`is`(ItemTags.SWORDS)) return false
+        if (hand != InteractionHand.MAIN_HAND || !canSwordBlock(stack)) return false
+        previewBlocking?.let { return it }
         val client: Minecraft? = Minecraft.getInstance()
         val player = client?.player ?: return false
         return client.gui.screen() == null && client.options.keyUse.isDown && !player.isUsingItem
@@ -133,4 +146,14 @@ internal object ViewmodelLogic {
         val safeSpeed = speedMultiplier.coerceIn(0.25, 2.5)
         return Math.round(baseTicks / safeSpeed).toInt().coerceAtLeast(1)
     }
+
+    fun previewSwing(millis: Long, swingTicks: Int): Float {
+        val swingMillis = swingTicks * 50L
+        val elapsed = Math.floorMod(millis, swingMillis + PREVIEW_SWING_PAUSE_MILLIS)
+        return if (elapsed < swingMillis) elapsed / swingMillis.toFloat() else 0f
+    }
+
+    fun previewCrop(pictureAspect: Float, screenAspect: Float): Float = (screenAspect / pictureAspect).coerceAtMost(1f)
+
+    private const val PREVIEW_SWING_PAUSE_MILLIS = 450L
 }

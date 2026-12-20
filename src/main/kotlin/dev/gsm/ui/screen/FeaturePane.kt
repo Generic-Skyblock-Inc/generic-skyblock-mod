@@ -19,13 +19,14 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
     private var current: Feature? = null
     private var reset = UiRect(0f, 0f, 0f, 0f)
     private var body = reset
+    private var revealMatch = false
     val hasActivePopup: Boolean get() = controls.hasPopup
     val dragging get() = controls.dragging
 
     fun draw(
         draw: UiDraw,
         feature: Feature,
-        settings: List<SettingEntry>,
+        matches: List<SettingEntry>,
         area: UiRect,
         screen: UiRect,
         seconds: Float,
@@ -33,7 +34,7 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
     ) {
         if (current !== feature) {
             finish()
-            scroll.reset()
+            resetScroll()
             current = feature
         }
         val layout = featurePaneLayout(area)
@@ -43,18 +44,17 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
         val rowWidth = layout.rowWidth
         draw.withHoverSuppressed(controls.hasPopup) {
             body = layout.body
-            val visible = feature.settings.filterTo(mutableSetOf()) { it.visibleWhen() }
-            val shown = settings.filter(visible::contains)
+            val shown = feature.settings.filter { it.visibleWhen() }
             val groups = shown.groupBy(SettingEntry::group)
             val heights = shown.associateWith { controls.height(it, rowWidth) }
-            val hidden = visible.size - shown.size
-            val noteHeight = if (shown.isEmpty() || hidden > 0) NOTE_HEIGHT else 0f
+            val noteHeight = if (shown.isEmpty()) NOTE_HEIGHT else 0f
             val resetHeight = if (feature.settings.isNotEmpty()) RESET_ROW_HEIGHT else 0f
             val contentHeight = resetHeight + noteHeight + groups.entries.sumOf { (group, entries) ->
                 (if (group == null) 0.0 else GROUP_HEIGHT.toDouble()) + entries.sumOf { checkNotNull(heights[it]).toDouble() } +
                     CARD_INSET * 2 + FEATURE_CARD_GAP
             }.toFloat()
-            var y = body.y - scroll.layout(body, contentHeight, seconds, trackInset = layout.trackInset)
+            val contentTop = body.y - scroll.layout(body, contentHeight, seconds, trackInset = layout.trackInset)
+            var y = contentTop
             controls.begin(body, screen)
             draw.clipped(body) {
                 for ((group, entries) in groups) {
@@ -67,25 +67,29 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
                     y += CARD_INSET
                     for (entry in entries) {
                         val height = checkNotNull(heights[entry])
-                        controls.row(draw, entry, UiRect(inner, y, rowWidth, height), seconds)
+                        val row = UiRect(inner, y, rowWidth, height)
+                        if (entry in matches) {
+                            draw.fill(SettingControls.rowSurface(row), UiTheme.accent(MATCH_TINT), UiTheme.controlRadius)
+                            if (revealMatch) {
+                                revealMatch = false
+                                scroll.reveal(row.y - contentTop - GROUP_HEIGHT, row.bottom - contentTop + GROUP_HEIGHT)
+                            }
+                        }
+                        controls.row(draw, entry, row, seconds)
                         y += height
                         if (entry !== entries.last()) draw.divider(inner, inner + rowWidth, y)
                     }
                     y += CARD_INSET + FEATURE_CARD_GAP
                 }
                 if (noteHeight > 0f) {
-                    val note = when {
-                        hidden > 0 && shown.isEmpty() -> "no settings match"
-                        hidden > 0 -> "$hidden more hidden by the search"
-                        else -> "no settings"
-                    }
-                    draw.text(note, left + 2, y + NOTE_HEIGHT / 2 - 2, UiTheme.muted, maxWidth = cardWidth)
+                    draw.text("no settings", left + 2, y + NOTE_HEIGHT / 2 - 2, UiTheme.muted, maxWidth = cardWidth)
                     y += NOTE_HEIGHT
                 }
                 val resetWidth = minOf(cardWidth, SkijaFonts.measureWidth(RESET_LABEL, UiTheme.bodySize) + 28)
                 reset = UiRect(left, y + 4, resetWidth, UiTheme.controlHeight)
                 if (feature.settings.isNotEmpty()) draw.button(reset, RESET_LABEL)
             }
+            revealMatch = false
             scroll.draw(draw)
         }
         if (drawOverlay) overlay(draw)
@@ -122,7 +126,10 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
         scroll.release()
     }
 
-    fun resetScroll() = scroll.reset()
+    fun resetScroll() {
+        scroll.reset()
+        revealMatch = true
+    }
 
     companion object {
         const val PADDING = 18f
@@ -131,6 +138,7 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
         private const val GROUP_HEIGHT = 30f
         private const val NOTE_HEIGHT = 30f
         private const val CARD_INSET = 4f
+        private const val MATCH_TINT = 0x26
     }
 }
 

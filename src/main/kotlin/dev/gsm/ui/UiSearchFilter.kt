@@ -27,11 +27,6 @@ internal object UiSearchFilter {
         return candidates(features, terms).map(Candidate::feature)
     }
 
-    fun settings(feature: Feature, query: String): List<SettingEntry> = settings(feature, terms(query))
-
-    fun settings(feature: Feature, terms: List<String>): List<SettingEntry> =
-        matchingSettings(feature, settingTerms(feature, terms))
-
     fun matchedSettings(feature: Feature, query: String): List<SettingEntry> {
         val remaining = settingTerms(feature, terms(query))
         return if (remaining.isEmpty()) emptyList() else matchingSettings(feature, remaining)
@@ -60,7 +55,7 @@ internal object UiSearchFilter {
     }
 
     private fun matchingSettings(feature: Feature, terms: List<String>): List<SettingEntry> =
-        if (terms.isEmpty()) feature.settings.toList() else feature.settings.filter { settingFields(it).matches(terms) }
+        feature.settings.filter { settingFields(it).matches(terms) }
 
     private fun settingTerms(feature: Feature, terms: List<String>): List<String> {
         if (terms.isEmpty()) return emptyList()

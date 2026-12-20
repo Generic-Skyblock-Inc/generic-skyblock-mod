@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.gsm.features.render.Viewmodel;
+import dev.gsm.features.render.ViewmodelPreview;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -16,9 +17,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //? if >=26.3 {
-/*import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
+/*import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
 *///?} else {
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
@@ -36,6 +41,36 @@ abstract class ViewmodelMixin {
 
     //? if >=26.3 {
     /*@WrapOperation(
+        method = "submitHandsWithItems",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
+            ordinal = 0
+        )
+    )
+    private void gsm$previewHand(
+        FirstPersonHandsAndItemsRenderer renderer, PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state,
+        float partialTicks, float xRot, InteractionHand hand, float attack, ItemStack itemStack, float inverseArmHeight,
+        PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, Operation<Void> original
+    ) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || !ViewmodelPreview.showing()) {
+            original.call(renderer, playerState, state, partialTicks, xRot, hand, attack, itemStack, inverseArmHeight, poseStack, submitNodeCollector, lightCoords);
+            return;
+        }
+        ItemStack shown = ViewmodelPreview.stack(itemStack);
+        playerState.avatarRenderState.currentSwing = new LivingEntity.SwingDescription(hand, shown.getAttackAnimation(), ViewmodelPreview.VANILLA_SWING_TICKS);
+        if (shown != itemStack) {
+            ItemDisplayContext context = gsm$isRightArm(playerState.avatarRenderState.mainArm, hand)
+                ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+            Minecraft.getInstance().getItemModelResolver().updateForLiving(state.mainHandRenderState, shown, context, player);
+        }
+        ViewmodelPreview.submitHand(() -> original.call(
+            renderer, playerState, state, partialTicks, xRot, hand, ViewmodelPreview.attack(), shown, 0f, poseStack, submitNodeCollector, lightCoords
+        ));
+    }
+
+    @WrapOperation(
         method = "submitHandsWithItems",
         at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V")
     )
@@ -92,6 +127,28 @@ abstract class ViewmodelMixin {
         gsm$scaleFist(poseStack);
     }
     *///?} else {
+    @WrapOperation(
+        method = "submitHandsWithItems",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;submitArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
+            ordinal = 0
+        )
+    )
+    private void gsm$previewHand(
+        ItemInHandRenderer renderer, AbstractClientPlayer player, float frameInterp, float xRot, InteractionHand hand, float attack,
+        ItemStack itemStack, float inverseArmHeight, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords,
+        Operation<Void> original
+    ) {
+        if (!ViewmodelPreview.showing()) {
+            original.call(renderer, player, frameInterp, xRot, hand, attack, itemStack, inverseArmHeight, poseStack, submitNodeCollector, lightCoords);
+            return;
+        }
+        ViewmodelPreview.submitHand(() -> original.call(
+            renderer, player, frameInterp, xRot, hand, ViewmodelPreview.attack(), ViewmodelPreview.stack(itemStack), 0f, poseStack, submitNodeCollector, lightCoords
+        ));
+    }
+
     @WrapOperation(
         method = "submitHandsWithItems",
         at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionfc;)V")

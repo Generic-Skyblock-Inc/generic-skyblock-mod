@@ -1,7 +1,6 @@
 package dev.gsm.features.inventory
 
 import com.mojang.blaze3d.platform.InputConstants
-import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
@@ -20,11 +19,7 @@ import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
-import dev.gsm.ui.skija.SkijaFonts
-import dev.gsm.ui.skija.SkijaNatives
-import dev.gsm.ui.skija.SkijaSurface
-import dev.gsm.ui.skija.UiDraw
-import dev.gsm.ui.skija.UiRect
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.ContainerPanelBounds
@@ -47,11 +42,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.item.ItemStack
-import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal object ContainerSearchBar {
-    const val WIDTH = 176
+    const val WIDTH = StorageLayout.PANEL_WIDTH
     const val HEIGHT = 16
     val size = HudSize(WIDTH.toFloat(), HEIGHT.toFloat())
     val defaultBounds = HudBounds(y = -2f, anchor = HudAnchor.BOTTOM_CENTER)
@@ -73,10 +68,6 @@ internal object ContainerSearch : Feature(
     "container_search", "Container Search", "search inventory and item list", Category.INVENTORY,
     defaultEnabled = true,
 ) {
-    private const val UNITS_PER_GUI = UiTheme.controlHeight / ContainerSearchBar.HEIGHT
-    private const val SURFACE_PADDING = 2f
-    private const val FOCUS_RING = 2.5f
-
     private val dimNonMatches = toggle("dim_non_matches", "Dim Non Matches", true)
     private val searchLore = toggle("search_lore", "Search Lore", true)
     private val searchPlayerInventory = toggle("search_player_inventory", "Search Player Inventory", true)
@@ -88,20 +79,8 @@ internal object ContainerSearch : Feature(
     private val state = ContainerSearchState(SearchFocus.containers) { listener, focused ->
         Minecraft.getInstance().onTextInputFocusChange(listener, focused)
     }
-    private val surface = SkijaSurface("container-search")
-    private var raster: BarRaster? = null
     private var currentScreen: Screen? = null
     private var shownBar: HudRect? = null
-
-    private data class BarLook(
-        val query: String, val active: Boolean, val badge: String, val caret: Int = 0,
-        val selectionStart: Int = 0, val selectionEnd: Int = 0,
-    )
-
-    private data class BarRaster(
-        val look: BarLook, val pixelWidth: Int, val pixelHeight: Int, val pixelsPerGui: Float, val accent: Int,
-        val fontGeneration: Long,
-    )
 
     init {
         GsmMod.events.subscribe<ContainerRenderEvent>(priority = -130, enabledCheck = { enabled }, handler = ::render)
@@ -131,19 +110,16 @@ internal object ContainerSearch : Feature(
             if (searchesIn(screen)) bindInput(screen)
         }
         HudManager.registerCustomHud(this, bar) { preview ->
-            if (!preview || !SkijaNatives.isReady) return@registerCustomHud null
+            if (!preview) return@registerCustomHud null
             HudContent(emptyList(), ContainerSearchBar.size) { graphics, rect, scale, _ ->
-                drawBar(graphics, rect, scale, BarLook(query = "", active = false, badge = keyHint()))
+                drawBar(graphics, rect, scale, SearchFieldLook(query = "", active = false, badge = keyHint()))
             }
         }
-        CoreShutdown.onStop { surface.close() }
     }
 
     override fun onDisable() {
         state.reset(keepQuery = false)
         shownBar = null
-        raster = null
-        surface.close()
     }
 
     @JvmStatic
@@ -155,7 +131,7 @@ internal object ContainerSearch : Feature(
 
     internal val searchesLore: Boolean get() = searchLore.value
 
-    internal fun sharedState(): ContainerSearchState? = if (enabled && SkijaNatives.isReady) state else null
+    internal fun sharedState(): ContainerSearchState? = if (enabled) state else null
 
     internal fun matches(stack: ItemStack): Boolean {
         val item = SkyBlockItemUtil.metadata(stack)
@@ -163,13 +139,13 @@ internal object ContainerSearch : Feature(
     }
 
     internal fun storageBarRect(screen: AbstractContainerScreen<*>): HudRect? {
-        if (!enabled || !SkijaNatives.isReady) return null
+        if (!enabled) return null
         val preferred = ContainerSearchBar.rect(bar.bounds, viewport(screen))
         return ContainerSearchBar.place(preferred, screen.width, screen.height, emptyList())
     }
 
     internal fun recipeBarRect(screen: Screen, occupied: List<ContainerPanelBounds> = emptyList()): HudRect? {
-        if (!enabled || !SkijaNatives.isReady) return null
+        if (!enabled) return null
         val preferred = ContainerSearchBar.rect(bar.bounds, viewport(screen))
         return ContainerSearchBar.place(preferred, screen.width, screen.height, occupied)
     }
@@ -189,11 +165,7 @@ internal object ContainerSearch : Feature(
             state.active -> ""
             else -> keyHint()
         }
-        val look = BarLook(state.query, state.active, badge, state.caret, state.selectionStart, state.selectionEnd)
-        if (!drawBar(graphics, rect, bar.bounds.scale, look)) {
-            state.setFocused(false)
-            return null
-        }
+        drawBar(graphics, rect, bar.bounds.scale, SearchFieldLook(state, badge))
         shownBar = rect
         return ContainerSearchBar.bounds(rect)
     }
@@ -300,13 +272,9 @@ internal object ContainerSearch : Feature(
             state.active -> ""
             else -> keyHint()
         }
-        val look = BarLook(state.query, state.active, badge, state.caret, state.selectionStart, state.selectionEnd)
-        if (drawBar(graphics, rect, bounds.scale, look)) {
-            shownBar = rect
-            reserveOverlayBounds(screen, ContainerSearchBar.bounds(rect))
-        } else {
-            state.setFocused(false)
-        }
+        drawBar(graphics, rect, bounds.scale, SearchFieldLook(state, badge))
+        shownBar = rect
+        reserveOverlayBounds(screen, ContainerSearchBar.bounds(rect))
     }
 
     private fun keyHint(): String =
@@ -324,70 +292,18 @@ internal object ContainerSearch : Feature(
 
     private fun mathBadge(query: String): String? = mathResult(query)?.let { "= $it" }
 
-    private fun drawBar(graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, look: BarLook): Boolean {
-        if (!SkijaNatives.isReady) return false
-        val window = Minecraft.getInstance().window
-        val guiScale = window.guiScale
-        val pixelsPerGui = guiScale * scale
-        if (pixelsPerGui <= 0 || !pixelsPerGui.isFinite() || window.width <= 0 || window.height <= 0) return false
-        val pixelWidth = ceil((ContainerSearchBar.WIDTH + 2 * SURFACE_PADDING) * pixelsPerGui).toInt().coerceIn(1, window.width)
-        val pixelHeight = ceil((ContainerSearchBar.HEIGHT + 2 * SURFACE_PADDING) * pixelsPerGui).toInt().coerceIn(1, window.height)
-        val next = BarRaster(
-            look, pixelWidth, pixelHeight, pixelsPerGui, UiTheme.accent,
-            SkijaFonts.generation,
-        )
-        if (next != raster) {
-            surface.update(pixelWidth, pixelHeight) { canvas ->
-                canvas.scale(pixelsPerGui, pixelsPerGui)
-                canvas.translate(SURFACE_PADDING, SURFACE_PADDING)
-                canvas.scale(1 / UNITS_PER_GUI, 1 / UNITS_PER_GUI)
-                drawPill(UiDraw(canvas, 0f, 0f, pixelsPerUnit = pixelsPerGui / UNITS_PER_GUI), look)
-            }
-            raster = next
+    private fun drawBar(graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, look: SearchFieldLook) {
+        val pose = graphics.pose()
+        pose.pushMatrix()
+        try {
+            pose.translate(floor(rect.x), floor(rect.y))
+            pose.scale(scale, scale)
+            SearchField.draw(
+                graphics, 0, 0, ContainerSearchBar.WIDTH, ContainerSearchBar.HEIGHT, look,
+                UiTheme.panel, UiTheme.outline, RoundedBoxes.PANEL_RADIUS, StorageLayout.PADDING,
+            )
+        } finally {
+            pose.popMatrix()
         }
-        val padding = SURFACE_PADDING * scale
-        surface.blit(graphics, snapToPixel(rect.x - padding, guiScale), snapToPixel(rect.y - padding, guiScale), guiScale)
-        return true
-    }
-
-    private fun snapToPixel(value: Float, guiScale: Int): Float = (value * guiScale).roundToInt().toFloat() / guiScale
-
-    private fun drawPill(draw: UiDraw, look: BarLook) {
-        val box = UiRect(0f, 0f, ContainerSearchBar.WIDTH * UNITS_PER_GUI, UiTheme.controlHeight)
-        val radius = box.h / 2
-        if (look.active) draw.fill(box.inset(-FOCUS_RING), UiTheme.accent(0x40), radius + FOCUS_RING)
-        draw.outlined(box, UiTheme.input, if (look.active) UiTheme.accent else UiTheme.outline, radius)
-        draw.search(box.x + 16, box.cy, if (look.active) UiTheme.accent else UiTheme.secondary)
-
-        var contentRight = box.right - 12
-        if (look.badge.isNotEmpty()) {
-            val badgeWidth = SkijaFonts.measureWidth(look.badge, UiTheme.smallSize) + 16
-            val badge = UiRect(box.right - 5 - badgeWidth, box.y + 5, badgeWidth, box.h - 10)
-            draw.fill(badge, UiTheme.raised, badge.h / 2)
-            draw.text(look.badge, badge.x + 8, badge.cy, UiTheme.secondary, UiTheme.smallSize)
-            contentRight = badge.x - 6
-        }
-        val content = UiRect(box.x + 30, box.y, (contentRight - box.x - 30).coerceAtLeast(0f), box.h)
-        if (look.query.isEmpty()) {
-            draw.text("search items", content.x, content.cy, UiTheme.muted, maxWidth = content.w)
-            if (look.active) drawCaret(draw, content.x - 1, content.cy)
-            return
-        }
-        fun advance(at: Int) = SkijaFonts.measureWidth(look.query.substring(0, at), UiTheme.bodySize)
-        val caretX = if (look.active) advance(look.caret) else 0f
-        val shift = (caretX - content.w + 2).coerceAtLeast(0f)
-        draw.clipped(content) {
-            if (look.active && look.selectionStart < look.selectionEnd) {
-                val start = advance(look.selectionStart)
-                val end = advance(look.selectionEnd)
-                draw.fill(UiRect(content.x + start - shift, content.cy - 8, end - start, 16f), UiTheme.pressed)
-            }
-            draw.text(look.query, content.x - shift, content.cy, maxWidth = if (look.active) Float.POSITIVE_INFINITY else content.w)
-            if (look.active) drawCaret(draw, content.x - shift + caretX, content.cy)
-        }
-    }
-
-    private fun drawCaret(draw: UiDraw, x: Float, cy: Float) {
-        draw.fill(UiRect(x, cy - 7, 1.5f, 14f), UiTheme.accent)
     }
 }
