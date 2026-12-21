@@ -164,15 +164,24 @@ jobs:
                   return None
               return name
 
+          version_bump = re.compile(r"^bump version to \d+\.\d+\.\d+$", re.IGNORECASE)
+
           log = subprocess.check_output(
               ["git", "log", "-z", "--no-merges",
-               "--format=%s%x00%an%x00%ae%x00%(trailers:key=Co-Authored-By,valueonly,unfold)",
+               "--format=%s%x00%b%x00%an%x00%ae%x00%(trailers:key=Co-Authored-By,valueonly,unfold)",
                sys.argv[1], "--"],
               encoding="utf-8", errors="replace",
           )
           parts = log.split("\0")[:-1]
-          for i in range(0, len(parts) - 3, 4):
-              subject, author, email, trailers = parts[i:i + 4]
+          bump_notes = []
+          entries = []
+          for i in range(0, len(parts) - 4, 5):
+              subject, body, author, email, trailers = parts[i:i + 5]
+              body_lines = [line.rstrip() for line in body.splitlines() if line.strip() and not line.lower().startswith("co-authored-by:")]
+              if version_bump.match(subject.strip()):
+                  if body_lines:
+                      bump_notes.extend(body_lines)
+                  continue
               people = {}
               name = contributor(author, email)
               if name:
@@ -185,7 +194,15 @@ jobs:
                           people.setdefault(co.casefold(), co)
               names = [escape_md(n) for n in people.values()]
               credit = f" (by {', '.join(names)})" if names else ""
-              print(f"- {escape_md(subject)}{credit}")
+              entries.append(f"- {escape_md(subject)}{credit}")
+              for line in body_lines:
+                  stripped = line.lstrip()
+                  if stripped.startswith(("- ", "* ")):
+                      entries.append(f"  - {escape_md(stripped[2:].strip())}")
+          if bump_notes:
+              print("\n".join(bump_notes))
+          else:
+              print("\n".join(entries))
           PY
           if [[ ! -s "$notes" ]]; then
             printf 'Release %s.\n' "$TAG" > "$notes"
