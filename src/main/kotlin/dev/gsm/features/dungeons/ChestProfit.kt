@@ -41,7 +41,7 @@ internal object ChestProfit : Feature(
     ).describedAs("price for items not on bazaar")
     private val rerollHelper = group("Kismet") { toggle("reroll_helper", "Reroll Helper", true) }
     private val expectedRerollProfit = group("Kismet") {
-        slider("expected_reroll_profit", "Expected Reroll Profit", 5.0, 0.0..500.0)
+        slider("expected_reroll_profit", "Expected Reroll Profit", 5.0, 0.0..500.0, visibleWhen = { rerollHelper.value })
             .describedAs("average profit of a fresh roll in millions")
     }
 

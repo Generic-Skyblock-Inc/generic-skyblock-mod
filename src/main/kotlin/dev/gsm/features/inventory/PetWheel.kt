@@ -70,15 +70,16 @@ internal object PetWheel : Feature(
     private data class PetInfoUuid(val uuid: String? = null)
 
     init {
-        listen<TabListUpdateEvent>(GsmMod.events) { profiles.tab(it.lines)?.let(::changeProfile) }
-        listen<ChatMessageEvent>(GsmMod.events) { event ->
+        GsmMod.events.subscribe<TabListUpdateEvent> { profiles.tab(it.lines)?.let(::changeProfile) }
+        GsmMod.events.subscribe<ChatMessageEvent> { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) profiles.chat(event.plain)?.let(::changeProfile)
         }
-        listen<WorldChangeEvent>(GsmMod.events) {
+        GsmMod.events.subscribe<WorldChangeEvent> {
             profiles.worldChanged()
             selection = null
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
+            profiles.clear()
             profile = null
             loaded = null
             selection = null

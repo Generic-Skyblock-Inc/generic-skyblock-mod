@@ -14,6 +14,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 
@@ -22,10 +23,13 @@ internal object BobberTimer : Feature(
     "bobber_timer", "Bobber Timer", "cast timer and bite alerts", Category.FISHING,
 ) {
     private val timer = toggle("bobber_timer", "Timer", true)
-    private val startOnLiquid = toggle("start_on_liquid", "Start When Bobber Lands")
+    private val startOnLiquid = toggle("start_on_liquid", "Start When Bobber Lands") { timer.value }
     private val biteTitle = toggle("bite_title", "Title on Bite")
     private val biteSound = toggle("bite_sound", "Sound on Bite")
-    private val display = hud("bobber_hud", "Bobber", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("bobber: 12.4s", "fish: !!!"))
+    private val display = hud(
+        "bobber_hud", "Bobber", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
+        listOf("bobber: 12.4s", "fish: !!!"), toggle = timer,
+    )
 
     private val bobber = BobberWatch()
 
@@ -47,7 +51,7 @@ internal object BobberTimer : Feature(
         val update = bobber.update(hook?.id, cue, now)
         if (OwnBobber.inLiquid(hook)) bobber.landed(now)
         if (!update.bite) return
-        if (biteTitle.value) ClientFeedback.sendTitle("!!!", stay = 15)
+        if (biteTitle.value) ClientFeedback.sendTitle("!!!", "", ChatFormatting.RED, fadeIn = 0, stay = 20, fadeOut = 5)
         if (biteSound.value) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 2f)
     }
 

@@ -17,6 +17,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
@@ -25,6 +26,7 @@ import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.multiplayer.ClientLevel
@@ -44,17 +46,32 @@ internal object PickaxeAbility : Feature(
         SkyBlockIsland.GOLD_MINE, SkyBlockIsland.DEEP_CAVERNS, SkyBlockIsland.THE_END, SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.SPIDERS_DEN,
     ),
 ) {
-    private val alert = toggle("ready_alert", "Ready Alert", true)
-    private val display = hud("cooldown", "Pickaxe Cooldown", HudBounds(x = -8f, y = 98f, anchor = HudAnchor.TOP_RIGHT))
-    private val fuelDisplay = hud("drill_fuel", "Drill Fuel", HudBounds(x = -8f, y = 112f, anchor = HudAnchor.TOP_RIGHT))
-    private val pickobulusPreview = toggle("pickobulus_preview", "Pickobulus Range Preview")
-    private val precisionMining = toggle("precision_mining", "Highlight Precision Mining Spot")
-    private val crosshairCooldown = toggle("crosshair_cooldown", "Cooldown Bar Under Crosshair")
-    private val crosshairColor = color("crosshair_color", "Crosshair Bar Color", 0xFFBB362C.toInt())
-    private val fuelBar = toggle("fuel_bar", "Drill Fuel as Durability Bar", true)
+    private val alert = group(ALERTS) { toggle("ready_alert", "Ready Alert", true) }
+    private val cooldownHud = group(HUD) { toggle("cooldown_hud", "Cooldown HUD", false) }
+    private val display = group(HUD) {
+        hud("cooldown", "Pickaxe Cooldown", HudBounds(x = -8f, y = 98f, anchor = HudAnchor.TOP_RIGHT), toggle = cooldownHud)
+    }
+    private val fuelHud = group(HUD) { toggle("drill_fuel_hud", "Drill Fuel HUD", false) }
+    private val fuelDisplay = group(HUD) {
+        hud("drill_fuel", "Drill Fuel", HudBounds(x = -8f, y = 112f, anchor = HudAnchor.TOP_RIGHT), toggle = fuelHud)
+    }
+    private val crosshairCooldown = group(HUD) { toggle("crosshair_cooldown", "Cooldown Bar Under Crosshair") }
+    private val crosshairColor = group(HUD) {
+        color("crosshair_color", "Crosshair Bar Color", 0xFFBB362C.toInt(), visibleWhen = { crosshairCooldown.value })
+    }
+    private val fuelBar = group(TOOLS) { toggle("fuel_bar", "Drill Fuel as Durability Bar", true) }
+    private val pickobulusPreview = group(TOOLS) {
+        toggle("pickobulus_preview", "Pickobulus Range Preview").describedAs("boxes the blast radius when pickobulus is ready")
+    }
+    private val precisionMining = group(TOOLS) {
+        toggle("precision_mining", "Highlight Precision Mining Spot")
+            .describedAs("highlights the particle target on the block youre mining")
+    }
     private val cooldowns = PickaxeCooldowns()
     private var inventoryMetadata: SkyBlockItemUtil.Metadata? = null
     private var fuel: MiningParsers.Fuel? = null
+    private var holdingPickaxe = false
+    private var lowFuelWarned = false
     private var lastIsland: SkyBlockIsland? = null
     private val particleTap = ParticlePacketTap(LoggerFactory.getLogger("GSM Precision Mining"), "precision mining")
 
@@ -75,7 +92,8 @@ internal object PickaxeAbility : Feature(
             if (event.actionbar) return@listen
             tick(Minecraft.getInstance())
             if (cooldowns.chat(event.plain, nowMs()) && alert.value) {
-                ClientFeedback.sendTitle("Pickaxe ability ready", MiningParsers.readyAbility(event.plain).orEmpty())
+                val ability = MiningParsers.readyAbility(event.plain).orEmpty()
+                ClientFeedback.sendTitle(ability.ifEmpty { "Pickaxe Ability" }, "ready", ChatFormatting.GREEN)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
@@ -100,6 +118,10 @@ internal object PickaxeAbility : Feature(
             val (name, timer) = cooldowns.display(now) ?: return@registerCustomHud null
             timer
                 ?: return@registerCustomHud HudText.value(name, "Ready", HudText.GOOD)
+            val activeLeft = timer.activeUntil?.minus(now)?.takeIf { it > 0 }
+            if (activeLeft != null) {
+                return@registerCustomHud HudText.value(name, "active ${(activeLeft + 999) / 1_000}s", HudText.AQUA)
+            }
             val left = timer.until?.minus(now)
             val status = when {
                 left == null -> formatDuration(now - timer.started) + " elapsed"
@@ -122,14 +144,15 @@ internal object PickaxeAbility : Feature(
     }
 
     private fun renderCrosshairCooldown(graphics: GuiGraphicsExtractor) {
-        val progress = cooldowns.heldProgress(nowMs()) ?: return
+        val bar = cooldowns.heldBar(nowMs()) ?: return
         val left = graphics.guiWidth() / 2 - CROSSHAIR_BAR_WIDTH / 2
         val top = graphics.guiHeight() / 2 + CROSSHAIR_BAR_OFFSET
-        val filled = (CROSSHAIR_BAR_WIDTH * progress).toInt()
+        val filled = (CROSSHAIR_BAR_WIDTH * bar.progress).toInt()
+        val fillColor = if (bar.active) HudText.AQUA else crosshairColor.value
         graphics.roundedFill(
             left - 1, top - 1, left + CROSSHAIR_BAR_WIDTH + 1, top + CROSSHAIR_BAR_HEIGHT + 1, CROSSHAIR_BAR_BACKGROUND, RoundedBoxes.CONTROL_RADIUS,
         )
-        graphics.roundedFill(left, top, left + filled, top + CROSSHAIR_BAR_HEIGHT, crosshairColor.value, RoundedBoxes.CONTROL_RADIUS)
+        graphics.roundedFill(left, top, left + filled, top + CROSSHAIR_BAR_HEIGHT, fillColor, RoundedBoxes.CONTROL_RADIUS)
     }
 
     private fun tick(client: Minecraft) {
@@ -147,12 +170,32 @@ internal object PickaxeAbility : Feature(
         val metadata = client.player?.mainHandItem?.let(SkyBlockItemUtil::metadata)
         if (metadata === inventoryMetadata) return
         inventoryMetadata = metadata
-        cooldowns.held(metadata?.lore?.let(MiningParsers::heldAbility))
-        fuel = metadata?.lore?.let(MiningParsers::drillFuel)
+        val ability = metadata?.lore?.let(MiningParsers::heldAbility)
+        holdingPickaxe = ability != null
+        if (ability != null) cooldowns.held(ability)
+        val parsedFuel = metadata?.lore?.let(MiningParsers::drillFuel)
+        if (parsedFuel != null) {
+            fuel = parsedFuel
+            checkLowFuel(parsedFuel)
+        }
+    }
+
+    private fun checkLowFuel(current: MiningParsers.Fuel) {
+        val ratio = current.current.toDouble() / current.capacity
+        if (ratio < LOW_FUEL_ALERT) {
+            if (!lowFuelWarned) {
+                lowFuelWarned = true
+                val detail = "${formatCoins(current.current.toDouble())}/${formatCoins(current.capacity.toDouble())}"
+                PopupManager.toast("low drill fuel", detail, HudText.BAD, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = LOW_FUEL_TAG)
+                ClientFeedback.sendTitle("low drill fuel", detail, ChatFormatting.RED)
+            }
+        } else if (ratio > LOW_FUEL_RESET) {
+            lowFuelWarned = false
+        }
     }
 
     private fun renderPickobulus(event: WorldRenderEvent) {
-        if (!pickobulusPreview.value || cooldowns.selected != PICKOBULUS) return
+        if (!pickobulusPreview.value || !holdingPickaxe || cooldowns.selected != PICKOBULUS) return
         val timer = cooldowns.timer(PICKOBULUS)
         if (timer != null && timer.until?.let { it <= nowMs() } != true) return
         val player = Minecraft.getInstance().player ?: return
@@ -161,7 +204,7 @@ internal object PickaxeAbility : Feature(
         val center = hit.blockPos
         val box = AABB(
             center.x - PICKOBULUS_RADIUS, center.y - PICKOBULUS_RADIUS, center.z - PICKOBULUS_RADIUS,
-            center.x + PICKOBULUS_RADIUS, center.y + PICKOBULUS_RADIUS, center.z + PICKOBULUS_RADIUS,
+            center.x + PICKOBULUS_RADIUS + 1.0, center.y + PICKOBULUS_RADIUS + 1.0, center.z + PICKOBULUS_RADIUS + 1.0,
         )
         WorldRenderUtil.drawGizmos(event.context) {
             WorldRenderUtil.emitBox(this, box, HudText.AQUA, ColorUtil.withAlpha(HudText.AQUA, 0x18))
@@ -214,9 +257,14 @@ internal object PickaxeAbility : Feature(
     private fun clearHeldItem() {
         inventoryMetadata = null
         fuel = null
+        holdingPickaxe = false
+        lowFuelWarned = false
         cooldowns.held(null)
     }
 
+    private const val ALERTS = "Alerts"
+    private const val HUD = "HUD"
+    private const val TOOLS = "Tools"
     private const val PICKOBULUS = "Pickobulus"
     private const val PICKOBULUS_REACH = 20.0
     private const val PICKOBULUS_RADIUS = 3.0
@@ -224,6 +272,9 @@ internal object PickaxeAbility : Feature(
     private const val PRECISION_SHOWN_MS = 250L
     private const val LOW_FUEL = 0.2
     private const val HALF_FUEL = 0.5
+    private const val LOW_FUEL_ALERT = 0.10
+    private const val LOW_FUEL_RESET = 0.15
+    private const val LOW_FUEL_TAG = "pickaxe:low_fuel"
     private const val CROSSHAIR_BAR_WIDTH = 24
     private const val CROSSHAIR_BAR_HEIGHT = 2
     private const val CROSSHAIR_BAR_OFFSET = 9
@@ -231,13 +282,15 @@ internal object PickaxeAbility : Feature(
 }
 
 internal class PickaxeCooldowns {
-    data class Timer(val started: Long, val until: Long?, val reported: Boolean = false)
+    data class Timer(val started: Long, val until: Long?, val reported: Boolean = false, val activeUntil: Long? = null)
     data class Display(val ability: String, val timer: Timer?)
+    data class Bar(val progress: Double, val active: Boolean)
 
     private val timers = mutableMapOf<String, Timer>()
     private val loreCooldowns = mutableMapOf<String, Long>()
+    private val loreActiveDurations = mutableMapOf<String, Long>()
     private val measured = mutableMapOf<String, Long>()
-    private val ready = mutableSetOf<String>()
+    private val lastReadyAt = mutableMapOf<String, Long>()
     var selected: String? = null
         private set
 
@@ -256,10 +309,21 @@ internal class PickaxeCooldowns {
         return ((now - timer.started).toDouble() / (until - timer.started)).coerceIn(0.0, 1.0)
     }
 
+    fun heldBar(now: Long): Bar? {
+        val timer = timers[selected ?: return null] ?: return null
+        val activeUntil = timer.activeUntil?.takeIf { it > now && it > timer.started }
+        if (activeUntil != null) {
+            return Bar(((activeUntil - now).toDouble() / (activeUntil - timer.started)).coerceIn(0.0, 1.0), active = true)
+        }
+        val until = timer.until?.takeIf { it > now } ?: return null
+        return Bar(((now - timer.started).toDouble() / (until - timer.started)).coerceIn(0.0, 1.0), active = false)
+    }
+
     fun held(ability: MiningParsers.Ability?) {
         selected = ability?.name
         if (ability == null) return
         ability.cooldown?.takeIf { it > 0 }?.let { loreCooldowns[ability.name] = it }
+        ability.activeDuration?.takeIf { it > 0 }?.let { loreActiveDurations[ability.name] = it }
     }
 
     fun chat(line: String, now: Long): Boolean {
@@ -269,8 +333,10 @@ internal class PickaxeCooldowns {
         }
         MiningParsers.usedAbility(line)?.let { name ->
             if (selected != null) selected = name
-            ready.remove(name)
-            timers[name] = Timer(now, duration(name)?.let { now + it })
+            lastReadyAt.remove(name)
+            val until = duration(name)?.let { now + it }
+            val activeUntil = activeDuration(name)?.let { dur -> (now + dur).let { end -> if (until != null) minOf(end, until) else end } }
+            timers[name] = Timer(now, until, activeUntil = activeUntil)
             return false
         }
         MiningParsers.remainingCooldown(line)?.let { remaining ->
@@ -278,8 +344,10 @@ internal class PickaxeCooldowns {
             val duration = duration(name)
             val old = timers[name]
             val start = old?.started ?: duration?.let { now - (it - remaining).coerceAtLeast(0) } ?: now
-            timers[name] = Timer(start, now + remaining, reported = true)
-            ready.remove(name)
+            val until = now + remaining
+            val activeUntil = old?.activeUntil?.takeIf { it > now }?.coerceAtMost(until)
+            timers[name] = Timer(start, until, reported = true, activeUntil = activeUntil)
+            lastReadyAt.remove(name)
             return false
         }
         val name = MiningParsers.readyAbility(line) ?: return false
@@ -289,21 +357,32 @@ internal class PickaxeCooldowns {
             val elapsed = now - timer.started
             if (elapsed in 1_000..((MiningParsers.baseCooldownSeconds[name] ?: 180) * 1000L + 5_000)) measured[name] = elapsed
         }
-        return ready.add(name)
+        val last = lastReadyAt[name]
+        if (last != null && now - last < READY_DEBOUNCE_MS) return false
+        lastReadyAt[name] = now
+        return true
     }
 
     private fun duration(name: String): Long? =
         loreCooldowns[name] ?: measured[name] ?: MiningParsers.baseCooldownSeconds[name]?.times(1000L)
 
+    private fun activeDuration(name: String): Long? =
+        loreActiveDurations[name] ?: MiningParsers.baseActiveDurationSeconds[name]?.times(1000L)
+
     fun clearTimers() {
         timers.clear()
-        ready.clear()
+        lastReadyAt.clear()
     }
 
     fun reset() {
         clearTimers()
         loreCooldowns.clear()
+        loreActiveDurations.clear()
         measured.clear()
         selected = null
+    }
+
+    private companion object {
+        const val READY_DEBOUNCE_MS = 2_000L
     }
 }

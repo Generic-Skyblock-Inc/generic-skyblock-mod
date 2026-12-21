@@ -10,7 +10,9 @@ import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -29,6 +31,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
@@ -44,9 +47,10 @@ import java.util.Locale
 internal object DyeTracker : Feature(
     "dye_tracker", "Dye Tracker", "dye rolls, effective odds and cumulative chance", Category.HUD,
 ) {
+    private val showHud = toggle("show_hud", "Dye Tracker HUD", true)
     private val display = hud("hud", "Dye Tracker HUD", HudBounds(x = 8f, y = 240f), listOf(
         "Aquamarine Dye", "rolls: 1,240", "odds: 1 / 2.86M", "chance: 0.04%",
-    ))
+    ), toggle = showHud)
     private val vincent2x = toggle("vincent_2x", "Vincent 2x Multiplier")
         .describedAs("doubles odds for the tracked dye")
     private val overbloom = toggle("overbloom", "Overbloom 1.5x Multiplier")
@@ -59,8 +63,10 @@ internal object DyeTracker : Feature(
     init {
         action("open_overview", "Open Dye Overview") { openScreen() }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            DyeDropParser.tabMagicFind(event.lines)?.let { tabMagicFind = it }
+            tabMagicFind = DyeDropParser.tabMagicFind(event.lines)
         }
+        GsmMod.events.subscribe<WorldChangeEvent> { tabMagicFind = null }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { tabMagicFind = null }
         listen<FishingCatch>(GsmMod.events) { catch ->
             val island = GsmMod.skyBlock.island
             val dyeId = when (island) {
@@ -77,7 +83,7 @@ internal object DyeTracker : Feature(
             DyeDropParser.droppedDye(plain, selfName)?.let { dye ->
                 store.recordDrop(dye.id)
                 store.save()
-                ClientFeedback.sendTitle(dye.displayName.lowercase(), "dye drop")
+                ClientFeedback.sendTitle(dye.displayName.lowercase(), "dye drop", ChatFormatting.LIGHT_PURPLE)
                 ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
                 return@listen
             }
@@ -92,6 +98,16 @@ internal object DyeTracker : Feature(
             }
         }
         HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) {
+            tabMagicFind = DyeDropParser.tabMagicFind(GsmMod.skyBlock.tabLines)
+        }
+    }
+
+    override fun onDisable() {
+        tabMagicFind = null
     }
 
     internal fun currentMagicFind(): Double = tabMagicFind ?: manualMagicFind.value

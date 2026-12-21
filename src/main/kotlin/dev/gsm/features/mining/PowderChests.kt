@@ -15,6 +15,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
@@ -23,6 +24,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
@@ -50,9 +52,17 @@ internal object PowderChests : Feature(
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && PowderChestsLogic.isChestUncovered(event.plain)) {
-                tracker.uncovered(nowMs())
-                lockPicks.restart()
+            if (event.actionbar) return@listen
+            if (PowderChestsLogic.isChestUncovered(event.plain)) {
+                val now = nowMs()
+                tracker.uncovered(now)
+                if (!lockPicks.isActive(now)) lockPicks.restart()
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, pitch = 1.5f)
+            } else if (PowderChestsLogic.isChestPicked(event.plain)) {
+                val removed = targetedChest(shown)?.let(tracker::remove)
+                    ?: Minecraft.getInstance().player?.blockPosition()?.let { tracker.removeNearest(position(it)) }
+                    ?: false
+                if (removed) shown = tracker.active.toList()
             }
         }
         listen<BlockUpdateEvent>(GsmMod.events) { event ->
@@ -95,8 +105,15 @@ internal object PowderChests : Feature(
                 }
             }
             if (spot != null) {
+                val box = AABB.ofSize(spot, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE)
+                val player = Minecraft.getInstance().player
+                val aimed = player != null && run {
+                    val eye = player.getEyePosition(event.tickDelta)
+                    box.clip(eye, eye.add(player.getViewVector(event.tickDelta).scale(LOCK_AIM_RANGE))).isPresent
+                }
+                val spotColor = if (aimed) HudText.GREEN else argb
                 WorldRenderUtil.drawGizmos(event.context) {
-                    WorldRenderUtil.emitBox(this, AABB.ofSize(spot, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE, LOCK_SPOT_SIZE), argb, argb)
+                    WorldRenderUtil.emitBox(this, box, spotColor, ColorUtil.withAlpha(spotColor, 0x80))
                 }
             }
         }
@@ -155,5 +172,6 @@ internal object PowderChests : Feature(
     }
 
     private const val PRUNE_INTERVAL = 10
-    private const val LOCK_SPOT_SIZE = 0.1
+    private const val LOCK_SPOT_SIZE = 0.2
+    private const val LOCK_AIM_RANGE = 8.0
 }

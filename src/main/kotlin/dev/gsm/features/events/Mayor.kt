@@ -32,7 +32,7 @@ internal object Mayor : Feature(
     private val showHud = group("Display") { toggle("show_hud", "Mayor HUD") }
     private val mayorHud = group("Display") {
         hud("mayor_hud", "Mayor", HudBounds(x = -8f, y = 170f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("mayor: Diana", " Mythological Ritual", "minister: Paul, EZPZ", "election opens: 2d 4h"), visibleWhen = showHud::value)
+            listOf("mayor: Diana", " Mythological Ritual", "minister: Paul, EZPZ", "election opens: 2d 4h"), toggle = showHud)
     }
     private val showPerks = group("Display") { toggle("show_perks", "Show Perks", true, visibleWhen = showHud::value) }
     private val hudIslands = group("Display") {

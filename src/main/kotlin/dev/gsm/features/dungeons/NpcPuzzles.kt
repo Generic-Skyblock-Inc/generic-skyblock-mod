@@ -33,12 +33,15 @@ import net.minecraft.util.ARGB
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.time.Instant
 
 internal object NpcPuzzles {
     private const val WEIRDOS_RANGE = 24.0
+    private const val WEIRDOS_CHEST_SEARCH = 10
     private const val WEIRDOS_FILL_ALPHA = 0x40
+    private const val WRONG_WEIRDOS_COLOR = 0xFF5555
     private const val QUIZ_FILL_ALPHA = 0x50
     private const val QUIZ_IDENTIFY_INTERVAL = 10
     private const val QUIZ_ROOM = "Quiz"
@@ -52,6 +55,7 @@ internal object NpcPuzzles {
     private var weirdoFound = false
     private var weirdoName: String? = null
     private var weirdoChest: BlockPos? = null
+    private var wrongWeirdoChests = emptyList<BlockPos>()
     private var quizAnswer: Char? = null
     private var quizRoom: RoomFrame? = null
     private var quizTile: RoomTile? = null
@@ -117,7 +121,15 @@ internal object NpcPuzzles {
         val level = event.client.level ?: return
         if (!inPuzzleArea()) return
         val tile = RoomTile.at(player.blockX, player.blockZ)
-        if (weirdoChest == null) weirdoName?.let { name -> weirdoChest = findWeirdoChest(event.client, name) }
+        if (weirdoChest == null) {
+            weirdoName?.let { name ->
+                val chest = findWeirdoChest(event.client, name)
+                if (chest != null) {
+                    weirdoChest = chest
+                    wrongWeirdoChests = findWrongWeirdoChests(level, chest)
+                }
+            }
+        }
         if ((quizAnswer != null || oruoTimer.active) && quizRoom == null && quizTicks++ % QUIZ_IDENTIFY_INTERVAL == 0) {
             quizRoom = findQuizRoom(level, player)
             if (quizRoom != null) quizTile = tile
@@ -138,6 +150,11 @@ internal object NpcPuzzles {
             if (chest != null) {
                 val stroke = ARGB.opaque(doNowColor.value)
                 WorldRenderUtil.emitBlockBox(this, chest.x, chest.y, chest.z, stroke, if (filledBoxes.value) ARGB.color(WEIRDOS_FILL_ALPHA, stroke) else 0)
+                val wrongStroke = ARGB.opaque(WRONG_WEIRDOS_COLOR)
+                val wrongFill = if (filledBoxes.value) ARGB.color(WEIRDOS_FILL_ALPHA, wrongStroke) else 0
+                for (wrong in wrongWeirdoChests) {
+                    WorldRenderUtil.emitBlockBox(this, wrong.x, wrong.y, wrong.z, wrongStroke, wrongFill)
+                }
             }
             if (answer != null) {
                 val stroke = ARGB.opaque(doNowColor.value)
@@ -159,7 +176,7 @@ internal object NpcPuzzles {
                 weirdoFound = true
                 weirdoName = name
                 ClientFeedback.sendClientMessage("three weirdos: open ${name}s chest")
-                if (weirdosTitle.value) ClientFeedback.sendTitle(name, "Open this chest")
+                if (weirdosTitle.value) ClientFeedback.sendTitle(name, "Open this chest", ChatFormatting.GREEN)
             }
         }
         if (!solves(PuzzleSolver.QUIZ)) return
@@ -212,6 +229,7 @@ internal object NpcPuzzles {
         weirdoFound = false
         weirdoName = null
         weirdoChest = null
+        wrongWeirdoChests = emptyList()
         quizAnswer = null
         quizRoom = null
         quizTile = null
@@ -248,6 +266,24 @@ internal object NpcPuzzles {
             .map(BlockPos::immutable)
             .filter { level.getBlockState(it).`is`(Blocks.CHEST) }
             .minByOrNull { it.distToCenterSqr(npc.x, npc.y, npc.z) }
+    }
+
+    private fun findWrongWeirdoChests(level: ClientLevel, correct: BlockPos): List<BlockPos> {
+        val tile = RoomTile.at(correct.x, correct.z)
+        val stands = level.getEntitiesOfClass(ArmorStand::class.java, AABB(correct).inflate(WEIRDOS_CHEST_SEARCH.toDouble())) {
+            it.hasCustomName()
+        }
+        return BlockPos.betweenClosed(
+            correct.offset(-WEIRDOS_CHEST_SEARCH, -1, -WEIRDOS_CHEST_SEARCH),
+            correct.offset(WEIRDOS_CHEST_SEARCH, 1, WEIRDOS_CHEST_SEARCH),
+        )
+            .map(BlockPos::immutable)
+            .filter { pos ->
+                pos != correct &&
+                    RoomTile.at(pos.x, pos.z) == tile &&
+                    level.getBlockState(pos).`is`(Blocks.CHEST) &&
+                    stands.any { stand -> pos.distToCenterSqr(stand.x, stand.y, stand.z) <= 12.25 }
+            }
     }
 
     private fun syncRun() {

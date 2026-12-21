@@ -75,6 +75,10 @@ internal class PestTracker(private val alerts: PestAlerts) {
                 val title = if (count == 1) "Pest Spawned" else "$count Pests Spawned"
                 ClientFeedback.sendTitle(title, affected.joinToString())
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                affected.firstOrNull()?.let { plot ->
+                    val label = if (PlotsWidgetLogic.normalize(plot) == PlotsWidgetLogic.BARN) "The Barn" else "Plot $plot"
+                    ClientFeedback.sendClickable("[Warp to $label]", "/${PlotsWidgetLogic.teleportCommand(plot)}")
+                }
             }
         }
         GardenParsers.spray(plain)?.let { sprays.applied(it, now) }

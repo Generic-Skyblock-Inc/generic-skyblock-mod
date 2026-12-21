@@ -55,6 +55,10 @@ internal object KingTalisman : Feature(
         HudManager.registerLineHud(this, hud, "King talisman", preview = ::previewLines, lines = ::hudLines)
     }
 
+    override fun onEnable() {
+        MiningProfileStore.observeTab(GsmMod.skyBlock.tabLines)
+    }
+
     private fun checkCommissionsMenu(event: ContainerRenderEvent) {
         if (checkedScreen === event.screen) return
         checkedScreen = event.screen

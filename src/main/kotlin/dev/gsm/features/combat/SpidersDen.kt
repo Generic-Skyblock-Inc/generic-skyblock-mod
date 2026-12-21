@@ -45,9 +45,14 @@ internal object SpidersDen : Feature(
     private val arachneAltar = group("Arachne") {
         toggle("arachne_altar", "Arachne Altar Waypoint", true).describedAs("shows the altar once someone places a calling")
     }
+    private val showHud = group("HUD") {
+        toggle("show_hud", "Spider's Den HUD", true) { relicWaypoints.value || arachneAltar.value }
+    }
     private val denHud = group("HUD") {
         hud("spiders_den_hud", "Spider's Den", HudBounds(x = 8f, y = 8f),
-            listOf("relics: 12/28", "arachne callings: 2/4", "[Lv500] Arachne 17.6M/20M❤"))
+            listOf("relics: 12/28", "arachne callings: 2/4", "[Lv500] Arachne 17.6M/20M❤"), toggle = showHud) {
+            relicWaypoints.value || arachneAltar.value
+        }
     }
 
     private val logger = LoggerFactory.getLogger("GSM Spider's Den")
@@ -120,6 +125,11 @@ internal object SpidersDen : Feature(
     }
 
     private fun onTick(event: ClientTickEvent) {
+        if (!arachneAltar.value) {
+            altar.clear()
+            arachneHealth = null
+            return
+        }
         val level = event.client.level ?: return
         val player = event.client.player ?: return
         if (++ticks % NAMEPLATE_SCAN_TICKS != 0) return
@@ -139,15 +149,17 @@ internal object SpidersDen : Feature(
             val foundCount = loadedFound()?.found(profileKey())?.count { it in all } ?: 0
             add(relicsLine(foundCount, all.size))
         }
-        if (arachneAltar.value && altar.summoning) {
-            val callings = altar.callings
-            when {
-                altar.spawned -> Unit
-                callings != null -> add(callingsLine(callings))
-                else -> add(HudText.line("arachne", "awakening", HudText.WARN))
+        if (arachneAltar.value) {
+            if (altar.summoning) {
+                val callings = altar.callings
+                when {
+                    altar.spawned -> Unit
+                    callings != null -> add(callingsLine(callings))
+                    else -> add(HudText.line("arachne", "awakening", HudText.WARN))
+                }
             }
+            arachneHealth?.let { add(arachneHealthLine(it)) }
         }
-        arachneHealth?.let { add(arachneHealthLine(it)) }
     }
 
     private fun previewLines(): List<HudLine> =

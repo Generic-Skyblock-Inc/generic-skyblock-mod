@@ -77,7 +77,9 @@ internal object TerminalSolver : Feature(
     private val guiLook = group("Custom GUI") {
         dropdown("gui_look", "GUI Look", TerminalLook.labels, TerminalLook.TILES.label, visibleWhen = { customGui.value })
     }
-    private val customGuiSize = group("Custom GUI") { slider("custom_gui_size", "GUI Size", 1.5, 1.0..3.0) }
+    private val customGuiSize = group("Custom GUI") {
+        slider("custom_gui_size", "GUI Size", 1.5, 1.0..3.0, visibleWhen = { customGui.value })
+    }
     private val pathLines = group("Speed Aids") {
         toggle("path_lines", "Path Lines").describedAs("lines to the next clicks along the shortest mouse path")
     }
@@ -427,7 +429,7 @@ internal class TerminalHints private constructor(
     companion object {
         private val colorTitle = Regex("""Select all the ([A-Za-z ]+) items!""")
         private val letterTitle = Regex("""What starts with: '([A-Za-z])'\?""")
-        private val orderColors = listOf(0x83FF9E, 0x6F829B, 0x7C6D87)
+        private val orderColors = listOf(0x55FF55, 0xFFAA00, 0xFF5555)
 
         fun forTitle(title: String, style: TerminalHintStyle = TerminalHintStyle()): TerminalHints? {
             val plain = stripFormatting(title).trim()
@@ -466,7 +468,7 @@ internal class TerminalHints private constructor(
                     val deltas = TerminalSolvers.rubix(slots, pending)?.deltas.orEmpty()
                     val hints = deltas.map { (index, delta) ->
                         val label = "${abs(delta)}${if (delta > 0) "L" else "R"}"
-                        Hint(index, if (delta > 0) 0x72DDB3 else 0xE7B878, label, delta = delta)
+                        Hint(index, if (delta > 0) solution else 0xE7B878, label, delta = delta)
                     }
                     TerminalSolution(hints, deltas.flatMap { (index, delta) -> List(abs(delta)) { index } })
                 }

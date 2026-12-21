@@ -3,7 +3,9 @@ package dev.gsm.features.hud
 import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -25,9 +27,17 @@ internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            EffectTabParser.parse(event.lines)?.let { book.update(it, nowMs()) }
+            if (!GsmMod.skyBlock.inSkyBlock) {
+                book.reset()
+                return@listen
+            }
+            val parsed = EffectTabParser.parse(event.lines)
+            if (parsed == null) book.reset() else book.update(parsed, nowMs())
         }
+        GsmMod.events.subscribe<WorldChangeEvent> { book.reset() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { book.reset() }
         HudManager.registerLineHud(this, display, preview = ::previewLines) {
+            if (!GsmMod.skyBlock.inSkyBlock) return@registerLineHud emptyList()
             book.remaining(nowMs()).take(maxEffects.value.toInt()).map { (effect, remaining) ->
                 effectLine(effect.label, EffectTabParser.formatClock(remaining))
             }
@@ -37,6 +47,13 @@ internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active
     private fun previewLines(): List<HudLine> = listOf(effectLine("haste III", "2:41"), effectLine("god potion", "23:59:10"))
 
     private fun effectLine(label: String, remaining: String): HudLine = HudText.line(label, remaining, HudText.AQUA)
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) {
+            val parsed = EffectTabParser.parse(GsmMod.skyBlock.tabLines)
+            if (parsed == null) book.reset() else book.update(parsed, nowMs())
+        }
+    }
 
     override fun onDisable() = book.reset()
 }

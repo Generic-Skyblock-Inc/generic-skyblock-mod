@@ -20,11 +20,13 @@ internal object DungeonItemHelpers : Feature(
 ) {
     private val salvage = group("Salvage") { toggle("salvage_highlight", "Highlight Items to Salvage", true) }
     private val salvageMaxPrice = group("Salvage") {
-        slider("salvage_max_price_k", "Max Item Value (k coins)", 100.0, 10.0..1_000.0)
+        slider("salvage_max_price_k", "Max Item Value (k coins)", 100.0, 10.0..1_000.0, visibleWhen = { salvage.value })
     }
-    private val highlightColor = group("Salvage") { color("highlight_color", "Salvage Color", 0xFFFFFF00.toInt()) }
+    private val highlightColor = group("Salvage") {
+        color("highlight_color", "Salvage Color", 0xFFFFFF00.toInt(), visibleWhen = { salvage.value })
+    }
     private val sellable = group("Sell") { toggle("sellable_highlight", "Highlight Items to NPC Sell", true) }
-    private val sellColor = group("Sell") { color("sell_color", "Sell Color", 0xFFFFFF00.toInt()) }
+    private val sellColor = group("Sell") { color("sell_color", "Sell Color", 0xFFFFFF00.toInt(), visibleWhen = { sellable.value }) }
     private val qualityTooltip = group("Tooltip") { toggle("quality_tooltip", "Quality and Floor in Tooltip", true) }
 
     init {

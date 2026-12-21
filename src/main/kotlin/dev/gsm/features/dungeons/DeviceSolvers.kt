@@ -23,6 +23,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.gizmos.GizmoPrimitives
 import net.minecraft.gizmos.TextGizmo
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -301,14 +302,20 @@ internal object DeviceSolvers : Feature(
     }
 
     private fun onChat(line: String) {
-        if (arrows.completed || !solves(DeviceSolver.ARROWS_DEVICE)) return
         val player = Minecraft.getInstance().player ?: return
-        if (!inGoldorPhase(player) || !ArrowsDeviceLogic.inRoom(player.x, player.y, player.z)) return
-        if (ArrowsDeviceLogic.completedBy(line) == player.gameProfile.name()) completeArrows()
+        if (!inGoldorPhase(player)) return
+        if (ArrowsDeviceLogic.completedBy(line) != player.gameProfile.name()) return
+        val inArrowsRoom = ArrowsDeviceLogic.inRoom(player.x, player.y, player.z)
+        if (inArrowsRoom && solves(DeviceSolver.ARROWS_DEVICE)) {
+            if (!arrows.completed) completeArrows()
+        } else {
+            ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 0.7f, pitch = 1.3f)
+        }
     }
 
     private fun completeArrows() {
         arrows.complete()
+        ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 0.7f, pitch = 1.3f)
         if (arrowsCompleteAlert.value) PopupManager.banner("Device Complete", "Arrows Device", tag = "arrows_device_complete")
     }
 
@@ -329,6 +336,11 @@ internal object DeviceSolvers : Feature(
                     }
                     val box = AABB(slot.x - 0.15, slot.y + 0.37, slot.z + 0.3, slot.x + 0.05, slot.y + 0.63, slot.z + 0.7)
                     WorldRenderUtil.emitBox(this, box, ARGB.opaque(color), color)
+                    addText(
+                        Vec3(slot.x - 0.18, slot.y + 0.5, slot.z + 0.5),
+                        (index + 1).toString(),
+                        TextGizmo.Style.forColorAndCentered(ARGB.opaque(color)).withScale(0.85f),
+                    )
                 }
                 for ((index, count) in clicks) {
                     val center = Vec3.atCenterOf(ArrowAlignLogic.framePosition(index))
@@ -353,7 +365,7 @@ internal object DeviceSolvers : Feature(
             for (pos in marked) fillBlock(this, AABB(pos), arrowsMarkedColor.value)
             target?.let { fillBlock(this, AABB(it), arrowsTargetColor.value) }
             aims.zip(aimColors).forEach { (aim, color) ->
-                fillBlock(this, AABB.unitCubeFromLowerCorner(aim.position.add(-0.5, -0.5, -0.1)), color.value)
+                fillBlock(this, AABB.ofSize(Vec3(aim.position.x, aim.position.y, aim.position.z - 0.5), 0.32, 0.32, 0.32), color.value)
             }
         }
     }

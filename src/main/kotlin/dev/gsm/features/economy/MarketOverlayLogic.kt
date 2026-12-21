@@ -67,12 +67,19 @@ internal object MarketOverlayLogic {
             return market
         }
 
-        fun analysis(slot: Int, item: Metadata, count: Int, maxStackSize: Int, upgradedValue: () -> ItemValue? = { null }): SlotAnalysis {
+        fun analysis(
+            slot: Int,
+            item: Metadata,
+            count: Int,
+            maxStackSize: Int,
+            isLiveOutdated: (String, Boolean, Double) -> Boolean = { _, _, _ -> false },
+            upgradedValue: () -> ItemValue? = { null },
+        ): SlotAnalysis {
             slots[slot]?.takeIf { it.item === item && it.count == count && it.maxStackSize == maxStackSize }
                 ?.let { return it.analysis }
             val (market, prices, settings) = checkNotNull(context)
             val itemValue = if (market != Menu.BAZAAR && count == 1) upgradedValue() else null
-            val value = analyze(market, item, count, maxStackSize, prices, settings, itemValue)
+            val value = analyze(market, item, count, maxStackSize, prices, settings, itemValue, isLiveOutdated)
             slots[slot] = Entry(item, count, maxStackSize, value)
             return value
         }
@@ -166,7 +173,7 @@ internal object MarketOverlayLogic {
 
     fun bazaarOrderStatus(name: String, lore: List<String>): OrderStatus? = readBazaarOrderStatus(cleanText(name), lore.map(::cleanText))
 
-    private fun readBazaarOrderStatus(name: String, lore: List<String>): OrderStatus? {
+    private fun readBazaarOrderStatus(name: String, lore: List<String>, liveOutdated: Boolean = false): OrderStatus? {
         if (!orderName.matches(name)) return null
         var partial = false
         for (line in lore) {
@@ -182,7 +189,7 @@ internal object MarketOverlayLogic {
         }
         return when {
             lore.any(bazaarExpired::matches) -> OrderStatus.EXPIRED
-            lore.any(outdated::matches) -> OrderStatus.OUTDATED
+            liveOutdated || lore.any(outdated::matches) -> OrderStatus.OUTDATED
             partial -> OrderStatus.PARTIALLY_FILLED
             lore.any(bazaarExpiring::matches) -> OrderStatus.EXPIRING
             else -> null
@@ -201,7 +208,14 @@ internal object MarketOverlayLogic {
     }
 
     private fun analyze(
-        menu: Menu, item: Metadata, count: Int, maxStackSize: Int, prices: Snapshot, settings: Settings, itemValue: ItemValue?,
+        menu: Menu,
+        item: Metadata,
+        count: Int,
+        maxStackSize: Int,
+        prices: Snapshot,
+        settings: Settings,
+        itemValue: ItemValue?,
+        isLiveOutdated: (String, Boolean, Double) -> Boolean,
     ): SlotAnalysis {
         val lore = item.lore.map(::cleanText)
         val listing = if (menu != Menu.BAZAAR) readAuctionPrice(lore) else null
@@ -228,7 +242,15 @@ internal object MarketOverlayLogic {
                 }
             } else null
             Menu.BAZAAR -> if (settings.highlightOrders && !skipOtherOwner) {
-                when (readBazaarOrderStatus(cleanText(item.displayName), lore)) {
+                val cleanName = cleanText(item.displayName)
+                val orderMatch = orderName.matchEntire(cleanName)
+                val liveOutdated = if (orderMatch != null) {
+                    val isBuy = orderMatch.groupValues[1] == "BUY"
+                    val product = orderMatch.groupValues[2]
+                    val unitPrice = readBazaarPrice(lore)
+                    unitPrice != null && isLiveOutdated(product, isBuy, unitPrice)
+                } else false
+                when (readBazaarOrderStatus(cleanName, lore, liveOutdated)) {
                     OrderStatus.FILLED -> Highlight(GREEN, "filled")
                     OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW, "partial")
                     OrderStatus.OUTDATED -> Highlight(ORANGE, "outdated")

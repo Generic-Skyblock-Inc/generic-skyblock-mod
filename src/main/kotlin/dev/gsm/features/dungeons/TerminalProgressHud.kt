@@ -33,26 +33,36 @@ internal object TerminalProgressHud : Feature(
 ) {
     private const val LABEL_SCAN_TICKS = 4L
     private val waypointKindLabels = GoldorTaskKind.entries.map { it.label.lowercase() }
+    private val showHud = toggle("show_hud", "Progress HUD", true)
     private val progressHud = hud(
         "terminal_progress", "Terminal Progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
         listOf("Section 2/4, 4/8", "Terminals 3/5: Alice, Bob", "Device 0/1", "Levers 1/2: Carl", "Gate: closed"),
+        toggle = showHud,
     )
     private val customTitles = group("Titles") { toggle("custom_titles", "Custom Terminal Titles") }
-    private val ownTitlesOnly = group("Titles") { toggle("own_titles_only", "Only My Titles") }
+    private val ownTitlesOnly = group("Titles") { toggle("own_titles_only", "Only My Titles", visibleWhen = { customTitles.value }) }
     private val replacedKinds = group("Titles") {
-        multiSelect("replaced_kinds", "Replace Titles For", TerminalTitles.kinds, TerminalTitles.kinds.toSet())
+        multiSelect(
+            "replaced_kinds", "Replace Titles For", TerminalTitles.kinds, TerminalTitles.kinds.toSet(),
+            visibleWhen = { customTitles.value },
+        )
     }
     private val titleFormat = group("Titles") {
-        text("title_format", "Title Format", TerminalTitles.DEFAULT_FORMAT)
+        text("title_format", "Title Format", TerminalTitles.DEFAULT_FORMAT, visibleWhen = { customTitles.value })
             .describedAs("{name} {action} {type} {current} {total}, & for colors")
     }
     private val inactiveWaypoints = group("Waypoints") { toggle("inactive_waypoints", "Inactive Waypoints") }
     private val waypointKinds = group("Waypoints") {
-        multiSelect("waypoint_kinds", "Show Waypoints For", waypointKindLabels, waypointKindLabels.toSet())
+        multiSelect(
+            "waypoint_kinds", "Show Waypoints For", waypointKindLabels, waypointKindLabels.toSet(),
+            visibleWhen = { inactiveWaypoints.value },
+        )
     }
-    private val waypointColor = group("Waypoints") { color("waypoint_color", "Waypoint Color", 0xFFFFFF55.toInt()) }
+    private val waypointColor = group("Waypoints") {
+        color("waypoint_color", "Waypoint Color", 0xFFFFFF55.toInt(), visibleWhen = { inactiveWaypoints.value })
+    }
     private val gateHighlight = group("Waypoints") { toggle("gate_highlight", "Highlight Closed Gate", true) }
-    private val gateColor = group("Waypoints") { color("gate_color", "Gate Color", 0xFFFF5555.toInt()) }
+    private val gateColor = group("Waypoints") { color("gate_color", "Gate Color", 0xFFFF5555.toInt(), visibleWhen = { gateHighlight.value }) }
     private val hideHypixelLabels = group("Waypoints") { toggle("hide_hypixel_labels", "Hide Hypixel Labels") }
     private val goldorGates = mapOf(
         1 to AABB(90.0, 115.0, 118.0, 92.0, 124.0, 122.0),

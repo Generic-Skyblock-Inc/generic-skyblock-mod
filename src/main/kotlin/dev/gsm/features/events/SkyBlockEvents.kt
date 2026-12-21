@@ -19,22 +19,26 @@ internal object SkyBlockEvents : Feature(
     "skyblock_events", "Event Timers", "event times and popups", Category.EVENTS,
     defaultEnabled = false,
 ) {
+    private val showHud = group("Display") { toggle("show_hud", "Events HUD", true) }
     private val eventsHud = group("Display") {
         hud("events_hud", "SkyBlock Events", HudBounds(x = -8f, y = 132f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("Year 1, Early Spring 1, 00:00", "Dark Auction: 01:45", "Jacob's Farming Contest: 21:45"))
+            listOf("Year 1, Early Spring 1, 00:00", "Dark Auction: 01:45", "Jacob's Farming Contest: 21:45"), toggle = showHud)
     }
     private val darkAuctionAlert = group("Event Alerts") { toggle("dark_auction_alert", "Dark Auction Popup", true) }
     private val otherEventAlerts = group("Event Alerts") {
         multiSelect("other_event_alerts", "Other Event Popups", SkyBlockEventAlerts.otherEvents.map { it.displayName })
     }
     private val alertLeadMinutes = group("Event Alerts") { slider("alert_lead_minutes", "Popup Lead Time (min)", 2.0, 1.0..30.0) }
-    private val alertSound = group("Event Alerts") { toggle("alert_sound", "Popup Sound") }
+    private val alertSound = group("Event Alerts") {
+        toggle("alert_sound", "Popup Sound") { darkAuctionAlert.value || otherEventAlerts.value.isNotEmpty() }
+    }
     private val hudEvents = group("Display") {
         multiSelect(
             "hud_events",
             "Events Shown",
             SkyBlockCalendar.Event.entries.map { it.displayName },
             SkyBlockCalendar.Event.entries.filter { it.defaultHud }.map { it.displayName }.toSet(),
+            showHud::value,
         )
     }
     private val upcoming = UpcomingEventWatch()

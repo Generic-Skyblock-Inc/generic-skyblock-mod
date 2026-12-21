@@ -1,5 +1,6 @@
 package dev.gsm.features.mining
 
+import dev.gsm.features.render.WaypointParser
 import dev.gsm.features.render.WaypointParser.Position
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
@@ -36,10 +37,13 @@ internal object MineshaftLogic {
 
     data class Pity(val progress: Int, val cap: Int)
 
+    data class SharedCorpse(val type: CorpseType, val position: Position)
+
     private val shaftCode = Regex("""\b([A-Z]{4})_?([0-9A-Z])\b""")
     private val serverLine = Regex("""^\d{2}/\d{2}/\d{2}\s+(\S+)""")
     private val corpseLoot = Regex("""(LAPIS|UMBER|TUNGSTEN|VANGUARD) CORPSE LOOT!""", RegexOption.IGNORE_CASE)
     private val corpseRow = Regex("""(\w+): (NOT LOOTED|LOOTED)""", RegexOption.IGNORE_CASE)
+    private val corpseWord = Regex("""\b(lapis|umber|tungsten|vanguard)\b""", RegexOption.IGNORE_CASE)
     private val pityRow = Regex("""Glacite Mineshafts: ([\d,]+)/([\d,]+)""")
     private val byCode = ShaftType.entries.associateBy(ShaftType::code)
 
@@ -82,6 +86,15 @@ internal object MineshaftLogic {
 
     fun shareCommand(type: CorpseType, position: Position): String =
         "/pc x: ${position.x}, y: ${position.y}, z: ${position.z} | (${type.label} Corpse)"
+
+    fun parsePartyCorpse(raw: String): SharedCorpse? {
+        val waypoint = WaypointParser.parse(raw, now = 0) ?: return null
+        if (waypoint.channel != WaypointParser.Channel.PARTY) return null
+        val text = stripFormatting(raw)
+        val kind = corpseWord.find(text)?.groupValues?.get(1) ?: return null
+        val type = CorpseType.entries.firstOrNull { it.label.equals(kind, ignoreCase = true) } ?: return null
+        return SharedCorpse(type, waypoint.position)
+    }
 
     class CorpseProfit {
         private val reader = MiningLoot.Reader(corpseLoot)
@@ -133,11 +146,38 @@ internal object MineshaftLogic {
 
     class CorpseLocator {
         private val corpses = linkedMapOf<Int, Corpse>()
+        private var nextSharedId = -1
 
         val all: Collection<Corpse> get() = corpses.values
 
-        fun track(id: Int, type: CorpseType, position: Position): Corpse =
-            corpses.getOrPut(id) { Corpse(id, type, position) }
+        fun track(id: Int, type: CorpseType, position: Position): Corpse {
+            corpses[id]?.let { return it }
+            val shared = corpses.entries.firstOrNull { (key, value) ->
+                key < 0 && value.type == type && distanceSquared(value.position, position) <= SHARED_MATCH_DISTANCE_SQ
+            }
+            val corpse = Corpse(id, type, position)
+            if (shared != null) {
+                corpse.seen = shared.value.seen
+                corpse.looted = shared.value.looted
+                corpses.remove(shared.key)
+            }
+            corpses[id] = corpse
+            return corpse
+        }
+
+        fun trackShared(type: CorpseType, position: Position): Corpse {
+            val existing = corpses.values.firstOrNull {
+                it.type == type && distanceSquared(it.position, position) <= SHARED_MATCH_DISTANCE_SQ
+            }
+            if (existing != null) {
+                existing.seen = true
+                return existing
+            }
+            val id = nextSharedId--
+            val corpse = Corpse(id, type, position).apply { seen = true }
+            corpses[id] = corpse
+            return corpse
+        }
 
         fun loot(type: CorpseType, player: Position): Corpse? {
             val corpse = corpses.values.filter { it.type == type && !it.looted }
@@ -146,10 +186,14 @@ internal object MineshaftLogic {
             return corpse
         }
 
-        fun clear() = corpses.clear()
+        fun clear() {
+            corpses.clear()
+            nextSharedId = -1
+        }
     }
 
     private const val CAVE_IN_MS = 60_000L
+    private const val SHARED_MATCH_DISTANCE_SQ = 9L
     private const val KEY_SAVED = "LUCKY! Your Resourceful perk saved your key from being consumed!"
 
     private fun distanceSquared(a: Position, b: Position): Long {

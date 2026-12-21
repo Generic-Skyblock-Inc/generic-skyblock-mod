@@ -39,13 +39,17 @@ internal object Galatea : Feature(
     "galatea", "Galatea", "forest temple and tuner solvers, highlights and mutes", Category.FORAGING,
     setOf(SkyBlockIsland.GALATEA), defaultEnabled = true,
 ) {
-    private val forestTempleSolver = toggle("forest_temple_solver", "Forest Temple Solver", true)
-    private val tunerSolver = toggle("tuner_solver", "Tuner Solver", true)
-    private val lushlilacHighlight = toggle("lushlilac_highlight", "Highlight Lushlilac", true)
-    private val seaLumiesHighlight = toggle("sea_lumies_highlight", "Highlight Sea Lumies", true)
-    private val seaLumiesMinimum = slider("sea_lumies_minimum", "Minimum Sea Lumies", 3.0, 1.0..4.0)
-    private val silencePhantoms = toggle("silence_phantoms", "Silence Phantoms")
-    private val muteFusionMachine = toggle("mute_fusion_machine", "Mute Fusion Machine").describedAs("mutes firework blasts on galatea")
+    private val lushlilacHighlight = group("Highlights") { toggle("lushlilac_highlight", "Highlight Lushlilac", true) }
+    private val seaLumiesHighlight = group("Highlights") { toggle("sea_lumies_highlight", "Highlight Sea Lumies", true) }
+    private val seaLumiesMinimum = group("Highlights") {
+        slider("sea_lumies_minimum", "Minimum Sea Lumies", 3.0, 1.0..4.0) { seaLumiesHighlight.value }
+    }
+    private val forestTempleSolver = group("Helpers") { toggle("forest_temple_solver", "Forest Temple Solver", true) }
+    private val tunerSolver = group("Helpers") { toggle("tuner_solver", "Tuner Solver", true) }
+    private val silencePhantoms = group("Helpers") { toggle("silence_phantoms", "Silence Phantoms") }
+    private val muteFusionMachine = group("Helpers") {
+        toggle("mute_fusion_machine", "Mute Fusion Machine").describedAs("mutes firework blasts on galatea")
+    }
 
     private enum class Highlight(val color: Int) { LUSHLILAC(0xFFC74EBD.toInt()), SEA_LUMIES(0xFF169C9C.toInt()) }
 

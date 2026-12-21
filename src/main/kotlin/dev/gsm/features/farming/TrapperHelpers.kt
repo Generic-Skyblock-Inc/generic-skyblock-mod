@@ -51,20 +51,23 @@ internal object TrapperHelpers : Feature(
     "trapper_helpers", "Trapper", "finds trevors animal and times the cooldown", Category.FARMING,
     setOf(SkyBlockIsland.FARMING_ISLANDS), defaultEnabled = true,
 ) {
-    private val highlight = toggle("highlight_animal", "Highlight Animal", true)
-    private val animalColor = color("animal_color", "Animal Color", 0xFF55FF55.toInt())
-    private val rarityColors = toggle("rarity_colors", "Color by Rarity")
-    private val areaWaypoint = toggle("area_waypoint", "Area Waypoint", true)
-    private val acceptPrompt = toggle("accept_prompt", "Click to Accept Quest", true)
-    private val callTrevor = toggle("call_trevor", "Click to Call Trevor", true)
-    private val readyAlert = toggle("ready_alert", "New Animal Alert", true)
-    private val animalDiedAlert = toggle("animal_died_alert", "Animal Died Alert", true)
-    private val peltTracker = toggle("pelt_tracker", "Session Pelts", true)
-    private val totalTracker = toggle("total_tracker", "All Time Tracker", true)
-    private val display = hud("trapper_hud", "Trapper", HudBounds(x = 8f, y = 8f), listOf(
-        "Trapper: active", "Animal: TRACKABLE", "Area: Desert Mountain 85m NE", "Height: y 92",
-        "total pelts: 1,240", "total quests: 96, kills 90, died 6", "trackable 40, untrackable 30, elusive 2",
-    ))
+    private val highlight = group("Tracking") { toggle("highlight_animal", "Highlight Animal", true) }
+    private val animalColor = group("Tracking") { color("animal_color", "Animal Color", 0xFF55FF55.toInt()) }
+    private val rarityColors = group("Tracking") { toggle("rarity_colors", "Color by Rarity") { highlight.value || areaWaypoint.value } }
+    private val areaWaypoint = group("Tracking") { toggle("area_waypoint", "Area Waypoint", true) }
+    private val readyAlert = group("Alerts") { toggle("ready_alert", "New Animal Alert", true) }
+    private val animalDiedAlert = group("Alerts") { toggle("animal_died_alert", "Animal Died Alert", true) }
+    private val showHud = group("HUD") { toggle("show_hud", "Trapper HUD", true) }
+    private val display = group("HUD") {
+        hud("trapper_hud", "Trapper", HudBounds(x = 8f, y = 8f), listOf(
+            "Trapper: active", "Animal: TRACKABLE", "Area: Desert Mountain 85m NE", "Height: y 92",
+            "total pelts: 1,240", "total quests: 96, kills 90, died 6", "trackable 40, untrackable 30, elusive 2",
+        ), toggle = showHud)
+    }
+    private val peltTracker = group("HUD") { toggle("pelt_tracker", "Session Pelts", true) }
+    private val totalTracker = group("HUD") { toggle("total_tracker", "All Time Tracker", true) }
+    private val acceptPrompt = group("Shortcuts") { toggle("accept_prompt", "Click to Accept Quest", true) }
+    private val callTrevor = group("Shortcuts") { toggle("call_trevor", "Click to Call Trevor", true) }
 
     private data class Destination(val label: HudLine, val x: Double, val z: Double)
 
@@ -78,13 +81,17 @@ internal object TrapperHelpers : Feature(
     private var profile: String? = null
     private var trackerKey: String? = null
     private var lastStatus = Status.READY
+    private var readyUntilMs: Long? = null
+    private var interacted = false
     private var ticks = 0
 
     @Volatile
     private var target: LivingEntity? = null
 
     init {
-        action("reset_tracker", "Reset All Time Tracker", ::resetTotals)
+        group("HUD") {
+            action("reset_tracker", "Reset All Time Tracker", { totalTracker.value }, ::resetTotals)
+        }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event) }
         GsmMod.events.subscribe<TabListUpdateEvent>(enabledCheck = { enabled }) { event -> profiles.tab(event.lines)?.let { profile = it } }
         GsmMod.events.subscribe<ChatMessageEvent>(enabledCheck = { enabled }) { event ->
@@ -107,6 +114,7 @@ internal object TrapperHelpers : Feature(
     override fun onDisable() = clear()
 
     private fun clear() {
+        interacted = false
         session.reset()
         clearQuest()
     }
@@ -115,6 +123,7 @@ internal object TrapperHelpers : Feature(
         quest.reset()
         tracker.clearQuest()
         lastStatus = Status.READY
+        readyUntilMs = null
         target = null
         ticks = 0
     }
@@ -127,7 +136,14 @@ internal object TrapperHelpers : Feature(
         val parsed = TrapperLogic.chat(event.plain) ?: return
         val playerY = Minecraft.getInstance().player?.blockY ?: 0
         val now = nowMs()
+        interacted = true
         quest.apply(parsed, now, playerY)
+        when (parsed) {
+            is TrapperLogic.ChatEvent.QuestStarted -> readyUntilMs = null
+            TrapperLogic.ChatEvent.AnimalDied, TrapperLogic.ChatEvent.OutOfTime, is TrapperLogic.ChatEvent.Pelts ->
+                readyUntilMs = now + quest.cooldownLeftMs(now) + READY_DISPLAY_MS
+            is TrapperLogic.ChatEvent.Height, TrapperLogic.ChatEvent.ExactHeight -> Unit
+        }
         session.apply(parsed, now)
         if (totalTracker.value) activeTracker()?.let { if (it.apply(parsed)) saveTotals() }
         if (!quest.isActive) target = null
@@ -188,17 +204,26 @@ internal object TrapperHelpers : Feature(
     }
 
     private fun hudLines(): List<HudLine> {
-        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.FARMING_ISLANDS) return emptyList()
+        if (!showHud.value || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.FARMING_ISLANDS) return emptyList()
         val now = nowMs()
+        val status = quest.status(now)
+        val showReady = status == Status.READY && readyUntilMs?.let { now <= it } == true
+        val statusLine = when {
+            status == Status.ACTIVE -> HudText.line("Trapper", "active", HudText.GOOD)
+            status == Status.WAITING -> HudText.line("Trapper", "${ceil(quest.cooldownLeftMs(now) / 1_000.0).toInt()}s", HudText.WARN)
+            showReady -> HudText.line("Trapper", "ready", HudText.GOOD)
+            else -> null
+        }
+        val sessionLines = if (peltTracker.value) session.lines(now) else emptyList()
+        val totalLines = if (totalTracker.value && (interacted || sessionLines.isNotEmpty() || status != Status.READY)) {
+            activeTracker()?.lines().orEmpty()
+        } else emptyList()
+        if (statusLine == null && sessionLines.isEmpty() && totalLines.isEmpty()) return emptyList()
         val player = Minecraft.getInstance().player
         return buildList {
-            add(when (quest.status(now)) {
-                Status.ACTIVE -> HudText.line("Trapper", "active", HudText.GOOD)
-                Status.WAITING -> HudText.line("Trapper", "${ceil(quest.cooldownLeftMs(now) / 1_000.0).toInt()}s", HudText.WARN)
-                Status.READY -> HudText.line("Trapper", "ready", HudText.GOOD)
-            })
-            if (peltTracker.value) addAll(session.lines(now))
-            if (totalTracker.value) activeTracker()?.let { addAll(it.lines()) }
+            statusLine?.let(::add)
+            addAll(sessionLines)
+            addAll(totalLines)
             if (!quest.isActive) return@buildList
             quest.rarity?.let { add(animalLine(it)) }
             val destination = target?.let { Destination(HudText.text("Found", HudText.GOOD), it.x, it.z) }
@@ -293,4 +318,5 @@ internal object TrapperHelpers : Feature(
 
     private const val SCAN_INTERVAL = 10
     private const val SCAN_RANGE = 96.0
+    private const val READY_DISPLAY_MS = 15_000L
 }

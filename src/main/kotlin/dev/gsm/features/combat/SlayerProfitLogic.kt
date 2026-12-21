@@ -17,6 +17,20 @@ internal object SlayerProfitLogic {
 
     const val ATTRIBUTION_GRACE_MS = 20_000L
     const val INVENTORY_SETTLE_MS = 1_000L
+    private val questCosts = doubleArrayOf(2_000.0, 7_500.0, 20_000.0, 50_000.0, 100_000.0)
+
+    fun questCost(bossTitle: String, aatroxDiscount: Boolean = false): Double {
+        if (family(bossTitle) == Family.BLOODFIEND) return 0.0
+        val tier = SlayerQuestLogic.tier(bossTitle) ?: return 0.0
+        val base = questCosts.getOrNull(tier - 1) ?: return 0.0
+        return if (aatroxDiscount) base * 0.5 else base
+    }
+
+    fun totalQuestCost(bossTitle: String, bosses: Long, aatroxDiscount: Boolean = false): Double =
+        questCost(bossTitle, aatroxDiscount) * bosses.coerceAtLeast(0L)
+
+    fun netProfit(dropValue: Double, bossTitle: String, bosses: Long, aatroxDiscount: Boolean = false): Double =
+        dropValue - totalQuestCost(bossTitle, bosses, aatroxDiscount)
 
     private val drops: Map<Family, List<Drop>> = mapOf(
         Family.REVENANT to listOf(

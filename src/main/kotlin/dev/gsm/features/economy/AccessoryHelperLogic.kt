@@ -16,6 +16,8 @@ internal object AccessoryHelperLogic {
 
     data class Summary(val magicalPower: Int, val missingFamilies: Int, val candidates: List<Candidate>)
 
+    enum class SlotIssue { DUPLICATE, SUPERSEDED }
+
     private const val HEGEMONY = "HEGEMONY_ARTIFACT"
     private val powerByRarity = mapOf(
         "COMMON" to 3, "UNCOMMON" to 5, "RARE" to 8, "EPIC" to 12, "LEGENDARY" to 16, "MYTHIC" to 22, "DIVINE" to 28,
@@ -64,6 +66,48 @@ internal object AccessoryHelperLogic {
             }
         }
         return (parent.keys + upgrades.keys).associateWith(::root)
+    }
+
+    fun tierRanks(upgrades: Map<String, List<String>>): Map<String, Int> {
+        val ranks = HashMap<String, Int>()
+        for ((base, tiers) in upgrades) {
+            val chain = if (base in tiers) tiers else listOf(base) + tiers
+            chain.forEachIndexed { index, id -> ranks[id] = maxOf(ranks[id] ?: 0, index) }
+        }
+        return ranks
+    }
+
+    fun slotIssues(
+        owned: Collection<Owned>,
+        families: Map<String, String>,
+        ranks: Map<String, Int> = emptyMap(),
+    ): Map<Owned, SlotIssue> {
+        fun family(id: String) = families[id] ?: id
+        val countById = HashMap<String, Int>()
+        val byFamily = HashMap<String, MutableList<Owned>>()
+        for (accessory in owned) {
+            countById[accessory.id] = (countById[accessory.id] ?: 0) + 1
+            byFamily.getOrPut(family(accessory.id), ::mutableListOf).add(accessory)
+        }
+        val issues = HashMap<Owned, SlotIssue>()
+        for (members in byFamily.values) {
+            if (members.size <= 1) continue
+            val bestPower = members.maxOf { magicalPower(it.id, it.rarity) }
+            val bestRank = members.filter { magicalPower(it.id, it.rarity) == bestPower }.maxOf { ranks[it.id] ?: 0 }
+            val topCount = members.count { magicalPower(it.id, it.rarity) == bestPower && (ranks[it.id] ?: 0) == bestRank }
+            for (member in members) {
+                val power = magicalPower(member.id, member.rarity)
+                val rank = ranks[member.id] ?: 0
+                val issue = when {
+                    (countById[member.id] ?: 0) > 1 -> SlotIssue.DUPLICATE
+                    power < bestPower || rank < bestRank -> SlotIssue.SUPERSEDED
+                    topCount > 1 -> SlotIssue.DUPLICATE
+                    else -> null
+                }
+                if (issue != null) issues[member] = issue
+            }
+        }
+        return issues
     }
 
     fun summary(

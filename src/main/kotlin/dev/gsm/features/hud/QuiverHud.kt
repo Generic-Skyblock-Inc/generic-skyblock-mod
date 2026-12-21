@@ -5,6 +5,8 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -26,14 +28,24 @@ import java.util.Locale
 
 @GsmFeature
 internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in your quiver", Category.HUD) {
-    private val display = hud("hud", "Quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
-        listOf("quiver: flint arrow x1,234"))
-    private val poisonDisplay = hud("poison_hud", "Arrow Poison", HudBounds(x = 0f, y = -92f, anchor = HudAnchor.BOTTOM_CENTER),
-        listOf("toxic poison x64", "twilight poison x32"), visibleWhen = { showPoison.value })
-    private val showPoison = toggle("arrow_poison", "Arrow Poison HUD", true).describedAs("toxic and twilight poison in your inventory")
-    private val onlyWithBow = toggle("only_with_bow", "Only While Holding a Bow", true)
-    private val noArrowsAlert = toggle("no_arrows_alert", "No Arrows Alert", true)
-    private val lowArrowsAlert = toggle("low_arrows_alert", "Low Arrows Alert", true)
+    private val showHud = group("HUDs") { toggle("show_hud", "Quiver HUD", true) }
+    private val display = group("HUDs") {
+        hud("hud", "Quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
+            listOf("quiver: flint arrow x1,234"), toggle = showHud)
+    }
+    private val showPoison = group("HUDs") {
+        toggle("arrow_poison", "Arrow Poison HUD", true).describedAs("toxic and twilight poison in your inventory")
+    }
+    private val poisonDisplay = group("HUDs") {
+        hud("poison_hud", "Arrow Poison", HudBounds(x = 0f, y = -92f, anchor = HudAnchor.BOTTOM_CENTER),
+            listOf("toxic poison x64", "twilight poison x32"), toggle = showPoison)
+    }
+    private val onlyWithBow = group("HUDs") { toggle("only_with_bow", "Only While Holding a Bow", true) }
+    private val noArrowsAlert = group("Alerts") { toggle("no_arrows_alert", "No Arrows Alert", true) }
+    private val lowArrowsAlert = group("Alerts") { toggle("low_arrows_alert", "Low Arrows Alert", true) }
+    private val lowArrowPercent = group("Alerts") {
+        slider("low_arrow_percent", "Low Arrow Threshold %", 15.0, 1.0..50.0) { lowArrowsAlert.value }
+    }
     private val previewContents = QuiverContents("Flint Arrow", 1234)
     private var quiver: QuiverContents? = null
     private var poison = emptyMap<ArrowPoison, Int>()
@@ -43,41 +55,80 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
             if (++ticks % SCAN_INTERVAL_TICKS != 0) return@listen
-            val stack = event.client.player?.inventory?.getItem(QUIVER_SLOT) ?: return@listen
-            val lore = stack.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
-            QuiverParser.contents(stack.hoverName.string, lore)?.let { contents ->
-                if (QuiverParser.droppedLow(quiver, contents)) lowAlert(contents.count)
+            if (!GsmMod.skyBlock.inSkyBlock) {
+                clear()
+                return@listen
+            }
+            val player = event.client.player ?: return@listen
+            val stack = player.inventory.getItem(QUIVER_SLOT)
+            val contents = stackContents(stack)
+            if (contents != null) {
+                if (QuiverParser.droppedLow(quiver, contents, lowFraction())) lowAlert(contents.count)
                 quiver = contents
             }
             poison = if (showPoison.value) {
-                ArrowPoison.count(event.client.player?.inventory?.nonEquipmentItems.orEmpty().map { SkyBlockItemUtil.metadata(it).id to it.count })
+                ArrowPoison.count(player.inventory.nonEquipmentItems.map { SkyBlockItemUtil.metadata(it).id to it.count })
             } else {
                 emptyMap()
             }
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (event.actionbar) return@listen
+            if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return@listen
             when (val warning = QuiverParser.warning(event.plain)) {
-                QuiverWarning.Empty -> if (noArrowsAlert.value) alert("no arrows left", "refill your quiver")
-                is QuiverWarning.Low -> lowAlert(warning.left)
-                null -> {}
+                QuiverWarning.Empty -> {
+                    quiver = quiver?.copy(count = 0)
+                    if (noArrowsAlert.value) alert("no arrows left", "refill your quiver")
+                }
+                is QuiverWarning.Low -> {
+                    quiver = quiver?.copy(count = warning.left)
+                    lowAlert(warning.left)
+                }
+                null -> {
+                    when (val update = QuiverParser.chatUpdate(event.plain)) {
+                        is QuiverChatUpdate.Swapped -> {
+                            quiver = when {
+                                update.count != null -> QuiverContents(update.arrow, update.count)
+                                quiver?.arrow.equals(update.arrow, ignoreCase = true) -> quiver
+                                else -> null
+                            }
+                        }
+                        QuiverChatUpdate.Cleared -> quiver = null
+                        null -> {}
+                    }
+                }
             }
         }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, display) { preview ->
-            val shown = if (preview) previewContents else quiver
+            val shown = if (preview) previewContents else quiver.takeIf { GsmMod.skyBlock.inSkyBlock }
             if (shown == null || (!preview && onlyWithBow.value && !holdingBow())) null else HudContent(listOf(line(shown)))
         }
         HudManager.registerCustomHud(this, poisonDisplay) { preview ->
             val shown = if (preview) previewPoison else poison
             when {
-                !preview && (!showPoison.value || (onlyWithBow.value && !holdingBow())) -> null
+                !preview && (!GsmMod.skyBlock.inSkyBlock || !showPoison.value || (onlyWithBow.value && !holdingBow())) -> null
                 shown.isEmpty() -> null
                 else -> HudContent(shown.map { (kind, count) -> poisonLine(kind, count) })
             }
         }
     }
 
-    override fun onDisable() {
+    override fun onDisable() = clear()
+
+    internal fun cachedArrowCount(): Int = if (GsmMod.skyBlock.inSkyBlock) quiver?.count ?: 0 else 0
+
+    internal fun isQuiverStack(stack: net.minecraft.world.item.ItemStack): Boolean = stackContents(stack) != null
+
+    private fun stackContents(stack: net.minecraft.world.item.ItemStack): QuiverContents? {
+        if (stack.isEmpty) return null
+        val lore = stack.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
+        return QuiverParser.contents(stack.hoverName.string, lore)
+    }
+
+    private fun lowFraction(): Double = lowArrowPercent.value / 100.0
+
+    private fun clear() {
         quiver = null
         poison = emptyMap()
     }
@@ -106,7 +157,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
         val fraction = count.toDouble() / QuiverParser.CAPACITY
         return when {
             fraction >= 0.5 -> HudText.GOOD
-            !QuiverParser.isLow(count) -> HudText.WARN
+            !QuiverParser.isLow(count, lowFraction()) -> HudText.WARN
             else -> HudText.BAD
         }
     }
@@ -140,12 +191,19 @@ internal sealed interface QuiverWarning {
     data class Low(val left: Int) : QuiverWarning
 }
 
+internal sealed interface QuiverChatUpdate {
+    data class Swapped(val arrow: String, val count: Int?) : QuiverChatUpdate
+    data object Cleared : QuiverChatUpdate
+}
+
 internal object QuiverParser {
     const val CAPACITY = 2880
     private const val LOW_FRACTION = 0.15
     private val remaining = Regex("""^Arrows Remaining: ([\d,]+)""")
     private val empty = Regex("""^QUIVER! You have run out of .+s!$""")
     private val low = Regex("""^QUIVER! You only have ([\d,]+) (?:.+ )?arrows? left[!.]?$""", RegexOption.IGNORE_CASE)
+    private val swap = Regex("""^You set your selected arrow type to (.+?)(?:\s*\(([\d,]+)\))?!$""", RegexOption.IGNORE_CASE)
+    private val cleared = Regex("""^Cleared your quiver!$""", RegexOption.IGNORE_CASE)
 
     fun contents(name: String, lore: List<String>): QuiverContents? {
         val count = lore.firstNotNullOfOrNull { remaining.find(stripFormatting(it).trim()) }
@@ -153,14 +211,24 @@ internal object QuiverParser {
         return QuiverContents(stripFormatting(name).trim(), count)
     }
 
-    fun isLow(count: Int): Boolean = count < CAPACITY * LOW_FRACTION
+    fun isLow(count: Int, lowFraction: Double = LOW_FRACTION): Boolean = count < CAPACITY * lowFraction
 
-    fun droppedLow(previous: QuiverContents?, current: QuiverContents): Boolean =
-        previous != null && previous.arrow == current.arrow && !isLow(previous.count) && isLow(current.count) && current.count > 0
+    fun droppedLow(previous: QuiverContents?, current: QuiverContents, lowFraction: Double = LOW_FRACTION): Boolean =
+        previous != null && previous.arrow == current.arrow && !isLow(previous.count, lowFraction) &&
+            isLow(current.count, lowFraction) && current.count > 0
 
     fun warning(message: String): QuiverWarning? {
         val text = stripFormatting(message).trim()
         if (empty.matches(text)) return QuiverWarning.Empty
         return low.matchEntire(text)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)?.let(QuiverWarning::Low)
+    }
+
+    fun chatUpdate(message: String): QuiverChatUpdate? {
+        val text = stripFormatting(message).trim()
+        if (cleared.matches(text)) return QuiverChatUpdate.Cleared
+        val match = swap.matchEntire(text) ?: return null
+        val arrow = match.groupValues[1].trim()
+        val count = match.groupValues[2].takeIf(String::isNotEmpty)?.let(SkyBlockNumbers::parseGroupedInt)
+        return QuiverChatUpdate.Swapped(arrow, count)
     }
 }

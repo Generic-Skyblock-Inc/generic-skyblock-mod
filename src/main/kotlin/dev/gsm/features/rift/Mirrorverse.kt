@@ -36,8 +36,8 @@ internal object Mirrorverse : Feature(
         .describedAs("marks the lava maze, upside down and turbulator blocks")
     private val danceRoom = toggle("dance_room", "Dance Room Instructions", true)
     private val danceHud = hud("dance_hud", "Dance Room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
-        listOf("Now: Sneak + Jump", "Next: Jump", "Then: Sneak"))
-    private val routeColor = color("route_color", "Route Color", 0xFFFF5555.toInt())
+        listOf("Now: Sneak + Jump", "Next: Jump", "Then: Sneak"), toggle = danceRoom)
+    private val routeColor = color("route_color", "Route Color", 0xFFFF5555.toInt(), parkourRoutes::value)
     private val craftingRoom = toggle("crafting_room", "Crafting Room Mirror", true).describedAs("boxes where the mirrored mobs really are")
 
     private val routes = listOf(RiftLocations.lavaMaze, RiftLocations.upsideDownParkour, RiftLocations.turbulatorParkour)

@@ -33,6 +33,8 @@ internal object ArmorHud : Feature(
 
     private data class ArmorStyle(val showStars: Boolean, val showEmptySlots: Boolean, val compactNames: Boolean)
 
+    private const val MAX_BASE_STARS = 5
+    private const val MASTER_STARS = "➊➋➌➍➎"
     private val trailingStars = Regex("""(?:\s*[✪➊➋➌➍➎])+\s*$""")
     private val equipped = arrayOfNulls<SkyBlockItemUtil.Metadata>(ArmorSlot.entries.size)
     private var style = ArmorStyle(showStars.value, showEmptySlots.value, compactNames.value)
@@ -86,8 +88,13 @@ internal object ArmorHud : Feature(
             if (style.compactNames) add(HudSpan("${slot.label.first()}: ", HudText.LABEL))
             add(HudSpan(name, color))
             if (style.showStars && stars > 0) {
-                val text = if (stars <= 5) "✪".repeat(stars) else "$stars✪"
-                add(HudSpan(" $text", HudText.YELLOW))
+                val base = stars.coerceAtMost(MAX_BASE_STARS)
+                val master = (stars - MAX_BASE_STARS).coerceAtLeast(0)
+                add(HudSpan(" " + "✪".repeat(base), HudText.GOLD))
+                if (master > 0) {
+                    val masterText = MASTER_STARS.getOrNull(master - 1)?.toString() ?: "✪".repeat(master)
+                    add(HudSpan(masterText, HudText.BAD))
+                }
             }
         })
     }

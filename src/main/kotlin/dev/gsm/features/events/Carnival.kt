@@ -38,12 +38,15 @@ internal object Carnival : Feature(
     islands = setOf(SkyBlockIsland.HUB), defaultEnabled = true,
 ) {
     private val shootoutHighlight = group("Zombie Shootout") { toggle("shootout_highlight", "Highlight Zombies", true) }
-    private val shootoutHighestOnly = group("Zombie Shootout") { toggle("shootout_highest_only", "Only Best Zombies") }
     private val shootoutTimers = group("Zombie Shootout") { toggle("shootout_timers", "Zombie Timers", true) }
-    private val fruitHud = group("Fruit Digging") {
-        hud("fruit_digging_hud", "Fruit Digging", HudBounds(x = 8f, y = 8f), listOf("dig: C4, 12% bomb", "left: mango 10, apple 8"))
+    private val shootoutHighestOnly = group("Zombie Shootout") {
+        toggle("shootout_highest_only", "Only Best Zombies") { shootoutHighlight.value || shootoutTimers.value }
     }
     private val fruitSolver = group("Fruit Digging") { toggle("fruit_solver", "Fruit Digging Solver", true) }
+    private val fruitHud = group("Fruit Digging") {
+        hud("fruit_digging_hud", "Fruit Digging", HudBounds(x = 8f, y = 8f),
+            listOf("dig: C4, 12% bomb", "left: mango 10, apple 8"), toggle = fruitSolver)
+    }
 
     private data class Target(val zombie: Zombie, val type: CarnivalLogic.ZombieType, val seenAt: Long)
 

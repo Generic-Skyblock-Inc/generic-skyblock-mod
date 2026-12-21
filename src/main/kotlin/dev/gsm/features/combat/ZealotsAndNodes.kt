@@ -62,9 +62,10 @@ internal object ZealotsAndNodes : Feature(
     private val protectorWaypoint = group(PROTECTOR) {
         toggle("protector_waypoint", "Waypoint When Imminent", true, protector::value)
     }
+    private val showHud = toggle("show_hud", "End Counter HUD", true) { zealotCounter.value || protector.value }
     private val display = hud("end_hud", "The End", HudBounds(x = 8f, y = 8f), listOf(
         "Zealots since eye: 112", "Zealot kills: 4,210", "Kills per eye: 381.8", "Protector: stage 3", "Location: Center",
-    ))
+    ), toggle = showHud) { zealotCounter.value || protector.value }
     private val nodeColor = group(COLORS) { color("node_color", "Node Color", 0xFF55FFFF.toInt(), enderNodes::value) }
     private val specialColor = group(COLORS) {
         color("special_color", "Special Zealot Color", 0xFFFF55FF.toInt(), specialZealots::value)

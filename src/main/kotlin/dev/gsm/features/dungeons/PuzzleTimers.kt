@@ -29,21 +29,29 @@ internal object PuzzleTimers : Feature(
     "puzzle_timers", "Puzzle Timers", "times puzzles and tracks pbs", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val timers = toggle("puzzle_times", "Puzzle Solve Times", true)
-    private val draftPrompt = toggle("draft_prompt", "Architects First Draft Prompt on Fail", true)
-    private val draftAnnounce = toggle("draft_announce", "Announce Draft Use in Party Chat")
-    private val puzzleHud = hud("puzzle_hud", "Puzzle Status", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
-    private val showPlayers = toggle("show_players", "Player Names in HUD", true).describedAs("who solved or failed each puzzle")
+    private val showHud = group("HUD") { toggle("show_hud", "Puzzle Status HUD", true) }
+    private val puzzleHud = group("HUD") {
+        hud("puzzle_hud", "Puzzle Status", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), toggle = showHud)
+    }
+    private val showPlayers = group("HUD") {
+        toggle("show_players", "Player Names in HUD", true, visibleWhen = { showHud.value })
+            .describedAs("who solved or failed each puzzle")
+    }
+    private val timers = group("Chat & Draft") { toggle("puzzle_times", "Puzzle Solve Times", true) }
+    private val draftPrompt = group("Chat & Draft") { toggle("draft_prompt", "Architects First Draft Prompt on Fail", true) }
+    private val draftAnnounce = group("Chat & Draft") { toggle("draft_announce", "Announce Draft Use in Party Chat") }
 
     init {
-        action("reset_bests", "Reset Puzzle PBs") {
-            if (!loadBests()) {
-                ClientFeedback.sendClientError("couldnt read puzzle pbs, nothing reset")
-                return@action
+        group("Chat & Draft") {
+            action("reset_bests", "Reset Puzzle PBs") {
+                if (!loadBests()) {
+                    ClientFeedback.sendClientError("couldnt read puzzle pbs, nothing reset")
+                    return@action
+                }
+                bests.clear()
+                val saved = saveBests()
+                if (saved) ClientFeedback.sendClientMessage("puzzle pbs reset") else ClientFeedback.sendClientError("couldnt save puzzle pbs")
             }
-            bests.clear()
-            val saved = saveBests()
-            if (saved) ClientFeedback.sendClientMessage("puzzle pbs reset") else ClientFeedback.sendClientError("couldnt save puzzle pbs")
         }
     }
 
@@ -63,13 +71,8 @@ internal object PuzzleTimers : Feature(
     init {
         listen<SkyBlockTextUpdateEvent>(GsmMod.events) { event ->
             syncRun()
-            if (!event.tabChanged || inBoss()) return@listen
-            val lines = GsmMod.skyBlock.tabLines
-            rows = PuzzleTab.parse(lines)
-            players = PuzzleTab.players(lines)
-            expectedPuzzles = PuzzleTab.expectedCount(lines) ?: expectedPuzzles
-            val solves = timer.observe(rows, nowMs())
-            if (timers.value) solves.forEach(::recordSolve)
+            if (!event.tabChanged) return@listen
+            observeTab(GsmMod.skyBlock.tabLines)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar || inBoss()) return@listen
@@ -93,7 +96,22 @@ internal object PuzzleTimers : Feature(
         }
     }
 
+    override fun onEnable() {
+        val skyBlock = GsmMod.skyBlock
+        if (skyBlock.inSkyBlock && skyBlock.island == SkyBlockIsland.CATACOMBS) observeTab(skyBlock.tabLines)
+    }
+
     override fun onDisable() = clear()
+
+    private fun observeTab(lines: List<String>) {
+        syncRun()
+        if (inBoss()) return
+        rows = PuzzleTab.parse(lines)
+        players = PuzzleTab.players(lines)
+        expectedPuzzles = PuzzleTab.expectedCount(lines) ?: expectedPuzzles
+        val solves = timer.observe(rows, nowMs())
+        if (timers.value) solves.forEach(::recordSolve)
+    }
 
     private fun clear() {
         timer.clear()

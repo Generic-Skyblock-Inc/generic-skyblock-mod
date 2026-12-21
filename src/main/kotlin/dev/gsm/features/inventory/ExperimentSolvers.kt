@@ -6,6 +6,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerClickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ContainerSlotDisplayEvent
+import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -14,6 +15,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.DungeonBoardRevision
 import dev.gsm.features.dungeons.DungeonSlotAnalysis
 import dev.gsm.features.dungeons.itemPath
+import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
@@ -23,8 +25,11 @@ import dev.gsm.util.slotScreenY
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.core.component.DataComponents
+import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
@@ -36,6 +41,7 @@ internal object ExperimentSolvers : Feature(
     Category.INVENTORY, setOf(SkyBlockIsland.PRIVATE_ISLAND), defaultEnabled = true,
 ) {
     private const val NEXT_CLICK_COLOR = 0x72DDB3
+    private const val SECOND_CLICK_COLOR = 0xF2C55C
     private const val KNOWN_PAIR_COLOR = 0xF2C55C
     private const val SEEN_ONCE_COLOR = 0x9AA3B5
     private val blockWrong = toggle("block_wrong", "Block Wrong Clicks").describedAs("hold sneak to bypass")
@@ -61,7 +67,12 @@ internal object ExperimentSolvers : Feature(
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             if (event.screen !== experimentScreen) return@listen
             val slots = event.screen.chestSlots()
-            for (index in experiment?.nextSlots.orEmpty()) {
+            val next = experiment?.nextSlots.orEmpty()
+            val second = experiment?.secondNextSlots.orEmpty() - next
+            for (index in second) {
+                slots.getOrNull(index)?.let { event.highlightSlot(it, SECOND_CLICK_COLOR, fillAlpha = 0x28) }
+            }
+            for (index in next) {
                 slots.getOrNull(index)?.let { event.highlightSlot(it, NEXT_CLICK_COLOR) }
             }
             val board = superpairs?.takeIf { superpairsHighlights.value } ?: return@listen
@@ -72,6 +83,24 @@ internal object ExperimentSolvers : Feature(
                     SuperpairsMemory.PAIR -> KNOWN_PAIR_COLOR
                     SuperpairsMemory.SEEN -> SEEN_ONCE_COLOR
                 })
+            }
+        }
+        listen<TooltipEvent>(GsmMod.events) { event ->
+            val screen = experimentScreen ?: return@listen
+            val board = superpairs ?: return@listen
+            if (Minecraft.getInstance().gui.screen() !== screen) return@listen
+            val hovered = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return@listen
+            if (hovered.item !== event.stack) return@listen
+            val remembered = board.remembered(hovered.index) ?: return@listen
+            event.lines.add(Component.empty())
+            event.lines.add(
+                Component.literal("remembered: ").withStyle(ChatFormatting.GRAY)
+                    .append(remembered.hoverName.copy()),
+            )
+            if (remembered.`is`(Items.ENCHANTED_BOOK) || stripFormatting(remembered.hoverName.string).trim() == "Enchanted Book") {
+                val enchant = remembered.get(DataComponents.LORE)?.lines().orEmpty()
+                    .firstOrNull { stripFormatting(it.string).isNotBlank() }
+                if (enchant != null) event.lines.add(enchant.copy())
             }
         }
         listen<ContainerSlotDisplayEvent>(GsmMod.events) { event ->
@@ -197,6 +226,8 @@ internal class ExperimentPattern(private val chronomatron: Boolean) {
         private set
 
     val nextSlots: Set<Int> get() = slotsAt(playedCount)
+
+    val secondNextSlots: Set<Int> get() = slotsAt(playedCount + 1)
 
     val nextSlot: Int? get() = nextSlots.firstOrNull()
 
@@ -353,6 +384,8 @@ internal class ExperimentSession(val chronomatron: Boolean) {
     private var lastSentAt = 0L
 
     val nextSlots: Set<Int> get() = pattern.nextSlots
+
+    val secondNextSlots: Set<Int> get() = pattern.secondNextSlots
 
     val nextSlot: Int? get() = pattern.nextSlot
 

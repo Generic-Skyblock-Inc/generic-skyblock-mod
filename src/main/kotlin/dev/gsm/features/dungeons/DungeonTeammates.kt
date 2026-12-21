@@ -46,16 +46,19 @@ internal object DungeonTeammates : Feature(
 ) {
     private val classBoxes = toggle("class_boxes", "Class Colored Teammate Boxes")
     private val classNameTags = group("Name Tags") { toggle("class_name_tags", "Class Colored Name Tags", true) }
-    private val classPrefix = group("Name Tags") { toggle("class_prefix", "Class Letter") }
+    private val classPrefix = group("Name Tags") { toggle("class_prefix", "Class Letter", visibleWhen = { classNameTags.value }) }
     private val dupeClassAlert = toggle("dupe_class_alert", "Duplicate Class Alert", true)
     private val lowHealthAlert = toggle("low_health_alert", "Low Health Teammate Alert")
     private val deathCounter = toggle("death_counter", "Deaths per Player")
-    private val deathHud = hud("death_hud", "Deaths", HudBounds(x = 8f, y = 208f), listOf("steve: 2", "alex: 1"))
+    private val deathHud = hud("death_hud", "Deaths", HudBounds(x = 8f, y = 208f), listOf("steve: 2", "alex: 1"), toggle = deathCounter)
     private val tankRange = group("Tank") { toggle("tank_range", "Tank Range Ring") }
-    private val tankRangeColor = group("Tank") { color("tank_range_color", "Ring Color", 0xFF80C985.toInt()) }
+    private val tankRangeColor = group("Tank") {
+        color("tank_range_color", "Ring Color", 0xFF80C985.toInt(), visibleWhen = { tankRange.value || tankProtectedBoxes.value })
+    }
     private val tankProtectedBoxes = group("Tank") { toggle("tank_protected_boxes", "Box Teammates in Tank Range") }
+    private val showTankRangeHud = group("Tank") { toggle("show_tank_range_hud", "Tank Range HUD") }
     private val tankRangeHud = group("Tank") {
-        hud("tank_range_hud", "Tank Range", HudBounds(x = 8f, y = 208f), listOf("steve: alex, jeb", "out: notch"))
+        hud("tank_range_hud", "Tank Range", HudBounds(x = 8f, y = 208f), listOf("steve: alex, jeb", "out: notch"), toggle = showTankRangeHud)
     }
     private val startWarning = toggle("start_confirm", "Warn Before Starting Without a Full Party", true)
 
@@ -86,7 +89,7 @@ internal object DungeonTeammates : Feature(
         }
         HudManager.registerLineHud(this, tankRangeHud, preview = {
             tankRangeLines(TankRange.Coverage("steve", listOf("alex", "jeb"), listOf("notch")))
-        }) { tankCoverage.flatMap(::tankRangeLines) }
+        }) { if (showTankRangeHud.value) tankCoverage.flatMap(::tankRangeLines) else emptyList() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || screen.title.string != ReadyParty.MENU_TITLE) return@register
             ScreenMouseEvents.beforeMouseClick(screen).register { _, _ -> warnAboutPartySize(screen) }
@@ -167,6 +170,11 @@ internal object DungeonTeammates : Feature(
     }
 
     private fun updateTankRange(level: ClientLevel) {
+        if (!showTankRangeHud.value && !tankRange.value && !tankProtectedBoxes.value) {
+            tankCoverage = emptyList()
+            protectedTeammates = emptySet()
+            return
+        }
         val teammates = DungeonState.teammates
         if (DungeonClass.TANK !in teammates.values) {
             tankCoverage = emptyList()
@@ -177,8 +185,8 @@ internal object DungeonTeammates : Feature(
             val name = player.gameProfile.name()
             TankRange.Member(name, teammates[name.lowercase()] == DungeonClass.TANK, player.x, player.y, player.z)
         }
-        tankCoverage = TankRange.coverage(members)
-        protectedTeammates = TankRange.protectedNames(members)
+        tankCoverage = if (showTankRangeHud.value) TankRange.coverage(members) else emptyList()
+        protectedTeammates = if (tankProtectedBoxes.value) TankRange.protectedNames(members) else emptySet()
     }
 
     private fun teamPlayers(level: ClientLevel, teammates: Map<String, DungeonClass>): List<Player> =

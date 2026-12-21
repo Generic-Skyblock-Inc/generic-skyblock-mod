@@ -31,23 +31,32 @@ import java.util.Locale
 internal object ItemValueTooltip : Feature(
     "item_value_tooltip", "Item Value", "shows market prices on items", Category.ECONOMY,
 ) {
-    private val bazaar = toggle("bazaar", "Bazaar", true)
-    private val lowestBin = toggle("lowest_bin", "Lowest BIN", true)
-    private val lowestBinText = text("lowest_bin_text", "Lowest BIN Text", DEFAULT_LOWEST_BIN_TEXT, visibleWhen = { lowestBin.value })
-        .describedAs(PRICE_TEXT_HELP)
-    private val avgBin = toggle("avg_bin", "Avg BIN", true).describedAs("1d 3d and 7d average from gsm price history")
-    private val stackTotal = toggle("stack_total", "Stack Total", true)
-    private val npcSellPrice = toggle("npc_sell_price", "NPC Sell Price", true)
-    private val motesPrice = toggle("motes_price", "Motes Price", true)
-    private val craftCost = toggle("craft_cost", "Craft Cost", true)
-    private val estimatedValue = toggle("estimated_value", "Estimated Value", true)
-    private val estimatedValueText = text(
-        "estimated_value_text", "Estimated Value Text", DEFAULT_ESTIMATED_VALUE_TEXT, visibleWhen = { estimatedValue.value },
-    ).describedAs(PRICE_TEXT_HELP)
-    private val valueBreakdown = toggle("value_breakdown", "Value Breakdown", true).describedAs("hold shift to show")
-    private val obtainedDate = toggle("obtained_date", "Obtained Date", true)
-    private val itemAge = toggle("item_age", "Item Age")
-    private val onlyOnShift = toggle("only_on_shift", "Only While Holding Shift")
+    private val bazaar = group("Prices") { toggle("bazaar", "Bazaar", true) }
+    private val lowestBin = group("Prices") { toggle("lowest_bin", "Lowest BIN", true) }
+    private val lowestBinText = group("Prices") {
+        text("lowest_bin_text", "Lowest BIN Text", DEFAULT_LOWEST_BIN_TEXT, visibleWhen = { lowestBin.value })
+            .describedAs(PRICE_TEXT_HELP)
+    }
+    private val avgBin = group("Prices") {
+        toggle("avg_bin", "Avg BIN", true).describedAs("1d 3d and 7d average from gsm price history")
+    }
+    private val stackTotal = group("Prices") { toggle("stack_total", "Stack Total", true) }
+    private val npcSellPrice = group("Prices") { toggle("npc_sell_price", "NPC Sell Price", true) }
+    private val motesPrice = group("Prices") { toggle("motes_price", "Motes Price", true) }
+    private val craftCost = group("Breakdown") { toggle("craft_cost", "Craft Cost", true) }
+    private val estimatedValue = group("Breakdown") { toggle("estimated_value", "Estimated Value", true) }
+    private val estimatedValueText = group("Breakdown") {
+        text(
+            "estimated_value_text", "Estimated Value Text", DEFAULT_ESTIMATED_VALUE_TEXT, visibleWhen = { estimatedValue.value },
+        ).describedAs(PRICE_TEXT_HELP)
+    }
+    private val valueBreakdown = group("Breakdown") {
+        toggle("value_breakdown", "Value Breakdown", true, visibleWhen = { estimatedValue.value })
+            .describedAs("hold shift to show")
+    }
+    private val obtainedDate = group("Item Info") { toggle("obtained_date", "Obtained Date", true) }
+    private val itemAge = group("Item Info") { toggle("item_age", "Item Age", visibleWhen = { obtainedDate.value }) }
+    private val onlyOnShift = group("Item Info") { toggle("only_on_shift", "Only While Holding Shift") }
 
     private val valueRules = SkyHanniRepo.constant("Items", ItemValueRules::parseItems)
     private val stackingEnchants = SkyHanniRepo.constant("Enchants", ItemValueRules::parseStackingEnchants)

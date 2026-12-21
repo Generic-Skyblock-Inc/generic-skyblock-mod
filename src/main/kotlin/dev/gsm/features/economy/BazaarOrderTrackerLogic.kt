@@ -134,13 +134,20 @@ internal object BazaarOrderTrackerLogic {
         }
     }
 
-    fun isOutdated(type: OrderType, pricePerUnit: Double, quote: BazaarPrice?): Boolean {
-        if (quote == null || EconomyPrices.positivePrice(pricePerUnit) == null) return false
+    fun competingPrice(type: OrderType, quote: BazaarPrice?): Double? {
+        if (quote == null) return null
         return when (type) {
-            OrderType.BUY -> (quote.bestBid?.let(EconomyPrices::positivePrice) ?: EconomyPrices.positivePrice(quote.sellPrice))
-                ?.let { it > pricePerUnit + PRICE_TOLERANCE } == true
-            OrderType.SELL -> (quote.bestAsk?.let(EconomyPrices::positivePrice) ?: EconomyPrices.positivePrice(quote.buyPrice))
-                ?.let { it < pricePerUnit - PRICE_TOLERANCE } == true
+            OrderType.BUY -> quote.bestBid?.let(EconomyPrices::positivePrice) ?: EconomyPrices.positivePrice(quote.sellPrice)
+            OrderType.SELL -> quote.bestAsk?.let(EconomyPrices::positivePrice) ?: EconomyPrices.positivePrice(quote.buyPrice)
+        }
+    }
+
+    fun isOutdated(type: OrderType, pricePerUnit: Double, quote: BazaarPrice?): Boolean {
+        if (EconomyPrices.positivePrice(pricePerUnit) == null) return false
+        val market = competingPrice(type, quote) ?: return false
+        return when (type) {
+            OrderType.BUY -> market > pricePerUnit + PRICE_TOLERANCE
+            OrderType.SELL -> market < pricePerUnit - PRICE_TOLERANCE
         }
     }
 
@@ -163,9 +170,11 @@ internal object BazaarOrderTrackerLogic {
         ))
     }
 
-    fun alertText(order: Order): String {
+    fun alertText(order: Order, quote: BazaarPrice? = null): String {
         val verb = if (order.type == OrderType.BUY) "buy order outbid" else "sell offer undercut"
-        return "$verb: ${order.product}"
+        val market = competingPrice(order.type, quote)
+        val delta = if (market != null) " (${formatPrice(order.pricePerUnit)} -> ${formatPrice(market)})" else ""
+        return "$verb: ${order.product}$delta"
     }
 
     private fun formatPrice(price: Double): String = if (price >= 10_000.0) formatCoins(price) else

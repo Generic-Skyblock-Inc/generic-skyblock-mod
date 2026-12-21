@@ -54,6 +54,11 @@ internal object Hotf : Feature(
         }
     }
 
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock) return
+        GsmMod.skyBlock.tabLines.firstNotNullOfOrNull(HotfLogic::whispers)?.let(::observeWhispers)
+    }
+
     override fun onDisable() {
         reminder.reset()
         ticks = 0

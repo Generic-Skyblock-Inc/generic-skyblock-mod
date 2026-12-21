@@ -39,11 +39,19 @@ internal object SecretClicks : Feature(
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
     private val secretChime = group("Secret Chime") { toggle("secret_chime", "Secret Chime", true) }
-    private val secretPitch = group("Secret Chime") { slider("secret_pitch", "Chime Pitch", 1.35, 0.5..2.0) }
+    private val secretPitch = group("Secret Chime") {
+        slider("secret_pitch", "Chime Pitch", 1.35, 0.5..2.0, visibleWhen = { secretChime.value })
+    }
     private val secretBoxes = group("Secret Boxes") { toggle("secret_boxes", "Highlight Clicked Secrets", true) }
-    private val secretBoxColor = group("Secret Boxes") { color("secret_box_color", "Box Color", 0xFFFFAA00.toInt()) }
-    private val lockedBoxColor = group("Secret Boxes") { color("locked_box_color", "Locked Chest Color", 0xFFFF5555.toInt()) }
-    private val secretBoxSeconds = group("Secret Boxes") { slider("secret_box_seconds", "Seconds Shown", 7.0, 1.0..30.0) }
+    private val secretBoxColor = group("Secret Boxes") {
+        color("secret_box_color", "Box Color", 0xFFFFAA00.toInt(), visibleWhen = { secretBoxes.value })
+    }
+    private val lockedBoxColor = group("Secret Boxes") {
+        color("locked_box_color", "Locked Chest Color", 0xFFFF5555.toInt(), visibleWhen = { secretBoxes.value })
+    }
+    private val secretBoxSeconds = group("Secret Boxes") {
+        slider("secret_box_seconds", "Seconds Shown", 7.0, 1.0..30.0, visibleWhen = { secretBoxes.value })
+    }
     private val anyKeyClosesChest = group("Secret Chests") { toggle("any_key_closes_chest", "Any Key Closes Secret Chests") }
 
     private const val TICKS_PER_SECOND = 20
@@ -63,7 +71,7 @@ internal object SecretClicks : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         UseBlockCallback.EVENT.register { player, level, _, hit ->
             if (level is ClientLevel && player is LocalPlayer && active() && inCatacombs() && tracksSecrets()) {
-                recordSecret(level, player, hit.blockPos)
+                recordSecret(level, hit.blockPos)
             }
             InteractionResult.PASS
         }
@@ -81,7 +89,7 @@ internal object SecretClicks : Feature(
 
     private fun boxTicks() = (secretBoxSeconds.value * TICKS_PER_SECOND).toLong()
 
-    private fun recordSecret(level: ClientLevel, player: LocalPlayer, position: BlockPos) {
+    private fun recordSecret(level: ClientLevel, position: BlockPos) {
         val state = level.getBlockState(position)
         val kind = when (state.block) {
             Blocks.CHEST, Blocks.TRAPPED_CHEST -> Kind.CHEST
@@ -101,9 +109,11 @@ internal object SecretClicks : Feature(
         }
         if (showsSecretBoxes()) addSecretBox(level, target, chest = kind == Kind.CHEST)
         if (!secretChime.value) return
-        val latency = player.connection.getPlayerInfo(player.uuid)?.latency ?: 0
-        val chestWait = 8L + (latency.coerceIn(0, 1_000) + 49) / 50
-        secrets.observe(SecretChimeTracker.Secret(target.asLong(), kind), tick, chestWait)
+        if (secrets.observe(SecretChimeTracker.Secret(target.asLong(), kind), tick, 0L)) {
+            repeat(secrets.drain(tick)) {
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 0.8f, pitch = secretPitch.value.toFloat())
+            }
+        }
     }
 
     private fun addSecretBox(level: ClientLevel, position: BlockPos, chest: Boolean) {
@@ -142,7 +152,10 @@ internal object SecretClicks : Feature(
 
     private fun onChat(event: ChatMessageEvent) {
         if (!active() || event.actionbar || !inCatacombs() || event.plain.trim() != "That chest is locked!") return
-        if (secretChime.value) secrets.undoLockedChest()
+        if (secretChime.value) {
+            secrets.undoLockedChest()
+            ClientFeedback.playSound(SoundEvents.VILLAGER_NO, volume = 0.8f, pitch = 1f)
+        }
         if (secretBoxes.value) clickedSecrets.lockLastChest()
     }
 
@@ -152,7 +165,16 @@ internal object SecretClicks : Feature(
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
         if (!SecretChestMenu.isSecretChest(screen.title.string)) return
         val player = client.player ?: return
-        event.consume()
+        val options = client.options
+        val passThrough = options.keyUp.matches(event.key) ||
+            options.keyDown.matches(event.key) ||
+            options.keyLeft.matches(event.key) ||
+            options.keyRight.matches(event.key) ||
+            options.keyJump.matches(event.key) ||
+            options.keyShift.matches(event.key) ||
+            options.keySprint.matches(event.key) ||
+            options.keyHotbarSlots.any { it.matches(event.key) }
+        if (!passThrough) event.consume()
         player.closeContainer()
     }
 

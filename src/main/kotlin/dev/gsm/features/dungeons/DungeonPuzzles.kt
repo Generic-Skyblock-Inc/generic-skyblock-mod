@@ -64,7 +64,7 @@ internal object DungeonPuzzles : Feature(
         visibleWhen = {
             solvesAny(
                 PuzzleSolver.WATER_BOARD, PuzzleSolver.TELEPORT_MAZE, PuzzleSolver.CREEPER_BEAMS, PuzzleSolver.BOULDER,
-                PuzzleSolver.THREE_WEIRDOS, PuzzleSolver.QUIZ,
+                PuzzleSolver.BLAZE, PuzzleSolver.THREE_WEIRDOS, PuzzleSolver.QUIZ,
             )
         },
     )

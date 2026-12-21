@@ -33,7 +33,8 @@ internal object Forge : Feature(
     "forge", "Forge", "forge slots and ready reminders", Category.MINING,
     glaciteIslands, defaultEnabled = true,
 ) {
-    private val forgeHud = hud("forge_hud", "Forge", HudBounds(x = 8f, y = 8f))
+    private val showHud = toggle("show_hud", "Forge HUD", true)
+    private val forgeHud = hud("forge_hud", "Forge", HudBounds(x = 8f, y = 188f), toggle = showHud)
     private val forgeReadyAlerts = group("Reminders") {
         toggle("forge_ready_alerts", "Forge Reminder", true)
             .describedAs("reminds you while forge items are ready to claim")

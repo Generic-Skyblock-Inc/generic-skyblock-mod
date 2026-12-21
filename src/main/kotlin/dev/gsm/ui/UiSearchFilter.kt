@@ -1,5 +1,6 @@
 package dev.gsm.ui
 
+import dev.gsm.core.config.ChoiceSetting
 import dev.gsm.core.config.SettingEntry
 import dev.gsm.core.feature.Feature
 
@@ -67,10 +68,61 @@ internal object UiSearchFilter {
 
     private fun featureFields(feature: Feature) =
         listOfNotNull(feature.name.lowercase(), feature.description.lowercase(), feature.category.uiName.lowercase(), feature.category.searchAlias) +
-            feature.islands.map { it.displayName.lowercase() }
+            feature.islands.map { it.displayName.lowercase() } +
+            featureAliases[feature.id].orEmpty()
 
-    private fun settingFields(setting: SettingEntry) =
-        listOf(setting.name.lowercase(), setting.description.lowercase(), setting.group.orEmpty().lowercase())
+    private fun settingFields(setting: SettingEntry): List<String> {
+        val base = listOf(setting.name.lowercase(), setting.description.lowercase(), setting.group.orEmpty().lowercase())
+        return if (setting is ChoiceSetting<*>) base + setting.options.map { it.lowercase() } else base
+    }
 
     private fun List<String>.matches(terms: List<String>) = terms.all { term -> any { term in it } }
+
+    private val featureAliases = mapOf(
+        "pickaxe_ability" to listOf("mining speed boost", "msb", "pickobulus", "maniac miner", "vein seeker", "gemstone infusion", "sheer force", "anomalous desire", "tunnel vision", "drill fuel"),
+        "item_value_tooltip" to listOf("lbin", "lowest bin", "networth", "nw", "bz", "ah", "bazaar", "auction"),
+        "estimated_item_value" to listOf("lbin", "lowest bin", "networth", "nw", "item value"),
+        "bazaar_order_tracker" to listOf("bz", "bazaar orders", "undercut", "outbid"),
+        "bazaar_quick_quantities" to listOf("bz", "bazaar"),
+        "auction_helpers" to listOf("ah", "auction house", "bin", "undercut", "outbid"),
+        "market_overlay" to listOf("bz", "ah", "flip", "deals", "bazaar", "auction"),
+        "search_overlay" to listOf("bz", "ah", "bazaar", "auction"),
+        "slayer" to listOf("eman", "voidgloom", "enderman", "blaze", "inferno", "vamp", "vampire", "riftstalker", "tara", "tarantula", "rev", "revenant", "sven"),
+        "slayer_profit" to listOf("eman", "blaze", "vamp", "tara", "rev", "sven"),
+        "commission_waypoints" to listOf("comms", "commissions", "dwarven", "glacite"),
+        "invincibility_hud" to listOf("bonzo", "bonzo mask", "phoenix", "spirit mask", "invincibility"),
+        "item_cooldowns" to listOf("hype", "hyperion", "wither impact", "gyro", "rag", "ragnarock", "tac", "tactical insertion", "ability cooldown"),
+        "fullbright" to listOf("gamma", "brightness", "night vision"),
+        "diana" to listOf("mythological", "burrows", "griffin", "inquisitor", "spade"),
+        "storage_overlay" to listOf("echest", "enderchest", "ender chest", "backpack", "backpacks"),
+        "container_preview" to listOf("echest", "enderchest", "backpack", "backpacks"),
+        "accessory_helper" to listOf("accessory", "accessories", "talisman", "talismans", "mp", "magical power"),
+        "party_finder" to listOf("pf", "party finder", "cata"),
+        "teleport_overlay" to listOf("etherwarp", "aotv", "aote", "warp"),
+        "wither_dragons" to listOf("m7", "f7", "dragons", "p5"),
+        "floor_boss_solvers" to listOf("f7", "m7", "goldor", "necron", "storm", "maxor", "livid", "sadan", "terracotta"),
+        "king_relics" to listOf("m7", "relics", "p5"),
+        "terminal_solvers" to listOf("f7", "m7", "p3", "terms", "terminals"),
+        "terminal_progress_hud" to listOf("f7", "m7", "p3", "terms", "terminals"),
+        "terminal_times" to listOf("f7", "m7", "p3", "terms", "melody"),
+        "device_solvers" to listOf("f7", "m7", "p3", "simon says", "ss", "arrow align"),
+        "crystal_hollows" to listOf("ch", "crystal hollows", "nucleus", "wishing compass"),
+        "reminders" to listOf("god pot", "godpot", "booster cookie", "cookie", "century cakes", "new year cake"),
+        "vanquisher_alert" to listOf("vanq", "vanquisher"),
+        "winter_island" to listOf("jerry", "jerry workshop", "jyrre"),
+        "gyrokinetic_wand" to listOf("gyro", "gyrokinetic"),
+        "ragnarock" to listOf("rag", "ragnarock", "rag axe"),
+        "tactical_insertion" to listOf("tac", "tactical insertion"),
+        "blood_camp" to listOf("blood", "watcher", "camp"),
+        "dungeon_map" to listOf("map", "minimap"),
+        "dungeon_score" to listOf("score", "270", "300", "s+"),
+        "no_render" to listOf("hide players", "hide particles", "blindness", "fire", "fog"),
+        "viewmodel" to listOf("hand", "swing", "sword block", "1.8"),
+        "custom_wardrobe" to listOf("wd", "wardrobe"),
+        "wardrobe_keybinds" to listOf("wd", "wardrobe"),
+        "mineshaft" to listOf("shaft", "corpse", "vanguard", "umber", "tungsten", "lapis"),
+        "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat"),
+        "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
+        "stillgore_chateau" to listOf("vampire", "vamp", "effigies", "mania"),
+    )
 }

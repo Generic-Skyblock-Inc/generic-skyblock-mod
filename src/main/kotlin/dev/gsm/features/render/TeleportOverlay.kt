@@ -54,13 +54,13 @@ internal object TeleportOverlay : Feature(
     private val sinseeker = toggle("sinseeker_scythe", "Sinseeker Scythe", true)
     private val leech = toggle("aspect_of_the_leech", "Aspect of the Leech", true)
     private val tint = color("color", "Color", 0xFF7DD3FC.toInt())
-    private val failTint = color("fail_color", "Fail Color", 0xFFF87171.toInt())
+    private val failTint = color("fail_color", "Fail Color", 0xFFF87171.toInt(), visibleWhen = { !hideInvalid.value })
     private val boxStyle = group("Style") {
         dropdown("box_style", "Box Style", listOf("Both", "Outline", "Filled"), "Both")
     }
     private val useBlockShape = group("Style") { toggle("use_block_shape", "Use Block Shape") }
-    private val lineWidth = group("Style") { slider("line_width", "Line Width", 2.0, 1.0..6.0) }
-    private val fillAlpha = group("Style") { slider("fill_alpha", "Fill Opacity (%)", 25.0, 0.0..100.0) }
+    private val lineWidth = group("Style") { slider("line_width", "Line Width", 2.0, 1.0..6.0, visibleWhen = { boxStyle.value != "Filled" }) }
+    private val fillAlpha = group("Style") { slider("fill_alpha", "Fill Opacity (%)", 25.0, 0.0..100.0, visibleWhen = { boxStyle.value != "Outline" }) }
     private val hideInvalid = group("Style") { toggle("hide_invalid", "Hide Invalid Targets") }
     private val legacySneakHeight = group("Style") {
         toggle("legacy_sneak_height", "1.8 Sneak Eye Height").describedAs("uses 1.54 eye height instead of 1.27 while sneaking")

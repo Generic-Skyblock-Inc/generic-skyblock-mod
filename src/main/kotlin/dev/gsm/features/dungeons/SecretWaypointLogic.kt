@@ -30,7 +30,7 @@ internal object SecretWaypointLogic {
         val minZ get() = tiles.minOf(RoomTile::minZ)
         val maxX get() = tiles.maxOf(RoomTile::maxX)
         val maxZ get() = tiles.maxOf(RoomTile::maxZ)
-        val hasSecrets get() = type != RoomType.PUZZLE
+        val hasSecrets get() = type != RoomType.PUZZLE && type != RoomType.ENTRANCE && type != RoomType.FAIRY && type != RoomType.BLOOD
 
         fun includes(blockX: Int, blockZ: Int) = RoomTile.at(blockX, blockZ) in tiles
     }

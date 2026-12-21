@@ -17,6 +17,7 @@ import dev.gsm.util.chestSlots
 import dev.gsm.util.drawSidePanel
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatInteger
+import dev.gsm.util.highlightSlot
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -30,16 +31,25 @@ internal object AccessoryHelper : Feature(
     "accessory_helper", "Accessories", "magical power and cheapest missing accessories", Category.ECONOMY,
 ) {
     private const val UPDATE_INTERVAL = 10
+    private const val DUPLICATE_COLOR = 0xFF5555
+    private const val SUPERSEDED_COLOR = 0xFFAA00
 
     private val maxSuggestions = slider("max_suggestions", "Suggestions", 10.0, 1.0..25.0)
+
+    private class AccessoryData(
+        val accessories: List<AccessoryHelperLogic.Accessory>,
+        val families: Map<String, String>,
+        val ranks: Map<String, Int>,
+    )
 
     private val profiles = ProfileScoped.tracked("accessories") { uuid, profile ->
         val path = GsmPaths.default.run { profileFile(uuid.toString(), profile, "accessories", "accessories", resolveFile(accessoriesFile)) }
         EconomyValue(path, MapSerializer(Int.serializer(), ListSerializer(Owned.serializer())), emptyMap())
     }
-    private var accessoryCache: Pair<NeuRepoIndex, Pair<List<AccessoryHelperLogic.Accessory>, Map<String, String>>>? = null
+    private var accessoryCache: Pair<NeuRepoIndex, AccessoryData>? = null
     private var summaryKey: Any? = null
     private var panel: List<Component> = emptyList()
+    private var slotIssues: Map<Owned, AccessoryHelperLogic.SlotIssue> = emptyMap()
     private var ticks = 0
 
     init {
@@ -54,11 +64,18 @@ internal object AccessoryHelper : Feature(
         }
     }
 
+    override fun onDisable() {
+        panel = emptyList()
+        slotIssues = emptyMap()
+        summaryKey = null
+    }
+
     private fun update(screen: AbstractContainerScreen<*>?) {
         val page = screen?.let { AccessoryHelperLogic.bagPage(it.title.string) }
         val saved = profiles.current
         if (screen == null || page == null || saved == null) {
             panel = emptyList()
+            slotIssues = emptyMap()
             summaryKey = null
             return
         }
@@ -74,26 +91,35 @@ internal object AccessoryHelper : Feature(
         val index = NeuRepo.index ?: return
         val snapshot = GsmMod.prices.currentSnapshot()
         val pages = saved.current
-        val key = Triple(index, snapshot.snapshotVersion, pages) to maxSuggestions.value
+        val key = Triple(index, snapshot.snapshotVersion, pages) to (maxSuggestions.value to page.pages)
         if (key == summaryKey) return
         summaryKey = key
-        val (accessories, families) = accessories(index)
-        val summary = AccessoryHelperLogic.summary(accessories, pages.values.flatten(), families,
+        val data = accessories(index)
+        val owned = pages.values.flatten()
+        val summary = AccessoryHelperLogic.summary(data.accessories, owned, data.families,
             { id -> EconomyPrices.buyCost(snapshot, id) }, maxSuggestions.value.toInt())
-        panel = panelLines(summary)
+        slotIssues = AccessoryHelperLogic.slotIssues(owned, data.families, data.ranks)
+        val scannedPages = pages.keys.count { it in 1..page.pages }
+        panel = panelLines(summary, scannedPages, page.pages)
     }
 
-    private fun accessories(index: NeuRepoIndex): Pair<List<AccessoryHelperLogic.Accessory>, Map<String, String>> {
+    private fun accessories(index: NeuRepoIndex): AccessoryData {
         accessoryCache?.takeIf { it.first === index }?.let { return it.second }
-        val value = AccessoryHelperLogic.accessories(index.items.values, index.misc.ignoredTalismans) to
-            AccessoryHelperLogic.families(index.misc.talismanUpgrades)
+        val value = AccessoryData(
+            AccessoryHelperLogic.accessories(index.items.values, index.misc.ignoredTalismans),
+            AccessoryHelperLogic.families(index.misc.talismanUpgrades),
+            AccessoryHelperLogic.tierRanks(index.misc.talismanUpgrades),
+        )
         accessoryCache = index to value
         return value
     }
 
-    private fun panelLines(summary: AccessoryHelperLogic.Summary): List<Component> = buildList {
+    private fun panelLines(summary: AccessoryHelperLogic.Summary, scannedPages: Int, totalPages: Int): List<Component> = buildList {
         add(Component.literal("magical power ").withStyle(ChatFormatting.GRAY)
             .append(Component.literal(formatInteger(summary.magicalPower)).withStyle(ChatFormatting.LIGHT_PURPLE)))
+        if (scannedPages < totalPages) {
+            add(Component.literal("scanned $scannedPages/$totalPages pages").withStyle(ChatFormatting.YELLOW))
+        }
         add(Component.literal("missing ${summary.missingFamilies}").withStyle(ChatFormatting.GRAY))
         if (summary.candidates.isNotEmpty()) add(Component.literal("cheapest mp").withStyle(ChatFormatting.YELLOW))
         for (candidate in summary.candidates) {
@@ -105,6 +131,21 @@ internal object AccessoryHelper : Feature(
     }
 
     private fun render(event: ContainerRenderEvent) {
-        if (Minecraft.getInstance().gui.screen() === event.screen) event.drawSidePanel(panel)
+        if (Minecraft.getInstance().gui.screen() !== event.screen || AccessoryHelperLogic.bagPage(event.screen.title.string) == null) return
+        if (slotIssues.isNotEmpty()) {
+            for (slot in event.screen.chestSlots()) {
+                if (!slot.isActive || !slot.hasItem()) continue
+                val metadata = SkyBlockItemUtil.metadata(slot.item)
+                val id = metadata.id ?: continue
+                val rarity = AccessoryHelperLogic.accessoryRarity(metadata.lore) ?: continue
+                val issue = slotIssues[Owned(id, rarity)] ?: continue
+                val color = when (issue) {
+                    AccessoryHelperLogic.SlotIssue.DUPLICATE -> DUPLICATE_COLOR
+                    AccessoryHelperLogic.SlotIssue.SUPERSEDED -> SUPERSEDED_COLOR
+                }
+                event.highlightSlot(slot, color)
+            }
+        }
+        event.drawSidePanel(panel)
     }
 }

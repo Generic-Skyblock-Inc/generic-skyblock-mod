@@ -36,6 +36,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.ChestBlock
 import net.minecraft.world.level.block.LeverBlock
+import net.minecraft.world.level.block.TrappedChestBlock
 import net.minecraft.world.level.block.entity.ChestBlockEntity
 import net.minecraft.world.level.block.entity.SkullBlockEntity
 import net.minecraft.world.level.block.state.BlockState
@@ -159,7 +160,7 @@ internal object SecretWaypoints : Feature(
     private fun onUse(level: ClientLevel, position: BlockPos) {
         val state = level.getBlockState(position)
         when {
-            state.block is ChestBlock -> collected.chestUsed(chestAnchor(position, state).asLong(), tick)
+            state.block is ChestBlock && state.block !is TrappedChestBlock -> collected.chestUsed(chestAnchor(position, state).asLong(), tick)
             state.`is`(Blocks.LEVER) -> collected.collect(position.asLong())
             skullType(level, position) != null -> collected.collect(position.asLong())
             else -> return
@@ -233,7 +234,7 @@ internal object SecretWaypoints : Feature(
 
     private fun chestMarker(position: BlockPos, entity: ChestBlockEntity): Marker? {
         val state = entity.blockState
-        if (state.block !is ChestBlock) return null
+        if (state.block !is ChestBlock || state.block is TrappedChestBlock) return null
         val anchor = chestAnchor(position, state)
         if (entity.getOpenNess(1f) > 0f) collected.collect(anchor.asLong())
         if (!isShown(SecretType.CHEST) || anchor != position || anchor.asLong() in collected) return null

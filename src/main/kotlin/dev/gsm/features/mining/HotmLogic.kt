@@ -24,6 +24,20 @@ internal object HotmLogic {
             if (total <= 0L) return 100.0
             return (spentAt(level).toDouble() * 100.0 / total.toDouble()).coerceIn(0.0, 100.0)
         }
+
+        fun affordableLevels(level: Int, balance: Long): Int {
+            var remaining = balance
+            var count = 0
+            var next = (level + 1).coerceAtLeast(2)
+            while (next <= maxLevel) {
+                val cost = costFor(next)
+                if (remaining < cost) break
+                remaining -= cost
+                count++
+                next++
+            }
+            return count
+        }
     }
 
     enum class PerkState { ENABLED, DISABLED, LOCKED, UNLOCKABLE }

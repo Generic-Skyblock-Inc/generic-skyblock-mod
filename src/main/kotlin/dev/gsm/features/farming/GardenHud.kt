@@ -29,6 +29,7 @@ import dev.gsm.util.formatDecimal
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.sounds.SoundEvents
@@ -121,18 +122,29 @@ internal object GardenHud : Feature(
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             if (shows(GardenHudLine.COMPOSTER_LEVELS)) composterUpgrades.capture(event)
         }
-        GsmMod.events.subscribe<ClientTickEvent> { tick(it.client) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { tick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> {
             cropMoney.saveSpeeds()
             clear()
             GardenProfileStore.worldChanged()
         }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            cropMoney.saveSpeeds()
+            clear()
+        }
         ClientPlayerBlockBreakEvents.AFTER.register { level, _, _, state ->
             if (!gardenActive) return@register
             CropBreaks.crop(state, FarmingStatsLogic.isNight(level.overworldClockTime))?.let { blocks.record(nowMs(), it) }
         }
         HudManager.registerCustomHud(this, gardenHud, ::hudContent)
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) return
+        val tabLines = GsmMod.skyBlock.tabLines
+        GardenProfileStore.observeTab(tabLines)
+        tab = GardenSuiteLogic.tab(tabLines)
+        observeSidebar(GsmMod.skyBlock.scoreboardLines)
     }
 
     override fun onDisable() {
@@ -171,7 +183,7 @@ internal object GardenHud : Feature(
         val current = FarmingSpeed.walkSpeed(player)
         val optimal = crop?.let(::optimalSpeed)
         if (!wrongSpeed.check(crop, current, optimal, blocks.farming(now, crop), now)) return
-        ClientFeedback.sendTitle("Wrong Speed", "$current, optimal $optimal")
+        ClientFeedback.sendTitle("wrong speed", "$current (optimal $optimal)", ChatFormatting.RED)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
     }
 

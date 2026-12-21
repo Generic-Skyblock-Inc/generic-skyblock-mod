@@ -66,11 +66,11 @@ internal object MetalDetectorLogic {
                 reset()
                 lastCenter = center
             }
-            if (failedAt == player to center) return Outcome.Waiting
+            if (failedAt?.let { (pt, c) -> c == center && samePoint(pt, player) } == true) return Outcome.Waiting
             failedAt = null
             val previous = lastReading
             lastReading = distance to player
-            if (previous != distance to player) return Outcome.Waiting
+            if (previous == null || previous.first != distance || !samePoint(previous.second, player)) return Outcome.Waiting
             val before = candidates
             val pool = before ?: chestSpots(center)
             val next = pool.filter { abs(detectorDistance(player, it) - distance) < TOLERANCE }
@@ -99,7 +99,15 @@ internal object MetalDetectorLogic {
         return sqrt(dx * dx + dy * dy + dz * dz)
     }
 
+    private fun samePoint(a: Point, b: Point): Boolean {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return dx * dx + dy * dy + dz * dz <= POSITION_EPSILON_SQ
+    }
+
     private operator fun Position.plus(other: Position) = Position(x + other.x, y + other.y, z + other.z)
 
     private const val TOLERANCE = 0.25
+    private const val POSITION_EPSILON_SQ = 0.01
 }

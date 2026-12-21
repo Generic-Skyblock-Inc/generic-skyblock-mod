@@ -4,6 +4,8 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -23,12 +25,12 @@ internal object DungeonRunStats : Feature(
     private const val ESSENCE_COLOR = 0xFFFF55FF.toInt()
     private val milestones = group("Milestone") { toggle("milestone", "Class Milestone", true) }
     private val milestoneHud = group("Milestone") {
-        hud("milestone_hud", "Class Milestone", HudBounds(x = 8f, y = 208f), listOf("mage milestone: 3/9"))
+        hud("milestone_hud", "Class Milestone", HudBounds(x = 8f, y = 208f), listOf("mage milestone: 3/9"), toggle = milestones)
     }
     private val essence = group("Essence") { toggle("essence", "Essence This Run", true) }
     private val essenceHud = group("Essence") {
-        hud("essence_hud", "Essence", HudBounds(x = 8f, y = 208f),
-            listOf("wither essence: 14", "undead essence: 6", "bonus wither found: 2"))
+        hud("essence_hud", "Essence", HudBounds(x = 8f, y = 224f),
+            listOf("wither essence: 14", "undead essence: 6", "bonus wither found: 2"), toggle = essence)
     }
 
     private val runEssence = RunEssence()
@@ -37,12 +39,9 @@ internal object DungeonRunStats : Feature(
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
-        listen<ClientTickEvent>(GsmMod.events) {
-            if (run != DungeonState.run) {
-                run = DungeonState.run
-                clear()
-            }
-        }
+        listen<ClientTickEvent>(GsmMod.events) { syncRun() }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerLineHud(this, milestoneHud, preview = { listOf(milestoneLine(ClassMilestone(DungeonClass.MAGE, 3))) }) {
             listOfNotNull(milestone?.takeIf { milestones.value }?.let(::milestoneLine))
         }
@@ -76,7 +75,14 @@ internal object DungeonRunStats : Feature(
         milestone = null
     }
 
+    private fun syncRun() {
+        if (run == DungeonState.run) return
+        run = DungeonState.run
+        clear()
+    }
+
     private fun onChat(line: String) {
+        syncRun()
         ClassMilestoneParser.parse(line)?.let { milestone = it }
         Minecraft.getInstance().player?.let { runEssence.observe(line, it.gameProfile.name()) }
     }

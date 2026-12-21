@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -28,6 +29,7 @@ internal object ServerCooldowns : Feature(
             val name = Minecraft.getInstance().user.name
             ServerCooldownParser.cooldownFor(event.plain, name)?.let { timers.start(it, nowMs()) }
         }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { timers.reset() }
         HudManager.registerLineHud(this, display, preview = ::previewLines) {
             timers.active(nowMs()).map { (cooldown, remaining) -> cooldownLine(cooldown.label, (remaining + 999) / 1000) }
         }

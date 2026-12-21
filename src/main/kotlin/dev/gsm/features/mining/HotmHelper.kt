@@ -45,7 +45,7 @@ internal object HotmHelper : Feature(
 ) {
     private val highlightPerks = toggle("highlight_perks", "Highlight Perks", true)
     private val showLevels = toggle("show_levels", "Show Perk Levels", true)
-    private val showMaxedGold = toggle("show_maxed_gold", "Gold Badge on Maxed Perks", true)
+    private val showMaxedGold = toggle("show_maxed_gold", "Gold Badge on Maxed Perks", true, visibleWhen = { showLevels.value })
     private val highlightTokens = toggle("highlight_tokens", "Highlight Tokens", true)
     private val powderTooltip = toggle("powder_tooltip", "Powder Cost in Tooltip", true)
     private val upgradeReminder = toggle("upgrade_reminder", "Perk Upgrade Reminder", true)
@@ -62,23 +62,7 @@ internal object HotmHelper : Feature(
     init {
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
         listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
-        listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            MiningProfileStore.observeTab(event.lines)
-            val balances = MiningSuiteLogic.powderBalances(event.lines)
-            if (balances.isNotEmpty()) {
-                lastBalances = balances
-                if (upgradeReminder.value) {
-                    for (ready in reminder.observeBalances(balances)) {
-                        PopupManager.banner(
-                            "hotm perk ready",
-                            "${ready.name} costs ${formatCoins(ready.cost.toDouble())} ${ready.powder.label.lowercase()}",
-                            sound = SoundEvents.PLAYER_LEVELUP,
-                            tag = "mining_hotm_${ready.powder.name}",
-                        )
-                    }
-                }
-            }
-        }
+        listen<TabListUpdateEvent>(GsmMod.events) { observeTab(it.lines) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && GsmMod.skyBlock.onHypixel) MiningProfileStore.observeChat(event.plain)
         }
@@ -87,6 +71,33 @@ internal object HotmHelper : Feature(
             MiningProfileStore.disconnected()
             reminder.reset()
             lastBalances = emptyMap()
+        }
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) observeTab(GsmMod.skyBlock.tabLines)
+    }
+
+    override fun onDisable() {
+        reminder.reset()
+        lastBalances = emptyMap()
+        layout.clear()
+        layoutProfile = null
+    }
+
+    private fun observeTab(lines: List<String>) {
+        MiningProfileStore.observeTab(lines)
+        val balances = MiningSuiteLogic.powderBalances(lines)
+        if (balances.isEmpty()) return
+        lastBalances = balances
+        if (!upgradeReminder.value) return
+        for (ready in reminder.observeBalances(balances)) {
+            PopupManager.banner(
+                "hotm perk ready",
+                "${ready.name} costs ${formatCoins(ready.cost.toDouble())} ${ready.powder.label.lowercase()}",
+                sound = SoundEvents.PLAYER_LEVELUP,
+                tag = "mining_hotm_${ready.powder.name}",
+            )
         }
     }
 
@@ -169,7 +180,19 @@ internal object HotmHelper : Feature(
         val progress = "%.1f".format(Locale.US, perk.progressPercent(level))
         event.lines.add(line("spent: ${formatInteger(perk.spentAt(level))} $powder ($progress%)"))
         if (level < perk.maxLevel) {
-            event.lines.add(line("next level: ${formatInteger(perk.costFor(level + 1))} $powder"))
+            val nextCost = perk.costFor(level + 1)
+            val balance = lastBalances[perk.powder]
+            if (balance != null) {
+                val affordable = perk.affordableLevels(level, balance)
+                val color = if (affordable > 0) ChatFormatting.GREEN else ChatFormatting.RED
+                val suffix = if (affordable > 0) " (+$affordable affordable)" else ""
+                event.lines.add(
+                    Component.literal("next level: ").withStyle(ChatFormatting.GRAY)
+                        .append(Component.literal("${formatInteger(nextCost)} $powder$suffix").withStyle(color)),
+                )
+            } else {
+                event.lines.add(line("next level: ${formatInteger(nextCost)} $powder"))
+            }
             val steps = minOf(10, perk.maxLevel - level)
             if (steps > 1) {
                 event.lines.add(line("next ${steps}x: ${formatInteger(perk.costForMultiple(level, steps))} $powder"))

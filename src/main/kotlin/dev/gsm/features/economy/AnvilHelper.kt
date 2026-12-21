@@ -59,7 +59,7 @@ internal object AnvilHelper : Feature(
         val snapshot = GsmMod.prices.currentSnapshot()
         var header: Component? = null
         var resultColor: Int? = null
-        if (left.isNotEmpty() && right.isNotEmpty()) {
+        if (showValue.value && left.isNotEmpty() && right.isNotEmpty()) {
             val combination = AnvilHelperLogic.combine(left, right)
             val worth = AnvilHelperLogic.worth(left, right, snapshot::unitPrice)
             resultColor = when {
@@ -67,7 +67,7 @@ internal object AnvilHelper : Feature(
                 worth != null && worth.profit < 0.0 -> BAD
                 else -> GOOD
             }
-            if (showValue.value) header = headerLine(combination.outcome, worth)
+            header = headerLine(combination.outcome, worth)
         }
         val matches = if (highlightMatches.value) matchingSlots(chest, left, right) else emptySet()
         return State(header, resultColor, matches)

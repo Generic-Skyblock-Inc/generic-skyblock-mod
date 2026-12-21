@@ -23,6 +23,7 @@ import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -123,8 +124,17 @@ internal object Dreadfarm : Feature(
             agaricus.reset()
             return
         }
+        val level = client.level ?: return
+        val player = client.player ?: return
+        agaricus.position?.let { cap ->
+            val state = level.getBlockState(BlockPos(cap.x, cap.y, cap.z))
+            val distSq = player.distanceToSqr(cap.x + 0.5, cap.y + 0.5, cap.z + 0.5)
+            if (distSq > AGARICUS_CLEAR_RANGE_SQ || (!state.`is`(Blocks.BROWN_MUSHROOM) && !state.`is`(Blocks.RED_MUSHROOM))) {
+                agaricus.reset()
+            }
+        }
         val hit = client.hitResult as? BlockHitResult ?: return
-        val state = client.level?.getBlockState(hit.blockPos) ?: return
+        val state = level.getBlockState(hit.blockPos)
         val target = Position(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z)
         when {
             state.`is`(Blocks.BROWN_MUSHROOM) -> agaricus.observe(target, brown = true, nowMs())
@@ -173,6 +183,7 @@ internal object Dreadfarm : Feature(
     private const val SCAN_INTERVAL = 4
     private const val ENTITY_RANGE = 32.0
     private const val BERBERIS_RANGE_SQ = 400.0
+    private const val AGARICUS_CLEAR_RANGE_SQ = 144.0
     private const val CIRCLE_SEGMENTS = 48
     private const val BERBERIS_COLOR = 0xFFFFFF55.toInt()
     private const val MOVING_COLOR = 0xFFFFFFFF.toInt()

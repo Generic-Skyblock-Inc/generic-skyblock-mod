@@ -26,6 +26,7 @@ import dev.gsm.util.WaypointMarks
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
+import net.minecraft.ChatFormatting
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.InteractionResult
@@ -36,21 +37,25 @@ internal object MiningEvents : Feature(
     "mining_events", "Mining Events", "event timers, alerts, raffle, ghast pings and sky mall", Category.MINING,
     glaciteIslands, defaultEnabled = true,
 ) {
+    private val showEventHud = toggle("show_event_hud", "Events HUD", true)
     private val eventHud = hud(
         "mining_events", "Mining Events", HudBounds(x = 0f, y = 48f, anchor = HudAnchor.TOP_CENTER),
         listOf("2x powder: 12:03 left", "next: raffle in 00:20"),
+        toggle = showEventHud,
     )
     private val miningEventAlerts = toggle("mining_event_alerts", "Mining Event Alerts", true)
     private val powderGhastPing = toggle("powder_ghast_ping", "Powder Ghast Ping", true)
     private val raffleWarning = group("Raffle") { toggle("raffle_warning", "Raffle Ending Warning", true) }
     private val raffleWaypoint = group("Raffle") { toggle("raffle_waypoint", "Raffle Box Waypoint", true) }
-    private val skyMallHud = group("Sky Mall") { hud("sky_mall_hud", "Sky Mall", HudBounds(x = 8f, y = 8f)) }
+    private val showSkyMallHud = group("Sky Mall") { toggle("show_sky_mall_hud", "Sky Mall HUD", true) }
+    private val skyMallHud = group("Sky Mall") { hud("sky_mall_hud", "Sky Mall", HudBounds(x = 8f, y = 8f), toggle = showSkyMallHud) }
     private val skyMallAlerts = group("Sky Mall") { toggle("sky_mall_alerts", "Sky Mall Alerts", true) }
     private val skyMallAlertPerks = group("Sky Mall") {
         multiSelect(
             "sky_mall_alert_perks", "Sky Mall Alert Perks",
             SkyMallPerk.entries.map(SkyMallPerk::label),
             SkyMallPerk.entries.map(SkyMallPerk::label).toSet(),
+            visibleWhen = { skyMallAlerts.value },
         )
     }
 
@@ -72,7 +77,7 @@ internal object MiningEvents : Feature(
             }
             InteractionResult.PASS
         }
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerLineHud(this, eventHud, "Mining events", preview = ::previewEventLines, lines = ::eventDisplay)
         HudManager.registerCustomHud(this, skyMallHud, ::skyMallDisplay)
@@ -124,7 +129,7 @@ internal object MiningEvents : Feature(
         if (!raffleWarning.value) return
         val secondsLeft = (active.at - now + 999) / 1_000
         if (raffle.warning(secondsLeft) == null) return
-        ClientFeedback.sendTitle("raffle ends in ${secondsLeft}s", fadeIn = 0, stay = 30, fadeOut = 10)
+        ClientFeedback.sendTitle("raffle ends in ${secondsLeft}s", "", ChatFormatting.YELLOW, fadeIn = 0, stay = 30, fadeOut = 10)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
     }
 
@@ -169,9 +174,13 @@ internal object MiningEvents : Feature(
         return HudText.value("Sky Mall", perk, HudText.GOOD)
     }
 
-    private fun clear() {
+    private fun clearWorld() {
         events.clear()
         raffle.end()
+    }
+
+    private fun clear() {
+        clearWorld()
         skyMallPerk = null
     }
 

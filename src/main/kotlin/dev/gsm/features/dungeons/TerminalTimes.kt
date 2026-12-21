@@ -41,9 +41,10 @@ internal object TerminalTimes : Feature(
         toggle("terminal_timestamps", "Terminal Timestamps in Chat", true)
             .describedAs("appends phase and section time to terminal completion messages")
     }
+    private val showSplitsHud = group("Times") { toggle("show_splits_hud", "Terminal Splits HUD", true) }
     private val splitsHud = group("Times") {
-        hud("splits_hud", "Terminal Splits", HudBounds(x = 8f, y = 160f),
-            listOf("Section 3: 8.42s", "Phase: 31.70s", "S1: 11.20s", "S2: 12.08s"))
+        hud("splits_hud", "Terminal Splits", HudBounds(x = 8f, y = 172f),
+            listOf("Section 3: 8.42s", "Phase: 31.70s", "S1: 11.20s", "S2: 12.08s"), toggle = showSplitsHud)
     }
 
     init {
@@ -61,7 +62,9 @@ internal object TerminalTimes : Feature(
     }
 
     private val melodyAnnounce = group("Melody") { toggle("melody_announce", "Announce Melody in Party Chat") }
-    private val melodyMessage = group("Melody") { text("melody_message", "Melody Start Message", "Melody") }
+    private val melodyMessage = group("Melody") {
+        text("melody_message", "Melody Start Message", "Melody", visibleWhen = { melodyAnnounce.value })
+    }
     private val melodyProgress = group("Melody") { toggle("melody_progress", "Announce Melody Progress") }
     private val melody33Message = group("Melody") {
         text("melody_33_message", "Melody 33% Message", "Melody 33%", visibleWhen = { melodyProgress.value })
@@ -69,8 +72,9 @@ internal object TerminalTimes : Feature(
     private val melody67Message = group("Melody") {
         text("melody_67_message", "Melody 67% Message", "Melody 67%", visibleWhen = { melodyProgress.value })
     }
+    private val showMelodyHud = group("Melody") { toggle("show_melody_hud", "Melody HUD", true) }
     private val melodyHud = group("Melody") {
-        hud("melody_hud", "Team Melody", HudBounds(x = 8f, y = 228f), listOf("Melody: Alex (67%)"))
+        hud("melody_hud", "Team Melody", HudBounds(x = 8f, y = 228f), listOf("Melody: Alex (67%)"), toggle = showMelodyHud)
     }
 
     private data class PendingTimestamp(val clean: String, val suffix: String)

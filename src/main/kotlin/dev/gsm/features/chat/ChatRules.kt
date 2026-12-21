@@ -10,6 +10,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.settings.PopupAlerts
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
@@ -32,7 +33,7 @@ internal object ChatRules : Feature(
     private val words = group("Mentions") { text("words", "Other Words") { mentions.value }.describedAs("comma separated") }
     private val highlight = group("Mentions") { toggle("highlight", "Highlight", true) { mentions.value } }
     private val highlightColor = group("Mentions") {
-        color("highlight_color", "Highlight Color", 0xFFFFAA00.toInt(), visibleWhen = { mentions.value })
+        color("highlight_color", "Highlight Color", 0xFFFFAA00.toInt(), visibleWhen = { mentions.value && highlight.value })
     }
     private val mentionSound = group("Mentions") { toggle("sound", "Mention Sound") { mentions.value } }
     private val mentionPopup = group("Mentions") { toggle("toast", "Mention Popup") { mentions.value } }
@@ -51,7 +52,7 @@ internal object ChatRules : Feature(
         group("Message Rule $number") {
             text("rule_${number}_pattern", "Regex Pattern") { messageRulesOn.value } to
                 text("rule_${number}_replacement", "Replacement") { messageRulesOn.value }
-                    .describedAs("blank hides the message, & for colors")
+                    .describedAs("blank hides the message, & for colors, $1 for groups")
         }
     }
     private val replacements = group("Replace Text") {
@@ -119,7 +120,10 @@ internal object ChatRules : Feature(
     }
 
     private fun give(alert: ChatRulesLogic.Alert) {
-        alert.title?.let { ClientFeedback.sendTitle(it, stay = 40) }
+        alert.title?.let { title ->
+            if ('§' in title) ClientFeedback.sendTitle(title, stay = 40)
+            else ClientFeedback.sendTitle(title, "", ChatFormatting.GOLD, stay = 40)
+        }
         alert.popup?.let { PopupManager.toast("chat mention", "${it.sender}: ${it.snippet}") }
         when (alert.sound) {
             ChatRulesLogic.AlertSound.NOTIFICATION ->

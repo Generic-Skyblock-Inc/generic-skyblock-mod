@@ -22,15 +22,21 @@ import java.time.format.DateTimeFormatter
 internal object AutoScreenshot : Feature(
     "auto_screenshot", "Auto Screenshots", "takes screenshots on rare drops or chat matches", Category.GENERAL,
 ) {
-    private val onRareDrops = toggle("on_rare_drops", "On Rare Drops", true)
-    private val customPatterns = text("custom_patterns", "Chat Triggers", "")
-        .describedAs("comma separated text or regex patterns")
-    private val useRegex = toggle("use_regex", "Regex Chat Triggers")
-    private val folder = text("folder", "Subfolder", "gsm")
-        .describedAs("saved inside screenshots/<subfolder>")
-    private val delayTicks = stepper("delay_ticks", "Delay (ticks)", 3.0, 0.0..20.0, 1.0) { "${it.toInt()}t" }
-    private val cooldownSec = stepper("cooldown_sec", "Cooldown (seconds)", 5.0, 1.0..60.0, 1.0) { "${it.toInt()}s" }
-    private val sendChatMessage = toggle("send_chat_message", "Send Chat Confirmation", true)
+    private val onRareDrops = group("Triggers") { toggle("on_rare_drops", "On Rare Drops", true) }
+    private val customPatterns = group("Triggers") {
+        text("custom_patterns", "Chat Triggers", "").describedAs("comma separated text or regex patterns")
+    }
+    private val useRegex = group("Triggers") { toggle("use_regex", "Regex Chat Triggers") }
+    private val folder = group("Options") {
+        text("folder", "Subfolder", "gsm").describedAs("saved inside screenshots/<subfolder>")
+    }
+    private val delayTicks = group("Options") {
+        stepper("delay_ticks", "Delay (ticks)", 3.0, 0.0..20.0, 1.0) { "${it.toInt()}t" }
+    }
+    private val cooldownSec = group("Options") {
+        stepper("cooldown_sec", "Cooldown (seconds)", 5.0, 1.0..60.0, 1.0) { "${it.toInt()}s" }
+    }
+    private val sendChatMessage = group("Options") { toggle("send_chat_message", "Send Chat Confirmation", true) }
 
     private var pendingTicks = -1
     private var pendingLabel = ""

@@ -34,10 +34,10 @@ internal object EnigmaSouls : Feature(
     setOf(SkyBlockIsland.RIFT),
 ) {
     private val souls = toggle("enigma_souls", "Enigma Soul Waypoints", true)
-    private val showFound = toggle("show_found", "Show Found Souls")
-    private val missingColor = color("missing_color", "Missing Color", 0xFF55FF55.toInt())
-    private val foundColor = color("found_color", "Found Color", 0xFFFF5555.toInt())
-    private val soulMenu = toggle("soul_menu", "Sync Souls from Rift Guide", true)
+    private val showFound = toggle("show_found", "Show Found Souls", visibleWhen = souls::value)
+    private val missingColor = color("missing_color", "Missing Color", 0xFF55FF55.toInt(), souls::value)
+    private val foundColor = color("found_color", "Found Color", 0xFFFF5555.toInt(), visibleWhen = { souls.value && (showFound.value || soulMenu.value) })
+    private val soulMenu = toggle("soul_menu", "Sync Souls from Rift Guide", true, souls::value)
 
     private val logger = LoggerFactory.getLogger("GSM Enigma Souls")
     private val profiles = StorageProfileSelector()

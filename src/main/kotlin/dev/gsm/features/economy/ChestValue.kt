@@ -13,6 +13,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.crimson.KuudraChestProfit
 import dev.gsm.features.hud.SackParser
+import dev.gsm.features.inventory.PetExtrasLogic
 import dev.gsm.features.inventory.StorageOverlay
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLayoutMath
@@ -103,10 +104,17 @@ internal object ChestValue : Feature(
             return
         }
         val sackMenu = SackParser.isSackMenu(title)
-        val items = screen.chestSlots().filter { it.isActive && it.hasItem() }.map { slot ->
-            val metadata = SkyBlockItemUtil.metadata(slot.item)
-            val count = if (sackMenu) SackParser.storedAmount(metadata.lore) ?: 0L else slot.item.count.toLong()
-            ChestValueLogic.Item(metadata.marketId, count, stripFormatting(metadata.displayName).trim())
+        val slotItems = screen.chestSlots().filter { it.isActive && it.hasItem() }.map { it.item to SkyBlockItemUtil.metadata(it.item) }
+        if (!sackMenu && ChestValueLogic.isNpcShop(slotItems.map { (_, meta) -> meta.displayName to meta.lore })) {
+            clear()
+            return
+        }
+        val items = slotItems.map { (stack, metadata) ->
+            val count = if (sackMenu) SackParser.storedAmount(metadata.lore) ?: 0L else stack.count.toLong()
+            val estimated = if (!sackMenu && stack.count == 1) {
+                ItemValueTooltip.estimate(stack, metadata)?.total?.takeIf { it.isFinite() && it > 0.0 }
+            } else null
+            ChestValueLogic.Item(metadata.marketId, count, stripFormatting(metadata.displayName).trim(), estimated)
         }
         val price = GsmMod.prices.currentSnapshot()::unitPrice
         val total = ChestValueLogic.total(items, price)
@@ -144,18 +152,86 @@ internal object ChestValue : Feature(
 }
 
 internal object ChestValueLogic {
-    data class Item(val marketId: String?, val count: Long, val name: String = marketId.orEmpty())
+    data class Item(
+        val marketId: String?,
+        val count: Long,
+        val name: String = marketId.orEmpty(),
+        val estimatedUnitPrice: Double? = null,
+    )
 
     data class PricedItem(val name: String, val count: Long, val coins: Double)
 
     data class Total(val coins: Double, val priced: Int, val unpriced: Int)
 
-    private val excludedTitles = setOf("SkyBlock Menu")
+    private val excludedTitles = setOf(
+        "SkyBlock Menu",
+        "Your SkyBlock Profile",
+        "Profile Management",
+        "Profile Upgrades",
+        "Your Skills",
+        "Skills",
+        "SkyBlock Leveling",
+        "Heart of the Mountain",
+        "Heart of the Forest",
+        "Collection",
+        "Collections",
+        "Calendar and Events",
+        "SkyBlock Calendar",
+        "Calendar",
+        "Create Auction",
+        "Create BIN Auction",
+        "Confirm Auction",
+        "Confirm BIN Auction",
+        "Confirm Trade",
+        "Confirm Donation",
+        "Autopet Rules",
+        "Pet Rules",
+        "Bits Shop",
+        "Community Shop",
+        "Booster Cookie",
+        "Recipe Book",
+        "Bestiary",
+        "Fast Travel",
+        "Quest Log",
+        "SkyBlock Settings",
+        "Settings",
+        "Active Effects",
+        "Reforge Item",
+        "Reforge Anvil",
+        "Anvil",
+        "Enchant Item",
+        "Craft Item",
+        "Salvage Items",
+        "The Hex",
+        "Party Finder",
+        "Accessory Bag Thaumaturgy",
+        "Slayer",
+        "Bank",
+        "Personal Bank",
+        "Co-op Bank",
+        "Your Equipment and Stats",
+    )
+    private val npcSellButtons = setOf("Sell Item", "Sell Inventory")
     private val dungeonRewardChest = Regex("""^(?:Wood|Gold|Diamond|Emerald|Obsidian|Bedrock) Chest$""")
+    private val wardrobeTitle = Regex("""^(?:\(\d+/\d+\) )?(?:Wardrobe|Armor Sets|Equipment Sets)(?: \(\d+/\d+\))?$""")
+    private val experimentTitle = Regex("""^(?:Chronomatron|Ultrasequencer|Superpairs) \([^)]+\)$""")
 
     fun applies(title: String): Boolean {
         val clean = stripFormatting(title).trim()
-        return clean.isNotEmpty() && clean !in excludedTitles && !dungeonRewardChest.matches(clean)
+        if (clean.isEmpty() || clean in excludedTitles || dungeonRewardChest.matches(clean)) return false
+        if (MarketOverlayLogic.menu(clean) != null) return false
+        if (MuseumOverlayLogic.isMuseumMenu(clean) || clean.startsWith("Museum ")) return false
+        if (PetExtrasLogic.isPetsMenu(clean) || wardrobeTitle.matches(clean) || experimentTitle.matches(clean)) return false
+        if (clean.startsWith("You  ")) return false
+        if (clean.endsWith(" Collection") || clean.endsWith(" Collections")) return false
+        if (clean.endsWith(" Skill") || clean.endsWith("'s Profile")) return false
+        if (clean.endsWith(" Shop") || clean.endsWith(" Merchant")) return false
+        return true
+    }
+
+    fun isNpcShop(slots: Iterable<Pair<String, List<String>>>): Boolean = slots.any { (name, lore) ->
+        stripFormatting(name).trim() in npcSellButtons ||
+            lore.any { stripFormatting(it).contains("buyback", ignoreCase = true) }
     }
 
     fun movedRect(bounds: HudBounds, default: HudBounds, size: HudSize, viewport: HudSize): HudRect? =
@@ -167,9 +243,14 @@ internal object ChestValueLogic {
         return items.filter { it.marketId != null && it.count > 0 }
             .groupBy { checkNotNull(it.marketId) }
             .mapNotNull { (id, stacks) ->
-                val unit = price(id) ?: return@mapNotNull null
-                val count = stacks.sumOf(Item::count)
-                PricedItem(stacks.first().name.ifEmpty { id }, count, unit * count)
+                var coins = 0.0
+                var count = 0L
+                for (stack in stacks) {
+                    val unit = stack.estimatedUnitPrice ?: price(id) ?: continue
+                    coins += unit * stack.count
+                    count += stack.count
+                }
+                if (count <= 0L) null else PricedItem(stacks.first().name.ifEmpty { id }, count, coins)
             }
             .sortedByDescending(PricedItem::coins)
             .take(limit)
@@ -180,11 +261,10 @@ internal object ChestValueLogic {
         var priced = 0
         var unpriced = 0
         for (item in items) {
-            val id = item.marketId ?: continue
             if (item.count <= 0) continue
-            val unit = price(id)
+            val unit = item.estimatedUnitPrice ?: item.marketId?.let(price)
             if (unit == null) {
-                unpriced++
+                if (item.marketId != null) unpriced++
                 continue
             }
             coins += unit * item.count

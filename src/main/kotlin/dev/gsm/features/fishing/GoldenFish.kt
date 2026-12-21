@@ -25,6 +25,7 @@ import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatDuration
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.sounds.SoundEvents
@@ -39,15 +40,19 @@ internal object GoldenFish : Feature(
     "golden_fish", "Golden Fish", "golden fish timer, highlight and alerts", Category.FISHING,
     setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
-    private val timer = toggle("golden_fish_timer", "Golden Fish Timer", true)
-    private val highlight = toggle("golden_fish_highlight", "Highlight Golden Fish", true)
-    private val goldfinLevel = slider("goldfin_level", "Goldfin Level", 0.0, 0.0..10.0)
-    private val spawnAlert = toggle("golden_fish_spawn_alert", "Spawn Alert", true)
-    private val throwWarning = toggle("throw_warning", "Recast Warning", true)
-    private val throwWarningSeconds = slider("throw_warning_seconds", "Recast Warning (s)", 20.0, 0.0..60.0)
-    private val display = hud("golden_fish_hud", "Golden Fish Timer", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
-        "Can spawn in: 03:20", "Last throw: 00:40 (02:20 left)", "Last Golden Fish: 09:12 ago",
-    ))
+    private val timer = group("Timer") { toggle("golden_fish_timer", "Golden Fish Timer", true) }
+    private val goldfinLevel = group("Timer") { slider("goldfin_level", "Goldfin Level", 0.0, 0.0..10.0) { timer.value } }
+    private val display = group("Timer") {
+        hud("golden_fish_hud", "Golden Fish Timer", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
+            "Can spawn in: 03:20", "Last throw: 00:40 (02:20 left)", "Last Golden Fish: 09:12 ago",
+        ), toggle = timer)
+    }
+    private val highlight = group("Alerts & Highlight") { toggle("golden_fish_highlight", "Highlight Golden Fish", true) }
+    private val spawnAlert = group("Alerts & Highlight") { toggle("golden_fish_spawn_alert", "Spawn Alert", true) }
+    private val throwWarning = group("Alerts & Highlight") { toggle("throw_warning", "Recast Warning", true) }
+    private val throwWarningSeconds = group("Alerts & Highlight") {
+        slider("throw_warning_seconds", "Recast Warning (s)", 20.0, 0.0..60.0) { throwWarning.value }
+    }
 
     private val goldenFish = FishingHelpersLogic.GoldenFishTimer()
     private val sighting = GoldenFishSighting()
@@ -62,7 +67,7 @@ internal object GoldenFish : Feature(
             val message = FishingHelpersLogic.goldenFishMessage(event.plain) ?: return@listen
             goldenFish.message(message, nowMs())
             if (message == FishingHelpersLogic.GoldenFishMessage.SPAWN && spawnAlert.value) {
-                ClientFeedback.sendTitle("Golden Fish", "spawned")
+                ClientFeedback.sendTitle("Golden Fish", "spawned", ChatFormatting.GOLD)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
@@ -91,7 +96,7 @@ internal object GoldenFish : Feature(
         goldenFish.tick(now)
         if (scan) track(level, player.position(), now)
         if (throwWarning.value && goldenFish.throwWarningDue(now, (throwWarningSeconds.value * 1_000).toLong())) {
-            ClientFeedback.sendTitle("cast your rod again")
+            ClientFeedback.sendTitle("cast your rod again", "", ChatFormatting.YELLOW)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }

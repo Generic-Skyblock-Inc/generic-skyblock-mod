@@ -140,6 +140,27 @@ abstract class Feature(
         visibleWhen: () -> Boolean = { true },
     ) = add(HudElementSetting(id, name, settingGroup, default, previewLines, visibleWhen))
 
+    protected fun hud(
+        id: String, name: String, default: HudBounds = HudBounds(), previewLines: List<String> = emptyList(),
+        toggle: Setting<Boolean>,
+        visibleWhen: () -> Boolean = { true },
+    ) = add(HudElementSetting(id, name, settingGroup, default, previewLines, { toggle.value && visibleWhen() }) { toggle.value = it })
+
+    protected fun hud(
+        id: String, name: String, default: HudBounds = HudBounds(), previewLines: List<String> = emptyList(),
+        option: Pair<ChoiceSetting<Set<String>>, String>,
+        visibleWhen: () -> Boolean = { true },
+    ) = add(HudElementSetting(id, name, settingGroup, default, previewLines, { option.second in option.first.value && visibleWhen() }) { on ->
+        val (choice, label) = option
+        choice.value = if (on) choice.value + label else choice.value - label
+    })
+
+    protected fun hud(
+        id: String, name: String, default: HudBounds = HudBounds(), previewLines: List<String> = emptyList(),
+        onToggle: (Boolean) -> Unit,
+        visibleWhen: () -> Boolean,
+    ) = add(HudElementSetting(id, name, settingGroup, default, previewLines, visibleWhen, onToggle))
+
     protected fun action(id: String, name: String, callback: () -> Unit) =
         add(ActionSetting(id, name, settingGroup, callback))
 

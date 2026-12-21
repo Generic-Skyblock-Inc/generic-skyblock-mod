@@ -44,6 +44,7 @@ internal object AuctionHelpers : Feature(
     private const val SOLD_COLOR = 0xFF55FF55.toInt()
     private const val OUTBID_COLOR = 0xFFFF5555.toInt()
     private const val EXPIRED_COLOR = 0xFFFFAA00.toInt()
+    private const val UPGRADED_VALUE_RATIO = 1.25
 
     private val autoCopyUnderbid = group("Underbid") { toggle("auto_copy_underbid", "Copy Underbid Price", true) }
         .describedAs("copies lowest bin minus one for the auction item")
@@ -58,15 +59,16 @@ internal object AuctionHelpers : Feature(
     private val outbidAlert = group("Alerts") { toggle("outbid_alert", "Outbid Alert", true) }
     private val soldAlert = group("Alerts") { toggle("sold_alert", "Sold Alert", true) }
     private val expiredAlert = group("Alerts") { toggle("expired_alert", "Expired Alert", true) }
+    private val showHud = toggle("show_hud", "Auctions HUD", true)
     private val display = hud("hud", "Your Auctions", HudBounds(x = 8f, y = 104f),
-        listOf("Hyperion 950M 11h 4m", "Wither Relic 12.5M sold"))
-    private val maxLines = slider("max_lines", "Max Lines", 8.0, 1.0..20.0)
+        listOf("Hyperion 950M 11h 4m", "Wither Relic 12.5M sold"), toggle = showHud)
+    private val maxLines = slider("max_lines", "Max Lines", 8.0, 1.0..20.0, visibleWhen = { showHud.value })
 
     private val profiles = ProfileScoped.tracked("auctions") { uuid, profile ->
         val path = GsmPaths.default.run { profileFile(uuid.toString(), profile, "auctions", "auctions", resolveFile(auctionsFile)) }
         EconomyValue(path, ListSerializer(OwnAuction.serializer()), emptyList())
     }
-    private var createBinItem: Pair<String, Int>? = null
+    private var createBinItem: Triple<String, Int, String?>? = null
     private var pendingUnderbid: Long? = null
     private var ticks = 0
 
@@ -118,13 +120,27 @@ internal object AuctionHelpers : Feature(
     private fun readCreateBin(client: Minecraft, screen: AbstractContainerScreen<*>) {
         val stack = screen.chestSlots().getOrNull(CREATE_BIN_ITEM_SLOT)?.item?.takeUnless { it.isEmpty }
             ?: return clearPrice()
-        val priceId = SkyBlockItemUtil.metadata(stack).priceId ?: return clearPrice()
-        val key = priceId to stack.count
+        val metadata = SkyBlockItemUtil.metadata(stack)
+        val priceId = metadata.priceId ?: return clearPrice()
+        val key = Triple(priceId, stack.count, metadata.uuid)
         if (key == createBinItem) return
         clearPrice()
-        val unit = GsmMod.prices.currentSnapshot().let { it.lowestBinQuote(priceId) ?: it.unitPrice(priceId) } ?: return
-        val underbid = computeUnderbid(unit * stack.count) ?: return
+        val snapshot = GsmMod.prices.currentSnapshot()
+        val unit = snapshot.lowestBinQuote(priceId) ?: snapshot.unitPrice(priceId) ?: return
+        val baseTotal = unit * stack.count
+        val estimated = if (stack.count == 1) {
+            ItemValueTooltip.estimate(stack, metadata)?.total?.takeIf { it.isFinite() && it > 0.0 }
+        } else null
+        val upgraded = estimated?.takeIf { it > baseTotal * UPGRADED_VALUE_RATIO }
+        val underbid = computeUnderbid(upgraded ?: baseTotal) ?: return
         createBinItem = key
+        if (upgraded != null) {
+            ClientFeedback.sendClientMessage(
+                "upgraded item worth ~${formatCoins(upgraded)} (base lbin ${formatCoins(baseTotal)}), skipped sign autofill",
+            )
+            if (autoCopyUnderbid.value) copy(client, underbid)
+            return
+        }
         pendingUnderbid = underbid
         if (autoCopyUnderbid.value) copy(client, underbid)
     }
@@ -163,7 +179,11 @@ internal object AuctionHelpers : Feature(
             MarketOverlayLogic.auctionPrice(metadata.lore)?.coins
         } else null
         val snapshot = GsmMod.prices.currentSnapshot()
-        val price = listed ?: metadata.priceId?.let { id -> (snapshot.lowestBinQuote(id) ?: snapshot.unitPrice(id))?.times(stack.count) }
+        val basePrice = listed ?: metadata.priceId?.let { id -> (snapshot.lowestBinQuote(id) ?: snapshot.unitPrice(id))?.times(stack.count) }
+        val estimated = if (listed == null && stack.count == 1) {
+            ItemValueTooltip.estimate(stack, metadata)?.total?.takeIf { it.isFinite() && it > 0.0 }
+        } else null
+        val price = if (estimated != null && basePrice != null && estimated > basePrice * UPGRADED_VALUE_RATIO) estimated else basePrice
         val underbid = price?.let(::computeUnderbid)
         if (underbid == null) {
             ClientFeedback.sendActionbar("no price for this item")
@@ -207,6 +227,7 @@ internal object AuctionHelpers : Feature(
     )
 
     private fun hudLines(): List<HudLine> {
+        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val now = System.currentTimeMillis()
         return profiles.current?.current.orEmpty().take(maxLines.value.toInt()).map { AuctionHelpersLogic.hudLine(it, now) }
     }

@@ -11,6 +11,7 @@ import dev.gsm.features.dungeons.DungeonPuzzles.blocksWrongClicks
 import dev.gsm.features.dungeons.DungeonPuzzles.doNextColor
 import dev.gsm.features.dungeons.DungeonPuzzles.doNowColor
 import dev.gsm.features.dungeons.DungeonPuzzles.draws
+import dev.gsm.features.dungeons.DungeonPuzzles.filledBoxes
 import dev.gsm.features.dungeons.DungeonPuzzles.hideBlazesAfterSolve
 import dev.gsm.features.dungeons.DungeonPuzzles.otherColor
 import dev.gsm.features.dungeons.DungeonPuzzles.solves
@@ -19,6 +20,7 @@ import dev.gsm.features.dungeons.WorldPuzzleLogic.IceCell
 import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
 import dev.gsm.features.dungeons.run.LevelRoomIdentifier
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
@@ -43,6 +45,7 @@ internal object WorldPuzzles {
     private const val ROOM_IDENTIFY_RETRY_TICKS = 20L
     private const val ICE_PATH_ROOF_Y = 100
     private const val ICE_PATH_Y = 67
+    private const val BLAZE_FILL_ALPHA = 0x38
     private val roomDirections = listOf(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)
 
     private data class Tile(val x: Int, val z: Int) {
@@ -61,15 +64,7 @@ internal object WorldPuzzles {
 
     private data class BlazeTag(val stand: ArmorStand, val maxHealth: Long)
     private class BlazeTargets(val boxes: List<AABB>) {
-        val labelPosition: Vec3
-        val tracer: List<Vec3>
-
-        init {
-            val first = boxes.first()
-            val center = first.center
-            labelPosition = Vec3(center.x, first.maxY + 0.2, center.z)
-            tracer = boxes.getOrNull(1)?.let { listOf(center, it.center) }.orEmpty()
-        }
+        val tracer: List<Vec3> = boxes.getOrNull(1)?.let { listOf(boxes.first().center, it.center) }.orEmpty()
     }
     private data class Board(val cells: List<BlockPos>, val marks: String)
     private data class IceMaze(val room: IceRoom, val arena: WorldPuzzleLogic.IceArena, val readAt: Long)
@@ -318,17 +313,20 @@ internal object WorldPuzzles {
         if (targets == null && buttons.isEmpty() && route.size < 2) return
         WorldRenderUtil.drawGizmos(event.context) {
             if (targets != null) {
+                val fill = filledBoxes.value
+                val showLabels = draws(PuzzleLine.NEXT_BLAZE_LABEL)
                 for ((index, box) in targets.boxes.withIndex()) {
                     val tint = ARGB.opaque(when (index) {
                         0 -> doNowColor.value
                         1 -> doNextColor.value
                         else -> otherColor.value
                     })
-                    WorldRenderUtil.emitBox(this, box, tint)
-                }
-                if (draws(PuzzleLine.NEXT_BLAZE_LABEL)) {
-                    val style = TextGizmo.Style.forColorAndCentered(ARGB.opaque(doNowColor.value)).withScale(1f)
-                    addText(targets.labelPosition, "next", style)
+                    WorldRenderUtil.emitBox(this, box, tint, if (fill) ColorUtil.withAlpha(tint, BLAZE_FILL_ALPHA) else 0)
+                    if (showLabels) {
+                        val center = box.center
+                        val style = TextGizmo.Style.forColorAndCentered(tint).withScale(1f)
+                        addText(Vec3(center.x, box.maxY + 0.25, center.z), (index + 1).toString(), style)
+                    }
                 }
                 if (draws(PuzzleLine.SECOND_BLAZE) && targets.tracer.isNotEmpty()) {
                     WorldRenderUtil.emitPolyline(this, targets.tracer, ARGB.opaque(doNextColor.value))

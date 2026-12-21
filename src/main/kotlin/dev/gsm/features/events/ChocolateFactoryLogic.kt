@@ -35,6 +35,21 @@ internal object ChocolateFactoryLogic {
         val upgrades: List<Upgrade>,
     ) {
         val best: Upgrade? get() = upgrades.firstOrNull()
+        val bestAffordable: Upgrade?
+            get() {
+                val balance = chocolate ?: return null
+                return upgrades.firstOrNull { it.cost <= balance }
+            }
+
+        fun upgradeForSlot(slot: Int): Upgrade? = upgrades.firstOrNull { it.slot == slot }
+
+        fun paybackMillis(upgrade: Upgrade): Long? {
+            val millis = upgrade.paybackSeconds.multiply(BigDecimal(1000)).setScale(0, RoundingMode.CEILING)
+            return millis.takeIf { it <= BigDecimal(Long.MAX_VALUE) }?.toLong()
+        }
+
+        fun millisUntilAffordable(upgrade: Upgrade): Long? =
+            ChocolateFactoryStatsLogic.millisUntil(upgrade.cost, chocolate, production)
     }
 
     data class ChocolateFactorySnapshot(val analysis: Analysis, val strayRabbits: Map<Int, StrayRabbit>, val readyTowerSlot: Int?)

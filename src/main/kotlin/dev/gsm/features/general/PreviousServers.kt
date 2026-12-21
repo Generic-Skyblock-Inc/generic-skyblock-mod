@@ -18,7 +18,7 @@ internal object PreviousServers : Feature(
     "previous_servers", "Previous Servers", "remembers lobbies you visited", Category.GENERAL, defaultEnabled = true,
 ) {
     private val warnRejoin = toggle("warn_rejoin", "Warn on Rejoin", true).describedAs("tells you when you join a lobby you were in")
-    private val window = slider("warn_window", "Warn Window (min)", 30.0, 1.0..240.0)
+    private val window = slider("warn_window", "Warn Window (min)", 30.0, 1.0..240.0, warnRejoin::value)
     private val history = ServerHistory()
 
     init {
@@ -33,6 +33,11 @@ internal object PreviousServers : Feature(
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { history.leave(nowMs()) }
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.onHypixel) return
+        PreviousServersLogic.serverId(GsmMod.skyBlock.scoreboardLines)?.let { history.enter(it, nowMs()) }
     }
 
     @GsmCommand

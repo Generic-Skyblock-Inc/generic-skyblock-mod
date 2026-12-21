@@ -22,12 +22,12 @@ import kotlin.time.Duration.Companion.hours
 internal object PurseAndBuffsHud : Feature(
     "purse_and_buffs_hud", "Purse and Buffs HUD", "purse, bits, buff timers and your area", Category.HUD,
 ) {
-    private val display = hud("buffs_hud", "Purse and Buffs", HudBounds(x = 8f, y = 8f))
-    private val showPurse = toggle("show_purse", "Show Purse", true)
-    private val showBits = toggle("show_bits", "Show Bits", true)
-    private val showCookie = toggle("show_cookie", "Show Booster Cookie", true)
-    private val showGodPot = toggle("show_god_pot", "Show God Potion", true)
-    private val showArea = toggle("show_area", "Show Island and Area", true)
+    private val display = group("HUD") { hud("buffs_hud", "Purse and Buffs", HudBounds(x = 8f, y = 8f)) }
+    private val showPurse = group("Lines") { toggle("show_purse", "Show Purse", true) }
+    private val showBits = group("Lines") { toggle("show_bits", "Show Bits", true) }
+    private val showCookie = group("Lines") { toggle("show_cookie", "Show Booster Cookie", true) }
+    private val showGodPot = group("Lines") { toggle("show_god_pot", "Show God Potion", true) }
+    private val showArea = group("Lines") { toggle("show_area", "Show Island and Area", true) }
 
     private var status: PlayerStatusParser.Status? = null
 

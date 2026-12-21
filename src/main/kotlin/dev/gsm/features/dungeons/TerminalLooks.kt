@@ -110,8 +110,7 @@ internal object TerminalLooks {
         drawAids(graphics, frame)
     }
 
-    fun label(type: TerminalType, hint: TerminalHints.Hint): String? =
-        if (type == TerminalType.RUBIX) hint.delta.toString() else hint.label
+    fun label(type: TerminalType, hint: TerminalHints.Hint): String? = hint.label
 
     private fun drawAids(graphics: GuiGraphicsExtractor, frame: TerminalLookFrame) {
         val layout = frame.layout

@@ -21,8 +21,8 @@ internal object GyrokineticWand : Feature(
     "gyrokinetic_wand", "Gyrokinetic Wand", "radius preview", Category.DUNGEONS, islands = emptySet(), defaultEnabled = true,
 ) {
     private val radiusPreview = toggle("gyro_preview", "Radius Preview", true)
-    private val readyColor = color("gyro_ready_color", "Ready Color", 0x55FF55)
-    private val cooldownColor = color("gyro_cooldown_color", "Cooldown Color", 0xFFAA33)
+    private val readyColor = color("gyro_ready_color", "Ready Color", 0x55FF55, visibleWhen = { radiusPreview.value })
+    private val cooldownColor = color("gyro_cooldown_color", "Cooldown Color", 0xFFAA33, visibleWhen = { radiusPreview.value })
 
     private const val RING_SEGMENTS = 64
     private const val RADIUS = 10.0

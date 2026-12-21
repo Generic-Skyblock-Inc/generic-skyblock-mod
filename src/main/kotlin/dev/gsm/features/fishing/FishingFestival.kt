@@ -17,6 +17,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 
@@ -25,8 +26,9 @@ internal object FishingFestival : Feature(
     "fishing_festival", "Fishing Festival", "shark counts during a fishing festival", Category.FISHING,
 ) {
     private val summary = toggle("festival_summary", "Summary When It Ends", true)
+    private val showHud = toggle("show_hud", "Festival HUD", true)
     private val hud = hud("festival_hud", "Festival Sharks", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("sharks: 500 (50 100 150 200)"))
+        listOf("sharks: 500 (50 100 150 200)"), toggle = showHud)
 
     private val sharks = FestivalSharks()
     private var fishedAt: Long? = null
@@ -52,7 +54,7 @@ internal object FishingFestival : Feature(
         sharks.expire(nowMs())
         val total = sharks.total
         if (total > 0 && summary.value) {
-            ClientFeedback.sendTitle("festival ended", "$total sharks")
+            ClientFeedback.sendTitle("festival ended", "$total sharks", ChatFormatting.AQUA)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             ClientFeedback.sendClientMessage("you caught $total sharks this festival (${breakdown()})")
         }
@@ -61,7 +63,7 @@ internal object FishingFestival : Feature(
     }
 
     private fun lines(): List<HudLine> {
-        if (!GsmMod.skyBlock.inSkyBlock || !fishedRecently(nowMs())) return emptyList()
+        if (!showHud.value || !GsmMod.skyBlock.inSkyBlock || !fishedRecently(nowMs())) return emptyList()
         sharks.expire(nowMs())
         val total = sharks.total
         if (total == 0) return emptyList()

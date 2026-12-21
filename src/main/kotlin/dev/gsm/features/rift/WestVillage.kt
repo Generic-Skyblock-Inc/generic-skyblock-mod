@@ -44,7 +44,7 @@ internal object WestVillage : Feature(
     private val kloonHacking = toggle("kloon_hacking", "Kloon Hacking Helper", true).describedAs("marks the right buttons and terminal color")
     private val verminCounter = toggle("vermin_counter", "Vermin Counter", true)
     private val guntherRace = toggle("gunther_race", "Gunther Race Path", true)
-    private val raceColor = color("race_color", "Race Path Color", 0xFF55FFFF.toInt())
+    private val raceColor = color("race_color", "Race Path Color", 0xFF55FFFF.toInt(), guntherRace::value)
 
     private val logger = LoggerFactory.getLogger("GSM West Village")
     private val progressStore by lazy { RiftProgressStore(GsmPaths.default.run { resolveFile(riftProgressFile) }) }

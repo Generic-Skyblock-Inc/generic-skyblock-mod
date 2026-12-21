@@ -59,7 +59,10 @@ internal object Greenhouse : Feature(
         toggle("growth_reminder", "Growth Reminder", true).describedAs("open crop diagnostics to sync the timer")
     }
     private val growthHud = group("Growth Stage") {
-        hud("growth_stage", "Growth Stage Timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("Next growth stage: 1h 12m"))
+        hud(
+            "growth_stage", "Growth Stage Timer", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+            listOf("Next growth stage: 1h 12m"), toggle = growthReminder,
+        )
     }
     private val phantomleafSolver = group("Solvers") { toggle("phantomleaf_solver", "Phantomleaf Solver", true) }
     private val dnaSolver = group("Solvers") { toggle("dna_solver", "DNA Analyzer Solver", true).describedAs("highlights the next swap") }
@@ -92,6 +95,7 @@ internal object Greenhouse : Feature(
             action("clear", "Clear Layout") { clearLayout() }
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
+            if (!phantomleafSolver.value && (phantomSearching || phantomCells.isNotEmpty())) resetPhantomleaf()
             if (ticks++ % SCAN_TICKS != 0) return@listen
             refresh(event.client)
             readDiagnostics(event.client)
@@ -132,6 +136,11 @@ internal object Greenhouse : Feature(
     private fun growthLine(left: Long): HudLine =
         if (left <= 0) HudText.line(GROWTH_LABEL, "ready", HudText.GOOD)
         else HudText.line(GROWTH_LABEL, FarmingStatsLogic.span(left), HudText.AQUA)
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) return
+        GardenProfileStore.observeTab(GsmMod.skyBlock.tabLines)
+    }
 
     override fun onDisable() {
         preview = null
@@ -176,6 +185,7 @@ internal object Greenhouse : Feature(
     }
 
     private fun renderPhantomleaf(event: WorldRenderEvent) {
+        if (!phantomleafSolver.value) return
         val cells = phantomCells
         if (cells.isEmpty()) return
         val color = if (cells.size == 1) SPOT else PHANTOM_MANY

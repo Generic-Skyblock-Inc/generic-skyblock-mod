@@ -28,10 +28,12 @@ internal object LavaReplacement : Feature(
     private val replacedIslands = multiSelect("islands", "Islands", LavaIsland.entries.map { it.label }, setOf(LavaIsland.CRIMSON_ISLE.label))
     private val hideFog = toggle("hide_lava_fog", "Hide Lava Fog", true)
     private val tint = toggle("tint", "Tint Water Color")
-    private val tintColor = color("tint_color", "Tint Color", 0xFF3F76E4.toInt())
+    private val tintColor = color("tint_color", "Tint Color", 0xFF3F76E4.toInt(), { tint.value })
 
     init {
-        GsmMod.events.subscribe<ClientTickEvent> { update(it.client) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = {
+            enabled || LavaReplacementModels.hideFog || LavaReplacementModels.model != null
+        }) { update(it.client) }
     }
 
     override fun onDisable() = update(Minecraft.getInstance())

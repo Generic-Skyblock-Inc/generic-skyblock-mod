@@ -170,6 +170,7 @@ internal object SecretRoutes : Feature(
 
     private fun clearRun() {
         recording?.takeUnless { it.stopped }?.let { saveRecording(it, showEmpty = false) }
+        recording = null
         rooms.clear()
         progress.clear()
         lastFeet = null

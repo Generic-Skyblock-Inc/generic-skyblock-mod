@@ -22,6 +22,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
+import net.minecraft.ChatFormatting
 import net.minecraft.sounds.SoundEvents
 
 @GsmFeature
@@ -29,26 +30,30 @@ internal object DungeonScore : Feature(
     "dungeon_score", "Dungeon Score", "shows the current run score", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
+    private val showHud = toggle("show_hud", "Score HUD", true)
     private val position = hud(
         "position", "Score HUD", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
         listOf("floor: f7", "score: 298/300", "skill: 98", "explore: 95", "speed: 100", "bonus: 5",
             "secrets: 28 (87.5%)", "crypts: 5/5", "mimic: pending", "prince: pending", "bat: pending"),
+        toggle = showHud,
     )
-    private val showNeeded = toggle("show_needed", "Secrets Needed").describedAs("for max secret score and 300")
-    private val hideInBoss = toggle("hide_in_boss", "Hide in Boss")
+    private val showNeeded = toggle("show_needed", "Secrets Needed", visibleWhen = { showHud.value }).describedAs("for max secret score and 300")
+    private val hideInBoss = toggle("hide_in_boss", "Hide in Boss", visibleWhen = { showHud.value })
     private val spirit = group(SCORE) { toggle("spirit", "Spirit Pet").describedAs("first death costs one point") }
     private val alertS = group(ALERTS) { toggle("alert_s", "270 S Alert", true) }
-    private val messageS = group(ALERTS) { text("message_s", "270 Alert Text", "270 score") }
+    private val messageS = group(ALERTS) { text("message_s", "270 Alert Text", "270 score", visibleWhen = { alertS.value }) }
     private val alertSPlus = group(ALERTS) { toggle("alert_s_plus", "300 S+ Alert", true) }
-    private val messageSPlus = group(ALERTS) { text("message_s_plus", "300 Alert Text", "300 score") }
-    private val alertSound = group(ALERTS) { toggle("alert_sound", "Alert Sound", true) }
-    private val alertTime = group(ALERTS) { toggle("alert_time", "Score Milestone Time in Chat") }
-    private val announce = group(ALERTS) { toggle("party_chat", "Announce in Party Chat") }
+    private val messageSPlus = group(ALERTS) { text("message_s_plus", "300 Alert Text", "300 score", visibleWhen = { alertSPlus.value }) }
+    private val alertSound = group(ALERTS) { toggle("alert_sound", "Alert Sound", true, visibleWhen = { alertS.value || alertSPlus.value }) }
+    private val alertTime = group(ALERTS) {
+        toggle("alert_time", "Score Milestone Time in Chat", visibleWhen = { alertS.value || alertSPlus.value })
+    }
+    private val announce = group(ALERTS) { toggle("party_chat", "Announce in Party Chat", visibleWhen = { alertS.value || alertSPlus.value }) }
     private val bloodDoneWarning = group(ALERTS) {
         toggle("blood_done_warning", "Blood Done Reminder", true).describedAs("shows whats left when blood clears")
     }
 
-    private data class ScoreAlert(val message: String, val elapsedSeconds: Int)
+    private data class ScoreAlert(val message: String, val elapsedSeconds: Int, val color: ChatFormatting)
 
     private var run = -1
     private var alertedS = false
@@ -81,15 +86,19 @@ internal object DungeonScore : Feature(
             if (newlyS) alertedS = true
             if (newlySPlus) alertedSPlus = true
             if (newlySPlus && alertSPlus.value) {
-                pendingAlert = ScoreAlert(messageSPlus.value.trim().ifEmpty { "300 score" }, progress.elapsedSeconds)
+                pendingAlert = ScoreAlert(messageSPlus.value.trim().ifEmpty { "300 score" }, progress.elapsedSeconds, ChatFormatting.GOLD)
             } else if (newlyS && alertS.value) {
-                pendingAlert = ScoreAlert(messageS.value.trim().ifEmpty { "270 score" }, progress.elapsedSeconds)
+                pendingAlert = ScoreAlert(messageS.value.trim().ifEmpty { "270 score" }, progress.elapsedSeconds, ChatFormatting.GREEN)
             }
             if (titleTicks > 0) titleTicks--
             if (titleTicks == 0) {
                 val alert = pendingAlert ?: return@listen
                 pendingAlert = null
-                ClientFeedback.sendTitle(alert.message, fadeIn = 5, stay = 20, fadeOut = 5)
+                if ('§' in alert.message) {
+                    ClientFeedback.sendTitle(alert.message, fadeIn = 5, stay = 20, fadeOut = 5)
+                } else {
+                    ClientFeedback.sendTitle(alert.message, "", alert.color, fadeIn = 5, stay = 20, fadeOut = 5)
+                }
                 if (alertSound.value) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
                 if (alertTime.value) {
                     ClientFeedback.sendClientMessage("${alert.message} at ${formatDuration(alert.elapsedSeconds * 1000L)}")
@@ -111,7 +120,7 @@ internal object DungeonScore : Feature(
         if (!bloodDoneWarning.value) return
         val found = DungeonState.secretsFound
         val forSPlus = found?.let { ScoreSecrets.needed(progress, it, paulActive(), spirit.value) }?.forSPlus
-        val missing = BloodDoneWarning.missing(progress, forSPlus)
+        val missing = BloodDoneWarning.missing(progress, forSPlus, checkMimic = true)
         if (missing.isEmpty()) return
         PopupManager.banner("blood done", missing.joinToString(", "), HudText.YELLOW, sound = SoundEvents.NOTE_BLOCK_BASS.value())
     }

@@ -30,31 +30,42 @@ import net.minecraft.world.entity.decoration.ArmorStand
 internal object Scatha : Feature(
     "scatha", "Scatha", "worm alerts and kill tracker", Category.MINING, setOf(SkyBlockIsland.CRYSTAL_HOLLOWS),
 ) {
-    private val spawnAlert = toggle("spawn_alert", "Worm Spawn Alert", true)
-    private val cooldownAlert = toggle("cooldown_alert", "Cooldown Over Alert", true)
-    private val petDropAlert = toggle("pet_drop_alert", "Pet Drop Alert", true)
-    private val replacePetMessage = toggle("replace_pet_message", "Replace Pet Drop Message")
-    private val display = hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 144f), listOf(
-        "cooldown: 00:12",
-        "worms: 12 (10 killed)",
-        "scathas: 2 (2 killed)",
-        "since scatha: 4",
-        "scatha pets: 1",
-    ))
+    private val showHud = group(HUD) { toggle("show_hud", "Scatha HUD", true) }
+    private val display = group(HUD) {
+        hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 144f), listOf(
+            "cooldown: 00:12",
+            "worms: 12 (10 killed)",
+            "scathas: 2 (2 killed)",
+            "since scatha: 4",
+            "scatha pets: 1",
+        ), toggle = showHud)
+    }
+    private val spawnAlert = group(ALERTS) { toggle("spawn_alert", "Worm Spawn Alert", true) }
+    private val cooldownAlert = group(ALERTS) {
+        toggle("cooldown_alert", "Cooldown Over Alert", true).describedAs("notifies when the worm spawn cooldown ends")
+    }
+    private val petDropAlert = group(ALERTS) { toggle("pet_drop_alert", "Pet Drop Alert", true) }
+    private val replacePetMessage = group(CHAT) {
+        toggle("replace_pet_message", "Replace Pet Drop Message")
+            .describedAs("replaces the pet drop line with rarity and scatha kills")
+    }
     private val tracker = ScathaLogic.Tracker()
     private val lastSeen = mutableMapOf<Int, Pair<Double, Double>>()
     private var ticks = 0
 
     init {
-        action("reset", "Reset Scatha Tracker") { tracker.reset() }
+        group(HUD) { action("reset", "Reset Scatha Tracker") { tracker.reset() } }
         listen<ChatDecorateEvent>(GsmMod.events) { event ->
             if (!replacePetMessage.value || !ScathaLogic.isScathaPetDrop(event.clean)) return@listen
             val rarity = ScathaLogic.petRarity(event.component)
             val formatting = rarity?.formatting ?: ChatFormatting.GOLD
             val badge = rarity?.label?.uppercase() ?: "SCATHA"
-            event.component = Component.literal("SCATHA PET! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+            val mf = ScathaLogic.magicFindSuffix(event.clean)
+            val replacement = Component.literal("SCATHA PET! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
                 .append(Component.literal("[$badge] ").withStyle(formatting, ChatFormatting.BOLD))
                 .append(Component.literal("(${tracker.killed(WormKind.SCATHA)} scathas killed)").withStyle(ChatFormatting.GRAY))
+            if (mf != null) replacement.append(Component.literal(" $mf").withStyle(ChatFormatting.AQUA))
+            event.component = replacement
         }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event) }
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
@@ -73,7 +84,7 @@ internal object Scatha : Feature(
         if (ScathaLogic.isSpawnMessage(raw)) {
             tracker.heard(nowMs())
             if (spawnAlert.value) {
-                ClientFeedback.sendTitle("worm spawning")
+                ClientFeedback.sendTitle("worm spawning", "", ChatFormatting.YELLOW)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
@@ -93,7 +104,7 @@ internal object Scatha : Feature(
         val now = nowMs()
         tracker.tick(now)
         if (tracker.cooldownEnded(now) && cooldownAlert.value) {
-            ClientFeedback.sendTitle("worm cooldown over")
+            ClientFeedback.sendTitle("worm cooldown over", "", ChatFormatting.GREEN)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
         }
         val player = client.player ?: return
@@ -103,14 +114,14 @@ internal object Scatha : Feature(
 
     private fun identify(player: LocalPlayer) {
         val stands = player.level().getEntitiesOfClass(ArmorStand::class.java, player.boundingBox.inflate(SPOT_RADIUS)) {
-            it.hasCustomName() && player.hasLineOfSight(it)
+            it.hasCustomName()
         }
         for (stand in stands) {
             val kind = ScathaLogic.wormKind(stand.customName?.string ?: continue) ?: continue
             if (!tracker.spotted(stand.id, kind)) continue
             lastSeen[stand.id] = stand.x to stand.z
             if (kind == WormKind.SCATHA && spawnAlert.value) {
-                ClientFeedback.sendTitle("scatha", "pray to rngesus")
+                ClientFeedback.sendTitle("scatha", "pray to rngesus", ChatFormatting.GOLD)
                 ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 2f)
             }
             return
@@ -165,6 +176,9 @@ internal object Scatha : Feature(
         ticks = 0
     }
 
+    private const val HUD = "HUD"
+    private const val ALERTS = "Alerts"
+    private const val CHAT = "Chat"
     private const val SPOT_RADIUS = 12.0
     private const val KILL_RANGE = 16.0
     private const val GONE_CHECK_INTERVAL = 5

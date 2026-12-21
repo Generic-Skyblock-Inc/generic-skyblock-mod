@@ -28,20 +28,6 @@ internal object PopupAlerts : Feature(
     private const val TOAST_MARGIN = PopupLayout.EDGE_MARGIN
     private const val TOAST_BOTTOM_MARGIN = PopupLayout.BOTTOM_MARGIN
 
-    val toastsEnabled = toggle("toasts_enabled", "Toasts", true)
-    val bannersEnabled = toggle("banners_enabled", "Banners", true)
-    val toastPosition = hud(
-        "toast_position", "Toast Position", HudBounds(x = -TOAST_MARGIN, y = -TOAST_BOTTOM_MARGIN, anchor = HudAnchor.BOTTOM_RIGHT),
-    )
-    val bannerPosition = hud(
-        "banner_position", "Banner Position", HudBounds(y = DEFAULT_BANNER_TOP, anchor = HudAnchor.TOP_CENTER),
-    )
-    val scale = slider("scale", "Scale", 1.0, 0.7..1.5)
-    val durationSec = slider("duration_sec", "Duration in Seconds", 3.5, 2.0..8.0)
-    val maxToasts = slider("max_toasts", "Max Toasts", PopupState.DEFAULT_MAX_TOASTS.toDouble(), 1.0..5.0)
-    val soundEnabled = toggle("sound_enabled", "Sound", true)
-    val soundVolume = slider("sound_volume", "Sound Volume", 0.7, 0.0..1.0) { soundEnabled.value }
-
     private var previewIndex = 0
     private val previewToasts = listOf(
         Triple("visitor arrived", "visitor queue is full (5/5)", 0xFF4A8CF7.toInt()),
@@ -50,13 +36,47 @@ internal object PopupAlerts : Feature(
         Triple("composter empty", "organic matter and fuel low", 0xFFFF5555.toInt()),
     )
 
-    val testToast = action("test_toast", "Test Toast") {
-        val (title, subtitle, color) = previewToasts[previewIndex++ % previewToasts.size]
-        PopupManager.toast(title, subtitle, accentColor = color, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
+    val toastsEnabled = group("Toasts") { toggle("toasts_enabled", "Toasts", true) }
+    val toastPosition = group("Toasts") {
+        hud(
+            "toast_position", "Toast Position", HudBounds(x = -TOAST_MARGIN, y = -TOAST_BOTTOM_MARGIN, anchor = HudAnchor.BOTTOM_RIGHT),
+            toggle = toastsEnabled,
+        )
+    }
+    val maxToasts = group("Toasts") {
+        slider("max_toasts", "Max Toasts", PopupState.DEFAULT_MAX_TOASTS.toDouble(), 1.0..5.0, visibleWhen = { toastsEnabled.value })
+    }
+    val testToast = group("Toasts") {
+        action("test_toast", "Test Toast", visibleWhen = { toastsEnabled.value }) {
+            val (title, subtitle, color) = previewToasts[previewIndex++ % previewToasts.size]
+            PopupManager.toast(title, subtitle, accentColor = color, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
+        }
     }
 
-    val testBanner = action("test_banner", "Test Banner") {
-        PopupManager.banner("test banner", "popup preview", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "popup_alerts:test_banner")
+    val bannersEnabled = group("Banners") { toggle("banners_enabled", "Banners", true) }
+    val bannerPosition = group("Banners") {
+        hud(
+            "banner_position", "Banner Position", HudBounds(y = DEFAULT_BANNER_TOP, anchor = HudAnchor.TOP_CENTER),
+            toggle = bannersEnabled,
+        )
+    }
+    val testBanner = group("Banners") {
+        action("test_banner", "Test Banner", visibleWhen = { bannersEnabled.value }) {
+            PopupManager.banner("test banner", "popup preview", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "popup_alerts:test_banner")
+        }
+    }
+
+    val scale = group("Style & Sound") {
+        slider("scale", "Scale", 1.0, 0.7..1.5, visibleWhen = { toastsEnabled.value || bannersEnabled.value })
+    }
+    val durationSec = group("Style & Sound") {
+        slider("duration_sec", "Duration in Seconds", 3.5, 2.0..8.0, visibleWhen = { toastsEnabled.value || bannersEnabled.value })
+    }
+    val soundEnabled = group("Style & Sound") {
+        toggle("sound_enabled", "Sound", true, visibleWhen = { toastsEnabled.value || bannersEnabled.value })
+    }
+    val soundVolume = group("Style & Sound") {
+        slider("sound_volume", "Sound Volume", 0.7, 0.0..1.0) { (toastsEnabled.value || bannersEnabled.value) && soundEnabled.value }
     }
 
     internal val retiredPositions = ConfigManager.RetiredMigration(this) { retired ->

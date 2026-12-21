@@ -7,6 +7,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.inventory.ContainerSearch
 import dev.gsm.features.inventory.itemlist.ItemList
 import dev.gsm.mixin.AbstractSignEditScreenAccess
@@ -46,7 +47,7 @@ internal object SearchOverlay : Feature(
 
     private val inAuctionHouse = toggle("auction_house", "Auction House Search", true)
     private val inBazaar = toggle("bazaar", "Bazaar Search", true)
-    private val maxSuggestions = slider("suggestions", "Suggestions", 8.0, 1.0..15.0)
+    private val maxSuggestions = slider("suggestions", "Suggestions", 8.0, 1.0..15.0, visibleWhen = { inAuctionHouse.value || inBazaar.value })
     private val lookupKey = keybind("market_lookup_key", "Search Hovered Item Key").describedAs("opens the bazaar or auction search for it")
 
     private enum class RowKind { SUGGESTION, RECENT }
@@ -65,6 +66,7 @@ internal object SearchOverlay : Feature(
         var offset = 0
         val openedAt = System.nanoTime()
         var version = -1L
+        var repoVersion: String? = null
         var selected = -1
         var rows: List<Row> = emptyList()
         var drawnRows: List<PlacedRow> = emptyList()
@@ -72,7 +74,7 @@ internal object SearchOverlay : Feature(
 
     private class PanelBounds(val x: Int, val y: Int, val width: Int, val inputY: Int, val searchX: Int, val rowsY: Int)
 
-    private class NameCache(val location: SearchLocation, val version: Long, val names: List<String>)
+    private class NameCache(val location: SearchLocation, val version: Long, val repoVersion: String?, val names: List<String>)
 
     private val logger = LoggerFactory.getLogger(SearchOverlay::class.java)
     private val store by lazy {
@@ -196,19 +198,22 @@ internal object SearchOverlay : Feature(
         current.rows = suggestions.map { Row(it, RowKind.SUGGESTION) } + recent.map { Row(it, RowKind.RECENT) }
         current.selected = current.rows.indexOfFirst { it.text == previous }
         current.version = cache.version
+        current.repoVersion = cache.repoVersion
         current.offset = window(current, bounds(current.screen), current.selected).first
     }
 
     private fun names(location: SearchLocation): NameCache {
         val snapshot = GsmMod.prices.currentSnapshot()
-        nameCache?.takeIf { it.location == location && it.version == snapshot.snapshotVersion }?.let { return it }
+        val repo = NeuRepo.index
+        val repoVersion = repo?.version
+        nameCache?.takeIf { it.location == location && it.version == snapshot.snapshotVersion && it.repoVersion == repoVersion }?.let { return it }
         val ids = when (location) {
             SearchLocation.AUCTION -> snapshot.lowestBin.keys
             SearchLocation.BAZAAR -> snapshot.bazaar.keys
         }
         if (ids.isEmpty()) GsmMod.prices.refreshIfDue()
-        val names = SearchOverlayLogic.itemNames(ids, location)
-        return NameCache(location, snapshot.snapshotVersion, names).also { nameCache = it }
+        val names = SearchOverlayLogic.itemNames(ids, location, repo)
+        return NameCache(location, snapshot.snapshotVersion, repoVersion, names).also { nameCache = it }
     }
 
     private fun submit(current: Session, value: String) {
@@ -246,7 +251,7 @@ internal object SearchOverlay : Feature(
     }
 
     private fun draw(current: Session, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        if (GsmMod.prices.snapshotVersion != current.version) refreshRows(current)
+        if (GsmMod.prices.snapshotVersion != current.version || NeuRepo.index?.version != current.repoVersion) refreshRows(current)
         val font = Minecraft.getInstance().font
         val screen = current.screen
         val bounds = bounds(screen)

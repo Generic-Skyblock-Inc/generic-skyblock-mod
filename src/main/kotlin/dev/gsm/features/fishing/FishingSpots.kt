@@ -19,6 +19,7 @@ import dev.gsm.util.ColorUtil
 import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -45,17 +46,17 @@ internal object FishingSpots : Feature(
     private val hotspotFound = group("Hotspots") { toggle("hotspot_found", "Found Alert", true) }
     private val hotspotGone = group("Hotspots") { toggle("hotspot_gone", "Gone Alert", true) }
     private val hotspotWaypoint = group("Hotspots") { toggle("hotspot_waypoint", "Waypoint", true) }
-    private val hotspotCircle = group("Hotspots") { toggle("hotspot_circle", "Circle and Column", true) }
+    private val hotspotCircle = group("Hotspots") { toggle("hotspot_circle", "Circle and Column", true) { hotspotWaypoint.value } }
     private val hideSpotParticles = group("Hotspots") { toggle("hide_spot_particles", "Hide Hotspot Particles") }
     private val radarGuess = group("Hotspot Radar") {
         toggle("radar_guess", "Hotspot Radar Guessing", true).describedAs("fits radar particles into a line and marks the likely hotspot")
     }
-    private val radarHideParticles = group("Hotspot Radar") { toggle("radar_hide_particles", "Replace Radar Particles with Line") }
-    private val radarColor = group("Hotspot Radar") { color("radar_color", "Radar Line Color", 0xFF55FFFF.toInt()) }
+    private val radarHideParticles = group("Hotspot Radar") { toggle("radar_hide_particles", "Replace Radar Particles with Line") { radarGuess.value } }
+    private val radarColor = group("Hotspot Radar") { color("radar_color", "Radar Line Color", 0xFF55FFFF.toInt(), { radarGuess.value }) }
     private val wormholeFinder = group("Wormholes") {
         toggle("wormhole_finder", "Wormhole Finder", true).describedAs("marks wormholes on lotus atoll")
     }
-    private val wormholeGone = group("Wormholes") { toggle("wormhole_gone", "Wormhole Gone Alert", true) }
+    private val wormholeGone = group("Wormholes") { toggle("wormhole_gone", "Wormhole Gone Alert", true) { wormholeFinder.value } }
 
     private val logger = LoggerFactory.getLogger("GSM Fishing Spots")
     private val particleTap = ParticlePacketTap(logger, "wormhole")
@@ -107,7 +108,7 @@ internal object FishingSpots : Feature(
         val now = nowMs()
         val goneWormholes = wormholes.expireAndReportGone(now, player.position())
         if (wormholeGone.value && goneWormholes.isNotEmpty()) {
-            ClientFeedback.sendTitle("wormhole gone", stay = 20)
+            ClientFeedback.sendTitle("wormhole gone", "", ChatFormatting.YELLOW, stay = 20)
             ClientFeedback.sendClientMessage("wormhole expired nearby")
         }
         shownWormholes = wormholes.visible(now)
@@ -139,7 +140,7 @@ internal object FishingSpots : Feature(
         val pos = BlockPos.containing(block)
         when (change) {
             is HotspotTracker.Change.Found -> if (hotspotFound.value) {
-                ClientFeedback.sendTitle("hotspot", hotspot.buff.stat)
+                ClientFeedback.sendTitle("hotspot", hotspot.buff.stat, ChatFormatting.AQUA)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
                 ClientFeedback.prefillChat(
                     "hotspot: ${hotspot.buff.toString().lowercase()} at ${ChatMessageFormat.coords(pos.x, pos.y, pos.z)}, click to share",
@@ -147,7 +148,7 @@ internal object FishingSpots : Feature(
                 )
             }
             is HotspotTracker.Change.Gone -> if (hotspotGone.value) {
-                ClientFeedback.sendTitle("hotspot gone", stay = 20)
+                ClientFeedback.sendTitle("hotspot gone", "", ChatFormatting.YELLOW, stay = 20)
                 ClientFeedback.sendClientMessage("hotspot gone: ${hotspot.buff.toString().lowercase()}")
             }
         }

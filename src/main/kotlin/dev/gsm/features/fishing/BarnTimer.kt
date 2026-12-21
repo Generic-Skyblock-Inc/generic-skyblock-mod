@@ -15,6 +15,8 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.LivingEntity
@@ -37,7 +39,8 @@ internal object BarnTimer : Feature(
     private val thresholdCrystalHollows = group("Count Thresholds") { slider("threshold_crystal_hollows", "Crystal Hollows Threshold", 20.0, 5.0..60.0) }
     private val thresholdGalatea = group("Count Thresholds") { slider("threshold_galatea", "Galatea Threshold", 30.0, 5.0..60.0) }
     private val thresholdOther = group("Count Thresholds") { slider("threshold_other", "Other Islands Threshold", 50.0, 5.0..60.0) }
-    private val display = hud("timer", "Barn Timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("despawn in: 04:32", "yours: 10, others nearby: 2"))
+    private val showHud = toggle("show_hud", "Barn Timer HUD", true)
+    private val display = hud("timer", "Barn Timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("despawn in: 04:32", "yours: 10, others nearby: 2"), toggle = showHud)
     private data class Catch(val name: String, val at: Long)
     private data class Seen(var first: Long, var last: Long, var confirmed: Boolean, var warned: Boolean = false)
 
@@ -58,9 +61,13 @@ internal object BarnTimer : Feature(
     }
 
     private fun lines(): List<HudLine> {
+        if (!showHud.value || !GsmMod.skyBlock.inSkyBlock) return emptyList()
         val now = nowMs()
         val confirmed = nearby.count(Seen::confirmed)
         val observed = nearby.size - confirmed
+        val yours = confirmed + pending.size
+        val player = Minecraft.getInstance().player
+        if (yours == 0 && (player == null || !hasRodInHotbar(player))) return emptyList()
         val oldestCaught = listOfNotNull(
             nearby.asSequence().filter(Seen::confirmed).minOfOrNull(Seen::first),
             pending.minOfOrNull(Catch::at),
@@ -71,7 +78,7 @@ internal object BarnTimer : Feature(
             val firstSeen = nearby.minOfOrNull(Seen::first) ?: return emptyList()
             HudText.line("seen for", formatDuration(now - firstSeen), HudText.AQUA)
         }
-        return listOf(time, countsLine(confirmed + pending.size, observed))
+        return listOf(time, countsLine(yours, observed))
     }
 
     private fun previewLines(): List<HudLine> = listOf(despawnLine(272_000L), countsLine(10, 2))
@@ -104,6 +111,10 @@ internal object BarnTimer : Feature(
         (0 until 9).any { player.inventory.getItem(it).`is`(Items.FISHING_ROD) }
 
     private fun scan(event: ClientTickEvent) {
+        if (!GsmMod.skyBlock.inSkyBlock) {
+            if (nearby.isNotEmpty() || pending.isNotEmpty() || seen.isNotEmpty()) clear()
+            return
+        }
         val now = nowMs()
         if (nextScan?.let { now < it } == true) return
         nextScan = now + 250
@@ -147,13 +158,13 @@ internal object BarnTimer : Feature(
         val due = visible.filter { it.confirmed && !it.warned && it.first + lifetime - now in 1..warningMs }
         if (due.isNotEmpty()) {
             due.forEach { it.warned = true }
-            ClientFeedback.sendTitle("sea creatures despawning")
+            ClientFeedback.sendTitle("sea creatures despawning", "", ChatFormatting.RED)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }
 
     private fun capAlert(text: String, subtitle: String = "") {
-        ClientFeedback.sendTitle(text, subtitle)
+        ClientFeedback.sendTitle(text, subtitle, ChatFormatting.YELLOW)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
     }
 

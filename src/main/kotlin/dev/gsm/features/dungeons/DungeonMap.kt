@@ -14,6 +14,7 @@ import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.dungeons.score.DungeonScore as DungeonScoreHud
+import dev.gsm.features.dungeons.score.ScoreSecrets
 import dev.gsm.features.settings.ClassColors
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLayoutMath
@@ -75,7 +76,9 @@ internal object DungeonMap : Feature(
     private val nameScale = group("Players") {
         slider("name_scale", "Name Size", 1.0, 0.5..2.0, visibleWhen = { playerNames.value != PlayerNameMode.NEVER.label })
     }
-    private val classColoredNames = group("Players") { toggle("class_colored_names", "Class Colored Names") }
+    private val classColoredNames = group("Players") {
+        toggle("class_colored_names", "Class Colored Names", visibleWhen = { playerNames.value != PlayerNameMode.NEVER.label })
+    }
     private val selfColor = group("Players") { color("self_color", "You", 0xFFFFFF) }
     private val teammateColor = group("Players") { color("teammate_color", "Teammates", 0x9BD9F5) }
     private val roomColors = group("Room Colors") {
@@ -237,7 +240,7 @@ internal object DungeonMap : Feature(
             hideInBoss.value && DungeonState.progress?.bossEntered == true && !bossPeekHeld() -> return null
             else -> displayMap ?: return null
         }
-        val footer = if (showScoreFooter.value) footer(inEditor) else null
+        val footer = if (showScoreFooter.value) footerSegments(inEditor) else null
         val side = mapSize.value.toFloat()
         val size = HudSize(side, side + if (footer == null) 0f else FOOTER_HEIGHT)
         val labels = if (inEditor) previewLabels(map) else roomLabels(map)
@@ -293,13 +296,16 @@ internal object DungeonMap : Feature(
 
     private class ScreenPlacement(val map: DungeonMapSnapshot, val content: HudContent, val size: HudSize, val rect: HudRect, val scale: Float)
 
-    private fun roomLabels(map: DungeonMapSnapshot): Map<DungeonMapRoom, List<String>> {
+    private fun roomLabels(map: DungeonMapSnapshot): Map<DungeonMapRoom, RoomLabel> {
         if (!showRoomLabels.value) return emptyMap()
         val mode = RoomTextMode.fromLabel(roomText.value)
         return map.rooms.filter { it.type != RoomType.UNEXPLORED }.mapNotNull { room ->
             val identity = identity(room) ?: return@mapNotNull null
-            room to DungeonMapRoomText.lines(mode, identity, roomSecrets.found(identity))
-        }.filter { it.second.isNotEmpty() }.toMap()
+            val found = roomSecrets.found(identity)
+            val lines = DungeonMapRoomText.lines(mode, identity, found)
+            if (lines.isEmpty()) return@mapNotNull null
+            room to RoomLabel(lines, found, identity.maxSecrets)
+        }.toMap()
     }
 
     private fun bossPeekHeld(): Boolean {
@@ -319,9 +325,69 @@ internal object DungeonMap : Feature(
         return SkyBlockItemUtil.metadata(stack).id in LEAP_ITEMS
     }
 
-    private fun footer(inEditor: Boolean): String {
-        if (inEditor) return "Score 298   S 28   C 5   D 1"
-        return scoreFooter(DungeonState.progress, DungeonState.secretsFound, DungeonState.secretsKnown)
+    private fun footerSegments(inEditor: Boolean): List<FooterSegment> {
+        if (inEditor) {
+            return listOf(
+                FooterSegment("Score ", UiTheme.muted),
+                FooterSegment("300", FOOTER_GOLD),
+                FooterSegment("   S ", UiTheme.muted),
+                FooterSegment("28/35", FOOTER_YELLOW),
+                FooterSegment("   C ", UiTheme.muted),
+                FooterSegment("5", FOOTER_GREEN),
+                FooterSegment("   D ", UiTheme.muted),
+                FooterSegment("0", FOOTER_GREEN),
+            )
+        }
+        val progress = DungeonState.progress
+        if (progress == null) {
+            return listOf(FooterSegment("Score -   S -   C -   D -", UiTheme.secondary))
+        }
+        val total = DungeonScoreHud.currentScore(progress)?.total
+        val scoreColor = when {
+            total == null -> UiTheme.secondary
+            total >= 300 -> FOOTER_GOLD
+            total >= 270 -> FOOTER_GREEN
+            total >= 230 -> FOOTER_YELLOW
+            else -> FOOTER_RED
+        }
+        val found = DungeonState.secretsFound
+        val totalSecrets = if (found != null && DungeonState.secretsKnown) {
+            ScoreSecrets.totalSecrets(found, progress.secretsPercent)
+        } else {
+            null
+        }
+        val secretsText = when {
+            found != null && totalSecrets != null -> "$found/$totalSecrets"
+            found != null -> found.toString()
+            DungeonState.secretsKnown -> "${progress.secretsPercent.roundToInt()}%"
+            else -> "-"
+        }
+        val secretsColor = when {
+            !DungeonState.secretsKnown && found == null -> UiTheme.secondary
+            progress.secretsPercent >= progress.floor.secretRequirement -> FOOTER_GREEN
+            progress.secretsPercent > 0.0 || (found != null && found > 0) -> FOOTER_YELLOW
+            else -> FOOTER_RED
+        }
+        val cryptsColor = when {
+            progress.crypts >= 5 -> FOOTER_GREEN
+            progress.crypts > 0 -> FOOTER_YELLOW
+            else -> FOOTER_RED
+        }
+        val deathsColor = when {
+            progress.deaths == 0 -> FOOTER_GREEN
+            progress.deaths == 1 -> FOOTER_YELLOW
+            else -> FOOTER_RED
+        }
+        return listOf(
+            FooterSegment("Score ", UiTheme.muted),
+            FooterSegment(total?.toString() ?: "-", scoreColor),
+            FooterSegment("   S ", UiTheme.muted),
+            FooterSegment(secretsText, secretsColor),
+            FooterSegment("   C ", UiTheme.muted),
+            FooterSegment(progress.crypts.toString(), cryptsColor),
+            FooterSegment("   D ", UiTheme.muted),
+            FooterSegment(progress.deaths.toString(), deathsColor),
+        )
     }
 
     internal fun scoreFooter(progress: DungeonProgress?, secretsFound: Int?, secretsKnown: Boolean): String {
@@ -342,8 +408,8 @@ internal object DungeonMap : Feature(
         dimmed: Boolean,
         map: DungeonMapSnapshot,
         size: HudSize,
-        footer: String?,
-        labels: Map<DungeonMapRoom, List<String>>,
+        footer: List<FooterSegment>?,
+        labels: Map<DungeonMapRoom, RoomLabel>,
         names: Boolean,
     ) {
         val window = Minecraft.getInstance().window
@@ -446,9 +512,9 @@ internal object DungeonMap : Feature(
             for (door in map.doors) drawDoor(draw, projection, door, opacity, style)
             for (room in map.rooms) drawRoom(draw, projection, room, opacity, style)
             for (room in map.rooms) {
-                val lines = raster.labels[room]
-                if (lines == null) drawRoomDetails(draw, projection, room, opacity, style)
-                else drawRoomText(draw, projection, room, lines, opacity, style)
+                val label = raster.labels[room]
+                if (label == null) drawRoomDetails(draw, projection, room, opacity, style)
+                else drawRoomText(draw, projection, room, label, opacity, style)
             }
             for (player in map.players) {
                 if (!style.heads || player.name == null) drawPlayer(draw, projection, player, opacity, style)
@@ -457,8 +523,7 @@ internal object DungeonMap : Feature(
 
             if (footer != null) {
                 draw.divider(PADDING, size.width - PADDING, size.width, ColorUtil.scaleAlpha(UiTheme.outline, opacity))
-                centeredText(draw, footer, square.cx, size.width + FOOTER_HEIGHT / 2, square.w,
-                    ColorUtil.scaleAlpha(UiTheme.secondary, opacity), 8f)
+                drawFooter(draw, footer, square.cx, size.width + FOOTER_HEIGHT / 2, square.w, opacity)
             }
         }
     }
@@ -526,16 +591,24 @@ internal object DungeonMap : Feature(
         draw: UiDraw,
         projection: MapProjection,
         room: DungeonMapRoom,
-        lines: List<String>,
+        label: RoomLabel,
         opacity: Float,
         style: MapStyle,
     ) {
         val area = projection.textArea(room)
-        val color = if (!style.checkmarks) UiTheme.text else when (room.checkmark) {
-            RoomCheckmark.NONE -> 0xFFC9CED6.toInt()
-            RoomCheckmark.WHITE -> 0xFFF8FAFC.toInt()
-            RoomCheckmark.GREEN -> 0xFF9BFFAC.toInt()
-            RoomCheckmark.FAILED -> 0xFFFF7474.toInt()
+        val lines = label.lines
+        val nameColor = if (!style.checkmarks) UiTheme.text else when (room.checkmark) {
+            RoomCheckmark.NONE -> 0xFFD0D5DD.toInt()
+            RoomCheckmark.WHITE -> 0xFFFFFFFF.toInt()
+            RoomCheckmark.GREEN -> 0xFF7CFF8A.toInt()
+            RoomCheckmark.FAILED -> 0xFFFF6B6B.toInt()
+        }
+        val secretsColor = when {
+            label.maxSecrets <= 0 -> nameColor
+            room.checkmark == RoomCheckmark.GREEN || (label.found != null && label.found >= label.maxSecrets) -> FOOTER_GREEN
+            label.found != null && label.found > 0 -> FOOTER_YELLOW
+            label.found == 0 -> FOOTER_RED
+            else -> nameColor
         }
         val preferred = ROOM_TEXT_SIZE * style.roomTextScale
         val widest = lines.maxOf { SkijaFonts.measureWidth(it, preferred, strong = true) }
@@ -543,9 +616,60 @@ internal object DungeonMap : Feature(
         val textSize = (floor(fitted * 2) / 2).coerceAtLeast(MIN_TEXT_SIZE)
         val lineHeight = textSize * LINE_SPACING
         val top = area.cy - lineHeight * (lines.size - 1) / 2
-        val shaded = ColorUtil.scaleAlpha(color, opacity)
         for ((index, line) in lines.withIndex()) {
-            centeredText(draw, line, area.cx, top + index * lineHeight, area.w - 1, shaded, textSize)
+            val isSecretLine = label.maxSecrets > 0 && index == lines.lastIndex && '/' in line
+            val color = ColorUtil.scaleAlpha(if (isSecretLine) secretsColor else nameColor, opacity)
+            centeredText(draw, line, area.cx, top + index * lineHeight, area.w - 1, color, textSize)
+        }
+        if (style.checkmarks && room.checkmark != RoomCheckmark.NONE) {
+            drawCornerCheckmark(draw, area, projection, room.checkmark, opacity, style.checkmarkScale)
+        }
+    }
+
+    private fun drawCornerCheckmark(
+        draw: UiDraw,
+        area: UiRect,
+        projection: MapProjection,
+        checkmark: RoomCheckmark,
+        opacity: Float,
+        checkmarkScale: Float,
+    ) {
+        val markColor = when (checkmark) {
+            RoomCheckmark.NONE -> return
+            RoomCheckmark.WHITE -> 0xFFFFFFFF.toInt()
+            RoomCheckmark.GREEN -> 0xFF55FF55.toInt()
+            RoomCheckmark.FAILED -> 0xFFFF5555.toInt()
+        }
+        val extent = (projection.roomSide * 0.14f).coerceIn(1.8f, 3.6f) * checkmarkScale.coerceIn(0.6f, 1.35f)
+        val pad = extent + 1.4f
+        val cx = (area.right - pad).coerceAtLeast(area.cx)
+        val cy = (area.y + pad).coerceAtMost(area.cy)
+        draw.circle(cx, cy, extent + 1.1f, ColorUtil.scaleAlpha(0xB8141820.toInt(), opacity))
+        val color = ColorUtil.scaleAlpha(markColor, opacity)
+        val stroke = (1.25f * checkmarkScale.coerceIn(0.75f, 1.25f))
+        if (checkmark == RoomCheckmark.FAILED) {
+            draw.line(cx - extent * 0.7f, cy - extent * 0.7f, cx + extent * 0.7f, cy + extent * 0.7f, color, stroke, PaintStrokeCap.ROUND)
+            draw.line(cx - extent * 0.7f, cy + extent * 0.7f, cx + extent * 0.7f, cy - extent * 0.7f, color, stroke, PaintStrokeCap.ROUND)
+        } else {
+            draw.line(cx - extent * 0.75f, cy, cx - extent * 0.15f, cy + extent * 0.55f, color, stroke, PaintStrokeCap.ROUND)
+            draw.line(cx - extent * 0.15f, cy + extent * 0.55f, cx + extent * 0.8f, cy - extent * 0.55f, color, stroke, PaintStrokeCap.ROUND)
+        }
+    }
+
+    private fun drawFooter(draw: UiDraw, segments: List<FooterSegment>, cx: Float, cy: Float, maxWidth: Float, opacity: Float) {
+        val baseSize = 8f
+        val fullText = segments.joinToString("") { it.text }
+        val fullWidth = SkijaFonts.measureWidth(fullText, baseSize, strong = true)
+        val size = if (fullWidth > maxWidth && fullWidth > 0f) {
+            (floor(baseSize * (maxWidth / fullWidth) * 2) / 2).coerceAtLeast(5f)
+        } else {
+            baseSize
+        }
+        val totalWidth = segments.sumOf { SkijaFonts.measureWidth(it.text, size, strong = true).toDouble() }.toFloat()
+        var x = cx - totalWidth / 2f
+        for (segment in segments) {
+            draw.text(segment.text, x, cy, ColorUtil.scaleAlpha(segment.color, opacity), size, strong = true)
+            x += SkijaFonts.measureWidth(segment.text, size, strong = true)
         }
     }
 
@@ -607,16 +731,20 @@ internal object DungeonMap : Feature(
 
     private data class CachedMap(val id: MapId, val colors: ByteArray, val snapshot: DungeonMapSnapshot?)
 
+    private data class RoomLabel(val lines: List<String>, val found: Int?, val maxSecrets: Int)
+
+    private data class FooterSegment(val text: String, val color: Int)
+
     private data class MapRaster(
         val map: DungeonMapSnapshot,
         val size: HudSize,
-        val footer: String?,
+        val footer: List<FooterSegment>?,
         val pixelWidth: Int,
         val pixelHeight: Int,
         val pixelsPerUnit: Float,
         val dimmed: Boolean,
         val style: MapStyle,
-        val labels: Map<DungeonMapRoom, List<String>>,
+        val labels: Map<DungeonMapRoom, RoomLabel>,
     )
 
     private data class MapStyle(
@@ -730,7 +858,7 @@ internal object DungeonMap : Feature(
         return map.copy(players = DungeonMapTeam.label(map.players, team, PREVIEW_SELF).sortedBy(DungeonMapPlayer::self))
     }
 
-    private fun previewLabels(map: DungeonMapSnapshot): Map<DungeonMapRoom, List<String>> {
+    private fun previewLabels(map: DungeonMapSnapshot): Map<DungeonMapRoom, RoomLabel> {
         if (!showRoomLabels.value) return emptyMap()
         val mode = RoomTextMode.fromLabel(roomText.value)
         val rooms = mapOf(
@@ -742,8 +870,10 @@ internal object DungeonMap : Feature(
         )
         return map.rooms.mapNotNull { room ->
             val (identity, found) = room.cells.firstNotNullOfOrNull(rooms::get) ?: return@mapNotNull null
-            room to DungeonMapRoomText.lines(mode, identity, found)
-        }.filter { it.second.isNotEmpty() }.toMap()
+            val lines = DungeonMapRoomText.lines(mode, identity, found)
+            if (lines.isEmpty()) return@mapNotNull null
+            room to RoomLabel(lines, found, identity.maxSecrets)
+        }.toMap()
     }
 
     private const val MAP_SLOT = 8
@@ -759,4 +889,8 @@ internal object DungeonMap : Feature(
     private const val MAP_CHECK_INTERVAL = 5
     private const val PADDING = 8f
     private const val FOOTER_HEIGHT = 16f
+    private const val FOOTER_GOLD = 0xFFFFD15C.toInt()
+    private const val FOOTER_GREEN = 0xFF7CFF8A.toInt()
+    private const val FOOTER_YELLOW = 0xFFFFDD55.toInt()
+    private const val FOOTER_RED = 0xFFFF6B6B.toInt()
 }

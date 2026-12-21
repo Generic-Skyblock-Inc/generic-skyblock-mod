@@ -24,13 +24,19 @@ internal object GlowBoxes : Feature(
 ) {
     private const val BOX_INFLATE = 0.1
 
-    private val lineWidth = stepper("line_width", "Line Width", 2.5, 1.0..10.0, 0.5) { "%.1f".format(it) }
-    private val fill = toggle("fill", "Fill", true)
-    private val fillOpacity = slider("fill_opacity", "Fill Opacity", 0.35, 0.05..1.0) { fill.value }
-    private val customColors = toggle("custom_colors", "Custom Colors").describedAs("your colors instead of the glow color")
-    private val outlineColor = color("outline_color", "Outline Color", 0x55FFFF, visibleWhen = { customColors.value })
-    private val fillColor = color("fill_color", "Fill Color", 0x55FFFF, visibleWhen = { customColors.value && fill.value })
-    private val classColors = toggle("class_colors", "Class Colors in Dungeons", true).describedAs("teammates get their class color")
+    private val lineWidth = group("Style") { stepper("line_width", "Line Width", 2.5, 1.0..10.0, 0.5) { "%.1f".format(it) } }
+    private val fill = group("Style") { toggle("fill", "Fill", true) }
+    private val fillOpacity = group("Style") { slider("fill_opacity", "Fill Opacity", 0.35, 0.05..1.0) { fill.value } }
+    private val classColors = group("Colors") {
+        toggle("class_colors", "Class Colors in Dungeons", true).describedAs("teammates get their class color")
+    }
+    private val customColors = group("Colors") {
+        toggle("custom_colors", "Custom Colors").describedAs("your colors instead of the glow color")
+    }
+    private val outlineColor = group("Colors") { color("outline_color", "Outline Color", 0x55FFFF, visibleWhen = { customColors.value }) }
+    private val fillColor = group("Colors") {
+        color("fill_color", "Fill Color", 0x55FFFF, visibleWhen = { customColors.value && fill.value })
+    }
 
     private val glowing = Reference2IntOpenHashMap<Entity>()
 

@@ -43,20 +43,29 @@ internal object TreeProgress : Feature(
     "tree_progress", "Tree Progress", "tree break progress, sweep overlay and details", Category.FORAGING,
     ForagingLogic.skyBlockIslands + setOf(SkyBlockIsland.HUB, SkyBlockIsland.THE_PARK), defaultEnabled = true,
 ) {
-    private val treeFelledAlert = toggle("tree_felled_alert", "Tree Felled Alert")
-    private val sweepOverlay = toggle("sweep_overlay", "Sweep Overlay", true)
-    private val sweepOverlayColor = color("sweep_overlay_color", "Sweep Overlay Color", 0xFFFF9600.toInt())
-    private val sweepDetails = toggle("sweep_details", "Sweep Details", true)
-    private val hideSweepChat = toggle("hide_sweep_chat", "Hide Sweep Details Chat")
-    private val sweepDetailsHud = hud("sweep_details_hud", "Sweep Details", HudBounds(x = 8f, y = 8f), listOf(
-        "Fig Tree", "Toughness: 3.5", "Sweep: 157.5 (210)", "Logs: 12", "Wrong style: -25%",
-    ))
-    private val treeProgress = toggle("tree_progress", "Tree Break Progress", true)
-    private val treeProgressAxeOnly = toggle("tree_progress_axe_only", "Only Show Tree Progress with an Axe")
-    private val muteTreeBreaking = toggle("mute_tree_breaking", "Mute Tree Breaking")
-    private val treeProgressHud = hud(
-        "tree_progress_hud", "Tree Break Progress", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Fig Tree: 37%"),
-    )
+    private val treeProgress = group("Tree Progress") { toggle("tree_progress", "Tree Break Progress", true) }
+    private val treeProgressAxeOnly = group("Tree Progress") {
+        toggle("tree_progress_axe_only", "Only Show Tree Progress with an Axe") { treeProgress.value }
+    }
+    private val treeProgressHud = group("Tree Progress") {
+        hud(
+            "tree_progress_hud", "Tree Break Progress", HudBounds(x = 0f, y = 42f, anchor = HudAnchor.CENTER), listOf("Fig Tree: 37%"),
+            toggle = treeProgress,
+        )
+    }
+    private val sweepOverlay = group("Sweep") { toggle("sweep_overlay", "Sweep Overlay", true) }
+    private val sweepOverlayColor = group("Sweep") {
+        color("sweep_overlay_color", "Sweep Overlay Color", 0xFFFF9600.toInt(), { sweepOverlay.value })
+    }
+    private val sweepDetails = group("Sweep") { toggle("sweep_details", "Sweep Details", true) }
+    private val hideSweepChat = group("Sweep") { toggle("hide_sweep_chat", "Hide Sweep Details Chat") { sweepDetails.value } }
+    private val sweepDetailsHud = group("Sweep") {
+        hud("sweep_details_hud", "Sweep Details", HudBounds(x = 8f, y = 8f), listOf(
+            "Fig Tree", "Toughness: 3.5", "Sweep: 157.5 (210)", "Logs: 12", "Wrong style: -25%",
+        ), toggle = sweepDetails)
+    }
+    private val treeFelledAlert = group("Alerts & Sound") { toggle("tree_felled_alert", "Tree Felled Alert") }
+    private val muteTreeBreaking = group("Alerts & Sound") { toggle("mute_tree_breaking", "Mute Tree Breaking") }
 
     private enum class SweepSite { GALATEA, TORRHUS_CANYON, HUB, THE_PARK }
 
@@ -102,6 +111,11 @@ internal object TreeProgress : Feature(
             preview = { listOf(treeProgressLine(ForagingLogic.TreeProgress("Fig Tree", "37%"))) },
             lines = ::treeProgressLines,
         )
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) return
+        sweepStat = ForagingLogic.sweepStat(GsmMod.skyBlock.tabLines)
     }
 
     override fun onDisable() = clear()
@@ -161,10 +175,11 @@ internal object TreeProgress : Feature(
             GsmMod.skyBlock.island == SkyBlockIsland.THE_PARK -> SweepSite.THE_PARK
             else -> return null
         }
-        if (SkyBlockItemUtil.metadata(player.mainHandItem).id !in ForagingLogic.sweepAxes) return null
+        val meta = SkyBlockItemUtil.metadata(player.mainHandItem)
+        if (meta.id !in ForagingLogic.sweepAxes) return null
         val target = targetedBlock(client) ?: return null
         val tree = sweepTree(level.getBlockState(target), site) ?: return null
-        val sweep = sweepStat
+        val sweep = sweepStat ?: ForagingLogic.axeSweepStat(meta.lore)
         if (sweep == null) {
             if (!sweepStatWarned) {
                 sweepStatWarned = true

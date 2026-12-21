@@ -17,21 +17,23 @@ import net.minecraft.client.Minecraft
 internal object Shortcuts : Feature(
     "shortcuts", "Default Shortcuts", "default commands like /dh and /f7", Category.GENERAL, defaultEnabled = true,
 ) {
-    private val instanceCommands = toggle("instance_commands", "Instance Commands", true, visibleWhen = { false })
-    private val warpCommands = toggle("warp_commands", "Warp Commands", true, visibleWhen = { false })
-    private val partyShortcuts = toggle("party_shortcuts", "Party Shortcuts", true, visibleWhen = { false })
-    private val menuShortcuts = toggle("menu_shortcuts", "Menu Shortcuts", true, visibleWhen = { false })
-    private val disabledDefaults = multiSelect(
-        "disabled_defaults", "Turned Off Defaults", ShortcutRegistry.builtIns.keys.toList(), visibleWhen = { false },
-    )
+    private val instanceCommands = group("Defaults") { toggle("instance_commands", "Instance Commands", true, visibleWhen = { false }) }
+    private val warpCommands = group("Defaults") { toggle("warp_commands", "Warp Commands", true, visibleWhen = { false }) }
+    private val partyShortcuts = group("Defaults") { toggle("party_shortcuts", "Party Shortcuts", true, visibleWhen = { false }) }
+    private val menuShortcuts = group("Defaults") { toggle("menu_shortcuts", "Menu Shortcuts", true, visibleWhen = { false }) }
+    private val disabledDefaults = group("Defaults") {
+        multiSelect("disabled_defaults", "Turned Off Defaults", ShortcutRegistry.builtIns.keys.toList(), visibleWhen = { false })
+    }
 
-    private val keySendCoords = keybind("key_send_coords", "Send Coordinates")
+    private val keySendCoords = group("Keybinds") { keybind("key_send_coords", "Send Coordinates") }
 
     init {
-        action("edit_defaults", "Edit Default Commands") { Minecraft.getInstance().schedule(GsmUiBridge::openAliases) }
-        listen<KeyPressEvent>(GsmMod.events) { event ->
+        group("Actions") {
+            action("edit_defaults", "Edit Default Commands") { Minecraft.getInstance().schedule(GsmUiBridge::openAliases) }
+        }
+        GsmMod.events.subscribe<KeyPressEvent>(enabledCheck = { enabled }) { event ->
             val client = Minecraft.getInstance()
-            if (client.gui.screen() != null || CommandHotkeys.handles(event.key)) return@listen
+            if (client.gui.screen() != null || CommandHotkeys.handles(event.key)) return@subscribe
             if (InputUtil.matchesKey(keySendCoords.value, event.key)) sendCoordinates(client)
         }
     }

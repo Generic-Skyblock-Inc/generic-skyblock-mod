@@ -48,19 +48,28 @@ internal object KingRelics : Feature(
     private const val RELIC_DEATH_SOUND_MAX_Y = 100.0
     private const val RELIC_PLACEMENT_RANGE = 1.5
     private const val WITHER_KING_ARENA_MAX_Y = 45.0
+    private const val NECRON_DEATH_LINE = "[BOSS] Necron: All this, for nothing..."
     private val cauldronArea = AABB(47.0, 5.0, 39.0, 62.0, 11.0, 47.0)
 
-    private val relicHud = hud(
-        "relic_hud", "Relic Spawn", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("relics spawn in 1.50s"),
-    )
-    private val cauldronWaypoints = toggle("cauldron_waypoints", "Cauldron Waypoints", true)
-    private val prePickupCauldron = toggle("pre_pickup_cauldron", "Show Class Cauldron Before Pickup", true)
-    private val relicTracer = toggle("relic_tracer", "Relic Tracer", true)
-        .describedAs("draws a line to your class relic until its picked up")
-    private val tracerWidth = slider("tracer_width", "Tracer Width", 2.5, 1.0..6.0, visibleWhen = { relicTracer.value })
-    private val relicSpawnTimer = toggle("relic_spawn_timer", "Relic Spawn Timer", true)
-    private val relicPbsEnabled = toggle("relic_pbs", "Track Relic Placement PBs", true)
+    private val cauldronWaypoints = group("Waypoints & Tracer") { toggle("cauldron_waypoints", "Cauldron Waypoints", true) }
+    private val prePickupCauldron = group("Waypoints & Tracer") {
+        toggle("pre_pickup_cauldron", "Show Class Cauldron Before Pickup", true, visibleWhen = { cauldronWaypoints.value })
+    }
+    private val relicTracer = group("Waypoints & Tracer") {
+        toggle("relic_tracer", "Relic Tracer", true)
+            .describedAs("draws a line to your class relic until its picked up")
+    }
+    private val tracerWidth = group("Waypoints & Tracer") {
+        slider("tracer_width", "Tracer Width", 2.5, 1.0..6.0, visibleWhen = { relicTracer.value })
+    }
+    private val relicSpawnTimer = group("Timer & PBs") { toggle("relic_spawn_timer", "Relic Spawn Timer", true) }
+    private val relicHud = group("Timer & PBs") {
+        hud(
+            "relic_hud", "Relic Spawn", HudBounds(x = 0f, y = 64f, anchor = HudAnchor.TOP_CENTER),
+            listOf("relics spawn in 1.50s"), toggle = relicSpawnTimer,
+        )
+    }
+    private val relicPbsEnabled = group("Timer & PBs") { toggle("relic_pbs", "Track Relic Placement PBs", true) }
 
     private data class HeldRelic(val player: String, val pickedAtMs: Long)
 
@@ -75,6 +84,7 @@ internal object KingRelics : Feature(
     private var witherKingStarted = false
     private var finished = false
     private var relicsSpawnAt: Long? = null
+    private var relicSpawnSoundPlayed = false
     private var hudLines = emptyList<HudLine>()
 
     init {
@@ -105,6 +115,7 @@ internal object KingRelics : Feature(
         witherKingStarted = false
         finished = false
         relicsSpawnAt = null
+        relicSpawnSoundPlayed = false
         hudLines = emptyList()
         heldRelics.clear()
         placedRelics.clear()
@@ -121,7 +132,13 @@ internal object KingRelics : Feature(
         }
         val phase = (message as? DungeonBossMessage.PhaseStarted)?.phase
         if (phase == DungeonBossPhase.NECRON || line == FloorBossLogic.NECRON_ALTERNATE_OPENING) necronStarted = true
-        if (phase == DungeonBossPhase.WITHER_KING) witherKingStarted = true
+        if (phase == DungeonBossPhase.WITHER_KING) {
+            witherKingStarted = true
+            if (line == NECRON_DEATH_LINE && relicsSpawnAt == null) {
+                relicsSpawnAt = now + RELIC_SPAWN_TICKS
+                relicSpawnSoundPlayed = false
+            }
+        }
         if (!witherKingStarted && DungeonState.progress?.bossEntered != true) return
         val pickup = parseRelicPickup(line) ?: return
         if (pickup.dragon !in placedRelics) heldRelics.putIfAbsent(pickup.dragon, HeldRelic(pickup.player, nowMs()))
@@ -134,7 +151,10 @@ internal object KingRelics : Feature(
         val sound = event.sound
         if (sound.y <= RELIC_DEATH_SOUND_MAX_Y && sound.identifier == SoundEvents.WITHER_HURT.location() &&
             FloorBossLogic.isWitherDeathSound(sound.volume, sound.pitch)
-        ) relicsSpawnAt = now + RELIC_SPAWN_TICKS
+        ) {
+            relicsSpawnAt = now + RELIC_SPAWN_TICKS
+            relicSpawnSoundPlayed = false
+        }
     }
 
     private fun onTick(event: ClientTickEvent) {
@@ -154,6 +174,13 @@ internal object KingRelics : Feature(
     }
 
     private fun updateHud() {
+        val target = relicsSpawnAt
+        if (target != null && now >= target && !relicSpawnSoundPlayed) {
+            relicSpawnSoundPlayed = true
+            if (relicSpawnTimer.value) {
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 1f, pitch = 1.4f)
+            }
+        }
         val spawnsIn = ticksLeft(relicsSpawnAt, now)?.takeIf { relicSpawnTimer.value }
         hudLines = listOfNotNull(spawnsIn?.let(::spawnLine))
     }

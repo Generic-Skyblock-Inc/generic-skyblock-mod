@@ -26,6 +26,7 @@ import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.chestSlots
+import dev.gsm.util.dimSlot
 import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.slotScreenX
@@ -48,27 +49,39 @@ internal object PartyFinder : Feature(
     "party_finder", "Party Finder", "party requirements and missing classes", Category.DUNGEONS,
     defaultEnabled = true,
 ) {
-    private val highlightJoinable = toggle("highlight_joinable", "Mark Joinable Parties", true)
-    private val highlightMissingClasses = toggle("highlight_missing_classes", "Mark Parties Missing Your Class", true)
-    private val showSlotBadges = toggle("show_slot_badges", "Slot Badges", true)
-    private val minCataFilter = slider("min_cata_filter", "Minimum Cata Requirement", 0.0, 0.0..50.0)
-    private val excludeKeywords = text("exclude_keywords", "Exclude Notes With", "carry")
-        .describedAs("separate words or phrases with commas")
-    private val joinPopup = toggle("join_popup", "Join Popup", true)
-    private val minJoinClassLevel = slider("min_join_class_level", "Warn Below Class Level", 0.0, 0.0..50.0)
-    private val joinStats = toggle("join_stats", "Print Joiner Stats", true)
-    private val minJoinerCata = slider("min_joiner_cata", "Warn Below Cata", 0.0, 0.0..50.0)
-    private val minJoinerSecrets = slider("min_joiner_secrets_k", "Warn Below Secrets (k)", 0.0, 0.0..200.0)
-    private val leavePartyButton = toggle("leave_party_button", "Leave Party Button", true)
-        .describedAs("shows a leave party button beside the party finder menu")
-    private val easyLeave = toggle("easy_leave", "Easy Leave on Click")
-        .describedAs("click or ctrl click a party while in one to leave first, then click again to join")
+    private val highlightJoinable = group("Party List") { toggle("highlight_joinable", "Mark Joinable Parties", true) }
+    private val highlightMissingClasses = group("Party List") { toggle("highlight_missing_classes", "Mark Parties Missing Your Class", true) }
+    private val showSlotBadges = group("Party List") { toggle("show_slot_badges", "Slot Badges", true) }
+    private val minCataFilter = group("Party List") { slider("min_cata_filter", "Minimum Cata Requirement", 0.0, 0.0..50.0) }
+    private val excludeKeywords = group("Party List") {
+        text("exclude_keywords", "Exclude Notes With", "carry").describedAs("separate words or phrases with commas")
+    }
+    private val joinPopup = group("Join Warnings") { toggle("join_popup", "Join Popup", true) }
+    private val minJoinClassLevel = group("Join Warnings") {
+        slider("min_join_class_level", "Warn Below Class Level", 0.0, 0.0..50.0, visibleWhen = { joinPopup.value })
+    }
+    private val joinStats = group("Join Warnings") { toggle("join_stats", "Print Joiner Stats", true) }
+    private val minJoinerCata = group("Join Warnings") {
+        slider("min_joiner_cata", "Warn Below Cata", 0.0, 0.0..50.0, visibleWhen = { joinStats.value })
+    }
+    private val minJoinerSecrets = group("Join Warnings") {
+        slider("min_joiner_secrets_k", "Warn Below Secrets (k)", 0.0, 0.0..200.0, visibleWhen = { joinStats.value })
+    }
+    private val leavePartyButton = group("Quick Actions") {
+        toggle("leave_party_button", "Leave Party Button", true)
+            .describedAs("shows a leave party button beside the party finder menu")
+    }
+    private val easyLeave = group("Quick Actions") {
+        toggle("easy_leave", "Easy Leave on Click")
+            .describedAs("click or ctrl click a party while in one to leave first, then click again to join")
+    }
 
     private data class ButtonRect(val x: Int, val y: Int, val width: Int, val height: Int) {
         fun contains(px: Double, py: Double): Boolean = px >= x && px < x + width && py >= y && py < y + height
     }
 
     private var selectedClass: DungeonClass? = null
+    private var currentFloor: DungeonFloor? = null
     private var currentScreen: AbstractContainerScreen<*>? = null
     private var menuKind: MenuKind? = null
     private var menuSlots: List<Slot> = emptyList()
@@ -89,7 +102,7 @@ internal object PartyFinder : Feature(
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*>) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
-                if (!enabled || !leavePartyButton.value || click.button() != InputConstants.MOUSE_BUTTON_LEFT) return@register true
+                if (!enabled || !leavePartyButton.value || !inParty || click.button() != InputConstants.MOUSE_BUTTON_LEFT) return@register true
                 if (menuFor(screen) != MenuKind.LISTINGS) return@register true
                 val rect = leaveButtonRect ?: return@register true
                 if (!rect.contains(click.x(), click.y())) return@register true
@@ -101,12 +114,15 @@ internal object PartyFinder : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { menuFor(null) }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             selectedClass = null
+            currentFloor = null
             inParty = false
             menuFor(null)
         }
     }
 
     override fun onDisable() {
+        currentFloor = null
+        inParty = false
         menuFor(null)
     }
 
@@ -128,30 +144,41 @@ internal object PartyFinder : Feature(
     }
 
     private fun onContainerClick(event: ContainerClickEvent) {
-        if (!easyLeave.value) return
         val client = Minecraft.getInstance()
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
         if (screen.menu.containerId != event.containerId || menuFor(screen) != MenuKind.LISTINGS) return
         val slot = menuSlots.firstOrNull { it.index == event.slot } ?: return
-        if (listings.forSlot(slot).listing == null) return
+        val entry = listings.forSlot(slot)
+        if (entry.listing == null) return
+        entry.floor?.let { currentFloor = it }
+        if (!easyLeave.value) return
         if (!inParty && !client.hasControlDown()) return
         event.cancel()
         client.connection?.sendCommand("p leave")
         inParty = false
+        currentFloor = null
         ClientFeedback.sendActionbar("left party, click again to join")
     }
 
     private fun updateListings(kind: MenuKind) {
         listings.configure(minCataFilter.value, excludeKeywords.value)
         var selected: DungeonClass? = null
+        var singleFloor: DungeonFloor? = null
+        var multipleFloors = false
         for (index in menuSlots.indices) {
             val slot = menuSlots[index]
             if (!slot.isActive) continue
             val entry = listings.forSlot(slot)
             if (selected == null) selected = entry.selectedClass
+            val floor = entry.floor
+            if (floor != null) {
+                if (singleFloor == null) singleFloor = floor
+                else if (singleFloor != floor) multipleFloors = true
+            }
             if (kind == MenuKind.GATE && selected != null) break
         }
         if (selected != null) selectedClass = selected
+        if (kind == MenuKind.LISTINGS && !multipleFloors && singleFloor != null) currentFloor = singleFloor
     }
 
     private fun render(event: ContainerRenderEvent) {
@@ -164,9 +191,13 @@ internal object PartyFinder : Feature(
             if (!slot.isActive) continue
             val listing = listings.forSlot(slot).listing ?: continue
             val party = listing.party
+            if (party.joinable && !listings.matchesFilter(listing)) {
+                if (showSlotBadges.value) event.drawBadges(slot, listing)
+                event.dimSlot(slot)
+                continue
+            }
             val highlight = when {
-                !party.joinable -> RED
-                !listings.matchesFilter(listing) -> null
+                !party.joinable -> if (highlightJoinable.value) RED else null
                 highlightMissingClasses.value && party.isMissing(selectedClass) -> BLUE
                 highlightJoinable.value -> GREEN
                 else -> null
@@ -174,7 +205,7 @@ internal object PartyFinder : Feature(
             if (highlight != null) event.highlightSlot(slot, highlight)
             if (showSlotBadges.value) event.drawBadges(slot, listing)
         }
-        if (leavePartyButton.value) {
+        if (leavePartyButton.value && inParty) {
             drawLeavePartyButton(event)
         } else {
             leaveButtonRect = null
@@ -218,7 +249,10 @@ internal object PartyFinder : Feature(
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar) return
         val clean = stripFormatting(event.plain).trim()
-        PartyMembershipTracker.statusChange(clean)?.let { inParty = it }
+        PartyMembershipTracker.statusChange(clean)?.let {
+            inParty = it
+            if (!it) currentFloor = null
+        }
         val joined = PartyFinderParser.parseJoin(event.plain) ?: return
         inParty = true
         val self = Minecraft.getInstance().player?.gameProfile?.name()
@@ -235,15 +269,24 @@ internal object PartyFinder : Feature(
         val api = GsmApi.api
         val pvClient = GsmApi.pvClient
         val connection = Minecraft.getInstance().connection ?: return
-        api.fetch({ PartyJoinStats.fetch(this, joined.player, pvClient) }) { result ->
+        val floor = currentFloor ?: DungeonState.progress?.floor
+        api.fetch({ PartyJoinStats.fetch(this, joined.player, pvClient, floor) }) { result ->
             if (!enabled || !joinStats.value || Minecraft.getInstance().connection !== connection) return@fetch
             when (result) {
                 is ApiResult.Ok -> {
                     val profile = result.value
-                    ClientFeedback.sendClientMessage(
-                        profile?.let { PartyJoinStats.chatLine(joined, it) } ?: "${joined.player}, no skyblock profile",
-                        listOf(joined.player),
-                    )
+                    val statsText = profile?.let { PartyJoinStats.chatLine(joined, it) } ?: "${joined.player}, no skyblock profile"
+                    val statsMessage = ClientFeedback.chatMessage("$statsText ", listOf(joined.player))
+                        .append(
+                            Component.literal("[PV]")
+                                .withStyle {
+                                    it.withColor(ChatFormatting.AQUA)
+                                        .withBold(true)
+                                        .withClickEvent(ClickEvent.RunCommand("/pv ${joined.player}"))
+                                        .withHoverEvent(HoverEvent.ShowText(Component.literal("click to run /pv ${joined.player}")))
+                                },
+                        )
+                    ClientFeedback.sendComponent(statsMessage)
                     val requirements = JoinerRequirements(minJoinerCata.value, (minJoinerSecrets.value * 1_000).toLong())
                     val shortfalls = profile?.let { PartyJoinStats.shortfalls(it, requirements) }.orEmpty()
                     if (shortfalls.isNotEmpty()) {
@@ -292,11 +335,15 @@ internal object PartyMembershipTracker {
 }
 
 internal class PartyFinderListings {
-    data class Entry(val selectedClass: DungeonClass?, val listing: PartyFinderListing?)
+    data class Entry(val selectedClass: DungeonClass?, val listing: PartyFinderListing?, val floor: DungeonFloor? = null)
 
     private val slots = DungeonSlotAnalysis { item ->
         val lore = SkyBlockItemUtil.metadata(item).lore
-        Entry(PartyFinderParser.parseSelectedClass(lore), PartyFinderParser.parse(lore)?.let(::PartyFinderListing))
+        Entry(
+            PartyFinderParser.parseSelectedClass(lore),
+            PartyFinderParser.parse(lore)?.let(::PartyFinderListing),
+            PartyFinderParser.parseDungeonFloor(lore),
+        )
     }
     private var filter = PartyFinderFilter(0.0, "")
 

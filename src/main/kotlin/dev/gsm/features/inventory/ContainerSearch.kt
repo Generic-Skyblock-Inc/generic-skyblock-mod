@@ -68,14 +68,14 @@ internal object ContainerSearch : Feature(
     "container_search", "Container Search", "search inventory and item list", Category.INVENTORY,
     defaultEnabled = true,
 ) {
-    private val dimNonMatches = toggle("dim_non_matches", "Dim Non Matches", true)
-    private val searchLore = toggle("search_lore", "Search Lore", true)
-    private val searchPlayerInventory = toggle("search_player_inventory", "Search Player Inventory", true)
-    private val keepQueryAcrossScreens = toggle("keep_query_across_screens", "Keep Search Between Screens")
-    private val matchColor = color("match_color", "Match Color", 0xFF72DDB3.toInt())
-    private val dimAlpha = slider("dim_alpha", "Dim Opacity", 0.62, 0.2..0.85)
-    private val focusKey = keybind("focus_key", "Search Key", "key.keyboard.f").describedAs("hold ctrl")
-    private val bar = hud("bar", "Search Bar", ContainerSearchBar.defaultBounds)
+    private val bar = group("Search Bar") { hud("bar", "Search Bar", ContainerSearchBar.defaultBounds) }
+    private val focusKey = group("Search Bar") { keybind("focus_key", "Search Key", "key.keyboard.f").describedAs("hold ctrl") }
+    private val keepQueryAcrossScreens = group("Search Bar") { toggle("keep_query_across_screens", "Keep Search Between Screens") }
+    private val searchLore = group("Matching") { toggle("search_lore", "Search Lore", true) }
+    private val searchPlayerInventory = group("Matching") { toggle("search_player_inventory", "Search Player Inventory", true) }
+    private val matchColor = group("Highlight") { color("match_color", "Match Color", 0xFF72DDB3.toInt()) }
+    private val dimNonMatches = group("Highlight") { toggle("dim_non_matches", "Dim Non Matches", true) }
+    private val dimAlpha = group("Highlight") { slider("dim_alpha", "Dim Opacity", 0.62, 0.2..0.85, visibleWhen = { dimNonMatches.value }) }
     private val state = ContainerSearchState(SearchFocus.containers) { listener, focused ->
         Minecraft.getInstance().onTextInputFocusChange(listener, focused)
     }

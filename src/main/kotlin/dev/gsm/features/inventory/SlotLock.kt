@@ -15,6 +15,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.ToggleSetStore
 import dev.gsm.util.highlightSlotAt
+import dev.gsm.util.stripFormatting
 import kotlinx.serialization.builtins.serializer
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -152,6 +153,9 @@ internal object SlotLock : Feature(
             return pickupAllTouchesLock(locks, menu, player, button != 0)
         }
         val swap = button.takeIf { input == ContainerInput.SWAP && (it in 0..8 || it == Inventory.SLOT_OFFHAND) }
+        if (swap != null && SlotBinding.isBoundSwap(Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*>, slot, swap)) {
+            return false
+        }
         if (locks.protectsClick(target, swap)) return true
         if (slot == null || slot.item.isEmpty) return false
         if (input == ContainerInput.QUICK_MOVE && button in 0..1 && menu is InventoryMenu && slot.mayPickup(player)) {
@@ -164,9 +168,9 @@ internal object SlotLock : Feature(
         ) return true
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return false
         if (screen.menu !== menu) return false
-        val name = slot.item.hoverName.string
-        val salvage = screen.title.string.startsWith("Salvage Items")
-        val npcShop = !salvage && menu.slots.any { it.container !== inventory && it.item.hoverName.string in sellButtons }
+        val name = stripFormatting(slot.item.hoverName.string).trim()
+        val salvage = stripFormatting(screen.title.string).trim().startsWith("Salvage Items")
+        val npcShop = !salvage && menu.slots.any { it.container !== inventory && stripFormatting(it.item.hoverName.string).trim() in sellButtons }
         if (!salvage && !npcShop) return false
         val bulkSell = npcShop && name == "Sell Inventory"
         val itemUuid = SkyBlockItemUtil.metadata(slot.item).uuid

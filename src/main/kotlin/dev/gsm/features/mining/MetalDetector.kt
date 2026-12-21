@@ -21,6 +21,7 @@ import dev.gsm.util.WaypointMarks
 import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -96,7 +97,7 @@ internal object MetalDetector : Feature(
     private fun treasureLocated() {
         ClientFeedback.sendClientMessage("metal detector: follow the waypoint")
         if (!foundAlert.value) return
-        ClientFeedback.sendTitle("treasure found")
+        ClientFeedback.sendTitle("treasure found", "", ChatFormatting.GREEN)
         ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
     }
 

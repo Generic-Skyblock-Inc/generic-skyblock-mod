@@ -41,15 +41,15 @@ internal object ChatNameMenu : Feature(
     val isOpen: Boolean get() = menu != null
 
     init {
-        listen<KeyPressEvent>(GsmMod.events, priority = 11) { event ->
+        GsmMod.events.subscribe<KeyPressEvent>(priority = 11, enabledCheck = { enabled }) { event ->
             val client = Minecraft.getInstance()
-            if (event.consumed || client.gui.screen() !is ChatScreen) return@listen
+            if (event.consumed || client.gui.screen() !is ChatScreen) return@subscribe
             if (menu != null) {
                 event.consumeWithText()
                 handleKey(event.key)
-                return@listen
+                return@subscribe
             }
-            if (!InputUtil.matchesKey(menuKey.value, event.key)) return@listen
+            if (!InputUtil.matchesKey(menuKey.value, event.key)) return@subscribe
             val window = client.window
             if (open(client.mouseHandler.getScaledXPos(window), client.mouseHandler.getScaledYPos(window))) event.consumeWithText()
         }

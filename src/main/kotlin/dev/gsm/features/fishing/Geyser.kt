@@ -25,8 +25,8 @@ internal object Geyser : Feature(
     setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
     private val showBox = toggle("geyser_box", "Geyser Box", true)
-    private val onlyFishing = toggle("geyser_only_fishing", "Only While Fishing")
-    private val boxColor = color("geyser_color", "Geyser Color", 0x60FF5500)
+    private val onlyFishing = toggle("geyser_only_fishing", "Only While Fishing") { showBox.value }
+    private val boxColor = color("geyser_color", "Geyser Color", 0x60FF5500, { showBox.value })
     private val hideClouds = toggle("hide_geyser_particles", "Hide Geyser Clouds").describedAs("while your bobber is in the geyser")
 
     private val logger = LoggerFactory.getLogger("GSM Geyser")

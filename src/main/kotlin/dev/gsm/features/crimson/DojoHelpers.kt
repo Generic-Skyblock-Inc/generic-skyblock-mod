@@ -13,6 +13,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.chestSlots
@@ -27,6 +28,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -43,6 +45,8 @@ internal object DojoHelpers : Feature(
     "dojo_helpers", "Dojo", "solves the dojo tests", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
+    private const val CHALLENGES = "Challenges"
+    private const val GENERAL = "General"
     private const val MOB_RANGE = 50.0
     private const val MOB_HEIGHT = 12.0
     private const val WOOL_RADIUS = 20
@@ -53,27 +57,46 @@ internal object DojoHelpers : Feature(
     private const val BASE_SEARCH_DEPTH = 5
     private const val FIREBALL_RAY_LENGTH = 100.0
     private const val CONTROL_LOOK_RANGE = 30.0
+    private const val MASTERY_SHOOT_MS = 300L
+    private const val MASTERY_SOON_MS = 1_200L
     private const val ORANGE = 0xFFFFA300.toInt()
     private const val LIGHT_GRAY = 0xFFC0C0C0.toInt()
 
-    private val forceHelper = toggle("force_helper", "Force", true).describedAs("marks negative zombies and shows despawn timers")
-    private val staminaHelper = toggle("stamina_helper", "Stamina", true).describedAs("shows wall holes, green when coming at you")
-    private val masteryHelper = toggle("mastery_helper", "Mastery", true).describedAs("orders wool blocks with shoot timers")
-    private val disciplineHelper = toggle("discipline_helper", "Discipline", true).describedAs("marks zombies matching your sword")
-    private val swiftnessHelper = toggle("swiftness_helper", "Swiftness", true).describedAs("marks the next wool block")
-    private val controlHelper = toggle("control_helper", "Control", true).describedAs("predicts where to look")
-    private val tenacityHelper = toggle("tenacity_helper", "Tenacity", true).describedAs("shows fireball paths and landing spots")
-    private val rankDisplay = toggle("rank_display", "Ranks and Next Belt", true)
+    private val forceHelper = group(CHALLENGES) {
+        toggle("force_helper", "Force", true).describedAs("marks negative zombies and shows despawn timers")
+    }
+    private val staminaHelper = group(CHALLENGES) {
+        toggle("stamina_helper", "Stamina", true).describedAs("shows wall holes, green when coming at you")
+    }
+    private val masteryHelper = group(CHALLENGES) {
+        toggle("mastery_helper", "Mastery", true).describedAs("orders wool blocks with shoot timers")
+    }
+    private val disciplineHelper = group(CHALLENGES) {
+        toggle("discipline_helper", "Discipline", true).describedAs("marks zombies matching your sword")
+    }
+    private val swiftnessHelper = group(CHALLENGES) {
+        toggle("swiftness_helper", "Swiftness", true).describedAs("marks the next wool block")
+    }
+    private val controlHelper = group(CHALLENGES) {
+        toggle("control_helper", "Control", true).describedAs("predicts where to look")
+    }
+    private val tenacityHelper = group(CHALLENGES) {
+        toggle("tenacity_helper", "Tenacity", true).describedAs("shows fireball paths and landing spots")
+    }
+    private val rankDisplay = group(GENERAL) {
+        toggle("rank_display", "Ranks and Next Belt", true).describedAs("shows score and next belt in the dojo menu")
+    }
 
     private data class RankPanel(val screen: AbstractContainerScreen<*>, val lines: List<Component>)
 
-    private data class ZombieMark(val zombie: Zombie, val color: Int, val timerMs: Long?)
+    private data class ZombieMark(val zombie: Zombie, val color: Int, val timerMs: Long?, val emphasized: Boolean = false)
     private data class FireballLine(val from: Vec3, val to: Vec3, val hit: BlockPos?)
 
     private val session = DojoSession()
     private val forceTimers = ForceTimers()
     private val hurtTimes = mutableMapOf<Int, Int>()
     private val wool = WoolTracker()
+    private val dingedWool = mutableSetOf<GridPos>()
     private val control = ControlPredictor()
     private val fireballs = FireballPaths()
     private var staminaBase: BlockPos? = null
@@ -142,6 +165,7 @@ internal object DojoHelpers : Feature(
         forceTimers.clear()
         hurtTimes.clear()
         wool.clear()
+        dingedWool.clear()
         control.clear()
         fireballs.clear()
         staminaBase = null
@@ -195,10 +219,15 @@ internal object DojoHelpers : Feature(
         val now = nowMs()
         when (challenge) {
             DojoChallenge.FORCE, DojoChallenge.DISCIPLINE -> zombieMarks = markZombies(level, player, challenge, now)
-            DojoChallenge.MASTERY, DojoChallenge.SWIFTNESS -> if (sampleDelay-- <= 0) {
-                sampleDelay = WOOL_SCAN_INTERVAL_TICKS - 1
-                wool.update(scanLimeWool(level, player.blockPosition()), now)
-                woolMarks = wool.ordered
+            DojoChallenge.MASTERY, DojoChallenge.SWIFTNESS -> {
+                if (sampleDelay-- <= 0) {
+                    sampleDelay = WOOL_SCAN_INTERVAL_TICKS - 1
+                    val present = scanLimeWool(level, player.blockPosition())
+                    wool.update(present, now)
+                    dingedWool.retainAll(present)
+                    woolMarks = wool.ordered
+                }
+                if (challenge == DojoChallenge.MASTERY) checkMasteryDing(player, now)
             }
             DojoChallenge.STAMINA -> if (sampleDelay-- <= 0) {
                 sampleDelay = ControlPredictor.SAMPLE_INTERVAL_TICKS - 1
@@ -211,7 +240,7 @@ internal object DojoHelpers : Feature(
                         .minByOrNull { it.distanceToSqr(player) }
                 if (target !== controlTarget) control.clear()
                 controlTarget = target
-                if (target != null) control.sample(target.position(), pingMs, now)
+                if (target != null) control.sampleLead(target.position(), pingMs, now)
             }
             DojoChallenge.TENACITY -> fireballLines = traceFireballs(level, player)
         }
@@ -228,8 +257,11 @@ internal object DojoHelpers : Feature(
             return stands.firstOrNull { tagArea.contains(it.position()) }?.customName?.string
         }
         if (challenge == DojoChallenge.DISCIPLINE) {
-            val sword = DisciplineSword.forItem(SkyBlockItemUtil.metadata(player.mainHandItem).id) ?: return emptyList()
-            return zombies.filter { zombie -> nameOf(zombie)?.let(sword::matches) == true }.map { ZombieMark(it, sword.color, null) }
+            val held = DisciplineSword.forItem(SkyBlockItemUtil.metadata(player.mainHandItem).id)
+            return zombies.mapNotNull { zombie ->
+                val required = nameOf(zombie)?.let(DisciplineSword::forZombieName) ?: return@mapNotNull null
+                ZombieMark(zombie, required.color, null, emphasized = required == held)
+            }
         }
         forceTimers.observe(zombies.map { it.id }, now)
         hurtTimes.keys.retainAll(zombies.map { it.id }.toSet())
@@ -320,6 +352,19 @@ internal object DojoHelpers : Feature(
         }
     }
 
+    private fun checkMasteryDing(player: LocalPlayer, now: Long) {
+        val eye = player.eyePosition
+        val ping = pingMs
+        for (block in woolMarks) {
+            if (block.position in dingedWool) continue
+            val remaining = MasteryTiming.shootInMs(block.firstSeenMs, now, ping, eye.distanceTo(block.position.center()))
+            if (remaining <= MASTERY_SHOOT_MS) {
+                dingedWool.add(block.position)
+                ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 1.8f)
+            }
+        }
+    }
+
     private fun renderZombies(event: WorldRenderEvent, camera: Vec3) {
         val marks = zombieMarks
         if (marks.isEmpty()) return
@@ -327,8 +372,10 @@ internal object DojoHelpers : Feature(
             for (mark in marks) {
                 if (!mark.zombie.isAlive) continue
                 if (mark.color != 0) {
+                    val fillAlpha = if (mark.emphasized) 0x48 else 0x24
+                    val lineWidth = if (mark.emphasized) 3f else 1.5f
                     WorldRenderUtil.emitBox(this, mark.zombie.interpolatedBox(event.tickDelta, inflate = 0.05), mark.color,
-                        ColorUtil.withAlpha(mark.color, 0x30))
+                        ColorUtil.withAlpha(mark.color, fillAlpha), lineWidth = lineWidth)
                 }
                 val remaining = mark.timerMs ?: continue
                 val eye = mark.zombie.getEyePosition(event.tickDelta)
@@ -350,10 +397,14 @@ internal object DojoHelpers : Feature(
         WorldRenderUtil.drawGizmos(event.context) {
             val start = eye.add(player.getViewVector(event.tickDelta).scale(2.0))
             WorldRenderUtil.emitPolyline(this, listOf(start) + blocks.take(2).map { it.position.center() }, LIGHT_GRAY, lineWidth = 1f)
-            for ((index, block) in blocks.withIndex()) {
+            for (block in blocks) {
                 val center = block.position.center()
                 val remaining = MasteryTiming.shootInMs(block.firstSeenMs, now, ping, eye.distanceTo(center))
-                val color = if (index == 0) HudText.GREEN else HudText.YELLOW
+                val color = when {
+                    remaining <= MASTERY_SHOOT_MS -> HudText.RED
+                    remaining <= MASTERY_SOON_MS -> HudText.YELLOW
+                    else -> HudText.GREEN
+                }
                 WorldRenderUtil.emitBlockBox(this, block.position.x, block.position.y, block.position.z, color)
                 WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 1.0, center.z, seconds(remaining, 2), color)
             }

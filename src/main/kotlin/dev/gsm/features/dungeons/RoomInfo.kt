@@ -34,14 +34,22 @@ internal object RoomInfo : Feature(
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
     private val roomCellOrder = compareBy(DungeonMapCell::x, DungeonMapCell::y)
-    private val roomClearedAlert = toggle("room_cleared_alert", "Room Cleared Alert")
-    private val roomSecretsAlert = toggle("room_secrets_alert", "All Secrets Found Alert")
-    private val rareRoomAlert = toggle("rare_room_alert", "Rare Room Alert", true).describedAs("trinity, tomioka and duncan")
-    private val roomTime = toggle("room_time", "Time in Current Room")
-    private val roomTimeHud = hud("room_time_hud", "Room Time", HudBounds(x = 8f, y = 208f), listOf("trinity: 12s"))
-    private val roomInfo = toggle("room_info", "Current Room Name and Secrets")
-    private val roomInfoHud =
-        hud("room_info_hud", "Current Room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("museum", "secrets: 2/5"))
+    private val roomClearedAlert = group("Alerts") { toggle("room_cleared_alert", "Room Cleared Alert") }
+    private val roomSecretsAlert = group("Alerts") { toggle("room_secrets_alert", "All Secrets Found Alert") }
+    private val rareRoomAlert = group("Alerts") {
+        toggle("rare_room_alert", "Rare Room Alert", true).describedAs("trinity, tomioka and duncan")
+    }
+    private val roomTime = group("HUDs") { toggle("room_time", "Time in Current Room") }
+    private val roomTimeHud = group("HUDs") {
+        hud("room_time_hud", "Room Time", HudBounds(x = 8f, y = 208f), listOf("trinity: 12s"), toggle = roomTime)
+    }
+    private val roomInfo = group("HUDs") { toggle("room_info", "Current Room Name and Secrets") }
+    private val roomInfoHud = group("HUDs") {
+        hud(
+            "room_info_hud", "Current Room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
+            listOf("museum", "secrets: 2/5"), toggle = roomInfo,
+        )
+    }
 
     private val mapReader = DungeonMapReader()
     private val roomClears = RoomClearWatcher()

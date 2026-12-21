@@ -30,19 +30,23 @@ internal object DungeonTimers : Feature(
 ) {
     private val abilities = group("Class Abilities") { toggle("ability_cooldowns", "Class Ability Cooldowns", true) }
     private val abilityHud = group("Class Abilities") {
-        hud("ability_hud", "Class Abilities", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER), listOf("guided sheep: 12.4s"))
+        hud("ability_hud", "Class Abilities", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
+            listOf("guided sheep: 12.4s"), toggle = abilities)
     }
     private val springBoots = group("Spring Boots") { toggle("spring_boots", "Spring Boots Charge", true) }
     private val springHud = group("Spring Boots") {
-        hud("spring_hud", "Spring Boots", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("spring: 54% (33 blocks)"))
+        hud("spring_hud", "Spring Boots", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
+            listOf("spring: 54% (33 blocks)"), toggle = springBoots)
     }
     private val keyTimer = group("Keys") { toggle("key_timer", "Key Held Timer", true) }
     private val keyHud = group("Keys") {
-        hud("key_hud", "Key Timer", HudBounds(x = -8f, y = 120f, anchor = HudAnchor.TOP_RIGHT), listOf("wither key: 14s"))
+        hud("key_hud", "Key Timer", HudBounds(x = -8f, y = 120f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("wither key: 14s"), toggle = keyTimer)
     }
     private val requeue = group("Requeue") { toggle("requeue_cooldown", "Requeue Cooldown", true) }
     private val requeueHud = group("Requeue") {
-        hud("requeue_hud", "Requeue Cooldown", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf("requeue: 24s"))
+        hud("requeue_hud", "Requeue Cooldown", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER),
+            listOf("requeue: 24s"), toggle = requeue)
     }
 
     private val catacombs = setOf(SkyBlockIsland.CATACOMBS)
@@ -56,7 +60,12 @@ internal object DungeonTimers : Feature(
     private var run = -1
 
     init {
-        listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
+        GsmMod.events.subscribe<ChatMessageEvent>(
+            islandScope = islands,
+            enabledCheck = { enabled || AutoRequeue.enabled },
+        ) { event ->
+            if (!event.actionbar) onChat(event.plain)
+        }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         GsmMod.events.subscribe<WorldChangeEvent> { clearRun() }
@@ -87,7 +96,11 @@ internal object DungeonTimers : Feature(
 
     override fun onDisable() {
         clearRun()
-        requeueCooldown.clear()
+        clearRequeueIfUnused()
+    }
+
+    internal fun clearRequeueIfUnused() {
+        if (!enabled && !AutoRequeue.enabled) requeueCooldown.clear()
     }
 
     internal fun requeueRemainingMs(now: Long): Long? = requeueCooldown.remaining(now)
@@ -104,7 +117,7 @@ internal object DungeonTimers : Feature(
     private fun onChat(line: String) {
         val now = nowMs()
         Minecraft.getInstance().player?.let { requeueCooldown.observe(line, it.gameProfile.name(), now) }
-        if (!inCatacombs()) return
+        if (!enabled || !inCatacombs()) return
         classAbilities.observe(line, now)
         keys.observe(line)
         keyHold.update(keys, now)

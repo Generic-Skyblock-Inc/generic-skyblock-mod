@@ -18,6 +18,7 @@ import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.then
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.inventory.StorageOverlay
 import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
@@ -157,10 +158,16 @@ internal object MuseumOverlay : Feature(
             scanCategoryMenu(screen, catalog, uuid, profile)
         }
         val donated = currentDonations(uuid, profile)
-        val owned = screen.menu.slots.asSequence()
-            .filter { it.container is Inventory && it.hasItem() }
-            .mapNotNull { SkyBlockItemUtil.metadata(it.item).id }
-            .toSet()
+        val owned = buildSet {
+            for (slot in screen.menu.slots) {
+                if (slot.container is Inventory && slot.hasItem()) {
+                    SkyBlockItemUtil.metadata(slot.item).id?.let(::add)
+                }
+            }
+            for (stack in StorageOverlay.cachedItems()) {
+                if (!stack.isEmpty) SkyBlockItemUtil.metadata(stack).id?.let(::add)
+            }
+        }
         val next = Inputs(load, owned, donated, GsmMod.prices.snapshotVersion, cheapestCount.value.toInt())
         if (next == inputs) return
         inputs = next
@@ -256,7 +263,7 @@ internal object MuseumOverlay : Feature(
             add(Row(header.name.copy().append(Component.literal(" ${summary.missing} missing").withStyle(ChatFormatting.GRAY))))
             if (!data.syncedFromApi && donated.isEmpty()) add(gray("browse museum pages to sync"))
             if (summary.owned.isNotEmpty()) {
-                add(Row(Component.literal("undonated items in inventory").withStyle(ChatFormatting.GREEN)))
+                add(Row(Component.literal("undonated items owned").withStyle(ChatFormatting.GREEN)))
                 summary.owned.forEach { add(pickLine(it)) }
             }
             if (summary.cheapest.isNotEmpty()) {

@@ -32,13 +32,15 @@ internal object CropMilestones : Feature(
     "crop_milestones", "Crop Milestones", "crop milestone progress and time to the next tier",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
+    private val showMilestoneHud = toggle("show_milestone_hud", "Crop Milestone HUD", true)
     private val milestoneHud = hud("crop_milestone", "Crop Milestone", HudBounds(x = 8f, y = 134f), listOf(
         "Wheat 34: 45.2%", "Progress: 22,600/50,000", "Next in: 1h 12m", "Speed: 520,000/h",
-    ))
+    ), toggle = showMilestoneHud)
+    private val showBestCropsHud = toggle("show_best_crops_hud", "Next Crop Milestones HUD", true)
     private val bestCropsHud = hud("best_crops", "Next Crop Milestones", HudBounds(x = -8f, y = 94f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "1. Wheat 34: 1h 12m", "2. Carrot 30: 2h 40m", "3. Potato 29: 5h 3m",
-    ))
-    private val bestCropCount = slider("best_crop_count", "Crops Shown", 5.0, 1.0..13.0)
+    ), toggle = showBestCropsHud)
+    private val bestCropCount = slider("best_crop_count", "Crops Shown", 5.0, 1.0..13.0) { showBestCropsHud.value }
 
     private val speeds = FarmingStatsLogic.CropSpeeds()
     private val milestones = FarmingStatsLogic.MilestoneBook()
@@ -119,6 +121,7 @@ internal object CropMilestones : Feature(
     private fun thresholds(crop: Crop): List<Long>? = GardenRepo.data?.milestones?.get(crop)
 
     private fun milestoneContent(): HudContent? {
+        if (!showMilestoneHud.value) return null
         val crop = heldTool.crop ?: lastCrop ?: return null
         val milestone = milestones[crop]
         val speed = speeds.perHour(crop)
@@ -169,6 +172,7 @@ internal object CropMilestones : Feature(
     }
 
     private fun bestCropsContent(): HudContent? {
+        if (!showBestCropsHud.value) return null
         val ranked = FarmingStatsLogic.rankByTimeToNext(milestones.all, speeds.all())
             .take(bestCropCount.value.toInt())
         if (ranked.isEmpty()) return null
@@ -193,13 +197,13 @@ internal object CropMilestones : Feature(
     ))
 
     private fun clearTracking() {
-        milestones.reset()
         heldTool.clear()
         lastCrop = null
         readMenuState = null
     }
 
     private fun clear() {
+        milestones.reset()
         clearTracking()
         speeds.reset()
         profileName = null

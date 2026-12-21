@@ -30,12 +30,12 @@ internal object GardenMenus : Feature(
     "garden_menus", "Garden Menus", "shop prices and contest rewards",
     Category.FARMING, defaultEnabled = true,
 ) {
-    private val skyMartPrices = toggle("skymart_prices", "SkyMart Coins per Copper", true)
-    private val anitaPrices = toggle("anita_prices", "Anita Coins per Medal", true)
-    private val contestTargets = toggle("contest_targets", "Contest Fortune and Time", true)
-    private val zorroReminder = toggle("zorro_protection", "Zorro Cape Reminder", true)
-    private val deskPestHighlight = toggle("desk_pest_highlight", "Highlight Infested Plots in Desk", true)
-    private val rowsShown = slider("rows_shown", "Shop Rows", 10.0, 1.0..30.0)
+    private val skyMartPrices = group("Prices") { toggle("skymart_prices", "SkyMart Coins per Copper", true) }
+    private val anitaPrices = group("Prices") { toggle("anita_prices", "Anita Coins per Medal", true) }
+    private val rowsShown = group("Prices") { slider("rows_shown", "Shop Rows", 10.0, 1.0..30.0) { skyMartPrices.value || anitaPrices.value } }
+    private val contestTargets = group("Composter & Menus") { toggle("contest_targets", "Contest Fortune and Time", true) }
+    private val zorroReminder = group("Composter & Menus") { toggle("zorro_protection", "Zorro Cape Reminder", true) }
+    private val deskPestHighlight = group("Composter & Menus") { toggle("desk_pest_highlight", "Highlight Infested Plots in Desk", true) }
 
     private data class ShopRow(val name: String, val value: Double)
     private data class ShopCache(

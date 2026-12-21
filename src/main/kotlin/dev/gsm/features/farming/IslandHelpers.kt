@@ -49,7 +49,10 @@ internal object IslandHelpers : Feature(
     init {
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(it.plain) }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { heights.reset() }
+        GsmMod.events.subscribe<WorldChangeEvent> {
+            heights.reset()
+            hunt?.forgetClue()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             heights.reset()
             hunt?.forgetClue()
@@ -60,6 +63,11 @@ internal object IslandHelpers : Feature(
             }
             InteractionResult.PASS
         }
+    }
+
+    override fun onDisable() {
+        heights.reset()
+        hunt?.forgetClue()
     }
 
     @JvmStatic

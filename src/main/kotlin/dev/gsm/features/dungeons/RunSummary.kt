@@ -32,17 +32,26 @@ internal object RunSummary : Feature(
     "run_summary", "Run Summary", "one chat block at the end of a run", Category.DUNGEONS,
     setOf(SkyBlockIsland.CATACOMBS),
 ) {
-    private val parts = multiSelect(
-        "parts", "Included Parts", RunSummaryPart.entries.map(RunSummaryPart::label),
-        setOf(RunSummaryPart.SCORE.label, RunSummaryPart.RUN_TIME.label, RunSummaryPart.PLAYER_SECRETS.label),
-    ).describedAs("run time, phase times and room splits need their own feature on, secrets need tracking on")
-    private val hideHypixelSummary = toggle("hide_hypixel_summary", "Hide Hypixel Summary")
-    private val trackSecrets = toggle("player_secrets", "Track Teammate Secrets")
-    private val secretsHud = hud(
-        "secrets_hud", "Player Secrets", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
-        listOf("Steve 12", "Alex 9", "Notch 4"), visibleWhen = { trackSecrets.value },
-    )
-    private val secretsPartyChat = toggle("secrets_party_chat", "Send Secrets in Party Chat", visibleWhen = { trackSecrets.value })
+    private val parts = group("Summary") {
+        multiSelect(
+            "parts", "Included Parts", RunSummaryPart.entries.map(RunSummaryPart::label),
+            setOf(RunSummaryPart.SCORE.label, RunSummaryPart.RUN_TIME.label, RunSummaryPart.PLAYER_SECRETS.label),
+        ).describedAs("run time, phase times and room splits need their own feature on, secrets need tracking on")
+    }
+    private val hideHypixelSummary = group("Summary") { toggle("hide_hypixel_summary", "Hide Hypixel Summary") }
+    private val trackSecrets = group("Player Secrets") { toggle("player_secrets", "Track Teammate Secrets") }
+    private val showSecretsHud = group("Player Secrets") {
+        toggle("show_secrets_hud", "Player Secrets HUD", true, visibleWhen = { trackSecrets.value })
+    }
+    private val secretsHud = group("Player Secrets") {
+        hud(
+            "secrets_hud", "Player Secrets", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("Steve 12", "Alex 9", "Notch 4"), toggle = showSecretsHud, visibleWhen = { trackSecrets.value },
+        )
+    }
+    private val secretsPartyChat = group("Player Secrets") {
+        toggle("secrets_party_chat", "Send Secrets in Party Chat", visibleWhen = { trackSecrets.value })
+    }
 
     private val parser = RunSummaryParser()
     private val block = RunSummaryBlock(MAX_WAIT_MS)

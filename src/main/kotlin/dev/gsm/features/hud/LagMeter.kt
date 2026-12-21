@@ -36,8 +36,10 @@ internal object LagMeter : Feature("lag_meter", "Lag Meter", "server tps from ti
 
     @JvmStatic
     fun onTimePacket(gameTime: Long) {
-        if (enabled) meter.record(gameTime, nowMs())
+        meter.record(gameTime, nowMs())
     }
+
+    internal fun currentTps(): Double? = meter.tps()
 
     private fun content(now: Long): HudContent? {
         val stallMs = meter.sinceLastUpdate(now)?.takeIf { it >= stallAfter.value }

@@ -24,10 +24,11 @@ import java.util.Locale
 
 @GsmFeature
 internal object SkillProgress : Feature("skill_progress", "Skill Progress", "skill xp rate from the actionbar", Category.HUD) {
+    private val showHud = toggle("show_hud", "Skill Progress HUD", true)
     private val display = hud("hud", "Skill Progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("mining 45.2%", "xp/h: 1.2M", "level up: 14m", "session: 120K"))
-    private val showEta = group("Display") { toggle("show_eta", "Show Time to Level", true) }
-    private val showSession = group("Display") { toggle("show_session", "Show Session XP", true) }
+        listOf("mining 45.2%", "xp/h: 1.2M", "level up: 14m", "session: 120K"), toggle = showHud)
+    private val showEta = group("Display") { toggle("show_eta", "Show Time to Level", true, visibleWhen = { showHud.value }) }
+    private val showSession = group("Display") { toggle("show_session", "Show Session XP", true, visibleWhen = { showHud.value }) }
     private val skyBlockXpInChat = group("SkyBlock XP") { toggle("skyblock_xp_chat", "SkyBlock XP in Chat", true) }
     private val tracker = SkillRateTracker(IDLE_MS)
     private val skyBlockXp = SkyBlockXpRelay(SKYBLOCK_XP_REPEAT_MS)
@@ -44,7 +45,8 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
         HudManager.registerLineHud(this, display, preview = ::previewLines) {
-            val skill = tracker.latest ?: return@registerLineHud emptyList()
+            if (!GsmMod.skyBlock.inSkyBlock) return@registerLineHud emptyList()
+            val skill = tracker.activeLatest(nowMs()) ?: return@registerLineHud emptyList()
             lines(skill)
         }
     }
@@ -138,6 +140,8 @@ internal class SkillRateTracker(private val idleMs: Long) {
             remaining = if (gain.current != null && gain.needed != null) (gain.needed - gain.current).coerceAtLeast(0.0) else null
         }
 
+        fun isActive(now: Long, idleMs: Long): Boolean = lastGainAt?.let { now - it in 0 until idleMs } == true
+
         fun xpPerHour(): Double? = if (rateGained <= 0) null else hourlyRate(rateGained, activeMs)
 
         fun millisToLevel(): Long? {
@@ -155,6 +159,8 @@ internal class SkillRateTracker(private val idleMs: Long) {
     private val sessions = mutableMapOf<String, Session>()
     var latest: Session? = null
         private set
+
+    fun activeLatest(now: Long): Session? = latest?.takeIf { it.isActive(now, idleMs) }
 
     fun record(gain: SkillXpParser.Gain, now: Long) {
         val session = sessions.getOrPut(gain.skill) { Session(gain.skill) }

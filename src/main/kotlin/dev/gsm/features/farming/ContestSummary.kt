@@ -45,6 +45,11 @@ internal object ContestSummary : Feature(
         }
     }
 
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) return
+        tracker.observe(GardenSuiteLogic.jacobContest(GsmMod.skyBlock.scoreboardLines), nowMs())?.let(::report)
+    }
+
     override fun onDisable() {
         tracker.reset()
         personalBests.reset()

@@ -7,6 +7,7 @@ import com.mojang.authlib.properties.Property
 import com.mojang.authlib.properties.PropertyMap
 import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -38,19 +39,33 @@ internal object TexturepackRemover : Feature(
     private const val TEXTURES = "textures"
     const val HYPIXEL_NAMESPACE = "hypixel_skyblock"
 
-    private val blockPack = toggle("block_pack", "block skyblock resource pack")
-        .describedAs("skips hypixel's pack so menus, tooltips and sounds are vanilla too, but its chat and scoreboard icons won't show. applies on rejoin")
-    private val retextureItems = toggle("retexture_items", "retexture items", true)
-    private val filterMode = dropdown("filter_mode", "item filter", TexturepackFilterMode.entries.map(TexturepackFilterMode::label),
-        TexturepackFilterMode.ALL.label, visibleWhen = { retextureItems.value })
-    private val filterIds = text("filter_ids", "filter item ids", "", visibleWhen = {
-        retextureItems.value && filterMode.value != TexturepackFilterMode.ALL.label
-    }).describedAs("comma separated skyblock item ids")
-    private val vanillaTooltips = toggle("vanilla_tooltips", "vanilla tooltips", true)
-    private val vanillaShaders = toggle("vanilla_shaders", "vanilla color shaders", true)
-        .describedAs("strips hypixel pack shaders while keeping chat and scoreboard icons")
-    private val cacheHypixelPack = toggle("cache_hypixel_pack", "cache hypixel pack", true)
-        .describedAs("keeps hypixel pack loaded across reconnects to avoid reloads")
+    private val blockPack = group("Pack Blocking") {
+        toggle("block_pack", "block skyblock resource pack")
+            .describedAs("skips hypixel's pack so menus, tooltips and sounds are vanilla too, but its chat and scoreboard icons won't show. applies on rejoin")
+    }
+    private val cacheHypixelPack = group("Pack Blocking") {
+        toggle("cache_hypixel_pack", "cache hypixel pack", true, visibleWhen = { !blockPack.value })
+            .describedAs("keeps hypixel pack loaded across reconnects to avoid reloads")
+    }
+    private val vanillaTooltips = group("Pack Blocking") {
+        toggle("vanilla_tooltips", "vanilla tooltips", true, visibleWhen = { !blockPack.value })
+    }
+    private val vanillaShaders = group("Pack Blocking") {
+        toggle("vanilla_shaders", "vanilla color shaders", true, visibleWhen = { !blockPack.value })
+            .describedAs("strips hypixel pack shaders while keeping chat and scoreboard icons")
+    }
+    private val retextureItems = group("Selective Filters") {
+        toggle("retexture_items", "retexture items", true, visibleWhen = { !blockPack.value })
+    }
+    private val filterMode = group("Selective Filters") {
+        dropdown("filter_mode", "item filter", TexturepackFilterMode.entries.map(TexturepackFilterMode::label),
+            TexturepackFilterMode.ALL.label, visibleWhen = { !blockPack.value && retextureItems.value })
+    }
+    private val filterIds = group("Selective Filters") {
+        text("filter_ids", "filter item ids", "", visibleWhen = {
+            !blockPack.value && retextureItems.value && filterMode.value != TexturepackFilterMode.ALL.label
+        }).describedAs("comma separated skyblock item ids")
+    }
 
     class Entry(val model: Identifier, val profile: ResolvableProfile?)
 
@@ -87,11 +102,15 @@ internal object TexturepackRemover : Feature(
 
     init {
         CoreShutdown.onStop(data::close)
+        GsmMod.events.subscribe<ServerDisconnectEvent> { packBlocked = false }
         GsmMod.events.subscribe<WorldChangeEvent> { event ->
-            if (event.current != null && !GsmMod.skyBlock.onHypixel && cachedPackHash != null) {
-                cachedPackHash = null
-                val client: Minecraft? = Minecraft.getInstance()
-                client?.downloadedPackSource?.cleanupAfterDisconnect()
+            if (event.current != null && !GsmMod.skyBlock.onHypixel) {
+                packBlocked = false
+                if (cachedPackHash != null) {
+                    cachedPackHash = null
+                    val client: Minecraft? = Minecraft.getInstance()
+                    client?.downloadedPackSource?.cleanupAfterDisconnect()
+                }
             }
         }
     }

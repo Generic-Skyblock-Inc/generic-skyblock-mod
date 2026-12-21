@@ -15,6 +15,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatRemaining
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.sounds.SoundEvents
 
 @GsmFeature
@@ -22,11 +23,18 @@ internal object SpookyFestival : Feature(
     "spooky_festival", "Spooky Festival", "primal fear timer, quick maths and chest alerts", Category.EVENTS,
     defaultEnabled = true,
 ) {
-    private val spookyHud = hud("spooky_hud", "Primal Fear", HudBounds(x = 8f, y = 152f), listOf("primal fear: 2m 10s"))
-    private val primalFearAlert = toggle("primal_fear_alert", "Primal Fear Ready Alert", true)
-    private val mathSolver = toggle("math_solver", "Quick Maths Solver", true).describedAs("click the answer to put it in chat")
-    private val spookyChestAlert = toggle("spooky_chest_alert", "Spooky Chest Alert", true)
-    private val spookyChestSound = toggle("spooky_chest_sound", "Spooky Chest Sound", true)
+    private val showHud = group("Primal Fear") { toggle("show_hud", "Spooky HUD", true) }
+    private val spookyHud = group("Primal Fear") {
+        hud("spooky_hud", "Primal Fear", HudBounds(x = 8f, y = 152f), listOf("primal fear: 2m 10s"), toggle = showHud)
+    }
+    private val primalFearAlert = group("Primal Fear") { toggle("primal_fear_alert", "Primal Fear Ready Alert", true) }
+    private val mathSolver = group("Solvers & Chests") {
+        toggle("math_solver", "Quick Maths Solver", true).describedAs("click the answer to put it in chat")
+    }
+    private val spookyChestAlert = group("Solvers & Chests") { toggle("spooky_chest_alert", "Spooky Chest Alert", true) }
+    private val spookyChestSound = group("Solvers & Chests") {
+        toggle("spooky_chest_sound", "Spooky Chest Sound", true, spookyChestAlert::value)
+    }
 
     private var primalFearAt: Long? = null
     private var primalFearNotified = false
@@ -63,7 +71,7 @@ internal object SpookyFestival : Feature(
         }
         val chest = SpookyLogic.chest(plain) ?: return
         if (!spookyChestAlert.value) return
-        ClientFeedback.sendTitle(chest.title, stay = 30)
+        ClientFeedback.sendTitle(chest.title, "", ChatFormatting.GOLD, stay = 35)
         if (spookyChestSound.value) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 1.5f)
     }
 

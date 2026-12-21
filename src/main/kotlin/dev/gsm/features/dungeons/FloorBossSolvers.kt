@@ -22,6 +22,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatSecondsHundredths
@@ -34,6 +35,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.gizmos.TextGizmo
 import net.minecraft.sounds.SoundEvents
+import net.minecraft.util.ARGB
 import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.player.Player
@@ -66,12 +68,16 @@ internal object FloorBossSolvers : Feature(
         Blocks.WOOL.pick(color) to "$name Livid"
     }
 
+    private val showHud = group("HUD") { toggle("show_hud", "Boss Timers HUD", true) }
     private val bossTimerHud = group("HUD") {
-        hud("boss_timer_hud", "Boss Timers", HudBounds(x = 0f, y = 56f, anchor = HudAnchor.TOP_CENTER),
-            listOf("storm pad: 0.75s (15t)", "goldor death tick: 1.50s (30t)", "core entrance: 3/5"))
+        hud("boss_timer_hud", "Boss Timers", HudBounds(x = 0f, y = 86f, anchor = HudAnchor.TOP_CENTER),
+            listOf("storm pad: 0.75s (15t)", "goldor death tick: 1.50s (30t)", "core entrance: 3/5"), toggle = showHud)
     }
     private val timerFormat = group("HUD") {
-        dropdown("timer_format", "Timer Format", BossTimerFormat.entries.map { it.label }, BossTimerFormat.SECONDS_AND_TICKS.label)
+        dropdown(
+            "timer_format", "Timer Format", BossTimerFormat.entries.map { it.label }, BossTimerFormat.SECONDS_AND_TICKS.label,
+            visibleWhen = { showHud.value && anyTimerEnabled() },
+        )
     }
     private val guardianHealth = group("F3 / M3") { toggle("guardian_health", "Guardian Health", true) }
     private val spiritBearTimer = group("F4 / M4") { toggle("spirit_bear_timer", "Spirit Bear Timer", true) }
@@ -91,8 +97,8 @@ internal object FloorBossSolvers : Feature(
     private val maxorCrystalAlert = group("F7 / M7") { toggle("maxor_crystal_alert", "Crystal Place Alert and PB", true) }
     private val stormTimers = group("F7 / M7") { toggle("storm_timers", "Storm Timers", true) }
     private val goldorTimers = group("F7 / M7") { toggle("goldor_timers", "Goldor Clock and Core Counter", true) }
-    private val goldorCountUp = group("F7 / M7") { toggle("goldor_count_up", "Goldor Tick Count Up") }
-    private val compactTickHud = group("F7 / M7") { toggle("compact_tick_hud", "Compact Goldor Tick") }
+    private val goldorCountUp = group("F7 / M7") { toggle("goldor_count_up", "Goldor Tick Count Up", visibleWhen = { goldorTimers.value }) }
+    private val compactTickHud = group("F7 / M7") { toggle("compact_tick_hud", "Compact Goldor Tick", visibleWhen = { goldorTimers.value }) }
     private val necronTimer = group("F7 / M7") { toggle("necron_timer", "Necron DPS Timer", true) }
     private val stormPadTimer = group("F7 / M7") { toggle("storm_pad_timer", "Storm Pad and Lightning", true) }
     private val witherHighlight = group("F7 / M7") { toggle("wither_highlight", "Visible Wither Boss Highlight") }
@@ -220,6 +226,7 @@ internal object FloorBossSolvers : Feature(
                     val previous = floorSeven.phase
                     floorSeven.enter(message.phase, now)
                     if (floorSeven.phase != previous) {
+                        if (message.phase != DungeonBossPhase.MAXOR) crystalPickedAtMs = null
                         if (message.phase == DungeonBossPhase.STORM) storm.stormStarted(now) else storm.stormEnded()
                     }
                 }
@@ -471,6 +478,9 @@ internal object FloorBossSolvers : Feature(
             if (spiritBowTimer.value) addTimer("spirit bow", spiritBow.remaining(now))
             if (lividIceSpray.value) addTimer("ice spray livid", ticksLeft(lividIceSprayAt, now))
             if (terracottaTimers.value) addTimer("terracotta wake-up", potLabels.minOfOrNull { it.ticks })
+            if ((maxorTimers.value || maxorCrystalAlert.value) && crystalPickedAtMs != null && floorSeven.phase == DungeonBossPhase.MAXOR) {
+                add(HudLine(listOf(HudSpan("place crystal", HudText.WARN))))
+            }
             if (maxorTimers.value) {
                 addTimer("maxor crystals respawn", floorSeven.crystalsRemaining(now))
                 val pickers = floorSeven.crystalPickers
@@ -503,7 +513,12 @@ internal object FloorBossSolvers : Feature(
                                 else -> HudText.GOOD
                             }
                         }
-                        add(HudLine(listOf(HudSpan(tickSeconds(goldorTick), color), HudSpan(" (${goldorTick}t)", HudText.MUTED))))
+                        val spans = when (BossTimerFormat.fromLabel(timerFormat.value)) {
+                            BossTimerFormat.SECONDS_AND_TICKS -> listOf(HudSpan(tickSeconds(goldorTick), color), HudSpan(" (${goldorTick}t)", HudText.MUTED))
+                            BossTimerFormat.SECONDS -> listOf(HudSpan(tickSeconds(goldorTick), color))
+                            BossTimerFormat.TICKS -> listOf(HudSpan("${goldorTick}t", color))
+                        }
+                        add(HudLine(spans))
                     } else {
                         addTimer(if (goldorCountUp.value) "goldor tick" else "goldor death tick", goldorTick)
                     }
@@ -513,6 +528,10 @@ internal object FloorBossSolvers : Feature(
             if (necronTimer.value) addTimer("necron dps", floorSeven.necronRemaining(now))
         }
     }
+
+    private fun anyTimerEnabled(): Boolean =
+        spiritBearTimer.value || spiritBowTimer.value || lividIceSpray.value || terracottaTimers.value ||
+            maxorTimers.value || stormPadTimer.value || stormTimers.value || goldorTimers.value || necronTimer.value
 
     private fun MutableList<HudLine>.addTimer(label: String, ticks: Int?) {
         if (ticks != null) add(timerLine(label, ticks))
@@ -543,7 +562,8 @@ internal object FloorBossSolvers : Feature(
             }
             for (box in bows) WorldRenderUtil.emitBox(this, box, SPIRIT_BOW_COLOR)
             if (body != null) {
-                WorldRenderUtil.emitBox(this, body.interpolatedBox(event.tickDelta, inflate = 0.06), lividColor.value)
+                val color = ARGB.opaque(lividColor.value)
+                WorldRenderUtil.emitBox(this, body.interpolatedBox(event.tickDelta, inflate = 0.06), color, ColorUtil.withAlpha(color, 0x38))
             }
             if (bossWither != null) {
                 WorldRenderUtil.emitBox(this, bossWither.interpolatedBox(event.tickDelta, inflate = 0.1), witherColor.value, lineWidth = 2.5f)

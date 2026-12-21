@@ -10,6 +10,7 @@ import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiRect
 import dev.gsm.ui.skija.UiScroll
 import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.nowMs
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 
@@ -17,7 +18,9 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
     private val scroll = UiScroll()
     private val controls = SettingControls({ GsmSkijaScreen.saveConfig() }, editHud)
     private var current: Feature? = null
+    private var enableButton = UiRect(0f, 0f, 0f, 0f)
     private var reset = UiRect(0f, 0f, 0f, 0f)
+    private var confirmResetUntil = 0L
     private var body = reset
     private var revealMatch = false
     val hasActivePopup: Boolean get() = controls.hasPopup
@@ -35,6 +38,7 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
         if (current !== feature) {
             finish()
             resetScroll()
+            confirmResetUntil = 0L
             current = feature
         }
         val layout = featurePaneLayout(area)
@@ -47,16 +51,29 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
             val shown = feature.settings.filter { it.visibleWhen() }
             val groups = shown.groupBy(SettingEntry::group)
             val heights = shown.associateWith { controls.height(it, rowWidth) }
+            val disabledNotice = feature.toggleable && !feature.enabled
+            val bannerHeight = if (disabledNotice) DISABLED_BANNER_HEIGHT + FEATURE_CARD_GAP else 0f
             val noteHeight = if (shown.isEmpty()) NOTE_HEIGHT else 0f
             val resetHeight = if (feature.settings.isNotEmpty()) RESET_ROW_HEIGHT else 0f
-            val contentHeight = resetHeight + noteHeight + groups.entries.sumOf { (group, entries) ->
+            val contentHeight = bannerHeight + resetHeight + noteHeight + groups.entries.sumOf { (group, entries) ->
                 (if (group == null) 0.0 else GROUP_HEIGHT.toDouble()) + entries.sumOf { checkNotNull(heights[it]).toDouble() } +
                     CARD_INSET * 2 + FEATURE_CARD_GAP
             }.toFloat()
             val contentTop = body.y - scroll.layout(body, contentHeight, seconds, trackInset = layout.trackInset)
             var y = contentTop
+            enableButton = UiRect(0f, 0f, 0f, 0f)
             controls.begin(body, screen)
             draw.clipped(body) {
+                if (disabledNotice) {
+                    val banner = UiRect(left, y, cardWidth, DISABLED_BANNER_HEIGHT)
+                    draw.card(banner)
+                    val buttonWidth = minOf(maxOf(rowWidth * 0.35f, 66f), SkijaFonts.measureWidth(ENABLE_LABEL, UiTheme.bodySize) + 22f, rowWidth)
+                    enableButton = UiRect(inner + rowWidth - buttonWidth, banner.cy - UiTheme.controlHeight / 2f, buttonWidth, UiTheme.controlHeight)
+                    val textWidth = (enableButton.x - inner - 10f).coerceAtLeast(0f)
+                    if (textWidth > 0f) draw.text(DISABLED_LABEL, inner, banner.cy, UiTheme.secondary, maxWidth = textWidth)
+                    draw.primaryButton(enableButton, ENABLE_LABEL)
+                    y += DISABLED_BANNER_HEIGHT + FEATURE_CARD_GAP
+                }
                 for ((group, entries) in groups) {
                     if (group != null) {
                         draw.text(group, left + 2, y + GROUP_HEIGHT / 2 + 1, UiTheme.secondary, UiTheme.smallSize, cardWidth - 4, strong = true)
@@ -85,9 +102,11 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
                     draw.text("no settings", left + 2, y + NOTE_HEIGHT / 2 - 2, UiTheme.muted, maxWidth = cardWidth)
                     y += NOTE_HEIGHT
                 }
-                val resetWidth = minOf(cardWidth, SkijaFonts.measureWidth(RESET_LABEL, UiTheme.bodySize) + 28)
+                val confirmingReset = confirmResetUntil > nowMs()
+                val resetLabel = if (confirmingReset) CONFIRM_RESET_LABEL else RESET_LABEL
+                val resetWidth = minOf(cardWidth, SkijaFonts.measureWidth(resetLabel, UiTheme.bodySize) + 28)
                 reset = UiRect(left, y + 4, resetWidth, UiTheme.controlHeight)
-                if (feature.settings.isNotEmpty()) draw.button(reset, RESET_LABEL)
+                if (feature.settings.isNotEmpty()) draw.button(reset, resetLabel, active = confirmingReset)
             }
             revealMatch = false
             scroll.draw(draw)
@@ -101,13 +120,25 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
 
     fun click(x: Float, y: Float): Boolean {
         val feature = current ?: return false
-        if (controls.click(x, y)) return true
-        if (scroll.click(x, y)) return true
-        if (feature.settings.isNotEmpty() && body.contains(x, y) && reset.contains(x, y)) {
-            GsmMod.config.resetFeature(feature)
+        if (feature.toggleable && !feature.enabled && body.contains(x, y) && enableButton.contains(x, y)) {
+            feature.enabled = true
             GsmSkijaScreen.saveConfig()
             return true
         }
+        if (controls.click(x, y)) return true
+        if (scroll.click(x, y)) return true
+        if (feature.settings.isNotEmpty() && body.contains(x, y) && reset.contains(x, y)) {
+            val now = nowMs()
+            if (confirmResetUntil > now) {
+                confirmResetUntil = 0L
+                GsmMod.config.resetFeature(feature)
+                GsmSkijaScreen.saveConfig()
+            } else {
+                confirmResetUntil = now + RESET_CONFIRM_MS
+            }
+            return true
+        }
+        confirmResetUntil = 0L
         return false
     }
 
@@ -133,7 +164,12 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
 
     companion object {
         const val PADDING = 18f
+        private const val ENABLE_LABEL = "Enable"
+        private const val DISABLED_LABEL = "this feature is off"
+        private const val DISABLED_BANNER_HEIGHT = 42f
         private const val RESET_LABEL = "Reset to Defaults"
+        private const val CONFIRM_RESET_LABEL = "Click Again to Reset"
+        private const val RESET_CONFIRM_MS = 4_000L
         private const val RESET_ROW_HEIGHT = 40f
         private const val GROUP_HEIGHT = 30f
         private const val NOTE_HEIGHT = 30f

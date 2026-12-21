@@ -33,8 +33,8 @@ internal object CropStartLocation : Feature(
 ) {
     private val mode = dropdown("mode", "Show", Mode.entries.map { it.label }, Mode.BOTH.label)
     private val setKey = keybind("set_key", "Set Start Here")
-    private val startColor = color("start_color", "Start Color", 0xFFFFFFFF.toInt())
-    private val lastFarmedColor = color("last_farmed_color", "Last Farmed Color", 0xFFFF55FF.toInt())
+    private val startColor = color("start_color", "Start Color", 0xFFFFFFFF.toInt(), { mode.value != Mode.LAST_FARMED.label })
+    private val lastFarmedColor = color("last_farmed_color", "Last Farmed Color", 0xFFFF55FF.toInt(), { mode.value != Mode.START.label })
 
     private val speeds = FarmingStatsLogic.CropSpeeds()
     private val lastFarmed = LastFarmedSpots(REVEAL_DISTANCE)
@@ -57,6 +57,11 @@ internal object CropStartLocation : Feature(
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         action("clear", "Clear Start Locations") { GardenProfileStore.update { it.copy(cropStartLocations = emptyMap()) } }
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) return
+        GardenProfileStore.observeTab(GsmMod.skyBlock.tabLines)
     }
 
     override fun onDisable() = clear()

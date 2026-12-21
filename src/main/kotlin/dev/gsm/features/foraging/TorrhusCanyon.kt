@@ -30,12 +30,14 @@ internal object TorrhusCanyon : Feature(
     "torrhus_canyon", "Torrhus Canyon", "desert temple solver, highlights and honeyhive reminders", Category.FORAGING,
     defaultEnabled = true,
 ) {
-    private val desertTempleSolver = toggle("desert_temple_solver", "Desert Temple Solver", true)
-    private val honeyhiveHighlight = toggle("honeyhive_highlight", "Highlight Honeyhives", true)
-    private val veilshroomHighlight = toggle("ruby_veilshroom_highlight", "Highlight Ruby Veilshrooms", true)
-    private val honeyhiveReminder = toggle("honeyhive_reminder", "Honeyhive Reminder", true)
-    private val honeyhiveCooldown = slider("honeyhive_cooldown", "Honeyhive Cooldown (min)", 60.0, 10.0..120.0)
-    private val queenBeeAlert = toggle("queen_bee_alert", "Queen Bee Alert", true)
+    private val honeyhiveReminder = group("Reminders") { toggle("honeyhive_reminder", "Honeyhive Reminder", true) }
+    private val honeyhiveCooldown = group("Reminders") {
+        slider("honeyhive_cooldown", "Honeyhive Cooldown (min)", 60.0, 10.0..120.0) { honeyhiveReminder.value }
+    }
+    private val queenBeeAlert = group("Reminders") { toggle("queen_bee_alert", "Queen Bee Alert", true) }
+    private val desertTempleSolver = group("Highlights") { toggle("desert_temple_solver", "Desert Temple Solver", true) }
+    private val honeyhiveHighlight = group("Highlights") { toggle("honeyhive_highlight", "Highlight Honeyhives", true) }
+    private val veilshroomHighlight = group("Highlights") { toggle("ruby_veilshroom_highlight", "Highlight Ruby Veilshrooms", true) }
 
     private enum class Highlight(val color: Int) { HONEYHIVE(0xFF3C44AA.toInt()), RUBY_VEILSHROOM(0xFF8932B8.toInt()) }
 

@@ -47,9 +47,9 @@ internal object ChatTools : Feature(
     private val searchKey = group("Search") { keybind("search_key", "Open Chat Search Key") }
     val timestamps = group("Timestamps") { toggle("timestamps", "Show Timestamps") }
     private val timestampFormat = group("Timestamps") {
-        dropdown("timestamp_format", "Format", TimestampFormat.entries.map(TimestampFormat::label), TimestampFormat.H24.label)
+        dropdown("timestamp_format", "Format", TimestampFormat.entries.map(TimestampFormat::label), TimestampFormat.H24.label, timestamps::value)
     }
-    private val timestampSeconds = group("Timestamps") { toggle("timestamp_seconds", "Show Seconds") }
+    private val timestampSeconds = group("Timestamps") { toggle("timestamp_seconds", "Show Seconds", visibleWhen = timestamps::value) }
     private val historyLines = group("History") { slider("history_lines", "Chat History Lines", VANILLA_HISTORY.toDouble(), 100.0..2000.0) }
     private val keepOnDisconnect = group("History") { toggle("keep_on_disconnect", "Keep Chat When You Leave a Server") }
     private val fadeIn = group("Fade In") { toggle("fade_in", "Fade In New Messages") }
@@ -63,9 +63,8 @@ internal object ChatTools : Feature(
     }
     internal val history = ChatHistory(HISTORY_SIZE)
     private val fadeClock = ChatFadeClock()
-    private val stacker = ChatStacker(STACK_WINDOW_MS)
+    private val recentStacker = RecentChatStacker<GuiMessage>(STACK_WINDOW_MS, STACK_SEARCH_DEPTH)
     private val rawText = WeakHashMap<Component, String>()
-    private var lastAdded: GuiMessage? = null
     private var peekKeyName = ""
     private var peekKeyCode = InputConstants.UNKNOWN.value
 
@@ -106,8 +105,7 @@ internal object ChatTools : Feature(
 
     override fun onDisable() {
         history.clear()
-        stacker.reset()
-        lastAdded = null
+        recentStacker.reset()
         fadeClock.clear()
         ChatImagePreview.clear()
         ChatScroll.endPeekScroll(Minecraft.getInstance())
@@ -155,18 +153,21 @@ internal object ChatTools : Feature(
 
     private fun stackAndStamp(chat: ChatComponentAccess, contents: Component, plain: String): Component {
         val stacking = ChatFilter.stacksRepeats
-        if (!stacking && !(enabled && timestamps.value)) return contents
+        if (!stacking && !(enabled && timestamps.value)) {
+            recentStacker.reset()
+            return contents
+        }
         var shown = contents
         if (stacking) {
-            val top = chat.`gsm$getAllMessages`().firstOrNull()
-            val count = stacker.next(plain, nowMs(), top != null && top === lastAdded)
-            if (count > 1) {
-                chat.`gsm$getAllMessages`().removeFirst()
+            val all = chat.`gsm$getAllMessages`()
+            val match = recentStacker.next(plain, nowMs(), all)
+            if (match != null) {
+                all.removeAt(match.index)
                 chat.`gsm$refreshTrimmedMessages`()
-                shown = withCount(contents, count)
+                shown = withCount(contents, match.count)
             }
         } else {
-            stacker.reset()
+            recentStacker.reset()
         }
         if (enabled && timestamps.value) shown = stamped(LocalTime.now(), shown)
         return shown
@@ -213,7 +214,7 @@ internal object ChatTools : Feature(
 
     @JvmStatic
     fun afterAdd(chat: ChatComponentAccess) {
-        lastAdded = chat.`gsm$getAllMessages`().firstOrNull()
+        recentStacker.attach(chat.`gsm$getAllMessages`().firstOrNull())
     }
 
     @JvmStatic
@@ -298,6 +299,7 @@ internal object ChatTools : Feature(
     private const val RESTORED_ADDED_TIME = Int.MIN_VALUE / 2
     const val VANILLA_HISTORY = 100
     private const val STACK_WINDOW_MS = 60_000L
+    private const val STACK_SEARCH_DEPTH = 10
     private const val COPY_PREVIEW_LENGTH = 60
 }
 
@@ -382,6 +384,70 @@ internal class ChatStacker(private val windowMs: Long) {
             }
             return collapsed
         }
+    }
+}
+
+internal class RecentChatStacker<T : Any>(private val windowMs: Long, private val maxRecent: Int = 10) {
+    data class Match(val index: Int, val count: Int)
+
+    private class Entry<T : Any>(val plain: String, val atMs: Long, val count: Int, var token: T? = null)
+
+    private val recent = ArrayDeque<Entry<T>>()
+    private var pending: Entry<T>? = null
+
+    fun next(plain: String, now: Long, messages: List<T>): Match? {
+        pending = null
+        if (plain.isBlank()) return null
+        val limit = minOf(messages.size, maxRecent)
+        var matchedEntry: Entry<T>? = null
+        var matchedIndex = -1
+        val iterator = recent.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (now - entry.atMs > windowMs) {
+                iterator.remove()
+                continue
+            }
+            val token = entry.token
+            val index = if (token == null) -1 else indexOfIdentity(messages, limit, token)
+            if (index < 0) {
+                iterator.remove()
+                continue
+            }
+            if (matchedEntry == null && entry.plain == plain) {
+                matchedEntry = entry
+                matchedIndex = index
+            }
+        }
+        if (matchedEntry != null) {
+            recent.remove(matchedEntry)
+            val nextCount = matchedEntry.count + 1
+            pending = Entry(plain, now, nextCount)
+            return Match(matchedIndex, nextCount)
+        }
+        pending = Entry(plain, now, 1)
+        return null
+    }
+
+    fun attach(token: T?) {
+        val entry = pending ?: return
+        pending = null
+        if (token == null) return
+        entry.token = token
+        recent.addFirst(entry)
+        while (recent.size > maxRecent) recent.removeLast()
+    }
+
+    fun reset() {
+        recent.clear()
+        pending = null
+    }
+
+    private fun indexOfIdentity(messages: List<T>, limit: Int, target: T): Int {
+        for (index in 0 until limit) {
+            if (messages[index] === target) return index
+        }
+        return -1
     }
 }
 

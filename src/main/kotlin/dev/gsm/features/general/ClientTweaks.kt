@@ -78,15 +78,15 @@ internal object ClientTweaks : Feature(
     private var appliedRevision = -1L
 
     init {
-        listen<CategoryVolumeCheck>(GsmMod.events) { check ->
-            if (!mutesAudio()) return@listen
+        GsmMod.events.subscribe<CategoryVolumeCheck>(enabledCheck = { enabled }) { check ->
+            if (!mutesAudio()) return@subscribe
             val client: Minecraft? = Minecraft.getInstance()
             if (client != null && !client.isWindowActive) check.multiply(ClientTweaksLogic.volumeScale(unfocusedVolume.value))
         }
-        listen<WindowFocusEvent>(GsmMod.events) {
+        GsmMod.events.subscribe<WindowFocusEvent>(enabledCheck = { enabled }) {
             if (mutesAudio()) refreshAudio()
         }
-        listen<ClientTickEvent>(GsmMod.events) {
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) {
             val revision = configRevision.value
             if (revision != appliedRevision) {
                 appliedRevision = revision

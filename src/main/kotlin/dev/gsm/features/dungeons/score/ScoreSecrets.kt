@@ -40,11 +40,12 @@ internal object ScoreSecrets {
 internal object BloodDoneWarning {
     private const val MAX_CRYPTS = 5
 
-    fun missing(progress: DungeonProgress, secretsForSPlus: Int?): List<String> = buildList {
+    fun missing(progress: DungeonProgress, secretsForSPlus: Int?, checkMimic: Boolean = false): List<String> = buildList {
         if (progress.crypts < MAX_CRYPTS) add(count(MAX_CRYPTS - progress.crypts, "crypt") + " left")
         if (progress.clearedPercent < 100.0) add("rooms ${progress.clearedPercent.roundToInt()}% cleared")
         if (progress.pendingPuzzles > 0) add(count(progress.pendingPuzzles, "puzzle") + " left")
         if (secretsForSPlus != null && secretsForSPlus > 0) add(count(secretsForSPlus, "secret") + " for 300")
+        if (checkMimic && progress.floor.hasMimic && !progress.mimicKilled) add("mimic not killed")
     }
 
     private fun count(amount: Int, noun: String): String = if (amount == 1) "1 $noun" else "$amount ${noun}s"

@@ -23,9 +23,10 @@ internal object RareCrops : Feature(
     "rare_crops", "Rare Crops", "counts rare crop drops and their value",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
+    private val showHud = toggle("show_hud", "Rare Crops HUD", true)
     private val rareCropsHud = hud("rare_crops", "Rare Crops", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT), listOf(
         "Cropie: 12, 380k", "Squash: 3, 420k", "Total: 800k",
-    ))
+    ), toggle = showHud)
     private val hideRareCropChat = toggle("hide_rare_crop_chat", "Hide Rare Crop Chat")
 
     private val rareCrops = linkedMapOf<String, Int>()
@@ -65,7 +66,7 @@ internal object RareCrops : Feature(
     }
 
     private fun rareCropLines(): List<HudLine> {
-        if (rareCrops.isEmpty()) return emptyList()
+        if (!showHud.value || rareCrops.isEmpty()) return emptyList()
         val prices = GsmMod.prices.snapshot
         var total = 0.0
         return buildList {

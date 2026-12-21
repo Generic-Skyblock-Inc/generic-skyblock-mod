@@ -58,7 +58,11 @@ internal object FancyCraftingTable : Feature(
         }
     }
 
-    override fun onDisable() = target.clear()
+    override fun onDisable() {
+        target.clear()
+        distribution = null
+        held = null
+    }
 
     override fun covers(screen: AbstractContainerScreen<*>): Boolean =
         enabled && GsmMod.skyBlock.inSkyBlock && GsmMod.skyBlock.island != SkyBlockIsland.RIFT && target.shows(screen) &&
@@ -70,7 +74,7 @@ internal object FancyCraftingTable : Feature(
     }
 
     private fun bind(screen: AbstractContainerScreen<*>) {
-        if (!enabled || !GsmMod.skyBlock.inSkyBlock) return
+        if (!enabled || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island == SkyBlockIsland.RIFT) return
         target.bind(screen)
         distribution = null
         held = null

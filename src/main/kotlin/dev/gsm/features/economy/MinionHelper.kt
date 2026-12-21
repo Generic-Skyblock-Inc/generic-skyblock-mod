@@ -37,7 +37,9 @@ internal object MinionHelper : Feature(
             if (++ticks % UPDATE_INTERVAL == 0) panel = compute(event.client.gui.screen() as? AbstractContainerScreen<*>)
         }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
-            if (Minecraft.getInstance().gui.screen() === event.screen) event.drawSidePanel(panel)
+            if (Minecraft.getInstance().gui.screen() === event.screen && MinionHelperLogic.isMinionMenu(event.screen.title.string)) {
+                event.drawSidePanel(panel)
+            }
         }
     }
 

@@ -30,10 +30,11 @@ import java.util.Locale
 
 @GsmFeature
 internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, lantern, umberella, totem and black hole timers", Category.HUD) {
-    private val showBuffs = toggle("show_buffs", "Show Buffs", false)
+    private val showHud = toggle("show_hud", "Deployables HUD", true)
+    private val showBuffs = toggle("show_buffs", "Show Buffs", false, visibleWhen = { showHud.value })
     private val expiryAlert = toggle("expiry_alert", "Expiry Alert", true)
         .describedAs("alerts when an active deployable has 10 seconds left or expires")
-    private val display = hud("hud", "Deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT))
+    private val display = hud("hud", "Deployables", HudBounds(x = -8f, y = 84f, anchor = HudAnchor.TOP_RIGHT), toggle = showHud)
     private val known = mutableMapOf<Int, DeployableKind>()
     private val warnedGroups = mutableSetOf<DeployableGroup>()
     private var active = emptyList<DeployableSighting>()
@@ -76,7 +77,6 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
         val sightings = stands.mapNotNull { stand ->
             val name = stand.customName?.string?.let(::stripFormatting)
             val kind = known[stand.id] ?: identify(stand, name, labels, skulls, playerName)
-                ?.takeIf { it.coversWholeShaft(island) || player.hasLineOfSight(stand) }
                 ?.also { known[stand.id] = it }
                 ?: return@mapNotNull null
             val seconds = remainingSeconds(kind, stand, name, labels) ?: return@mapNotNull null

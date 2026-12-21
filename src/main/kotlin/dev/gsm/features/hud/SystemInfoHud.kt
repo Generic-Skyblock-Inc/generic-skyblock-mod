@@ -25,16 +25,21 @@ import java.util.Locale
 internal object SystemInfoHud : Feature(
     "system_info_hud", "System Info HUD", "fps, ping, coordinates, tps and clock", Category.HUD,
 ) {
-    private val display = hud("system_hud", "System Info", HudBounds(x = -8f, y = -56f, anchor = HudAnchor.BOTTOM_RIGHT))
-    private val showFps = toggle("show_fps", "Show FPS", true)
-    private val showPing = toggle("show_ping", "Show Ping", true)
-    private val showCoords = toggle("show_coords", "Show Coordinates", true)
-    private val showFacing = toggle("show_facing", "Show Facing", true)
-    private val showTps = toggle("show_tps", "Show Client TPS", true)
-    private val showCps = toggle("show_cps", "Show Clicks per Second")
-    private val showDay = toggle("show_day", "Server Day").describedAs("how long the lobby has been up")
-    private val showClock = toggle("show_clock", "Real Time Clock")
-    private val clockFormat = dropdown("clock_format", "Clock Format", StatusClock.entries.map(StatusClock::label), StatusClock.H24.label)
+    private val display = group("HUD") {
+        hud("system_hud", "System Info", HudBounds(x = -8f, y = -56f, anchor = HudAnchor.BOTTOM_RIGHT))
+    }
+    private val showFps = group("Performance") { toggle("show_fps", "Show FPS", true) }
+    private val showPing = group("Performance") { toggle("show_ping", "Show Ping", true) }
+    private val showTps = group("Performance") { toggle("show_tps", "Show Client TPS", true) }
+    private val showCps = group("Performance") { toggle("show_cps", "Show Clicks per Second") }
+    private val showCoords = group("World") { toggle("show_coords", "Show Coordinates", true) }
+    private val showFacing = group("World") { toggle("show_facing", "Show Facing", true) }
+    private val showDay = group("World") { toggle("show_day", "Server Day").describedAs("how long the lobby has been up") }
+    private val showClock = group("World") { toggle("show_clock", "Real Time Clock") }
+    private val clockFormat = group("World") {
+        dropdown("clock_format", "Clock Format", StatusClock.entries.map(StatusClock::label), StatusClock.H24.label,
+            visibleWhen = { showClock.value })
+    }
 
     private val tps = ClientTpsTracker()
     private val leftClicks = ClickRateTracker()

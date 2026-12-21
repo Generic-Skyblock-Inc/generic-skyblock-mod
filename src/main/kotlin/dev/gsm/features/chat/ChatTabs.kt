@@ -117,9 +117,9 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
             state.reset(visibleTabs().firstOrNull()?.id ?: ChatTabsCodec.ALL_TAB_ID)
             stripScroll = 0
         }
-        listen<KeyPressEvent>(GsmMod.events) { event ->
-            if (event.consumed || ContainerSearch.screenTakesText()) return@listen
-            if (Minecraft.getInstance().gui.screen() != null) return@listen
+        GsmMod.events.subscribe<KeyPressEvent>(enabledCheck = { enabled }) { event ->
+            if (event.consumed || ContainerSearch.screenTakesText()) return@subscribe
+            if (Minecraft.getInstance().gui.screen() != null) return@subscribe
             when {
                 InputUtil.matchesKey(nextTabKey.value, event.key) && cycleTab(1) -> event.consume()
                 InputUtil.matchesKey(prevTabKey.value, event.key) && cycleTab(-1) -> event.consume()

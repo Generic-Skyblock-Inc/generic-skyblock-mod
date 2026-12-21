@@ -51,22 +51,22 @@ internal object SoundBlocker : Feature(
             if (event.actionbar || !blockAbilityCooldownSound.value) return@listen
             if (SoundBlockerLogic.isAbilityCooldownChat(event.plain)) cooldownChatAt = nowMs()
         }
-        listen<SoundPlayCheck>(GsmMod.events) { check ->
+        GsmMod.events.subscribe<SoundPlayCheck>(enabledCheck = { enabled }) { check ->
+            if (previewing) return@subscribe
             val id = check.sound.identifier.toString()
-            if (!previewing) {
-                recordRecent(id)
-                if (logSounds.value) log(id)
-            }
+            recordRecent(id)
+            if (logSounds.value) log(id)
             if (blockAbilityCooldownSound.value &&
                 SoundBlockerLogic.isAbilityCooldownSound(id, safePitch(check.sound, id), nowMs() - cooldownChatAt)
             ) {
                 check.cancel()
-                return@listen
+                return@subscribe
             }
             val scale = SoundBlockerLogic.volumeScale(id, rules())
             if (scale != null && scale <= 0f) check.cancel()
         }
-        listen<SoundVolumeCheck>(GsmMod.events) { check ->
+        GsmMod.events.subscribe<SoundVolumeCheck>(enabledCheck = { enabled }) { check ->
+            if (previewing) return@subscribe
             val scale = SoundBlockerLogic.volumeScale(check.sound.identifier.toString(), rules())
             if (scale != null) check.multiply(scale)
         }

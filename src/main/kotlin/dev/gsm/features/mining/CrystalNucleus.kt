@@ -25,19 +25,21 @@ internal object CrystalNucleus : Feature(
     "crystal_nucleus", "Crystal Nucleus", "crystal status and nucleus run profit", Category.MINING,
     setOf(SkyBlockIsland.CRYSTAL_HOLLOWS), defaultEnabled = true,
 ) {
-    private val nucleusHud = hud("nucleus_hud", "Crystal Nucleus", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT))
+    private val showHud = toggle("show_hud", "Nucleus HUD", true)
+    private val nucleusHud = hud("nucleus_hud", "Crystal Nucleus", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT), toggle = showHud)
     private val nucleusProfit = toggle("nucleus_profit", "Nucleus Run Profit", true)
     private val professorPayment = dropdown(
         "professor_payment", "Professor Payment",
         ProfessorPayment.entries.map(ProfessorPayment::label),
         ProfessorPayment.ROBOT_PARTS.label,
+        visibleWhen = { nucleusProfit.value },
     )
 
     private val nucleus = MiningSuiteLogic.NucleusTracker()
     private val nucleusRuns = MiningSuiteLogic.NucleusRuns()
 
     init {
-        action("reset_nucleus_profit", "Reset Nucleus Profit") { nucleusRuns.reset() }
+        action("reset_nucleus_profit", "Reset Nucleus Profit", visibleWhen = { nucleusProfit.value }) { nucleusRuns.reset() }
         listen<TabListUpdateEvent>(GsmMod.events) { nucleus.updateTab(it.lines) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen

@@ -7,6 +7,7 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -21,9 +22,11 @@ import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawSidePanel
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatRemaining
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
@@ -40,17 +43,22 @@ internal object ChocolateFactory : Feature(
         multiSelect(
             "lines", "Lines", ChocolateFactoryStatsLogic.Line.entries.map { it.label },
             ChocolateFactoryStatsLogic.Line.entries.filter { it.defaultShown }.map { it.label }.toSet(),
+            showStats::value,
         )
     }
     private val bestUpgradeHighlight = group("Upgrades") { toggle("factory_best_upgrade", "Highlight Best Upgrade", true) }
     private val upgradeReadyAlert = group("Upgrades") { toggle("upgrade_ready_alert", "Best Upgrade Affordable Alert") }
     private val barnWarning = group("Alerts") { toggle("barn_warning", "Barn Almost Full Warning", true) }
-    private val barnWarningSpace = group("Alerts") { slider("barn_warning_space", "Warn at Free Barn Space", 2.0, 0.0..20.0) }
+    private val barnWarningSpace = group("Alerts") {
+        slider("barn_warning_space", "Warn at Free Barn Space", 2.0, 0.0..20.0, barnWarning::value)
+    }
     private val strayRabbitAlert = group("Alerts") { toggle("stray_rabbit_alert", "Stray Rabbit Alert", true) }
-    private val strayRabbitSound = group("Alerts") { toggle("stray_rabbit_sound", "Stray Rabbit Sound", true) }
+    private val strayRabbitSound = group("Alerts") {
+        toggle("stray_rabbit_sound", "Stray Rabbit Sound", true, strayRabbitAlert::value)
+    }
     private val timeTowerReminder = group("Alerts") { toggle("time_tower_reminder", "Time Tower Reminder", true) }
     private val shopPrice = group("Shop") { toggle("shop_price", "Coins per Million Chocolate", true) }
-    private val rowsShown = group("Shop") { slider("rows_shown", "Rows Shown", 10.0, 1.0..30.0) }
+    private val rowsShown = group("Shop") { slider("rows_shown", "Rows Shown", 10.0, 1.0..30.0, shopPrice::value) }
 
     private data class ShopPanel(
         val screen: AbstractContainerScreen<*>, val stateId: Int, val priceVersion: Long, val rows: Int, val lines: List<Component>,
@@ -77,16 +85,23 @@ internal object ChocolateFactory : Feature(
             renderStats(event)
             renderShop(event)
         }
+        listen<TooltipEvent>(GsmMod.events, handler = ::onTooltip)
         GsmMod.events.subscribe<WorldChangeEvent> {
             clearMenu()
+            shopPanel = null
             profiles.worldChanged()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
             clearMenu()
             timeTowerEndsAt = null
             clearStats()
+            shopPanel = null
             profile = null
         }
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) profiles.tab(GsmMod.skyBlock.tabLines)?.let(::observeProfile)
     }
 
     override fun onDisable() {
@@ -136,8 +151,7 @@ internal object ChocolateFactory : Feature(
 
     private fun updateMenu(screen: AbstractContainerScreen<*>?) {
         if (screen == null || !GsmMod.skyBlock.inSkyBlock ||
-            (!bestUpgradeHighlight.value && !strayRabbitAlert.value && !timeTowerReminder.value) ||
-            stripFormatting(screen.title.string) != ChocolateFactoryLogic.TITLE
+            stripFormatting(screen.title.string).trim() != ChocolateFactoryLogic.TITLE
         ) {
             clearMenu()
             return
@@ -167,10 +181,19 @@ internal object ChocolateFactory : Feature(
         val snapshot = menu.get(event.screen) ?: return
         val slots = event.screen.chestSlots()
         val best = snapshot.analysis.best
-        if (bestUpgradeHighlight.value && best != null) {
-            val slot = slots.getOrNull(best.slot)
-            if (slot != null && slot.isActive && menu.matchesSlot(best.slot, slot.item)) {
-                event.highlightSlot(slot, GREEN, "BEST")
+        if (bestUpgradeHighlight.value) {
+            if (best != null) {
+                val slot = slots.getOrNull(best.slot)
+                if (slot != null && slot.isActive && menu.matchesSlot(best.slot, slot.item)) {
+                    event.highlightSlot(slot, GREEN, "BEST")
+                }
+            }
+            val affordable = snapshot.analysis.bestAffordable
+            if (affordable != null && affordable.slot != best?.slot) {
+                val slot = slots.getOrNull(affordable.slot)
+                if (slot != null && slot.isActive && menu.matchesSlot(affordable.slot, slot.item)) {
+                    event.highlightSlot(slot, YELLOW, "BUY")
+                }
             }
         }
         val tower = snapshot.readyTowerSlot
@@ -276,7 +299,34 @@ internal object ChocolateFactory : Feature(
         }
     }
 
+    private fun onTooltip(event: TooltipEvent) {
+        if (!GsmMod.skyBlock.inSkyBlock) return
+        val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
+        val snapshot = menu.get(screen) ?: return
+        val slotIndex = screen.chestSlots().indexOfFirst { it.isActive && it.item === event.stack }
+        if (slotIndex < 0) return
+        val analysis = snapshot.analysis
+        val upgrade = analysis.upgradeForSlot(slotIndex) ?: return
+        val paybackMs = analysis.paybackMillis(upgrade)
+        val affordableMs = analysis.millisUntilAffordable(upgrade)
+        if (paybackMs == null && (affordableMs == null || affordableMs <= 0L)) return
+        event.lines.add(Component.empty())
+        if (paybackMs != null) {
+            event.lines.add(
+                Component.literal("Payback: ").withColor(HudText.GRAY and 0xFFFFFF)
+                    .append(Component.literal(formatRemaining(paybackMs)).withColor(HudText.AQUA and 0xFFFFFF)),
+            )
+        }
+        if (affordableMs != null && affordableMs > 0L) {
+            event.lines.add(
+                Component.literal("Affordable in: ").withColor(HudText.GRAY and 0xFFFFFF)
+                    .append(Component.literal(formatRemaining(affordableMs)).withColor(HudText.YELLOW and 0xFFFFFF)),
+            )
+        }
+    }
+
     private const val GREEN = 0x55FF55
+    private const val YELLOW = 0xFFFF55
     private const val GOLD = 0xFFD34E
     private const val GOLD_ARGB = 0xFFFFD34E.toInt()
     private const val STATS_SCAN_TICKS = 10

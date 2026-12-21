@@ -24,6 +24,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WaypointMarks
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseItemCallback
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -43,8 +44,10 @@ internal object Hoppity : Feature(
     "hoppitys_hunt", "Hoppity's Hunt", "chocolate egg tracking and waypoints", Category.EVENTS,
     defaultEnabled = true,
 ) {
+    private val showHud = group("Egg Hunt") { toggle("show_hud", "Hoppity HUD", true) }
     private val hoppityHud = group("Egg Hunt") {
-        hud("hoppity_hud", "Chocolate Eggs", HudBounds(x = 8f, y = 124f), listOf("Uncollected: Lunch", "Collected: Breakfast"))
+        hud("hoppity_hud", "Chocolate Eggs", HudBounds(x = 8f, y = 124f),
+            listOf("Uncollected: Lunch", "Collected: Breakfast"), toggle = showHud)
     }
     private val eggSpawnAlerts = group("Egg Hunt") { toggle("egg_spawn_alerts", "Egg Spawn Popups", true) }
     private val eggLocator = group("Egg Hunt") {
@@ -157,7 +160,7 @@ internal object Hoppity : Feature(
 
     private fun startCall() {
         val now = nowMs()
-        if (callEndsAt == null) ClientFeedback.sendTitle("hoppity calling", stay = 60)
+        if (callEndsAt == null) ClientFeedback.sendTitle("hoppity calling", "", ChatFormatting.GOLD, stay = 60)
         callEndsAt = now + CALL_MS
         nextCallSoundAt = now
     }

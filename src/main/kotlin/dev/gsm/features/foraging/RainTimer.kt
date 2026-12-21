@@ -37,6 +37,11 @@ internal object RainTimer : Feature(
         HudManager.registerLineHud(this, hud, preview = { listOf(rainLine("2m 30s")) }, lines = ::hudLines)
     }
 
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) return
+        RainTimerLogic.tabRain(GsmMod.skyBlock.tabLines)?.let { timer.onTab(it, nowMs()) }
+    }
+
     override fun onDisable() = timer.clear()
 
     private fun hudLines(): List<HudLine> {

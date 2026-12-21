@@ -55,11 +55,14 @@ import kotlin.math.abs
 internal object Reminders : Feature("reminders", "Reminders", "timers for buffs, cakes, stonks auction, cloak and your own", Category.HUD) {
     private val cookie = group("Buffs") { toggle("booster_cookie", "Booster Cookie Expiry", true) }
     private val godPotion = group("Buffs") { toggle("god_potion", "God Potion Expiry", true) }
-    private val buffLead = group("Buffs") { slider("buff_lead_minutes", "Warn Minutes Early", 0.0, 0.0..180.0) }
+    private val buffLead = group("Buffs") {
+        slider("buff_lead_minutes", "Warn Minutes Early", 0.0, 0.0..180.0, visibleWhen = { cookie.value || godPotion.value })
+    }
     private val stonksAuction = group("Timers") { toggle("stonks_auction", "Stonks Auction Ended", true) }
     private val enchantedCloak = group("Timers") { toggle("enchanted_cloak", "Enchanted Cloak Ready", true) }
+    private val showCakesHud = group("Cakes") { toggle("show_cakes_hud", "Century Cakes HUD", true) }
     private val cakesHud = group("Cakes") {
-        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"))
+        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"), toggle = showCakesHud)
     }
     private val newYearCakeReminder = group("Cakes") { toggle("new_year_cake_reminder", "New Year Cake Reminder", true) }
     private val newYearCakeHelper = group("Cakes") {
@@ -229,13 +232,25 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
         }
         var changed = false
         for (watch in buffs) {
-            if (watch.allowed()) changed = watch.update(ReminderParsers.buffState(lines, watch.buff), now, leadMs(), file.book) || changed
+            changed = if (watch.allowed()) {
+                watch.update(ReminderParsers.buffState(lines, watch.buff), now, leadMs(), file.book) || changed
+            } else {
+                watch.reset()
+                file.book.cancel(watch.id) || changed
+            }
         }
         if (changed) file.save()
     }
 
+    private fun reminderAllowed(reminder: Reminder): Boolean = when {
+        ReminderParsers.ContainerKind.STONKS.owns(reminder) -> stonksAuction.value
+        ReminderParsers.isCloak(reminder) -> enchantedCloak.value
+        else -> buffs.firstOrNull { it.id == reminder.id }?.allowed?.invoke() ?: true
+    }
+
     private fun fireDue(now: Long) {
         for (reminder in ReminderSchedule.takeDue(now) { !ReminderParsers.ContainerKind.FORGE.owns(it) }) {
+            if (!reminderAllowed(reminder)) continue
             buffs.firstOrNull { it.id == reminder.id }?.fired(now)
             ReminderSchedule.announce(reminder)
         }
@@ -536,6 +551,8 @@ internal object ReminderParsers {
         isForgeReadyText(line) ||
             line.equals("Click to claim!", ignoreCase = true) ||
             line.equals("Click to collect!", ignoreCase = true)
+
+    fun isCloak(reminder: Reminder): Boolean = reminder.id.startsWith(CLOAK_PREFIX)
 
     fun cloakReminder(line: String, now: Long): Reminder? {
         val boost = timeWarp.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.lowercase() ?: return null

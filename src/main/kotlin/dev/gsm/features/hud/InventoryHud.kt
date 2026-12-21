@@ -30,22 +30,23 @@ import net.minecraft.world.item.Items
 internal object InventoryHud : Feature(
     "inventory_hud", "Inventory HUD", "shows your inventory on screen", Category.HUD,
 ) {
-    private val display = hud("hud", "Inventory", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT))
-    private val showHotbar = toggle("show_hotbar", "Include Hotbar")
-    private val showArmor = toggle("show_armor", "Show Armor and Offhand", true)
-    private val showArrows = toggle("show_arrows", "Show Arrow Count", true)
-    private val showFreeSlots = toggle("show_free_slots", "Show Free Slots")
-    private val animateNewItems = toggle("animate_new_items", "Animate New Items", true)
-        .describedAs("items pop when they land in your inventory")
-    private val vertical = toggle("vertical", "Vertical Layout")
-    private val mini = toggle("mini", "Compact Slots")
-    private val slotNumbers = toggle("slot_numbers", "Slot Numbers")
-    private val showRarity = toggle("show_rarity", "Item Rarity Tint", true)
-    private val backgroundAlpha = slider("background_alpha", "Background Opacity", 0.55, 0.0..0.95)
-    private val showBorder = toggle("show_border", "Border", true)
-    private val hideInMenus = toggle("hide_in_menus", "Hide in Inventories and Chests", true)
-    private val hideInF3 = toggle("hide_f3", "Hide When F3 Is Open")
-    private val toggleKey = keybind("toggle_key", "Toggle Visibility Key")
+    private val display = group("HUD") { hud("hud", "Inventory", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT)) }
+    private val showHotbar = group("Sections") { toggle("show_hotbar", "Include Hotbar") }
+    private val showArmor = group("Sections") { toggle("show_armor", "Show Armor and Offhand", true) }
+    private val showArrows = group("Sections") { toggle("show_arrows", "Show Arrow Count", true) }
+    private val showFreeSlots = group("Sections") { toggle("show_free_slots", "Show Free Slots") }
+    private val animateNewItems = group("Style") {
+        toggle("animate_new_items", "Animate New Items", true).describedAs("items pop when they land in your inventory")
+    }
+    private val vertical = group("Style") { toggle("vertical", "Vertical Layout") }
+    private val mini = group("Style") { toggle("mini", "Compact Slots") }
+    private val slotNumbers = group("Style") { toggle("slot_numbers", "Slot Numbers") }
+    private val showRarity = group("Style") { toggle("show_rarity", "Item Rarity Tint", true) }
+    private val backgroundAlpha = group("Style") { slider("background_alpha", "Background Opacity", 0.55, 0.0..0.95) }
+    private val showBorder = group("Style") { toggle("show_border", "Border", true) }
+    private val hideInMenus = group("Visibility") { toggle("hide_in_menus", "Hide in Inventories and Chests", true) }
+    private val hideInF3 = group("Visibility") { toggle("hide_f3", "Hide When F3 Is Open") }
+    private val toggleKey = group("Visibility") { keybind("toggle_key", "Toggle Visibility Key") }
 
     private var visible = true
     private val pops = InventoryPops(InventoryHudLayout.TRACKED_SLOTS)
@@ -279,10 +280,13 @@ internal object InventoryHud : Feature(
         (0 until InventoryHudLayout.TRACKED_SLOTS).count { inventory.getItem(it).isEmpty }
 
     private fun countArrows(inventory: net.minecraft.world.entity.player.Inventory): Int {
-        var total = 0
+        val quiverArrows = QuiverHud.cachedArrowCount()
+        var total = quiverArrows
         for (slot in 0 until inventory.containerSize) {
             val stack = inventory.getItem(slot)
-            if (!stack.isEmpty && (stack.`is`(Items.ARROW) || stack.`is`(Items.SPECTRAL_ARROW) || stack.`is`(Items.TIPPED_ARROW))) {
+            if (stack.isEmpty) continue
+            if (quiverArrows > 0 && QuiverHud.isQuiverStack(stack)) continue
+            if (stack.`is`(Items.ARROW) || stack.`is`(Items.SPECTRAL_ARROW) || stack.`is`(Items.TIPPED_ARROW)) {
                 total += stack.count
             }
         }

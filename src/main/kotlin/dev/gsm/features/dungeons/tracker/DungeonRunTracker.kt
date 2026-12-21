@@ -68,17 +68,26 @@ internal object DungeonRunTracker : Feature(
     private const val CLAIM_WINDOW_MS = 15_000L
     private const val MINUTE_MS = 60_000L
 
-    private val display = hud("tracker", "Dungeon Runs", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT), listOf(
-        "runs: 12 avg 06:44", "profit: 48.2M", "per hour: 21.4M", "rng meter: 3.1M", "time: 1h 32m (11m downtime)",
-    ))
-    private val scope = dropdown("scope", "Show", listOf(SESSION, TOTAL), SESSION)
-    private val countDowntime = toggle("count_downtime", "Count Downtime", true)
-        .describedAs("time between runs counts toward per hour")
-    private val downtimeLimit = stepper(
-        "downtime_limit", "Longest Break", 10.0, 1.0..60.0, 1.0, visibleWhen = { countDowntime.value },
-    ) { "${it.toInt()}m" }.describedAs("longer breaks arent counted")
-    private val countMeter = toggle("count_rng_meter", "Count RNG Meter", true)
-        .describedAs("adds a share of your selected meter drop every s and s+ run")
+    private val showHud = group("HUD") { toggle("show_hud", "Run Tracker HUD", true) }
+    private val display = group("HUD") {
+        hud("tracker", "Dungeon Runs", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT), listOf(
+            "runs: 12 avg 06:44", "profit: 48.2M", "per hour: 21.4M", "rng meter: 3.1M", "time: 1h 32m (11m downtime)",
+        ), toggle = showHud)
+    }
+    private val scope = group("HUD") { dropdown("scope", "Show", listOf(SESSION, TOTAL), SESSION) }
+    private val countDowntime = group("Tracking") {
+        toggle("count_downtime", "Count Downtime", true)
+            .describedAs("time between runs counts toward per hour")
+    }
+    private val downtimeLimit = group("Tracking") {
+        stepper(
+            "downtime_limit", "Longest Break", 10.0, 1.0..60.0, 1.0, visibleWhen = { countDowntime.value },
+        ) { "${it.toInt()}m" }.describedAs("longer breaks arent counted")
+    }
+    private val countMeter = group("Tracking") {
+        toggle("count_rng_meter", "Count RNG Meter", true)
+            .describedAs("adds a share of your selected meter drop every s and s+ run")
+    }
 
     private val logger = LoggerFactory.getLogger(DungeonRunTracker::class.java)
     private val store by lazy { RunTrackerStore(with(GsmPaths.default) { resolveFile(dungeonRunsFile) }) }
@@ -101,9 +110,11 @@ internal object DungeonRunTracker : Feature(
     private var kismetsUsed = 0
 
     init {
-        action("open_history", "Run History", ::openHistory)
-        action("reset_session", "Reset Session") { sessionStartedAt = System.currentTimeMillis() }
-        action("clear_history", "Clear History") { update(data.copy(runs = emptyList())) }
+        group("History") {
+            action("open_history", "Run History", ::openHistory)
+            action("reset_session", "Reset Session") { sessionStartedAt = System.currentTimeMillis() }
+            action("clear_history", "Clear History") { update(data.copy(runs = emptyList())) }
+        }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
         listen<ClientTickEvent>(GsmMod.events) { event -> observe(event.client.gui.screen() as? AbstractContainerScreen<*>) }
         GsmMod.events.subscribe<WorldChangeEvent> { if (enabled) leaveWorld() }

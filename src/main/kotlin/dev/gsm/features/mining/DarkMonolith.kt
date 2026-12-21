@@ -14,6 +14,7 @@ import dev.gsm.features.foraging.BlockHighlightScanner
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -62,7 +63,7 @@ internal object DarkMonolith : Feature(
         val visible = monolithScanner.highlights.keys.firstOrNull { canSee(player, it) }
         visibleMonolith = visible
         if (visible != null && visible != titledMonolith && title.value) {
-            ClientFeedback.sendTitle("dark monolith")
+            ClientFeedback.sendTitle("dark monolith", "", ChatFormatting.LIGHT_PURPLE)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
         if (visible != null) titledMonolith = visible

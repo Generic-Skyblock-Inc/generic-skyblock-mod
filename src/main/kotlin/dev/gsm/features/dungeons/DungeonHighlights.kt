@@ -53,6 +53,8 @@ internal enum class DungeonHighlightKind(val priority: Int) {
                 else -> null
             }
         }
+
+        fun isStarred(displayName: String): Boolean = '✯' in stripFormatting(displayName)
     }
 }
 
@@ -105,7 +107,7 @@ internal object DungeonHighlights : Feature(
     }
 
     @Volatile
-    private var highlights = emptyMap<LivingEntity, DungeonHighlightKind>()
+    private var highlights = emptyMap<LivingEntity, HighlightMatch>()
     private val announcedKeys = mutableSetOf<UUID>()
     private val names = mutableMapOf<LivingEntity, ClassifiedName>()
     private var ticksUntilScan = 0
@@ -203,37 +205,40 @@ internal object DungeonHighlights : Feature(
         names.keys.retainAll(nearbyEntities)
         val mobs = nearby.filterNot { it is ArmorStand || it.isInvisible }
         val columns = mobs.filterNot { it is Bat }.groupBy { MobColumn(column(it.x), column(it.z)) }
-        val found = mutableMapOf<LivingEntity, DungeonHighlightKind>()
+        val found = mutableMapOf<LivingEntity, HighlightMatch>()
         for (mob in mobs) {
-            val kind = when {
-                mob is Bat -> if (SecretWaypointLogic.isSecretBat(mob.maxHealth)) DungeonHighlightKind.BAT else continue
-                shows(DungeonHighlightTarget.MINIBOSSES) && classify(mob, mob.displayName) == DungeonHighlightKind.MINIBOSS ->
-                    DungeonHighlightKind.MINIBOSS
+            val match = when {
+                mob is Bat -> if (SecretWaypointLogic.isSecretBat(mob.maxHealth)) HighlightMatch(DungeonHighlightKind.BAT) else continue
+                shows(DungeonHighlightTarget.MINIBOSSES) && classify(mob, mob.displayName)?.kind == DungeonHighlightKind.MINIBOSS ->
+                    HighlightMatch(DungeonHighlightKind.MINIBOSS)
                 else -> continue
             }
-            if (isShown(kind)) found[mob] = kind
+            if (isShown(match)) found[mob] = match
         }
         for (stand in nearby.filterIsInstance<ArmorStand>()) {
             val name = stand.customName ?: continue
-            val kind = classify(stand, name) ?: continue
-            if (!isShown(kind)) continue
-            val target = when (kind) {
+            val match = classify(stand, name) ?: continue
+            if (!isShown(match)) continue
+            val target = when (match.kind) {
                 DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> {
-                    announceKey(stand, kind)
+                    announceKey(stand, match.kind)
                     stand
                 }
-                else -> findMob(stand, kind, nearbyEntities, columns) ?: continue
+                else -> findMob(stand, match.kind, nearbyEntities, columns) ?: continue
             }
             val previous = found[target]
-            if (previous == null || kind.priority > previous.priority) found[target] = kind
+            if (previous == null || match.kind.priority > previous.kind.priority) found[target] = match
         }
         highlights = found
     }
 
-    private fun classify(entity: LivingEntity, name: Component): DungeonHighlightKind? {
+    private fun classify(entity: LivingEntity, name: Component): HighlightMatch? {
         val cached = names[entity]
-        if (cached?.name == name) return cached.kind
-        return DungeonHighlightKind.fromName(name.string).also { names[entity] = ClassifiedName(name, it) }
+        if (cached?.name == name) return cached.match
+        val raw = name.string
+        val match = DungeonHighlightKind.fromName(raw)?.let { HighlightMatch(it, DungeonHighlightKind.isStarred(raw)) }
+        names[entity] = ClassifiedName(name, match)
+        return match
     }
 
     private fun findMob(
@@ -274,12 +279,13 @@ internal object DungeonHighlights : Feature(
 
     private fun column(coordinate: Double): Int = Mth.floor(coordinate) shr 2
 
-    private fun isShown(kind: DungeonHighlightKind): Boolean = when (kind) {
+    private fun isShown(match: HighlightMatch): Boolean = when (match.kind) {
         DungeonHighlightKind.STARRED, DungeonHighlightKind.FEL -> shows(DungeonHighlightTarget.STARRED)
         DungeonHighlightKind.MINIBOSS -> shows(DungeonHighlightTarget.MINIBOSSES)
         DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> shows(DungeonHighlightTarget.KEYS)
         DungeonHighlightKind.BAT -> shows(DungeonHighlightTarget.BATS)
-        DungeonHighlightKind.SKELETON_MASTER -> shows(DungeonHighlightTarget.SKELETON_MASTERS) || shows(DungeonHighlightTarget.STARRED)
+        DungeonHighlightKind.SKELETON_MASTER ->
+            shows(DungeonHighlightTarget.SKELETON_MASTERS) || (match.starred && shows(DungeonHighlightTarget.STARRED))
     }
 
     private fun tint(kind: DungeonHighlightKind): Int = ARGB.opaque(when (kind) {
@@ -317,8 +323,9 @@ internal object DungeonHighlights : Feature(
                 )
                 WorldRenderUtil.emitBox(this, box, color, ColorUtil.withAlpha(color, DOOR_FILL_ALPHA))
             }
-            for ((entity, kind) in targets) {
-                if (!entity.isAlive || !isShown(kind)) continue
+            for ((entity, match) in targets) {
+                if (!entity.isAlive || !isShown(match)) continue
+                val kind = match.kind
                 val color = tint(kind)
                 when (kind) {
                     DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> {
@@ -340,7 +347,8 @@ internal object DungeonHighlights : Feature(
         }
     }
 
-    private data class ClassifiedName(val name: Component, val kind: DungeonHighlightKind?)
+    private data class HighlightMatch(val kind: DungeonHighlightKind, val starred: Boolean = false)
+    private data class ClassifiedName(val name: Component, val match: HighlightMatch?)
     private data class MobColumn(val x: Int, val z: Int)
 
     private const val SCAN_INTERVAL = 4

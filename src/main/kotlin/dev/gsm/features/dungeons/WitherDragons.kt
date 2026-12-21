@@ -21,9 +21,11 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.stripFormatting
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -61,27 +63,40 @@ internal object WitherDragons : Feature(
     private val dragonArena = AABB(7.0, 5.0, 48.0, 105.0, 45.0, 137.0)
     private val logger = LoggerFactory.getLogger(WitherDragons::class.java)
 
-    private val dragonHud = hud(
-        "dragon_hud", "Dragons", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("red dragon 2.40s, priority"),
-    )
-    private val dragonOrder = text(
-        "priority_order", "Priority Order", defaultDragonOrder.joinToString(", ") { it.label.lowercase() },
-    )
-    private val splitDragons = toggle("split_dragons", "Split Dragon Priority")
-    private val soloDebuff = dropdown("solo_debuff", "Solo Debuff Role", listOf("Off", "Tank", "Healer"), "Off")
-    private val statueWaypoints = toggle("statue_waypoints", "Statue Waypoints", true)
-    private val spawnTimer3d = toggle("spawn_timer_3d", "3D Spawn Countdown", true)
-    private val priorityTracer = toggle("priority_tracer", "Priority Dragon Tracer", true)
-        .describedAs("draws a line to your priority dragon while it is spawning")
-    private val tracerWidth = slider("tracer_width", "Tracer Width", 2.5, 1.0..6.0, visibleWhen = { priorityTracer.value })
-    private val iceSprayAlerts = toggle("ice_spray_alerts", "Ice Spray Alerts", true)
-    private val spawnAlert = toggle("spawn_alert", "Priority Dragon Popup", true)
-    private val killTimes = toggle("kill_times", "Dragon Kill Times in Chat", true)
-    private val dragonHealth = toggle("dragon_health", "Dragon Health", true)
-    private val arrowHits = toggle("arrow_hits", "Arrow Hits", true).describedAs("counts hits while one dragon is alive")
-    private val slashAlert = toggle("dimensional_slash_alert", "Dimensional Slash Alert", true)
-        .describedAs("title when youre inside a slash zone")
+    private val showHud = group("HUD") { toggle("show_hud", "Dragon HUD", true) }
+    private val dragonHud = group("HUD") {
+        hud(
+            "dragon_hud", "Dragons", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+            listOf("red dragon 2.40s, priority"), toggle = showHud,
+        )
+    }
+    private val dragonOrder = group("Priority & Split") {
+        text("priority_order", "Priority Order", defaultDragonOrder.joinToString(", ") { it.label.lowercase() })
+    }
+    private val splitDragons = group("Priority & Split") { toggle("split_dragons", "Split Dragon Priority") }
+    private val soloDebuff = group("Priority & Split") {
+        dropdown("solo_debuff", "Solo Debuff Role", listOf("Off", "Tank", "Healer"), "Off", visibleWhen = { splitDragons.value })
+    }
+    private val statueWaypoints = group("Waypoints & Timers") { toggle("statue_waypoints", "Statue Waypoints", true) }
+    private val spawnTimer3d = group("Waypoints & Timers") { toggle("spawn_timer_3d", "3D Spawn Countdown", true) }
+    private val priorityTracer = group("Waypoints & Timers") {
+        toggle("priority_tracer", "Priority Dragon Tracer", true)
+            .describedAs("draws a line to your priority dragon while it is spawning")
+    }
+    private val tracerWidth = group("Waypoints & Timers") {
+        slider("tracer_width", "Tracer Width", 2.5, 1.0..6.0, visibleWhen = { priorityTracer.value })
+    }
+    private val iceSprayAlerts = group("Alerts") { toggle("ice_spray_alerts", "Ice Spray Alerts", true) }
+    private val spawnAlert = group("Alerts") { toggle("spawn_alert", "Priority Dragon Popup", true) }
+    private val slashAlert = group("Alerts") {
+        toggle("dimensional_slash_alert", "Dimensional Slash Alert", true)
+            .describedAs("title when youre inside a slash zone")
+    }
+    private val killTimes = group("Damage & Kills") { toggle("kill_times", "Dragon Kill Times in Chat", true) }
+    private val dragonHealth = group("Damage & Kills") { toggle("dragon_health", "Dragon Health", true) }
+    private val arrowHits = group("Damage & Kills") {
+        toggle("arrow_hits", "Arrow Hits", true).describedAs("counts hits while one dragon is alive")
+    }
 
     private data class LivingDragon(val entity: EnderDragon, val since: Long, var sprayed: Boolean = false, var arrowHits: Int = 0)
 
@@ -225,7 +240,7 @@ internal object WitherDragons : Feature(
         slashZones.observe(scanSlashBlocks(level, player))
         if (!slashZones.inside(player.x, player.y, player.z) || lastSlashTitle?.let { now - it < SLASH_TITLE_TICKS } == true) return
         lastSlashTitle = now
-        ClientFeedback.sendTitle("dimensional slash", fadeIn = 0, stay = 10, fadeOut = 5)
+        ClientFeedback.sendTitle("dimensional slash", "", ChatFormatting.RED, fadeIn = 0, stay = 20, fadeOut = 5)
     }
 
     private fun scanSlashBlocks(level: ClientLevel, player: LocalPlayer): Map<Long, DimensionalSlashZones.ChunkBlocks> = buildMap {
@@ -305,7 +320,10 @@ internal object WitherDragons : Feature(
         val priorityDeadline = selected?.let(pending::get)
         if (spawnAlert.value && selected != null && priorityDeadline != null && alertedSpawns[selected] != priorityDeadline) {
             alertedSpawns[selected] = priorityDeadline
-            PopupManager.banner("${selected.label.lowercase()} dragon", "spawning", accentColor = selected.color, tag = "dragon_spawn")
+            PopupManager.banner(
+                "${selected.label.lowercase()} dragon", "spawning", accentColor = selected.color,
+                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "dragon_spawn",
+            )
         }
         hudLines = buildList {
             for ((dragon, deadline) in pending) add(spawningLine(dragon, (deadline - now).toInt(), dragon == priority))
@@ -339,7 +357,7 @@ internal object WitherDragons : Feature(
         val player = Minecraft.getInstance().player
         val camera = WorldRenderUtil.cameraPos(event.context)
         val eye = player?.let { camera.add(it.getViewVector(event.tickDelta)) }
-        WorldRenderUtil.drawGizmos(event.context) {
+        WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             for ((dragon, deadline) in spawning) {
                 val ticks = (deadline - now).toInt()
                 if (ticks <= 0) continue

@@ -50,7 +50,7 @@ internal object Visitors : Feature(
     private val shoppingHud = group("Shopping List") {
         hud("shopping_list", "Visitor Shopping List", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT), listOf(
             "Enchanted Potato: x320, 96k", "Wheat: x1,536, 4.6k (have 512)", "total: 100.6k", "unopened: Jerry",
-        ), visibleWhen = showShoppingList::value)
+        ), toggle = showShoppingList)
     }
     private val showPrices = group("Shopping List") { toggle("show_prices", "Show Bazaar Cost", true) { showShoppingList.value } }
     private val showInventory = group("Shopping List") {
@@ -67,7 +67,7 @@ internal object Visitors : Feature(
         hud("visitor_stats", "Visitor Stats", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf(
             "Accepted: 120, denied: 4", "Copper: 12,345", "Farming XP: 1.2M", "Rarity: 60 uncommon, 40 rare, 12 legendary",
             "Overgrown Grass: 3", "Charmed here: Jerry",
-        ), visibleWhen = showStats::value)
+        ), toggle = showStats)
     }
     private val dropLines = group("Stats") { slider("drop_lines", "Drops Shown", 6.0, 0.0..20.0) { showStats.value } }
 
@@ -132,6 +132,7 @@ internal object Visitors : Feature(
             if (screen !is AbstractContainerScreen<*>) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
                 if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && enabled && GsmMod.skyBlock.island == SkyBlockIsland.GARDEN) {
+                    if (showOfferProfit.value && offerPanel.handleClick(screen, click.x(), click.y())) return@register false
                     tracker.countRefusal(screen)
                 }
                 true
@@ -143,6 +144,16 @@ internal object Visitors : Feature(
         HudManager.registerLineHud(this, shoppingHud, preview = { shoppingList.previewLines() }) {
             if (showShoppingList.value) shoppingList.lines() else emptyList()
         }
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock) return
+        val lines = GsmMod.skyBlock.tabLines
+        if (GsmMod.skyBlock.island == SkyBlockIsland.GARDEN) {
+            GardenProfileStore.observeTab(lines)
+            tracker.observeTab(lines)
+        }
+        if (tracksVisitors()) shoppingList.observeTab(lines)
     }
 
     override fun onDisable() = clear()

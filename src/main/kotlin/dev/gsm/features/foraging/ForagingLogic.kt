@@ -2,6 +2,7 @@ package dev.gsm.features.foraging
 
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.SkyBlockNumbers
+import dev.gsm.util.stripFormatting
 
 internal enum class ForagingIsland { GALATEA, TORRHUS_CANYON }
 
@@ -12,6 +13,7 @@ internal data class BlockCoord(val x: Int, val y: Int, val z: Int) {
 internal object ForagingLogic {
     private val timber = Regex("""TIMBER! You felled the entire (\w+) Tree!""")
     private val sweepStat = Regex("""Sweep:\s*[∮]*\s*(\d+(?:\.\d+)?)""")
+    private val axeSweepStat = Regex("""Sweep:\s*[∮]*\s*\+?(\d+(?:\.\d+)?)""")
     private val treeProgressPercent = Regex("""(\d+(?:\.\d+)?)%""")
     private val treeNames = listOf("FIG", "MANGROVE", "HELIX")
 
@@ -27,6 +29,9 @@ internal object ForagingLogic {
 
     fun sweepStat(tabLines: List<String>): Double? =
         tabLines.firstNotNullOfOrNull { sweepStat.find(it)?.groupValues?.get(1)?.toDoubleOrNull() }
+
+    fun axeSweepStat(lore: List<String>): Double? =
+        lore.firstNotNullOfOrNull { axeSweepStat.find(stripFormatting(it))?.groupValues?.get(1)?.toDoubleOrNull() }
 
     data class TreeStand(val x: Double, val y: Double, val z: Double, val name: String)
 

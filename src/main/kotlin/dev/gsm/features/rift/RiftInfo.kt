@@ -22,10 +22,12 @@ import dev.gsm.features.rift.RiftLogic.Area
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -33,6 +35,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.HitResult
@@ -45,28 +48,48 @@ internal object RiftInfo : Feature(
     "rift_info", "Rift Info", "rift time, motes, punchcard and crux talisman progress", Category.RIFT,
     setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
-    private val riftTimer = toggle("rift_timer", "Rift Timer", true)
-    private val riftTimerMax = toggle("rift_timer_max", "Show Highest Time Seen", true)
-    private val motes = toggle("motes_display", "Motes and Session Gain", true)
-    private val motesOrbs = toggle("motes_orbs", "Motes Orbs", true)
-    private val ubikReminder = toggle("ubik_reminder", "Ubiks Cube Reminder", true)
-    private val punchcard = toggle("punchcard", "Punchcard Tracker", true)
-    private val cruxDisplay = toggle("crux_display", "Crux Talisman Progress", true)
-    private val cruxTooltip = toggle("crux_tooltip", "Crux Talisman Tooltip", true)
-    private val riftHud = hud("rift_hud", "Rift Info", HudBounds(x = 8f, y = 8f), listOf(
-        "Rift time: 6m 59s / 8m 0s (87%)", "+30s", "Motes: 137,242", "Session: +12,450 (31,125/h)", "Ubik: 1h 12m",
-        "Timite: 1.4s",
-    ))
-    private val areaHud = hud("rift_area_hud", "Rift Areas", HudBounds(x = 8f, y = 76f), listOf(
-        "sun gecko 180/250❤", "combo 4/10 x2", "combo timer 3.1s", "back to the arena 1.8s", "punchcard: 7/20",
-    ))
-    private val progressHud = hud("rift_progress_hud", "Rift Progress", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT), listOf(
-        "crux: 3/7 maxed, shy 12 kills to go", "shy 3, 88/100", "living metal suit 62%", "helmet 80%",
-    ))
+    private val riftTimer = group("Rift Timer") { toggle("rift_timer", "Rift Timer", true) }
+    private val riftTimerMax = group("Rift Timer") {
+        toggle("rift_timer_max", "Show Highest Time Seen", true, visibleWhen = riftTimer::value)
+    }
+    private val motes = group("Motes & Ubik") { toggle("motes_display", "Motes and Session Gain", true) }
+    private val motesOrbs = group("Motes & Ubik") { toggle("motes_orbs", "Motes Orbs", true) }
+    private val ubikReminder = group("Motes & Ubik") { toggle("ubik_reminder", "Ubiks Cube Reminder", true) }
+    private val punchcard = group("Crux & Punchcard") { toggle("punchcard", "Punchcard Tracker", true) }
+    private val cruxDisplay = group("Crux & Punchcard") { toggle("crux_display", "Crux Talisman Progress", true) }
+    private val cruxTooltip = group("Crux & Punchcard") { toggle("crux_tooltip", "Crux Talisman Tooltip", true) }
+    private val showRiftHud = group("HUDs") { toggle("show_rift_hud", "Rift Info HUD", true) }
+    private val riftHud = group("HUDs") {
+        hud("rift_hud", "Rift Info", HudBounds(x = 8f, y = 8f), listOf(
+            "Rift time: 6m 59s / 8m 0s (87%)", "+30s", "Motes: 137,242", "Session: +12,450 (31,125/h)", "Ubik: 1h 12m",
+            "Timite: 1.4s",
+        ), toggle = showRiftHud)
+    }
+    private val showAreaHud = group("HUDs") { toggle("show_area_hud", "Rift Areas HUD", true) }
+    private val areaHud = group("HUDs") {
+        hud("rift_area_hud", "Rift Areas", HudBounds(x = 8f, y = 76f), listOf(
+            "sun gecko 180/250❤", "combo 4/10 x2", "combo timer 3.1s", "back to the arena 1.8s", "punchcard: 7/20",
+        ), toggle = showAreaHud)
+    }
+    private val showProgressHud = group("HUDs") { toggle("show_progress_hud", "Rift Progress HUD", true) }
+    private val progressHud = group("HUDs") {
+        hud("rift_progress_hud", "Rift Progress", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT), listOf(
+            "crux: 3/7 maxed, shy 12 kills to go", "shy 3, 88/100", "living metal suit 62%", "helmet 80%",
+        ), toggle = showProgressHud)
+    }
+
+    private data class TimeWarning(val thresholdMs: Long, val color: ChatFormatting, val pitch: Float)
+
+    private val lowTimeWarnings = listOf(
+        TimeWarning(15_000L, ChatFormatting.RED, 1.8f),
+        TimeWarning(30_000L, ChatFormatting.RED, 1.5f),
+        TimeWarning(60_000L, ChatFormatting.YELLOW, 1.2f),
+    )
 
     private val logger = LoggerFactory.getLogger("GSM Rift")
     private val particleTap = ParticlePacketTap(logger, "motes orb")
     private val timer = RiftTimerInput()
+    private val triggeredWarnings = mutableSetOf<Long>()
     private val motesSession = MotesSession()
     private val orbTracker = MotesOrbTracker()
     private val punchcards = PunchcardTracker()
@@ -84,7 +107,10 @@ internal object RiftInfo : Feature(
     init {
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (event.actionbar) timer.onActionbar(event.plain, nowMs()) else onChat(event.plain)
+            if (event.actionbar) {
+                timer.onActionbar(event.plain, nowMs())
+                checkLowRiftTime()
+            } else onChat(event.plain)
         }
         listen<ScoreboardUpdateEvent>(GsmMod.events) { event ->
             motesSession.onScoreboard(event.lines)
@@ -120,6 +146,7 @@ internal object RiftInfo : Feature(
         cruxLines = emptyList()
         inSplitOrSteal = false
         timer.reset()
+        triggeredWarnings.clear()
         motesSession.reset()
         ticks = 0
     }
@@ -138,6 +165,7 @@ internal object RiftInfo : Feature(
         val player = client.player ?: return
         if (ticks++ % SCAN_INTERVAL != 0) return
         timer.onExperienceLevel(player.experienceLevel, nowMs())
+        checkLowRiftTime()
         readUbikMenu(client.gui.screen())
         if (motesOrbs.value) startParticleTap(client, level) else particleTap.detach()
         visibleOrbs = if (motesOrbs.value) orbTracker.orbs(nowMs()).filter { canSee(level, player, orbCenter(it.point)) } else emptyList()
@@ -190,11 +218,33 @@ internal object RiftInfo : Feature(
         saveReminders(next)
     }
 
+    private fun checkLowRiftTime() {
+        if (!riftTimer.value || Area.of(GsmMod.skyBlock.area) == Area.MIRRORVERSE) return
+        val current = timer.currentMs ?: return
+        if (current <= 0L) return
+        triggeredWarnings.removeAll { current > it }
+        var fired: TimeWarning? = null
+        for (warning in lowTimeWarnings) {
+            if (current <= warning.thresholdMs && triggeredWarnings.add(warning.thresholdMs) && fired == null) {
+                fired = warning
+            }
+        }
+        val warning = fired ?: return
+        ClientFeedback.sendTitle("rift time low", "${RiftDurations.format(current)} left", warning.color, ChatFormatting.GRAY)
+        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = warning.pitch)
+    }
+
     private fun remindUbik() {
         if (!enabled || !ubikReminder.value || !GsmMod.skyBlock.inSkyBlock) return
         val readyAt = loadedReminders()?.ubikReadyAtEpochMs ?: return
         if (System.currentTimeMillis() < readyAt) return
-        ClientFeedback.sendClientMessage("ubiks cube is ready in the rift")
+        PopupManager.toast(
+            "ubik's cube ready",
+            "split or steal available",
+            accentColor = RiftHudColors.MOTES,
+            sound = SoundEvents.NOTE_BLOCK_PLING.value(),
+            tag = "rift_ubik_ready",
+        )
         saveReminders(RiftReminders(ubikReadyAtEpochMs = null))
     }
 
@@ -303,6 +353,8 @@ internal object RiftInfo : Feature(
 internal class RiftTimerInput {
     private val timer = RiftTimer()
     private var raceActive = false
+
+    val currentMs: Long? get() = timer.currentMs
 
     fun onActionbar(text: String, now: Long) {
         if (!raceActive) timer.onActionbar(text, now)

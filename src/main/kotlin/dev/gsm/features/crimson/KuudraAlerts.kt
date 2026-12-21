@@ -1,10 +1,7 @@
 package dev.gsm.features.crimson
 
 import dev.gsm.GsmMod
-import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -13,7 +10,6 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.crimson.KuudraTracker.Phase
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
-import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.sounds.SoundEvents
@@ -27,43 +23,36 @@ internal object KuudraAlerts : Feature(
     "kuudra_alerts", "Kuudra Alerts", "arrow poison, slam and low health warnings", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.KUUDRA), defaultEnabled = true,
 ) {
-    private const val DANGER_SCAN_INTERVAL = 5
     private const val DANGER_DEPTH = 5
     private const val LOW_HEALTH_REARM_PERCENT = 5.0
 
     private val arrowPoisonWarning = toggle("arrow_poison_warning", "Arrow Poison Warning", true)
         .describedAs("checks for toxic arrow poison at run start and before dps")
-    private val arrowPoisonMinimum = slider("arrow_poison_minimum", "Low Arrow Poison Below", 32.0, 1.0..256.0)
+    private val arrowPoisonMinimum = slider("arrow_poison_minimum", "Low Arrow Poison Below", 32.0, 1.0..256.0, visibleWhen = { arrowPoisonWarning.value })
     private val dangerWarning = toggle("danger_warning", "Danger Warning", true).describedAs("warns when standing over a tentacle slam")
     private val lowHealthWarning = toggle("low_health_warning", "Low Health Warning", true)
-    private val lowHealthPercent = slider("low_health_percent", "Low Health Below %", 30.0, 5.0..90.0)
+    private val lowHealthPercent = slider("low_health_percent", "Low Health Below %", 30.0, 5.0..90.0, visibleWhen = { lowHealthWarning.value })
 
-    private val tracker = KuudraTracker()
+    private val tracker get() = KuudraRunState.tracker
     private val terracottaColors: Map<Block, DyeColor> = DyeColor.entries.associateBy { Blocks.DYED_TERRACOTTA.pick(it) }
-    private var dangerScanDelay = 0
     private var dangerShown = false
     private var lowHealthArmed = true
 
     init {
-        listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
+        KuudraRunState.onUpdate(::onUpdate)
+        KuudraRunState.onReset(::clear)
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
 
     override fun onDisable() = clear()
 
     private fun clear() {
-        tracker.reset()
-        dangerScanDelay = 0
         dangerShown = false
         lowHealthArmed = true
     }
 
-    private fun onChat(event: ChatMessageEvent) {
-        if (event.actionbar) return
-        val player = Minecraft.getInstance().player?.gameProfile?.name
-        val update = tracker.onChat(event.plain, nowMs(), player, KuudraTiers.fromArea(GsmMod.skyBlock.area)) ?: return
+    private fun onUpdate(update: KuudraTracker.Update) {
+        if (!enabled) return
         when (update.entered) {
             Phase.SUPPLIES, Phase.CANNONS, Phase.EATEN -> checkArrowPoison()
             else -> Unit
@@ -91,15 +80,12 @@ internal object KuudraAlerts : Feature(
     private fun onTick(event: ClientTickEvent) {
         val level = event.client.level ?: return
         val player = event.client.player ?: return
-        if (dangerScanDelay-- <= 0) {
-            dangerScanDelay = DANGER_SCAN_INTERVAL - 1
-            val color = if (dangerWarning.value && tracker.phase != Phase.NONE) dangerBelow(player.blockPosition()) { level.getBlockState(it).block } else null
-            if (color != null && !dangerShown) {
-                PopupManager.banner("DANGER!", "Move off the slam", HudText.BAD,
-                    durationMs = 1_500L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_danger")
-            }
-            dangerShown = color != null
+        val color = if (dangerWarning.value && tracker.phase != Phase.NONE) dangerBelow(player.blockPosition()) { level.getBlockState(it).block } else null
+        if (color != null && !dangerShown) {
+            PopupManager.banner("DANGER!", "Move off the slam", HudText.BAD,
+                durationMs = 1_500L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_danger")
         }
+        dangerShown = color != null
         updateLowHealth()
     }
 

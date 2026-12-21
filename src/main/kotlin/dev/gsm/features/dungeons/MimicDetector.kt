@@ -11,6 +11,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
+import net.minecraft.ChatFormatting
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.util.ARGB
@@ -25,14 +26,17 @@ internal object MimicDetector : Feature(
 ) {
     private val title = toggle("title", "Title Alert", true)
     private val announce = toggle("party_chat", "Announce in Party Chat")
-    private val mimicText = text("mimic_text", "Mimic Message", DungeonBonus.MIMIC.label)
-    private val princeText = text("prince_text", "Prince Message", DungeonBonus.PRINCE.label)
+    private val mimicText = text("mimic_text", "Mimic Message", DungeonBonus.MIMIC.label, visibleWhen = { title.value || announce.value })
+    private val princeText = text("prince_text", "Prince Message", DungeonBonus.PRINCE.label, visibleWhen = { title.value || announce.value })
     private val batAlerts = toggle("bat_alerts", "Secret Bat Kills Too")
-    private val batText = text("bat_text", "Bat Message", DungeonBonus.BAT.label)
+    private val batText = text(
+        "bat_text", "Bat Message", DungeonBonus.BAT.label,
+        visibleWhen = { batAlerts.value && (title.value || announce.value) },
+    )
     private val trappedChests = group("Trapped Chests") {
         toggle("trapped_chests", "Highlight Trapped Chests", true).describedAs("until the mimic is dead")
     }
-    private val trappedColor = group("Trapped Chests") { color("trapped_color", "Color", 0xFF5555) }
+    private val trappedColor = group("Trapped Chests") { color("trapped_color", "Color", 0xFF5555, visibleWhen = { trappedChests.value }) }
 
     private const val SCAN_INTERVAL = 10
     private const val SCAN_CHUNK_RADIUS = 3
@@ -47,7 +51,7 @@ internal object MimicDetector : Feature(
         listen<DungeonBonusEvent>(GsmMod.events) { event ->
             if (event.bonus == DungeonBonus.BAT && !batAlerts.value) return@listen
             val label = message(event.bonus)
-            if (title.value) ClientFeedback.sendTitle(label)
+            if (title.value) ClientFeedback.sendTitle(label, "", ChatFormatting.GOLD)
             if (announce.value && !event.reportedByParty) ClientFeedback.sendPartyChat(label)
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->

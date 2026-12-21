@@ -10,6 +10,7 @@ import dev.gsm.features.farming.GardenSuiteLogic.VisitorPricing
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorValue
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawOverlayPanel
 import dev.gsm.util.formatCoins
@@ -30,12 +31,43 @@ internal class VisitorOfferPanel(
         val lines: List<Component>,
         val width: Int,
         val height: Int,
+        val lineHeight: Int,
+        val clickableItems: Map<Int, String>,
     )
-    private data class OfferRow(val text: String, val color: Int)
+    private data class OfferRow(val text: String, val color: Int, val bazaarItem: String? = null)
+    private data class RenderedPanel(
+        val screen: AbstractContainerScreen<*>,
+        val x: Float,
+        val y: Float,
+        val width: Int,
+        val scale: Float,
+        val lineHeight: Int,
+        val clickableItems: Map<Int, String>,
+    ) {
+        fun rowAt(mouseX: Double, mouseY: Double): Int? {
+            if (scale <= 0f) return null
+            val localX = (mouseX - x) / scale
+            val localY = (mouseY - y) / scale
+            if (localX < 0.0 || localX > width || localY < PANEL_PADDING) return null
+            return ((localY - PANEL_PADDING) / lineHeight).toInt().takeIf { it in clickableItems }
+        }
+    }
 
     private val offers = GardenSuiteLogic.VisitorOverlayCache(::buildOfferOverlay)
+    private var rendered: RenderedPanel? = null
 
-    fun clear() = offers.clear()
+    fun clear() {
+        offers.clear()
+        rendered = null
+    }
+
+    fun handleClick(screen: AbstractContainerScreen<*>, mouseX: Double, mouseY: Double): Boolean {
+        val panel = rendered?.takeIf { it.screen === screen } ?: return false
+        val index = panel.rowAt(mouseX, mouseY) ?: return false
+        val itemName = panel.clickableItems[index] ?: return false
+        ClientFeedback.sendServerCommand("bz $itemName")
+        return true
+    }
 
     fun update(screen: AbstractContainerScreen<*>?) {
         if (screen == null) {
@@ -50,6 +82,7 @@ internal class VisitorOfferPanel(
     }
 
     fun render(event: ContainerRenderEvent) {
+        rendered = null
         val slots = event.screen.chestSlots()
         val accept = slots.getOrNull(GardenSuiteLogic.ACCEPT_OFFER_SLOT)?.takeIf { it.isActive } ?: return
         val head = slots.getOrNull(GardenSuiteLogic.VISITOR_HEAD_SLOT)?.item ?: return
@@ -82,14 +115,33 @@ internal class VisitorOfferPanel(
         val y = if (beside) bounds.`gsm$getTopPos`().toFloat()
             .coerceIn(PANEL_MARGIN.toFloat(), (guiHeight - PANEL_MARGIN - panelHeight * scale).coerceAtLeast(PANEL_MARGIN.toFloat()))
             else PANEL_MARGIN.toFloat()
+        val panel = RenderedPanel(event.screen, x, y, panelWidth, scale, overlay.lineHeight, overlay.clickableItems)
+        rendered = panel
+        val hoveredRow = panel.rowAt(event.mouseX.toDouble(), event.mouseY.toDouble())
+        val font = Minecraft.getInstance().font
         val pose = graphics.pose()
         pose.pushMatrix()
         try {
             pose.translate(x, y)
             pose.scale(scale, scale)
             drawOverlayPanel(graphics, 0, 0, panelWidth, overlay.lines, PANEL_BORDER, 0xF2)
+            if (hoveredRow != null) {
+                val top = PANEL_PADDING + hoveredRow * overlay.lineHeight - 1
+                graphics.fill(PANEL_PADDING - 2, top, panelWidth - PANEL_PADDING + 2, top + font.lineHeight + 2, HOVER_HIGHLIGHT)
+            }
         } finally {
             pose.popMatrix()
+        }
+        if (hoveredRow != null) {
+            val itemName = overlay.clickableItems[hoveredRow]
+            if (itemName != null) {
+                graphics.setComponentTooltipForNextFrame(
+                    font,
+                    listOf(Component.literal("Click to run /bz $itemName").withColor(HudText.YELLOW and 0xFFFFFF)),
+                    event.mouseX,
+                    event.mouseY,
+                )
+            }
         }
     }
 
@@ -107,9 +159,13 @@ internal class VisitorOfferPanel(
         val font = Minecraft.getInstance().font
         val rows = listOf(OfferRow(OFFER_TITLE, HudText.AQUA)) + offerRows(offer, value)
         val lines = rows.map { Component.literal(it.text).withColor(it.color and 0xFFFFFF) }
+        val lineHeight = font.lineHeight + 2
         val width = lines.maxOf(font::width) + 2 * PANEL_PADDING
-        val height = 2 * PANEL_PADDING + lines.size * (font.lineHeight + 2) - 2
-        return OfferOverlay(value.recommendation, lines, width, height)
+        val height = 2 * PANEL_PADDING + lines.size * lineHeight - 2
+        val clickable = buildMap {
+            rows.forEachIndexed { index, row -> row.bazaarItem?.let { put(index, it) } }
+        }
+        return OfferOverlay(value.recommendation, lines, width, height, lineHeight, clickable)
     }
 
     private fun offerRows(offer: VisitorOffer, value: VisitorValue): List<OfferRow> = buildList {
@@ -118,7 +174,7 @@ internal class VisitorOfferPanel(
         }
         for ((item, cost) in value.items) {
             val quantity = if (item.count == 1L) "" else " ×${formatDecimal(item.count, 2)}"
-            add(OfferRow("${item.name}$quantity: ${coins(cost)}", HudText.GRAY))
+            add(OfferRow("${item.name}$quantity: ${coins(cost)}", HudText.GRAY, bazaarItem = item.name))
         }
         add(OfferRow("Total cost: ${coins(value.totalCost)}", HudText.WHITE))
         add(OfferRow("Copper: ${formatDecimal(offer.rewards.copper, 2)} (${coins(value.copperValue)})", HudText.YELLOW))
@@ -153,5 +209,6 @@ internal class VisitorOfferPanel(
         const val MIN_SIDE_WIDTH = 90
         const val PANEL_BORDER = 0xFF475761.toInt()
         const val RARE_REWARD_COLOR = 0xFFFFAA00.toInt()
+        const val HOVER_HIGHLIGHT = 0x30FFFFFF
     }
 }

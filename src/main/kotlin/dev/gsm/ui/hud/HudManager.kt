@@ -1,6 +1,7 @@
 package dev.gsm.ui.hud
 
 import dev.gsm.GsmMod
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.config.HudElementSetting
 import dev.gsm.core.event.ClientTickEvent
@@ -46,38 +47,51 @@ internal data class HudTextMeasurement(val size: HudSize, val spans: List<Measur
 internal class HudTextMeasurementCache {
     internal class Entry(
         var content: HudContent, val style: HudStyle, val fontIdentity: Any, val language: Language,
-        val measurement: HudTextMeasurement,
+        val alignRight: Boolean, val measurement: HudTextMeasurement,
     )
 
     private var last: Entry? = null
 
     inline fun measure(
-        content: HudContent, style: HudStyle, fontIdentity: Any, language: Language, widthOf: (Component) -> Float,
+        content: HudContent, style: HudStyle, fontIdentity: Any, language: Language,
+        alignRight: Boolean = false, widthOf: (Component) -> Float,
     ): HudTextMeasurement {
         val cached = last
         if (cached != null && cached.fontIdentity === fontIdentity && cached.language === language &&
-            cached.style == style && (cached.content === content || cached.content == content)
+            cached.style == style && cached.alignRight == alignRight &&
+            (cached.content === content || cached.content == content)
         ) {
             cached.content = content
             return cached.measurement
         }
 
         var widestLine = 0f
-        val spans = buildList {
-            content.lines.forEachIndexed { index, line ->
-                var x = HudText.PADDING.toFloat()
-                val y = (HudText.PADDING + index * HudText.LINE_HEIGHT).toFloat()
-                for (span in line.spans) {
-                    val text = style.component(span.text)
-                    add(MeasuredHudSpan(text, x, y, span.color))
-                    x += widthOf(text)
-                }
-                widestLine = maxOf(widestLine, x - HudText.PADDING)
+        val lineWidths = FloatArray(content.lines.size)
+        val rawSpans = ArrayList<Pair<Int, MeasuredHudSpan>>()
+        content.lines.forEachIndexed { index, line ->
+            var x = HudText.PADDING.toFloat()
+            val y = (HudText.PADDING + index * HudText.LINE_HEIGHT).toFloat()
+            for (span in line.spans) {
+                val text = style.component(span.text)
+                rawSpans += index to MeasuredHudSpan(text, x, y, span.color)
+                x += widthOf(text)
+            }
+            val lineWidth = x - HudText.PADDING
+            lineWidths[index] = lineWidth
+            widestLine = maxOf(widestLine, lineWidth)
+        }
+        val spans = if (!alignRight || widestLine <= 0f) {
+            rawSpans.map { it.second }
+        } else {
+            val totalWidth = ceil(widestLine)
+            rawSpans.map { (index, span) ->
+                val shift = (totalWidth - lineWidths[index]).coerceAtLeast(0f)
+                if (shift == 0f) span else span.copy(x = span.x + shift)
             }
         }
         val height = (content.lines.size * HudText.LINE_HEIGHT - 1).coerceAtLeast(0)
         val size = content.customSize ?: HudSize(ceil(widestLine) + HudText.PADDING * 2f, height + HudText.PADDING * 2f)
-        return HudTextMeasurement(size, spans).also { last = Entry(content, style, fontIdentity, language, it) }
+        return HudTextMeasurement(size, spans).also { last = Entry(content, style, fontIdentity, language, alignRight, it) }
     }
 }
 
@@ -357,7 +371,10 @@ object HudManager {
                 else -> widget.renderer.prepare(false).also { preparedContent[widget] = it }
             } ?: return@mapNotNullTo null
             val measurement = if (content.drawCustom == null || content.customSize == null) {
-                textMeasurements.getOrPut(widget, ::HudTextMeasurementCache).measure(content, style, font, language, widthOf)
+                val rightAnchored = bounds.anchor == HudAnchor.TOP_RIGHT || bounds.anchor == HudAnchor.CENTER_RIGHT ||
+                    bounds.anchor == HudAnchor.BOTTOM_RIGHT
+                textMeasurements.getOrPut(widget, ::HudTextMeasurementCache)
+                    .measure(content, style, font, language, alignRight = rightAnchored, widthOf = widthOf)
             } else null
             val size = content.customSize ?: checkNotNull(measurement).size
             val layoutBounds = if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height)

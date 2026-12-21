@@ -11,10 +11,12 @@ import dev.gsm.features.chat.PartyCommandsParser.Action
 import dev.gsm.features.chat.PartyCommandsParser.Kind
 import dev.gsm.features.fishing.FishingTrackers
 import dev.gsm.features.general.Shortcuts
+import dev.gsm.features.hud.LagMeter
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
+import java.util.Locale
 
 @GsmFeature
 internal object PartyCommands : Feature(
@@ -30,8 +32,10 @@ internal object PartyCommands : Feature(
             Kind.FPS to toggle("fps", "FPS"),
             Kind.HELP to toggle("help", "Help", true),
             Kind.FISHING_STATS to toggle("fishing_stats", "Fishing Stats (!since, !streak, !sc, !drop)"),
+            Kind.LEADER to toggle("leader_commands", "Leader Commands (!warp, !pt, !allinv, !f/m/t)", false),
         )
     }
+    private val leaderCommands = commands.getValue(Kind.LEADER)
     private val cooldown = ChatCooldown()
     private val downtime = PartyCommandsParser.DowntimeRequests()
 
@@ -52,7 +56,7 @@ internal object PartyCommands : Feature(
             val message = PartyCommandsParser.parse(event.plain) ?: return@subscribe
             val client = Minecraft.getInstance()
             val player = client.player ?: return@subscribe
-            val request = PartyCommandsParser.request(message, prefix.value, player.gameProfile.name) ?: return@subscribe
+            val request = PartyCommandsParser.request(message, prefix.value, player.gameProfile.name, leaderCommands.value) ?: return@subscribe
             if (commands.getValue(request.kind).value && cooldown.tryAcquire(nowMs(), (cooldownSec.value * 1_000).toLong())) {
                 dispatch(request, client)
             }
@@ -77,6 +81,11 @@ internal object PartyCommands : Feature(
                 ClientFeedback.sendPartyChat("[GSM] Commands: $enabled")
             }
             is Action.FishingStat -> FishingTrackers.partyStatReply(action.kind)?.let { ClientFeedback.sendPartyChat("[GSM] $it") }
+            Action.Warp -> ClientFeedback.sendServerCommand("p warp")
+            is Action.Transfer -> ClientFeedback.sendServerCommand("p transfer ${action.target}")
+            Action.AllInvite -> ClientFeedback.sendServerCommand("p settings allinvite")
+            is Action.JoinInstance -> ClientFeedback.sendServerCommand("joininstance ${action.instance}")
+            Action.Tps -> LagMeter.currentTps()?.let { ClientFeedback.sendPartyChat("TPS: ${String.format(Locale.ROOT, "%.1f", it)}") }
         }
     }
 

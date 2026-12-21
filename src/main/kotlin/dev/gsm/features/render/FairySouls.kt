@@ -28,7 +28,7 @@ internal object FairySouls : Feature(
 ) {
     private val showFound = toggle("show_found", "Show Found Souls")
     private val missingColor = color("missing_color", "Missing Color", 0xFFB000FF.toInt())
-    private val foundColor = color("found_color", "Found Color", 0xFF55FF55.toInt())
+    private val foundColor = color("found_color", "Found Color", 0xFF55FF55.toInt(), visibleWhen = { showFound.value })
     private val maxDistance = slider("max_distance", "Render Distance", 160.0, 16.0..512.0)
     private val logger = LoggerFactory.getLogger(FairySouls::class.java)
     private val profiles = StorageProfileSelector()

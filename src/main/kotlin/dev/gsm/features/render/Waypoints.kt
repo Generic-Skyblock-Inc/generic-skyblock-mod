@@ -36,7 +36,7 @@ internal object Waypoints : Feature(
             visibleWhen = { fromChat.value },
         )
     }
-    private val ttl = group(CHAT) { slider("chat_lifetime", "Chat Lifetime (s)", 60.0, 5.0..300.0) }
+    private val ttl = group(CHAT) { slider("chat_lifetime", "Chat Lifetime (s)", 60.0, 5.0..300.0, visibleWhen = { fromChat.value }) }
     private val chatPath = group(CHAT) {
         dropdown(
             "chat_path", "Path to Chat Waypoints", ChatPath.entries.map { it.label }, ChatPath.OFF.label,
@@ -51,7 +51,7 @@ internal object Waypoints : Feature(
     private val throughWalls = group(LOOK) { toggle("through_walls", "Show Through Walls", true) }
     private val removeOnArrival = toggle("remove_on_arrival", "Remove When You Reach It")
     private val showGroups = group(GROUPS) { toggle("show_groups", "Show Saved Groups", true) }
-    private val numberGroupPoints = group(GROUPS) { toggle("number_points", "Number Group Waypoints") }
+    private val numberGroupPoints = group(GROUPS) { toggle("number_points", "Number Group Waypoints", visibleWhen = { showGroups.value }) }
 
     init {
         group(GROUPS) {
@@ -62,11 +62,11 @@ internal object Waypoints : Feature(
         }
     }
 
-    private val routeReach = group(ROUTES) { slider("route_reach", "Next Point Distance", 3.0, 1.0..10.0) }
+    private val routeReach = group(ROUTES) { slider("route_reach", "Next Point Distance", 3.0, 1.0..10.0, visibleWhen = { showGroups.value }) }
         .describedAs("how close you get before an ordered route moves on")
-    private val nextPointKey = group(ROUTES) { keybind("next_point_key", "Next Point Key") }
-    private val previousPointKey = group(ROUTES) { keybind("previous_point_key", "Previous Point Key") }
-    private val nearestPointKey = group(ROUTES) { keybind("nearest_point_key", "Skip to Nearest Point Key") }
+    private val nextPointKey = group(ROUTES) { keybind("next_point_key", "Next Point Key", visibleWhen = { showGroups.value }) }
+    private val previousPointKey = group(ROUTES) { keybind("previous_point_key", "Previous Point Key", visibleWhen = { showGroups.value }) }
+    private val nearestPointKey = group(ROUTES) { keybind("nearest_point_key", "Skip to Nearest Point Key", visibleWhen = { showGroups.value }) }
     private val routes = WaypointRoutes()
     val library by lazy {
         val paths = GsmPaths.default

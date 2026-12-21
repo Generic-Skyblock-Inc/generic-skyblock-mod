@@ -55,6 +55,7 @@ internal object SlayerCarry : Feature(
     private var unreadable = false
     private var book: CarryBook? = null
     private var lastTradePartner: String? = null
+    private var lastTradeAt = 0L
     private var ticks = 0
 
     init {
@@ -82,6 +83,7 @@ internal object SlayerCarry : Feature(
     private fun leaveWorld() {
         watch.clear()
         lastTradePartner = null
+        lastTradeAt = 0L
         ticks = 0
     }
 
@@ -128,12 +130,19 @@ internal object SlayerCarry : Feature(
 
     private fun onChat(line: String) {
         if (!tradePayments.value) return
+        val now = nowMs()
         SlayerCarryLogic.tradePartner(line)?.let {
             lastTradePartner = it
+            lastTradeAt = now
             return
         }
         val partner = lastTradePartner ?: return
+        if (now - lastTradeAt > TRADE_PAYMENT_WINDOW_MS) {
+            lastTradePartner = null
+            return
+        }
         val coins = SlayerCarryLogic.tradedCoins(line) ?: return
+        lastTradePartner = null
         if (loadedBook()?.pay(partner, coins) != null) save()
     }
 
@@ -227,4 +236,5 @@ internal object SlayerCarry : Feature(
     private const val LABEL_RADIUS_SQ = 0.6 * 0.6
     private const val LABEL_HEIGHT = 3.0
     private const val MAX_CARRIES = 1_000
+    private const val TRADE_PAYMENT_WINDOW_MS = 5_000L
 }

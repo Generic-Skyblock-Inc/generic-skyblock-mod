@@ -25,8 +25,9 @@ import net.minecraft.sounds.SoundEvents
 internal object PetHud : Feature(
     "pet_hud", "Pet HUD", "shows your equipped pet", Category.HUD, defaultEnabled = true,
 ) {
+    private val showHud = toggle("show_hud", "Pet HUD", true)
     private val display = hud("hud", "Pet", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT),
-        listOf("Pet: [Lvl 100] Golden Dragon"))
+        listOf("Pet: [Lvl 100] Golden Dragon"), toggle = showHud)
     private val showLevel = group("Display") { toggle("show_level", "Show Level", true) }
     private val showAutopetTag = group("Display") { toggle("show_autopet_tag", "Show Autopet Tag", true) }
     private val warnNoPet = group("Display") { toggle("warn_no_pet", "Warn When No Pet Is Equipped", true) }
@@ -61,7 +62,7 @@ internal object PetHud : Feature(
             if (!GsmMod.skyBlock.inSkyBlock) tracker.reset()
             else if (tracker.status == null) tracker.updateTab(GsmMod.skyBlock.tabLines)
         }
-        listen<WorldChangeEvent>(GsmMod.events) { tracker.reset() }
+        GsmMod.events.subscribe<WorldChangeEvent> { tracker.reset() }
 
         HudManager.registerCustomHud(this, display) { preview ->
             if (preview) return@registerCustomHud render(previewStatus)

@@ -23,13 +23,13 @@ import java.util.Locale
 
 @GsmFeature
 internal object EnchantColors : Feature("enchant_colors", "Enchant Colors", "colors enchants by tier", Category.INVENTORY) {
-    private val perfectColor = color("perfect_color", "Max Level", 0xFFFFAA00.toInt())
-    private val greatColor = color("great_color", "Above Good", 0xFF55FFFF.toInt())
-    private val goodColor = color("good_color", "Good", 0xFF5555FF.toInt())
-    private val poorColor = color("poor_color", "Below Good", 0xFFAAAAAA.toInt())
-    private val ultimateColor = color("ultimate_color", "Ultimate", 0xFFFF55FF.toInt())
-    private val boldPerfect = toggle("bold_perfect", "Bold Max Level", true)
-    private val arabicLevels = toggle("arabic_levels", "Levels as Numbers")
+    private val boldPerfect = group("Style") { toggle("bold_perfect", "Bold Max Level", true) }
+    private val arabicLevels = group("Style") { toggle("arabic_levels", "Levels as Numbers") }
+    private val perfectColor = group("Colors") { color("perfect_color", "Max Level", 0xFFFFAA00.toInt()) }
+    private val greatColor = group("Colors") { color("great_color", "Above Good", 0xFF55FFFF.toInt()) }
+    private val goodColor = group("Colors") { color("good_color", "Good", 0xFF5555FF.toInt()) }
+    private val poorColor = group("Colors") { color("poor_color", "Below Good", 0xFFAAAAAA.toInt()) }
+    private val ultimateColor = group("Colors") { color("ultimate_color", "Ultimate", 0xFFFF55FF.toInt()) }
 
     private const val CACHE_SIZE = 256
     private val unchanged: Component = Component.empty()

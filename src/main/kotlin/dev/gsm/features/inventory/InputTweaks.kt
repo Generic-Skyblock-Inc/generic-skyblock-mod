@@ -26,14 +26,18 @@ import net.minecraft.world.item.ItemStack
 internal object InputTweaks : Feature(
     "input_tweaks", "Input Tweaks", "cursor memory, scrollable tooltips, middle click and page scroll", Category.INVENTORY,
 ) {
-    private val saveCursor = toggle("save_cursor", "Keep Cursor Between Menus", true)
-    private val cursorWindow = slider("cursor_window", "Cursor Memory (ms)", 500.0, 100.0..3000.0)
-    private val middleClick = toggle("middle_click_fix", "Middle Click in SkyBlock Menus", true)
-    private val scrollTooltips = toggle("scroll_tooltips", "Scrollable Tooltips", true)
-    private val tooltipScale = slider("tooltip_scale", "Tooltip Scale", 1.0, 0.5..1.5)
-    private val pageScroll = toggle("page_scroll", "Scroll to Change Page").describedAs("in skyblock menus")
-    private val invertPageScroll = toggle("invert_page_scroll", "Invert Page Scroll")
-    private val noHotbarWrap = toggle("no_hotbar_wrap", "No Hotbar Scroll Wrap").describedAs("stops at the first and last slot")
+    private val saveCursor = group("Cursor & Scrolling") { toggle("save_cursor", "Keep Cursor Between Menus", true) }
+    private val cursorWindow = group("Cursor & Scrolling") {
+        slider("cursor_window", "Cursor Memory (ms)", 500.0, 100.0..3000.0, visibleWhen = { saveCursor.value })
+    }
+    private val scrollTooltips = group("Cursor & Scrolling") { toggle("scroll_tooltips", "Scrollable Tooltips", true) }
+    private val tooltipScale = group("Cursor & Scrolling") { slider("tooltip_scale", "Tooltip Scale", 1.0, 0.5..1.5) }
+    private val noHotbarWrap = group("Cursor & Scrolling") {
+        toggle("no_hotbar_wrap", "No Hotbar Scroll Wrap").describedAs("stops at the first and last slot")
+    }
+    private val middleClick = group("Shortcuts") { toggle("middle_click_fix", "Middle Click in SkyBlock Menus", true) }
+    private val pageScroll = group("Shortcuts") { toggle("page_scroll", "Scroll to Change Page").describedAs("in skyblock menus") }
+    private val invertPageScroll = group("Shortcuts") { toggle("invert_page_scroll", "Invert Page Scroll", visibleWhen = { pageScroll.value }) }
     private val cursor = CursorMemory()
     private val tooltip = TooltipScroll()
     private val pageGate = PageScrollGate()
@@ -41,7 +45,7 @@ internal object InputTweaks : Feature(
     private var closingContainer = false
 
     init {
-        listen<ContainerRenderEvent>(GsmMod.events) { event ->
+        GsmMod.events.subscribe<ContainerRenderEvent>(enabledCheck = { enabled }) { event ->
             val slot = (event.screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()
             tooltip.hover(slot?.takeIf { it.hasItem() }?.let { it.index to it.item.hoverName.string })
         }

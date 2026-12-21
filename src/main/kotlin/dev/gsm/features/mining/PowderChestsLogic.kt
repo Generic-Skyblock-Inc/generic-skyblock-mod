@@ -8,6 +8,10 @@ import kotlin.math.abs
 internal object PowderChestsLogic {
     fun isChestUncovered(raw: String): Boolean = stripFormatting(raw).trim() == "You uncovered a treasure chest!"
 
+    fun isChestPicked(raw: String): Boolean = raw.lineSequence().map { stripFormatting(it).trim() }.any {
+        it == "CHEST LOCKPICKED" || it == "You have successfully picked the lock on this chest!"
+    }
+
     class Tracker {
         private val chests = linkedMapOf<Position, Long>()
         private val appeared = linkedMapOf<Position, Long>()
@@ -44,6 +48,15 @@ internal object PowderChestsLogic {
 
         fun timeLeft(chest: Position, now: Long): Long? =
             chests[chest]?.let { CHEST_LIFETIME_MS - (now - it) }?.takeIf { it > 0 }
+
+        fun remove(chest: Position): Boolean = chests.remove(chest) != null
+
+        fun removeNearest(pos: Position): Boolean {
+            val nearest = chests.keys.minByOrNull { distanceSquared(it, pos) } ?: return false
+            if (distanceSquared(nearest, pos) > MAX_DISTANCE_SQUARED) return false
+            chests.remove(nearest)
+            return true
+        }
 
         fun prune(isChest: (Position) -> Boolean): Boolean = chests.keys.removeAll { !isChest(it) }
 
@@ -88,6 +101,11 @@ internal object PowderChestsLogic {
                     restart()
                 }
             }
+        }
+
+        fun isActive(nowMs: Long): Boolean {
+            prune(nowMs)
+            return picked > 0 || sparks.isNotEmpty()
         }
 
         fun restart() {

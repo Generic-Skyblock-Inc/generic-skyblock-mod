@@ -19,6 +19,7 @@ import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.nowMs
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
@@ -427,12 +428,10 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     private fun toggleWidget(widget: HudWidget) {
         if (widget.offInSettings) return openSettings(widget)
         selected = widget.setting
-        val feature = widget.feature
-        if (!feature.toggleable) return
-        feature.enabled = !feature.enabled
+        if (!widget.toggle()) return openSettings(widget)
         saveAt = nowMs()
         flushSave()
-        if (enabledOnly && !feature.enabled) setEnabledOnly(true)
+        if (enabledOnly && !widget.shown) setEnabledOnly(true)
     }
 
     override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {
@@ -555,9 +554,11 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         }
         widgetList?.let { list ->
             when {
-                event.isEscape || event.key() == InputConstants.KEY_W -> closeWidgetList()
+                event.isEscape -> if (list.hasQuery) list.clearQuery() else closeWidgetList()
+                event.key() == InputConstants.KEY_W && !list.hasQuery -> closeWidgetList()
+                event.key() == InputConstants.KEY_BACKSPACE -> list.backspace()
                 event.isConfirmation -> list.focusedWidget?.let(::selectWidget)
-                event.key() == InputConstants.KEY_SPACE -> list.focusedWidget?.let(::toggleWidget)
+                event.key() == InputConstants.KEY_SPACE && !list.hasQuery -> list.focusedWidget?.let(::toggleWidget)
                 event.key() == InputConstants.KEY_UP -> list.move(-1)
                 event.key() == InputConstants.KEY_DOWN -> list.move(1)
             }
@@ -625,6 +626,15 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             }
         }
         return super.keyPressed(event)
+    }
+
+    override fun charTyped(event: CharacterEvent): Boolean {
+        val list = widgetList ?: return super.charTyped(event)
+        if (!event.isAllowedChatCharacter) return true
+        val text = event.codepointAsString()
+        if (text == " " && !list.hasQuery) return true
+        list.appendQuery(text)
+        return true
     }
 
     override fun tick() {
@@ -822,7 +832,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         return HudInspectorLayout.compute(
             screen, placement.rect.uiRect().scaled(1f / scale), toolbar.bar,
             placements.filterNot { it === placement }.map { it.rect.uiRect().scaled(1f / scale) },
-            placement.widget.feature.toggleable,
+            placement.widget.canToggle,
         )
     }
 

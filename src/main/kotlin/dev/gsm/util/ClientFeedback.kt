@@ -15,6 +15,20 @@ object ClientFeedback {
         sendTitle(Component.literal(title), Component.literal(subtitle), fadeIn, stay, fadeOut)
 
     fun sendTitle(
+        title: String,
+        subtitle: String = "",
+        color: ChatFormatting,
+        subtitleColor: ChatFormatting = ChatFormatting.GRAY,
+        fadeIn: Int = 5,
+        stay: Int = 40,
+        fadeOut: Int = 10,
+    ) = sendTitle(
+        Component.literal(title).withStyle(color),
+        if (subtitle.isEmpty()) Component.empty() else Component.literal(subtitle).withStyle(subtitleColor),
+        fadeIn, stay, fadeOut,
+    )
+
+    fun sendTitle(
         title: Component,
         subtitle: Component = Component.empty(),
         fadeIn: Int = 5,

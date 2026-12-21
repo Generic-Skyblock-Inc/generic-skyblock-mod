@@ -3,8 +3,6 @@ package dev.gsm.features.crimson
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
-import dev.gsm.core.event.ServerDisconnectEvent
-import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -15,7 +13,6 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
-import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.gizmos.GizmoPrimitives
 import net.minecraft.sounds.SoundEvents
@@ -32,28 +29,35 @@ internal object KuudraPearls : Feature(
 
     private val pearlWaypoints = toggle("pearl_waypoints", "Pearl Lineups", true)
     private val hideFarPearls =
-        toggle("hide_far_pearls", "Only Closest Lineup", true).describedAs("only shows targets for the pre spot youre nearest to")
-    private val dynamicPearls = toggle("dynamic_pearls", "Dynamic Pearl Aim", false).describedAs("aim markers that land on the drop off")
+        toggle("hide_far_pearls", "Only Closest Lineup", true, visibleWhen = { pearlWaypoints.value })
+            .describedAs("only shows targets for the pre spot youre nearest to")
+    private val dynamicPearls =
+        toggle("dynamic_pearls", "Dynamic Pearl Aim", false, visibleWhen = { pearlWaypoints.value })
+            .describedAs("aim markers that land on the drop off")
     private val cratePriority =
         toggle("crate_priority", "Crate Priority", true).describedAs("tells you which crate to grab when someone has no pre")
     private val safeSpots = toggle("safe_spots", "Safe and Pearl Spots", false)
 
-    private val tracker = KuudraTracker()
+    private val tracker get() = KuudraRunState.tracker
     private var missing: PearlLineup? = null
     private var preSpot: PreSpot? = null
 
     init {
+        KuudraRunState.onUpdate { update ->
+            if (update.entered == Phase.SUPPLIES) {
+                missing = null
+                preSpot = null
+            }
+        }
+        KuudraRunState.onReset(::clear)
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
-        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
 
     override fun onDisable() = clear()
 
     private fun clear() {
-        tracker.reset()
         missing = null
         preSpot = null
     }
@@ -63,12 +67,6 @@ internal object KuudraPearls : Feature(
         PearlLineup.missingFromPartyChat(event.plain)?.let { lineup ->
             missing = lineup
             announceCrate(lineup)
-        }
-        val player = Minecraft.getInstance().player?.gameProfile?.name
-        val update = tracker.onChat(event.plain, nowMs(), player, KuudraTiers.fromArea(GsmMod.skyBlock.area)) ?: return
-        if (update.entered == Phase.SUPPLIES) {
-            missing = null
-            preSpot = null
         }
     }
 

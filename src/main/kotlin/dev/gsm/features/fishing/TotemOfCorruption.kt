@@ -20,6 +20,7 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.particles.ParticleTypes
@@ -33,15 +34,17 @@ import kotlin.math.sqrt
 internal object TotemOfCorruption : Feature(
     "totem_of_corruption", "Totem of Corruption", "totem timer, range and expiry warning", Category.FISHING,
 ) {
-    private val overlay = toggle("totem_overlay", "Totem Overlay", true)
-    private val ownOnly = toggle("totem_own_only", "Only Your Totems")
-    private val maxDistance = slider("totem_max_distance", "Overlay Distance", 16.0, 1.0..100.0)
-    private val range = toggle("totem_range", "Show Totem Range", true)
-    private val rangeColor = color("totem_color", "Totem Range Color", 0xC0AA00AA.toInt())
-    private val warningSeconds = slider("totem_warning_seconds", "Expiry Warning (s)", 10.0, 0.0..60.0)
-    private val hideParticles = toggle("totem_hide_particles", "Hide Totem Particles")
-    private val display = hud("totem_hud", "Totem of Corruption", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
-        listOf("totem: 02:30, Steve"))
+    private val overlay = group("HUD & Alerts") { toggle("totem_overlay", "Totem Overlay", true) }
+    private val display = group("HUD & Alerts") {
+        hud("totem_hud", "Totem of Corruption", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
+            listOf("totem: 02:30, Steve"), toggle = overlay)
+    }
+    private val ownOnly = group("HUD & Alerts") { toggle("totem_own_only", "Only Your Totems") }
+    private val maxDistance = group("HUD & Alerts") { slider("totem_max_distance", "Overlay Distance", 16.0, 1.0..100.0) }
+    private val warningSeconds = group("HUD & Alerts") { slider("totem_warning_seconds", "Expiry Warning (s)", 10.0, 0.0..60.0) }
+    private val range = group("Range & Visuals") { toggle("totem_range", "Show Totem Range", true) }
+    private val rangeColor = group("Range & Visuals") { color("totem_color", "Totem Range Color", 0xC0AA00AA.toInt(), { range.value }) }
+    private val hideParticles = group("Range & Visuals") { toggle("totem_hide_particles", "Hide Totem Particles") }
 
     private val warnings = FishingHelpersLogic.TotemWarnings()
     private var totems = emptyList<TotemSighting>()
@@ -71,7 +74,8 @@ internal object TotemOfCorruption : Feature(
     }
 
     private fun scan(level: ClientLevel, position: Vec3, playerName: String, now: Long) {
-        if (!overlay.value && !range.value && !hideParticles.value) {
+        val warnMillis = (warningSeconds.value * 1_000).toLong()
+        if (!overlay.value && !range.value && !hideParticles.value && warnMillis <= 0) {
             totems = emptyList()
             warnings.clear()
             return
@@ -91,10 +95,9 @@ internal object TotemOfCorruption : Feature(
             TotemSighting(Totem(stand.uuid, distance, remaining, owner), stand, expiresAt)
         }.filter { !ownOnly.value || it.totem.owner.equals(playerName, true) }
         totems = sightings
-        val warnMillis = (warningSeconds.value * 1_000).toLong()
         val due = warnings.due(sightings.map(TotemSighting::totem), warnMillis, maxDistance.value)
-        if (overlay.value && due.isNotEmpty()) {
-            ClientFeedback.sendTitle("Totem of Corruption", "About to expire")
+        if (due.isNotEmpty()) {
+            ClientFeedback.sendTitle("totem expiring", "", ChatFormatting.RED)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }

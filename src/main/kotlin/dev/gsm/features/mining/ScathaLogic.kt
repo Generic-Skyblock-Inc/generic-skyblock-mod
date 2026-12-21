@@ -17,10 +17,13 @@ internal object ScathaLogic {
 
     private val nameplate = Regex("""\[Lv\d+]\h.*?\b(Stoneworm|Worm|Scatha)\h+[\d,.]+[kM]?(?:/[\d,.]+[kM]?)?❤""")
     private val petDrop = Regex("""PET DROP! Scatha(?: \(\+\d+%? ?[✯\uE01A] Magic Find\))?""")
+    private val magicFind = Regex("""\(\+\d+%? ?[✯\uE01A] Magic Find\)""")
 
     fun isSpawnMessage(raw: String): Boolean = cleanText(raw) == "You hear the sound of something approaching..."
 
     fun isScathaPetDrop(raw: String): Boolean = petDrop.matches(cleanText(raw))
+
+    fun magicFindSuffix(raw: String): String? = magicFind.find(cleanText(raw))?.value
 
     fun petRarity(message: Component): PetRarity? {
         val part = message.toFlatList().firstOrNull { "Scatha" in it.string } ?: return null

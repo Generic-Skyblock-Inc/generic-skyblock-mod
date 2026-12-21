@@ -166,7 +166,9 @@ data class HudBounds(
 }
 
 class HudElementSetting internal constructor(
-    id: String, name: String, group: String?, default: HudBounds, previewLines: List<String>, visibleWhen: () -> Boolean = { true },
+    id: String, name: String, group: String?, default: HudBounds, previewLines: List<String>,
+    visibleWhen: () -> Boolean = { true },
+    internal val onToggle: ((Boolean) -> Unit)? = null,
 ) : Setting<HudBounds>(id, name, group, SettingKind.HUD, default, HudBounds.serializer(), visibleWhen = visibleWhen) {
     val previewLines = previewLines.toList()
     var bounds: HudBounds

@@ -14,6 +14,7 @@ import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.Entity
@@ -26,7 +27,8 @@ internal object LassoTimer : Feature(
     ForagingLogic.skyBlockIslands, defaultEnabled = true,
 ) {
     private val reelAlert = toggle("lasso_reel_alert", "Reel Alert", true)
-    private val lassoHud = hud("lasso_hud", "Lasso", HudBounds(x = 0f, y = 38f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%"))
+    private val showHud = toggle("show_hud", "Lasso Timer HUD", true)
+    private val lassoHud = hud("lasso_hud", "Lasso", HudBounds(x = 0f, y = 38f, anchor = HudAnchor.CENTER), listOf("Lasso: wait 45%"), toggle = showHud)
 
     @Volatile
     private var lassoPercent: Int? = null
@@ -57,7 +59,7 @@ internal object LassoTimer : Feature(
         val previousLasso = lassoPercent
         lassoPercent = readLasso(client)
         if (reelAlert.value && lassoPercent == 0 && previousLasso != 0) {
-            ClientFeedback.sendTitle("reel", fadeIn = 0, stay = 20, fadeOut = 5)
+            ClientFeedback.sendTitle("REEL", "", ChatFormatting.GREEN, fadeIn = 0, stay = 20, fadeOut = 5)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 1f)
         }
     }
@@ -76,7 +78,7 @@ internal object LassoTimer : Feature(
     }
 
     private fun lassoDisplay(preview: Boolean): HudContent? {
-        if (!preview && !onForagingIsland()) return null
+        if (!preview && (!showHud.value || !onForagingIsland())) return null
         val percent = if (preview) 45 else lassoPercent ?: return null
         return if (percent == 0) HudText.value("lasso", "reel", HudText.GOOD)
         else HudText.value("lasso", "wait $percent%", HudText.WARN)

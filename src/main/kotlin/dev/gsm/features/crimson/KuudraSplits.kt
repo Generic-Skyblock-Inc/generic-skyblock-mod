@@ -16,9 +16,12 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.cubemob.MagmaCube
 import net.minecraft.world.phys.AABB
@@ -33,9 +36,11 @@ internal object KuudraSplits : Feature(
     private const val BUILD_DONE_PERCENT = 100
     private const val BOSS_HEALTH_COLOR = HudText.RED
 
+    private val showHud = toggle("show_hud", "Splits HUD", true)
     private val hudPosition = hud(
         "splits_position", "Kuudra Splits", HudBounds(x = -8f, y = 0f, anchor = HudAnchor.CENTER_RIGHT),
         listOf("Phase: Build, 00:08.4", "Elapsed: 00:32.1", "Supplies: 6/6", "Build: 72%, 3 building", "FRESH 8.2s, 2 active"),
+        toggle = showHud,
     )
     private val phaseAlerts = group("Alerts") { toggle("phase_alerts", "Phase Alerts", true) }
     private val freshTimer = group("Alerts") { toggle("fresh_timer", "Fresh Tools Timer", true) }
@@ -43,9 +48,12 @@ internal object KuudraSplits : Feature(
     private val announceFresh = group("Party") { toggle("announce_fresh", "Share Fresh Tools in Party") }
     private val announceSupplyTime = group("Party") { toggle("announce_supply_time", "Share Your Supply Time in Party") }
 
+    private data class BossHealth(val percent: Int, val hp: Double)
+
     private val tracker get() = KuudraRunState.tracker
     private var scanDelay = 0
-    private var bossHealth: Int? = null
+    private var bossHealth: BossHealth? = null
+    private var lastLairDirection: String? = null
 
     init {
         KuudraRunState.onUpdate(::onUpdate)
@@ -67,6 +75,7 @@ internal object KuudraSplits : Feature(
         if (phase != null) {
             scanDelay = 0
             bossHealth = null
+            lastLairDirection = null
             if (phaseAlerts.value) {
                 val title = when (phase) {
                     Phase.STUN -> "Kuudra stun"
@@ -75,7 +84,11 @@ internal object KuudraSplits : Feature(
                     else -> phase.label
                 }
                 val detail = update.previousSplit?.let { "${it.phase.label}, ${splitTime(it.durationMs)}" }.orEmpty()
-                PopupManager.banner(title, detail, tag = "kuudra_phase_${phase.name.lowercase()}")
+                PopupManager.banner(
+                    title, detail,
+                    sound = SoundEvents.EXPERIENCE_ORB_PICKUP,
+                    tag = "kuudra_phase_${phase.name.lowercase()}",
+                )
             }
         }
         update.supply?.let(::onSupplyPickup)
@@ -101,10 +114,27 @@ internal object KuudraSplits : Feature(
                 val stands = level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive && it.hasCustomName() }
                 for (stand in stands) stand.customName?.string?.let(tracker::observeBuildProgress)
             }
-            Phase.DPS, Phase.KUUDRA_LAIR -> {
-                bossHealth = level.getEntitiesOfClass(MagmaCube::class.java, area) {
+            Phase.DPS, Phase.CANNONS, Phase.KUUDRA_LAIR -> {
+                val boss = level.getEntitiesOfClass(MagmaCube::class.java, area) {
                     it.isAlive && (it.size == KUUDRA_SIZE || it.customName?.string == "Kuudra")
-                }.minByOrNull { it.distanceToSqr(origin) }?.let { tracker.bossHealthPercent(it.health, it.maxHealth) }
+                }.minByOrNull { it.distanceToSqr(origin) }
+                bossHealth = boss?.let {
+                    val percent = tracker.bossHealthPercent(it.health, it.maxHealth) ?: return@let null
+                    val hp = tracker.bossDisplayHealth(it.health, it.maxHealth) ?: return@let null
+                    BossHealth(percent, hp)
+                }
+                if (tracker.phase == Phase.KUUDRA_LAIR && boss != null) {
+                    val dir = KuudraTracker.lairDirection(boss.x, boss.z)
+                    if (dir != null && dir != lastLairDirection) {
+                        lastLairDirection = dir
+                        if (phaseAlerts.value) {
+                            ClientFeedback.sendTitle("KUUDRA $dir", "", ChatFormatting.GOLD)
+                            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 1.5f)
+                        }
+                    } else if (dir == null) {
+                        lastLairDirection = null
+                    }
+                }
             }
             else -> Unit
         }
@@ -126,7 +156,7 @@ internal object KuudraSplits : Feature(
             }
             bossHealth?.let {
                 val label = if (tracker.phase == Phase.KUUDRA_LAIR) "Lair HP" else "Kuudra HP"
-                add(HudText.line(label, "$it%", BOSS_HEALTH_COLOR))
+                add(HudText.line(label, "${formatCoins(it.hp)} (${it.percent}%)", BOSS_HEALTH_COLOR))
             }
             for (finished in tracker.splits) add(splitLine(finished.phase.label, splitTime(finished.durationMs)))
         }
@@ -166,6 +196,7 @@ internal object KuudraSplits : Feature(
     private fun clear() {
         scanDelay = 0
         bossHealth = null
+        lastLairDirection = null
     }
 
     private fun splitTime(ms: Long): String = "${formatDuration(ms)}.${ms / 100 % 10}"

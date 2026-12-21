@@ -30,7 +30,7 @@ internal object TooltipInfo : Feature(
     private val stackingEnchantProgress = toggle("stacking_enchant_progress", "Stacking Enchant Progress", true)
     private val evolvingItemProgress = toggle("evolving_item_progress", "Evolving Item Progress", true)
     private val missingEnchants = group("Missing Enchants") { toggle("missing_enchants", "Show Missing Enchants", true) }
-    private val missingOnShift = group("Missing Enchants") { toggle("missing_on_shift", "Only While Holding Shift", true) }
+    private val missingOnShift = group("Missing Enchants") { toggle("missing_on_shift", "Only While Holding Shift", true, visibleWhen = { missingEnchants.value }) }
 
     init {
         listen<TooltipEvent>(GsmMod.events) { event -> decorate(event.stack, event.lines) }

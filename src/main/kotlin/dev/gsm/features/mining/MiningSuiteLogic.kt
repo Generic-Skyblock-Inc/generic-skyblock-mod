@@ -201,6 +201,7 @@ internal object MiningSuiteLogic {
         private val balances = mutableMapOf<Powder, Long>()
         private val gains = mutableMapOf<Powder, Long>()
         private var runningSince: Long? = null
+        private var lastActivityAt: Long? = null
         private var previousElapsed = 0L
         var chestsOpened = 0L
             private set
@@ -213,34 +214,64 @@ internal object MiningSuiteLogic {
 
         fun hourly(amount: Double, now: Long): Double? = hourlyRate(amount, elapsed(now))
 
+        fun isPaused(now: Long): Boolean =
+            runningSince == null || lastActivityAt?.let { now - it > IDLE_PAUSE_MS } == true
+
         fun updateTab(lines: List<String>, now: Long) {
+            var gained = false
             for ((powder, balance) in powderBalances(lines)) {
                 if (runningSince == null) runningSince = now
                 val previous = balances.put(powder, balance) ?: continue
-                if (balance > previous) gains[powder] = gained(powder) + balance - previous
+                if (balance > previous) {
+                    gains[powder] = gained(powder) + balance - previous
+                    gained = true
+                }
             }
+            if (gained) recordActivity(now)
         }
 
         fun updateChat(raw: String, now: Long) {
             if (cleanText(raw) != "You have successfully picked the lock on this chest!") return
             if (runningSince == null) runningSince = now
             chestsOpened++
+            recordActivity(now)
         }
 
         fun leaveWorld(now: Long) {
             previousElapsed = elapsed(now)
             runningSince = null
+            lastActivityAt = null
             balances.clear()
         }
 
         fun reset(now: Long) {
             previousElapsed = 0
             if (runningSince != null) runningSince = now
+            lastActivityAt = null
             gains.clear()
             chestsOpened = 0
         }
 
-        private fun elapsed(now: Long): Long = previousElapsed + (runningSince?.let { (now - it).coerceAtLeast(0) } ?: 0)
+        private fun recordActivity(now: Long) {
+            val last = lastActivityAt
+            val started = runningSince
+            if (last != null && started != null && now - last > IDLE_PAUSE_MS) {
+                previousElapsed += (last - started).coerceAtLeast(0)
+                runningSince = now
+            }
+            lastActivityAt = now
+        }
+
+        private fun elapsed(now: Long): Long {
+            val started = runningSince ?: return previousElapsed
+            val last = lastActivityAt
+            val end = if (last != null && now - last > IDLE_PAUSE_MS) last else now
+            return previousElapsed + (end - started).coerceAtLeast(0)
+        }
+
+        companion object {
+            const val IDLE_PAUSE_MS = 60_000L
+        }
     }
 
     class ChestRewards {

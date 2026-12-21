@@ -66,7 +66,10 @@ internal object AutoRequeue : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
     }
 
-    override fun onDisable() = reset()
+    override fun onDisable() {
+        reset()
+        DungeonTimers.clearRequeueIfUnused()
+    }
 
     private fun reset() {
         scheduler.clear()

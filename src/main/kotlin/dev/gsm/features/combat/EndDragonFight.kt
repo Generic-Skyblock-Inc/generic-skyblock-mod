@@ -39,9 +39,14 @@ internal object EndDragonFight : Feature(
     private val dragonProfit = toggle("dragon_profit", "Dragon Profit Tracker", true)
     private val dragonWeightChat = toggle("dragon_weight_chat", "Weight in Chat", true)
     private val superiorAlert = toggle("superior_alert", "Superior Dragon Alert", true)
-    private val display = hud("dragon_hud", "Dragon Fight", HudBounds(x = 8f, y = 76f), listOf(
-        "Old Dragon: 4,824,217 hp", "Damage: 1.2M, #2", "Weight: ~412", "Dragons: 14, +38.2M", "Since rare drop: 6",
-    ))
+    private val display = hud(
+        "dragon_hud", "Dragon Fight", HudBounds(x = 8f, y = 76f),
+        listOf("Old Dragon: 4,824,217 hp", "Damage: 1.2M, #2", "Weight: ~412", "Dragons: 14, +38.2M", "Since rare drop: 6"),
+        onToggle = { on ->
+            dragonInfo.value = on
+            dragonProfit.value = on
+        },
+    ) { dragonInfo.value || dragonProfit.value }
 
     private enum class StatsState { UNLOADED, LOADED, UNAVAILABLE }
 
@@ -64,6 +69,12 @@ internal object EndDragonFight : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
         HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.THE_END) return
+        dragonFight.onScoreboard(GsmMod.skyBlock.scoreboardLines)
+        dragonFight.onTab(GsmMod.skyBlock.tabLines, Minecraft.getInstance().player?.gameProfile?.name)
     }
 
     override fun onDisable() {

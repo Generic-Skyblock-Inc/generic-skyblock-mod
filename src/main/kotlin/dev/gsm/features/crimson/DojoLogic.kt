@@ -82,6 +82,8 @@ internal enum class DisciplineSword(val itemId: String, val material: String, va
 
     companion object {
         fun forItem(itemId: String?): DisciplineSword? = entries.firstOrNull { it.itemId == itemId }
+
+        fun forZombieName(zombieName: String): DisciplineSword? = entries.firstOrNull { it.matches(zombieName) }
     }
 }
 
@@ -217,6 +219,17 @@ internal class ControlPredictor {
         sampledAtMs = nowMs
     }
 
+    fun sampleLead(position: Vec3, pingMs: Int, nowMs: Long) {
+        val last = lastPosition
+        lastPosition = position
+        if (last == null) return
+        val delta = Vec3(position.x - last.x, (position.y - last.y) * VERTICAL_SCALE, position.z - last.z)
+        previousOffset = offset
+        val leadPing = pingMs.coerceIn(0, MAX_LEAD_PING_MS)
+        offset = delta.scale(1.0 + leadPing / SAMPLE_INTERVAL_MS.toDouble())
+        sampledAtMs = nowMs
+    }
+
     fun aim(eye: Vec3, nowMs: Long): Vec3? {
         val current = offset ?: return null
         val previous = previousOffset ?: return null
@@ -234,6 +247,7 @@ internal class ControlPredictor {
     companion object {
         const val SAMPLE_INTERVAL_TICKS = 3
         private const val SAMPLE_INTERVAL_MS = SAMPLE_INTERVAL_TICKS * 50L
+        private const val MAX_LEAD_PING_MS = 500
         private const val VERTICAL_SCALE = 0.1
     }
 }

@@ -35,6 +35,7 @@ internal object FossilSolver : Feature(
     private val showChances = toggle("show_chances", "Shade Tiles by Fossil Chance", true)
     private val showPanel = toggle("show_panel", "Info Panel", true)
     private val hideDirtTooltips = toggle("hide_dirt_tooltips", "Hide Dirt Tooltips")
+    private val showProfitHud = toggle("show_profit_hud", "Excavator Profit HUD", true)
     private val profitHud = hud("excavator_profit", "Excavator Profit", HudBounds(x = 8f, y = 160f), listOf(
         "excavations: 8",
         "loot: 2.1M",
@@ -42,7 +43,7 @@ internal object FossilSolver : Feature(
         "profit: 1.6M",
         "glacite powder: 24K",
         "fossil dust: 1,250",
-    ))
+    ), toggle = showProfitHud)
     private val profit = FossilSolverLogic.ExcavatorProfit()
 
     private data class Board(val tiles: List<Tile>, val progress: Double?)

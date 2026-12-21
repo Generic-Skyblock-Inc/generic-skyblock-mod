@@ -63,7 +63,10 @@ internal object CrystalHollows : Feature(
     private val compassSolver = group(COMPASS) { toggle("wishing_compass", "Wishing Compass Solver", true) }
     private val areaWalls = group(AREAS) { toggle("area_walls", "Outline the Current Zone") }
     private val nucleusBarriers = group(AREAS) { toggle("nucleus_barriers", "Nucleus Barriers") }
-    private val mapHud = group(MAP) { hud("crystals_map", "Crystals Map", HudBounds(x = 8f, y = 40f, anchor = HudAnchor.CENTER_LEFT)) }
+    private val showMap = group(MAP) { toggle("show_map", "Map HUD", true) }
+    private val mapHud = group(MAP) {
+        hud("crystals_map", "Crystals Map", HudBounds(x = 8f, y = 40f, anchor = HudAnchor.CENTER_LEFT), toggle = showMap)
+    }
 
     private val logger = LoggerFactory.getLogger("GSM Crystal Hollows")
     private val store = CrystalHollowsLogic.LocationStore()
@@ -96,6 +99,10 @@ internal object CrystalHollows : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
         HudManager.registerCustomHud(this, mapHud, everyFrame = true, renderer = ::mapContent)
         UseItemCallback.EVENT.register { player, level, hand -> onUse(player, level, hand) }
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.island == SkyBlockIsland.CRYSTAL_HOLLOWS) nucleus.updateTab(GsmMod.skyBlock.tabLines)
     }
 
     override fun onDisable() = clear()

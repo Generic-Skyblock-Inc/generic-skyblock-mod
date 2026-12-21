@@ -8,6 +8,7 @@ import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.HudRenderEvent
+import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ScoreboardUpdateEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
@@ -18,7 +19,10 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.util.ClientFeedback
+import dev.gsm.util.InputUtil
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
 internal enum class PestPart(val label: String, val shownByDefault: Boolean) {
@@ -58,22 +62,36 @@ internal object Pests : Feature(
     private val alerts = multiSelect(
         "alerts", "Alerts", PestAlert.entries.map { it.label }, PestAlert.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
     ).describedAs("high pest count alerts at 4 or more pests")
-    private val highlightColors = multiSelect(
-        "highlight_colors", "Highlight Colors", PestHighlightColor.entries.map { it.label },
-        PestHighlightColor.entries.mapTo(mutableSetOf()) { it.label }, { shows(PestPart.HIGHLIGHT) },
-    ).describedAs("green for jacob crop pests, aqua for pests your vinyl attracts")
-    private val display = hud(
-        "pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"),
-    ) { shows(PestPart.HUD) }
-    private val profitHud = hud("pest_profit", "Pest Profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
-        "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
-    )) { shows(PestPart.PROFIT_TRACKER) }
-    private val profitRows = slider("rows", "Items Shown", 8.0, 1.0..30.0) { shows(PestPart.PROFIT_TRACKER) }
-    private val hideDropChat = toggle("hide_chat", "Hide Pest Drop Chat") { shows(PestPart.PROFIT_TRACKER) }
-    private val pestColor = color("pest_color", "Pest Color", 0xB62F00, { shows(PestPart.HIGHLIGHT) })
-    private val infestedColor = color(
-        "infested_color", "Infested Color", 0xFF5555, { shows(PestPart.INFESTED_BORDERS) || shows(PestPart.INFESTED_WAYPOINTS) },
-    )
+    private val display = group("HUDs") {
+        hud(
+            "pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"),
+            option = parts to PestPart.HUD.label,
+        )
+    }
+    private val profitHud = group("HUDs") {
+        hud("pest_profit", "Pest Profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
+            "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
+        ), option = parts to PestPart.PROFIT_TRACKER.label)
+    }
+    private val highlightColors = group("Waypoints & Highlights") {
+        multiSelect(
+            "highlight_colors", "Highlight Colors", PestHighlightColor.entries.map { it.label },
+            PestHighlightColor.entries.mapTo(mutableSetOf()) { it.label }, { shows(PestPart.HIGHLIGHT) },
+        ).describedAs("green for jacob crop pests, aqua for pests your vinyl attracts")
+    }
+    private val pestColor = group("Waypoints & Highlights") {
+        color("pest_color", "Pest Color", 0xB62F00, { shows(PestPart.HIGHLIGHT) })
+    }
+    private val infestedColor = group("Waypoints & Highlights") {
+        color(
+            "infested_color", "Infested Color", 0xFF5555, { shows(PestPart.INFESTED_BORDERS) || shows(PestPart.INFESTED_WAYPOINTS) },
+        )
+    }
+    private val tpInfestedKey = group("Waypoints & Highlights") {
+        keybind("tp_infested_key", "Warp to Infested Plot Key")
+    }
+    private val profitRows = group("Tracker") { slider("rows", "Items Shown", 8.0, 1.0..30.0) { shows(PestPart.PROFIT_TRACKER) } }
+    private val hideDropChat = group("Tracker") { toggle("hide_chat", "Hide Pest Drop Chat") { shows(PestPart.PROFIT_TRACKER) } }
 
     private val tracker = PestTracker(PestAlerts(
         spawn = { alertOn(PestAlert.SPAWN) },
@@ -102,7 +120,9 @@ internal object Pests : Feature(
         enabled && shows(PestPart.INFESTED_BORDERS) && tracker.infestedPlots.any { GardenPlotsLogic.area(it)?.plot == plot }
 
     init {
-        action("reset", "Reset Pest Profit", { shows(PestPart.PROFIT_TRACKER) }) { PestProfitTracker.reset() }
+        group("Tracker") {
+            action("reset", "Reset Pest Profit", { shows(PestPart.PROFIT_TRACKER) }) { PestProfitTracker.reset() }
+        }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             GardenProfileStore.observeTab(event.lines)
             tracker.observeTab(event.lines)
@@ -124,6 +144,13 @@ internal object Pests : Feature(
             tracker.tick()
             highlighter.tick(event.client)
             plotMarkers.tick(event.client)
+        }
+        listen<KeyPressEvent>(GsmMod.events) { event ->
+            if (event.consumed || Minecraft.getInstance().gui.screen() != null || !InputUtil.matchesKey(tpInfestedKey.value, event.key)) {
+                return@listen
+            }
+            event.consume()
+            warpToInfested()
         }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
             highlighter.render(event)
@@ -155,6 +182,25 @@ internal object Pests : Feature(
         HudManager.registerLineHud(this, profitHud, preview = { PestProfitTracker.previewLines() }) {
             if (shows(PestPart.PROFIT_TRACKER)) PestProfitTracker.lines(profitRows.value.toInt()) else emptyList()
         }
+    }
+
+    private fun warpToInfested() {
+        val plots = tracker.infestedPlots
+        if (plots.isEmpty()) {
+            ClientFeedback.sendClientMessage("no infested plots")
+            return
+        }
+        val player = Minecraft.getInstance().player
+        val target = player?.let { p ->
+            plots.minByOrNull { plot ->
+                GardenPlotsLogic.area(plot)?.let { area ->
+                    val dx = area.centerX - p.x
+                    val dz = area.centerZ - p.z
+                    dx * dx + dz * dz
+                } ?: Double.MAX_VALUE
+            }
+        } ?: plots.first()
+        ClientFeedback.sendServerCommand(PlotsWidgetLogic.teleportCommand(target))
     }
 
     private fun shows(part: PestPart): Boolean = part.label in parts.value

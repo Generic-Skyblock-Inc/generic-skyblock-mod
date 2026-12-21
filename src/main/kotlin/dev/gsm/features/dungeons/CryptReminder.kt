@@ -18,7 +18,10 @@ internal object CryptReminder : Feature(
 ) {
     private val cryptTrigger =
         dropdown("crypt_trigger", "Remind At", CryptTrigger.entries.map { it.label }, CryptTrigger.RUN_TIME.label)
-    private val cryptDelay = slider("crypt_delay", "Run Time (seconds)", 300.0, 30.0..900.0)
+    private val cryptDelay = slider(
+        "crypt_delay", "Run Time (seconds)", 300.0, 30.0..900.0,
+        visibleWhen = { cryptTrigger.value == CryptTrigger.RUN_TIME.label },
+    )
     private val cryptMessage = text("crypt_message", "Reminder Text", DEFAULT_MESSAGE)
     private val cryptPartyChat = toggle("crypt_party_chat", "Send in Party Chat")
 

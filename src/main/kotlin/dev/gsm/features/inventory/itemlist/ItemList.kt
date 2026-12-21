@@ -15,6 +15,7 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.inventory.ContainerSearch
+import dev.gsm.features.inventory.PetExtrasLogic
 import dev.gsm.features.inventory.WikiLookupLogic
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
@@ -90,16 +91,16 @@ internal object ItemList : Feature(
     "item_list", "Item List", "browse recipes and usages, drag its left edge to resize", Category.INVENTORY,
     defaultEnabled = true,
 ) {
-    private val toggleKey = keybind("toggle_key", "Toggle List Key", "key.keyboard.o")
-    private val recipeKey = keybind("recipe_key", "Recipe Key", "key.keyboard.r")
-    private val usageKey = keybind("usage_key", "Usage Key", "key.keyboard.u")
-    private val favouriteKey = keybind("favourite_key", "Favourite Key", "key.keyboard.f")
-    private val maxColumns = slider(
-        "columns", "Max Columns", 14.0, ItemListLogic.MIN_COLUMNS.toDouble()..ItemListLogic.MAX_COLUMNS.toDouble(),
-    )
-    private val sort = dropdown("sort", "Sort", ItemSort.entries.map { it.label }, ItemSort.NAME.label)
-    private val reverseSort = toggle("reverse_sort", "Reverse Sort")
-    private val searchLore = toggle("search_lore", "Search Lore", true)
+    private val toggleKey = group("Keybinds") { keybind("toggle_key", "Toggle List Key", "key.keyboard.o") }
+    private val recipeKey = group("Keybinds") { keybind("recipe_key", "Recipe Key", "key.keyboard.r") }
+    private val usageKey = group("Keybinds") { keybind("usage_key", "Usage Key", "key.keyboard.u") }
+    private val favouriteKey = group("Keybinds") { keybind("favourite_key", "Favourite Key", "key.keyboard.f") }
+    private val maxColumns = group("Layout & Search") {
+        slider("columns", "Max Columns", 14.0, ItemListLogic.MIN_COLUMNS.toDouble()..ItemListLogic.MAX_COLUMNS.toDouble())
+    }
+    private val sort = group("Layout & Search") { dropdown("sort", "Sort", ItemSort.entries.map { it.label }, ItemSort.NAME.label) }
+    private val reverseSort = group("Layout & Search") { toggle("reverse_sort", "Reverse Sort") }
+    private val searchLore = group("Layout & Search") { toggle("search_lore", "Search Lore", true) }
 
     private val logger = LoggerFactory.getLogger(ItemList::class.java)
     private val lazyFavouritesStore = lazy {
@@ -176,7 +177,12 @@ internal object ItemList : Feature(
     }
 
     fun handleKey(
-        event: KeyEvent, listShown: Boolean, allowToggle: Boolean = true, hoveredItem: (Int, Int) -> String?, open: (RecipeQuery) -> Unit,
+        event: KeyEvent,
+        listShown: Boolean,
+        allowToggle: Boolean = true,
+        allowFavourite: Boolean = true,
+        hoveredItem: (Int, Int) -> String?,
+        open: (RecipeQuery) -> Unit,
     ): Boolean {
         val action = key(event) ?: return false
         val client = Minecraft.getInstance()
@@ -193,7 +199,11 @@ internal object ItemList : Feature(
                 val id = sidebarItem ?: hoveredItem(x, y) ?: return false
                 open(RecipeQuery(id, if (action == ItemListKey.RECIPE) RecipeMode.RECIPES else RecipeMode.USAGES))
             }
-            ItemListKey.FAVOURITE -> toggleFavourite(sidebarItem ?: hoveredItem(x, y) ?: return false)
+            ItemListKey.FAVOURITE -> {
+                val id = sidebarItem ?: if (allowFavourite) hoveredItem(x, y) else null
+                if (id == null) return false
+                toggleFavourite(id)
+            }
         }
         return true
     }
@@ -343,7 +353,8 @@ internal object ItemList : Feature(
             }
         }
         val covered = ContainerOverlays.isCovered(screen)
-        val handled = handleKey(event.key, listShown, !covered, { x, y ->
+        val allowFavourite = !PetExtrasLogic.isPetsMenu(screen.title.string)
+        val handled = handleKey(event.key, listShown, !covered, allowFavourite, { x, y ->
             val stack = hoveredStack(screen, x, y)
             val index = NeuRepo.index
             if (stack == null || index == null) null else SkyBlockItemUtil.metadata(stack).let { RecipeLookup.resolve(index, it.marketId, it.id) }

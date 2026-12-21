@@ -42,13 +42,17 @@ internal object CraftHelper : Feature(
 ) {
     private const val REFRESH_TICKS = 10
 
-    private val display = hud("hud", "Craft Helper", HudBounds(x = 8f, y = 8f))
-    private val countSacks = toggle("count_sacks", "Count Sacks", true).describedAs("requires sacks")
-    private val countStorage = toggle("count_storage", "Count Storage", true).describedAs("requires storage overlay")
-    private val quickSet = toggle("quick_set", "Quick Set Hotkey", true).describedAs("press H over a craftable item in a menu to track it")
-    private val hideCompleted = toggle("hide_completed", "Hide Completed Materials")
-    private val showParentAmount = toggle("show_parent_amount", "Show Intermediate Craft Amounts", true)
-    private val maxRows = slider("max_rows", "Max Rows", 10.0, 1.0..30.0)
+    private val display = group("HUD") { hud("hud", "Craft Helper", HudBounds(x = 8f, y = 8f)) }
+    private val countSacks = group("Inventory Sources") { toggle("count_sacks", "Count Sacks", true).describedAs("requires sacks") }
+    private val countStorage = group("Inventory Sources") {
+        toggle("count_storage", "Count Storage", true).describedAs("requires storage overlay")
+    }
+    private val hideCompleted = group("Display") { toggle("hide_completed", "Hide Completed Materials") }
+    private val showParentAmount = group("Display") { toggle("show_parent_amount", "Show Intermediate Craft Amounts", true) }
+    private val maxRows = group("Display") { slider("max_rows", "Max Rows", 10.0, 1.0..30.0) }
+    private val quickSet = group("Display") {
+        toggle("quick_set", "Quick Set Hotkey", true).describedAs("press H over a craftable item in a menu to track it")
+    }
 
     private val logger = LoggerFactory.getLogger(CraftHelper::class.java)
     private val store by lazy {

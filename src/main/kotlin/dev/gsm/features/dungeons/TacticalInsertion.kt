@@ -14,8 +14,8 @@ internal object TacticalInsertion : Feature(
     "tactical_insertion", "Tactical Insertion", "marks the block you teleport back to", Category.DUNGEONS,
     islands = emptySet(), defaultEnabled = true,
 ) {
-    private val startBox = toggle("tac_start_box", "Mark Start Block")
-    private val startBoxColor = color("tac_box_color", "Start Block Color", 0xFF55FFFF.toInt())
+    private val startBox = toggle("tac_start_box", "Mark Start Block", true)
+    private val startBoxColor = color("tac_box_color", "Start Block Color", 0xFF55FFFF.toInt(), visibleWhen = { startBox.value })
 
     private const val FILL_ALPHA = 0x40
 

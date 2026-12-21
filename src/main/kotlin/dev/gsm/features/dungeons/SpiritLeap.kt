@@ -61,16 +61,17 @@ internal object SpiritLeap : Feature(
     private const val BADGE_SIZE = 12
 
     private val announce = toggle("party_chat", "Announce in Party Chat")
-    private val announceMessage = text("party_message", "Party Message", SpiritLeapLogic.DEFAULT_LEAP_MESSAGE)
+    private val announceMessage = text("party_message", "Party Message", SpiritLeapLogic.DEFAULT_LEAP_MESSAGE, visibleWhen = { announce.value })
         .describedAs("{name} is the player")
     private val keepVanilla = toggle("vanilla_menu", "Keep Vanilla Menu")
-    private val showDoorOpener = toggle("door_opener", "Mark Last Door Opener", true)
-    private val showRoomName = toggle("show_room_name", "Show Teammate Room", true)
-    private val leapCounterHud = hud("leap_counter_hud", "Leap Counter", HudBounds(x = 8f, y = 290f), listOf("Leaps: 6"))
+    private val showDoorOpener = toggle("door_opener", "Mark Last Door Opener", true, visibleWhen = { !keepVanilla.value })
+    private val showRoomName = toggle("show_room_name", "Show Teammate Room", true, visibleWhen = { !keepVanilla.value })
+    private val showLeapCounter = toggle("show_leap_counter", "Leap Counter HUD", true)
+    private val leapCounterHud = hud("leap_counter_hud", "Leap Counter", HudBounds(x = 8f, y = 290f), listOf("Leaps: 6"), toggle = showLeapCounter)
     private val mapLeap = toggle("map_leap", "Click Teammates on the Map to Leap", true)
-    private val layoutMode = dropdown("layout", "Layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label)
+    private val layoutMode = dropdown("layout", "Layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label, visibleWhen = { !keepVanilla.value })
     private val sortMode = dropdown("sort", "Sort Order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
-    private val customOrder = text("custom_order", "Custom Order", "a b m h t")
+    private val customOrder = text("custom_order", "Custom Order", "a b m h t", visibleWhen = { sortMode.value == LeapSort.CUSTOM.label })
         .describedAs("player names or classes in order")
     private val slotKeys = (1..4).map { slot ->
         group("Keybinds") { keybind("slot_$slot", "Slot $slot", "key.keyboard.$slot") }

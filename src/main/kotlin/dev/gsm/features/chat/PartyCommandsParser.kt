@@ -12,6 +12,13 @@ internal object PartyCommandsParser {
         FPS("fps", "fps"),
         HELP("help", "help"),
         FISHING_STATS("since, streak, sc, drop", "since", "streak", "sc", "drop"),
+        LEADER(
+            "warp, pt, allinv, f1-f7, m1-m7, t1-t5, tps",
+            "warp", "w", "pt", "transfer", "allinv", "tps",
+            "f1", "f2", "f3", "f4", "f5", "f6", "f7",
+            "m1", "m2", "m3", "m4", "m5", "m6", "m7",
+            "t1", "t2", "t3", "t4", "t5",
+        ),
     }
 
     sealed interface Action {
@@ -21,6 +28,11 @@ internal object PartyCommandsParser {
         data object Fps : Action
         data object Help : Action
         data class FishingStat(val kind: String) : Action
+        data object Warp : Action
+        data class Transfer(val target: String) : Action
+        data object AllInvite : Action
+        data class JoinInstance(val instance: String) : Action
+        data object Tps : Action
     }
 
     data class Request(val sender: String, val kind: Kind, val action: Action)
@@ -28,6 +40,16 @@ internal object PartyCommandsParser {
     private val party = Regex("""Party > (?:\[[^]]*]\s*)?(\w{1,16})(?: [ቾ⚒])?: ?(.+)""")
     private val username = Regex("""\w{1,16}""")
     private val aliases = Kind.entries.flatMap { kind -> kind.aliases.map { it to kind } }.toMap()
+    private val instances = buildMap {
+        val floors = listOf("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN")
+        floors.forEachIndexed { index, floor ->
+            put("f${index + 1}", "CATACOMBS_FLOOR_$floor")
+            put("m${index + 1}", "MASTER_CATACOMBS_FLOOR_$floor")
+        }
+        listOf("NORMAL", "HOT", "BURNING", "FIERY", "INFERNAL").forEachIndexed { index, tier ->
+            put("t${index + 1}", "KUUDRA_$tier")
+        }
+    }
     private const val MEMBER = """(?:\[[^]]+]\s*)?(\w{1,16})(?: [ቾ⚒])?"""
     private val partyReset = Regex(listOf(
         """You (?:left|have left) the party[.!]""",
@@ -48,14 +70,16 @@ internal object PartyCommandsParser {
         return Message(match.groupValues[1], match.groupValues[2])
     }
 
-    fun request(message: Message, prefix: String, ownName: String): Request? {
-        if (message.sender.equals(ownName, ignoreCase = true) || !username.matches(message.sender)) return null
+    fun request(message: Message, prefix: String, ownName: String, allowLeaderCommands: Boolean = false): Request? {
+        if (!username.matches(message.sender)) return null
         if (prefix.isEmpty() || prefix.any { it.isWhitespace() || invalidCommandCharacter(it) }) return null
         if (message.body.any(::invalidCommandCharacter) || !message.body.startsWith(prefix)) return null
         val command = message.body.removePrefix(prefix).trim()
         val alias = command.substringBefore(' ').lowercase()
         val argument = command.substringAfter(' ', "").trim()
         val kind = aliases[alias] ?: return null
+        if (message.sender.equals(ownName, ignoreCase = true) && kind != Kind.DOWNTIME) return null
+        if (kind == Kind.LEADER && !allowLeaderCommands) return null
         if (argument.isNotEmpty() && kind != Kind.DOWNTIME) return null
         val action = when (kind) {
             Kind.DOWNTIME -> Action.Downtime(argument)
@@ -64,6 +88,13 @@ internal object PartyCommandsParser {
             Kind.FPS -> Action.Fps
             Kind.HELP -> Action.Help
             Kind.FISHING_STATS -> Action.FishingStat(alias)
+            Kind.LEADER -> when (alias) {
+                "warp", "w" -> Action.Warp
+                "pt", "transfer" -> Action.Transfer(message.sender)
+                "allinv" -> Action.AllInvite
+                "tps" -> Action.Tps
+                else -> instances[alias]?.let(Action::JoinInstance) ?: return null
+            }
         }
         return Request(message.sender, kind, action)
     }

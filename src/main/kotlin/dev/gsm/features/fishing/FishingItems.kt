@@ -27,7 +27,8 @@ internal object FishingItems : Feature("fishing_items", "Fishing Slot Text", "fi
     private val rodParts = group("Slot Text") { toggle("rod_parts", "Rod Parts", true) }
     private val trashBooks = group("Highlights") { toggle("trash_books", "Trash Enchanted Books") }
     private val trashBookNames = group("Highlights") {
-        text("trash_book_names", "Trash Book Names", "Corruption I").describedAs("comma separated, like Corruption I,Frail VI")
+        text("trash_book_names", "Trash Book Names", "Corruption I") { trashBooks.value }
+            .describedAs("comma separated, like Corruption I,Frail VI")
     }
     private val katWrongPets = group("Highlights") {
         toggle("kat_wrong_pets", "Wrong Pets at Kat", true).describedAs("epic megalodon")

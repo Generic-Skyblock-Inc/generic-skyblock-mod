@@ -26,9 +26,12 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.drawCenteredSlotLabel
 import dev.gsm.util.formatSecondsTenths
+import dev.gsm.util.formatShortDuration
 import dev.gsm.util.nowMs
+import dev.gsm.util.parseDurationMillis
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
 import dev.gsm.util.stripFormatting
@@ -62,6 +65,9 @@ internal object ItemCooldowns : Feature(
     private val abilityTimers = group("Items") {
         toggle("ability_timers", "Item Ability Timers", true).describedAs("general item ability cooldowns on the hud")
     }
+    private val minCooldownSeconds = group("Items") {
+        slider("min_cooldown_seconds", "Min Cooldown (s)", 0.0, 0.0..15.0) { abilityTimers.value }
+    }
     private val gyroCooldown = group("Items") { toggle("gyro_timer", "Gyrokinetic Wand Cooldown", true) }
     private val ragnarockTimer = group("Items") {
         toggle("ragnarock_timer", "Ragnarock Timer", true).describedAs("cast and strength buff time")
@@ -73,22 +79,33 @@ internal object ItemCooldowns : Feature(
     private val display = hud(
         "hud", "Item Cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT),
         listOf("instant transmission: 2.4s"),
+        onToggle = { on ->
+            if (separateHuds.value) {
+                abilityTimers.value = on
+            } else {
+                abilityTimers.value = on
+                ragnarockTimer.value = on
+                gyroCooldown.value = on
+                tacticalInsertionTimer.value = on
+                breakerCharges.value = on
+            }
+        },
     ) { if (separateHuds.value) abilityTimers.value else anyHudTimerEnabled() }
     private val ragnarockHud = group("Items") {
         hud("ragnarock_hud", "Ragnarock Timer", HudBounds(x = -8f, y = 160f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("ragnarock: casting 2.4s")) { separateHuds.value && ragnarockTimer.value }
+            listOf("ragnarock: casting 2.4s"), toggle = ragnarockTimer, visibleWhen = { separateHuds.value })
     }
     private val gyroHud = group("Items") {
         hud("gyro_hud", "Gyrokinetic Wand", HudBounds(x = -8f, y = 176f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("gyro: 18.3s")) { separateHuds.value && gyroCooldown.value }
+            listOf("gyro: 18.3s"), toggle = gyroCooldown, visibleWhen = { separateHuds.value })
     }
     private val tacHud = group("Items") {
         hud("tac_hud", "Tactical Insertion", HudBounds(x = -8f, y = 192f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("tac: 2.1s")) { separateHuds.value && tacticalInsertionTimer.value }
+            listOf("tac: 2.1s"), toggle = tacticalInsertionTimer, visibleWhen = { separateHuds.value })
     }
     private val breakerHud = group("Items") {
         hud("breaker_hud", "Dungeonbreaker", HudBounds(x = -8f, y = 208f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("breaker: 14/20 full in 3s")) { separateHuds.value && breakerCharges.value }
+            listOf("breaker: 14/20 full in 3s"), toggle = breakerCharges, visibleWhen = { separateHuds.value })
     }
     private val tracker = AbilityCooldownTracker()
     private val parsedAbilities = WeakHashMap<ItemStack, ParsedAbilities>()
@@ -97,7 +114,7 @@ internal object ItemCooldowns : Feature(
     private var breakerScanTick = 0L
 
     init {
-        GyroCooldown.trackWhile { enabled && gyroCooldown.value }
+        GyroCooldown.trackWhile { enabled && (gyroCooldown.value || slotOverlay.value) }
         RagnarockCast.trackWhile { enabled && ragnarockTimer.value }
         TacticalInsertionTeleport.trackWhile { enabled && tacticalInsertionTimer.value }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -133,7 +150,12 @@ internal object ItemCooldowns : Feature(
         }
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events) { event ->
             if (shownStyle() != SlotCooldownStyle.RED_AND_GREEN) return@listen
-            forEachSlotOnCooldown(event.screen) { slot, cooldown -> drawBackground(event.graphics, slot.x, slot.y, cooldown) }
+            val now = nowMs()
+            for (slot in event.screen.menu.slots) {
+                if (!slot.isActive || !slot.hasItem()) continue
+                val cooldown = slotCooldown(slot.item, now) ?: continue
+                drawBackground(event.graphics, slot.x, slot.y, cooldown)
+            }
         }
         listen<ContainerRenderEvent>(GsmMod.events) { event ->
             val style = shownStyle() ?: return@listen
@@ -182,7 +204,10 @@ internal object ItemCooldowns : Feature(
             if (tacticalInsertionTimer.value) tacCurrentLine()?.let(::add)
         }
         if (abilityTimers.value) {
-            tracker.active(nowMs()).forEach { (ability, remaining) -> add(cooldownLine(ability.name.lowercase(Locale.ROOT), remaining)) }
+            val minMs = (minCooldownSeconds.value * 1_000.0).roundToLong()
+            tracker.active(nowMs()).forEach { (ability, remaining) ->
+                if (ability.cooldownMs >= minMs) add(cooldownLine(ability.name.lowercase(Locale.ROOT), remaining))
+            }
         }
         if (!separateHuds.value && breakerCharges.value) breakerCurrentLine()?.let(::add)
     }
@@ -197,7 +222,14 @@ internal object ItemCooldowns : Feature(
         if (!separateHuds.value && breakerCharges.value) add(breakerLine(BreakerCharges(14, 20)))
     }
 
-    private fun cooldownLine(label: String, remainingMs: Long): HudLine = HudText.line(label, formatSecondsTenths(remainingMs), HudText.WARN)
+    private fun cooldownLine(label: String, remainingMs: Long): HudLine {
+        val text = if (remainingMs >= MINUTE_MS) {
+            formatShortDuration((remainingMs + 999) / 1000, ShortTimeUnit.MINUTES)
+        } else {
+            formatSecondsTenths(remainingMs)
+        }
+        return HudText.line(label, text, HudText.WARN)
+    }
 
     private fun ragnarockLine(phase: RagnarockTracker.Phase, remainingTicks: Long): HudLine {
         val remaining = formatSecondsTenths(remainingTicks * MS_PER_TICK)
@@ -268,13 +300,12 @@ internal object ItemCooldowns : Feature(
     }
 
     private fun gyroSlotCooldown(): SlotCooldown? {
-        if (!gyroCooldown.value) return null
         val remainingTicks = GyroCooldown.remainingTicks() ?: return SlotCooldown.Ready
         return SlotCooldown.Active(remainingTicks * MS_PER_TICK, GyroCooldown.remainingFraction())
     }
 
     private fun anyOnCooldown(now: Long): Boolean =
-        tracker.anyActive(now) || (gyroCooldown.value && GyroCooldown.remainingTicks() != null)
+        tracker.anyActive(now) || GyroCooldown.remainingTicks() != null
 
     private inline fun forEachSlotOnCooldown(screen: AbstractContainerScreen<*>, draw: (Slot, SlotCooldown.Active) -> Unit) {
         val now = nowMs()
@@ -317,6 +348,7 @@ internal object ItemCooldowns : Feature(
     private val ON_COOLDOWN_COLOR = ColorUtil.withAlpha(0xFF5555, 0xB0)
     private val READY_COLOR = ColorUtil.withAlpha(0x55FF55, 0xB0)
     private const val MS_PER_TICK = 50L
+    private const val MINUTE_MS = 60_000L
     private const val BREAKER_SCAN_INTERVAL = 10L
     private const val RAGNAROCK_LABEL = "ragnarock"
     private const val GYRO_LABEL = "gyro"
@@ -359,10 +391,10 @@ internal object AbilityParser {
     private const val RIGHT_CLICK = "RIGHT CLICK"
     private const val SNEAK = "SNEAK"
     private val header = Regex("""^(?:Item )?Ability: (.+?)\s+((?:SNEAK )?(?:RIGHT|LEFT) CLICK|SNEAK)$""")
-    private val cooldownLine = Regex("""^Cooldown: ([\d.]+)s$""")
+    private val cooldownLine = Regex("""^Cooldown:\s*(.+?)\.?$""")
     private val manaCostLine = Regex("""^Mana Cost: [\d,]+""")
     private val manaUse = Regex("""-[\d,]+ Mana \(([^()]+)\)""")
-    private val chatCooldown = Regex("""This ability is on cooldown for ([\d.]+)s\.?""")
+    private val chatCooldown = Regex("""^This ability is on cooldown for (.+?)\.?$""")
 
     fun abilities(lore: List<String>): List<Ability> {
         if (lore.isEmpty()) return emptyList()
@@ -390,7 +422,7 @@ internal object AbilityParser {
             if (name == null) continue
             if (manaCostLine.containsMatchIn(line)) mana = true
             cooldownLine.matchEntire(line)?.let { match ->
-                cooldown = match.groupValues[1].toDoubleOrNull()?.let { (it * 1000).toLong() }
+                parseDurationMillis(match.groupValues[1])?.let { cooldown = it }
             }
         }
         flush()
@@ -400,7 +432,7 @@ internal object AbilityParser {
     fun manaAbility(actionbar: String): String? = manaUse.find(stripFormatting(actionbar))?.groupValues?.get(1)
 
     fun cooldownRemaining(line: String): Long? =
-        chatCooldown.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.toDoubleOrNull()?.let { (it * 1000).toLong() }
+        chatCooldown.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.let(::parseDurationMillis)
 }
 
 internal class AbilityCooldownTracker {

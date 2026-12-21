@@ -83,6 +83,13 @@ internal object Sacks : Feature(
         HudManager.registerLineHud(this, display, title = "Sacks", preview = ::previewLines, lines = ::hudLines)
     }
 
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) {
+            profiles.tab(GsmMod.skyBlock.tabLines)?.let(::changeProfile)
+            ensureLoaded()
+        }
+    }
+
     override fun onDisable() = flush()
 
     fun storedItems(): Map<String, SackItem> = if (enabled && ensureLoaded()) contents.items else emptyMap()

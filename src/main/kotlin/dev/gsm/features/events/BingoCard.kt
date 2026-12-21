@@ -36,11 +36,13 @@ internal object BingoCard : Feature(
     "bingo_card", "Bingo Card", "tracks goals from your bingo card", Category.EVENTS,
     defaultEnabled = true,
 ) {
+    private val showHud = toggle("show_hud", "Bingo Card HUD", true)
     private val cardHud = hud(
         "card_hud", "Bingo Card", HudBounds(x = 8f, y = 8f),
         listOf("personal: 7/20 done", " Lucky Looter: Gain Magic Find", "community", " Operation: Ore: top 2.5%"),
+        toggle = showHud,
     )
-    private val showDone = toggle("show_done", "Show Done Goals")
+    private val showDone = toggle("show_done", "Show Done Goals", visibleWhen = showHud::value)
     private val goalTips = toggle("goal_tips", "Goal Guides in Tooltips", true)
     private val difficultyColors = toggle("difficulty_colors", "Difficulty Colors on the Card", true)
 
@@ -78,6 +80,10 @@ internal object BingoCard : Feature(
             clearScreen()
         }
         HudManager.registerLineHud(this, cardHud, title = "Bingo Card", preview = ::previewLines, lines = ::hudLines)
+    }
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) profiles.tab(GsmMod.skyBlock.tabLines)?.let(::observeProfile)
     }
 
     override fun onDisable() = clearScreen()

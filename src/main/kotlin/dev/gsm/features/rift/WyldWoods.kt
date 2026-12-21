@@ -33,7 +33,7 @@ internal object WyldWoods : Feature(
     private val larvas = toggle("larva_highlight", "Larva Highlight", true)
     private val odonatas = toggle("odonata_highlight", "Odonata Highlight", true)
     private val shyWarning = toggle("shy_warning", "Shy Crux Warning", true)
-    private val wyldColor = color("wyld_color", "Highlight Color", 0xFFFFAA00.toInt())
+    private val wyldColor = color("wyld_color", "Highlight Color", 0xFFFFAA00.toInt(), visibleWhen = { larvas.value || odonatas.value })
 
     private var shyNearby = false
     private var ticks = 0

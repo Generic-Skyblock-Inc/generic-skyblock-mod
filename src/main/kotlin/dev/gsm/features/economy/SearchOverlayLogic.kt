@@ -1,5 +1,6 @@
 package dev.gsm.features.economy
 
+import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.util.JsonStore
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
@@ -119,19 +120,29 @@ internal object SearchOverlayLogic {
 
     fun normalizeQuery(query: String): String = whitespace.replace(query.trim(), " ")
 
-    fun nameForId(id: String, location: SearchLocation): String? {
-        if (':' in id || id.isBlank()) return null
+    fun nameForId(id: String, location: SearchLocation, repo: NeuRepoIndex? = null): String? {
+        if (id.isBlank()) return null
         val base = id.replace(tieredSuffix, "")
+        if (base.startsWith("ENCHANTMENT_")) {
+            return enchantmentName(base.removePrefix("ENCHANTMENT_"), location)?.takeIf(String::isNotEmpty)
+        }
+        repoName(id, repo)?.let { return it }
+        if (':' in id) return null
         return when {
-            base.startsWith("ENCHANTMENT_") -> enchantmentName(base.removePrefix("ENCHANTMENT_"), location)
             base.startsWith("ESSENCE_") -> "${words(base.removePrefix("ESSENCE_"))} Essence"
             base.startsWith("SHARD_") -> "${words(base.removePrefix("SHARD_"))} Shard"
             else -> words(base)
         }?.takeIf(String::isNotEmpty)
     }
 
-    fun itemNames(ids: Collection<String>, location: SearchLocation): List<String> =
-        ids.mapNotNullTo(HashSet()) { nameForId(it, location) }.sorted()
+    fun itemNames(ids: Collection<String>, location: SearchLocation, repo: NeuRepoIndex? = null): List<String> =
+        ids.mapNotNullTo(HashSet()) { nameForId(it, location, repo) }.sorted()
+
+    private fun repoName(id: String, repo: NeuRepoIndex?): String? {
+        if (repo == null) return null
+        val item = repo.item(id) ?: if (':' in id) repo.item(id.replace(':', '-')) else null
+        return item?.displayName?.let(ItemValueNames::cleanName)?.takeIf(String::isNotEmpty)
+    }
 
     fun suggestions(query: String, names: Collection<String>, limit: Int): List<String> {
         val needle = normalizeQuery(query).lowercase()

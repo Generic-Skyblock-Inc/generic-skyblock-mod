@@ -50,15 +50,8 @@ internal object PlotsWidget : Feature(
     private var currentPlot: GardenParsers.PlotPests? = null
 
     init {
-        listen<ScoreboardUpdateEvent>(GsmMod.events) { event ->
-            currentPlot = GardenParsers.currentPlot(event.lines)
-            counts.observe(currentPlot, infested())
-        }
-        listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            val pests = GardenParsers.pests(event.lines)
-            if (pests.alive == 0) tabPlots = emptyList() else pests.plots?.let { tabPlots = it }
-            counts.observe(currentPlot, tabPlots)
-        }
+        listen<ScoreboardUpdateEvent>(GsmMod.events) { observeScoreboard(it.lines) }
+        listen<TabListUpdateEvent>(GsmMod.events) { observeTab(it.lines) }
         listen<ContainerRenderEvent>(GsmMod.events) { event -> if (shows(GardenPlotsPart.PLOT_MAP)) render(event) }
         listen<WorldRenderEvent>(GsmMod.events) { event -> if (shows(GardenPlotsPart.PLOT_BORDER)) renderBorder(event) }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
@@ -74,7 +67,24 @@ internal object PlotsWidget : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
     }
 
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island !in islands) return
+        observeTab(GsmMod.skyBlock.tabLines)
+        observeScoreboard(GsmMod.skyBlock.scoreboardLines)
+    }
+
     override fun onDisable() = clear()
+
+    private fun observeScoreboard(lines: List<String>) {
+        currentPlot = GardenParsers.currentPlot(lines)
+        counts.observe(currentPlot, infested())
+    }
+
+    private fun observeTab(lines: List<String>) {
+        val pests = GardenParsers.pests(lines)
+        if (pests.alive == 0) tabPlots = emptyList() else pests.plots?.let { tabPlots = it }
+        counts.observe(currentPlot, tabPlots)
+    }
 
     internal fun knownPests(plot: String): Int? = counts.known[PlotsWidgetLogic.normalize(plot)]
 

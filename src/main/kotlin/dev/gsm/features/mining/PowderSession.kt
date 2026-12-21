@@ -70,11 +70,13 @@ internal object PowderSession : Feature(
         val now = nowMs()
         return buildList {
             for (type in Powder.entries) {
-                val gain = formatCoins(powder.gained(type).toDouble())
+                val gained = powder.gained(type)
+                if (gained <= 0L) continue
+                val gain = formatCoins(gained.toDouble())
                 val rate = powder.hourlyRate(type, now)?.let { "${formatCoins(it)}/hr" } ?: "-"
                 add(powderLine(type, gain, rate))
             }
-            add(HudText.line("Chests opened", powder.chestsOpened.toString()))
+            if (powder.chestsOpened > 0L || isEmpty()) add(HudText.line("Chests opened", powder.chestsOpened.toString()))
             if (chestRewards.chests == 0L) return@buildList
             for (type in Powder.entries) {
                 val each = chestRewards.perChest(type)?.takeIf { it > 0 } ?: continue

@@ -12,10 +12,14 @@ import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.JsonFiles
+import dev.gsm.util.drawFittedSlotBadge
 import dev.gsm.util.highlightSlot
+import dev.gsm.util.slotScreenX
+import dev.gsm.util.slotScreenY
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.ContainerInput
@@ -32,7 +36,7 @@ internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift cli
         keybind("swap_key", "Swap Key").describedAs("swaps the hovered slot with the hotbar slot below it")
     }
     private val lastColumnSlot = group("Hotbar Swap") {
-        slider("last_column_slot", "Hotbar Slot for the Last Column", DEFAULT_LAST_COLUMN_SLOT, 1.0..8.0)
+        slider("last_column_slot", "Hotbar Slot for the Last Column", DEFAULT_LAST_COLUMN_SLOT, 1.0..8.0, visibleWhen = { swapKey.value.isNotEmpty() })
     }
     private val store by lazy { SlotBindingStore(with(GsmPaths.default) { resolveFile(slotBindingsFile) }) }
     private val logger = LoggerFactory.getLogger(SlotBinding::class.java)
@@ -58,11 +62,27 @@ internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift cli
                 }
             }
         }
+        listen<ContainerRenderEvent>(GsmMod.events) { event ->
+            if (event.screen !is InventoryScreen) return@listen
+            val inventory = Minecraft.getInstance().player?.inventory ?: return@listen
+            val bindings = store.bindings
+            if (bindings.isEmpty()) return@listen
+            val color = boundColor.value or OPAQUE
+            for (slot in event.screen.menu.slots) {
+                if (!slot.isActive) continue
+                val index = slot.inventoryIndex(inventory) ?: continue
+                val hotbar = bindings[index] ?: continue
+                drawFittedSlotBadge(
+                    event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot),
+                    (hotbar + 1).toString(), color, BADGE_SCALE, topLeft = true,
+                )
+            }
+        }
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             pending = null
             if (screen !is InventoryScreen) return@register
             ScreenMouseEvents.allowMouseClick(screen).register { _, click ->
-                if (!enabled || click.button() != InputConstants.MOUSE_BUTTON_LEFT || !click.hasShiftDown()) return@register true
+                if (!enabled || !GsmMod.skyBlock.inSkyBlock || click.button() != InputConstants.MOUSE_BUTTON_LEFT || !click.hasShiftDown()) return@register true
                 val player = client.player ?: return@register true
                 if (!screen.menu.carried.isEmpty) return@register true
                 val index = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.inventoryIndex(player.inventory)
@@ -140,6 +160,13 @@ internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift cli
         }
     }
 
+    internal fun isBoundSwap(screen: AbstractContainerScreen<*>?, slot: Slot?, button: Int): Boolean {
+        if (!enabled || screen !is InventoryScreen || slot == null || !SlotBindingLogic.isHotbar(button)) return false
+        val inventory = Minecraft.getInstance().player?.inventory ?: return false
+        val index = slot.inventoryIndex(inventory) ?: return false
+        return store.bindings[index] == button
+    }
+
     private fun swap(screen: InventoryScreen, swap: SlotBindingLogic.Swap): Boolean {
         val client = Minecraft.getInstance()
         val player = client.player ?: return false
@@ -153,6 +180,8 @@ internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift cli
 
     private const val DEFAULT_LAST_COLUMN_SLOT = 8.0
     private const val PENDING_COLOR = 0xFFFFFFFF.toInt()
+    private const val OPAQUE = 0xFF000000.toInt()
+    private const val BADGE_SCALE = 0.65f
     private const val STRONG_ALPHA = 0x60
     private const val FAINT_ALPHA = 0x24
 }

@@ -34,25 +34,25 @@ internal object Commissions : Feature(
     "commission_waypoints", "Commissions", "commission hud and waypoints", Category.MINING, glaciteIslands, defaultEnabled = true,
 ) {
     private val showHud = group(HUD) { toggle("show_commissions", "Show Commissions") }
-    private val hideDoneInHud = group(HUD) { toggle("hide_done_commissions", "Hide Done Commissions") }
+    private val hideDoneInHud = group(HUD) { toggle("hide_done_commissions", "Hide Done Commissions", visibleWhen = { showHud.value }) }
     private val hud = group(HUD) {
         hud("commissions", "Commissions", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("Titanium Miner: 62%", "Glacite Walker Slayer: DONE"))
+            listOf("Titanium Miner: 62%", "Glacite Walker Slayer: DONE"), toggle = showHud)
     }
     private val dwarven = group(SHOW) { toggle("dwarven", "Dwarven Mines", true) }
     private val glacite = group(SHOW) { toggle("glacite", "Glacite Tunnels", true) }
     private val emissaries = group(SHOW) {
-        toggle("emissaries", "Emissaries After Completing a Commission", true)
+        toggle("emissaries", "Emissaries After Completing a Commission", true, visibleWhen = { dwarven.value })
     }
     private val hideEmissariesWithPigeon = group(SHOW) {
-        toggle("hide_emissaries_with_pigeon", "Hide Emissaries with Royal Pigeon", true)
+        toggle("hide_emissaries_with_pigeon", "Hide Emissaries with Royal Pigeon", true, visibleWhen = { dwarven.value && emissaries.value })
     }
-    private val baseCamp = group(SHOW) { toggle("base_camp", "Base Camp", true) }
-    private val beacon = group(LOOK) { toggle("beacon", "Beacon Line", true) }
+    private val baseCamp = group(SHOW) { toggle("base_camp", "Base Camp", true, visibleWhen = { glacite.value }) }
+    private val beacon = group(LOOK) { toggle("beacon", "Beacon Line", true, visibleWhen = { dwarven.value || glacite.value }) }
     private val highlightMobs = group(MOBS) {
         toggle("highlight_mobs", "Highlight Commission Mobs")
     }
-    private val mobColor = group(MOBS) { color("mob_color", "Mob Color", 0xFFFFFF55.toInt()) }
+    private val mobColor = group(MOBS) { color("mob_color", "Mob Color", 0xFFFFFF55.toInt(), visibleWhen = { highlightMobs.value }) }
     private val highlightDone = group(MENU) { toggle("highlight_done", "Highlight Done Commissions", true) }
     private val highlightProgress = group(MENU) { toggle("highlight_progress", "Highlight In-Progress Commissions", true) }
 

@@ -49,7 +49,8 @@ internal object RareDropPopups : Feature(
     private val showChatValue = group("Display") { toggle("show_chat_value", "Show Value in Chat") }
     private val announceInParty = group("Party") { toggle("announce_in_party", "Announce in Party") }
     private val minAnnounceValue = group("Party") {
-        slider("min_announce_value", "Minimum Announce Value", 10_000_000.0, 0.0..1_000_000_000.0)
+        slider("min_announce_value", "Minimum Announce Value", 10_000_000.0, 0.0..1_000_000_000.0, visibleWhen = { announceInParty.value })
+            .describedAs("coins, click value to type 5m, 50m, etc")
     }
 
     private data class PlayingAnimation(
@@ -75,7 +76,7 @@ internal object RareDropPopups : Feature(
             }
         }
         listen<HudRenderEvent>(GsmMod.events) { event -> renderLine(event.graphics) }
-        listen<WorldChangeEvent>(GsmMod.events) { clear() }
+        GsmMod.events.subscribe<WorldChangeEvent> { clear() }
     }
 
     override fun onDisable() {

@@ -31,13 +31,13 @@ internal object MarketOverlay : Feature(
 
     private val highlightAhDeals = group("Auctions") { toggle("highlight_ah_deals", "Highlight Auction Deals", true) }
     private val underpricedThresholdPct = group("Auctions") {
-        slider("underpriced_threshold_pct", "Underpriced Threshold (%)", 10.0, 5.0..50.0)
+        slider("underpriced_threshold_pct", "Underpriced Threshold (%)", 10.0, 5.0..50.0, visibleWhen = { highlightAhDeals.value })
     }
     private val overpricedThresholdPct = group("Auctions") {
-        slider("overpriced_threshold_pct", "Overpriced Threshold (%)", 20.0, 10.0..100.0)
+        slider("overpriced_threshold_pct", "Overpriced Threshold (%)", 20.0, 10.0..100.0, visibleWhen = { highlightAhDeals.value })
     }
     private val highlightOrders = toggle("highlight_orders", "Highlight Order Status", true)
-    private val ownOrdersOnly = toggle("own_orders_only", "Only Your Orders")
+    private val ownOrdersOnly = toggle("own_orders_only", "Only Your Orders", visibleWhen = { highlightOrders.value })
         .describedAs("skip highlighting coop members auctions and bazaar orders")
     private val showFlipMarginTooltip = group("Tooltips") { toggle("show_flip_margin_tooltip", "Show Price Differences", true) }
     private val showStackValuesTooltip = group("Tooltips") { toggle("show_stack_values_tooltip", "Show Stack Values", true) }
@@ -47,7 +47,8 @@ internal object MarketOverlay : Feature(
             .describedAs(PRICE_TEXT_HELP)
     }
     private val showValueBreakdownTooltip = group("Tooltips") {
-        toggle("show_value_breakdown_tooltip", "Show Value Breakdown").describedAs("what each upgrade on an auction item is worth")
+        toggle("show_value_breakdown_tooltip", "Show Value Breakdown", visibleWhen = { showFlipMarginTooltip.value })
+            .describedAs("what each upgrade on an auction item is worth")
     }
     private val cache = MarketOverlayLogic.Cache()
     private var currentScreen = WeakReference<AbstractContainerScreen<*>>(null)
@@ -145,10 +146,17 @@ internal object MarketOverlay : Feature(
     private fun analysis(slot: Slot): MarketOverlayLogic.SlotAnalysis {
         val stack = slot.item
         val item = SkyBlockItemUtil.metadata(stack)
-        return cache.analysis(slot.index, item, stack.count, stack.maxStackSize) {
-            ItemValueTooltip.upgradedValue(stack, item)?.let { value ->
-                MarketOverlayLogic.ItemValue(value.coins, value.breakdown.map { (text, coins) -> MarketOverlayLogic.breakdownLine(text, coins) })
-            }
-        }
+        return cache.analysis(
+            slot.index,
+            item,
+            stack.count,
+            stack.maxStackSize,
+            upgradedValue = {
+                ItemValueTooltip.upgradedValue(stack, item)?.let { value ->
+                    MarketOverlayLogic.ItemValue(value.coins, value.breakdown.map { (text, coins) -> MarketOverlayLogic.breakdownLine(text, coins) })
+                }
+            },
+            isLiveOutdated = BazaarOrderTracker::isOutdatedOrder,
+        )
     }
 }

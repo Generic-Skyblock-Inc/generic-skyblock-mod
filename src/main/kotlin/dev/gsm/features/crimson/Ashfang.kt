@@ -41,8 +41,15 @@ internal object Ashfang : Feature(
 
     private val freezeTimer = toggle("ashfang_freeze", "Freeze Timer", true).describedAs("cryogenic blast freeze countdown")
     private val resetTimer = toggle("ashfang_reset", "Next Reset Timer", true).describedAs("counts down to the next ashfang reset")
-    private val ashfangHud =
-        hud("ashfang_hud", "Ashfang HUD", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Ashfang freeze: 2.4s", "Ashfang reset: 31.7s"))
+    private val ashfangHud = hud(
+        "ashfang_hud", "Ashfang HUD", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
+        listOf("Ashfang freeze: 2.4s", "Ashfang reset: 31.7s"),
+        onToggle = { on ->
+            freezeTimer.value = on
+            resetTimer.value = on
+        },
+        visibleWhen = { freezeTimer.value || resetTimer.value },
+    )
     private val blazingSouls = toggle("ashfang_blazing_souls", "Blazing Soul Highlight", true)
     private val gravityOrbs = toggle("ashfang_gravity_orbs", "Gravity Orb Highlight", true)
 

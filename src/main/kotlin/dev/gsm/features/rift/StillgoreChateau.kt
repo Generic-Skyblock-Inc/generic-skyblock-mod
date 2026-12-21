@@ -43,12 +43,19 @@ internal object StillgoreChateau : Feature(
     "stillgore_chateau", "Stillgore Château", "blood effigies, mania floor, low health and splatter hearts", Category.RIFT,
     setOf(SkyBlockIsland.RIFT), defaultEnabled = true,
 ) {
-    private val effigies = toggle("effigy_waypoints", "Blood Effigy Waypoints", true)
-    private val healing = toggle("healing_alert", "Low Health Alert", true)
-    private val healingThreshold = slider("healing_threshold", "Alert Below (hearts)", 4.0, 1.0..20.0)
-    private val maniaFloor = toggle("mania_floor", "Mania Floor Check", true).describedAs("shows if youre on green terracotta")
-    private val maniaHud = hud("mania_hud", "Mania Floor", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER), listOf("Mania: on green"))
-    private val splatterHearts = toggle("splatter_hearts", "Splatter Hearts", true)
+    private val effigies = group("Combat & Effigies") { toggle("effigy_waypoints", "Blood Effigy Waypoints", true) }
+    private val healing = group("Combat & Effigies") { toggle("healing_alert", "Low Health Alert", true) }
+    private val healingThreshold = group("Combat & Effigies") {
+        slider("healing_threshold", "Alert Below (hearts)", 4.0, 1.0..20.0, healing::value)
+    }
+    private val splatterHearts = group("Combat & Effigies") { toggle("splatter_hearts", "Splatter Hearts", true) }
+    private val maniaFloor = group("Mania") {
+        toggle("mania_floor", "Mania Floor Check", true).describedAs("shows if youre on green terracotta")
+    }
+    private val maniaHud = group("Mania") {
+        hud("mania_hud", "Mania Floor", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
+            listOf("Mania: on green"), toggle = maniaFloor)
+    }
 
     private val logger = LoggerFactory.getLogger("GSM Stillgore Chateau")
     private val particleTap = ParticlePacketTap(logger, "splatter heart")
@@ -73,6 +80,11 @@ internal object StillgoreChateau : Feature(
         HudManager.registerLineHud(this, maniaHud, preview = { listOf(maniaLine(safe = true)) }) {
             listOfNotNull(maniaSafe?.let(::maniaLine))
         }
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.RIFT) return
+        if (effigies.value && inChateau() && GsmMod.skyBlock.scoreboardLines.any(RiftLogic::isEffigyLine)) readEffigies()
     }
 
     override fun onDisable() = clearWorld()

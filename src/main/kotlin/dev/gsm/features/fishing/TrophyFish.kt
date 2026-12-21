@@ -28,6 +28,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
@@ -45,7 +46,8 @@ internal object TrophyFish : Feature(
         toggle("profile_counts", "Track Counts", true).describedAs("saved per profile")
     }
     private val discoveryAlert = group("Counts") {
-        toggle("discovery_alert", "Discovery Alert", true).describedAs("open odgers trophy fish menu to sync counts")
+        toggle("discovery_alert", "Discovery Alert", true) { profileCounts.value }
+            .describedAs("open odgers trophy fish menu to sync counts")
     }
     private val frogDiscoveryAlert = group("Counts") {
         toggle("frog_discovery_alert", "Trophy Frog Discovery Alert", true)
@@ -56,38 +58,40 @@ internal object TrophyFish : Feature(
     private val shareFrogDiscovery = group("Counts") {
         toggle("share_frog_discovery", "Prefill Party on Frog Discovery")
     }
-    private val compactChat = group("Counts") { toggle("compact_chat", "Compact Chat") }
+    private val compactChat = group("Counts") { toggle("compact_chat", "Compact Chat") { profileCounts.value } }
     private val rarityAlerts = group("Counts") {
         multiSelect("rarity_alerts", "Catch Alert", TrophyRarity.entries.map { it.label }, setOf(TrophyRarity.DIAMOND.label))
     }
     private val hideRepeats = group("Counts") {
-        multiSelect("hide_repeats", "Hide Repeat Catches", TrophyRarity.entries.map { it.label })
+        multiSelect("hide_repeats", "Hide Repeat Catches", TrophyRarity.entries.map { it.label }) { profileCounts.value }
     }
-    private val tooltipCounts = group("Counts") { toggle("tooltip_counts", "Caught Counts in Tooltip", true) }
-    private val showUncaught = group("Counts") { toggle("show_uncaught", "Show Uncaught Fish") }
+    private val tooltipCounts = group("Counts") { toggle("tooltip_counts", "Caught Counts in Tooltip", true) { profileCounts.value } }
+    private val showUncaught = group("Counts") { toggle("show_uncaught", "Show Uncaught Fish") { profileCounts.value } }
+    private val showCountsHud = group("Counts") { toggle("show_counts_hud", "Counts HUD", true) { profileCounts.value } }
     private val display = group("Counts") {
         hud("tracker", "Trophy Fish", HudBounds(x = 8f, y = 8f), listOf(
             "Blobfish 120 41 6 1", "Gusher 98 30 2 0", "Golden Fish 3 1 0 0",
-        ))
+        ), toggle = showCountsHud) { profileCounts.value }
     }
 
     private val sessionTracker = group("Session") { toggle("session_tracker", "Session Tracker", true) }
     private val sessionHud = group("Session") {
-        hud("trophy_hud", "Trophy Fish Session", HudBounds(x = 8f, y = 8f), listOf(
+        hud("trophy_hud", "Trophy Fish Session", HudBounds(x = 8f, y = 148f), listOf(
             "Session total: 9", "Diamond: 1   Gold: 1", "Silver: 3   Bronze: 4",
             "Last catch: Blobfish (Diamond)", "Unique fish: 5", "Since Golden Fish / Diamond: 0",
-        ), visibleWhen = sessionTracker::value)
+        ), toggle = sessionTracker)
     }
-    private val hideEmptySession = group("Session") { toggle("hide_empty_trophy_hud", "Hide When Empty", true) }
+    private val hideEmptySession = group("Session") { toggle("hide_empty_trophy_hud", "Hide When Empty", true) { sessionTracker.value } }
     private val onlyWhenFishing = group("Session") { toggle("only_when_fishing", "Only Show While Fishing") }
-    private val showRecentCatches = group("Session") { toggle("show_recent_catches", "Show Recent Catches", true) }
-    private val showDiamondPity = group("Counts") { toggle("show_diamond_pity", "Show Diamond Pity (X/600)", true) }
+    private val showRecentCatches = group("Session") { toggle("show_recent_catches", "Show Recent Catches", true) { sessionTracker.value } }
+    private val showDiamondPity = group("Counts") { toggle("show_diamond_pity", "Show Diamond Pity (X/600)", true) { profileCounts.value } }
+    private val showSackHud = group("Sack") { toggle("show_sack_hud", "Trophy Fish Sack HUD", true) }
     private val sackHud = group("Sack") {
-        hud("sack_hud", "Trophy Fish Sack", HudBounds(x = 8f, y = 210f), listOf(
+        hud("sack_hud", "Trophy Fish Sack", HudBounds(x = 8f, y = 240f), listOf(
             "Trophy Sack: 42 fish", "Bronze: 28  Silver: 10  Gold: 3  Diamond: 1", "Magmafish: 1,840",
-        ))
+        ), toggle = showSackHud)
     }
-    private val sessionAlerts = group("Session") { toggle("trophy_fish_popups", "Gold and Diamond Alerts", true) }
+    private val sessionAlerts = group("Session") { toggle("trophy_fish_popups", "Gold and Diamond Alerts", true) { sessionTracker.value } }
 
     private val logger = LoggerFactory.getLogger("GSM Trophy Fish")
     private val store by lazy { TrophyFishStore(GsmPaths.default.run { resolveFile(trophyFishFile) }) }
@@ -119,14 +123,14 @@ internal object TrophyFish : Feature(
         }
         listen<TooltipEvent>(GsmMod.events, handler = ::tooltip)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar) {
-                TrophyFishLogic.catch(event.plain)?.let(::caught)
-                val island = GsmMod.skyBlock.island
-                TrophyFishLogic.discovery(event.plain, island)?.let(::onDiscovery)
-                if (island == SkyBlockIsland.LOTUS_ATOLL && TrophyFishLogic.isTrophyFrogMessage(event.plain)) {
-                    PopupManager.toast("trophy frog", "lotus atoll bonus active", HudText.GOOD, tag = "trophy_frog")
-                }
+            if (event.actionbar) return@listen
+            val alerted = TrophyFishLogic.catch(event.plain)?.let(::caught) == true
+            val island = GsmMod.skyBlock.island
+            TrophyFishLogic.discovery(event.plain, island)?.let(::onDiscovery)
+            if (island == SkyBlockIsland.LOTUS_ATOLL && TrophyFishLogic.isTrophyFrogMessage(event.plain)) {
+                PopupManager.toast("trophy frog", "lotus atoll bonus active", HudText.GOOD, tag = "trophy_frog")
             }
+            sessionChat(event, alerted)
         }
         listen<ClientTickEvent>(GsmMod.events) {
             if (++ticks % ODGER_SCAN_TICKS == 0) {
@@ -145,7 +149,6 @@ internal object TrophyFish : Feature(
             sackCounts.clear()
             session.reset()
         }
-        listen<ChatMessageEvent>(GsmMod.events, handler = ::sessionChat)
         val trophyIslands = setOf(SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.LOTUS_ATOLL)
         HudManager.registerCustomHud(this, display, islands = trophyIslands, renderer = ::hud)
         HudManager.registerLineHud(
@@ -167,10 +170,10 @@ internal object TrophyFish : Feature(
     private fun onTrophyIsland() =
         GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE || GsmMod.skyBlock.island == SkyBlockIsland.LOTUS_ATOLL
 
-    private fun sessionChat(event: ChatMessageEvent) {
-        if (event.actionbar || !sessionTracker.value || !onTrophyIsland()) return
+    private fun sessionChat(event: ChatMessageEvent, alreadyAlerted: Boolean) {
+        if (!sessionTracker.value || !onTrophyIsland()) return
         val notice = session.observeChat(event.plain, nowMs()) as? ChatNotice.TrophyCatch ?: return
-        if (sessionAlerts.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
+        if (!alreadyAlerted && sessionAlerts.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
             val tier = notice.tier.label.lowercase()
             val subtitle = if (notice.isNew) "$tier, first catch" else tier
             val color = if (notice.tier == Tier.DIAMOND) HudText.AQUA else GOLD_POPUP_COLOR
@@ -228,7 +231,7 @@ internal object TrophyFish : Feature(
     private fun onDiscovery(discovery: TrophyDiscovery) {
         when (discovery.kind) {
             TrophyDiscoveryKind.FROG -> {
-                if (frogDiscoveryAlert.value) ClientFeedback.sendTitle(discovery.details, "frog discovered")
+                if (frogDiscoveryAlert.value) ClientFeedback.sendTitle(discovery.details, "frog discovered", ChatFormatting.AQUA)
                 if (shareFrogDiscovery.value) {
                     ClientFeedback.prefillChat("new trophy frog, click to share", "/pc FROG DISCOVERED! ${discovery.details}")
                 }
@@ -241,24 +244,31 @@ internal object TrophyFish : Feature(
         }
     }
 
-    private fun caught(catch: TrophyCatch) {
+    private fun caught(catch: TrophyCatch): Boolean {
         recentCatches.addFirst(catch)
         while (recentCatches.size > 5) recentCatches.removeLast()
-        val active = activeCounts() ?: return
-        val amount = active.record(catch)
-        save()
         val name = "${catch.rarity.label} ${catch.fish.displayName}"
-        if (discoveryAlert.value && amount == 1) {
-            ClientFeedback.sendTitle("new trophy fish", name)
-            ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
-        } else if (catch.rarity.label in rarityAlerts.value) {
-            ClientFeedback.sendTitle(name)
-            ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+        val active = activeCounts()
+        val amount = active?.record(catch)?.also { save() }
+        val alerted = when {
+            discoveryAlert.value && amount == 1 -> {
+                ClientFeedback.sendTitle("new trophy fish", name, ChatFormatting.GOLD)
+                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
+                true
+            }
+            catch.rarity.label in rarityAlerts.value -> {
+                ClientFeedback.sendTitle(name, "", if (catch.rarity == TrophyRarity.DIAMOND) ChatFormatting.AQUA else ChatFormatting.GOLD)
+                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                true
+            }
+            else -> false
         }
-        if (!compactChat.value) return
-        val total = active.total(catch.fish)
-        val message = if (amount == 1) "first $name" else "${TrophyFishLogic.ordinal(amount)} $name"
-        ClientFeedback.sendClientMessage("trophy fish: $message ($total total)")
+        if (active != null && amount != null && compactChat.value) {
+            val total = active.total(catch.fish)
+            val message = if (amount == 1) "first $name" else "${TrophyFishLogic.ordinal(amount)} $name"
+            ClientFeedback.sendClientMessage("trophy fish: $message ($total total)")
+        }
+        return alerted
     }
 
     private fun tooltip(event: TooltipEvent) {
@@ -297,7 +307,7 @@ internal object TrophyFish : Feature(
     }
 
     private fun sackHudLines(): List<HudLine> {
-        if (!onTrophyIsland() || sackCounts.isEmpty()) return emptyList()
+        if (!showSackHud.value || !onTrophyIsland() || sackCounts.isEmpty()) return emptyList()
         if (onlyWhenFishing.value && !FishingSessionState.isFishing()) return emptyList()
         val totals = TrophyRarity.entries.associateWith { rarity -> sackCounts.values.sumOf { it[rarity] ?: 0 } }
         val totalFish = totals.values.sum()
@@ -381,7 +391,7 @@ internal object TrophyFish : Feature(
 
     private fun hud(preview: Boolean): HudContent? {
         if (preview) return countsContent(previewCounts)
-        if (!onTrophyIsland()) return null
+        if (!showCountsHud.value || !onTrophyIsland()) return null
         if (onlyWhenFishing.value && !FishingSessionState.isFishing()) return null
         val active = activeCounts() ?: return null
         val rows = TrophyFishType.entries.filter { showUncaught.value || active.total(it) > 0 }

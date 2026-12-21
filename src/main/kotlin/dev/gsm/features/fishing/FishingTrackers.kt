@@ -35,26 +35,46 @@ internal enum class FishingTrackerPart(val label: String) {
 internal object FishingTrackers : Feature(
     "fishing_tracker", "Fishing Tracker", "catches since, sea creatures, efficiency and personal bests", Category.FISHING,
 ) {
-    private val parts = multiSelect(
-        "parts", "Show", FishingTrackerPart.entries.map { it.label }, FishingTrackerPart.entries.mapTo(mutableSetOf()) { it.label },
-    ).describedAs("see personal bests with /gsm fishingpb")
-    private val shown = dropdown(
-        "shown", "Catches Since Tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO,
-    ) { shows(FishingTrackerPart.CATCHES_SINCE) }
-    private val view = dropdown("view", "Treasure and Magma Core", listOf(SESSION, TOTAL), SESSION) { shows(FishingTrackerPart.CATCHES_SINCE) }
-    private val catchMessages = toggle("catch_messages", "Catch Messages", true) { shows(FishingTrackerPart.CATCHES_SINCE) }
-    private val display = hud("tracker", "Catches Since", HudBounds(x = 8f, y = 66f), listOf(
-        "Titanoboa: 12 since last, avg 340", "Titanoboa Shed: 5, 223 Titanoboa since last",
-    )) { shows(FishingTrackerPart.CATCHES_SINCE) }
-    private val countDoubleHooks = toggle("count_double_hooks", "Count Double Hooks Twice", true) { shows(FishingTrackerPart.SEA_CREATURES) }
-    private val showShare = toggle("show_share", "Show Percentages", true) { shows(FishingTrackerPart.SEA_CREATURES) }
-    private val maxRows = slider("max_rows", "Rows Shown", 10.0, 1.0..40.0) { shows(FishingTrackerPart.SEA_CREATURES) }
-    private val seaCreatureHud = hud("sea_creature_hud", "Sea Creatures", HudBounds(x = 8f, y = 8f), listOf(
-        "Sea Walker: 12 (40%)", "Night Squid: 9 (30%)", "Sea Guardian: 9 (30%)", "Total: 30",
-    )) { shows(FishingTrackerPart.SEA_CREATURES) }
-    private val efficiencyHud = hud("efficiency_hud", "Fishing Efficiency", HudBounds(x = 8f, y = 124f), listOf(
-        "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
-    )) { shows(FishingTrackerPart.EFFICIENCY) }
+    private val parts = group("Trackers") {
+        multiSelect(
+            "parts", "Show", FishingTrackerPart.entries.map { it.label }, FishingTrackerPart.entries.mapTo(mutableSetOf()) { it.label },
+        ).describedAs("see personal bests with /gsm fishingpb")
+    }
+    private val shown = group("Trackers") {
+        dropdown(
+            "shown", "Catches Since Tracker", listOf(AUTO, *FishingArea.entries.map { it.label }.toTypedArray(), TREASURE, MAGMA_CORE), AUTO,
+        ) { shows(FishingTrackerPart.CATCHES_SINCE) }
+    }
+    private val view = group("Trackers") {
+        dropdown("view", "Treasure and Magma Core", listOf(SESSION, TOTAL), SESSION) { shows(FishingTrackerPart.CATCHES_SINCE) }
+    }
+    private val catchMessages = group("Trackers") {
+        toggle("catch_messages", "Catch Messages", true) { shows(FishingTrackerPart.CATCHES_SINCE) }
+    }
+    private val display = group("HUDs") {
+        hud("tracker", "Catches Since", HudBounds(x = 8f, y = 66f), listOf(
+            "Titanoboa: 12 since last, avg 340", "Titanoboa Shed: 5, 223 Titanoboa since last",
+        ), option = parts to FishingTrackerPart.CATCHES_SINCE.label)
+    }
+    private val seaCreatureHud = group("HUDs") {
+        hud("sea_creature_hud", "Sea Creatures", HudBounds(x = 8f, y = 8f), listOf(
+            "Sea Walker: 12 (40%)", "Night Squid: 9 (30%)", "Sea Guardian: 9 (30%)", "Total: 30",
+        ), option = parts to FishingTrackerPart.SEA_CREATURES.label)
+    }
+    private val efficiencyHud = group("HUDs") {
+        hud("efficiency_hud", "Fishing Efficiency", HudBounds(x = 8f, y = 124f), listOf(
+            "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
+        ), option = parts to FishingTrackerPart.EFFICIENCY.label)
+    }
+    private val countDoubleHooks = group("Display") {
+        toggle("count_double_hooks", "Count Double Hooks Twice", true) { shows(FishingTrackerPart.SEA_CREATURES) }
+    }
+    private val showShare = group("Display") {
+        toggle("show_share", "Show Percentages", true) { shows(FishingTrackerPart.SEA_CREATURES) }
+    }
+    private val maxRows = group("Display") {
+        slider("max_rows", "Rows Shown", 10.0, 1.0..40.0) { shows(FishingTrackerPart.SEA_CREATURES) }
+    }
 
     private val sessionTreasure = TreasureCounts()
     private val sessionMagma = MagmaCoreCounts()
@@ -98,9 +118,11 @@ internal object FishingTrackers : Feature(
     }
 
     init {
-        action("reset_shown", "Reset Shown Tracker", { shows(FishingTrackerPart.CATCHES_SINCE) }, ::resetShown)
-        action("reset_sea_creatures", "Reset Sea Creatures", { shows(FishingTrackerPart.SEA_CREATURES) }, SeaCreatureTracker::reset)
-        action("reset_efficiency", "Reset Efficiency", { shows(FishingTrackerPart.EFFICIENCY) }, FishingEfficiency::reset)
+        group("Trackers") {
+            action("reset_shown", "Reset Shown Tracker", { shows(FishingTrackerPart.CATCHES_SINCE) }, ::resetShown)
+            action("reset_sea_creatures", "Reset Sea Creatures", { shows(FishingTrackerPart.SEA_CREATURES) }, SeaCreatureTracker::reset)
+            action("reset_efficiency", "Reset Efficiency", { shows(FishingTrackerPart.EFFICIENCY) }, FishingEfficiency::reset)
+        }
         listen<FishingCatch>(GsmMod.events) { catch ->
             if (shows(FishingTrackerPart.CATCHES_SINCE)) caught(catch)
             if (shows(FishingTrackerPart.SEA_CREATURES)) SeaCreatureTracker.record(catch.creature, if (countDoubleHooks.value) catch.quantity else 1)

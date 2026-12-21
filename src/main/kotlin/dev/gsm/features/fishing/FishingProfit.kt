@@ -27,14 +27,16 @@ import net.minecraft.network.chat.TextColor
 internal object FishingProfit : Feature(
     "fishing_profit", "Fishing Profit", "value of your fishing loot", Category.FISHING,
 ) {
-    private val display = hud("profit", "Fishing Profit", HudBounds(x = 8f, y = 182f),
-        listOf("Session: 12:36", "Drops: 7", "Loot value: 4.2M", "Coins/hr: 20M"))
-    private val trackBaitCost = toggle("track_bait_cost", "Subtract Bait Cost", true)
-    private val showCosts = toggle("show_costs", "Show Costs Line")
-    private val showNetProfit = toggle("show_net_profit", "Show Net Profit Line")
-    private val showCatches = toggle("show_catches", "Show Catches Line")
-    private val trackSackLoot = toggle("track_sack_loot", "Track Sack Loot", true)
-    private val onlyWhenFishing = toggle("only_when_fishing", "Only Show While Fishing")
+    private val display = group("HUD") {
+        hud("profit", "Fishing Profit", HudBounds(x = 8f, y = 182f),
+            listOf("Session: 12:36", "Drops: 7", "Loot value: 4.2M", "Coins/hr: 20M"))
+    }
+    private val onlyWhenFishing = group("HUD") { toggle("only_when_fishing", "Only Show While Fishing") }
+    private val showCosts = group("HUD") { toggle("show_costs", "Show Costs Line") }
+    private val showNetProfit = group("HUD") { toggle("show_net_profit", "Show Net Profit Line") }
+    private val showCatches = group("HUD") { toggle("show_catches", "Show Catches Line") }
+    private val trackBaitCost = group("Tracking") { toggle("track_bait_cost", "Subtract Bait Cost", true) }
+    private val trackSackLoot = group("Tracking") { toggle("track_sack_loot", "Track Sack Loot", true) }
     private val drops = linkedMapOf<String?, Long>()
     private val baitUsed = linkedMapOf<String, Long>()
     private val consumablesUsed = linkedMapOf<String, Long>()
@@ -45,7 +47,9 @@ internal object FishingProfit : Feature(
 
     init {
         FishingSessionState.ensureSubscribed()
-        action("reset_session", "Reset Session", ::reset)
+        group("Tracking") {
+            action("reset_session", "Reset Session", ::reset)
+        }
         FishingBait.onBaitConsumed = { name, amount ->
             if (enabled && trackBaitCost.value) {
                 val id = FishingProfitLogic.baitCostId(name)

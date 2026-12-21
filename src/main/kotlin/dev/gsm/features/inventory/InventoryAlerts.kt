@@ -20,7 +20,7 @@ internal object InventoryAlerts : Feature(
     "inventory_alerts", "Inventory Alerts", "full inventory and minion warnings", Category.INVENTORY,
 ) {
     private val fullInventory = toggle("full_inventory", "Full Inventory Warning", true)
-    private val repeatFull = toggle("repeat_full", "Repeat While Full")
+    private val repeatFull = toggle("repeat_full", "Repeat While Full", visibleWhen = { fullInventory.value })
     private val minionFull = toggle("minion_full", "Minion Full Warning", true)
     private val minionStopped = toggle("minion_stopped", "Minion Stopped Warning", true)
     private val inventoryWatch = FullInventoryWatch()

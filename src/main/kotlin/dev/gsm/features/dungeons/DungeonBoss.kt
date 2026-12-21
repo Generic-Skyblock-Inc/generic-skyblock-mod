@@ -23,12 +23,12 @@ internal object DungeonBoss : Feature(
     "dungeon_boss", "Dungeon Alerts", "blood, key and boss phase alerts", Category.DUNGEONS,
     islands = setOf(SkyBlockIsland.CATACOMBS), defaultEnabled = true,
 ) {
-    private val bloodAlerts = toggle("blood_alerts", "Blood Alerts", true)
-    private val keyAlerts = toggle("key_alerts", "Key Alerts", true)
-    private val bossPhaseAlerts = toggle("boss_phase_alerts", "Boss Phase Alerts", true)
-    private val announceLeap = toggle("announce_leap", "Announce Leaps in Party Chat")
-    private val announceBloodReady = toggle("announce_blood_ready", "Announce Blood in Party Chat")
-    private val bossBarHealthNumbers = toggle("boss_bar_health", "Boss Bar Health", true)
+    private val bloodAlerts = group("Alerts") { toggle("blood_alerts", "Blood Alerts", true) }
+    private val keyAlerts = group("Alerts") { toggle("key_alerts", "Key Alerts", true) }
+    private val bossPhaseAlerts = group("Alerts") { toggle("boss_phase_alerts", "Boss Phase Alerts", true) }
+    private val announceLeap = group("Party Chat & Boss Bar") { toggle("announce_leap", "Announce Leaps in Party Chat") }
+    private val announceBloodReady = group("Party Chat & Boss Bar") { toggle("announce_blood_ready", "Announce Blood in Party Chat") }
+    private val bossBarHealthNumbers = group("Party Chat & Boss Bar") { toggle("boss_bar_health", "Boss Bar Health", true) }
     private val tracker = DungeonBossTracker()
     private val bloodAnnouncements = mutableSetOf<DungeonBossMessage>()
     private var run = DungeonState.run

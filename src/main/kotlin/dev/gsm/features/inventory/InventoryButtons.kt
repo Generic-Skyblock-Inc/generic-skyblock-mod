@@ -58,7 +58,10 @@ internal object InventoryButtons : Feature(
         action("open_editor", "Edit Buttons") {
             val client = Minecraft.getInstance()
             client.execute {
-                val player = client.player ?: return@execute ClientFeedback.sendActionbar("join a world to edit buttons")
+                val player = client.player ?: return@execute ClientFeedback.sendClientMessage("join a world to edit buttons")
+                if (!enabled || !GsmMod.skyBlock.inSkyBlock) {
+                    return@execute ClientFeedback.sendClientMessage("enable inventory buttons on skyblock to edit")
+                }
                 editor = InventoryButtonsEditor(client.gui.screen())
                 client.gui.setScreen(InventoryScreen(player))
             }
@@ -77,6 +80,10 @@ internal object InventoryButtons : Feature(
                 true
             }
         }
+    }
+
+    override fun onDisable() {
+        editor = null
     }
 
     fun update(next: List<InventoryButton>): Boolean {

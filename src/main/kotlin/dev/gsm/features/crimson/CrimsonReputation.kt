@@ -31,21 +31,49 @@ internal object CrimsonReputation : Feature(
     "crimson_reputation", "Crimson Reputation", "reputation hud, quest waypoints, daily bosses and npc sack hints", Category.CRIMSON,
     islands = setOf(SkyBlockIsland.CRIMSON_ISLE), defaultEnabled = true,
 ) {
+    private const val HUD = "HUD"
+    private const val QUESTS = "Quests"
+    private const val DAILY_TASKS = "Daily Tasks"
+    private const val HELPERS = "Helpers"
     private const val QUEST_SCAN_INTERVAL = 5
     private const val QUEST_COLOR = 0xFFFFFFFF.toInt()
 
-    private val reputationHelper =
+    private val reputationHelper = group(HUD) {
         toggle("reputation_helper", "Reputation Helper", false).describedAs("reputation and daily quest status from the tab list")
-    private val reputationHud = hud("reputation_hud", "Reputation HUD", HudBounds(x = 8f, y = 86f), listOf(
-        "Barbarian Reputation: 19,130", "Quests ready: 2/5", "Rescue Mission: ready", "Slugfish: todo",
-        "Minibosses: 3/5", " Ashfang: todo", "Kuudra: 4/5", " T5 Infernal: todo",
-    ))
-    private val questWaypoints = toggle("quest_waypoints", "Quest Waypoints", true).describedAs("marks where to do your accepted daily quests")
-    private val hideReadyQuests = toggle("hide_ready_quests", "Hide Finished Quests")
-    private val dailyMinibosses = toggle("daily_minibosses", "Daily Minibosses", true)
-    private val dailyKuudra = toggle("daily_kuudra", "Daily Kuudra Tiers", true)
-    private val npcSackHints =
+    }
+    private val reputationHud = group(HUD) {
+        hud(
+            "reputation_hud", "Reputation HUD", HudBounds(x = 8f, y = 86f), listOf(
+                "Barbarian Reputation: 19,130", "Quests ready: 2/5", "Rescue Mission: ready", "Slugfish: todo",
+                "Minibosses: 3/5", " Ashfang: todo", "Kuudra: 4/5", " T5 Infernal: todo",
+            ),
+            onToggle = { on ->
+                if (on) {
+                    reputationHelper.value = true
+                } else {
+                    reputationHelper.value = false
+                    dailyMinibosses.value = false
+                    dailyKuudra.value = false
+                }
+            },
+            visibleWhen = { reputationHelper.value || dailyMinibosses.value || dailyKuudra.value },
+        )
+    }
+    private val questWaypoints = group(QUESTS) {
+        toggle("quest_waypoints", "Quest Waypoints", true).describedAs("marks where to do your accepted daily quests")
+    }
+    private val hideReadyQuests = group(QUESTS) {
+        toggle("hide_ready_quests", "Hide Finished Quests", visibleWhen = { reputationHelper.value })
+    }
+    private val dailyMinibosses = group(DAILY_TASKS) {
+        toggle("daily_minibosses", "Daily Minibosses", true).describedAs("tracks the 5 daily crimson minibosses on the hud")
+    }
+    private val dailyKuudra = group(DAILY_TASKS) {
+        toggle("daily_kuudra", "Daily Kuudra Tiers", true).describedAs("tracks daily kuudra tier completions on the hud")
+    }
+    private val npcSackHints = group(HELPERS) {
         toggle("npc_sack_hints", "Sack Hints", true).describedAs("click to get what pablo, sirih or avorius ask for from sacks")
+    }
 
     private val reputation = ReputationTracker()
     private val dailies = CrimsonDailies
@@ -119,7 +147,7 @@ internal object CrimsonReputation : Feature(
         }
         if (carried) return
         npcHintAt[request.npc] = now
-        ClientFeedback.prefillChat("${request.npc.label.lowercase()} wants ${request.itemName.lowercase()}, click to grab it from sacks",
+        ClientFeedback.sendClickable("${request.npc.label.lowercase()} wants ${request.itemName.lowercase()}, click to grab it from sacks",
             CrimsonNpcRequests.sackCommand(request))
     }
 

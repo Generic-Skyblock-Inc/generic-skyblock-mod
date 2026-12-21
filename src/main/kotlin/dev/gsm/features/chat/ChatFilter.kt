@@ -22,7 +22,9 @@ internal object ChatFilter : Feature(
         multiSelect("built_in", "Hide Spam", PublicChatSpam.entries.map(PublicChatSpam::label),
             PublicChatSpam.entries.mapTo(mutableSetOf(), PublicChatSpam::label))
     }
-    private val publicChatSpamHubOnly = group("Public Chat") { toggle("built_in_hub_only", "Only in the Hub", true) }
+    private val publicChatSpamHubOnly = group("Public Chat") {
+        toggle("built_in_hub_only", "Only in the Hub", true) { publicChatSpam.value.isNotEmpty() }
+    }
     val hideRepeats = group("Repeats") {
         toggle("compact_duplicates", "Hide Repeated Messages").describedAs("after two copies in a row")
     }

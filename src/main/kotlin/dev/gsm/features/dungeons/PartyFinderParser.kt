@@ -1,5 +1,6 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 
 internal object PartyFinderParser {
@@ -35,7 +36,8 @@ internal object PartyFinderParser {
     data class Join(val player: String, val className: String, val level: Int)
 
     private val classOrder = listOf(DungeonClass.MAGE, DungeonClass.ARCHER, DungeonClass.BERSERK, DungeonClass.HEALER, DungeonClass.TANK)
-    private val floor = pattern("""Floor:\s*(.+)|((?:Floor\s+)?Entrance|Floor\s+[IVX\d]+)""")
+    private val floor = pattern("""(?:Selected\s+)?Floor:\s*(.+)|((?:Floor\s+)?Entrance|Floor\s+[IVX\d]+)""")
+    private val floorNumber = pattern("""(?:Floor\s+)?([IVX]+|\d+)""")
     private val note = pattern("""Note:\s*(.*)""")
     private val catacombsLevel = pattern("""(?:Dungeon|Catacombs) Level Required:\s*(\d+)""")
     private val blockedDungeonLevel = pattern("""Requires (?:Dungeon|Catacombs) Level\s+(\d+).*""")
@@ -77,6 +79,21 @@ internal object PartyFinderParser {
             members,
             availability,
         )
+    }
+
+    fun parseDungeonFloor(lore: List<String>): DungeonFloor? {
+        if (lore.isEmpty()) return null
+        val lines = lore.map { stripFormatting(it).trim() }
+        val floorText = lines.firstNotNullOfOrNull { line ->
+            floor.matchEntire(line)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+        } ?: return null
+        if (floorText.contains("Entrance", ignoreCase = true)) return DungeonFloor.E
+        val token = floorNumber.find(floorText)?.groupValues?.get(1) ?: return null
+        val number = token.toIntOrNull() ?: SkyBlockNumbers.parseRomanNumeral(token) ?: return null
+        if (number !in 1..7) return null
+        val master = lines.any { it.contains("Master Mode", ignoreCase = true) }
+        val target = "${if (master) "M" else "F"}$number"
+        return DungeonFloor.entries.firstOrNull { it.name == target }
     }
 
     fun parseSelectedClass(lore: List<String>): DungeonClass? {

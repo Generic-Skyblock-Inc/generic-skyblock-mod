@@ -46,6 +46,12 @@ internal object Mountaintop : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { clearWorld() }
     }
 
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.RIFT) return
+        inTimeChamber = sunGecko.value && GsmMod.skyBlock.area?.trim() == SunGeckoFight.AREA
+        if (inTimeChamber) gecko.onScoreboard(GsmMod.skyBlock.scoreboardLines)
+    }
+
     override fun onDisable() = clearWorld()
 
     internal fun timiteLines(now: Long): List<HudLine> {

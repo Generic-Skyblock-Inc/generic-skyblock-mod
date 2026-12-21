@@ -24,14 +24,18 @@ internal object GardenAlerts : Feature(
     private val visitorFullAlert = toggle("visitor_full_alert", "Full Visitor Queue Alert", true)
     private val contestStartedAlert = group("Contest") { toggle("jacob_alerts", "Contest Started Alert", true) }
     private val contestSoonPopup = group("Contest") { toggle("jacob_countdown_alert", "Contest Starting Soon Popup") }
-    private val contestLeadMinutes = group("Contest") { slider("alert_lead_minutes", "Minutes Before", 2.0, 1.0..30.0) }
-    private val contestPopupSound = group("Contest") { toggle("alert_sound", "Popup Sound") }
+    private val contestLeadMinutes = group("Contest") {
+        slider("alert_lead_minutes", "Minutes Before", 2.0, 1.0..30.0) { contestSoonPopup.value }
+    }
+    private val contestPopupSound = group("Contest") { toggle("alert_sound", "Popup Sound") { contestSoonPopup.value } }
     private val composterEmptyAlert = group("Composter") { toggle("composter_alerts", "Composter Empty Alert", true) }
     private val composterLowAlert = group("Composter") { toggle("low_alert", "Low Composter Alert") }
     private val lowOrganicMatter = group("Composter") {
-        slider("low_organic_matter", "Organic Matter Below (k)", 20.0, 1.0..300.0)
+        slider("low_organic_matter", "Organic Matter Below (k)", 20.0, 1.0..300.0) { composterLowAlert.value }
     }
-    private val lowFuel = group("Composter") { slider("low_fuel", "Fuel Below (k)", 20.0, 1.0..300.0) }
+    private val lowFuel = group("Composter") {
+        slider("low_fuel", "Fuel Below (k)", 20.0, 1.0..300.0) { composterLowAlert.value }
+    }
 
     private var lastVisitorCount: Int? = null
     private val composterEmpty = ComposterEmptyWatch()

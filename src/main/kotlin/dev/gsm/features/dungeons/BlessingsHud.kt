@@ -32,11 +32,11 @@ internal object BlessingsHud : Feature(
     private val colored = group("Colors") { toggle("colored", "Colored", true) }
     private val colors = group("Colors") {
         mapOf(
-            DungeonBlessing.POWER to color("power_color", "Power", 0xFF8040),
-            DungeonBlessing.WISDOM to color("wisdom_color", "Wisdom", 0x55FFFF),
-            DungeonBlessing.LIFE to color("life_color", "Life", 0xFF5555),
-            DungeonBlessing.STONE to color("stone_color", "Stone", 0xAAAAAA),
-            DungeonBlessing.TIME to color("time_color", "Time", 0xD080FF),
+            DungeonBlessing.POWER to color("power_color", "Power", 0xFF8040, visibleWhen = { colored.value }),
+            DungeonBlessing.WISDOM to color("wisdom_color", "Wisdom", 0x55FFFF, visibleWhen = { colored.value }),
+            DungeonBlessing.LIFE to color("life_color", "Life", 0xFF5555, visibleWhen = { colored.value }),
+            DungeonBlessing.STONE to color("stone_color", "Stone", 0xAAAAAA, visibleWhen = { colored.value }),
+            DungeonBlessing.TIME to color("time_color", "Time", 0xD080FF, visibleWhen = { colored.value }),
         )
     }
     private val preview = mapOf(
@@ -57,7 +57,7 @@ internal object BlessingsHud : Feature(
 
     override fun onEnable() {
         val skyBlock = GsmMod.skyBlock
-        if (skyBlock.island == SkyBlockIsland.CATACOMBS) update(skyBlock.tabLines)
+        if (skyBlock.inSkyBlock && skyBlock.island == SkyBlockIsland.CATACOMBS) update(skyBlock.tabLines)
     }
 
     override fun onDisable() = clear()

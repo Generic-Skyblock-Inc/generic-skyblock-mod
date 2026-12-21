@@ -48,6 +48,7 @@ import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.fabricmc.fabric.api.event.player.UseItemCallback
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -106,9 +107,17 @@ internal object Diana : Feature(
     private val burrowParts = group("Burrows") {
         multiSelect("burrows", "Burrows", DianaBurrowPart.entries.map { it.label }, DianaBurrowPart.entries.mapTo(mutableSetOf()) { it.label })
     }
-    private val warpKey = group("Burrows") { keybind("warp_key", "Warp to Guess Key") }
-    private val warps = group("Burrows") { multiSelect("warps", "Warps You Have", DianaWarps.names, DianaWarps.names.toSet()) }
-    private val clearOnWorldChange = group("Burrows") { toggle("clear_on_world_change", "Clear Burrows on Every World Change") }
+    private val warpKey = group("Burrows") {
+        keybind("warp_key", "Warp to Guess Key") { burrow(DianaBurrowPart.SPADE_GUESS) || burrow(DianaBurrowPart.ARROW_GUESS) }
+    }
+    private val warps = group("Burrows") {
+        multiSelect("warps", "Warps You Have", DianaWarps.names, DianaWarps.names.toSet()) {
+            burrow(DianaBurrowPart.SPADE_GUESS) || burrow(DianaBurrowPart.ARROW_GUESS)
+        }
+    }
+    private val clearOnWorldChange = group("Burrows") {
+        toggle("clear_on_world_change", "Clear Burrows on Every World Change") { burrow(DianaBurrowPart.WAYPOINTS) }
+    }
 
     private val rareMobParts = group("Rare Mobs") {
         multiSelect(
@@ -136,16 +145,18 @@ internal object Diana : Feature(
         multiSelect("hide", "Hide", DianaHide.entries.map { it.label }).describedAs("spade sounds are the spade dings and bugged music")
     }
 
+    private val showHud = group("Tracker") { toggle("show_hud", "Diana HUD", true) }
     private val dianaHud = group("Tracker") {
         hud("diana_hud", "Diana Tracker", HudBounds(x = 8f, y = 8f), listOf(
             "chain: 2/4", "burrows: 12", "mobs: 23", "minos inquisitor: 1 (4 since)", "griffin feather x3: 45K",
             "minos relic x1: 1.2M", "coins: 340K", "profit: 1.6M", "per burrow: 133K",
-        ))
+        ), toggle = showHud)
     }
     private val trackerLines = group("Tracker") {
         multiSelect(
             "tracker_lines", "Tracker Lines", DianaTrackerLine.entries.map { it.label },
             DianaTrackerLine.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+            showHud::value,
         )
     }
 
@@ -239,10 +250,13 @@ internal object Diana : Feature(
         HudManager.registerLineHud(this, dianaHud, "diana", preview = ::previewLines, lines = ::hudLines)
     }
 
+    private fun activeGuessTarget(): BlockPos? =
+        throwGuess?.takeIf { burrow(DianaBurrowPart.SPADE_GUESS) && it in burrows.guesses }?.pos
+            ?: burrows.guesses.lastOrNull(::showsGuess)?.pos
+
     private fun warpToGuess() {
         val player = Minecraft.getInstance().player ?: return
-        val target = throwGuess?.takeIf { burrow(DianaBurrowPart.SPADE_GUESS) && it in burrows.guesses }?.pos
-            ?: burrows.guesses.lastOrNull(::showsGuess)?.pos
+        val target = activeGuessTarget()
         if (target == null) {
             ClientFeedback.sendActionbar("no burrow guess yet")
             return
@@ -253,6 +267,12 @@ internal object Diana : Feature(
             return
         }
         ClientFeedback.sendServerCommand("warp ${warp.name}")
+    }
+
+    override fun onEnable() {
+        if (!GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.HUB) return
+        pets.updateTab(GsmMod.skyBlock.tabLines)
+        syncHubServer()
     }
 
     override fun onDisable() {
@@ -492,7 +512,9 @@ internal object Diana : Feature(
     }
 
     private fun remindSpade() {
-        if (burrow(DianaBurrowPart.SPADE_REMINDER) && burrow(DianaBurrowPart.SPADE_GUESS)) ClientFeedback.sendTitle("", "§euse spade", fadeIn = 0, stay = 30, fadeOut = 5)
+        if (burrow(DianaBurrowPart.SPADE_REMINDER)) {
+            ClientFeedback.sendTitle("", "use spade", ChatFormatting.YELLOW, ChatFormatting.YELLOW, fadeIn = 0, stay = 30, fadeOut = 5)
+        }
     }
 
     private fun rareMobSpawned(creature: Creature, mobsSince: Int) {
@@ -589,14 +611,30 @@ internal object Diana : Feature(
 
     private fun hasSpade(player: Player) = (0 until HOTBAR_SIZE).any { SkyBlockItemUtil.metadata(player.inventory.getItem(it)).id in SPADES }
 
+    private fun bestWarpLine(): HudLine? {
+        if (InputUtil.canonicalName(warpKey.value).isEmpty()) return null
+        val player = Minecraft.getInstance().player ?: return null
+        val target = activeGuessTarget() ?: return null
+        val warp = DianaWarps.best(Vec3.atCenterOf(target), player.position(), warps.value) ?: return null
+        val name = if (warp.name == "da") "DA" else warp.name.replaceFirstChar(Char::uppercase)
+        val keyLabel = InputUtil.displayName(warpKey.value)
+        return HudLine(listOf(
+            HudSpan("warp: ", HudText.LABEL),
+            HudSpan(name, HudText.GOOD),
+            HudSpan(" [$keyLabel]", HudText.WARN),
+        ))
+    }
+
     private fun hudLines(): List<HudLine> {
+        val warpPrompt = bestWarpLine()
         val current = session
-        if (current == DianaLogic.Session()) return emptyList()
+        if (current == DianaLogic.Session()) return listOfNotNull(warpPrompt)
         val prices = GsmMod.prices.snapshot
         val loot = current.loot.entries.map { (drop, amount) -> Triple(drop, amount, prices.unitPrice(drop.itemId)?.times(amount)) }
             .sortedByDescending { it.third ?: 0.0 }
         val profit = current.coins + loot.sumOf { it.third ?: 0.0 }
         return buildList {
+            if (warpPrompt != null) add(warpPrompt)
             current.chain?.let { add(chainLine(it.current, it.total)) }
             add(HudText.line("burrows", current.burrows.toString(), HudText.AQUA))
             add(HudText.line("mobs", current.totalMobs.toString(), HudText.AQUA))

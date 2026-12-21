@@ -42,10 +42,12 @@ internal object BloodCamp : Feature(
 ) {
     private val watcherTimer = toggle("watcher_timer", "Watcher Move Timer", true)
     private val watcherAlert = toggle("watcher_alert", "Kill Mobs Alert", true)
-    private val watcherHud =
-        hud("watcher_hud", "Watcher Move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER), listOf("watcher moves in 1.20s"))
+    private val watcherHud = hud(
+        "watcher_hud", "Watcher Move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
+        listOf("watcher moves in 1.20s"), toggle = watcherTimer,
+    )
     private val bloodLanding = toggle("blood_landing", "Mob Landing Spots").describedAs("shows where and when watcher mobs land")
-    private val bloodLandingColor = color("blood_landing_color", "Landing Color", 0xFFFF5555.toInt())
+    private val bloodLandingColor = color("blood_landing_color", "Landing Color", 0xFFFF5555.toInt(), visibleWhen = { bloodLanding.value })
 
     private val campPbs by lazy {
         SortedMapStore(GsmPaths.default.resolveFile(GsmPaths.default.bloodCampsFile), "gsm-blood-camps-", Long.serializer(), Map<String, Long>::isEmpty)

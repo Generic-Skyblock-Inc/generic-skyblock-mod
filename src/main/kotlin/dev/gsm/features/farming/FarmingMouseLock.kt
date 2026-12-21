@@ -2,6 +2,7 @@ package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
@@ -9,9 +10,13 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.InputUtil
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.cbrt
 
 internal enum class MouseMode { FREE, LOCKED, REDUCED }
@@ -68,26 +73,46 @@ internal object FarmingMouseLock : Feature(
             })
             event.consume()
         }
-        GsmMod.events.subscribe<ClientTickEvent> { tick(it.client) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled || isActive() }) { tick(it.client) }
+        listen<HudRenderEvent>(GsmMod.events) { renderBadge(it.graphics) }
         GsmMod.events.subscribe<WorldChangeEvent> { release() }
     }
 
     override fun onDisable() = release()
 
     @JvmStatic
-    fun sensitivity(option: Double): Double {
-        val mode = when {
-            manual == MouseMode.LOCKED && airborne -> MouseMode.FREE
-            manual != MouseMode.FREE -> manual
-            holdingTool -> MouseMode.REDUCED
-            else -> MouseMode.FREE
-        }
-        return MouseLockLogic.sensitivity(option, mode, reducedPercent.value)
+    fun sensitivity(option: Double): Double = MouseLockLogic.sensitivity(option, activeMode(), reducedPercent.value)
+
+    private fun activeMode(): MouseMode = when {
+        manual == MouseMode.LOCKED && airborne -> MouseMode.FREE
+        manual != MouseMode.FREE -> manual
+        holdingTool -> MouseMode.REDUCED
+        else -> MouseMode.FREE
     }
+
+    private fun renderBadge(graphics: GuiGraphicsExtractor) {
+        val (text, color) = when (activeMode()) {
+            MouseMode.LOCKED -> "Mouse Locked" to HudText.BAD
+            MouseMode.REDUCED -> "Sensitivity Reduced" to HudText.WARN
+            MouseMode.FREE -> return
+        }
+        val font = Minecraft.getInstance().font
+        val width = font.width(text) + 12
+        val height = font.lineHeight + 6
+        val x = (graphics.guiWidth() - width) / 2
+        val y = (graphics.guiHeight() - BADGE_BOTTOM_OFFSET).coerceAtLeast(4)
+        RoundedBoxes.outlined(graphics, x, y, x + width, y + height, BADGE_BG, ColorUtil.withAlpha(color, 0xC0))
+        graphics.text(font, text, x + 6, y + 3, color, true)
+    }
+
+    private const val BADGE_BG = 0xD8171C20.toInt()
+    private const val BADGE_BOTTOM_OFFSET = 86
+
+    private fun isActive(): Boolean = manual != MouseMode.FREE || holdingTool || airborne
 
     private fun tick(client: Minecraft) {
         if (!enabled || !GsmMod.skyBlock.inSkyBlock || GsmMod.skyBlock.island != SkyBlockIsland.GARDEN) {
-            release()
+            if (isActive()) release()
             return
         }
         val id = client.player?.let { SkyBlockItemUtil.metadata(it.mainHandItem).id }

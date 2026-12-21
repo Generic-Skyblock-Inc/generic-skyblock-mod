@@ -6,7 +6,8 @@ import dev.gsm.util.ColorUtil
 import kotlin.math.roundToInt
 
 private const val WARM = 0xFFE7B878.toInt()
-private val orderStrengths = listOf(1f, 0.55f, 0.3f)
+private const val MELODY_READY = 0xFF55FF55.toInt()
+private val orderStrengths = listOf(1f, 0.72f, 0.48f)
 
 private fun orderStrength(rank: Int): Float = orderStrengths.getOrElse(rank) { orderStrengths.last() }
 
@@ -31,19 +32,23 @@ internal class BoardLook(private val style: BoardStyle) : TerminalLookPainter {
             canvas.graphics, layout.x - padding, layout.y - padding, right, bottom, style.panel, style.border, PANEL_RADIUS,
         )
         val hints = frame.hints.associateBy { it.index }
+        val melody = frame.melody.takeIf { frame.type == TerminalType.MELODY }
         val radius = (layout.cellSize * CELL_ROUNDING).coerceAtMost(MAX_CELL_RADIUS)
         for (cell in layout.cells) {
             val hint = hints[cell.slot]
+            val activeMelody = melody?.takeIf { cell.slot == it.button }
             val fill = when {
+                activeMelody != null -> if (activeMelody.aligned) MELODY_READY else UiTheme.blend(style.fadeTo, WARM, MELODY_WAIT_STRENGTH)
                 hint != null -> target(frame, hint)
                 frame.type == TerminalType.MELODY && frame.slots.getOrNull(cell.slot)?.item == MELODY_MARKER -> WARM
                 else -> style.well
             }
             canvas.fill(cell, fill, radius)
+            if (activeMelody != null && !activeMelody.aligned) canvas.outline(cell, WARM, radius)
             if (frame.hovers(cell)) canvas.fill(cell, HOVER_TINT, radius)
-            if (hint != null) {
+            if (hint != null || activeMelody != null) {
                 canvas.hover(frame, cell, radius)
-                hint.label?.let { canvas.label(cell, it, UiTheme.inkOn(fill), shadow = false) }
+                hint?.label?.let { canvas.label(cell, it, UiTheme.inkOn(fill), shadow = false) }
             } else {
                 frame.pendingLabel(cell.slot)?.let { canvas.label(cell, it, UiTheme.muted, shadow = false) }
             }
@@ -51,7 +56,11 @@ internal class BoardLook(private val style: BoardStyle) : TerminalLookPainter {
     }
 
     private fun target(frame: TerminalLookFrame, hint: TerminalHints.Hint): Int {
-        val color = if (frame.type == TerminalType.RUBIX && hint.delta < 0) WARM else style.accent(frame)
+        val color = when {
+            frame.type == TerminalType.RUBIX && hint.delta < 0 -> WARM
+            frame.type == TerminalType.NUMBERS -> ColorUtil.withAlpha(hint.color, 0xFF)
+            else -> style.accent(frame)
+        }
         val strength = when {
             frame.type == TerminalType.NUMBERS -> orderStrength(hint.rank)
             frame.type == TerminalType.MELODY && !hint.correctClick -> MELODY_POINTER_STRENGTH
@@ -67,13 +76,13 @@ internal class BoardLook(private val style: BoardStyle) : TerminalLookPainter {
         private const val CELL_ROUNDING = 1f / 9f
         private const val MAX_CELL_RADIUS = 3f
         private const val MELODY_POINTER_STRENGTH = 0.5f
+        private const val MELODY_WAIT_STRENGTH = 0.45f
         private const val MELODY_MARKER = "magenta_stained_glass_pane"
         private const val TILES_GAP = 2
         private const val GLASS_PANEL = 0x8C101216.toInt()
         private const val GLASS_BORDER = 0x33FFFFFF
         private const val GLASS_WELL = 0x16FFFFFF
         private const val GLASS_FADE = 0xFF2A2D33.toInt()
-        private const val GLASS_TARGET = 0xFFF1F3F5.toInt()
         private const val GLASS_GAP = 1f / 9f
 
         val tiles = BoardLook(
@@ -82,7 +91,7 @@ internal class BoardLook(private val style: BoardStyle) : TerminalLookPainter {
         val glass = BoardLook(
             BoardStyle(
                 GLASS_PANEL, GLASS_BORDER, GLASS_WELL, GLASS_FADE,
-                { cell -> (cell * GLASS_GAP).roundToInt().coerceAtLeast(TILES_GAP) }, { GLASS_TARGET },
+                { cell -> (cell * GLASS_GAP).roundToInt().coerceAtLeast(TILES_GAP) }, TerminalLookFrame::accent,
             ),
         )
     }
@@ -113,7 +122,11 @@ internal object OutlineLook : TerminalLookPainter {
                 frame.pendingLabel(cell.slot)?.let { canvas.label(cell, it, UiTheme.muted, shadow = true) }
                 continue
             }
-            val color = if (frame.type == TerminalType.RUBIX && hint.delta < 0) CORAL else UiTheme.accent
+            val color = when {
+                frame.type == TerminalType.RUBIX && hint.delta < 0 -> CORAL
+                frame.type == TerminalType.NUMBERS -> ColorUtil.withAlpha(hint.color, 0xFF)
+                else -> frame.accent
+            }
             val strength = if (frame.type == TerminalType.NUMBERS) orderStrength(hint.rank) else 1f
             val edge = frame.aids.tint(hint.index, ColorUtil.scaleAlpha(color, strength))
             val solid = frame.type == TerminalType.NUMBERS && hint.rank == 0 && !frame.aids.dims(hint.index)
@@ -132,9 +145,10 @@ internal object OutlineLook : TerminalLookPainter {
             for (column in MelodyCells.laneColumns + MelodyCells.BUTTON_COLUMN) {
                 val cell = layout.cell(MelodyCells.slot(row, column)) ?: continue
                 when (cell.slot) {
-                    state?.pointer -> chip(canvas, cell, UiTheme.accent, radius, solid = true)
+                    state?.pointer -> chip(canvas, cell, frame.accent, radius, solid = true)
                     state?.button -> {
-                        chip(canvas, cell, UiTheme.accent, radius, solid = state.aligned)
+                        val color = if (state.aligned) MELODY_READY else CORAL
+                        chip(canvas, cell, color, radius, solid = state.aligned)
                         canvas.hover(frame, cell, radius)
                     }
                     else -> canvas.outline(cell, LANE, radius)

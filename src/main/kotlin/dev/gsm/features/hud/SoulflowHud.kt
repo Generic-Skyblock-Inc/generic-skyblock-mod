@@ -5,6 +5,7 @@ import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -23,8 +24,9 @@ internal object SoulflowHud : Feature("soulflow_hud", "Soulflow HUD", "soulflow 
 
     init {
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
-            SoulflowParser.amount(event.lines)?.let { amount = it }
+            amount = SoulflowParser.amount(event.lines)
         }
+        GsmMod.events.subscribe<WorldChangeEvent> { amount = null }
         GsmMod.events.subscribe<ServerDisconnectEvent> { amount = null }
         HudManager.registerLineHud(this, hud, preview = { listOf(soulflowLine(12_345)) }) {
             val shown = amount
@@ -35,6 +37,12 @@ internal object SoulflowHud : Feature("soulflow_hud", "Soulflow HUD", "soulflow 
     private fun soulflowLine(amount: Long): HudLine = HudText.line("soulflow", formatInteger(amount), SOULFLOW_COLOR)
 
     private const val SOULFLOW_COLOR = 0xFF00AAAA.toInt()
+
+    override fun onEnable() {
+        if (GsmMod.skyBlock.inSkyBlock) {
+            amount = SoulflowParser.amount(GsmMod.skyBlock.tabLines)
+        }
+    }
 
     override fun onDisable() {
         amount = null

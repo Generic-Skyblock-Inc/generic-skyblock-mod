@@ -24,7 +24,7 @@ internal object ForagingTracker : Feature(
     "foraging_tracker", "Foraging Tracker", "foraging xp, logs and trees per hour", Category.FORAGING,
     ForagingLogic.skyBlockIslands + setOf(SkyBlockIsland.HUB, SkyBlockIsland.THE_PARK), defaultEnabled = true,
 ) {
-    private val display = hud("tracker_hud", "Foraging Tracker", HudBounds(x = 8f, y = 76f), listOf(
+    private val display = hud("tracker_hud", "Foraging Tracker", HudBounds(x = 8f, y = 104f), listOf(
         "foraging xp: 412K (1.2M/hr)", "logs: 18.4K (52K/hr)", "log value: 210K (610K/hr)", "trees: 31 (4.2 whole)",
     ))
     private val onlyHoldingAxe = toggle("only_holding_axe", "Only Show While Holding an Axe")

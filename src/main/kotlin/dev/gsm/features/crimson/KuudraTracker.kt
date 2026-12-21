@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 internal class KuudraTracker {
     enum class Phase(val label: String) {
         NONE("Waiting"), SUPPLIES("Supplies"), BUILD("Build"), EATEN("Ballista ready"), STUN("Stun"),
-        DPS("DPS"), CANNONS("cannons"), SKIP("Phase clear"), KUUDRA_LAIR("Kuudra's lair"), COMPLETE("Complete"),
+        DPS("DPS"), CANNONS("Cannons"), SKIP("Phase clear"), KUUDRA_LAIR("Kuudra's lair"), COMPLETE("Complete"),
     }
 
     enum class SupplyPile(val label: String, val x: Int, val y: Int, val z: Int) {
@@ -58,7 +58,7 @@ internal class KuudraTracker {
     fun activeFreshCount(now: Long): Int = freshers.values.count { freshRemainingMs(it, now) > 0 }
 
     fun bossHealthPercent(health: Float, entityMaxHealth: Float): Int? {
-        if (phase != Phase.DPS && phase != Phase.KUUDRA_LAIR) return null
+        if (phase != Phase.DPS && phase != Phase.CANNONS && phase != Phase.KUUDRA_LAIR) return null
         if (!health.isFinite() || health < 0f || !entityMaxHealth.isFinite() || entityMaxHealth <= 0f) return null
         val maximum = if (phase == Phase.KUUDRA_LAIR && entityMaxHealth == ARENA_ENTITY_MAX_HEALTH) {
             INFERNAL_LAIR_ENTITY_HEALTH
@@ -66,6 +66,16 @@ internal class KuudraTracker {
             entityMaxHealth
         }
         return ((health / maximum).coerceAtMost(1f) * 100).roundToInt()
+    }
+
+    fun bossDisplayHealth(health: Float, entityMaxHealth: Float): Double? {
+        if (phase != Phase.DPS && phase != Phase.CANNONS && phase != Phase.KUUDRA_LAIR) return null
+        if (!health.isFinite() || health < 0f || !entityMaxHealth.isFinite() || entityMaxHealth <= 0f) return null
+        return if (phase == Phase.KUUDRA_LAIR && entityMaxHealth == ARENA_ENTITY_MAX_HEALTH) {
+            health.toDouble() * INFERNAL_LAIR_HP_SCALE
+        } else {
+            health.toDouble()
+        }
     }
 
     fun onChat(raw: String, now: Long, localPlayer: String? = null, tier: KuudraChestProfit.Key? = null): Update? {
@@ -163,26 +173,35 @@ internal class KuudraTracker {
     private fun freshRemainingMs(start: Long?, now: Long): Long =
         if (start == null || now < start) 0 else (10_000L - (now - start)).coerceAtLeast(0)
 
-    private companion object {
-        const val ARENA_ENTITY_MAX_HEALTH = 100_000f
-        const val INFERNAL_LAIR_ENTITY_HEALTH = 25_000f
-        const val ELLE = "[NPC] Elle: "
-        const val START = ELLE + "Okay adventurers, I will go and fish up Kuudra!"
-        const val START_WITH_LAVA = ELLE + "Okay adventurers, I will go and fish up Kuudra from the lava!"
-        const val SUPPLIES_DROPPED = ELLE + "ARGH! All of the supplies fell into the lava! You need to retrieve them quickly!"
-        const val BUILD = ELLE + "OMG! Great work collecting my supplies!"
-        const val BALLISTA_READY = ELLE + "Phew! The Ballista is finally ready! It should be strong enough to tank Kuudra's blows now!"
-        const val POW = ELLE + "POW! SURELY THAT'S IT! I don't think he has any more in him!"
-        const val LAIR = ELLE + "What just happened!? Is this Kuudra's real lair?"
-        const val FINISHED = ELLE + "Good job everyone. A hard fought battle come to an end."
-        const val OWN_FRESH = "Your Fresh Tools Perk bonus doubles your building speed for the next 10 seconds!"
-        const val RANK = "(?:\\[[^]]+]\\s*)?"
+    companion object {
+        private const val ARENA_ENTITY_MAX_HEALTH = 100_000f
+        private const val INFERNAL_LAIR_ENTITY_HEALTH = 25_000f
+        private const val INFERNAL_LAIR_HP_SCALE = 12_000.0
+        private const val ELLE = "[NPC] Elle: "
+        private const val START = ELLE + "Okay adventurers, I will go and fish up Kuudra!"
+        private const val START_WITH_LAVA = ELLE + "Okay adventurers, I will go and fish up Kuudra from the lava!"
+        private const val SUPPLIES_DROPPED = ELLE + "ARGH! All of the supplies fell into the lava! You need to retrieve them quickly!"
+        private const val BUILD = ELLE + "OMG! Great work collecting my supplies!"
+        private const val BALLISTA_READY = ELLE + "Phew! The Ballista is finally ready! It should be strong enough to tank Kuudra's blows now!"
+        private const val POW = ELLE + "POW! SURELY THAT'S IT! I don't think he has any more in him!"
+        private const val LAIR = ELLE + "What just happened!? Is this Kuudra's real lair?"
+        private const val FINISHED = ELLE + "Good job everyone. A hard fought battle come to an end."
+        private const val OWN_FRESH = "Your Fresh Tools Perk bonus doubles your building speed for the next 10 seconds!"
+        private const val RANK = "(?:\\[[^]]+]\\s*)?"
 
-        val supplyRecovered = Regex("""$RANK(\w{1,16}) recovered one of Elle's supplies! \(([1-6])/6\)""")
-        val eaten = Regex("""$RANK(?!Elle )\w{1,16} has been eaten by Kuudra!""")
-        val podDestroyed = Regex("""$RANK\w{1,16} destroyed one of Kuudra's pods!""")
-        val partyFresh = Regex("""Party >\s*$RANK(\w{1,16}):\s*FRESH""", RegexOption.IGNORE_CASE)
-        val buildProgress = Regex("""Building Progress:? (\d{1,3})%(?: \((\d+) Players? Helping\))?""")
+        private val supplyRecovered = Regex("""$RANK(\w{1,16}) recovered one of Elle's supplies! \(([1-6])/6\)""")
+        private val eaten = Regex("""$RANK(?!Elle )\w{1,16} has been eaten by Kuudra!""")
+        private val podDestroyed = Regex("""$RANK\w{1,16} destroyed one of Kuudra's pods!""")
+        private val partyFresh = Regex("""Party >\s*$RANK(\w{1,16}):\s*FRESH""", RegexOption.IGNORE_CASE)
+        private val buildProgress = Regex("""Building Progress:? (\d{1,3})%(?: \((\d+) Players? Helping\))?""")
+
+        fun lairDirection(x: Double, z: Double): String? = when {
+            x < -128.0 -> "RIGHT"
+            z > -84.0 -> "FRONT"
+            x > -72.0 -> "LEFT"
+            z < -132.0 -> "BACK"
+            else -> null
+        }
     }
 }
 

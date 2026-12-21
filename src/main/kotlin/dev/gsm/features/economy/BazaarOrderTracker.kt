@@ -22,8 +22,12 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
 import kotlinx.serialization.builtins.ListSerializer
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
 import net.minecraft.sounds.SoundEvents
 
 @GsmFeature
@@ -34,9 +38,10 @@ internal object BazaarOrderTracker : Feature(
     private const val FILLED_COLOR = 0xFF55FF55.toInt()
     private const val OUTDATED_COLOR = 0xFFFFAA00.toInt()
 
+    private val showHud = toggle("show_hud", "Orders HUD", true)
     private val display = hud("hud", "Bazaar Orders", HudBounds(x = 8f, y = 66f),
-        listOf("buy 640x Enchanted Coal 19.3 outbid", "sell 64x Enchanted Iron 412.5 filled"))
-    private val maxLines = slider("max_lines", "Max Lines", 10.0, 1.0..30.0)
+        listOf("buy 640x Enchanted Coal 19.3 outbid", "sell 64x Enchanted Iron 412.5 filled"), toggle = showHud)
+    private val maxLines = slider("max_lines", "Max Lines", 10.0, 1.0..30.0, visibleWhen = { showHud.value })
     private val outbidAlert = toggle("outbid_alert", "Outbid Alert", true)
     private val filledAlert = toggle("filled_alert", "Filled Alert", true)
 
@@ -51,7 +56,7 @@ internal object BazaarOrderTracker : Feature(
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events) { event -> tick(event.client) }
-        listen<ServerDisconnectEvent>(GsmMod.events) { alerts.clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { alerts.clear() }
         HudManager.registerLineHud(this, display, title = "Bazaar Orders", preview = ::previewLines, lines = ::hudLines)
     }
 
@@ -94,14 +99,32 @@ internal object BazaarOrderTracker : Feature(
         checkOutdated(GsmMod.prices.currentSnapshot())
     }
 
+    internal fun isOutdatedOrder(itemName: String, isBuy: Boolean, unitPrice: Double): Boolean {
+        val snapshot = GsmMod.prices.currentSnapshot()
+        val quote = SkyBlockNumbers.candidateMarketIds(itemName).firstNotNullOfOrNull(snapshot.bazaar::get) ?: return false
+        val type = if (isBuy) OrderType.BUY else OrderType.SELL
+        return BazaarOrderTrackerLogic.isOutdated(type, unitPrice, quote)
+    }
+
     private fun checkOutdated(snapshot: Snapshot) {
         val profile = profiles.key ?: return
         val fresh = alerts.fresh(profile, current().filter { isOutdated(snapshot, it) })
         if (outbidAlert.value && fresh.isNotEmpty()) {
-            val title = if (fresh.size == 1) BazaarOrderTrackerLogic.alertText(fresh.first()) else "${fresh.size} orders outdated"
+            val first = fresh.first()
+            val title = if (fresh.size == 1) BazaarOrderTrackerLogic.alertText(first, quote(snapshot, first)) else "${fresh.size} orders outdated"
             PopupManager.banner(title, "", OUTDATED_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "bazaar_outdated")
-            fresh.forEach { ClientFeedback.sendClientMessage(BazaarOrderTrackerLogic.alertText(it)) }
+            fresh.forEach { sendOutdatedAlert(it, snapshot) }
         }
+    }
+
+    private fun sendOutdatedAlert(order: Order, snapshot: Snapshot) {
+        val text = BazaarOrderTrackerLogic.alertText(order, quote(snapshot, order))
+        val link = Component.literal(" [Manage Orders]").withStyle { style ->
+            style.withColor(ChatFormatting.YELLOW)
+                .withClickEvent(ClickEvent.RunCommand("/managebazaarorders"))
+                .withHoverEvent(HoverEvent.ShowText(Component.literal("click to run /managebazaarorders")))
+        }
+        ClientFeedback.sendComponent(ClientFeedback.chatMessage(text).append(link))
     }
 
     private fun isOutdated(snapshot: Snapshot, order: Order) =
@@ -116,6 +139,7 @@ internal object BazaarOrderTracker : Feature(
     )
 
     private fun hudLines(): List<HudLine> {
+        if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val snapshot = GsmMod.prices.currentSnapshot()
         return current().take(maxLines.value.toInt()).map { order ->
             BazaarOrderTrackerLogic.hudLine(order, isOutdated(snapshot, order))

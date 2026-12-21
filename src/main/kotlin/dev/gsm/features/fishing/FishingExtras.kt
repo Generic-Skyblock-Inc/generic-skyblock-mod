@@ -45,26 +45,46 @@ internal enum class FishingExtra(val label: String, val shownByDefault: Boolean)
 internal object FishingExtras : Feature(
     "fishing_extras", "Fishing Extras", "lava bobber fix, small fishing huds and highlights", Category.FISHING,
 ) {
-    private val extras = multiSelect(
-        "extras", "Extras", FishingExtra.entries.map { it.label },
-        FishingExtra.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
-    ).describedAs("lava bobber fix stops the bobber sinking in lava")
-    private val showBaits = toggle("show_baits", "Show Baits") { shows(FishingExtra.FISHED_ITEM_NAMES) }
-    private val bobbinHud = hud("bobbin_hud", "Bobbin' Time HUD", HudBounds(x = 8f, y = 266f), listOf("Bobbin' Time: 3/5 (+2.4%)")) {
-        shows(FishingExtra.BOBBIN_TIME)
+    private val extras = group("Extras") {
+        multiSelect(
+            "extras", "Extras", FishingExtra.entries.map { it.label },
+            FishingExtra.entries.filter { it.shownByDefault }.mapTo(mutableSetOf()) { it.label },
+        ).describedAs("lava bobber fix stops the bobber sinking in lava")
     }
-    private val frozenBlazeHud = hud("frozen_blaze_hud", "Frozen Blaze HUD", HudBounds(x = 8f, y = 284f), listOf("Frozen Blaze: 4 mobs")) {
-        shows(FishingExtra.FROZEN_BLAZE)
+    private val showBaits = group("Extras") { toggle("show_baits", "Show Baits") { shows(FishingExtra.FISHED_ITEM_NAMES) } }
+    private val bobbinHud = group("HUDs") {
+        hud(
+            "bobbin_hud", "Bobbin' Time HUD", HudBounds(x = 8f, y = 266f), listOf("Bobbin' Time: 3/5 (+2.4%)"),
+            option = extras to FishingExtra.BOBBIN_TIME.label,
+        )
     }
-    private val inkHud = hud("ink_hud", "Ink and Rain HUD", HudBounds(x = 8f, y = 302f), listOf("Ink Sacs: 64", "Rain: active")) {
-        shows(FishingExtra.INK_AND_RAIN)
+    private val frozenBlazeHud = group("HUDs") {
+        hud(
+            "frozen_blaze_hud", "Frozen Blaze HUD", HudBounds(x = 8f, y = 284f), listOf("Frozen Blaze: 4 mobs"),
+            option = extras to FishingExtra.FROZEN_BLAZE.label,
+        )
     }
-    private val lotusHud = hud("lotus_hud", "Lotus Atoll HUD", HudBounds(x = 8f, y = 326f), listOf("Lily Pads: 42", "Frogcoins: 120")) {
-        shows(FishingExtra.LOTUS_ATOLL)
+    private val inkHud = group("HUDs") {
+        hud(
+            "ink_hud", "Ink and Rain HUD", HudBounds(x = 8f, y = 302f), listOf("Ink Sacs: 64", "Rain: active"),
+            option = extras to FishingExtra.INK_AND_RAIN.label,
+        )
     }
-    private val shurikenColor = color("shuriken_color", "Shuriken Color", 0xFF55FF55.toInt(), { shows(FishingExtra.SHURIKEN_MOBS) })
-    private val skitterColor = color("skitter_color", "Skitter Box Color", 0xFFFFAA00.toInt(), { shows(FishingExtra.SULPHUR_SKITTER) })
-    private val sparkColor = color("spark_color", "Thunder Spark Color", 0xFFFFFF55.toInt(), { shows(FishingExtra.THUNDER_SPARKS) })
+    private val lotusHud = group("HUDs") {
+        hud(
+            "lotus_hud", "Lotus Atoll HUD", HudBounds(x = 8f, y = 326f), listOf("Lily Pads: 42", "Frogcoins: 120"),
+            option = extras to FishingExtra.LOTUS_ATOLL.label,
+        )
+    }
+    private val shurikenColor = group("Colors") {
+        color("shuriken_color", "Shuriken Color", 0xFF55FF55.toInt(), { shows(FishingExtra.SHURIKEN_MOBS) })
+    }
+    private val skitterColor = group("Colors") {
+        color("skitter_color", "Skitter Box Color", 0xFFFFAA00.toInt(), { shows(FishingExtra.SULPHUR_SKITTER) })
+    }
+    private val sparkColor = group("Colors") {
+        color("spark_color", "Thunder Spark Color", 0xFFFFFF55.toInt(), { shows(FishingExtra.THUNDER_SPARKS) })
+    }
 
     private var nearbyBobbers = 0
     private var bobbinTotalLevel = 0
@@ -84,9 +104,11 @@ internal object FishingExtras : Feature(
 
     init {
         FishingSessionState.ensureSubscribed()
-        action("reset_session", "Reset Session Counters", { shows(FishingExtra.INK_AND_RAIN) || shows(FishingExtra.LOTUS_ATOLL) }) {
-            stop(FishingExtra.INK_AND_RAIN)
-            stop(FishingExtra.LOTUS_ATOLL)
+        group("Extras") {
+            action("reset_session", "Reset Session Counters", { shows(FishingExtra.INK_AND_RAIN) || shows(FishingExtra.LOTUS_ATOLL) }) {
+                stop(FishingExtra.INK_AND_RAIN)
+                stop(FishingExtra.LOTUS_ATOLL)
+            }
         }
         listen<ClientTickEvent>(GsmMod.events) { tick(it.client) }
         listen<FishingCatch>(GsmMod.events) { catch ->
@@ -120,7 +142,10 @@ internal object FishingExtras : Feature(
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> {
             nearbyBobbers = 0
+            bobbinTotalLevel = 0
+            wearingFrozenBlaze = false
             nearbyBlazeMobs = 0
+            raining = false
             shurikenTargets = emptyList()
             clearHelpers()
         }
@@ -265,8 +290,8 @@ internal object FishingExtras : Feature(
 }
 
 internal object FishingExtrasLogic {
-    private val inkGain = Regex("""\+(\d[\d,]*)\s+(?:Enchanted\s+)?Ink Sacs?""", RegexOption.IGNORE_CASE)
-    private val lilyPadGain = Regex("""\+(\d[\d,]*)\s+(?:Enchanted\s+)?Lily Pads?""", RegexOption.IGNORE_CASE)
+    private val inkGain = Regex("""\+(\d[\d,]*)\s+(Enchanted\s+)?Ink Sacs?""", RegexOption.IGNORE_CASE)
+    private val lilyPadGain = Regex("""\+(\d[\d,]*)\s+(Enchanted\s+)?Lily Pads?""", RegexOption.IGNORE_CASE)
     private val frogcoinGain = Regex("""\+(\d[\d,]*)\s+Frogcoins?""", RegexOption.IGNORE_CASE)
 
     fun cappedBobbers(count: Int): Int = count.coerceIn(0, 5)
@@ -275,9 +300,17 @@ internal object FishingExtrasLogic {
 
     fun isShurikenTag(name: String): Boolean = name.contains('\u0D60')
 
-    fun parseInkGain(plain: String): Int? = inkGain.find(plain)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)
+    fun parseInkGain(plain: String): Int? {
+        val match = inkGain.find(plain) ?: return null
+        val amount = SkyBlockNumbers.parseGroupedInt(match.groupValues[1]) ?: return null
+        return if (match.groupValues[2].isNotEmpty()) amount * 80 else amount
+    }
 
-    fun parseLilyPadGain(plain: String): Int? = lilyPadGain.find(plain)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)
+    fun parseLilyPadGain(plain: String): Int? {
+        val match = lilyPadGain.find(plain) ?: return null
+        val amount = SkyBlockNumbers.parseGroupedInt(match.groupValues[1]) ?: return null
+        return if (match.groupValues[2].isNotEmpty()) amount * 160 else amount
+    }
 
     fun parseFrogcoinGain(plain: String): Int? = frogcoinGain.find(plain)?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)
 

@@ -5,9 +5,10 @@ import dev.gsm.util.cleanText
 import dev.gsm.util.parseDurationMillis
 import net.minecraft.util.Mth
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 internal object MiningParsers {
-    data class Ability(val name: String, val cooldown: Long?)
+    data class Ability(val name: String, val cooldown: Long?, val activeDuration: Long? = null)
     data class Fuel(val current: Long, val capacity: Long)
     data class FuelBar(val width: Int, val color: Int)
     private const val ITEM_BAR_WIDTH = 13
@@ -16,12 +17,17 @@ internal object MiningParsers {
     private val remaining = Regex("""Your pickaxe ability is on cooldown for (.+?)\.""")
     private val loreAbility = Regex("""(?:Pickaxe )?Ability: (.+?)(?:\s+(?:RIGHT|LEFT) CLICK)?""")
     private val loreCooldown = Regex("""Cooldown: (.+)""")
+    private val loreActiveDuration = Regex("""\bfor\s+(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b""", RegexOption.IGNORE_CASE)
     private val used = Regex("""You used your (.+?) Pickaxe Ability!""")
     private val ready = Regex("""(.+?) is now available!""")
     val baseCooldownSeconds = mapOf(
         "Mining Speed Boost" to 120, "Pickobulus" to 60, "Tunnel Vision" to 120,
         "Maniac Miner" to 60, "Gemstone Infusion" to 140, "Sheer Force" to 120,
         "Anomalous Desire" to 120, "Vein Seeker" to 60, "Hazardous Miner" to 140,
+    )
+    val baseActiveDurationSeconds = mapOf(
+        "Mining Speed Boost" to 15, "Maniac Miner" to 10, "Gemstone Infusion" to 16,
+        "Sheer Force" to 10, "Vein Seeker" to 15, "Tunnel Vision" to 15,
     )
 
     fun isMineshaftSpawn(raw: String): Boolean =
@@ -41,9 +47,13 @@ internal object MiningParsers {
         val index = lines.indexOfFirst(loreAbility::matches)
         if (index < 0) return null
         val name = requireNotNull(loreAbility.matchEntire(lines[index])).groupValues[1]
-        val cooldown = lines.asSequence().drop(index + 1).takeWhile { !loreAbility.matches(it) }
-            .firstNotNullOfOrNull { loreCooldown.matchEntire(it)?.groupValues?.get(1)?.let(::parseDurationMillis) }
-        return Ability(name, cooldown)
+        val section = lines.asSequence().drop(index + 1).takeWhile { !loreAbility.matches(it) }.toList()
+        val cooldown = section.firstNotNullOfOrNull { loreCooldown.matchEntire(it)?.groupValues?.get(1)?.let(::parseDurationMillis) }
+        val activeDuration = section.firstNotNullOfOrNull { line ->
+            if (loreCooldown.matches(line)) null
+            else loreActiveDuration.find(line)?.groupValues?.get(1)?.toDoubleOrNull()?.let { (it * 1_000.0).roundToLong() }
+        }
+        return Ability(name, cooldown, activeDuration)
     }
 
     fun drillFuel(lore: List<String>): Fuel? {

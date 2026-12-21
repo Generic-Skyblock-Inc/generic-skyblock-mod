@@ -8,6 +8,7 @@ import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.core.net.then
 import dev.gsm.core.repo.NeuRepo
+import dev.gsm.features.dungeons.DungeonFloor
 import dev.gsm.features.dungeons.PartyFinderParser
 import dev.gsm.features.general.profileviewer.ProfileLeveling
 import dev.gsm.features.general.profileviewer.ProfileLoader
@@ -35,14 +36,14 @@ internal object PartyJoinStats {
     fun catacombsLevel(xp: Double, catacombsXp: List<Long>): Double? =
         if (catacombsXp.isEmpty()) null else ProfileLeveling.fromIncrements(xp, catacombsXp).fractional
 
-    fun profile(root: JsonObject, uuid: String, catacombsXp: List<Long>): JoinerProfile? {
+    fun profile(root: JsonObject, uuid: String, catacombsXp: List<Long>, floor: DungeonFloor? = null): JoinerProfile? {
         val chosen = SkyBlockProfiles.selected(root) ?: SkyBlockProfiles.all(root).firstOrNull() ?: return null
         val member = chosen.obj("members")?.obj(SkyBlockProfiles.memberKey(uuid)) ?: return null
         val dungeons = member.obj("dungeons")
         val types = dungeons?.obj("dungeon_types")
         val xp = (types?.obj("catacombs")?.get("experience") as? JsonPrimitive)?.doubleOrNull
         val secrets = (dungeons?.get("secrets") as? JsonPrimitive)?.doubleOrNull?.toLong()?.coerceAtLeast(0)
-        return JoinerProfile(xp?.let { catacombsLevel(it, catacombsXp) }, secrets, bestPb(types))
+        return JoinerProfile(xp?.let { catacombsLevel(it, catacombsXp) }, secrets, bestPb(types, floor))
     }
 
     fun chatLine(join: PartyFinderParser.Join, profile: JoinerProfile): String = listOfNotNull(
@@ -64,7 +65,12 @@ internal object PartyJoinStats {
         }
     }
 
-    suspend fun fetch(api: HypixelApi, name: String, pvClient: GsmPvClient? = null): ApiResult<JoinerProfile?> =
+    suspend fun fetch(
+        api: HypixelApi,
+        name: String,
+        pvClient: GsmPvClient? = null,
+        floor: DungeonFloor? = null,
+    ): ApiResult<JoinerProfile?> =
         load(
             name = name,
             catacombsXp = NeuRepo.index?.leveling?.catacombsXp.orEmpty(),
@@ -73,10 +79,11 @@ internal object PartyJoinStats {
             fetchPersonal = { target ->
                 api.mojangProfile(target).then { player ->
                     api.profiles(player.uuid).then {
-                        ApiResult.Ok(profile(it, player.uuid, NeuRepo.index?.leveling?.catacombsXp.orEmpty()))
+                        ApiResult.Ok(profile(it, player.uuid, NeuRepo.index?.leveling?.catacombsXp.orEmpty(), floor))
                     }
                 }
             },
+            floor = floor,
         )
 
     internal suspend fun load(
@@ -85,19 +92,26 @@ internal object PartyJoinStats {
         fetchGsm: (suspend (String) -> ApiResult<GsmPvResponse>)?,
         hasPersonalKey: () -> Boolean,
         fetchPersonal: suspend (String) -> ApiResult<JoinerProfile?>,
+        floor: DungeonFloor? = null,
     ): ApiResult<JoinerProfile?> {
         if (fetchGsm == null) return if (hasPersonalKey()) fetchPersonal(name) else ApiResult.NoKey
         return when (val primary = fetchGsm(name)) {
             is ApiResult.Ok -> {
                 val root = JsonObject(mapOf("profiles" to primary.value.profiles))
-                ApiResult.Ok(profile(root, primary.value.player.uuid, catacombsXp))
+                ApiResult.Ok(profile(root, primary.value.player.uuid, catacombsXp, floor))
             }
             ApiResult.NoKey -> if (hasPersonalKey()) fetchPersonal(name) else ApiResult.NoKey
             is ApiResult.Failed -> if (ProfileLoader.shouldFallback(primary) && hasPersonalKey()) fetchPersonal(name) else primary
         }
     }
 
-    private fun bestPb(types: JsonObject?): FloorPb? {
+    private fun bestPb(types: JsonObject?, preferredFloor: DungeonFloor? = null): FloorPb? {
+        if (preferredFloor != null) {
+            val (key, master, number) = floorKey(preferredFloor)
+            val millis = (types?.obj(key)?.obj("fastest_time_s_plus")?.get(number.toString()) as? JsonPrimitive)
+                ?.doubleOrNull?.toLong()?.takeIf { it > 0 }
+            if (millis != null) return FloorPb(master, number, millis)
+        }
         for ((key, master) in listOf("master_catacombs" to true, "catacombs" to false)) {
             val times = types?.obj(key)?.obj("fastest_time_s_plus") ?: continue
             val best = times.entries.mapNotNull { (floor, value) ->
@@ -108,6 +122,12 @@ internal object PartyJoinStats {
             if (best != null) return best
         }
         return null
+    }
+
+    private fun floorKey(floor: DungeonFloor): Triple<String, Boolean, Int> = when {
+        floor == DungeonFloor.E -> Triple("catacombs", false, 0)
+        floor.name.startsWith("M") -> Triple("master_catacombs", true, floor.name.drop(1).toInt())
+        else -> Triple("catacombs", false, floor.name.drop(1).toInt())
     }
 
     private fun oneDecimal(value: Double): String = String.format(Locale.ROOT, "%.1f", value).removeSuffix(".0")

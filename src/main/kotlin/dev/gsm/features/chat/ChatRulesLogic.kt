@@ -30,6 +30,7 @@ internal object ChatRulesLogic {
     private const val MATCH_TIMEOUT_NANOS = 5_000_000L
 
     private val colorCode = Regex("""&([0-9a-fk-or])""", RegexOption.IGNORE_CASE)
+    private val groupRef = Regex("""\\\$|\$(\d+)""")
 
     fun compile(pattern: String, replacement: String): Rule? {
         if (pattern.isBlank()) return null
@@ -42,7 +43,10 @@ internal object ChatRulesLogic {
         val timedOut = mutableListOf<Rule>()
         for (rule in rules) {
             when (match(rule.pattern, clean)) {
-                TimedMatch.MATCHED -> return Outcome(rule.replacement?.let(Action::Replace) ?: Action.Hide, timedOut)
+                TimedMatch.MATCHED -> {
+                    val action = rule.replacement?.let { Action.Replace(expandReplacement(rule.pattern, clean, it)) } ?: Action.Hide
+                    return Outcome(action, timedOut)
+                }
                 TimedMatch.NOT_MATCHED -> Unit
                 TimedMatch.TIMED_OUT -> timedOut += rule
             }
@@ -71,6 +75,15 @@ internal object ChatRulesLogic {
             }
         }
         return NotificationOutcome(matched, timedOut)
+    }
+
+    private fun expandReplacement(pattern: Regex, clean: String, replacement: String): String {
+        if ('$' !in replacement) return replacement
+        val found = pattern.find(clean) ?: return replacement
+        return groupRef.replace(replacement) { ref ->
+            if (ref.value == """\$""") "$"
+            else ref.groupValues[1].toIntOrNull()?.let { found.groupValues.getOrNull(it) } ?: ref.value
+        }
     }
 
     private fun match(pattern: Regex, text: String): TimedMatch = try {

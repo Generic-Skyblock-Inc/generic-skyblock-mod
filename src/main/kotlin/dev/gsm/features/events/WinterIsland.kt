@@ -19,19 +19,24 @@ internal object WinterIsland : Feature(
     "winter_island", "Winter Island", "jyrre timer and frozen treasure tracker", Category.EVENTS,
     defaultEnabled = true,
 ) {
-    private val winterHud = hud(
-        "winter_hud", "Winter", HudBounds(x = 8f, y = 152f), listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K, 12K/h"),
-    )
     private val jyrreTimer = toggle("jyrre_timer", "Jyrre Timer", true)
-    private val jyrreExpiredAlert = toggle("jyrre_expired_alert", "Jyrre Expired Alert", true)
+    private val jyrreExpiredAlert = toggle("jyrre_expired_alert", "Jyrre Expired Alert", true, visibleWhen = jyrreTimer::value)
     private val frozenTreasure = toggle("frozen_treasure", "Frozen Treasure Tracker", true)
+    private val winterHud = hud(
+        "winter_hud", "Winter", HudBounds(x = 8f, y = 152f),
+        listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K, 12K/h"),
+        onToggle = { on ->
+            jyrreTimer.value = on
+            frozenTreasure.value = on
+        },
+    ) { jyrreTimer.value || frozenTreasure.value }
 
     private val treasures = WinterLogic.TreasureTracker()
     private var jyrreEndsAt: Long? = null
     private var jyrreExpiredNotified = false
 
     init {
-        action("reset_frozen_treasure", "Reset Frozen Treasure Tracker") { treasures.reset() }
+        action("reset_frozen_treasure", "Reset Frozen Treasure Tracker", visibleWhen = frozenTreasure::value) { treasures.reset() }
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events) {
             if (GsmMod.skyBlock.inSkyBlock) tickJyrre(nowMs())
@@ -45,6 +50,7 @@ internal object WinterIsland : Feature(
     override fun onDisable() = clearTimers()
 
     private fun clearTimers() {
+        treasures.reset()
         jyrreEndsAt = null
         jyrreExpiredNotified = false
     }

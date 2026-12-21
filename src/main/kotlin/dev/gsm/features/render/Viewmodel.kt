@@ -24,6 +24,7 @@ internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and
         stepper("swing_speed", "Swing Speed", 1.0, 0.25..2.5, 0.05) { "${Math.round(it * 100)}%" }
     }
     private val ignoreHaste = group("Animations") { toggle("ignore_haste", "Ignore Haste on Swing") }
+    private val ignoreMiningFatigue = group("Animations") { toggle("ignore_mining_fatigue", "Ignore Mining Fatigue") }
     private val swingX = group("Animations") { slider("swing_x", "Swing X", 1.0, 0.0..2.0) }
     private val swingY = group("Animations") { slider("swing_y", "Swing Y", 1.0, 0.0..2.0) }
     private val swingZ = group("Animations") { slider("swing_z", "Swing Z", 1.0, 0.0..2.0) }
@@ -136,12 +137,21 @@ internal object Viewmodel : Feature("viewmodel", "Viewmodel", "moves, scales and
     @JvmStatic
     fun swingDuration(vanillaDuration: Int): Int {
         if (!enabled) return vanillaDuration
-        val base = if (ignoreHaste.value) 6 else vanillaDuration
+        val base = ViewmodelLogic.baseSwingDuration(vanillaDuration, ignoreHaste.value, ignoreMiningFatigue.value)
         return ViewmodelLogic.swingDuration(base, swingSpeed.value)
     }
 }
 
 internal object ViewmodelLogic {
+    private const val NORMAL_SWING_TICKS = 6
+
+    fun baseSwingDuration(vanillaDuration: Int, ignoreHaste: Boolean, ignoreMiningFatigue: Boolean): Int {
+        var base = vanillaDuration
+        if (ignoreHaste && base < NORMAL_SWING_TICKS) base = NORMAL_SWING_TICKS
+        if (ignoreMiningFatigue && base > NORMAL_SWING_TICKS) base = NORMAL_SWING_TICKS
+        return base
+    }
+
     fun swingDuration(baseTicks: Int, speedMultiplier: Double): Int {
         val safeSpeed = speedMultiplier.coerceIn(0.25, 2.5)
         return Math.round(baseTicks / safeSpeed).toInt().coerceAtLeast(1)

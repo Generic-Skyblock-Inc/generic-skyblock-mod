@@ -47,7 +47,7 @@ internal object TabHud : Feature(
     private val hideVanilla = toggle("hide_vanilla", "Hide Vanilla Tab List", true)
 
     private val widgets = TabCategory.entries.associateWithTo(EnumMap(TabCategory::class.java)) { category ->
-        group("Widgets") { hud(category.name.lowercase(), category.label, defaultBounds(category)) }
+        group("Widgets") { hud(category.name.lowercase(), category.label, defaultBounds(category), option = shownWidgets to category.label) }
     }
     private val contents = EnumMap<TabCategory, HudContent>(TabCategory::class.java)
     private val previews = TabCategory.entries.associateWithTo(EnumMap(TabCategory::class.java)) { category ->

@@ -25,14 +25,16 @@ import net.minecraft.world.phys.AABB
 internal object FishingCleanup : Feature(
     "fishing_cleanup", "Fishing Cleanup", "hides other players fishing clutter and mutes loud sounds", Category.FISHING,
 ) {
-    private val hideOthersBobbers = toggle("hide_others_bobbers", "Hide Other Players Bobbers")
-    private val hideNearbyPlayers = toggle("hide_nearby_players", "Hide Nearby Players While Fishing")
-    private val hidePlayerRadius = slider("hide_player_radius", "Hide Player Radius", 8.0, 2.0..24.0, visibleWhen = { hideNearbyPlayers.value })
-    private val hideChumBuckets = toggle("hide_chum_buckets", "Hide Other Players Chum Buckets")
-    private val muteBanshee = toggle("mute_banshee", "Mute Banshee Screams")
-    private val muteJadeDragon = toggle("mute_jade_dragon", "Mute Jade Dragon")
-    private val muteReindrakeGifts = toggle("mute_reindrake_gifts", "Mute Reindrake Gifts")
-    private val hideTadgang = toggle("hide_tadgang_nametags", "Hide Tadgang Nametags")
+    private val hideOthersBobbers = group("Hide") { toggle("hide_others_bobbers", "Hide Other Players Bobbers") }
+    private val hideNearbyPlayers = group("Hide") { toggle("hide_nearby_players", "Hide Nearby Players While Fishing") }
+    private val hidePlayerRadius = group("Hide") {
+        slider("hide_player_radius", "Hide Player Radius", 8.0, 2.0..24.0, visibleWhen = { hideNearbyPlayers.value })
+    }
+    private val hideChumBuckets = group("Hide") { toggle("hide_chum_buckets", "Hide Other Players Chum Buckets") }
+    private val hideTadgang = group("Hide") { toggle("hide_tadgang_nametags", "Hide Tadgang Nametags") }
+    private val muteBanshee = group("Mute") { toggle("mute_banshee", "Mute Banshee Screams") }
+    private val muteJadeDragon = group("Mute") { toggle("mute_jade_dragon", "Mute Jade Dragon") }
+    private val muteReindrakeGifts = group("Mute") { toggle("mute_reindrake_gifts", "Mute Reindrake Gifts") }
 
     private var chumStands = emptySet<Int>()
     private var ticks = 0

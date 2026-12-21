@@ -23,4 +23,5 @@ internal fun ConfigMoves.Builder.defaultChanges() {
     turnedOn.forEach { changedDefault(1, it, "enabled", JsonPrimitive(false)) }
     changedDefault(1, "dungeon_puzzles", "solvers", JsonArray(solversBeforeWeirdosAndQuiz.map { JsonPrimitive(it.label) }))
     changedDefault(2, "deployables", "show_buffs", JsonPrimitive(true))
+    changedDefault(3, "tactical_insertion", "tac_start_box", JsonPrimitive(false))
 }

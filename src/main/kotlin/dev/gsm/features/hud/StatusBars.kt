@@ -58,10 +58,10 @@ internal object StatusBars : Feature(
     private val hidden = multiSelect("hide", "Hide", listOf(VANILLA_BARS, ACTION_BAR_STATS), setOf(VANILLA_BARS))
         .describedAs("vanilla bars are hearts, hunger, armor, air and xp in skyblock")
     private val huds = StatusBarKind.entries.associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
-        hud(kind.id, "${kind.label} Bar", defaultBounds(kind), visibleWhen = { kind.label in bars.value })
+        hud(kind.id, "${kind.label} Bar", defaultBounds(kind), option = bars to kind.label)
     }
     private val statsText = hud(
-        "stats", "Stats Text", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER), visibleWhen = { STATS_TEXT in bars.value },
+        "stats", "Stats Text", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER), option = bars to STATS_TEXT,
     )
     private val previews = EnumMap<StatusBarKind, StatusBarReading>(StatusBarKind::class.java).apply {
         put(StatusBarKind.HEALTH, checkNotNull(StatusBarsLogic.health(1650, 1500)))

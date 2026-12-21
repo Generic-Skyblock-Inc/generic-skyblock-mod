@@ -33,8 +33,12 @@ import dev.gsm.util.cleanText
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -46,8 +50,9 @@ internal object Mineshaft : Feature(
     "mineshaft", "Glacite Mineshaft", "shaft type and corpse finder", Category.MINING,
     setOf(SkyBlockIsland.GLACITE_TUNNELS, SkyBlockIsland.MINESHAFT), defaultEnabled = true,
 ) {
+    private val showHud = group(DISPLAY) { toggle("show_hud", "Mineshaft HUD", true) }
     private val hud = group(DISPLAY) {
-        hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 8f), listOf(
+        hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 38f), listOf(
             "shaft: vanguard",
             "time: 00:41",
             "cave-in: 00:19",
@@ -57,8 +62,9 @@ internal object Mineshaft : Feature(
             "since vanguard: 0",
             "vanguard shafts: 3",
             "total shafts: 150",
-        ))
+        ), toggle = showHud)
     }
+    private val showProfitHud = group(CORPSES) { toggle("show_profit_hud", "Corpse Profit HUD", true) }
     private val profitHud = group(CORPSES) {
         hud("corpse_profit", "Corpse Profit", HudBounds(x = -8f, y = 148f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "corpses: 6 (3 lapis, 2 umber, 1 vanguard)",
@@ -66,12 +72,19 @@ internal object Mineshaft : Feature(
             "keys: -1.1M (3 used)",
             "profit: 3.1M",
             "glacite powder: 12.4K",
-        ))
+        ), toggle = showProfitHud)
     }
-    private val showStats = group(STATS) { toggle("show_stats", "Show Shaft Stats", true).describedAs("saved per profile") }
-    private val pityCounterEnabled = group(STATS) { toggle("pity_counter", "2000 Pity Spawn Counter", true) }
+    private val showStats = group(STATS) {
+        toggle("show_stats", "Show Shaft Stats", true, visibleWhen = { showHud.value }).describedAs("saved per profile")
+    }
+    private val pityCounterEnabled = group(STATS) {
+        toggle("pity_counter", "2000 Pity Spawn Counter", true, visibleWhen = { showHud.value })
+    }
     private val pityTypes = group(STATS) {
-        multiSelect("pity_types", "Shafts Since", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label))
+        multiSelect(
+            "pity_types", "Shafts Since", ShaftType.entries.map(ShaftType::label), setOf(ShaftType.VANGUARD.label),
+            visibleWhen = { showHud.value && showStats.value },
+        )
     }
     private val portalAlert = group(ALERTS) { toggle("mineshaft_alert", "Mineshaft Alert") }
     private val announceType = group(ALERTS) { toggle("announce_type", "Say Shaft Type in Chat", true) }
@@ -86,7 +99,7 @@ internal object Mineshaft : Feature(
     private val corpseChat = group(CORPSES) {
         toggle("corpse_chat", "Corpse Share Links", true).describedAs("prefills party chat with the coords")
     }
-    private val beacon = group(CORPSES) { toggle("beacon", "Beacon Line") }
+    private val beacon = group(CORPSES) { toggle("beacon", "Beacon Line", visibleWhen = { corpseWaypoints.value }) }
 
     private val logger = LoggerFactory.getLogger(Mineshaft::class.java)
     private val locator = MineshaftLogic.CorpseLocator()
@@ -115,9 +128,12 @@ internal object Mineshaft : Feature(
         }
         GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
-            if (!event.actionbar && portalAlert.value && MiningParsers.isMineshaftSpawn(event.plain)) {
-                ClientFeedback.sendTitle("Glacite Mineshaft")
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            if (!event.actionbar && MiningParsers.isMineshaftSpawn(event.plain)) {
+                if (portalAlert.value) {
+                    ClientFeedback.sendTitle("glacite mineshaft", "", ChatFormatting.AQUA)
+                    ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                }
+                ClientFeedback.sendComponent(warpPartyMessage())
             }
         }
         listen<ChatMessageEvent>(GsmMod.events) { event -> if (!event.actionbar) onChat(event.plain) }
@@ -171,7 +187,7 @@ internal object Mineshaft : Feature(
             ClientFeedback.prefillChat("share ${type.label.lowercase()} shaft to party", "/pc Mineshaft: ${type.label}")
         }
         if (type.label in titleTypes.value) {
-            ClientFeedback.sendTitle(type.label, "Mineshaft")
+            ClientFeedback.sendTitle(type.label, "mineshaft", ChatFormatting.AQUA)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }
@@ -278,10 +294,27 @@ internal object Mineshaft : Feature(
         )
     }
 
+    private fun warpPartyMessage(): Component {
+        val chip = Component.empty().withStyle { style ->
+            style.withClickEvent(ClickEvent.RunCommand("/p warp"))
+                .withHoverEvent(HoverEvent.ShowText(Component.literal("/p warp")))
+        }
+            .append(Component.literal("[").withStyle(ChatFormatting.YELLOW))
+            .append(Component.literal("Warp Party").withStyle { it.withColor(ChatFormatting.GOLD).withUnderlined(true) })
+            .append(Component.literal("]").withStyle(ChatFormatting.YELLOW))
+        return ClientFeedback.chatMessage("mineshaft portal spawned ").append(chip)
+    }
+
     private fun onChat(raw: String) {
         entrance.chat(raw, nowMs())
         if (GsmMod.skyBlock.island != SkyBlockIsland.MINESHAFT) return
         corpseProfit.chat(raw)
+        if (corpseWaypoints.value) {
+            MineshaftLogic.parsePartyCorpse(raw)?.let { shared ->
+                locator.trackShared(shared.type, shared.position)
+                refreshMarks()
+            }
+        }
         val type = MineshaftLogic.lootedCorpse(raw) ?: return
         val block = Minecraft.getInstance().player?.blockPosition() ?: return
         if (locator.loot(type, Position(block.x, block.y, block.z)) != null) refreshMarks()

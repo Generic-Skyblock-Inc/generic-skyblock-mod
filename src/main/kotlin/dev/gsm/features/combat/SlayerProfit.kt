@@ -17,13 +17,17 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.combat.SlayerBossLogic.FightUpdate
 import dev.gsm.features.combat.SlayerProfitLogic.Ledger
 import dev.gsm.features.economy.EconomyPrices
+import dev.gsm.features.events.Mayor
 import dev.gsm.features.hud.SackParser
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.ActiveClock
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
+import dev.gsm.util.formatDecimal
+import dev.gsm.util.hourlyRate
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
@@ -43,11 +47,18 @@ internal object SlayerProfit : Feature(
     private const val LABEL_COLOR = 0xFFFFD166.toInt()
     private const val SESSION = "Session"
     private const val TOTAL = "Total"
+    private const val SESSION_IDLE_MS = 180_000L
+    private const val MIN_RATE_MS = 10_000L
+    private const val SLASHED_PRICING_PERK = "SLASHED Pricing"
+    private const val SLASH_PRICING_PERK = "Slash Pricing"
 
+    private val showHud = toggle("show_hud", "Profit HUD", true)
     private val display = hud("profit", "Slayer Profit", HudBounds(x = 8f, y = 86f),
         listOf("Voidgloom Seraph IV (Session)", "Bosses: 12", "Null Sphere x412: 1.1M", "Summoning Eye x1: 1.9M",
-            "drop value: 3.0M", "per boss: 250k"))
-    private val mode = dropdown("mode", "Show", listOf(SESSION, TOTAL), SESSION)
+            "quest cost: -600K", "net profit: 2.4M", "per boss: 200K", "coins/hr: 7.2M", "bosses/hr: 36"), toggle = showHud)
+    private val mode = dropdown("mode", "Show", listOf(SESSION, TOTAL), SESSION, showHud::value)
+    private val aatroxDiscount = toggle("aatrox_discount", "Aatrox Slash Pricing (-50%)")
+        .describedAs("auto-detected from mayor, toggle to force")
     private val groundLabels = group("Items on Ground") { toggle("ground_labels", "Label Valuable Drops", true) }
     private val minimumLabelValue = group("Items on Ground") {
         slider("minimum_value", "Minimum Value", 50_000.0, 0.0..5_000_000.0, groundLabels::value)
@@ -62,6 +73,7 @@ internal object SlayerProfit : Feature(
     private var lastSaveAttemptMs = 0L
     private val session = Ledger()
     private val totals = Ledger()
+    private val sessionClocks = mutableMapOf<String, ActiveClock>()
     private var fight = SlayerBossLogic.Fight()
     private val attribution = SlayerProfitLogic.Attribution()
     private val inventory = SlayerProfitLogic.InventoryDelta()
@@ -71,7 +83,10 @@ internal object SlayerProfit : Feature(
     private var labels = emptyList<GroundLabel>()
 
     init {
-        action("reset_session", "Reset Session", session::clear)
+        action("reset_session", "Reset Session") {
+            session.clear()
+            sessionClocks.clear()
+        }
         action("reset_totals", "Reset Totals") {
             totals.clear()
             totalsDirty = true
@@ -106,6 +121,7 @@ internal object SlayerProfit : Feature(
         attribution.reset()
         inventory.reset()
         session.clear()
+        sessionClocks.clear()
     }
 
     private fun loadTotals() {
@@ -148,6 +164,7 @@ internal object SlayerProfit : Feature(
         val boss = attribution.current(now) ?: previous ?: return
         session.recordBoss(boss)
         totals.recordBoss(boss)
+        sessionClocks.getOrPut(boss) { ActiveClock(SESSION_IDLE_MS) }.activity(now)
         totalsDirty = true
         saveTotals()
     }
@@ -162,6 +179,13 @@ internal object SlayerProfit : Feature(
         val now = nowMs()
         fight.expireSidebar(now)
         attribution.quest(fight.quest?.title, now)
+        val activeBoss = fight.quest?.title
+        if (activeBoss != null && GsmMod.skyBlock.inSkyBlock) {
+            sessionClocks.getOrPut(activeBoss) { ActiveClock(SESSION_IDLE_MS) }.activity(now)
+        }
+        for ((trackedBoss, clock) in sessionClocks) {
+            if (trackedBoss != activeBoss || !GsmMod.skyBlock.inSkyBlock) clock.tick(now)
+        }
         recordGains(inventory.settled(now))
         if (totalsDirty && now - lastSaveAttemptMs >= SAVE_INTERVAL_MS) saveTotals()
         if (sampleDelay > 0) {
@@ -226,6 +250,14 @@ internal object SlayerProfit : Feature(
         }
     }
 
+    private fun hasAatroxDiscount(): Boolean {
+        if (aatroxDiscount.value) return true
+        val wallNow = System.currentTimeMillis()
+        val perk = Mayor.currentPerkpocalypse?.takeIf { it.expiresAt > wallNow }?.perk
+        val snapshot = Mayor.currentSnapshot ?: return false
+        return snapshot.hasPerk(SLASHED_PRICING_PERK, perk) || snapshot.hasPerk(SLASH_PRICING_PERK, perk)
+    }
+
     private fun hudLines(): List<HudLine> {
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val boss = attribution.current(nowMs()) ?: attribution.last ?: return emptyList()
@@ -233,6 +265,9 @@ internal object SlayerProfit : Feature(
         val tally = ledger[boss]
         if (tally.bosses == 0L && tally.items.isEmpty()) return emptyList()
         val valuation = SlayerProfitLogic.value(tally, sellValues())
+        val discount = hasAatroxDiscount()
+        val questCost = SlayerProfitLogic.totalQuestCost(boss, tally.bosses, discount)
+        val net = SlayerProfitLogic.netProfit(valuation.total, boss, tally.bosses, discount)
         return buildList {
             add(headerLine(boss, mode.value))
             add(HudText.line("Bosses", tally.bosses.toString()))
@@ -240,8 +275,23 @@ internal object SlayerProfit : Feature(
                 add(itemLine(SlayerProfitLogic.displayName(line.id), line.amount, line.value?.let(::formatCoins)))
             }
             if (valuation.lines.size > HUD_ITEM_LINES) add(HudText.text("+${valuation.lines.size - HUD_ITEM_LINES} more", HudText.MUTED))
-            add(dropValueLine(formatCoins(valuation.total), valuation.unpriced))
-            valuation.perBoss(tally.bosses)?.let { add(HudText.line("per boss", formatCoins(it), HudText.COINS)) }
+            if (questCost > 0.0) add(HudText.line("quest cost", "-${formatCoins(questCost)}", HudText.BAD))
+            add(netProfitLine(net, valuation.unpriced))
+            if (tally.bosses > 0) {
+                val perBoss = net / tally.bosses
+                add(HudText.line("per boss", formatCoins(perBoss), if (perBoss < 0) HudText.BAD else HudText.COINS))
+            }
+            if (mode.value == SESSION) {
+                val elapsedMs = sessionClocks[boss]?.elapsed ?: 0L
+                hourlyRate(net, elapsedMs, MIN_RATE_MS)?.let { rate ->
+                    add(HudText.line("coins/hr", formatCoins(rate), if (rate < 0) HudText.BAD else HudText.COINS))
+                }
+                if (tally.bosses > 0) {
+                    hourlyRate(tally.bosses.toDouble(), elapsedMs, MIN_RATE_MS)?.let { rate ->
+                        add(HudText.line("bosses/hr", formatDecimal(rate, 1), HudText.AQUA))
+                    }
+                }
+            }
         }
     }
 
@@ -250,8 +300,11 @@ internal object SlayerProfit : Feature(
         HudText.line("Bosses", "12"),
         itemLine("Null Sphere", 412, "1.1M"),
         itemLine("Summoning Eye", 1, "1.9M"),
-        dropValueLine("3.0M", 0),
-        HudText.line("per boss", "250k", HudText.COINS),
+        HudText.line("quest cost", "-600K", HudText.BAD),
+        netProfitLine(2_400_000.0, 0),
+        HudText.line("per boss", "200K", HudText.COINS),
+        HudText.line("coins/hr", "7.2M", HudText.COINS),
+        HudText.line("bosses/hr", "36", HudText.AQUA),
     )
 
     private fun headerLine(boss: String, mode: String): HudLine = HudLine(listOf(
@@ -262,14 +315,15 @@ internal object SlayerProfit : Feature(
     private fun itemLine(name: String, amount: Long, value: String?): HudLine =
         if (value == null) HudText.line("$name x$amount", "?", HudText.MUTED) else HudText.line("$name x$amount", value, HudText.COINS)
 
-    private fun dropValueLine(total: String, unpriced: Long): HudLine = HudLine(buildList {
-        addAll(HudText.line("drop value", total, HudText.COINS).spans)
+    private fun netProfitLine(net: Double, unpriced: Long): HudLine = HudLine(buildList {
+        addAll(HudText.line("net profit", formatCoins(net), if (net < 0) HudText.BAD else HudText.COINS).spans)
         if (unpriced > 0) add(HudSpan(" ($unpriced unpriced)", HudText.MUTED))
     })
 
     private fun leaveWorld() {
         recordGains(inventory.flush())
         saveTotals()
+        sessionClocks.values.forEach(ActiveClock::pause)
         inventory.reset()
         attribution.clearActiveQuest()
         fight.clearQuest()

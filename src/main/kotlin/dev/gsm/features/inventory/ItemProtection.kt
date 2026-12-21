@@ -5,6 +5,7 @@ import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -25,9 +26,11 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.builtins.serializer
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
@@ -75,6 +78,11 @@ internal object ItemProtection : Feature(
                 if (!slot.isActive || !slot.hasItem() || !isProtected(slot.item)) continue
                 event.graphics.fill(slot.x - 1, slot.y + 12, slot.x + 4, slot.y + 17, MARK_OUTER)
                 event.graphics.fill(slot.x, slot.y + 13, slot.x + 3, slot.y + 16, MARK_INNER)
+            }
+        }
+        listen<TooltipEvent>(GsmMod.events) { event ->
+            if (GsmMod.skyBlock.inSkyBlock && hasProtections() && isProtected(event.stack)) {
+                event.lines.add(Component.literal("Protected").withStyle(ChatFormatting.AQUA))
             }
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
@@ -184,16 +192,16 @@ internal object ItemProtection : Feature(
     private fun protectedValue(stack: ItemStack): Double? {
         val threshold = valueThresholdMillions.value * 1_000_000
         if (threshold <= 0.0 || stack.isEmpty) return null
-        return ItemProtectionValue.protectedValue(unitValue(stack), threshold)
+        return ItemProtectionValue.protectedValue(stackValue(stack), threshold)
     }
 
-    private fun unitValue(stack: ItemStack): Double {
+    private fun stackValue(stack: ItemStack): Double {
         val snapshot = GsmMod.prices.currentSnapshot()
         val repo = NeuRepo.index
         val current = valuation?.takeIf { it.repo === repo && it.priceVersion == snapshot.snapshotVersion }
             ?: Valuation(repo, snapshot.snapshotVersion, ProfileNetworth(MarketPrices(snapshot), repo, ItemValueTooltip.currentRules()))
                 .also { valuation = it }
-        return current.networth.itemValue(stack) / stack.count
+        return current.networth.itemValue(stack)
     }
 
     private fun blockUnlessConfirmed(key: String, value: Double?): Boolean {

@@ -206,7 +206,7 @@ internal object BazaarQuickQuantities : Feature(
     private const val SIGN_BUTTON_OFFSET = 60
     private const val SIGN_BUTTON_WIDTH = 50
     private const val SIGN_BUTTON_HEIGHT = 20
-    private const val MAX_PREVIEW_Y = 55
+    private const val MAX_PREVIEW_Y = 38
 }
 
 internal object BazaarQuantityLogic {
