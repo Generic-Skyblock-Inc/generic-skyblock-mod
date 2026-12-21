@@ -100,9 +100,10 @@ internal object BazaarOrderTrackerLogic {
     fun apply(orders: List<Order>, update: ChatUpdate): List<Order> = when (update) {
         is ChatUpdate.Setup -> orders + Order(update.type, update.product, update.amount, update.totalCoins / update.amount)
         is ChatUpdate.Filled -> {
-            val index = orders.indexOfFirst { it.type == update.type && it.product == update.product && it.amount == update.amount && !it.full }
-                .takeIf { it >= 0 } ?: orders.indexOfFirst { it.type == update.type && it.product == update.product && !it.full }
-            if (index < 0) orders else orders.replaced(index) { it.copy(filled = it.amount, full = true, claimable = true) }
+            val open = orders.indices.filter { orders[it].type == update.type && orders[it].product == update.product && !orders[it].full }
+            val index = open.filter { orders[it].amount == update.amount }.ifEmpty { open }
+                .minByOrNull { if (update.type == OrderType.BUY) -orders[it].pricePerUnit else orders[it].pricePerUnit }
+            if (index == null) orders else orders.replaced(index) { it.copy(filled = it.amount, full = true, claimable = true) }
         }
         is ChatUpdate.Claimed -> {
             val candidates = orders.withIndex().filter { (_, order) -> order.type == update.type && order.product == update.product }

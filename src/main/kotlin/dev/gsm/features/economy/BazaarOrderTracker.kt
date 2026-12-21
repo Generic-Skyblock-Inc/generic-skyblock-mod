@@ -6,6 +6,7 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.data.PriceService.Snapshot
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -50,6 +51,7 @@ internal object BazaarOrderTracker : Feature(
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events) { event -> tick(event.client) }
+        listen<ServerDisconnectEvent>(GsmMod.events) { alerts.clear() }
         HudManager.registerLineHud(this, display, title = "Bazaar Orders", preview = ::previewLines, lines = ::hudLines)
     }
 
@@ -58,7 +60,10 @@ internal object BazaarOrderTracker : Feature(
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar) return
         val change = BazaarOrderTrackerLogic.parseChat(event.plain) ?: return
-        profiles.writable?.let { it.update(BazaarOrderTrackerLogic.apply(it.current, change)) }
+        profiles.writable?.let {
+            it.update(BazaarOrderTrackerLogic.apply(it.current, change))
+            if (change is BazaarOrderTrackerLogic.ChatUpdate.Setup) alerts.confirm(profiles.key, it.current.takeLast(1))
+        }
         if (change is BazaarOrderTrackerLogic.ChatUpdate.Filled && filledAlert.value) {
             PopupManager.banner("order filled", change.product, FILLED_COLOR, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "bazaar_filled")
         }
@@ -85,18 +90,22 @@ internal object BazaarOrderTracker : Feature(
             BazaarOrderTrackerLogic.parseOrder(metadata.displayName, metadata.lore, playerName)
         }
         orders.update(parsed)
+        alerts.confirm(profiles.key, parsed)
         checkOutdated(GsmMod.prices.currentSnapshot())
     }
 
     private fun checkOutdated(snapshot: Snapshot) {
-        val outdated = current().filter { BazaarOrderTrackerLogic.isOutdated(it, quote(snapshot, it)) }
-        val fresh = alerts.fresh(profiles.key, outdated)
+        val profile = profiles.key ?: return
+        val fresh = alerts.fresh(profile, current().filter { isOutdated(snapshot, it) })
         if (outbidAlert.value && fresh.isNotEmpty()) {
             val title = if (fresh.size == 1) BazaarOrderTrackerLogic.alertText(fresh.first()) else "${fresh.size} orders outdated"
             PopupManager.banner(title, "", OUTDATED_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "bazaar_outdated")
             fresh.forEach { ClientFeedback.sendClientMessage(BazaarOrderTrackerLogic.alertText(it)) }
         }
     }
+
+    private fun isOutdated(snapshot: Snapshot, order: Order) =
+        alerts.isConfirmed(profiles.key, order) && BazaarOrderTrackerLogic.isOutdated(order, quote(snapshot, order))
 
     private fun quote(snapshot: Snapshot, order: Order) =
         SkyBlockNumbers.candidateMarketIds(order.product).firstNotNullOfOrNull(snapshot.bazaar::get)
@@ -109,22 +118,36 @@ internal object BazaarOrderTracker : Feature(
     private fun hudLines(): List<HudLine> {
         val snapshot = GsmMod.prices.currentSnapshot()
         return current().take(maxLines.value.toInt()).map { order ->
-            BazaarOrderTrackerLogic.hudLine(order, BazaarOrderTrackerLogic.isOutdated(order, quote(snapshot, order)))
+            BazaarOrderTrackerLogic.hudLine(order, isOutdated(snapshot, order))
         }
     }
 }
 
 internal class OutdatedAlerts {
     private var profile: String? = null
+    private val confirmed = HashSet<OrderKey>()
     private var alerted = emptySet<OrderKey>()
 
+    fun confirm(profile: String?, orders: List<Order>) {
+        follow(profile)
+        orders.mapTo(confirmed) { it.key }
+    }
+
+    fun isConfirmed(profile: String?, order: Order): Boolean = profile == this.profile && order.key in confirmed
+
     fun fresh(profile: String?, outdated: List<Order>): List<Order> {
-        if (profile != this.profile) {
-            this.profile = profile
-            alerted = emptySet()
-        }
+        follow(profile)
         val fresh = outdated.filter { it.key !in alerted }
         alerted = outdated.mapTo(HashSet()) { it.key }
         return fresh
+    }
+
+    fun clear() = follow(null)
+
+    private fun follow(profile: String?) {
+        if (profile == this.profile) return
+        this.profile = profile
+        confirmed.clear()
+        alerted = emptySet()
     }
 }
