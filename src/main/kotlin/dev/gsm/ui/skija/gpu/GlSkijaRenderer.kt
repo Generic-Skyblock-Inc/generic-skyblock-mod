@@ -219,6 +219,8 @@ internal class GlSkijaRenderer<T : Any> : AutoCloseable {
 internal class GlStateSnapshot private constructor(
     private val drawFramebuffer: Int,
     private val readFramebuffer: Int,
+    private val viewport: IntArray,
+    private val scissorBox: IntArray,
     private val program: Int,
     private val vertexArray: Int,
     private val activeTexture: Int,
@@ -231,6 +233,8 @@ internal class GlStateSnapshot private constructor(
     fun restore() {
         GL30C.glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, drawFramebuffer)
         GL30C.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, readFramebuffer)
+        GL11C.glViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+        GL11C.glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3])
         GL30C.glBindRenderbuffer(GL30C.GL_RENDERBUFFER, 0)
         GL20C.glUseProgram(program)
         GL30C.glBindVertexArray(vertexArray)
@@ -329,6 +333,8 @@ internal class GlStateSnapshot private constructor(
             return GlStateSnapshot(
                 drawFramebuffer = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING),
                 readFramebuffer = GL11C.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING),
+                viewport = IntArray(4).also { GL11C.glGetIntegerv(GL11C.GL_VIEWPORT, it) },
+                scissorBox = IntArray(4).also { GL11C.glGetIntegerv(GL11C.GL_SCISSOR_BOX, it) },
                 program = GL11C.glGetInteger(GL20C.GL_CURRENT_PROGRAM),
                 vertexArray = GL11C.glGetInteger(GL30C.GL_VERTEX_ARRAY_BINDING),
                 activeTexture = activeTexture,
