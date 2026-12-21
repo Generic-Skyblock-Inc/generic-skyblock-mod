@@ -6,6 +6,7 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.features.general.removeReplacedJar
 import dev.gsm.features.general.swapUpdate
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.JsonFiles
@@ -62,6 +63,7 @@ internal object UpdateChecker : Feature(
     private val inFlight = AtomicBoolean()
     private val loader get() = FabricLoader.getInstance()
     private val updatesDir get() = loader.gameDir.resolve("gsm/updates")
+    private val replacedJarMarker get() = updatesDir.resolve("replaced-jar.txt")
     private var checked = false
     private var manualCheck = false
     private var retryAuto = false
@@ -104,6 +106,7 @@ internal object UpdateChecker : Feature(
         }
         cleanupThread = thread(name = "gsm-update-cleanup", isDaemon = true) {
             try {
+                runningJar()?.let { removeReplacedJar(it, replacedJarMarker) }
                 if (Files.isDirectory(updatesDir, NOFOLLOW_LINKS)) {
                     val cutoff = Instant.now().minus(Duration.ofDays(1))
                     Files.list(updatesDir).use { files ->
@@ -212,16 +215,22 @@ internal object UpdateChecker : Feature(
         }.exceptionallyCompose { githubRelease(mc) }
     }
 
-    private fun stage(release: Release, mc: String): StagedUpdate? {
+    private fun runningJar(): Path? {
         val origin = loader.getModContainer("gsm").orElse(null)?.origin ?: return null
         if (origin.kind != ModOrigin.Kind.PATH) return null
-        val oldJar = origin.paths.singleOrNull {
+        return origin.paths.singleOrNull {
             it.fileName.toString().endsWith(".jar") && Files.isRegularFile(it, NOFOLLOW_LINKS)
-        }?.toAbsolutePath()?.normalize() ?: return null
+        }?.toAbsolutePath()?.normalize()
+    }
+
+    private fun stage(release: Release, mc: String): StagedUpdate? {
+        val oldJar = runningJar() ?: return null
         val asset = release.assets.singleOrNull { compatible(it, mc) }
         val url = release.artifact?.downloadUrl ?: asset?.downloadUrl ?: return null
         val name = URI.create(url).path.substringAfterLast('/')
         require(assetName.matches(name) && name.startsWith("gsm-$mc-") && (asset == null || asset.name == name))
+        val targetJar = oldJar.resolveSibling(name)
+        if (targetJar != oldJar && Files.exists(targetJar, NOFOLLOW_LINKS)) return null
         val expected = release.artifact?.sha256?.takeIf(sha256::matches)
             ?: asset?.digest?.takeIf { it.startsWith("sha256:", ignoreCase = true) }
                 ?.substringAfter(':')?.takeIf(sha256::matches)
@@ -258,15 +267,12 @@ internal object UpdateChecker : Feature(
                 check(meta.id == "gsm" && meta.version == release.tag.removePrefix("v")) {
                     "GSM update mod ID or version mismatch"
                 }
-                check(zip.getEntry("dev/gsm/features/general/UpdateApplierKt.class")?.isDirectory == false) {
-                    "Missing standalone update applier"
-                }
             }
             Files.move(part, stagedJar, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(part)
         }
-        return StagedUpdate(release.tag, release.page, oldJar, stagedJar, oldJar.resolveSibling(name), expected)
+        return StagedUpdate(release.tag, release.page, oldJar, stagedJar, targetJar, expected)
     }
 
     private fun readChecksum(release: Release, name: String): String? {
@@ -341,43 +347,9 @@ internal object UpdateChecker : Feature(
     }
 
     private fun install(update: StagedUpdate) {
-        val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-        if (!windows) {
-            try {
-                swapUpdate(update.oldJar, update.stagedJar, update.targetJar, update.expectedSha256)
-            } catch (failure: IOException) {
-                logger.debug("Could not apply GSM update in shutdown hook", failure)
-                spawnApplier(update, false)
-                return
-            }
-            runCatching { Files.deleteIfExists(update.stagedJar) }
-            return
-        }
-        spawnApplier(update, true)
-    }
-
-    private fun spawnApplier(update: StagedUpdate, windows: Boolean) {
-        val bin = Path.of(System.getProperty("java.home"), "bin")
-        val javaw = bin.resolve("javaw.exe")
-        val java = if (windows && Files.isRegularFile(javaw)) javaw else bin.resolve(if (windows) "java.exe" else "java")
-        val helper = "dev.gsm.features.general.UpdateApplierKt"
-        val helperResource = helper.replace('.', '/') + ".class"
-        val classpath = Files.createTempDirectory(updatesDir, ".gsm-applier-")
-        try {
-            val classFile = classpath.resolve(helperResource)
-            Files.createDirectories(classFile.parent)
-            checkNotNull(UpdateChecker::class.java.getResourceAsStream("/$helperResource")).use {
-                Files.copy(it, classFile)
-            }
-            ProcessBuilder(
-                java.toString(), "-Dgsm.applierDir=$classpath", "-cp", classpath.toString(), helper,
-                ProcessHandle.current().pid().toString(), update.oldJar.toString(), update.stagedJar.toString(),
-                update.targetJar.toString(), update.expectedSha256,
-            ).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        } catch (failure: Exception) {
-            runCatching { classpath.toFile().deleteRecursively() }
-            throw failure
-        }
+        val oldJarRemoved = swapUpdate(update.oldJar, update.stagedJar, update.targetJar, update.expectedSha256)
+        if (!oldJarRemoved) Files.writeString(replacedJarMarker, update.oldJar.fileName.toString())
+        Files.deleteIfExists(update.stagedJar)
     }
 
     private data class StagedUpdate(
