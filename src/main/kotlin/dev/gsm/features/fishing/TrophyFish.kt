@@ -2,6 +2,7 @@ package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
@@ -82,12 +83,12 @@ internal object TrophyFish : Feature(
         ), toggle = sessionTracker)
     }
     private val hideEmptySession = group("Session") { toggle("hide_empty_trophy_hud", "Hide When Empty", true) { sessionTracker.value } }
-    private val onlyWhenFishing = group("Session") { toggle("only_when_fishing", "Only Show While Fishing") }
+    private val onlyWhenFishing = group("Session") { toggle("only_when_fishing", "Only Show While Fishing", true) }
     private val showRecentCatches = group("Session") { toggle("show_recent_catches", "Show Recent Catches", true) { sessionTracker.value } }
     private val showDiamondPity = group("Counts") { toggle("show_diamond_pity", "Show Diamond Pity (X/600)", true) { profileCounts.value } }
     private val showSackHud = group("Sack") { toggle("show_sack_hud", "Trophy Fish Sack HUD", true) }
     private val sackHud = group("Sack") {
-        hud("sack_hud", "Trophy Fish Sack", HudBounds(x = 8f, y = 240f), listOf(
+        hud("sack_hud", "Trophy Fish Sack", HudBounds(x = -8f, y = 148f, anchor = HudAnchor.TOP_RIGHT), listOf(
             "Trophy Sack: 42 fish", "Bronze: 28  Silver: 10  Gold: 3  Diamond: 1", "Magmafish: 1,840",
         ), toggle = showSackHud)
     }

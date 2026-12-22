@@ -192,8 +192,8 @@ internal object OldModSwitchApplier {
             return FileApplyResult(false, 0, total)
         }
         try {
-            writeAtomicBytes(backupPath, "gsm-oldmod-bak-", bytes)
-            writeAtomicBytes(target.realPath, "gsm-oldmod-edit-", edited.toByteArray(StandardCharsets.UTF_8))
+            writeAtomicBytes(backupPath, "gsm-import-bak-", bytes)
+            writeAtomicBytes(target.realPath, "gsm-import-edit-", edited.toByteArray(StandardCharsets.UTF_8))
         } catch (error: IOException) {
             logger.warn("Failed to update old mod config {}: {}", entry.path, error.message)
             return FileApplyResult(false, 0, total)

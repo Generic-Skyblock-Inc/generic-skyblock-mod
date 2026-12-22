@@ -17,12 +17,14 @@ import dev.gsm.ui.skija.roundedFill
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.ChatComponent
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.locale.Language
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FontDescription
 import net.minecraft.resources.Identifier
 import net.minecraft.util.ARGB
+import net.minecraft.world.entity.player.ChatVisiblity
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -118,7 +120,8 @@ object HudManager {
     )
 
     private data class LayoutContext(
-        val viewport: HudSize, val guiScale: Int, val sidebar: HudRect?, val pinned: HudElementSetting?, val preview: Boolean,
+        val viewport: HudSize, val guiScale: Int, val sidebar: HudRect?, val vanilla: List<HudRect>, val pinned: HudElementSetting?,
+        val preview: Boolean,
     )
 
     private data class LayoutItem(val widget: HudWidget, val bounds: HudBounds, val rect: HudRect, val enabled: Boolean) {
@@ -204,19 +207,32 @@ object HudManager {
         vanillaSidebarThisFrame = vanillaSidebarThisFrame?.union(fill) ?: fill
     }
 
+    internal fun vanillaZones(viewport: HudSize): List<HudRect> {
+        val options = Minecraft.getInstance().options
+        val chat = if (options.chatVisibility().get() == ChatVisiblity.HIDDEN) null else {
+            val scale = options.chatScale().get().toFloat()
+            HudLayoutMath.chatZone(
+                viewport, ChatComponent.getWidth(options.chatWidth().get()).toFloat(),
+                ChatComponent.getHeight(options.chatHeightUnfocused().get()).toFloat(), scale,
+            )
+        }
+        return listOfNotNull(chat, HudLayoutMath.hotbarZone(viewport), HudLayoutMath.crosshairZone(viewport))
+    }
+
     private fun arrange(
-        placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, vanillaSidebar: HudRect?,
-    ): List<Placement> = arrangeCached(placements, viewport, guiScale, vanillaSidebar, pinned = null, preview = false)
+        placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, vanillaSidebar: HudRect?, vanilla: List<HudRect>,
+    ): List<Placement> = arrangeCached(placements, viewport, guiScale, vanillaSidebar, vanilla, pinned = null, preview = false)
 
     internal fun arrangePreview(
         placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, pinned: HudElementSetting?,
-    ): List<Placement> = arrangeCached(placements, viewport, guiScale, vanillaSidebar = null, pinned, preview = true)
+        vanilla: List<HudRect> = emptyList(),
+    ): List<Placement> = arrangeCached(placements, viewport, guiScale, vanillaSidebar = null, vanilla, pinned, preview = true)
 
     private fun arrangeCached(
-        placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, vanillaSidebar: HudRect?,
+        placements: MutableList<Placement>, viewport: HudSize, guiScale: Int, vanillaSidebar: HudRect?, vanilla: List<HudRect>,
         pinned: HudElementSetting?, preview: Boolean,
     ): List<Placement> {
-        val context = LayoutContext(viewport, guiScale, vanillaSidebar, pinned, preview)
+        val context = LayoutContext(viewport, guiScale, vanillaSidebar, vanilla, pinned, preview)
         val cached = lastLayout
         val rects = if (cached != null && cached.context == context && cached.items.size == placements.size &&
             placements.indices.all { cached.items[it].matches(placements[it]) }
@@ -224,9 +240,9 @@ object HudManager {
             cached.rects
         } else {
             val resolved = if (preview) {
-                resolveLayout(placements, viewport, vanillaSidebar, pinned) { it.rect }
+                resolveLayout(placements, viewport, vanillaSidebar, vanilla, pinned) { it.rect }
             } else {
-                arrangeWithReservations(placements, viewport, vanillaSidebar)
+                arrangeWithReservations(placements, viewport, vanillaSidebar, vanilla)
             }
             val items = placements.map { LayoutItem(it.widget, it.bounds, it.rect, it.widget.shown) }
             lastLayout = LayoutResult(context, items, resolved)
@@ -240,7 +256,9 @@ object HudManager {
         return placements
     }
 
-    private fun arrangeWithReservations(placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?): List<HudRect> {
+    private fun arrangeWithReservations(
+        placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?, vanilla: List<HudRect>,
+    ): List<HudRect> {
         if (reservedViewport != viewport) {
             reservedViewport = viewport
             reservedSidebar = null
@@ -253,20 +271,23 @@ object HudManager {
         }
         reservedRects.clear()
         reservedRects.putAll(reserved)
-        return resolveLayout(placements, viewport, reservedSidebar, pinned = null) { reserved.getValue(it.widget).rect }
+        return resolveLayout(placements, viewport, reservedSidebar, vanilla, pinned = null) { reserved.getValue(it.widget).rect }
     }
 
     private fun resolveLayout(
-        placements: List<Placement>, viewport: HudSize, vanillaSidebar: HudRect?, pinned: HudElementSetting?,
-        reserved: (Placement) -> HudRect,
+        placements: List<Placement>, viewport: HudSize, sidebar: HudRect?, vanilla: List<HudRect>,
+        pinned: HudElementSetting?, reserved: (Placement) -> HudRect,
     ): List<HudRect> {
         val (fixed, flowing) = placements.filter { it.widget.layoutRole != HudLayoutRole.OVERLAY }.partition {
             it.widget.setting === pinned || it.bounds != it.widget.setting.defaultValue ||
                 (it.widget.layoutRole == HudLayoutRole.SIDEBAR && it.widget.shown)
         }
-        val obstacles = listOfNotNull(vanillaSidebar).map(::HudOccupant) +
+        val obstacles = listOfNotNull(sidebar?.let { HudOccupant(it) }) + vanilla.map { HudOccupant(it, vanilla = true) } +
             fixed.map { HudOccupant(reserved(it), it.widget.islands) }
-        val slots = flowing.map { HudLayoutSlot(reserved(it), HudPush.awayFrom(it.bounds.anchor), it.widget.islands) }
+        val slots = flowing.map {
+            val anchor = it.bounds.anchor
+            HudLayoutSlot(reserved(it), HudPush.awayFrom(anchor), it.widget.islands, mayCoverVanilla = anchor == HudAnchor.BOTTOM_CENTER)
+        }
         val arranged = HudLayoutMath.arrange(slots, obstacles, viewport, HudLayoutMath.WIDGET_GAP,
             priority = { index -> if (flowing[index].widget.shown) 0 else 1 },
             mayShiftColumns = { true },
@@ -430,7 +451,7 @@ object HudManager {
         if (guiW <= 0 || guiH <= 0) return
         val style = style()
         val viewport = HudSize(guiW.toFloat(), guiH.toFloat())
-        val placements = arrange(placements(viewport, preview = false, style), viewport, client.window.guiScale, vanillaSidebar)
+        val placements = arrange(placements(viewport, preview = false, style), viewport, client.window.guiScale, vanillaSidebar, vanillaZones(viewport))
         drawPlacements(graphics, placements, client.font, style)
     }
 }

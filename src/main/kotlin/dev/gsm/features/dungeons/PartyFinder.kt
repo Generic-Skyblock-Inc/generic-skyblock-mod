@@ -282,8 +282,8 @@ internal object PartyFinder : Feature(
                                 .withStyle {
                                     it.withColor(ChatFormatting.AQUA)
                                         .withBold(true)
-                                        .withClickEvent(ClickEvent.RunCommand("/pv ${joined.player}"))
-                                        .withHoverEvent(HoverEvent.ShowText(Component.literal("click to run /pv ${joined.player}")))
+                                        .withClickEvent(ClickEvent.RunCommand("/gsm pv ${joined.player}"))
+                                        .withHoverEvent(HoverEvent.ShowText(Component.literal("click to run /gsm pv ${joined.player}")))
                                 },
                         )
                     ClientFeedback.sendComponent(statsMessage)

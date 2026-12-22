@@ -45,21 +45,39 @@ enum class HudPush {
     }
 }
 
-data class HudOccupant(val rect: HudRect, val islands: Set<SkyBlockIsland> = emptySet()) {
+data class HudOccupant(val rect: HudRect, val islands: Set<SkyBlockIsland> = emptySet(), val vanilla: Boolean = false) {
+    fun blocks(slot: HudLayoutSlot): Boolean = sharesScreenWith(slot.islands) && !(vanilla && slot.mayCoverVanilla)
+
     fun sharesScreenWith(otherIslands: Set<SkyBlockIsland>): Boolean =
         islands.isEmpty() || otherIslands.isEmpty() || islands.any(otherIslands::contains)
 }
 
-data class HudLayoutSlot(val rect: HudRect, val push: HudPush, val islands: Set<SkyBlockIsland> = emptySet())
+data class HudLayoutSlot(
+    val rect: HudRect, val push: HudPush, val islands: Set<SkyBlockIsland> = emptySet(), val mayCoverVanilla: Boolean = false,
+)
 
 data class HudSnap(val rect: HudRect, val guideX: Float?, val guideY: Float?)
 
 object HudLayoutMath {
     const val WIDGET_GAP = 4f
     const val RESERVE_SLACK = 12f
+    private const val CHAT_BOTTOM_MARGIN = 40f
+    private const val CHAT_SIDE_PADDING = 12f
+    private const val HOTBAR_WIDTH = 182f
+    private const val HOTBAR_HEIGHT = 68f
+    private const val CROSSHAIR_SIZE = 15f
+
+    fun chatZone(viewport: HudSize, width: Float, height: Float, scale: Float): HudRect =
+        HudRect(0f, viewport.height - CHAT_BOTTOM_MARGIN - height * scale, width + CHAT_SIDE_PADDING * scale, height * scale)
+
+    fun hotbarZone(viewport: HudSize): HudRect =
+        HudRect((viewport.width - HOTBAR_WIDTH) / 2, viewport.height - HOTBAR_HEIGHT, HOTBAR_WIDTH, HOTBAR_HEIGHT)
+
+    fun crosshairZone(viewport: HudSize): HudRect =
+        HudRect((viewport.width - CROSSHAIR_SIZE) / 2, (viewport.height - CROSSHAIR_SIZE) / 2, CROSSHAIR_SIZE, CROSSHAIR_SIZE)
 
     fun arrange(slots: List<HudLayoutSlot>, obstacles: List<HudRect>, viewport: HudSize, gap: Float = WIDGET_GAP): List<HudRect> =
-        arrange(slots, obstacles.map(::HudOccupant), viewport, gap, priority = { 0 }, mayShiftColumns = { false })
+        arrange(slots, obstacles.map { HudOccupant(it) }, viewport, gap, priority = { 0 }, mayShiftColumns = { false })
 
     internal fun arrange(
         slots: List<HudLayoutSlot>, obstacles: List<HudOccupant>, viewport: HudSize, gap: Float,
@@ -71,7 +89,7 @@ object HudLayoutMath {
         for (index in order) {
             val slot = slots[index]
             val start = clamp(slot.rect, viewport)
-            val blockers = taken.filter { it.sharesScreenWith(slot.islands) }.map { it.rect }
+            val blockers = taken.filter { it.blocks(slot) }.map { it.rect }
             val rect = freeSpot(start, slot.push, blockers, viewport, gap)
                 ?: freeSpot(start, slot.push.opposite, blockers, viewport, gap)
                 ?: (if (mayShiftColumns(index)) nextColumn(start, slot.push, blockers, viewport, gap) else null)

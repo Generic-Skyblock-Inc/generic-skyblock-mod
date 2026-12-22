@@ -87,7 +87,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
                 measured[index] = placement.copy(rect = HudLayoutMath.clamp(placement.rect.copy(x = drag.start.x, y = drag.start.y), viewport))
             }
         }
-        placements = HudManager.arrangePreview(measured, viewport, minecraft.window.guiScale, drag?.setting)
+        placements = HudManager.arrangePreview(measured, viewport, minecraft.window.guiScale, drag?.setting, HudManager.vanillaZones(viewport))
         HudManager.drawPlacements(graphics, placements, font, style, preview = true, selected = active())
     }
 

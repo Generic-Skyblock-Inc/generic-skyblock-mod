@@ -33,7 +33,7 @@ import net.minecraft.world.entity.LivingEntity
 internal object Commissions : Feature(
     "commission_waypoints", "Commissions", "commission hud and waypoints", Category.MINING, glaciteIslands, defaultEnabled = true,
 ) {
-    private val showHud = group(HUD) { toggle("show_commissions", "Show Commissions") }
+    private val showHud = group(HUD) { toggle("show_commissions", "Show Commissions", true) }
     private val hideDoneInHud = group(HUD) { toggle("hide_done_commissions", "Hide Done Commissions", visibleWhen = { showHud.value }) }
     private val hud = group(HUD) {
         hud("commissions", "Commissions", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT),
@@ -73,7 +73,7 @@ internal object Commissions : Feature(
         }
         GsmMod.events.subscribe<ContainerRenderEvent.BeforeSlots>(enabledCheck = { enabled }, handler = ::renderMenu)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
-        HudManager.registerLineHud(this, hud, "commissions", preview = ::previewLines) {
+        HudManager.registerLineHud(this, hud, "Commissions", preview = ::previewLines) {
             if (!showHud.value) emptyList()
             else GsmMod.skyBlock.commissions
                 .filterNot { (_, progress) -> hideDoneInHud.value && CommissionWaypointsLogic.isDone(progress) }
