@@ -8,6 +8,10 @@ plugins {
 
 version = mod_version
 group = maven_group
+def distribution = providers.gradleProperty('distribution').getOrElse('github')
+if (!(distribution in ['github', 'curseforge'])) {
+    throw new GradleException("Unknown distribution: ${distribution}")
+}
 base.archivesName = "${archives_base_name}-${minecraft_version}"
 
 repositories {
@@ -41,6 +45,9 @@ dependencies {
     include "io.github.humbleui:skija-shared:${skijaVersion}"
     for (platform in ['linux-x64', 'linux-arm64', 'windows-x64', 'windows-arm64', 'macos-x64', 'macos-arm64']) {
         testRuntimeOnly "io.github.humbleui:skija-${platform}:${skijaVersion}"
+        if (distribution == 'curseforge') {
+            include "io.github.humbleui:skija-${platform}:${skijaVersion}"
+        }
     }
     implementation 'io.github.humbleui:types:0.2.0'
     include 'io.github.humbleui:types:0.2.0'
@@ -378,6 +385,7 @@ def generateGsmRegistry = tasks.register('generateGsmRegistry') {
 }
 
 sourceSets.main.kotlin.srcDir(generateGsmRegistry)
+sourceSets.main.kotlin.srcDir(rootProject.file("src/${distribution}/kotlin"))
 
 def testsRequested = gradle.startParameter.taskNames.any { it.tokenize(':').last() in ['test', 'testClasses', 'compileTestKotlin'] }
 
@@ -402,4 +410,7 @@ processResources {
 
 tasks.named('jar') {
     from(rootProject.file('LICENSE'))
+    if (distribution != 'github') {
+        archiveBaseName = "${archives_base_name}-${distribution}-${minecraft_version}"
+    }
 }

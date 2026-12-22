@@ -4,16 +4,11 @@ import dev.gsm.GsmMod
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
-import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.features.general.removeReplacedJar
-import dev.gsm.features.general.swapUpdate
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerialName
 import net.fabricmc.loader.api.FabricLoader
-import net.fabricmc.loader.api.metadata.ModOrigin
 import net.fabricmc.loader.api.SemanticVersion
 import net.fabricmc.loader.api.Version
 import net.fabricmc.loader.api.VersionParsingException
@@ -28,60 +23,30 @@ import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.nio.file.StandardOpenOption.CREATE_NEW
-import java.nio.file.StandardOpenOption.WRITE
-import java.security.MessageDigest
-import java.time.Duration
-import java.time.Instant
-import java.util.HexFormat
-import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
 @GsmFeature
-internal object UpdateChecker : Feature(
+internal object UpdateChecker : AutoUpdatingFeature(
     "update_checker", "Update Checker", "tells you once when a new release is out", Category.SETTINGS, defaultEnabled = true,
 ) {
     private val logger = LoggerFactory.getLogger(UpdateChecker::class.java)
     private const val DEFAULT_UPDATE_URL = "https://genericskyblockmod.com"
     private const val RELEASES_URL = "https://api.github.com/repos/Generic-Skyblock-Inc/generic-skyblock-mod/releases/latest"
-    private const val RELEASE_PAGE_PREFIX = "https://github.com/Generic-Skyblock-Inc/generic-skyblock-mod/"
-    private const val MAX_METADATA_BYTES = 512 * 1024
-    private const val MAX_JAR_BYTES = 25L * 1024 * 1024
-    private val assetName = Regex("""^gsm-[0-9]+(?:\.[0-9]+)*-[0-9]+\.[0-9]+\.[0-9]+\.jar$""")
-    private val stagedPrefix = Regex("^gsm-[0-9]+-(?=gsm-)")
-    private val sha256 = Regex("[0-9a-fA-F]{64}")
-    private val sumsLine = Regex("""([0-9a-fA-F]{64}) [ *](.+)""")
-    private val downloadHosts = setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "raw.githubusercontent.com")
     private val inFlight = AtomicBoolean()
-    private val loader get() = FabricLoader.getInstance()
-    private val updatesDir get() = loader.gameDir.resolve("gsm/updates")
-    private val replacedJarMarker get() = updatesDir.resolve("replaced-jar.txt")
     private var checked = false
     private var manualCheck = false
     private var retryAuto = false
     private var previousAuto = false
     private var announced: String? = null
-    private var staged: StagedUpdate? = null
-    private var installHook: Thread? = null
-    private var cleanupThread: Thread? = null
 
     @Volatile
     private var checkThread: Thread? = null
 
     @Volatile
     private var closed = false
-    private val managedByLoader: Boolean
-        get() = (loader.objectShare.get("hotreload:updates") as? Collection<*>)?.contains("gsm") == true
-    private val autoUpdate = toggle("auto_update", "Auto Update", default = false)
-        .describedAs("download verified updates automatically and install on exit")
 
     init {
         action("check_now", "Check Now") { checkNow() }
@@ -93,41 +58,15 @@ internal object UpdateChecker : Feature(
         }
         GsmMod.events.subscribe<ClientTickEvent> { event ->
             if (event.client.player != null) {
-                if (enabled && autoUpdate.value && !previousAuto && checked) checkUpdate()
-                previousAuto = autoUpdate.value
-            }
-        }
-    }
-
-    private val cleanup = CompletableFuture<Unit>().also { done ->
-        if (managedByLoader) {
-            done.complete(Unit)
-            return@also
-        }
-        cleanupThread = thread(name = "gsm-update-cleanup", isDaemon = true) {
-            try {
-                runningJar()?.let { removeReplacedJar(it, replacedJarMarker) }
-                if (Files.isDirectory(updatesDir, NOFOLLOW_LINKS)) {
-                    val cutoff = Instant.now().minus(Duration.ofDays(1))
-                    Files.list(updatesDir).use { files ->
-                        files.takeWhile { !Thread.currentThread().isInterrupted }.filter {
-                            Files.isRegularFile(it, NOFOLLOW_LINKS) &&
-                                assetName.matches(it.fileName.toString().removeSuffix(".part").replaceFirst(stagedPrefix, "")) &&
-                                Files.getLastModifiedTime(it, NOFOLLOW_LINKS).toInstant().isBefore(cutoff)
-                        }.forEach { Files.deleteIfExists(it) }
-                    }
-                }
-            } catch (failure: IOException) {
-                logger.debug("Could not clean up staged updates", failure)
-            } finally {
-                done.complete(Unit)
+                if (enabled && autoUpdateOn && !previousAuto && checked) checkUpdate()
+                previousAuto = autoUpdateOn
             }
         }
     }
 
     private fun checkNow() {
-        if (managedByLoader) {
-            announce("updates are handled by gsm-loader")
+        if (updatesManagedByLoader) {
+            announce(UpdateNotice("updates are handled by gsm-loader"))
             return
         }
         manualCheck = true
@@ -135,38 +74,28 @@ internal object UpdateChecker : Feature(
     }
 
     private fun checkUpdate() {
-        if (closed || managedByLoader) return
+        if (closed || updatesManagedByLoader) return
         val current = version("gsm") ?: return
         val mc = version("minecraft") ?: return
-        val download = enabled && autoUpdate.value && !loader.isDevelopmentEnvironment
+        val download = enabled && autoUpdateOn && !FabricLoader.getInstance().isDevelopmentEnvironment
         if (!inFlight.compareAndSet(false, true)) {
             if (download) retryAuto = true
             return
         }
-        val alreadyStaged = staged
         val minecraft = Minecraft.getInstance()
         checkThread = thread(name = "gsm-update-check", isDaemon = true) {
             var release: Release? = null
-            var update: StagedUpdate? = null
             var checkFailed = false
-            var downloadFailed = false
             try {
                 release = findRelease(mc, current).join()?.takeIf {
-                    !it.draft && !it.prerelease && VersionCompare.isNewer(it.tag, current) && validUrl(it.page)
+                    !it.draft && !it.prerelease && VersionCompare.isNewer(it.tag, current) && isReleaseUrl(it.page)
                 }
             } catch (failure: Exception) {
                 logger.debug("Could not check for updates", failure)
                 checkFailed = true
             }
             val latest = release
-            if (latest != null && download) {
-                try {
-                    update = alreadyStaged ?: stage(latest, mc)
-                } catch (failure: Exception) {
-                    logger.warn("Could not stage GSM update {}", latest.tag, failure)
-                    downloadFailed = true
-                }
-            }
+            val finishInstall = if (latest != null && download) tryInstall(latest, mc) else null
             if (closed) return@thread
             minecraft.execute {
                 if (closed) return@execute
@@ -175,26 +104,20 @@ internal object UpdateChecker : Feature(
                 val retry = retryAuto
                 retryAuto = false
                 inFlight.set(false)
-                if (update != null && staged == null) arm(update)
+                val installNotice = finishInstall?.invoke()
                 when {
-                    retry && !download && autoUpdate.value -> {
+                    retry && !download && autoUpdateOn -> {
                         manualCheck = manual
                         checkUpdate()
                     }
-                    latest != null -> {
-                        val tag = "v" + latest.tag.removePrefix("v")
-                        when {
-                            autoUpdate.value && update != null ->
-                                announce("downloaded v${update.tag.removePrefix("v")}, it will apply when you close the game", update.page, "changelog")
-                            autoUpdate.value && downloadFailed ->
-                                announce("auto update to $tag failed,", latest.page)
-                            manual || announced != latest.tag -> {
-                                if (announce("update $tag is out, you have $current", latest.page)) announced = latest.tag
-                            }
-                        }
+                    installNotice != null -> announce(installNotice)
+                    latest != null && (manual || announced != latest.tag) -> {
+                        val notice = UpdateNotice("update v${latest.tag.removePrefix("v")} is out, you have $current", latest.page)
+                        if (announce(notice)) announced = latest.tag
                     }
-                    manual && !checkFailed -> announce("you are on the latest version ($current)")
-                    manual -> announce("could not check for updates")
+                    latest != null -> Unit
+                    manual && !checkFailed -> announce(UpdateNotice("you are on the latest version ($current)"))
+                    manual -> announce(UpdateNotice("could not check for updates"))
                 }
             }
         }
@@ -208,174 +131,29 @@ internal object UpdateChecker : Feature(
             val update = JsonFiles.compactJson.decodeFromString<Update>(body)
             if (!update.updateAvailable) return@thenApply null
             val artifact = requireNotNull(update.artifact)
-            require(validUrl(artifact.downloadUrl))
+            require(isReleaseUrl(artifact.downloadUrl))
             val page = requireNotNull(update.url)
-            require(validUrl(page))
+            require(isReleaseUrl(page))
             Release(requireNotNull(update.tag), page, artifact = artifact)
         }.exceptionallyCompose { githubRelease(mc) }
     }
 
-    private fun runningJar(): Path? {
-        val origin = loader.getModContainer("gsm").orElse(null)?.origin ?: return null
-        if (origin.kind != ModOrigin.Kind.PATH) return null
-        return origin.paths.singleOrNull {
-            it.fileName.toString().endsWith(".jar") && Files.isRegularFile(it, NOFOLLOW_LINKS)
-        }?.toAbsolutePath()?.normalize()
-    }
-
-    private fun stage(release: Release, mc: String): StagedUpdate? {
-        val oldJar = runningJar() ?: return null
-        val asset = release.assets.singleOrNull { compatible(it, mc) }
-        val url = release.artifact?.downloadUrl ?: asset?.downloadUrl ?: return null
-        val name = URI.create(url).path.substringAfterLast('/')
-        require(assetName.matches(name) && name.startsWith("gsm-$mc-") && (asset == null || asset.name == name))
-        val targetJar = oldJar.resolveSibling(name)
-        if (targetJar != oldJar && Files.exists(targetJar, NOFOLLOW_LINKS)) return null
-        val expected = release.artifact?.sha256?.takeIf(sha256::matches)
-            ?: asset?.digest?.takeIf { it.startsWith("sha256:", ignoreCase = true) }
-                ?.substringAfter(':')?.takeIf(sha256::matches)
-            ?: if (asset != null) readChecksum(release, name) else null
-        if (expected == null) {
-            logger.warn("No valid SHA-256 for GSM update {}", release.tag)
-            return null
-        }
-
-        cleanup.join()
-        val dir = Files.createDirectories(updatesDir)
-        require(Files.isDirectory(dir, NOFOLLOW_LINKS))
-        val stagedName = "gsm-${ProcessHandle.current().pid()}-$name"
-        val part = dir.resolve("$stagedName.part")
-        val stagedJar = dir.resolve(stagedName)
-        val digest = MessageDigest.getInstance("SHA-256")
-        val output = Files.newOutputStream(part, CREATE_NEW, WRITE)
-        try {
-            output.use { stream ->
-                if (!(enabled && autoUpdate.value)) return null
-                download(url, MAX_JAR_BYTES) { buffer, count ->
-                    digest.update(buffer, 0, count)
-                    stream.write(buffer, 0, count)
-                }
-            }
-            check(HexFormat.of().formatHex(digest.digest()).equals(expected, ignoreCase = true)) {
-                "GSM update SHA-256 mismatch"
-            }
-            ZipFile(part.toFile()).use { zip ->
-                val entry = checkNotNull(zip.getEntry("fabric.mod.json")?.takeUnless { it.isDirectory }) {
-                    "Missing fabric.mod.json"
-                }
-                val meta = zip.getInputStream(entry).use { JsonFiles.compactJson.decodeFromString<FabricModMeta>(readMetadata(it)) }
-                check(meta.id == "gsm" && meta.version == release.tag.removePrefix("v")) {
-                    "GSM update mod ID or version mismatch"
-                }
-            }
-            Files.move(part, stagedJar, ATOMIC_MOVE, REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(part)
-        }
-        return StagedUpdate(release.tag, release.page, oldJar, stagedJar, targetJar, expected)
-    }
-
-    private fun readChecksum(release: Release, name: String): String? {
-        val sums = release.assets.singleOrNull { it.name == "SHA256SUMS.txt" && validUrl(it.downloadUrl) } ?: return null
-        val body = java.io.ByteArrayOutputStream()
-        download(sums.downloadUrl, 64L * 1024) { buffer, count -> body.write(buffer, 0, count) }
-        return body.toString(Charsets.UTF_8).lineSequence().mapNotNull { sumsLine.matchEntire(it) }
-            .filter { it.groupValues[2] == name }.map { it.groupValues[1] }.singleOrNull()
-    }
-
-    private fun download(url: String, limit: Long, write: (ByteArray, Int) -> Unit) {
-        require(validUrl(url))
-        var uri = URI.create(url)
-        repeat(6) { hop ->
-            require(uri.scheme == "https" && uri.host?.lowercase() in downloadHosts && uri.userInfo == null &&
-                (uri.port == -1 || uri.port == 443)) { "Invalid update download URL" }
-            val connection = uri.toURL().openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
-            try {
-                when (val status = connection.responseCode) {
-                    301, 302, 303, 307, 308 -> {
-                        check(hop < 5) { "Too many update download redirects" }
-                        uri = uri.resolve(requireNotNull(connection.getHeaderField("Location")))
-                    }
-                    200 -> {
-                        check(connection.contentLengthLong <= limit) { "Update download exceeds size limit" }
-                        connection.inputStream.use { input ->
-                            val buffer = ByteArray(64 * 1024)
-                            var total = 0L
-                            while (true) {
-                                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Update download interrupted")
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                check(total <= limit) { "Update download exceeds size limit" }
-                                write(buffer, count)
-                            }
-                        }
-                        return
-                    }
-                    else -> throw IOException("Update download returned HTTP $status")
-                }
-            } finally {
-                connection.disconnect()
-            }
-        }
-    }
-
-    private fun arm(update: StagedUpdate) {
-        val hook = Thread({
-            try {
-                if (enabled && autoUpdate.value) install(update)
-                else Files.deleteIfExists(update.stagedJar)
-            } catch (failure: Exception) {
-                logger.warn("Could not process staged GSM update", failure)
-            }
-        }, "gsm-update-install")
-        Runtime.getRuntime().addShutdownHook(hook)
-        installHook = hook
-        staged = update
-    }
-
     internal fun close() {
         closed = true
-        cleanupThread?.interrupt()
         checkThread?.interrupt()
-        installHook?.let(Runtime.getRuntime()::removeShutdownHook)
-        installHook = null
-        staged = null
+        cancelInstall()
     }
-
-    private fun install(update: StagedUpdate) {
-        val oldJarRemoved = swapUpdate(update.oldJar, update.stagedJar, update.targetJar, update.expectedSha256)
-        if (!oldJarRemoved) Files.writeString(replacedJarMarker, update.oldJar.fileName.toString())
-        Files.deleteIfExists(update.stagedJar)
-    }
-
-    private data class StagedUpdate(
-        val tag: String,
-        val page: String,
-        val oldJar: Path,
-        val stagedJar: Path,
-        val targetJar: Path,
-        val expectedSha256: String,
-    )
 
     private fun version(id: String): String? = FabricLoader.getInstance().getModContainer(id)
         .map { it.metadata.version.friendlyString }.orElse(null)
 
     private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8)
 
-    private fun validUrl(url: String) = url.startsWith(RELEASE_PAGE_PREFIX) && runCatching { URI.create(url) }.isSuccess
-
     private fun githubRelease(mc: String): CompletableFuture<Release?> =
         fetch(RELEASES_URL).thenApply { body ->
             val release = JsonFiles.compactJson.decodeFromString<Release>(body)
-            if (release.assets.any { compatible(it, mc) }) release else null
+            if (release.assets.any { it.isJarFor(mc) }) release else null
         }
-
-    private fun compatible(asset: GitHubAsset, mc: String) =
-        asset.name.startsWith("gsm-$mc-") && asset.name.endsWith(".jar") && validUrl(asset.downloadUrl)
 
     private fun fetch(url: String): CompletableFuture<String> = CompletableFuture.supplyAsync({
         var uri = URI.create(url)
@@ -412,17 +190,12 @@ internal object UpdateChecker : Feature(
         throw IOException("Too many update metadata redirects")
     }, Executor { it.run() })
 
-    private fun readMetadata(input: java.io.InputStream): String {
-        val bytes = input.readNBytes(MAX_METADATA_BYTES + 1)
-        check(bytes.size <= MAX_METADATA_BYTES) { "Update metadata exceeds size limit" }
-        return bytes.toString(Charsets.UTF_8)
-    }
-
-    private fun announce(message: String, page: String? = null, label: String = "open release"): Boolean {
+    private fun announce(notice: UpdateNotice): Boolean {
         val player = Minecraft.getInstance().player ?: return false
-        val chat = ClientFeedback.chatMessage(message)
+        val chat = ClientFeedback.chatMessage(notice.message)
+        val page = notice.page
         if (page != null) {
-            chat.append(" ").append(Component.literal("[$label]").withStyle { style ->
+            chat.append(" ").append(Component.literal("[${notice.label}]").withStyle { style ->
                 style.withColor(ChatFormatting.AQUA).withUnderlined(true)
                     .withClickEvent(ClickEvent.OpenUrl(URI.create(page)))
                     .withHoverEvent(HoverEvent.ShowText(Component.literal(page)))
@@ -433,34 +206,11 @@ internal object UpdateChecker : Feature(
     }
 
     @Serializable
-    private data class FabricModMeta(val id: String, val version: String)
-
-    @Serializable
     private data class Update(
         val updateAvailable: Boolean,
         val tag: String? = null,
         val url: String? = null,
-        val artifact: Artifact? = null,
-    )
-
-    @Serializable
-    private data class Artifact(val downloadUrl: String, val sha256: String? = null)
-
-    @Serializable
-    private data class GitHubAsset(
-        val name: String,
-        @SerialName("browser_download_url") val downloadUrl: String,
-        val digest: String? = null,
-    )
-
-    @Serializable
-    private data class Release(
-        @SerialName("tag_name") val tag: String,
-        @SerialName("html_url") val page: String,
-        val draft: Boolean = false,
-        val prerelease: Boolean = false,
-        val assets: List<GitHubAsset> = emptyList(),
-        val artifact: Artifact? = null,
+        val artifact: ReleaseArtifact? = null,
     )
 }
 

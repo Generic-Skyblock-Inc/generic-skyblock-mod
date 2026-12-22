@@ -26,6 +26,9 @@ jobs:
     if: github.ref == 'refs/heads/production'
     runs-on: [self-hosted, linux, x64, gsm-build]
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     defaults:
       run:
         shell: bash
@@ -209,3 +212,109 @@ jobs:
       - name: Clean release assets
         if: always()
         run: rm -rf -- "${RUNNER_TEMP:?}/release-assets"
+
+  curseforge:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        minecraft: ['26.2', '26.3']
+    defaults:
+      run:
+        shell: bash
+    env:
+      MINECRAFT: ${{ matrix.minecraft }}
+      VERSION: ${{ needs.release.outputs.version }}
+      JAR: versions/${{ matrix.minecraft }}/build/libs/gsm-curseforge-${{ matrix.minecraft }}-${{ needs.release.outputs.version }}.jar
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: ./gradlew "$MINECRAFT:build" -Pdistribution=curseforge "-Pmod_version=$VERSION" --console=plain
+
+      - name: Verify jar
+        run: |
+          unzip -tq "$JAR"
+          entries=$(unzip -Z1 "$JAR")
+          for platform in linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64; do
+            if ! grep -q "^META-INF/jars/skija-$platform-" <<< "$entries"; then
+              echo "$JAR is missing Skija for $platform" >&2
+              exit 1
+            fi
+          done
+          if grep -E '/(UpdateApplierKt|SkijaNativeInstaller)\.class$' <<< "$entries"; then
+            echo "$JAR contains code that downloads files" >&2
+            exit 1
+          fi
+
+      - name: Prepare upload
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          curl -sS --fail-with-body --retry 3 --max-time 60 -H "X-Api-Token: $CURSEFORGE_TOKEN" \
+            -o "$RUNNER_TEMP/versions.json" https://minecraft.curseforge.com/api/game/versions
+          if [[ "$DRY_RUN" == true ]]; then
+            echo "Dry run of $TAG." > "$RUNNER_TEMP/notes.md"
+          else
+            gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          minecraft = os.environ["MINECRAFT"]
+          names = [minecraft, "Java 25", "Client", "Fabric"]
+          known = {version["name"] for version in json.loads((temp / "versions.json").read_text())}
+          missing = [name for name in names if name not in known]
+          if missing:
+              sys.exit(f"CurseForge does not know these game versions: {', '.join(missing)}")
+          metadata = {
+              "changelog": (temp / "notes.md").read_text(),
+              "changelogType": "markdown",
+              "displayName": f"gsm {os.environ['VERSION']} for {minecraft}",
+              "gameVersionNames": names,
+              "releaseType": "release",
+              "relations": {"projects": [
+                  {"slug": "fabric-api", "type": "requiredDependency"},
+                  {"slug": "fabric-language-kotlin", "type": "requiredDependency"},
+              ]},
+          }
+          (temp / "metadata.json").write_text(json.dumps(metadata))
+          PY
+
+      - name: Upload dry run artifact
+        if: inputs.dry_run == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: curseforge-${{ matrix.minecraft }}-${{ needs.release.outputs.tag }}
+          path: ${{ env.JAR }}
+          if-no-files-found: error
+
+      - name: Upload to CurseForge
+        if: inputs.dry_run != true
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          curl -sS --fail-with-body --max-time 600 -H "X-Api-Token: $CURSEFORGE_TOKEN" \
+            -F "metadata=<$RUNNER_TEMP/metadata.json" -F "file=@$JAR" \
+            https://minecraft.curseforge.com/api/projects/1887343/upload-file
