@@ -73,7 +73,7 @@ internal object ContestSummary : Feature(
                 ClientFeedback.sendClientMessage("${formatDuration(summary.farmedMillis)} farmed, ${formatDecimal(summary.perSecond, 2)} crops/s")
             }
         }
-        if (popup.value) PopupManager.toast("${summary.crop.displayName} Contest", "$collected collected, $medal")
+        if (popup.value) PopupManager.toast("${summary.crop.displayName} contest", "$collected collected, $medal")
     }
 
     private fun medalText(medal: JacobMedal): String = buildString {

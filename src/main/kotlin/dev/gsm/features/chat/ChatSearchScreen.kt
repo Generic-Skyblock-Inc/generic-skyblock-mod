@@ -87,7 +87,7 @@ internal class ChatSearchScreen(private val parent: Screen?) : Screen(Component.
         val row = rowAt(event.x(), event.y())
         if (row != null && event.button() in setOf(InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_RIGHT)) {
             selected = row
-            if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) ChatTools.copy(results[row].plain)
+            if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) ChatTools.copy(results[row].message)
             return true
         }
         return super.mouseClicked(event, doubleClick)
@@ -107,7 +107,7 @@ internal class ChatSearchScreen(private val parent: Screen?) : Screen(Component.
                 selected = (selected + if (event.key() == InputConstants.KEY_UP) -1 else 1).coerceIn(results.indices)
                 position = scroll.coerceIn((selected - visibleRows + 1).coerceIn(0, selected), selected).toDouble()
             }
-            event.isConfirmation || (event.hasControlDown() && event.key() == InputConstants.KEY_C) -> ChatTools.copy(results[selected].plain)
+            event.isConfirmation || (event.hasControlDown() && event.key() == InputConstants.KEY_C) -> ChatTools.copy(results[selected].message)
             else -> return super.keyPressed(event)
         }
         return true

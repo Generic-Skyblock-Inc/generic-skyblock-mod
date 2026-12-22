@@ -93,7 +93,7 @@ internal object KuudraSplits : Feature(
         }
         update.supply?.let(::onSupplyPickup)
         if (update.freshActivated) {
-            if (freshTimer.value) PopupManager.toast("Fresh Tools", "10 seconds of double build speed", tag = "kuudra_fresh")
+            if (freshTimer.value) PopupManager.toast("Fresh Tools", "10s of double build speed", tag = "kuudra_fresh")
             if (announceFresh.value) ClientFeedback.sendPartyChat("FRESH")
         }
     }

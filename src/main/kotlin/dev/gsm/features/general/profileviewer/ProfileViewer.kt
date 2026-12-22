@@ -7,6 +7,7 @@ import dev.gsm.GsmMod
 import dev.gsm.command.GsmCommand
 import dev.gsm.command.literal
 import dev.gsm.command.ArgumentSuggestions
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
@@ -19,6 +20,7 @@ import dev.gsm.core.net.GsmPvResponse
 import dev.gsm.core.net.HypixelApi
 import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.net.MojangProfile
+import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.core.net.then
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
@@ -26,6 +28,7 @@ import dev.gsm.features.economy.ItemValueRules
 import dev.gsm.features.economy.ItemValueTooltip
 import dev.gsm.features.economy.MarketPrices
 import dev.gsm.features.render.TexturepackRemover
+import dev.gsm.ui.GsmUiInit
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
@@ -53,6 +56,9 @@ internal object ProfileViewer : Feature(
         OverviewCard.entries.mapTo(mutableSetOf(), OverviewCard::label),
     )
     internal val overview = OverviewLayout(overviewStats, overviewCards)
+    internal val recent by lazy {
+        RecentProfiles(RecentProfileStore(GsmPaths.default.miscDir.resolve("recent-profiles.json")), ClientFeedback::sendServerCommand)
+    }
     private val cache = LoadedPlayerCache(MAX_CACHED_PLAYERS, HypixelApi.PROFILE_TTL_MS)
     private var pending: Job? = null
 
@@ -95,7 +101,7 @@ internal object ProfileViewer : Feature(
         return 1
     }
 
-    private fun open(name: String) = open(name, forceRefresh = false)
+    private fun open(name: String) = GsmUiInit.openWhenSkijaReady { open(name, forceRefresh = false) }
 
     private fun open(name: String, forceRefresh: Boolean) {
         if (!ProfileNames.valid(name)) return
@@ -115,16 +121,21 @@ internal object ProfileViewer : Feature(
             NeuRepo::index,
             ItemValueTooltip::currentRules,
             overview,
+            recent,
             { target -> open(target, forceRefresh = false) },
             { target -> open(target, forceRefresh = true) },
         )
         client.gui.setScreen(screen)
+        cached?.let { remember(client, it.player) }
         if (initial !is ProfileLoad.Loading) return
         val request = api.fetch({ loadPlayer(name) }) { result ->
             if (!enabled || client.gui.screen() !== screen) return@fetch
             pending = null
             screen.load = when (result) {
-                is ApiResult.Ok -> ProfileLoad.Ready(result.value).also { cache.put(name, result.value, nowMs()) }
+                is ApiResult.Ok -> ProfileLoad.Ready(result.value).also {
+                    cache.put(name, result.value, nowMs())
+                    remember(client, result.value.player)
+                }
                 ApiResult.NoKey -> ProfileLoad.Failed(name, "Profile viewer unavailable")
                 is ApiResult.Failed -> ProfileLoad.Failed(name, ProfileNames.failureText(result))
             }
@@ -140,6 +151,11 @@ internal object ProfileViewer : Feature(
                 request.cancel()
             }
         }
+    }
+
+    private fun remember(client: Minecraft, player: MojangProfile) {
+        if (player.uuid == SkyBlockProfiles.memberKey(client.user.profileId.toString())) return
+        recent.record(player, System.currentTimeMillis())
     }
 
     private suspend fun HypixelApi.loadPlayer(name: String): ApiResult<LoadedPlayer> =

@@ -70,15 +70,18 @@ internal class WaypointsScreen(
     private data class GroupName(override val group: GroupKey) : Field
     private data class PointName(override val group: GroupKey, val index: Int) : Field
     private data class Coordinate(override val group: GroupKey, val index: Int, val axis: Axis) : Field
+    private data class Radius(override val group: GroupKey, val index: Int) : Field
     private class Editing(val field: Field, val input: UiTextInput)
-    private data class Hit(val bounds: UiRect, val clip: UiRect?, val field: Field?, val activate: (Float) -> Unit)
+    private data class Hit(
+        val bounds: UiRect, val clip: UiRect?, val field: Field?, val rightClick: (() -> Unit)? = null, val activate: (Float) -> Unit,
+    )
     private data class Status(val text: String, val failed: Boolean)
     private class Undo(val groups: List<WaypointGroup>)
-    private class ColorEdit(val group: GroupKey, val setting: ColorSetting, val picker: ColorPickerPopup)
+    private class ColorEdit(val group: GroupKey, val point: Int?, val setting: ColorSetting, val picker: ColorPickerPopup)
     private data class Renamed(val from: GroupKey, val to: GroupKey)
     private data class PointBoxes(
-        val number: UiRect, val name: UiRect, val x: UiRect, val y: UiRect, val z: UiRect,
-        val up: UiRect, val down: UiRect, val delete: UiRect,
+        val shown: UiRect, val number: UiRect, val swatch: UiRect, val name: UiRect, val x: UiRect, val y: UiRect, val z: UiRect,
+        val radius: UiRect, val label: UiRect, val up: UiRect, val down: UiRect, val delete: UiRect,
     )
 
     internal var island: String = host.island ?: host.library.groups.firstOrNull()?.island ?: IslandModes.all.first()
@@ -284,11 +287,11 @@ internal class WaypointsScreen(
         press(toggleBox, groupViewport) { change(key) { it.copy(enabled = !it.enabled) } }
 
         val swatch = UiRect(toggleBox.right + 10f, head.cy - 9f, 18f, 18f)
-        val editingColor = colorEdit?.takeIf { it.group == key }
+        val editingColor = colorEdit?.takeIf { it.group == key && it.point == null }
         draw.swatch(swatch, (editingColor?.setting?.value ?: group.color) or OPAQUE)
         if (editingColor != null) colorAnchor = swatch.copy(w = COLOR_POPUP_WIDTH)
         if (draw.hovered(swatch)) tooltip = "group color"
-        press(swatch, groupViewport) { toggleColorPicker(key) }
+        press(swatch, groupViewport) { toggleColorPicker(key, null) }
 
         val delete = UiRect(head.right - 8f - ICON_BUTTON, head.cy - ICON_BUTTON / 2, ICON_BUTTON, ICON_BUTTON)
         draw.close(delete)
@@ -308,7 +311,9 @@ internal class WaypointsScreen(
         press(route, groupViewport) { change(key) { it.copy(ordered = !it.ordered) } }
 
         val countRight = route.x - 10f
-        draw.textRight(counted(group.waypoints.size, "waypoint"), countRight, head.cy, UiTheme.muted, UiTheme.smallSize)
+        val shownCount = group.shownWaypoints.size
+        val count = counted(group.waypoints.size, "waypoint")
+        draw.textRight(if (shownCount == group.waypoints.size) count else "$shownCount/$count", countRight, head.cy, UiTheme.muted, UiTheme.smallSize)
 
         val nameLeft = swatch.right + 10f
         val name = UiRect(nameLeft, head.cy - FIELD_HEIGHT / 2, (countRight - COUNT_WIDTH - nameLeft).coerceAtLeast(0f), FIELD_HEIGHT)
@@ -324,6 +329,13 @@ internal class WaypointsScreen(
             draw.text("X", columns.x.x + 4f, labelY, UiTheme.muted, LABEL_SIZE)
             draw.text("Y", columns.y.x + 4f, labelY, UiTheme.muted, LABEL_SIZE)
             draw.text("Z", columns.z.x + 4f, labelY, UiTheme.muted, LABEL_SIZE)
+            draw.text("Radius", columns.radius.x + 4f, labelY, UiTheme.muted, LABEL_SIZE)
+            draw.text("Label", columns.label.x, labelY, UiTheme.muted, LABEL_SIZE)
+            val allShown = shownCount == group.waypoints.size
+            val all = columns.shown.copy(y = labelY - CHECKBOX / 2)
+            draw.checkbox(all, allShown)
+            if (draw.hovered(all)) tooltip = if (allShown) "turn all off" else "turn all on"
+            press(all, groupViewport) { change(key) { it.withEveryPoint(!allShown) } }
         }
         val rowsTop = inner.y + 6f + COLUMN_HEAD + 2f
         for ((index, point) in group.waypoints.withIndex()) {
@@ -380,17 +392,39 @@ internal class WaypointsScreen(
     private fun temporaryHeight(count: Int) = CARD_HEAD + TEMPORARY_PAD + count * (POINT_ROW + POINT_GAP) + TEMPORARY_PAD - POINT_GAP
 
     private fun drawPoint(draw: UiDraw, key: GroupKey, group: WaypointGroup, index: Int, point: SavedWaypoint, boxes: PointBoxes) {
-        draw.textRight((index + 1).toString(), boxes.number.right - 6f, boxes.number.cy, UiTheme.muted, UiTheme.smallSize, mono = true)
-        drawField(draw, PointName(key, index), boxes.name, point.name.orEmpty(), if (group.ordered) "no name" else group.name)
-        drawField(draw, Coordinate(key, index, Axis.X), boxes.x, point.x.toString(), "", mono = true)
-        drawField(draw, Coordinate(key, index, Axis.Y), boxes.y, point.y.toString(), "", mono = true)
-        drawField(draw, Coordinate(key, index, Axis.Z), boxes.z, point.z.toString(), "", mono = true)
+        draw.checkbox(boxes.shown, point.enabled)
+        if (draw.hovered(boxes.shown)) tooltip = if (point.enabled) "shown in the world" else "hidden"
+        press(boxes.shown, groupViewport) { changePoint(key, index) { it.copy(enabled = !it.enabled) } }
+
+        val dimmed = !point.enabled && editing?.field !in pointFields(key, index)
+        val fields = UiRect(boxes.number.x, boxes.number.y, boxes.label.right - boxes.number.x, POINT_ROW)
+        draw.faded(fields, if (dimmed) EditorRowActions.DIMMED else 1f) {
+            draw.textRight((index + 1).toString(), boxes.number.right - 6f, boxes.number.cy, UiTheme.muted, UiTheme.smallSize, mono = true)
+            drawPointSwatch(draw, key, group, index, point, boxes.swatch)
+            drawField(draw, PointName(key, index), boxes.name, point.name.orEmpty(), if (group.ordered) "no name" else group.name)
+            drawField(draw, Coordinate(key, index, Axis.X), boxes.x, point.x.toString(), "", mono = true)
+            drawField(draw, Coordinate(key, index, Axis.Y), boxes.y, point.y.toString(), "", mono = true)
+            drawField(draw, Coordinate(key, index, Axis.Z), boxes.z, point.z.toString(), "", mono = true)
+            drawField(draw, Radius(key, index), boxes.radius, radiusText(point), "none", mono = true)
+            draw.checkbox(boxes.label, point.showLabel)
+        }
+        if (draw.hovered(boxes.radius)) tooltip = "ring around the point in blocks, marks an area"
+        if (draw.hovered(boxes.label)) tooltip = "shows the name in the world"
+        press(boxes.label, groupViewport) { changePoint(key, index) { it.copy(showLabel = !it.showLabel) } }
         if (group.ordered) {
             moveButton(draw, boxes.up, Direction.UP, index > 0) { change(key) { it.withPointMoved(index, index - 1) } }
             moveButton(draw, boxes.down, Direction.DOWN, index < group.waypoints.lastIndex) { change(key) { it.withPointMoved(index, index + 1) } }
         }
         draw.close(boxes.delete)
         press(boxes.delete, groupViewport) { deletePoint(key, index) }
+    }
+
+    private fun drawPointSwatch(draw: UiDraw, key: GroupKey, group: WaypointGroup, index: Int, point: SavedWaypoint, box: UiRect) {
+        val editingColor = colorEdit?.takeIf { it.group == key && it.point == index }
+        draw.swatch(box, (editingColor?.setting?.value ?: group.colorOf(point)) or OPAQUE)
+        if (editingColor != null) colorAnchor = box.copy(w = COLOR_POPUP_WIDTH)
+        if (draw.hovered(box)) tooltip = if (point.color == null) "uses the group color" else "own color, right click for the group color"
+        press(box, groupViewport, rightClick = { changePoint(key, index) { it.copy(color = null) } }) { toggleColorPicker(key, index) }
     }
 
     private fun moveButton(draw: UiDraw, box: UiRect, direction: Direction, possible: Boolean, move: () -> Unit) {
@@ -458,13 +492,18 @@ internal class WaypointsScreen(
         val moveWidth = if (ordered) MOVE_BUTTON else 0f
         val down = UiRect(delete.x - 2f - moveWidth, delete.y, moveWidth, ICON_BUTTON)
         val up = UiRect(down.x - moveWidth, delete.y, moveWidth, ICON_BUTTON)
-        val number = UiRect(left, y, NUMBER_WIDTH, POINT_ROW)
-        val fieldsRight = up.x - GAP
+        val shown = UiRect(left, y + (POINT_ROW - CHECKBOX) / 2, CHECKBOX, CHECKBOX)
+        val number = UiRect(shown.right, y, NUMBER_WIDTH, POINT_ROW)
+        val swatch = UiRect(number.right, y + (POINT_ROW - POINT_SWATCH) / 2, POINT_SWATCH, POINT_SWATCH)
+        val label = UiRect(up.x - LABEL_WIDTH, shown.y, CHECKBOX, CHECKBOX)
+        val radius = UiRect(label.x - GAP * 2 - RADIUS_WIDTH, y, RADIUS_WIDTH, POINT_ROW)
+        val fieldsRight = radius.x - GAP
         val z = UiRect(fieldsRight - COORDINATE_WIDTH, y, COORDINATE_WIDTH, POINT_ROW)
         val yBox = UiRect(z.x - GAP - COORDINATE_WIDTH, y, COORDINATE_WIDTH, POINT_ROW)
         val x = UiRect(yBox.x - GAP - COORDINATE_WIDTH, y, COORDINATE_WIDTH, POINT_ROW)
-        val name = UiRect(number.right, y, (x.x - GAP - number.right).coerceAtLeast(0f), POINT_ROW)
-        return PointBoxes(number, name, x, yBox, z, up, down, delete)
+        val nameLeft = swatch.right + GAP + 2f
+        val name = UiRect(nameLeft, y, (x.x - GAP - nameLeft).coerceAtLeast(0f), POINT_ROW)
+        return PointBoxes(shown, number, swatch, name, x, yBox, z, radius, label, up, down, delete)
     }
 
     private fun cardHeight(group: WaypointGroup): Float {
@@ -480,6 +519,7 @@ internal class WaypointsScreen(
             is GroupName -> 0f
             is PointName -> pointOffset(target.index)
             is Coordinate -> pointOffset(target.index)
+            is Radius -> pointOffset(target.index)
         }
         val height = if (target is GroupName) CARD_HEAD else POINT_ROW
         groupScroll.reveal(top + offset - CARD_GAP, top + offset + height + CARD_GAP)
@@ -487,9 +527,14 @@ internal class WaypointsScreen(
 
     private fun pointOffset(index: Int) = CARD_HEAD + 6f + COLUMN_HEAD + 2f + index * (POINT_ROW + POINT_GAP)
 
-    private fun press(box: UiRect, clip: UiRect? = null, action: () -> Unit) {
-        if (clip == null || clip.intersects(box)) hits += Hit(box, clip, null) { action() }
+    private fun press(box: UiRect, clip: UiRect? = null, rightClick: (() -> Unit)? = null, action: () -> Unit) {
+        if (clip == null || clip.intersects(box)) hits += Hit(box, clip, null, rightClick) { action() }
     }
+
+    private fun pointFields(key: GroupKey, index: Int): List<Field> =
+        listOf(PointName(key, index)) + Axis.entries.map { Coordinate(key, index, it) } + Radius(key, index)
+
+    private fun radiusText(point: SavedWaypoint) = if (point.radius > 0) point.radius.toString() else ""
 
     private fun key(group: WaypointGroup) = GroupKey(group.island, group.name)
 
@@ -499,6 +544,7 @@ internal class WaypointsScreen(
         is GroupName -> field.copy(group = resolve(field.group))
         is PointName -> field.copy(group = resolve(field.group))
         is Coordinate -> field.copy(group = resolve(field.group))
+        is Radius -> field.copy(group = resolve(field.group))
     }
 
     private fun group(key: GroupKey): WaypointGroup? {
@@ -528,6 +574,10 @@ internal class WaypointsScreen(
     private fun change(key: GroupKey, change: (WaypointGroup) -> WaypointGroup) {
         val current = resolve(key)
         edit { it.change(current.island, current.name, change) }
+    }
+
+    private fun changePoint(key: GroupKey, index: Int, change: (SavedWaypoint) -> SavedWaypoint) = change(key) { group ->
+        group.waypoints.getOrNull(index)?.let { group.withPoint(index, change(it)) } ?: group
     }
 
     private fun select(mode: String) {
@@ -644,14 +694,15 @@ internal class WaypointsScreen(
         formatMenu = null
     }
 
-    private fun toggleColorPicker(key: GroupKey) {
+    private fun toggleColorPicker(key: GroupKey, point: Int?) {
         val current = resolve(key)
-        val open = colorEdit?.group == current
+        val open = colorEdit?.let { it.group == current && it.point == point } == true
         dismissPopups()
         if (open) return
         val group = group(current) ?: return
-        val setting = ColorSetting("group_color", "Group Color", null, group.color or OPAQUE, Int.serializer(), alpha = false)
-        colorEdit = ColorEdit(current, setting, ColorPickerPopup(setting) {})
+        val color = if (point == null) group.color else group.colorOf(group.waypoints.getOrNull(point) ?: return)
+        val setting = ColorSetting("group_color", "Group Color", null, color or OPAQUE, Int.serializer(), alpha = false)
+        colorEdit = ColorEdit(current, point, setting, ColorPickerPopup(setting) {})
     }
 
     private fun dismissColor() {
@@ -660,7 +711,12 @@ internal class WaypointsScreen(
         colorDrag = null
         edit.picker.dismiss()
         val color = edit.setting.value or OPAQUE
-        if (group(edit.group)?.color != color) change(edit.group) { it.copy(color = color) }
+        val group = group(edit.group) ?: return
+        if (edit.point == null) {
+            if (group.color != color) change(edit.group) { it.copy(color = color) }
+        } else if (group.waypoints.getOrNull(edit.point)?.let { group.colorOf(it) or OPAQUE } != color) {
+            changePoint(edit.group, edit.point) { it.copy(color = color.takeIf { own -> own != group.color or OPAQUE }) }
+        }
     }
 
     private fun dismissPopups() {
@@ -680,6 +736,7 @@ internal class WaypointsScreen(
                     Axis.Z -> it.z
                 }.toString()
             }
+            is Radius -> group.waypoints.getOrNull(field.index)?.let(::radiusText)
         }
     }
 
@@ -734,6 +791,15 @@ internal class WaypointsScreen(
                 }
                 edit { it.change(group.island, group.name) { g -> g.withPoint(field.index, moved) } } != null
             }
+            is Radius -> {
+                val point = group.waypoints.getOrNull(field.index) ?: return true
+                val radius = text.trim().ifEmpty { "0" }.toIntOrNull()
+                if (radius == null || radius !in 0..SavedWaypoint.MAX_RADIUS) {
+                    status = Status("radius can be 0 to ${SavedWaypoint.MAX_RADIUS}", failed = true)
+                    return false
+                }
+                edit { it.change(group.island, group.name) { g -> g.withPoint(field.index, point.copy(radius = radius)) } } != null
+            }
         }
     }
 
@@ -757,10 +823,7 @@ internal class WaypointsScreen(
                 val key = key(group)
                 add(GroupName(key))
                 if (key !in expanded) continue
-                for (index in group.waypoints.indices) {
-                    add(PointName(key, index))
-                    Axis.entries.forEach { add(Coordinate(key, index, it)) }
-                }
+                for (index in group.waypoints.indices) addAll(pointFields(key, index))
             }
         }
         if (fields.isEmpty()) return
@@ -789,16 +852,22 @@ internal class WaypointsScreen(
             } else dismissColor()
             return true
         }
-        if (!left) return false
+        if (!left) {
+            val rightClick = if (button == InputConstants.MOUSE_BUTTON_RIGHT) hitAt(x, y)?.rightClick else null
+            rightClick?.invoke()
+            return rightClick != null
+        }
         if (islandScroll.click(x, y) || groupScroll.click(x, y)) {
             commitEditing()
             return true
         }
-        val hit = hits.lastOrNull { it.bounds.contains(x, y) && (it.clip == null || it.clip.contains(x, y)) }
+        val hit = hitAt(x, y)
         if (hit?.field == null || hit.field != editing?.field) commitEditing()
         hit?.activate?.invoke(x)
         return true
     }
+
+    private fun hitAt(x: Float, y: Float) = hits.lastOrNull { it.bounds.contains(x, y) && (it.clip == null || it.clip.contains(x, y)) }
 
     override fun mouseScrolled(x: Double, y: Double, scrollX: Double, scrollY: Double): Boolean {
         val ux = toUi(x)
@@ -869,6 +938,7 @@ internal class WaypointsScreen(
         colorEdit?.let { return it.picker.type(event) }
         val current = editing ?: return false
         if (current.field is Coordinate && !event.codepointAsString().all { it.isDigit() || it == '-' }) return true
+        if (current.field is Radius && !event.codepointAsString().all(Char::isDigit)) return true
         current.input.type(event)
         return true
     }
@@ -904,6 +974,10 @@ internal class WaypointsScreen(
         const val LABEL_SIZE = 11f
         const val NUMBER_WIDTH = 30f
         const val COORDINATE_WIDTH = 74f
+        const val RADIUS_WIDTH = 58f
+        const val LABEL_WIDTH = 34f
+        const val CHECKBOX = 14f
+        const val POINT_SWATCH = 16f
         const val COUNT_WIDTH = 104f
         const val COLOR_POPUP_WIDTH = 216f
         const val ICON_BUTTON = 24f

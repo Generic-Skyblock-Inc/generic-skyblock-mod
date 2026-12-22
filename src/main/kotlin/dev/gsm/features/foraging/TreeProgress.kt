@@ -153,7 +153,7 @@ internal object TreeProgress : Feature(
 
     private fun onChat(line: String) {
         if (treeFelledAlert.value && island != null) {
-            ForagingLogic.felledTree(line)?.let { PopupManager.banner("Tree felled", "$it Tree", tag = "foraging_tree_felled") }
+            ForagingLogic.felledTree(line)?.let { PopupManager.banner("Tree felled", "$it tree", tag = "foraging_tree_felled") }
         }
         if (sweepDetails.value) sweepTracker.observe(line, nowMs())
     }

@@ -2,7 +2,6 @@ package dev.gsm.features.render
 
 import dev.gsm.GsmMod
 import dev.gsm.core.event.EntityRenderCheck
-import dev.gsm.core.event.ParticleSpawnCheck
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -15,7 +14,10 @@ import net.minecraft.client.gui.components.toasts.Toast
 import net.minecraft.client.gui.components.toasts.TutorialToast
 import net.minecraft.client.renderer.entity.state.AvatarRenderState
 import net.minecraft.client.renderer.entity.state.EntityRenderState
+import net.minecraft.core.particles.ParticleType
 import net.minecraft.core.particles.ParticleTypes
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.ExperienceOrb
 import net.minecraft.world.entity.LightningBolt
 import net.minecraft.world.entity.LivingEntity
@@ -29,14 +31,12 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
     private val players = multiSelect("players", "Players", NoRenderPlayer.entries.map(NoRenderPlayer::label))
     private val world = multiSelect("world", "World", NoRenderWorld.entries.map(NoRenderWorld::label))
     private val particles = multiSelect("particles", "Particles", NoRenderParticle.entries.map(NoRenderParticle::label))
+    private val pickParticles = action("pick_particles", "Pick Particles", ::openParticlePicker).describedAs("hide any particle by type")
+    private val pickedParticles = text("particle_types", "Picked Particles", visibleWhen = { false })
     private val menus = multiSelect("menus", "Menus", NoRenderMenu.entries.map(NoRenderMenu::label))
-    private val explosionParticles = setOf(
-        ParticleTypes.EXPLOSION, ParticleTypes.EXPLOSION_EMITTER, ParticleTypes.GUST, ParticleTypes.GUST_EMITTER_LARGE,
-    )
-    private val flameParticles = setOf(
-        ParticleTypes.FLAME, ParticleTypes.SMALL_FLAME, ParticleTypes.SOUL_FIRE_FLAME, ParticleTypes.SMOKE, ParticleTypes.LARGE_SMOKE,
-    )
-    private val portalParticleTypes = setOf(ParticleTypes.PORTAL, ParticleTypes.REVERSE_PORTAL)
+    private var compiledGroups: Set<String>? = null
+    private var compiledPicks: String? = null
+    private var hiddenParticleTypes: Set<ParticleType<*>> = emptySet()
     private const val LOW_FIRE_DROP = 0.3f
     private const val TOOLTIP_PRIORITY = -1_000
 
@@ -57,22 +57,44 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
         GsmMod.events.subscribe<TooltipEvent>(priority = TOOLTIP_PRIORITY, enabledCheck = { hides(NoRenderMenu.BLANK_TOOLTIPS) }) { event ->
             if (GsmMod.skyBlock.inSkyBlock && isBlankTooltip(event.lines.map { it.string })) event.lines.clear()
         }
-        GsmMod.events.subscribe<ParticleSpawnCheck>(enabledCheck = { enabled }) { check ->
-            val type = check.particle.type
-            val hidden = (hides(NoRenderParticle.EXPLOSIONS) && type in explosionParticles) ||
-                (hides(NoRenderParticle.FLAME_AND_SMOKE) && type in flameParticles) ||
-                (hides(NoRenderParticle.PORTAL) && type in portalParticleTypes)
-            if (hidden) check.cancel()
-        }
     }
+
+    var hiddenParticles: HiddenParticles
+        get() = HiddenParticles(particles.value, NoRenderParticles.parse(pickedParticles.value))
+        set(next) {
+            particles.value = next.groups
+            pickedParticles.value = NoRenderParticles.format(next.picked)
+        }
+
+    private fun openParticlePicker() {
+        val client = Minecraft.getInstance()
+        client.schedule { client.gui.setScreen(ParticlePickerScreen(client.gui.screen())) }
+    }
+
+    private fun hiddenTypes(): Set<ParticleType<*>> {
+        val groups = particles.value
+        val picks = pickedParticles.value
+        if (groups !== compiledGroups || picks !== compiledPicks) {
+            hiddenParticleTypes = hiddenParticles.ids.mapNotNullTo(HashSet()) { id ->
+                Identifier.tryParse(id)?.let(BuiltInRegistries.PARTICLE_TYPE::getValue)
+            }
+            compiledGroups = groups
+            compiledPicks = picks
+        }
+        return hiddenParticleTypes
+    }
+
+    @JvmStatic
+    fun hidesParticle(type: ParticleType<*>): Boolean = enabled && type in hiddenTypes()
+
+    @JvmStatic
+    fun hidesBlockParticles(): Boolean = hidesParticle(ParticleTypes.BLOCK)
 
     private fun hides(option: NoRenderOverlay): Boolean = enabled && option.label in overlays.value
 
     private fun hides(option: NoRenderPlayer): Boolean = enabled && option.label in players.value
 
     private fun hides(option: NoRenderWorld): Boolean = enabled && option.label in world.value
-
-    private fun hides(option: NoRenderParticle): Boolean = enabled && option.label in particles.value
 
     private fun hides(option: NoRenderMenu): Boolean = enabled && option.label in menus.value
 
@@ -111,6 +133,9 @@ internal object NoRender : Feature("no_render", "No Render", "hides visual clutt
 
     @JvmStatic
     fun hidesHeldItemName(): Boolean = hides(NoRenderOverlay.HELD_ITEM_NAME)
+
+    @JvmStatic
+    fun hidesNightVision(): Boolean = hides(NoRenderOverlay.NIGHT_VISION)
 
     @JvmStatic
     fun hidesStuckArrows(): Boolean = hides(NoRenderPlayer.STUCK_ARROWS)
@@ -158,6 +183,7 @@ internal enum class NoRenderOverlay(val label: String) {
     NETHER_FOG_DARKENING("Nether Fog Darkening"),
     IN_WALL("In Wall"),
     HELD_ITEM_NAME("Held Item Name"),
+    NIGHT_VISION("Night Vision"),
 }
 
 internal enum class NoRenderPlayer(val label: String) {
@@ -173,12 +199,6 @@ internal enum class NoRenderWorld(val label: String) {
     FIREWORKS("Fireworks"),
     DYING_MOBS("Dying Mobs"),
     ENTITY_FIRE("Fire on Entities"),
-}
-
-internal enum class NoRenderParticle(val label: String) {
-    EXPLOSIONS("Explosions"),
-    FLAME_AND_SMOKE("Flame and Smoke"),
-    PORTAL("Portal"),
 }
 
 internal enum class NoRenderMenu(val label: String) {

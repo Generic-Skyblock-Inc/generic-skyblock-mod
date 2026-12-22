@@ -29,6 +29,7 @@ import dev.gsm.features.dungeons.tracker.RunTrackerLogic.ChestTarget
 import dev.gsm.features.dungeons.tracker.RunTrackerLogic.Entry
 import dev.gsm.features.dungeons.tracker.RunTrackerLogic.Options
 import dev.gsm.features.dungeons.tracker.RunTrackerLogic.Totals
+import dev.gsm.ui.GsmUiInit
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -41,7 +42,6 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.formatShortDurationToMinutes
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.inventory.Slot
 import org.slf4j.LoggerFactory
@@ -148,10 +148,7 @@ internal object DungeonRunTracker : Feature(
 
     internal fun deleteRun(startedAt: Long) = update(data.copy(runs = data.runs.filter { it.startedAt != startedAt }))
 
-    private fun openHistory() {
-        val client = Minecraft.getInstance()
-        client.gui.setScreen(RunHistoryScreen(client.gui.screen()))
-    }
+    private fun openHistory() = GsmUiInit.openWhenSkijaReady { it.gui.setScreen(RunHistoryScreen(it.gui.screen())) }
 
     private fun options() = Options(countDowntime.value, downtimeLimit.value.toLong() * MINUTE_MS, countMeter.value)
 

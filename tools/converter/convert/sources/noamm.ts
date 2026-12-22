@@ -1,6 +1,6 @@
 import {
-  argb, as, fileName, finite, gsmSetting, hud, isObject, keyName, mouseName, sectionRules, SKIP, STATUS_BAR_SECTIONS,
-  type Convert, type Reading, type Rule, type Source, type SourceFile, type SourceValues,
+  argb, as, fileName, finite, gsmSetting, hud, isObject, keyName, mouseName, sectionRules, SKIP, STATUS_BAR_SECTIONS, SYSTEM_INFO_SECTIONS,
+  type Convert, type Reading, type Rule, type SectionSwitches, type Source, type SourceFile, type SourceValues,
 } from "../engine.ts";
 import type { PortableShortcut } from "../setups.ts";
 
@@ -135,11 +135,10 @@ function module(names: string | string[], targets: string | string[], entries: E
 
 const turnsOn = (from: string, to: string): Rule => ({ from, to, as: as.ifTrue(true) });
 
-const replacedWhile = (module: string, settings: string[], to: string): Rule => ({
-  from: module,
-  to,
-  as: (v, src) => (v === true && settings.some((setting) => settingOf(src, module, setting) === true) ? true : SKIP),
-});
+const whileAnyOn = (module: string, settings: string[]): Convert => (v, src) =>
+  v === true && settings.some((setting) => settingOf(src, module, setting) === true) ? true : SKIP;
+
+const replacedWhile = (module: string, settings: string[], to: string): Rule => ({ from: module, to, as: whileAnyOn(module, settings) });
 
 const SDL_KEY_RUNS: [firstSdl: number, lastSdl: number, firstGlfw: number][] = [
   [4, 29, 65], [30, 38, 49], [58, 69, 290], [104, 115, 302], [89, 97, 321],
@@ -296,6 +295,12 @@ const PERCENT = 0.01;
 
 const solverSwitch = (position: number) => `Enabled${" ".repeat(position)}`;
 
+const solverColor = (solver: number, noammDefault: number): Convert => (v, src, context) => {
+  const picked = color(v, src, context);
+  const solverOff = settingOf(src, "Puzzle Solvers", solverSwitch(solver)) === false;
+  return solverOff || (typeof picked === "number" && (picked & 0xffffff) === noammDefault) ? SKIP : picked;
+};
+
 type LeapKeys = "off" | "corners" | "class";
 const CLASS_KEYS = 1;
 
@@ -306,49 +311,53 @@ function leapKeys(src: SourceValues): LeapKeys {
 
 const leapKey = (keys: LeapKeys): Convert => (v, src, context) => (leapKeys(src) === keys ? noammKey(v, src, context) : "");
 
+const customLeapOrder: Convert = (v) => {
+  const order = Array.isArray(v) ? v.filter((token) => typeof token === "string") : [];
+  return order.length ? order.join(", ") : SKIP;
+};
+
 const melodyProgress = (thirds: string, percent: string): Convert => (v, src) =>
   typeof v === "string" ? `${v} ${settingOf(src, "Melody Alert", "Progress Mode") === 0 ? thirds : percent}` : SKIP;
-
-const soloDebuff = (module: string, priority: string, roles: string[]): Convert => (v, src) => {
-  if (settingOf(src, module, priority) !== true) return "Off";
-  return typeof v === "number" && Number.isInteger(v) ? roles[v] ?? SKIP : SKIP;
-};
 
 const REAL_TIME = 6;
 const timeOverridden = onUnless("Time Changer", "Time", REAL_TIME);
 const SCOREBOARD_SHADE = 15;
+const TERMINAL_TIME_SECTIONS: SectionSwitches = {
+  feature: "terminal_times", switches: ["solve_times", "section_splits", "terminal_timestamps", "show_splits_hud", "show_melody_hud"],
+};
+const INFO_LINES = ["FPS Display", "Ping Display", "CPS Display", "Clock Display", "TPS Display"];
 
 const rules: Rule[] = [
   ...module("Puzzle Solvers", "dungeon_puzzles", [
     [solverSwitch(0), "dungeon_puzzles.solvers[Blaze]"],
     ["Blaze Done Message", "dungeon_puzzles.blaze_done_party"],
     ["Blazes to Highlight", "dungeon_puzzles.blaze_count", as.num],
-    ["First Blaze", "dungeon_puzzles.do_now_color", color],
-    ["Second Blaze", "dungeon_puzzles.do_next_color", color],
+    ["First Blaze", "dungeon_puzzles.do_now_color", solverColor(0, 0x00ff00)],
+    ["Second Blaze", "dungeon_puzzles.do_next_color", solverColor(0, 0xffff00)],
     ["Other Blazes", "dungeon_puzzles.other_color", color],
     [solverSwitch(1), "dungeon_puzzles.solvers[Boulder]"],
     ["Show All Moves", "dungeon_puzzles.boulder_all"],
-    ["Boulder Click color", "dungeon_puzzles.do_now_color", color],
+    ["Boulder Click color", "dungeon_puzzles.do_now_color", solverColor(1, 0xff0000)],
     [solverSwitch(2), "dungeon_puzzles.solvers[Creeper Beams]"],
     ["Render Lines", "dungeon_puzzles.lines[Beam Pairs]"],
     [solverSwitch(3), "dungeon_puzzles.solvers[Quiz]"],
-    ["Answer Color", "dungeon_puzzles.do_now_color", color],
+    ["Answer Color", "dungeon_puzzles.do_now_color", solverColor(3, 0x00ffff)],
     ["Quiz Timer", "dungeon_puzzles.quiz_timer"],
     ["Block Wrong Clicks", "dungeon_puzzles.block_wrong[Quiz]"],
     [solverSwitch(4), "dungeon_puzzles.solvers[Teleport Maze]"],
     ["Tracer", "dungeon_puzzles.lines[Best Pad]"],
-    ["Correct Pad Color", "dungeon_puzzles.do_now_color", color],
+    ["Correct Pad Color", "dungeon_puzzles.do_now_color", solverColor(4, 0x00ff00)],
     ["Wrong Pad Color", "dungeon_puzzles.tp_maze_visited_color", color],
     [solverSwitch(5), "dungeon_puzzles.solvers[Three Weirdos]"],
-    ["Correct Chest Color", "dungeon_puzzles.do_now_color", color],
+    ["Correct Chest Color", "dungeon_puzzles.do_now_color", solverColor(5, 0x00ff00)],
     [solverSwitch(6), "dungeon_puzzles.solvers[Tic Tac Toe]"],
     ["Prevent Miss Click", "dungeon_puzzles.block_wrong[Tic Tac Toe]"],
-    ["Highlight Color", "dungeon_puzzles.do_now_color", color],
+    ["Highlight Color", "dungeon_puzzles.do_now_color", solverColor(6, 0x00ff00)],
     [solverSwitch(7), "dungeon_puzzles.solvers[Water Board]"],
-    ["Water Board Click Color", "dungeon_puzzles.do_now_color", color],
-    ["Next Click Color", "dungeon_puzzles.do_next_color", color],
+    ["Water Board Click Color", "dungeon_puzzles.do_now_color", solverColor(7, 0x00ff00)],
+    ["Next Click Color", "dungeon_puzzles.do_next_color", solverColor(7, 0xffff00)],
     [solverSwitch(8), "dungeon_puzzles.solvers[Ice Fill]"],
-    ["Ice Fill Line Color", "dungeon_puzzles.do_now_color", color],
+    ["Ice Fill Line Color", "dungeon_puzzles.do_now_color", solverColor(8, 0x00ff00)],
     [solverSwitch(9), "dungeon_puzzles.solvers[Ice Path]"],
   ]),
   ...module("Architect Draft", [], [["Announce Draft", "puzzle_timers.draft_announce"]], "shared"),
@@ -400,6 +409,7 @@ const rules: Rule[] = [
   ]),
   ...module("Score Calculator", [], [
     [["HUD Element", "270 score Title", "300 score Title", "270 score message", "300 score message"], "dungeon_score"],
+    ["HUD Element", "dungeon_score.show_hud"],
     ["Hide in Boss", "dungeon_score.hide_in_boss"],
     ["270 score Title", "dungeon_score.alert_s", eitherOn("Score Calculator", "270 score message")],
     ["Title Message", "dungeon_score.message_s", plainText],
@@ -462,9 +472,9 @@ const rules: Rule[] = [
     ["Map Checkmark Scale", "dungeon_map.checkmark_scale", as.num],
     ["Player Heads Scale", "dungeon_map.marker_scale", as.num],
     ["Checkmark Style", "dungeon_map.show_checkmarks", as.index([true, false, false, false, false])],
-    ["Checkmark Style", "dungeon_map.show_room_labels", as.index([false, true, true, true])],
-    ["Checkmark Style", "dungeon_map.room_text", as.index([SKIP, "secrets", "name", "name and secrets"])],
-    ["Map Background Color", "dungeon_map.background_alpha", alphaShare(1)],
+    ["Checkmark Style", "dungeon_map.show_room_labels", as.index([false, true, true, true, true])],
+    ["Checkmark Style", "dungeon_map.room_text", as.index([SKIP, "secrets", "name", "name and secrets", "secrets"])],
+    ["Map Background Color", "dungeon_map.background_color", color],
     ["Blood Room", "dungeon_map.blood_color", color],
     ["Entrance Room", "dungeon_map.entrance_color", color],
     ["Fairy Room", "dungeon_map.fairy_color", color],
@@ -523,8 +533,6 @@ const rules: Rule[] = [
     ["Send Dragon Time Alive", "m7_dragons.kill_times"],
     ["Send Ice Sprayed", "m7_dragons.ice_spray_alerts"],
     ["Send Arrows Hit", "m7_dragons.arrow_hits"],
-    ["Purple Solo Debuff", "m7_dragons.solo_debuff", soloDebuff("Wither Dragons", "Dragon Priority", ["Tank", "Healer"])],
-    ["Solo Priority", "m7_dragons.solo_debuff", soloDebuff("Wither Dragons", "drag prio", ["Healer", "Tank"])],
   ]),
   ...module("M7 Relics", "king_relics", [
     ["Box Relics", "king_relics.cauldron_waypoints"],
@@ -556,6 +564,7 @@ const rules: Rule[] = [
       ["Start-With", "Starts With"], ["Colors", "Select All"], ["Melody", "Melody"],
     ]),
   },
+  ...sectionRules(TERMINAL_TIME_SECTIONS, "Terminal Solver/Terminal Times", ["solve_times"]),
   ...module("Terminal Titles", ["terminal_progress", "terminal_progress.custom_titles"]),
   ...module("F7 Titles", [], [
     ["Terminal Titles", "terminal_progress"],
@@ -573,8 +582,8 @@ const rules: Rule[] = [
     ["Melody Message", "terminal_times.melody_33_message", melodyProgress("1/3", "33%")],
     ["Melody Message", "terminal_times.melody_67_message", melodyProgress("2/3", "66%")],
   ]),
-  turnsOn("Melody Alert", "terminal_times"),
-  turnsOn("Melody Display", "terminal_times"),
+  ...sectionRules(TERMINAL_TIME_SECTIONS, "Melody Alert", []),
+  ...sectionRules(TERMINAL_TIME_SECTIONS, "Melody Display", ["show_melody_hud"]),
 
   ...module("Auto Requeue", "auto_requeue", [["Delay", "auto_requeue.delay_sec", as.num]]),
   ...module("Ragnarock", "ragnarock", [
@@ -586,7 +595,8 @@ const rules: Rule[] = [
     ["Announce Leap", "spirit_leap.party_chat"],
     ["Leap Message", "spirit_leap.party_message", as.text],
     ["Show Last Door Opener", "spirit_leap.door_opener"],
-    ["Leap Order", "spirit_leap.sort", as.index(["class", "alphabetical", "class", "custom"])],
+    ["Leap Order", "spirit_leap.sort", as.index(["class", "alphabetical", "class", "custom", "menu order"])],
+    ["Custom Leap Order", "spirit_leap.custom_order", customLeapOrder],
     ["Map Leap", "spirit_leap.map_leap"],
     ["Render Mode", "spirit_leap.map_leap", as.index([false, true, false])],
     ["Slot 1", "spirit_leap.slot_1", leapKey("corners")],
@@ -616,8 +626,8 @@ const rules: Rule[] = [
     ["Duration", "mage_beam.duration_ms", as.scale(TICK_MS)],
     ["Fade", "mage_beam.fade"],
     ["Hide Sheep", "mage_beam.hide_sheep"],
-    ["Cancel Mage Beam", "mage_beam.cancel_beam"],
   ]),
+  turnsOn("Mage Beam", "mage_beam.cancel_beam"),
   ...module("Tac Timer", ["tactical_insertion", "item_cooldowns.tac_timer"], [
     ["Start Waypoint", "tactical_insertion.tac_start_box"],
     drawnColor("Tac Timer", "tactical_insertion.tac_box_color"),
@@ -707,7 +717,6 @@ const rules: Rule[] = [
   ]),
   ...module("Command Shortcuts", "command_aliases"),
   ...module("Warp Shortcuts", "shortcuts.warp_commands"),
-  ...module("SB Kick", "server_cooldowns"),
   ...module("Sound Manager", "sound_blocker"),
   { from: SOUND_VOLUMES, to: "sound_blocker.sounds", as: soundRules },
   ...module("Trevor Helper", [], [
@@ -845,22 +854,23 @@ const rules: Rule[] = [
   { from: "Lava To Water", to: "lava_replacement.islands", as: as.ifTrue(["crimson isle", "kuudra", "dungeons"]) },
   { from: "Damage Splash", to: "compact_damage", as: onUnless("Damage Splash", "Hide Damage Nametag", true) },
 
-  ...module("Freeze Display", "lag_meter", [["Threshold", "lag_meter.stall_ms", as.num]]),
-  ...module("Tps Display", "lag_meter"),
+  ...module("Freeze Display", ["system_info_hud", "system_info_hud.show_server_tps"]),
+  ...module("Tps Display", ["system_info_hud", "system_info_hud.show_server_tps"]),
   ...module("Fps Display", ["system_info_hud", "system_info_hud.show_fps"]),
   ...module("Clock Display", ["system_info_hud", "system_info_hud.show_clock"]),
   ...module("Cps Display", ["system_info_hud", "system_info_hud.show_cps"]),
   ...module("Info Display", [], [
-    [["FPS Display", "Ping Display", "CPS Display", "Clock Display"], "system_info_hud"],
+    [INFO_LINES, "system_info_hud"],
     ["FPS Display", "system_info_hud.show_fps"],
     ["Ping Display", "system_info_hud.show_ping"],
     ["CPS Display", "system_info_hud.show_cps"],
     ["Clock Display", "system_info_hud.show_clock"],
     ["12 Hour Clock", "system_info_hud.clock_format", as.ifTrue("12 hour", "24 hour")],
-    ["TPS Display", "lag_meter"],
+    ["TPS Display", "system_info_hud.show_server_tps"],
   ], "shared"),
-  replacedWhile("Info Display", ["FPS Display", "Ping Display", "CPS Display", "Clock Display"], "system_info_hud"),
-  replacedWhile("Info Display", ["TPS Display"], "lag_meter"),
+  ...["Freeze Display", "Tps Display", "Fps Display", "Clock Display", "Cps Display"].flatMap((display) =>
+    sectionRules(SYSTEM_INFO_SECTIONS, display, [])),
+  ...sectionRules(SYSTEM_INFO_SECTIONS, "Info Display", [], whileAnyOn("Info Display", INFO_LINES)),
   ...module("Pet Display", [], [
     ["Pet Display", "pet_hud"],
     ["Display Options/Pet Level", "pet_hud.show_level"],
@@ -942,9 +952,9 @@ const hudRules: Rule[] = [
   ...position("Inventory Search", "container_search.bar", "centered", [
     { x: screenMiddle, y: REFERENCE_SCREEN.height - SEARCH_BAR_RAISE, scale: 1 },
   ]),
-  ...position(["FreezeDisplay", "Freeze Display"], "lag_meter.hud", "centered"),
-  ...position("TpsDisplay", "lag_meter.hud"),
-  ...position(["ClockDisplay", "CPS Display", "PingDisplay", "FpsDisplay"], "system_info_hud.system_hud"),
+  ...position("ClockDisplay", "system_info_hud.system_hud"),
+  ...position("CPS Display", "system_info_hud.system_hud", "centered"),
+  ...position(["PingDisplay", "FpsDisplay"], "system_info_hud.system_hud"),
   ...position(["PetDisplay", "Pet Display"], "pet_hud.hud"),
   ...position("Arrow Poison", "quiver_hud.poison_hud"),
   ...position("Scoreboard", "custom_scoreboard.hud", "scoreboard", [{ x: 200, y: 200, scale: 1 }]),

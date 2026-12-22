@@ -119,7 +119,7 @@ internal object Forge : Feature(
         val delayMs = reminderDelay.value.toLong().coerceAtLeast(1L) * 60_000L
         val items = reminderTimers.dueToAnnounce(profile, dueItems, now, delayMs, busy) ?: return
         val summary = ForgeLogic.formatReadyItems(items)
-        PopupManager.toast("Forge Ready", summary, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = REMINDER_TAG)
+        PopupManager.toast("Forge ready", summary, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = REMINDER_TAG)
         ClientFeedback.sendComponent(buildReminderMessage(summary))
     }
 

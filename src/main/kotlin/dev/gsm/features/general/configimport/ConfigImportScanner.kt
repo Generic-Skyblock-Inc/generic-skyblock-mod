@@ -34,16 +34,17 @@ internal data class ScanOutcome(
 )
 
 internal object ConfigImportScanner {
-    const val MAX_FILE_BYTES = 2 * 1024 * 1024
+    const val MAX_FILE_BYTES = 8 * 1024 * 1024
     const val MAX_ZIP_BYTES = 10 * 1024 * 1024
     const val MAX_ZIP_ENTRIES = 800
     const val MAX_ZIP_TOTAL_BYTES = 32 * 1024 * 1024
-    const val MAX_SCAN_TOTAL_BYTES = 32 * 1024 * 1024
+    const val MAX_SCAN_TOTAL_BYTES = 64 * 1024 * 1024
     const val MAX_SCANNED_FILES = 1500
     const val MAX_SCAN_DEPTH = 6
 
     private val SKIPPED_FOLDERS = setOf(
-        "backup", "backups", "old", "history", ".trash", "repo", "repos", "cache", "caches", "logs", "gsm",
+        "backup", "backups", "old", "history", ".trash", "repo", "repos", "cache", "caches", "logs", "gsm", "room-snapshots",
+        "skyblockapi",
     )
 
     private val SKIPPED_FOLDER_SUFFIXES = listOf(

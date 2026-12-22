@@ -12,9 +12,11 @@ import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.features.settings.ClassColors
 import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityEvent
 import net.minecraft.world.entity.monster.zombie.Zombie
+import net.minecraft.world.phys.Vec3
 
 internal enum class DungeonClass(val defaultColor: Int) {
     ARCHER(0xDCA656), BERSERK(0xDC7775), MAGE(0x78AFE6), HEALER(0xD88BBC), TANK(0x80C985);
@@ -26,7 +28,7 @@ internal enum class DungeonBonus(val label: String) {
     MIMIC("Mimic killed"), PRINCE("Prince killed"), BAT("Bat killed"),
 }
 
-internal data class DungeonBonusEvent(val bonus: DungeonBonus, val reportedByParty: Boolean) : GsmEvent
+internal data class DungeonBonusEvent(val bonus: DungeonBonus, val reportedByParty: Boolean, val seenAt: Vec3? = null) : GsmEvent
 
 internal object DungeonState {
     var run = 0
@@ -216,17 +218,19 @@ internal object DungeonState {
 
     @JvmStatic
     fun onEntityEvent(entity: Entity, eventId: Byte) {
-        if (eventId == EntityEvent.DEATH && entity is Zombie && entity.isBaby) onBabyZombieDeath()
+        if (eventId != EntityEvent.DEATH || entity !is Zombie || !entity.isBaby) return
+        val seen = Minecraft.getInstance().player?.hasLineOfSight(entity) == true
+        onBabyZombieDeath(entity.position().takeIf { seen })
     }
 
-    internal fun onBabyZombieDeath() {
+    internal fun onBabyZombieDeath(position: Vec3? = null) {
         val events = bus ?: return
         val state = progress ?: return
         if (finished || state.bossEntered) return
-        markBonus(events, DungeonBonus.MIMIC)
+        markBonus(events, DungeonBonus.MIMIC, seenAt = position)
     }
 
-    private fun markBonus(events: EventBus, bonus: DungeonBonus, reportedByParty: Boolean = false) {
+    private fun markBonus(events: EventBus, bonus: DungeonBonus, reportedByParty: Boolean = false, seenAt: Vec3? = null) {
         val state = progress ?: return
         progress = when (bonus) {
             DungeonBonus.MIMIC -> {
@@ -242,7 +246,7 @@ internal object DungeonState {
                 state.copy(batKilled = true)
             }
         }
-        events.post(DungeonBonusEvent(bonus, reportedByParty))
+        events.post(DungeonBonusEvent(bonus, reportedByParty, seenAt))
     }
 
     fun realElapsedMs(): Long? = startedAt?.let { ((endedAt ?: nowMs()) - it).coerceAtLeast(0) }

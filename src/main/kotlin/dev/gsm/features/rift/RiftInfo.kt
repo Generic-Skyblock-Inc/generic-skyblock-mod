@@ -230,7 +230,7 @@ internal object RiftInfo : Feature(
             }
         }
         val warning = fired ?: return
-        ClientFeedback.sendTitle("rift time low", "${RiftDurations.format(current)} left", warning.color, ChatFormatting.GRAY)
+        ClientFeedback.sendTitle("Rift time low", "${RiftDurations.format(current)} left", warning.color, ChatFormatting.GRAY)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = warning.pitch)
     }
 

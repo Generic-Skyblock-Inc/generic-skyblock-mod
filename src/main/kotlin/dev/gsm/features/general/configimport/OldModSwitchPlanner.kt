@@ -1,6 +1,7 @@
 package dev.gsm.features.general.configimport
 
 import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.features.settings.PortableSetup
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -121,12 +122,16 @@ internal object OldModSwitchPlanner {
         return ModSwitchPlan(source.id, plannedFiles, turnOffCount, stayOnCount)
     }
 
-    fun takenOverPaths(mod: SourceId, conversion: ConversionResult, registry: FeatureRegistry): Set<String> =
-        conversion.applied
-            .filter { it.mod == mod && it.value == JsonPrimitive(true) }
+    fun takenOverPaths(
+        mod: SourceId, conversion: ConversionResult, registry: FeatureRegistry, lostFeatures: Set<String> = emptySet(),
+    ): Set<String> {
+        val leftOut = conversion.problems.filter { it.mod == mod && it.to.isEmpty() }.mapTo(HashSet()) { it.from }
+        return conversion.applied
+            .filter { it.mod == mod && it.value == JsonPrimitive(true) && it.from !in leftOut }
             .groupBy({ it.from }, { it.to })
-            .filterValues { targets -> targets.all { runsInGsm(conversion.config, it, registry) } }
+            .filterValues { targets -> targets.none(lostFeatures::contains) && targets.all { runsInGsm(conversion.config, it, registry) } }
             .keys
+    }
 
     private fun runsInGsm(config: JsonObject, target: String, registry: FeatureRegistry): Boolean {
         val (featureId, setting, entry) = ruleTarget(target)
@@ -143,12 +148,19 @@ internal object OldModSwitchPlanner {
         selection: ImportSelection,
         conversion: ConversionResult,
         registry: FeatureRegistry,
+        keepsOldButtons: Boolean = false,
     ): PendingSwitchWork? {
         if (ImportPart.SETTINGS !in selection.parts) return null
+        val lostFeatures = buildSet {
+            fun leftBehind(part: ImportPart, section: PortableSetup) = part !in selection.parts && section in conversion.setups
+            if (leftBehind(ImportPart.SHORTCUTS, PortableSetup.SHORTCUTS)) add("command_aliases")
+            if (leftBehind(ImportPart.HOTKEYS, PortableSetup.HOTKEYS)) add("command_hotkeys")
+            if (keepsOldButtons || leftBehind(ImportPart.INVENTORY_BUTTONS, PortableSetup.INVENTORY_BUTTONS)) add("inventory_buttons")
+        }
         val byPath = LinkedHashMap<String, LinkedHashSet<List<LocationSegment>>>()
         for (modId in selection.mods) {
             val plan = plans[modId] ?: continue
-            val takenOver = takenOverPaths(modId, conversion, registry)
+            val takenOver = takenOverPaths(modId, conversion, registry, lostFeatures)
             for (file in plan.files) {
                 val locations = file.switches.filter { takenOver.containsAll(it.paths) }.map { it.location }
                 if (locations.isEmpty()) continue
@@ -197,6 +209,7 @@ internal object OldModSwitchPlanner {
         } catch (_: Exception) {
             return null
         } ?: return null
+        if (!baseReading.inUse) return null
         val activePorted = baseReading.values.entries
             .filter { (path, value) -> value == true && path in ported }
             .map { it.key }

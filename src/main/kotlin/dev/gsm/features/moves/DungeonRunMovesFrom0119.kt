@@ -3,9 +3,13 @@ package dev.gsm.features.moves
 import dev.gsm.core.config.ConfigMoves
 import dev.gsm.core.config.ConfigMoves.ListedToggle
 import dev.gsm.features.dungeons.DungeonHighlightTarget
+import dev.gsm.features.dungeons.dungeonMapBackground
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 
 private const val RUN_SUMMARY = "run_summary"
+private const val DUNGEON_MAP = "dungeon_map"
 
 private val highlightTargets = listOf(
     ListedToggle("highlight_starred", true, DungeonHighlightTarget.STARRED.label),
@@ -36,6 +40,12 @@ internal fun ConfigMoves.Builder.dungeonRunMovesFrom0119() {
     fromLive(RUN_SUMMARY, enabledByDefault = false) {
         offWhenMergedOn("parts", JsonArray(emptyList()))
         offWhenMergedOn("hide_hypixel_summary")
+    }
+    fromLive(DUNGEON_MAP, enabledByDefault = true) {
+        steps += ConfigMoves.Step(DUNGEON_MAP, "background_color", gated = false, copied = "background_alpha") { old ->
+            (old.settings["background_alpha"] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
+                ?.let { JsonPrimitive(dungeonMapBackground(it)) }
+        }
     }
     from("player_secrets", enabledByDefault = false) {
         feature(RUN_SUMMARY)

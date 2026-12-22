@@ -141,7 +141,7 @@ internal object TorrhusCanyon : Feature(
     private fun remindHoneyhives() {
         if (!GsmMod.skyBlock.inSkyBlock) return
         if (honeyhive.due(nowMs()) && honeyhiveReminder.value) {
-            PopupManager.banner("honeyhives ready", "torrhus canyon", sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "foraging_honeyhive")
+            PopupManager.banner("honeyhives ready", "Torrhus Canyon", sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "foraging_honeyhive")
         }
     }
 

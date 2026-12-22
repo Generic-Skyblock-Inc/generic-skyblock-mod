@@ -43,9 +43,6 @@ data class PopupEntry(
 
     fun slideOffset(nowMs: Long): Float = 1f - alpha(nowMs)
 
-    fun remainingFraction(nowMs: Long): Float =
-        ((durationMs.toDouble() - (nowMs - createdAtMs)) / durationMs).coerceIn(0.0, 1.0).toFloat()
-
     internal fun isExpired(nowMs: Long): Boolean = nowMs - createdAtMs >= durationMs
 
     private companion object {

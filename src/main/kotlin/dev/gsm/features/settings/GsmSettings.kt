@@ -17,6 +17,7 @@ object GsmSettings : Feature(
     }
     val accent = group(MENU) { color("accent_color", "Accent Color", UiTheme.DEFAULT_ACCENT, alpha = false) }
     private val hudFontChoice = group(HUD) { dropdown("hud_font", "Font", HudFont.entries.map(HudFont::label), HudFont.MINECRAFT.label) }
+    val hudScale = group(HUD) { slider("hud_scale", "Scale", 1.0, 0.5..2.0) }.describedAs("multiplies the size of every widget")
     val hudShadow = group(HUD) { toggle("hud_shadow", "Text Shadow", true) }
     val skijaHudText = group(HUD) { toggle("skija_hud_text", "Skija HUD Text", true) }
     val hudOpacity = group(HUD) { slider("hud_opacity", "Background Opacity", 0.0, 0.0..1.0) }

@@ -48,7 +48,7 @@ internal object InventoryAlerts : Feature(
         val inventory = player.inventory
         val full = (0 until MAIN_INVENTORY_SIZE).all { it == SKYBLOCK_MENU_SLOT || !inventory.getItem(it).isEmpty }
         if (inventoryWatch.update(full, repeatFull.value, nowMs())) {
-            PopupManager.banner("full inventory", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "inventory_alerts:full")
+            PopupManager.banner("inventory full", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "inventory_alerts:full")
         }
     }
 

@@ -91,6 +91,12 @@ internal object PopupHud {
     fun anchor(bounds: HudBounds, slot: PopupSlot, window: Window, guiPerUnit: Float = guiPerUnit(window)): PopupAnchor =
         slot.anchor(bounds, guiPerUnit, HudSize(window.guiScaledWidth.toFloat(), window.guiScaledHeight.toFloat()))
 
+    fun shownBounds(bounds: HudBounds, slot: PopupSlot, window: Window, guiPerUnit: Float): HudBounds {
+        val size = slot.guiSize(guiPerUnit)
+        val viewport = HudSize(window.guiScaledWidth.toFloat(), window.guiScaledHeight.toFloat())
+        return HudManager.shownBounds(bounds.copy(width = size.width, height = size.height), size, viewport)
+    }
+
     fun register(
         feature: Feature, setting: HudElementSetting, slot: PopupSlot,
         drawPreview: (GuiGraphicsExtractor, UiRect, Float) -> Unit,

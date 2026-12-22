@@ -28,7 +28,7 @@ object ActionbarParser {
     private val vitality = Regex("""$RATIO\s*[♨\uE028]""")
     private val secrets = Regex("""$RATIO\s+Secrets\b""", RegexOption.IGNORE_CASE)
     private val segmentGap = Regex(""" {3,}""")
-    private const val SEGMENT_SEPARATOR = "     "
+    const val SEGMENT_SEPARATOR = "     "
 
     fun parse(text: String): Stats {
         val plain = if ('§' in text) formatting.replace(text, "") else text
@@ -51,13 +51,13 @@ object ActionbarParser {
         )
     }
 
-    fun withoutStats(text: String): String {
-        val segments = text.split(segmentGap)
-        val kept = segments.filterNot(::isStatSegment)
-        return if (kept.size == segments.size) text else kept.joinToString(SEGMENT_SEPARATOR)
+    fun keptSegments(text: String, drops: (String) -> Boolean): List<IntRange>? {
+        val gaps = segmentGap.findAll(text).map(MatchResult::range).toList()
+        val segments = (listOf(-1) + gaps.map { it.last }).zip(gaps.map { it.first } + text.length) { before, after -> before + 1 until after }
+        return segments.filterNot { drops(text.substring(it)) }.takeIf { it.size < segments.size }
     }
 
-    private fun isStatSegment(segment: String): Boolean {
+    fun isStatSegment(segment: String): Boolean {
         val plain = formatting.replace(segment, "")
         return health.containsMatchIn(plain) || defense.containsMatchIn(plain) || mana.containsMatchIn(plain) ||
             vitality.containsMatchIn(plain)

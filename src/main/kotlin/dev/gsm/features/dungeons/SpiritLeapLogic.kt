@@ -1,13 +1,15 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.util.stripFormatting
+import kotlin.math.floor
 
 internal enum class LeapStatus { READY, DEAD, UNAVAILABLE }
 
 internal enum class LeapSort(val label: String) {
     CLASS("class"),
     CUSTOM("custom"),
-    ALPHABETICAL("alphabetical");
+    ALPHABETICAL("alphabetical"),
+    MENU("menu order");
 
     companion object {
         fun fromLabel(label: String): LeapSort = entries.firstOrNull { it.label == label } ?: CLASS
@@ -35,6 +37,10 @@ internal data class LeapTile(val x: Int, val y: Int, val width: Int, val height:
 
 internal data class LeapArea(val x: Int, val y: Int, val width: Int, val height: Int)
 
+internal data class LeapBoard(val tiles: List<LeapTile>, val scale: Float) {
+    fun tileAt(x: Int, y: Int): Int? = SpiritLeapLogic.tileAt(tiles, floor(x / scale).toInt(), floor(y / scale).toInt())
+}
+
 internal object SpiritLeapLogic {
     const val GRID_TILE_WIDTH = 150
     const val GRID_TILE_HEIGHT = 44
@@ -44,6 +50,7 @@ internal object SpiritLeapLogic {
     const val LIST_GAP = 4
     const val DEFAULT_LEAP_MESSAGE = "Leaping to {name}"
     private const val GRID_COLUMNS = 2
+    private const val UNBOUNDED = 10_000
     private val menuTitles = setOf("Spirit Leap", "Teleport to Player")
     private val headName = Regex("""^(?:\[[^\]]+] )?([A-Za-z0-9_]{1,16})$""")
     private val deadLore = Regex("""\bdead\b""", RegexOption.IGNORE_CASE)
@@ -86,6 +93,7 @@ internal object SpiritLeapLogic {
         return when (sort) {
             LeapSort.CLASS -> targets.sortedWith(byClass)
             LeapSort.ALPHABETICAL -> targets.sortedWith(byName)
+            LeapSort.MENU -> targets.sortedWith(compareBy<LeapTarget> { it.slot ?: Int.MAX_VALUE }.then(byClass))
             LeapSort.CUSTOM -> {
                 val tokens = orderTokens(customOrder)
                 targets.sortedWith(compareBy<LeapTarget> { customRank(it, tokens) }.then(byClass))
@@ -124,6 +132,17 @@ internal object SpiritLeapLogic {
         return (0 until count).map { index ->
             LeapTile(left + index % columns * (width + gap), top + index / columns * (height + gap), width, height)
         }
+    }
+
+    fun board(count: Int, mode: LeapLayout, area: LeapArea, wantedScale: Float): LeapBoard {
+        if (count <= 0) return LeapBoard(emptyList(), 1f)
+        val fullSize = layout(count, mode, LeapArea(0, 0, UNBOUNDED, UNBOUNDED))
+        val fullWidth = fullSize.maxOf { it.x + it.width } - fullSize.first().x
+        val fullHeight = fullSize.last().y + fullSize.last().height - fullSize.first().y
+        val fit = minOf(area.width.toFloat() / fullWidth, area.height.toFloat() / fullHeight).coerceAtLeast(1f)
+        val scale = wantedScale.coerceAtMost(fit)
+        fun scaled(value: Int) = (value / scale).toInt()
+        return LeapBoard(layout(count, mode, LeapArea(scaled(area.x), scaled(area.y), scaled(area.width), scaled(area.height))), scale)
     }
 
     fun tileAt(tiles: List<LeapTile>, x: Int, y: Int): Int? = tiles.indexOfFirst { it.contains(x, y) }.takeIf { it >= 0 }

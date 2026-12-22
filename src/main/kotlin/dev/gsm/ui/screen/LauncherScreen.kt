@@ -235,6 +235,7 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
     override fun charTyped(event: CharacterEvent): Boolean = search.type(event)
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+        InputUtil.mouseKey(event.buttonInfo())?.let { if (InputUtil.matchesKey(Launcher.openKey.value, it)) return keyPressed(it) }
         val x = toUi(event.x())
         val y = toUi(event.y())
         if (!panel.contains(x, y)) {
@@ -254,7 +255,10 @@ class LauncherScreen internal constructor(parent: Screen? = null) : GsmSkijaScre
 
     override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean = scroll.drag(toUi(event.y()))
 
-    override fun mouseReleased(event: MouseButtonEvent): Boolean = scroll.release()
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        InputUtil.mouseKey(event.buttonInfo())?.let { return keyReleased(it) }
+        return scroll.release()
+    }
 
     override fun mouseScrolled(x: Double, y: Double, scrollX: Double, scrollY: Double): Boolean =
         scroll.wheel(toUi(x), toUi(y), scrollY)

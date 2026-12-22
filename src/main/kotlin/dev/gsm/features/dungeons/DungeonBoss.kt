@@ -26,7 +26,6 @@ internal object DungeonBoss : Feature(
     private val bloodAlerts = group("Alerts") { toggle("blood_alerts", "Blood Alerts", true) }
     private val keyAlerts = group("Alerts") { toggle("key_alerts", "Key Alerts", true) }
     private val bossPhaseAlerts = group("Alerts") { toggle("boss_phase_alerts", "Boss Phase Alerts", true) }
-    private val announceLeap = group("Party Chat & Boss Bar") { toggle("announce_leap", "Announce Leaps in Party Chat") }
     private val announceBloodReady = group("Party Chat & Boss Bar") { toggle("announce_blood_ready", "Announce Blood in Party Chat") }
     private val bossBarHealthNumbers = group("Party Chat & Boss Bar") { toggle("boss_bar_health", "Boss Bar Health", true) }
     private val tracker = DungeonBossTracker()
@@ -88,9 +87,7 @@ internal object DungeonBoss : Feature(
             DungeonBossMessage.CoreOpening -> if (tracker.openCore() && bossPhaseAlerts.value) {
                 PopupManager.banner("Core opening")
             }
-            is DungeonBossMessage.Leap -> if (announceLeap.value && !SpiritLeap.announcesLeaps()) {
-                ClientFeedback.sendPartyChat("leaped to ${message.player}")
-            }
+            is DungeonBossMessage.Leap -> Unit
             DungeonBossMessage.RunCompleted -> {
                 val phase = tracker.phase
                 if (phase == DungeonBossPhase.NECRON || phase == DungeonBossPhase.WITHER_KING) finishPhase(phase)

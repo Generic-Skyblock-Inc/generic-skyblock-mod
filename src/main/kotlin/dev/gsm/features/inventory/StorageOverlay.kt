@@ -1,13 +1,18 @@
 package dev.gsm.features.inventory
 
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.GsmMod
+import dev.gsm.command.GsmCommand
+import dev.gsm.command.literal
+import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.features.economy.EstimatedItemValue
+import dev.gsm.features.inventory.itemlist.RecipeButton
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.SlotAccess
 import dev.gsm.ui.skija.RoundedBoxes
@@ -17,16 +22,20 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerOverlay
 import dev.gsm.util.ContainerOverlays
 import dev.gsm.util.ContainerPanelBounds
+import dev.gsm.util.InputUtil
 import dev.gsm.util.OverlayButton
 import dev.gsm.util.dimSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
 import dev.gsm.util.stripFormatting
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.inventory.Slot
@@ -40,6 +49,7 @@ internal object StorageOverlay : Feature(
 ), ContainerOverlay {
     private const val MARGIN = ContainerOverlays.MARGIN
     private const val INVENTORY_LABEL = "inventory"
+    private const val PLAIN_MENU_LABEL = "Edit Backpacks"
     private const val HIDDEN_SLOT = -100_000
     private const val PLACEHOLDER_ROWS = 1
     private const val MATCH_FILL_ALPHA = 0x50
@@ -50,6 +60,7 @@ internal object StorageOverlay : Feature(
     private val invertScroll = group("Scrolling") { toggle("invert_scroll", "Invert Scroll") }
     private val keepScroll = group("Scrolling") { toggle("keep_scroll", "Keep Scroll Position") }
     private val hideMenuTooltips = toggle("hide_menu_tooltips", "Hide Vanilla Page Tooltips")
+    private val savedKey = keybind("saved_key", "Saved Storage Key")
 
     private data class LayoutKey(
         val width: Int, val height: Int, val top: Int, val columns: Int, val available: Int, val version: Int, val live: StoragePage?, val liveRows: Int,
@@ -61,6 +72,8 @@ internal object StorageOverlay : Feature(
     private var overlayScreen: AbstractContainerScreen<*>? = null
     private var navigation = StorageNavigation()
     private var livePage: StoragePage? = null
+    private var plainMenu = false
+    private var rename: StoragePageRename? = null
     private var revealLive = false
     private var knownAvailable = 0
     private val slotHomes = HashMap<Slot, SlotHome>()
@@ -76,6 +89,12 @@ internal object StorageOverlay : Feature(
         action("clear_cache", "Clear Cached Storage") { StorageStore.clear() }.describedAs("current profile")
         listen<TooltipEvent>(GsmMod.events) { event -> if (hidesMenuTooltip(event.stack)) event.lines.clear() }
         listen<ContainerRenderEvent>(GsmMod.events) { renderLive(it) }
+        listen<ClientTickEvent>(GsmMod.events) { event -> if (plainMenu && event.client.gui.screen() == null) plainMenu = false }
+        listen<KeyPressEvent>(GsmMod.events) { event ->
+            if (event.consumed || !InputUtil.matchesKey(savedKey.value, event.key) || Minecraft.getInstance().gui.screen() != null) return@listen
+            event.consumeWithText()
+            openSaved()
+        }
         GsmMod.events.subscribe<ServerDisconnectEvent> { reset() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen is AbstractContainerScreen<*> && screen.menu is ChestMenu) bind(screen)
@@ -83,9 +102,30 @@ internal object StorageOverlay : Feature(
     }
 
     override fun onDisable() {
+        rename?.finish(save = true)
+        rename = null
+        plainMenu = false
         overlayScreen?.let(::restoreSlots)
         overlayScreen = null
         livePage = null
+    }
+
+    @GsmCommand
+    internal fun savedCommand(): LiteralArgumentBuilder<FabricClientCommandSource> = literal("storage", "shows your saved storage pages").executes { context ->
+        context.source.client.schedule(::openSaved)
+        1
+    }
+
+    private fun openSaved() {
+        when {
+            !enabled -> ClientFeedback.sendClientMessage("enable storage overlay to see saved pages")
+            !GsmMod.skyBlock.inSkyBlock || !StorageStore.prepare() -> ClientFeedback.sendClientMessage("join skyblock to see saved pages")
+            else -> Minecraft.getInstance().gui.setScreen(StorageBrowserScreen())
+        }
+    }
+
+    internal fun savedPages(): List<StoragePage> = StoragePage.all.filterIndexed { index, page ->
+        page in pages && (knownAvailable == 0 || knownAvailable and (1 shl index) != 0)
     }
 
     fun cachedItems(): List<ItemStack> {
@@ -112,19 +152,17 @@ internal object StorageOverlay : Feature(
         if (showsStorage(screen)) {
             draw(screen, graphics, mouseX, mouseY)
             if (livePage != null) return false
-            EstimatedItemValue.drawOver(screen, graphics, mouseX, mouseY)
             return true
         }
         val overlay = ContainerOverlays.covering(screen) ?: return false
         overlay.draw(screen, graphics, mouseX, mouseY)
-        EstimatedItemValue.drawOver(screen, graphics, mouseX, mouseY)
         return true
     }
 
     private fun hidesMenuTooltip(stack: ItemStack): Boolean {
         if (!hideMenuTooltips.value || !GsmMod.skyBlock.inSkyBlock) return false
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return false
-        if (showsStorage(screen) || !StoragePage.isStorageMenu(screen.title.string)) return false
+        if (plainMenu || showsStorage(screen) || !StoragePage.isStorageMenu(screen.title.string)) return false
         val slot = (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`() ?: return false
         if (slot.item !== stack || slot.container === Minecraft.getInstance().player?.inventory) return false
         return StorageOverlayTooltips.isPageIcon(stack.hoverName.string)
@@ -148,46 +186,55 @@ internal object StorageOverlay : Feature(
     private fun bind(screen: AbstractContainerScreen<*>) {
         val title = screen.title.string
         val page = StoragePage.fromTitle(title)
+        val menu = StoragePage.isStorageMenu(title)
         val hasRoom = hasRoom(screen, page)
+        rename?.finish(save = true)
+        rename = null
+        if (page != null) plainMenu = false
         if (!hasRoom && overlayScreen === screen) {
             restoreSlots(screen)
             overlayScreen = null
             livePage = null
         }
-        if ((page != null || StoragePage.isStorageMenu(title)) && enabled && GsmMod.skyBlock.inSkyBlock && hasRoom && StorageStore.prepare()) {
+        if ((page != null || menu && !plainMenu) && enabled && GsmMod.skyBlock.inSkyBlock && hasRoom && StorageStore.prepare()) {
             if (overlayScreen !== screen) navigation = StorageNavigation()
             activate(screen, page)
-            var grab: Int? = null
+            val renaming = StoragePageRename(screen)
+            rename = renaming
+            val grab = StorageLayout.ScrollbarGrab()
             var searchPress = false
             ContainerOverlays.captureInput(screen, this, { click ->
-                if (!searchPress && click.button == OverlayButton.LEFT) {
-                    val bar = scrollbar(screen)
-                    if (bar != null && bar.contains(click.x, click.y)) {
-                        val offset = click.y - bar.thumbTop(renderedScroll)
-                        val anchor = if (offset in 0 until bar.thumbHeight) offset else bar.thumbHeight / 2
-                        grab = anchor
-                        scroll = bar.scrollAt(click.y, anchor)
-                    } else click(screen, click.x, click.y)
+                val bar = scrollbar(screen)
+                when {
+                    searchPress -> Unit
+                    click.button == OverlayButton.RIGHT -> headerAt(screen, click.x, click.y)?.let(renaming::start)
+                    livePage == null && plainMenuButton(screen).contains(click.x, click.y) -> showPlainMenu()
+                    bar != null && bar.contains(click.x, click.y) -> scroll = grab.press(bar, click.y, renderedScroll)
+                    else -> click(screen, click.x, click.y)
                 }
             }, { vertical ->
                 val client = Minecraft.getInstance()
-                val x = client.mouseHandler.getScaledXPos(client.window)
-                val y = client.mouseHandler.getScaledYPos(client.window)
+                val x = floor(client.mouseHandler.getScaledXPos(client.window)).toInt()
+                val y = floor(client.mouseHandler.getScaledYPos(client.window)).toInt()
                 val bar = scrollbar(screen)
-                if (bar != null && (pageViewport(screen).contains(x, y) || bar.contains(floor(x).toInt(), floor(y).toInt()))) {
-                    val direction = if (invertScroll.value) -1 else 1
-                    scroll = (scroll - (vertical * scrollSpeed.value * direction).roundToInt()).coerceIn(0, bar.maxScroll)
-                }
+                if (bar != null && (pageViewport(screen).contains(x, y) || bar.contains(x, y))) scroll = scrolled(scroll, vertical, bar)
             }, { drag ->
-                if (drag.button == OverlayButton.LEFT) grab?.let { anchor -> scrollbar(screen)?.let { scroll = it.scrollAt(drag.y, anchor) } }
+                if (drag.button == OverlayButton.LEFT) grab.drag(scrollbar(screen), drag.y)?.let { scroll = it }
             }, { release ->
-                if (release.button == OverlayButton.LEFT) grab = null
+                if (release.button == OverlayButton.LEFT) grab.release()
             }, shouldCapturePress = { x, y ->
-                searchPress = ContainerSearch.claimClick(screen, x.toDouble(), y.toDouble())
-                searchPress || liveSlotAt(screen, x, y) == null
+                if (renaming.claimPress(x, y)) false
+                else {
+                    searchPress = ContainerSearch.claimClick(screen, x.toDouble(), y.toDouble())
+                    searchPress || liveSlotAt(screen, x, y) == null
+                }
             })
+            ScreenKeyboardEvents.allowKeyPress(screen).register { _, key -> !renaming.keyPressed(key) }
         }
         ScreenEvents.remove(screen).register {
+            rename?.finish(save = true)
+            rename = null
+            if (menu && plainMenu) knownAvailable = menuAvailability(screen.menu as ChestMenu)
             if (overlayScreen === screen) {
                 restoreSlots(screen)
                 overlayScreen = null
@@ -199,7 +246,26 @@ internal object StorageOverlay : Feature(
     private fun hasRoom(screen: AbstractContainerScreen<*>, page: StoragePage?): Boolean {
         val storageHeight = contentTop(screen) + StorageLayout.HEADER + StorageLayout.CELL
         val inventoryHeight = if (page == null) 0 else StorageLayout.INVENTORY_HEIGHT + StorageLayout.GAP
-        return screen.width >= StorageLayout.PANEL_WIDTH + 2 * MARGIN && contentBottom(screen) >= storageHeight + inventoryHeight
+        return screen.width >= StorageLayout.PANEL_WIDTH + 2 * MARGIN && contentBottom(screen, page) >= storageHeight + inventoryHeight
+    }
+
+    private fun showPlainMenu() {
+        plainMenu = true
+        overlayScreen = null
+    }
+
+    private fun plainMenuButton(screen: AbstractContainerScreen<*>): RecipeButton<Unit> {
+        val width = Minecraft.getInstance().font.width(PLAIN_MENU_LABEL) + 2 * StorageLayout.PADDING
+        val bounds = StorageLayout.cornerButton(screen.width, screen.height, width, RecipeButton.HEIGHT, ContainerSearch.storageBarRect(screen))
+        return RecipeButton(Unit, bounds.x, bounds.y, bounds.width, PLAIN_MENU_LABEL)
+    }
+
+    private fun headerAt(screen: AbstractContainerScreen<*>, x: Int, y: Int): StoragePage? =
+        if (pageViewport(screen).contains(x, y)) layout.panels.firstOrNull { it.headerContains(x, y + renderedScroll) }?.page else null
+
+    internal fun scrolled(scroll: Int, vertical: Double, bar: StorageLayout.Scrollbar): Int {
+        val direction = if (invertScroll.value) -1 else 1
+        return (scroll - (vertical * scrollSpeed.value * direction).roundToInt()).coerceIn(0, bar.maxScroll)
     }
 
     private fun liveSlotAt(screen: AbstractContainerScreen<*>, x: Int, y: Int): Slot? {
@@ -213,7 +279,7 @@ internal object StorageOverlay : Feature(
     override fun hoveredStack(screen: AbstractContainerScreen<*>, mouseX: Int, mouseY: Int): ItemStack? {
         if (ContainerSearch.storageBarRect(screen)?.contains(mouseX.toFloat(), mouseY.toFloat()) == true) return null
         liveSlotAt(screen, mouseX, mouseY)?.let { return it.item.takeUnless(ItemStack::isEmpty) }
-        if (!pageViewport(screen).contains(mouseX.toDouble(), mouseY.toDouble())) return null
+        if (!pageViewport(screen).contains(mouseX, mouseY)) return null
         val y = mouseY + renderedScroll
         val panel = layout.panels.firstOrNull { it.contains(mouseX, y) } ?: return null
         if (panel.page == livePage && storageSlotsReady(screen.menu as ChestMenu)) return null
@@ -250,7 +316,7 @@ internal object StorageOverlay : Feature(
         scroll = scroll.coerceIn(0, maxScroll)
         renderedScroll = scroll
         var hovered: ItemStack? = null
-        val mouseInView = viewport.contains(mouseX.toDouble(), mouseY.toDouble())
+        val mouseInView = viewport.contains(mouseX, mouseY)
         val contentMouseY = mouseY + scroll
         val pose = graphics.pose()
         graphics.enableScissor(viewport.left, viewportTop, viewport.right, viewportBottom)
@@ -268,7 +334,8 @@ internal object StorageOverlay : Feature(
             pose.popMatrix()
             graphics.disableScissor()
         }
-        scrollbar(screen)?.let { drawScrollbar(graphics, it) }
+        rename?.draw(graphics, current, viewport, scroll, mouseX, mouseY)
+        scrollbar(screen)?.let { drawScrollbar(graphics, it, scroll) }
         if (current.panels.isEmpty()) {
             val message = when {
                 live == null && !storageSlotsReady(screen.menu as ChestMenu) -> "loading storage pages"
@@ -285,44 +352,37 @@ internal object StorageOverlay : Feature(
         if (live == null) {
             graphics.nextStratum()
             ContainerSearch.drawOverStorage(screen, graphics, found?.total)
+            plainMenuButton(screen).draw(graphics, font, mouseX, mouseY)
         }
-        hovered?.let { graphics.setTooltipForNextFrame(font, it, mouseX, mouseY) }
+        val item = hovered
+        if (item != null) graphics.setTooltipForNextFrame(font, item, mouseX, mouseY)
+        else if (rename?.page == null && headerAt(screen, mouseX, mouseY) != null) drawRenameTip(graphics, mouseX, mouseY)
     }
+
+    internal fun drawRenameTip(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) =
+        graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.literal("right click to rename"), mouseX, mouseY)
 
     private fun contentTop(screen: AbstractContainerScreen<*>): Int =
         StorageLayout.contentTop(MARGIN, screen.height, ContainerSearch.storageBarRect(screen))
 
-    private fun contentBottom(screen: AbstractContainerScreen<*>): Int =
-        StorageLayout.contentBottom(screen.height, ContainerSearch.storageBarRect(screen))
+    private fun contentBottom(screen: AbstractContainerScreen<*>, page: StoragePage? = livePage): Int {
+        val bottom = StorageLayout.contentBottom(screen.height, ContainerSearch.storageBarRect(screen))
+        return if (page == null) minOf(bottom, plainMenuButton(screen).y - StorageLayout.GAP) else bottom
+    }
 
     private fun inventoryTop(screen: AbstractContainerScreen<*>): Int = contentBottom(screen) - StorageLayout.INVENTORY_HEIGHT
 
     private fun viewportBottom(screen: AbstractContainerScreen<*>): Int =
         if (livePage == null) contentBottom(screen) else inventoryTop(screen) - StorageLayout.GAP
 
-    private data class PageViewport(val left: Int, val top: Int, val right: Int, val bottom: Int) {
-        val height: Int get() = bottom - top
+    internal fun pageColumns(screenWidth: Int): Int = StorageLayout.columns(screenWidth - 2 * MARGIN, maxColumns.value.roundToInt())
 
-        fun contains(x: Double, y: Double): Boolean = x >= left && x < right && y >= top && y < bottom
-    }
+    private fun pageViewport(screen: AbstractContainerScreen<*>): StorageLayout.Viewport =
+        StorageLayout.viewport(screen.width, pageColumns(screen.width), contentTop(screen), viewportBottom(screen))
 
-    private fun pageColumns(screen: AbstractContainerScreen<*>): Int =
-        StorageLayout.columns(screen.width - 2 * MARGIN, maxColumns.value.roundToInt())
+    private fun scrollbar(screen: AbstractContainerScreen<*>): StorageLayout.Scrollbar? = pageViewport(screen).scrollbar(layout.contentHeight)
 
-    private fun pageViewport(screen: AbstractContainerScreen<*>): PageViewport {
-        val width = pageColumns(screen) * (StorageLayout.PANEL_WIDTH + StorageLayout.GAP) - StorageLayout.GAP
-        val left = (screen.width - width) / 2
-        val top = contentTop(screen)
-        return PageViewport(left, top, left + width, viewportBottom(screen).coerceAtLeast(top))
-    }
-
-    private fun scrollbar(screen: AbstractContainerScreen<*>): StorageLayout.Scrollbar? {
-        val view = pageViewport(screen)
-        if (view.height <= 0 || layout.contentHeight <= view.height) return null
-        return StorageLayout.Scrollbar(view.right + 2, view.top, view.height, layout.contentHeight)
-    }
-
-    private fun drawScrollbar(graphics: GuiGraphicsExtractor, bar: StorageLayout.Scrollbar) {
+    internal fun drawScrollbar(graphics: GuiGraphicsExtractor, bar: StorageLayout.Scrollbar, scroll: Int) {
         val thumb = bar.thumbTop(scroll)
         graphics.roundedFill(bar.x, bar.top, bar.x + 3, bar.top + bar.height, UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
         graphics.roundedFill(bar.x, thumb, bar.x + 3, thumb + bar.thumbHeight, UiTheme.muted, RoundedBoxes.CONTROL_RADIUS)
@@ -390,7 +450,7 @@ internal object StorageOverlay : Feature(
         slotHomes.clear()
     }
 
-    private fun drawPanel(
+    internal fun drawPanel(
         graphics: GuiGraphicsExtractor, panel: StorageLayout.Panel, cached: StorageStore.CachedPage?, live: Boolean, ready: Boolean, pending: Boolean,
         found: StorageSearchMatches<StoragePage>?, hovered: Boolean, mouseX: Int, mouseY: Int,
     ): ItemStack? {
@@ -403,7 +463,7 @@ internal object StorageOverlay : Feature(
             else -> UiTheme.outline
         }
         RoundedBoxes.outlined(graphics, panel.x, panel.y, right, bottom, UiTheme.panel, border)
-        val title = panelTitle(panel.page, live, pending)
+        val title = panelTitle(panel.page, live, pending, found)
         graphics.text(font, title, panel.x + StorageLayout.PADDING, panel.y + StorageLayout.HEADER_TEXT_INSET, if (live) UiTheme.accent else UiTheme.secondary, false)
         if (found != null && found.searched(panel.page)) {
             val count = found.label(panel.page)
@@ -445,26 +505,30 @@ internal object StorageOverlay : Feature(
         return cached.items.getOrNull(slot)?.takeUnless(ItemStack::isEmpty)
     }
 
-    private fun panelTitle(page: StoragePage, live: Boolean, pending: Boolean): String {
-        val label = page.label.lowercase()
-        return when {
-            pending -> "$label (opening)"
-            live -> "$label (active)"
-            else -> label
+    private fun panelTitle(page: StoragePage, live: Boolean, pending: Boolean, found: StorageSearchMatches<StoragePage>?): String {
+        val font = Minecraft.getInstance().font
+        val name = StorageStore.title(page)
+        val title = when {
+            pending -> "$name (opening)"
+            live -> "$name (active)"
+            else -> name
         }
+        val count = if (found != null && found.searched(page)) font.width(found.label(page)) + StorageLayout.GAP else 0
+        return font.plainSubstrByWidth(title, StorageLayout.PANEL_WIDTH - 2 * StorageLayout.PADDING - count)
     }
 
     internal fun livePageHeaderSpace(screen: AbstractContainerScreen<*>): ContainerPanelBounds? {
-        val live = livePage ?: return null
+        val live = livePage?.takeUnless { it == rename?.page } ?: return null
         val panel = layout.panels.firstOrNull { it.page == live } ?: return null
         val font = Minecraft.getInstance().font
         val viewport = pageViewport(screen)
-        val title = panelTitle(live, live = true, pending = navigation.pending(nowMs()) == live)
-        val count = currentMatches(screen)?.takeIf { it.searched(live) }?.label(live).orEmpty()
+        val found = currentMatches(screen)
+        val title = panelTitle(live, live = true, pending = navigation.pending(nowMs()) == live, found)
+        val count = found?.takeIf { it.searched(live) }?.label(live).orEmpty()
         return StorageLayout.headerSpace(panel, renderedScroll, viewport.top, viewport.bottom, font.width(title), font.width(count))
     }
 
-    private fun currentMatches(screen: AbstractContainerScreen<*>): StorageSearchMatches<StoragePage>? {
+    internal fun savedMatches(): StorageSearchMatches<StoragePage>? {
         val query = ContainerSearch.query
         if (query.isBlank()) return null
         val key = Triple(query, StorageStore.version, ContainerSearch.searchesLore)
@@ -472,7 +536,11 @@ internal object StorageOverlay : Feature(
             matches = StorageSearchMatches.find(pages.mapValues { it.value.items }, ItemStack::isEmpty, ContainerSearch::matches)
             matchesKey = key
         }
-        val cached = matches ?: return null
+        return matches
+    }
+
+    private fun currentMatches(screen: AbstractContainerScreen<*>): StorageSearchMatches<StoragePage>? {
+        val cached = savedMatches() ?: return null
         val live = livePage ?: return cached
         val menu = screen.menu as ChestMenu
         val items = if (storageSlotsReady(menu)) liveItems(menu) else null
@@ -513,7 +581,7 @@ internal object StorageOverlay : Feature(
             if (known and (1 shl index) != 0 && (page == live || !found.searched(page) || found.count(page) > 0)) mask or (1 shl index) else mask
         }
         val liveRows = if (live == null) 0 else (menu.rowCount - 1).coerceIn(1, StoredStoragePage.MAX_SIZE / 9)
-        val columns = pageColumns(screen)
+        val columns = pageColumns(screen.width)
         val viewport = pageViewport(screen)
         val key = LayoutKey(screen.width, screen.height, viewport.top, columns, available, StorageStore.version, live, liveRows)
         if (key == layoutKey) return layout
@@ -541,7 +609,7 @@ internal object StorageOverlay : Feature(
     }
 
     private fun click(screen: AbstractContainerScreen<*>, x: Int, y: Int) {
-        if (!pageViewport(screen).contains(x.toDouble(), y.toDouble())) return
+        if (!pageViewport(screen).contains(x, y)) return
         val panel = layout.panels.firstOrNull { it.contains(x, y + renderedScroll) } ?: return
         val live = livePage
         val client = Minecraft.getInstance()
@@ -560,8 +628,10 @@ internal object StorageOverlay : Feature(
     }
 
     private fun reset() {
+        rename = null
         overlayScreen = null
         livePage = null
+        plainMenu = false
         resetAvailability()
         slotHomes.clear()
     }

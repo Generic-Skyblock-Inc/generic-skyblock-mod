@@ -96,7 +96,7 @@ internal object GoldenFish : Feature(
         goldenFish.tick(now)
         if (scan) track(level, player.position(), now)
         if (throwWarning.value && goldenFish.throwWarningDue(now, (throwWarningSeconds.value * 1_000).toLong())) {
-            ClientFeedback.sendTitle("cast your rod again", "", ChatFormatting.YELLOW)
+            ClientFeedback.sendTitle("Cast your rod again", "", ChatFormatting.YELLOW)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }

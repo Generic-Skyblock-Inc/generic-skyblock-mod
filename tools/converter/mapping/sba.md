@@ -11,20 +11,22 @@ MANA_BAR: mapped -> status_bars, status_bars.bars "Mana", status_bars.mana (posi
 HEALTH_TEXT: mapped -> status_bars, status_bars.bars "Stats Text" and hide "Action Bar Stats" (position not mapped: three SBA texts, one gsm row). other bars are cleared only when no SBA bar is on
 MANA_TEXT: mapped -> same as HEALTH_TEXT
 DEFENCE_TEXT: mapped -> same as HEALTH_TEXT
-OVERFLOW_MANA: newly mapped -> same as HEALTH_TEXT, only while MANA_TEXT is on (gsm shows overflow inside the mana number, no own position or color)
+OVERFLOW_MANA: newly mapped -> same as HEALTH_TEXT, only while MANA_TEXT is on (gsm shows overflow inside the mana number, no own position). its color -> status_bars.overflow_mana_color
 SPEED_PERCENTAGE: mapped -> status_bars.bars "Speed", status_bars.speed (position). setting only, does not switch status_bars on
-HIDE_FOOD_ARMOR_BAR: mapped -> status_bars.hide "Vanilla Bars" (works only with status_bars on)
-HIDE_HEALTH_BAR: mapped -> status_bars.hide "Vanilla Bars" (works only with status_bars on)
-HEALTH_BAR.CHANGE_BAR_COLOR_WITH_POTIONS, bar and text colors, rift options, text icons: not mapped: gsm bars have fixed colors and no such options
+HIDE_FOOD_ARMOR_BAR: mapped -> status_bars.hide "Hunger" and "Armor" (works only with status_bars on)
+HIDE_HEALTH_BAR: mapped -> status_bars.hide "Hearts" (works only with status_bars on). either one also hides "Air" and "Experience"
+VITALITY_BAR color: mapped -> status_bars.vitality_color. HEALTH_BAR and MANA_BAR color: mapped in the mod only -> status_bars.health_color, mana_color (chroma not mapped)
+HEALTH_BAR.CHANGE_BAR_COLOR_WITH_POTIONS, text colors, rift options, text icons: not mapped: gsm has no such options
 SKELETON_BAR: not mapped: no skeleton helmet bone bar in gsm
 HEALTH_UPDATES: not mapped: no health change text in gsm
 DEFENCE_ICON: not mapped: no defence icon in gsm (a setting of DEFENCE_TEXT in current source)
 DEFENCE_PERCENTAGE: not mapped: gsm does not show damage reduction percent
-EFFECTIVE_HEALTH_TEXT: not mapped: no effective health text in gsm
+EFFECTIVE_HEALTH_TEXT: mapped -> status_bars.effective_health (position). the switch is mapped in the mod only -> status_bars, status_bars.bars "Effective Health"
 OTHER_DEFENCE_STATS: not mapped: gsm does not show true defence and similar texts
 HIDE_TRUE_DEFENSE: not mapped: belongs to OTHER_DEFENCE_STATS
 PRESSURE_BAR, PRESSURE_TEXT: not mapped: no pressure display in gsm
-VITALITY_BAR, VITALITY_TEXT (current source only): not mapped: no vitality display in gsm
+VITALITY_BAR (current source only): newly mapped -> status_bars, status_bars.bars "Vitality", status_bars.vitality (position)
+VITALITY_TEXT (current source only): not mapped: gsm has no vitality text
 SKILL_DISPLAY: mapped -> skill_progress, skill_progress.hud (position). sub settings not mapped: xp gained and actions left have no gsm counterpart
 SKILL_PROGRESS_BAR: not mapped: gsm skill hud has no separate bar element
 
@@ -33,12 +35,12 @@ SKILL_PROGRESS_BAR: not mapped: gsm skill hud has no separate bar element
 DARK_AUCTION_TIMER: mapped -> skyblock_events, skyblock_events.hud_events, skyblock_events.events_hud (position)
 FARM_EVENT_TIMER: mapped -> skyblock_events, skyblock_events.hud_events, skyblock_events.events_hud (position)
 *_TIMER_IN_OTHER_GAMES: not mapped: gsm only runs on skyblock
-BIRCH_PARK_RAINMAKER_TIMER: mapped -> rain_timer, rain_timer.rain_hud (position)
+BIRCH_PARK_RAINMAKER_TIMER: mapped -> weather_alert, weather_alert.show_hud, weather_alert.hud (position while it is on). weather_alert.alert_start is switched off: sba has no alert
 ITEM_PICKUP_LOG: mapped -> item_pickup_log, item_pickup_log.hud (position). RENDER_ITEM_ON_LOG not mapped: no gsm toggle
 PET_DISPLAY: mapped -> pet_hud, pet_hud.hud (position). PET_ITEM_STYLE not mapped: no gsm option
 CRIMSON_ARMOR_ABILITY_STACKS: mapped -> crimson_armor_stacks, crimson_armor_stacks.crimson_stacks_hud (position)
 DEPLOYABLE_STATUS_DISPLAY: mapped -> deployables, deployables.show_buffs (from DEPLOYABLE_DISPLAY_STYLE), deployables.hud (position). ANIMATED_DEPLOYABLE, EXPAND_DEPLOYABLE_STATUS not mapped
-DRILL_FUEL_BAR, DRILL_FUEL_TEXT: mapped -> pickaxe_ability, pickaxe_ability.fuel_bar, pickaxe_ability.drill_fuel (position)
+DRILL_FUEL_BAR, DRILL_FUEL_TEXT: mapped -> pickaxe_ability, pickaxe_ability.drill_fuel_hud, pickaxe_ability.fuel_bar, pickaxe_ability.drill_fuel (position). ready_alert is switched off, SBA has none
 BAIT_LIST (jar), REMAINING_BAITS_DISPLAY (current source): mapped -> fishing_bait, fishing_bait.bait_display, fishing_bait.bait_hud (position)
 THUNDER_BOTTLE_DISPLAY: newly mapped -> fishing_items, fishing_items.bottle_charge (gsm shows the charge on the bottle slot, not as a hud text, so no position or color). ABBREVIATE_THUNDER_DISPLAYS_DENOMINATOR not mapped
 TICKER_CHARGES_DISPLAY: newly mapped -> item_charge_badges, item_charge_badges.tickers (charges on the item slot, no hud position)
@@ -55,10 +57,11 @@ TREVOR_THE_TRAPPER_FEATURES: mapped -> trapper_helpers, trapper_helpers.trapper_
 
 REVENANT, TARANTULA, SVEN, VOIDGLOOM, INFERNO, RIFTSTALKER _SLAYER_TRACKER: mapped -> slayer_profit, slayer_profit.profit (position); newly mapped -> slayer_profit.mode = Total (SBA trackers are all time)
   *_TRACKER_TEXT_MODE, *_COLOR_BY_RARITY, HIDE_WHEN_NOT_IN_*: not mapped: no gsm options
-BOSS_APPROACH_ALERT: mapped -> slayer.boss_soon_alert, slayer.boss_soon_percent = 85. REPEATING_BOSS_APPROACH_ALERT not mapped
+BOSS_APPROACH_ALERT, REPEATING_BOSS_APPROACH_ALERT: not mapped: the gsm boss soon alert only fires with the quest tracker hud on, SBA has no such hud
 HIDE_SVEN_PUP_NAMETAGS: mapped -> slayer_cleanup, slayer_cleanup.hide_sven_pup_names
 SLAYER_ARMOR_PROGRESS: not mapped: no slayer armor kill progress hud in gsm
 ZEALOT_COUNTER, SHOW_TOTAL_ZEALOT_COUNT, SHOW_AVERAGE_ZEALOTS_PER_EYE: mapped -> zealots_and_nodes, zealots_and_nodes.zealot_counter, zealots_and_nodes.end_hud (position of ZEALOT_COUNTER)
+  these and ENDSTONE_PROTECTOR_DISPLAY switch off ender_nodes, special_zealots and protector_waypoint, SBA has none of them
   *_ZEALOT_SPAWN_AREAS_ONLY: not mapped: no gsm option
 SHOW_SUMMONING_EYE_COUNT: not mapped: gsm does not show the eye count
 ENDSTONE_PROTECTOR_DISPLAY: mapped -> zealots_and_nodes, zealots_and_nodes.protector_tracker, zealots_and_nodes.end_hud (position)
@@ -73,9 +76,9 @@ BROOD_MOTHER_ALERT, BAL_BOSS_ALERT: not mapped: no gsm alert for these
 
 ## Dungeons
 
-DUNGEONS_MAP_DISPLAY: mapped -> dungeon_map, dungeon_map.player_heads (SHOW_PLAYER_HEADS_ON_MAP), dungeon_map.map_hud (position and size). rotate, centre, zoom and color not mapped: no gsm options
-SHOW_DUNGEON_MILESTONE: mapped -> dungeon_run_stats, dungeon_run_stats.milestone, milestone_hud (position)
-DUNGEONS_COLLECTED_ESSENCES_DISPLAY: mapped -> dungeon_run_stats, dungeon_run_stats.essence, essence_hud (position). salvage counter settings not mapped
+DUNGEONS_MAP_DISPLAY: mapped -> dungeon_map, dungeon_map.player_heads (SHOW_PLAYER_HEADS_ON_MAP), dungeon_map.map_hud (position and size). color -> dungeon_map.border_color in the mod only. rotate, centre and zoom not mapped: no gsm options
+SHOW_DUNGEON_MILESTONE: mapped -> run_timer, run_timer.lines "Class Milestone", run_timer.hud (position while it is on)
+DUNGEONS_COLLECTED_ESSENCES_DISPLAY: mapped -> run_timer, run_timer.lines "Essence", run_timer.hud (position while it is on). salvage counter settings not mapped
 DUNGEON_DEATH_COUNTER: mapped -> dungeon_teammates, dungeon_teammates.death_counter, death_hud (position)
 DUNGEONS_SECRETS_DISPLAY: mapped -> room_info, room_info.room_info, room_info_hud (position)
 SHOW_DUNGEON_TEAMMATE_NAME_OVERLAY: mapped -> dungeon_teammates, class_name_tags, class_prefix; class colors -> dungeon_class_colors.*_color
@@ -126,11 +129,11 @@ ITEM_PRICES_IN_TOOLTIP: mapped -> item_value_tooltip, npc_sell_price, lowest_bin
 
 ## Chat and alerts
 
-CHAT_MESSAGE_COPYING: mapped -> chat_tools, chat_tools.copy_ctrl_click
+CHAT_MESSAGE_COPYING: mapped -> chat_tools, chat_tools.copy_ctrl_click. copy_right_click and image_preview are switched off, SBA only copies with ctrl click
 DISABLE_TELEPORT_PAD_MESSAGES: mapped -> chat_filter, chat_filter.hide (teleport pads)
 SPIRIT_SCEPTRE_DISPLAY.DISABLE_SPIRIT_SCEPTRE_MESSAGES: fixed -> chat_filter, chat_filter.hide (ability hit counts). the rule now reads the setting itself, before it was attached to SPIRIT_SCEPTRE_DISPLAY and counted that feature as taken over whenever any message hiding was on
 DISABLE_MAGICAL_SOUP_MESSAGES: not mapped: no gsm filter for it
-LEGENDARY_SEA_CREATURE_WARNING: mapped -> sea_creature_alert, sea_creature_alert.rare
+LEGENDARY_SEA_CREATURE_WARNING: mapped -> sea_creature_alert, sea_creature_alert.rare. double_hook, highlight_rare, kill_time and show_health_hud are switched off, SBA has none of them
 NO_ARROWS_LEFT_ALERT: mapped -> quiver_hud.no_arrows_alert (setting only, does not switch quiver_hud on)
 OUTBID_ALERT_SOUND: mapped -> auction_helpers.outbid_alert (setting only, does not switch auction_helpers on). IN_OTHER_GAMES not mapped
 WARNING_TIME: mapped -> popup_alerts.duration_sec

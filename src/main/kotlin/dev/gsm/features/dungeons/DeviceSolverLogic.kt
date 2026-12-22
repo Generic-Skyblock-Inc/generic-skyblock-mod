@@ -16,7 +16,7 @@ internal enum class SimonFace { LANTERN, OBSIDIAN, OTHER }
 
 internal enum class SimonButton { MISSING, RELEASED, PRESSED }
 
-internal class SimonSaysSolver {
+internal class SimonSaysSolver(private val tracker: SimonRunTracker = SimonRunTracker()) {
     private class UnconfirmedClick(val index: Int, var ticksLeft: Int)
 
     private val order = mutableListOf<BlockPos>()
@@ -32,10 +32,7 @@ internal class SimonSaysSolver {
         get() = if (nextIndex < order.size) order.subList(nextIndex, order.size).toList() else emptyList()
 
     fun observe(startButtonPressed: Boolean, currentFaces: Map<BlockPos, SimonFace>, currentButtons: Map<BlockPos, SimonButton>) {
-        if (startButtonPressed && !startPressed) {
-            resetSolution()
-            firstRound = true
-        }
+        if (startButtonPressed && !startPressed) onStartPressed()
         startPressed = startButtonPressed
         for ((slot, face) in currentFaces) {
             if (faces[slot] == SimonFace.LANTERN && face == SimonFace.OBSIDIAN) observeFlash(slot)
@@ -48,12 +45,12 @@ internal class SimonSaysSolver {
                 button == SimonButton.PRESSED && previous == SimonButton.RELEASED -> observePress(slot)
             }
         }
+        tracker.gridShown(gridShown(currentButtons))
+        for ((slot, face) in currentFaces) if (face == SimonFace.LANTERN) tracker.lanternLit(slot)
         faces = currentFaces
         buttons = currentButtons
         expireUnconfirmedClicks()
-        if (firstRound && ticksSinceLantern++ > FLASH_SETTLE_TICKS &&
-            currentButtons.values.count { it != SimonButton.MISSING } > GRID_THRESHOLD
-        ) firstRound = false
+        if (firstRound && ticksSinceLantern++ > FLASH_SETTLE_TICKS && gridShown(currentButtons)) firstRound = false
     }
 
     fun click(slot: BlockPos): Int? {
@@ -68,6 +65,7 @@ internal class SimonSaysSolver {
         resetSolution()
         firstRound = true
         startPressed = true
+        tracker.startPressed()
     }
 
     fun onFaceUpdate(slot: BlockPos, oldFace: SimonFace, newFace: SimonFace) {
@@ -83,6 +81,12 @@ internal class SimonSaysSolver {
                 if (updated.values.count { it == SimonButton.MISSING } > GRID_THRESHOLD) resetSolution()
             newButton == SimonButton.PRESSED && oldButton == SimonButton.RELEASED -> observePress(slot)
         }
+        tracker.gridShown(gridShown(updated))
+    }
+
+    fun reset() {
+        resetSolution()
+        firstRound = false
     }
 
     fun clear() {
@@ -93,7 +97,11 @@ internal class SimonSaysSolver {
         buttons = emptyMap()
     }
 
+    private fun gridShown(buttons: Map<BlockPos, SimonButton>): Boolean =
+        buttons.values.count { it != SimonButton.MISSING } > GRID_THRESHOLD
+
     private fun observeFlash(slot: BlockPos) {
+        tracker.lanternLit(slot)
         if (slot in order) return
         order.add(slot)
         ticksSinceLantern = 0
@@ -114,6 +122,7 @@ internal class SimonSaysSolver {
 
     private fun observePress(slot: BlockPos) {
         val index = order.indexOf(slot)
+        tracker.pressed(index, order.lastIndex)
         if (index < 0) unconfirmed.clear() else unconfirmed.removeAll { it.index <= index }
         nextIndex = if (index < 0) 0 else maxOf(nextIndex, index + 1)
         if (index == order.lastIndex) {

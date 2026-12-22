@@ -6,6 +6,7 @@ import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.util.InputUtil
 import dev.gsm.util.chestSlots
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
@@ -100,7 +101,7 @@ internal object WardrobeLogic {
         loadoutPageSlot: (PageDirection) -> Int? = { null },
     ): Int? {
         if (event.consumed || typing) return null
-        val input = InputConstants.getKey(event.key)
+        val input = InputUtil.input(event.key)
         if (input == InputConstants.UNKNOWN) return null
         return resolveSlotForKey(title, input.name, equipKeys, previousKey, nextKey, loadoutPageSlot)?.also { event.consume() }
     }

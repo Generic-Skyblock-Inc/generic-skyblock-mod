@@ -119,7 +119,7 @@ internal object DungeonTeammates : Feature(
         if (slot.container === player.inventory || slot.item.isEmpty || slot.item.hoverName.string.isBlank()) return
         val partySize = ReadyParty.partySize(GsmMod.skyBlock.tabLines) ?: return
         if (partySize >= ReadyParty.FULL_PARTY) return
-        PopupManager.toast("party has $partySize/${ReadyParty.FULL_PARTY}", "party isnt full", HudText.YELLOW)
+        PopupManager.toast("party not full", "$partySize/${ReadyParty.FULL_PARTY}", HudText.YELLOW)
     }
 
     private fun tankRangeLines(coverage: TankRange.Coverage): List<HudLine> {
@@ -165,7 +165,7 @@ internal object DungeonTeammates : Feature(
             TeammateHealthParser.parse(LegacyText.of(line, bold = true, emptySegments = false))
         }
         for (teammate in lowHealth.observe(teammates, player.gameProfile.name())) {
-            PopupManager.banner("${teammate.name} is low", "${teammate.health} hp", HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value())
+            PopupManager.banner("low health", "${teammate.name}, ${teammate.health} hp", HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value())
         }
     }
 

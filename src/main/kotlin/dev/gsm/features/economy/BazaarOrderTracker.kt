@@ -110,9 +110,10 @@ internal object BazaarOrderTracker : Feature(
         val profile = profiles.key ?: return
         val fresh = alerts.fresh(profile, current().filter { isOutdated(snapshot, it) })
         if (outbidAlert.value && fresh.isNotEmpty()) {
-            val first = fresh.first()
-            val title = if (fresh.size == 1) BazaarOrderTrackerLogic.alertText(first, quote(snapshot, first)) else "${fresh.size} orders outdated"
-            PopupManager.banner(title, "", OUTDATED_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "bazaar_outdated")
+            val single = fresh.singleOrNull()
+            val title = single?.let(BazaarOrderTrackerLogic::alertTitle) ?: "${fresh.size} orders outdated"
+            val detail = single?.let { BazaarOrderTrackerLogic.alertDetail(it, quote(snapshot, it)) }.orEmpty()
+            PopupManager.banner(title, detail, OUTDATED_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "bazaar_outdated")
             fresh.forEach { sendOutdatedAlert(it, snapshot) }
         }
     }

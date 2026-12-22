@@ -6,6 +6,7 @@ import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.ParticleSpawnCheck
 import dev.gsm.core.event.SoundEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -51,7 +52,7 @@ import kotlin.math.floor
 
 @GsmFeature
 internal object Greenhouse : Feature(
-    "greenhouse_helper", "Greenhouse", "layout preview and greenhouse solvers",
+    "greenhouse_helper", "Greenhouse", "layout preview, water levels and greenhouse solvers",
     Category.FARMING, setOf(SkyBlockIsland.GARDEN),
 ) {
     private val mutationSpots = toggle("mutation_spots", "Mutation Spots", true)
@@ -66,6 +67,10 @@ internal object Greenhouse : Feature(
     }
     private val phantomleafSolver = group("Solvers") { toggle("phantomleaf_solver", "Phantomleaf Solver", true) }
     private val dnaSolver = group("Solvers") { toggle("dna_solver", "DNA Analyzer Solver", true).describedAs("highlights the next swap") }
+
+    private val waterLabels = group("Watering") { toggle("water_labels", "Water Level Labels") }
+    private val hideCanParticles = group("Watering") { toggle("hide_watering_particles", "Hide Watering Can Particles") }
+    private val watering = GreenhouseWatering()
 
     @Volatile
     private var preview: Preview? = null
@@ -96,6 +101,7 @@ internal object Greenhouse : Feature(
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
             if (!phantomleafSolver.value && (phantomSearching || phantomCells.isNotEmpty())) resetPhantomleaf()
+            watering.tick(event.client, waterLabels.value)
             if (ticks++ % SCAN_TICKS != 0) return@listen
             refresh(event.client)
             readDiagnostics(event.client)
@@ -103,6 +109,10 @@ internal object Greenhouse : Feature(
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         listen<WorldRenderEvent>(GsmMod.events, handler = ::renderPhantomleaf)
+        listen<WorldRenderEvent>(GsmMod.events, handler = watering::render)
+        listen<ParticleSpawnCheck>(GsmMod.events) { event ->
+            if (hideCanParticles.value && watering.isCanParticle(event.particle)) event.cancel()
+        }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::renderDna)
         listen<SoundEvent>(GsmMod.events, handler = ::onSound)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -122,6 +132,7 @@ internal object Greenhouse : Feature(
             preview = null
             resetPhantomleaf()
             dnaHint = null
+            watering.clear()
             GardenProfileStore.worldChanged()
         }
         HudManager.registerLineHud(this, growthHud, preview = { listOf(growthLine(GROWTH_PREVIEW_MS)) }, lines = ::growthLines)
@@ -146,6 +157,7 @@ internal object Greenhouse : Feature(
         preview = null
         resetPhantomleaf()
         dnaHint = null
+        watering.clear()
     }
 
     private fun readDiagnostics(client: Minecraft) {

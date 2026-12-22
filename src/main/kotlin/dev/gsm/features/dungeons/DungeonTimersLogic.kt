@@ -129,14 +129,19 @@ internal class RequeueCooldown {
 internal class SoloClearTimer {
     var clearedAtMs: Long? = null
         private set
+    var deaths = 0
+        private set
 
-    fun observe(solo: Boolean, score: Int?, realMs: Long?) {
+    fun observe(solo: Boolean, score: Int?, realMs: Long?, deaths: Int = 0) {
         if (clearedAtMs != null || !solo || score == null || realMs == null) return
-        if (score >= S_PLUS_SCORE) clearedAtMs = realMs
+        if (score < S_PLUS_SCORE) return
+        clearedAtMs = realMs
+        this.deaths = deaths
     }
 
     fun clear() {
         clearedAtMs = null
+        deaths = 0
     }
 
     private companion object {

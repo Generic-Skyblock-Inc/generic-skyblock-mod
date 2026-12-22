@@ -1,6 +1,6 @@
 # Generic Skyblock Mod
 
-Open-source Fabric mod for Hypixel SkyBlock on Minecraft 26.2 and 26.3. It adds dungeon solvers, waypoints, HUD widgets, trackers and an in-game profile viewer, and it can import your config from ten other SkyBlock mods.
+Open-source Fabric mod for Hypixel SkyBlock on Minecraft 26.2 and 26.3. It adds dungeon solvers, waypoints, HUD widgets, trackers and an in-game profile viewer, and it can import your config from eleven other SkyBlock mods.
 
 [Website](https://genericskyblockmod.com) | [Features](https://genericskyblockmod.com/features) | [FAQ](https://genericskyblockmod.com/faq) | [Discord](https://discord.gg/EnRekTRk8B)
 
@@ -47,7 +47,7 @@ Press **Right Shift** or type `/gsm` to open the menu.
 
 ## Coming from another mod
 
-`/gsm config import` brings your setup over from SkyHanni, Skyblocker, Odin, NoammAddons, NoFrills, Firmament, SkyOcean, Feesh, SkyblockAddons and SBO.
+`/gsm config import` brings your setup over from SkyHanni, Skyblocker, Odin, NoammAddons, NoFrills, Firmament, SkyOcean, Feesh, SkyblockAddons, SBO and BlackAddons.
 
 * It finds their configs in your instance. You can also drop files, folders or zips from another instance onto the window.
 * It carries over settings, HUD positions, shortcuts, hotkeys, inventory buttons and waypoints where the old mod has them.

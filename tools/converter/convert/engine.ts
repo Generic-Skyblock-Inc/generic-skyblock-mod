@@ -235,6 +235,7 @@ export function convert(inputs: Input[], options: ConvertOptions = {}): Result {
     },
   };
 
+  const sharedTargets = new Set(inputs.flatMap(({ source }) => source.rules).filter((rule) => rule.merge === "combine").map((rule) => rule.to));
   for (const { source, values: plain } of inputs) {
     const mod = source.id;
     const values = new TrackedValues(plain);
@@ -279,7 +280,7 @@ export function convert(inputs: Input[], options: ConvertOptions = {}): Result {
       let record = settings.get(featureId);
       if (!record) settings.set(featureId, (record = new Map()));
       const key = entry === undefined ? settingId : `${settingId}[${entry}]`;
-      record.set(key, rule.merge === "combine" ? combined(record.get(key), checked.value) : checked.value);
+      record.set(key, sharedTargets.has(rule.to) ? combined(record.get(key), checked.value) : checked.value);
       applied.push({ mod, from: rule.from, to: rule.to, value: checked.value });
     }
     if (source.portable) portable = mergePortable(portable, source.portable(values, context));
@@ -542,9 +543,13 @@ export const PLOT_SECTIONS: SectionSwitches = { feature: "plots", switches: ["pa
 export const STATUS_BAR_SECTIONS: SectionSwitches = {
   feature: "status_bars",
   switches: [
-    "bars[Health]", "bars[Mana]", "bars[Defense]", "bars[Experience]", "bars[Speed]", "bars[Air]", "bars[Stats Text]", "hide[Vanilla Bars]",
-    "hide[Action Bar Stats]",
+    "bars[Health]", "bars[Mana]", "bars[Defense]", "bars[Experience]", "bars[Speed]", "bars[Air]", "bars[Stats Text]",
+    "hide[Hearts]", "hide[Hunger]", "hide[Armor]", "hide[Air]", "hide[Experience]", "hide[Action Bar Stats]",
   ],
+};
+export const SYSTEM_INFO_SECTIONS: SectionSwitches = {
+  feature: "system_info_hud",
+  switches: ["show_fps", "show_ping", "show_tps", "show_server_tps", "show_cps", "show_coords", "show_facing", "show_clock"],
 };
 export const FISHING_TRACKER_SECTIONS: SectionSwitches = {
   feature: "fishing_tracker",

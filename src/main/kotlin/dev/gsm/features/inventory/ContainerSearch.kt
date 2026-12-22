@@ -140,14 +140,12 @@ internal object ContainerSearch : Feature(
 
     internal fun storageBarRect(screen: AbstractContainerScreen<*>): HudRect? {
         if (!enabled) return null
-        val preferred = ContainerSearchBar.rect(bar.bounds, viewport(screen))
-        return ContainerSearchBar.place(preferred, screen.width, screen.height, emptyList())
+        return placeBar(screen, emptyList())
     }
 
     internal fun recipeBarRect(screen: Screen, occupied: List<ContainerPanelBounds> = emptyList()): HudRect? {
         if (!enabled) return null
-        val preferred = ContainerSearchBar.rect(bar.bounds, viewport(screen))
-        return ContainerSearchBar.place(preferred, screen.width, screen.height, occupied)
+        return placeBar(screen, occupied)
     }
 
     internal fun drawOverRecipe(
@@ -165,7 +163,7 @@ internal object ContainerSearch : Feature(
             state.active -> ""
             else -> keyHint()
         }
-        drawBar(graphics, rect, bar.bounds.scale, SearchFieldLook(state, badge))
+        drawBar(graphics, rect, rect.width / ContainerSearchBar.WIDTH, SearchFieldLook(state, badge))
         shownBar = rect
         return ContainerSearchBar.bounds(rect)
     }
@@ -188,7 +186,7 @@ internal object ContainerSearch : Feature(
         if (enabled && screen === currentScreen) drawBar(screen, graphics, matchCount)
     }
 
-    private fun searchesIn(screen: Screen?): Boolean = screen is AbstractContainerScreen<*> || screen is RecipeScreen
+    private fun searchesIn(screen: Screen?): Boolean = screen is AbstractContainerScreen<*> || screen is RecipeScreen || screen is StorageBrowserScreen
 
     private fun bindInput(screen: Screen) {
         currentScreen = screen
@@ -249,15 +247,19 @@ internal object ContainerSearch : Feature(
         return matchCount
     }
 
-    private fun viewport(screen: Screen) = HudSize(screen.width.toFloat(), screen.height.toFloat())
+    private fun placeBar(screen: Screen, occupied: List<ContainerPanelBounds>): HudRect? {
+        val viewport = HudSize(screen.width.toFloat(), screen.height.toFloat())
+        val scaled = HudManager.shownBounds(bar.bounds, ContainerSearchBar.size, viewport)
+        return setOf(scaled, bar.bounds).firstNotNullOfOrNull { bounds ->
+            ContainerSearchBar.place(ContainerSearchBar.rect(bounds, viewport), screen.width, screen.height, occupied)
+        }
+    }
 
     private fun drawBar(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, matchCount: Int?) {
-        val bounds = bar.bounds
         val placed = if (StorageOverlay.showsStorage(screen)) storageBarRect(screen) else {
-            val preferred = ContainerSearchBar.rect(bounds, viewport(screen))
             val occupied = occupiedOverlayBounds(screen)
-            ContainerSearchBar.place(preferred, screen.width, screen.height, occupied + containerBounds(screen))
-                ?: ContainerSearchBar.place(preferred, screen.width, screen.height, occupied + screen.menu.slots.filter { it.isActive }.map {
+            placeBar(screen, occupied + containerBounds(screen))
+                ?: placeBar(screen, occupied + screen.menu.slots.filter { it.isActive }.map {
                     ContainerPanelBounds(slotScreenX(screen, it) - 1, slotScreenY(screen, it) - 1, 18, 18)
                 })
         }
@@ -272,7 +274,7 @@ internal object ContainerSearch : Feature(
             state.active -> ""
             else -> keyHint()
         }
-        drawBar(graphics, rect, bounds.scale, SearchFieldLook(state, badge))
+        drawBar(graphics, rect, rect.width / ContainerSearchBar.WIDTH, SearchFieldLook(state, badge))
         shownBar = rect
         reserveOverlayBounds(screen, ContainerSearchBar.bounds(rect))
     }

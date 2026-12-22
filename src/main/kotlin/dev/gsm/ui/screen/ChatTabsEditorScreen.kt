@@ -1208,7 +1208,7 @@ internal class ChatTabsEditorScreen(
         val button = event.button()
 
         if (mode == Mode.APPEARANCE) {
-            if (appearanceControls.clickPopup(x, y, button)) return true
+            if (appearanceControls.captureMouse(event.buttonInfo()) || appearanceControls.clickPopup(x, y, button)) return true
         } else if (hasTabPopup()) {
             return clickTabPopup(x, y, button)
         }

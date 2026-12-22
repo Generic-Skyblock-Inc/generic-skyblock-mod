@@ -19,6 +19,7 @@ import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.hud.component
 import dev.gsm.util.ContainerOverlays
+import dev.gsm.util.InputUtil
 import dev.gsm.util.OverlayButton
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawFittedSlotBadge
@@ -60,7 +61,7 @@ internal object HuntingMenus : Feature(
         if (event.consumed || ContainerSearch.screenTakesText()) return
         val client = Minecraft.getInstance()
         val screen = client.gui.screen() as? AbstractContainerScreen<*> ?: return
-        val input = InputConstants.getKey(event.key)
+        val input = InputUtil.input(event.key)
         if (input == InputConstants.UNKNOWN) return
         val action = HuntingLogic.fusionAction(screen.title.string, input.name, repeatFusionKey.value, confirmFusionKey.value) ?: return
         val player = client.player ?: return

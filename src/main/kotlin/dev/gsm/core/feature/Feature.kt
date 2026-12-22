@@ -124,6 +124,9 @@ abstract class Feature(
     protected fun text(id: String, name: String, default: String = "", visibleWhen: () -> Boolean = { true }) =
         add(Setting(id, name, settingGroup, SettingKind.TEXT, default, String.serializer(), visibleWhen = visibleWhen))
 
+    protected fun hiddenText(id: String, name: String, normalize: (String) -> String) =
+        add(Setting(id, name, settingGroup, SettingKind.TEXT, "", String.serializer(), normalize, visibleWhen = { false }))
+
     protected fun multiSelect(
         id: String, name: String, options: List<String>, default: Set<String> = emptySet(),
         visibleWhen: () -> Boolean = { true },

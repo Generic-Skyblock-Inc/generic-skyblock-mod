@@ -43,10 +43,11 @@ Door ESP: mapped (sub toggles only) -> dungeon_highlights.door_highlight, locked
   not mapped: Normal Doors, Highlight All Doors, Room Name, Room Secrets, Mode, Line Width, Phase
 Door Keys: mapped -> dungeon_highlights.highlight_keys, key_color, blood_key_color
   newly mapped: bundle switch -> dungeon_highlights
-Dungeon Map: mapped -> dungeon_map (needs Map Enabled), names, scales, checkmark style, room and door colors, map position
+Dungeon Map: mapped -> dungeon_map (needs Map Enabled), names, scales, checkmark style, background color, room and door colors, map position
+  mapped in the mod only: Center Checkmark (default Checkmark Style only, the text styles draw no checkmark), border color and thickness, Unopened Door
   newly mapped: Mimic ESP -> mimic_detector, mimic_detector.trapped_chests; Mimic ESP Color -> trapped_color
   mapped: old Box Wither Doors -> dungeon_highlights.door_highlight
-  not mapped: Cheater Map, Player Clear Info, Center Checkmark, Limit Room Name Size, Highlight Mimic Room, Mimic/rare room colors, borders, head borders, Player Name Scale, Unopened/Opened Wither Door colors, Door Width
+  not mapped: Cheater Map, Player Clear Info, Limit Room Name Size, Highlight Mimic Room, Mimic/rare room colors, head borders, Player Name Scale, Unopened/Opened Wither Door colors, Door Width
 Dungeon Waypoints: mapped -> dungeon_waypoints, secret_waypoints and its kinds, fill, line width, colors
   not mapped: See Through Walls, Opacity, custom waypoint data (dungeonWaypoints.json)
 F4 Features: mapped (sub toggles only) -> floor_boss_solvers.spirit_bear_timer, spirit_bow_box
@@ -54,10 +55,12 @@ F4 Features: mapped (sub toggles only) -> floor_boss_solvers.spirit_bear_timer, 
   not mapped: ESP Thorn, ESP Spirit Bear and colors (no gsm highlight), Spirit Bear hud position (gsm uses the shared boss timer hud)
 Hidden Mobs: not mapped: reveals invisible mobs
 I Hate Doors: not mapped: replaces doors with glass, no gsm equivalent
-Leap Menu: mapped -> spirit_leap, vanilla_menu, party_chat, party_message, door_opener, sort, map_leap, corner and class keys
-  not mapped: Menu Scale, Tint Dead Players, Highlight Players, Left Click Only, After Blood Only, Map Leap Scale, Hide Players, wheel mode, No Sorting order
-Mage Beam: mapped -> mage_beam, beam_color, line_width, duration_ms, fade, hide_sheep, cancel_beam
-  not mapped: rainbow color
+Leap Menu: mapped -> spirit_leap, vanilla_menu, party_chat, party_message, door_opener, sort, custom_order, map_leap, corner and class keys
+  mapped in the mod only: Menu Scale, Hide Players, Hide Time
+  not mapped: Tint Dead Players, Highlight Players, Left Click Only, After Blood Only, Map Leap Scale, wheel mode
+Mage Beam: mapped -> mage_beam, beam_color, line_width, duration_ms, fade, hide_sheep
+  module on -> mage_beam.cancel_beam (noamm always hides the particle beam)
+  not mapped: rainbow color, Cancel Mage Beam (noamm then draws no line either, gsm has no such toggle)
 Party Finder: mapped -> party_finder, join_stats
   not mapped: Show Level Req, Show Missing Classes, Show Missing List, Show Player Stats (gsm marks parties differently), Auto Kick and its limits (automation)
 Ragnarock: mapped -> ragnarock, ragnarock_cancel_alert, ragnarock_popup
@@ -66,7 +69,7 @@ Room Alerts: mapped -> room_info.room_cleared_alert, room_secrets_alert
   not mapped: Display Time, hud position (gsm shows a title)
 Salvage Overlay: mapped -> dungeon_item_helpers.salvage_highlight, highlight_color
   not mapped: 50% quality color
-Score Calculator: mapped -> dungeon_score, hide_in_boss, alert_s, alert_s_plus, message_s, message_s_plus, party_chat, score hud position; mimic_detector, party_chat, bat_alerts
+Score Calculator: mapped -> dungeon_score, show_hud, hide_in_boss, alert_s, alert_s_plus, message_s, message_s_plus, party_chat, score hud position; mimic_detector, party_chat, bat_alerts
   newly mapped: bundle switch -> dungeon_score.alert_time (noamm always prints the milestone time in chat)
   newly mapped: Message / Message (300) -> message_s / message_s_plus when only the party message is on
   fixed: 270/300 score message alone now turns the gsm alert on, gsm only sends party chat with the alert
@@ -78,6 +81,7 @@ Livid Solver: mapped -> floor_boss_solvers.livid_highlight, livid_color, hide_wr
   fixed: Invulnerability Timer -> livid_ice_spray on its own, no longer tied to Ice Spray Title
   not mapped: Show HP, Tracer, Tracer Color, Ice Spray Sound, hud position (shared boss timer hud)
 Puzzle Solvers: mapped -> dungeon_puzzles and each solver with its colors
+  do now / do next colors are skipped for solvers that are off and for noamm's default colors, so a changed color wins
   not mapped: blaze Line Color, Boulder Box Color, Phase Through Walls, Hide Wrong Chests, Wrong Chest Color, ice path prediction and second color, Auto Walk
 Star Mob ESP: mapped -> dungeon_highlights.highlight_starred, highlight_bats, starred_color, bat_color
   not mapped: Fel Color, Spawn Detection
@@ -95,8 +99,8 @@ I4 Helper: mapped -> device_solvers.arrows_device, arrows_target_color, arrows_m
   not mapped: Mode, Line Width, Phase, prediction, Highlight Position
 Simon Says: mapped -> device_solvers.simon_says, simon_block_wrong, three colors
   not mapped: progress hud and format, SS skip, Outline, Phase, Button Numbers, alerts, triggerbot, auto start
-Wither Dragons: mapped -> m7_dragons, spawn_timer_3d, priority_tracer, tracer_width, dragon_health, kill_times, ice_spray_alerts, arrow_hits, solo_debuff, dragon hud position
-  not mapped: Timer Style and Symbol, Arrow Stack Indicator, Dragon Skip Box, Highlight Dragons, First Dragon Only
+Wither Dragons: mapped -> m7_dragons, spawn_timer_3d, priority_tracer, tracer_width, dragon_health, kill_times, ice_spray_alerts, arrow_hits, dragon hud position
+  not mapped: Purple Solo Debuff and Solo Priority (gsm only uses solo_debuff while the team splits), Timer Style and Symbol, Arrow Stack Indicator, Dragon Skip Box, Highlight Dragons, First Dragon Only
 F7 Titles: mapped (sub toggles only) -> terminal_progress.custom_titles (Terminal Titles; old module name Terminal Titles too)
   not mapped: Crystal Titles, Wither Titles, Lightning Timer, Phase Done, Gate Titles, Duration, Format (gsm placeholders differ), hud positions
 Gate Highlight: mapped -> terminal_progress.gate_highlight, gate_color
@@ -109,8 +113,8 @@ M7 Relics: mapped -> king_relics, cauldron_waypoints, relic_spawn_timer, relic_p
 Maxors Crystals: mapped -> floor_boss_solvers.maxor_timers, maxor_crystal_alert
   newly mapped: bundle switch -> floor_boss_solvers
 Melody Alert: mapped -> terminal_times.melody_announce, melody_progress, melody messages
-  fixed: now also switches terminal_times on (the feature starts off)
-Melody Display: newly mapped -> terminal_times (gsm draws the Team Melody hud while the feature is on), hud position -> melody_hud
+  fixed: now also switches terminal_times on (the feature starts off), the parts the player never had are off
+Melody Display: newly mapped -> terminal_times, show_melody_hud, hud position -> melody_hud
   not mapped: Format, Alert Duration, Play Sound and its sound
 Terminal ESP: mapped -> terminal_progress.inactive_waypoints, waypoint_color
   newly mapped: waypoint_kinds = terminals (noamm marks terminals only)
@@ -118,6 +122,7 @@ Terminal ESP: mapped -> terminal_progress.inactive_waypoints, waypoint_color
 Auto Terminal: not mapped: automation
 Terminal Solver: mapped -> terminal_solvers, solved_terminals, solution_color, order_numbers, click_sound, complete_sound
   newly mapped: module on -> terminal_solvers.custom_gui (noamm always draws its own menu)
+  newly mapped: Terminal Times -> terminal_times, solve_times
   not mapped: Custom Menu's Scale (no safe conversion to gsm GUI Size), Slot Gap, Padding, Slot Style, Background/Border/text colors, rubix, click order and melody colors, Click Sound, Volume, Pitch, FC Delay, Break Timeout
 Tick Timers: mapped (sub toggles only) -> floor_boss_solvers.goldor_timers, storm_pad_timer, storm_timers, timer_format, timer hud position
   fixed: the module switch no longer turns floor_boss_solvers on by itself, only the three mapped timers do, and the module is no longer taken over
@@ -179,8 +184,7 @@ Inventory Search: mapped -> container_search, search_lore, match_color, bar posi
 Nametag Tweaks: not mapped: own nametag, background and shadow tweaks, no gsm equivalent
 No Item Place: mapped -> item_protection.block_skyblock_skulls
 Pvp Blink: not mapped: cheat
-SB Kick: mapped -> server_cooldowns
-  not mapped: Send Party Message
+SB Kick: not mapped: gsm has no server cooldown timers
 Auto Blaze Dagger: not mapped: automation
 Blaze Dagger HUD: not mapped: shows which mode each dagger is in, gsm's slayer dagger hint shows the attunement to hit and whether the held dagger fits
 Snappy Tappy: not mapped: movement cheat
@@ -206,11 +210,12 @@ Blessing Display: mapped -> blessings_hud, shown, five colors, hud position
 Damage Splash: mapped -> compact_damage (unless Hide Damage Nametag)
   not mapped: the per type toggles
 Dark Mode: not mapped: no gsm equivalent
-Freeze Display: mapped -> lag_meter, stall_ms, hud position
-  not mapped: Color, Only in Dungeons
+Freeze Display: mapped -> system_info_hud, show_server_tps
+  not mapped: Threshold, Color, Only in Dungeons, hud position
 Hub Map: not mapped: no gsm equivalent
-Info Display (old modules Fps/Clock/Cps/Tps Display): mapped -> system_info_hud show_fps/show_ping/show_cps/show_clock, clock_format, lag_meter, hud positions
-  newly mapped: bundle switch -> system_info_hud, lag_meter
+Info Display (old modules Fps/Clock/Cps/Tps Display): mapped -> system_info_hud show_fps/show_ping/show_cps/show_clock/show_server_tps, clock_format, hud positions except tps
+  newly mapped: bundle switch -> system_info_hud
+  the other gsm rows (tps, coords, facing and every row that was off) are switched off
   not mapped: colors, Show Seconds, ms suffix, Colorize Ping
 Lava To Water: newly mapped -> lava_replacement, islands (all three), tint, tint_color, hide_lava_fog
 Mask Timers: mapped -> invincibility_hud, dungeons_only, proc_alert, announce_proc_in_party, hide_when_idle, hud position
@@ -237,6 +242,10 @@ Spring Boots: mapped -> dungeon_timer_huds.spring_boots (needs Show in HUD), hud
   not mapped: Draw Mode, Draw Box, Render Mode, Box Color, See Through Walls
 Warp Cooldown: mapped -> dungeon_timer_huds.requeue_cooldown, hud position
   fixed: now also switches dungeon_timer_huds on (the feature starts off)
+
+## hud positions
+
+The mod's enabled only import skips the position of a hud whose module is off.
 
 ## hud positions without a gsm hud
 

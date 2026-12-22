@@ -13,6 +13,7 @@ import dev.gsm.features.render.NoRenderPlayer
 import dev.gsm.features.render.NoRenderWorld
 
 private const val STATUS_BARS = "status_bars"
+internal const val VANILLA_BARS = "Vanilla Bars"
 
 private fun hides(vararg toggles: Pair<String, String>) = toggles.map { (id, entry) -> ListedToggle(id, false, entry) }
 
@@ -46,8 +47,8 @@ private val noRenderLists = mapOf(
 )
 
 private val statusBarLists = mapOf(
-    "bars" to StatusBarKind.entries.map { ListedToggle("show_${it.id}", true, it.label) },
-    "hide" to listOf(ListedToggle("hide_vanilla", true, StatusBars.VANILLA_BARS)),
+    "bars" to (StatusBarKind.entries - StatusBarKind.VITALITY).map { ListedToggle("show_${it.id}", true, it.label) },
+    "hide" to listOf(ListedToggle("hide_vanilla", true, VANILLA_BARS)),
 )
 
 private val scoreboardLists = mapOf(

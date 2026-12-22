@@ -15,6 +15,8 @@ const overlays = (positions: Record<string, { x: number; y: number; scale?: numb
 
 const at = (x: number, y: number, scale = 1) => ({ x, y, scale });
 
+const EXTRAS_WITHOUT_BOBBIN = ["Lava Bobber Fix", "Frozen Blaze", "Ink and Rain", "Lotus Atoll", "Shuriken Mobs"];
+
 const OPAQUE_GREEN = 0xff55ff55 | 0;
 const OPAQUE_PURPLE = 0xff9933cc | 0;
 
@@ -213,7 +215,7 @@ test("sbo: overlays, hidden messages and keys convert", () => {
     },
   }) });
   const c = result.config;
-  assert.deepEqual(c.fishing_extras, { enabled: true });
+  assert.deepEqual(c.fishing_extras, { enabled: true, extras: ["Bobbin' Time"] });
   assert.deepEqual(c.item_pickup_log, { enabled: true });
   assert.deepEqual(c.chat_filter, {
     enabled: true, hide: ["Ability cooldowns", "warping", "blocks in the way", "sack changes", "Kill combos"],
@@ -252,12 +254,82 @@ test("sbo: switched off subs count as off", () => {
     hide: [],
     rare_mobs: ["Popup", "Highlight"],
   });
-  assert.deepEqual(c.fishing_extras, { enabled: false });
+  assert.deepEqual(c.fishing_extras, { extras: EXTRAS_WITHOUT_BOBBIN });
   assert.deepEqual(c.chat_filter, { enabled: false });
   assert.equal(c.shortcuts, undefined);
   assert.equal(c.wardrobe_keybinds, undefined);
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.unmapped, []);
+});
+
+test("sbo: subs of the sorted categories switch off their own settings", () => {
+  const result = convertWith(sbo, { [CONFIG]: {
+    "rconfig:version": 9,
+    Burrows: {
+      "sbo:disabledSubs": ["Guesses", "Waypoints"],
+      spadeGuess: true, arrowGuess: true, closeBurrowDetection: true, muteBuggedSpadeSounds: true, spadeTitles: true,
+      showTitleWhenChainEnds: true, showBeaconBeam: true,
+    },
+    "Rare Mobs": { "sbo:disabledSubs": ["Spawn Title"], rareMobSpawnTitle: true, rareMobTitleStayTime: 60, HighlightRareMobs: true },
+    Chat: { "sbo:disabledSubs": ["Chat Waypoints"], patcherWaypoints: true },
+    Tools: { "sbo:disabledSubs": ["Overlays"], bobberOverlay: true, pickuplogOverlay: true },
+  } });
+  const c = result.config;
+  assert.deepEqual(c.diana, {
+    burrows: ["Use Spade Reminder"], enabled: true, hide: ["Spade Sounds"], rare_mobs: ["Highlight", "Waypoints from Party"],
+  });
+  assert.deepEqual(c.waypoints, { enabled: false, beacon: false, read_chat: false });
+  assert.deepEqual(c.item_pickup_log, { enabled: false });
+  assert.deepEqual(c.fishing_extras, { extras: EXTRAS_WITHOUT_BOBBIN });
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.unmapped, []);
+});
+
+test("sbo: the spade titles and spawn title switches decide over what is below them", () => {
+  const diana = (burrows: Record<string, unknown>, rareMobs: Record<string, unknown>) => {
+    const result = convertWith(sbo, { [CONFIG]: { "rconfig:version": 9, Burrows: burrows, "Rare Mobs": rareMobs } });
+    assert.deepEqual(result.unmapped, []);
+    return result.config.diana;
+  };
+  const titles = { showTitleWhenChainEnds: true, showTitleWhenFailure: true };
+  assert.deepEqual(diana({ spadeTitles: false, ...titles }, { rareMobSpawnTitle: false, rareMobTitleStayTime: 60 }), {
+    burrows: ["Burrow Waypoints", "Spade Guess", "Arrow Guess", "Beacon Line"], rare_mobs: ["Highlight", "Waypoints from Party"],
+  });
+  assert.deepEqual(diana({ spadeTitles: true, ...titles }, { rareMobSpawnTitle: true, rareMobTitleStayTime: 60 }), {
+    burrows: ["Burrow Waypoints", "Spade Guess", "Arrow Guess", "Beacon Line", "Use Spade Reminder"],
+    rare_mobs: ["Popup", "Highlight", "Waypoints from Party"],
+  });
+  assert.ok(diana({ spadeTitles: true, showTitleWhenChainEnds: false }, {}));
+});
+
+test("sbo: the message groups of 0.8.1 hide what gsm knows of them", () => {
+  const hidden = (chat: Record<string, unknown>) => {
+    const { chat_filter, diana } = convertWith(sbo, { [CONFIG]: { "rconfig:version": 9, Chat: chat } }).config;
+    return { chat_filter, diana };
+  };
+  assert.deepEqual(hidden({ hideMessages: ["spade", "warping"] }), {
+    chat_filter: { enabled: true, hide: ["Ability cooldowns", "blocks in the way", "warping"] }, diana: undefined,
+  });
+  assert.deepEqual(hidden({ hideMessages: ["spade"], hideSpadeMessages: ["arrow_hint", "cooldown"] }), {
+    chat_filter: { enabled: true, hide: ["Ability cooldowns"] }, diana: undefined,
+  });
+  assert.deepEqual(hidden({ hideMessages: ["spade"], hideSpadeMessages: ["arrow_hint"] }), { chat_filter: { enabled: false }, diana: undefined });
+  assert.deepEqual(hidden({ hideMessages: ["burrows"] }), {
+    chat_filter: { enabled: false }, diana: { hide: ["Common Mob Dig Messages"] },
+  });
+  assert.deepEqual(hidden({ hideMessages: ["burrows"], hideBurrowMessages: ["burrow_dug"] }), { chat_filter: { enabled: false }, diana: undefined });
+});
+
+test("sbo: a saved preset is known but does not count as the config", () => {
+  const preset = config({ Burrows: { spadeGuess: true }, General: { pickuplogOverlay: true } });
+  for (const path of ["config/sbo/configs/diana.jsonc", "minecraft\\config\\SBO\\configs\\diana.jsonc"]) {
+    assert.equal(sbo.read({ path, json: preset })?.values.size, 0);
+  }
+  const result = convertWith(sbo, {
+    [CONFIG]: config({ General: { pickuplogOverlay: false } }),
+    "config/sbo/configs/diana.jsonc": preset,
+  });
+  assert.deepEqual(result.config, { item_pickup_log: { enabled: false } });
 });
 
 test("sbo: switched off title and tracker subs count as off", () => {
@@ -306,7 +378,7 @@ test("sbo: the old layout converts like the new one", () => {
   assert.deepEqual(c.chat_filter, { enabled: true, hide: ["Ability cooldowns", "warping", "blocks in the way", "Autopet"] });
   assert.deepEqual(c.waypoints, { enabled: false, read_chat: false });
   assert.deepEqual(c.item_pickup_log, { enabled: true });
-  assert.deepEqual(c.fishing_extras, { enabled: false });
+  assert.deepEqual(c.fishing_extras, { extras: EXTRAS_WITHOUT_BOBBIN });
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.unmapped, []);
 });

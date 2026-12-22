@@ -62,6 +62,9 @@ internal object FeeshSource : ConfigSource {
     private fun sharedSwitch(from: String, feature: String, setting: String): List<Rule> =
         listOf(r(from, feature), Rule(from, "$feature.$setting", merge = RuleMerge.COMBINE))
 
+    private fun neverHad(from: String, feature: String, vararg settings: String): List<Rule> =
+        settings.map { Rule(from, "$feature.$it", Converters.ifTrue(false), merge = RuleMerge.COMBINE) }
+
     private fun turnsOn(from: String, feature: String): Rule = r(from, feature, Converters.ifTrue(true))
 
     private fun turnsOnWith(from: String, feature: String, setting: String, convert: Convert? = null): List<Rule> =
@@ -104,7 +107,7 @@ internal object FeeshSource : ConfigSource {
         val alerted = alertedCreatures(src)
         return asMap(v).orEmpty().mapNotNull { (key, sound) ->
             val creature = soundListCreature(key)
-            val source = (asMap(sound)?.get("source") as? String)?.trim()
+            val source = (sound as? String ?: asMap(sound)?.get("source") as? String)?.trim()
             if (source != null && creature in alerted && isCustomSoundFile(source)) "$creature=$source" else null
         }
     }
@@ -200,6 +203,11 @@ internal object FeeshSource : ConfigSource {
         }
     }
 
+    private val weatherOverlays = listOf("${OVERLAYS}weatherTimerOverlay", "${OVERLAYS}rainTimerOverlay")
+    private val weatherOverlayShown: Convert = { v, src, _ ->
+        if (v is Boolean) weatherOverlays.any { src[it] == true } else SKIP
+    }
+
     private val areaTrackers = listOf(
         "magmaCoreFishingTracker" to "magmaCoreFishingTrackerOverlay",
         "treasureFishingTracker" to "treasureFishingTrackerOverlay",
@@ -246,11 +254,13 @@ internal object FeeshSource : ConfigSource {
 
     override val rules: List<Rule> = buildList {
         addAll(both(RARE_CREATURE_ALERT, "sea_creature_alert", "rare"))
+        addAll(neverHad(RARE_CREATURE_ALERT, "sea_creature_alert", "highlight_rare", "kill_time"))
         add(r(ALERTED_CREATURES, "sea_creature_alert.creatures", creatureNames))
         add(r(SOUND_MODE, "sea_creature_alert.sound", Converters.map(mapOf("OFF" to false, "NORMAL" to true, CUSTOM_SOUND_MODE to true))))
         add(r(RARE_CREATURE_SHARE, "sea_creature_alert.share_rare_sc_coords", whenPaths = listOf(RARE_CREATURE_ALERT)))
         add(r("${CHAT}compactSeaCreaturesMessages", "sea_creature_alert.catch_chat", Converters.ifTrue("short")))
-        add(r("${OVERLAYS}seaCreaturesHpOverlay", "sea_creature_alert"))
+        addAll(both("${OVERLAYS}seaCreaturesHpOverlay", "sea_creature_alert", "show_health_hud"))
+        addAll(neverHad("${OVERLAYS}seaCreaturesHpOverlay", "sea_creature_alert", "highlight_rare", "kill_time"))
         add(r("${OVERLAYS}seaCreaturesHpOverlayMaxCount", "sea_creature_alert.health_rows", Converters.num))
         add(position("seaCreaturesHpTracker", "sea_creature_alert.own_health"))
         add(r(CATCH_SOUNDS, "sea_creature_alert.custom_sounds", hasCustomCatchSounds))
@@ -279,7 +289,7 @@ internal object FeeshSource : ConfigSource {
         addAll(both("${ALERTS}alertOnHotspotGone", "fishing_spots", "hotspot_gone"))
         addAll(both("${ALERTS}alertOnWormholeGone", "fishing_spots", "wormhole_gone"))
 
-        add(r("${OVERLAYS}barnFishingTimerOverlay", "barn_timer"))
+        addAll(both("${OVERLAYS}barnFishingTimerOverlay", "barn_timer", "show_hud"))
         addAll(both("${ALERTS}alertOnSeaCreaturesPersonalCap", "barn_timer", "personal_cap_alert"))
         addAll(both("${ALERTS}alertOnSeaCreaturesCountThreshold", "barn_timer", "global_cap_alert"))
         add(r("${ALERTS}seaCreaturesCountThreshold_Hub", "barn_timer.threshold_hub", Converters.num))
@@ -291,17 +301,21 @@ internal object FeeshSource : ConfigSource {
         add(r("${ALERTS}alertOnSeaCreaturesTimerThreshold", "barn_timer.warning_seconds", Converters.ifTrue(BARN_DESPAWN_WARNING_SECONDS, 0.0)))
         add(position("barnFishingTimer", "barn_timer.timer"))
 
-        add(r("${OVERLAYS}deployablesTimerOverlay", "deployables"))
+        addAll(both("${OVERLAYS}deployablesTimerOverlay", "deployables", "show_hud"))
         addAll(both("${ALERTS}alertOnDeployableExpiresSoon", "deployables", "expiry_alert"))
         add(position("deployablesTimer", "deployables.hud"))
 
-        add(r("${OVERLAYS}weatherTimerOverlay", "weather_alert"))
-        add(r("${OVERLAYS}rainTimerOverlay", "weather_alert"))
+        for (overlay in weatherOverlays) {
+            add(r(overlay, "weather_alert"))
+            add(r(overlay, "weather_alert.show_hud", weatherOverlayShown))
+            addAll(neverHad(overlay, "weather_alert", "alert_start"))
+        }
         addAll(both("${ALERTS}alertOnWeatherStartingSoon", "weather_alert", "alert_soon"))
+        addAll(neverHad("${ALERTS}alertOnWeatherStartingSoon", "weather_alert", "alert_start"))
         add(r("${ALERTS}alertOnWeatherEventTypes", "weather_alert.events", enumNames))
         add(position("weatherTimer", "weather_alert.hud"))
 
-        add(r("${OVERLAYS}fishingFestivalTrackerOverlay", "fishing_festival"))
+        addAll(both("${OVERLAYS}fishingFestivalTrackerOverlay", "fishing_festival", "show_hud"))
         addAll(both("${ALERTS}alertOnFishingFestivalEnded", "fishing_festival", "festival_summary"))
         addAll(FISHING_TRACKER_SECTIONS.rules("${ALERTS}trackPersonalBestFishingFestival", listOf("parts[Personal Bests]")))
         add(position("fishingFestivalTracker", "fishing_festival.festival_hud"))
@@ -361,6 +375,11 @@ internal object FeeshSource : ConfigSource {
         "World Rendering" to "hideOtherPlayersFishingHooks",
     )
 
+    private fun configCatchSounds(json: Map<String, Any?>): Map<String, Any?> {
+        val sounds = asMap(asMap(json["Alerts"])?.get("customSeaCreatureAlertSounds")).orEmpty()
+        return if (sounds.isEmpty()) emptyMap() else mapOf(CATCH_SOUNDS to sounds)
+    }
+
     private fun isFeeshConfig(path: String, json: Map<String, Any?>): Boolean {
         if ("rconfig:version" !in json) return false
         if (pathEndsWith(path, "feesh/config.jsonc")) return true
@@ -418,7 +437,7 @@ internal object FeeshSource : ConfigSource {
 
     override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {
         val json = asMap(file.json) ?: return null
-        if (isFeeshConfig(file.path, json)) return Reading(flattenObject(json))
+        if (isFeeshConfig(file.path, json)) return Reading(flattenObject(json) + configCatchSounds(json))
         if (isTrackerData(json)) return Reading(trackerDataValues(json))
         if (isSoundList(file.path, json)) return Reading(soundListValues(file.path, json))
         if (isOverlayCoordsFile(file.path, json)) return Reading(overlayValues(json))

@@ -63,7 +63,7 @@ internal object DarkMonolith : Feature(
         val visible = monolithScanner.highlights.keys.firstOrNull { canSee(player, it) }
         visibleMonolith = visible
         if (visible != null && visible != titledMonolith && title.value) {
-            ClientFeedback.sendTitle("dark monolith", "", ChatFormatting.LIGHT_PURPLE)
+            ClientFeedback.sendTitle("Dark monolith", "", ChatFormatting.LIGHT_PURPLE)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
         if (visible != null) titledMonolith = visible

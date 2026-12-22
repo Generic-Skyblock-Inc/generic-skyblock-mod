@@ -331,7 +331,7 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     }
 
     private fun placementDetail(placement: HudManager.Placement): String {
-        val scaleText = String.format(Locale.ROOT, "%.2f", placement.scale).trimEnd('0').trimEnd('.')
+        val scaleText = String.format(Locale.ROOT, "%.2f", placement.bounds.scale).trimEnd('0').trimEnd('.')
         return "${placement.rect.x.roundToInt()}, ${placement.rect.y.roundToInt()}  ${scaleText}x"
     }
 
@@ -504,14 +504,15 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
 
     private fun scaleWhileDragging(drag: Drag, placement: HudManager.Placement, mouseX: Float, mouseY: Float, change: Float) {
         val bounds = drag.setting.bounds
-        val nextScale = (bounds.scale + change).coerceIn(.5f, 3f)
+        val nextScale = (bounds.scale + change).coerceIn(HudBounds.MIN_SCALE, HudBounds.MAX_SCALE)
         if (nextScale == bounds.scale) return
-        val ratio = nextScale / bounds.scale
-        val layoutBounds = placement.layoutBounds(bounds)
+        val viewport = viewport()
+        val layoutBounds = placement.layoutBounds(bounds, viewport)
+        val shownScale = placement.layoutBounds(bounds.copy(scale = nextScale), viewport).scale
+        val ratio = shownScale / layoutBounds.scale
         val contentWidth = maxOf(layoutBounds.width, placement.size.width)
         val contentHeight = maxOf(layoutBounds.height, placement.size.height)
-        val rect = HudRect(mouseX - drag.x * ratio, mouseY - drag.y * ratio, contentWidth * nextScale, contentHeight * nextScale)
-        val viewport = viewport()
+        val rect = HudRect(mouseX - drag.x * ratio, mouseY - drag.y * ratio, contentWidth * shownScale, contentHeight * shownScale)
         val clamped = HudLayoutMath.clamp(rect, viewport)
         snap = null
         dragging = drag.copy(x = mouseX - clamped.x, y = mouseY - clamped.y)
@@ -522,9 +523,9 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
         val entry = placement.widget.setting
         selected = entry
         val bounds = entry.bounds
-        val scale = (bounds.scale + change).coerceIn(.5f, 3f)
+        val scale = (bounds.scale + change).coerceIn(HudBounds.MIN_SCALE, HudBounds.MAX_SCALE)
         if (scale == bounds.scale) return
-        val resolved = HudLayoutMath.resolve(placement.layoutBounds(bounds), placement.size, viewport())
+        val resolved = HudLayoutMath.resolve(placement.layoutBounds(bounds, viewport()), placement.size, viewport())
         val shown = currentRect(placement, bounds)
         val current = if (resolved == shown) bounds else position(placement, bounds, shown)
         editBounds(entry, current.copy(scale = scale))
@@ -800,10 +801,10 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
     }
 
     private fun currentRect(placement: HudManager.Placement, bounds: HudBounds): HudRect =
-        if (placement.bounds == bounds) placement.rect else HudLayoutMath.resolve(placement.layoutBounds(bounds), placement.size, viewport())
+        if (placement.bounds == bounds) placement.rect else HudLayoutMath.resolve(placement.layoutBounds(bounds, viewport()), placement.size, viewport())
 
     private fun position(placement: HudManager.Placement, bounds: HudBounds, rect: HudRect): HudBounds {
-        val moved = HudLayoutMath.move(placement.layoutBounds(bounds), placement.size, viewport(), rect.x, rect.y)
+        val moved = HudLayoutMath.move(placement.layoutBounds(bounds, viewport()), placement.size, viewport(), rect.x, rect.y)
         return bounds.copy(x = moved.x, y = moved.y)
     }
 

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 @Mixin(ChatComponent.class)
 abstract class ChatHistoryLengthMixin {
-    @ModifyConstant(method = {"addMessageToDisplayQueue", "addMessageToQueue"}, constant = @Constant(intValue = 100))
+    @ModifyConstant(method = {"addMessageToDisplayQueue", "addMessageToQueue", "addRecentChat"}, constant = @Constant(intValue = 100))
     private int gsm$historyLength(int vanillaLength) {
         return ChatTools.historyLength(vanillaLength);
     }

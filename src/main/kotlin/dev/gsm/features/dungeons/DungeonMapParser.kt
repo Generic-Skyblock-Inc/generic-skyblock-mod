@@ -21,13 +21,14 @@ internal enum class RoomType(val mapColor: Int) {
 internal enum class RoomCheckmark { NONE, WHITE, GREEN, FAILED }
 
 internal enum class DoorType {
-    NORMAL, WITHER, BLOOD, ENTRANCE;
+    NORMAL, WITHER, BLOOD, ENTRANCE, UNOPENED;
 
     companion object {
         fun fromColor(color: Int): DoorType? = when (color) {
             119 -> WITHER
             RoomType.BLOOD.mapColor -> BLOOD
             RoomType.ENTRANCE.mapColor -> ENTRANCE
+            RoomType.UNEXPLORED.mapColor -> UNOPENED
             RoomType.EMPTY.mapColor -> null
             else -> NORMAL.takeIf { RoomType.fromColor(color) != RoomType.EMPTY }
         }

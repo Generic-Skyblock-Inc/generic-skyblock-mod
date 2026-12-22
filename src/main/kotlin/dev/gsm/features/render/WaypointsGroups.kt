@@ -7,8 +7,21 @@ import java.io.IOException
 import java.nio.file.Path
 
 @Serializable
-internal data class SavedWaypoint(val x: Int, val y: Int, val z: Int, val name: String? = null) {
+internal data class SavedWaypoint(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val name: String? = null,
+    val enabled: Boolean = true,
+    val color: Int? = null,
+    val showLabel: Boolean = true,
+    val radius: Int = 0,
+) {
     val position: WaypointParser.Position get() = WaypointParser.Position(x, y, z)
+
+    companion object {
+        const val MAX_RADIUS = 100
+    }
 }
 
 @Serializable
@@ -20,6 +33,14 @@ internal data class WaypointGroup(
     val waypoints: List<SavedWaypoint> = emptyList(),
     val ordered: Boolean = false,
 ) {
+    val shownWaypoints: List<IndexedValue<SavedWaypoint>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        waypoints.withIndex().filter { it.value.enabled }
+    }
+
+    fun colorOf(point: SavedWaypoint): Int = point.color ?: color
+
+    fun withEveryPoint(enabled: Boolean): WaypointGroup = copy(waypoints = waypoints.map { it.copy(enabled = enabled) })
+
     fun withPoint(point: SavedWaypoint): WaypointGroup {
         require(waypoints.size < MAX_WAYPOINTS) { "group is full" }
         return copy(waypoints = waypoints + point)
@@ -68,8 +89,9 @@ internal class WaypointGroupBook(groups: List<WaypointGroup> = emptyList()) {
             groups = groups + created
             return created
         }
-        require(existing.waypoints.size < WaypointGroup.MAX_WAYPOINTS) { "group is full" }
-        val updated = existing.copy(waypoints = existing.waypoints.filterNot { it.position == point.position } + point)
+        val index = existing.waypoints.indexOfFirst { it.position == point.position }
+        val saved = existing.waypoints.getOrNull(index)
+        val updated = if (saved == null) existing.withPoint(point) else existing.withPoint(index, saved.copy(name = point.name ?: saved.name))
         replace(existing, updated)
         return updated
     }

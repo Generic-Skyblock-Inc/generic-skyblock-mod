@@ -114,9 +114,9 @@ test("nofrills: general features", () => {
   assert.deepEqual(config.tooltip_info, { enabled: true, dye_hex: true });
   assert.equal(config.item_data_copy.enabled, undefined);
   assert.deepEqual(config.museum_overlay, { enabled: true, donated_tooltip: true });
-  assert.deepEqual(config.party_commands, { enabled: true, coordinates: true, downtime: true, prefix: "?" });
+  assert.deepEqual(config.party_commands, { enabled: true, coordinates: true, downtime: true, help: false, ping: false, prefix: "?" });
   assert.deepEqual(config.waypoints, {
-    enabled: true, chat_channels: ["All Chat"], chat_lifetime: 45, read_chat: true, remove_on_arrival: true,
+    enabled: true, chat_channels: ["All Chat"], chat_lifetime: 45, color: 0xaa55ffff | 0, read_chat: true, remove_on_arrival: true,
   });
   assert.equal(config.no_render.enabled, true);
   assert.equal(listed(config.no_render.particles, "Explosions"), true);
@@ -126,7 +126,7 @@ test("nofrills: general features", () => {
   assert.equal(config.item_protection.protect_starred, true);
   assert.equal(config.item_protection.value_threshold_millions, 25);
   assert.deepEqual(config.auto_requeue, { enabled: true, delay_sec: 3 });
-  assert.deepEqual(config.fullbright, { enabled: false });
+  assert.deepEqual(config.fullbright, { enabled: false, mode: "Ambient" });
 });
 
 test("nofrills: sub options follow their module switch", () => {
@@ -200,10 +200,12 @@ test("nofrills: dungeon features", () => {
   assert.deepEqual(config.mimic_detector, {
     enabled: true, bat_alerts: true, mimic_text: "mimic dead", party_chat: true, prince_text: "prince dead",
   });
-  assert.deepEqual(config.spirit_leap, { party_chat: true, party_message: "Leaping to {name}" });
-  assert.equal(config.dungeon_boss.announce_leap, true);
+  assert.deepEqual(config.spirit_leap, { enabled: true, party_chat: true, party_message: "Leaping to {name}", vanilla_menu: true });
+  const withMenu = converted({ leapMessage: { enabled: true }, leapOverlay: { enabled: true } }).spirit_leap;
+  assert.equal(withMenu.party_chat, true);
+  assert.equal(withMenu.vanilla_menu, undefined);
   assert.deepEqual(config.dungeon_score, {
-    enabled: true, alert_s: false, alert_s_plus: true, message_s: "270", party_chat: true,
+    enabled: true, alert_s: true, alert_s_plus: true, message_s: "270", party_chat: true,
   });
   assert.deepEqual(config.secret_clicks, { enabled: true, secret_chime: true });
   assert.equal(config.m7_dragons.spawn_alert, true);
@@ -262,17 +264,18 @@ test("nofrills: fishing, hunting, mining and farming features", () => {
     wateringHelper: { enabled: true, hideParticles: true },
   });
 
-  assert.deepEqual(config.sea_creature_alert, { enabled: true, rare: true, sound: false });
+  assert.deepEqual(config.sea_creature_alert, {
+    enabled: true, double_hook: false, highlight_rare: false, kill_time: false, rare: true, show_health_hud: false, sound: false,
+  });
   assert.deepEqual(config.fishing_spots, { enabled: true, radar_guess: true });
   assert.equal(listed(config.shard_mob_highlights.mobs, "Cinderbat"), true);
   assert.deepEqual(config.hunting_menus, { enabled: true, repeat_fusion_key: "key.keyboard.r" });
-  assert.equal(config.honeycomb_timer.enabled, true);
   assert.deepEqual(config.scatha, { enabled: true, cooldown_alert: false, spawn_alert: true });
   assert.equal(config.zealots_and_nodes.ender_nodes, true);
   assert.equal((config.zealots_and_nodes.node_color as number) & RGB, CYAN & RGB);
   assert.deepEqual(config.commission_waypoints, { enabled: true, highlight_done: true });
   assert.deepEqual(config.farming_mouse_lock, { enabled: true, lock_key: "key.keyboard.grave.accent" });
-  assert.deepEqual(config.plots, { parts: ["Plot Map"] });
+  assert.deepEqual(config.plots, { border_color: 0x55ff55, parts: ["Plot Map"] });
   assert.equal(config.pests.enabled, true);
   assert.equal(listed(config.pests.show, "Infested Plot Borders"), true);
   assert.equal(listed(config.pests.show, "Infested Plot Waypoints"), true);
@@ -280,7 +283,28 @@ test("nofrills: fishing, hunting, mining and farming features", () => {
   assert.equal(listed(config.pests.show, "Pests HUD"), false);
   assert.equal(listed(config.pests.show, "Highlight Pests"), false);
   assert.equal((config.pests.infested_color as number) & RGB, CYAN & RGB);
-  assert.deepEqual(config.watering_helper, { enabled: true, hide_watering_particles: true, water_labels: true });
+  assert.deepEqual(config.greenhouse_helper, {
+    enabled: true, dna_solver: false, growth_reminder: false, hide_watering_particles: true, mutation_spots: false, phantomleaf_solver: false,
+    water_labels: true,
+  });
+});
+
+test("nofrills: watering labels follow the watering helper switch", () => {
+  const config = converted({ wateringHelper: { enabled: false, hideParticles: true }, phantomleafSolver: { enabled: true } });
+  assert.deepEqual(config.greenhouse_helper, {
+    enabled: true, hide_watering_particles: false, phantomleaf_solver: true, water_labels: false,
+  });
+});
+
+test("nofrills: features gsm does not have stay listed", () => {
+  const result = run({
+    honeycombTimer: { enabled: true }, shroomHighlight: { enabled: true }, queueCooldownTimerElement: element(), kickCooldownTimerElement: element(),
+    slotBinding: { enabled: true },
+  });
+  assert.deepEqual(Object.keys(result.config), ["slot_binding"]);
+  assert.deepEqual(result.unmapped.map((entry) => entry.path).sort(), [
+    "honeycombTimer", "kickCooldownTimerElement", "queueCooldownTimerElement", "shroomHighlight",
+  ]);
 });
 
 test("nofrills: tweaks", () => {
@@ -365,11 +389,13 @@ test("nofrills: keybinds", () => {
   assert.equal(config.spirit_leap.slot_2, "key.mouse.4");
   assert.equal(config.spirit_leap.slot_3, undefined);
   assert.equal(config.spirit_leap.slot_4, "key.keyboard.4");
-  assert.deepEqual(config.chat_tools, { enabled: true, copy_key: "key.keyboard.c", keep_on_disconnect: false });
+  assert.deepEqual(config.chat_tools, {
+    enabled: true, copy_ctrl_click: false, copy_key: "key.keyboard.c", copy_right_click: false, image_preview: false, keep_on_disconnect: false,
+  });
   assert.equal(config.item_list, undefined);
   assert.equal(config.wardrobe_keybinds.equip_1, "key.keyboard.f1");
   assert.equal(config.wardrobe_keybinds.equip_2, "");
-  assert.equal(config.wardrobe_keybinds.equip_3, undefined);
+  assert.equal(config.wardrobe_keybinds.equip_3, "");
   assert.equal(config.wardrobe_keybinds.prevent_unequip, true);
 });
 
@@ -411,7 +437,7 @@ test("nofrills: hud elements need to be enabled and added", () => {
   assert.deepEqual(config.armor_hud, { enabled: true });
   assert.deepEqual(config.inventory_hud, { enabled: false, hide_f3: false, hide_in_menus: false });
   assert.deepEqual(config.quiver_hud, { enabled: true, only_with_bow: false });
-  assert.deepEqual(config.lag_meter, { enabled: true, stall_ms: 750 });
+  assert.equal(config.system_info_hud.show_server_tps, true);
   assert.deepEqual(config.floor_boss_solvers, { enabled: true, goldor_timers: false, storm_pad_timer: true });
   assert.deepEqual(config.slayer, { enabled: true, quest_alerts: ["Boss Soon", "Cocoon"], quest_tracker: true });
 });
@@ -723,6 +749,7 @@ test("nofrills: slayer boss parts", () => {
   assert.deepEqual(blaze.slayer, {
     enabled: true,
     alerts: ["Spawn and Kill", "Miniboss"],
+    boss_color: CYAN,
     helpers: ["Tarantula", "Voidgloom", "Inferno", "Riftstalker"],
     highlights: ["Boss", "Minibosses", "Big Boys"],
     inferno: ["Attunements and Pillars", "Fire Pits", "Demon HUD", "Dagger Hint", "Attunement Highlights"],
@@ -738,6 +765,7 @@ test("nofrills: slayer boss parts", () => {
 
   const off = converted({ bossHighlight: { enabled: false }, spawnAlert: { enabled: false }, chaliceHighlight: { enabled: false } });
   assert.deepEqual(off.slayer, {
+    boss_color: CYAN,
     highlights: ["Minibosses", "Big Boys"],
     inferno: ["Attunements and Pillars", "Fire Pits", "Demon HUD", "Dagger Hint"],
   });
@@ -759,4 +787,81 @@ test("nofrills: inventory and dungeon map element options", () => {
   assert.equal(others.dungeon_map.player_names, "always");
 
   assert.equal(converted({ dungeonMapElement: element() }).dungeon_map.player_names, "never");
+});
+
+test("nofrills: fullbright keeps its mode", () => {
+  for (const mode of ["Ambient", "Gamma", "Potion"]) {
+    assert.deepEqual(converted({ fullbright: { enabled: true, mode } }).fullbright, { enabled: true, mode });
+  }
+  assert.deepEqual(converted({ fullbright: { enabled: true } }).fullbright, { enabled: true, mode: "Ambient" });
+});
+
+test("nofrills: centered and right aligned hud elements keep their alignment", () => {
+  const hud = (align: string) => converted({ petDisplayElement: element({ x: 0.75, y: 0.1, align }) }).pet_hud.hud;
+  assert.deepEqual(hud("Left"), { x: 720, y: 54 });
+  assert.deepEqual(hud("Center"), { x: 240, y: 54, anchor: "TOP_CENTER" });
+  assert.deepEqual(hud("Right"), { x: -240, y: 54, anchor: "TOP_RIGHT" });
+  assert.deepEqual(converted({ armorElement: element({ x: 0.25, y: 0.5, align: "Vertical" }) }).armor_hud.hud, { x: 240, y: 270 });
+});
+
+test("nofrills: untouched colors use the nofrills colors", () => {
+  const config = converted({
+    slotBinding: { enabled: true },
+    etherwarpOverlay: { enabled: true },
+    starredMobHighlight: { enabled: true },
+    minibossHighlight: { enabled: true, style: "Filled" },
+    lividSolver: { enabled: true },
+    classColors: { enabled: true, mage: GREEN },
+    witherKeyHighlight: { enabled: true },
+  });
+  assert.equal((config.slot_binding.bound_color as number) & RGB, 0x00ffff);
+  assert.equal(config.teleport_overlay.color, HALF_GREEN);
+  assert.equal(config.teleport_overlay.fail_color, 0x7fff0000);
+  assert.equal(Math.round(config.teleport_overlay.fill_alpha as number), 50);
+  assert.equal((config.dungeon_highlights.starred_color as number) & RGB, 0x00ffff);
+  assert.equal((config.dungeon_highlights.miniboss_color as number) & RGB, 0xffff00);
+  assert.equal(config.dungeon_highlights.key_color, undefined);
+  assert.equal((config.floor_boss_solvers.livid_color as number) & RGB, 0x00ff00);
+  assert.equal((config.dungeon_class_colors.mage_color as number) & RGB, 0x00ff00);
+  assert.equal((config.dungeon_class_colors.tank_color as number) & RGB, 0x00aa00);
+});
+
+test("nofrills: the rare creature glow carries without the announcement", () => {
+  const extras = { double_hook: false, kill_time: false, show_health_hud: false };
+  assert.deepEqual(converted({ rareGlow: { enabled: true } }).sea_creature_alert, {
+    enabled: true, highlight_rare: true, rare: false, ...extras,
+  });
+  assert.deepEqual(converted({ rareAnnounce: { enabled: true, title: true, sound: true }, rareGlow: { enabled: true } }).sea_creature_alert, {
+    enabled: true, highlight_rare: true, rare: true, sound: true, ...extras,
+  });
+});
+
+test("nofrills: the pickaxe ability element brings its hud and not the alert", () => {
+  assert.deepEqual(converted({ pickaxeAbilityTimerElement: element() }).pickaxe_ability, { enabled: true, cooldown_hud: true, ready_alert: false });
+  assert.deepEqual(converted({ pickaxeAbilityTimerElement: element(), abilityAlert: { enabled: true } }).pickaxe_ability, {
+    enabled: true, cooldown_hud: true, ready_alert: true,
+  });
+  assert.deepEqual(converted({ abilityAlert: { enabled: true } }).pickaxe_ability, { enabled: true, ready_alert: true });
+});
+
+test("nofrills: the bobber element shows the gsm hud with or without its timer", () => {
+  for (const timer of [true, false]) {
+    assert.deepEqual(converted({ bobberElement: element({ timer }) }).bobber_timer, { enabled: true, bobber_timer: true });
+  }
+  assert.deepEqual(converted({ bobberElement: { enabled: true, timer: true } }).bobber_timer, { enabled: false, bobber_timer: false });
+});
+
+test("nofrills: score messages switch on the alert gsm sends them with", () => {
+  const score = (settings: Record<string, unknown>) => converted({ scoreCalculator: { enabled: true, ...settings } }).dungeon_score;
+  assert.deepEqual(score({ sendMsg300: true }), {
+    enabled: true, alert_s: false, alert_s_plus: true, message_s_plus: "300", party_chat: true,
+  });
+  assert.deepEqual(score({ showTitle270: true }), { enabled: true, alert_s: true, alert_s_plus: false, party_chat: false });
+});
+
+test("nofrills: simon progress is only announced while the simon solver is on", () => {
+  const announced = (simonSays: boolean) =>
+    converted({ deviceSolvers: { enabled: true, simonSays, simonProgressSend: true } }).device_solvers.simon_announce;
+  assert.equal(announced(true), true);
+  assert.equal(announced(false), false);
 });

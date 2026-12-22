@@ -32,6 +32,12 @@ const odinColor: Convert = (v) => {
   return argb(m[4] ? parseInt(m[4], 16) : 255, parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16));
 };
 
+const solverColor = (solver: string, odinDefault: number): Convert => (v, src, context) => {
+  const picked = odinColor(v, src, context);
+  const solverOff = src.get(`puzzle solvers/${solver.toLowerCase()}`) === false;
+  return solverOff || (typeof picked === "number" && (picked & 0xffffff) === odinDefault) ? SKIP : picked;
+};
+
 const MIMIC_PARTY_MESSAGES = ["mimic/send mimic message", "mimic/toggle mimic message", "mimic/send prince message"];
 const announcesKills: Convert = (v, src) =>
   typeof v === "boolean" ? MIMIC_PARTY_MESSAGES.some((path) => src.get(path) === true) : SKIP;
@@ -151,42 +157,42 @@ const rules: Rule[] = [
     ["Water Board Solver", "dungeon_puzzles.solvers[Water Board]"],
     ["Optimized Solutions", "dungeon_puzzles.water_optimized"],
     [["Water Tracer", "Show Tracer"], "dungeon_puzzles.lines[Next Lever]"],
-    ["Tracer Color First", "dungeon_puzzles.do_now_color", color],
-    ["Tracer Color Second", "dungeon_puzzles.do_next_color", color],
+    ["Tracer Color First", "dungeon_puzzles.do_now_color", solverColor("Water Board Solver", 0x55ff55)],
+    ["Tracer Color Second", "dungeon_puzzles.do_next_color", solverColor("Water Board Solver", 0xffaa00)],
     ["TP Maze Solver", "dungeon_puzzles.solvers[Teleport Maze]"],
-    ["Color for one", "dungeon_puzzles.do_now_color", color],
-    ["Color for multiple", "dungeon_puzzles.do_next_color", color],
+    ["Color for one", "dungeon_puzzles.do_now_color", solverColor("TP Maze Solver", 0x55ff55)],
+    ["Color for multiple", "dungeon_puzzles.do_next_color", solverColor("TP Maze Solver", 0xffaa00)],
     ["Color for visited", "dungeon_puzzles.tp_maze_visited_color", color],
     ["Maze Tracer", "dungeon_puzzles.lines[Best Pad]"],
-    ["Tracer Color", "dungeon_puzzles.do_now_color", color],
+    ["Tracer Color", "dungeon_puzzles.do_now_color", solverColor("TP Maze Solver", 0x55ffff)],
     ["Ice Fill Solver", "dungeon_puzzles.solvers[Ice Fill]"],
-    ["Ice Fill Color", "dungeon_puzzles.do_now_color", color],
+    ["Ice Fill Color", "dungeon_puzzles.do_now_color", solverColor("Ice Fill Solver", 0xff55ff)],
     ["Use Optimized Patterns", "dungeon_puzzles.ice_fill_optimized"],
     ["Blaze Solver", "dungeon_puzzles.solvers[Blaze]"],
     ["Blaze Solver Next Line", "dungeon_puzzles.lines[Second Blaze]"],
     [["Blaze Solver Line", "Blaze Solver Lines"], "dungeon_puzzles.blaze_count", as.num],
-    ["First Color", "dungeon_puzzles.do_now_color", color],
-    ["Second Color", "dungeon_puzzles.do_next_color", color],
+    ["First Color", "dungeon_puzzles.do_now_color", solverColor("Blaze Solver", 0x55ff55)],
+    ["Second Color", "dungeon_puzzles.do_next_color", solverColor("Blaze Solver", 0xffaa00)],
     ["Other Color", "dungeon_puzzles.other_color", color],
     ["Send Complete", "dungeon_puzzles.blaze_done_party"],
     ["Creeper Beams Solver", "dungeon_puzzles.solvers[Creeper Beams]"],
     ["Beams Style", "dungeon_puzzles.filled_boxes", filledStyle],
     ["Beams Tracer", "dungeon_puzzles.lines[Next Lantern]"],
     ["Weirdos Solver", "dungeon_puzzles.solvers[Three Weirdos]"],
-    ["Weirdos Correct Color", "dungeon_puzzles.do_now_color", color],
+    ["Weirdos Correct Color", "dungeon_puzzles.do_now_color", solverColor("Weirdos Solver", 0x55ff55)],
     ["Quiz Solver", "dungeon_puzzles.solvers[Quiz]"],
-    ["Quiz Color", "dungeon_puzzles.do_now_color", color],
+    ["Quiz Color", "dungeon_puzzles.do_now_color", solverColor("Quiz Solver", 0x55ff55)],
     ["Boulder Solver", "dungeon_puzzles.solvers[Boulder]"],
     ["Show All Boulder Clicks", "dungeon_puzzles.boulder_all"],
     ["Boulder Style", "dungeon_puzzles.filled_boxes", filledStyle],
-    ["Boulder Color", "dungeon_puzzles.do_now_color", color],
+    ["Boulder Color", "dungeon_puzzles.do_now_color", solverColor("Boulder Solver", 0x55ff55)],
   ]),
   // Odin keeps its puzzle timers and the architect draft prompt inside Puzzle Solvers
   { from: "Puzzle Solvers/Puzzle Timers", to: "puzzle_timers", when: ["Puzzle Solvers"] },
   { from: "Puzzle Solvers/Puzzle Timers", to: "puzzle_timers.puzzle_times" },
   { from: "Puzzle Solvers/Draft prompt", to: "puzzle_timers", when: ["Puzzle Solvers"] },
   { from: "Puzzle Solvers/Draft prompt", to: "puzzle_timers.draft_prompt" },
-  ...module("Puzzle HUD", "puzzle_timers", [["Show Player Names", "puzzle_timers.show_players"]]),
+  ...module("Puzzle HUD", ["puzzle_timers", "puzzle_timers.show_hud"], [["Show Player Names", "puzzle_timers.show_players"]]),
 
   // ---- f7 devices and terminals ----
   ...module("Simon Says", ["device_solvers", "device_solvers.solvers[Simon Says]"], [
@@ -363,6 +369,7 @@ const rules: Rule[] = [
       Class: "class", "A-Z Class": "class",
       Name: "alphabetical", "A-Z Name": "alphabetical",
       Custom: "custom", "Custom sorting": "custom",
+      None: "menu order", "No Sorting": "menu order",
     })],
     ["Top Left", "spirit_leap.slot_1", leapCornerKey],
     ["Top Right", "spirit_leap.slot_2", leapCornerKey],
@@ -374,6 +381,7 @@ const rules: Rule[] = [
     ["Mage", "spirit_leap.class_mage", leapClassKey],
     ["Tank", "spirit_leap.class_tank", leapClassKey],
   ]),
+  { from: "Leap Menu", to: "spirit_leap.map_leap", as: as.ifTrue(false), merge: "combine" },
   ...module("Mage Beam", "mage_beam", [
     ["Duration", "mage_beam.duration_ms", as.scale(50)],
     ["Color", "mage_beam.beam_color", color],
@@ -384,6 +392,7 @@ const rules: Rule[] = [
     [["300 Score Alert", "Print Score Time"], "dungeon_score.alert_time"],
     ["Disable in boss", "dungeon_score.hide_in_boss"],
   ]),
+  { from: "Map Info", to: "dungeon_score.alert_s", as: as.ifTrue(false), merge: "combine" },
   ...module("Mimic", "mimic_detector", [
     [["Send Mimic Message", "Toggle Mimic Message"], "mimic_detector.party_chat"],
     ["Send Prince Message", "mimic_detector.party_chat", announcesKills],
@@ -428,10 +437,7 @@ const rules: Rule[] = [
     ["Text Scaling", "dungeon_map.room_text_scale", timesDefault(0.45)],
     ["Player Names Scaling", "dungeon_map.name_scale", timesDefault(0.75)],
     ["Player Head Scale", "dungeon_map.marker_scale", as.num],
-    ["Background Color", "dungeon_map.background_alpha", (v, src, context) => {
-      const packed = color(v, src, context);
-      return typeof packed === "number" ? Math.round(((packed >>> 24) / 255) * 100) / 100 : SKIP;
-    }],
+    ["Background Color", "dungeon_map.background_color", color],
     ["Normal Room", "dungeon_map.normal_color", color],
     ["Puzzle Room", "dungeon_map.puzzle_color", color],
     ["Trap Room", "dungeon_map.trap_color", color],
@@ -517,6 +523,9 @@ const rules: Rule[] = [
     ["Show TPS", "system_info_hud.show_tps"],
     ["Show Ping", "system_info_hud.show_ping"],
   ]),
+  ...["show_coords", "show_facing"].map((row): Rule => ({
+    from: "Performance HUD", to: `system_info_hud.${row}`, as: as.ifTrue(false), merge: "combine",
+  })),
   ...module("Render Optimizer", "no_render", [
     ["Hide Falling Blocks", "no_render.world[Falling Blocks]"],
     ["Hide Lightning", "no_render.world[Lightning]"],
@@ -566,25 +575,25 @@ const rules: Rule[] = [
   // ---- hud positions ----
   // A toggleable Odin HUD's own on/off is carried only where gsm has the same switch.
   ...hud("Dungeon Map", "Dungeon Map", "dungeon_map.map_hud"),
-  ...hud("Map Info", "Full Hud", "dungeon_score.position"),
+  ...hud("Map Info", "Full Hud", "dungeon_score.position", "dungeon_score.show_hud"),
   ...hud("Map Info", "Room Secrets", "room_info.room_info_hud", "room_info.room_info"),
   ...hud("Puzzle HUD", ["Puzzle HUD", "Puzzle HUD Position"], "puzzle_timers.puzzle_hud"),
   ...hud("Puzzle Solvers", "Quiz Timer Hud", "dungeon_puzzles.quiz_timer_hud", "dungeon_puzzles.quiz_timer"),
   ...hud("Splits", "Splits Display HUD", "run_timer.hud"),
-  ...hud("Splits", "Splits Display HUD", "kuudra_splits.splits_position"),
+  ...hud("Splits", "Splits Display HUD", "kuudra_splits.splits_position", "kuudra_splits.show_hud"),
   ...hud("Blessing Display", "Blessing Display", "blessings_hud.hud"),
   ...hud("Blood Camp", "Move HUD", "blood_camp.watcher_hud"),
   ...hud("Breaker Display", "Breaker Display", "item_cooldowns.hud"),
-  ...hud("Invincibility Timer", "Invincibility Timer", "invincibility_hud.hud"),
+  ...hud("Invincibility Timer", "Invincibility Timer", "invincibility_hud.hud", "invincibility_hud.show_hud"),
   ...hud("Quiver Display", "Quiver HUD", "quiver_hud.hud"),
   ...hud("King Relic", "Relic Hud", "king_relics.relic_hud"),
-  ...hud("Wither Dragons", "Dragon Timer HUD", "m7_dragons.dragon_hud"),
+  ...hud("Wither Dragons", "Dragon Timer HUD", "m7_dragons.dragon_hud", "m7_dragons.show_hud"),
   ...hud("Spring Boots", "Spring Boots", "dungeon_timer_huds.spring_hud", "dungeon_timer_huds.spring_boots"),
   ...hud("Dungeon Queue", "Warp Cooldown", "dungeon_timer_huds.requeue_hud", "dungeon_timer_huds.requeue_cooldown"),
   ...hud("Dungeon Waypoints", "Editor HUD", "dungeon_waypoints.edit_hud"),
   ...hud("Performance HUD", "Performance HUD", "system_info_hud.system_hud"),
-  ...hud("Melody Message", "Progress GUI", "terminal_times.melody_hud"),
-  ...hud(["Terminals Status", "Inactive Waypoints"], "Term Info", "terminal_progress.terminal_progress"),
+  ...hud("Melody Message", "Progress GUI", "terminal_times.melody_hud", "terminal_times.show_melody_hud"),
+  ...hud(["Terminals Status", "Inactive Waypoints"], "Term Info", "terminal_progress.terminal_progress", "terminal_progress.show_hud"),
   ...hud("Tick Timers", "Fire Freeze Hud", "professor_helper.fire_freeze_hud", "professor_helper"),
 ];
 

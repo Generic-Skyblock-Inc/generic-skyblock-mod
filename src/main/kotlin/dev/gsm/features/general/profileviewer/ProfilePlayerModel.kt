@@ -25,8 +25,7 @@ import java.util.function.Supplier
 import kotlin.math.atan
 
 internal class ProfilePlayerModel {
-    private var resolvedKey: String? = null
-    private var skinLookup: Supplier<PlayerSkinRenderCache.RenderInfo>? = null
+    private val skinLookups = HashMap<String, Supplier<PlayerSkinRenderCache.RenderInfo>?>()
     private val renderState = AvatarRenderState()
 
     fun skin(uuidRaw: String?, name: String): PlayerSkin {
@@ -34,13 +33,8 @@ internal class ProfilePlayerModel {
         val local = client.player?.takeIf { it.gameProfile.name().equals(name, ignoreCase = true) }
         if (local != null) return local.skin
         client.connection?.getPlayerInfo(name)?.skin?.let { return it }
-        val key = "${uuidRaw.orEmpty()}:$name"
-        if (resolvedKey != key) {
-            resolvedKey = key
-            skinLookup = createLookup(client, uuidRaw, name)
-        }
         val lookedUp = try {
-            skinLookup?.get()?.playerSkin()
+            skinLookups.getOrPut("${uuidRaw.orEmpty()}:$name") { createLookup(client, uuidRaw, name) }?.get()?.playerSkin()
         } catch (_: RuntimeException) {
             null
         }

@@ -97,7 +97,7 @@ internal object MetalDetector : Feature(
     private fun treasureLocated() {
         ClientFeedback.sendClientMessage("metal detector: follow the waypoint")
         if (!foundAlert.value) return
-        ClientFeedback.sendTitle("treasure found", "", ChatFormatting.GREEN)
+        ClientFeedback.sendTitle("Treasure found", "", ChatFormatting.GREEN)
         ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
     }
 

@@ -16,6 +16,7 @@ import dev.gsm.features.dungeons.DungeonUtilityLogic.SecretChimeTracker.Kind
 import dev.gsm.features.inventory.ContainerSearch
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.InputUtil
 import dev.gsm.util.WorldRenderUtil
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.Minecraft
@@ -166,14 +167,15 @@ internal object SecretClicks : Feature(
         if (!SecretChestMenu.isSecretChest(screen.title.string)) return
         val player = client.player ?: return
         val options = client.options
-        val passThrough = options.keyUp.matches(event.key) ||
-            options.keyDown.matches(event.key) ||
-            options.keyLeft.matches(event.key) ||
-            options.keyRight.matches(event.key) ||
-            options.keyJump.matches(event.key) ||
-            options.keyShift.matches(event.key) ||
-            options.keySprint.matches(event.key) ||
-            options.keyHotbarSlots.any { it.matches(event.key) }
+        val input = InputUtil.input(event.key)
+        val passThrough = options.keyUp.matches(input) ||
+            options.keyDown.matches(input) ||
+            options.keyLeft.matches(input) ||
+            options.keyRight.matches(input) ||
+            options.keyJump.matches(input) ||
+            options.keyShift.matches(input) ||
+            options.keySprint.matches(input) ||
+            options.keyHotbarSlots.any { it.matches(input) }
         if (!passThrough) event.consume()
         player.closeContainer()
     }

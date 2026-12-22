@@ -54,7 +54,7 @@ internal object FishingFestival : Feature(
         sharks.expire(nowMs())
         val total = sharks.total
         if (total > 0 && summary.value) {
-            ClientFeedback.sendTitle("festival ended", "$total sharks", ChatFormatting.AQUA)
+            ClientFeedback.sendTitle("Festival ended", "$total sharks", ChatFormatting.AQUA)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             ClientFeedback.sendClientMessage("you caught $total sharks this festival (${breakdown()})")
         }

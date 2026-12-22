@@ -94,7 +94,7 @@ internal class InfernoSlayer(
         for ((stand, _) in pillars) scan.highlights[stand] = pillarHighlight
         val pillar = pillars.minByOrNull { (stand, _) -> stand.distanceToSqr(origin) }?.second
         if (pillar != null && pillar != lastPillar) {
-            PopupManager.banner("Fire Pillar", "${pillar.seconds}s, ${pillar.hits} hits", accentColor = PILLAR_COLOR,
+            PopupManager.banner("Fire pillar", "${pillar.seconds}s, ${pillar.hits} hits", accentColor = PILLAR_COLOR,
                 durationMs = 1_200, tag = "slayer_fire_pillar")
         }
         lastPillar = pillar

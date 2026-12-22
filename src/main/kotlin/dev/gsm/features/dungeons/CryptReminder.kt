@@ -46,7 +46,7 @@ internal object CryptReminder : Feature(
         val trigger = CryptTrigger.fromLabel(cryptTrigger.value)
         if (!crypts.shouldRemind(trigger, cryptDelay.value.toInt(), progress)) return
         val message = CryptReminderState.format(cryptMessage.value.trim().ifEmpty { DEFAULT_MESSAGE }, progress.crypts)
-        PopupManager.banner(message, "Crypts missing")
+        PopupManager.banner(message)
         if (cryptPartyChat.value) ClientFeedback.sendPartyChat(message)
     }
 

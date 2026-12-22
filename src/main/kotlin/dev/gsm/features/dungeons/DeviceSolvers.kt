@@ -13,9 +13,12 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WorldRenderUtil
+import dev.gsm.util.formatSecondsHundredths
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -60,6 +63,19 @@ internal object DeviceSolvers : Feature(
         toggle("simon_block_wrong", "Block Wrong Buttons", visibleWhen = { solves(DeviceSolver.SIMON_SAYS) })
             .describedAs("hold sneak to bypass")
     }
+    private val simonBreakAlert = group("Simon Says") {
+        toggle("simon_break_alert", "Break Alert", visibleWhen = { solves(DeviceSolver.SIMON_SAYS) })
+    }
+    private val simonBreakParty = group("Simon Says") {
+        toggle("simon_break_party", "Announce Breaks in Party Chat", visibleWhen = { solves(DeviceSolver.SIMON_SAYS) })
+            .describedAs("only when you press the buttons")
+    }
+    private val simonTime = group("Simon Says") {
+        toggle("simon_time", "Completion Time in Chat", visibleWhen = { solves(DeviceSolver.SIMON_SAYS) })
+    }
+    private val simonSize = group("Simon Says") {
+        slider("simon_size", "Highlight Size", 1.0, 0.5..2.0, visibleWhen = { solves(DeviceSolver.SIMON_SAYS) })
+    }
     private val arrowsCompleteAlert = group("Arrows Device") {
         toggle("arrows_complete_alert", "Device Complete Alert", true, visibleWhen = { solves(DeviceSolver.ARROWS_DEVICE) })
     }
@@ -82,6 +98,14 @@ internal object DeviceSolvers : Feature(
     private val aimColors = listOf(nextColor, secondColor, laterColor)
 
     init {
+        group("Simon Says") {
+            action("simon_reset", "Reset Simon Says", visibleWhen = { solves(DeviceSolver.SIMON_SAYS) }) {
+                simon.reset()
+                simonRun.clear()
+                playingSimon = false
+                simonRemaining = emptyList()
+            }
+        }
         group("Arrows Device") {
             action("arrows_reset", "Reset Arrows Device", visibleWhen = { solves(DeviceSolver.ARROWS_DEVICE) }) { arrows.clear() }
         }
@@ -89,6 +113,11 @@ internal object DeviceSolvers : Feature(
 
     private const val ARROW_ALIGN_RANGE_SQ = 200.0
     private const val ACTIVE_STAND_PERIOD = 10L
+    private const val BREAK_MESSAGE_COOLDOWN_MS = 10_000L
+    private const val SIMON_BOX_DEPTH = 0.2
+    private const val SIMON_DEVICE_RANGE = 16.0
+    private const val SIMON_BOX_HEIGHT = 0.26
+    private const val SIMON_BOX_WIDTH = 0.4
     private val simonStart = BlockPos(110, 121, 91)
     private val simonSlots = (120..123).flatMap { y -> (92..95).map { z -> BlockPos(111, y, z) } }
     private val simonSlotSet = simonSlots.toSet()
@@ -97,11 +126,14 @@ internal object DeviceSolvers : Feature(
     private val arrowsRoom = AABB(20.0, 100.0, 30.0, 89.0, 151.0, 51.0)
     private val blueTerracotta = Blocks.DYED_TERRACOTTA.pick(DyeColor.BLUE)
 
-    private val simon = SimonSaysSolver()
+    private val simonRun = SimonRunTracker()
+    private val simon = SimonSaysSolver(simonRun)
     private val arrows = ArrowsDeviceTracker()
     private val align = ArrowAlignTracker()
     private val targetPracticePlate = PressurePlateRelease()
     private var simonRemaining = emptyList<BlockPos>()
+    private var playingSimon = false
+    private var lastBreakMessageAt: Long? = null
     private var unlitLevers = emptyList<AABB>()
     private var tick = 0L
     private var run = DungeonState.run
@@ -122,6 +154,8 @@ internal object DeviceSolvers : Feature(
     private fun clear() {
         run = DungeonState.run
         simon.clear()
+        simonRun.clear()
+        playingSimon = false
         arrows.clear()
         align.clear()
         targetPracticePlate.clear()
@@ -143,6 +177,8 @@ internal object DeviceSolvers : Feature(
         tick++
         if (!inGoldorPhase(player)) {
             simonRemaining = emptyList()
+            simonRun.interrupt()
+            playingSimon = false
             unlitLevers = emptyList()
             align.clear()
             targetPracticePlate.clear()
@@ -150,6 +186,8 @@ internal object DeviceSolvers : Feature(
         }
         if (solves(DeviceSolver.SIMON_SAYS)) updateSimon(level) else {
             simon.clear()
+            simonRun.clear()
+            playingSimon = false
             simonRemaining = emptyList()
         }
         if (solves(DeviceSolver.ARROW_ALIGN)) updateArrowAlign(level, player) else align.clear()
@@ -158,7 +196,7 @@ internal object DeviceSolvers : Feature(
     }
 
     private fun updateSimon(level: ClientLevel) {
-        if (!level.hasChunk(simonStart.x shr 4, simonStart.z shr 4)) return
+        if (!level.hasChunk(simonStart.x shr 4, simonStart.z shr 4)) return simonRun.interrupt()
         val start = level.getBlockState(simonStart)
         val startPressed = start.`is`(Blocks.STONE_BUTTON) && start.getValue(BlockStateProperties.POWERED)
         val faces = simonSlots.associateWith { slot ->
@@ -172,6 +210,27 @@ internal object DeviceSolvers : Feature(
         val buttons = simonSlots.associateWith { slot -> simonButton(level.getBlockState(slot.west())) }
         simon.observe(startPressed, faces, buttons)
         simonRemaining = simon.remaining
+        when (val outcome = simonRun.tick()) {
+            SimonOutcome.Broken -> onSimonBroken()
+            is SimonOutcome.Completed -> {
+                playingSimon = false
+                if (simonTime.value) ClientFeedback.sendClientMessage("simon says done in ${formatSecondsHundredths(outcome.millis)}")
+            }
+            null -> Unit
+        }
+    }
+
+    private fun onSimonBroken() {
+        if (simonBreakAlert.value) {
+            PopupManager.banner("Device broken", "Simon Says", HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value(), tag = "simon_says_broken")
+        }
+        val now = nowMs()
+        val cooledDown = lastBreakMessageAt?.let { now - it >= BREAK_MESSAGE_COOLDOWN_MS } ?: true
+        if (simonBreakParty.value && playingSimon && cooledDown) {
+            lastBreakMessageAt = now
+            ClientFeedback.sendPartyChat("SS broke")
+        }
+        playingSimon = false
     }
 
     private fun onBlockUpdate(event: BlockUpdateEvent) {
@@ -223,12 +282,14 @@ internal object DeviceSolvers : Feature(
     private fun onBlockInteract(event: BlockInteractEvent) {
         if (event.hand != InteractionHand.MAIN_HAND || !solves(DeviceSolver.SIMON_SAYS) || !inGoldorPhase(event.player)) return
         val slot = event.hit.blockPos.east()
+        if (event.hit.blockPos == simonStart) playingSimon = true
         if (slot !in simonSlotSet) return
         if (simonBlockWrong.value && !event.player.isShiftKeyDown && simonRemaining.isNotEmpty() && slot != simonRemaining.first()) {
             event.cancel()
             ClientFeedback.sendActionbar("blocked wrong simon says button (sneak to bypass)")
             return
         }
+        playingSimon = true
         val round = simon.click(slot)
         if (round != null && simonAnnounce.value) ClientFeedback.sendPartyChat("SS $round/5")
         simonRemaining = simon.remaining
@@ -304,7 +365,10 @@ internal object DeviceSolvers : Feature(
     private fun onChat(line: String) {
         val player = Minecraft.getInstance().player ?: return
         if (!inGoldorPhase(player)) return
-        if (ArrowsDeviceLogic.completedBy(line) != player.gameProfile.name()) return
+        val completedBy = ArrowsDeviceLogic.completedBy(line) ?: return
+        val completer = player.level().players().firstOrNull { it.gameProfile.name() == completedBy }
+        if (completer == null || completer.blockPosition().closerThan(simonStart, SIMON_DEVICE_RANGE)) simonRun.deviceCompleted()
+        if (completedBy != player.gameProfile.name()) return
         val inArrowsRoom = ArrowsDeviceLogic.inRoom(player.x, player.y, player.z)
         if (inArrowsRoom && solves(DeviceSolver.ARROWS_DEVICE)) {
             if (!arrows.completed) completeArrows()
@@ -316,7 +380,7 @@ internal object DeviceSolvers : Feature(
     private fun completeArrows() {
         arrows.complete()
         ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = 0.7f, pitch = 1.3f)
-        if (arrowsCompleteAlert.value) PopupManager.banner("Device Complete", "Arrows Device", tag = "arrows_device_complete")
+        if (arrowsCompleteAlert.value) PopupManager.banner("Device complete", "arrows", tag = "arrows_device_complete")
     }
 
     private fun render(event: WorldRenderEvent) {
@@ -325,6 +389,8 @@ internal object DeviceSolvers : Feature(
         val simonBoxes = simonRemaining.takeIf { solves(DeviceSolver.SIMON_SAYS) }.orEmpty()
         val clicks = align.remaining.takeIf { solves(DeviceSolver.ARROW_ALIGN) }.orEmpty()
         val levers = unlitLevers.takeIf { solves(DeviceSolver.LIGHTS_ON) }.orEmpty()
+        val simonHeight = SIMON_BOX_HEIGHT * simonSize.value
+        val simonWidth = SIMON_BOX_WIDTH * simonSize.value
         if (simonBoxes.isNotEmpty() || clicks.isNotEmpty() || levers.isNotEmpty()) {
             WorldRenderUtil.drawGizmos(event.context) {
                 for (lever in levers) fillBlock(this, lever, lightsOnColor.value)
@@ -334,7 +400,7 @@ internal object DeviceSolvers : Feature(
                         1 -> secondColor.value
                         else -> laterColor.value
                     }
-                    val box = AABB(slot.x - 0.15, slot.y + 0.37, slot.z + 0.3, slot.x + 0.05, slot.y + 0.63, slot.z + 0.7)
+                    val box = AABB.ofSize(Vec3(slot.x - 0.05, slot.y + 0.5, slot.z + 0.5), SIMON_BOX_DEPTH, simonHeight, simonWidth)
                     WorldRenderUtil.emitBox(this, box, ARGB.opaque(color), color)
                     addText(
                         Vec3(slot.x - 0.18, slot.y + 0.5, slot.z + 0.5),

@@ -48,8 +48,8 @@ internal data class PopupPlacement(
     val box: UiRect,
     val titleLines: List<String>,
     val subtitleLines: List<String>,
+    val inline: Boolean,
     val alpha: Float,
-    val remainingFraction: Float,
 ) {
     val metrics: PopupStyleMetrics get() = PopupLayout.metrics(entry.style)
     val titleColor: Int get() = PopupLayout.readable(entry.accentColor or 0xFF000000.toInt())
@@ -61,19 +61,19 @@ internal object PopupLayout {
     const val EDGE_MARGIN = 7f
     const val BOTTOM_MARGIN = 28f
     const val MIN_WIDTH = 24f
+    const val INLINE_GAP = 6f
     private const val DARK_LUMINANCE = 80
     private const val DARK_LIFT = .35f
 
-    val TOAST = PopupStyleMetrics(centered = false, maxWidth = 200f, stackGap = 2f, slide = 10f)
-    val BANNER = PopupStyleMetrics(centered = true, maxWidth = 280f, stackGap = 3f, slide = 5f)
-    val TOAST_SLOT = PopupSlot(150f, SkijaPopupMetrics.TOAST.height(1, 1))
-    val BANNER_SLOT = PopupSlot(120f, SkijaPopupMetrics.BANNER.height(1, 1))
+    val TOAST = PopupStyleMetrics(centered = false, maxWidth = 240f, stackGap = 2f, slide = 10f)
+    val BANNER = PopupStyleMetrics(centered = true, maxWidth = 240f, stackGap = 3f, slide = 5f)
+    val TOAST_SLOT = PopupSlot(150f, SkijaPopupMetrics.TOAST.height(1, 0))
+    val BANNER_SLOT = PopupSlot(120f, SkijaPopupMetrics.BANNER.height(1, 0))
 
     private val previews = mapOf(
-        PopupStyle.TOAST to ("toasts" to "new alerts stack from here"),
-        PopupStyle.BANNER to ("banners" to "big alerts show here"),
+        PopupStyle.TOAST to ("Toasts" to "stack from here"),
+        PopupStyle.BANNER to ("Banners" to "show here"),
     )
-    private const val PREVIEW_REMAINING = .6f
     private const val MAX_LINES = 2
     private const val MIN_VISIBLE_ALPHA = 0.004f
     private val whitespace = Regex("\\s+")
@@ -216,7 +216,7 @@ internal object PopupLayout {
                     val offset = metrics.slide * entry.slideOffset(nowMs)
                     val y = (motion?.resolveY(entry.slotKey, targetY, dtSeconds) ?: targetY) + side.dy * offset
                     activeKeys += entry.slotKey
-                    if (alpha > MIN_VISIBLE_ALPHA) add(spec.placement(UiRect(x + side.dx * offset, y, spec.width, spec.height), alpha, nowMs))
+                    if (alpha > MIN_VISIBLE_ALPHA) add(spec.placement(UiRect(x + side.dx * offset, y, spec.width, spec.height), alpha))
                     edge = anchor.nextEdge(targetY, spec.height, gap)
                 }
             }
@@ -225,12 +225,12 @@ internal object PopupLayout {
 
     fun previewId(style: PopupStyle): Long = -1L - style.ordinal
 
-    fun preview(style: PopupStyle, x: Float, y: Float, alpha: Float, accentColor: Int, typography: PopupTypography): PopupPlacement {
+    fun preview(style: PopupStyle, x: Float, y: Float, alpha: Float, typography: PopupTypography): PopupPlacement {
         val (title, subtitle) = previews.getValue(style)
         val slot = slot(style)
-        val entry = PopupEntry(previewId(style), style, title, subtitle, accentColor, 0L, 1L, null)
+        val entry = PopupEntry(previewId(style), style, title, subtitle, UiTheme.text, 0L, 1L, null)
         val spec = measureCard(entry, slot.width, typography)
-        return PopupPlacement(entry, UiRect(x, y, slot.width, spec.height), spec.titleLines, spec.subtitleLines, alpha, PREVIEW_REMAINING)
+        return PopupPlacement(entry, UiRect(x, y, slot.width, spec.height), spec.titleLines, spec.subtitleLines, spec.inline, alpha)
     }
 
     private data class MeasuredCard(
@@ -239,9 +239,9 @@ internal object PopupLayout {
         val subtitleLines: List<String>,
         val width: Float,
         val height: Float,
+        val inline: Boolean,
     ) {
-        fun placement(box: UiRect, alpha: Float, nowMs: Long) =
-            PopupPlacement(entry, box, titleLines, subtitleLines, alpha, entry.remainingFraction(nowMs))
+        fun placement(box: UiRect, alpha: Float) = PopupPlacement(entry, box, titleLines, subtitleLines, inline, alpha)
     }
 
     private fun measureCard(entry: PopupEntry, availableWidth: Float, typography: PopupTypography): MeasuredCard {
@@ -251,10 +251,16 @@ internal object PopupLayout {
         val maxTextW = (maxW - 2 * padX).coerceAtLeast(1f)
         fun titleWidth(text: String) = typography.width(text, style, PopupTextRole.TITLE)
         fun subtitleWidth(text: String) = typography.width(text, style, PopupTextRole.SUBTITLE)
-        val titleLines = wrapLines(cleanText(entry.title), maxTextW, MAX_LINES, ::titleWidth)
-        val subtitleLines = wrapLines(cleanText(entry.subtitle), maxTextW, MAX_LINES, ::subtitleWidth)
+        val title = cleanText(entry.title).replaceFirstChar(Char::uppercaseChar)
+        val subtitle = cleanText(entry.subtitle)
+        val inlineW = ceil(titleWidth(title) + INLINE_GAP + subtitleWidth(subtitle)) + 2 * padX
+        if (title.isNotEmpty() && subtitle.isNotEmpty() && inlineW <= maxW) {
+            return MeasuredCard(entry, listOf(title), listOf(subtitle), inlineW, typography.height(style, 1, 0), inline = true)
+        }
+        val titleLines = wrapLines(title, maxTextW, MAX_LINES, ::titleWidth)
+        val subtitleLines = wrapLines(subtitle, maxTextW, MAX_LINES, ::subtitleWidth)
         val textW = maxOf(titleLines.maxOfOrNull(::titleWidth) ?: 0f, subtitleLines.maxOfOrNull(::subtitleWidth) ?: 0f)
         val width = (ceil(textW) + 2 * padX).coerceIn(minOf(MIN_WIDTH, maxW), floor(maxW))
-        return MeasuredCard(entry, titleLines, subtitleLines, width, typography.height(style, titleLines.size, subtitleLines.size))
+        return MeasuredCard(entry, titleLines, subtitleLines, width, typography.height(style, titleLines.size, subtitleLines.size), inline = false)
     }
 }

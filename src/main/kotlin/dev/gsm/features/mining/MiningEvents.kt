@@ -96,7 +96,7 @@ internal object MiningEvents : Feature(
         if (powderGhastPing.value && GsmMod.skyBlock.island == SkyBlockIsland.DWARVEN_MINES) {
             MiningSuiteLogic.powderGhastArea(line)?.let { area ->
                 PopupManager.banner(
-                    "powder ghast", area.lowercase(), GHAST_COLOR,
+                    "Powder Ghast", area, GHAST_COLOR,
                     sound = SoundEvents.NOTE_BLOCK_PLING.value(),
                     tag = "mining_suite_powder_ghast",
                 )
@@ -129,7 +129,7 @@ internal object MiningEvents : Feature(
         if (!raffleWarning.value) return
         val secondsLeft = (active.at - now + 999) / 1_000
         if (raffle.warning(secondsLeft) == null) return
-        ClientFeedback.sendTitle("raffle ends in ${secondsLeft}s", "", ChatFormatting.YELLOW, fadeIn = 0, stay = 30, fadeOut = 10)
+        ClientFeedback.sendTitle("Raffle ends in ${secondsLeft}s", "", ChatFormatting.YELLOW, fadeIn = 0, stay = 30, fadeOut = 10)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
     }
 

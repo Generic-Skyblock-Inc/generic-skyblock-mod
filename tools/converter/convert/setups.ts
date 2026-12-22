@@ -20,6 +20,7 @@ export type PortableInventoryButton = {
   anchor?: "TOP_LEFT" | "TOP_RIGHT" | "BOTTOM_LEFT" | "BOTTOM_RIGHT";
   icon?: string;
   command: string;
+  size?: number;
 };
 
 export type PortableData = {
@@ -35,7 +36,7 @@ export type ShortcutSection = Record<string, string>;
 export type SavedHotkey = { key: string; command: string; islands: string[] };
 export type HotkeySection = { hotkeys: SavedHotkey[] };
 export type ButtonAnchor = "TOP_LEFT" | "TOP_RIGHT" | "BOTTOM_LEFT" | "BOTTOM_RIGHT";
-export type SavedInventoryButton = { x: number; y: number; anchor: ButtonAnchor; icon: string; command: string };
+export type SavedInventoryButton = { x: number; y: number; anchor: ButtonAnchor; icon: string; command: string; size?: number };
 export type InventoryButtonSection = { buttons: SavedInventoryButton[] };
 export type SavedWaypoint = { x: number; y: number; z: number; name?: string };
 export type SavedWaypointGroup = {
@@ -217,6 +218,9 @@ const MAX_BUTTON_COMMAND_LENGTH = 256;
 const MAX_SENT_COMMAND_LENGTH = 255;
 const MAX_BUTTON_OFFSET = 4096;
 const DEFAULT_BUTTON_ICON = "barrier";
+const DEFAULT_BUTTON_SIZE = 18;
+const MIN_BUTTON_SIZE = 12;
+const MAX_BUTTON_SIZE = 64;
 const BUTTON_ANCHORS: readonly ButtonAnchor[] = ["TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT"];
 const vanillaItemId = /^(?:minecraft:)?[a-z0-9_]+$/;
 
@@ -254,7 +258,10 @@ function savedButtons(buttons: readonly PortableInventoryButton[]): SavedInvento
     const anchor = button.anchor ?? "TOP_LEFT";
     const command = buttonCommand(button.command);
     if (x === undefined || y === undefined || command === undefined || !BUTTON_ANCHORS.includes(anchor)) continue;
-    const clean: SavedInventoryButton = { x, y, anchor, icon: buttonIcon(button.icon), command };
+    const size = Math.min(MAX_BUTTON_SIZE, Math.max(MIN_BUTTON_SIZE, button.size ?? DEFAULT_BUTTON_SIZE));
+    const clean: SavedInventoryButton = {
+      x, y, anchor, icon: buttonIcon(button.icon), command, ...(size === DEFAULT_BUTTON_SIZE ? {} : { size }),
+    };
     const identity = JSON.stringify(clean);
     if (seen.has(identity)) continue;
     seen.add(identity);

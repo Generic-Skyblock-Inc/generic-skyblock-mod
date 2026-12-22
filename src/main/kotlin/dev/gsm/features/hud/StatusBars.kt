@@ -15,6 +15,7 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ColorUtil
+import dev.gsm.util.formatInteger
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
@@ -22,6 +23,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
+import net.minecraft.util.ARGB
 import java.util.EnumMap
 import kotlin.math.roundToInt
 
@@ -39,9 +41,9 @@ internal object StatusBars : Feature(
     "status_bars", "Status Bars", "styled health, mana, defense, xp, speed and air bars and action bar stats", Category.HUD,
 ) {
     const val STATS_TEXT = "Stats Text"
-    const val VANILLA_BARS = "Vanilla Bars"
+    const val EFFECTIVE_HEALTH = "Effective Health"
     const val ACTION_BAR_STATS = "Action Bar Stats"
-    private const val WIDTH = 89
+    private const val DEFAULT_WIDTH = 89.0
     private const val HEIGHT = 9
     private const val ICON_WIDTH = 10
     private const val INNER_RADIUS = RoundedBoxes.CONTROL_RADIUS - 1f
@@ -49,19 +51,38 @@ internal object StatusBars : Feature(
     private const val BORDER = 0xFF101010.toInt()
     private const val TRACK = 0xFF3A3A3A.toInt()
     private const val TEXT = 0xFFFFFFFF.toInt()
-    private val size = HudSize(WIDTH.toFloat(), HEIGHT.toFloat())
 
     private val bars = multiSelect(
-        "bars", "Bars", StatusBarKind.entries.map(StatusBarKind::label) + STATS_TEXT,
-        StatusBarKind.entries.mapTo(linkedSetOf(), StatusBarKind::label),
+        "bars", "Bars", StatusBarKind.entries.map(StatusBarKind::label) + STATS_TEXT + EFFECTIVE_HEALTH,
+        (StatusBarKind.entries - StatusBarKind.VITALITY).mapTo(linkedSetOf(), StatusBarKind::label),
     ).describedAs("stats text is health, defense, mana and vitality in one line")
-    private val hidden = multiSelect("hide", "Hide", listOf(VANILLA_BARS, ACTION_BAR_STATS), setOf(VANILLA_BARS))
-        .describedAs("vanilla bars are hearts, hunger, armor, air and xp in skyblock")
+    private val hidden = multiSelect(
+        "hide", "Hide", VanillaBar.entries.map(VanillaBar::label) + ACTION_BAR_STATS,
+        VanillaBar.entries.mapTo(linkedSetOf(), VanillaBar::label),
+    ).describedAs("hearts, armor, air and experience only hide while their bar is shown")
+    private val width = slider("width", "Bar Width", DEFAULT_WIDTH, 40.0..160.0)
+    private val numbers = toggle("numbers", "Numbers on Bars", true)
+    private val colors = group("Colors") {
+        listOf(StatusBarKind.HEALTH, StatusBarKind.MANA, StatusBarKind.DEFENSE, StatusBarKind.VITALITY)
+            .associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
+                color("${kind.id}_color", kind.label, kind.fill, visibleWhen = { colored(kind) }, alpha = false)
+            }
+    }
+    private val overflowManaColor = group("Colors") {
+        color(
+            "overflow_mana_color", "Overflow Mana", checkNotNull(StatusBarKind.MANA.overflow),
+            visibleWhen = { colored(StatusBarKind.MANA) }, alpha = false,
+        )
+    }
     private val huds = StatusBarKind.entries.associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
         hud(kind.id, "${kind.label} Bar", defaultBounds(kind), option = bars to kind.label)
     }
     private val statsText = hud(
         "stats", "Stats Text", HudBounds(x = 0f, y = -68f, anchor = HudAnchor.BOTTOM_CENTER), option = bars to STATS_TEXT,
+    )
+    private val effectiveHealth = hud(
+        "effective_health", EFFECTIVE_HEALTH, HudBounds(x = 0f, y = -83f, anchor = HudAnchor.BOTTOM_CENTER),
+        option = bars to EFFECTIVE_HEALTH,
     )
     private val previews = EnumMap<StatusBarKind, StatusBarReading>(StatusBarKind::class.java).apply {
         put(StatusBarKind.HEALTH, checkNotNull(StatusBarsLogic.health(1650, 1500)))
@@ -70,6 +91,7 @@ internal object StatusBars : Feature(
         put(StatusBarKind.EXPERIENCE, StatusBarsLogic.experience(85, 0.62f))
         put(StatusBarKind.SPEED, checkNotNull(StatusBarsLogic.speed(0.4f, sprinting = false)))
         put(StatusBarKind.AIR, checkNotNull(StatusBarsLogic.air(180, 300)))
+        put(StatusBarKind.VITALITY, checkNotNull(StatusBarsLogic.vitality(90, 132)))
     }
 
     init {
@@ -90,34 +112,48 @@ internal object StatusBars : Feature(
             val spans = ActionbarHudLogic.spans(stats)
             if (spans.isEmpty()) null else HudText.row(spans)
         }
-        hideWhenReplaced(VanillaHudElements.HEALTH_BAR, StatusBarKind.HEALTH)
-        hideWhenReplaced(VanillaHudElements.ARMOR_BAR, StatusBarKind.DEFENSE)
-        hideWhenReplaced(VanillaHudElements.AIR_BAR, StatusBarKind.AIR)
-        hideWhenReplaced(VanillaHudElements.EXPERIENCE_LEVEL, StatusBarKind.EXPERIENCE)
-        hideWhenReplaced(VanillaHudElements.INFO_BAR, StatusBarKind.EXPERIENCE)
-        HudElementRegistry.replaceElement(VanillaHudElements.FOOD_BAR) { vanilla ->
-            HudElement { graphics, delta -> if (!hidingVanilla()) vanilla.extractRenderState(graphics, delta) }
+        HudManager.registerCustomHud(this, effectiveHealth, renderer = ::effectiveHealthText)
+        hideVanilla(VanillaHudElements.HEALTH_BAR, VanillaBar.HEARTS, StatusBarKind.HEALTH)
+        hideVanilla(VanillaHudElements.FOOD_BAR, VanillaBar.HUNGER, replacement = null)
+        hideVanilla(VanillaHudElements.ARMOR_BAR, VanillaBar.ARMOR, StatusBarKind.DEFENSE)
+        hideVanilla(VanillaHudElements.AIR_BAR, VanillaBar.AIR, StatusBarKind.AIR)
+        hideVanilla(VanillaHudElements.EXPERIENCE_LEVEL, VanillaBar.EXPERIENCE, StatusBarKind.EXPERIENCE)
+        hideVanilla(VanillaHudElements.INFO_BAR, VanillaBar.EXPERIENCE, StatusBarKind.EXPERIENCE)
+    }
+
+    private fun hideVanilla(element: Identifier, bar: VanillaBar, replacement: StatusBarKind?) {
+        HudElementRegistry.replaceElement(element) { vanilla ->
+            HudElement { graphics, delta ->
+                val hides = enabled && bar.label in hidden.value && GsmMod.skyBlock.inSkyBlock &&
+                    (replacement == null || liveReading(replacement) != null)
+                if (!hides) vanilla.extractRenderState(graphics, delta)
+            }
         }
     }
 
-    private fun hideWhenReplaced(element: Identifier, kind: StatusBarKind) {
-        HudElementRegistry.replaceElement(element) { vanilla ->
-            HudElement { graphics, delta ->
-                if (!hidingVanilla() || liveReading(kind) == null) vanilla.extractRenderState(graphics, delta)
-            }
-        }
+    private fun effectiveHealthText(preview: Boolean): HudContent? {
+        val state = GsmMod.skyBlock
+        if (!preview && !state.inSkyBlock) return null
+        val health = if (preview) ActionbarHudLogic.PREVIEW.health else state.health
+        val defense = if (preview) ActionbarHudLogic.PREVIEW.defense else state.defense
+        val effective = StatusBarsLogic.effectiveHealth(health ?: return null, defense ?: return null) ?: return null
+        return HudText.value("EHP", formatInteger(effective), fillColor(StatusBarKind.HEALTH))
     }
 
     @JvmStatic
     fun withoutStats(message: Component): Component {
         val replaced = ACTION_BAR_STATS in hidden.value || STATS_TEXT in bars.value
         if (!enabled || !replaced || !GsmMod.skyBlock.inSkyBlock) return message
-        val text = message.string
-        val remaining = ActionbarParser.withoutStats(text)
-        return if (remaining == text) message else Component.literal(remaining)
+        return message.withoutSegments(ActionbarParser::isStatSegment)
     }
 
-    private fun hidingVanilla(): Boolean = enabled && VANILLA_BARS in hidden.value && GsmMod.skyBlock.inSkyBlock
+    private fun colored(kind: StatusBarKind): Boolean =
+        kind.label in bars.value || kind == StatusBarKind.HEALTH && EFFECTIVE_HEALTH in bars.value
+
+    internal fun fillColor(kind: StatusBarKind): Int = ARGB.opaque(colors[kind]?.value ?: kind.fill)
+
+    internal fun overflowColor(kind: StatusBarKind): Int? =
+        if (kind == StatusBarKind.MANA) ARGB.opaque(overflowManaColor.value) else kind.overflow
 
     private fun liveReading(kind: StatusBarKind): StatusBarReading? {
         val state = GsmMod.skyBlock
@@ -138,53 +174,64 @@ internal object StatusBars : Feature(
             StatusBarKind.AIR -> if (player.isUnderWater || player.airSupply < player.maxAirSupply) {
                 StatusBarsLogic.air(player.airSupply, player.maxAirSupply)
             } else null
+            StatusBarKind.VITALITY -> {
+                val vitality = state.vitality ?: return null
+                StatusBarsLogic.vitality(vitality, state.maxVitality ?: return null)
+            }
         }
     }
 
-    private fun content(kind: StatusBarKind, reading: StatusBarReading): HudContent =
-        HudContent(emptyList(), size) { graphics, rect, scale, dimmed -> draw(graphics, rect, scale, dimmed, kind, reading) }
+    private fun content(kind: StatusBarKind, reading: StatusBarReading): HudContent {
+        val width = width.value.roundToInt()
+        return HudContent(emptyList(), HudSize(width.toFloat(), HEIGHT.toFloat())) { graphics, rect, scale, dimmed ->
+            draw(graphics, rect, scale, dimmed, width, kind, reading)
+        }
+    }
 
     private fun draw(
-        graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, dimmed: Boolean, kind: StatusBarKind, reading: StatusBarReading,
+        graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, dimmed: Boolean, width: Int, kind: StatusBarKind,
+        reading: StatusBarReading,
     ) {
         val font = Minecraft.getInstance().font
         val style = HudManager.style()
+        val fill = fillColor(kind)
+        val overflowFill = overflowColor(kind)
         fun tint(color: Int) = if (dimmed) ColorUtil.withAlpha(color, DIMMED_ALPHA) else color
         val pose = graphics.pose()
         pose.pushMatrix()
         try {
             pose.translate(rect.x, rect.y)
             pose.scale(scale, scale)
-            graphics.text(font, style.component(kind.icon), 0, 1, tint(kind.fill), style.shadow)
-            graphics.roundedFill(ICON_WIDTH, 0, WIDTH, HEIGHT, tint(BORDER), RoundedBoxes.CONTROL_RADIUS)
-            graphics.roundedFill(ICON_WIDTH + 1, 1, WIDTH - 1, HEIGHT - 1, tint(TRACK), INNER_RADIUS)
-            drawFill(graphics, reading.fill, kind.fill, ::tint)
-            kind.overflow?.let { if (reading.overflowFill > 0f) drawFill(graphics, reading.overflowFill, it, ::tint) }
+            graphics.text(font, style.component(kind.icon), 0, 1, tint(fill), style.shadow)
+            graphics.roundedFill(ICON_WIDTH, 0, width, HEIGHT, tint(BORDER), RoundedBoxes.CONTROL_RADIUS)
+            graphics.roundedFill(ICON_WIDTH + 1, 1, width - 1, HEIGHT - 1, tint(TRACK), INNER_RADIUS)
+            drawFill(graphics, width, reading.fill, fill, ::tint)
+            overflowFill?.let { if (reading.overflowFill > 0f) drawFill(graphics, width, reading.overflowFill, it, ::tint) }
+            if (!numbers.value) return
 
             val value = style.component(reading.value)
-            val overflow = reading.overflow?.takeIf { kind.overflow != null }?.let { style.component(" $it") }
+            val overflow = reading.overflow?.takeIf { overflowFill != null }?.let { style.component(" $it") }
             val valueWidth = font.width(value)
             val textWidth = valueWidth + (overflow?.let(font::width) ?: 0)
-            val text = fitStatusBarText(textWidth, ICON_WIDTH + 1, WIDTH - 1)
+            val text = fitStatusBarText(textWidth, ICON_WIDTH + 1, width - 1)
             pose.translate(text.x.toFloat(), 0f)
             pose.scale(text.scale, 1f)
             graphics.text(font, value, 0, 1, tint(TEXT), true)
-            if (overflow != null && kind.overflow != null) {
-                graphics.text(font, overflow, valueWidth, 1, tint(kind.overflow), true)
+            if (overflow != null && overflowFill != null) {
+                graphics.text(font, overflow, valueWidth, 1, tint(overflowFill), true)
             }
         } finally {
             pose.popMatrix()
         }
     }
 
-    private fun drawFill(graphics: GuiGraphicsExtractor, fraction: Float, color: Int, tint: (Int) -> Int) {
-        val inner = WIDTH - ICON_WIDTH - 2
-        val width = (inner * fraction).roundToInt()
-        if (width <= 0) return
+    private fun drawFill(graphics: GuiGraphicsExtractor, width: Int, fraction: Float, color: Int, tint: (Int) -> Int) {
+        val filled = ((width - ICON_WIDTH - 2) * fraction).roundToInt()
+        if (filled <= 0) return
         val left = ICON_WIDTH + 1
-        graphics.roundedFill(left, 1, left + width, HEIGHT - 1, tint(color), INNER_RADIUS)
+        graphics.roundedFill(left, 1, left + filled, HEIGHT - 1, tint(color), INNER_RADIUS)
         val lineLeft = left + 1
-        val lineRight = left + width - 1
+        val lineRight = left + filled - 1
         if (lineRight <= lineLeft) return
         graphics.fill(lineLeft, 1, lineRight, 2, tint(shade(color, 1.35f)))
         graphics.fill(lineLeft, HEIGHT - 2, lineRight, HEIGHT - 1, tint(shade(color, 0.7f)))

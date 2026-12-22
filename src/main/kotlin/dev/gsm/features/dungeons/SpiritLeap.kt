@@ -5,6 +5,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.EntityRenderCheck
 import dev.gsm.core.event.KeyPressEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
@@ -28,12 +29,14 @@ import dev.gsm.util.OverlayClick
 import dev.gsm.util.OverlayTarget
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
@@ -66,13 +69,19 @@ internal object SpiritLeap : Feature(
     private val keepVanilla = toggle("vanilla_menu", "Keep Vanilla Menu")
     private val showDoorOpener = toggle("door_opener", "Mark Last Door Opener", true, visibleWhen = { !keepVanilla.value })
     private val showRoomName = toggle("show_room_name", "Show Teammate Room", true, visibleWhen = { !keepVanilla.value })
+    private val showCallouts = toggle("show_callouts", "Show Teammate Callouts", visibleWhen = { !keepVanilla.value })
+        .describedAs("place from their last party message, like at ss")
     private val showLeapCounter = toggle("show_leap_counter", "Leap Counter HUD", true)
     private val leapCounterHud = hud("leap_counter_hud", "Leap Counter", HudBounds(x = 8f, y = 290f), listOf("Leaps: 6"), toggle = showLeapCounter)
     private val mapLeap = toggle("map_leap", "Click Teammates on the Map to Leap", true)
     private val layoutMode = dropdown("layout", "Layout", LeapLayout.entries.map { it.label }, LeapLayout.GRID.label, visibleWhen = { !keepVanilla.value })
+    private val menuScale = slider("menu_scale", "Menu Scale", 1.0, 0.5..2.0, visibleWhen = { !keepVanilla.value })
     private val sortMode = dropdown("sort", "Sort Order", LeapSort.entries.map { it.label }, LeapSort.CLASS.label)
     private val customOrder = text("custom_order", "Custom Order", "a b m h t", visibleWhen = { sortMode.value == LeapSort.CUSTOM.label })
         .describedAs("player names or classes in order")
+    private val hideAfterLeap = toggle("hide_after_leap", "Hide Teammates After Leap")
+        .describedAs("only the ones standing on top of you")
+    private val hideSeconds = slider("hide_seconds", "Hide Seconds", 2.0, 0.5..5.0, visibleWhen = { hideAfterLeap.value })
     private val slotKeys = (1..4).map { slot ->
         group("Keybinds") { keybind("slot_$slot", "Slot $slot", "key.keyboard.$slot") }
     }
@@ -84,6 +93,8 @@ internal object SpiritLeap : Feature(
     private val target = OverlayTarget()
     private var currentScreen: AbstractContainerScreen<*>? = null
     private val heads = DungeonSlotAnalysis { stack -> readHead(stack) }
+    private val callouts = LeapCallouts()
+    private val leapHide = LeapHide()
     private var doorOpener: String? = null
     private var leapsThisRun = 0
     private var run = -1
@@ -108,12 +119,16 @@ internal object SpiritLeap : Feature(
                 run = DungeonState.run
                 doorOpener = null
                 leapsThisRun = 0
+                callouts.clear()
             }
+            callouts.observe(event.plain, DungeonState.teammates.keys, nowMs())
             SpiritLeapLogic.doorOpener(event.plain)?.let { doorOpener = it }
             val leap = DungeonBossParser.parse(event.plain) as? DungeonBossMessage.Leap ?: return@listen
             leapsThisRun++
+            if (hideAfterLeap.value) leapHide.start(nowMs(), hideSeconds.value)
             if (announce.value) ClientFeedback.sendPartyChat(SpiritLeapLogic.leapMessage(announceMessage.value, leap.player))
         }
+        listen<EntityRenderCheck>(GsmMod.events, handler = ::hideTeammate)
         GsmMod.events.subscribe<WorldChangeEvent> { onDisable() }
         HudManager.registerLineHud(this, leapCounterHud, preview = { listOf(HudText.line("Leaps", "6", HudText.AQUA)) }) {
             if (leapsThisRun > 0) listOf(HudText.line("Leaps", leapsThisRun.toString(), HudText.AQUA)) else emptyList()
@@ -126,9 +141,18 @@ internal object SpiritLeap : Feature(
         heads.clear()
         doorOpener = null
         leapsThisRun = 0
+        callouts.clear()
+        leapHide.clear()
     }
 
-    fun announcesLeaps(): Boolean = enabled && announce.value
+    private fun hideTeammate(check: EntityRenderCheck) {
+        if (!hideAfterLeap.value) return
+        val teammate = check.entity as? Player ?: return
+        val self = Minecraft.getInstance().player ?: return
+        if (teammate !== self && leapHide.hides(teammate.gameProfile.name(), teammate.distanceToSqr(self), DungeonState.teammates.keys, nowMs())) {
+            check.hide()
+        }
+    }
 
     override fun covers(screen: AbstractContainerScreen<*>): Boolean =
         enabled && !keepVanilla.value && GsmMod.skyBlock.island == SkyBlockIsland.CATACOMBS && target.shows(screen) &&
@@ -138,7 +162,7 @@ internal object SpiritLeap : Feature(
         val targets = sortedTargets(screen)
         val marker = if (mapLeapActive(screen)) DungeonMap.teammateAt(screen.width, screen.height, mouseX.toDouble(), mouseY.toDouble()) else null
         val entry = if (marker != null) targets.firstOrNull { it.name.equals(marker, ignoreCase = true) }
-        else SpiritLeapLogic.tileAt(tiles(screen, targets.size), mouseX, mouseY)?.let(targets::getOrNull)
+        else board(screen, targets.size).tileAt(mouseX, mouseY)?.let(targets::getOrNull)
         return entry?.slot?.let { screen.menu.slots.getOrNull(it)?.item }
     }
 
@@ -188,10 +212,10 @@ internal object SpiritLeap : Feature(
         return SpiritLeapLogic.sort(targets, LeapSort.fromLabel(sortMode.value), customOrder.value)
     }
 
-    private fun tiles(screen: AbstractContainerScreen<*>, count: Int): List<LeapTile> {
+    private fun board(screen: AbstractContainerScreen<*>, count: Int): LeapBoard {
         val top = ContainerOverlays.MARGIN
         val area = LeapArea(0, top, screen.width, screen.height - top)
-        return SpiritLeapLogic.layout(count, LeapLayout.fromLabel(layoutMode.value), area)
+        return SpiritLeapLogic.board(count, LeapLayout.fromLabel(layoutMode.value), area, menuScale.value.toFloat())
     }
 
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
@@ -201,11 +225,19 @@ internal object SpiritLeap : Feature(
             graphics.centeredText(Minecraft.getInstance().font, "no teammates", screen.width / 2, screen.height / 2, UiTheme.muted)
             return
         }
-        val tiles = tiles(screen, targets.size)
+        val board = board(screen, targets.size)
+        val hovered = board.tileAt(mouseX, mouseY)
         val compact = LeapLayout.fromLabel(layoutMode.value) == LeapLayout.LIST
-        targets.forEachIndexed { index, entry ->
-            val stack = entry.slot?.let { screen.menu.slots.getOrNull(it)?.item } ?: ItemStack.EMPTY
-            drawTile(graphics, tiles[index], entry, stack, slotKeys.getOrNull(index)?.value, tiles[index].contains(mouseX, mouseY), compact)
+        val pose = graphics.pose()
+        pose.pushMatrix()
+        try {
+            pose.scale(board.scale, board.scale)
+            targets.forEachIndexed { index, entry ->
+                val stack = entry.slot?.let { screen.menu.slots.getOrNull(it)?.item } ?: ItemStack.EMPTY
+                drawTile(graphics, board.tiles[index], entry, stack, slotKeys.getOrNull(index)?.value, index == hovered, compact)
+            }
+        } finally {
+            pose.popMatrix()
         }
     }
 
@@ -235,11 +267,11 @@ internal object SpiritLeap : Feature(
         val keyLabel = key?.takeIf(String::isNotEmpty)?.let(InputUtil::displayName).orEmpty()
         val keyWidth = if (keyLabel.isEmpty()) 0 else font.width(keyLabel) + 6
         val baseDetail = leapDetail(entry, doorOpener.takeIf { showDoorOpener.value }, compact)
-        val roomName = if (showRoomName.value && entry.canLeap) DungeonMap.teammateRoom(entry.name) else null
+        val place = if (entry.canLeap) teammatePlace(entry.name) else null
         val detail = when {
-            roomName == null -> baseDetail
-            baseDetail.isEmpty() -> roomName
-            else -> "$baseDetail, $roomName"
+            place == null -> baseDetail
+            baseDetail.isEmpty() -> place
+            else -> "$baseDetail, $place"
         }
         val detailWidth = if (compact && detail.isNotEmpty()) font.width(detail) + 6 else 0
         val nameWidth = (right - 6 - keyWidth - detailWidth - textX).coerceAtLeast(0)
@@ -256,10 +288,14 @@ internal object SpiritLeap : Feature(
         }
     }
 
+    private fun teammatePlace(name: String): String? =
+        (if (showCallouts.value) callouts.place(name, nowMs()) else null)
+            ?: if (showRoomName.value) DungeonMap.teammateRoom(name) else null
+
     private fun click(screen: AbstractContainerScreen<*>, click: OverlayClick) {
         if (click.button != OverlayButton.LEFT) return
         val targets = sortedTargets(screen)
-        val index = SpiritLeapLogic.tileAt(tiles(screen, targets.size), click.x, click.y) ?: return
+        val index = board(screen, targets.size).tileAt(click.x, click.y) ?: return
         leap(screen, targets[index])
     }
 
@@ -267,7 +303,7 @@ internal object SpiritLeap : Feature(
         if (event.consumed || ContainerSearch.screenTakesText()) return
         val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return
         if (!SpiritLeapLogic.isLeapMenu(screen.title.string) || screen.chestSlots().isEmpty()) return
-        val pressed = InputConstants.getKey(event.key).takeUnless { it == InputConstants.UNKNOWN }?.name ?: return
+        val pressed = InputUtil.input(event.key).takeUnless { it == InputConstants.UNKNOWN }?.name ?: return
         val index = SpiritLeapLogic.keyIndex(slotKeys.map { it.value }, pressed)
         if (index != null) {
             event.consume()

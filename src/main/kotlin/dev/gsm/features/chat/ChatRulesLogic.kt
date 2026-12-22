@@ -1,8 +1,11 @@
 package dev.gsm.features.chat
 
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.DeadlineRegex
 import dev.gsm.util.TimedMatch
 import dev.gsm.util.stripFormatting
+import java.util.regex.PatternSyntaxException
+import kotlin.math.roundToInt
 
 internal object ChatRulesLogic {
     sealed interface Action {
@@ -10,15 +13,37 @@ internal object ChatRulesLogic {
         data class Replace(val text: String) : Action
     }
 
-    data class Rule(val pattern: Regex, val replacement: String?)
+    class Rule(val source: ChatRule, val pattern: Regex?, val text: String?) {
+        private val needle = when (source.mode) {
+            RuleMatch.STARTS_WITH -> source.match.trimStart()
+            RuleMatch.EXACT -> source.match.trim()
+            else -> source.match
+        }
+
+        internal fun test(clean: String): TimedMatch {
+            val ignoreCase = !source.matchCase
+            val matched = when (source.mode) {
+                RuleMatch.CONTAINS -> clean.contains(needle, ignoreCase)
+                RuleMatch.STARTS_WITH -> clean.startsWith(needle, ignoreCase)
+                RuleMatch.EXACT -> clean.equals(needle, ignoreCase)
+                RuleMatch.REGEX -> return match(checkNotNull(pattern), clean)
+            }
+            return if (matched) TimedMatch.MATCHED else TimedMatch.NOT_MATCHED
+        }
+    }
 
     data class Outcome(val action: Action?, val timedOut: List<Rule>)
 
-    data class NotificationInput(val pattern: String, val regex: Boolean, val title: String, val sound: Boolean)
+    data class AlertOutcome(val matched: List<Rule>, val timedOut: List<Rule>)
 
-    data class Notification(val pattern: Regex, val title: String, val sound: Boolean)
-
-    data class NotificationOutcome(val matched: List<Notification>, val timedOut: List<Notification>)
+    sealed interface Preview {
+        data object NoMatch : Preview
+        data object TooSlow : Preview
+        data object Hidden : Preview
+        data class Replaced(val text: String) : Preview
+        data class Alerted(val title: String, val sound: Boolean) : Preview
+        data class Invalid(val reason: String) : Preview
+    }
 
     enum class AlertSound { NOTIFICATION, MENTION }
 
@@ -28,25 +53,29 @@ internal object ChatRulesLogic {
 
     private const val MAX_MATCH_LENGTH = 1024
     private const val MATCH_TIMEOUT_NANOS = 5_000_000L
+    private const val LINE_TINT_ALPHA = 0x40
 
     private val colorCode = Regex("""&([0-9a-fk-or])""", RegexOption.IGNORE_CASE)
     private val groupRef = Regex("""\\\$|\$(\d+)""")
 
-    fun compile(pattern: String, replacement: String): Rule? {
-        if (pattern.isBlank()) return null
-        val text = replacement.trim().takeIf(String::isNotEmpty)?.let { colorCode.replace(it, "§\$1") }
-        return Rule(Regex(pattern), text)
+    fun compile(rule: ChatRule): Rule? {
+        if (rule.match.isBlank()) return null
+        val pattern = when {
+            rule.mode != RuleMatch.REGEX -> null
+            rule.matchCase -> Regex(rule.match)
+            else -> Regex(rule.match, RegexOption.IGNORE_CASE)
+        }
+        val typed = rule.text.trim().ifEmpty { rule.match.trim().takeIf { rule.action == RuleAction.ALERT } }
+        return Rule(rule, pattern, typed?.let { colorCode.replace(it, "§\$1") })
     }
 
     fun apply(line: String, rules: List<Rule>): Outcome {
-        val clean = stripFormatting(line).trim().take(MAX_MATCH_LENGTH)
+        val clean = clean(line)
         val timedOut = mutableListOf<Rule>()
         for (rule in rules) {
-            when (match(rule.pattern, clean)) {
-                TimedMatch.MATCHED -> {
-                    val action = rule.replacement?.let { Action.Replace(expandReplacement(rule.pattern, clean, it)) } ?: Action.Hide
-                    return Outcome(action, timedOut)
-                }
+            if (rule.source.action == RuleAction.ALERT) continue
+            when (rule.test(clean)) {
+                TimedMatch.MATCHED -> return Outcome(action(rule, clean), timedOut)
                 TimedMatch.NOT_MATCHED -> Unit
                 TimedMatch.TIMED_OUT -> timedOut += rule
             }
@@ -54,27 +83,51 @@ internal object ChatRulesLogic {
         return Outcome(null, timedOut)
     }
 
-    fun compileNotification(input: NotificationInput): Notification? {
-        val pattern = input.pattern.trim()
-        if (pattern.isEmpty()) return null
-        val compiled = if (input.regex) Regex(pattern) else Regex(Regex.escape(pattern), RegexOption.IGNORE_CASE)
-        val title = input.title.trim().ifEmpty { pattern }
-        return Notification(compiled, colorCode.replace(title, "§\$1"), input.sound)
-    }
-
-    fun notify(line: String, notifications: List<Notification>): NotificationOutcome {
-        if (notifications.isEmpty()) return NotificationOutcome(emptyList(), emptyList())
-        val clean = stripFormatting(line).trim().take(MAX_MATCH_LENGTH)
-        val matched = mutableListOf<Notification>()
-        val timedOut = mutableListOf<Notification>()
-        for (notification in notifications) {
-            when (match(notification.pattern, clean)) {
-                TimedMatch.MATCHED -> matched += notification
+    fun alerts(line: String, rules: List<Rule>): AlertOutcome {
+        if (rules.isEmpty()) return AlertOutcome(emptyList(), emptyList())
+        val clean = clean(line)
+        val matched = mutableListOf<Rule>()
+        val timedOut = mutableListOf<Rule>()
+        for (rule in rules) {
+            if (rule.source.action != RuleAction.ALERT) continue
+            when (rule.test(clean)) {
+                TimedMatch.MATCHED -> matched += rule
                 TimedMatch.NOT_MATCHED -> Unit
-                TimedMatch.TIMED_OUT -> timedOut += notification
+                TimedMatch.TIMED_OUT -> timedOut += rule
             }
         }
-        return NotificationOutcome(matched, timedOut)
+        return AlertOutcome(matched, timedOut)
+    }
+
+    fun preview(rule: ChatRule, sample: String): Preview {
+        val compiled = try {
+            compile(rule) ?: return Preview.NoMatch
+        } catch (error: PatternSyntaxException) {
+            return Preview.Invalid(error.description)
+        }
+        val clean = clean(sample)
+        return when (compiled.test(clean)) {
+            TimedMatch.NOT_MATCHED -> Preview.NoMatch
+            TimedMatch.TIMED_OUT -> Preview.TooSlow
+            TimedMatch.MATCHED ->
+                if (rule.action == RuleAction.ALERT) Preview.Alerted(compiled.text.orEmpty(), rule.sound)
+                else when (val action = action(compiled, clean)) {
+                    Action.Hide -> Preview.Hidden
+                    is Action.Replace -> Preview.Replaced(action.text)
+                }
+        }
+    }
+
+    fun lineTint(color: Int, alpha: Float): Int {
+        val opacity = (LINE_TINT_ALPHA * alpha.coerceIn(0f, 1f)).roundToInt()
+        return if (opacity == 0) 0 else ColorUtil.withAlpha(color, opacity)
+    }
+
+    private fun clean(line: String): String = stripFormatting(line).trim().take(MAX_MATCH_LENGTH)
+
+    private fun action(rule: Rule, clean: String): Action {
+        val text = rule.text?.takeIf { rule.source.action == RuleAction.REPLACE } ?: return Action.Hide
+        return Action.Replace(rule.pattern?.let { expandReplacement(it, clean, text) } ?: text)
     }
 
     private fun expandReplacement(pattern: Regex, clean: String, replacement: String): String {
@@ -98,14 +151,14 @@ internal class ChatAlerts {
 
     private var notified: NotifiedLine? = null
 
-    fun received(line: String, matched: List<ChatRulesLogic.Notification>): ChatRulesLogic.Alert? {
+    fun received(line: String, matched: List<ChatRulesLogic.Rule>): ChatRulesLogic.Alert? {
         val first = matched.firstOrNull()
         if (first == null) {
             notified = null
             return null
         }
-        val sound = ChatRulesLogic.AlertSound.NOTIFICATION.takeIf { matched.any(ChatRulesLogic.Notification::sound) }
-        val alert = ChatRulesLogic.Alert(first.title, popup = null, sound)
+        val sound = ChatRulesLogic.AlertSound.NOTIFICATION.takeIf { matched.any { it.source.sound } }
+        val alert = ChatRulesLogic.Alert(first.text, popup = null, sound)
         notified = NotifiedLine(stripFormatting(line), alert)
         return alert
     }

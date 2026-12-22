@@ -1,6 +1,13 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.core.skyblock.ActionbarParser
+import dev.gsm.ui.skija.UiTheme
+import dev.gsm.util.ColorUtil
+
+private val backgroundOpacity = 0.2..0.95
+
+internal fun dungeonMapBackground(opacity: Double): Int =
+    ColorUtil.withAlpha(UiTheme.popup, opacity.coerceIn(backgroundOpacity).toFloat())
 
 internal data class MapRoomIdentity(val name: String, val maxSecrets: Int)
 

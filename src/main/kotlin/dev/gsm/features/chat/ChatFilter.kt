@@ -31,7 +31,12 @@ internal object ChatFilter : Feature(
     val stackRepeats = group("Repeats") {
         toggle("stack_duplicates", "Stack Repeats with a Count") { hideRepeats.value }
     }
+    private val consecutiveOnly = group("Repeats") {
+        toggle("consecutive_only", "Consecutive Only") { hideRepeats.value && stackRepeats.value }
+    }.describedAs("only stacks a message right after itself")
     private val duplicates = ChatDuplicateFilter()
+
+    val stacksConsecutiveOnly: Boolean get() = consecutiveOnly.value
 
     val stacksRepeats: Boolean
         get() = enabled && hideRepeats.value && stackRepeats.value

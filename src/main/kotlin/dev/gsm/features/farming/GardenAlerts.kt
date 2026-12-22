@@ -77,7 +77,7 @@ internal object GardenAlerts : Feature(
         val previous = lastVisitorCount
         val capacity = GardenSuiteLogic.VISITOR_CAPACITY
         if (visitorFullAlert.value && previous != null && previous < capacity && count >= capacity) {
-            PopupManager.toast("Visitor Arrived", "Visitor queue is full ($count/$capacity)")
+            PopupManager.toast("Visitor queue full", "$count/$capacity")
         }
         lastVisitorCount = count
     }
@@ -85,7 +85,7 @@ internal object GardenAlerts : Feature(
     private fun observeComposter(composter: GardenSuiteLogic.Composter) {
         val shortage = composterEmpty.update(composter)
         if (composterEmptyAlert.value && shortage != null) {
-            PopupManager.toast("Composter Empty", shortage, HudText.RED)
+            PopupManager.toast("Composter empty", shortage, HudText.RED)
         }
         val levels = mapOf(
             ComposterLowWatch.Resource.ORGANIC_MATTER to ComposterLogic.amount(composter.organicMatter),
@@ -106,7 +106,7 @@ internal object GardenAlerts : Feature(
         val current = GardenSuiteLogic.jacobContest(lines)
         contest = current
         if (contestStartedAlert.value && sidebarSeen && previous == null && current != null) {
-            PopupManager.banner("Jacob's Contest Started", current.crop.displayName)
+            PopupManager.banner("Jacob's contest started", current.crop.displayName)
         }
         sidebarSeen = true
     }

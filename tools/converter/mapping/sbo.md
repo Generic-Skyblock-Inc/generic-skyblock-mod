@@ -5,7 +5,9 @@ Files read: `config/sbo/config.jsonc` (settings), `overlayData.json` (hud positi
 194 settings in the current config, 46 feed gsm, the rest have no gsm equivalent.
 
 How SBO's own rules are read:
-- a sub listed in `sbo:disabledSubs` counts its on/off settings as off and its keys as unbound, same as SBO
+- a sub listed in `sbo:disabledSubs` counts its on/off settings as off and its keys as unbound, same as SBO. the sub names follow the config version: up to 3 the old categories, from 4 on the sorted ones (Chat, Tools, and Spade until 8)
+- presets in `config/sbo/configs/` are known files but give nothing, only `config.jsonc` is the live config
+- with several `config/sbo/<uuid>/` folders the hud positions of all of them are read and the last one wins. the files dont say which account is the current one, so this is left as it is
 - old ids are renamed first (`dianaBurrowGuess`, `dianaBurrowDetect`, `guessColor`, the four old hide message switches)
 - only on/off settings can be turned off in SBO. dropdowns (loot and mob tracker), lists (hide messages) and numbers (spawn title times) stay as they are in SBO
 
@@ -17,7 +19,8 @@ How SBO's own rules are read:
 - Close Burrow Detection (closeBurrowDetection): mapped -> diana.burrow_waypoints, newly mapped -> diana
 - Avoid Dead Mob Hitbox (avoidDeadMobHitbox): not mapped: no equivalent
 - Show Arrow Sub Guesses, Show Text On Sub Guess: not mapped: gsm shows one arrow guess
-- Show Title When Chain Ends (showTitleWhenChainEnds): mapped -> diana.use_spade_reminder
+- Spade Titles (spadeTitles): switch above the two titles below, off -> diana.burrows[Use Spade Reminder] off
+- Show Title When Chain Ends (showTitleWhenChainEnds): mapped -> diana.burrows[Use Spade Reminder]. off is carried over too, gsm has it on by default
   - Chain End Title Distance (chainEndTitleDistance): not mapped: fixed at 90 blocks in gsm
 - Show Title When Failure (showTitleWhenFailure): newly mapped -> diana.use_spade_reminder, only when the chain end title is on too. gsm's reminder covers both and has one switch, so failure only stays in SBO
 - Highlight Chain Ends, Chain End Color, Show Chain Step: not mapped: no equivalent
@@ -61,7 +64,7 @@ How SBO's own rules are read:
 - HP Alert, Sound HP Alert: not mapped: no equivalent
 - No Shuriken Overlay, Mobs to Check: not mapped: gsm's shuriken highlight is for sea creatures
 - Mythos Mob Infos (mythosMobHp): not mapped: no mob hp overlay
-- Spawn Title, Fade In, Stay, Fade Out (rareMobTitleFadeInTime, rareMobTitleStayTime, rareMobTitleFadeOutTime): newly mapped -> diana.inquisitor_alert, off when all three are 0. numbers, so SBO's title cant be turned off
+- Spawn Title, Fade In, Stay, Fade Out (rareMobTitleFadeInTime, rareMobTitleStayTime, rareMobTitleFadeOutTime): newly mapped -> diana.rare_mobs[Popup], off when all three are 0 or when Spawn Title (rareMobSpawnTitle) is off. off is carried over too, gsm has it on by default. numbers, so SBO's title cant be turned off
 - Spawn Messages (announceInqText, announceMantiText, announceKingText, announceSphinxText): not mapped: gsm sends no chat on its own
 - Mob Kill Time Message, Send Message On Cocoon, Show Title On Cocoon: not mapped: no equivalent (slayer.cocoon_alert is for slayer bosses)
 - Sphinx Solver (sphinxSolver): mapped -> diana.sphinx_answer, newly mapped -> diana. gsm prints the answer, it doesnt click
@@ -87,14 +90,17 @@ How SBO's own rules are read:
 
 - Toggle Everything Off (toggleEverythingOff): not mapped: a pause switch, the saved settings are imported as they are
 - Disable All New Settings: not mapped: SBO only
-- Bobber Overlay (bobberOverlay): mapped -> fishing_extras. gsm's Bobbin' Time hud counts the same bobbers but only shows while fishing with the enchant
+- Bobber Overlay (bobberOverlay): mapped -> fishing_extras, fishing_extras.extras with only Bobbin' Time, the other extras go off. gsm's Bobbin' Time hud counts the same bobbers but only shows while fishing with the enchant
 - Legion Overlay (legionOverlay): not mapped: no legion counter
 - Pickup Log Overlay (pickuplogOverlay): mapped -> item_pickup_log
 - Hide Messages (hideMessages): mapped -> chat_filter, chat_filter.hide
-  - diana -> Ability cooldowns, warping, blocks in the way (the arrow hint, no burrow found and burrow defenders lines have no gsm option)
+  - diana (until config version 5) -> Ability cooldowns, warping, blocks in the way (the arrow hint, no burrow found and burrow defenders lines have no gsm option)
+  - spade -> Ability cooldowns, blocks in the way, as picked in Spade Messages (hideSpadeMessages). arrow hint and no burrow found have no gsm option
+  - warping -> warping
+  - burrows with Mob dug picked in Burrow Messages (hideBurrowMessages) -> diana.hide[Common Mob Dig Messages]. burrow dug and burrow defenders have no gsm option
   - autopet -> Autopet, implosion -> ability hit counts, sacks -> sack changes
   - kill_combo: newly mapped -> Kill combos
-  - lootshare, charm, cocoon: not mapped: no gsm option
+  - burrow_loot, sphinx, lootshare, charm, cocoon, mob_tp: not mapped: no gsm option
 - Assume Muted: not mapped: no equivalent
 - Phoenix Announcer: not mapped: no equivalent
 - Fast AOTV, Delay, Tick Jitter, Everywhere: not mapped: auto clicker

@@ -9,6 +9,15 @@ internal enum class StatusBarKind(val id: String, val label: String, val icon: S
     EXPERIENCE("experience", "Experience", "✪", 0xFF7FE33F.toInt(), null),
     SPEED("speed", "Speed", "✦", 0xFFE6E6E6.toInt(), null),
     AIR("air", "Air", "❍", 0xFF7CC8FA.toInt(), null),
+    VITALITY("vitality", "Vitality", "♨", 0xFFE07B39.toInt(), null),
+}
+
+internal enum class VanillaBar(val label: String) {
+    HEARTS("Hearts"),
+    HUNGER("Hunger"),
+    ARMOR("Armor"),
+    AIR("Air"),
+    EXPERIENCE("Experience"),
 }
 
 internal data class StatusBarReading(val fill: Float, val overflowFill: Float, val value: String, val overflow: String?) {
@@ -39,6 +48,16 @@ internal object StatusBarsLogic {
     fun defense(defense: Int): StatusBarReading? {
         if (defense < 0) return null
         return StatusBarReading(defense / (defense + DEFENSE_HALF_POINT), 0f, "$defense", null)
+    }
+
+    fun vitality(vitality: Int, max: Int): StatusBarReading? {
+        if (max <= 0 || vitality < 0) return null
+        return StatusBarReading(ratio(vitality, max), 0f, "$vitality/$max", null)
+    }
+
+    fun effectiveHealth(health: Int, defense: Int): Long? {
+        if (health < 0 || defense < 0) return null
+        return health.toLong() * (DEFENSE_HALF_POINT.toLong() + defense) / DEFENSE_HALF_POINT.toLong()
     }
 
     fun experience(level: Int, progress: Float): StatusBarReading =

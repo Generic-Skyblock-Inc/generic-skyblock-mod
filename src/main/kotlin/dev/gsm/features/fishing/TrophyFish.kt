@@ -253,7 +253,7 @@ internal object TrophyFish : Feature(
         val amount = active?.record(catch)?.also { save() }
         val alerted = when {
             discoveryAlert.value && amount == 1 -> {
-                ClientFeedback.sendTitle("new trophy fish", name, ChatFormatting.GOLD)
+                ClientFeedback.sendTitle("New trophy fish", name, ChatFormatting.GOLD)
                 ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
                 true
             }

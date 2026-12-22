@@ -170,11 +170,14 @@ internal object BazaarOrderTrackerLogic {
         ))
     }
 
-    fun alertText(order: Order, quote: BazaarPrice? = null): String {
-        val verb = if (order.type == OrderType.BUY) "buy order outbid" else "sell offer undercut"
+    fun alertText(order: Order, quote: BazaarPrice? = null): String = "${alertTitle(order)}: ${alertDetail(order, quote)}"
+
+    fun alertTitle(order: Order): String = if (order.type == OrderType.BUY) "buy order outbid" else "sell offer undercut"
+
+    fun alertDetail(order: Order, quote: BazaarPrice? = null): String {
         val market = competingPrice(order.type, quote)
         val delta = if (market != null) " (${formatPrice(order.pricePerUnit)} -> ${formatPrice(market)})" else ""
-        return "$verb: ${order.product}$delta"
+        return "${order.product}$delta"
     }
 
     private fun formatPrice(price: Double): String = if (price >= 10_000.0) formatCoins(price) else

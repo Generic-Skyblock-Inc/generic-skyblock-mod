@@ -19,7 +19,7 @@ internal object Ragnarock : Feature(
     init {
         RagnarockCast.trackWhile { enabled && buffPopup.value }
         RagnarockCast.onBuff {
-            if (enabled && buffPopup.value) PopupManager.toast("Ragnarock Active", "10.0s Strength Buff")
+            if (enabled && buffPopup.value) PopupManager.toast("Ragnarock active", "10s strength buff")
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (cancelPopup.value && GsmMod.skyBlock.inSkyBlock && RagnarockCast.cancelledInChat(event)) {

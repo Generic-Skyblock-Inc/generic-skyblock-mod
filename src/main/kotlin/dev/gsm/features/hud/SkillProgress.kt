@@ -8,11 +8,19 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.skyblock.ActionbarParser
+import dev.gsm.features.general.profileviewer.ProfileIcons
+import dev.gsm.features.general.profileviewer.Skill
+import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudRect
+import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.ColorUtil
 import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.formatCoins
@@ -20,6 +28,12 @@ import dev.gsm.util.formatShortDuration
 import dev.gsm.util.hourlyRate
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.network.chat.Component
+import net.minecraft.util.ARGB
+import net.minecraft.world.item.ItemStack
+import java.util.EnumMap
 import java.util.Locale
 
 @GsmFeature
@@ -29,9 +43,18 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
         listOf("mining 45.2%", "xp/h: 1.2M", "level up: 14m", "session: 120K"), toggle = showHud)
     private val showEta = group("Display") { toggle("show_eta", "Show Time to Level", true, visibleWhen = { showHud.value }) }
     private val showSession = group("Display") { toggle("show_session", "Show Session XP", true, visibleWhen = { showHud.value }) }
+    private val showIcon = group("Display") { toggle("show_icon", "Skill Icon", visibleWhen = { showHud.value }) }
+    private val skillColor = group("Display") {
+        color("skill_color", "Skill Color", HudText.DARK_AQUA, visibleWhen = { showHud.value }, alpha = false)
+    }
+    private val hideAfter = group("Display") {
+        stepper("hide_after", "Hide After", DEFAULT_HIDE_SECONDS, 5.0..300.0, 5.0, visibleWhen = { showHud.value }) { "${it.toInt()}s" }
+    }
+    private val hideInActionBar = group("Action Bar") { toggle("hide_action_bar_xp", "Hide Skill XP") }
     private val skyBlockXpInChat = group("SkyBlock XP") { toggle("skyblock_xp_chat", "SkyBlock XP in Chat", true) }
     private val tracker = SkillRateTracker(IDLE_MS)
     private val skyBlockXp = SkyBlockXpRelay(SKYBLOCK_XP_REPEAT_MS)
+    private val icons = EnumMap<Skill, ItemStack>(Skill::class.java)
 
     init {
         action("reset", "Reset Session") { tracker.reset() }
@@ -44,14 +67,62 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
             }
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { tracker.reset() }
-        HudManager.registerLineHud(this, display, preview = ::previewLines) {
-            if (!GsmMod.skyBlock.inSkyBlock) return@registerLineHud emptyList()
-            val skill = tracker.activeLatest(nowMs()) ?: return@registerLineHud emptyList()
-            lines(skill)
+        HudManager.registerCustomHud(this, display) { preview ->
+            if (preview) return@registerCustomHud content(PREVIEW_SKILL.label, previewLines())
+            if (!GsmMod.skyBlock.inSkyBlock) return@registerCustomHud null
+            tracker.activeLatest(nowMs(), (hideAfter.value * 1000).toLong())?.let { content(it.skill, lines(it)) }
         }
     }
 
     override fun onDisable() = tracker.reset()
+
+    @JvmStatic
+    fun withoutSkillXp(message: Component): Component {
+        if (!enabled || !hideInActionBar.value || !GsmMod.skyBlock.inSkyBlock) return message
+        return message.withoutSegments(SkillXpParser::isSkillXp)
+    }
+
+    private fun content(skillName: String, lines: List<HudLine>): HudContent {
+        val skill = Skill.entries.firstOrNull { it.label == skillName }
+        if (!showIcon.value || skill == null) return HudContent(lines)
+        val icon = icons.getOrPut(skill) { ProfileIcons.skill(skill, null) }
+        val font = Minecraft.getInstance().font
+        val style = HudManager.style()
+        val textWidth = lines.maxOf { line -> line.spans.sumOf { font.width(style.component(it.text)) } }
+        val textHeight = lines.size * HudText.LINE_HEIGHT - 1
+        val size = HudSize(
+            (TEXT_LEFT + textWidth + HudText.PADDING).toFloat(), (maxOf(textHeight, ICON_SIZE) + HudText.PADDING * 2).toFloat(),
+        )
+        return HudContent(lines, size) { graphics, rect, scale, dimmed -> drawWithIcon(graphics, rect, scale, dimmed, icon, lines, size) }
+    }
+
+    private fun drawWithIcon(
+        graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, dimmed: Boolean, icon: ItemStack, lines: List<HudLine>, size: HudSize,
+    ) {
+        val font = Minecraft.getInstance().font
+        val style = HudManager.style()
+        val height = size.height.toInt()
+        val pose = graphics.pose()
+        pose.pushMatrix()
+        try {
+            pose.translate(rect.x, rect.y)
+            pose.scale(scale, scale)
+            if (!dimmed) graphics.roundedFill(0, 0, size.width.toInt(), height, style.background)
+            graphics.item(icon, HudText.PADDING, (height - ICON_SIZE) / 2)
+            val top = (height - (lines.size * HudText.LINE_HEIGHT - 1)) / 2
+            lines.forEachIndexed { index, line ->
+                var x = TEXT_LEFT
+                for (span in line.spans) {
+                    val text = style.component(span.text)
+                    val color = if (dimmed) ColorUtil.withAlpha(span.color, DIMMED_ALPHA) else span.color
+                    graphics.text(font, text, x, top + index * HudText.LINE_HEIGHT, color, style.shadow)
+                    x += font.width(text)
+                }
+            }
+        } finally {
+            pose.popMatrix()
+        }
+    }
 
     private fun lines(skill: SkillRateTracker.Session): List<HudLine> = buildList {
         add(skillLine(skill.skill.lowercase(Locale.ROOT), skill.progressPercent?.let(::formatPercent)))
@@ -61,14 +132,14 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
     }
 
     private fun previewLines(): List<HudLine> = listOf(
-        skillLine("mining", "45.2%"),
+        skillLine(PREVIEW_SKILL.label.lowercase(Locale.ROOT), "45.2%"),
         rateLine("1.2M"),
         levelUpLine("14m"),
         HudText.line("session", "120K"),
     )
 
     private fun skillLine(name: String, percent: String?): HudLine = HudLine(listOfNotNull(
-        HudSpan(name, SKILL_COLOR),
+        HudSpan(name, ARGB.opaque(skillColor.value)),
         percent?.let { HudSpan(" $it", HudText.VALUE) },
     ))
 
@@ -85,7 +156,11 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
     }
 
     private const val IDLE_MS = 60_000L
-    private const val SKILL_COLOR = 0xFF00AAAA.toInt()
+    private const val DEFAULT_HIDE_SECONDS = 60.0
+    private const val ICON_SIZE = 16
+    private const val TEXT_LEFT = HudText.PADDING * 2 + ICON_SIZE
+    private const val DIMMED_ALPHA = 0x55
+    private val PREVIEW_SKILL = Skill.MINING
     private const val SKYBLOCK_XP_REPEAT_MS = 5_000L
 }
 
@@ -98,6 +173,8 @@ internal object SkillXpParser {
     private val gain = Regex(
         """\+([\d,.]+) ([A-Z][a-z]+(?: [A-Z][a-z]+)?) \((?:([\d,.]+)/([\d,.]+[kKmMbB]?)|([\d,.]+)%)\)""",
     )
+
+    fun isSkillXp(segment: String): Boolean = gain.matches(stripFormatting(segment).trim())
 
     fun parse(actionbar: String): Gain? {
         val match = gain.find(stripFormatting(actionbar)) ?: return null
@@ -160,7 +237,7 @@ internal class SkillRateTracker(private val idleMs: Long) {
     var latest: Session? = null
         private set
 
-    fun activeLatest(now: Long): Session? = latest?.takeIf { it.isActive(now, idleMs) }
+    fun activeLatest(now: Long, shownMs: Long = idleMs): Session? = latest?.takeIf { it.isActive(now, shownMs) }
 
     fun record(gain: SkillXpParser.Gain, now: Long) {
         val session = sessions.getOrPut(gain.skill) { Session(gain.skill) }

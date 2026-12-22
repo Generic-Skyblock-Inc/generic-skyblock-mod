@@ -128,7 +128,7 @@ internal class SlayerQuest(
         val progress = quest.progress?.let(SlayerQuestLogic::progress) ?: return
         spawnEstimate.update(progress)
         if (spawnSoon.update(progress, bossSoonPercent.value / 100.0) && bossSoonAlert()) {
-            ClientFeedback.sendTitle("boss spawning soon", quest.boss, stay = 30)
+            ClientFeedback.sendTitle("Boss spawning soon", quest.boss, stay = 30)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
         }
     }
@@ -142,7 +142,7 @@ internal class SlayerQuest(
     private fun onKill() {
         val boss = tracker.quest?.boss ?: lastQuestBoss ?: return
         if (tracker.bossCocooned && cocoonAlert()) {
-            ClientFeedback.sendTitle("boss cocooned", "hatches in 5s", stay = 30)
+            ClientFeedback.sendTitle("Boss cocooned", "hatches in 5s", stay = 30)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 1.6f)
         }
         val killMs = tracker.lastKill

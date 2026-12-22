@@ -30,10 +30,10 @@ internal object PopupAlerts : Feature(
 
     private var previewIndex = 0
     private val previewToasts = listOf(
-        Triple("visitor arrived", "visitor queue is full (5/5)", 0xFF4A8CF7.toInt()),
-        Triple("rare drop", "hyperion, est. 1.4b coins", 0xFFFFAA00.toInt()),
-        Triple("boss slain", "ttk: 14.2s", 0xFF55FF55.toInt()),
-        Triple("composter empty", "organic matter and fuel low", 0xFFFF5555.toInt()),
+        Triple("visitor arrived", "queue is full (5/5)", 0xFF4A8CF7.toInt()),
+        Triple("rare drop", "Hyperion, 1.4b coins", 0xFFFFAA00.toInt()),
+        Triple("boss slain", "ttk 14.2s", 0xFF55FF55.toInt()),
+        Triple("composter empty", "organic matter low", 0xFFFF5555.toInt()),
     )
 
     val toastsEnabled = group("Toasts") { toggle("toasts_enabled", "Toasts", true) }

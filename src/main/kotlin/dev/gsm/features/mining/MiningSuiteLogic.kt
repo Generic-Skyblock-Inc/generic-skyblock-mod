@@ -435,15 +435,15 @@ internal object MiningSuiteLogic {
                 return MiningAnnouncement(eventLabel(name), status.lowercase())
             }
             eventUpcoming.matchEntire(line)?.let {
-                return MiningAnnouncement(eventLabel(it.groupValues[1]), "Starts in ${it.groupValues[2]}")
+                return MiningAnnouncement(eventLabel(it.groupValues[1]), "starts in ${it.groupValues[2]}")
             }
             betterTogetherActive.matchEntire(line)?.let {
-                return MiningAnnouncement("Better Together", "Active for ${it.groupValues[1]}")
+                return MiningAnnouncement("Better Together", "active for ${it.groupValues[1]}")
             }
             val perk = mayhemOtherBuffs[line] ?: mayhemStat.matchEntire(line)?.groupValues?.get(1)?.lowercase()
             if (perk != null) return MiningAnnouncement("mineshaft mayhem", perk)
             corpseLoot.matchEntire(line)?.let {
-                return MiningAnnouncement("Corpse Loot", it.groupValues[1].lowercase().replaceFirstChar(Char::titlecase))
+                return MiningAnnouncement("Corpse loot", it.groupValues[1].lowercase().replaceFirstChar(Char::titlecase))
             }
         }
         return null

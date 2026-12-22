@@ -69,6 +69,9 @@ internal class PetWheelScreen(
         return true
     }
 
+    override fun mouseReleased(event: MouseButtonEvent): Boolean =
+        InputUtil.mouseKey(event.buttonInfo())?.let(::keyReleased) ?: super.mouseReleased(event)
+
     private fun segment(x: Double, y: Double) =
         PetWheelGeometry.atCursor(x, y, centerX, centerY, pets.size, DEADZONE)
 

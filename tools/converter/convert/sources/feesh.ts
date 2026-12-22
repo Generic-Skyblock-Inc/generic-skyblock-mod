@@ -25,6 +25,8 @@ const r = (from: string, to: string, convert?: Convert, when?: string[]): Rule =
 const both = (from: string, feature: string, setting: string): Rule[] => [r(from, feature), r(from, `${feature}.${setting}`)];
 const sharedSwitch = (from: string, feature: string, setting: string): Rule[] =>
   [r(from, feature), { from, to: `${feature}.${setting}`, merge: "combine" }];
+const neverHad = (from: string, feature: string, ...settings: string[]): Rule[] =>
+  settings.map((setting): Rule => ({ from, to: `${feature}.${setting}`, as: as.ifTrue(false), merge: "combine" }));
 const turnsOn = (from: string, feature: string): Rule => r(from, feature, as.ifTrue(true));
 const turnsOnWith = (from: string, feature: string, setting: string, convert?: Convert): Rule[] =>
   [turnsOn(from, feature), r(from, `${feature}.${setting}`, convert)];
@@ -63,7 +65,8 @@ function customCatchSounds(v: unknown, src: SourceValues): string[] {
   const alerted = alertedCreatures(src);
   return Object.entries(v).flatMap(([key, sound]) => {
     const creature = soundListCreature(key);
-    const source = isObject(sound) && typeof sound.source === "string" ? sound.source.trim() : undefined;
+    const file = isObject(sound) ? sound.source : sound;
+    const source = typeof file === "string" ? file.trim() : undefined;
     return source !== undefined && alerted.has(creature) && isCustomSoundFile(source) ? [`${creature}=${source}`] : [];
   });
 }
@@ -134,6 +137,10 @@ const position = (overlay: string, to: string, fixedAlignment?: Alignment, when?
 const bobberCounterPosition: Convert = (v, src, context) =>
   countsBobbers(src.get(`${OVERLAYS}nearbyEntitiesCounterOverlay`), src, context) === true ? overlayPosition()(v, src, context) : SKIP;
 
+const WEATHER_OVERLAYS = [`${OVERLAYS}weatherTimerOverlay`, `${OVERLAYS}rainTimerOverlay`];
+const weatherOverlayShown: Convert = (v, src) =>
+  typeof v === "boolean" ? WEATHER_OVERLAYS.some((overlay) => src.get(overlay) === true) : SKIP;
+
 const AREA_TRACKERS: [overlay: string, toggle: string][] = [
   ["magmaCoreFishingTracker", "magmaCoreFishingTrackerOverlay"],
   ["treasureFishingTracker", "treasureFishingTrackerOverlay"],
@@ -180,11 +187,13 @@ const CLEANUPS: [setting: string, cleanup: string][] = [
 
 const rules: Rule[] = [
   ...both(RARE_CREATURE_ALERT, "sea_creature_alert", "rare"),
+  ...neverHad(RARE_CREATURE_ALERT, "sea_creature_alert", "highlight_rare", "kill_time"),
   r(ALERTED_CREATURES, "sea_creature_alert.creatures", creatureNames),
   r(SOUND_MODE, "sea_creature_alert.sound", as.map({ OFF: false, NORMAL: true, [CUSTOM_SOUND_MODE]: true })),
   r(RARE_CREATURE_SHARE, "sea_creature_alert.share_rare_sc_coords", undefined, [RARE_CREATURE_ALERT]),
   r(`${CHAT}compactSeaCreaturesMessages`, "sea_creature_alert.catch_chat", as.ifTrue("short")),
-  r(`${OVERLAYS}seaCreaturesHpOverlay`, "sea_creature_alert"),
+  ...both(`${OVERLAYS}seaCreaturesHpOverlay`, "sea_creature_alert", "show_health_hud"),
+  ...neverHad(`${OVERLAYS}seaCreaturesHpOverlay`, "sea_creature_alert", "highlight_rare", "kill_time"),
   r(`${OVERLAYS}seaCreaturesHpOverlayMaxCount`, "sea_creature_alert.health_rows", as.num),
   position("seaCreaturesHpTracker", "sea_creature_alert.own_health"),
   r(CATCH_SOUNDS, "sea_creature_alert.custom_sounds", hasCustomCatchSounds),
@@ -213,7 +222,7 @@ const rules: Rule[] = [
   ...both(`${ALERTS}alertOnHotspotGone`, "fishing_spots", "hotspot_gone"),
   ...both(`${ALERTS}alertOnWormholeGone`, "fishing_spots", "wormhole_gone"),
 
-  r(`${OVERLAYS}barnFishingTimerOverlay`, "barn_timer"),
+  ...both(`${OVERLAYS}barnFishingTimerOverlay`, "barn_timer", "show_hud"),
   ...both(`${ALERTS}alertOnSeaCreaturesPersonalCap`, "barn_timer", "personal_cap_alert"),
   ...both(`${ALERTS}alertOnSeaCreaturesCountThreshold`, "barn_timer", "global_cap_alert"),
   r(`${ALERTS}seaCreaturesCountThreshold_Hub`, "barn_timer.threshold_hub", as.num),
@@ -225,17 +234,21 @@ const rules: Rule[] = [
   r(`${ALERTS}alertOnSeaCreaturesTimerThreshold`, "barn_timer.warning_seconds", as.ifTrue(BARN_DESPAWN_WARNING_SECONDS, 0)),
   position("barnFishingTimer", "barn_timer.timer"),
 
-  r(`${OVERLAYS}deployablesTimerOverlay`, "deployables"),
+  ...both(`${OVERLAYS}deployablesTimerOverlay`, "deployables", "show_hud"),
   ...both(`${ALERTS}alertOnDeployableExpiresSoon`, "deployables", "expiry_alert"),
   position("deployablesTimer", "deployables.hud"),
 
-  r(`${OVERLAYS}weatherTimerOverlay`, "weather_alert"),
-  r(`${OVERLAYS}rainTimerOverlay`, "weather_alert"),
+  ...WEATHER_OVERLAYS.flatMap((overlay) => [
+    r(overlay, "weather_alert"),
+    r(overlay, "weather_alert.show_hud", weatherOverlayShown),
+    ...neverHad(overlay, "weather_alert", "alert_start"),
+  ]),
   ...both(`${ALERTS}alertOnWeatherStartingSoon`, "weather_alert", "alert_soon"),
+  ...neverHad(`${ALERTS}alertOnWeatherStartingSoon`, "weather_alert", "alert_start"),
   r(`${ALERTS}alertOnWeatherEventTypes`, "weather_alert.events", enumNames),
   position("weatherTimer", "weather_alert.hud"),
 
-  r(`${OVERLAYS}fishingFestivalTrackerOverlay`, "fishing_festival"),
+  ...both(`${OVERLAYS}fishingFestivalTrackerOverlay`, "fishing_festival", "show_hud"),
   ...both(`${ALERTS}alertOnFishingFestivalEnded`, "fishing_festival", "festival_summary"),
   ...sectionRules(FISHING_TRACKER_SECTIONS, `${ALERTS}trackPersonalBestFishingFestival`, ["parts[Personal Bests]"]),
   position("fishingFestivalTracker", "fishing_festival.festival_hud"),
@@ -294,6 +307,11 @@ const CONFIG_ANCHORS: [category: string, setting: string][] = [
   ["Chat", "shareRareSeaCreatures"],
   ["World Rendering", "hideOtherPlayersFishingHooks"],
 ];
+
+function configCatchSounds(json: Record<string, unknown>): [string, unknown][] {
+  const sounds = isObject(json.Alerts) ? json.Alerts.customSeaCreatureAlertSounds : undefined;
+  return isObject(sounds) && Object.keys(sounds).length > 0 ? [[CATCH_SOUNDS, sounds]] : [];
+}
 
 function isFeeshConfig(path: string, json: Record<string, unknown>): boolean {
   if (!("rconfig:version" in json)) return false;
@@ -357,7 +375,7 @@ export const feesh: Source = {
   where: "config/feesh/config.jsonc and config/feesh/overlayCoordsData.json",
   read({ path, json }) {
     if (!isObject(json)) return undefined;
-    if (isFeeshConfig(path, json)) return { values: flattenObject(json) };
+    if (isFeeshConfig(path, json)) return { values: new Map([...flattenObject(json), ...configCatchSounds(json)]) };
     if (isTrackerData(json)) return { values: trackerDataValues(json) };
     if (isSoundList(path, json)) return { values: soundListValues(path, json) };
     if (isOverlayCoordsFile(path, json)) return { values: overlayValues(json) };

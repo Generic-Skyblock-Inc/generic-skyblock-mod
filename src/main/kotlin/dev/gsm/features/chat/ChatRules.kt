@@ -1,7 +1,7 @@
 package dev.gsm.features.chat
 
+import com.google.common.collect.MapMaker
 import dev.gsm.GsmMod
-import dev.gsm.core.config.Setting
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ChatReceiveCheck
 import dev.gsm.core.feature.Category
@@ -9,24 +9,25 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.settings.PopupAlerts
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.ui.screen.ChatRulesEditorScreen
 import dev.gsm.util.ClientFeedback
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
+import java.util.Collections
 import java.util.regex.PatternSyntaxException
 
 @GsmFeature
 internal object ChatRules : Feature(
     "chat_ruleset", "Chat Rules", "highlight, alert on, hide or replace text you choose", Category.CHAT, defaultEnabled = true,
 ) {
-    private const val MESSAGE_RULES = 3
-    private const val NOTIFICATIONS = 3
+    private const val IMPORTED_SLOTS = 3
     private const val RGB_MASK = 0xFFFFFF
+    private const val HIGHLIGHT_WORD = "Word"
+    private const val HIGHLIGHT_LINE = "Whole Line"
 
     private val mentions = toggle("mentions", "Mentions", true).describedAs("highlight your name or other words in chat")
-    private val notificationsOn = toggle("notifications", "Notifications").describedAs("title and sound when a message matches")
-    private val messageRulesOn = toggle("message_rules", "Message Rules").describedAs("hide or rewrite messages that match")
     private val replaceText = toggle("replace_text", "Replace Text").describedAs("swap words in chat and other text")
 
     private val ownName = group("Mentions") { toggle("own_name", "Your Name", true) { mentions.value } }
@@ -35,58 +36,47 @@ internal object ChatRules : Feature(
     private val highlightColor = group("Mentions") {
         color("highlight_color", "Highlight Color", 0xFFFFAA00.toInt(), visibleWhen = { mentions.value && highlight.value })
     }
+    private val highlightStyle = group("Mentions") {
+        dropdown("highlight_style", "Highlight Style", listOf(HIGHLIGHT_WORD, HIGHLIGHT_LINE), HIGHLIGHT_WORD) { mentions.value && highlight.value }
+    }
     private val mentionSound = group("Mentions") { toggle("sound", "Mention Sound") { mentions.value } }
     private val mentionPopup = group("Mentions") { toggle("toast", "Mention Popup") { mentions.value } }
-    private val notificationSlots = (1..NOTIFICATIONS).map { number ->
-        group("Notification $number") {
-            NotificationSlot(
-                text("notify_${number}_pattern", "Match Text") { notificationsOn.value },
-                toggle("notify_${number}_regex", "Regex") { notificationsOn.value },
-                text("notify_${number}_title", "Title") { notificationsOn.value }
-                    .describedAs("blank shows the match text, & for colors"),
-                toggle("notify_${number}_sound", "Sound", true) { notificationsOn.value },
-            )
-        }
-    }
-    private val messageRules = (1..MESSAGE_RULES).map { number ->
-        group("Message Rule $number") {
-            text("rule_${number}_pattern", "Regex Pattern") { messageRulesOn.value } to
-                text("rule_${number}_replacement", "Replacement") { messageRulesOn.value }
-                    .describedAs("blank hides the message, & for colors, $1 for groups")
-        }
-    }
     private val replacements = group("Replace Text") {
         text("replacements", "Replacements") { replaceText.value }.describedAs("old=new, comma separated")
     }
 
+    private val savedRules = hiddenText("rules", "Rules", ChatRuleCodec::requireReadable)
     private val matcher = MentionMatcher()
     private val alerts = ChatAlerts()
-    private var compiledFrom: List<Pair<String, String>>? = null
+    private val tintedLines: MutableSet<Component> = Collections.newSetFromMap(MapMaker().weakKeys().makeMap())
+    private var compiledFrom: String? = null
     private var compiled = emptyList<ChatRulesLogic.Rule>()
-    private var notificationsFrom: List<ChatRulesLogic.NotificationInput>? = null
-    private var notifications = emptyList<ChatRulesLogic.Notification>()
     private var replaying = false
 
     @Volatile
     private var parsed = TextReplacerLogic.Parsed("", emptyList())
 
-    private class NotificationSlot(
-        val pattern: Setting<String>, val regex: Setting<Boolean>, val title: Setting<String>, val sound: Setting<Boolean>,
-    ) {
-        fun input() = ChatRulesLogic.NotificationInput(pattern.value, regex.value, title.value, sound.value)
-    }
+    internal var rules: List<ChatRule>
+        get() = ChatRuleCodec.decode(savedRules.value)
+        set(rules) {
+            savedRules.value = ChatRuleCodec.encode(rules)
+        }
 
     init {
+        action("edit_rules", "Edit Rules") { openEditor() }.describedAs("hide, replace or get alerts for messages")
+        importedSlots()
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (replaying || event.actionbar) return@listen
-            val matched = if (notificationsOn.value) matchedNotifications(event.plain) else emptyList()
-            alerts.received(event.plain, matched)?.let(::give)
+            val outcome = ChatRulesLogic.alerts(event.plain, compiledRules())
+            pauseSlowRules(outcome.timedOut)
+            alerts.received(event.plain, outcome.matched)?.let(::give)
         }
         listen<ChatReceiveCheck>(GsmMod.events) { event ->
-            if (replaying || !messageRulesOn.value || event.message.actionbar) return@listen
+            if (replaying || event.message.actionbar) return@listen
             val line = event.message.plain
-            if (ChatFilter.hidesPublicChatSpam(line)) return@listen
-            val outcome = ChatRulesLogic.apply(line, rules())
+            val rules = compiledRules()
+            if (rules.isEmpty() || ChatFilter.hidesPublicChatSpam(line)) return@listen
+            val outcome = ChatRulesLogic.apply(line, rules)
             pauseSlowRules(outcome.timedOut)
             when (val action = outcome.action) {
                 null -> Unit
@@ -109,8 +99,19 @@ internal object ChatRules : Feature(
     }
 
     fun highlight(line: StyledLine, ranges: List<IntRange>) {
+        if (highlightStyle.value == HIGHLIGHT_LINE) return
         val color = highlightColor.value and RGB_MASK
         for (range in ranges) line.restyle(range) { it.withColor(color) }
+    }
+
+    fun tint(shown: Component) {
+        if (highlightStyle.value == HIGHLIGHT_LINE) tintedLines += shown
+    }
+
+    @JvmStatic
+    fun lineTint(message: Component, alpha: Float): Int {
+        if (tintedLines.isEmpty() || !enabled || !mentions.value || !highlight.value || message !in tintedLines) return 0
+        return ChatRulesLogic.lineTint(highlightColor.value, alpha)
     }
 
     @JvmStatic
@@ -139,40 +140,19 @@ internal object ChatRules : Feature(
         if (volume > 0f) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, volume = volume, pitch = 1f)
     }
 
-    private fun rules(): List<ChatRulesLogic.Rule> {
-        val current = messageRules.map { (pattern, replacement) -> pattern.value to replacement.value }
-        if (current == compiledFrom) return compiled
-        compiledFrom = current
-        compiled = current.mapIndexedNotNull { index, (pattern, replacement) ->
+    private fun compiledRules(): List<ChatRulesLogic.Rule> {
+        val saved = savedRules.value
+        if (saved == compiledFrom) return compiled
+        compiledFrom = saved
+        compiled = rules.mapIndexedNotNull { index, rule ->
             try {
-                ChatRulesLogic.compile(pattern, replacement)
+                rule.takeIf(ChatRule::enabled)?.let(ChatRulesLogic::compile)
             } catch (error: PatternSyntaxException) {
-                ClientFeedback.sendClientError("invalid pattern in message rule ${index + 1}: ${error.description}")
+                ClientFeedback.sendClientError("invalid pattern in chat rule ${index + 1}: ${error.description}")
                 null
             }
         }
         return compiled
-    }
-
-    private fun matchedNotifications(line: String): List<ChatRulesLogic.Notification> {
-        val outcome = ChatRulesLogic.notify(line, notifications())
-        pauseSlowNotifications(outcome.timedOut)
-        return outcome.matched
-    }
-
-    private fun notifications(): List<ChatRulesLogic.Notification> {
-        val current = notificationSlots.map(NotificationSlot::input)
-        if (current == notificationsFrom) return notifications
-        notificationsFrom = current
-        notifications = current.mapIndexedNotNull { index, input ->
-            try {
-                ChatRulesLogic.compileNotification(input)
-            } catch (error: PatternSyntaxException) {
-                ClientFeedback.sendClientError("notification ${index + 1} has an invalid pattern: ${error.description}")
-                null
-            }
-        }
-        return notifications
     }
 
     private fun replacements(): List<TextReplacerLogic.Replacement> {
@@ -182,19 +162,30 @@ internal object ChatRules : Feature(
         return TextReplacerLogic.Parsed(setting, TextReplacerLogic.parse(setting)).also { parsed = it }.replacements
     }
 
-    private fun pauseSlowNotifications(slow: List<ChatRulesLogic.Notification>) {
-        if (slow.isEmpty()) return
-        notifications = notifications - slow.toSet()
-        for (notification in slow) {
-            ClientFeedback.sendClientError("paused notification /${notification.pattern.pattern}/ until edited")
-        }
-    }
-
     private fun pauseSlowRules(slow: List<ChatRulesLogic.Rule>) {
         if (slow.isEmpty()) return
         compiled = compiled - slow.toSet()
         for (rule in slow) {
-            ClientFeedback.sendClientError("paused message rule /${rule.pattern.pattern}/ until edited")
+            ClientFeedback.sendClientError("paused chat rule /${rule.source.match}/ until edited")
+        }
+    }
+
+    private fun openEditor() {
+        val gui = Minecraft.getInstance().gui
+        gui.setScreen(ChatRulesEditorScreen(gui.screen()))
+    }
+
+    private fun importedSlots() {
+        val hidden = { false }
+        toggle("notifications", "Notifications", visibleWhen = hidden)
+        toggle("message_rules", "Message Rules", visibleWhen = hidden)
+        for (number in 1..IMPORTED_SLOTS) {
+            text("notify_${number}_pattern", "Notification $number Match Text", visibleWhen = hidden)
+            toggle("notify_${number}_regex", "Notification $number Regex", visibleWhen = hidden)
+            text("notify_${number}_title", "Notification $number Title", visibleWhen = hidden)
+            toggle("notify_${number}_sound", "Notification $number Sound", true, visibleWhen = hidden)
+            text("rule_${number}_pattern", "Message Rule $number Regex Pattern", visibleWhen = hidden)
+            text("rule_${number}_replacement", "Message Rule $number Replacement", visibleWhen = hidden)
         }
     }
 

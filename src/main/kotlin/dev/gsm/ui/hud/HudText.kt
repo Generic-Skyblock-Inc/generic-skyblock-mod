@@ -56,7 +56,7 @@ object HudText {
     fun keepsShadow(shadowSetting: Boolean, backgroundOpacity: Double): Boolean =
         shadowSetting || backgroundOpacity < MIN_UNSHADOWED_BACKGROUND_OPACITY
 
-    fun title(text: String): HudLine = HudLine(listOf(HudSpan(BOLD + text, TITLE)))
+    fun title(text: String, color: Int = TITLE): HudLine = HudLine(listOf(HudSpan(BOLD + text, color)))
 
     fun lines(lines: List<String>, title: String? = null): HudContent =
         HudContent(buildList {

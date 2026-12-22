@@ -164,8 +164,8 @@ internal class PestTracker(private val alerts: PestAlerts) {
             repellentTier = it.tier
             repellentEnds = nowMs() + it.remaining
         }
-        traps.newlyFull(lines)?.let { if (alerts.trapFull()) trapToast("Pest Trap Full", it) }
-        traps.newlyWithoutBait(lines)?.let { if (alerts.trapNoBait()) trapToast("Pest Trap No Bait", it) }
+        traps.newlyFull(lines)?.let { if (alerts.trapFull()) trapToast("Pest trap full", it) }
+        traps.newlyWithoutBait(lines)?.let { if (alerts.trapNoBait()) trapToast("Pest trap has no bait", it) }
     }
 
     fun observeSidebar(lines: List<String>) {
@@ -229,7 +229,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
     private fun expireSprays() {
         val expired = sprays.expire(nowMs())
         if (!alerts.sprayExpired() || expired.isEmpty()) return
-        PopupManager.toast("Spray Expired", expired.joinToString { "plot $it" })
+        PopupManager.toast("Spray expired", expired.joinToString { "plot $it" })
     }
 
     private fun checkHighPestWarning() {

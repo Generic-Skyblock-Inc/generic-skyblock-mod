@@ -23,6 +23,7 @@ import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.multiplayer.chat.GuiMessage
 import net.minecraft.network.chat.ClickEvent
+import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.minecraft.util.FormattedCharSequence
 import kotlin.math.floor
@@ -45,6 +46,7 @@ internal object ChatNameMenu : Feature(
             val client = Minecraft.getInstance()
             if (event.consumed || client.gui.screen() !is ChatScreen) return@subscribe
             if (menu != null) {
+                if (InputUtil.isMouse(event.key)) return@subscribe
                 event.consumeWithText()
                 handleKey(event.key)
                 return@subscribe
@@ -78,7 +80,7 @@ internal object ChatNameMenu : Feature(
         if (open != null) {
             dismiss()
             val row = open.layout.rowAt(mouseX, mouseY)
-            if (row != null && button == InputConstants.MOUSE_BUTTON_LEFT) run(open.actions[row], open.target)
+            if (row != null && button == InputConstants.MOUSE_BUTTON_LEFT) run(open.actions[row], open)
             return true
         }
         return opensOnClick(button) && open(mouseX, mouseY)
@@ -96,7 +98,7 @@ internal object ChatNameMenu : Feature(
             key.isEscape -> dismiss()
             key.isConfirmation -> {
                 dismiss()
-                run(open.actions[open.selected], open.target)
+                run(open.actions[open.selected], open)
             }
             key.key() == InputConstants.KEY_DOWN -> open.selected = (open.selected + 1).mod(open.actions.size)
             key.key() == InputConstants.KEY_UP -> open.selected = (open.selected - 1).mod(open.actions.size)
@@ -126,10 +128,10 @@ internal object ChatNameMenu : Feature(
         if (!enabled) return null
         val client = Minecraft.getInstance()
         val line = ChatTools.lineAt(mouseX, mouseY, client.window.guiScaledHeight) ?: return null
-        val message = ChatTools.originalText(line.parent())
+        val message = ChatTools.originalMessage(line.parent())
         val online = client.connection?.onlinePlayers?.map { it.profile.name() }.orEmpty()
-        val name = ChatNameMenuLogic.target(hoveredText(line, mouseX), message, online) ?: return null
-        return MenuTarget(name, stripFormatting(message))
+        val name = ChatNameMenuLogic.target(hoveredText(line, mouseX), message.string, online) ?: return null
+        return MenuTarget(name, message)
     }
 
     private fun hoveredText(line: GuiMessage.Line, mouseX: Double): ChatNameMenuLogic.Hovered {
@@ -158,8 +160,10 @@ internal object ChatNameMenu : Feature(
         return ChatNameMenuLogic.Hovered(text.toString(), index, command)
     }
 
-    private fun run(action: NameAction, target: MenuTarget) {
+    private fun run(action: NameAction, menu: OpenMenu) {
+        val target = menu.target
         when (action) {
+            NameAction.MESSAGE -> menu.screen.insertText("/msg ${target.name} ", true)
             NameAction.COPY_NAME -> {
                 Minecraft.getInstance().keyboardHandler.clipboard = target.name
                 PopupManager.toast("copied name", target.name, tag = "chat_name_menu:copy")
@@ -189,7 +193,7 @@ internal object ChatNameMenu : Feature(
         }
     }
 
-    private data class MenuTarget(val name: String, val message: String)
+    private data class MenuTarget(val name: String, val message: Component)
 
     private class OpenMenu(
         val screen: ChatScreen,
@@ -217,7 +221,9 @@ internal object ChatNameMenu : Feature(
 
 internal enum class NameAction(val label: String) {
     PROFILE("profile viewer"),
+    MESSAGE("message"),
     PARTY_INVITE("party invite"),
+    ADD_FRIEND("add friend"),
     VISIT("visit"),
     COPY_NAME("copy name"),
     IGNORE("ignore"),
@@ -226,9 +232,10 @@ internal enum class NameAction(val label: String) {
     fun command(name: String): String? = when (this) {
         PROFILE -> "gsm pv $name"
         PARTY_INVITE -> "p invite $name"
+        ADD_FRIEND -> "f add $name"
         VISIT -> "visit $name"
         IGNORE -> "ignore add $name"
-        COPY_NAME, COPY_MESSAGE -> null
+        MESSAGE, COPY_NAME, COPY_MESSAGE -> null
     }
 }
 

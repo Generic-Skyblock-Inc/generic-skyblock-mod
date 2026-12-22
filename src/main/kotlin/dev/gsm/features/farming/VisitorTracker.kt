@@ -73,7 +73,7 @@ internal class VisitorTracker(
         val marker = screen.chestSlots().getOrNull(GardenVisitorsLogic.CHARMED_SLOT)?.item ?: return
         if (marker.isEmpty || !GardenVisitorsLogic.isCharmed(marker.hoverName.string)) return
         if (charmed.add(visitor.lowercase()) && charmedAlert.value) {
-            PopupManager.toast("Charmed Visitor", visitor, sound = SoundEvents.NOTE_BLOCK_PLING.value())
+            PopupManager.toast("Charmed visitor", visitor, sound = SoundEvents.NOTE_BLOCK_PLING.value())
         }
     }
 
@@ -83,7 +83,7 @@ internal class VisitorTracker(
         for (name in GardenVisitorsLogic.newVisitors(present, current)) {
             val rarity = rarities?.get(name.lowercase()) ?: continue
             if (rarity.label !in alertRarities.value) continue
-            PopupManager.toast("${rarity.label.replaceFirstChar(Char::uppercaseChar)} Visitor", name, rarity.color,
+            PopupManager.toast("${rarity.label.replaceFirstChar(Char::uppercaseChar)} visitor", name, rarity.color,
                 sound = SoundEvents.NOTE_BLOCK_PLING.value())
         }
         present = current.mapTo(HashSet()) { it.lowercase() }

@@ -48,6 +48,28 @@ test("a skyhanni key code gsm cannot name is reported", () => {
   assert.match(result.problems[0].reason, /key code/);
 });
 
+test("skyhanni key names from its newer configs are kept when gsm knows them", () => {
+  const result = convertSkyhanni({
+    lastVersion: 151,
+    chat: { peekChat: "key.keyboard.x" },
+    misc: { commands: { betterWiki: { wikiKeybind: "key.keyboard.left.bracket" } } },
+    event: { diana: { keyBindWarp: "key.mouse.5" } },
+    hunting: { fusionKeybinds: { repeatFusionKeybind: "key.keyboard.unknown", confirmFusionKeybind: "key.keyboard.banana" } },
+    garden: { mouseSensitivityReducer: { keybind: "key.keyboard.unknown" } },
+  });
+  const c = result.config;
+  assert.deepEqual(c.chat_tools, { enabled: true, peek_key: "key.keyboard.x" });
+  assert.equal(c.wiki_lookup.key, "key.keyboard.left.bracket");
+  assert.equal(c.diana.warp_key, "key.mouse.5");
+  assert.deepEqual(c.hunting_menus, { repeat_fusion_key: "" });
+  assert.deepEqual(c.farming_mouse_lock, { enabled: false, reduce_key: "" });
+  assert.deepEqual(result.problems.map((p) => p.to), ["hunting_menus.confirm_fusion_key"]);
+
+  const unknown = convertSkyhanni({ chat: { peekChat: "scancode.86" } });
+  assert.equal(unknown.config.chat_tools, undefined);
+  assert.deepEqual(unknown.problems.map((p) => p.to), ["chat_tools.peek_key"]);
+});
+
 test("skyhanni leap keys follow the overlay and its keybind switch", () => {
   const leap = (enabled: boolean, enableKeybind: boolean) => convertSkyhanni({
     dungeon: { spiritLeapOverlay: { enabled, spiritLeapKeybindConfig: { enableKeybind, keybindOption1: KEY_V, keybindOption4: KEY_1 } } },
@@ -321,6 +343,51 @@ test("skyhanni hud positions still at their default are skipped", () => {
   assert.deepEqual(moved.spooky_festival.spooky_hud, { x: 60, y: 20 });
 });
 
+test("skyhanni scoreboard position follows its alignment settings", () => {
+  const placed = (alignment: Json | undefined, pos = position(1161, 290)) =>
+    convertSkyhanni({ gui: { customScoreboard: { position: pos, display: alignment ? { alignment } : {} } } }).config.custom_scoreboard?.hud;
+  const aligned = (horizontalAlignment: string, verticalAlignment: string, margin = 0) => ({ horizontalAlignment, verticalAlignment, margin });
+  assert.deepEqual(placed(aligned("RIGHT", "CENTER")), { anchor: "CENTER_RIGHT" });
+  assert.deepEqual(placed(aligned("RIGHT", "BOTTOM", 6)), { x: -6, y: -6, anchor: "BOTTOM_RIGHT" });
+  assert.deepEqual(placed(aligned("LEFT", "TOP", 6), position(6, 6, 1.5)), { x: 6, y: 6, scale: 1.5 });
+  assert.deepEqual(placed(aligned("CENTER", "CENTER", 6)), { anchor: "CENTER" });
+  assert.deepEqual(placed(aligned("DONT_ALIGN", "CENTER", 6), position(-40, 290)), { x: -40, anchor: "CENTER_RIGHT" });
+  assert.deepEqual(placed(aligned("DONT_ALIGN", "DONT_ALIGN", 6)), { x: 1161, y: 290 });
+  assert.deepEqual(placed(undefined), { x: 1161, y: 290 });
+  assert.equal(placed(aligned("RIGHT", "CENTER"), position(10, 80)), undefined);
+});
+
+test("skyhanni scoreboard lines, their order and the party size convert", () => {
+  const c = convertSkyhanni({ gui: { customScoreboard: {
+    scoreboardEntries: ["TITLE", "LOBBY_CODE", "EMPTY_LINE", "PURSE", "SKYBLOCK_XP", "COOKIE", "SLAYER", "PARTY", "EXTRA"],
+    display: { party: { maxPartyList: 4 } },
+  } } }).config.custom_scoreboard;
+  assert.deepEqual(c, {
+    entries: ["Title", "Lobby", "Purse", "Skyblock level", "Slayer quest", "Party"],
+    order: "Title, Lobby, Purse, Skyblock level, Slayer quest, Party",
+    party_limit: 5,
+  });
+});
+
+test("the scoreboard skyhanni moved to its own file converts", () => {
+  const result = convertWith(skyhanni, {
+    "config/skyhanni/config.json": { lastVersion: 151, dungeon: {}, garden: {} },
+    "config/skyhanni/legacy-custom-scoreboard.json": {
+      enabled: true, scoreboardEntries: ["DATE", "TITLE"], position: position(1161, 290),
+      display: { alignment: { horizontalAlignment: "RIGHT", verticalAlignment: "CENTER", margin: 0 } },
+    },
+  });
+  assert.deepEqual(result.config, {
+    custom_scoreboard: { enabled: true, entries: ["Date", "Title"], hud: { anchor: "CENTER_RIGHT" }, order: "Date, Title" },
+  });
+  assert.deepEqual(result.unmapped, []);
+});
+
+test("skyhanni dungeon creation cooldown and spring boots leave the gsm run timer alone", () => {
+  const c = convertSkyhanni({ dungeon: { creationCooldown: { enabled: true }, springBootsNotification: true } }).config;
+  assert.deepEqual(c, { dungeon_timer_huds: { enabled: true, requeue_cooldown: true, spring_boots: true } });
+});
+
 test("skyhanni stored data and dev flags are not listed as unmapped", () => {
   const result = convertSkyhanni({
     storage: { gardenJacobFarmingContestTimes: { loaded: true } },
@@ -487,6 +554,39 @@ test("skyhanni diana burrow colors and ignored warps convert", () => {
   assert.deepEqual(c.warps, ["hub", "castle", "wizard", "crypt", "stonks", "museum"]);
 });
 
+test("skyhanni tps, item value and milestone displays land on the features gsm has them in", () => {
+  const result = convertSkyhanni({
+    dungeon: { showMilestonesDisplay: true, showMileStonesDisplayPos: position(40, 50) },
+    gui: { tpsDisplay: true, tpsDisplayPosition: position(60, 70) },
+    inventory: { estimatedItemValues: { enabled: true } },
+  });
+  assert.deepEqual(result.config, {
+    item_value_tooltip: { enabled: true, estimated_value: true },
+    run_timer: { enabled: true, hud: { x: 40, y: 50 }, lines: ["Class Milestone"] },
+    system_info_hud: {
+      enabled: true, show_clock: false, show_coords: false, show_cps: false, show_facing: false, show_fps: false, show_ping: false,
+      show_server_tps: true, show_tps: false,
+    },
+  });
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.unmapped, []);
+  const off = convertSkyhanni({
+    dungeon: { showMilestonesDisplay: false, showMileStonesDisplayPos: position(40, 50) }, inventory: { estimatedItemValues: { enabled: false } },
+  });
+  assert.deepEqual(off.config, { item_value_tooltip: { estimated_value: false } });
+});
+
+test("skyhanni features gsm does not have stay listed", () => {
+  const result = convertSkyhanni({
+    mining: { kingTalisman: { enabled: true, position: position(1, 2) } },
+    misc: { kickDuration: { enabled: true }, glowingMushroomHighlighter: { enabled: true } },
+  });
+  assert.deepEqual(result.config, {});
+  assert.deepEqual(result.unmapped.map((entry) => entry.path).sort(), [
+    "mining.kingTalisman.enabled", "misc.glowingMushroomHighlighter.enabled", "misc.kickDuration.enabled",
+  ]);
+});
+
 test("skyhanni cake tracker, raffle tasks and chocolate warnings convert", () => {
   const c = convertSkyhanni({
     event: { anniversaryCelebration400: { highlightDailyTasks: false } },
@@ -495,7 +595,7 @@ test("skyhanni cake tracker, raffle tasks and chocolate warnings convert", () =>
       chocolateFactory: { chocolateUpgradeWarnings: { upgradeWarning: true }, rabbitWarning: { rabbitWarningLevel: "NONE" } },
     },
   }).config;
-  assert.equal(c.cakes.new_year_cake_helper, true);
+  assert.equal(c.reminders.new_year_cake_helper, true);
   assert.equal(c.century_raffle.raffle_tasks, false);
   assert.equal(c.chocolate_factory.upgrade_ready_alert, true);
   assert.equal(c.chocolate_factory.stray_rabbit_alert, false);

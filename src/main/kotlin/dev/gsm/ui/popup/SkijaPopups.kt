@@ -4,20 +4,15 @@ import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.SkijaSurface
+import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.drawRoundedRect
-import dev.gsm.util.ColorUtil.scaleAlpha
 import dev.gsm.util.ColorUtil.withAlpha
 import io.github.humbleui.skija.Canvas
-import io.github.humbleui.skija.FilterBlurMode
-import io.github.humbleui.skija.MaskFilter
 import io.github.humbleui.skija.Paint
-import io.github.humbleui.skija.PaintMode
-import io.github.humbleui.skija.Shader
 import io.github.humbleui.types.RRect
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import org.slf4j.LoggerFactory
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -49,8 +44,8 @@ internal data class SkijaPopupMetrics(
 
     companion object {
         const val CAP_HEIGHT = .727f
-        val TOAST = SkijaPopupMetrics(titleSize = 10.5f, subtitleSize = 9.5f, padX = 6f, capTop = 4f, titleAdvance = 12f, subtitleAdvance = 10f, bottom = 4.5f)
-        val BANNER = SkijaPopupMetrics(titleSize = 13f, subtitleSize = 10f, padX = 8f, capTop = 4.5f, titleAdvance = 14f, subtitleAdvance = 11f, bottom = 5f)
+        val TOAST = SkijaPopupMetrics(titleSize = 9.5f, subtitleSize = 9f, padX = 6f, capTop = 4.5f, titleAdvance = 11f, subtitleAdvance = 10.5f, bottom = 4.5f)
+        val BANNER = SkijaPopupMetrics(titleSize = 11.5f, subtitleSize = 9.5f, padX = 8f, capTop = 5f, titleAdvance = 13f, subtitleAdvance = 11.5f, bottom = 5f)
 
         fun of(style: PopupStyle) = when (style) {
             PopupStyle.TOAST -> TOAST
@@ -88,50 +83,23 @@ internal object PopupValueSpans {
     }
 }
 
-internal data class PixelRect(val x: Int, val y: Int, val w: Int, val h: Int) {
-    val right get() = x + w
-    val bottom get() = y + h
-}
-
-internal data class PopupFrame(val width: Int, val height: Int, val line: Int, val radius: Float, val margin: Int, val timerInset: Int) {
-    fun timer(remainingFraction: Float, centered: Boolean): PixelRect? {
-        val track = width - 2 * timerInset
-        val filled = (track * remainingFraction.coerceIn(0f, 1f)).roundToInt()
-        if (track <= 0 || filled <= 0) return null
-        val left = timerInset + if (centered) (track - filled) / 2 else 0
-        return PixelRect(left, height - 2 * line, filled, line)
-    }
-
+internal data class PopupFrame(val width: Int, val height: Int, val radius: Float) {
     companion object {
-        const val RADIUS = 3.5f
-        const val SHADOW_REACH = 3f
-        const val TIMER_SIDE_GAP = 1f
+        const val RADIUS = 4f
 
         fun of(boxW: Float, boxH: Float, pixelsPerUnit: Float): PopupFrame {
             require(pixelsPerUnit > 0f)
-            val line = floor(pixelsPerUnit).toInt().coerceAtLeast(1)
             return PopupFrame(
-                width = (boxW * pixelsPerUnit).roundToInt().coerceAtLeast(2 * line + 1),
-                height = (boxH * pixelsPerUnit).roundToInt().coerceAtLeast(2 * line + 1),
-                line = line,
+                width = (boxW * pixelsPerUnit).roundToInt().coerceAtLeast(1),
+                height = (boxH * pixelsPerUnit).roundToInt().coerceAtLeast(1),
                 radius = RADIUS * pixelsPerUnit,
-                margin = ceil(SHADOW_REACH * pixelsPerUnit).toInt(),
-                timerInset = line + (TIMER_SIDE_GAP * pixelsPerUnit).roundToInt(),
             )
         }
     }
 }
 
 internal object SkijaPopups {
-    private const val BACKGROUND = 0xF00F0E13.toInt()
-    private const val BORDER_TOP_ALPHA = .45f
-    private const val BORDER_BOTTOM_ALPHA = .12f
-    private const val TIMER_ALPHA = .85f
-    private const val SUBTITLE = 0xFFA6A6AE.toInt()
-    private const val VALUE = 0xFFF2F2F2.toInt()
-    private const val SHADOW = 0x59000000
-    private const val SHADOW_SIGMA = .75f
-    private const val SHADOW_OFFSET = 1f
+    private const val BACKGROUND_ALPHA = .9f
 
     private val logger = LoggerFactory.getLogger(SkijaPopups::class.java)
     private val live = mutableMapOf<Long, CachedCard>()
@@ -203,55 +171,19 @@ internal object SkijaPopups {
         val pixelsPerUnit = guiPerUnit * guiScale
         val frame = PopupFrame.of(popup.box.w, popup.box.h, pixelsPerUnit)
         val signature = Signature(popup.entry, popup.titleLines, popup.subtitleLines, frame, pixelsPerUnit, SkijaFonts.generation)
-        val margin = frame.margin
         if (signature != card.signature) {
-            card.surface.update(frame.width + 2 * margin, frame.height + 2 * margin) { canvas ->
-                canvas.translate(margin.toFloat(), margin.toFloat())
-                paint(canvas, popup, frame, pixelsPerUnit)
-            }
+            card.surface.update(frame.width, frame.height) { canvas -> paint(canvas, popup, frame, pixelsPerUnit) }
             card.signature = signature
         }
         val left = (popup.box.x * pixelsPerUnit).roundToInt()
         val top = (popup.box.y * pixelsPerUnit).roundToInt()
-        card.surface.blit(graphics, (left - margin).toFloat() / guiScale, (top - margin).toFloat() / guiScale, guiScale, popup.alpha)
-        val timer = frame.timer(popup.remainingFraction, popup.metrics.centered) ?: return
-        val pose = graphics.pose()
-        pose.pushMatrix()
-        try {
-            pose.translate(left.toFloat() / guiScale, top.toFloat() / guiScale)
-            pose.scale(1f / guiScale, 1f / guiScale)
-            graphics.fill(timer.x, timer.y, timer.right, timer.bottom, scaleAlpha(withAlpha(popup.titleColor, TIMER_ALPHA), popup.alpha))
-        } finally {
-            pose.popMatrix()
-        }
+        card.surface.blit(graphics, left.toFloat() / guiScale, top.toFloat() / guiScale, guiScale, popup.alpha)
     }
 
     private fun paint(canvas: Canvas, popup: PopupPlacement, frame: PopupFrame, pixelsPerUnit: Float) {
-        val width = frame.width.toFloat()
-        val height = frame.height.toFloat()
         Paint().setAntiAlias(true).use { paint ->
-            val shadowOffset = (SHADOW_OFFSET * pixelsPerUnit).roundToInt().toFloat()
-            MaskFilter.makeBlur(FilterBlurMode.NORMAL, SHADOW_SIGMA * pixelsPerUnit).use { blur ->
-                paint.color = SHADOW
-                paint.maskFilter = blur
-                canvas.drawRoundedRect(RRect.makeXYWH(0f, shadowOffset, width, height, frame.radius), paint)
-                paint.maskFilter = null
-            }
-            paint.color = BACKGROUND
-            canvas.drawRoundedRect(RRect.makeXYWH(0f, 0f, width, height, frame.radius), paint)
-
-            val accent = popup.titleColor
-            val line = frame.line.toFloat()
-            val border = intArrayOf(withAlpha(accent, BORDER_TOP_ALPHA), withAlpha(accent, BORDER_BOTTOM_ALPHA))
-            Shader.makeLinearGradient(0f, 0f, 0f, height, border).use { shader ->
-                paint.color = -1
-                paint.shader = shader
-                paint.mode = PaintMode.STROKE
-                paint.strokeWidth = line
-                canvas.drawRoundedRect(RRect.makeXYWH(line / 2, line / 2, width - line, height - line, frame.radius - line / 2), paint)
-                paint.shader = null
-                paint.mode = PaintMode.FILL
-            }
+            paint.color = withAlpha(UiTheme.panel, BACKGROUND_ALPHA)
+            canvas.drawRoundedRect(RRect.makeXYWH(0f, 0f, frame.width.toFloat(), frame.height.toFloat(), frame.radius), paint)
             paintText(canvas, paint, popup, frame, pixelsPerUnit)
         }
     }
@@ -267,19 +199,30 @@ internal object SkijaPopups {
         fun left(lineWidth: Float) = if (centered) floor((frame.width - lineWidth) / 2f) else padX
         fun baseline(index: Int) = (baselines[index] * pixelsPerUnit).roundToInt().toFloat()
 
+        fun drawSubtitle(line: String, start: Float, baseline: Float) {
+            var x = start
+            for (span in PopupValueSpans.spans(line)) {
+                drawText(canvas, paint, span.text, x, baseline, subtitleSize, strong = false, if (span.value) UiTheme.text else UiTheme.secondary)
+                x += SkijaFonts.measureWidth(span.text, subtitleSize)
+            }
+        }
+
+        if (popup.inline) {
+            val title = popup.titleLines.single()
+            val subtitle = popup.subtitleLines.single()
+            val offset = SkijaFonts.measureWidth(title, titleSize, strong = true) + PopupLayout.INLINE_GAP * pixelsPerUnit
+            val x = left(offset + SkijaFonts.measureWidth(subtitle, subtitleSize))
+            drawText(canvas, paint, title, x, baseline(0), titleSize, strong = true, popup.titleColor)
+            drawSubtitle(subtitle, x + offset, baseline(0))
+            return
+        }
         popup.titleLines.forEachIndexed { index, line ->
             val width = SkijaFonts.measureWidth(line, titleSize, strong = true)
             drawText(canvas, paint, line, left(width), baseline(index), titleSize, strong = true, popup.titleColor)
         }
         val firstSubtitle = popup.titleLines.size.coerceAtLeast(1)
         popup.subtitleLines.forEachIndexed { index, line ->
-            val spans = PopupValueSpans.spans(line)
-            val widths = spans.map { SkijaFonts.measureWidth(it.text, subtitleSize) }
-            var x = left(widths.sum())
-            spans.forEachIndexed { spanIndex, span ->
-                drawText(canvas, paint, span.text, x, baseline(firstSubtitle + index), subtitleSize, strong = false, if (span.value) VALUE else SUBTITLE)
-                x += widths[spanIndex]
-            }
+            drawSubtitle(line, left(SkijaFonts.measureWidth(line, subtitleSize)), baseline(firstSubtitle + index))
         }
     }
 

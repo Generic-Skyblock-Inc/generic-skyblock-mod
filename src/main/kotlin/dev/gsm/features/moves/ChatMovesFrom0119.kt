@@ -25,4 +25,5 @@ internal fun ConfigMoves.Builder.chatMovesFrom0119() {
         gatedToggle("image_preview", default = true, to = CHAT_TOOLS)
         setting("hosts", to = CHAT_TOOLS, renamed = "image_hosts")
     }
+    chatRuleSlotMoves()
 }

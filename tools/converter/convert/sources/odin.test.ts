@@ -100,6 +100,8 @@ test("odin selectors read as label or as enum constant", () => {
 
   assert.equal(convertOdin([mod("Leap Menu", true, { Sorting: "CLASS" })]).config.spirit_leap.sort, "class");
   assert.equal(convertOdin([mod("Leap Menu", true, { Sorting: "Custom sorting" })]).config.spirit_leap.sort, "custom");
+  assert.equal(convertOdin([mod("Leap Menu", true, { Sorting: "NONE" })]).config.spirit_leap.sort, "menu order");
+  assert.equal(convertOdin([mod("Leap Menu", true, { Sorting: "No Sorting" })]).config.spirit_leap.sort, "menu order");
 });
 
 test("only odin's custom gui render type turns on the gsm custom terminal gui", () => {
@@ -348,6 +350,52 @@ test("odin tick timers follow the huds odin shows", () => {
   assert.deepEqual(announcesKicks.dungeon_timer_huds, { enabled: true, requeue_cooldown: true });
 });
 
+test("odin huds bring their own on and off", () => {
+  const huds = (hud: Settings) => converted([
+    mod("Map Info", true, { "Full Hud": hud }),
+    mod("Invincibility Timer", true, { "Invincibility Timer": hud }),
+    mod("Wither Dragons", true, { "Dragon Timer HUD": hud }),
+    mod("Terminals Status", true, { "Term Info": hud }),
+    mod("Melody Message", true, { "Melody Progress": true, "Progress GUI": hud }),
+    mod("Splits", true, { "Splits Display HUD": hud }),
+    mod("Puzzle Solvers", true, { "Quiz Timer Hud": hud, "Puzzle Timers": true }),
+    mod("Puzzle HUD", hud.enabled === true),
+  ]);
+  for (const [hud, shown] of [[shownHud, true], [hiddenHud, false]] as const) {
+    const c = huds(hud);
+    assert.equal(c.dungeon_score.show_hud, shown);
+    assert.equal(c.invincibility_hud.show_hud, shown);
+    assert.equal(c.m7_dragons.show_hud, shown);
+    assert.equal(c.terminal_progress.show_hud, shown);
+    assert.equal(c.terminal_times.show_melody_hud, shown);
+    assert.equal(c.kuudra_splits.show_hud, shown);
+    assert.equal(c.dungeon_puzzles.quiz_timer, shown);
+    assert.equal(c.puzzle_timers.show_hud, shown);
+    assert.equal(c.puzzle_timers.enabled, true);
+  }
+});
+
+test("gsm extras that odin never had stay off", () => {
+  const c = converted([
+    mod("Map Info", true, { "300 Score Alert": true }),
+    mod("Performance HUD", true, { "Show FPS": true, "Show TPS": false, "Show Ping": true }),
+    mod("Leap Menu", true),
+  ]);
+  assert.deepEqual(c.dungeon_score, { enabled: true, alert_s: false, alert_s_plus: true, alert_time: true });
+  assert.deepEqual(c.system_info_hud, { enabled: true, show_coords: false, show_facing: false, show_fps: true, show_ping: true, show_tps: false });
+  assert.deepEqual(c.spirit_leap, { enabled: true, map_leap: false });
+});
+
+test("a changed odin puzzle color wins over default colors and solvers that are off", () => {
+  const puzzles = converted([mod("Puzzle Solvers", true, {
+    "Water Board Solver": true, "Tracer Color First": "#0000FFFF", "Tracer Color Second": "#FFAA00FF",
+    "Ice Fill Solver": false, "Ice Fill Color": "#FF0000FF",
+    "Boulder Solver": true, "Boulder Color": "#55FF55FF",
+  })]).dungeon_puzzles;
+  assert.equal(puzzles.do_now_color, 0x0000ff);
+  assert.equal(puzzles.do_next_color, undefined);
+});
+
 test("odin kuudra helpers hand over only the parts gsm has", () => {
   const partial = converted([
     mod("Pre-Spot Alert", true, { "Show Crate Priority": false }),
@@ -398,7 +446,7 @@ test("odin map and secret click extras convert", () => {
     mod("Secret Clicked", true, { "Chime Sound": "entity.experience_orb.pickup", "Chime Sound Pitch": 0.8, "Close Chest On Input": true }),
   ]);
   assert.equal(c.dungeon_map.marker_scale, 1.5);
-  assert.equal(c.dungeon_map.background_alpha, 0.5);
+  assert.equal(c.dungeon_map.background_color, 0x80000000 | 0);
   assert.equal(c.secret_clicks.secret_pitch, 0.8);
   assert.equal(c.secret_clicks.any_key_closes_chest, true);
 

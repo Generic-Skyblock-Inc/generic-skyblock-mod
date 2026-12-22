@@ -4,6 +4,7 @@ import dev.gsm.core.feature.FeatureRegistry
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
+import dev.gsm.features.general.configimport.FISHING_EXTRA_SECTIONS
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
@@ -23,6 +24,7 @@ internal object SboSource : ConfigSource {
     private const val OVERLAY_POSITION = "overlay."
     private const val VERSION_KEY = "rconfig:version"
     private const val DISABLED_SUBS_KEY = "sbo:disabledSubs"
+    private const val SORTED_CATEGORIES_VERSION = 4.0
 
     private fun r(from: String, to: String, convert: Convert? = null, whenPaths: List<String> = emptyList()) =
         Rule(from, to, convert, whenPaths)
@@ -59,15 +61,29 @@ internal object SboSource : ConfigSource {
         "implosion" to listOf("ability hit counts"),
         "sacks" to listOf("sack changes"),
         "kill_combo" to listOf("Kill combos"),
+        "warping" to listOf("warping"),
     )
 
-    private val hiddenMessages: Convert = { v, _, _ ->
-        val hidden = selected(v).flatMap { gsmHiddenMessages[it].orEmpty() }
-        if (hidden.isNotEmpty()) hidden else SKIP
+    private val gsmHiddenSpadeMessages = listOf("cooldown" to "Ability cooldowns", "blocks_in_way" to "blocks in the way")
+
+    private fun picks(list: Any?, message: String): Boolean = list !is List<*> || message in selected(list)
+
+    private fun hiddenInGsm(v: Any?, src: SourceValues): List<String> = selected(v).flatMap { group ->
+        if (group == "spade") {
+            gsmHiddenSpadeMessages.filter { (message, _) -> picks(src["hideSpadeMessages"], message) }.map { it.second }
+        } else {
+            gsmHiddenMessages[group].orEmpty()
+        }
     }
 
-    private val hidesMessages: Convert = { v, _, _ ->
-        if (v is List<*>) selected(v).any { it in gsmHiddenMessages } else SKIP
+    private val hiddenMessages: Convert = { v, src, _ -> hiddenInGsm(v, src).ifEmpty { SKIP } }
+
+    private val hidesMessages: Convert = { v, src, _ ->
+        if (v is List<*>) hiddenInGsm(v, src).isNotEmpty() else SKIP
+    }
+
+    private val hidesMobDigs: Convert = { v, src, _ ->
+        if ("burrows" in selected(v) && picks(src["hideBurrowMessages"], "mob_dug")) true else SKIP
     }
 
     private fun trackerShown(mode: Any?): Boolean =
@@ -85,8 +101,10 @@ internal object SboSource : ConfigSource {
 
     private val spawnTitleShown: Convert = { _, src, _ ->
         val ticks = spawnTitleTimes.mapNotNull { finiteNumber(src[it]) }
-        if (ticks.isEmpty()) SKIP else ticks.any { it > 0.0 }
+        if (ticks.isEmpty()) SKIP else src["rareMobSpawnTitle"] != false && ticks.any { it > 0.0 }
     }
+
+    private val spadeTitleShown: Convert = { v, src, _ -> if (v is Boolean) src["spadeTitles"] != false && v else SKIP }
 
     private data class OverlayDefault(val x: Double, val y: Double, val scale: Double)
 
@@ -113,8 +131,8 @@ internal object SboSource : ConfigSource {
         addAll(dianaPart("arrowGuess", "burrows[Arrow Guess]"))
         addAll(dianaPart("closeBurrowDetection", "burrows[Burrow Waypoints]"))
         add(r("showBeaconBeam", "diana.burrows[Beacon Line]"))
-        add(r("showTitleWhenChainEnds", "diana.burrows[Use Spade Reminder]"))
-        add(r("showTitleWhenFailure", "diana.burrows[Use Spade Reminder]", turnsOn, chainEndTitleOn))
+        add(r("showTitleWhenChainEnds", "diana.burrows[Use Spade Reminder]", spadeTitleShown).copy(carriesOff = true))
+        add(r("showTitleWhenFailure", "diana.burrows[Use Spade Reminder]", Converters.whenOn(spadeTitleShown, true), chainEndTitleOn))
         addAll(dianaPart("muteBuggedSpadeSounds", "hide[Spade Sounds]"))
         add(r("StartColor", "diana.start_color", Converters.opaqueColor))
         add(r("MobColor", "diana.mob_color", Converters.opaqueColor))
@@ -129,19 +147,20 @@ internal object SboSource : ConfigSource {
         add(r("ShareMobs", "diana.shared_mob_types", mobNames))
         addAll(dianaPart("receiveRareMob", "rare_mobs[Waypoints from Party]"))
         add(r("ReceiveMobs", "diana.received_mob_types", mobNames))
-        add(r("rareMobTitleStayTime", "diana.rare_mobs[Popup]", spawnTitleShown))
+        add(r("rareMobTitleStayTime", "diana.rare_mobs[Popup]", spawnTitleShown).copy(carriesOff = true))
         add(r("lootTracker", "diana.tracker_lines[Loot]", lootInTracker))
         add(r("${OVERLAY_POSITION}Diana Loot", "diana.diana_hud", overlayPosition(topLeftTen) { trackerShown(it["lootTracker"]) }))
         add(r("${OVERLAY_POSITION}Diana Mobs", "diana.diana_hud", overlayPosition(topLeftTen) { trackerShown(it["mobTracker"]) }))
 
         add(r("hideMessages", "chat_filter", hidesMessages))
         add(r("hideMessages", "chat_filter.hide", hiddenMessages))
+        add(r("hideMessages", "diana.hide[Common Mob Dig Messages]", hidesMobDigs))
 
         addAll(both("patcherWaypoints", "waypoints", "read_chat"))
         add(r("showBeaconBeam", "waypoints.beacon"))
         add(r("OtherWaypointColor", "waypoints.color", Converters.opaqueColor))
 
-        add(r("bobberOverlay", "fishing_extras"))
+        addAll(FISHING_EXTRA_SECTIONS.rules("bobberOverlay", listOf("extras[Bobbin' Time]")))
         add(r("${OVERLAY_POSITION}bobberOverlay", "fishing_extras.bobbin_hud", overlayPosition(topLeftTen)))
         add(r("pickuplogOverlay", "item_pickup_log"))
         add(r("${OVERLAY_POSITION}pickuplog", "item_pickup_log.hud", overlayPosition(pickupLogDefault)))
@@ -167,7 +186,7 @@ internal object SboSource : ConfigSource {
         "hideSacksMSG" to "sacks",
     )
 
-    private val subSwitches: Map<String, Map<String, List<String>>> = mapOf(
+    private val oldSubSwitches: Map<String, Map<String, List<String>>> = mapOf(
         "Burrows" to mapOf(
             "Burrow Detection" to listOf("spadeGuess", "arrowGuess", "closeBurrowDetection"),
             "Guesses" to listOf("showTitleWhenChainEnds", "showTitleWhenFailure"),
@@ -194,20 +213,41 @@ internal object SboSource : ConfigSource {
         ),
     )
 
+    private val subSwitches: Map<String, Map<String, List<String>>> = mapOf(
+        "Burrows" to mapOf(
+            "Guesses" to listOf("spadeGuess", "arrowGuess", "closeBurrowDetection"),
+            "Spade" to listOf("muteBuggedSpadeSounds", "spadeTitles", "showTitleWhenChainEnds", "showTitleWhenFailure"),
+            "Waypoints" to listOf("showBeaconBeam"),
+        ),
+        "Spade" to mapOf(
+            "Spade Guess" to listOf("spadeGuess", "muteBuggedSpadeSounds"),
+            "Titles" to listOf("spadeTitles", "showTitleWhenChainEnds", "showTitleWhenFailure"),
+        ),
+        "Rare Mobs" to oldSubSwitches.getValue("Rare Mobs") + ("Spawn Title" to listOf("rareMobSpawnTitle")),
+        "Trackers" to oldSubSwitches.getValue("Trackers"),
+        "Chat" to mapOf(
+            "Chat Waypoints" to listOf("patcherWaypoints"),
+        ),
+        "Tools" to oldSubSwitches.getValue("General"),
+        "Keybinds" to oldSubSwitches.getValue("Keybinds"),
+    )
+
     private fun selectedTitles(v: Any?): List<String> = asList(v)?.filterIsInstance<String>().orEmpty()
 
     private fun switchOff(values: MutableMap<String, Any?>, setting: String) {
         if (values[setting] is Boolean) values[setting] = false else values.remove(setting)
     }
 
-    private fun readCategory(values: MutableMap<String, Any?>, category: String, settings: Map<String, Any?>): List<String> {
+    private fun readCategory(
+        values: MutableMap<String, Any?>, subs: Map<String, Map<String, List<String>>>, category: String, settings: Map<String, Any?>,
+    ): List<String> {
         val switchedOff = mutableListOf<String>()
         for ((id, value) in settings) {
             when {
                 id == DISABLED_SUBS_KEY -> {
-                    for (title in selectedTitles(value)) switchedOff.addAll(subSwitches[category]?.get(title).orEmpty())
+                    for (title in selectedTitles(value)) switchedOff.addAll(subs[category]?.get(title).orEmpty())
                 }
-                value is Map<*, *> -> switchedOff.addAll(readCategory(values, id, asMap(value)!!))
+                value is Map<*, *> -> switchedOff.addAll(readCategory(values, subs, id, asMap(value)!!))
                 else -> values[id] = value
             }
         }
@@ -230,9 +270,11 @@ internal object SboSource : ConfigSource {
     private fun configValues(json: Map<String, Any?>): Map<String, Any?> {
         val values = LinkedHashMap<String, Any?>()
         val switchedOff = mutableListOf<String>()
+        val version = finiteNumber(json[VERSION_KEY]) ?: 0.0
+        val subs = if (version < SORTED_CATEGORIES_VERSION) oldSubSwitches else subSwitches
         for ((category, settings) in json) {
             val map = asMap(settings)
-            if (map != null) switchedOff.addAll(readCategory(values, category, map))
+            if (map != null) switchedOff.addAll(readCategory(values, subs, category, map))
         }
         migrate(values)
         for (setting in switchedOff) switchOff(values, setting)
@@ -281,18 +323,19 @@ internal object SboSource : ConfigSource {
     )
 
     private val accountFolder = Regex("(?:^|/)sbo/[0-9a-f]{32}/")
+    private val presetFolder = Regex("(?:^|/)sbo/configs/")
 
-    private fun inAccountFolder(path: String): Boolean =
-        accountFolder.containsMatchIn(path.replace('\\', '/').lowercase(Locale.ROOT))
+    private fun isInFolder(path: String, folder: Regex): Boolean =
+        folder.containsMatchIn(path.replace('\\', '/').lowercase(Locale.ROOT))
 
     private fun isStateFile(path: String, json: Map<String, Any?>): Boolean {
         if ("resetVersion" in json && "mobsSinceInq" in json && "inqsSinceChim" in json) return true
-        return inAccountFolder(path) || stateFiles.any { pathEndsWith(path, "sbo/$it") }
+        return isInFolder(path, accountFolder) || stateFiles.any { pathEndsWith(path, "sbo/$it") }
     }
 
     override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {
         val json = asMap(file.json) ?: return null
-        if (isSboConfig(file.path, json)) return Reading(configValues(json))
+        if (isSboConfig(file.path, json)) return Reading(if (isInFolder(file.path, presetFolder)) emptyMap() else configValues(json))
         if (isOverlayData(file.path, json)) return Reading(overlayValues(asMap(json["overlays"])!!))
         if (isStateFile(file.path, json)) return Reading(emptyMap())
         return null

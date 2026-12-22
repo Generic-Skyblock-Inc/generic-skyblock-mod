@@ -250,7 +250,8 @@ test("firmament: hud positions are top left pixels and a default one is skipped"
   assert.deepEqual(c.pet_extras, { active_highlight: false });
   assert.deepEqual(c.gemstone_tracker, { enabled: true });
   assert.deepEqual(c.system_info_hud, {
-    enabled: true, show_day: true, show_fps: false, show_ping: true, system_hud: { x: 82, y: 38, scale: 2 },
+    enabled: true, show_coords: false, show_day: true, show_facing: false, show_fps: false, show_ping: true, show_tps: false,
+    system_hud: { x: 82, y: 38, scale: 2 },
   });
   assert.deepEqual(result.problems, []);
   assert.equal(result.screenUsed, false);
@@ -269,7 +270,12 @@ test("firmament: the fps counter position wins, scale is kept in gsm's range and
   assert.equal(result.config.gemstone_tracker, undefined);
 
   const untouched = convertWith(firmament, { "config/firmament/hud.json": { "fps-count": true, "fps-count-hud": at(0, 0) } });
-  assert.deepEqual(untouched.config.system_info_hud, { enabled: true, show_fps: true });
+  assert.deepEqual(untouched.config.system_info_hud, {
+    enabled: true, show_coords: false, show_facing: false, show_fps: true, show_tps: false,
+  });
+
+  const off = convertWith(firmament, { "config/firmament/hud.json": { "fps-count": false } });
+  assert.deepEqual(off.config.system_info_hud, { enabled: false, show_fps: false });
 });
 
 const command = (text: string, ...keySequence: unknown[]) => ({ action: { type: "command", command: text }, keySequence });

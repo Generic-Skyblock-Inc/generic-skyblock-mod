@@ -30,7 +30,12 @@ import kotlin.math.abs
 internal object OdinSource : ConfigSource {
     override val id = SourceId.ODIN
 
-    private data class Entry(val settings: List<String>, val to: String, val convert: Convert? = null)
+    private data class Entry(
+        val settings: List<String>,
+        val to: String,
+        val convert: Convert? = null,
+        val carriesOff: Boolean = false,
+    )
 
     private fun entry(setting: String, to: String, convert: Convert? = null) = Entry(listOf(setting), to, convert)
     private fun entry(settings: List<String>, to: String, convert: Convert? = null) = Entry(settings, to, convert)
@@ -39,9 +44,9 @@ internal object OdinSource : ConfigSource {
         val out = mutableListOf<Rule>()
         for (name in names) {
             for (f in features) out += Rule(name, f)
-            for ((aliases, to, convert) in settings) {
+            for ((aliases, to, convert, carriesOff) in settings) {
                 val whenPaths = if ('.' in to) emptyList() else listOf(name)
-                for (alias in aliases) out += Rule("$name/$alias", to, convert, whenPaths)
+                for (alias in aliases) out += Rule("$name/$alias", to, convert, whenPaths, carriesOff = carriesOff)
             }
         }
         return out
@@ -64,6 +69,17 @@ internal object OdinSource : ConfigSource {
             val a = if (m.groupValues[4].isNotEmpty()) m.groupValues[4].toInt(16) else 255
             argb(a, m.groupValues[1].toInt(16), m.groupValues[2].toInt(16), m.groupValues[3].toInt(16))
         }
+    }
+
+    private val drawsColor: Convert = { v, src, context ->
+        val argbColor = odinColor(v, src, context)
+        if (argbColor is Int) argbColor ushr 24 != 0 else SKIP
+    }
+
+    private fun solverColor(solver: String, odinDefault: Int): Convert = { v, src, context ->
+        val picked = odinColor(v, src, context)
+        val solverOff = src["puzzle solvers/${solver.lowercase(Locale.ROOT)}"] == false
+        if (solverOff || (picked is Int && (picked and 0xFFFFFF) == odinDefault)) SKIP else picked
     }
 
     private val nonAlnum = Regex("[^a-z0-9]+")
@@ -108,6 +124,14 @@ internal object OdinSource : ConfigSource {
 
     private fun whileShown(vararg huds: String): Convert = { v, src, _ ->
         if (v is Boolean) v && huds.any { hudEnabled(src, it) } else SKIP
+    }
+
+    private val neededSecrets = choice(mapOf("Minimum" to "Remaining", "Remaining" to "Total"))
+    private val neededSecretsStyle: Convert = { v, src, context ->
+        if (src["map info/include remaining"] == true) SKIP else neededSecrets(v, src, context)
+    }
+    private val neededSecretsShown: Convert = { _, src, _ ->
+        if (src["map info"] == true && hudEnabled(src, "Map Info/Full Hud")) true else SKIP
     }
 
     private val solvedWithoutMelody = listOf("Correct Panes", "Change Colors", "Click in Order", "Starts With", "Select All")
@@ -216,63 +240,65 @@ internal object OdinSource : ConfigSource {
         if (src["splits/send splits"] != false && dungeonSplitsShown(src["splits"], src, context) == true) value else SKIP
     }
 
-    private fun hud(modules: List<String>, names: List<String>, to: String, toggle: String? = null): List<Rule> {
+    private fun hud(
+        modules: List<String>, names: List<String>, to: String, toggle: String? = null, carriesOff: Boolean = false,
+    ): List<Rule> {
         val out = mutableListOf<Rule>()
         for (owner in modules) {
             for (name in names) {
                 out += Rule("$owner/$name", to, odinHud)
-                if (toggle != null) out += Rule("$owner/$name", toggle, odinHudEnabled, listOf(owner))
+                if (toggle != null) out += Rule("$owner/$name", toggle, odinHudEnabled, listOf(owner), carriesOff = carriesOff)
             }
         }
         return out
     }
 
-    private fun hud(owner: String, name: String, to: String, toggle: String? = null) =
-        hud(listOf(owner), listOf(name), to, toggle)
+    private fun hud(owner: String, name: String, to: String, toggle: String? = null, carriesOff: Boolean = false) =
+        hud(listOf(owner), listOf(name), to, toggle, carriesOff)
 
-    private fun hud(owner: String, names: List<String>, to: String, toggle: String? = null) =
-        hud(listOf(owner), names, to, toggle)
+    private fun hud(owner: String, names: List<String>, to: String, toggle: String? = null, carriesOff: Boolean = false) =
+        hud(listOf(owner), names, to, toggle, carriesOff)
 
     private val rawRules: List<Rule> = buildList {
         addAll(module("Puzzle Solvers", "dungeon_puzzles", listOf(
             entry("Water Board Solver", "dungeon_puzzles.solvers[Water Board]"),
             entry("Optimized Solutions", "dungeon_puzzles.water_optimized"),
             entry(listOf("Water Tracer", "Show Tracer"), "dungeon_puzzles.lines[Next Lever]"),
-            entry("Tracer Color First", "dungeon_puzzles.do_now_color", color),
-            entry("Tracer Color Second", "dungeon_puzzles.do_next_color", color),
+            entry("Tracer Color First", "dungeon_puzzles.do_now_color", solverColor("Water Board Solver", 0x55FF55)),
+            entry("Tracer Color Second", "dungeon_puzzles.do_next_color", solverColor("Water Board Solver", 0xFFAA00)),
             entry("TP Maze Solver", "dungeon_puzzles.solvers[Teleport Maze]"),
-            entry("Color for one", "dungeon_puzzles.do_now_color", color),
-            entry("Color for multiple", "dungeon_puzzles.do_next_color", color),
+            entry("Color for one", "dungeon_puzzles.do_now_color", solverColor("TP Maze Solver", 0x55FF55)),
+            entry("Color for multiple", "dungeon_puzzles.do_next_color", solverColor("TP Maze Solver", 0xFFAA00)),
             entry("Color for visited", "dungeon_puzzles.tp_maze_visited_color", color),
             entry("Maze Tracer", "dungeon_puzzles.lines[Best Pad]"),
-            entry("Tracer Color", "dungeon_puzzles.do_now_color", color),
+            entry("Tracer Color", "dungeon_puzzles.do_now_color", solverColor("TP Maze Solver", 0x55FFFF)),
             entry("Ice Fill Solver", "dungeon_puzzles.solvers[Ice Fill]"),
-            entry("Ice Fill Color", "dungeon_puzzles.do_now_color", color),
+            entry("Ice Fill Color", "dungeon_puzzles.do_now_color", solverColor("Ice Fill Solver", 0xFF55FF)),
             entry("Use Optimized Patterns", "dungeon_puzzles.ice_fill_optimized"),
             entry("Blaze Solver", "dungeon_puzzles.solvers[Blaze]"),
             entry("Blaze Solver Next Line", "dungeon_puzzles.lines[Second Blaze]"),
             entry(listOf("Blaze Solver Line", "Blaze Solver Lines"), "dungeon_puzzles.blaze_count", Converters.num),
-            entry("First Color", "dungeon_puzzles.do_now_color", color),
-            entry("Second Color", "dungeon_puzzles.do_next_color", color),
+            entry("First Color", "dungeon_puzzles.do_now_color", solverColor("Blaze Solver", 0x55FF55)),
+            entry("Second Color", "dungeon_puzzles.do_next_color", solverColor("Blaze Solver", 0xFFAA00)),
             entry("Other Color", "dungeon_puzzles.other_color", color),
             entry("Send Complete", "dungeon_puzzles.blaze_done_party"),
             entry("Creeper Beams Solver", "dungeon_puzzles.solvers[Creeper Beams]"),
             entry("Beams Style", "dungeon_puzzles.filled_boxes", filledStyle),
             entry("Beams Tracer", "dungeon_puzzles.lines[Next Lantern]"),
             entry("Weirdos Solver", "dungeon_puzzles.solvers[Three Weirdos]"),
-            entry("Weirdos Correct Color", "dungeon_puzzles.do_now_color", color),
+            entry("Weirdos Correct Color", "dungeon_puzzles.do_now_color", solverColor("Weirdos Solver", 0x55FF55)),
             entry("Quiz Solver", "dungeon_puzzles.solvers[Quiz]"),
-            entry("Quiz Color", "dungeon_puzzles.do_now_color", color),
+            entry("Quiz Color", "dungeon_puzzles.do_now_color", solverColor("Quiz Solver", 0x55FF55)),
             entry("Boulder Solver", "dungeon_puzzles.solvers[Boulder]"),
             entry("Show All Boulder Clicks", "dungeon_puzzles.boulder_all"),
             entry("Boulder Style", "dungeon_puzzles.filled_boxes", filledStyle),
-            entry("Boulder Color", "dungeon_puzzles.do_now_color", color),
+            entry("Boulder Color", "dungeon_puzzles.do_now_color", solverColor("Boulder Solver", 0x55FF55)),
         )))
         add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers", whenPaths = listOf("Puzzle Solvers")))
         add(Rule("Puzzle Solvers/Puzzle Timers", "puzzle_timers.puzzle_times"))
         add(Rule("Puzzle Solvers/Draft prompt", "puzzle_timers", whenPaths = listOf("Puzzle Solvers")))
         add(Rule("Puzzle Solvers/Draft prompt", "puzzle_timers.draft_prompt"))
-        addAll(module("Puzzle HUD", "puzzle_timers", listOf(entry("Show Player Names", "puzzle_timers.show_players"))))
+        addAll(module("Puzzle HUD", listOf("puzzle_timers", "puzzle_timers.show_hud"), listOf(entry("Show Player Names", "puzzle_timers.show_players"))))
 
         addAll(module("Simon Says", listOf("device_solvers", "device_solvers.solvers[Simon Says]"), listOf(
             entry("First Color", "device_solvers.next_color", color),
@@ -425,7 +451,7 @@ internal object OdinSource : ConfigSource {
         addAll(module("Highlight", listOf("dungeon_highlights"), listOf(
             entry("Highlight Starred Mobs", "dungeon_highlights.highlights[Starred Mobs and Fels]"),
             entry("Highlight color", "dungeon_highlights.starred_color", color),
-            entry("Render Style", "dungeon_highlights.filled", filledStyle),
+            entry("Render Style", "dungeon_highlights.filled", filledStyle).copy(carriesOff = true),
             entry("Hide non-starred names", "dungeon_cleanup.hide_non_star_nametags"),
             entry("Teammate Class Glow", "dungeon_teammates.class_boxes"),
         )))
@@ -436,7 +462,8 @@ internal object OdinSource : ConfigSource {
             entry("Announce Invincibility", "invincibility_hud.announce_proc_in_party"),
             entry("Only In Dungeons", "invincibility_hud.dungeons_only"),
             entry("Show In Boss", "invincibility_hud.boss_only"),
-            entry("Show", "invincibility_hud.hide_when_idle", choice(mapOf("Always" to false, "Any" to true, "When Active" to true, "On Cooldown" to true))),
+            entry("Show", "invincibility_hud.hide_when_idle", choice(mapOf("Always" to false, "Any" to true, "When Active" to true, "On Cooldown" to true)))
+                .copy(carriesOff = true),
         )))
         add(Rule("Invincibility Timer", "invincibility_hud.shown_items", { _, src, _ ->
             listOf("show bonzo mask" to "bonzo mask", "show spirit mask" to "spirit mask", "show phoenix pet" to "phoenix pet")
@@ -450,6 +477,7 @@ internal object OdinSource : ConfigSource {
                 "Class" to "class", "A-Z Class" to "class",
                 "Name" to "alphabetical", "A-Z Name" to "alphabetical",
                 "Custom" to "custom", "Custom sorting" to "custom",
+                "None" to "menu order", "No Sorting" to "menu order",
             ))),
             entry("Top Left", "spirit_leap.slot_1", leapCornerKey),
             entry("Top Right", "spirit_leap.slot_2", leapCornerKey),
@@ -460,7 +488,9 @@ internal object OdinSource : ConfigSource {
             entry("Healer", "spirit_leap.class_healer", leapClassKey),
             entry("Mage", "spirit_leap.class_mage", leapClassKey),
             entry("Tank", "spirit_leap.class_tank", leapClassKey),
+            entry("Render Scale", "spirit_leap.menu_scale", Converters.num),
         )))
+        add(Rule("Leap Menu", "spirit_leap.map_leap", Converters.ifTrue(false), merge = RuleMerge.COMBINE))
         addAll(module("Mage Beam", "mage_beam", listOf(
             entry("Duration", "mage_beam.duration_ms", Converters.scale(50.0)),
             entry("Color", "mage_beam.beam_color", color),
@@ -470,7 +500,10 @@ internal object OdinSource : ConfigSource {
             entry(listOf("300 Score Alert", "300 Score Title"), "dungeon_score.alert_s_plus"),
             entry(listOf("300 Score Alert", "Print Score Time"), "dungeon_score.alert_time"),
             entry("Disable in boss", "dungeon_score.hide_in_boss"),
+            entry("Remaining Secrets", "dungeon_score.needed_style", neededSecretsStyle),
+            entry("Remaining Secrets", "dungeon_score.show_needed", neededSecretsShown),
         )))
+        add(Rule("Map Info", "dungeon_score.alert_s", Converters.ifTrue(false), merge = RuleMerge.COMBINE))
         addAll(module("Mimic", "mimic_detector", listOf(
             entry(listOf("Send Mimic Message", "Toggle Mimic Message"), "mimic_detector.party_chat"),
             entry("Send Prince Message", "mimic_detector.party_chat", announcesKills),
@@ -516,9 +549,9 @@ internal object OdinSource : ConfigSource {
             entry("Text Scaling", "dungeon_map.room_text_scale", timesDefault(0.45)),
             entry("Player Names Scaling", "dungeon_map.name_scale", timesDefault(0.75)),
             entry("Player Head Scale", "dungeon_map.marker_scale", Converters.num),
-            entry("Background Color", "dungeon_map.background_alpha", { v, src, context ->
-                (color(v, src, context) as? Int)?.let { round2((it ushr 24) / 255.0) } ?: SKIP
-            }),
+            entry("Background Color", "dungeon_map.background_color", color),
+            entry("Background Outline", "dungeon_map.border_color", color),
+            entry("Background Outline", "dungeon_map.show_border", drawsColor).copy(carriesOff = true),
             entry("Normal Room", "dungeon_map.normal_color", color),
             entry("Puzzle Room", "dungeon_map.puzzle_color", color),
             entry("Trap Room", "dungeon_map.trap_color", color),
@@ -530,6 +563,7 @@ internal object OdinSource : ConfigSource {
             entry("Normal Door", "dungeon_map.normal_door_color", color),
             entry("Wither Door", "dungeon_map.wither_door_color", color),
             entry("Blood Door", "dungeon_map.blood_door_color", color),
+            entry("Unknown Door", "dungeon_map.unopened_door_color", color),
         )))
         add(Rule("Splits", "run_timer", dungeonSplitsShown))
         add(Rule("Splits", "run_timer.lines", Converters.whenOn(dungeonSplitsShown, listOf("Splits")), merge = RuleMerge.COMBINE))
@@ -602,6 +636,9 @@ internal object OdinSource : ConfigSource {
             entry("Show TPS", "system_info_hud.show_tps"),
             entry("Show Ping", "system_info_hud.show_ping"),
         )))
+        for (row in listOf("show_coords", "show_facing")) {
+            add(Rule("Performance HUD", "system_info_hud.$row", Converters.ifTrue(false), merge = RuleMerge.COMBINE))
+        }
         addAll(module("Render Optimizer", "no_render", listOf(
             entry("Hide Falling Blocks", "no_render.world[Falling Blocks]"),
             entry("Hide Lightning", "no_render.world[Lightning]"),
@@ -648,27 +685,33 @@ internal object OdinSource : ConfigSource {
             entry(listOf("Bind Color", "Line Color"), "slot_binding.bound_color", color),
         )))
         addAll(STATUS_BAR_SECTIONS.rules("Player Display", listOf("bars[Stats Text]", "hide[Action Bar Stats]")))
+        add(Rule("Player Display/Hide Food", "status_bars.hide[Hunger]", Converters.ifTrue(true), listOf("Player Display"), RuleMerge.COMBINE))
 
         addAll(hud("Dungeon Map", "Dungeon Map", "dungeon_map.map_hud"))
-        addAll(hud("Map Info", "Full Hud", "dungeon_score.position"))
+        addAll(hud("Map Info", "Full Hud", "dungeon_score.position", "dungeon_score.show_hud"))
         addAll(hud("Map Info", "Room Secrets", "room_info.room_info_hud", "room_info.room_info"))
         addAll(hud("Puzzle HUD", listOf("Puzzle HUD", "Puzzle HUD Position"), "puzzle_timers.puzzle_hud"))
-        addAll(hud("Puzzle Solvers", "Quiz Timer Hud", "dungeon_puzzles.quiz_timer_hud", "dungeon_puzzles.quiz_timer"))
+        addAll(hud("Puzzle Solvers", "Quiz Timer Hud", "dungeon_puzzles.quiz_timer_hud", "dungeon_puzzles.quiz_timer", carriesOff = true))
         addAll(hud("Splits", "Splits Display HUD", "run_timer.hud"))
-        addAll(hud("Splits", "Splits Display HUD", "kuudra_splits.splits_position"))
+        addAll(hud("Splits", "Splits Display HUD", "kuudra_splits.splits_position", "kuudra_splits.show_hud", carriesOff = true))
         addAll(hud("Blessing Display", "Blessing Display", "blessings_hud.hud"))
         addAll(hud("Blood Camp", "Move HUD", "blood_camp.watcher_hud"))
         addAll(hud("Breaker Display", "Breaker Display", "item_cooldowns.hud"))
-        addAll(hud("Invincibility Timer", "Invincibility Timer", "invincibility_hud.hud"))
+        addAll(hud("Invincibility Timer", "Invincibility Timer", "invincibility_hud.hud", "invincibility_hud.show_hud", carriesOff = true))
         addAll(hud("Quiver Display", "Quiver HUD", "quiver_hud.hud"))
         addAll(hud("King Relic", "Relic Hud", "king_relics.relic_hud"))
-        addAll(hud("Wither Dragons", "Dragon Timer HUD", "m7_dragons.dragon_hud"))
+        addAll(hud("Wither Dragons", "Dragon Timer HUD", "m7_dragons.dragon_hud", "m7_dragons.show_hud", carriesOff = true))
         addAll(hud("Spring Boots", "Spring Boots", "dungeon_timer_huds.spring_hud", "dungeon_timer_huds.spring_boots"))
         addAll(hud("Dungeon Queue", "Warp Cooldown", "dungeon_timer_huds.requeue_hud", "dungeon_timer_huds.requeue_cooldown"))
         addAll(hud("Dungeon Waypoints", "Editor HUD", "dungeon_waypoints.edit_hud"))
         addAll(hud("Performance HUD", "Performance HUD", "system_info_hud.system_hud"))
-        addAll(hud("Melody Message", "Progress GUI", "terminal_times.melody_hud"))
-        addAll(hud(listOf("Terminals Status", "Inactive Waypoints"), listOf("Term Info"), "terminal_progress.terminal_progress"))
+        addAll(hud("Player Display", "EHP HUD", "status_bars.effective_health"))
+        add(Rule("Player Display/EHP HUD", "status_bars.bars[Effective Health]", odinHudEnabled, listOf("Player Display"), RuleMerge.COMBINE))
+        addAll(hud("Melody Message", "Progress GUI", "terminal_times.melody_hud", "terminal_times.show_melody_hud"))
+        addAll(hud(
+            listOf("Terminals Status", "Inactive Waypoints"), listOf("Term Info"),
+            "terminal_progress.terminal_progress", "terminal_progress.show_hud", carriesOff = true,
+        ))
         addAll(hud("Tick Timers", "Fire Freeze Hud", "professor_helper.fire_freeze_hud", "professor_helper"))
     }
 

@@ -26,6 +26,7 @@ import dev.gsm.features.general.configimport.keyName
 import dev.gsm.features.general.configimport.mouseName
 import dev.gsm.features.general.configimport.wholeNumber
 import dev.gsm.features.inventory.ButtonAnchor
+import dev.gsm.features.inventory.InventoryButtonsLogic
 import java.util.Locale
 import kotlin.math.floor
 
@@ -273,6 +274,16 @@ internal object FirmamentSource : ConfigSource {
         return id.takeIf { vanillaItemId.matches(it) }
     }
 
+    private const val SKULL_ICON = "skull:"
+    private const val GIGANTIC_BUTTON_SIZE = 38
+    private val skyBlockItemId = Regex("^[A-Z0-9_]+$")
+
+    private fun buttonIcon(icon: String): String? {
+        val typed = icon.trim()
+        if (typed.startsWith(SKULL_ICON)) return typed.removePrefix(SKULL_ICON)
+        return vanillaIcon(typed) ?: typed.takeIf(skyBlockItemId::matches)
+    }
+
     private fun isButton(v: Any?): Boolean {
         val obj = asMap(v) ?: return false
         return finiteNumber(obj["x"]) != null &&
@@ -287,7 +298,6 @@ internal object FirmamentSource : ConfigSource {
         for (item in list) {
             if (!isButton(item)) continue
             val button = asMap(item)!!
-            if (button["isGigantic"] == true) continue
             val rawIcon = button["icon"] as? String ?: continue
             val rawCommand = button["command"] as? String ?: continue
             if (rawIcon.isBlank()) continue
@@ -303,7 +313,8 @@ internal object FirmamentSource : ConfigSource {
                 right -> ButtonAnchor.TOP_RIGHT
                 else -> ButtonAnchor.TOP_LEFT
             }
-            out += PortableInventoryButton(x, y, anchor, vanillaIcon(rawIcon), command)
+            val size = if (button["isGigantic"] == true) GIGANTIC_BUTTON_SIZE else InventoryButtonsLogic.SIZE
+            out += PortableInventoryButton(x, y, anchor, buttonIcon(rawIcon), command, size)
         }
         return out
     }
@@ -329,6 +340,7 @@ internal object FirmamentSource : ConfigSource {
     }
 
     private val commissionWaypointParts = listOf("dwarven", "glacite", "emissaries", "base_camp", "highlight_progress")
+    private val systemInfoWithoutCounter = listOf("show_tps", "show_coords", "show_facing")
 
     override val rules: List<Rule> = buildList {
         add(r("copy-chat.copy-chat", "chat_tools"))
@@ -418,9 +430,12 @@ internal object FirmamentSource : ConfigSource {
         add(r("etherwarp-overlay.cube-colour", "teleport_overlay.fill_alpha", opacityPercent))
         add(r("etherwarp-overlay.cube-colour-fail", "teleport_overlay.fail_color", opaqueColour))
 
-        addAll(both("hud.day-count", "system_info_hud", "show_day"))
-        addAll(both("hud.ping-count", "system_info_hud", "show_ping"))
-        addAll(both("hud.fps-count", "system_info_hud", "show_fps"))
+        for ((counter, line) in listOf("day-count" to "show_day", "ping-count" to "show_ping", "fps-count" to "show_fps")) {
+            addAll(both("hud.$counter", "system_info_hud", line))
+            for (other in systemInfoWithoutCounter) {
+                add(Rule("hud.$counter", "system_info_hud.$other", Converters.whenOn(Converters.bool, false), merge = RuleMerge.COMBINE))
+            }
+        }
         add(r("hud.day-count-hud", "system_info_hud.system_hud", position(COUNTER_INSET_X, COUNTER_INSET_Y), listOf("hud.day-count")))
         add(r("hud.ping-count-hud", "system_info_hud.system_hud", position(COUNTER_INSET_X, COUNTER_INSET_Y), listOf("hud.ping-count")))
         add(r("hud.fps-count-hud", "system_info_hud.system_hud", position(COUNTER_INSET_X, COUNTER_INSET_Y), listOf("hud.fps-count")))

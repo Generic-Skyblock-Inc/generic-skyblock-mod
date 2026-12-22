@@ -259,10 +259,9 @@ internal object PartyFinder : Feature(
         if (joinStats.value && !joined.player.equals(self, ignoreCase = true)) printJoinStats(joined)
         if (!joinPopup.value) return
         val minimum = minJoinClassLevel.value
-        val role = "${joined.className.lowercase()} ${joined.level}"
         val belowMinimum = joined.level < minimum
-        val subtitle = if (belowMinimum) "$role, below ${ceil(minimum).toInt()}" else role
-        PopupManager.toast("${joined.player} joined", subtitle, ColorUtil.withAlpha(if (belowMinimum) RED else GREEN, 0xFF))
+        val subtitle = if (belowMinimum) "${joined.player}, below ${ceil(minimum).toInt()}" else joined.player
+        PopupManager.toast("${joined.className} ${joined.level} joined", subtitle, ColorUtil.withAlpha(if (belowMinimum) RED else GREEN, 0xFF))
     }
 
     private fun printJoinStats(joined: PartyFinderParser.Join) {

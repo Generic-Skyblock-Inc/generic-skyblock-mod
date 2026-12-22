@@ -2,6 +2,7 @@
 
 Source checked: NoFrills commit 9562187 (2026-12-08), 172 feature keys, plus 26 removed keys still found in old configs.
 A feature is switched off in NoFrills only where its own key maps to a gsm target with true.
+NoFrills only writes what you changed: a color you never touched carries as the NoFrills default color.
 
 ## General
 autoSprint: not mapped: gsm has no auto sprint
@@ -10,18 +11,18 @@ slotBinding: mapped -> slot_binding, bind_key, bound_color
 priceTooltips: mapped -> item_value_tooltip (lowest_bin, bazaar, npc_sell_price, craft_cost), price_paid
   mote: newly mapped -> item_value_tooltip.motes_price
   burgers: not mapped, no gsm setting
-wardrobeKeybinds: mapped -> wardrobe_keybinds, prevent_unequip, equip_1..9
+wardrobeKeybinds: mapped -> wardrobe_keybinds, prevent_unequip, equip_1..9 (custom keys you never set stay unbound)
   style Hotbar and sound: not mapped
 chatWaypoints: mapped -> waypoints, read_chat, chat_lifetime, remove_on_arrival, color
   partyEnabled, allEnabled: newly mapped -> waypoints.chat_channels (Party, All Chat)
   showDistance: not mapped
 etherwarpOverlay: mapped -> teleport_overlay with style, colors, fill alpha and sound
   pinglessSound, cancelSound: not mapped
-fullbright: mapped -> fullbright
-  mode, noEffect: not mapped
+fullbright: mapped -> fullbright, mode
+  noEffect: mapped in the mod only -> no_render.overlays "Night Vision"
 noRender: mapped -> no_render (explosions, empty_tooltips, fire_overlay, status_effects, inventory_effects, recipe_book_button, held_item_name, dying_mobs, lightning, falling_blocks, entity_fire, nausea, exp_orbs, stuck_arrows)
   breakParticles, bossBar, armorBar, foodBar, healthBarMode, fog, deadPoof, entityGlow, mageBeam, iceSpray, powderCoating, soulweaverSkulls, guidedSheep, bonePlating, healerFairy, treeBits, cocoonAnimation, vignetteMode: not mapped, no matching gsm toggle (mage beam and sheep hiding in gsm only work with its beam line feature on)
-partyCommands: mapped -> party_commands, prefix, downtime, coordinates
+partyCommands: mapped -> party_commands, prefix, downtime, coordinates. ping and help are switched off, NoFrills has neither
   warp, transfer, allinv, queue, kick, self, grace: not mapped, gsm has no such commands
 viewmodel: mapped -> viewmodel, ignore_haste, offsets, rotations, scale (only when all three axes match)
   speed: newly mapped -> viewmodel.swing_speed (6 / swing ticks, 0 is skipped)
@@ -31,7 +32,7 @@ customKeybinds: mapped -> command_hotkeys plus the binds as hotkeys (keyboard ke
 chatRules: mapped -> chat_ruleset, three hide slots and three alert slots
   noWhitespace: fixed -> the pattern now allows surrounding spaces for Equals, StartsWith and EndsWith
   class and island filtered rules, custom sound ids, title timings: not mapped
-chatTweaks: mapped -> chat_tools, copy_key, keep_on_disconnect, history_lines
+chatTweaks: mapped -> chat_tools, copy_key, keep_on_disconnect, history_lines. copy_right_click, copy_ctrl_click and image_preview are switched off, NoFrills has none of them
   copyLineKey, trimOnCopy, msgOnCopy, copyMsgLength: not mapped
 itemProtection: mapped -> item_protection, protect_key, protect_starred, protect_recombobulated, value_threshold_millions
   skyblockIdKey, overrideKey, protectUUID, protectSkyblockId, protectMaxQuality, overlays: not mapped
@@ -101,8 +102,10 @@ anvilHelper: mapped -> anvil_helper, highlight_matches
 activePetHighlight: mapped -> pet_extras, active_highlight
 
 ## Fishing
-rareGlow: not mapped: gsm has no highlight for rare sea creatures
+rareGlow: newly mapped -> sea_creature_alert, highlight_rare
+  color: not mapped
 rareAnnounce: mapped -> sea_creature_alert, rare, sound
+  rareGlow and rareAnnounce switch off the parts of sea_creature_alert that NoFrills has no version of: double_hook, kill_time, show_health_hud, and rare or highlight_rare when only the other one is on
   replace, send, msg: not mapped, gsm only prefills a party message
 radarSolver: mapped -> fishing_spots, radar_guess
   color, tracer, tracerColor: not mapped, gsm radar_color is the particle line, not the guess beam
@@ -117,11 +120,10 @@ instantFog: mapped -> no_render, instant_water_fog
 shardTracker: mapped -> hunting_tracker, shard_tracker, shard_hud
   filters and tracked data: not mapped
 huntaxeLock: not mapped: no gsm equivalent
-honeycombTimer: mapped -> honeycomb_timer, honeycomb_color
-  scale: not mapped
+honeycombTimer: not mapped: gsm has no honeycomb timer
 
 ## Dungeons
-deviceSolvers: mapped -> device_solvers with simon says, arrow align and sharpshooter toggles and colors
+deviceSolvers: mapped -> device_solvers with simon says, arrow align and sharpshooter toggles and colors. simonProgressSend only while simonSays is on
   styles, outline colors, messages, alignBlockWrong: not mapped
 starredMobHighlight: mapped -> dungeon_highlights, highlight_starred, filled, starred_color
 minibossHighlight: mapped -> dungeon_highlights, highlight_minibosses, miniboss_color
@@ -151,13 +153,13 @@ dungeonChestValue: mapped -> chest_profit, reward_chest_profit
 relicHighlight: mapped -> king_relics, cauldron_waypoints
 classNametags: newly mapped -> dungeon_teammates, class_name_tags, class_prefix
   scale: not mapped
-scoreCalculator: mapped -> dungeon_score, alert_s, alert_s_plus, party_chat
+scoreCalculator: mapped -> dungeon_score, alert_s, alert_s_plus, party_chat. a sent message also switches its alert on, gsm only sends the message with the alert
   msg270, msg300: newly mapped -> dungeon_score.message_s, message_s_plus (only while that message is sent)
   title270, title300 text and sounds: not mapped, gsm uses one text for title and party message
 platformHighlight: not mapped: gsm has no necron platform highlight
 croesusSolver: mapped -> chest_profit, croesus_profit, croesus_run_states
 dupeClassAlert: mapped -> dungeon_teammates, dupe_class_alert
-leapMessage: mapped -> dungeon_boss.announce_leap, spirit_leap.party_chat, party_message
+leapMessage: mapped -> spirit_leap, party_chat, party_message, keeps the vanilla menu while leapOverlay is off
 classColors: colors only -> dungeon_class_colors
 
 ## Kuudra
@@ -209,20 +211,21 @@ commissionHighlight: mapped -> commission_waypoints, highlight_done
 
 ## Farming
 mouseLock: mapped -> farming_mouse_lock, lock_key
-shroomHighlight: mapped -> glowing_mushrooms, color
+shroomHighlight: not mapped: gsm has no glowing mushroom highlight
 plotBorders: mapped -> pests (pest_finder, infested_borders, infested_color), plots, plots.parts "Plot Border" from current, border_color
   all, allColor: not mapped, gsm draws the current and infested plots only
 vacuumSolver: mapped -> pests, vacuum_guess, pest_finder
   color, tracer, tracerColor: not mapped
-wateringHelper: mapped -> watering_helper, water_labels, hide_watering_particles
+wateringHelper: mapped -> greenhouse_helper, water_labels, hide_watering_particles, the other greenhouse helpers off
 phantomleafSolver: mapped -> greenhouse_helper, phantomleaf_solver
   colors: not mapped
 
 ## HUD
-All elements: text color, background, alignment, shadow and tab list hiding are not mapped, gsm huds have no per element versions.
+All elements: position, scale and Center or Right alignment are mapped. text color, background, shadow and tab list hiding are not, gsm huds have no per element versions.
 fpsElement, pingElement, dayElement, clockElement: mapped -> system_info_hud, show_fps, show_ping, show_day, show_clock, clock_format, system_hud
-tpsElement, lagMeterElement: mapped -> lag_meter, stall_ms, hud
-queueCooldownTimerElement, kickCooldownTimerElement: mapped -> server_cooldowns, hud
+tpsElement, lagMeterElement: mapped -> system_info_hud, show_server_tps
+  min, position: not mapped
+queueCooldownTimerElement, kickCooldownTimerElement: not mapped: gsm has no server cooldown timers
 armorElement: mapped -> armor_hud, hud
 inventoryElement: mapped -> inventory_hud, hud
   hideMode: newly mapped -> inventory_hud.hide_in_menus (Disabled off, Inventory and Any on)
@@ -234,7 +237,7 @@ dungeonMapElement: mapped -> dungeon_map, map_hud
   playerNameMode, marker and name scales: not mapped
 dungeonScoreElement: mapped -> dungeon_score, position
 seaCreaturesElement: mapped -> barn_timer, timer
-bobberElement: mapped -> bobber_timer, bobber_timer.bobber_timer, bobber_hud
+bobberElement: mapped -> bobber_timer, bobber_timer.bobber_timer, bobber_hud (the hud shows with timer off too, in gsm that toggle hides the whole hud)
 fishingBagElement: mapped -> fishing_bait, bait_display, bait_hud
 bobbinTimeElement: mapped -> fishing_extras, bobbin_hud
 powerElement: mapped -> blessings_hud, shown Power, hud
@@ -245,7 +248,7 @@ spiritBearTimerElement: mapped -> floor_boss_solvers, spirit_bear_timer
 freshToolsTimerElement: mapped -> kuudra_splits, fresh_timer
 slayerHealthElement, slayerTimerElement: mapped -> slayer, boss_hud
 slayerCocoonTimerElement: mapped -> slayer, quest_tracker, cocoon_alert
-pickaxeAbilityTimerElement: mapped -> pickaxe_ability, cooldown
+pickaxeAbilityTimerElement: mapped -> pickaxe_ability, cooldown_hud, cooldown. ready_alert stays off unless abilityAlert is on
 shardTrackerElement: mapped -> hunting_tracker, shard_hud
 skillTrackerElement: mapped -> skill_progress, hud
 bossHealthElement: not mapped: boss and Kuudra health as hud text, gsm only labels the dungeon boss bar

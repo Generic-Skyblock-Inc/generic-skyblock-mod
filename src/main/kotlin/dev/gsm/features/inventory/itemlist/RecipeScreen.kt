@@ -12,6 +12,7 @@ import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerPanelBounds
+import dev.gsm.util.InputUtil
 import kotlin.math.ceil
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.Font
@@ -108,6 +109,7 @@ internal class RecipeScreen(
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         if (!ItemList.enabled) return false
+        InputUtil.mouseKey(event.buttonInfo())?.let { if (!ContainerSearch.capturesInput() && pressItemKey(it)) return true }
         when (event.button()) {
             InputConstants.MOUSE_BUTTON_4 -> return true.also { pane?.back() }
             InputConstants.MOUSE_BUTTON_5 -> return true.also { pane?.forward() }
@@ -172,10 +174,7 @@ internal class RecipeScreen(
             onClose()
             return true
         }
-        if (ItemList.handleKey(event, listShown, hoveredItem = { x, y -> pane?.hoveredItem(x, y) }, open = ::navigate)) {
-            if (listShown != ItemList.showsList) init()
-            return true
-        }
+        if (pressItemKey(event)) return true
         val current = pane ?: return super.keyPressed(event)
         when (event.key()) {
             InputConstants.KEY_BACKSPACE -> current.back()
@@ -183,6 +182,13 @@ internal class RecipeScreen(
             InputConstants.KEY_RIGHT -> current.turnPage(1)
             else -> return super.keyPressed(event)
         }
+        return true
+    }
+
+    private fun pressItemKey(event: KeyEvent): Boolean {
+        val listShown = ItemList.showsList
+        if (!ItemList.handleKey(event, listShown, hoveredItem = { x, y -> pane?.hoveredItem(x, y) }, open = ::navigate)) return false
+        if (listShown != ItemList.showsList) init()
         return true
     }
 

@@ -137,6 +137,14 @@ object HudLayoutMath {
         }
     }
 
+    fun scaled(bounds: HudBounds, content: HudSize, viewport: HudSize, hudScale: Float): HudBounds {
+        if (hudScale == 1f) return bounds
+        val scale = bounds.scale * hudScale
+        if (hudScale < 1f) return bounds.copy(scale = scale)
+        val fit = minOf(viewport.width / maxOf(bounds.width, content.width), viewport.height / maxOf(bounds.height, content.height))
+        return bounds.copy(scale = minOf(scale, maxOf(fit, bounds.scale)))
+    }
+
     fun resolve(bounds: HudBounds, content: HudSize, viewport: HudSize): HudRect =
         clamp(raw(bounds, content, viewport), viewport)
 

@@ -27,7 +27,16 @@ import kotlin.math.floor
 
 internal data class PortableShortcut(val alias: String, val command: String)
 internal data class PortableHotkey(val key: String, val command: String)
-internal data class PortableWaypoint(val x: Double, val y: Double, val z: Double, val name: String? = null)
+internal data class PortableWaypoint(
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val name: String? = null,
+    val color: Long? = null,
+    val enabled: Boolean = true,
+    val showLabel: Boolean = true,
+    val radius: Double = 0.0,
+)
 
 internal data class PortableWaypointGroup(
     val name: String,
@@ -44,6 +53,9 @@ internal data class PortableInventoryButton(
     val anchor: ButtonAnchor = ButtonAnchor.TOP_LEFT,
     val icon: String? = null,
     val command: String,
+    val size: Int = InventoryButtonsLogic.SIZE,
+    val label: String = "",
+    val menu: String = "",
 )
 
 internal data class PortableData(
@@ -110,7 +122,7 @@ private val KEYBOARD_KEYS: List<String> = buildList {
 private val MOUSE_BUTTONS = listOf("left", "right", "middle", "4", "5", "6", "7", "8")
 
 private val BINDABLE_KEYS: Set<String> = buildSet {
-    for (key in KEYBOARD_KEYS) add("key.keyboard.$key")
+    for (key in KEYBOARD_KEYS) add(currentKeyName("key.keyboard.$key"))
     for (button in MOUSE_BUTTONS) add("key.mouse.$button")
 }
 
@@ -164,7 +176,7 @@ private fun cleanShortcuts(shortcuts: List<PortableShortcut>): Map<String, Strin
 }
 
 private fun bindableKey(raw: String): String? {
-    val name = raw.trim().lowercase(Locale.ROOT)
+    val name = currentKeyName(raw.trim().lowercase(Locale.ROOT))
     return name.takeIf { it in BINDABLE_KEYS }
 }
 
@@ -212,7 +224,10 @@ private fun cleanInventoryButtons(buttons: List<PortableInventoryButton>): List<
         val x = cleanButtonOffset(button.x) ?: continue
         val y = cleanButtonOffset(button.y) ?: continue
         val command = cleanButtonCommand(button.command) ?: continue
-        val clean = InventoryButton(x, y, button.anchor, cleanButtonIcon(button.icon), command)
+        val size = button.size.coerceIn(InventoryButtonsLogic.MIN_SIZE, InventoryButtonsLogic.MAX_SIZE)
+        val label = InventoryButtonsLogic.cleanLabel(withoutLoneSurrogates(button.label))
+        val menu = InventoryButtonsLogic.cleanMenu(withoutLoneSurrogates(button.menu))
+        val clean = InventoryButton(x, y, button.anchor, cleanButtonIcon(button.icon), command, size, label, menu)
         if (seen.add(clean)) saved += clean
     }
     return saved
@@ -284,7 +299,8 @@ private fun cleanWaypoint(point: PortableWaypoint): SavedWaypoint? {
     val y = blockCoordinate(point.y, WaypointParser.MAX_Y) ?: return null
     val z = blockCoordinate(point.z, WaypointParser.MAX_XZ) ?: return null
     val name = point.name?.let(::cleanWaypointLabel)
-    return SavedWaypoint(x, y, z, name)
+    val radius = point.radius.takeIf(Double::isFinite)?.coerceIn(0.0, SavedWaypoint.MAX_RADIUS.toDouble()) ?: 0.0
+    return SavedWaypoint(x, y, z, name, point.enabled, point.color?.let(::cleanGroupColor), point.showLabel, jsRound(radius).toInt())
 }
 
 private fun cleanGroupColor(raw: Long?): Int {

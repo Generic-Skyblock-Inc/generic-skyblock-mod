@@ -248,6 +248,7 @@ const onlyParts = (from: string, feature: string, kept: string[], dropped: strin
 ];
 
 const COMMISSION_WAYPOINT_PARTS = ["dwarven", "glacite", "emissaries", "base_camp", "highlight_progress"];
+const SYSTEM_INFO_WITHOUT_COUNTER = ["show_tps", "show_coords", "show_facing"];
 
 const rules: Rule[] = [
   r("copy-chat.copy-chat", "chat_tools"),
@@ -337,9 +338,12 @@ const rules: Rule[] = [
   r("etherwarp-overlay.cube-colour", "teleport_overlay.fill_alpha", opacityPercent),
   r("etherwarp-overlay.cube-colour-fail", "teleport_overlay.fail_color", opaqueColour),
 
-  ...both("hud.day-count", "system_info_hud", "show_day"),
-  ...both("hud.ping-count", "system_info_hud", "show_ping"),
-  ...both("hud.fps-count", "system_info_hud", "show_fps"),
+  ...[["day-count", "show_day"], ["ping-count", "show_ping"], ["fps-count", "show_fps"]].flatMap(([counter, line]) => [
+    ...both(`hud.${counter}`, "system_info_hud", line),
+    ...SYSTEM_INFO_WITHOUT_COUNTER.map((other): Rule => (
+      { from: `hud.${counter}`, to: `system_info_hud.${other}`, as: as.whenOn(as.bool, false), merge: "combine" }
+    )),
+  ]),
   r("hud.day-count-hud", "system_info_hud.system_hud", position(COUNTER_TEXT_OFFSET), ["hud.day-count"]),
   r("hud.ping-count-hud", "system_info_hud.system_hud", position(COUNTER_TEXT_OFFSET), ["hud.ping-count"]),
   r("hud.fps-count-hud", "system_info_hud.system_hud", position(COUNTER_TEXT_OFFSET), ["hud.fps-count"]),

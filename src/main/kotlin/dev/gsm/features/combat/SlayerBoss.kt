@@ -67,7 +67,7 @@ internal class SlayerBoss(
             }
             if (minibossAlert() && seenMinibosses.add(tag.stand.uuid)) {
                 val accent = ARGB.opaque(if (isBigBoy) bigBoyColor.value else minibossColor.value)
-                PopupManager.toast("Slayer Miniboss", nametag.mob.name, accentColor = accent)
+                PopupManager.toast("Slayer miniboss", nametag.mob.name, accentColor = accent)
             }
         }
     }

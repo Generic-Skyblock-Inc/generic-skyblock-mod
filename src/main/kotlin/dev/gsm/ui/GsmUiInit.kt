@@ -57,7 +57,7 @@ internal object GsmUiInit {
         CoreShutdown.onStop(SkijaFonts::close)
     }
 
-    private fun openWhenSkijaReady(open: (Minecraft) -> Unit) {
+    fun openWhenSkijaReady(open: (Minecraft) -> Unit) {
         when (SkijaNatives.state) {
             SkijaNatives.State.Ready -> open(Minecraft.getInstance())
             SkijaNatives.State.Pending -> ClientFeedback.sendClientMessage("menu still loading, try again in a moment")

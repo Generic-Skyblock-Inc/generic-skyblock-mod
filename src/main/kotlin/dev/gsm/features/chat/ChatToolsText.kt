@@ -1,5 +1,6 @@
 package dev.gsm.features.chat
 
+import dev.gsm.util.LegacyText
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FormattedText
@@ -37,6 +38,28 @@ internal class StyledLine private constructor(private val chars: StringBuilder, 
         return root
     }
 
+    fun toColorCodes(): String = buildString {
+        var color: Int? = null
+        var formats = ""
+        for (index in chars.indices) {
+            val style = styles[index]
+            val nextColor = style.color?.value
+            val nextFormats = formatCodes(style)
+            val added = when {
+                nextColor == color && nextFormats.startsWith(formats) -> nextFormats.removePrefix(formats)
+                nextColor == null -> "r$nextFormats"
+                else -> {
+                    append(COPIED_PREFIX).append(colorCode(nextColor))
+                    nextFormats
+                }
+            }
+            added.forEach { append(COPIED_PREFIX).append(it) }
+            color = nextColor
+            formats = nextFormats
+            append(chars[index])
+        }
+    }
+
     private fun segment(start: Int, end: Int): MutableComponent =
         Component.literal(chars.substring(start, end)).setStyle(styles[start])
 
@@ -69,6 +92,19 @@ internal class StyledLine private constructor(private val chars: StringBuilder, 
             }
         }
 
+        private fun formatCodes(style: Style): String = buildString {
+            if (style.isBold) append('l')
+            if (style.isItalic) append('o')
+            if (style.isUnderlined) append('n')
+            if (style.isStrikethrough) append('m')
+            if (style.isObfuscated) append('k')
+        }
+
+        private fun colorCode(rgb: Int): String =
+            LEGACY_COLORS.firstOrNull { LegacyText.rgb(it) == rgb }?.toString() ?: "#%06x".format(rgb)
+
         private const val LEGACY_PREFIX = '§'
+        private const val COPIED_PREFIX = '&'
+        private const val LEGACY_COLORS = "0123456789abcdef"
     }
 }

@@ -69,6 +69,8 @@ internal object ChatScroll {
 
     @JvmStatic
     fun onChatShifted(lines: Int) = smooth.shift(lines)
+
+    fun fraction(): Double = smooth.fraction
 }
 
 internal class SmoothScroll(private val speed: Double = DEFAULT_SPEED) {

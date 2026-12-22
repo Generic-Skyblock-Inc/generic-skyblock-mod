@@ -7,7 +7,7 @@ General
 - auctionPriceApi: not mapped: gsm has one price source
 
 Alerts
-- alertOnRareSeaCreatures: mapped -> sea_creature_alert, sea_creature_alert.rare
+- alertOnRareSeaCreatures: mapped -> sea_creature_alert, sea_creature_alert.rare. highlight_rare and kill_time are switched off, feesh has neither
   - alertOnSeaCreaturesList: fixed -> sea_creature_alert.creatures. HUB_GUARDIAN now goes to Guardian Defender and OUTPOST_PROTECTOR to Deep Sea Protector (hypixel renamed them, they were dropped before). VANQUISHER is no longer sent to the creature list (it gave a "gsm has no choice" warning)
   - alertOnSeaCreaturesList with VANQUISHER: newly mapped -> vanquisher_alert (only while alertOnRareSeaCreatures is on)
   - alertOnSeaCreaturesIncludeCocooned: not mapped: gsm has no cocoon alert
@@ -34,7 +34,7 @@ Alerts
 - alertOnHotspotSeen: fixed -> fishing_spots, fishing_spots.hotspot_found (now combined with messageOnHotspotFound, either one keeps the gsm found alert on)
 - alertOnHotspotGone: mapped -> fishing_spots, fishing_spots.hotspot_gone
 - alertOnWormholeGone: mapped -> fishing_spots, fishing_spots.wormhole_gone
-- alertOnWeatherStartingSoon: fixed -> weather_alert, weather_alert.alert_soon (now turns weather_alert on)
+- alertOnWeatherStartingSoon: fixed -> weather_alert, weather_alert.alert_soon (now turns weather_alert on). alert_start is switched off, feesh only warns before the event
   - alertOnWeatherEventTypes: mapped -> weather_alert.events
   - alertOnWeatherEndingSoon: not mapped: gsm alerts when weather starts, not when it ends
 - alertOnDayNight, alertOnDayNightOnlyWhenFishing: mapped -> fishing_alerts, fishing_alerts.world "Day and Night Start", day_night_fishing_only
@@ -85,19 +85,19 @@ Overlays
   - price modes, HideCheaperThan, HideCheaperThanTotal, ShowTop, shouldShowTotalProfit, shouldAnnounceRareDropsWhenPickup, shouldBeInactiveWhenInTrophyArmor, shouldHideTimerInTotal, reset on game closed: not mapped: no such option in gsm
 - nearbyEntitiesCounterOverlay: mapped -> fishing_extras, fishing_extras.bobbin_hud (only when BOBBING_TIME is counted)
   - LEGION and CHUMCAP_BUCKETS counters: not mapped: gsm only counts bobbers
-- barnFishingTimerOverlay: mapped -> barn_timer, position
-- deployablesTimerOverlay: mapped -> deployables, position
+- barnFishingTimerOverlay: mapped -> barn_timer, barn_timer.show_hud, position
+- deployablesTimerOverlay: mapped -> deployables, deployables.show_hud, position
   - deployablesOverlayTypes: not mapped: gsm shows every deployable
 - consumablesTimerOverlay and its position: not mapped: gsm has no consumables timer hud (only the expiring alert)
-- seaCreaturesHpOverlay: mapped -> sea_creature_alert, health_rows, own_health position
+- seaCreaturesHpOverlay: mapped -> sea_creature_alert, show_health_hud, health_rows, own_health position. highlight_rare and kill_time are switched off
   - seaCreaturesHpTrackedList: not mapped: gsm lists your own rare creatures, no list
 - fishingHookTimerOverlay: mapped -> bobber_timer, position
   - fishingHookTimerMode, fishingHookFishArrivedTemplate, fishingHookFishTimerTemplate: not mapped: gsm shows cast timer and bite countdown with fixed text
 - baitTrackerOverlay: mapped -> fishing_bait, fishing_bait.bait_display, position
 - efficiencyTrackerOverlay: mapped -> fishing_tracker.parts "Efficiency", efficiency_hud
   - efficiencyTrackerStats: not mapped: gsm lines are fixed
-- weatherTimerOverlay (and old rainTimerOverlay): mapped -> weather_alert, position
-- fishingFestivalTrackerOverlay: mapped -> fishing_festival, position
+- weatherTimerOverlay (and old rainTimerOverlay): mapped -> weather_alert, weather_alert.show_hud (on when either is), position. alert_start is switched off
+- fishingFestivalTrackerOverlay: mapped -> fishing_festival, fishing_festival.show_hud, position
 - jerryWorkshop, bayou, waterHotspots, crimsonIsle, galateaWater, torrhusCanyon, lotusAtoll, treasureFishing, magmaCoreFishing tracker overlays: mapped -> fishing_tracker.parts "Catches Since" (one gsm tracker that follows the island), position of the first one that is on
   - fishing_tracker.shown is left on auto: picking one tracker would show it on every island
   - magmaCoreFishingTrackerPriceMode, reset on game closed: not mapped: no such option in gsm
@@ -131,6 +131,6 @@ Commands
 Data files
 - overlayCoordsData.json: mapped -> hud positions for all 21 overlays gsm has (x, y, scale, alignment). consumablesTimer: not mapped: no gsm hud. the real file is {} so nothing moves for this config
 - data.json: mapped -> view mode of treasure, magma core and archfiend dice trackers. tracker totals, sea creature counts and personal bests: not mapped: counted data, not settings
-- userCatchSounds.json: newly mapped -> sea_creature_alert.custom_sounds, sea_creature_alert.custom_sound_rules. only in MEME sound mode, only your own .ogg files, only creatures of the alert list. sounds bundled in feesh (feesh_*.ogg) cannot carry. the import does not copy the .ogg files: they have to be moved from config/feesh/sounds to config/gsm/sounds, until then gsm plays its normal sound. the real file only names bundled sounds, so nothing carries for this config
+- userCatchSounds.json, in newer feesh Alerts.customSeaCreatureAlertSounds: newly mapped -> sea_creature_alert.custom_sounds, sea_creature_alert.custom_sound_rules. only in MEME sound mode, only your own .ogg files, only creatures of the alert list. sounds bundled in feesh (feesh_*.ogg) cannot carry. the import does not copy the .ogg files: they have to be moved from config/feesh/sounds to config/gsm/sounds, until then gsm plays its normal sound. the real file only names bundled sounds, so nothing carries for this config
 - userDropSounds.json: not mapped: feesh keys are item ids, gsm rules go by the item name in the rare drop chat line
 - keybinds: none in the feesh config, they live in minecraft options.txt

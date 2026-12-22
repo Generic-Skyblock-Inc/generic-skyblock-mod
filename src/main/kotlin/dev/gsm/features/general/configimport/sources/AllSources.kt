@@ -13,4 +13,5 @@ internal val allConfigImportSources: List<ConfigSource> = listOf(
     FeeshSource,
     SbaSource,
     SboSource,
+    BlackAddonsSource,
 )

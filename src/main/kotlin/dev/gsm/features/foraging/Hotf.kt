@@ -77,7 +77,7 @@ internal object Hotf : Feature(
     private fun observeWhispers(whispers: Long) {
         val perk = reminder.observeWhispers(whispers) ?: return
         if (!upgradeReminder.value) return
-        PopupManager.banner("hotf perk ready", "${perk.name} costs ${formatCoins((perk.cost ?: 0).toDouble())} whispers", sound = SoundEvents.PLAYER_LEVELUP, tag = "foraging_hotf")
+        PopupManager.banner("HOTF perk ready", "${perk.name} costs ${formatCoins((perk.cost ?: 0).toDouble())} whispers", sound = SoundEvents.PLAYER_LEVELUP, tag = "foraging_hotf")
     }
 
     private fun renderMenu(event: ContainerRenderEvent) {

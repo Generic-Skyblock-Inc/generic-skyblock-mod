@@ -3,7 +3,14 @@ package dev.gsm.features.general.profileviewer
 import dev.gsm.core.repo.NeuLeveling
 import dev.gsm.core.repo.NeuPetLeveling
 
-internal data class LevelProgress(val level: Int, val maxLevel: Int, val xp: Double, val progress: Double, val xpToNext: Double?) {
+internal data class LevelProgress(
+    val level: Int,
+    val maxLevel: Int,
+    val xp: Double,
+    val progress: Double,
+    val xpToNext: Double?,
+    val xpToMax: Double?,
+) {
     val maxed: Boolean get() = level >= maxLevel
     val fractional: Double get() = level + if (maxed) 0.0 else progress
 }
@@ -18,12 +25,12 @@ internal object ProfileLeveling {
         val safeXp = if (xp.isFinite()) xp.coerceAtLeast(0.0) else 0.0
         val reached = thresholds.count { it <= safeXp }
         val maxLevel = startLevel + thresholds.size
-        if (reached >= thresholds.size) return LevelProgress(maxLevel, maxLevel, safeXp, 1.0, null)
+        if (reached >= thresholds.size) return LevelProgress(maxLevel, maxLevel, safeXp, 1.0, null, null)
         val floor = thresholds.getOrNull(reached - 1)?.toDouble() ?: 0.0
         val next = thresholds[reached].toDouble()
         val span = next - floor
         val progress = if (span > 0) ((safeXp - floor) / span).coerceIn(0.0, 1.0) else 0.0
-        return LevelProgress(startLevel + reached, maxLevel, safeXp, progress, next - safeXp)
+        return LevelProgress(startLevel + reached, maxLevel, safeXp, progress, next - safeXp, thresholds.last() - safeXp)
     }
 
     fun skill(skill: Skill, xp: Double, leveling: NeuLeveling, capBonus: Int): LevelProgress {

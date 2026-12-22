@@ -17,7 +17,7 @@ Livid Solver: mapped -> floor_boss_solvers, floor_boss_solvers.livid_highlight, 
   not mapped: Invulnerability Timer hud (no gsm equivalent)
 Melody Message: fixed -> terminal_times + terminal_times.melody_progress (module is taken over only when Melody Progress is on, and the gsm feature is switched on with it)
   fixed: melody_announce (start message) is only set for old Odin versions that had "Send Melody Message" / "Melody Message"; current Odin has no start message
-  mapped: Progress GUI position -> terminal_times.melody_hud
+  mapped: Progress GUI position and switch -> terminal_times.melody_hud, show_melody_hud
   not mapped: Melody Send Coords, Show Player (no gsm equivalent). Progress GUI data comes from Odin's websocket, so the module stays on when only that is used
 Simon Says: mapped -> device_solvers, device_solvers.simon_says, colors, Announce Progress, Block Wrong Clicks
   not mapped: Style, Block Wrong on Start, Max Start Clicks, custom sounds
@@ -31,7 +31,7 @@ Terminal Solver: mapped -> terminal_solvers, custom_gui, custom_gui_size, ping_q
 Terminal Sounds: fixed -> terminal_solvers.click_sound / complete_sound, now from the module switch too and only while Odin's Terminal Solver is on (gsm plays these sounds inside terminal_solvers, which is off by default). Before, the module was never switched off
   not mapped: custom sound id, pitch, volume (gsm sounds are fixed)
 Terminals Status (old: Inactive Waypoints): fixed -> terminal_progress + terminal_progress.inactive_waypoints (feature switch was missing, gsm stayed off while Odin was switched off)
-  mapped: waypoint color, Hide Default, Show, Term Info hud position
+  mapped: waypoint color, Hide Default, Show, Term Info hud position and switch (show_hud)
   not mapped: Style, Through Walls (gsm is depth tested only)
 Terminal Times: mapped -> terminal_times, solve_times, section_splits
   newly mapped: Terminal Splits -> terminal_times.terminal_timestamps
@@ -44,7 +44,7 @@ Tick Timers: mapped -> floor_boss_solvers, necron_timer, timer_format, Fire Free
   fixed: goldor_timers follows Goldor Hud, storm_timers follows Storm Tick / Storm PY Hud (were forced on)
   newly mapped: Storm Pad Hud / Storm Lightning Hud -> floor_boss_solvers.storm_pad_timer
   not mapped: Server Lag hud, Start timer, Display Symbol, Show Prefix, hud positions (one shared gsm boss timer hud)
-Wither Dragons: mapped -> m7_dragons, spawn timer, statue waypoints, tracer, popup, kill times, ice spray, health, solo debuff, Dragon Timer hud position
+Wither Dragons: mapped -> m7_dragons, spawn timer, statue waypoints, tracer, popup, kill times, ice spray, health, solo debuff, Dragon Timer hud position and switch (show_hud)
   not mapped: Send Dragon Spawned, Send Dragon Confirmation, No Hit Tint, Timer Style, Timer Symbol, dragon PBs
 
 ## Dungeon
@@ -59,26 +59,31 @@ Croesus: mapped -> chest_profit, croesus_run_states, croesus_profit, count_essen
   not mapped: Hide Claimed, Include Key, Minimized, Croesus Chest Hud, Chest Count Hud, Chest Warning Threshold
 Door Highlight (old: Key Highlight): mapped -> dungeon_highlights, door_highlight, highlight_keys, door and key colors, key_toast
 Dungeon Map: mapped -> dungeon_map, hide_in_boss, room_text, text scales, room and door colors, hud position
-  newly mapped: Player Head Scale -> dungeon_map.marker_scale, Background Color (alpha) -> dungeon_map.background_alpha
-  not mapped: Own Player Head (only changes the own marker), Background Outline, Player Name Color, Player Class Color Size, Player Pointer Scale, Pending Room, Fairy Door, Unknown Door, Disable Prediction, Parse map websocket
+  newly mapped: Player Head Scale -> dungeon_map.marker_scale, Background Color -> dungeon_map.background_color
+  mapped in the mod only: Background Outline, Unknown Door
+  not mapped: Own Player Head (only changes the own marker), Player Name Color, Player Class Color Size, Player Pointer Scale, Pending Room, Fairy Door, Disable Prediction, Parse map websocket
 Dungeon Queue: fixed -> module is taken over (dungeon_timer_huds + requeue_cooldown) when the Warp Cooldown hud is shown and Announce Kick is off; before, the hud toggle was copied but dungeon_timer_huds stayed off and Odin stayed on
   mapped: Auto Requeue -> auto_requeue, delay_sec, abort_on_leave, Warp Cooldown hud position
   not mapped: Announce Kick (no gsm equivalent, keeps the module on in Odin)
 Dungeon Waypoints: mapped -> dungeon_waypoints, colors, type, cycle key, labels, label scale, Editor HUD position
   not mapped: Allow Edits, Allow Text Edit, Global Depth, Depth Check, Use Block Size, Size X/Y/Z, waypoint packs
 Highlight: mapped -> dungeon_highlights, highlight_starred, starred_color, filled, dungeon_cleanup.hide_non_star_nametags, dungeon_teammates.class_boxes
-Invincibility Timer: mapped -> invincibility_hud, proc_alert, announce, dungeons_only, boss_only, hide_when_idle, shown_items, hud position
+Invincibility Timer: mapped -> invincibility_hud, proc_alert, announce, dungeons_only, boss_only, hide_when_idle, shown_items, hud position and switch (show_hud)
   not mapped: Equipped Mask, Cooldown On Item, Show on Item, Display As Durability, Cooldown Color
 Leap Menu: mapped -> spirit_leap, party_chat, sort, corner and class keys
-  not mapped: Only Classes, Color Style, Background Color, Render Scale, On Key Release (Mode only picks which keys carry over)
+  map_leap is switched off (Odin has no map leap)
+  mapped in the mod only: Render Scale
+  not mapped: Only Classes, Color Style, Background Color, On Key Release (Mode only picks which keys carry over)
 Mage Beam: mapped -> mage_beam, duration_ms, beam_color, cancel_beam
   not mapped: Depth Check, Min Points
-Map Info: mapped -> dungeon_score, alert_s_plus, alert_time, hide_in_boss, Full Hud position
+Map Info: mapped -> dungeon_score, alert_s_plus, alert_time, hide_in_boss, Full Hud position and switch (show_hud)
+  alert_s is switched off (Odin only alerts at 300)
   newly mapped: Room Secrets hud -> room_info + room_info.room_info + room_info.room_info_hud
   not mapped: Highlight Portal, Include Remaining, Remaining Secrets, Width, Deaths, Background Color
 Mimic: mapped -> mimic_detector, party_chat, mimic_text, prince_text, bat_alerts, trapped_chests
-Puzzle HUD: mapped -> puzzle_timers, show_players, hud position
+Puzzle HUD: mapped -> puzzle_timers, show_hud, show_players, hud position
 Puzzle Solvers: mapped -> dungeon_puzzles and every solver toggle and color gsm has, Quiz Timer Hud, Puzzle Timers -> puzzle_timers
+  do now / do next colors are skipped for solvers that are off and for Odin's default colors, so a changed color wins
   fixed: Draft prompt -> puzzle_timers + puzzle_timers.draft_prompt (feature switch was missing)
   not mapped: Hide Blazes (Odin hides while solving, gsm hides after), Third Color, Blaze Style, Blaze Lines Width, Beams Color Alpha, Weirdos Wrong Color, Weirdos Style, Quiz Depth
 Room Clear: mapped -> room_info, room_info.room_cleared_alert
@@ -119,6 +124,7 @@ Gyro Wand: mapped -> gyrokinetic_wand, gyro_preview, colors, Show Cooldown -> it
   not mapped: Depth Check
 Hide Players: not mapped: no gsm equivalent outside fishing
 Performance HUD: mapped -> system_info_hud, show_fps, show_tps, show_ping, hud position
+  show_coords and show_facing are switched off (Odin has no such rows)
   not mapped: Name Color, Value Color, Direction
 Player Size: not mapped: no gsm equivalent
 Render Optimizer: mapped -> no_render, falling_blocks, lightning, exp_orbs, dying_mobs, explosions, fire_overlay
@@ -149,7 +155,7 @@ Ragnarock: mapped -> ragnarock, Cast alert -> item_cooldowns.ragnarock_timer, ca
   not mapped: Announce strength
 Slot Binds: mapped -> slot_binding, bind_key, bound_color
   not mapped: Line Width, Line Display, Profile, ProfileData (bound slots are not imported)
-Splits: mapped -> run_timer + run_timer.lines, kuudra_splits, run_summary "Run Time", hud position
+Splits: mapped -> run_timer + run_timer.lines, kuudra_splits, run_summary "Run Time", hud position, Splits Display HUD switch -> kuudra_splits.show_hud (gsm's run_timer has no hud switch)
   not mapped: Current Split hud, Fixed Width, Boss Entry Split, Show 0 splits, Show Tick Time, PBs
 Spring Boots: fixed -> dungeon_timer_huds + dungeon_timer_huds.spring_boots from the module switch while its hud is shown (was only the hud toggle, the feature stayed off and Odin stayed on)
 Wardrobe Keybinds: mapped -> wardrobe_keybinds, equip_1..9, page keys, prevent_unequip

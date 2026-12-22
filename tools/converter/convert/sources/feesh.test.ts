@@ -140,7 +140,9 @@ test("feesh: alerts convert", () => {
   assert.deepEqual(c.vanquisher_alert, { enabled: true });
   assert.deepEqual(c.barn_timer, { enabled: true, personal_cap_alert: false, warning_seconds: 60 });
   assert.deepEqual(c.deployables, { enabled: true, expiry_alert: true });
-  assert.deepEqual(c.weather_alert, { enabled: true, alert_soon: true, events: ["Acid Rain", "Tropical Rain", "Thunderstorm"] });
+  assert.deepEqual(c.weather_alert, {
+    enabled: true, alert_soon: true, alert_start: false, events: ["Acid Rain", "Tropical Rain", "Thunderstorm"],
+  });
   assert.deepEqual(c.fishing_festival, { enabled: true, festival_summary: true });
   assert.deepEqual(c.fishing_tracker, { enabled: true, parts: ["Personal Bests"] });
   assert.deepEqual(c.fishing_bait, { enabled: false, bait_change_warning: false });
@@ -192,11 +194,11 @@ test("feesh: overlays, items and world rendering convert", () => {
   }) });
   const c = result.config;
   assert.deepEqual(c.fishing_tracker, { enabled: true, parts: ["Catches Since", "Sea Creatures"], max_rows: 12, show_share: false });
-  assert.deepEqual(c.sea_creature_alert, { enabled: true, health_rows: 20 });
-  assert.equal(c.barn_timer.enabled, true);
-  assert.equal(c.deployables.enabled, false);
-  assert.equal(c.weather_alert.enabled, true);
-  assert.equal(c.fishing_festival.enabled, true);
+  assert.deepEqual(c.sea_creature_alert, { enabled: true, health_rows: 20, highlight_rare: false, kill_time: false, show_health_hud: true });
+  assert.deepEqual(c.barn_timer, { enabled: true, show_hud: true });
+  assert.deepEqual(c.deployables, { enabled: false, show_hud: false });
+  assert.deepEqual(c.weather_alert, { enabled: true, alert_start: false, show_hud: true });
+  assert.deepEqual(c.fishing_festival, { enabled: true, show_hud: true });
   assert.deepEqual(c.fishing_bait, { enabled: true, bait_display: true });
   assert.equal(c.fishing_profit.enabled, true);
   assert.equal(c.bobber_timer.enabled, true);
@@ -230,7 +232,7 @@ test("feesh: switches that mean something else in gsm stay off", () => {
   const c = result.config;
   assert.deepEqual(c.fishing_extras, { enabled: false });
   assert.equal(c.gsm_settings, undefined);
-  assert.deepEqual(c.weather_alert, { enabled: true });
+  assert.deepEqual(c.weather_alert, { enabled: true, alert_start: false, show_hud: true });
   assert.deepEqual(c.lava_replacement, { enabled: false });
   assert.deepEqual(c.trophy_fish_tracker, { hide_repeats: [] });
   assert.equal(c.sea_creature_alert, undefined);
@@ -366,13 +368,15 @@ test("feesh: consumable, threshold, spirit mask ready, trophy shares and profit 
   assert.deepEqual(result.unmapped, []);
 });
 
-test("feesh: alerts that work without their overlay turn the gsm feature on", () => {
+test("feesh: alerts that work without their overlay turn the gsm feature on without its hud", () => {
   const overlaysOff = {
     barnFishingTimerOverlay: false, deployablesTimerOverlay: false, weatherTimerOverlay: false, fishingFestivalTrackerOverlay: false,
+    seaCreaturesHpOverlay: false,
   };
   const alertsOn = convertWith(feesh, { [CONFIG]: config({
     Overlays: overlaysOff,
     Alerts: {
+      alertOnRareSeaCreatures: true,
       alertOnSeaCreaturesPersonalCap: true,
       alertOnSeaCreaturesCountThreshold: true,
       alertOnSeaCreaturesTimerThreshold: true,
@@ -381,10 +385,15 @@ test("feesh: alerts that work without their overlay turn the gsm feature on", ()
       alertOnFishingFestivalEnded: true,
     },
   }) });
-  assert.deepEqual(alertsOn.config.barn_timer, { enabled: true, global_cap_alert: true, personal_cap_alert: true, warning_seconds: 60 });
-  assert.deepEqual(alertsOn.config.deployables, { enabled: true, expiry_alert: true });
-  assert.deepEqual(alertsOn.config.weather_alert, { enabled: true, alert_soon: true });
-  assert.deepEqual(alertsOn.config.fishing_festival, { enabled: true, festival_summary: true });
+  assert.deepEqual(alertsOn.config.sea_creature_alert, {
+    enabled: true, highlight_rare: false, kill_time: false, rare: true, show_health_hud: false,
+  });
+  assert.deepEqual(alertsOn.config.barn_timer, {
+    enabled: true, global_cap_alert: true, personal_cap_alert: true, show_hud: false, warning_seconds: 60,
+  });
+  assert.deepEqual(alertsOn.config.deployables, { enabled: true, expiry_alert: true, show_hud: false });
+  assert.deepEqual(alertsOn.config.weather_alert, { enabled: true, alert_soon: true, alert_start: false, show_hud: false });
+  assert.deepEqual(alertsOn.config.fishing_festival, { enabled: true, festival_summary: true, show_hud: false });
   assert.deepEqual(alertsOn.problems, []);
   assert.deepEqual(alertsOn.unmapped, []);
 
@@ -392,15 +401,25 @@ test("feesh: alerts that work without their overlay turn the gsm feature on", ()
     Overlays: overlaysOff,
     Alerts: { alertOnSeaCreaturesPersonalCap: false, alertOnSeaCreaturesCountThreshold: false, alertOnSeaCreaturesTimerThreshold: true },
   }) });
-  assert.deepEqual(onlyTimerWarning.config.barn_timer, { enabled: true, global_cap_alert: false, personal_cap_alert: false, warning_seconds: 60 });
+  assert.deepEqual(onlyTimerWarning.config.barn_timer, {
+    enabled: true, global_cap_alert: false, personal_cap_alert: false, show_hud: false, warning_seconds: 60,
+  });
 
   const alertsOff = convertWith(feesh, { [CONFIG]: config({
     Overlays: overlaysOff,
     Alerts: { alertOnDeployableExpiresSoon: false, alertOnWeatherStartingSoon: false, alertOnFishingFestivalEnded: false },
   }) });
-  assert.deepEqual(alertsOff.config.deployables, { enabled: false, expiry_alert: false });
-  assert.deepEqual(alertsOff.config.weather_alert, { enabled: false, alert_soon: false });
-  assert.deepEqual(alertsOff.config.fishing_festival, { enabled: false, festival_summary: false });
+  assert.deepEqual(alertsOff.config.deployables, { enabled: false, expiry_alert: false, show_hud: false });
+  assert.deepEqual(alertsOff.config.weather_alert, { enabled: false, alert_soon: false, show_hud: false });
+  assert.deepEqual(alertsOff.config.fishing_festival, { enabled: false, festival_summary: false, show_hud: false });
+});
+
+test("feesh: either weather overlay keeps the gsm weather hud", () => {
+  const shown = (weatherTimerOverlay: boolean, rainTimerOverlay: boolean) =>
+    convertWith(feesh, { [CONFIG]: config({ Overlays: { weatherTimerOverlay, rainTimerOverlay } }) }).config.weather_alert;
+  assert.deepEqual(shown(true, false), { enabled: true, alert_start: false, show_hud: true });
+  assert.deepEqual(shown(false, true), { enabled: true, alert_start: false, show_hud: true });
+  assert.deepEqual(shown(false, false), { enabled: false, show_hud: false });
 });
 
 test("feesh: an alert that is off never switches off a gsm feature that does more", () => {
@@ -442,7 +461,7 @@ test("feesh: the hotspot alert and the hotspot message share one gsm found alert
 test("feesh: coords are shared only while the creature alert is on", () => {
   const shared = (alertOnRareSeaCreatures: boolean) =>
     convertWith(feesh, { [CONFIG]: config({ Alerts: { alertOnRareSeaCreatures }, Chat: { shareRareSeaCreatures: true } }) }).config.sea_creature_alert;
-  assert.deepEqual(shared(true), { enabled: true, rare: true, share_rare_sc_coords: true });
+  assert.deepEqual(shared(true), { enabled: true, highlight_rare: false, kill_time: false, rare: true, share_rare_sc_coords: true });
   assert.deepEqual(shared(false), { enabled: false, rare: false });
 });
 
@@ -496,4 +515,20 @@ test("feesh: custom catch sounds of alerted creatures carry over in meme sound m
   });
   assert.equal(bundledOnly.config.sea_creature_alert.custom_sounds, undefined);
   assert.equal(convertWith(feesh, { [CATCH_SOUNDS]: sounds }).config.sea_creature_alert, undefined);
+});
+
+test("feesh: custom catch sounds are read from the config since feesh moved them there", () => {
+  const sounds = { THUNDER: "boom.ogg", HUB_GUARDIAN: " Guard.OGG ", YETI: "feesh_notification.ogg", LORD_JAWBUS: "jawbus.ogg" };
+  const settings = (customSeaCreatureAlertSounds: unknown) => config({
+    General: { soundMode: "MEME" },
+    Alerts: { alertOnRareSeaCreatures: true, alertOnSeaCreaturesList: ["THUNDER", "HUB_GUARDIAN", "YETI"], customSeaCreatureAlertSounds },
+  });
+  const moved = convertWith(feesh, { [CONFIG]: settings(sounds) });
+  assert.equal(moved.config.sea_creature_alert.custom_sounds, true);
+  assert.equal(moved.config.sea_creature_alert.custom_sound_rules, "thunder=boom.ogg, guardian defender=Guard.OGG");
+  assert.deepEqual(moved.problems, []);
+  assert.deepEqual(moved.unmapped, []);
+
+  const oldFile = convertWith(feesh, { [CONFIG]: settings({}), [CATCH_SOUNDS]: { THUNDER: { source: "old.ogg" } } });
+  assert.equal(oldFile.config.sea_creature_alert.custom_sound_rules, "thunder=old.ogg");
 });

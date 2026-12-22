@@ -53,7 +53,7 @@ internal object DwarvenSolvers : Feature(
             puzzlerTarget = BlockPos(x, y, z)
             val coordinates = "$x, $y, $z"
             ClientFeedback.sendClientMessage("puzzler: mine $coordinates")
-            PopupManager.banner("Puzzler", "Mine $coordinates", tag = "mining_suite_puzzler")
+            PopupManager.banner("Puzzler", "mine $coordinates", tag = "mining_suite_puzzler")
         }
     }
 

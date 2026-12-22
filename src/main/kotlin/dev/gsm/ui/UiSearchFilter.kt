@@ -81,7 +81,6 @@ internal object UiSearchFilter {
     private val featureAliases = mapOf(
         "pickaxe_ability" to listOf("mining speed boost", "msb", "pickobulus", "maniac miner", "vein seeker", "gemstone infusion", "sheer force", "anomalous desire", "tunnel vision", "drill fuel"),
         "item_value_tooltip" to listOf("lbin", "lowest bin", "networth", "nw", "bz", "ah", "bazaar", "auction"),
-        "estimated_item_value" to listOf("lbin", "lowest bin", "networth", "nw", "item value"),
         "bazaar_order_tracker" to listOf("bz", "bazaar orders", "undercut", "outbid"),
         "bazaar_quick_quantities" to listOf("bz", "bazaar"),
         "auction_helpers" to listOf("ah", "auction house", "bin", "undercut", "outbid"),
@@ -123,6 +122,7 @@ internal object UiSearchFilter {
         "mineshaft" to listOf("shaft", "corpse", "vanguard", "umber", "tungsten", "lapis"),
         "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat"),
         "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
+        "leave_confirm" to listOf("disconnect"),
         "stillgore_chateau" to listOf("vampire", "vamp", "effigies", "mania"),
     )
 }

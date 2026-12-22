@@ -173,7 +173,7 @@ internal object Waypoints : Feature(
     }
 
     private fun routesHere(): List<WaypointGroup> =
-        if (showGroups.value) groupsHere().filter { it.enabled && it.ordered && it.waypoints.isNotEmpty() } else emptyList()
+        if (showGroups.value) groupsHere().filter { it.enabled && it.ordered && it.waypoints.any(SavedWaypoint::enabled) } else emptyList()
 
     fun exportGroups(format: WaypointFormat, name: String?): Pair<String, Int> {
         val here = groupsHere()
@@ -252,16 +252,18 @@ internal object Waypoints : Feature(
         val color = ARGB.opaque(tint.value)
         val fill = ColorUtil.withAlpha(color, 0x26)
         val depth = if (throughWalls.value) GizmoDepth.THROUGH_WALLS else GizmoDepth.TESTED
+        val areas = mutableListOf<Area>()
+        val routeLines = mutableListOf<RouteLine>()
         val tracerStart = if (tracer.value && markers.isNotEmpty()) tracerStart(event.tickDelta) else null
         WorldRenderUtil.drawGizmos(event.context, depth) {
-            fun mark(position: WaypointParser.Position, name: String, stroke: Int, fill: Int): Boolean {
+            fun mark(position: WaypointParser.Position, name: String?, stroke: Int, fill: Int): Boolean {
                 val (x, y, z) = position
                 val centerX = x + 0.5
                 val centerY = y + 0.5
                 val centerZ = z + 0.5
                 if (camera.distanceToSqr(centerX, centerY, centerZ) > maxDistanceSquared) return false
                 WorldRenderUtil.emitBlockBox(this, x, y, z, stroke, fill)
-                WorldRenderUtil.emitDistanceText(this, labelScaleOrigin, centerX, centerY + labelHeight, centerZ, name, stroke)
+                if (name != null) WorldRenderUtil.emitDistanceText(this, labelScaleOrigin, centerX, centerY + labelHeight, centerZ, name, stroke)
                 if (beacon.value) WorldRenderUtil.emitBeacon(this, centerX, centerY, centerZ, stroke, height = 48.0, lineWidth = 1.5f)
                 return true
             }
@@ -270,26 +272,53 @@ internal object Waypoints : Feature(
                 if (shown && tracerStart != null) addLine(tracerStart, center(marker.position), color, 1.5f)
             }
             for (group in groups) {
-                val groupColor = ARGB.opaque(group.color)
-                val groupFill = ColorUtil.withAlpha(groupColor, 0x26)
+                fun markPoint(point: SavedWaypoint, name: String, strokeAlpha: Int = 0xFF, fillAlpha: Int = 0x26) {
+                    val pointColor = group.colorOf(point)
+                    if (point.radius > 0) areas += Area(point, ColorUtil.withAlpha(pointColor, strokeAlpha))
+                    mark(
+                        point.position, name.takeIf { point.showLabel },
+                        ColorUtil.withAlpha(pointColor, strokeAlpha), ColorUtil.withAlpha(pointColor, fillAlpha),
+                    )
+                }
                 if (group.ordered) {
                     val route = routes.view(group, camera.x, camera.y, camera.z) ?: continue
                     val next = route.next
                     if (next != null) {
-                        val nextColor = ColorUtil.withAlpha(groupColor, 0x80)
-                        mark(next.point.position, next.label(group.name), nextColor, ColorUtil.withAlpha(groupColor, 0x14))
-                        addLine(center(route.current.point), center(next.point), nextColor, 2f)
+                        markPoint(next.point, next.label(group.name), strokeAlpha = 0x80, fillAlpha = 0x14)
+                        routeLines += RouteLine(
+                            center(route.current.point), center(next.point), ColorUtil.withAlpha(group.colorOf(next.point), 0x80),
+                        )
                     }
-                    mark(route.current.point.position, route.current.label(group.name), groupColor, groupFill)
+                    markPoint(route.current.point, route.current.label(group.name))
                     continue
                 }
-                for ((index, point) in group.waypoints.withIndex()) {
+                for ((index, point) in group.shownWaypoints) {
                     val name = point.name ?: group.name
-                    mark(point.position, if (numberGroupPoints.value) "${index + 1}. $name" else name, groupColor, groupFill)
+                    markPoint(point, if (numberGroupPoints.value) "${index + 1}. $name" else name)
                 }
             }
         }
+        if (areas.isNotEmpty() || routeLines.isNotEmpty()) drawTested(event, areas, routeLines, camera)
     }
+
+    private fun drawTested(
+        event: WorldRenderEvent, areas: List<Area>, routeLines: List<RouteLine>, camera: Vec3,
+    ) = WorldRenderUtil.drawGizmos(event.context) {
+        for ((from, to, color) in routeLines) addLine(from, to, color, 2f)
+        for ((point, color) in areas) {
+            val radius = point.radius.coerceAtMost(SavedWaypoint.MAX_RADIUS).toDouble()
+            val x = point.x + 0.5
+            val y = point.y + AREA_LIFT
+            val z = point.z + 0.5
+            val reach = maxDistance.value + radius
+            if (camera.distanceToSqr(x, y, z) > reach * reach) continue
+            WorldRenderUtil.emitCircle(this, x, y, z, radius, AREA_SEGMENTS, color)
+            WorldRenderUtil.emitCircleSurface(this, x, y, z, radius, AREA_SEGMENTS, ColorUtil.withAlpha(color, AREA_FILL_ALPHA))
+        }
+    }
+
+    private data class Area(val point: SavedWaypoint, val color: Int)
+    private data class RouteLine(val from: Vec3, val to: Vec3, val color: Int)
 
     private const val CHAT = "Chat"
     private const val LOOK = "Rendering"
@@ -297,6 +326,9 @@ internal object Waypoints : Feature(
     private const val ROUTES = "Routes"
 
     private const val TRACER_START_DISTANCE = 2.0
+    private const val AREA_LIFT = 0.05
+    private const val AREA_SEGMENTS = 64
+    private const val AREA_FILL_ALPHA = 0x1A
 
     private fun center(point: SavedWaypoint) = Vec3(point.x + 0.5, point.y + 0.5, point.z + 0.5)
 

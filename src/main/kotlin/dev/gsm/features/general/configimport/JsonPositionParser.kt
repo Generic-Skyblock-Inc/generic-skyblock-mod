@@ -11,7 +11,7 @@ internal sealed interface LocationSegment {
 
     @Serializable
     @SerialName("named")
-    data class Named(val name: String) : LocationSegment
+    data class Named(val name: String, val key: String = "name") : LocationSegment
 
     @Serializable
     @SerialName("index")
@@ -22,7 +22,9 @@ internal sealed interface JsonNode {
     data class Obj(
         val entries: LinkedHashMap<String, JsonNode>,
         val duplicateKeys: Set<String>,
-    ) : JsonNode
+    ) : JsonNode {
+        fun textAt(key: String): String? = if (key in duplicateKeys) null else (entries[key] as? Str)?.value
+    }
 
     data class Arr(val items: ArrayList<JsonNode>) : JsonNode
     data class Bool(val value: Boolean, val offset: Int) : JsonNode
@@ -47,6 +49,7 @@ internal data class ParsedJsonTree(
 
 internal object JsonPositionParser {
     private const val MAX_DEPTH = 128
+    private val ENTRY_NAME_KEYS = listOf("name", "id")
 
     fun parse(text: String): JsonNode? = try {
         Parser(text).parseRoot()
@@ -78,13 +81,9 @@ internal object JsonPositionParser {
                     val arr = current as? JsonNode.Arr ?: return null
                     var match: JsonNode? = null
                     for (item in arr.items) {
-                        val obj = item as? JsonNode.Obj ?: continue
-                        if ("name" in obj.duplicateKeys) continue
-                        val nameNode = obj.entries["name"] as? JsonNode.Str ?: continue
-                        if (nameNode.value == segment.name) {
-                            if (match != null) return null
-                            match = obj
-                        }
+                        if ((item as? JsonNode.Obj)?.textAt(segment.key) != segment.name) continue
+                        if (match != null) return null
+                        match = item
                     }
                     match ?: return null
                 }
@@ -161,19 +160,15 @@ internal object JsonPositionParser {
             map
         }
         is JsonNode.Arr -> {
-            val nameCounts = HashMap<String, Int>()
-            for (item in node.items) {
-                val obj = item as? JsonNode.Obj ?: continue
-                if ("name" in obj.duplicateKeys) continue
-                val name = (obj.entries["name"] as? JsonNode.Str)?.value ?: continue
-                nameCounts[name] = (nameCounts[name] ?: 0) + 1
+            val nameCounts = ENTRY_NAME_KEYS.associateWith { key ->
+                node.items.mapNotNull { (it as? JsonNode.Obj)?.textAt(key) }.groupingBy { it }.eachCount()
             }
             val list = ArrayList<Any?>(node.items.size)
             for (index in node.items.indices) {
                 val child = node.items[index]
                 val segment = arraySegment(child, index, nameCounts)
                 path.add(segment)
-                val built = buildTree(child, path, literals, allowCollect)
+                val built = buildTree(child, path, literals, allowCollect && !isAmbiguous(child, segment))
                 list.add(built)
                 if (allowCollect && child is JsonNode.Bool && child.value) {
                     val loc = path.toList()
@@ -185,12 +180,16 @@ internal object JsonPositionParser {
         }
     }
 
-    private fun arraySegment(item: JsonNode, index: Int, nameCounts: Map<String, Int>): LocationSegment {
+    private fun arraySegment(item: JsonNode, index: Int, nameCounts: Map<String, Map<String, Int>>): LocationSegment {
         val obj = item as? JsonNode.Obj ?: return LocationSegment.Index(index)
-        if ("name" in obj.duplicateKeys) return LocationSegment.Index(index)
-        val name = (obj.entries["name"] as? JsonNode.Str)?.value ?: return LocationSegment.Index(index)
-        return if (nameCounts[name] == 1) LocationSegment.Named(name) else LocationSegment.Index(index)
+        if (obj.textAt("id")?.let { nameCounts.getValue("id").getValue(it) > 1 } == true) return LocationSegment.Index(index)
+        return ENTRY_NAME_KEYS.firstNotNullOfOrNull { key ->
+            obj.textAt(key)?.takeIf { nameCounts.getValue(key)[it] == 1 }?.let { LocationSegment.Named(it, key) }
+        } ?: LocationSegment.Index(index)
     }
+
+    private fun isAmbiguous(item: JsonNode, segment: LocationSegment): Boolean =
+        segment is LocationSegment.Index && item is JsonNode.Obj && ENTRY_NAME_KEYS.any { item.textAt(it) != null }
 
     private class ParseFailure : RuntimeException()
 

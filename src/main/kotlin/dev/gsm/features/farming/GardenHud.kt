@@ -183,7 +183,7 @@ internal object GardenHud : Feature(
         val current = FarmingSpeed.walkSpeed(player)
         val optimal = crop?.let(::optimalSpeed)
         if (!wrongSpeed.check(crop, current, optimal, blocks.farming(now, crop), now)) return
-        ClientFeedback.sendTitle("wrong speed", "$current (optimal $optimal)", ChatFormatting.RED)
+        ClientFeedback.sendTitle("Wrong speed", "$current (optimal $optimal)", ChatFormatting.RED)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
     }
 

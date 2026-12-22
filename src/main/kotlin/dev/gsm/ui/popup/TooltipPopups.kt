@@ -1,8 +1,6 @@
 package dev.gsm.ui.popup
 
-import dev.gsm.ui.skija.UiRect
 import dev.gsm.util.ColorUtil.scaleAlpha
-import dev.gsm.util.ColorUtil.withAlpha
 import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -12,7 +10,7 @@ import net.minecraft.resources.Identifier
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-internal data class TooltipLine(val text: String, val top: Float, val bold: Boolean, val color: Int)
+internal data class TooltipLine(val text: String, val left: Float, val top: Float, val bold: Boolean, val color: Int)
 
 internal class TooltipTypography(private val measure: (String, Boolean) -> Float) : PopupTypography {
     override fun padX(style: PopupStyle) = TooltipPopups.PAD_X
@@ -36,9 +34,6 @@ internal object TooltipPopups {
     const val PAD_BOTTOM = 2f
     const val LINE_HEIGHT = 10f
     const val FONT_HEIGHT = 9f
-    const val TIMER_INSET = 3f
-    const val TIMER_FROM_BOTTOM = 2f
-    const val TIMER_ALPHA = 0xD9
     const val SUBTITLE_COLOR = 0xFFAAAAAA.toInt()
     private const val BANNER_TITLE_GAP = 1f
 
@@ -49,31 +44,29 @@ internal object TooltipPopups {
     fun component(text: String, bold: Boolean): Component =
         if (bold) Component.literal(text).withStyle(ChatFormatting.BOLD) else Component.literal(text)
 
-    fun lines(popup: PopupPlacement): List<TooltipLine> = buildList {
+    fun lines(popup: PopupPlacement, measure: (String, Boolean) -> Float): List<TooltipLine> = buildList {
         val style = popup.entry.style
         val boldTitle = bold(style, PopupTextRole.TITLE)
+        fun left(width: Float) = if (popup.metrics.centered) floor((popup.box.w - width) / 2f) else PAD_X
+        if (popup.inline) {
+            val title = popup.titleLines.single()
+            val subtitle = popup.subtitleLines.single()
+            val offset = measure(title, boldTitle) + PopupLayout.INLINE_GAP
+            val x = left(offset + measure(subtitle, false))
+            add(TooltipLine(title, x, PAD_TOP, boldTitle, popup.titleColor))
+            add(TooltipLine(subtitle, x + offset, PAD_TOP, false, SUBTITLE_COLOR))
+            return@buildList
+        }
         var top = PAD_TOP
         for (line in popup.titleLines) {
-            add(TooltipLine(line, top, boldTitle, popup.titleColor))
+            add(TooltipLine(line, left(measure(line, boldTitle)), top, boldTitle, popup.titleColor))
             top += LINE_HEIGHT
         }
         top += titleGap(style)
         for (line in popup.subtitleLines) {
-            add(TooltipLine(line, top, false, SUBTITLE_COLOR))
+            add(TooltipLine(line, left(measure(line, false)), top, false, SUBTITLE_COLOR))
             top += LINE_HEIGHT
         }
-    }
-
-    fun lineLeft(popup: PopupPlacement, lineWidth: Float): Float =
-        if (popup.metrics.centered) floor((popup.box.w - lineWidth) / 2f) else PAD_X
-
-    fun timer(popup: PopupPlacement): UiRect? {
-        val box = popup.box
-        val track = box.w - 2 * TIMER_INSET
-        val filled = (track * popup.remainingFraction).roundToInt().toFloat()
-        if (filled <= 0f) return null
-        val left = TIMER_INSET + if (popup.metrics.centered) floor((track - filled) / 2f) else 0f
-        return UiRect(left, box.h - TIMER_FROM_BOTTOM, filled, 1f)
     }
 
     fun draw(graphics: GuiGraphicsExtractor, placements: List<PopupPlacement>, guiPerUnit: Float, font: Font) {
@@ -96,16 +89,9 @@ internal object TooltipPopups {
         try {
             pose.translate(box.x, box.y)
             TooltipFrame.draw(graphics, box.w.roundToInt(), box.h.roundToInt(), alpha)
-            for (line in lines(popup)) {
-                val text = component(line.text, line.bold)
-                val left = lineLeft(popup, font.width(text).toFloat()).roundToInt()
-                graphics.text(font, text, left, line.top.roundToInt(), scaleAlpha(line.color, alpha), true)
+            for (line in lines(popup) { text, bold -> font.width(component(text, bold)).toFloat() }) {
+                graphics.text(font, component(line.text, line.bold), line.left.roundToInt(), line.top.roundToInt(), scaleAlpha(line.color, alpha), true)
             }
-            val timer = timer(popup) ?: return
-            graphics.fill(
-                timer.x.roundToInt(), timer.y.roundToInt(), timer.right.roundToInt(), timer.bottom.roundToInt(),
-                scaleAlpha(withAlpha(popup.titleColor, TIMER_ALPHA), alpha),
-            )
         } finally {
             pose.popMatrix()
         }

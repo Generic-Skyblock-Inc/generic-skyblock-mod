@@ -1,9 +1,22 @@
 package dev.gsm.features.hud
 
 import dev.gsm.core.skyblock.ActionbarParser
+import dev.gsm.features.chat.StyledLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatInteger
+import net.minecraft.network.chat.Component
+
+internal fun Component.withoutSegments(drops: (String) -> Boolean): Component {
+    val line = StyledLine.of(this)
+    val kept = ActionbarParser.keptSegments(line.text, drops) ?: return this
+    val remaining = Component.empty()
+    kept.forEachIndexed { index, segment ->
+        if (index > 0) remaining.append(ActionbarParser.SEGMENT_SEPARATOR)
+        remaining.append(line.slice(segment))
+    }
+    return remaining
+}
 
 internal object ActionbarHudLogic {
     val PREVIEW = ActionbarParser.Stats(

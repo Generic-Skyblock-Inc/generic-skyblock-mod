@@ -33,13 +33,12 @@ test("sources have distinct ids and say where their file is", () => {
   for (const source of sources) assert.ok(source.label && source.where, source.id);
 });
 
-test("rules for one target all merge the same way", () => {
-  const modes = new Map<string, Set<string>>();
-  for (const rule of sources.flatMap((source) => source.rules)) {
-    modes.set(rule.to, (modes.get(rule.to) ?? new Set()).add(rule.merge ?? "replace"));
+test("a plain rule never switches off what a combined rule for the same target has on", () => {
+  const plain: Rule = { from: "off", to: "system_info_hud.show_fps" };
+  const combined: Rule = { from: "on", to: "system_info_hud.show_fps", merge: "combine" };
+  for (const rules of [[plain, combined], [combined, plain]]) {
+    assert.equal(convertRules(rules, { on: true, off: false }).config.system_info_hud.show_fps, true);
   }
-  assert.deepEqual([...modes].filter(([, merges]) => merges.size > 1).map(([to]) => to), []);
-  assert.ok([...modes.values()].some((merges) => merges.has("combine")));
 });
 
 function convertRules(rules: Rule[], values: Record<string, unknown>): Result {
@@ -138,7 +137,7 @@ test("odin config converts", () => {
   assert.deepEqual(c.dungeon_puzzles.solvers, [
     "Teleport Maze", "Creeper Beams", "Boulder", "Ice Fill", "Blaze", "Tic Tac Toe", "Ice Path", "Three Weirdos", "Quiz",
   ]);
-  assert.equal(c.dungeon_puzzles.do_now_color, 0x00ff00); // no alpha on this gsm setting
+  assert.equal(c.dungeon_puzzles.do_now_color, undefined); // the water board solver is off
   assert.equal(c.dungeon_puzzles.blaze_count, 3);
   assert.equal(c.dungeon_puzzles.filled_boxes, false);
   assert.equal(c.device_solvers.enabled, true); // simon on, arrow align off: any on wins
@@ -207,7 +206,7 @@ test("skyhanni hud positions carry over, negative = from the right or bottom", (
   const position = (x: number, y: number, scale = 1, ignoreCustomScale = false) =>
     ({ x, y, scale, centerX: false, centerY: true, ignoreCustomScale });
   const result = convertWith(skyhanni, { "config.json": {
-    dungeon: { deathCounterPos: position(12, 14), showMileStonesDisplayPos: position(10, 10) },
+    dungeon: { deathCounterPos: position(12, 14), showMilestonesDisplay: true, showMileStonesDisplayPos: position(10, 10) },
     garden: { cropMilestones: { progressDisplayPos: position(-400, -200, 2.5) } },
     gui: { globalScale: 1.2, customScoreboard: { position: position(-10, 80) }, mayorOverlay: { position: position(5, 6, 2, true) } },
     lastVersion: 1,
@@ -216,7 +215,7 @@ test("skyhanni hud positions carry over, negative = from the right or bottom", (
   assert.deepEqual(c.custom_scoreboard.hud, { x: -10, y: 80, scale: 1.2, anchor: "TOP_RIGHT" });
   assert.deepEqual(c.crop_milestones.crop_milestone, { x: -400, y: -200, scale: 3, anchor: "BOTTOM_RIGHT" });
   assert.deepEqual(c.dungeon_teammates.death_hud, { x: 12, y: 14, scale: 1.2 });
-  assert.equal(c.dungeon_run_stats?.milestone_hud, undefined); // still at SkyHanni's default: never moved
+  assert.deepEqual(c.run_timer, { enabled: true, lines: ["Class Milestone"] }); // still at SkyHanni's default: never moved
   assert.deepEqual(c.mayor.mayor_hud, { x: 5, y: 6 }); // ignoreCustomScale: scale 1
   assert.deepEqual(result.problems, []);
   assert.ok(!result.unmapped.some((u) => u.path.includes("center")));

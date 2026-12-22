@@ -1,6 +1,7 @@
 package dev.gsm.core.event
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gsm.util.InputUtil
 import net.minecraft.client.input.KeyEvent
 
 enum class KeyClaim { NONE, KEY, KEY_AND_TEXT }
@@ -9,15 +10,25 @@ class KeyClaims(private val claimPress: (KeyEvent) -> KeyClaim) {
     internal var screenOwnsKey: (KeyEvent) -> Boolean = { false }
     private val claimed = HashMap<InputConstants.Key, KeyClaim>()
     private val repeatHandlers = HashMap<InputConstants.Key, (KeyEvent) -> Unit>()
+    private val claimedOn = HashMap<InputConstants.Key, Any>()
     private var pressing: KeyEvent? = null
     private var blockText = false
 
     fun repeatWhileHeld(event: KeyEvent, handler: (KeyEvent) -> Unit) {
-        if (event === pressing) repeatHandlers[InputConstants.getKey(event)] = handler
+        if (event === pressing) repeatHandlers[InputUtil.input(event)] = handler
+    }
+
+    fun cancelsMouse(action: Int, event: KeyEvent, screen: Any?): Boolean {
+        val key = InputUtil.input(event)
+        val ownsRelease = claimedOn.remove(key).let { it != null && it === screen }
+        val cancels = cancelsKey(action, event)
+        if (action != InputConstants.PRESS) return cancels || ownsRelease
+        if (cancels && screen != null) claimedOn[key] = screen
+        return cancels
     }
 
     fun cancelsKey(action: Int, event: KeyEvent): Boolean {
-        val key = InputConstants.getKey(event)
+        val key = InputUtil.input(event)
         blockText = false
         return when (action) {
             InputConstants.PRESS -> {

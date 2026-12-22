@@ -120,7 +120,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
 
     internal fun isQuiverStack(stack: net.minecraft.world.item.ItemStack): Boolean = stackContents(stack) != null
 
-    private fun stackContents(stack: net.minecraft.world.item.ItemStack): QuiverContents? {
+    internal fun stackContents(stack: net.minecraft.world.item.ItemStack): QuiverContents? {
         if (stack.isEmpty) return null
         val lore = stack.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
         return QuiverParser.contents(stack.hoverName.string, lore)
@@ -162,7 +162,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
         }
     }
 
-    private const val QUIVER_SLOT = 8
+    internal const val QUIVER_SLOT = 8
     private const val SCAN_INTERVAL_TICKS = 10
 }
 
@@ -203,7 +203,7 @@ internal object QuiverParser {
     private val empty = Regex("""^QUIVER! You have run out of .+s!$""")
     private val low = Regex("""^QUIVER! You only have ([\d,]+) (?:.+ )?arrows? left[!.]?$""", RegexOption.IGNORE_CASE)
     private val swap = Regex("""^You set your selected arrow type to (.+?)(?:\s*\(([\d,]+)\))?!$""", RegexOption.IGNORE_CASE)
-    private val cleared = Regex("""^Cleared your quiver!$""", RegexOption.IGNORE_CASE)
+    private val cleared = Regex("""^(?:Cleared your quiver|Your quiver is now completely empty)!$""", RegexOption.IGNORE_CASE)
 
     fun contents(name: String, lore: List<String>): QuiverContents? {
         val count = lore.firstNotNullOfOrNull { remaining.find(stripFormatting(it).trim()) }

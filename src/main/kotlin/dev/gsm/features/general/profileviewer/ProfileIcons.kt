@@ -58,6 +58,7 @@ internal object ProfileIcons {
             ProfilePage.INVENTORY -> cached(repo, "page:inventory", null, null, Items.CHEST)
             ProfilePage.PETS -> cached(repo, "page:pets", listOf("GOLDEN_DRAGON;4", "ENDER_DRAGON;4", "BEE;4"), null, Items.BONE)
             ProfilePage.NETWORTH -> cached(repo, "page:networth", null, "COIN_ITEM_STACK_2", Items.GOLD_INGOT)
+            ProfilePage.RECENT -> cached(repo, "page:recent", null, null, Items.CLOCK)
         }
     }
 

@@ -191,18 +191,35 @@ test("skyblocker: only its own widget file shapes are read", () => {
   assert.ok(!claims("config/other/layout.json", { configs: {} }));
 });
 
-test("skyblocker: quick nav buttons become gsm button text", () => {
+test("skyblocker: quick nav becomes inventory buttons", () => {
   const button = (item: string, clickEvent: string, render = true) => ({ render, itemData: { item, count: 1, components: "[]" }, uiTitle: ".*", clickEvent });
-  const result = convertWith(skyblocker, { [MAIN]: main({ quickNav: {
-    enableQuickNav: true,
+  const quickNav = (enableQuickNav: boolean) => convertWith(skyblocker, { [MAIN]: main({ quickNav: {
+    enableQuickNav,
     button1: button("minecraft:diamond_sword", "/skills"),
     button2: button("minecraft:bone", "/pets", false),
     button3: button("minecraft:player_head", "/warp hub"),
     button4: button("minecraft:paper", "hello there"),
+    button8: button("minecraft:gold_block", "/ah"),
   } }) });
-  assert.deepEqual(result.config.quick_nav, {
-    enabled: true, button_1: "diamond_sword /skills", button_2: "", button_3: "player_head /warp hub", button_4: "",
-  });
+  const on = quickNav(true);
+  assert.deepEqual(on.config, { inventory_buttons: { enabled: true } });
+  assert.deepEqual(on.setups["inventory-buttons"], { buttons: [
+    { x: 2, y: -24, anchor: "TOP_LEFT", icon: "diamond_sword", command: "skills", size: 22 },
+    { x: 52, y: -24, anchor: "TOP_LEFT", icon: "player_head", command: "warp hub", size: 22 },
+    { x: 2, y: 2, anchor: "BOTTOM_LEFT", icon: "gold_block", command: "ah", size: 22 },
+  ] });
+  assert.deepEqual(on.unmapped, []);
+
+  const off = quickNav(false);
+  assert.deepEqual(off.config, {});
+  assert.deepEqual(off.setups, {});
+  assert.deepEqual(off.unmapped, []);
+});
+
+test("skyblocker: the glowing mushroom helper has no gsm match", () => {
+  const result = convertWith(skyblocker, { [MAIN]: main({ otherLocations: { barn: { enableGlowingMushroomHelper: true } } }) });
+  assert.deepEqual(result.config, {});
+  assert.deepEqual(unmappedPaths(result), ["otherLocations.barn.enableGlowingMushroomHelper"]);
 });
 
 test("skyblocker: the accessory helper needs both of its switches", () => {
@@ -429,11 +446,11 @@ test("skyblocker: more switches with a clear gsm match", () => {
   assert.deepEqual(c.bobber_timer, { enabled: true, bite_title: true });
   assert.deepEqual(c.commission_waypoints, { enabled: true, highlight_done: true });
   assert.deepEqual(c.island_helpers, { enabled: true, hungry_hiker: true, treasure_hunter: false });
-  assert.deepEqual(c.zealots_and_nodes, { enabled: true, protector_waypoint: true });
+  assert.deepEqual(c.zealots_and_nodes, { enabled: true, protector_waypoint: true, protector_tracker: true });
   assert.deepEqual(c.client_tweaks, { enabled: true, smooth_teleport: true });
-  assert.deepEqual(c.item_badges, { book_tier: false, pet_level: true });
+  assert.deepEqual(c.item_badges, { book_initials: true, book_tier: false, menu_level: true, minion_and_cake: true, pet_level: true });
   assert.deepEqual(c.hotm_helper, { enabled: true, show_levels: true });
-  assert.deepEqual(c.dungeon_score, { enabled: true, party_chat: true });
+  assert.deepEqual(c.dungeon_score, { enabled: true, alert_s: false, alert_s_plus: true, party_chat: true });
   assert.deepEqual(result.problems, []);
 });
 
@@ -648,7 +665,7 @@ test("skyblocker: a switch that works on its own turns its gsm feature on", () =
   assert.deepEqual(c.dungeon_item_helpers, { salvage_highlight: false });
   assert.deepEqual(c.chest_profit, { enabled: true, croesus_run_states: true });
   assert.deepEqual(c.mimic_detector, { enabled: true, bat_alerts: true });
-  assert.deepEqual(c.cakes, { enabled: true, new_year_cake_helper: true });
+  assert.deepEqual(c.reminders, { enabled: true, new_year_cake_helper: true });
   assert.deepEqual(c.barn_timer, { enabled: true, personal_cap_alert: true });
   assert.deepEqual(c.kuudra_alerts, { enabled: true, arrow_poison_minimum: 48, arrow_poison_warning: true });
   assert.deepEqual(c.kuudra_waypoints, { supply_waypoints: false });
@@ -716,7 +733,7 @@ test("skyblocker: score alerts keep their sound, party text and crypt party mess
     enableDungeonCryptsMessage: true, dungeonCryptsMessage: "Crypts: [crypts]/5",
   } } }) }).config;
   assert.deepEqual(c.dungeon_score, {
-    enabled: true, alert_s: false, alert_s_plus: false, alert_sound: true, message_s: "270 Score Reached!", message_s_plus: "s+ at 300",
+    enabled: true, alert_s: true, alert_s_plus: false, alert_sound: true, message_s: "270 Score Reached!", message_s_plus: "s+ at 300",
     party_chat: true,
   });
   assert.deepEqual(c.crypt_reminder, { enabled: true, crypt_message: "Crypts: {crypts}/5", crypt_party_chat: true });
@@ -765,21 +782,37 @@ test("skyblocker: sliders, search and sign amounts carry over", () => {
   assert.equal(untouched.bazaar_quick_quantities, undefined);
 });
 
+test("skyblocker: checkmarks are only hidden while the room labels are shown", () => {
+  const checkmarks = (hideCheckmarks: boolean, showRoomLabels: boolean) =>
+    convertWith(skyblocker, { [MAIN]: main({ dungeons: { dungeonMap: { hideCheckmarks, showRoomLabels } } }) }).config.dungeon_map;
+  assert.deepEqual(checkmarks(true, true), { show_checkmarks: false, show_room_labels: true });
+  assert.deepEqual(checkmarks(true, false), { show_checkmarks: true, show_room_labels: false });
+  assert.deepEqual(checkmarks(false, true), { show_checkmarks: true, show_room_labels: true });
+});
+
 test("skyblocker: slot text kinds fill the gsm badges that cover them", () => {
-  const slotText = (slotTextMode: string, textEnabled: Record<string, boolean>) =>
-    convertWith(skyblocker, { [MAIN]: main({ uiAndVisuals: { slotText: { slotTextMode, textEnabled } } }) }).config;
+  const slotText = (slotTextMode: string, textEnabled: Record<string, boolean>) => {
+    const { config, unmapped } = convertWith(skyblocker, { [MAIN]: main({ uiAndVisuals: { slotText: { slotTextMode, textEnabled } } }) });
+    assert.deepEqual(unmapped, []);
+    return config;
+  };
+  const everyBadge = { book_initials: true, book_tier: true, menu_level: true, minion_and_cake: true, pet_level: true };
+  const untouched = slotText("ENABLED", {});
+  assert.deepEqual(untouched.item_badges, { enabled: true, ...everyBadge });
+  assert.deepEqual(untouched.hotm_helper, { enabled: true, show_levels: true });
+  assert.deepEqual(untouched.hotf, { enabled: true, hotf_levels: true });
+
   const shown = slotText("ENABLED", {
     minion_level: false, potion_level: true, skill_level: false, collection: false, hotm_perk_level: true, hotf_perk_level: false,
   });
-  assert.deepEqual(shown.item_badges, { enabled: true, menu_level: false, minion_and_cake: true });
+  assert.deepEqual(shown.item_badges, { enabled: true, ...everyBadge, menu_level: false });
   assert.deepEqual(shown.hotm_helper, { enabled: true, show_levels: true });
   assert.deepEqual(shown.hotf, { hotf_levels: false });
 
   const partly = slotText("ENABLED", { minion_level: false, skill_level: true });
-  assert.deepEqual(partly.item_badges, { enabled: true, menu_level: true });
+  assert.deepEqual(partly.item_badges, { enabled: true, ...everyBadge });
 
-  const disabled = slotText("DISABLED", { hotm_perk_level: true });
-  assert.deepEqual(disabled.hotm_helper, { show_levels: true });
+  assert.deepEqual(slotText("DISABLED", { hotm_perk_level: true, pet_level: false }), { item_badges: { enabled: false } });
 });
 
 test("skyblocker: underbid copying, the math teacher and jacob reminders convert", () => {
@@ -860,4 +893,12 @@ test("skyblocker: tab widgets placed on the hud turn on the gsm hud that shows t
   const none = convertWith(skyblocker, { [MAIN]: main(), [WIDGETS]: hudLayers({ hub: {} }) }).config;
   assert.equal(none.pet_hud, undefined);
   assert.equal(none.puzzle_timers, undefined);
+});
+
+test("skyblocker: slayer messages move only with the slayer hud they need in gsm", () => {
+  const messages = { slainTime: true, highlightUnclaimedRewards: true, callMaddox: { sendMessageOnFail: true, sendMessageOnKill: true } };
+  const slayer = (enableHud: boolean) => convertWith(skyblocker, { [MAIN]: main({ slayers: { enableHud, ...messages } }) }).config.slayer;
+  assert.equal(slayer(true).quest_tracker, true);
+  assert.deepEqual(slayer(true).chat_messages, ["Kill Time", "Maddox on Fail", "Maddox After Kill"]);
+  assert.equal(slayer(false).enabled, undefined);
 });

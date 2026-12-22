@@ -5,10 +5,10 @@ import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.HudRenderEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
-import dev.gsm.features.settings.GsmSettings
 import dev.gsm.features.settings.PopupAlerts
 import dev.gsm.ui.skija.UiAnim
 import dev.gsm.ui.skija.UiRect
+import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
@@ -25,12 +25,12 @@ object PopupManager {
     private var lastFrameNanos = 0L
 
     fun toast(
-        title: String, subtitle: String = "", accentColor: Int = GsmSettings.accent.value,
+        title: String, subtitle: String = "", accentColor: Int = UiTheme.text,
         durationMs: Long = defaultDurationMs(), sound: SoundEvent? = null, tag: String? = null,
     ) = enqueue(PopupStyle.TOAST, title, subtitle, accentColor, durationMs, sound, tag)
 
     fun banner(
-        title: String, subtitle: String = "", accentColor: Int = GsmSettings.accent.value,
+        title: String, subtitle: String = "", accentColor: Int = UiTheme.text,
         durationMs: Long = defaultDurationMs(), sound: SoundEvent? = null, tag: String? = null,
     ) = enqueue(PopupStyle.BANNER, title, subtitle, accentColor, durationMs, sound, tag)
 
@@ -132,9 +132,9 @@ object PopupManager {
         val dt = UiAnim.seconds(lastFrameNanos, nowNanos).coerceAtMost(0.1f)
         lastFrameNanos = nowNanos
 
-        val toastBounds = PopupAlerts.toastPosition.bounds
-        val bannerBounds = PopupAlerts.bannerPosition.bounds
         val guiPerUnit = PopupHud.tooltipGuiPerUnit()
+        val toastBounds = PopupHud.shownBounds(PopupAlerts.toastPosition.bounds, PopupLayout.TOAST_SLOT, window, guiPerUnit)
+        val bannerBounds = PopupHud.shownBounds(PopupAlerts.bannerPosition.bounds, PopupLayout.BANNER_SLOT, window, guiPerUnit)
         val bannerAnchor = PopupHud.anchor(bannerBounds, PopupLayout.BANNER_SLOT, window, guiPerUnit)
         val toastAnchor = PopupHud.anchor(toastBounds, PopupLayout.TOAST_SLOT, window, guiPerUnit)
         val bannerToToast = bannerBounds.scale / toastBounds.scale
@@ -169,11 +169,10 @@ object PopupManager {
         val guiPerUnit = rect.w / PopupLayout.slot(style).width
         val x = rect.x / guiPerUnit
         val y = rect.y / guiPerUnit
-        val accent = GsmSettings.accent.value
         if (SkijaPopups.available) {
             try {
                 SkijaPopups.selectFont()
-                SkijaPopups.drawPreview(graphics, PopupLayout.preview(style, x, y, alpha, accent, SkijaPopups.typography), guiPerUnit)
+                SkijaPopups.drawPreview(graphics, PopupLayout.preview(style, x, y, alpha, SkijaPopups.typography), guiPerUnit)
                 return
             } catch (failure: RuntimeException) {
                 SkijaPopups.disable(failure)
@@ -182,6 +181,6 @@ object PopupManager {
             }
         }
         val font = Minecraft.getInstance().font
-        TooltipPopups.draw(graphics, listOf(PopupLayout.preview(style, x, y, alpha, accent, TooltipTypography.of(font))), guiPerUnit, font)
+        TooltipPopups.draw(graphics, listOf(PopupLayout.preview(style, x, y, alpha, TooltipTypography.of(font))), guiPerUnit, font)
     }
 }

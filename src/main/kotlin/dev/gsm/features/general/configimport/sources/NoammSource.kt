@@ -16,6 +16,8 @@ import dev.gsm.features.general.configimport.Rule
 import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
 import dev.gsm.features.general.configimport.STATUS_BAR_SECTIONS
+import dev.gsm.features.general.configimport.SYSTEM_INFO_SECTIONS
+import dev.gsm.features.general.configimport.SectionSwitches
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
 import dev.gsm.features.general.configimport.SourceValues
@@ -145,7 +147,12 @@ internal object NoammSource : ConfigSource {
         return Reading(configValues(config))
     }
 
-    private data class Entry(val settings: List<String>, val to: String, val convert: Convert? = null)
+    private data class Entry(
+        val settings: List<String>,
+        val to: String,
+        val convert: Convert? = null,
+        val carriesOff: Boolean = false,
+    )
     private enum class Scope { OWN, SHARED }
 
     private fun entry(setting: String, to: String, convert: Convert? = null) = Entry(listOf(setting), to, convert)
@@ -171,11 +178,11 @@ internal object NoammSource : ConfigSource {
         for (name in names) {
             for (to in targets) out += Rule(name, to)
             val fedFeatures = HashSet<String>()
-            for ((settings, to, convert) in entries) {
+            for ((settings, to, convert, carriesOff) in entries) {
                 for (setting in settings) {
                     val from = "$name/$setting"
                     if ('.' in to) {
-                        out += Rule(from, to, convert)
+                        out += Rule(from, to, convert, carriesOff = carriesOff)
                         out += Rule(DORMANT + from, to, if (scope == Scope.SHARED) offWhileDormant(convert) else convert)
                         continue
                     }
@@ -200,8 +207,12 @@ internal object NoammSource : ConfigSource {
 
     private fun turnsOn(from: String, to: String): Rule = Rule(from, to, Converters.ifTrue(true))
 
+    private fun whileAnyOn(module: String, settings: List<String>): Convert = { v, src, _ ->
+        if (v == true && settings.any { settingOf(src, module, it) == true }) true else SKIP
+    }
+
     private fun replacedWhile(module: String, settings: List<String>, to: String): Rule =
-        Rule(module, to, { v, src, _ -> if (v == true && settings.any { settingOf(src, module, it) == true }) true else SKIP })
+        Rule(module, to, whileAnyOn(module, settings))
 
     private val sdlKeyRuns = listOf(
         Triple(4, 29, 65),
@@ -308,10 +319,20 @@ internal object NoammSource : ConfigSource {
         if (v is Boolean) v || settingOf(src, module, other) == true else SKIP
     }
 
+    private fun bothOn(module: String, other: String): Convert = { v, src, _ ->
+        if (v is Boolean) v && settingOf(src, module, other) == true else SKIP
+    }
+
+    private val drawsColor: Convert = { v, _, _ -> int32(v)?.let { alphaOf(it) != 0 } ?: SKIP }
+
     private val actionBarStats = listOf("Health", "Defense", "Mana")
 
     private val hiddenWhileShownAsHud: Convert = { v, src, _ ->
         if (v == true && actionBarStats.any { settingOf(src, "Player HUD", "Elements/$it") == true }) true else SKIP
+    }
+
+    private val hiddenSkillXpWhileShownAsHud: Convert = { v, src, _ ->
+        if (v == true && settingOf(src, "Player HUD", "Elements/Skill XP") == true) true else SKIP
     }
 
     private fun onlyWhen(module: String, setting: String, expected: Any, convert: Convert): Convert = { v, src, context ->
@@ -397,8 +418,22 @@ internal object NoammSource : ConfigSource {
 
     private const val TICK_MS = 50.0
     private const val PERCENT = 0.01
+    private const val LEAP_SCALE_PERCENT = 0.02
+    private val mapFooterItems = listOf("Score", "Secrets", "Crypts", "Deaths", "Bonuses")
+    private const val DEFAULT_CHECKMARKS = 0
+
+    private val centerCheckmarks: Convert = { v, src, _ ->
+        val style = settingOf(src, "Dungeon Map", "Checkmark Style")
+        if (v is Boolean && (style == null || exactInt(style) == DEFAULT_CHECKMARKS)) v else SKIP
+    }
 
     private fun solverSwitch(position: Int) = "Enabled" + " ".repeat(position)
+
+    private fun solverColor(solver: Int, noammDefault: Int): Convert = { v, src, context ->
+        val picked = color(v, src, context)
+        val solverOff = settingOf(src, "Puzzle Solvers", solverSwitch(solver)) == false
+        if (solverOff || (picked is Int && (picked and 0xFFFFFF) == noammDefault)) SKIP else picked
+    }
 
     private enum class LeapKeys { OFF, CORNERS, CLASS }
     private const val CLASS_KEYS = 1
@@ -412,54 +447,54 @@ internal object NoammSource : ConfigSource {
         if (leapKeys(src) == keys) noammKey(v, src, context) else ""
     }
 
-    private fun melodyProgress(thirds: String, percent: String): Convert = { v, src, _ ->
-        if (v is String) "$v ${if (exactInt(settingOf(src, "Melody Alert", "Progress Mode")) == 0) thirds else percent}" else SKIP
+    private val customLeapOrder: Convert = { v, _, _ ->
+        val order = asList(v).orEmpty().filterIsInstance<String>()
+        if (order.isEmpty()) SKIP else order.joinToString(", ")
     }
 
-    private fun soloDebuff(module: String, priority: String, roles: List<String>): Convert = { v, src, _ ->
-        if (settingOf(src, module, priority) != true) {
-            "Off"
-        } else {
-            val idx = exactInt(v)
-            if (idx != null && idx in roles.indices) roles[idx] else SKIP
-        }
+    private fun melodyProgress(thirds: String, percent: String): Convert = { v, src, _ ->
+        if (v is String) "$v ${if (exactInt(settingOf(src, "Melody Alert", "Progress Mode")) == 0) thirds else percent}" else SKIP
     }
 
     private const val REAL_TIME = 6
     private val timeOverridden = onUnless("Time Changer", "Time", REAL_TIME)
     private const val SCOREBOARD_SHADE = 15.0
+    private val terminalTimeSections = SectionSwitches(
+        "terminal_times", "solve_times", "section_splits", "terminal_timestamps", "show_splits_hud", "show_melody_hud",
+    )
+    private val infoLines = listOf("FPS Display", "Ping Display", "CPS Display", "Clock Display", "TPS Display")
 
     private val baseRules: List<Rule> = buildList {
         addAll(module("Puzzle Solvers", "dungeon_puzzles", listOf(
             entry(solverSwitch(0), "dungeon_puzzles.solvers[Blaze]"),
             entry("Blaze Done Message", "dungeon_puzzles.blaze_done_party"),
             entry("Blazes to Highlight", "dungeon_puzzles.blaze_count", Converters.num),
-            entry("First Blaze", "dungeon_puzzles.do_now_color", color),
-            entry("Second Blaze", "dungeon_puzzles.do_next_color", color),
+            entry("First Blaze", "dungeon_puzzles.do_now_color", solverColor(0, 0x00FF00)),
+            entry("Second Blaze", "dungeon_puzzles.do_next_color", solverColor(0, 0xFFFF00)),
             entry("Other Blazes", "dungeon_puzzles.other_color", color),
             entry(solverSwitch(1), "dungeon_puzzles.solvers[Boulder]"),
             entry("Show All Moves", "dungeon_puzzles.boulder_all"),
-            entry("Boulder Click color", "dungeon_puzzles.do_now_color", color),
+            entry("Boulder Click color", "dungeon_puzzles.do_now_color", solverColor(1, 0xFF0000)),
             entry(solverSwitch(2), "dungeon_puzzles.solvers[Creeper Beams]"),
             entry("Render Lines", "dungeon_puzzles.lines[Beam Pairs]"),
             entry(solverSwitch(3), "dungeon_puzzles.solvers[Quiz]"),
-            entry("Answer Color", "dungeon_puzzles.do_now_color", color),
+            entry("Answer Color", "dungeon_puzzles.do_now_color", solverColor(3, 0x00FFFF)),
             entry("Quiz Timer", "dungeon_puzzles.quiz_timer"),
             entry("Block Wrong Clicks", "dungeon_puzzles.block_wrong[Quiz]"),
             entry(solverSwitch(4), "dungeon_puzzles.solvers[Teleport Maze]"),
             entry("Tracer", "dungeon_puzzles.lines[Best Pad]"),
-            entry("Correct Pad Color", "dungeon_puzzles.do_now_color", color),
+            entry("Correct Pad Color", "dungeon_puzzles.do_now_color", solverColor(4, 0x00FF00)),
             entry("Wrong Pad Color", "dungeon_puzzles.tp_maze_visited_color", color),
             entry(solverSwitch(5), "dungeon_puzzles.solvers[Three Weirdos]"),
-            entry("Correct Chest Color", "dungeon_puzzles.do_now_color", color),
+            entry("Correct Chest Color", "dungeon_puzzles.do_now_color", solverColor(5, 0x00FF00)),
             entry(solverSwitch(6), "dungeon_puzzles.solvers[Tic Tac Toe]"),
             entry("Prevent Miss Click", "dungeon_puzzles.block_wrong[Tic Tac Toe]"),
-            entry("Highlight Color", "dungeon_puzzles.do_now_color", color),
+            entry("Highlight Color", "dungeon_puzzles.do_now_color", solverColor(6, 0x00FF00)),
             entry(solverSwitch(7), "dungeon_puzzles.solvers[Water Board]"),
-            entry("Water Board Click Color", "dungeon_puzzles.do_now_color", color),
-            entry("Next Click Color", "dungeon_puzzles.do_next_color", color),
+            entry("Water Board Click Color", "dungeon_puzzles.do_now_color", solverColor(7, 0x00FF00)),
+            entry("Next Click Color", "dungeon_puzzles.do_next_color", solverColor(7, 0xFFFF00)),
             entry(solverSwitch(8), "dungeon_puzzles.solvers[Ice Fill]"),
-            entry("Ice Fill Line Color", "dungeon_puzzles.do_now_color", color),
+            entry("Ice Fill Line Color", "dungeon_puzzles.do_now_color", solverColor(8, 0x00FF00)),
             entry(solverSwitch(9), "dungeon_puzzles.solvers[Ice Path]"),
         )))
         addAll(module("Architect Draft", emptyList(), listOf(entry("Announce Draft", "puzzle_timers.draft_announce")), Scope.SHARED))
@@ -511,6 +546,7 @@ internal object NoammSource : ConfigSource {
         )))
         addAll(module("Score Calculator", emptyList(), listOf(
             entry(listOf("HUD Element", "270 score Title", "300 score Title", "270 score message", "300 score message"), "dungeon_score"),
+            entry("HUD Element", "dungeon_score.show_hud"),
             entry("Hide in Boss", "dungeon_score.hide_in_boss"),
             entry("270 score Title", "dungeon_score.alert_s", eitherOn("Score Calculator", "270 score message")),
             entry("Title Message", "dungeon_score.message_s", plainText),
@@ -546,7 +582,7 @@ internal object NoammSource : ConfigSource {
         add(replacedWhile("Room Alerts", listOf("Cleared", "Secrets Done"), "room_info"))
         addAll(module("Dungeon Waypoints", "dungeon_waypoints", listOf(
             entry("Secret Waypoints", "secret_waypoints"),
-            entry("Mode", "secret_waypoints.filled", Converters.index(listOf(true, false, true))),
+            entry("Mode", "secret_waypoints.filled", Converters.index(listOf(true, false, true))).copy(carriesOff = true),
             entry("Line Width", "secret_waypoints.line_width", Converters.num),
             entry("Chest Waypoints", "secret_waypoints.secrets[Chests]"),
             entry("Item Waypoints", "secret_waypoints.secrets[Items]"),
@@ -566,6 +602,7 @@ internal object NoammSource : ConfigSource {
         addAll(module("Dungeon Map", emptyList(), listOf(
             entry("Hide In Boss", "dungeon_map.hide_in_boss"),
             entry("Show Extra Info Under Map", "dungeon_map.show_score_footer"),
+            entry("Show Extra Info Under Map", "dungeon_map.footer_items", Converters.ifTrue(mapFooterItems)),
             entry("Show Player Names", "dungeon_map.player_names", Converters.index(listOf("never", "holding leap", "always"))),
             entry("Player Names Class Base", "dungeon_map.class_colored_names"),
             entry("Vanilla Head Marker", "dungeon_map.player_heads", Converters.not),
@@ -573,9 +610,13 @@ internal object NoammSource : ConfigSource {
             entry("Map Checkmark Scale", "dungeon_map.checkmark_scale", Converters.num),
             entry("Player Heads Scale", "dungeon_map.marker_scale", Converters.num),
             entry("Checkmark Style", "dungeon_map.show_checkmarks", Converters.index(listOf(true, false, false, false, false))),
-            entry("Checkmark Style", "dungeon_map.show_room_labels", Converters.index(listOf(false, true, true, true))),
-            entry("Checkmark Style", "dungeon_map.room_text", Converters.index(listOf(SKIP, "secrets", "name", "name and secrets"))),
-            entry("Map Background Color", "dungeon_map.background_alpha", alphaShare(1.0)),
+            entry("Checkmark Style", "dungeon_map.show_room_labels", Converters.index(listOf(false, true, true, true, true))).copy(carriesOff = true),
+            entry("Checkmark Style", "dungeon_map.room_text", Converters.index(listOf(SKIP, "secrets", "name", "name and secrets", "secrets"))),
+            entry("Center Checkmark", "dungeon_map.center_checkmarks", centerCheckmarks),
+            entry("Map Background Color", "dungeon_map.background_color", color),
+            entry("Map Border Color", "dungeon_map.border_color", color),
+            entry("Map Border Color", "dungeon_map.show_border", drawsColor).copy(carriesOff = true),
+            entry("Border Thickness", "dungeon_map.border_width", Converters.num),
             entry("Blood Room", "dungeon_map.blood_color", color),
             entry("Entrance Room", "dungeon_map.entrance_color", color),
             entry("Fairy Room", "dungeon_map.fairy_color", color),
@@ -588,6 +629,7 @@ internal object NoammSource : ConfigSource {
             entry("Entrance Door", "dungeon_map.entrance_door_color", color),
             entry("Normal Door", "dungeon_map.normal_door_color", color),
             entry("Wither Door", "dungeon_map.wither_door_color", color),
+            entry("Unopened Door", "dungeon_map.unopened_door_color", color),
         )))
         addAll(module("Dungeon Map", emptyList(), listOf(
             entry("Box Wither Doors", "dungeon_highlights"),
@@ -634,8 +676,6 @@ internal object NoammSource : ConfigSource {
             entry("Send Dragon Time Alive", "m7_dragons.kill_times"),
             entry("Send Ice Sprayed", "m7_dragons.ice_spray_alerts"),
             entry("Send Arrows Hit", "m7_dragons.arrow_hits"),
-            entry("Purple Solo Debuff", "m7_dragons.solo_debuff", soloDebuff("Wither Dragons", "Dragon Priority", listOf("Tank", "Healer"))),
-            entry("Solo Priority", "m7_dragons.solo_debuff", soloDebuff("Wither Dragons", "drag prio", listOf("Healer", "Tank"))),
         )))
         addAll(module("M7 Relics", "king_relics", listOf(
             entry("Box Relics", "king_relics.cauldron_waypoints"),
@@ -647,7 +687,10 @@ internal object NoammSource : ConfigSource {
             tinted("First Color", "device_solvers.next_color"),
             tinted("Second Color", "device_solvers.second_color"),
             tinted("Other Color", "device_solvers.later_color"),
+            entry("Show Title", "device_solvers.simon_break_alert", bothOn("Simon Says", "Alerts Enabled")),
+            entry("SS Break Alert", "device_solvers.simon_break_party", bothOn("Simon Says", "Alerts Enabled")),
         ), Scope.SHARED))
+        add(turnsOn("Simon Says", "device_solvers.simon_time"))
         addAll(module("Arrow Align", listOf("device_solvers", "device_solvers.solvers[Arrow Align]")))
         addAll(module("I4 Helper", listOf("device_solvers", "device_solvers.solvers[Arrows Device]"), listOf(
             tinted("Target Color", "device_solvers.arrows_target_color"),
@@ -663,6 +706,7 @@ internal object NoammSource : ConfigSource {
             "Red-Green" to "Correct Panes", "Rubix" to "Change Colors", "Numbers" to "Click in Order",
             "Start-With" to "Starts With", "Colors" to "Select All", "Melody" to "Melody",
         ))))
+        addAll(terminalTimeSections.rules("Terminal Solver/Terminal Times", listOf("solve_times")))
         addAll(module("Terminal Titles", listOf("terminal_progress", "terminal_progress.custom_titles")))
         addAll(module("F7 Titles", emptyList(), listOf(
             entry("Terminal Titles", "terminal_progress"),
@@ -680,8 +724,8 @@ internal object NoammSource : ConfigSource {
             entry("Melody Message", "terminal_times.melody_33_message", melodyProgress("1/3", "33%")),
             entry("Melody Message", "terminal_times.melody_67_message", melodyProgress("2/3", "66%")),
         )))
-        add(turnsOn("Melody Alert", "terminal_times"))
-        add(turnsOn("Melody Display", "terminal_times"))
+        addAll(terminalTimeSections.rules("Melody Alert", emptyList()))
+        addAll(terminalTimeSections.rules("Melody Display", listOf("show_melody_hud")))
 
         addAll(module("Auto Requeue", "auto_requeue", listOf(entry("Delay", "auto_requeue.delay_sec", Converters.num))))
         addAll(module("Ragnarock", "ragnarock", listOf(
@@ -693,7 +737,8 @@ internal object NoammSource : ConfigSource {
             entry("Announce Leap", "spirit_leap.party_chat"),
             entry("Leap Message", "spirit_leap.party_message", Converters.text),
             entry("Show Last Door Opener", "spirit_leap.door_opener"),
-            entry("Leap Order", "spirit_leap.sort", Converters.index(listOf("class", "alphabetical", "class", "custom"))),
+            entry("Leap Order", "spirit_leap.sort", Converters.index(listOf("class", "alphabetical", "class", "custom", "menu order"))),
+            entry("Custom Leap Order", "spirit_leap.custom_order", customLeapOrder),
             entry("Map Leap", "spirit_leap.map_leap"),
             entry("Render Mode", "spirit_leap.map_leap", Converters.index(listOf(false, true, false))),
             entry("Slot 1", "spirit_leap.slot_1", leapKey(LeapKeys.CORNERS)),
@@ -705,12 +750,15 @@ internal object NoammSource : ConfigSource {
             entry("Healer", "spirit_leap.class_healer", leapKey(LeapKeys.CLASS)),
             entry("Mage", "spirit_leap.class_mage", leapKey(LeapKeys.CLASS)),
             entry("Tank", "spirit_leap.class_tank", leapKey(LeapKeys.CLASS)),
+            entry("Menu Scale", "spirit_leap.menu_scale", Converters.scale(LEAP_SCALE_PERCENT)),
+            entry("Hide Time", "spirit_leap.hide_seconds", Converters.num),
         )))
+        addAll(module("Leap Menu", emptyList(), listOf(entry("Hide Players", "spirit_leap.hide_after_leap")), Scope.SHARED))
         addAll(module("Mask Timers", "invincibility_hud", listOf(
             entry("Dungeons Only", "invincibility_hud.dungeons_only"),
             entry("Proc Notification", "invincibility_hud.proc_alert"),
             entry("Proc Message", "invincibility_hud.announce_proc_in_party"),
-            entry("Always Show", "invincibility_hud.hide_when_idle", Converters.not),
+            entry("Always Show", "invincibility_hud.hide_when_idle", Converters.not).copy(carriesOff = true),
             entry("Ready Notification", "invincibility_hud.ready_alert"),
         )))
         add(Rule("Spring Boots", "dungeon_timer_huds", Converters.whenOn(onUnless("Spring Boots", "Show in HUD", false), true)))
@@ -723,8 +771,8 @@ internal object NoammSource : ConfigSource {
             entry("Duration", "mage_beam.duration_ms", Converters.scale(TICK_MS)),
             entry("Fade", "mage_beam.fade"),
             entry("Hide Sheep", "mage_beam.hide_sheep"),
-            entry("Cancel Mage Beam", "mage_beam.cancel_beam"),
         )))
+        add(turnsOn("Mage Beam", "mage_beam.cancel_beam"))
         addAll(module("Tac Timer", listOf("tactical_insertion", "item_cooldowns.tac_timer"), listOf(
             entry("Start Waypoint", "tactical_insertion.tac_start_box"),
             drawnColor("Tac Timer", "tactical_insertion.tac_box_color"),
@@ -810,7 +858,6 @@ internal object NoammSource : ConfigSource {
         )))
         addAll(module("Command Shortcuts", "command_aliases"))
         addAll(module("Warp Shortcuts", "shortcuts.warp_commands"))
-        addAll(module("SB Kick", "server_cooldowns"))
         addAll(module("Sound Manager", "sound_blocker"))
         add(Rule(SOUND_VOLUMES, "sound_blocker.sounds", soundRules))
         addAll(module("Trevor Helper", emptyList(), listOf(
@@ -955,22 +1002,24 @@ internal object NoammSource : ConfigSource {
         add(Rule("Lava To Water", "lava_replacement.islands", Converters.ifTrue(listOf("crimson isle", "kuudra", "dungeons"))))
         add(Rule("Damage Splash", "compact_damage", onUnless("Damage Splash", "Hide Damage Nametag", true)))
 
-        addAll(module("Freeze Display", "lag_meter", listOf(entry("Threshold", "lag_meter.stall_ms", Converters.num))))
-        addAll(module("Tps Display", "lag_meter"))
+        addAll(module("Freeze Display", listOf("system_info_hud", "system_info_hud.show_server_tps")))
+        addAll(module("Tps Display", listOf("system_info_hud", "system_info_hud.show_server_tps")))
         addAll(module("Fps Display", listOf("system_info_hud", "system_info_hud.show_fps")))
         addAll(module("Clock Display", listOf("system_info_hud", "system_info_hud.show_clock")))
         addAll(module("Cps Display", listOf("system_info_hud", "system_info_hud.show_cps")))
         addAll(module("Info Display", emptyList(), listOf(
-            entry(listOf("FPS Display", "Ping Display", "CPS Display", "Clock Display"), "system_info_hud"),
+            entry(infoLines, "system_info_hud"),
             entry("FPS Display", "system_info_hud.show_fps"),
             entry("Ping Display", "system_info_hud.show_ping"),
             entry("CPS Display", "system_info_hud.show_cps"),
             entry("Clock Display", "system_info_hud.show_clock"),
             entry("12 Hour Clock", "system_info_hud.clock_format", Converters.ifTrue("12 hour", "24 hour")),
-            entry("TPS Display", "lag_meter"),
+            entry("TPS Display", "system_info_hud.show_server_tps"),
         ), Scope.SHARED))
-        add(replacedWhile("Info Display", listOf("FPS Display", "Ping Display", "CPS Display", "Clock Display"), "system_info_hud"))
-        add(replacedWhile("Info Display", listOf("TPS Display"), "lag_meter"))
+        for (display in listOf("Freeze Display", "Tps Display", "Fps Display", "Clock Display", "Cps Display")) {
+            addAll(SYSTEM_INFO_SECTIONS.rules(display, emptyList()))
+        }
+        addAll(SYSTEM_INFO_SECTIONS.rules("Info Display", emptyList(), whileAnyOn("Info Display", infoLines)))
         addAll(module("Pet Display", emptyList(), listOf(
             entry("Pet Display", "pet_hud"),
             entry("Display Options/Pet Level", "pet_hud.show_level"),
@@ -982,6 +1031,12 @@ internal object NoammSource : ConfigSource {
         for (stat in actionBarStats) {
             add(joined("Player HUD/Hide from Actionbar/$stat", "status_bars.hide[Action Bar Stats]", hiddenWhileShownAsHud, listOf("Player HUD")))
         }
+        for ((option, shown) in listOf("Elements/Effective HP" to emptyList(), "Hide Food bar" to listOf("hide[Hunger]"))) {
+            addAll(STATUS_BAR_SECTIONS.rules("Player HUD/$option", shown, Converters.ifTrue(true)).map { it.copy(whenPaths = listOf("Player HUD")) })
+        }
+        add(joined("Player HUD/Elements/Effective HP", "status_bars.bars[Effective Health]", Converters.ifTrue(true), listOf("Player HUD")))
+        add(Rule("Player HUD/Elements/Skill XP", "skill_progress", Converters.ifTrue(true), listOf("Player HUD")))
+        add(Rule("Player HUD/Hide from Actionbar/Skill XP", "skill_progress.hide_action_bar_xp", hiddenSkillXpWhileShownAsHud, listOf("Player HUD")))
         add(turnsOn("Arrow Poison", "quiver_hud"))
         addAll(module("Arrow Poison", "quiver_hud.arrow_poison"))
         addAll(module("Scoreboard", "custom_scoreboard", listOf(
@@ -1080,16 +1135,48 @@ internal object NoammSource : ConfigSource {
         addAll(position("BlessingDisplay", "blessings_hud.hud"))
         addAll(position("Run Splits", "run_timer.hud"))
         addAll(position("Inventory Search", "container_search.bar", HudShape.CENTERED, listOf(Spot(screenMiddle, REFERENCE_HEIGHT - SEARCH_BAR_RAISE, 1.0))))
-        addAll(position(listOf("FreezeDisplay", "Freeze Display"), "lag_meter.hud", HudShape.CENTERED))
-        addAll(position("TpsDisplay", "lag_meter.hud"))
-        addAll(position(listOf("ClockDisplay", "CPS Display", "PingDisplay", "FpsDisplay"), "system_info_hud.system_hud"))
+        addAll(position("ClockDisplay", "system_info_hud.system_hud"))
+        addAll(position("CPS Display", "system_info_hud.system_hud", HudShape.CENTERED))
+        addAll(position(listOf("PingDisplay", "FpsDisplay"), "system_info_hud.system_hud"))
         addAll(position(listOf("PetDisplay", "Pet Display"), "pet_hud.hud"))
         addAll(position("Arrow Poison", "quiver_hud.poison_hud"))
+        addAll(position("Player HUD Effective HP", "status_bars.effective_health"))
+        addAll(position("Player HUD Skill XP", "skill_progress.hud", HudShape.CENTERED))
         addAll(position("Scoreboard", "custom_scoreboard.hud", HudShape.SCOREBOARD, listOf(Spot(200.0, 200.0, 1.0))))
         addAll(position("Trevor Helper - Cooldown timer", "trapper_helpers.trapper_hud"))
     }
 
-    override fun ownerSwitches(path: String): List<String> = ownerSwitchPaths(path.removePrefix(DORMANT))
+    private val hudOwners: Map<String, List<String>> = mapOf(
+        "Dungeon Map" to listOf("Dungeon Map"),
+        "ScoreCalculator" to listOf("Score Calculator"),
+        "Secret Hud" to listOf("Secrets"),
+        "Quiz Timer" to listOf("Puzzle Solvers"),
+        "Tick Timers" to listOf("Tick Timers"),
+        "BloodCamp-MoveTimer" to listOf("Blood Camp", "Blood Room"),
+        "Dragon Spawn Timer" to listOf("Wither Dragons"),
+        "Relic Spawn Timer" to listOf("M7 Relics"),
+        "Melody Display" to listOf("Melody Display"),
+        "Mask Timers" to listOf("Mask Timers"),
+        "Spring Boots Display" to listOf("Spring Boots"),
+        "Spring Boots HUD" to listOf("Spring Boots"),
+        "WarpCooldown" to listOf("Warp Cooldown"),
+        "BlessingDisplay" to listOf("Blessing Display"),
+        "Run Splits" to listOf("Run Splits"),
+        "Inventory Search" to listOf("Inventory Search"),
+        "ClockDisplay" to listOf("Clock Display", "Info Display", "Info Display/Clock Display"),
+        "CPS Display" to listOf("Cps Display", "Info Display", "Info Display/CPS Display"),
+        "PingDisplay" to listOf("Info Display", "Info Display/Ping Display"),
+        "FpsDisplay" to listOf("Fps Display", "Info Display", "Info Display/FPS Display"),
+        "PetDisplay" to listOf("Pet Display"),
+        "Pet Display" to listOf("Pet Display"),
+        "Arrow Poison" to listOf("Arrow Poison"),
+        "Player HUD Effective HP" to listOf("Player HUD"),
+        "Player HUD Skill XP" to listOf("Player HUD"),
+        "Scoreboard" to listOf("Scoreboard"),
+        "Trevor Helper - Cooldown timer" to listOf("Trevor Helper"),
+    ).entries.associate { (hud, owners) -> lower(HUD + hud) to owners.map(::lower) }
+
+    override fun ownerSwitches(path: String): List<String> = hudOwners[path] ?: ownerSwitchPaths(path.removePrefix(DORMANT))
 
     override val rules: List<Rule> = (baseRules + hudRules).map { rule ->
         rule.copy(from = lower(rule.from), whenPaths = rule.whenPaths.map(::lower))

@@ -5,6 +5,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ClientTickEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
@@ -31,6 +32,7 @@ internal object SystemInfoHud : Feature(
     private val showFps = group("Performance") { toggle("show_fps", "Show FPS", true) }
     private val showPing = group("Performance") { toggle("show_ping", "Show Ping", true) }
     private val showTps = group("Performance") { toggle("show_tps", "Show Client TPS", true) }
+    private val showServerTps = group("Performance") { toggle("show_server_tps", "Show Server TPS") }
     private val showCps = group("Performance") { toggle("show_cps", "Show Clicks per Second") }
     private val showCoords = group("World") { toggle("show_coords", "Show Coordinates", true) }
     private val showFacing = group("World") { toggle("show_facing", "Show Facing", true) }
@@ -42,11 +44,14 @@ internal object SystemInfoHud : Feature(
     }
 
     private val tps = ClientTpsTracker()
+    private val serverTicks = ServerTickMeter()
     private val leftClicks = ClickRateTracker()
     private val rightClicks = ClickRateTracker()
 
     init {
         GsmMod.events.subscribe<WorldChangeEvent>(enabledCheck = { enabled }) { clear() }
+        GsmMod.events.subscribe<WorldChangeEvent> { serverTicks.reset() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { serverTicks.reset() }
         listen<ClientTickEvent>(GsmMod.events) {
             if (it.client.player == null || !showTps.value) tps.reset()
             else tps.tick(nowMs())
@@ -61,6 +66,11 @@ internal object SystemInfoHud : Feature(
         leftClicks.reset()
         rightClicks.reset()
     }
+
+    @JvmStatic
+    fun onTimePacket(gameTime: Long) = serverTicks.record(gameTime, nowMs())
+
+    internal fun serverTps(): Double? = serverTicks.tps()
 
     @JvmStatic
     fun onMouseButton(button: Int, action: Int) {
@@ -95,7 +105,10 @@ internal object SystemInfoHud : Feature(
             }
             if (showTps.value) {
                 val rate = if (preview) 20.0 else tps.rate
-                add(statusLine("Client TPS", rate?.let { formatDecimal(it, 1, 1) }, rate?.let(LagMeter::tpsColor) ?: HudText.VALUE))
+                add(statusLine("Client TPS", rate?.let { formatDecimal(it, 1, 1) }, rate?.let(::tpsColor) ?: HudText.VALUE))
+            }
+            if (showServerTps.value) {
+                add(if (preview) serverTpsLine(PREVIEW_SERVER_TPS, null) else serverTpsLine(serverTicks.tps(), serverTicks.sinceLastUpdate(nowMs())))
             }
             if (showCps.value) {
                 val now = nowMs()
@@ -114,6 +127,18 @@ internal object SystemInfoHud : Feature(
         return lines.takeIf { it.isNotEmpty() }?.let(::HudContent)
     }
 
+    internal fun serverTpsLine(rate: Double?, sinceTickMs: Long?): HudLine {
+        val line = statusLine("Server TPS", rate?.let { formatDecimal(it, 1, 1) }, rate?.let(::tpsColor) ?: HudText.VALUE)
+        if (sinceTickMs == null || sinceTickMs < STALL_MS) return line
+        return HudLine(line.spans + HudSpan(" no tick for ${formatDecimal(sinceTickMs / 1000.0, 1, 1)}s", HudText.BAD))
+    }
+
+    private fun tpsColor(tps: Double): Int = when {
+        tps >= GOOD_TPS -> HudText.GOOD
+        tps >= OKAY_TPS -> HudText.WARN
+        else -> HudText.BAD
+    }
+
     private fun fpsColor(fps: Int): Int = when {
         fps >= GOOD_FPS -> HudText.GOOD
         fps >= OKAY_FPS -> HudText.WARN
@@ -126,6 +151,10 @@ internal object SystemInfoHud : Feature(
         else -> HudText.BAD
     }
 
+    private const val STALL_MS = 1_500L
+    private const val PREVIEW_SERVER_TPS = 19.9
+    private const val GOOD_TPS = 18.0
+    private const val OKAY_TPS = 15.0
     private const val GOOD_FPS = 60
     private const val OKAY_FPS = 30
     private const val GOOD_PING_MS = 100

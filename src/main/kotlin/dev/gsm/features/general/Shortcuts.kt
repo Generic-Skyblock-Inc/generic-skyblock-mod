@@ -31,10 +31,10 @@ internal object Shortcuts : Feature(
         group("Actions") {
             action("edit_defaults", "Edit Default Commands") { Minecraft.getInstance().schedule(GsmUiBridge::openAliases) }
         }
-        GsmMod.events.subscribe<KeyPressEvent>(enabledCheck = { enabled }) { event ->
+        GsmMod.events.subscribe<KeyPressEvent>(priority = -1, enabledCheck = { enabled }) { event ->
             val client = Minecraft.getInstance()
-            if (client.gui.screen() != null || CommandHotkeys.handles(event.key)) return@subscribe
-            if (InputUtil.matchesKey(keySendCoords.value, event.key)) sendCoordinates(client)
+            if (event.consumed || client.gui.screen() != null) return@subscribe
+            if (InputUtil.matchesKey(keySendCoords.value, event.key) && sendCoordinates(client)) event.consume()
         }
     }
 
@@ -74,7 +74,12 @@ internal object Shortcuts : Feature(
 }
 
 internal object ShortcutIslands {
-    val options = SkyBlockIsland.entries.filter { it != SkyBlockIsland.UNKNOWN }.map(SkyBlockIsland::displayName)
+    const val DUNGEON_BOSS = "Dungeon Boss"
 
-    fun allows(selected: Set<String>, island: SkyBlockIsland): Boolean = selected.isEmpty() || island.displayName in selected
+    val options = SkyBlockIsland.entries.filter { it != SkyBlockIsland.UNKNOWN }.flatMap { island ->
+        if (island == SkyBlockIsland.CATACOMBS) listOf(island.displayName, DUNGEON_BOSS) else listOf(island.displayName)
+    }
+
+    fun allows(selected: Set<String>, island: SkyBlockIsland, inBoss: Boolean = false): Boolean =
+        selected.isEmpty() || island.displayName in selected || inBoss && DUNGEON_BOSS in selected
 }

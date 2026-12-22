@@ -84,7 +84,7 @@ internal object Scatha : Feature(
         if (ScathaLogic.isSpawnMessage(raw)) {
             tracker.heard(nowMs())
             if (spawnAlert.value) {
-                ClientFeedback.sendTitle("worm spawning", "", ChatFormatting.YELLOW)
+                ClientFeedback.sendTitle("Worm spawning", "", ChatFormatting.YELLOW)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
@@ -93,7 +93,7 @@ internal object Scatha : Feature(
             if (petDropAlert.value) {
                 val rarity = ScathaLogic.petRarity(event.formatted)
                 val title = rarity?.let { Component.literal("${it.label.lowercase()} scatha pet").withStyle(it.formatting) }
-                    ?: Component.literal("scatha pet").withStyle(ChatFormatting.GOLD)
+                    ?: Component.literal("Scatha pet").withStyle(ChatFormatting.GOLD)
                 ClientFeedback.sendTitle(title, Component.literal("pet drop").withStyle(ChatFormatting.GRAY))
                 ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP, pitch = 1f)
             }
@@ -104,7 +104,7 @@ internal object Scatha : Feature(
         val now = nowMs()
         tracker.tick(now)
         if (tracker.cooldownEnded(now) && cooldownAlert.value) {
-            ClientFeedback.sendTitle("worm cooldown over", "", ChatFormatting.GREEN)
+            ClientFeedback.sendTitle("Worm cooldown over", "", ChatFormatting.GREEN)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
         }
         val player = client.player ?: return
@@ -121,7 +121,7 @@ internal object Scatha : Feature(
             if (!tracker.spotted(stand.id, kind)) continue
             lastSeen[stand.id] = stand.x to stand.z
             if (kind == WormKind.SCATHA && spawnAlert.value) {
-                ClientFeedback.sendTitle("scatha", "pray to rngesus", ChatFormatting.GOLD)
+                ClientFeedback.sendTitle("Scatha", "pray to rngesus", ChatFormatting.GOLD)
                 ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 2f)
             }
             return

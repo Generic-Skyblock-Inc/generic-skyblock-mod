@@ -1,5 +1,5 @@
 import {
-  as, fileName, finite, flattenObject, gsmSetting, hud, isObject, PEST_SECTIONS, SACK_SECTIONS, sectionRules, SKIP,
+  as, fileName, finite, FISHING_EXTRA_SECTIONS, flattenObject, gsmSetting, hud, isObject, PEST_SECTIONS, SACK_SECTIONS, sectionRules, SKIP,
   type Convert, type HudValue, type Reading, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 import type { PortableData, PortableHotkey, PortableInventoryButton } from "../setups.ts";
@@ -8,6 +8,11 @@ const r = (from: string, to: string, convert?: Convert, when?: string[]): Rule =
 
 const turnsOn = (from: string, to: string, convert: Convert = as.bool, when?: string[]): Rule =>
   r(from, to, (v, src, context) => (convert(v, src, context) === true ? true : SKIP), when);
+
+const turnsOnFishingSpots = (from: string, convert: Convert = as.bool): Rule[] => [
+  turnsOn(from, "fishing_spots", convert),
+  { from, to: "fishing_spots.hotspot_found", as: as.whenOn(convert, false), merge: "combine" },
+];
 
 const readAll = (paths: string[], src: SourceValues): unknown[] => paths.map((path) => src.get(path));
 
@@ -85,24 +90,24 @@ const rules: Rule[] = [
   r("fishing.enableTrophyNumbers", "trophy_fish_tracker.compact_chat"),
   turnsOn("fishing.enableTrophyNumbers", "trophy_fish_tracker"),
   r("fishing.lavaReplacement", "lava_replacement"),
-  { from: "fishing.fixBobber", to: "fishing_extras.extras[Lava Bobber Fix]", merge: "combine" },
-  turnsOn("fishing.fixBobber", "fishing_extras"),
+  ...sectionRules(FISHING_EXTRA_SECTIONS, "fishing.fixBobber", ["extras[Lava Bobber Fix]"]),
   r("fishing.bobberTime", "bobber_timer"),
   r("fishing.bobberTime", "bobber_timer.bobber_timer", as.ifTrue(true)),
   r("fishing.hideOtherBobbers", "fishing_cleanup.hide_others_bobbers"),
   turnsOn("fishing.hideOtherBobbers", "fishing_cleanup"),
   r("fishing.hotspot.warning", "fishing_spots.hotspot_gone"),
-  turnsOn("fishing.hotspot.warning", "fishing_spots"),
+  ...turnsOnFishingSpots("fishing.hotspot.warning"),
   ...HOTSPOT_SHAPES.flatMap((shape) => [
     r(shape, "fishing_spots.hotspot_circle", anyOn(HOTSPOT_SHAPES)),
-    turnsOn(shape, "fishing_spots", anyOn(HOTSPOT_SHAPES)),
+    ...turnsOnFishingSpots(shape, anyOn(HOTSPOT_SHAPES)),
   ]),
   r("fishing.hotspot.hideParticles", "fishing_spots.hide_spot_particles", hotspotParticlesHidden),
   r("fishing.wormhole.warning", "fishing_spots.wormhole_gone"),
-  turnsOn("fishing.wormhole.warning", "fishing_spots"),
+  { ...turnsOn("fishing.wormhole.warning", "fishing_spots.wormhole_finder"), merge: "combine" },
+  ...turnsOnFishingSpots("fishing.wormhole.warning"),
   ...WORMHOLE_SHAPES.flatMap((shape) => [
     r(shape, "fishing_spots.wormhole_finder", anyOn(WORMHOLE_SHAPES)),
-    turnsOn(shape, "fishing_spots", anyOn(WORMHOLE_SHAPES)),
+    ...turnsOnFishingSpots(shape, anyOn(WORMHOLE_SHAPES)),
   ]),
 
   r("foraging.hotfStackSize", "hotf.hotf_levels"),

@@ -10,6 +10,7 @@ import dev.gsm.core.event.SoundVolumeCheck
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.GsmUiInit
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
@@ -83,10 +84,7 @@ internal object SoundBlocker : Feature(
         1
     }
 
-    private fun openManager() {
-        val gui = Minecraft.getInstance().gui
-        gui.setScreen(SoundManagerScreen(gui.screen()))
-    }
+    private fun openManager() = GsmUiInit.openWhenSkijaReady { it.gui.setScreen(SoundManagerScreen(it.gui.screen())) }
 
     internal fun currentRules(): List<SoundBlockerLogic.Rule> = rules()
 

@@ -22,9 +22,11 @@ import dev.gsm.util.SortedMapStore
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.builtins.serializer
+import net.minecraft.client.Minecraft
+import net.minecraft.util.ARGB
 
 internal enum class RunTimerLine(val label: String) {
-    SPLITS("Splits"), IN_GAME_TIME("In Game Time"), LAG("Lag"), SOLO_300("Solo 300"),
+    SPLITS("Splits"), IN_GAME_TIME("In Game Time"), LAG("Lag"), SOLO_300("Solo 300"), MILESTONE("Class Milestone"), ESSENCE("Essence"),
 }
 
 @GsmFeature
@@ -46,6 +48,8 @@ internal object RunTimer : Feature(
     }
     private val tracker = RunSplitsTracker()
     private val solo = SoloClearTimer()
+    private val essence = RunEssence()
+    private var milestone: ClassMilestone? = null
     private var pbs: MutableMap<String, Long> = mutableMapOf()
     private var runPbSnapshot: Map<String, Long> = emptyMap()
     private var finishedRunLine: String? = null
@@ -77,6 +81,8 @@ internal object RunTimer : Feature(
     private fun clearRun() {
         tracker.clear()
         solo.clear()
+        essence.clear()
+        milestone = null
         finishedRunLine = null
     }
 
@@ -95,12 +101,17 @@ internal object RunTimer : Feature(
     private fun onTick() {
         syncRun()
         if (shows(RunTimerLine.SOLO_300)) {
-            solo.observe(DungeonState.teammates.size == 1, ScoreHud.currentScore()?.total, DungeonState.realElapsedMs())
+            solo.observe(
+                DungeonState.teammates.size == 1, ScoreHud.currentScore()?.total, DungeonState.realElapsedMs(),
+                DungeonState.progress?.deaths ?: 0,
+            )
         }
     }
 
     private fun onChat(line: String) {
         syncRun()
+        ClassMilestoneParser.parse(line)?.let { milestone = it }
+        Minecraft.getInstance().player?.let { essence.observe(line, it.gameProfile.name()) }
         val floor = DungeonState.progress?.floor ?: return
         ensureLoaded()
         val now = nowMs()
@@ -152,7 +163,12 @@ internal object RunTimer : Feature(
                 if (shows(RunTimerLine.IN_GAME_TIME)) add(inGameLine(scoreboard))
                 if (shows(RunTimerLine.LAG)) RunClock.lagMs(realMs, scoreboard)?.let { add(lagLine(it)) }
             }
-            if (shows(RunTimerLine.SOLO_300)) solo.clearedAtMs?.let { add(soloLine(it)) }
+            if (shows(RunTimerLine.SOLO_300)) solo.clearedAtMs?.let { add(soloLine(it, solo.deaths)) }
+            if (shows(RunTimerLine.MILESTONE)) milestone?.let { add(milestoneLine(it)) }
+            if (shows(RunTimerLine.ESSENCE)) {
+                for ((type, amount) in essence.totals) add(essenceLine(type, amount))
+                if (essence.bonusWitherFound > 0) add(bonusWitherLine(essence.bonusWitherFound))
+            }
         }
     }
 
@@ -165,6 +181,11 @@ internal object RunTimer : Feature(
         if (shows(RunTimerLine.IN_GAME_TIME)) add(inGameLine(161))
         if (shows(RunTimerLine.LAG)) add(lagLine(3_300L))
         if (shows(RunTimerLine.SOLO_300)) add(soloLine(158_400L))
+        if (shows(RunTimerLine.MILESTONE)) add(milestoneLine(ClassMilestone(DungeonClass.MAGE, 3)))
+        if (shows(RunTimerLine.ESSENCE)) {
+            add(essenceLine("wither", 14))
+            add(bonusWitherLine(2))
+        }
     }
 
     private fun pbKey(floor: DungeonFloor, name: String): String = "${floor.name}_$name"
@@ -187,8 +208,28 @@ internal object RunTimer : Feature(
 
     private fun lagLine(lagMs: Long): HudLine = HudText.line("Lag", RunClock.formatSeconds(lagMs), HudText.WARN)
 
-    private fun soloLine(clearedMs: Long): HudLine = HudText.line("Solo 300", RunClock.format(clearedMs), HudText.GOOD)
+    internal fun soloLine(clearedMs: Long, deaths: Int = 0): HudLine = HudLine(listOfNotNull(
+        HudSpan("Solo 300: ", HudText.LABEL),
+        HudSpan(RunClock.format(clearedMs), HudText.GOOD),
+        HudSpan(if (deaths == 1) " (1 death)" else " ($deaths deaths)", HudText.BAD).takeIf { deaths > 0 },
+    ))
 
+    private fun milestoneLine(reached: ClassMilestone): HudLine {
+        val dungeonClass = reached.dungeonClass
+        val max = ClassMilestoneParser.MAX_MILESTONE
+        return HudLine(listOf(
+            HudSpan(dungeonClass.name.lowercase().replaceFirstChar(Char::uppercaseChar), ARGB.opaque(dungeonClass.color)),
+            HudSpan(" milestone: ", HudText.LABEL),
+            HudSpan("${reached.number}/$max", HudText.progressColor(reached.number, max)),
+        ))
+    }
+
+    private fun essenceLine(type: String, amount: Int): HudLine =
+        HudText.line("${type.replaceFirstChar(Char::uppercaseChar)} essence", amount.toString(), ESSENCE_COLOR)
+
+    private fun bonusWitherLine(found: Int): HudLine = HudText.line("Bonus wither found", found.toString(), HudText.GOOD)
+
+    private const val ESSENCE_COLOR = 0xFFFF55FF.toInt()
     private const val TOTAL_LABEL = "Total"
     private const val TOTAL_KEY = "TOTAL"
 }

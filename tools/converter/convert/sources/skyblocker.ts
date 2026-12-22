@@ -2,7 +2,7 @@ import {
   argb, as, defaultWith, fileName, finite, flattenObject, hud, isObject, pathEndsWith, PEST_SECTIONS, pick, PLOT_SECTIONS, sectionRules, SKIP,
   type Convert, type HudAnchor, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
-import type { PortableData, PortableHotkey, PortableShortcut, PortableWaypointGroup } from "../setups.ts";
+import type { PortableData, PortableHotkey, PortableInventoryButton, PortableShortcut, PortableWaypointGroup } from "../setups.ts";
 
 // Skyblocker keeps config/skyblocker.json, every field written out (defaults too), enums by name.
 // Paths are the dotted json paths. Its keybinds live in Minecraft's options.txt, so none carry over.
@@ -43,10 +43,6 @@ const whenAllAgree = (...paths: string[]): Convert => (_, src) => {
   const found = switches(src, paths);
   return found.length === paths.length && found.every((v) => v === found[0]) ? found[0] : SKIP;
 };
-const unlessAllOff = (...paths: string[]): Convert => (_, src) => {
-  const found = switches(src, paths);
-  return found.some(Boolean) ? true : found.length === paths.length ? false : SKIP;
-};
 const replacing = (placeholder: string, value: string): Convert => (v) =>
   typeof v === "string" ? v.replaceAll(placeholder, value) : SKIP;
 
@@ -55,15 +51,20 @@ const LIVID_HIGHLIGHTS = ["dungeons.livid.enableLividColorGlow", "dungeons.livid
 const STARRED_MOB_HIGHLIGHTS = ["dungeons.starredMobGlow", "dungeons.starredMobBoundingBoxes"];
 const SCORE_MESSAGES = ["dungeons.dungeonScore.enableDungeonScore270Message", "dungeons.dungeonScore.enableDungeonScore300Message"];
 const SCORE_SOUNDS = ["dungeons.dungeonScore.enableDungeonScore270Sound", "dungeons.dungeonScore.enableDungeonScore300Sound"];
+const scoreAlert = (score: 270 | 300): Rule[] => {
+  const parts = ["Title", "Message", "Sound"].map((part) => `dungeons.dungeonScore.enableDungeonScore${score}${part}`);
+  return parts.map((from) => r(from, score === 300 ? "dungeon_score.alert_s_plus" : "dungeon_score.alert_s", anyOn(...parts)));
+};
 const VOIDGLOOM_HELPERS = [
   "slayers.endermanSlayer.enableYangGlyphsNotification", "slayers.endermanSlayer.highlightBeacons",
   "slayers.endermanSlayer.highlightNukekubiHeads",
 ];
 const SLOT_TEXT_MODE = "uiAndVisuals.slotText.slotTextMode";
-const slotText = (id: string) => `uiAndVisuals.slotText.textEnabled.${id}`;
-const MINION_AND_CAKE_TEXTS = ["minion_level", "potion_level", "new_year_cake_year"].map(slotText);
-const MENU_LEVEL_TEXTS = ["skill_level", "collection"].map(slotText);
-const shownSlotText: Convert = (v, src) => (v === true && src.get(SLOT_TEXT_MODE) !== "DISABLED" ? true : SKIP);
+const shownSlotText = (...ids: string[]): Convert => (mode, src) => {
+  const shown = ids.map((id) => src.get(`uiAndVisuals.slotText.textEnabled.${id}`) !== false);
+  return mode === "DISABLED" ? SKIP : shown.includes(true);
+};
+const slotText = (to: string, ...ids: string[]): Rule => r(SLOT_TEXT_MODE, to, shownSlotText(...ids));
 const QUICK_QUANTITY_SLOTS = [1, 2, 3].map((slot) => `uiAndVisuals.bazaarQuickQuantities.slot${slot}Quantity`);
 const quickQuantities: Convert = (_, src) => {
   const amounts = QUICK_QUANTITY_SLOTS.map((p) => src.get(p));
@@ -348,22 +349,36 @@ const hudWidgetRules: Rule[] = HUD_WIDGETS.flatMap((widget) => [
 const shownByMainConfig = (widget: string, flag = "shown"): Convert => (shown, src) =>
   src.has(`hudWidgets.${widget}.${flag}`) || typeof shown !== "boolean" ? SKIP : shown;
 
+const QUICK_NAV = "quickNav.enableQuickNav";
 const QUICK_NAV_BUTTONS = 14;
+const QUICK_NAV_PER_ROW = 7;
+const QUICK_NAV_SIZE = 22;
+const QUICK_NAV_PITCH = 25;
+const QUICK_NAV_EDGE = 2;
 const ITEM_ID = new RegExp("^[a-z0-9_.:-]+$");
 
-const quickNavButton = (number: number): Convert => (command, src) => {
-  if (src.get(`quickNav.button${number}.render`) === false) return "";
-  const item = src.get(`quickNav.button${number}.itemData.item`);
-  if (typeof command !== "string" || typeof item !== "string") return SKIP;
+function quickNavButton(values: SourceValues, index: number): PortableInventoryButton[] {
+  const button = `quickNav.button${index + 1}`;
+  const command = values.get(`${button}.clickEvent`), item = values.get(`${button}.itemData.item`);
+  if (values.get(`${button}.render`) === false || typeof command !== "string" || typeof item !== "string") return [];
   const icon = item.trim().toLowerCase().replace("minecraft:", "");
   const sent = command.trim();
-  return sent.startsWith("/") && sent.length > 1 && ITEM_ID.test(icon) ? `${icon} ${sent}` : "";
-};
+  if (!sent.startsWith("/") || sent.length < 2 || !ITEM_ID.test(icon)) return [];
+  const top = index < QUICK_NAV_PER_ROW;
+  return [{
+    x: QUICK_NAV_EDGE + (index % QUICK_NAV_PER_ROW) * QUICK_NAV_PITCH,
+    y: top ? -QUICK_NAV_SIZE - QUICK_NAV_EDGE : QUICK_NAV_EDGE,
+    anchor: top ? "TOP_LEFT" : "BOTTOM_LEFT",
+    icon,
+    command: sent,
+    size: QUICK_NAV_SIZE,
+  }];
+}
 
-const quickNavRules: Rule[] = [
-  r("quickNav.enableQuickNav", "quick_nav"),
-  ...Array.from({ length: QUICK_NAV_BUTTONS }, (_, i) => r(`quickNav.button${i + 1}.clickEvent`, `quick_nav.button_${i + 1}`, quickNavButton(i + 1))),
-];
+function quickNavButtons(values: SourceValues): PortableInventoryButton[] {
+  const buttons = Array.from({ length: QUICK_NAV_BUTTONS }, (_, index) => quickNavButton(values, index)).flat();
+  return values.get(QUICK_NAV) === true ? buttons : [];
+}
 
 type ChatRuleSlots = {
   filters: { pattern: string; replacement: string }[];
@@ -438,7 +453,7 @@ const STANDALONE_SWITCHES: [feature: string, paths: string[]][] = [
   ["item_value_tooltip", ["general.itemTooltip.enableObtainedDate"]],
   ["museum_overlay", ["general.itemTooltip.enableMuseumInfo"]],
   ["container_preview", ["uiAndVisuals.compactorDeletorPreview"]],
-  ["cakes", ["helpers.enableNewYearCakesHelper"]],
+  ["reminders", ["helpers.enableNewYearCakesHelper"]],
   ["mayor", ["helpers.jerry.enableJerryTimer"]],
   ["carnival", ["helpers.carnival.zombieShootoutHelper"]],
   ["century_raffle", ["helpers.centuryRaffle.enableRaffleTaskHighlight"]],
@@ -473,7 +488,6 @@ const STANDALONE_SWITCHES: [feature: string, paths: string[]][] = [
   ["colosseum", ["otherLocations.rift.blobbercystGlow"]],
   ["zealots_and_nodes", ["otherLocations.end.waypoint"]],
   ["slayer", [
-    "slayers.slainTime", "slayers.highlightUnclaimedRewards", "slayers.callMaddox.sendMessageOnFail", "slayers.callMaddox.sendMessageOnKill",
     "slayers.miniBossSpawnAlert", "slayers.endermanSlayer.lazerTimer", "slayers.blazeSlayer.attunementHighlights",
     "slayers.vampireSlayer.enableHolyIceIndicator", "slayers.vampireSlayer.enableSteakStakeIndicator",
   ]],
@@ -494,7 +508,8 @@ const rules: Rule[] = [
   r("dungeons.dungeonMap.roomLabelType", "dungeon_map.room_text", as.map({
     ROOM_NAME_AND_SECRETS_FOUND: "name and secrets", ROOM_NAME: "name", SECRETS_FOUND: "secrets",
   })),
-  r("dungeons.dungeonMap.hideCheckmarks", "dungeon_map.show_checkmarks", as.not),
+  r("dungeons.dungeonMap.hideCheckmarks", "dungeon_map.show_checkmarks", (hidden, src) =>
+    typeof hidden === "boolean" ? src.get("dungeons.dungeonMap.showRoomLabels") === false || !hidden : SKIP),
   r("dungeons.dungeonMap.showOutline", "dungeon_map.show_border"),
 
   r("dungeons.leapOverlay.enableLeapOverlay", "spirit_leap"),
@@ -573,10 +588,10 @@ const rules: Rule[] = [
   r("dungeons.doorHighlight.enableDoorHighlight", "dungeon_highlights.highlights[Wither and Blood Doors]"),
 
   r("dungeons.dungeonScore.enableScoreHUD", "dungeon_score"),
-  r("dungeons.dungeonScore.enableDungeonScore270Title", "dungeon_score.alert_s"),
+  ...scoreAlert(270),
   ...SCORE_MESSAGES.map((from) => r(from, "dungeon_score.party_chat", anyOn(...SCORE_MESSAGES))),
   r("dungeons.dungeonScore.dungeonScore270Message", "dungeon_score.message_s", replacing("[score]", "270")),
-  r("dungeons.dungeonScore.enableDungeonScore300Title", "dungeon_score.alert_s_plus"),
+  ...scoreAlert(300),
   r("dungeons.dungeonScore.dungeonScore300Message", "dungeon_score.message_s_plus", replacing("[score]", "300")),
   ...SCORE_SOUNDS.map((from) => r(from, "dungeon_score.alert_sound", anyOn(...SCORE_SOUNDS))),
   r("dungeons.dungeonScore.enableDungeonCryptsMessage", "crypt_reminder"),
@@ -736,21 +751,21 @@ const rules: Rule[] = [
   }),
   r("uiAndVisuals.itemPickup.enabled", "item_pickup_log", shownByMainConfig("item_pickup")),
   r(SLOT_TEXT_MODE, "item_badges", as.map({ ENABLED: true, DISABLED: false })),
-  r("uiAndVisuals.slotText.textEnabled.pet_level", "item_badges.pet_level"),
-  r("uiAndVisuals.slotText.textEnabled.enchantment_level", "item_badges.book_tier"),
-  r("uiAndVisuals.slotText.textEnabled.enchantment_abbreviation", "item_badges.book_initials"),
-  ...MINION_AND_CAKE_TEXTS.map((from) => r(from, "item_badges.minion_and_cake", unlessAllOff(...MINION_AND_CAKE_TEXTS))),
-  ...MENU_LEVEL_TEXTS.map((from) => r(from, "item_badges.menu_level", unlessAllOff(...MENU_LEVEL_TEXTS))),
-  r("uiAndVisuals.slotText.textEnabled.hotm_perk_level", "hotm_helper", shownSlotText),
-  r("uiAndVisuals.slotText.textEnabled.hotm_perk_level", "hotm_helper.show_levels"),
-  r("uiAndVisuals.slotText.textEnabled.hotf_perk_level", "hotf", shownSlotText),
-  r("uiAndVisuals.slotText.textEnabled.hotf_perk_level", "hotf.hotf_levels"),
+  slotText("item_badges.pet_level", "pet_level"),
+  slotText("item_badges.book_tier", "enchantment_level"),
+  slotText("item_badges.book_initials", "enchantment_abbreviation"),
+  slotText("item_badges.minion_and_cake", "minion_level", "potion_level", "new_year_cake_year"),
+  slotText("item_badges.menu_level", "skill_level", "collection"),
+  r(SLOT_TEXT_MODE, "hotm_helper", as.whenOn(shownSlotText("hotm_perk_level"), true)),
+  slotText("hotm_helper.show_levels", "hotm_perk_level"),
+  r(SLOT_TEXT_MODE, "hotf", as.whenOn(shownSlotText("hotf_perk_level"), true)),
+  slotText("hotf.hotf_levels", "hotf_perk_level"),
   r("uiAndVisuals.gyroOverlay.gyroOverlayMode", "gyrokinetic_wand", as.whenOn(notOff, true)),
   r("uiAndVisuals.gyroOverlay.gyroOverlayMode", "gyrokinetic_wand.gyro_preview", notOff),
   r("uiAndVisuals.gyroOverlay.gyroOverlayColor", "gyrokinetic_wand.gyro_ready_color", color),
 
   // ---- helpers ----
-  r("helpers.enableNewYearCakesHelper", "cakes.new_year_cake_helper"),
+  r("helpers.enableNewYearCakesHelper", "reminders.new_year_cake_helper"),
   r("helpers.enableBitsTooltip", "bits_shop_value"),
   r("helpers.enableWardrobeHelper", "wardrobe_keybinds"),
   r("helpers.enableAnvilHelper", "anvil_helper"),
@@ -889,7 +904,6 @@ const rules: Rule[] = [
   ...section("hunting.floorDrops.highlightFloorDrops", "shard_labels", "floor_drop_labels"),
 
   // ---- other islands ----
-  r("otherLocations.barn.enableGlowingMushroomHelper", "glowing_mushrooms"),
   r("otherLocations.barn.enablePeltAnimalHighlighter", "trapper_helpers"),
   r("otherLocations.barn.enablePeltAnimalHighlighter", "trapper_helpers.highlight_animal"),
   r("otherLocations.barn.enableCallTrevorMessage", "trapper_helpers.call_trevor"),
@@ -904,6 +918,7 @@ const rules: Rule[] = [
   r("otherLocations.end.enableEnderNodeHelper", "zealots_and_nodes"),
   r("otherLocations.end.enableEnderNodeHelper", "zealots_and_nodes.ender_nodes"),
   r("otherLocations.end.waypoint", "zealots_and_nodes.protector_waypoint"),
+  joined("otherLocations.end.waypoint", "zealots_and_nodes.protector_tracker", as.ifTrue(true)),
   r("otherLocations.end.hudEnabled", "zealots_and_nodes", shownByMainConfig("hud_end")),
   r("otherLocations.end.zealotKillsEnabled", "zealots_and_nodes.zealot_counter", shownByMainConfig("hud_end", "zealot_kills")),
   r("otherLocations.end.protectorLocationEnabled", "zealots_and_nodes.protector_tracker", shownByMainConfig("hud_end", "protector_location")),
@@ -918,10 +933,10 @@ const rules: Rule[] = [
     "slayers.bossSpawnAlert", "slayer.alerts[Spawn and Kill]",
     as.whenOn(allOn("slayers.enableHud", "slayers.bossSpawnAlert"), true),
   ),
-  r("slayers.slainTime", "slayer.chat_messages[Kill Time]"),
-  r("slayers.highlightUnclaimedRewards", "slayer.quest_alerts[Unclaimed Rewards]"),
-  r("slayers.callMaddox.sendMessageOnFail", "slayer.chat_messages[Maddox on Fail]"),
-  r("slayers.callMaddox.sendMessageOnKill", "slayer.chat_messages[Maddox After Kill]"),
+  r("slayers.slainTime", "slayer.chat_messages[Kill Time]", unlessOff("slayers.enableHud")),
+  r("slayers.highlightUnclaimedRewards", "slayer.quest_alerts[Unclaimed Rewards]", unlessOff("slayers.enableHud")),
+  r("slayers.callMaddox.sendMessageOnFail", "slayer.chat_messages[Maddox on Fail]", unlessOff("slayers.enableHud")),
+  r("slayers.callMaddox.sendMessageOnKill", "slayer.chat_messages[Maddox After Kill]", unlessOff("slayers.enableHud")),
   r("slayers.hideSlayerMinibossSpawn", "slayer_cleanup.hidden[Miniboss Spawn Messages]", filtered),
   r("slayers.blazeSlayer.hideHellionShield", "slayer_cleanup.hidden[Attunement and Hellion Chat]", filtered),
   r("slayers.blazeSlayer.muteBlazeSounds", "slayer_cleanup.muted[Blaze]"),
@@ -960,7 +975,7 @@ const rules: Rule[] = [
     positionFromFields("dungeons.dungeonMap.mapY", "dungeons.dungeonMap.mapScaling", SKYBLOCKER_MAP_PIXELS / GSM_MAP_PIXELS)),
   r("dungeons.dungeonScore.scoreX", "dungeon_score.position", positionFromFields("dungeons.dungeonScore.scoreY", "dungeons.dungeonScore.scoreScaling")),
   ...hudWidgetRules,
-  ...quickNavRules,
+  r(QUICK_NAV, "inventory_buttons", as.ifTrue(true)),
   ...chatRuleRules,
   ...statusBarRules,
 ];
@@ -1078,6 +1093,7 @@ export const skyblocker: Source = {
       shortcuts: storedShortcuts(values.get("shortcuts.commands")),
       hotkeys: storedHotkeys(values.get("shortcuts.keyBindings")),
       waypointGroups: storedWaypointGroups(values.get("waypointGroups")),
+      inventoryButtons: quickNavButtons(values),
     };
   },
 };

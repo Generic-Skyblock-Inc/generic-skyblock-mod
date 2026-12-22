@@ -125,7 +125,7 @@ internal object RoomInfo : Feature(
         if ((rareRoomAlert.value || splitsWanted || roomInfo.value) && tile.inGrid) {
             val room = rooms.update(tile, tick) { LevelRoomIdentifier.identify(level, it) }
             if (room != null && rareRoomAlert.value && rareRooms.shouldAlert(room.name)) {
-                PopupManager.banner(room.name.lowercase(), "rare room", RARE_ROOM_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value())
+                PopupManager.banner(room.name, "rare room", RARE_ROOM_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value())
                 ClientFeedback.sendClientMessage("rare room: ${room.name.lowercase()}")
             }
         }

@@ -223,11 +223,25 @@ object GsmCommands {
                 1
             }
         }))
+        .then(literal("toggle", "turns an alias on or off").then(savedAlias().executes { context ->
+            withAliases(context) {
+                val name = StringArgumentType.getString(context, "name")
+                val alias = CommandAliases.aliases.savedAliases()[ShortcutRegistry.normalizeName(name)]
+                    ?: return@withAliases commandError(context, "unknown alias $name")
+                CommandAliases.aliases.setEnabled(name, !alias.enabled)
+                val state = if (alias.enabled) "off" else "on"
+                context.source.sendFeedback(ClientFeedback.chatMessage("turned alias ${ShortcutRegistry.normalizeName(name)} $state"))
+                1
+            }
+        }))
         .then(literal("list", "lists your aliases").executes { context ->
             withAliases(context) {
-                val aliases = CommandAliases.aliases.listAliases()
+                val aliases = CommandAliases.aliases.savedAliases()
                 if (aliases.isEmpty()) context.source.sendFeedback(ClientFeedback.chatMessage("no aliases"))
-                aliases.forEach { (name, command) -> context.source.sendFeedback(ClientFeedback.chatMessage("$name, /$command")) }
+                aliases.forEach { (name, alias) ->
+                    val state = if (alias.enabled) "" else ", off"
+                    context.source.sendFeedback(ClientFeedback.chatMessage("$name, /${alias.command}$state"))
+                }
                 aliases.size
             }
         })
@@ -242,8 +256,8 @@ object GsmCommands {
 
     private fun savedAlias() = argument("name", StringArgumentType.word()).suggests { _, builder ->
         try {
-            for ((name, command) in CommandAliases.aliases.listAliases()) {
-                if (name.startsWith(builder.remainingLowerCase)) builder.suggest(name, CommandDescription("/$command"))
+            for ((name, alias) in CommandAliases.aliases.savedAliases()) {
+                if (name.startsWith(builder.remainingLowerCase)) builder.suggest(name, CommandDescription("/${alias.command}"))
             }
             builder.buildFuture()
         } catch (error: IOException) {

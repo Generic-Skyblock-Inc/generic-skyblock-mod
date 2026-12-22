@@ -373,7 +373,7 @@ internal class ContainerSearchState(
             event.consumeWithText()
             return
         }
-        if (!active) return
+        if (!active || InputUtil.isMouse(key)) return
         when {
             key.isEscape || key.isConfirmation -> setFocused(false)
             key.isSelectAll -> {

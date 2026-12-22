@@ -240,7 +240,7 @@ internal object WitherDragons : Feature(
         slashZones.observe(scanSlashBlocks(level, player))
         if (!slashZones.inside(player.x, player.y, player.z) || lastSlashTitle?.let { now - it < SLASH_TITLE_TICKS } == true) return
         lastSlashTitle = now
-        ClientFeedback.sendTitle("dimensional slash", "", ChatFormatting.RED, fadeIn = 0, stay = 20, fadeOut = 5)
+        ClientFeedback.sendTitle("Dimensional slash", "", ChatFormatting.RED, fadeIn = 0, stay = 20, fadeOut = 5)
     }
 
     private fun scanSlashBlocks(level: ClientLevel, player: LocalPlayer): Map<Long, DimensionalSlashZones.ChunkBlocks> = buildMap {
@@ -291,7 +291,7 @@ internal object WitherDragons : Feature(
             if (spray.isEmpty()) continue
             active.sprayed = true
             val timing = tickSeconds((now - active.since).toInt())
-            PopupManager.toast("${dragon.label} dragon Ice Sprayed", timing, accentColor = dragon.color,
+            PopupManager.toast("${dragon.label} dragon ice sprayed", timing, accentColor = dragon.color,
                 tag = "dragon_spray_${dragon.name}")
             ClientFeedback.sendClientMessage("${dragon.label} dragon ice sprayed in $timing")
         }
@@ -321,7 +321,7 @@ internal object WitherDragons : Feature(
         if (spawnAlert.value && selected != null && priorityDeadline != null && alertedSpawns[selected] != priorityDeadline) {
             alertedSpawns[selected] = priorityDeadline
             PopupManager.banner(
-                "${selected.label.lowercase()} dragon", "spawning", accentColor = selected.color,
+                "${selected.label} dragon", "spawning", accentColor = selected.color,
                 sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "dragon_spawn",
             )
         }

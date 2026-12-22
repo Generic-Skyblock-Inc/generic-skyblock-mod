@@ -30,15 +30,16 @@ internal class HotkeyEditorScreen(
     loadHotkeys: () -> List<Hotkey> = CommandHotkeys::load,
     private val writeHotkeys: (List<Hotkey>) -> Unit = CommandHotkeys::save,
 ) : GsmSkijaScreen("Command Hotkeys", parent) {
-    private enum class Part { COMMAND, KEY, ISLANDS, ISLAND, DELETE, ENABLE, CLOSE }
+    private enum class Part { COMMAND, KEY, ISLANDS, ISLAND, TOGGLE, DELETE, ENABLE, CLOSE }
     private data class Control(val part: Part, val draft: HotkeyDraft? = null, val island: String? = null)
     private var control: Control? = null
     private data class Focus(val draft: HotkeyDraft)
     private data class Hit(val bounds: UiRect, val activate: (Float) -> Unit)
-    private data class RowBoxes(val key: UiRect, val arrow: UiRect, val command: UiRect, val islands: UiRect, val delete: UiRect)
+    private data class RowBoxes(val key: UiRect, val arrow: UiRect, val command: UiRect, val islands: UiRect)
 
     private val drafts = HotkeyDrafts()
     private val inputs = HashMap<HotkeyDraft, UiTextInput>()
+    private val toggles = HashMap<HotkeyDraft, Float>()
     private val scroll = UiScroll()
     private val pinnedHits = mutableListOf<Hit>()
     private val listHits = mutableListOf<Hit>()
@@ -72,9 +73,10 @@ internal class HotkeyEditorScreen(
 
     override fun uiScale() = framedMenuScale()
 
-    internal override fun draw(draw: UiDraw, seconds: Float) {
+    internal override fun draw(draw: UiDraw, seconds: Float) = draw(draw, seconds, UiRect(0f, 0f, uiWidth, uiHeight))
+
+    internal fun draw(draw: UiDraw, seconds: Float, screen: UiRect) {
         keepTrailingRow()
-        val screen = UiRect(0f, 0f, uiWidth, uiHeight)
         val frame = MenuCards.frame(screen)
         val header = frame.copy(h = HEADER_HEIGHT)
         val body = UiRect(frame.x, header.bottom, frame.w, (frame.bottom - header.bottom).coerceAtLeast(0f))
@@ -138,7 +140,7 @@ internal class HotkeyEditorScreen(
                     reveal = null
                 }
                 if (viewport.intersects(UiRect(left, y, width, height))) {
-                    drawRow(draw, draft, left, y, width, draft === rows.last())
+                    drawRow(draw, draft, left, y, width, draft === rows.last(), seconds)
                 }
                 y += height + ROW_GAP
             }
@@ -158,7 +160,7 @@ internal class HotkeyEditorScreen(
         pinnedHits += Hit(box) { activate(Control(Part.ENABLE)) }
     }
 
-    private fun drawRow(draw: UiDraw, draft: HotkeyDraft, left: Float, y: Float, width: Float, isTrailing: Boolean) {
+    private fun drawRow(draw: UiDraw, draft: HotkeyDraft, left: Float, y: Float, width: Float, isTrailing: Boolean, seconds: Float) {
         val boxes = rowBoxes(left, y, width)
         val input = inputFor(draft)
 
@@ -168,36 +170,31 @@ internal class HotkeyEditorScreen(
             draft.key.isEmpty() -> "Set Key"
             else -> InputUtil.displayName(draft.key)
         }
-        draw.button(boxes.key, keyLabel, mono = !capturing && draft.key.isNotEmpty(), active = capturing)
+        val dimmed = !draft.enabled && focus?.draft !== draft && !capturing && expanded !== draft
+        draw.faded(UiRect(left, y, boxes.islands.right - left, ROW_HEIGHT), if (dimmed) EditorRowActions.DIMMED else 1f) {
+            draw.button(boxes.key, keyLabel, mono = !capturing && draft.key.isNotEmpty(), active = capturing)
+            draw.icon(UiIcon.ARROW_RIGHT, boxes.arrow.cx, boxes.arrow.cy, if (isTrailing) UiTheme.outline else UiTheme.muted, 12f)
+            input.draw(
+                draw,
+                boxes.command,
+                if (isTrailing) "new hotkey command" else "command",
+                mono = true,
+                prefix = "/",
+                size = FIELD_FONT_SIZE,
+                quiet = isTrailing && input.value.isEmpty(),
+            )
+            draw.button(boxes.islands, islandsLabel(draft.islands), active = expanded === draft)
+        }
         mark(draw, Control(Part.KEY, draft), boxes.key)
         listHit(boxes.key) { startListening(draft) }
-
-        draw.icon(UiIcon.ARROW_RIGHT, boxes.arrow.cx, boxes.arrow.cy, if (isTrailing) UiTheme.outline else UiTheme.muted, 12f)
-
-        input.draw(
-            draw,
-            boxes.command,
-            if (isTrailing) "new hotkey command" else "command",
-            mono = true,
-            prefix = "/",
-            size = FIELD_FONT_SIZE,
-            quiet = isTrailing && input.value.isEmpty(),
-        )
         mark(draw, Control(Part.COMMAND, draft), boxes.command)
         listHit(boxes.command) { x -> focusCommand(draft, x, boxes.command) }
-
-        draw.button(boxes.islands, islandsLabel(draft.islands), active = expanded === draft)
         if (draft.islands.size > 1 && draw.hovered(boxes.islands)) tooltip = draft.islands.joinToString(", ")
         val selector = Control(Part.ISLANDS, draft)
         mark(draw, selector, boxes.islands)
         listHit(boxes.islands) { activate(selector) }
 
-        if (!isTrailing) {
-            draw.close(boxes.delete)
-            val remove = Control(Part.DELETE, draft)
-            mark(draw, remove, boxes.delete)
-            listHit(boxes.delete) { activate(remove) }
-        }
+        if (!isTrailing) drawActions(draw, draft, EditorRowActions(UiRect(left, y, width, ROW_HEIGHT)), seconds)
 
         var below = y + ROW_HEIGHT
         rowProblem(draft)?.let { problem ->
@@ -207,6 +204,20 @@ internal class HotkeyEditorScreen(
             below += ERROR_GAP + ERROR_HEIGHT
         }
         if (expanded === draft) drawIslandGrid(draw, draft, UiRect(left, below + GRID_GAP, width, gridHeight(width)))
+    }
+
+    private fun drawActions(draw: UiDraw, draft: HotkeyDraft, actions: EditorRowActions, seconds: Float) {
+        val target = if (draft.enabled) 1f else 0f
+        val position = UiAnim.approach(toggles[draft] ?: target, target, seconds)
+        toggles[draft] = position
+        draw.toggle(actions.toggle, position)
+        draw.close(actions.delete)
+        if (draw.hovered(actions.toggle)) tooltip = if (draft.enabled) "on" else "off"
+        for ((part, box) in listOf(Part.TOGGLE to actions.toggle, Part.DELETE to actions.delete)) {
+            val button = Control(part, draft)
+            mark(draw, button, box)
+            listHit(box) { activate(button) }
+        }
     }
 
     private fun drawIslandGrid(draw: UiDraw, draft: HotkeyDraft, area: UiRect) {
@@ -232,10 +243,9 @@ internal class HotkeyEditorScreen(
         val islandsWidth = (width * 0.2f).coerceIn(76f, 130f)
         val key = UiRect(left, y, keyWidth, ROW_HEIGHT)
         val arrow = UiRect(key.right, y, ARROW_WIDTH, ROW_HEIGHT)
-        val delete = UiRect(left + width - DELETE_SIZE, y + (ROW_HEIGHT - DELETE_SIZE) / 2, DELETE_SIZE, DELETE_SIZE)
-        val islands = UiRect(delete.x - GAP - islandsWidth, y, islandsWidth, ROW_HEIGHT)
+        val islands = UiRect(left + width - EditorRowActions.WIDTH - islandsWidth, y, islandsWidth, ROW_HEIGHT)
         val command = UiRect(arrow.right, y, (islands.x - GAP - arrow.right).coerceAtLeast(0f), ROW_HEIGHT)
-        return RowBoxes(key, arrow, command, islands, delete)
+        return RowBoxes(key, arrow, command, islands)
     }
 
     private fun islandsLabel(islands: Set<String>): String = when (islands.size) {
@@ -274,10 +284,15 @@ internal class HotkeyEditorScreen(
             val inUse = focus?.draft === draft || listening === draft || expanded === draft
             if (draft !== rows.last() && draft.saved == null && drafts.isBlank(draft) && !inUse) {
                 drafts.delete(draft)
-                inputs.remove(draft)
+                forget(draft)
             }
         }
         if (rows.lastOrNull()?.let { it.saved == null && drafts.isBlank(it) } != true) drafts.add()
+    }
+
+    private fun forget(draft: HotkeyDraft) {
+        inputs.remove(draft)
+        toggles.remove(draft)
     }
 
     private fun inputFor(draft: HotkeyDraft): UiTextInput = inputs.getOrPut(draft) { UiTextInput(draft.command) }
@@ -307,7 +322,7 @@ internal class HotkeyEditorScreen(
                 add(Control(Part.KEY, draft))
                 add(Control(Part.ISLANDS, draft))
                 if (expanded === draft) ShortcutIslands.options.forEach { add(Control(Part.ISLAND, draft, it)) }
-                if (draft !== drafts.drafts.last()) add(Control(Part.DELETE, draft))
+                if (draft !== drafts.drafts.last()) listOf(Part.TOGGLE, Part.DELETE).forEach { add(Control(it, draft)) }
             }
             add(Control(Part.ENABLE))
             add(Control(Part.CLOSE))
@@ -336,6 +351,11 @@ internal class HotkeyEditorScreen(
                 val island = checkNotNull(target.island)
                 checkNotNull(draft)
                 draft.islands = if (island in draft.islands) draft.islands - island else draft.islands + island
+                persist()
+            }
+            Part.TOGGLE -> {
+                checkNotNull(draft)
+                draft.enabled = !draft.enabled
                 persist()
             }
             Part.DELETE -> {
@@ -380,7 +400,7 @@ internal class HotkeyEditorScreen(
         blurAll()
         if (expanded === draft) expanded = null
         drafts.delete(draft)
-        inputs.remove(draft)
+        forget(draft)
         persist()
     }
 
@@ -411,7 +431,11 @@ internal class HotkeyEditorScreen(
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
-        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+            val capturing = listening ?: return false
+            InputUtil.mouseKey(event.buttonInfo())?.let { captureKey(capturing, it) }
+            return true
+        }
         control = null
         val x = toUi(event.x())
         val y = toUi(event.y())
@@ -487,7 +511,7 @@ internal class HotkeyEditorScreen(
                 persist()
             }
             else -> {
-                val key = InputConstants.getKey(event)
+                val key = InputUtil.input(event)
                 if (key == InputConstants.UNKNOWN) return
                 listening = null
                 draft.key = key.name
@@ -519,7 +543,7 @@ internal class HotkeyEditorScreen(
             return false
         }
         val failed = focus?.draft ?: control?.draft ?: drafts.drafts.firstOrNull {
-            it.saved != HotkeyCodec.clean(it.key, it.command, it.islands)
+            it.saved != HotkeyCodec.clean(it.key, it.command, it.islands, it.enabled)
         } ?: drafts.drafts.firstOrNull()
         if (failed != null) focusStart(failed)
         return false
@@ -545,7 +569,6 @@ internal class HotkeyEditorScreen(
         const val ROW_GAP = 7f
         const val ARROW_WIDTH = 18f
         const val GAP = 6f
-        const val DELETE_SIZE = 24f
         const val ERROR_GAP = 3f
         const val ERROR_HEIGHT = 13f
         const val GRID_GAP = 6f

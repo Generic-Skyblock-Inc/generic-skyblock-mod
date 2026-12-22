@@ -117,7 +117,7 @@ test("sba bars and stat texts", () => {
   assert.deepEqual(result.config.status_bars, {
     enabled: true,
     bars: ["Mana", "Defense", "Experience", "Speed", "Air", "Stats Text"],
-    hide: ["Vanilla Bars", "Action Bar Stats"],
+    hide: ["Hearts", "Air", "Experience", "Action Bar Stats"],
   });
   assert.deepEqual(result.problems, []);
 
@@ -125,11 +125,49 @@ test("sba bars and stat texts", () => {
   assert.deepEqual(overflow(true).config.status_bars, { enabled: true, bars: ["Stats Text"], hide: ["Action Bar Stats"] });
   assert.deepEqual(overflow(true).unmapped, []);
   assert.deepEqual(overflow(false).config.status_bars, {
-    bars: ["Health", "Mana", "Defense", "Experience", "Speed", "Air"], hide: ["Vanilla Bars"],
+    bars: ["Health", "Mana", "Defense", "Experience", "Speed", "Air"], hide: ["Hearts", "Hunger", "Armor", "Air", "Experience"],
   });
 
   const off = convertSba({ HEALTH_BAR: feature(false), MANA_BAR: feature(false), HIDE_FOOD_ARMOR_BAR: feature(false), HIDE_HEALTH_BAR: feature(false) });
   assert.deepEqual(off.config.status_bars, { enabled: false, bars: ["Defense", "Experience", "Speed", "Air"], hide: [] });
+
+  const foodOnly = convertSba({ HEALTH_BAR: feature(true), HIDE_FOOD_ARMOR_BAR: feature(true), HIDE_HEALTH_BAR: feature(false) });
+  assert.deepEqual(foodOnly.config.status_bars.hide, ["Hunger", "Armor", "Air", "Experience"]);
+});
+
+test("sba vitality bar, overflow mana color and effective health position", () => {
+  const { config, problems, unmapped } = convertSba({
+    HEALTH_BAR: feature(false),
+    MANA_BAR: feature(false),
+    VITALITY_BAR: placed(true, "BOTTOM_MIDDLE", [60, -50], { color: 0xaa0000 }),
+    MANA_TEXT: feature(true),
+    OVERFLOW_MANA: { value: true, color: 0x55ffff },
+    EFFECTIVE_HEALTH_TEXT: placed(false, "BOTTOM_MIDDLE", [80, -40], { guiScale: 2 }),
+  });
+  assert.deepEqual(config.status_bars, {
+    enabled: true,
+    bars: ["Defense", "Experience", "Speed", "Air", "Vitality", "Stats Text"],
+    hide: ["Hearts", "Hunger", "Armor", "Air", "Experience", "Action Bar Stats"],
+    vitality: { x: 60, y: -47.5, scale: 0.8, anchor: "BOTTOM_CENTER" },
+    vitality_color: 0xaa0000,
+    overflow_mana_color: 0x55ffff,
+    effective_health: { x: 80, y: -33, scale: 2, anchor: "BOTTOM_CENTER" },
+  });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(unmapped, []);
+
+  const untouched = convertSba({
+    VITALITY_BAR: placed(true, "BOTTOM_MIDDLE", [49, -37], { color: -2 }),
+    EFFECTIVE_HEALTH_TEXT: placed(false, "BOTTOM_MIDDLE", [114, -27]),
+  }).config.status_bars;
+  assert.deepEqual(untouched, { enabled: true, bars: ["Health", "Mana", "Defense", "Experience", "Speed", "Air", "Vitality"] });
+});
+
+test("sba chat copying only carries ctrl click", () => {
+  assert.deepEqual(convertSba({ CHAT_MESSAGE_COPYING: feature(true) }).config.chat_tools, {
+    enabled: true, copy_ctrl_click: true, copy_right_click: false, image_preview: false,
+  });
+  assert.equal(convertSba({ CHAT_MESSAGE_COPYING: feature(false) }).config.chat_tools?.enabled, undefined);
 });
 
 test("sba dungeon features", () => {
@@ -146,7 +184,7 @@ test("sba dungeon features", () => {
     SHOW_ITEM_DUNGEON_FLOOR: feature(true),
   });
   assert.deepEqual(config.dungeon_map, { enabled: true, player_heads: false });
-  assert.deepEqual(config.dungeon_run_stats, { enabled: true, essence: false, milestone: true });
+  assert.deepEqual(config.run_timer, { enabled: true, lines: ["Class Milestone"] });
   assert.deepEqual(config.dungeon_teammates, { enabled: true, class_name_tags: false, class_prefix: false, death_counter: true });
   assert.deepEqual(config.room_info, { enabled: true, room_info: true });
   assert.deepEqual(config.professor_helper, { enabled: true, fire_freeze_alert: false });
@@ -156,8 +194,17 @@ test("sba dungeon features", () => {
   assert.deepEqual(problems, []);
 });
 
+test("sba rain timer brings the gsm weather hud without its alert", () => {
+  const rain = convertSba({ BIRCH_PARK_RAINMAKER_TIMER: placed(true, "TOP_RIGHT", [-100, 60]) });
+  assert.deepEqual(rain.config, {
+    weather_alert: { enabled: true, alert_start: false, hud: { x: -81, y: 52, anchor: "TOP_RIGHT" }, show_hud: true },
+  });
+  assert.deepEqual(rain.problems, []);
+  assert.deepEqual(convertSba({ BIRCH_PARK_RAINMAKER_TIMER: feature(false) }).config, {});
+});
+
 test("sba slayer, end and fishing features", () => {
-  const { config, problems } = convertSba({
+  const { config, problems, unmapped } = convertSba({
     REVENANT_SLAYER_TRACKER: feature(false),
     VOIDGLOOM_SLAYER_TRACKER: feature(true),
     BOSS_APPROACH_ALERT: feature(true, { REPEATING_BOSS_APPROACH_ALERT: false }),
@@ -177,22 +224,25 @@ test("sba slayer, end and fishing features", () => {
   assert.deepEqual(config.slayer_profit, { enabled: true, mode: "Total" });
   assert.deepEqual(config.dragon_fight, { enabled: true, dragon_profit: true });
   assert.deepEqual(config.fishing_items, { enabled: true, bottle_charge: true });
-  assert.deepEqual(config.slayer, { boss_soon_percent: 85, quest_alerts: ["Boss Soon", "Cocoon"] });
+  assert.equal(config.slayer, undefined);
+  assert.ok(unmapped.some((u) => u.path === "BOSS_APPROACH_ALERT"));
   assert.deepEqual(config.slayer_cleanup, { enabled: true, hidden: ["Sven Pup Nametags"] });
-  assert.deepEqual(config.zealots_and_nodes, { enabled: true, protector_tracker: false, zealot_counter: true });
+  assert.deepEqual(config.zealots_and_nodes, {
+    enabled: true, ender_nodes: false, protector_tracker: false, protector_waypoint: false, special_zealots: false, zealot_counter: true,
+  });
   assert.deepEqual(config.fishing_bait, { enabled: true, bait_display: true });
-  assert.deepEqual(config.sea_creature_alert, { enabled: true, rare: true });
+  assert.deepEqual(config.sea_creature_alert, {
+    enabled: true, double_hook: false, highlight_rare: false, kill_time: false, rare: true, show_health_hud: false,
+  });
   assert.deepEqual(config.trapper_helpers, { enabled: true, highlight_animal: false, rarity_colors: false });
-  assert.deepEqual(config.pickaxe_ability, { enabled: true, fuel_bar: true });
+  assert.deepEqual(config.pickaxe_ability, { enabled: true, drill_fuel_hud: true, fuel_bar: true, ready_alert: false });
   assert.deepEqual(problems, []);
 
   const quiet = convertSba({
-    BOSS_APPROACH_ALERT: feature(false),
     SVEN_SLAYER_TRACKER: feature(false),
     DRAGON_STATS_TRACKER: feature(false),
     TREVOR_THE_TRAPPER_FEATURES: feature(true, { TREVOR_HIGHLIGHT_TRACKED_ENTITY: true }),
   }).config;
-  assert.deepEqual(quiet.slayer, { quest_alerts: ["Cocoon"] });
   assert.deepEqual(quiet.slayer_profit, { enabled: false });
   assert.deepEqual(quiet.dragon_fight, { enabled: false, dragon_profit: false });
   assert.deepEqual(quiet.trapper_helpers, { enabled: true, highlight_animal: true, rarity_colors: true });
@@ -371,7 +421,7 @@ test("sba middle anchors keep their centre based offset", () => {
     { x: 10, y: -92, anchor: "BOTTOM_CENTER" },
   );
   assert.deepEqual(
-    hudOf({ SHOW_DUNGEON_MILESTONE: placed(true, "TOP_MIDDLE", [0, 80]) }, "dungeon_run_stats", "milestone_hud"),
+    hudOf({ SHOW_DUNGEON_MILESTONE: placed(true, "TOP_MIDDLE", [0, 80]) }, "run_timer", "hud"),
     { y: 71.5, anchor: "TOP_CENTER" },
   );
 });
@@ -390,7 +440,7 @@ test("sba side anchors move from the element centre to its edge", () => {
     { x: 88, y: 192 },
   );
   assert.deepEqual(
-    hudOf({ DUNGEONS_COLLECTED_ESSENCES_DISPLAY: placed(true, "BOTTOM_RIGHT", [-60, -80]) }, "dungeon_run_stats", "essence_hud"),
+    hudOf({ DUNGEONS_COLLECTED_ESSENCES_DISPLAY: placed(true, "BOTTOM_RIGHT", [-60, -80]) }, "run_timer", "hud"),
     { x: -25.5, y: -35, anchor: "BOTTOM_RIGHT" },
   );
   assert.deepEqual(
@@ -514,7 +564,7 @@ test("sba positions still at a default of any version are skipped", () => {
   assert.equal(config.status_bars.speed, undefined);
   assert.equal(config.skyblock_events.events_hud, undefined);
   assert.equal(config.dungeon_map.map_hud, undefined);
-  assert.equal(config.dungeon_run_stats.essence_hud, undefined);
+  assert.deepEqual(config.run_timer, { enabled: true, lines: ["Essence"] });
   assert.equal(config.professor_helper.fire_freeze_hud, undefined);
   assert.equal(config.pickaxe_ability.drill_fuel, undefined);
   assert.equal(config.pet_hud.hud, undefined);

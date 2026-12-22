@@ -25,9 +25,9 @@ class ConfigMoves private constructor(private val stages: List<List<Source>>, in
             features[source.feature] as? JsonObject ?: JsonObject(emptyMap()), source.enabledByDefault, merged, turnedOn,
         )
         val merged = saved.flatMapTo(HashSet()) { source -> source.mergedTargets(record(source)) }
-        val switchedOn = saved.filter(Source::retired).flatMapTo(HashSet()) { source ->
+        val switchedOn = saved.flatMapTo(HashSet()) { source ->
             val old = record(source)
-            source.steps.filter { it.key == ENABLED && it.value(old) == ON }.map(Step::to)
+            source.steps.filter { it.key == ENABLED && (source.retired || it.to in merged) && it.value(old) == ON }.map(Step::to)
         }
         val turnedOn = sources.filter { it.turnsOnForMerges && it.feature in switchedOn && !record(it).enabled }
             .mapTo(HashSet(), Source::feature)
@@ -93,7 +93,7 @@ class ConfigMoves private constructor(private val stages: List<List<Source>>, in
             }
             for (step in sources.flatMap(Source::steps)) {
                 val keys = reached.getOrPut(step.to) { LinkedHashSet() }
-                if (step.key != ENABLED) keys += step.key
+                if (step.key != ENABLED && step.declared) keys += step.key
             }
         }
         return reached
@@ -164,12 +164,17 @@ class ConfigMoves private constructor(private val stages: List<List<Source>>, in
         }
 
         fun toggleToFeature(id: String, default: Boolean, to: String) {
-            steps += Step(to, ENABLED, gated = true) { JsonPrimitive(it.on(id, default)) }
+            steps += Step(to, ENABLED, gated = true, copied = id) { JsonPrimitive(it.on(id, default)) }
         }
 
         fun featureToToggle(to: String, key: String) {
             require(key != ENABLED)
             steps += Step(to, key, gated = true) { JsonPrimitive(it.enabled) }
+        }
+
+        fun turnsOn(to: String, key: String, id: String? = null) {
+            require(key != ENABLED)
+            steps += Step(to, key, gated = true, claims = true) { old -> ON.takeIf { if (id == null) old.enabled else old.on(id, default = false) } }
         }
 
         fun gatedToggle(id: String, default: Boolean, to: String, renamed: String = id) {
@@ -221,10 +226,37 @@ class ConfigMoves private constructor(private val stages: List<List<Source>>, in
             }
         }
 
+        fun splitEntry(key: String, entry: String, parts: List<String>) {
+            require(key != ENABLED && live)
+            val whole = JsonPrimitive(entry)
+            steps += Step(feature, key, gated = false, claims = true) { old ->
+                (old.settings[key] as? JsonArray)?.takeIf { whole in it }?.let { picked ->
+                    JsonArray(picked.flatMap { if (it == whole) parts.map(::JsonPrimitive) else listOf(it) }.distinct())
+                }
+            }
+        }
+
         fun offWhenMergedOn(id: String, off: JsonElement = JsonPrimitive(false)) {
             require(id != ENABLED && live)
             turnsOnForMerges = true
             steps += Step(feature, id, gated = false, claims = true) { old -> off.takeIf { old.turnedOn } }
+        }
+
+        fun keepsList(key: String, default: List<String>) {
+            require(key != ENABLED && live)
+            turnsOnForMerges = true
+            val untouched = JsonArray(default.map(::JsonPrimitive))
+            steps += Step(feature, key, gated = false, unioned = true, claims = true) { old ->
+                when {
+                    !old.merged -> null
+                    old.turnedOn -> JsonArray(emptyList())
+                    else -> old.settings[key] as? JsonArray ?: untouched
+                }
+            }
+        }
+
+        internal fun handedOver(to: String, key: String, value: (Map<String, JsonElement>) -> JsonElement) {
+            steps += Step(to, key, gated = true, declared = false) { old -> value(old.settings).takeIf { old.enabled } }
         }
 
         private fun selection(
@@ -240,7 +272,7 @@ class ConfigMoves private constructor(private val stages: List<List<Source>>, in
 
     internal class Step(
         val to: String, val key: String, val gated: Boolean, val copied: String? = null, val unioned: Boolean = false,
-        val claims: Boolean = false, val value: (OldRecord) -> JsonElement?,
+        val claims: Boolean = false, val declared: Boolean = true, val value: (OldRecord) -> JsonElement?,
     )
 
     internal class DefaultChange(val revision: Int, val feature: String, val key: String, val old: JsonElement)

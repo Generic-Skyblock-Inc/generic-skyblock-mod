@@ -7,6 +7,7 @@ import dev.gsm.ui.skija.SkijaFonts
 import dev.gsm.ui.skija.UiDraw
 import dev.gsm.ui.skija.UiIcon
 import dev.gsm.ui.skija.UiRect
+import dev.gsm.ui.skija.UiTextInput
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.formatCoins
@@ -45,15 +46,20 @@ internal class ProfilePageContext(
     val inventoryKind: InventoryKind,
     val inventoryPage: Int,
     val petSort: PetSort,
+    val itemSearch: UiTextInput,
+    val foundItems: List<FoundItem>?,
+    val markedItem: ItemLocation?,
     val overview: OverviewLayout,
     val editingOverview: Boolean,
     val addHit: (UiRect, () -> Unit) -> Unit,
     val setAvatarBox: (UiRect) -> Unit,
+    val setItemSearchBox: (UiRect) -> Unit,
     val onToggleArmor: () -> Unit,
     val onDungeonFilter: (DungeonFloorFilter) -> Unit,
     val onCollectionCategory: (String?) -> Unit,
     val onInventoryKind: (InventoryKind) -> Unit,
     val onInventoryPage: (Int) -> Unit,
+    val onFindItem: (ItemLocation) -> Unit,
     val onPetSort: (PetSort) -> Unit,
     val onOpen: (ProfileDestination) -> Unit,
 ) {
@@ -62,6 +68,8 @@ internal class ProfilePageContext(
     fun registerHit(box: UiRect, action: () -> Unit) {
         if (box.intersects(clip)) addHit(box, action)
     }
+
+    fun marks(kind: InventoryKind, page: Int, slot: Int): Boolean = markedItem == ItemLocation(kind, page, slot)
 }
 
 internal object ProfilePages {
@@ -92,6 +100,7 @@ internal object ProfilePages {
             }
             ProfilePage.PETS -> if (view.petEntries.isNotEmpty()) "${view.petEntries.size} pets" else ""
             ProfilePage.NETWORTH -> formatCoins(view.networth.total)
+            ProfilePage.RECENT -> ""
         }
     }
 
@@ -523,12 +532,14 @@ internal object ProfilePages {
 
         val strip = UiRect(x, y, w, 46f)
         draw.outlined(strip, UiTheme.raised, UiTheme.divider, UiTheme.cardRadius)
-        val third = w / 3f
-        drawSummaryStat(draw, UiRect(strip.x, strip.y, third, strip.h), "Skill Average", ProfileText.level(avg), UiTheme.text)
-        draw.rule(strip.x + third, strip.y + 10f, strip.bottom - 10f)
-        drawSummaryStat(draw, UiRect(strip.x + third, strip.y, third, strip.h), "Total Skill XP", formatCoins(totalXp), UiTheme.text)
-        draw.rule(strip.x + third * 2f, strip.y + 10f, strip.bottom - 10f)
-        drawSummaryStat(draw, UiRect(strip.x + third * 2f, strip.y, third, strip.h), "Maxed Skills", "$maxedCount / ${nonCosmetic.size}", if (maxedCount == nonCosmetic.size) ProfileColors.MAXED_GOLD else UiTheme.text)
+        val quarter = w / 4f
+        drawSummaryStat(draw, UiRect(strip.x, strip.y, quarter, strip.h), "Average Without Cosmetic", ProfileText.level(avg), UiTheme.text)
+        draw.rule(strip.x + quarter, strip.y + 10f, strip.bottom - 10f)
+        drawSummaryStat(draw, UiRect(strip.x + quarter, strip.y, quarter, strip.h), "Average With Cosmetic", ProfileText.level(ProfileLeveling.average(progressMap.values)), UiTheme.text)
+        draw.rule(strip.x + quarter * 2f, strip.y + 10f, strip.bottom - 10f)
+        drawSummaryStat(draw, UiRect(strip.x + quarter * 2f, strip.y, quarter, strip.h), "Total Skill XP", formatCoins(totalXp), UiTheme.text)
+        draw.rule(strip.x + quarter * 3f, strip.y + 10f, strip.bottom - 10f)
+        drawSummaryStat(draw, UiRect(strip.x + quarter * 3f, strip.y, quarter, strip.h), "Maxed Skills", "$maxedCount / ${nonCosmetic.size}", if (maxedCount == nonCosmetic.size) ProfileColors.MAXED_GOLD else UiTheme.text)
         y += strip.h + GAP
 
         val cols = if (w >= 460f) 2 else 1
@@ -683,9 +694,12 @@ internal object ProfilePages {
             if (totalRuns > 0) add("$totalRuns runs")
         }.joinToString("  ·  ")
         if (rightMetrics.isNotEmpty()) draw.textRight(rightMetrics, hero.right - 14f, hero.y + 21f, UiTheme.secondary, 12f, mono = true)
+        val powerLeft = ctx.view.data.magicalPower?.let { power ->
+            draw.textRight("${formatInteger(power)} magical power", hero.right - 14f, hero.y + 39f, MAGIC_PINK, 11f)
+        } ?: (hero.right - 14f)
         if (cataProgress != null) {
             val detail = if (cataProgress.maxed) "Maxed · ${formatCoins(cataProgress.xp)} total xp" else "${formatCoins(cataProgress.xp)} xp · ${formatCoins(cataProgress.xpToNext ?: 0.0)} to next"
-            draw.text(detail, tx, hero.y + 39f, UiTheme.muted, 11f, maxWidth = hero.right - tx - 14f)
+            draw.text(detail, tx, hero.y + 39f, UiTheme.muted, 11f, maxWidth = (powerLeft - tx - 10f).coerceAtLeast(0f))
             ProfileDraw.progressBar(draw, UiRect(tx, hero.bottom - 16f, hero.right - tx - 14f, 5.5f), cataProgress.progress, cataColor, cataProgress.maxed)
         }
         y += hero.h + GAP + 4f
@@ -920,6 +934,12 @@ internal object ProfilePages {
         }
         if (tabs.isEmpty()) return drawEmptyState(draw, ctx.content, "No inventory data", "this player has inventory api disabled")
 
+        val searchBox = UiRect(x, y, w, 28f)
+        ctx.setItemSearchBox(searchBox)
+        ctx.itemSearch.draw(draw, searchBox, placeholder = "Search items in every container", icon = true)
+        y += searchBox.h + 8f
+        ctx.foundItems?.let { found -> return y - startY + ProfileSearchResults.draw(ctx, y, found) }
+
         val normalizedKind = when (ctx.inventoryKind) {
             InventoryKind.ARMOR, InventoryKind.EQUIPMENT -> InventoryKind.INVENTORY
             else -> ctx.inventoryKind
@@ -1046,7 +1066,7 @@ internal object ProfilePages {
 
                 y += when (activeKind) {
                     InventoryKind.WARDROBE -> drawWardrobeGrid(ctx, x, y, w, stacks, pageIndex, equipped)
-                    else -> drawChestGrid(ctx, x, y, w, stacks)
+                    else -> drawChestGrid(ctx, x, y, w, stacks, activeKind, pageIndex)
                 }
             }
         }
@@ -1101,8 +1121,8 @@ internal object ProfilePages {
         val sideGap = (invTotalH - 4f * slotSize) / 3f
         for (i in 0 until 4) {
             val sy = slotsTop + i * (slotSize + sideGap)
-            ProfileDraw.itemSlot(draw, overlay, UiRect(armorX, sy, slotSize, slotSize), ctx.view.armorSlots[i], ctx.clip, emptyIcon = UiIcon.SHIELD)
-            ProfileDraw.itemSlot(draw, overlay, UiRect(equipX, sy, slotSize, slotSize), ctx.view.equipmentSlots[i], ctx.clip, emptyIcon = UiIcon.SPARKLE)
+            ProfileDraw.itemSlot(draw, overlay, UiRect(armorX, sy, slotSize, slotSize), ctx.view.armorSlots[i], ctx.clip, ctx.marks(InventoryKind.ARMOR, 0, i), UiIcon.SHIELD)
+            ProfileDraw.itemSlot(draw, overlay, UiRect(equipX, sy, slotSize, slotSize), ctx.view.equipmentSlots[i], ctx.clip, ctx.marks(InventoryKind.EQUIPMENT, 0, i), UiIcon.SPARKLE)
         }
 
         val invGridW = slotSize * 9f + 8f * gap
@@ -1117,7 +1137,7 @@ internal object ProfilePages {
                 val sy = slotsTop + row * (slotSize + gap) + extraY
                 if (i == 27) draw.divider(invX, invX + invGridW, sy - hotbarGap / 2f, UiTheme.outline)
                 val stack = invStacks.getOrNull(i) ?: ItemStack.EMPTY
-                ProfileDraw.itemSlot(draw, overlay, UiRect(sx, sy, slotSize, slotSize), stack, ctx.clip)
+                ProfileDraw.itemSlot(draw, overlay, UiRect(sx, sy, slotSize, slotSize), stack, ctx.clip, ctx.marks(InventoryKind.INVENTORY, 0, i))
             }
         }
         return cardH + GAP
@@ -1164,13 +1184,21 @@ internal object ProfilePages {
                 val index = row * 9 + col
                 val stack = stacks.getOrNull(index) ?: ItemStack.EMPTY
                 val sy = card.y + 12f + labelRow + row * (slotSize + gap)
-                ProfileDraw.itemSlot(ctx.draw, ctx.overlay, UiRect(colX, sy, slotSize, slotSize), stack, ctx.clip, highlighted = isEquipped)
+                ProfileDraw.itemSlot(ctx.draw, ctx.overlay, UiRect(colX, sy, slotSize, slotSize), stack, ctx.clip, isEquipped || ctx.marks(InventoryKind.WARDROBE, pageIndex, index))
             }
         }
         return cardH + GAP
     }
 
-    private fun drawChestGrid(ctx: ProfilePageContext, x: Float, y: Float, w: Float, stacks: List<ItemStack>): Float {
+    private fun drawChestGrid(
+        ctx: ProfilePageContext,
+        x: Float,
+        y: Float,
+        w: Float,
+        stacks: List<ItemStack>,
+        kind: InventoryKind,
+        pageIndex: Int,
+    ): Float {
         val cols = 9
         val gap = 5f
         val pad = 14f
@@ -1189,7 +1217,7 @@ internal object ProfilePages {
             val col = i % cols
             val sx = startX + col * (slotSize + gap)
             val sy = card.y + pad + row * (slotSize + gap)
-            ProfileDraw.itemSlot(ctx.draw, ctx.overlay, UiRect(sx, sy, slotSize, slotSize), stacks[i], ctx.clip)
+            ProfileDraw.itemSlot(ctx.draw, ctx.overlay, UiRect(sx, sy, slotSize, slotSize), stacks[i], ctx.clip, ctx.marks(kind, pageIndex, i))
         }
         return cardH + GAP
     }
@@ -1211,8 +1239,10 @@ internal object ProfilePages {
         val countsByTier = entries.groupingBy { it.stats.tier.uppercase(Locale.ROOT) }.eachCount()
         var chipX = bar.x + 12f
         val uniqueCount = entries.map { it.stats.type }.distinct().size
-        draw.text("${entries.size} pets · $uniqueCount unique", chipX, bar.cy, UiTheme.text, 12f, strong = true)
-        chipX += SkijaFonts.measureWidth("${entries.size} pets · $uniqueCount unique", 12f, strong = true) + 14f
+        val maxedText = if (entries.any { it.level != null }) ", ${entries.count { it.level?.maxed == true }} maxed" else ""
+        val countText = "${entries.size} pets, $uniqueCount unique$maxedText"
+        draw.text(countText, chipX, bar.cy, UiTheme.text, 12f, strong = true)
+        chipX += SkijaFonts.measureWidth(countText, 12f, strong = true) + 14f
 
         val sortTotalW = PetSort.entries.sumOf { (SkijaFonts.measureWidth(it.label, 11f) + 18f).toDouble() }.toFloat() + (PetSort.entries.size - 1) * 4f
         val chipsLimit = bar.right - sortTotalW - 22f
@@ -1257,7 +1287,7 @@ internal object ProfilePages {
             else -> 1
         }
         val cardW = (w - (cols - 1) * 8f) / cols
-        val cardH = 68f
+        val cardH = 82f
         sorted.forEachIndexed { index, pet ->
             val col = index % cols
             val row = index / cols
@@ -1293,7 +1323,16 @@ internal object ProfilePages {
                 draw.text(subText, tx, card.y + 36f, UiTheme.muted, 10.5f, maxWidth = (valLeft - tx - 6f).coerceAtLeast(0f))
             }
             pet.level?.let { lvl ->
-                ProfileDraw.progressBar(draw, UiRect(tx, card.bottom - 12f, rightX - tx, 4f), lvl.progress, rarityColor, lvl.maxed)
+                val xpLeft = draw.textRight(
+                    lvl.xpToMax?.let { "${formatCoins(it)} to max" } ?: "${formatCoins(lvl.xp)} xp",
+                    rightX, card.y + 53f, UiTheme.muted, 10f,
+                )
+                draw.text(
+                    lvl.xpToNext?.let { "${formatCoins(it)} to next" } ?: "Maxed",
+                    tx, card.y + 53f, if (lvl.maxed) ProfileColors.MAXED_GOLD else UiTheme.secondary, 10f,
+                    maxWidth = (xpLeft - tx - 6f).coerceAtLeast(0f),
+                )
+                ProfileDraw.progressBar(draw, UiRect(tx, card.bottom - 14f, rightX - tx, 4f), lvl.progress, rarityColor, lvl.maxed)
             }
             if (hovered) overlay.hoveredItem = pet.stack
         }
@@ -1417,7 +1456,7 @@ internal object ProfilePages {
         draw.centered(value, UiRect(box.x, box.y + 22f, box.w, 18f), valueColor, 14f, mono = true, strong = true)
     }
 
-    private fun drawEmptyState(draw: UiDraw, content: UiRect, title: String, subtitle: String): Float {
+    fun drawEmptyState(draw: UiDraw, content: UiRect, title: String, subtitle: String): Float {
         val card = UiRect(content.x, content.y + 12f, content.w, 86f)
         draw.outlined(card, UiTheme.raised, UiTheme.divider, UiTheme.cardRadius)
         draw.centered(title, UiRect(card.x, card.y + 20f, card.w, 22f), UiTheme.text, 15f, strong = true)

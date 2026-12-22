@@ -97,7 +97,7 @@ internal object TotemOfCorruption : Feature(
         totems = sightings
         val due = warnings.due(sightings.map(TotemSighting::totem), warnMillis, maxDistance.value)
         if (due.isNotEmpty()) {
-            ClientFeedback.sendTitle("totem expiring", "", ChatFormatting.RED)
+            ClientFeedback.sendTitle("Totem expiring", "", ChatFormatting.RED)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }

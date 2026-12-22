@@ -1,6 +1,12 @@
 package dev.gsm.features.general.configimport.sources
 
+import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.core.repo.SkullTextures
+import dev.gsm.features.chat.ChatRule
+import dev.gsm.features.chat.RuleAction
+import dev.gsm.features.chat.RuleMatch
+import dev.gsm.features.general.configimport.CHAT_TOOL_SECTIONS
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
@@ -17,6 +23,7 @@ import dev.gsm.features.general.configimport.Reading
 import dev.gsm.features.general.configimport.Rule
 import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SKIP
+import dev.gsm.features.general.configimport.STATUS_BAR_SECTIONS
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
 import dev.gsm.features.general.configimport.SourceValues
@@ -30,6 +37,7 @@ import dev.gsm.features.general.configimport.keyName
 import dev.gsm.features.general.configimport.mouseName
 import dev.gsm.features.general.configimport.pathEndsWith
 import dev.gsm.features.inventory.ButtonAnchor
+import dev.gsm.features.inventory.InventoryButtonsLogic
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -54,6 +62,9 @@ internal object NoFrillsSource : ConfigSource {
         listOf(Rule(key, feature, Converters.ifTrue(true))) + settings.map { Rule(key, "$feature.$it") }
 
     private fun joined(from: String, to: String, convert: Convert? = null): Rule = Rule(from, to, convert, merge = RuleMerge.COMBINE)
+
+    private fun neverHad(key: String, feature: String, vararg settings: String): List<Rule> =
+        settings.map { joined(key, "$feature.$it", Converters.ifTrue(false)) }
 
     private fun questPart(key: String, vararg settings: String): List<Rule> =
         part(key, "slayer", *settings) + joined(key, "slayer.quest_tracker", Converters.ifTrue(true))
@@ -104,7 +115,7 @@ internal object NoFrillsSource : ConfigSource {
         if (name == null || name == UNBOUND) SKIP else name
     }
 
-    private fun color(key: String, name: String, to: String) = value(key, name, null, to, argbColor)
+    private fun color(key: String, name: String, fallback: Long?, to: String) = value(key, name, fallback?.toInt(), to, argbColor)
     private fun bind(key: String, name: String, to: String) = value(key, name, null, to, boundKey)
 
     private val partyCmdRegex = Regex("^/(?:pc|p chat|party chat)\\s+(.+)$", RegexOption.IGNORE_CASE)
@@ -120,7 +131,9 @@ internal object NoFrillsSource : ConfigSource {
         style: String,
         styleFallback: String,
         outline: String,
+        outlineFallback: Long,
         fill: String,
+        fillFallback: Long,
         to: String,
     ): List<Rule> {
         known("$key.$style", styleFallback)
@@ -129,8 +142,8 @@ internal object NoFrillsSource : ConfigSource {
             if (wantsFill == filled) visibleArgb(v) else SKIP
         }
         return listOf(
-            Rule("$key.$outline", to, pickColor(false)),
-            Rule("$key.$fill", to, pickColor(true)),
+            Rule(known("$key.$outline", outlineFallback.toInt()), to, pickColor(false)),
+            Rule(known("$key.$fill", fillFallback.toInt()), to, pickColor(true)),
         )
     }
 
@@ -166,6 +179,12 @@ internal object NoFrillsSource : ConfigSource {
         return Placement(x, y, scale)
     }
 
+    private fun aligned(at: Placement, align: Any?, screen: ImportScreenSize): Any = when (align) {
+        "Center" -> HudHelper.at((at.x - 0.5) * screen.width, at.y * screen.height, at.scale, HudAnchor.TOP_CENTER)
+        "Right" -> HudHelper.at((at.x - 1.0) * screen.width, at.y * screen.height, at.scale, HudAnchor.TOP_RIGHT)
+        else -> HudHelper.fromFraction(at.x, at.y, at.scale, screen)
+    }
+
     private fun position(keys: List<String>, to: String): List<Rule> {
         for (key in keys) {
             known("$key.added", false)
@@ -181,7 +200,7 @@ internal object NoFrillsSource : ConfigSource {
                     SKIP
                 } else {
                     val at = placement(src, key)
-                    if (at != null) HudHelper.fromFraction(at.x, at.y, at.scale, context.screen) else SKIP
+                    if (at != null) aligned(at, src["$key.align"], context.screen) else SKIP
                 }
             })
         }
@@ -205,7 +224,9 @@ internal object NoFrillsSource : ConfigSource {
         return command.ifEmpty { null }
     }
 
-    private data class ChatRule(val pattern: String, val hides: Boolean, val title: String, val sound: Boolean)
+    private data class StoredChatRule(val pattern: String, val hides: Boolean, val title: String, val sound: Boolean, val whole: ChatRule) {
+        val alerts: Boolean get() = title.isNotEmpty() || sound
+    }
 
     private val regexSpecial = Regex("[.*+?^${'$'}()|\\[\\]\\\\]")
     private fun escapeRegex(text: String): String = text.replace(regexSpecial) { "\\${it.value}" }
@@ -225,15 +246,25 @@ internal object NoFrillsSource : ConfigSource {
         }
     }
 
-    private fun chatRules(data: Any?): List<ChatRule> {
-        val out = mutableListOf<ChatRule>()
+    private fun wholeChatRule(rule: Map<String, Any?>, pattern: String): ChatRule {
+        val mode = when (rule["matchType"]) {
+            "Contains" -> RuleMatch.CONTAINS
+            "StartsWith" -> RuleMatch.STARTS_WITH
+            "EndsWith", "Regex" -> return ChatRule(pattern, RuleMatch.REGEX, matchCase = true)
+            else -> RuleMatch.EXACT
+        }
+        return ChatRule(rule["match"] as String, mode, matchCase = rule["caseSensitive"] == true)
+    }
+
+    private fun chatRules(data: Any?): List<StoredChatRule> {
+        val out = mutableListOf<StoredChatRule>()
         for (raw in list(data, "rules")) {
             val rule = asMap(raw) ?: continue
             if (rule["enabled"] == false || !unfiltered(rule)) continue
             val pattern = chatPattern(rule) ?: continue
             val title = (rule["title"] as? String)?.replace('§', '&').orEmpty()
             val sound = (rule["sound"] as? String)?.trim()?.isNotEmpty() == true
-            out += ChatRule(pattern, rule["cancel"] == true, title, sound)
+            out += StoredChatRule(pattern, rule["cancel"] == true, title, sound, wholeChatRule(rule, pattern))
         }
         return out
     }
@@ -241,7 +272,7 @@ internal object NoFrillsSource : ConfigSource {
     private fun chatRuleSlots(): List<Rule> {
         val from = "chatRules.data"
         fun hidden(v: Any?, slot: Int) = chatRules(v).filter { it.hides }.getOrNull(slot - 1)
-        fun alerting(v: Any?, slot: Int) = chatRules(v).filter { it.title.isNotEmpty() || it.sound }.getOrNull(slot - 1)
+        fun alerting(v: Any?, slot: Int) = chatRules(v).filter { it.alerts }.getOrNull(slot - 1)
         return (1..3).flatMap { slot ->
             listOf(
                 Rule(from, "chat_ruleset.rule_${slot}_pattern", { v, _, _ -> hidden(v, slot)?.pattern ?: SKIP }),
@@ -251,7 +282,26 @@ internal object NoFrillsSource : ConfigSource {
                 Rule(from, "chat_ruleset.notify_${slot}_title", { v, _, _ -> alerting(v, slot)?.title ?: SKIP }),
                 Rule(from, "chat_ruleset.notify_${slot}_sound", { v, _, _ -> alerting(v, slot)?.sound ?: SKIP }),
             )
-        }
+        } + Rule(from, "chat_ruleset.rules", { v, src, context ->
+            joinedChatRules(context, gsmChatRules(v).map { it.copy(enabled = isOn(src, "chatRules")) })
+        })
+    }
+
+    private fun gsmChatRules(data: Any?): List<ChatRule> {
+        val rules = chatRules(data)
+        val alerting = rules.filter { it.alerts }.map { it.whole.copy(action = RuleAction.ALERT, text = it.title.trim(), sound = it.sound) }
+        return rules.filter { it.hides }.map { it.whole } + alerting
+    }
+
+    private val hidesNightVision: Convert = { v, src, _ ->
+        if (isOn(src, "fullbright") && src["fullbright.mode"] != "Potion" && v == true) true else SKIP
+    }
+
+    private fun announcesSimon(src: SourceValues): Boolean =
+        isOn(src, "deviceSolvers") && listOf("simonSays", "simonProgressSend").all { src["deviceSolvers.$it"] == true }
+
+    private fun whileOn(key: String, convert: Convert): Convert = { v, src, context ->
+        if (isOn(src, key)) convert(v, src, context) else SKIP
     }
 
     private val invalidSoundChars = Regex("[,=*]")
@@ -270,7 +320,7 @@ internal object NoFrillsSource : ConfigSource {
                 Rule("wardrobeKeybinds.style", "wardrobe_keybinds.equip_$slot", { v, _, _ ->
                     if (v == "Simple") "key.keyboard.$slot" else SKIP
                 }),
-                Rule("wardrobeKeybinds.custom$slot", "wardrobe_keybinds.equip_$slot", { v, src, _ ->
+                Rule(known("wardrobeKeybinds.custom$slot", UNBOUND), "wardrobe_keybinds.equip_$slot", { v, src, _ ->
                     if (src["wardrobeKeybinds.style"] == "Custom") keyOf(v) ?: SKIP else SKIP
                 }),
             )
@@ -362,10 +412,23 @@ internal object NoFrillsSource : ConfigSource {
         (partyText(v, src, context) as? String)?.replace("{percent}", percent) ?: SKIP
     }
 
+    private fun scoreAlert(title: String, send: String, to: String): Rule =
+        value("scoreCalculator", title, false, to) { _, src, _ ->
+            isOn(src, "scoreCalculator") && listOf(title, send).any { src["scoreCalculator.$it"] == true }
+        }
+
     private fun scoreMessage(send: String, message: String, fallback: String, to: String): Rule =
         value("scoreCalculator", message, fallback, to) { v, src, context ->
             if (isOn(src, "scoreCalculator") && src["scoreCalculator.$send"] == true) partyText(v, src, context) else SKIP
         }
+
+    private val classColors = listOf(
+        Triple("healer", 0xFFFFAA00, "healer_color"),
+        Triple("mage", 0xFF1793C4, "mage_color"),
+        Triple("bers", 0xFFE7413C, "berserk_color"),
+        Triple("arch", 0xFF4A14B7, "archer_color"),
+        Triple("tank", 0xFF00AA00, "tank_color"),
+    )
 
     private val chimes = listOf("itemsToggle", "chestToggle", "essenceToggle", "batToggle", "leverToggle")
 
@@ -396,7 +459,6 @@ internal object NoFrillsSource : ConfigSource {
 
     private val systemElements = listOf("fpsElement", "pingElement", "dayElement", "clockElement")
     private val lagElements = listOf("tpsElement", "lagMeterElement")
-    private val cooldownElements = listOf("queueCooldownTimerElement", "kickCooldownTimerElement")
     private val slayerElements = listOf("slayerHealthElement", "slayerTimerElement")
     private val goldorElements = listOf("goldorTickTimerElement", "terminalStartTimerElement")
     private val bossTimerElements = goldorElements + listOf("padTimerElement", "spiritBearTimerElement")
@@ -404,7 +466,7 @@ internal object NoFrillsSource : ConfigSource {
     override val rules: List<Rule> = buildList {
         addAll(core("slotBinding", "slot_binding"))
         add(bind("slotBinding", "keybind", "slot_binding.bind_key"))
-        add(color("slotBinding", "boundColor", "slot_binding.bound_color"))
+        add(color("slotBinding", "boundColor", 0xFF00FFFF, "slot_binding.bound_color"))
         add(value("hotbarSwap", "override", 8.0, "slot_binding.last_column_slot") { v, _, _ ->
             val slot = finiteNumber(v)
             if (slot != null && slot in 1.0..8.0) slot else SKIP
@@ -412,7 +474,7 @@ internal object NoFrillsSource : ConfigSource {
 
         addAll(core("slotLocking", "slot_lock"))
         add(bind("slotLocking", "keybind", "slot_lock.lock_key"))
-        add(color("slotLocking", "color", "slot_lock.lock_color"))
+        add(color("slotLocking", "color", 0x54FFFF55, "slot_lock.lock_color"))
         add(value("slotLocking", "overlay", true, "slot_lock.lock_style", Converters.ifTrue("tint")))
 
         addAll(core("priceTooltips", "item_value_tooltip"))
@@ -439,12 +501,12 @@ internal object NoFrillsSource : ConfigSource {
         addAll(chatWaypointChannels())
         addAll(chatWaypointSetting("Duration", 120.0, 60.0, "waypoints.chat_lifetime", Converters.num))
         addAll(chatWaypointSetting("ClearOnArrive", false, false, "waypoints.remove_on_arrival", Converters.bool))
-        addAll(chatWaypointSetting("Color", null, null, "waypoints.color", argbColor))
+        addAll(chatWaypointSetting("Color", 0xAA5555FF.toInt(), 0xAA55FFFF.toInt(), "waypoints.color", argbColor))
 
         addAll(core("etherwarpOverlay", "teleport_overlay"))
         add(value("etherwarpOverlay", "highlightStyle", "Filled", "teleport_overlay.box_style", Converters.map(mapOf("Filled" to "Filled", "Outline" to "Outline", "Both" to "Both"))))
-        addAll(styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineCorrect", "fillCorrect", "teleport_overlay.color"))
-        addAll(styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineWrong", "fillWrong", "teleport_overlay.fail_color"))
+        addAll(styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineCorrect", 0xFF00FF00, "fillCorrect", 0x7F00FF00, "teleport_overlay.color"))
+        addAll(styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineWrong", 0xFFFF0000, "fillWrong", 0x7FFF0000, "teleport_overlay.fail_color"))
         add(value("etherwarpOverlay", "fillCorrect", null, "teleport_overlay.fill_alpha") { v, _, _ ->
             finiteNumber(v)?.let { ((it.toLong().toInt() ushr 24) / 255.0) * 100.0 } ?: SKIP
         })
@@ -454,6 +516,7 @@ internal object NoFrillsSource : ConfigSource {
         add(value("etherwarpOverlay", "pitch", 1.0, "teleport_overlay.sound_pitch", Converters.num))
 
         addAll(core("fullbright", "fullbright"))
+        add(value("fullbright", "mode", "Ambient", "fullbright.mode", Converters.text))
 
         addAll(core("noRender", "no_render"))
         add(flag("noRender", "explosions", false, "no_render.particles[Explosions]"))
@@ -470,9 +533,14 @@ internal object NoFrillsSource : ConfigSource {
         add(flag("noRender", "nausea", false, "no_render.overlays[Nausea and Portal Wobble]"))
         add(flag("noRender", "expOrbs", false, "no_render.world[Exp Orbs]"))
         add(flag("noRender", "stuckArrows", false, "no_render.players[Stuck Arrows and Stingers]"))
+        add(value("noRender", "breakParticles", false, "no_render.particle_types", whileOn("noRender", hidesBlockParticles)))
+        addAll(STATUS_BAR_SECTIONS.rules(known("noRender.foodBar", false), listOf("hide[Hunger]"), whileOn("noRender", Converters.ifTrue(true))))
+        add(value("fullbright", "noEffect", false, "no_render", hidesNightVision))
+        add(value("fullbright", "noEffect", false, "no_render.overlays[Night Vision]", hidesNightVision))
         addAll(part("instantFog", "no_render", "overlays[Water Fog Fade]"))
 
         addAll(core("partyCommands", "party_commands"))
+        addAll(neverHad("partyCommands", "party_commands", "ping", "help"))
         add(value("partyCommands", "prefixes", "! ?", "party_commands.prefix") { v, _, _ ->
             val str = (v as? String)?.trim()
             if (str.isNullOrEmpty()) SKIP else str.split(Regex("\\s+")).firstOrNull()?.takeIf(String::isNotEmpty) ?: SKIP
@@ -508,6 +576,7 @@ internal object NoFrillsSource : ConfigSource {
         addAll(core("customKeybinds", "command_hotkeys"))
         addAll(core("commandShortcuts", "command_aliases"))
         addAll(core("inventoryButtons", "inventory_buttons"))
+        add(bind("inventoryButtons", "addButtonKey", "inventory_buttons.edit_key"))
         add(value("inventoryButtons", "data", null, "inventory_buttons.only_inventory") { v, _, _ ->
             val buttons = list(v, "buttons").mapNotNull(::asMap)
             if (buttons.isNotEmpty()) buttons.all { it["inventoryOnly"] == true } else SKIP
@@ -518,7 +587,7 @@ internal object NoFrillsSource : ConfigSource {
         add(joined("chatRules", "chat_ruleset.message_rules"))
         addAll(chatRuleSlots())
 
-        addAll(part("chatTweaks", "chat_tools"))
+        addAll(CHAT_TOOL_SECTIONS.rules("chatTweaks", emptyList()))
         add(bind("chatTweaks", "copyKey", "chat_tools.copy_key"))
         add(flag("chatTweaks", "keepHistory", false, "chat_tools.keep_on_disconnect"))
         val chatExtraLines = known("chatTweaks.extraLines", false)
@@ -596,10 +665,10 @@ internal object NoFrillsSource : ConfigSource {
         add(flag("experimentSolver", "superpairs", false, "experiment_solvers.superpairs_highlights"))
         addAll(part("calendarDate", "tooltip_info", "countdown_ends"))
         addAll(part("dianaSolver", "diana", "burrows[Spade Guess]", "burrows[Burrow Waypoints]"))
-        add(color("dianaSolver", "guessColor", "diana.guess_color"))
-        add(color("dianaSolver", "treasureColor", "diana.treasure_color"))
-        add(color("dianaSolver", "enemyColor", "diana.mob_color"))
-        add(color("dianaSolver", "startColor", "diana.start_color"))
+        add(color("dianaSolver", "guessColor", 0xAAFFFFFF, "diana.guess_color"))
+        add(color("dianaSolver", "treasureColor", 0xAAFFAA00, "diana.treasure_color"))
+        add(color("dianaSolver", "enemyColor", 0xAAFF5555, "diana.mob_color"))
+        add(color("dianaSolver", "startColor", 0xAA55FF55, "diana.start_color"))
         add(bind("dianaSolver", "warpKey", "diana.warp_key"))
         addAll(dianaWarps())
         addAll(part("hoppitySolver", "hoppitys_hunt", "egg_locator"))
@@ -610,6 +679,9 @@ internal object NoFrillsSource : ConfigSource {
         addAll(core("rareAnnounce", "sea_creature_alert"))
         add(flag("rareAnnounce", "title", false, "sea_creature_alert.rare"))
         add(flag("rareAnnounce", "sound", false, "sea_creature_alert.sound"))
+        addAll(neverHad("rareAnnounce", "sea_creature_alert", "double_hook", "highlight_rare", "kill_time", "show_health_hud"))
+        addAll(part("rareGlow", "sea_creature_alert", "highlight_rare"))
+        addAll(neverHad("rareGlow", "sea_creature_alert", "rare", "double_hook", "kill_time", "show_health_hud"))
         addAll(part("radarSolver", "fishing_spots", "radar_guess"))
 
         addAll(part("invisibugHighlight", "shard_mob_highlights", "mobs[Invisibug]"))
@@ -621,33 +693,34 @@ internal object NoFrillsSource : ConfigSource {
         addAll(part("shardTracker", "hunting_tracker", "shard_tracker"))
         add(shownOnly("shardTrackerElement", "hunting_tracker"))
         addAll(position(listOf("shardTrackerElement"), "hunting_tracker.shard_hud"))
-        addAll(core("honeycombTimer", "honeycomb_timer"))
-        add(color("honeycombTimer", "color", "honeycomb_timer.honeycomb_color"))
 
         addAll(core("deviceSolvers", "device_solvers"))
         add(flag("deviceSolvers", "simonSays", false, "device_solvers.solvers[Simon Says]"))
         add(flag("deviceSolvers", "simonBlockWrong", false, "device_solvers.simon_block_wrong"))
-        add(flag("deviceSolvers", "simonProgressSend", false, "device_solvers.simon_announce"))
-        add(color("deviceSolvers", "simonFirstFill", "device_solvers.next_color"))
-        add(color("deviceSolvers", "simonSecondFill", "device_solvers.second_color"))
-        add(color("deviceSolvers", "simonThirdFill", "device_solvers.later_color"))
+        add(value("deviceSolvers", "simonProgressSend", false, "device_solvers.simon_announce") { _, src, _ -> announcesSimon(src) })
+        add(value("deviceSolvers", "simonResetMsg", "/pc Simon Says Reset", "device_solvers.simon_break_party") { v, src, context ->
+            announcesSimon(src) && partyText(v, src, context) is String
+        })
+        add(color("deviceSolvers", "simonFirstFill", 0x7F55FF55, "device_solvers.next_color"))
+        add(color("deviceSolvers", "simonSecondFill", 0x7FFFAA00, "device_solvers.second_color"))
+        add(color("deviceSolvers", "simonThirdFill", 0x7FFF5555, "device_solvers.later_color"))
         add(flag("deviceSolvers", "arrowAlign", false, "device_solvers.solvers[Arrow Align]"))
         add(flag("deviceSolvers", "sharpshooter", false, "device_solvers.solvers[Arrows Device]"))
         add(flag("deviceSolvers", "sharpDoneAlert", false, "device_solvers.arrows_complete_alert"))
-        add(color("deviceSolvers", "sharpTargetColor", "device_solvers.arrows_target_color"))
-        add(color("deviceSolvers", "sharpHitColor", "device_solvers.arrows_marked_color"))
+        add(color("deviceSolvers", "sharpTargetColor", 0xFF55FF55, "device_solvers.arrows_target_color"))
+        add(color("deviceSolvers", "sharpHitColor", 0xFFFF5555, "device_solvers.arrows_marked_color"))
 
         addAll(part("starredMobHighlight", "dungeon_highlights", "highlights[Starred Mobs and Fels]"))
         add(value("starredMobHighlight", "style", "Outline", "dungeon_highlights.filled") { v, src, context ->
             if (isOn(src, "starredMobHighlight")) filledStyle(v, src, context) else SKIP
         })
-        addAll(styledColor("starredMobHighlight", "style", "Outline", "color", "fillColor", "dungeon_highlights.starred_color"))
+        addAll(styledColor("starredMobHighlight", "style", "Outline", "color", 0xFF00FFFF, "fillColor", 0x7F00FFFF, "dungeon_highlights.starred_color"))
         addAll(part("minibossHighlight", "dungeon_highlights", "highlights[Minibosses]"))
-        addAll(styledColor("minibossHighlight", "style", "Outline", "color", "fillColor", "dungeon_highlights.miniboss_color"))
+        addAll(styledColor("minibossHighlight", "style", "Outline", "color", 0xFFFFFF00, "fillColor", 0x7FFFFF00, "dungeon_highlights.miniboss_color"))
         addAll(part("secretBatHighlight", "dungeon_highlights", "highlights[Secret Bats]"))
-        addAll(styledColor("secretBatHighlight", "style", "Outline", "color", "fillColor", "dungeon_highlights.bat_color"))
+        addAll(styledColor("secretBatHighlight", "style", "Outline", "color", 0xFF55FF55, "fillColor", 0x7F55FF55, "dungeon_highlights.bat_color"))
         addAll(part("witherKeyHighlight", "dungeon_highlights", "highlights[Dropped Keys]"))
-        add(color("witherKeyHighlight", "color", "dungeon_highlights.key_color"))
+        add(color("witherKeyHighlight", "color", null, "dungeon_highlights.key_color"))
         addAll(part("dungeonKeyAlert", "dungeon_boss", "key_alerts"))
 
         addAll(core("leapOverlay", "spirit_leap"))
@@ -655,13 +728,13 @@ internal object NoFrillsSource : ConfigSource {
         add(bind("leapOverlay", "secondKey", "spirit_leap.slot_2"))
         add(bind("leapOverlay", "thirdKey", "spirit_leap.slot_3"))
         add(bind("leapOverlay", "fourthKey", "spirit_leap.slot_4"))
-        addAll(part("leapMessage", "dungeon_boss", "announce_leap"))
-        addAll(core("leapMessage", "spirit_leap.party_chat"))
+        addAll(part("leapMessage", "spirit_leap", "party_chat"))
+        add(Rule("leapMessage", "spirit_leap.vanilla_menu", { v, src, _ -> if (v == true && !isOn(src, "leapOverlay")) true else SKIP }))
         add(value("leapMessage", "message", "/pc Leaped to {name}!", "spirit_leap.party_message", partyText))
 
         addAll(core("terminalSolvers", "terminal_solvers", "terminal_solvers.block_wrong"))
         addAll(solvedTerminals())
-        add(color("terminalSolvers", "panesColor", "terminal_solvers.solution_color"))
+        add(color("terminalSolvers", "panesColor", 0xFF5CA0BF, "terminal_solvers.solution_color"))
         add(flag("terminalSolvers", "inOrderDrawNumbers", false, "terminal_solvers.order_numbers"))
         add(flag("terminalSolvers", "soundOnClick", false, "terminal_solvers.click_sound"))
         addAll(part("melodyMessage", "terminal_times", "melody_announce"))
@@ -688,7 +761,7 @@ internal object NoFrillsSource : ConfigSource {
         addAll(part("lividSolver", "floor_boss_solvers"))
         add(flag("lividSolver", "highlight", true, "floor_boss_solvers.livid_highlight"))
         add(flag("lividSolver", "title", true, "floor_boss_solvers.livid_title"))
-        addAll(styledColor("lividSolver", "style", "Outline", "color", "fillColor", "floor_boss_solvers.livid_color"))
+        addAll(styledColor("lividSolver", "style", "Outline", "color", 0xFF00FF00, "fillColor", 0x7F00FF00, "floor_boss_solvers.livid_color"))
 
         addAll(core("mimicMessage", "mimic_detector", "mimic_detector.party_chat"))
         add(value("mimicMessage", "msg", "/pc Mimic Killed!", "mimic_detector.mimic_text", partyText))
@@ -710,8 +783,8 @@ internal object NoFrillsSource : ConfigSource {
         addAll(part("classNametags", "dungeon_teammates", "class_name_tags", "class_prefix"))
 
         addAll(core("scoreCalculator", "dungeon_score"))
-        add(flag("scoreCalculator", "showTitle270", false, "dungeon_score.alert_s"))
-        add(flag("scoreCalculator", "showTitle300", false, "dungeon_score.alert_s_plus"))
+        add(scoreAlert("showTitle270", "sendMsg270", "dungeon_score.alert_s"))
+        add(scoreAlert("showTitle300", "sendMsg300", "dungeon_score.alert_s_plus"))
         for (name in listOf("sendMsg270", "sendMsg300")) {
             add(Rule(known("scoreCalculator.$name", false), "dungeon_score.party_chat", { _, src, _ ->
                 isOn(src, "scoreCalculator") && (src["scoreCalculator.sendMsg270"] == true || src["scoreCalculator.sendMsg300"] == true)
@@ -722,8 +795,8 @@ internal object NoFrillsSource : ConfigSource {
         add(shownOnly("dungeonScoreElement", "dungeon_score"))
         addAll(position(listOf("dungeonScoreElement"), "dungeon_score.position"))
 
-        for ((name, to) in listOf("healer" to "healer_color", "mage" to "mage_color", "bers" to "berserk_color", "arch" to "archer_color", "tank" to "tank_color")) {
-            add(color("classColors", name, "dungeon_class_colors.$to").copy(whenPaths = listOf("classColors")))
+        for ((name, fallback, to) in classColors) {
+            add(color("classColors", name, fallback, "dungeon_class_colors.$to").copy(whenPaths = listOf("classColors")))
         }
 
         addAll(part("freshTimer", "kuudra_splits", "fresh_timer"))
@@ -731,24 +804,24 @@ internal object NoFrillsSource : ConfigSource {
         add(shownOnly("freshToolsTimerElement", "kuudra_splits"))
         add(shownOnly("freshToolsTimerElement", "kuudra_splits.fresh_timer"))
         addAll(core("kuudraHitbox", "kuudra_hitbox"))
-        add(color("kuudraHitbox", "color", "kuudra_hitbox.kuudra_color"))
+        add(color("kuudraHitbox", "color", 0xFFFFFF00, "kuudra_hitbox.kuudra_color"))
         addAll(core("kuudraWaypoints", "kuudra_waypoints"))
-        add(color("kuudraWaypoints", "supplyColor", "kuudra_waypoints.supply_color"))
-        add(color("kuudraWaypoints", "buildColor", "kuudra_waypoints.pile_color"))
+        add(color("kuudraWaypoints", "supplyColor", null, "kuudra_waypoints.supply_color"))
+        add(color("kuudraWaypoints", "buildColor", null, "kuudra_waypoints.pile_color"))
         addAll(part("buildPileHighlight", "kuudra_waypoints", "build_piles"))
-        add(color("buildPileHighlight", "color", "kuudra_waypoints.pile_color"))
+        add(color("buildPileHighlight", "color", 0x7FFF0000, "kuudra_waypoints.pile_color"))
         for (key in listOf("supplyHighlight", "dropOffHighlight")) add(Rule(key, "kuudra_waypoints", Converters.ifTrue(true)))
         addAll(anyOn(listOf("supplyHighlight", "dropOffHighlight"), "kuudra_waypoints.supply_waypoints"))
-        add(color("supplyHighlight", "color", "kuudra_waypoints.supply_color"))
+        add(color("supplyHighlight", "color", 0xAA00FFFF, "kuudra_waypoints.supply_color"))
         addAll(part("cratePriority", "kuudra_pearls", "crate_priority"))
         addAll(part("kuudraChestValue", "kuudra_profit", "reward_chest_profit"))
         add(value("kuudraChestValue", "petBonus", 0.0, "kuudra_profit.kuudra_pet_bonus", Converters.num))
         addAll(part("vesuviusSolver", "kuudra_profit", "vesuvius_solver"))
 
         addAll(bossPart("bossHighlight", "helpers[Inferno]", "highlights[Boss]", "inferno[Attunement Highlights]"))
-        add(color("bossHighlight", "outlineColor", "slayer.boss_color"))
+        add(color("bossHighlight", "outlineColor", 0xFF00FFFF, "slayer.boss_color"))
         addAll(part("slayerMinibossHighlight", "slayer", "highlights[Minibosses]"))
-        add(color("slayerMinibossHighlight", "outlineColor", "slayer.miniboss_color"))
+        add(color("slayerMinibossHighlight", "outlineColor", 0xFF00FFFF, "slayer.miniboss_color"))
         addAll(part("slayerMinibossAlert", "slayer", "alerts[Miniboss]"))
         for (key in slayerElements) add(shownOnly(key, "slayer"))
         addAll(position(slayerElements, "slayer.boss_hud"))
@@ -765,38 +838,39 @@ internal object NoFrillsSource : ConfigSource {
         add(shown("slayerCocoonTimerElement", "slayer.quest_alerts[Cocoon]"))
         addAll(bossPart("eggHitsDisplay", "helpers[Tarantula]", "tarantula[Egg Sac Hits]"))
         addAll(bossPart("beaconTracer", "helpers[Voidgloom]", "voidgloom[Beacons and Nukekubi]"))
-        add(color("beaconTracer", "color", "slayer.beacon_color"))
+        add(color("beaconTracer", "color", 0xFF00FFFF, "slayer.beacon_color"))
         addAll(bossPart("iceAlert", "helpers[Riftstalker]", "riftstalker[Holy Ice]"))
         addAll(bossPart("chaliceHighlight", "helpers[Riftstalker]"))
         addAll(bossPart("stakeAlert", "helpers[Riftstalker]"))
 
         addAll(part("abilityAlert", "pickaxe_ability", "ready_alert"))
         add(shownOnly("pickaxeAbilityTimerElement", "pickaxe_ability"))
+        add(shown("pickaxeAbilityTimerElement", "pickaxe_ability.cooldown_hud"))
+        add(joined("pickaxeAbilityTimerElement", "pickaxe_ability.ready_alert") { _, src, _ -> if (elementShown(src, "pickaxeAbilityTimerElement")) false else SKIP })
         addAll(position(listOf("pickaxeAbilityTimerElement"), "pickaxe_ability.cooldown"))
         addAll(part("corpseHighlight", "mineshaft", "corpse_waypoints"))
         addAll(core("scathaMining", "scatha"))
         add(flag("scathaMining", "alert", false, "scatha.spawn_alert"))
         add(flag("scathaMining", "cooldown", false, "scatha.cooldown_alert"))
         addAll(part("endNodeHighlight", "zealots_and_nodes", "ender_nodes"))
-        addAll(styledColor("endNodeHighlight", "style", "Filled", "outlineColor", "color", "zealots_and_nodes.node_color"))
+        addAll(styledColor("endNodeHighlight", "style", "Filled", "outlineColor", 0xFF00FF00, "color", 0xFF00FF00, "zealots_and_nodes.node_color"))
         addAll(part("gemstoneDesyncFix", "mining_qol", "gemstone_desync_fix"))
         addAll(part("breakResetFix", "mining_qol", "break_reset_fix"))
         addAll(part("commissionHighlight", "commission_waypoints", "highlight_done"))
 
         addAll(core("mouseLock", "farming_mouse_lock"))
         add(bind("mouseLock", "keybind", "farming_mouse_lock.lock_key"))
-        addAll(core("shroomHighlight", "glowing_mushrooms"))
-        add(color("shroomHighlight", "color", "glowing_mushrooms.color"))
         addAll(PLOT_SECTIONS.rules(known("plotBorders.current", false), listOf("parts[Plot Border]"), { v, src, _ -> isOn(src, "plotBorders") && v == true }))
-        add(color("plotBorders", "currentColor", "plots.border_color"))
+        add(color("plotBorders", "currentColor", 0xFF55FF55, "plots.border_color"))
         addAll(PEST_SECTIONS.rules("plotBorders", listOf("show[Infested Plot Waypoints]")))
         add(joined("plotBorders", "pests.show[Vacuum Trail Waypoint]", { v, src, _ -> v == true && src["vacuumSolver"] != false }))
         add(flag("plotBorders", "infested", false, "pests.show[Infested Plot Borders]").copy(merge = RuleMerge.COMBINE))
-        add(color("plotBorders", "infestedColor", "pests.infested_color"))
+        add(color("plotBorders", "infestedColor", 0xFFFF5555, "pests.infested_color"))
         addAll(PEST_SECTIONS.rules("vacuumSolver", listOf("show[Vacuum Trail Waypoint]", "show[Infested Plot Waypoints]")))
-        addAll(core("wateringHelper", "watering_helper"))
-        add(flag("wateringHelper", "betterVisibility", true, "watering_helper.water_labels"))
-        add(flag("wateringHelper", "hideParticles", false, "watering_helper.hide_watering_particles"))
+        addAll(part("wateringHelper", "greenhouse_helper"))
+        addAll(neverHad("wateringHelper", "greenhouse_helper", "mutation_spots", "growth_reminder", "dna_solver", "phantomleaf_solver"))
+        add(flag("wateringHelper", "betterVisibility", true, "greenhouse_helper.water_labels"))
+        add(flag("wateringHelper", "hideParticles", false, "greenhouse_helper.hide_watering_particles"))
         addAll(part("phantomleafSolver", "greenhouse_helper", "phantomleaf_solver"))
 
         for (key in systemElements) add(shown(key, "system_info_hud"))
@@ -807,12 +881,8 @@ internal object NoFrillsSource : ConfigSource {
         add(value("clockElement", "format24", false, "system_info_hud.clock_format", Converters.ifTrue("24 hour", "12 hour")))
         addAll(position(systemElements, "system_info_hud.system_hud"))
 
-        for (key in lagElements) add(shown(key, "lag_meter"))
-        add(value("lagMeterElement", "min", 500.0, "lag_meter.stall_ms", Converters.num))
-        addAll(position(lagElements, "lag_meter.hud"))
-
-        for (key in cooldownElements) add(shown(key, "server_cooldowns"))
-        addAll(position(cooldownElements, "server_cooldowns.hud"))
+        for (key in lagElements) add(shown(key, "system_info_hud"))
+        addAll(anyShown(lagElements, "system_info_hud.show_server_tps"))
 
         addAll(element("armorElement", "armor_hud", "armor_hud.hud"))
         addAll(element("inventoryElement", "inventory_hud", "inventory_hud.hud"))
@@ -825,7 +895,7 @@ internal object NoFrillsSource : ConfigSource {
         add(value("dungeonMapElement", "playerNameDisplayMode", "Disabled", "dungeon_map.player_names", Converters.map(mapOf("Always" to "always", "LeapOnly" to "holding leap", "Disabled" to "never"))))
         addAll(element("seaCreaturesElement", "barn_timer", "barn_timer.timer"))
         addAll(element("bobberElement", "bobber_timer", "bobber_timer.bobber_hud"))
-        add(value("bobberElement", "timer", false, "bobber_timer.bobber_timer", Converters.bool))
+        add(value("bobberElement", "timer", false, "bobber_timer.bobber_timer") { _, src, _ -> elementShown(src, "bobberElement") })
         addAll(element("fishingBagElement", "fishing_bait", "fishing_bait.bait_hud"))
         add(shown("fishingBagElement", "fishing_bait.bait_display"))
         add(shownOnly("bobbinTimeElement", "fishing_extras"))
@@ -874,7 +944,6 @@ internal object NoFrillsSource : ConfigSource {
         return out
     }
 
-    private const val KEYBOARD_KEY = "key.keyboard."
     private val modifierFree = setOf("Any", "None")
 
     private fun hotkeys(data: Any?): List<PortableHotkey> {
@@ -886,11 +955,13 @@ internal object NoFrillsSource : ConfigSource {
             if (modifier is String && modifier !in modifierFree) continue
             val key = keyOf(entry["key"]) ?: continue
             val command = commandOf(entry["command"]) ?: continue
-            if (key == UNBOUND || !key.startsWith(KEYBOARD_KEY)) continue
-            out += PortableHotkey(key, command)
+            if (key != UNBOUND) out += PortableHotkey(key, command)
         }
         return out
     }
+
+    private fun usedEntries(data: Any?, name: String, command: String): List<Map<String, Any?>> =
+        list(data, name).mapNotNull(::asMap).filter { it["enabled"] != false && (it[command] as? String)?.isNotBlank() == true }
 
     private const val INVENTORY_FRAME_W = 176.0
     private const val INVENTORY_FRAME_H = 166.0
@@ -901,6 +972,13 @@ internal object NoFrillsSource : ConfigSource {
 
     private fun overlaps(a: Box, b: Box): Boolean =
         a.left < b.left + b.width && a.left + a.width > b.left && a.top < b.top + b.height && a.top + a.height > b.top
+
+    private fun skullHash(button: Map<String, Any?>): String? {
+        val profile = asMap(asMap(button["stack"])?.get("components"))?.get("minecraft:profile")
+        val stored = asList(asMap(profile)?.get("properties")).orEmpty().mapNotNull(::asMap).firstOrNull { it["name"] == "textures" }
+        val textures = button["textures"] ?: stored?.get("value")
+        return (textures as? String)?.let(SkullTextures::textureHash)
+    }
 
     private fun inventoryButton(raw: Map<String, Any?>, command: String, screen: ImportScreenSize): PortableInventoryButton? {
         val rx = finiteNumber(raw["x"]) ?: return null
@@ -924,17 +1002,22 @@ internal object NoFrillsSource : ConfigSource {
             val below = frame.top + frame.height
             top = if (abs(top - above) <= abs(top - below)) above else below
         }
+        val size = if (scaleX == scaleY) {
+            jsRound(BUTTON_SIZE * scaleX).coerceIn(InventoryButtonsLogic.MIN_SIZE.toDouble(), InventoryButtonsLogic.MAX_SIZE.toDouble())
+        } else {
+            BUTTON_SIZE
+        }
         val box = Box(
-            left = left + jsRound((width - BUTTON_SIZE) / 2.0),
-            top = truncate(top) + jsRound((height - BUTTON_SIZE) / 2.0),
-            width = BUTTON_SIZE,
-            height = BUTTON_SIZE,
+            left = left + jsRound((width - size) / 2.0),
+            top = truncate(top) + jsRound((height - size) / 2.0),
+            width = size,
+            height = size,
         )
         if (overlaps(box, frame)) return null
-        val right = box.left + BUTTON_SIZE / 2.0 > frame.left + frame.width / 2.0
-        val bottom = box.top + BUTTON_SIZE / 2.0 > frame.top + frame.height / 2.0
+        val right = box.left + size / 2.0 > frame.left + frame.width / 2.0
+        val bottom = box.top + size / 2.0 > frame.top + frame.height / 2.0
         val item = raw["model"] ?: asMap(raw["stack"])?.get("id")
-        val icon = (item as? String)?.trim()?.takeIf(String::isNotEmpty)?.lowercase(Locale.ROOT)
+        val icon = skullHash(raw) ?: (item as? String)?.trim()?.takeIf(String::isNotEmpty)?.lowercase(Locale.ROOT)
         val anchor = when {
             bottom && right -> ButtonAnchor.BOTTOM_RIGHT
             bottom -> ButtonAnchor.BOTTOM_LEFT
@@ -947,6 +1030,7 @@ internal object NoFrillsSource : ConfigSource {
             anchor = anchor,
             icon = icon,
             command = command,
+            size = size.toInt(),
         )
     }
 
@@ -980,6 +1064,22 @@ internal object NoFrillsSource : ConfigSource {
         hotkeys = hotkeys(values["customKeybinds.data"]),
         inventoryButtons = inventoryButtons(values["inventoryButtons.data"], context),
     )
+
+    override fun leftOut(values: SourceValues, context: ConversionContext): List<Pair<String, String>> {
+        val moved = portable(values, context)
+        val aliases = usedEntries(values["commandShortcuts.data"], "shortcuts", "message").count { (it["shortcut"] as? String)?.isNotBlank() == true }
+        val binds = usedEntries(values["customKeybinds.data"], "binds", "command").count { keyOf(it["key"]) != UNBOUND }
+        val buttons = usedEntries(values["inventoryButtons.data"], "buttons", "command").size
+        return listOfNotNull(
+            entriesLeftOut("commandShortcuts", "commandShortcuts.data", aliases, moved.shortcuts.size, "gsm shortcuts only run commands")
+                .takeIf { isOn(values, "commandShortcuts") },
+            entriesLeftOut("customKeybinds", "customKeybinds.data", binds, moved.hotkeys.size, "gsm hotkeys are one key that runs a command everywhere")
+                .takeIf { isOn(values, "customKeybinds") },
+            entriesLeftOut("inventoryButtons", "inventoryButtons", buttons, moved.inventoryButtons.size, "gsm buttons run a command and stay outside the inventory")
+                .takeIf { isOn(values, "inventoryButtons") },
+            chatRulesLeftOut("chatRules", context, gsmChatRules(values["chatRules.data"])).takeIf { isOn(values, "chatRules") },
+        )
+    }
 
     override fun ignoresUnmapped(path: String): Boolean = hudFrameSetting.containsMatchIn(path) || path.endsWith("Vanilla")
 }

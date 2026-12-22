@@ -29,6 +29,9 @@ internal object Fullbright : Feature("fullbright", "Fullbright", "lights up ever
     @JvmStatic
     fun boostsGamma(): Boolean = enabled && currentMode() == FullbrightMode.GAMMA
 
+    @JvmStatic
+    fun usesNightVision(): Boolean = enabled && currentMode() == FullbrightMode.POTION
+
     private fun currentMode(): FullbrightMode = FullbrightMode.fromLabel(mode.value)
 
     private fun syncNightVision(player: LocalPlayer?) {

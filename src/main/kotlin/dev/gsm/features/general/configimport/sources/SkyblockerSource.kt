@@ -2,15 +2,20 @@ package dev.gsm.features.general.configimport.sources
 
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.features.chat.ChatRule
+import dev.gsm.features.chat.RuleAction
+import dev.gsm.features.chat.RuleMatch
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
+import dev.gsm.features.general.configimport.HexOrder
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.PEST_SECTIONS
 import dev.gsm.features.general.configimport.PLOT_SECTIONS
 import dev.gsm.features.general.configimport.PortableData
 import dev.gsm.features.general.configimport.PortableHotkey
+import dev.gsm.features.general.configimport.PortableInventoryButton
 import dev.gsm.features.general.configimport.PortableShortcut
 import dev.gsm.features.general.configimport.PortableWaypoint
 import dev.gsm.features.general.configimport.PortableWaypointGroup
@@ -33,6 +38,10 @@ import dev.gsm.features.general.configimport.isObject
 import dev.gsm.features.general.configimport.pathEndsWith
 import dev.gsm.features.general.configimport.pick
 import dev.gsm.features.general.configimport.versionText
+import dev.gsm.features.inventory.QuickNavMigration
+import dev.gsm.features.render.WaypointGroup
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
 
 internal object SkyblockerSource : ConfigSource {
@@ -82,6 +91,8 @@ internal object SkyblockerSource : ConfigSource {
     private fun switches(src: SourceValues, paths: List<String>): List<Boolean> =
         paths.mapNotNull { src[it] as? Boolean }
 
+    private const val KEY_SHORTCUTS = "general.shortcuts.enableKeyBindingShortcuts"
+
     private fun allOn(vararg paths: String): Convert = { _, src, _ ->
         val found = switches(src, paths.toList())
         if (found.size == paths.size) found.all { it } else SKIP
@@ -101,15 +112,6 @@ internal object SkyblockerSource : ConfigSource {
         if (found.size == paths.size && found.all { it == found[0] }) found[0] else SKIP
     }
 
-    private fun unlessAllOff(vararg paths: String): Convert = { _, src, _ ->
-        val found = switches(src, paths.toList())
-        when {
-            found.any { it } -> true
-            found.size == paths.size -> false
-            else -> SKIP
-        }
-    }
-
     private fun replacing(placeholder: String, value: String): Convert = { v, _, _ ->
         if (v is String) v.replace(placeholder, value) else SKIP
     }
@@ -119,18 +121,21 @@ internal object SkyblockerSource : ConfigSource {
     private val starredMobHighlights = arrayOf("dungeons.starredMobGlow", "dungeons.starredMobBoundingBoxes")
     private val scoreMessages = arrayOf("dungeons.dungeonScore.enableDungeonScore270Message", "dungeons.dungeonScore.enableDungeonScore300Message")
     private val scoreSounds = arrayOf("dungeons.dungeonScore.enableDungeonScore270Sound", "dungeons.dungeonScore.enableDungeonScore300Sound")
+    private fun scoreAlert(score: Int): List<Rule> {
+        val parts = listOf("Title", "Message", "Sound").map { "dungeons.dungeonScore.enableDungeonScore$score$it" }.toTypedArray()
+        return parts.map { r(it, if (score == 300) "dungeon_score.alert_s_plus" else "dungeon_score.alert_s", anyOn(*parts)) }
+    }
     private val voidgloomHelpers = arrayOf(
         "slayers.endermanSlayer.enableYangGlyphsNotification",
         "slayers.endermanSlayer.highlightBeacons",
         "slayers.endermanSlayer.highlightNukekubiHeads",
     )
     private const val SLOT_TEXT_MODE = "uiAndVisuals.slotText.slotTextMode"
-    private fun slotText(id: String) = "uiAndVisuals.slotText.textEnabled.$id"
-    private val minionAndCakeTexts = arrayOf(slotText("minion_level"), slotText("potion_level"), slotText("new_year_cake_year"))
-    private val menuLevelTexts = arrayOf(slotText("skill_level"), slotText("collection"))
-    private val shownSlotText: Convert = { v, src, _ ->
-        if (v == true && src[SLOT_TEXT_MODE] != "DISABLED") true else SKIP
+    private fun shownSlotText(vararg ids: String): Convert = { mode, src, _ ->
+        val shown = ids.map { src["uiAndVisuals.slotText.textEnabled.$it"] != false }
+        if (mode == "DISABLED") SKIP else shown.any { it }
     }
+    private fun slotText(to: String, vararg ids: String): Rule = r(SLOT_TEXT_MODE, to, shownSlotText(*ids)).copy(carriesOff = true)
     private val quickQuantitySlots = (1..3).map { "uiAndVisuals.bazaarQuickQuantities.slot${it}Quantity" }
     private val quickQuantities: Convert = { _, src, _ ->
         val amounts = quickQuantitySlots.map { exactInt(src[it]) }
@@ -470,31 +475,30 @@ internal object SkyblockerSource : ConfigSource {
         if (src.containsKey("hudWidgets.$widget.$flag") || shown !is Boolean) SKIP else shown
     }
 
+    private const val QUICK_NAV = "quickNav.enableQuickNav"
     private const val QUICK_NAV_BUTTONS = 14
     private val itemIdPattern = Regex("^[a-z0-9_.:-]+$")
 
-    private fun quickNavButton(number: Int): Convert = { command, src, _ ->
-        if (src["quickNav.button$number.render"] == false) {
-            ""
-        } else {
-            val item = src["quickNav.button$number.itemData.item"]
-            if (command !is String || item !is String) {
-                SKIP
-            } else {
-                val icon = item.trim().lowercase(Locale.ROOT).replace("minecraft:", "")
-                val sent = command.trim()
-                if (sent.startsWith("/") && sent.length > 1 && itemIdPattern.matches(icon)) "$icon $sent" else ""
-            }
+    private fun quickNavCommands(values: SourceValues): Map<Int, String> = (1..QUICK_NAV_BUTTONS).mapNotNull { number ->
+        val command = (values["quickNav.button$number.clickEvent"] as? String)?.trim().orEmpty()
+        if (values["quickNav.button$number.render"] == false || command.isEmpty()) null else number to command
+    }.toMap()
+
+    private fun quickNavButtons(values: SourceValues): List<PortableInventoryButton> {
+        val commands = quickNavCommands(values)
+        val row = (1..QUICK_NAV_BUTTONS).map { number ->
+            val icon = (values["quickNav.button$number.itemData.item"] as? String).orEmpty().trim().lowercase(Locale.ROOT).replace("minecraft:", "")
+            val command = commands[number].orEmpty()
+            JsonPrimitive(if (command.startsWith("/") && command.length > 1 && itemIdPattern.matches(icon)) "$icon $command" else "")
+        }
+        if (values[QUICK_NAV] != true) return emptyList()
+        return QuickNavMigration.buttons(JsonArray(row)).map { button ->
+            PortableInventoryButton(button.x.toDouble(), button.y.toDouble(), button.anchor, button.icon, button.command, button.size)
         }
     }
 
-    private val quickNavRules: List<Rule> = buildList {
-        add(r("quickNav.enableQuickNav", "quick_nav"))
-        for (i in 1..QUICK_NAV_BUTTONS) add(r("quickNav.button$i.clickEvent", "quick_nav.button_$i", quickNavButton(i)))
-    }
-
-    private data class ChatFilter(val pattern: String, val replacement: String)
-    private data class ChatAlert(val pattern: String, val regex: Boolean, val title: String, val sound: Boolean)
+    private data class ChatFilter(val pattern: String, val replacement: String, val whole: ChatRule)
+    private data class ChatAlert(val pattern: String, val regex: Boolean, val title: String, val sound: Boolean, val whole: ChatRule)
     private data class ChatRuleSlots(val filters: List<ChatFilter>, val alerts: List<ChatAlert>)
 
     private const val GSM_CHAT_RULE_SLOTS = 3
@@ -521,20 +525,30 @@ internal object SkyblockerSource : ConfigSource {
             } else {
                 filter.replace(regexSpecial) { "\\${it.value}" }
             }
-            val pattern = (if (ignoreCase) "(?i)" else "") + if (partial) body else "^(?:$body)$"
+            val bounded = if (partial) body else "^(?:$body)$"
+            val pattern = (if (ignoreCase) "(?i)" else "") + bounded
+            val whole = ChatRule(
+                match = if (isRegex) bounded else filter,
+                mode = if (isRegex) RuleMatch.REGEX else if (partial) RuleMatch.CONTAINS else RuleMatch.EXACT,
+                matchCase = !ignoreCase,
+            )
             fun usable(text: Any?): String? =
                 (text as? String)?.takeIf { it.trim().isNotEmpty() && !groupReference.containsMatchIn(it) }
 
             if (rule["hideOriginalMessage"] == true) {
-                filters += ChatFilter(pattern, "")
+                filters += ChatFilter(pattern, "", whole)
             } else {
-                usable(rule["chatMessage"])?.let { filters += ChatFilter(pattern, it) }
+                usable(rule["chatMessage"])?.let { filters += ChatFilter(pattern, it, whole.copy(action = RuleAction.REPLACE, text = it.trim())) }
             }
 
             val announced = asMap(rule["announcementMessage"])?.get("message")
             val usableTitle = usable(announced) ?: continue
             val plain = !isRegex && partial && ignoreCase && filter == filter.trim()
-            alerts += ChatAlert(if (plain) filter else pattern, !plain, usableTitle, rule["customSound"] != null)
+            val sound = rule["customSound"] != null
+            alerts += ChatAlert(
+                if (plain) filter else pattern, !plain, usableTitle, sound,
+                whole.copy(action = RuleAction.ALERT, text = usableTitle.trim(), sound = sound),
+            )
         }
         return ChatRuleSlots(filters, alerts)
     }
@@ -556,6 +570,12 @@ internal object SkyblockerSource : ConfigSource {
             add(r("chatRules", "chat_ruleset.notify_${slot}_title", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.title ?: SKIP }))
             add(r("chatRules", "chat_ruleset.notify_${slot}_sound", { rules, _, _ -> chatRuleSlots(rules).alerts.getOrNull(i)?.sound ?: SKIP }))
         }
+        add(r("chatRules", "chat_ruleset.rules", { rules, _, context -> joinedChatRules(context, gsmChatRules(rules)) }))
+    }
+
+    private fun gsmChatRules(rules: Any?): List<ChatRule> {
+        val slots = chatRuleSlots(rules)
+        return slots.filters.map(ChatFilter::whole) + slots.alerts.map(ChatAlert::whole)
     }
 
     private val standaloneSwitches: List<Pair<String, List<String>>> = listOf(
@@ -607,7 +627,6 @@ internal object SkyblockerSource : ConfigSource {
         "colosseum" to listOf("otherLocations.rift.blobbercystGlow"),
         "zealots_and_nodes" to listOf("otherLocations.end.waypoint"),
         "slayer" to listOf(
-            "slayers.slainTime", "slayers.highlightUnclaimedRewards", "slayers.callMaddox.sendMessageOnFail", "slayers.callMaddox.sendMessageOnKill",
             "slayers.miniBossSpawnAlert", "slayers.endermanSlayer.lazerTimer", "slayers.blazeSlayer.attunementHighlights",
             "slayers.vampireSlayer.enableHolyIceIndicator", "slayers.vampireSlayer.enableSteakStakeIndicator",
         ),
@@ -622,6 +641,25 @@ internal object SkyblockerSource : ConfigSource {
         "experience" to "Experience", "speed" to "Speed", "air" to "Air",
     ).map { (bar, entry) -> joined("statusBars.$bar.enabled", "status_bars.bars[$entry]") }
 
+    private val statusBarNames = listOf("health", "intelligence", "defense", "experience", "speed", "air", "vitality")
+    private val barHexColor = Converters.hexColor(HexOrder.RGBA)
+    private fun barColor(index: Int): Convert = { colors, src, context -> barHexColor(asList(colors)?.getOrNull(index), src, context) }
+    private val hidesEveryBarText: Convert = { _, src, _ ->
+        val shown = statusBarNames.filter { src["statusBars.$it.enabled"] == true }
+        if (shown.isNotEmpty() && shown.all { src["statusBars.$it.text_position"] == "OFF" }) false else SKIP
+    }
+
+    private val statusBarLookRules: List<Rule> = buildList {
+        add(joined("statusBars.vitality.enabled", "status_bars.bars[Vitality]"))
+        for ((bar, setting) in listOf(
+            "health" to "health_color", "intelligence" to "mana_color", "defense" to "defense_color", "vitality" to "vitality_color",
+        )) add(r("statusBars.$bar.colors", "status_bars.$setting", barColor(0)))
+        add(r("statusBars.intelligence.colors", "status_bars.overflow_mana_color", barColor(1)))
+        for (bar in statusBarNames) add(joined("statusBars.$bar.text_position", "status_bars.numbers", hidesEveryBarText))
+    }
+
+    private const val DEFAULT_LEAP_SCALE = 1.2
+
     private val cryptsPlaceholder = Regex("\\[crypts]", RegexOption.IGNORE_CASE)
 
     override val rules: List<Rule> = buildList {
@@ -631,7 +669,9 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.dungeonMap.roomLabelType", "dungeon_map.room_text", Converters.map(mapOf(
             "ROOM_NAME_AND_SECRETS_FOUND" to "name and secrets", "ROOM_NAME" to "name", "SECRETS_FOUND" to "secrets",
         ))))
-        add(r("dungeons.dungeonMap.hideCheckmarks", "dungeon_map.show_checkmarks", Converters.not))
+        add(r("dungeons.dungeonMap.hideCheckmarks", "dungeon_map.show_checkmarks", { hidden, src, _ ->
+            if (hidden is Boolean) src["dungeons.dungeonMap.showRoomLabels"] == false || !hidden else SKIP
+        }).copy(carriesOff = true))
         add(r("dungeons.dungeonMap.showOutline", "dungeon_map.show_border"))
 
         add(r("dungeons.leapOverlay.enableLeapOverlay", "spirit_leap"))
@@ -639,6 +679,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.leapOverlay.enableLeapMessage", "spirit_leap.party_chat"))
         add(r("dungeons.leapOverlay.leapMessage", "spirit_leap.party_message", replacing("[name]", "{name}")))
         add(r("dungeons.leapOverlay.showMap", "spirit_leap.map_leap"))
+        add(r("dungeons.leapOverlay.scale", "spirit_leap.menu_scale", Converters.scale(1.0 / DEFAULT_LEAP_SCALE)))
 
         add(r("dungeons.puzzleSolvers.solveTicTacToe", "dungeon_puzzles.solvers[Tic Tac Toe]"))
         add(r("dungeons.puzzleSolvers.solveThreeWeirdos", "dungeon_puzzles.solvers[Three Weirdos]"))
@@ -695,7 +736,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.secretWaypoints.adaptiveBoxSize", "secret_waypoints.adaptive_box_size"))
         add(r("dungeons.secretWaypoints.waypointType", "secret_waypoints.filled", Converters.map(mapOf(
             "WAYPOINT" to true, "HIGHLIGHT" to true, "OUTLINED_WAYPOINT" to true, "OUTLINED_HIGHLIGHT" to true, "OUTLINE" to false,
-        ))))
+        ))).copy(carriesOff = true))
         for ((from, _) in customWaypointTypes) {
             add(r(from, "dungeon_waypoints", Converters.ifTrue(true), listOf(SECRET_WAYPOINTS)))
             add(r(from, "dungeon_waypoints.shown_types", shownWaypointTypes))
@@ -711,10 +752,10 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.doorHighlight.enableDoorHighlight", "dungeon_highlights.highlights[Wither and Blood Doors]"))
 
         add(r("dungeons.dungeonScore.enableScoreHUD", "dungeon_score"))
-        add(r("dungeons.dungeonScore.enableDungeonScore270Title", "dungeon_score.alert_s"))
+        addAll(scoreAlert(270))
         for (from in scoreMessages) add(r(from, "dungeon_score.party_chat", anyOn(*scoreMessages)))
         add(r("dungeons.dungeonScore.dungeonScore270Message", "dungeon_score.message_s", replacing("[score]", "270")))
-        add(r("dungeons.dungeonScore.enableDungeonScore300Title", "dungeon_score.alert_s_plus"))
+        addAll(scoreAlert(300))
         add(r("dungeons.dungeonScore.dungeonScore300Message", "dungeon_score.message_s_plus", replacing("[score]", "300")))
         for (from in scoreSounds) add(r(from, "dungeon_score.alert_sound", anyOn(*scoreSounds)))
         add(r("dungeons.dungeonScore.enableDungeonCryptsMessage", "crypt_reminder"))
@@ -808,7 +849,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("general.itemTooltip.dungeonQuality", "dungeon_item_helpers.quality_tooltip"))
         add(r("general.itemTooltip.enableMuseumInfo", "museum_overlay.donated_tooltip"))
         add(r("general.shortcuts.enableCommandShortcuts", "command_aliases", allOn("general.shortcuts.enableShortcuts", "general.shortcuts.enableCommandShortcuts")))
-        add(r("general.shortcuts.enableKeyBindingShortcuts", "command_hotkeys", allOn("general.shortcuts.enableShortcuts", "general.shortcuts.enableKeyBindingShortcuts")))
+        add(r(KEY_SHORTCUTS, "command_hotkeys", allOn("general.shortcuts.enableShortcuts", KEY_SHORTCUTS)))
         add(r("general.itemInfoDisplay.itemRarityBackgrounds", "item_rarity"))
         add(r("general.itemInfoDisplay.itemBackgroundOpacity", "item_rarity.opacity", Converters.num))
         add(r("general.wikiLookup.enableWikiLookup", "wiki_lookup"))
@@ -887,15 +928,15 @@ internal object SkyblockerSource : ConfigSource {
         }))
         add(r("uiAndVisuals.itemPickup.enabled", "item_pickup_log", shownByMainConfig("item_pickup")))
         add(r(SLOT_TEXT_MODE, "item_badges", Converters.map(mapOf("ENABLED" to true, "DISABLED" to false))))
-        add(r("uiAndVisuals.slotText.textEnabled.pet_level", "item_badges.pet_level"))
-        add(r("uiAndVisuals.slotText.textEnabled.enchantment_level", "item_badges.book_tier"))
-        add(r("uiAndVisuals.slotText.textEnabled.enchantment_abbreviation", "item_badges.book_initials"))
-        for (from in minionAndCakeTexts) add(r(from, "item_badges.minion_and_cake", unlessAllOff(*minionAndCakeTexts)))
-        for (from in menuLevelTexts) add(r(from, "item_badges.menu_level", unlessAllOff(*menuLevelTexts)))
-        add(r("uiAndVisuals.slotText.textEnabled.hotm_perk_level", "hotm_helper", shownSlotText))
-        add(r("uiAndVisuals.slotText.textEnabled.hotm_perk_level", "hotm_helper.show_levels"))
-        add(r("uiAndVisuals.slotText.textEnabled.hotf_perk_level", "hotf", shownSlotText))
-        add(r("uiAndVisuals.slotText.textEnabled.hotf_perk_level", "hotf.hotf_levels"))
+        add(slotText("item_badges.pet_level", "pet_level"))
+        add(slotText("item_badges.book_tier", "enchantment_level"))
+        add(slotText("item_badges.book_initials", "enchantment_abbreviation"))
+        add(slotText("item_badges.minion_and_cake", "minion_level", "potion_level", "new_year_cake_year"))
+        add(slotText("item_badges.menu_level", "skill_level", "collection"))
+        add(r(SLOT_TEXT_MODE, "hotm_helper", Converters.whenOn(shownSlotText("hotm_perk_level"), true)))
+        add(slotText("hotm_helper.show_levels", "hotm_perk_level"))
+        add(r(SLOT_TEXT_MODE, "hotf", Converters.whenOn(shownSlotText("hotf_perk_level"), true)))
+        add(slotText("hotf.hotf_levels", "hotf_perk_level"))
         add(r("uiAndVisuals.gyroOverlay.gyroOverlayMode", "gyrokinetic_wand", Converters.whenOn(notOff, true)))
         add(r("uiAndVisuals.gyroOverlay.gyroOverlayMode", "gyrokinetic_wand.gyro_preview", notOff))
         add(r("uiAndVisuals.gyroOverlay.gyroOverlayColor", "gyrokinetic_wand.gyro_ready_color", color))
@@ -980,8 +1021,8 @@ internal object SkyblockerSource : ConfigSource {
         add(r("mining.crystalsWaypoints.findInChat", "crystal_hollows.read_chat"))
         add(r("mining.crystalsWaypoints.wishingCompassSolver", "crystal_hollows.wishing_compass"))
         add(r("mining.commissionWaypoints.mode", "commission_waypoints", notOff))
-        add(r("mining.commissionWaypoints.mode", "commission_waypoints.dwarven", Converters.map(mapOf("OFF" to false, "DWARVEN" to true, "GLACITE" to false, "BOTH" to true))))
-        add(r("mining.commissionWaypoints.mode", "commission_waypoints.glacite", Converters.map(mapOf("OFF" to false, "DWARVEN" to false, "GLACITE" to true, "BOTH" to true))))
+        add(r("mining.commissionWaypoints.mode", "commission_waypoints.dwarven", Converters.map(mapOf("OFF" to false, "DWARVEN" to true, "GLACITE" to false, "BOTH" to true))).copy(carriesOff = true))
+        add(r("mining.commissionWaypoints.mode", "commission_waypoints.glacite", Converters.map(mapOf("OFF" to false, "DWARVEN" to false, "GLACITE" to true, "BOTH" to true))).copy(carriesOff = true))
         add(r("mining.commissionWaypoints.showBaseCamp", "commission_waypoints.base_camp"))
         add(r("mining.commissionWaypoints.showEmissary", "commission_waypoints.emissaries"))
         add(r("mining.commissionWaypoints.hideEmissaryOnPigeon", "commission_waypoints.hide_emissaries_with_pigeon"))
@@ -1035,7 +1076,6 @@ internal object SkyblockerSource : ConfigSource {
         add(r("hunting.torrhusMobs.highlightBlueJay", "shard_mob_highlights.mobs[Blue Jay]"))
         addAll(section("hunting.floorDrops.highlightFloorDrops", "shard_labels", "floor_drop_labels"))
 
-        add(r("otherLocations.barn.enableGlowingMushroomHelper", "glowing_mushrooms"))
         add(r("otherLocations.barn.enablePeltAnimalHighlighter", "trapper_helpers"))
         add(r("otherLocations.barn.enablePeltAnimalHighlighter", "trapper_helpers.highlight_animal"))
         add(r("otherLocations.barn.enableCallTrevorMessage", "trapper_helpers.call_trevor"))
@@ -1050,6 +1090,7 @@ internal object SkyblockerSource : ConfigSource {
         add(r("otherLocations.end.enableEnderNodeHelper", "zealots_and_nodes"))
         add(r("otherLocations.end.enableEnderNodeHelper", "zealots_and_nodes.ender_nodes"))
         add(r("otherLocations.end.waypoint", "zealots_and_nodes.protector_waypoint"))
+        add(joined("otherLocations.end.waypoint", "zealots_and_nodes.protector_tracker", Converters.ifTrue(true)))
         add(r("otherLocations.end.hudEnabled", "zealots_and_nodes", shownByMainConfig("hud_end")))
         add(r("otherLocations.end.zealotKillsEnabled", "zealots_and_nodes.zealot_counter", shownByMainConfig("hud_end", "zealot_kills")))
         add(r("otherLocations.end.protectorLocationEnabled", "zealots_and_nodes.protector_tracker", shownByMainConfig("hud_end", "protector_location")))
@@ -1063,10 +1104,10 @@ internal object SkyblockerSource : ConfigSource {
             "slayers.bossSpawnAlert", "slayer.alerts[Spawn and Kill]",
             Converters.whenOn(allOn("slayers.enableHud", "slayers.bossSpawnAlert"), true),
         ))
-        add(r("slayers.slainTime", "slayer.chat_messages[Kill Time]"))
-        add(r("slayers.highlightUnclaimedRewards", "slayer.quest_alerts[Unclaimed Rewards]"))
-        add(r("slayers.callMaddox.sendMessageOnFail", "slayer.chat_messages[Maddox on Fail]"))
-        add(r("slayers.callMaddox.sendMessageOnKill", "slayer.chat_messages[Maddox After Kill]"))
+        add(r("slayers.slainTime", "slayer.chat_messages[Kill Time]", unlessOff("slayers.enableHud")))
+        add(r("slayers.highlightUnclaimedRewards", "slayer.quest_alerts[Unclaimed Rewards]", unlessOff("slayers.enableHud")))
+        add(r("slayers.callMaddox.sendMessageOnFail", "slayer.chat_messages[Maddox on Fail]", unlessOff("slayers.enableHud")))
+        add(r("slayers.callMaddox.sendMessageOnKill", "slayer.chat_messages[Maddox After Kill]", unlessOff("slayers.enableHud")))
         add(r("slayers.hideSlayerMinibossSpawn", "slayer_cleanup.hidden[Miniboss Spawn Messages]", filtered))
         add(r("slayers.blazeSlayer.hideHellionShield", "slayer_cleanup.hidden[Attunement and Hellion Chat]", filtered))
         add(r("slayers.blazeSlayer.muteBlazeSounds", "slayer_cleanup.muted[Blaze]"))
@@ -1102,9 +1143,10 @@ internal object SkyblockerSource : ConfigSource {
         add(r("dungeons.dungeonMap.mapX", "dungeon_map.map_hud", positionFromFields("dungeons.dungeonMap.mapY", "dungeons.dungeonMap.mapScaling", SKYBLOCKER_MAP_PIXELS / GSM_MAP_PIXELS)))
         add(r("dungeons.dungeonScore.scoreX", "dungeon_score.position", positionFromFields("dungeons.dungeonScore.scoreY", "dungeons.dungeonScore.scoreScaling")))
         addAll(hudWidgetRules)
-        addAll(quickNavRules)
+        add(r(QUICK_NAV, "inventory_buttons", Converters.ifTrue(true)))
         addAll(chatRuleRules)
         addAll(statusBarRules)
+        addAll(statusBarLookRules)
     }
 
     private val skyblockerFolderFiles = listOf("waypoints.json", "chat_rules.json")
@@ -1159,7 +1201,9 @@ internal object SkyblockerSource : ConfigSource {
             map != null && "icon_position" in map && "text_position" in map
         }
         if (bars.isEmpty()) return null
-        return bars.associate { (name, bar) -> "statusBars.$name.enabled" to asMap(bar)!!["enabled"] }
+        return buildMap {
+            for ((name, bar) in bars) for (key in listOf("enabled", "colors", "text_position")) put("statusBars.$name.$key", asMap(bar)!![key])
+        }
     }
 
     private val otherFiles: Map<String, (Any?, String) -> Map<String, Any?>?> = mapOf(
@@ -1219,13 +1263,13 @@ internal object SkyblockerSource : ConfigSource {
             val group = asMap(rawGroup)!!
             val points = asList(group["waypoints"]).orEmpty().filter(::isStoredWaypoint).mapNotNull(::asMap)
             val shown = points.filter { it["shouldRender"] != false }
-            val kept = if (shown.isNotEmpty()) shown else points
+            val kept = if (shown.isNotEmpty() && points.size > WaypointGroup.MAX_WAYPOINTS) shown else points
             if (kept.isEmpty()) return@mapNotNull null
-            val colors = kept.map { waypointColor(it["colorComponents"]) }.distinct()
+            val groupColor = shown.ifEmpty { points }.map { waypointColor(it["colorComponents"]) }.distinct().singleOrNull()
             PortableWaypointGroup(
                 name = group["name"].toString(),
                 island = group["island"] as String,
-                color = colors.singleOrNull(),
+                color = groupColor,
                 ordered = group["ordered"] == true,
                 enabled = shown.isNotEmpty(),
                 waypoints = kept.map { point ->
@@ -1236,6 +1280,8 @@ internal object SkyblockerSource : ConfigSource {
                         y = finiteNumber(pos[1])!!,
                         z = finiteNumber(pos[2])!!,
                         name = name,
+                        color = waypointColor(point["colorComponents"])?.takeIf { it != groupColor },
+                        enabled = shown.isEmpty() || point["shouldRender"] != false,
                     )
                 },
             )
@@ -1255,5 +1301,18 @@ internal object SkyblockerSource : ConfigSource {
         shortcuts = storedShortcuts(values["shortcuts.commands"]),
         hotkeys = storedHotkeys(values["shortcuts.keyBindings"]),
         waypointGroups = storedWaypointGroups(values["waypointGroups"]),
+        inventoryButtons = quickNavButtons(values),
     )
+
+    override fun leftOut(values: SourceValues, context: ConversionContext): List<Pair<String, String>> {
+        val bindings = asMap(values["shortcuts.keyBindings"]).orEmpty()
+        val used = bindings.count { (key, command) -> key != "key.keyboard.unknown" && isCommand(command) }
+        return listOfNotNull(
+            entriesLeftOut(KEY_SHORTCUTS, "shortcuts.keyBindings", used, storedHotkeys(bindings).size, "gsm hotkeys use one key")
+                .takeIf { values["general.shortcuts.enableShortcuts"] == true && values[KEY_SHORTCUTS] == true },
+            chatRulesLeftOut("chatRules", context, gsmChatRules(values["chatRules"])),
+            entriesLeftOut(QUICK_NAV, QUICK_NAV, quickNavCommands(values).size, quickNavButtons(values).size, "gsm buttons run a command")
+                .takeIf { values[QUICK_NAV] == true },
+        )
+    }
 }

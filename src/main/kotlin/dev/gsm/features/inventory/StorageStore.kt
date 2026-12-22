@@ -13,8 +13,12 @@ import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.JsonFiles
+import dev.gsm.util.SortedMapStore
+import dev.gsm.util.cleanText
+import dev.gsm.util.panelBounds
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -45,7 +49,8 @@ internal data class StoragePage(val kind: Kind, val number: Int) {
     }
 
     val label: String get() = "${kind.label} $number"
-    val fileName: String get() = "${kind.fileKey}_$number.json"
+    val key: String get() = "${kind.fileKey}_$number"
+    val fileName: String get() = "$key.json"
     val menuSlot: Int get() = kind.firstMenuSlot + number - 1
     val command: String get() = "${kind.command} $number"
 
@@ -61,6 +66,7 @@ internal data class StoragePage(val kind: Kind, val number: Int) {
     companion object {
         const val STORAGE_TITLE = "Storage"
         const val NAVIGATION_SLOTS = 9
+        const val MAX_NAME_LENGTH = 24
         private val enderChestTitle = Regex("""^Ender Chest.*\((\d+)/\d+\)$""", RegexOption.IGNORE_CASE)
         private val backpackTitle = Regex("""^.*Backpack.*\(Slot #(\d+)\)$""", RegexOption.IGNORE_CASE)
 
@@ -72,6 +78,9 @@ internal data class StoragePage(val kind: Kind, val number: Int) {
             backpackTitle.matchEntire(clean)?.let { return page(Kind.BACKPACK, it) }
             return null
         }
+
+        fun cleanName(name: String): String? =
+            cleanText(name).filterNot { it == '§' || it.isISOControl() }.take(MAX_NAME_LENGTH).trim().ifEmpty { null }
 
         fun isStorageMenu(title: String): Boolean = stripFormatting(title).trim() == STORAGE_TITLE
 
@@ -135,6 +144,7 @@ internal object StorageStore {
     }
     private val profiles = StorageProfileSelector(keepChatPinOnWorldChange = true)
     private val cachedPages = HashMap<StoragePage, CachedPage>()
+    private val pageNames = HashMap<StoragePage, String>()
     private var profileName: String? = null
     private var profile: Profile? = null
     private var cleared = false
@@ -177,6 +187,7 @@ internal object StorageStore {
         profile = null
         cleared = false
         cachedPages.clear()
+        pageNames.clear()
         profileVersion++
         version++
         ContainerPreview.clearCompactors()
@@ -194,10 +205,12 @@ internal object StorageStore {
         profile = target
         worker.execute {
             try {
+                val names = loadNames(target)
                 val loaded = target.load().mapValues { (page, stored) -> decode(page, stored, ops) }
                 client.execute {
-                    if (profile === target && !cleared) {
-                        loaded.forEach(cachedPages::putIfAbsent)
+                    if (profile === target) {
+                        names.forEach(pageNames::putIfAbsent)
+                        if (!cleared) loaded.forEach(cachedPages::putIfAbsent)
                         version++
                     }
                 }
@@ -207,6 +220,35 @@ internal object StorageStore {
             }
         }
         return true
+    }
+
+    private fun loadNames(target: Profile): Map<StoragePage, String> = try {
+        target.loadNames()
+    } catch (error: Exception) {
+        if (error !is IOException && error !is SecurityException && error !is IllegalArgumentException) throw error
+        logger.warn("Could not read storage page names", error)
+        emptyMap()
+    }
+
+    fun name(page: StoragePage): String? = pageNames[page]
+
+    fun title(page: StoragePage): String = pageNames[page] ?: page.label.lowercase()
+
+    fun rename(page: StoragePage, text: String, editedProfile: Int) {
+        if (editedProfile != profileVersion || !prepare()) return
+        val target = profile ?: return
+        val name = StoragePage.cleanName(text)
+        if (name == pageNames[page]) return
+        if (name == null) pageNames -= page else pageNames[page] = name
+        version++
+        worker.execute {
+            try {
+                target.rename(page, name)
+            } catch (error: Exception) {
+                if (error !is IOException && error !is SecurityException) throw error
+                logger.warn("Could not save the name of {}", page.label, error)
+            }
+        }
     }
 
     private fun decode(page: StoragePage, stored: StoredStoragePage, ops: RegistryOps<GsonElement>): CachedPage {
@@ -293,8 +335,23 @@ internal object StorageStore {
             this({ paths.profileDir(uuid.toString(), name, "storage") })
 
         private val directory by lazy(resolveDirectory)
+        private val nameStore by lazy { SortedMapStore(directory.resolve("names.json"), "gsm-storage-", String.serializer(), Map<String, String>::isEmpty) }
+        private var names = emptyMap<String, String>()
         private val unreadablePages = mutableMapOf<StoragePage, Exception>()
         private var loaded = false
+
+        fun loadNames(): Map<StoragePage, String> {
+            names = nameStore.load()
+            return buildMap {
+                for (page in StoragePage.all) names[page.key]?.let(StoragePage::cleanName)?.let { put(page, it) }
+            }
+        }
+
+        fun rename(page: StoragePage, name: String?) {
+            val next = if (name == null) names - page.key else names + (page.key to name)
+            nameStore.save(next)
+            names = next
+        }
 
         fun load(): Map<StoragePage, StoredStoragePage> = buildMap {
             val directory = directory
@@ -354,6 +411,8 @@ internal object StorageLayout {
 
         fun contains(px: Int, py: Int): Boolean = px >= x && px < x + PANEL_WIDTH && py >= y && py < y + height
 
+        fun headerContains(px: Int, py: Int): Boolean = contains(px, py) && py < gridY
+
         fun slotAt(px: Int, py: Int): Int? {
             if (px < gridX || py < gridY) return null
             val column = (px - gridX) / CELL
@@ -366,6 +425,32 @@ internal object StorageLayout {
 
     data class Cell(val x: Int, val y: Int) {
         fun contains(px: Int, py: Int): Boolean = px in x until x + CELL && py in y until y + CELL
+    }
+
+    data class Viewport(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        val height: Int get() = bottom - top
+
+        fun contains(x: Int, y: Int): Boolean = x in left until right && y in top until bottom
+
+        fun scrollbar(contentHeight: Int): Scrollbar? =
+            if (height <= 0 || contentHeight <= height) null else Scrollbar(right + 2, top, height, contentHeight)
+    }
+
+    class ScrollbarGrab {
+        private var anchor: Int? = null
+
+        fun press(bar: Scrollbar, y: Int, scroll: Int): Int {
+            val offset = y - bar.thumbTop(scroll)
+            val grabbed = if (offset in 0 until bar.thumbHeight) offset else bar.thumbHeight / 2
+            anchor = grabbed
+            return bar.scrollAt(y, grabbed)
+        }
+
+        fun drag(bar: Scrollbar?, y: Int): Int? = anchor?.let { bar?.scrollAt(y, it) }
+
+        fun release() {
+            anchor = null
+        }
     }
 
     data class Scrollbar(val x: Int, val top: Int, val height: Int, val contentHeight: Int) {
@@ -403,6 +488,18 @@ internal object StorageLayout {
         val bottom = screenHeight - SCREEN_EDGE
         if (searchBar == null || searchBar.y + searchBar.height / 2 < screenHeight / 2f) return bottom
         return minOf(bottom, floor(searchBar.y).toInt() - GAP)
+    }
+
+    fun cornerButton(screenWidth: Int, screenHeight: Int, width: Int, height: Int, searchBar: HudRect?): ContainerPanelBounds {
+        val corner = ContainerPanelBounds(screenWidth - SCREEN_EDGE - width, screenHeight - SCREEN_EDGE - height, width, height)
+        val bar = searchBar?.panelBounds() ?: return corner
+        return if (bar.intersects(corner)) corner.copy(y = bar.y - GAP - height) else corner
+    }
+
+    fun viewport(screenWidth: Int, columns: Int, top: Int, bottom: Int): Viewport {
+        val width = columns * (PANEL_WIDTH + GAP) - GAP
+        val left = (screenWidth - width) / 2
+        return Viewport(left, top, left + width, bottom.coerceAtLeast(top))
     }
 
     fun columns(availableWidth: Int, maxColumns: Int): Int =

@@ -85,7 +85,7 @@ private fun setupNoun(section: PortableSetup, count: Int): String = when (sectio
 internal fun formatScanWarnings(snapshot: ImportScanSnapshot): List<String> = buildList {
     addAll(snapshot.errors)
     if (snapshot.skippedLarge > 0) {
-        add("skipped ${snapshot.skippedLarge} ${if (snapshot.skippedLarge == 1) "file" else "files"} over 2 MB")
+        add("skipped ${snapshot.skippedLarge} ${if (snapshot.skippedLarge == 1) "file" else "files"} over ${ConfigImportScanner.MAX_FILE_BYTES / (1024 * 1024)} MB")
     }
     if (snapshot.skippedLimit) {
         add("scan limit reached, some files were skipped")
@@ -773,16 +773,15 @@ internal class ConfigImportScreen(
             }
             y = summaryBox.bottom + 14f
 
-            draw.text("Before You Import", left + 2f, y + SECTION_HEAD_H / 2f, UiTheme.secondary, UiTheme.smallSize, width, strong = true)
-            y += SECTION_HEAD_H + 6f
-            for (line in EXPLANATION_LINES) {
-                draw.text(line, left + 4f, y + 7f, UiTheme.muted, 11f, width - 8f)
-                y += 16f
-            }
-
             val result = applySummary
-            if (result != null) {
-                y += 10f
+            if (result == null) {
+                draw.text("Before You Import", left + 2f, y + SECTION_HEAD_H / 2f, UiTheme.secondary, UiTheme.smallSize, width, strong = true)
+                y += SECTION_HEAD_H + 6f
+                for (line in EXPLANATION_LINES) {
+                    draw.text(line, left + 4f, y + 7f, UiTheme.muted, 11f, width - 8f)
+                    y += 16f
+                }
+            } else {
                 val clash = formatClashSummary(result)
                 val scheduled = formatScheduledSwitches(result)
                 val lines = buildList {
@@ -895,13 +894,14 @@ internal class ConfigImportScreen(
     private fun rightContentHeight(preview: FilteredImport, plannedCount: Int): Float {
         var h = SECTION_HEAD_H + 6f + ImportPart.entries.size * PART_ROW_H + 10f + 8f + OLD_MOD_CARD_H + 14f
         h += SECTION_HEAD_H + 6f + 14f + buildSummaryLines(preview, plannedCount).size * 16f + 14f
-        h += SECTION_HEAD_H + 6f + EXPLANATION_LINES.size * 16f
         val result = applySummary
-        if (result != null) {
+        if (result == null) {
+            h += SECTION_HEAD_H + 6f + EXPLANATION_LINES.size * 16f
+        } else {
             val rows = result.summaryLines().size + 1 +
                 (if (formatClashSummary(result) != null) 1 else 0) +
                 (if (formatScheduledSwitches(result) != null) 1 else 0)
-            h += 10f + 14f + rows * 16f
+            h += 14f + rows * 16f
         }
         if (errorMessage != null) h += 10f + 34f
         return h

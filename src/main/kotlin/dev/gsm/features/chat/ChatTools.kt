@@ -17,6 +17,7 @@ import dev.gsm.util.InputUtil
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.ChatFormatting
@@ -38,6 +39,7 @@ internal object ChatTools : Feature(
     "chat_tools", "Chat Tools", "copy, peek, scroll, search, timestamps, fade in and image previews", Category.CHAT,
 ) {
     private val copyOnRightClick = group("Copy") { toggle("copy_right_click", "Right Click to Copy", true) }
+        .describedAs("hold shift while copying to keep color codes")
     private val copyOnCtrlClick = group("Copy") { toggle("copy_ctrl_click", "Ctrl+Click to Copy", true) }
     private val copyKey = group("Copy") { keybind("copy_key", "Copy Hovered Message Key") }
     val peekKey = group("Peek") { keybind("peek_key", "Peek Chat Key") }
@@ -52,6 +54,8 @@ internal object ChatTools : Feature(
     private val timestampSeconds = group("Timestamps") { toggle("timestamp_seconds", "Show Seconds", visibleWhen = timestamps::value) }
     private val historyLines = group("History") { slider("history_lines", "Chat History Lines", VANILLA_HISTORY.toDouble(), 100.0..2000.0) }
     private val keepOnDisconnect = group("History") { toggle("keep_on_disconnect", "Keep Chat When You Leave a Server") }
+    private val keepSent = group("History") { toggle("keep_sent_messages", "Keep Sent Messages After Restart") }
+        .describedAs("up arrow history per account, logins and codes are left out")
     private val fadeIn = group("Fade In") { toggle("fade_in", "Fade In New Messages") }
     private val fadeTime = group("Fade In") { slider("fade_time", "Fade Time (ms)", 200.0, 50.0..1000.0, fadeIn::value) }
     private val imagePreview = group("Image Preview") {
@@ -64,9 +68,9 @@ internal object ChatTools : Feature(
     internal val history = ChatHistory(HISTORY_SIZE)
     private val fadeClock = ChatFadeClock()
     private val recentStacker = RecentChatStacker<GuiMessage>(STACK_WINDOW_MS, STACK_SEARCH_DEPTH)
-    private val rawText = WeakHashMap<Component, String>()
-    private var peekKeyName = ""
-    private var peekKeyCode = InputConstants.UNKNOWN.value
+    private val originals = WeakHashMap<Component, Original>()
+
+    private class Original(val plain: String, val message: Component)
 
     init {
         action("open_search", "Open Chat Search") { openSearch() }
@@ -80,13 +84,17 @@ internal object ChatTools : Feature(
                     val y = client.mouseHandler.getScaledYPos(window)
                     if (copyAt(x, y, window.guiScaledHeight)) event.consumeWithText()
                 }
-                screen == null && InputUtil.matchesKey(searchKey.value, event.key) -> {
+                screen == null && !event.consumed && InputUtil.matchesKey(searchKey.value, event.key) -> {
                     openSearch()
                     event.consume()
                 }
             }
         }
-        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { event -> ChatScroll.tick(event.client) }
+        GsmMod.events.subscribe<ClientTickEvent>(enabledCheck = { enabled }) { event ->
+            ChatScroll.tick(event.client)
+            SentMessages.sync()
+        }
+        ClientLifecycleEvents.CLIENT_STARTED.register { client -> SentMessages.launched(client.gui.hud.chat) }
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             if (screen !is ChatScreen) return@register
             ScreenEvents.afterExtract(screen).register { _, graphics, mouseX, mouseY, _ ->
@@ -109,6 +117,7 @@ internal object ChatTools : Feature(
         fadeClock.clear()
         ChatImagePreview.clear()
         ChatScroll.endPeekScroll(Minecraft.getInstance())
+        SentMessages.sync()
     }
 
     @GsmCommand
@@ -126,7 +135,8 @@ internal object ChatTools : Feature(
     fun decorate(chat: ChatComponentAccess, contents: Component): Component {
         val plain = contents.string
         val clean = stripFormatting(plain)
-        var restyled = restyle(contents, clean)
+        val mentioned = ChatRules.mention(clean)
+        var restyled = restyle(contents, clean, mentioned)
         if (GsmMod.events.hasSubscribers<ChatDecorateEvent>()) {
             val event = ChatDecorateEvent(clean, restyled)
             GsmMod.events.post(event)
@@ -135,13 +145,13 @@ internal object ChatTools : Feature(
         if (enabled) history.add(LocalTime.now(), restyled)
         ChatLogs.record(restyled)
         val shown = stackAndStamp(chat, restyled, plain)
-        if (shown !== contents) rawText[shown] = plain
+        if (shown !== contents) originals[shown] = Original(plain, contents)
+        if (mentioned.isNotEmpty()) ChatRules.tint(shown)
         ChatTabs.onMessage(plain, shown)
         return shown
     }
 
-    private fun restyle(contents: Component, clean: String): Component {
-        val highlights = ChatRules.mention(clean)
+    private fun restyle(contents: Component, clean: String, highlights: List<IntRange>): Component {
         val edits = PlayerChatFormat.edits(clean)
         if (highlights.isEmpty() && edits.isEmpty()) return contents
         val line = StyledLine.of(contents)
@@ -160,7 +170,7 @@ internal object ChatTools : Feature(
         var shown = contents
         if (stacking) {
             val all = chat.`gsm$getAllMessages`()
-            val match = recentStacker.next(plain, nowMs(), all)
+            val match = recentStacker.next(plain, nowMs(), all, ChatFilter.stacksConsecutiveOnly)
             if (match != null) {
                 all.removeAt(match.index)
                 chat.`gsm$refreshTrimmedMessages`()
@@ -196,7 +206,7 @@ internal object ChatTools : Feature(
             val counted = withCount(entry.message, count)
             val shown = if (enabled && timestamps.value) stamped(time, counted) else counted
             if (enabled) history.addOldest(time, entry.message)
-            rawText[shown] = entry.plain
+            if (shown !== entry.message) originals[shown] = Original(entry.plain, entry.message)
             GuiMessage(RESTORED_ADDED_TIME, shown, null, GuiMessageSource.SYSTEM_SERVER, null)
         }
         val all = chat.`gsm$getAllMessages`()
@@ -222,6 +232,8 @@ internal object ChatTools : Feature(
         if (enabled && fadeIn.value) fadeClock.added(message, nowMs(), fadeTime.value.toLong())
     }
 
+    fun keepsSentMessages(): Boolean = enabled && keepSent.value
+
     @JvmStatic
     fun fadeAlpha(alpha: Float, message: GuiMessage): Float {
         if (!enabled || !fadeIn.value) return alpha
@@ -231,35 +243,13 @@ internal object ChatTools : Feature(
     @JvmStatic
     fun peeking(): Boolean {
         if (!enabled || peekKey.value.isEmpty()) return false
-        val client = Minecraft.getInstance()
-        if (client.gui.screen() != null) return false
-        if (peekKeyName != peekKey.value) {
-            peekKeyName = peekKey.value
-            peekKeyCode = keyboardCode(peekKeyName)
-        }
-        if (peekKeyCode == InputConstants.UNKNOWN.value) return false
-        //? if >=26.3 {
-        /*return InputConstants.isKeyDown(peekKeyCode)
-        *///?} else {
-        return InputConstants.isKeyDown(client.window, peekKeyCode)
-        //?}
-    }
-
-    private fun keyboardCode(name: String): Int = try {
-        val key = InputConstants.getKey(name)
-        //? if >=26.3 {
-        /*val keyboard = InputConstants.Type.KEYBOARD
-        *///?} else {
-        val keyboard = InputConstants.Type.KEYSYM
-        //?}
-        if (key.type == keyboard) key.value else InputConstants.UNKNOWN.value
-    } catch (_: IllegalArgumentException) {
-        InputConstants.UNKNOWN.value
+        if (Minecraft.getInstance().gui.screen() != null) return false
+        return InputUtil.isHeld(peekKey.value)
     }
 
     private fun copyAt(mouseX: Double, mouseY: Double, guiHeight: Int): Boolean {
         val line = lineAt(mouseX, mouseY, guiHeight) ?: return false
-        copy(originalText(line.parent()))
+        copy(originalMessage(line.parent()))
         return true
     }
 
@@ -270,16 +260,20 @@ internal object ChatTools : Feature(
         val options = client.options
         val index = ChatLineLocator.lineIndex(
             mouseX, mouseY, guiHeight, options.chatScale().get(), options.chatLineSpacing().get(),
-            ChatComponent.getWidth(options.chatWidth().get()), chat.linesPerPage,
+            ChatComponent.getWidth(options.chatWidth().get()), chat.linesPerPage, ChatScroll.fraction(),
         ) ?: return null
-        return access.`gsm$getTrimmedMessages`().getOrNull(index + access.`gsm$getChatScrollbarPos`())
+        return access.`gsm$getTrimmedMessages`().getOrNull(index + ChatScroll.renderedLine(access.`gsm$getChatScrollbarPos`()))
     }
 
-    internal fun originalText(message: GuiMessage): String = rawText[message.content()] ?: message.content().string
+    internal fun originalText(message: GuiMessage): String = originals[message.content()]?.plain ?: message.content().string
 
-    internal fun copy(text: String) {
-        Minecraft.getInstance().keyboardHandler.clipboard = text
-        PopupManager.toast("copied message", text.take(COPY_PREVIEW_LENGTH), tag = "chat_tools:copy")
+    internal fun originalMessage(message: GuiMessage): Component = originals[message.content()]?.message ?: message.content()
+
+    internal fun copy(message: Component) {
+        val client = Minecraft.getInstance()
+        val line = StyledLine.of(message)
+        client.keyboardHandler.clipboard = if (client.hasShiftDown()) line.toColorCodes() else line.text
+        PopupManager.toast("copied message", line.text.take(COPY_PREVIEW_LENGTH), tag = "chat_tools:copy")
     }
 
     private fun timestampFormatter(): DateTimeFormatter {
@@ -299,7 +293,7 @@ internal object ChatTools : Feature(
     private const val RESTORED_ADDED_TIME = Int.MIN_VALUE / 2
     const val VANILLA_HISTORY = 100
     private const val STACK_WINDOW_MS = 60_000L
-    private const val STACK_SEARCH_DEPTH = 10
+    private const val STACK_SEARCH_DEPTH = 50
     private const val COPY_PREVIEW_LENGTH = 60
 }
 
@@ -313,6 +307,7 @@ internal object ChatLineLocator {
 
     fun lineIndex(
         mouseX: Double, mouseY: Double, guiHeight: Int, scale: Double, lineSpacing: Double, chatWidth: Int, linesPerPage: Int,
+        scrolledPart: Double = 0.0,
     ): Int? {
         if (scale <= 0.0) return null
         val entryHeight = entryHeight(lineSpacing)
@@ -323,8 +318,8 @@ internal object ChatLineLocator {
         if (x < -LEFT_PADDING || x > maxWidth + RIGHT_PADDING) return null
         val y = mouseY / scale
         if (y >= chatBottom) return null
-        val index = floor((chatBottom - y) / entryHeight).toInt()
-        return index.takeIf { it in 0 until linesPerPage }
+        val row = (chatBottom - y) / entryHeight
+        return if (row < linesPerPage) floor(row + scrolledPart).toInt() else null
     }
 }
 
@@ -356,13 +351,17 @@ internal class ChatFadeClock {
     }
 }
 
+private val separatorLine = Regex("""[\s\-=_~▬─━═]*""")
+
+internal fun isChatSeparator(plain: String): Boolean = separatorLine.matches(stripFormatting(plain))
+
 internal class ChatStacker(private val windowMs: Long) {
     private var previous: String? = null
     private var previousAt = 0L
     private var count = 0
 
     fun next(plain: String, now: Long, previousStillLatest: Boolean): Int {
-        count = if (plain == previous && previousStillLatest && now - previousAt <= windowMs && plain.isNotBlank()) count + 1 else 1
+        count = if (plain == previous && previousStillLatest && now - previousAt <= windowMs && !isChatSeparator(plain)) count + 1 else 1
         previous = plain
         previousAt = now
         return count
@@ -387,7 +386,7 @@ internal class ChatStacker(private val windowMs: Long) {
     }
 }
 
-internal class RecentChatStacker<T : Any>(private val windowMs: Long, private val maxRecent: Int = 10) {
+internal class RecentChatStacker<T : Any>(private val windowMs: Long, private val maxRecent: Int) {
     data class Match(val index: Int, val count: Int)
 
     private class Entry<T : Any>(val plain: String, val atMs: Long, val count: Int, var token: T? = null)
@@ -395,9 +394,9 @@ internal class RecentChatStacker<T : Any>(private val windowMs: Long, private va
     private val recent = ArrayDeque<Entry<T>>()
     private var pending: Entry<T>? = null
 
-    fun next(plain: String, now: Long, messages: List<T>): Match? {
+    fun next(plain: String, now: Long, messages: List<T>, consecutiveOnly: Boolean = false): Match? {
         pending = null
-        if (plain.isBlank()) return null
+        if (isChatSeparator(plain)) return null
         val limit = minOf(messages.size, maxRecent)
         var matchedEntry: Entry<T>? = null
         var matchedIndex = -1
@@ -414,7 +413,7 @@ internal class RecentChatStacker<T : Any>(private val windowMs: Long, private va
                 iterator.remove()
                 continue
             }
-            if (matchedEntry == null && entry.plain == plain) {
+            if (matchedEntry == null && entry.plain == plain && (index == 0 || !consecutiveOnly)) {
                 matchedEntry = entry
                 matchedIndex = index
             }

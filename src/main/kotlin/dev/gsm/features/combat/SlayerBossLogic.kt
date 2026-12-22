@@ -304,9 +304,9 @@ internal object SlayerBossLogic {
     data class Notice(val style: NoticeStyle, val title: String, val subtitle: String, val tag: String)
 
     fun notice(update: FightUpdate): Notice = when (update) {
-        is FightUpdate.Spawned -> Notice(NoticeStyle.BANNER, "Slayer Spawned", update.name, "slayer_spawn")
+        is FightUpdate.Spawned -> Notice(NoticeStyle.BANNER, "Slayer spawned", update.name, "slayer_spawn")
         is FightUpdate.Slain ->
-            Notice(NoticeStyle.TOAST, "Boss Slain", "TTK: ${formatSecondsTenths(update.ttkMs)}", "slayer_slain")
+            Notice(NoticeStyle.TOAST, "Boss slain", "ttk ${formatSecondsTenths(update.ttkMs)}", "slayer_slain")
     }
 
     class Fight {

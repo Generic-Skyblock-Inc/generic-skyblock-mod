@@ -12,6 +12,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.CustomDataAccess
+import dev.gsm.ui.GsmUiInit
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.InputUtil
 import dev.gsm.util.stripFormatting
@@ -83,7 +84,9 @@ internal object ItemCustomization : Feature(
                 return@executes 0
             }
             val held = stack.copy()
-            context.source.client.schedule { context.source.client.gui.setScreen(ItemCustomizationScreen(null, checkNotNull(uuid(held)), held)) }
+            context.source.client.schedule {
+                GsmUiInit.openWhenSkijaReady { it.gui.setScreen(ItemCustomizationScreen(null, checkNotNull(uuid(held)), held)) }
+            }
             1
         }
 
@@ -106,8 +109,10 @@ internal object ItemCustomization : Feature(
         val parent = if (screen is InventoryScreen) InventoryScreen(player) else null
         client.schedule {
             if (client.gui.screen() !== screen || !screen.menu.carried.isEmpty) return@schedule
-            screen.onClose()
-            client.gui.setScreen(ItemCustomizationScreen(parent, checkNotNull(uuid(target)), target))
+            GsmUiInit.openWhenSkijaReady {
+                screen.onClose()
+                it.gui.setScreen(ItemCustomizationScreen(parent, checkNotNull(uuid(target)), target))
+            }
         }
         return true
     }

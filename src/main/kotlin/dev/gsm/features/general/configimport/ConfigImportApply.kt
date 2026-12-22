@@ -3,6 +3,7 @@ package dev.gsm.features.general.configimport
 import dev.gsm.command.ShortcutRegistry
 import dev.gsm.core.config.SettingKind
 import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.features.moves.chatRuleSlotSettings
 import dev.gsm.features.settings.ConfigShare
 import dev.gsm.features.settings.ConfigShareStore
 import dev.gsm.features.general.HotkeyCodec
@@ -67,6 +68,7 @@ internal data class FilteredImport(
     val unmappedCount: Int,
     val problems: List<RuleProblem>,
     val oldModSwitches: PendingSwitchWork? = null,
+    val oldModSwitchesWithoutButtons: PendingSwitchWork? = null,
 ) {
     val isEmpty: Boolean
         get() = share.config.isEmpty() && share.setups.isEmpty()
@@ -246,7 +248,9 @@ internal object ConfigImportLogic {
         for ((featureId, element) in raw.config) {
             val record = element as? JsonObject ?: continue
             val next = LinkedHashMap<String, JsonElement>()
+            val hasRuleList = featureId == "chat_ruleset" && "rules" in record
             for ((key, value) in record) {
+                if (hasRuleList && key in chatRuleSlotSettings) continue
                 if (key == "enabled") {
                     if (wantSettings && featureId in ruleEnabledFeatures) next[key] = value
                 } else {
@@ -277,7 +281,10 @@ internal object ConfigImportLogic {
             waypointGroupCount = if (PortableSetup.WAYPOINT_GROUPS in selectedSetups) raw.builtSetups.waypointGroups.size else 0,
             unmappedCount = raw.unmapped.size,
             problems = raw.problems,
-            oldModSwitches = OldModSwitchPlanner.selectedSwitches(switchPlans, selection, raw, registry),
+            oldModSwitches = OldModSwitchPlanner.selectedSwitches(
+                switchPlans, selection, raw, registry, keepsOldButtons = raw.builtSetups.summary.any { it.section == PortableSetup.INVENTORY_BUTTONS && it.dropped > 0 },
+            ),
+            oldModSwitchesWithoutButtons = OldModSwitchPlanner.selectedSwitches(switchPlans, selection, raw, registry, keepsOldButtons = true),
         )
     }
 
@@ -296,10 +303,9 @@ internal object ConfigImportLogic {
         if (prepared.isEmpty) {
             return ImportApplySummary(mods, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, emptySet(), 0)
         }
-        val pendingWork = prepared.oldModSwitches.takeIf { selection.turnOffOldMods }
-        val pendingUpdater: ((String?) -> String?)? = pendingWork?.let { incoming ->
-            { existing -> OldModSwitchApplier.encode(OldModSwitchPlanner.mergePendingWork(existing, incoming)) }
-        }
+        var pendingWork = prepared.oldModSwitches.takeIf { selection.turnOffOldMods }
+        fun withPendingWork(existing: String?): String? =
+            pendingWork?.let { OldModSwitchApplier.encode(OldModSwitchPlanner.mergePendingWork(existing, it)) } ?: existing
         var shortcutsAdded = 0
         var shortcutsSkipped = 0
         var hotkeysAdded = 0
@@ -325,7 +331,7 @@ internal object ConfigImportLogic {
                                 shortcutsAdded++
                             }
                         }
-                        if (merged.isEmpty()) JsonNull else JsonObject(merged.toSortedMap().mapValues { JsonPrimitive(it.value) })
+                        if (merged.isEmpty()) JsonNull else ShortcutRegistry.encodeAliases(merged)
                     }
                     PortableSetup.HOTKEYS -> {
                         val existing = existingText?.let(HotkeyCodec::decode).orEmpty()
@@ -353,6 +359,7 @@ internal object ConfigImportLogic {
                                 existing.any { it.anchor == button.anchor && it.x == button.x && it.y == button.y } ||
                                 button in existing
                             if (clashes) {
+                                if (button !in existing) pendingWork = prepared.oldModSwitchesWithoutButtons.takeIf { selection.turnOffOldMods }
                                 buttonsSkipped++
                             } else {
                                 merged += button
@@ -382,7 +389,7 @@ internal object ConfigImportLogic {
             },
             beforeApply = beforeApply,
             undoSession = undoSession,
-            pendingSwitches = pendingUpdater,
+            pendingSwitches = if (pendingWork == null) null else ::withPendingWork,
         )
 
         return ImportApplySummary(

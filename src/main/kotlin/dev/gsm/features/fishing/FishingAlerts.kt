@@ -182,7 +182,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
             }
         }
         if (on(FishingAlert.OUT_OF_AIR) && GsmMod.skyBlock.island in AIR_ISLANDS && airWatch.update(player.airSupply, player.maxAirSupply)) {
-            ClientFeedback.sendTitle("out of air soon", "", ChatFormatting.RED)
+            ClientFeedback.sendTitle("Out of air soon", "", ChatFormatting.RED)
             ClientFeedback.playSound(SoundEvents.PLAYER_HURT_DROWN)
         }
         if (on(FishingAlert.NESSIE) && GsmMod.skyBlock.island == SkyBlockIsland.GALATEA && fishedRecently(now)) watchNessie(level, player, now)
@@ -243,7 +243,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
             if (!sniffer.isAlive || !player.hasLineOfSight(sniffer)) continue
             val destination = NessieRoutes.destination(sniffer.x, sniffer.y, sniffer.z)
             if (nessieWatch.arrived(id, destination, now)) {
-                ClientFeedback.sendTitle("nessie", "going to $destination", ChatFormatting.AQUA)
+                ClientFeedback.sendTitle("Nessie", "going to $destination", ChatFormatting.AQUA)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
                 ClientFeedback.sendClientMessage("nessie is swimming to the $destination cave")
             }
@@ -286,7 +286,7 @@ internal object FishingAlerts : Feature("fishing_alerts", "Fishing Alerts", "fis
     }.value
 
     private fun alert(title: String, subtitle: String = "", color: ChatFormatting = ChatFormatting.YELLOW) {
-        ClientFeedback.sendTitle(title, subtitle, color)
+        ClientFeedback.sendTitle(title.replaceFirstChar(Char::uppercaseChar), subtitle, color)
         ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
     }
 

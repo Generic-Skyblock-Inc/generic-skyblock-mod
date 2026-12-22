@@ -108,7 +108,7 @@ internal object FishingSpots : Feature(
         val now = nowMs()
         val goneWormholes = wormholes.expireAndReportGone(now, player.position())
         if (wormholeGone.value && goneWormholes.isNotEmpty()) {
-            ClientFeedback.sendTitle("wormhole gone", "", ChatFormatting.YELLOW, stay = 20)
+            ClientFeedback.sendTitle("Wormhole gone", "", ChatFormatting.YELLOW, stay = 20)
             ClientFeedback.sendClientMessage("wormhole expired nearby")
         }
         shownWormholes = wormholes.visible(now)
@@ -140,7 +140,7 @@ internal object FishingSpots : Feature(
         val pos = BlockPos.containing(block)
         when (change) {
             is HotspotTracker.Change.Found -> if (hotspotFound.value) {
-                ClientFeedback.sendTitle("hotspot", hotspot.buff.stat, ChatFormatting.AQUA)
+                ClientFeedback.sendTitle("Hotspot", hotspot.buff.stat, ChatFormatting.AQUA)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
                 ClientFeedback.prefillChat(
                     "hotspot: ${hotspot.buff.toString().lowercase()} at ${ChatMessageFormat.coords(pos.x, pos.y, pos.z)}, click to share",
@@ -148,7 +148,7 @@ internal object FishingSpots : Feature(
                 )
             }
             is HotspotTracker.Change.Gone -> if (hotspotGone.value) {
-                ClientFeedback.sendTitle("hotspot gone", "", ChatFormatting.YELLOW, stay = 20)
+                ClientFeedback.sendTitle("Hotspot gone", "", ChatFormatting.YELLOW, stay = 20)
                 ClientFeedback.sendClientMessage("hotspot gone: ${hotspot.buff.toString().lowercase()}")
             }
         }

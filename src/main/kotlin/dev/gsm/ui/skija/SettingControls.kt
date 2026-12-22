@@ -15,6 +15,7 @@ import dev.gsm.util.SkyBlockCalculator
 import io.github.humbleui.skija.PaintStrokeCap
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.input.MouseButtonInfo
 import net.minecraft.util.ARGB
 import java.util.Locale
 import kotlin.math.abs
@@ -155,6 +156,11 @@ internal class SettingControls(
         popupBox = picker?.draw(draw, visibleAnchor, screen) ?: dropdown?.draw(draw, visibleAnchor, screen)
     }
 
+    fun captureMouse(info: MouseButtonInfo): Boolean {
+        if (listening == null) return false
+        return key(InputUtil.mouseKey(info) ?: return false)
+    }
+
     fun clickPopup(x: Float, y: Float, button: Int): Boolean {
         if (button != InputConstants.MOUSE_BUTTON_LEFT && listening != null) return true
         if (!hasPopup) return false
@@ -214,7 +220,7 @@ internal class SettingControls(
                     change(it, "")
                 }
                 else -> {
-                    val key = InputConstants.getKey(event)
+                    val key = InputUtil.input(event)
                     if (key != InputConstants.UNKNOWN) {
                         listening = null
                         change(it, key.name)

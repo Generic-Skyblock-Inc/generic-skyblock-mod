@@ -99,11 +99,9 @@ internal fun placeUnoccupiedPanel(
 
 internal fun placeFittedSidePanel(
     chest: ContainerPanelBounds, screenWidth: Int, screenHeight: Int, width: Int, height: Int, occupied: List<ContainerPanelBounds>,
-    preferred: PanelSide = PanelSide.RIGHT,
 ): ContainerPanelBounds? {
     val sides = listOf(PanelSide.RIGHT to screenWidth - (chest.x + chest.width) - 2, PanelSide.LEFT to chest.x - 2)
-    val ordered = sides.sortedByDescending { it.first == preferred }
-        .sortedByDescending { (side, space) -> minOf(if (side == preferred) space + 1 else space, width) }
+    val ordered = sides.sortedByDescending { (side, space) -> minOf(if (side == PanelSide.RIGHT) space + 1 else space, width) }
     for ((side, space) in ordered) {
         val fitted = minOf(width, space)
         if (fitted < minOf(width, 40)) continue

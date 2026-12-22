@@ -93,7 +93,7 @@ internal object HotmHelper : Feature(
         if (!upgradeReminder.value) return
         for (ready in reminder.observeBalances(balances)) {
             PopupManager.banner(
-                "hotm perk ready",
+                "HOTM perk ready",
                 "${ready.name} costs ${formatCoins(ready.cost.toDouble())} ${ready.powder.label.lowercase()}",
                 sound = SoundEvents.PLAYER_LEVELUP,
                 tag = "mining_hotm_${ready.powder.name}",

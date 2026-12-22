@@ -1,6 +1,8 @@
 package dev.gsm.features.general
 
-internal class HotkeyDraft(var key: String = "", var command: String = "", var islands: Set<String> = emptySet()) {
+internal class HotkeyDraft(
+    var key: String = "", var command: String = "", var islands: Set<String> = emptySet(), var enabled: Boolean = true,
+) {
     var saved: Hotkey? = null
         internal set
 }
@@ -11,7 +13,7 @@ internal class HotkeyDrafts {
 
     fun load(hotkeys: List<Hotkey>) {
         rows.clear()
-        hotkeys.mapTo(rows) { HotkeyDraft(it.key, it.command, it.islands).apply { saved = it } }
+        hotkeys.mapTo(rows) { HotkeyDraft(it.key, it.command, it.islands, it.enabled).apply { saved = it } }
     }
 
     fun add(): HotkeyDraft = HotkeyDraft().also(rows::add)
@@ -30,5 +32,6 @@ internal class HotkeyDrafts {
         rows.forEach { it.saved = current(it) }
     }
 
-    private fun current(draft: HotkeyDraft): Hotkey? = HotkeyCodec.clean(draft.key, draft.command, draft.islands) ?: draft.saved
+    private fun current(draft: HotkeyDraft): Hotkey? =
+        HotkeyCodec.clean(draft.key, draft.command, draft.islands, draft.enabled) ?: draft.saved?.copy(enabled = draft.enabled)
 }

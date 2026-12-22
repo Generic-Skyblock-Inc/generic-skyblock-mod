@@ -3,6 +3,7 @@ package dev.gsm.features.general.configimport.sources
 import dev.gsm.core.config.HudAnchor
 import dev.gsm.core.config.SliderSetting
 import dev.gsm.core.feature.FeatureRegistry
+import dev.gsm.features.general.configimport.CHAT_TOOL_SECTIONS
 import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
@@ -23,6 +24,7 @@ import dev.gsm.features.general.configimport.int32
 import dev.gsm.features.general.configimport.isObject
 import dev.gsm.features.general.configimport.pathEndsWith
 import dev.gsm.features.general.configimport.pick
+import dev.gsm.features.hud.VanillaBar
 import java.util.Locale
 import kotlin.math.abs
 
@@ -57,6 +59,8 @@ internal object SbaSource : ConfigSource {
     private val defaultSpots: Map<String, List<DefaultSpot>> = mapOf(
         "HEALTH_BAR" to listOf(DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, -48.0, -44.0, 1.0), DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, -91.0, -41.0, 4.5)),
         "MANA_BAR" to listOf(DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, 49.0, -43.0, 1.0)),
+        "VITALITY_BAR" to listOf(DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, 49.0, -37.0, 1.0)),
+        "EFFECTIVE_HEALTH_TEXT" to listOf(DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, 114.0, -27.0, 1.0)),
         "SPEED_PERCENTAGE" to listOf(DefaultSpot(SbaAnchor.BOTTOM_MIDDLE, -110.0, -11.0, 1.0)),
         "DARK_AUCTION_TIMER" to listOf(DefaultSpot(SbaAnchor.TOP_RIGHT, -41.0, 29.0, 1.0)),
         "FARM_EVENT_TIMER" to listOf(DefaultSpot(SbaAnchor.TOP_RIGHT, -41.0, 47.5, 1.0)),
@@ -206,7 +210,6 @@ internal object SbaSource : ConfigSource {
     }
 
     private const val CHROMA_COLOR = -2
-    private const val BOSS_APPROACH_PERCENT = 85.0
     private const val SLAYER_TRACKER_MODE = "Total"
 
     private val sbaColor: Convert = { v, _, _ ->
@@ -219,14 +222,19 @@ internal object SbaSource : ConfigSource {
     private fun anyOn(paths: List<String>): Convert = { _, source, _ -> true in readEach(paths, source) }
 
     private val actionBarText = listOf("bars[Stats Text]", "hide[Action Bar Stats]")
+    private val hiddenVanillaBars = listOf("HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR")
     private val overflowManaText: Convert = { v, source, _ -> if (source["MANA_TEXT"] == true && v is Boolean) v else SKIP }
     private fun unlessBarsShown(read: Convert): Convert = { v, source, context ->
-        if (true in readEach(listOf("HEALTH_BAR", "MANA_BAR"), source)) SKIP else Converters.whenOn(read, false)(v, source, context)
+        if (true in readEach(listOf("HEALTH_BAR", "MANA_BAR", "VITALITY_BAR"), source)) SKIP else Converters.whenOn(read, false)(v, source, context)
     }
 
     private val eventTimers = listOf(
         "DARK_AUCTION_TIMER" to "Dark Auction",
         "FARM_EVENT_TIMER" to "Jacob's Farming Contest",
+    )
+    private val runTimerLines = listOf(
+        "SHOW_DUNGEON_MILESTONE" to "Class Milestone",
+        "DUNGEONS_COLLECTED_ESSENCES_DISPLAY" to "Essence",
     )
     private val eventsOnHud = pick(eventTimers)
     private val shownEvents: Convert = { value, source, context ->
@@ -244,6 +252,9 @@ internal object SbaSource : ConfigSource {
         listOf(on(from, feature), on(from, "$feature.$setting"))
 
     private fun joined(rule: Rule): Rule = rule.copy(merge = RuleMerge.COMBINE)
+
+    private fun neverHad(from: String, feature: String, vararg settings: String): List<Rule> =
+        settings.map { joined(r(from, "$feature.$it", Converters.ifTrue(false))) }
 
     private data class HiddenMessages(val option: String, val switch: String, val parents: List<String> = emptyList())
 
@@ -281,27 +292,47 @@ internal object SbaSource : ConfigSource {
         add(joined(on("HEALTH_BAR", "status_bars.bars[Health]")))
         add(on("MANA_BAR", "status_bars"))
         add(joined(on("MANA_BAR", "status_bars.bars[Mana]")))
+        add(on("VITALITY_BAR", "status_bars"))
+        add(joined(on("VITALITY_BAR", "status_bars.bars[Vitality]")))
         add(joined(on("SPEED_PERCENTAGE", "status_bars.bars[Speed]")))
-        addAll(anyOf(listOf("HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"), "status_bars.hide[Vanilla Bars]").map(::joined))
+        for (path in hiddenVanillaBars) for (bar in VanillaBar.entries) {
+            val hiding = when (bar) {
+                VanillaBar.HEARTS -> listOf("HIDE_HEALTH_BAR")
+                VanillaBar.HUNGER, VanillaBar.ARMOR -> listOf("HIDE_FOOD_ARMOR_BAR")
+                VanillaBar.AIR, VanillaBar.EXPERIENCE -> hiddenVanillaBars
+            }
+            add(joined(r(path, "status_bars.hide[${bar.label}]", anyOn(hiding))))
+        }
         for (name in listOf("HEALTH_TEXT", "MANA_TEXT", "DEFENCE_TEXT")) {
             addAll(STATUS_BAR_SECTIONS.rules(name, actionBarText, Converters.bool, unlessBarsShown(Converters.bool)))
         }
         addAll(STATUS_BAR_SECTIONS.rules("OVERFLOW_MANA", actionBarText, overflowManaText, unlessBarsShown(overflowManaText)))
+        addAll(STATUS_BAR_SECTIONS.rules("EFFECTIVE_HEALTH_TEXT", emptyList(), others = unlessBarsShown(Converters.bool)))
+        add(joined(on("EFFECTIVE_HEALTH_TEXT", "status_bars.bars[Effective Health]")))
+        add(r("HEALTH_BAR.color", "status_bars.health_color", sbaColor))
+        add(r("MANA_BAR.color", "status_bars.mana_color", sbaColor))
+        add(r("VITALITY_BAR.color", "status_bars.vitality_color", sbaColor))
+        add(r("OVERFLOW_MANA.color", "status_bars.overflow_mana_color", sbaColor))
 
         for ((timer, _) in eventTimers) {
             add(on(timer, "skyblock_events"))
             add(r(timer, "skyblock_events.hud_events", shownEvents))
         }
-        add(on("BIRCH_PARK_RAINMAKER_TIMER", "rain_timer"))
+        add(r("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert", Converters.ifTrue(true)))
+        add(joined(r("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert.show_hud", Converters.ifTrue(true))))
+        addAll(neverHad("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert", "alert_start"))
 
         add(on("ITEM_PICKUP_LOG", "item_pickup_log"))
         add(on("SKILL_DISPLAY", "skill_progress"))
+        add(r("SKILL_DISPLAY", "skill_progress.show_icon", Converters.ifTrue(true)))
         add(on("PET_DISPLAY", "pet_hud"))
         add(on("CRIMSON_ARMOR_ABILITY_STACKS", "crimson_armor_stacks"))
         add(on("DEPLOYABLE_STATUS_DISPLAY", "deployables"))
         add(r("DEPLOYABLE_STATUS_DISPLAY.DEPLOYABLE_DISPLAY_STYLE", "deployables.show_buffs", Converters.map(mapOf("DETAILED" to true, "COMPACT" to false))))
         for (name in drillFuelDisplays) add(on(name, "pickaxe_ability"))
         addAll(anyOf(drillFuelDisplays, "pickaxe_ability.fuel_bar"))
+        addAll(anyOf(drillFuelDisplays, "pickaxe_ability.drill_fuel_hud"))
+        for (name in drillFuelDisplays) addAll(neverHad(name, "pickaxe_ability", "ready_alert"))
         for (name in baitDisplays) add(on(name, "fishing_bait"))
         addAll(anyOf(baitDisplays, "fishing_bait.bait_display"))
         add(on("TREVOR_THE_TRAPPER_FEATURES", "trapper_helpers"))
@@ -309,7 +340,10 @@ internal object SbaSource : ConfigSource {
         add(on("TREVOR_THE_TRAPPER_FEATURES.TREVOR_HIGHLIGHT_TRACKED_ENTITY", "trapper_helpers.highlight_animal"))
         add(on("TREVOR_THE_TRAPPER_FEATURES.TREVOR_HIGHLIGHT_TRACKED_ENTITY", "trapper_helpers.rarity_colors"))
 
-        for (name in zealotCounters + "ENDSTONE_PROTECTOR_DISPLAY") add(on(name, "zealots_and_nodes"))
+        for (name in zealotCounters + "ENDSTONE_PROTECTOR_DISPLAY") {
+            add(on(name, "zealots_and_nodes"))
+            addAll(neverHad(name, "zealots_and_nodes", "ender_nodes", "special_zealots", "protector_waypoint"))
+        }
         addAll(anyOf(zealotCounters, "zealots_and_nodes.zealot_counter"))
         add(on("ENDSTONE_PROTECTOR_DISPLAY", "zealots_and_nodes.protector_tracker"))
         addAll(switches("DRAGON_STATS_TRACKER", "dragon_fight", "dragon_profit"))
@@ -317,14 +351,15 @@ internal object SbaSource : ConfigSource {
             add(on("${boss}_SLAYER_TRACKER", "slayer_profit"))
             add(r("${boss}_SLAYER_TRACKER", "slayer_profit.mode", Converters.ifTrue(SLAYER_TRACKER_MODE)))
         }
-        add(on("BOSS_APPROACH_ALERT", "slayer.quest_alerts[Boss Soon]"))
-        add(r("BOSS_APPROACH_ALERT", "slayer.boss_soon_percent", Converters.ifTrue(BOSS_APPROACH_PERCENT)))
         addAll(switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hidden[Sven Pup Nametags]"))
 
         add(on("DUNGEONS_MAP_DISPLAY", "dungeon_map"))
-        add(on("DUNGEONS_MAP_DISPLAY.SHOW_PLAYER_HEADS_ON_MAP", "dungeon_map.player_heads"))
-        addAll(switches("SHOW_DUNGEON_MILESTONE", "dungeon_run_stats", "milestone"))
-        addAll(switches("DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "dungeon_run_stats", "essence"))
+        add(on("DUNGEONS_MAP_DISPLAY.SHOW_PLAYER_HEADS_ON_MAP", "dungeon_map.player_heads").copy(carriesOff = true))
+        add(r("DUNGEONS_MAP_DISPLAY.color", "dungeon_map.border_color", sbaColor))
+        for ((display, line) in runTimerLines) {
+            add(r(display, "run_timer", Converters.ifTrue(true)))
+            add(joined(r(display, "run_timer.lines", Converters.ifTrue(listOf(line)))))
+        }
         addAll(switches("DUNGEON_DEATH_COUNTER", "dungeon_teammates", "death_counter"))
         addAll(switches(TEAMMATE_NAMES, "dungeon_teammates", "class_name_tags"))
         add(on(TEAMMATE_NAMES, "dungeon_teammates.class_prefix"))
@@ -372,13 +407,13 @@ internal object SbaSource : ConfigSource {
         add(on("$PRICES.LBIN_AVERAGE_PRICES_IN_TOOLTIP", "item_value_tooltip.avg_bin"))
         add(r("$PRICES.ALWAYS_SHOW_BULK_PRICE", "item_value_tooltip.stack_total", Converters.ifTrue(true)))
 
-        add(on("CHAT_MESSAGE_COPYING", "chat_tools"))
-        add(joined(on("CHAT_MESSAGE_COPYING", "chat_tools.copy_ctrl_click")))
+        addAll(CHAT_TOOL_SECTIONS.rules("CHAT_MESSAGE_COPYING", listOf("copy_ctrl_click")))
         for (hidden in hiddenMessageRules) {
             add(on(hidden.switch, "chat_filter", hidden.parents))
             add(r(hidden.switch, "chat_filter.hide", hiddenMessages))
         }
         addAll(switches("LEGENDARY_SEA_CREATURE_WARNING", "sea_creature_alert", "rare"))
+        addAll(neverHad("LEGENDARY_SEA_CREATURE_WARNING", "sea_creature_alert", "double_hook", "highlight_rare", "kill_time", "show_health_hud"))
         add(on("NO_ARROWS_LEFT_ALERT", "quiver_hud.no_arrows_alert"))
         add(on("OUTBID_ALERT_SOUND", "auction_helpers.outbid_alert"))
         add(on("FETCHUR_TODAY", "dwarven_solvers.fetchur_solver"))
@@ -386,10 +421,12 @@ internal object SbaSource : ConfigSource {
 
         add(hud("HEALTH_BAR", "status_bars.health", statusBar))
         add(hud("MANA_BAR", "status_bars.mana", statusBar))
+        add(hud("VITALITY_BAR", "status_bars.vitality", statusBar))
         add(hud("SPEED_PERCENTAGE", "status_bars.speed", textElement(Extent(THREE_DIGIT_PERCENT_WIDTH, TEXT_HEIGHT))))
+        add(hud("EFFECTIVE_HEALTH_TEXT", "status_bars.effective_health", textElement(Extent(height = TEXT_HEIGHT))))
         add(hudWhileOn("FARM_EVENT_TIMER", "skyblock_events.events_hud", iconAndClock))
         add(hudWhileOn("DARK_AUCTION_TIMER", "skyblock_events.events_hud", iconAndClock))
-        add(hud("BIRCH_PARK_RAINMAKER_TIMER", "rain_timer.rain_hud", textElement(Extent(ICON_WIDTH + SHORT_COUNTDOWN_WIDTH, ICON_ROW_HEIGHT))))
+        add(hudWhileOn("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert.hud", textElement(Extent(ICON_WIDTH + SHORT_COUNTDOWN_WIDTH, ICON_ROW_HEIGHT))))
         add(hud("ITEM_PICKUP_LOG", "item_pickup_log.hud", pickupLog))
         add(hud("SKILL_DISPLAY", "skill_progress.hud", iconAndText))
         add(hud("PET_DISPLAY", "pet_hud.hud", pet))
@@ -407,8 +444,8 @@ internal object SbaSource : ConfigSource {
         }
         add(hud("DRAGON_STATS_TRACKER", "dragon_fight.dragon_hud", dragonTracker))
         add(hud("DUNGEONS_MAP_DISPLAY", "dungeon_map.map_hud", dungeonMap))
-        add(hud("SHOW_DUNGEON_MILESTONE", "dungeon_run_stats.milestone_hud", textElement(Extent(height = 17.0))))
-        add(hud("DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "dungeon_run_stats.essence_hud", textElement(Extent(69.0, 90.0))))
+        add(hudWhileOn("SHOW_DUNGEON_MILESTONE", "run_timer.hud", textElement(Extent(height = 17.0))))
+        add(hudWhileOn("DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "run_timer.hud", textElement(Extent(69.0, 90.0))))
         add(hud("DUNGEON_DEATH_COUNTER", "dungeon_teammates.death_hud", textElement(Extent(ICON_WIDTH + ONE_DIGIT_WIDTH, ICON_ROW_HEIGHT))))
         add(hud("DUNGEONS_SECRETS_DISPLAY", "room_info.room_info_hud", textElement(Extent(ICON_WIDTH + SECRETS_LABEL_WIDTH, 19.0))))
         add(hud("FIRE_FREEZE_TIMER", "professor_helper.fire_freeze_hud", textElement(Extent(ICON_WIDTH + FIRE_FREEZE_LABEL_WIDTH, ICON_ROW_HEIGHT))))

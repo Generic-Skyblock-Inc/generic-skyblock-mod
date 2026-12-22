@@ -122,7 +122,7 @@ internal object StillgoreChateau : Feature(
     private fun checkHealth(health: Float, inChateau: Boolean) {
         val low = healing.value && inChateau && RiftLogic.needsHealing(health, healingThreshold.value)
         if (low && !lowHealth) {
-            PopupManager.banner("HEAL NOW!", "Low health", accentColor = HEAL_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
+            PopupManager.banner("HEAL NOW!", "low health", accentColor = HEAL_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
                 tag = "rift_heal")
         }
         lowHealth = low

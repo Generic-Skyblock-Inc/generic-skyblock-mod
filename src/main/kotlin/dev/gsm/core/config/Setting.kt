@@ -163,13 +163,20 @@ data class HudBounds(
         require(x.isFinite() && y.isFinite() && scale.isFinite() && scale > 0f)
         require(width.isFinite() && height.isFinite() && width >= 0f && height >= 0f)
     }
+
+    companion object {
+        const val MIN_SCALE = .5f
+        const val MAX_SCALE = 3f
+    }
 }
 
 class HudElementSetting internal constructor(
     id: String, name: String, group: String?, default: HudBounds, previewLines: List<String>,
     visibleWhen: () -> Boolean = { true },
     internal val onToggle: ((Boolean) -> Unit)? = null,
-) : Setting<HudBounds>(id, name, group, SettingKind.HUD, default, HudBounds.serializer(), visibleWhen = visibleWhen) {
+) : Setting<HudBounds>(id, name, group, SettingKind.HUD, default, HudBounds.serializer(), {
+    it.copy(scale = it.scale.coerceIn(HudBounds.MIN_SCALE, HudBounds.MAX_SCALE))
+}, visibleWhen) {
     val previewLines = previewLines.toList()
     var bounds: HudBounds
         get() = value

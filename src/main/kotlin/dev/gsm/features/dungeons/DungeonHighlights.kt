@@ -14,6 +14,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
@@ -77,6 +78,8 @@ internal object DungeonHighlights : Feature(
         DungeonHighlightTarget.entries.filter(DungeonHighlightTarget::shownByDefault).mapTo(LinkedHashSet(), DungeonHighlightTarget::label),
     )
     private val keyToast = toggle("key_toast", "Key Drop Popup", true, visibleWhen = { shows(DungeonHighlightTarget.KEYS) })
+    private val keyCountdown = toggle("key_countdown", "Key Pickup Countdown", visibleWhen = { shows(DungeonHighlightTarget.KEYS) })
+        .describedAs("seconds until a dropped key picks itself up")
     private val filled = toggle("filled", "Filled Boxes", true)
     private val starredColor = group("Colors") {
         color("starred_color", "Starred Mob Color", 0xFFFFD36C.toInt(), visibleWhen = { shows(DungeonHighlightTarget.STARRED) })
@@ -113,7 +116,10 @@ internal object DungeonHighlights : Feature(
     private var ticksUntilScan = 0
     private val redTerracotta = Blocks.DYED_TERRACOTTA.pick(DyeColor.RED)
     private val keys = DungeonKeyTracker()
+    private val pickups = KeyPickupCountdown()
+    private val mapReader = DungeonMapReader()
     private var doors = emptyMap<DoorSpot, DoorKind>()
+    private var nextWitherDoor: DoorSpot? = null
     private var ticksUntilDoorScan = 0
     private var run = -1
 
@@ -135,13 +141,16 @@ internal object DungeonHighlights : Feature(
         highlights = emptyMap()
         names.clear()
         announcedKeys.clear()
+        pickups.clear()
         ticksUntilScan = 0
         clearDoors()
     }
 
     private fun clearDoors() {
         keys.clear()
+        mapReader.clear()
         doors = emptyMap()
+        nextWitherDoor = null
         ticksUntilDoorScan = 0
     }
 
@@ -163,9 +172,11 @@ internal object DungeonHighlights : Feature(
             return
         }
         val level = event.client.level ?: return
+        val player = event.client.player ?: return
         if (ticksUntilDoorScan-- > 0) return
         ticksUntilDoorScan = DOOR_SCAN_INTERVAL - 1
         doors = scanDoors(level)
+        nextWitherDoor = WitherDoorRoute.next(doors.filterValues { it == DoorKind.WITHER }.keys, mapReader.rooms(level, player))
     }
 
     private fun scanDoors(level: ClientLevel): Map<DoorSpot, DoorKind> = buildMap {
@@ -195,6 +206,8 @@ internal object DungeonHighlights : Feature(
         ticksUntilScan = SCAN_INTERVAL - 1
         val level = event.client.level ?: return
         val player = event.client.player ?: return
+        val now = nowMs()
+        pickups.moved(player.position(), now)
         val listedPlayers = event.client.connection?.listedOnlinePlayers.orEmpty().toHashSet()
         val bounds = AABB.ofSize(player.position(), 2 * RANGE, 2 * RANGE, 2 * RANGE)
         val nearby = level.getEntitiesOfClass(LivingEntity::class.java, bounds) { entity ->
@@ -222,6 +235,7 @@ internal object DungeonHighlights : Feature(
             val target = when (match.kind) {
                 DungeonHighlightKind.WITHER_KEY, DungeonHighlightKind.BLOOD_KEY -> {
                     announceKey(stand, match.kind)
+                    pickups.seen(stand.uuid, stand.position(), now)
                     stand
                 }
                 else -> findMob(stand, match.kind, nearbyEntities, columns) ?: continue
@@ -298,6 +312,9 @@ internal object DungeonHighlights : Feature(
             if (shows(DungeonHighlightTarget.SKELETON_MASTERS)) skeletonMasterColor.value else starredColor.value
     })
 
+    private fun opensNext(spot: DoorSpot, kind: DoorKind): Boolean =
+        keys.hasKey(kind) && (kind != DoorKind.WITHER || nextWitherDoor == null || spot == nextWitherDoor)
+
     private fun announceKey(stand: ArmorStand, kind: DungeonHighlightKind) {
         if (!announcedKeys.add(stand.uuid) || !keyToast.value) return
         val name = if (kind == DungeonHighlightKind.WITHER_KEY) "Wither Key" else "Blood Key"
@@ -314,9 +331,11 @@ internal object DungeonHighlights : Feature(
         }
         if (targets.isEmpty() && doorTargets.isEmpty()) return
         val fill = filled.value
+        val now = nowMs()
+        val camera = WorldRenderUtil.cameraPos(event.context)
         WorldRenderUtil.drawGizmos(event.context) {
             for ((spot, kind) in doorTargets) {
-                val color = ARGB.opaque(if (keys.hasKey(kind)) openableDoorColor.value else lockedDoorColor.value)
+                val color = ARGB.opaque(if (opensNext(spot, kind)) openableDoorColor.value else lockedDoorColor.value)
                 val box = AABB(
                     spot.x - 1.0, DungeonDoorGrid.FLOOR_Y.toDouble(), spot.z - 1.0,
                     spot.x + 2.0, (DungeonDoorGrid.FLOOR_Y + DungeonDoorGrid.HEIGHT).toDouble(), spot.z + 2.0,
@@ -336,6 +355,10 @@ internal object DungeonHighlights : Feature(
                             else -> ColorUtil.withAlpha(color, 0x24)
                         }
                         WorldRenderUtil.emitBox(this, AABB.ofSize(center, 0.8, 0.8, 0.8), color, keyFill)
+                        val seconds = if (keyCountdown.value) pickups.secondsLeft(entity.uuid, now) else null
+                        if (seconds != null) {
+                            WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y - 0.7, center.z, "${seconds}s", color, minScale = 0.8f)
+                        }
                     }
                     else -> {
                         if (entity.isInvisible) continue

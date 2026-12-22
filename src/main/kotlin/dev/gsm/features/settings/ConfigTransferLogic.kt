@@ -3,6 +3,7 @@ package dev.gsm.features.settings
 import dev.gsm.command.ShortcutRegistry
 import dev.gsm.core.config.ConfigManager
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.feature.Feature
 import dev.gsm.features.chat.ChatTabsCodec
 import dev.gsm.features.dungeons.DungeonWaypointCodec
 import dev.gsm.features.dungeons.routes.SecretRouteCodec
@@ -27,7 +28,7 @@ import java.util.Base64
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-private const val MAX_JSON_BYTES = 4 * 1024 * 1024
+internal const val MAX_JSON_BYTES = 4 * 1024 * 1024
 
 internal enum class PortableSetup(val id: String, private val target: (GsmPaths) -> Path) {
     SHORTCUTS("shortcuts", GsmPaths::shortcutsFile),
@@ -64,11 +65,30 @@ internal enum class PortableSetup(val id: String, private val target: (GsmPaths)
 
 internal data class ConfigShare(val config: JsonObject, val setups: Map<PortableSetup, JsonElement> = emptyMap())
 
+internal data class ConfigChanges(val features: Int, val settings: Int) {
+    fun describe(): String {
+        if (settings == 0) return "no settings changed"
+        val counted = if (settings == 1) "1 setting" else "$settings settings"
+        return if (features == 1) "$counted changed" else "$counted changed in $features features"
+    }
+
+    companion object {
+        fun between(before: JsonObject, after: JsonObject): ConfigChanges {
+            val changed = (before.keys + after.keys).map { feature ->
+                val old = (before[feature] as? JsonObject).orEmpty()
+                val new = (after[feature] as? JsonObject).orEmpty()
+                (old.keys + new.keys).count { old[it] != new[it] }
+            }
+            return ConfigChanges(changed.count { it > 0 }, changed.sum())
+        }
+    }
+}
+
 internal object ConfigShareCodec {
     private const val VERSION = 1
     private const val PREFIX = "GSM1:"
     private const val MAX_DEPTH = 64
-    private val maxCodeBytes = (MAX_JSON_BYTES + 64 * 1024) * 4 / 3 + PREFIX.length
+    val maxCodeBytes = (MAX_JSON_BYTES + 64 * 1024) * 4 / 3 + PREFIX.length
 
     fun configObject(text: String): JsonObject =
         parseJson(text) as? JsonObject ?: throw SerializationException("config must be an object")
@@ -157,6 +177,7 @@ internal object ConfigShareCodec {
 internal class ConfigShareStore(private val config: ConfigManager, private val paths: GsmPaths) {
     private data class Snapshot(
         val config: String,
+        val profile: String?,
         val setups: Map<PortableSetup, String?>,
         val session: Any? = null,
         val pendingSwitches: String? = null,
@@ -164,6 +185,11 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
     )
 
     private var undoSnapshot: Snapshot? = null
+    val undoLeavesProfile: Boolean get() = undoSnapshot?.let { it.profile != config.activeProfile } == true
+
+    fun forgetProfile(id: String): Unit = synchronized(config) {
+        undoSnapshot = undoSnapshot?.let { if (it.profile == id) it.copy(profile = null) else it }
+    }
 
     fun export(includeSetups: Boolean): ConfigShare = synchronized(config) {
         val setups = buildMap {
@@ -185,9 +211,15 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
         val files = setupPaths(sections)
         val previous = snapshot(files)
         val setups = next.setups.mapValues { (_, value) -> value.takeUnless { it == JsonNull }?.toString() }
-        apply(Snapshot(next.config.toString(), setups), previous, files)
+        apply(Snapshot(next.config.toString(), previous.profile, setups), previous, files)
         undoSnapshot = previous
         sections
+    }
+
+    fun importFeature(feature: Feature, text: String): ConfigChanges = synchronized(config) {
+        val before = export(includeSetups = false).config
+        importOverlay(ConfigShare(JsonObject(mapOf(feature.id to FeatureSettingsCodec.decode(feature, text)))))
+        ConfigChanges.between(before, export(includeSetups = false).config)
     }
 
     fun importOverlay(
@@ -215,6 +247,7 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
         val nextPending = pendingSwitches?.invoke(previous.pendingSwitches)
         val nextSnapshot = Snapshot(
             config = JsonObject(mergedConfig).toString(),
+            profile = previous.profile,
             setups = mergedSetups,
             pendingSwitches = nextPending,
             trackPendingSwitches = pendingSwitches != null,
@@ -224,11 +257,19 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
         undoSnapshot = if (undoSession != null && existingUndo != null && existingUndo.session === undoSession) {
             val tracked = existingUndo.trackPendingSwitches || previous.trackPendingSwitches
             val savedPending = if (existingUndo.trackPendingSwitches) existingUndo.pendingSwitches else previous.pendingSwitches
-            Snapshot(existingUndo.config, previous.setups + existingUndo.setups, undoSession, savedPending, tracked)
+            existingUndo.copy(
+                setups = previous.setups + existingUndo.setups, pendingSwitches = savedPending, trackPendingSwitches = tracked,
+            )
         } else {
-            Snapshot(previous.config, previous.setups, undoSession, previous.pendingSwitches, previous.trackPendingSwitches)
+            previous.copy(session = undoSession)
         }
         sections
+    }
+
+    fun switchProfile(id: String, settings: JsonObject): Unit = synchronized(config) {
+        val previous = snapshot(emptyMap())
+        apply(Snapshot(settings.toString(), id, emptyMap()), previous, emptyMap())
+        undoSnapshot = previous
     }
 
     fun undo(beforeApply: (Set<PortableSetup>) -> Unit = {}): Set<PortableSetup> = synchronized(config) {
@@ -259,7 +300,7 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
             readSetup(path)?.also { section.validate(ConfigShareCodec.parseJson(it)) }
         }
         val pending = if (includePending) readSetup(paths.pendingOldModDisableFile) else null
-        return Snapshot(config.exportText(), setups, pendingSwitches = pending, trackPendingSwitches = includePending)
+        return Snapshot(config.exportText(), config.activeProfile, setups, pendingSwitches = pending, trackPendingSwitches = includePending)
     }
 
     private fun apply(
@@ -272,6 +313,7 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
         var savingConfig = false
         try {
             config.importText(next.config)
+            config.activeProfile = next.profile
             for ((section, path) in files) {
                 JsonFiles.writeOrDelete(path, "gsm-setup-", next.setups.getValue(section))
                 written.add(section)
@@ -295,6 +337,7 @@ internal class ConfigShareStore(private val config: ConfigManager, private val p
             }
             restore(error) {
                 config.importText(previous.config)
+                config.activeProfile = previous.profile
                 if (savingConfig && !config.save()) throw IOException(config.lastSaveError ?: "couldnt restore config")
             }
             throw error

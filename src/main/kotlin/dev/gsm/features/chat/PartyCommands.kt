@@ -11,7 +11,7 @@ import dev.gsm.features.chat.PartyCommandsParser.Action
 import dev.gsm.features.chat.PartyCommandsParser.Kind
 import dev.gsm.features.fishing.FishingTrackers
 import dev.gsm.features.general.Shortcuts
-import dev.gsm.features.hud.LagMeter
+import dev.gsm.features.hud.SystemInfoHud
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.nowMs
@@ -69,7 +69,7 @@ internal object PartyCommands : Feature(
         when (val action = request.action) {
             is Action.Downtime -> {
                 val details = downtime.add(request.sender, action.reason)
-                PopupManager.banner("Downtime Requested", "by $details")
+                PopupManager.banner("Downtime requested", "by $details")
             }
             Action.Coordinates -> Shortcuts.sendCoordinates(client)
             Action.Ping -> GsmMod.ping.lastPingMs?.let { ClientFeedback.sendPartyChat("Ping: $it ms") }
@@ -85,7 +85,7 @@ internal object PartyCommands : Feature(
             is Action.Transfer -> ClientFeedback.sendServerCommand("p transfer ${action.target}")
             Action.AllInvite -> ClientFeedback.sendServerCommand("p settings allinvite")
             is Action.JoinInstance -> ClientFeedback.sendServerCommand("joininstance ${action.instance}")
-            Action.Tps -> LagMeter.currentTps()?.let { ClientFeedback.sendPartyChat("TPS: ${String.format(Locale.ROOT, "%.1f", it)}") }
+            Action.Tps -> SystemInfoHud.serverTps()?.let { ClientFeedback.sendPartyChat("TPS: ${String.format(Locale.ROOT, "%.1f", it)}") }
         }
     }
 

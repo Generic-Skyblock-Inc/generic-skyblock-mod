@@ -523,7 +523,7 @@ class GsmConfigScreen(parent: Screen? = null, focus: Feature? = null, query: Str
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean =
-        click(toUi(event.x()), toUi(event.y()), event.button())
+        featurePane.captureMouse(event.buttonInfo()) || click(toUi(event.x()), toUi(event.y()), event.button())
 
     internal fun click(x: Float, y: Float, button: Int): Boolean {
         if (searchModalOpen) {

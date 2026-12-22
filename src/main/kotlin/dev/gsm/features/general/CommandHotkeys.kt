@@ -11,8 +11,10 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.features.dungeons.DungeonState
 import dev.gsm.ui.GsmUiBridge
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.InputUtil
 import dev.gsm.util.JsonFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -26,7 +28,9 @@ import java.io.IOException
 import java.nio.file.Path
 
 @Serializable
-internal data class Hotkey(val key: String = "", val command: String, val islands: Set<String> = emptySet())
+internal data class Hotkey(
+    val key: String = "", val command: String, val islands: Set<String> = emptySet(), val enabled: Boolean = true,
+)
 
 @Serializable
 internal data class HotkeyFile(val hotkeys: List<Hotkey> = emptyList())
@@ -36,7 +40,7 @@ internal enum class HotkeyProblem { NO_COMMAND, TOO_LONG }
 internal object HotkeyCodec {
     fun decode(content: String): List<Hotkey> {
         val hotkeys = JsonFiles.prettyJson.decodeFromString<HotkeyFile>(content).hotkeys
-        require(hotkeys.all { clean(it.key, it.command, it.islands) == it }) { "invalid hotkeys" }
+        require(hotkeys.all { clean(it.key, it.command, it.islands, it.enabled) == it }) { "invalid hotkeys" }
         return hotkeys
     }
 
@@ -48,12 +52,13 @@ internal object HotkeyCodec {
         return if (clean.length > SharedConstants.MAX_USER_INPUT_COMMAND_LENGTH) HotkeyProblem.TOO_LONG else null
     }
 
-    fun clean(key: String, command: String, islands: Set<String>): Hotkey? {
+    fun clean(key: String, command: String, islands: Set<String>, enabled: Boolean = true): Hotkey? {
         if (problem(command) != null) return null
         return Hotkey(
             normalizeKeybind(key),
             checkNotNull(ShortcutRegistry.sanitizeCommand(command)),
             ShortcutIslands.options.filterTo(LinkedHashSet()) { it in islands },
+            enabled,
         )
     }
 }
@@ -65,10 +70,12 @@ internal class HotkeyStore(private val path: Path) {
 }
 
 internal object CommandHotkeysLogic {
-    fun match(hotkeys: List<Hotkey>, keyName: String, island: SkyBlockIsland): Hotkey? {
+    fun match(hotkeys: List<Hotkey>, keyName: String, island: SkyBlockIsland, inBoss: Boolean = false): Hotkey? {
         if (keyName.isEmpty() || keyName == InputConstants.UNKNOWN.name) return null
-        val matching = hotkeys.filter { it.key == keyName && ShortcutIslands.allows(it.islands, island) }
-        return matching.firstOrNull { it.islands.isNotEmpty() } ?: matching.firstOrNull()
+        val matching = hotkeys.filter { it.enabled && it.key == keyName && ShortcutIslands.allows(it.islands, island, inBoss) }
+        return matching.firstOrNull { inBoss && ShortcutIslands.DUNGEON_BOSS in it.islands }
+            ?: matching.firstOrNull { it.islands.isNotEmpty() }
+            ?: matching.firstOrNull()
     }
 }
 
@@ -86,18 +93,18 @@ internal object CommandHotkeys : Feature(
     init {
         action("edit", "Edit Hotkeys") { Minecraft.getInstance().schedule(GsmUiBridge::openHotkeys) }
         listen<KeyPressEvent>(GsmMod.events) { event ->
-            val client = Minecraft.getInstance()
-            if (client.gui.screen() != null) return@listen
+            if (event.consumed || Minecraft.getInstance().gui.screen() != null) return@listen
             val hotkey = matching(event.key) ?: return@listen
+            event.consume()
             val command = CommandAliases.expand(hotkey.command) ?: hotkey.command
             if (!ShortcutRegistry.sendServerCommand(command)) ClientFeedback.sendClientError("couldnt run hotkey")
         }
     }
 
-    fun handles(key: KeyEvent): Boolean = enabled && matching(key) != null
-
     private fun matching(key: KeyEvent): Hotkey? =
-        CommandHotkeysLogic.match(hotkeys, InputConstants.getKey(key).name, GsmMod.skyBlock.island)
+        CommandHotkeysLogic.match(
+            hotkeys, InputUtil.input(key).name, GsmMod.skyBlock.island, DungeonState.progress?.bossEntered == true,
+        )
 
     fun load(): List<Hotkey> = store.load().also { loaded = it }
 

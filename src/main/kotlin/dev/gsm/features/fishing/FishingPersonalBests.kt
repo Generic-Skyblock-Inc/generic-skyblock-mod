@@ -50,7 +50,7 @@ internal object FishingPersonalBests {
         val data = FishingProfiles.current() ?: return
         val improvement = PersonalBests.offer(data.records, record, amount, System.currentTimeMillis()) ?: return
         FishingProfiles.save()
-        ClientFeedback.sendTitle("personal best", "${record.label}: ${improvement.amount}", stay = 60)
+        ClientFeedback.sendTitle("Personal best", "${record.label}: ${improvement.amount}", stay = 60)
         ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
         ClientFeedback.sendClientMessage("personal best ${record.label}: ${improvement.previous} -> ${improvement.amount}")
     }

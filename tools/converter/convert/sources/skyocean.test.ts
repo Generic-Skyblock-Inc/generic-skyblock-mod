@@ -152,13 +152,12 @@ test("skyocean: chat, slayer and fishing convert", () => {
   });
   assert.deepEqual(c.trophy_fish_tracker, { enabled: true, compact_chat: true });
   assert.deepEqual(c.lava_replacement, { enabled: false });
-  assert.deepEqual(c.fishing_extras, {
-    enabled: true, extras: ["Lava Bobber Fix", "Bobbin' Time", "Frozen Blaze", "Ink and Rain", "Lotus Atoll", "Shuriken Mobs"],
-  });
+  assert.deepEqual(c.fishing_extras, { enabled: true, extras: ["Lava Bobber Fix"] });
   assert.deepEqual(c.bobber_timer, { enabled: true, bobber_timer: true });
   assert.deepEqual(c.fishing_cleanup, { hide_others_bobbers: false });
   assert.deepEqual(c.fishing_spots, {
-    enabled: true, hide_spot_particles: true, hotspot_circle: true, hotspot_gone: false, wormhole_finder: false, wormhole_gone: true,
+    enabled: true, hide_spot_particles: true, hotspot_circle: true, hotspot_found: false, hotspot_gone: false, wormhole_finder: true,
+    wormhole_gone: true,
   });
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.unmapped, []);
@@ -231,7 +230,7 @@ test("skyocean: any hotspot or wormhole shape draws the gsm circle and is taken 
         },
       }),
     });
-    assert.deepEqual(result.config.fishing_spots, { enabled: true, hotspot_circle: true, wormhole_finder: true });
+    assert.deepEqual(result.config.fishing_spots, { enabled: true, hotspot_circle: true, hotspot_found: false, wormhole_finder: true });
     assert.deepEqual(takenOverBy(result, `fishing.hotspot.${shape}`), ["fishing_spots", "fishing_spots.hotspot_circle"]);
     assert.deepEqual(takenOverBy(result, `fishing.wormhole.${shape}`), ["fishing_spots", "fishing_spots.wormhole_finder"]);
     assert.deepEqual(result.unmapped, []);

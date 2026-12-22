@@ -1,5 +1,5 @@
 import {
-  as, finite, gsmSetting, hud as hudValue, isObject, pathEndsWith, pick, sectionRules, SKIP, STATUS_BAR_SECTIONS,
+  as, CHAT_TOOL_SECTIONS, finite, gsmSetting, hud as hudValue, isObject, pathEndsWith, pick, sectionRules, SKIP, STATUS_BAR_SECTIONS,
   type Convert, type HudAnchor, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 
@@ -31,6 +31,8 @@ type DefaultSpot = [anchor: SbaAnchor, x: number, y: number, scale: number];
 const DEFAULT_SPOTS: Record<string, DefaultSpot[]> = {
   HEALTH_BAR: [["BOTTOM_MIDDLE", -48, -44, 1], ["BOTTOM_MIDDLE", -91, -41, 4.5]],
   MANA_BAR: [["BOTTOM_MIDDLE", 49, -43, 1]],
+  VITALITY_BAR: [["BOTTOM_MIDDLE", 49, -37, 1]],
+  EFFECTIVE_HEALTH_TEXT: [["BOTTOM_MIDDLE", 114, -27, 1]],
   SPEED_PERCENTAGE: [["BOTTOM_MIDDLE", -110, -11, 1]],
   DARK_AUCTION_TIMER: [["TOP_RIGHT", -41, 29, 1]],
   FARM_EVENT_TIMER: [["TOP_RIGHT", -41, 47.5, 1]],
@@ -155,7 +157,6 @@ const DEPLOYABLE = text((source) =>
 const PET = text((source) => ({ height: source.get("PET_DISPLAY.PET_ITEM_STYLE") === "NONE" ? 16 : 32 }));
 
 const CHROMA_COLOR = -2;
-const BOSS_APPROACH_PERCENT = 85;
 const SLAYER_TRACKER_MODE = "Total";
 
 const sbaColor: Convert = (v) =>
@@ -167,13 +168,25 @@ const allOn = (paths: string[], source: SourceValues) => !readEach(paths, source
 const anyOn = (paths: string[]): Convert => (_, source) => readEach(paths, source).includes(true);
 
 const ACTION_BAR_TEXT = ["bars[Stats Text]", "hide[Action Bar Stats]"];
+const HIDDEN_VANILLA_BARS = ["HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"];
+const VANILLA_BARS: [bar: string, hiding: string[]][] = [
+  ["Hearts", ["HIDE_HEALTH_BAR"]],
+  ["Hunger", ["HIDE_FOOD_ARMOR_BAR"]],
+  ["Armor", ["HIDE_FOOD_ARMOR_BAR"]],
+  ["Air", HIDDEN_VANILLA_BARS],
+  ["Experience", HIDDEN_VANILLA_BARS],
+];
 const overflowManaText: Convert = (v, source) => (source.get("MANA_TEXT") === true && typeof v === "boolean" ? v : SKIP);
 const unlessBarsShown = (read: Convert): Convert => (v, source, context) =>
-  readEach(["HEALTH_BAR", "MANA_BAR"], source).includes(true) ? SKIP : as.whenOn(read, false)(v, source, context);
+  readEach(["HEALTH_BAR", "MANA_BAR", "VITALITY_BAR"], source).includes(true) ? SKIP : as.whenOn(read, false)(v, source, context);
 
 const EVENT_TIMERS: [path: string, option: string][] = [
   ["DARK_AUCTION_TIMER", "Dark Auction"],
   ["FARM_EVENT_TIMER", "Jacob's Farming Contest"],
+];
+const RUN_TIMER_LINES: [path: string, line: string][] = [
+  ["SHOW_DUNGEON_MILESTONE", "Class Milestone"],
+  ["DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "Essence"],
 ];
 const eventsOnHud = pick(EVENT_TIMERS);
 const shownEvents: Convert = (value, source, context) => {
@@ -185,6 +198,8 @@ const r = (from: string, to: string, convert?: Convert, when?: string[]): Rule =
 const on = (from: string, to: string, when?: string[]): Rule => r(from, to, as.bool, when);
 const switches = (from: string, feature: string, setting: string): Rule[] => [on(from, feature), on(from, `${feature}.${setting}`)];
 const joined = (rule: Rule): Rule => ({ ...rule, merge: "combine" });
+const neverHad = (from: string, feature: string, ...settings: string[]): Rule[] =>
+  settings.map((setting) => joined(r(from, `${feature}.${setting}`, as.ifTrue(false))));
 
 type HiddenMessages = { option: string; switch: string; parents: string[] };
 
@@ -220,14 +235,21 @@ const rules: Rule[] = [
   joined(on("HEALTH_BAR", "status_bars.bars[Health]")),
   on("MANA_BAR", "status_bars"),
   joined(on("MANA_BAR", "status_bars.bars[Mana]")),
+  on("VITALITY_BAR", "status_bars"),
+  joined(on("VITALITY_BAR", "status_bars.bars[Vitality]")),
   joined(on("SPEED_PERCENTAGE", "status_bars.bars[Speed]")),
-  ...anyOf(["HIDE_FOOD_ARMOR_BAR", "HIDE_HEALTH_BAR"], "status_bars.hide[Vanilla Bars]").map(joined),
+  ...HIDDEN_VANILLA_BARS.flatMap((path) =>
+    VANILLA_BARS.map(([bar, hiding]) => joined(r(path, `status_bars.hide[${bar}]`, anyOn(hiding))))),
   ...["HEALTH_TEXT", "MANA_TEXT", "DEFENCE_TEXT"].flatMap((name) =>
     sectionRules(STATUS_BAR_SECTIONS, name, ACTION_BAR_TEXT, as.bool, unlessBarsShown(as.bool))),
   ...sectionRules(STATUS_BAR_SECTIONS, "OVERFLOW_MANA", ACTION_BAR_TEXT, overflowManaText, unlessBarsShown(overflowManaText)),
+  r("VITALITY_BAR.color", "status_bars.vitality_color", sbaColor),
+  r("OVERFLOW_MANA.color", "status_bars.overflow_mana_color", sbaColor),
 
   ...EVENT_TIMERS.flatMap(([timer]) => [on(timer, "skyblock_events"), r(timer, "skyblock_events.hud_events", shownEvents)]),
-  on("BIRCH_PARK_RAINMAKER_TIMER", "rain_timer"),
+  r("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert", as.ifTrue(true)),
+  joined(r("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert.show_hud", as.ifTrue(true))),
+  ...neverHad("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert", "alert_start"),
 
   on("ITEM_PICKUP_LOG", "item_pickup_log"),
   on("SKILL_DISPLAY", "skill_progress"),
@@ -237,6 +259,8 @@ const rules: Rule[] = [
   r("DEPLOYABLE_STATUS_DISPLAY.DEPLOYABLE_DISPLAY_STYLE", "deployables.show_buffs", as.map({ DETAILED: true, COMPACT: false })),
   ...DRILL_FUEL_DISPLAYS.map((name) => on(name, "pickaxe_ability")),
   ...anyOf(DRILL_FUEL_DISPLAYS, "pickaxe_ability.fuel_bar"),
+  ...anyOf(DRILL_FUEL_DISPLAYS, "pickaxe_ability.drill_fuel_hud"),
+  ...DRILL_FUEL_DISPLAYS.flatMap((name) => neverHad(name, "pickaxe_ability", "ready_alert")),
   ...BAIT_DISPLAYS.map((name) => on(name, "fishing_bait")),
   ...anyOf(BAIT_DISPLAYS, "fishing_bait.bait_display"),
   on("TREVOR_THE_TRAPPER_FEATURES", "trapper_helpers"),
@@ -244,7 +268,10 @@ const rules: Rule[] = [
   on("TREVOR_THE_TRAPPER_FEATURES.TREVOR_HIGHLIGHT_TRACKED_ENTITY", "trapper_helpers.highlight_animal"),
   on("TREVOR_THE_TRAPPER_FEATURES.TREVOR_HIGHLIGHT_TRACKED_ENTITY", "trapper_helpers.rarity_colors"),
 
-  ...[...ZEALOT_COUNTERS, "ENDSTONE_PROTECTOR_DISPLAY"].map((name) => on(name, "zealots_and_nodes")),
+  ...[...ZEALOT_COUNTERS, "ENDSTONE_PROTECTOR_DISPLAY"].flatMap((name) => [
+    on(name, "zealots_and_nodes"),
+    ...neverHad(name, "zealots_and_nodes", "ender_nodes", "special_zealots", "protector_waypoint"),
+  ]),
   ...anyOf(ZEALOT_COUNTERS, "zealots_and_nodes.zealot_counter"),
   on("ENDSTONE_PROTECTOR_DISPLAY", "zealots_and_nodes.protector_tracker"),
   ...switches("DRAGON_STATS_TRACKER", "dragon_fight", "dragon_profit"),
@@ -252,14 +279,14 @@ const rules: Rule[] = [
     on(`${boss}_SLAYER_TRACKER`, "slayer_profit"),
     r(`${boss}_SLAYER_TRACKER`, "slayer_profit.mode", as.ifTrue(SLAYER_TRACKER_MODE)),
   ]),
-  on("BOSS_APPROACH_ALERT", "slayer.quest_alerts[Boss Soon]"),
-  r("BOSS_APPROACH_ALERT", "slayer.boss_soon_percent", as.ifTrue(BOSS_APPROACH_PERCENT)),
   ...switches("HIDE_SVEN_PUP_NAMETAGS", "slayer_cleanup", "hidden[Sven Pup Nametags]"),
 
   on("DUNGEONS_MAP_DISPLAY", "dungeon_map"),
   on("DUNGEONS_MAP_DISPLAY.SHOW_PLAYER_HEADS_ON_MAP", "dungeon_map.player_heads"),
-  ...switches("SHOW_DUNGEON_MILESTONE", "dungeon_run_stats", "milestone"),
-  ...switches("DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "dungeon_run_stats", "essence"),
+  ...RUN_TIMER_LINES.flatMap(([display, line]) => [
+    r(display, "run_timer", as.ifTrue(true)),
+    joined(r(display, "run_timer.lines", as.ifTrue([line]))),
+  ]),
   ...switches("DUNGEON_DEATH_COUNTER", "dungeon_teammates", "death_counter"),
   ...switches(TEAMMATE_NAMES, "dungeon_teammates", "class_name_tags"),
   on(TEAMMATE_NAMES, "dungeon_teammates.class_prefix"),
@@ -306,13 +333,13 @@ const rules: Rule[] = [
   on(`${PRICES}.LBIN_AVERAGE_PRICES_IN_TOOLTIP`, "item_value_tooltip.avg_bin"),
   r(`${PRICES}.ALWAYS_SHOW_BULK_PRICE`, "item_value_tooltip.stack_total", as.ifTrue(true)),
 
-  on("CHAT_MESSAGE_COPYING", "chat_tools"),
-  joined(on("CHAT_MESSAGE_COPYING", "chat_tools.copy_ctrl_click")),
+  ...sectionRules(CHAT_TOOL_SECTIONS, "CHAT_MESSAGE_COPYING", ["copy_ctrl_click"]),
   ...HIDDEN_MESSAGES.flatMap((hidden) => [
     on(hidden.switch, "chat_filter", hidden.parents),
     r(hidden.switch, "chat_filter.hide", hiddenMessages),
   ]),
   ...switches("LEGENDARY_SEA_CREATURE_WARNING", "sea_creature_alert", "rare"),
+  ...neverHad("LEGENDARY_SEA_CREATURE_WARNING", "sea_creature_alert", "double_hook", "highlight_rare", "kill_time", "show_health_hud"),
   on("NO_ARROWS_LEFT_ALERT", "quiver_hud.no_arrows_alert"),
   on("OUTBID_ALERT_SOUND", "auction_helpers.outbid_alert"),
   on("FETCHUR_TODAY", "dwarven_solvers.fetchur_solver"),
@@ -320,10 +347,12 @@ const rules: Rule[] = [
 
   hud("HEALTH_BAR", "status_bars.health", STATUS_BAR),
   hud("MANA_BAR", "status_bars.mana", STATUS_BAR),
+  hud("VITALITY_BAR", "status_bars.vitality", STATUS_BAR),
   hud("SPEED_PERCENTAGE", "status_bars.speed", text({ width: THREE_DIGIT_PERCENT_WIDTH, height: TEXT_HEIGHT })),
+  hud("EFFECTIVE_HEALTH_TEXT", "status_bars.effective_health", text({ height: TEXT_HEIGHT })),
   hudWhileOn("FARM_EVENT_TIMER", "skyblock_events.events_hud", ICON_AND_CLOCK),
   hudWhileOn("DARK_AUCTION_TIMER", "skyblock_events.events_hud", ICON_AND_CLOCK),
-  hud("BIRCH_PARK_RAINMAKER_TIMER", "rain_timer.rain_hud", text({ width: ICON_WIDTH + SHORT_COUNTDOWN_WIDTH, height: ICON_ROW_HEIGHT })),
+  hudWhileOn("BIRCH_PARK_RAINMAKER_TIMER", "weather_alert.hud", text({ width: ICON_WIDTH + SHORT_COUNTDOWN_WIDTH, height: ICON_ROW_HEIGHT })),
   hud("ITEM_PICKUP_LOG", "item_pickup_log.hud", PICKUP_LOG),
   hud("SKILL_DISPLAY", "skill_progress.hud", ICON_AND_TEXT),
   hud("PET_DISPLAY", "pet_hud.hud", PET),
@@ -340,8 +369,8 @@ const rules: Rule[] = [
     hudWhileOn(`${boss}_SLAYER_TRACKER`, "slayer_profit.profit", SLAYER_TRACKER(`${boss}_SLAYER_TRACKER.${boss}_TRACKER_TEXT_MODE`))),
   hud("DRAGON_STATS_TRACKER", "dragon_fight.dragon_hud", DRAGON_TRACKER),
   hud("DUNGEONS_MAP_DISPLAY", "dungeon_map.map_hud", DUNGEON_MAP),
-  hud("SHOW_DUNGEON_MILESTONE", "dungeon_run_stats.milestone_hud", text({ height: 17 })),
-  hud("DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "dungeon_run_stats.essence_hud", text({ width: 69, height: 90 })),
+  hudWhileOn("SHOW_DUNGEON_MILESTONE", "run_timer.hud", text({ height: 17 })),
+  hudWhileOn("DUNGEONS_COLLECTED_ESSENCES_DISPLAY", "run_timer.hud", text({ width: 69, height: 90 })),
   hud("DUNGEON_DEATH_COUNTER", "dungeon_teammates.death_hud", text({ width: ICON_WIDTH + ONE_DIGIT_WIDTH, height: ICON_ROW_HEIGHT })),
   hud("DUNGEONS_SECRETS_DISPLAY", "room_info.room_info_hud", text({ width: ICON_WIDTH + SECRETS_LABEL_WIDTH, height: 19 })),
   hud("FIRE_FREEZE_TIMER", "professor_helper.fire_freeze_hud", text({ width: ICON_WIDTH + FIRE_FREEZE_LABEL_WIDTH, height: ICON_ROW_HEIGHT })),

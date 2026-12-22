@@ -188,7 +188,7 @@ private fun formatSmallCoins(amount: Double): String =
     if (amount < 100 && amount % 1.0 != 0.0) String.format(Locale.US, "%.1f", amount) else formatCoins(amount)
 
 internal fun estimateText(
-    estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String, maxDetails: Int = MAX_DETAIL_LINES,
+    estimate: ItemValueEstimate, breakdown: Boolean, name: (String) -> String,
 ): List<Pair<String, String?>> {
     if (estimate.components.isEmpty()) return emptyList()
     return buildList {
@@ -198,10 +198,10 @@ internal fun estimateText(
         for (component in estimate.components) {
             val value = if (component.items.any { it.unitPrice != null }) formatCoins(component.coins) else NO_PRICE
             add(" ${component.label}" to value)
-            if (maxDetails == 0 || component.items.size == 1 && component.items[0].unitPrice != null) continue
+            if (component.items.size == 1 && component.items[0].unitPrice != null) continue
             val sorted = component.items.sortedByDescending { it.coins }
-            sorted.take(maxDetails).forEach { add("   ${amountPrefix(it)}${name(it.id)}" to formatPrice(it)) }
-            if (sorted.size > maxDetails) add("   ${sorted.size - maxDetails} more" to null)
+            sorted.take(MAX_DETAIL_LINES).forEach { add("   ${amountPrefix(it)}${name(it.id)}" to formatPrice(it)) }
+            if (sorted.size > MAX_DETAIL_LINES) add("   ${sorted.size - MAX_DETAIL_LINES} more" to null)
         }
     }
 }

@@ -38,8 +38,14 @@ internal object DungeonScore : Feature(
         toggle = showHud,
     )
     private val showNeeded = toggle("show_needed", "Secrets Needed", visibleWhen = { showHud.value }).describedAs("for max secret score and 300")
+    private val neededStyle = dropdown(
+        "needed_style", "Show Needed As", NeededStyle.entries.map(NeededStyle::label), NeededStyle.REMAINING.label,
+        visibleWhen = { showHud.value && showNeeded.value },
+    )
     private val hideInBoss = toggle("hide_in_boss", "Hide in Boss", visibleWhen = { showHud.value })
     private val spirit = group(SCORE) { toggle("spirit", "Spirit Pet").describedAs("first death costs one point") }
+    private val assumeMimic = group(SCORE) { toggle("assume_mimic", "Assume Mimic").describedAs("secrets needed counts its 2 points early") }
+    private val assumePrince = group(SCORE) { toggle("assume_prince", "Assume Prince").describedAs("secrets needed counts its point early") }
     private val alertS = group(ALERTS) { toggle("alert_s", "270 S Alert", true) }
     private val messageS = group(ALERTS) { text("message_s", "270 Alert Text", "270 score", visibleWhen = { alertS.value }) }
     private val alertSPlus = group(ALERTS) { toggle("alert_s_plus", "300 S+ Alert", true) }
@@ -119,7 +125,7 @@ internal object DungeonScore : Feature(
         bloodWarned = true
         if (!bloodDoneWarning.value) return
         val found = DungeonState.secretsFound
-        val forSPlus = found?.let { ScoreSecrets.needed(progress, it, paulActive(), spirit.value) }?.forSPlus
+        val forSPlus = found?.let { secretGoals(progress, it)?.remaining(it) }?.forSPlus
         val missing = BloodDoneWarning.missing(progress, forSPlus, checkMimic = true)
         if (missing.isEmpty()) return
         PopupManager.banner("blood done", missing.joinToString(", "), HudText.YELLOW, sound = SoundEvents.NOTE_BLOCK_BASS.value())
@@ -127,6 +133,11 @@ internal object DungeonScore : Feature(
 
     internal fun currentScore(progress: DungeonProgress? = DungeonState.progress): CalculatedScore? =
         progress?.let { DungeonScoreCalculator.calculate(it, paulActive(), spirit.value) }
+
+    internal fun secretGoals(progress: DungeonProgress, found: Int): SecretGoals? {
+        val expected = if (DungeonState.runFinished) progress else ScoreSecrets.assuming(progress, assumeMimic.value, assumePrince.value)
+        return ScoreSecrets.goals(expected, found, paulActive(), spirit.value)
+    }
 
     internal fun paulActive(
         snapshot: MayorLogic.Snapshot? = Mayor.currentSnapshot,
@@ -210,13 +221,14 @@ internal object DungeonScore : Feature(
     private fun bonusLine(label: String, state: BonusState): HudLine = HudText.line(label, state.text, state.color)
 
     internal fun neededLine(progress: DungeonProgress, found: Int? = DungeonState.secretsFound): HudLine {
-        val needed = found?.let { ScoreSecrets.needed(progress, it, paulActive(), spirit.value) }
-            ?: return HudText.line("needed", "-", HudText.MUTED)
-        val forMax = needed.forMaxSecretScore
-        val forSPlus = needed.forSPlus?.toString() ?: "-"
+        val goals = found?.let { secretGoals(progress, it) } ?: return HudText.line("needed", "-", HudText.MUTED)
+        val remaining = goals.remaining(found)
+        val total = neededStyle.value == NeededStyle.TOTAL.label
+        val forMax = if (total) goals.forMaxSecretScore else remaining.forMaxSecretScore
+        val forSPlus = (if (total) goals.forSPlus else remaining.forSPlus)?.toString() ?: "-"
         return HudLine(listOf(
             HudSpan("needed: ", HudText.LABEL),
-            HudSpan(forMax.toString(), if (forMax > 0) HudText.WARN else HudText.GOOD),
+            HudSpan(forMax.toString(), if (remaining.forMaxSecretScore > 0) HudText.WARN else HudText.GOOD),
             HudSpan(" ($forSPlus for 300)", HudText.MUTED),
         ))
     }

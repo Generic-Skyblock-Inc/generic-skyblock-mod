@@ -13,7 +13,6 @@ import java.nio.file.Path
 internal data class MiningProfileData(
     val hotmPresets: Map<String, List<String>> = emptyMap(),
     val activeHotmPreset: String? = null,
-    val kingsVisited: List<String> = emptyList(),
 )
 
 internal class MiningProfileFile(path: Path) :

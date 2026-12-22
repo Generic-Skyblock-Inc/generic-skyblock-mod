@@ -130,7 +130,7 @@ internal object Mineshaft : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && MiningParsers.isMineshaftSpawn(event.plain)) {
                 if (portalAlert.value) {
-                    ClientFeedback.sendTitle("glacite mineshaft", "", ChatFormatting.AQUA)
+                    ClientFeedback.sendTitle("Glacite mineshaft", "", ChatFormatting.AQUA)
                     ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
                 }
                 ClientFeedback.sendComponent(warpPartyMessage())

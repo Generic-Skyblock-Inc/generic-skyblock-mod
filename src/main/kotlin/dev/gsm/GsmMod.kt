@@ -28,6 +28,8 @@ import dev.gsm.features.chat.ChatTabsMigration
 import dev.gsm.features.general.CommandAliases
 import dev.gsm.features.general.CommandHotkeys
 import dev.gsm.features.general.HotkeySlotMigration
+import dev.gsm.features.inventory.InventoryButtons
+import dev.gsm.features.inventory.QuickNavMigration
 import dev.gsm.features.settings.PopupAlerts
 import dev.gsm.features.hud.RareDropPopups
 import dev.gsm.ui.GsmUiBridge
@@ -94,6 +96,7 @@ class GsmMod : ClientModInitializer {
                 HotkeySlotMigration.migration { CommandHotkeys.store },
                 ChatTabsMigration.migration { ChatTabs.store },
                 PopupAlerts.retiredPositions,
+                QuickNavMigration.migration(InventoryButtons::buttons, InventoryButtons::update),
             ))
         }
         CommandHotkeys.reloadHotkeys()

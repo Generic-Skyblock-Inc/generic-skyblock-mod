@@ -8,6 +8,7 @@ import dev.gsm.features.general.configimport.Converters
 import dev.gsm.features.general.configimport.FISHING_EXTRA_SECTIONS
 import dev.gsm.features.general.configimport.FISHING_TRACKER_SECTIONS
 import dev.gsm.features.general.configimport.HudHelper
+import dev.gsm.features.general.configimport.HudValue
 import dev.gsm.features.general.configimport.PEST_SECTIONS
 import dev.gsm.features.general.configimport.PLOT_SECTIONS
 import dev.gsm.features.general.configimport.Reading
@@ -16,13 +17,16 @@ import dev.gsm.features.general.configimport.Rule
 import dev.gsm.features.general.configimport.RuleMerge
 import dev.gsm.features.general.configimport.SACK_SECTIONS
 import dev.gsm.features.general.configimport.SKIP
+import dev.gsm.features.general.configimport.SYSTEM_INFO_SECTIONS
 import dev.gsm.features.general.configimport.SourceFile
 import dev.gsm.features.general.configimport.SourceId
 import dev.gsm.features.general.configimport.argb
 import dev.gsm.features.general.configimport.asList
 import dev.gsm.features.general.configimport.asMap
+import dev.gsm.features.general.configimport.currentKeyName
 import dev.gsm.features.general.configimport.defaultWith
 import dev.gsm.features.general.configimport.exactInt
+import dev.gsm.features.general.configimport.fileName
 import dev.gsm.features.general.configimport.finiteNumber
 import dev.gsm.features.general.configimport.flattenObject
 import dev.gsm.features.general.configimport.isObject
@@ -76,11 +80,20 @@ internal object SkyHanniSource : ConfigSource {
 
     private const val UNBOUND_KEY_CODE = -1
     private const val LAST_MOUSE_BUTTON_CODE = 5
+    private const val UNBOUND_KEY_NAME = "key.keyboard.unknown"
+    private const val LAST_KEY_CODE = 348
+    private const val MOUSE_BUTTONS = 8
     private val unknownKeyCode = Refusal("gsm has no name for this key code, bind it again in gsm")
+    private val keyNames = ((0..LAST_KEY_CODE).mapNotNull(::keyName) + (0 until MOUSE_BUTTONS).mapNotNull(::mouseName))
+        .mapTo(HashSet(), ::currentKeyName)
+
+    private fun isKeyName(name: String): Boolean = currentKeyName(name) in keyNames
 
     private val skyhanniKey: Convert = { v, _, _ ->
         val raw = wholeNumber(v)
         when {
+            v == UNBOUND_KEY_NAME -> ""
+            v is String -> if (isKeyName(v)) v else unknownKeyCode
             raw == null -> SKIP
             raw == UNBOUND_KEY_CODE.toDouble() -> ""
             raw < UNBOUND_KEY_CODE.toDouble() -> unknownKeyCode
@@ -120,7 +133,13 @@ internal object SkyHanniSource : ConfigSource {
         val list = asList(v)
         if (list != null) entry in list && switches.all { src[it] == true } else SKIP
     }
-    private val bound: Convert = { v, _, _ -> finiteNumber(v)?.let { it != UNBOUND_KEY_CODE.toDouble() } ?: SKIP }
+    private val bound: Convert = { v, _, _ ->
+        if (v is String) {
+            if (isKeyName(v)) v != UNBOUND_KEY_NAME else SKIP
+        } else {
+            finiteNumber(v)?.let { it != UNBOUND_KEY_CODE.toDouble() } ?: SKIP
+        }
+    }
     private val negative: Convert = { v, _, _ -> finiteNumber(v)?.let { -abs(it) } ?: SKIP }
     private val ampersandColors: Convert = { v, _, _ -> if (v is String) v.replace("&&", "&") else SKIP }
     private fun listsAny(entries: Collection<String>): Convert = { v, _, _ -> asList(v)?.any { it in entries } ?: SKIP }
@@ -128,6 +147,11 @@ internal object SkyHanniSource : ConfigSource {
         asList(v)?.mapNotNull { entry -> (entry as? String)?.let { table[it] } }?.distinct() ?: SKIP
     }
     private val percentOfFactor: Convert = { v, _, _ -> finiteNumber(v)?.takeIf { it > 0.0 }?.let { 100.0 / it } ?: SKIP }
+
+    private const val BLOCK_BREAK_PARTICLES = "misc.particleHiders.blockBreakParticle.hide"
+    private val hidesBlockParticlesEverywhere: Convert = { v, src, _ ->
+        if (v == true && src["misc.particleHiders.blockBreakParticle.onlyInGarden"] != true) true else SKIP
+    }
 
     private const val DUNGEON_MESSAGES = "chat.dungeonFilteredMessageTypes"
     private val dungeonMessages = mapOf(
@@ -236,7 +260,6 @@ internal object SkyHanniSource : ConfigSource {
         }
         if (changed.isEmpty()) SKIP else changed.joinToString(", ")
     }
-    private val dungeonTimerSwitches = listOf("dungeon.creationCooldown.enabled", "dungeon.springBootsNotification")
     private val dianaMobsTable = listOf(
         "minosInquisitor" to "Minos Inquisitor", "sphinx" to "Sphinx", "kingMinos" to "King Minos", "manticore" to "Manticore",
     )
@@ -246,6 +269,7 @@ internal object SkyHanniSource : ConfigSource {
         "perfect" to "perfect_color", "great" to "great_color", "good" to "good_color", "poor" to "poor_color", "ultimate" to "ultimate_color",
     )
     private const val SCOREBOARD = "gui.customScoreboard"
+    private const val LEGACY_SCOREBOARD_FILE = "legacy-custom-scoreboard.json"
     private val numberStyles = mapOf(
         "TEXT_COLOR_NUMBER" to "label first",
         "COLOR_TEXT_NUMBER" to "colored label",
@@ -253,10 +277,39 @@ internal object SkyHanniSource : ConfigSource {
         "COLOR_NUMBER_RESET_TEXT" to "number first, white label",
     )
     private val alignments = mapOf("LEFT" to "left", "CENTER" to "center", "RIGHT" to "right")
+    private val scoreboardLines = entriesAs(mapOf(
+        "TITLE" to "Title", "LOBBY_CODE" to "Lobby", "DATE" to "Date", "TIME" to "Time", "ISLAND" to "Island",
+        "LOCATION" to "Location", "PROFILE" to "Profile", "PURSE" to "Purse", "BANK" to "Bank", "BITS" to "Bits",
+        "GEMS" to "Gems", "COPPER" to "Copper", "MOTES" to "Motes", "NORTH_STARS" to "North stars", "SOWDUST" to "Sowdust",
+        "SOULFLOW" to "Soulflow", "SKYBLOCK_XP" to "Skyblock level", "POWER" to "Maxwell power", "TUNING" to "Maxwell tunings",
+        "QUIVER" to "Quiver", "HEAT" to "Heat", "COLD" to "Cold", "POWDER" to "Powder", "OBJECTIVE" to "Objective",
+        "SLAYER" to "Slayer quest", "MAYOR" to "Mayor", "PARTY" to "Party", "EVENTS" to "Events", "FOOTER" to "Footer",
+    ))
+    private val scoreboardOrder: Convert = { v, src, context -> asList(scoreboardLines(v, src, context))?.joinToString(", ") ?: SKIP }
+    private val partyLinesWithYou: Convert = { v, _, _ -> finiteNumber(v)?.let { it + 1.0 } ?: SKIP }
+
+    private const val SCOREBOARD_ALIGNMENT = "$SCOREBOARD.display.alignment"
+    private fun aligned(alignment: Any?, margin: Double, near: String, far: String, saved: Double): Pair<Double, String> = when (alignment) {
+        near -> margin to near
+        "CENTER" -> 0.0 to "CENTER"
+        far -> -margin to far
+        else -> saved to if (saved < 0.0) far else near
+    }
+    private val scoreboardHud: Convert = { v, src, context ->
+        val saved = skyhanniHud(v, src, context)
+        if (saved is HudValue) {
+            val margin = finiteNumber(src["$SCOREBOARD_ALIGNMENT.margin"]) ?: 0.0
+            val (x, column) = aligned(src["$SCOREBOARD_ALIGNMENT.horizontalAlignment"], margin, "LEFT", "RIGHT", saved.x)
+            val (y, row) = aligned(src["$SCOREBOARD_ALIGNMENT.verticalAlignment"], margin, "TOP", "BOTTOM", saved.y)
+            HudHelper.at(x, y, saved.scale, if (row == column) HudAnchor.CENTER else HudAnchor.valueOf("${row}_$column"))
+        } else {
+            SKIP
+        }
+    }
     private val huntingMobs = listOf("birries", "hideonleaf", "hideonsun", "invisibug")
     private val slayerTracker = listOf(
         "slayer.slayerBossWarning.enabled", "slayer.timeToKillMessage", "slayer.slayerTimeMessages.timeToKill",
-        "slayer.questWarningTitle", "slayer.cocoonTitle", "slayer.remainingKills", "slayer.slayerRemainingKills.display",
+        "slayer.questWarningTitle", "slayer.questWarning", "slayer.cocoonTitle", "slayer.remainingKills", "slayer.slayerRemainingKills.display",
     )
     private val evolvingItemTimes = listOf("inventory.evolvingItems.timeHeldInLore", "inventory.evolvingItems.timeLeftInLore")
     private const val STACKING_ENCHANT_PROGRESS = "inventory.enchantParsing.stackingEnchantProgress"
@@ -292,12 +345,10 @@ internal object SkyHanniSource : ConfigSource {
     private val hudDefaults: Map<String, Triple<Double, Double, Double>> = mapOf(
         "gui.customScoreboard.position" to Triple(10.0, 80.0, 1.0),
         "gui.mayorOverlay.position" to Triple(10.0, 10.0, 1.0),
-        "gui.tpsDisplayPosition" to Triple(10.0, 10.0, 1.0),
         "skillProgress.displayPosition" to Triple(384.0, -105.0, 1.0),
         "misc.pets.display.general.position" to Triple(200.0, 200.0, 1.0),
         "misc.nonGodPotEffect.position" to Triple(10.0, 10.0, 1.0),
         "misc.trevorTheTrapper.position" to Triple(10.0, 80.0, 1.0),
-        "misc.kickDuration.position" to Triple(400.0, 200.0, 1.3),
         "inventory.itemPickupLog.position" to Triple(-256.0, 140.0, 1.0),
         "dungeon.showMileStonesDisplayPos" to Triple(10.0, 10.0, 1.0),
         "dungeon.deathCounterPos" to Triple(10.0, 10.0, 1.0),
@@ -332,7 +383,6 @@ internal object SkyHanniSource : ConfigSource {
         "mining.miningEvent.position" to Triple(200.0, 60.0, 1.0),
         "mining.hotm.skyMallPosition" to Triple(100.0, 100.0, 1.0),
         "mining.powderTracker.position" to Triple(-274.0, 0.0, 1.0),
-        "mining.kingTalisman.position" to Triple(-400.0, 220.0, 1.0),
         "mining.crystalNucleusTracker.position" to Triple(20.0, 20.0, 1.0),
         "mining.fossilExcavator.profitTracker.position" to Triple(-380.0, 150.0, 1.0),
         "mining.glaciteMineshaft.corpseTracker.position" to Triple(-274.0, 0.0, 1.0),
@@ -350,9 +400,9 @@ internal object SkyHanniSource : ConfigSource {
         "event.hoppityEggs.unclaimedEggs.position" to Triple(200.0, 120.0, 1.0),
     )
 
-    private fun hud(from: String, to: String, defaultsOf: String = from): Rule {
+    private fun hud(from: String, to: String, defaultsOf: String = from, read: Convert = skyhanniHud): Rule {
         val def = hudDefaults[defaultsOf]
-        return Rule(from, to, if (def != null) HudHelper.unlessAt(def.first, def.second, def.third, skyhanniHud) else skyhanniHud)
+        return Rule(from, to, if (def != null) HudHelper.unlessAt(def.first, def.second, def.third, read) else read)
     }
 
     override val rules: List<Rule> = buildList {
@@ -376,8 +426,8 @@ internal object SkyHanniSource : ConfigSource {
         add(r("dungeon.clickedBlocks.chestColor", "secret_clicks.secret_box_color", color))
         add(r("dungeon.clickedBlocks.lockedChestColor", "secret_clicks.locked_box_color", color))
         add(r("dungeon.secretChime.soundPitch", "secret_clicks.secret_pitch", Converters.num))
-        add(r("dungeon.showMilestonesDisplay", "dungeon_run_stats"))
-        add(r("dungeon.showMilestonesDisplay", "dungeon_run_stats.milestone"))
+        add(r("dungeon.showMilestonesDisplay", "run_timer", Converters.ifTrue(true)))
+        add(joined("dungeon.showMilestonesDisplay", "run_timer.lines", Converters.ifTrue(listOf("Class Milestone"))))
         add(r("dungeon.deathCounterDisplay", "dungeon_teammates.death_counter"))
         add(r("dungeon.deathCounterDisplay", "dungeon_teammates"))
         add(r("dungeon.architectNotifier", "puzzle_timers.draft_prompt"))
@@ -400,10 +450,6 @@ internal object SkyHanniSource : ConfigSource {
         for (slot in 1..4) add(r("$LEAP_KEYS.keybindOption$slot", "spirit_leap.slot_$slot", leapKey))
         add(r("dungeon.springBootsNotification", "dungeon_timer_huds.spring_boots"))
         add(r("dungeon.springBootsNotification", "dungeon_timer_huds"))
-        for (from in dungeonTimerSwitches) {
-            add(r(from, "run_timer", Converters.ifTrue(true)))
-            add(joined(from, "run_timer.lines", Converters.ifTrue(listOf("In Game Time", "Lag", "Solo 300"))))
-        }
         add(r("dungeon.bloodCampTimer", "blood_camp"))
         add(r("dungeon.bloodCampTimer", "blood_camp.watcher_timer"))
         add(r("combat.instanceChestProfit.enabled", "chest_profit"))
@@ -565,7 +611,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("mining.powderChestTimer.drawTimerOnChest", "powder_chests.chest_timer"))
         add(r("mining.powderChestTimer.staticColor", "powder_chests.color", color, listOf("mining.powderChestTimer.useStaticColor")))
         add(r("mining.muteHighHeat", "mining_qol.mute_high_heat"))
-        add(r("mining.kingTalisman.enabled", "king_talisman"))
         add(r("mining.darkMonolith.highlight.enabled", "dark_monolith.dark_monolith"))
         add(r("mining.darkMonolith.title.enabled", "dark_monolith.dark_monolith_title"))
         add(r("mining.crystalHollowsAreaWalls.enabled", "crystal_hollows.area_walls"))
@@ -819,7 +864,7 @@ internal object SkyHanniSource : ConfigSource {
         add(r("inventory.chestValueConfig.enableInDungeons", "chest_value.in_dungeons"))
         add(r("inventory.chestValueConfig.itemToShow", "chest_value.top_items", Converters.num))
         add(r("inventory.chestValueConfig.hideBelow", "chest_value.minimum_value", Converters.num))
-        add(r("inventory.estimatedItemValues.enabled", "estimated_item_value"))
+        addAll(section("inventory.estimatedItemValues.enabled", "item_value_tooltip", "estimated_value"))
         add(r("inventory.pageScrolling.enable", "input_tweaks"))
         add(r("inventory.pageScrolling.enable", "input_tweaks.page_scroll"))
         add(r("inventory.pageScrolling.invertScroll", "input_tweaks.invert_page_scroll"))
@@ -848,6 +893,8 @@ internal object SkyHanniSource : ConfigSource {
         add(r(TAB_WIDGETS_ON, "tab_hud", showsOnlyPortedTabWidgets))
         add(r(TAB_WIDGETS, "tab_hud.widgets", entriesAs(tabWidgets), listOf(TAB_WIDGETS_ON)))
         add(r("gui.customScoreboard.enabled", "custom_scoreboard"))
+        add(r("$SCOREBOARD.scoreboardEntries", "custom_scoreboard.entries", scoreboardLines))
+        add(r("$SCOREBOARD.scoreboardEntries", "custom_scoreboard.order", scoreboardOrder))
         add(r("gui.customScoreboard.display.mayor.showMayorPerks", "custom_scoreboard.mayor_details[Perks]"))
         add(r("gui.customScoreboard.display.mayor.showTimeTillNextMayor", "custom_scoreboard.mayor_details[Timer]"))
         add(r("gui.customScoreboard.display.maxwell.showMagicalPower", "custom_scoreboard.magical_power"))
@@ -863,10 +910,11 @@ internal object SkyHanniSource : ConfigSource {
         add(r("$SCOREBOARD.display.arrow.arrowAmountDisplay", "custom_scoreboard.arrow_percent", oneOf("PERCENTAGE")))
         add(r("$SCOREBOARD.display.mayor.showExtraMayor", "custom_scoreboard.mayor_details[Minister]"))
         add(r("$SCOREBOARD.display.party.showPartyEverywhere", "custom_scoreboard.party_everywhere"))
+        add(r("$SCOREBOARD.display.party.maxPartyList", "custom_scoreboard.party_limit", partyLinesWithYou))
         add(r("$SCOREBOARD.display.titleAndFooter.alignTitle", "custom_scoreboard.title_align", Converters.map(alignments)))
         add(r("$SCOREBOARD.display.titleAndFooter.customTitle", "custom_scoreboard.custom_title", ampersandColors, listOf("$SCOREBOARD.display.titleAndFooter.useCustomTitle")))
         add(r("gui.timeFormat24h", "custom_scoreboard.time_24h"))
-        add(r("gui.tpsDisplay", "lag_meter"))
+        addAll(SYSTEM_INFO_SECTIONS.rules("gui.tpsDisplay", listOf("show_server_tps")))
 
         addAll(either(listOf("misc.pets.display", "misc.pets.display.general.enabled"), "pet_hud"))
         add(r("misc.pets.highlightInMenu.enabled", "pet_extras.active_highlight"))
@@ -874,7 +922,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("misc.petCandy.showCandy", "pet_extras.candy_count"))
         add(r("misc.lastServers.enabled", "previous_servers"))
         add(r("misc.lastServers.warnTime", "previous_servers.warn_window", Converters.scale(1.0 / 60.0)))
-        add(r("misc.kickDuration.enabled", "server_cooldowns"))
         add(r("misc.hideArmor.mode", "no_render", noneOf("OFF")))
         add(r("misc.hideArmor.mode", "no_render.players[Own Armor]", oneOf("OWN", "ALL")))
         add(r("misc.hideArmor.mode", "no_render.players[Other Players Armor]", oneOf("OTHERS", "ALL")))
@@ -888,7 +935,6 @@ internal object SkyHanniSource : ConfigSource {
         add(r("misc.partyCommands.pingCommand", "party_commands"))
         add(r("misc.partyCommands.pingCommand", "party_commands.ping"))
         add(r("misc.lastServers.enabled", "previous_servers.warn_rejoin"))
-        add(r("misc.glowingMushroomHighlighter.enabled", "glowing_mushrooms"))
         add(r("misc.trevorTheTrapper.solver", "trapper_helpers"))
         add(r("misc.trevorTheTrapper.solver", "trapper_helpers.highlight_animal"))
         add(r("misc.trevorTheTrapper.mobDiedMessage", "trapper_helpers.animal_died_alert"))
@@ -899,6 +945,10 @@ internal object SkyHanniSource : ConfigSource {
         addAll(both("misc.hideFireOverlay", "no_render", "overlays[Fire]"))
         addAll(both("misc.hideExpBottles", "no_render", "world[Exp Orbs]"))
         addAll(both("misc.particleHiders.hideFireBlockParticles", "no_render", "particles[Flame and Smoke]"))
+        add(r(BLOCK_BREAK_PARTICLES, "no_render", hidesBlockParticlesEverywhere))
+        add(r(BLOCK_BREAK_PARTICLES, "no_render.particle_types", { v, src, context ->
+            if (hidesBlockParticlesEverywhere(v, src, context) == true) hidesBlockParticles(v, src, context) else SKIP
+        }))
         add(r("misc.nonGodPotEffect.displayEnabled", "effect_timers"))
         add(r("misc.commands.betterWiki.enabled", "wiki_lookup"))
         add(r("misc.commands.betterWiki.wikiKeybind", "wiki_lookup.key", skyhanniKey))
@@ -909,6 +959,8 @@ internal object SkyHanniSource : ConfigSource {
         add(r("skillProgress.enabled", "skill_progress"))
         add(r("skillProgress.skillETADisplayConfig.enabled", "skill_progress", Converters.ifTrue(true)))
         add(r("skillProgress.skillETADisplayConfig.enabled", "skill_progress.show_eta"))
+        add(r("skillProgress.useIcon", "skill_progress.show_icon", whenPaths = listOf("skillProgress.enabled")))
+        add(r("skillProgress.hideInActionBar", "skill_progress.hide_action_bar_xp", whenPaths = listOf("skillProgress.enabled")))
         add(r("hunting.lassoDisplay", "lasso_timer"))
         add(r("hunting.shardTracker.enabled", "hunting_tracker.shard_tracker"))
         add(r("hunting.safari.checklist.enabled", "hunting_tracker.safari_checklist"))
@@ -931,17 +983,15 @@ internal object SkyHanniSource : ConfigSource {
         add(r("foraging.honeyhiveReminder.enabled", "torrhus_canyon.honeyhive_reminder"))
         add(r("foraging.honeyhiveReminder.queenBeeNotification", "torrhus_canyon.queen_bee_alert"))
 
-        add(hud("gui.customScoreboard.position", "custom_scoreboard.hud"))
+        add(hud("gui.customScoreboard.position", "custom_scoreboard.hud", read = scoreboardHud))
         add(hud("gui.mayorOverlay.position", "mayor.mayor_hud"))
-        add(hud("gui.tpsDisplayPosition", "lag_meter.hud"))
         add(hud("skillProgress.displayPosition", "skill_progress.hud"))
         add(hud("misc.pets.displayPos", "pet_hud.hud", "misc.pets.display.general.position"))
         add(hud("misc.pets.display.general.position", "pet_hud.hud"))
         add(hud("misc.nonGodPotEffect.position", "effect_timers.hud"))
         add(hud("misc.trevorTheTrapper.position", "trapper_helpers.trapper_hud"))
-        add(hud("misc.kickDuration.position", "server_cooldowns.hud"))
         add(hud("inventory.itemPickupLog.position", "item_pickup_log.hud"))
-        add(hud("dungeon.showMileStonesDisplayPos", "dungeon_run_stats.milestone_hud"))
+        add(hud("dungeon.showMileStonesDisplayPos", "run_timer.hud").copy(whenPaths = listOf("dungeon.showMilestonesDisplay")))
         add(hud("dungeon.deathCounterPos", "dungeon_teammates.death_hud"))
         add(hud("dungeon.creationCooldown.position", "dungeon_timer_huds.requeue_hud"))
         add(hud("garden.visitors.shoppingList.position", "visitors.shopping_list"))
@@ -974,7 +1024,6 @@ internal object SkyHanniSource : ConfigSource {
         add(hud("mining.miningEvent.position", "mining_events.mining_events"))
         add(hud("mining.hotm.skyMallPosition", "mining_events.sky_mall_hud"))
         add(hud("mining.powderTracker.position", "powder_session.powder_hud"))
-        add(hud("mining.kingTalisman.position", "king_talisman.king_hud"))
         add(hud("mining.crystalNucleusTracker.position", "crystal_nucleus.nucleus_hud"))
         add(hud("mining.fossilExcavator.profitTracker.position", "fossil_solver.excavator_profit"))
         add(hud("mining.glaciteMineshaft.corpseTracker.position", "mineshaft.corpse_profit"))
@@ -992,7 +1041,7 @@ internal object SkyHanniSource : ConfigSource {
         add(hud("event.hoppityEggs.unclaimedEggs.position", "hoppitys_hunt.hoppity_hud"))
     }
 
-    private val storedData = listOf("storage.", "dev.", "about.")
+    private val storedData = setOf("storage", "dev", "about")
     private val positionKeys = setOf("x", "y", "scale", "centerX", "centerY", "ignoreCustomScale", "center")
 
     private fun isPosition(v: Map<String, Any?>): Boolean =
@@ -1000,10 +1049,9 @@ internal object SkyHanniSource : ConfigSource {
 
     override fun read(file: SourceFile, registry: FeatureRegistry): Reading? {
         val json = asMap(file.json) ?: return null
+        if (fileName(file.path) == LEGACY_SCOREBOARD_FILE) return Reading(flattenObject(json, ::isPosition, SCOREBOARD), inUse = false)
         if (!isObject(json["dungeon"])) return null
         if (!(isObject(json["garden"]) || isObject(json["inventory"]) || json["lastVersion"] is Number)) return null
-        return Reading(flattenObject(json, ::isPosition), versionText(json["lastVersion"]))
+        return Reading(flattenObject(json - storedData, ::isPosition), versionText(json["lastVersion"]))
     }
-
-    override fun ignoresUnmapped(path: String): Boolean = storedData.any { path.startsWith(it) }
 }

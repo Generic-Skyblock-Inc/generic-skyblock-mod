@@ -107,19 +107,11 @@ internal object WaypointFormats {
 
     private fun skyblockerGroup(group: JsonObject, island: String, ordered: Boolean): WaypointGroup? {
         val stored = (group["waypoints"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        val shown = stored.filter { it.flag("shouldRender") != false }
-        val kept = shown.ifEmpty { stored }.mapNotNull { entry -> skyblockerPoint(entry)?.let { entry to it } }
-            .take(WaypointGroup.MAX_WAYPOINTS)
-        if (kept.isEmpty()) return null
-        val color = kept.map { (entry, _) -> skyblockerColor(entry) }.distinct().singleOrNull() ?: WaypointGroup.DEFAULT_COLOR
-        return WaypointGroup(
-            name = group.text("name")?.let(WaypointGroup::cleanName) ?: "imported",
-            island = island,
-            enabled = shown.isNotEmpty() && group.flag("enabled") != false,
-            color = color,
-            waypoints = kept.map { it.second },
-            ordered = ordered,
-        )
+        val points = stored.mapNotNull { entry ->
+            skyblockerPoint(entry)?.copy(enabled = entry.flag("shouldRender") != false, color = skyblockerColor(entry))
+        }.take(WaypointGroup.MAX_WAYPOINTS)
+        if (points.isEmpty()) return null
+        return styledGroup(group.text("name") ?: "imported", island, points, group.flag("enabled") != false).copy(ordered = ordered)
     }
 
     private fun skyblockerPoint(entry: JsonObject): SavedWaypoint? {
@@ -171,12 +163,23 @@ internal object WaypointFormats {
     }
 
     private fun pointGroup(name: String, island: String, elements: JsonArray): WaypointGroup {
-        val objects = elements.filterIsInstance<JsonObject>()
-        val points = objects.mapNotNull(::point).take(WaypointGroup.MAX_WAYPOINTS)
+        val points = elements.filterIsInstance<JsonObject>().mapNotNull { entry ->
+            point(entry)?.copy(enabled = entry.flag("enabled") != false, color = color(entry))
+        }.take(WaypointGroup.MAX_WAYPOINTS)
         require(points.isNotEmpty()) { "no waypoints" }
-        val color = objects.firstNotNullOfOrNull(::color) ?: WaypointGroup.DEFAULT_COLOR
-        val enabled = objects.any { it.flag("enabled") != false }
-        return WaypointGroup(WaypointGroup.cleanName(name) ?: "imported", island, enabled, color, points)
+        return styledGroup(name, island, points, enabled = true)
+    }
+
+    private fun styledGroup(name: String, island: String, points: List<SavedWaypoint>, enabled: Boolean): WaypointGroup {
+        val color = points.mapNotNull { it.color }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: WaypointGroup.DEFAULT_COLOR
+        val anyShown = points.any { it.enabled }
+        return WaypointGroup(
+            name = WaypointGroup.cleanName(name) ?: "imported",
+            island = island,
+            enabled = enabled && anyShown,
+            color = color,
+            waypoints = points.map { it.copy(enabled = it.enabled || !anyShown, color = it.color?.takeIf { own -> own != color }) },
+        )
     }
 
     private fun point(entry: JsonObject): SavedWaypoint? {
@@ -212,8 +215,8 @@ internal object WaypointFormats {
                         put("x", point.x)
                         put("y", point.y)
                         put("z", point.z)
-                        put("enabled", group.enabled)
-                        put("color", group.color)
+                        put("enabled", group.enabled && point.enabled)
+                        put("color", group.colorOf(point))
                         put("addedAt", 0)
                     })
                 }
@@ -238,12 +241,13 @@ internal object WaypointFormats {
 
     private fun coleweightJson(groups: List<WaypointGroup>) = buildJsonArray {
         for (group in groups) for ((index, point) in group.waypoints.withIndex()) add(buildJsonObject {
+            val color = group.colorOf(point)
             put("x", point.x)
             put("y", point.y)
             put("z", point.z)
-            put("r", (group.color shr 16 and 0xFF) / 255.0)
-            put("g", (group.color shr 8 and 0xFF) / 255.0)
-            put("b", (group.color and 0xFF) / 255.0)
+            put("r", (color shr 16 and 0xFF) / 255.0)
+            put("g", (color shr 8 and 0xFF) / 255.0)
+            put("b", (color and 0xFF) / 255.0)
             when {
                 group.ordered -> putJsonObject("options") { put("name", index + 1) }
                 point.name != null -> putJsonObject("options") { put("name", point.name) }
@@ -257,6 +261,7 @@ internal object WaypointFormats {
             put("island", group.island)
             putJsonArray("waypoints") {
                 for (point in group.waypoints) add(buildJsonObject {
+                    val color = group.colorOf(point)
                     putJsonArray("pos") {
                         add(point.x)
                         add(point.y)
@@ -264,12 +269,12 @@ internal object WaypointFormats {
                     }
                     put("name", point.name ?: "")
                     putJsonArray("colorComponents") {
-                        add((group.color shr 16 and 0xFF) / 255.0)
-                        add((group.color shr 8 and 0xFF) / 255.0)
-                        add((group.color and 0xFF) / 255.0)
+                        add((color shr 16 and 0xFF) / 255.0)
+                        add((color shr 8 and 0xFF) / 255.0)
+                        add((color and 0xFF) / 255.0)
                     }
                     put("alpha", SKYBLOCKER_ALPHA)
-                    put("shouldRender", group.enabled)
+                    put("shouldRender", group.enabled && point.enabled)
                 })
             }
             put("ordered", group.ordered)

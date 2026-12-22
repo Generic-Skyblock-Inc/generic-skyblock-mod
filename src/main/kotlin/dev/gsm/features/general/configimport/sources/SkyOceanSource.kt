@@ -7,6 +7,7 @@ import dev.gsm.features.general.configimport.ConfigSource
 import dev.gsm.features.general.configimport.ConversionContext
 import dev.gsm.features.general.configimport.Convert
 import dev.gsm.features.general.configimport.Converters
+import dev.gsm.features.general.configimport.FISHING_EXTRA_SECTIONS
 import dev.gsm.features.general.configimport.HudHelper
 import dev.gsm.features.general.configimport.PEST_SECTIONS
 import dev.gsm.features.general.configimport.PortableData
@@ -40,6 +41,11 @@ internal object SkyOceanSource : ConfigSource {
 
     private fun turnsOn(from: String, to: String, convert: Convert = Converters.bool, whenPaths: List<String> = emptyList()): Rule =
         r(from, to, { v, src, context -> if (convert(v, src, context) == true) true else SKIP }, whenPaths)
+
+    private fun turnsOnFishingSpots(from: String, convert: Convert = Converters.bool): List<Rule> = listOf(
+        turnsOn(from, "fishing_spots", convert),
+        Rule(from, "fishing_spots.hotspot_found", Converters.whenOn(convert, false), merge = RuleMerge.COMBINE),
+    )
 
     private fun readAll(paths: List<String>, src: SourceValues): List<Any?> = paths.map { src[it] }
 
@@ -144,24 +150,24 @@ internal object SkyOceanSource : ConfigSource {
         add(r("fishing.enableTrophyNumbers", "trophy_fish_tracker.compact_chat"))
         add(turnsOn("fishing.enableTrophyNumbers", "trophy_fish_tracker"))
         add(r("fishing.lavaReplacement", "lava_replacement"))
-        add(Rule("fishing.fixBobber", "fishing_extras.extras[Lava Bobber Fix]", merge = RuleMerge.COMBINE))
-        add(turnsOn("fishing.fixBobber", "fishing_extras"))
+        addAll(FISHING_EXTRA_SECTIONS.rules("fishing.fixBobber", listOf("extras[Lava Bobber Fix]")))
         add(r("fishing.bobberTime", "bobber_timer"))
         add(r("fishing.bobberTime", "bobber_timer.bobber_timer", Converters.ifTrue(true)))
         add(r("fishing.hideOtherBobbers", "fishing_cleanup.hide_others_bobbers"))
         add(turnsOn("fishing.hideOtherBobbers", "fishing_cleanup"))
         add(r("fishing.hotspot.warning", "fishing_spots.hotspot_gone"))
-        add(turnsOn("fishing.hotspot.warning", "fishing_spots"))
+        addAll(turnsOnFishingSpots("fishing.hotspot.warning"))
         for (shape in hotspotShapes) {
             add(r(shape, "fishing_spots.hotspot_circle", anyOn(hotspotShapes)))
-            add(turnsOn(shape, "fishing_spots", anyOn(hotspotShapes)))
+            addAll(turnsOnFishingSpots(shape, anyOn(hotspotShapes)))
         }
         add(r("fishing.hotspot.hideParticles", "fishing_spots.hide_spot_particles", hotspotParticlesHidden))
         add(r("fishing.wormhole.warning", "fishing_spots.wormhole_gone"))
-        add(turnsOn("fishing.wormhole.warning", "fishing_spots"))
+        add(turnsOn("fishing.wormhole.warning", "fishing_spots.wormhole_finder").copy(merge = RuleMerge.COMBINE))
+        addAll(turnsOnFishingSpots("fishing.wormhole.warning"))
         for (shape in wormholeShapes) {
             add(r(shape, "fishing_spots.wormhole_finder", anyOn(wormholeShapes)))
-            add(turnsOn(shape, "fishing_spots", anyOn(wormholeShapes)))
+            addAll(turnsOnFishingSpots(shape, anyOn(wormholeShapes)))
         }
 
         add(r("foraging.hotfStackSize", "hotf.hotf_levels"))
@@ -318,12 +324,6 @@ internal object SkyOceanSource : ConfigSource {
     private const val BUTTON_TOP_ROW_Y = -20.0
     private const val BUTTON_BOTTOM_ROW_Y = 2.0
 
-    private fun vanillaIcon(item: Any?): String? {
-        val str = item as? String ?: return null
-        val id = str.trim().lowercase(Locale.ROOT)
-        return id.takeIf { it.startsWith("minecraft:") }
-    }
-
     private fun inventoryButtons(values: SourceValues): List<PortableInventoryButton> {
         val buttons = mutableListOf<PortableInventoryButton>()
         for (index in 0 until BUTTON_ROW_LENGTH * BUTTON_ROWS) {
@@ -335,7 +335,7 @@ internal object SkyOceanSource : ConfigSource {
                 x = BUTTON_TAB_INSET + BUTTON_TAB_PITCH * (index % BUTTON_ROW_LENGTH),
                 y = if (bottom) BUTTON_BOTTOM_ROW_Y else BUTTON_TOP_ROW_Y,
                 anchor = if (bottom) ButtonAnchor.BOTTOM_LEFT else ButtonAnchor.TOP_LEFT,
-                icon = vanillaIcon(values["$slot.item"]),
+                icon = values["$slot.item"] as? String,
                 command = command,
             )
         }
@@ -348,6 +348,18 @@ internal object SkyOceanSource : ConfigSource {
             hotkeys = stored.mapNotNull(::plainHotkey),
             inventoryButtons = if (values["inventory.inventoryButtons"] == true) inventoryButtons(values) else emptyList(),
         )
+    }
+
+    private fun isUsedHotkey(entry: Any?): Boolean {
+        val hotkey = asMap(entry) ?: return false
+        return hotkey["enabled"] != false && !asList(asMap(hotkey["keybind"])?.get("keys")).isNullOrEmpty()
+    }
+
+    override fun leftOut(values: SourceValues, context: ConversionContext): List<Pair<String, String>> {
+        if (values["hotkeys.enabled"] != true) return emptyList()
+        val stored = asList(values[HOTKEYS]).orEmpty()
+        val kept = stored.count { plainHotkey(it) != null }
+        return listOfNotNull(entriesLeftOut("hotkeys.enabled", HOTKEYS, stored.count(::isUsedHotkey), kept, "gsm hotkeys are one key that runs a command everywhere"))
     }
 
     private fun isConfig(json: Map<String, Any?>): Boolean {

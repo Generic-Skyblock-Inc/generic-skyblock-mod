@@ -186,8 +186,7 @@ internal object PickaxeAbility : Feature(
             if (!lowFuelWarned) {
                 lowFuelWarned = true
                 val detail = "${formatCoins(current.current.toDouble())}/${formatCoins(current.capacity.toDouble())}"
-                PopupManager.toast("low drill fuel", detail, HudText.BAD, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = LOW_FUEL_TAG)
-                ClientFeedback.sendTitle("low drill fuel", detail, ChatFormatting.RED)
+                PopupManager.banner("low drill fuel", detail, HudText.BAD, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = LOW_FUEL_TAG)
             }
         } else if (ratio > LOW_FUEL_RESET) {
             lowFuelWarned = false

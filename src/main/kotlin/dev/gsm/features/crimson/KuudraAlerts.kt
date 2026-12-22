@@ -82,7 +82,7 @@ internal object KuudraAlerts : Feature(
         val player = event.client.player ?: return
         val color = if (dangerWarning.value && tracker.phase != Phase.NONE) dangerBelow(player.blockPosition()) { level.getBlockState(it).block } else null
         if (color != null && !dangerShown) {
-            PopupManager.banner("DANGER!", "Move off the slam", HudText.BAD,
+            PopupManager.banner("DANGER!", "move off the slam", HudText.BAD,
                 durationMs = 1_500L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_danger")
         }
         dangerShown = color != null

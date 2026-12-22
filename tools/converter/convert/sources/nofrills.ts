@@ -1,5 +1,5 @@
 import {
-  as, finite, gsmFeatures, hud as hudValue, isObject, keyName, mouseName, pathEndsWith, PEST_SECTIONS, PLOT_SECTIONS, sectionRules, SKIP,
+  as, CHAT_TOOL_SECTIONS, finite, gsmFeatures, hud as hudValue, isObject, keyName, mouseName, pathEndsWith, PEST_SECTIONS, PLOT_SECTIONS, sectionRules, SKIP,
   type Context, type Convert, type Rule, type Screen, type Source, type SourceValues,
 } from "../engine.ts";
 import type { PortableData, PortableHotkey, PortableInventoryButton, PortableShortcut } from "../setups.ts";
@@ -26,6 +26,9 @@ function part(key: string, feature: string, ...settings: string[]): Rule[] {
 }
 
 const joined = (from: string, to: string, convert?: Convert): Rule => ({ from, to, as: convert, merge: "combine" });
+
+const neverHad = (key: string, feature: string, ...settings: string[]): Rule[] =>
+  settings.map((setting) => joined(key, `${feature}.${setting}`, as.ifTrue(false)));
 
 function questPart(key: string, ...settings: string[]): Rule[] {
   return [...part(key, "slayer", ...settings), joined(key, "slayer.quest_tracker", as.ifTrue(true))];
@@ -78,7 +81,7 @@ const boundKey: Convert = (v) => {
   return name === undefined || name === UNBOUND ? SKIP : name;
 };
 
-const color = (key: string, name: string, to: string) => value(key, name, undefined, to, argbColor);
+const color = (key: string, name: string, fallback: number | undefined, to: string) => value(key, name, fallback, to, argbColor);
 const bind = (key: string, name: string, to: string) => value(key, name, undefined, to, boundKey);
 
 const partyText: Convert = (v) => {
@@ -89,15 +92,17 @@ const partyText: Convert = (v) => {
 
 const filledStyle = as.map({ Filled: true, Both: true, Outline: false });
 
-function styledColor(key: string, style: string, styleFallback: string, outline: string, fill: string, to: string): Rule[] {
+function styledColor(
+  key: string, style: string, styleFallback: string, outline: string, outlineFallback: number, fill: string, fillFallback: number, to: string,
+): Rule[] {
   known(`${key}.${style}`, styleFallback);
   const pick = (wanted: "outline" | "fill"): Convert => (v, src) => {
     const filled = src.get(`${key}.${style}`) === "Filled";
     return (wanted === "fill") === filled ? visibleArgb(v) : SKIP;
   };
   return [
-    { from: `${key}.${outline}`, to, as: pick("outline") },
-    { from: `${key}.${fill}`, to, as: pick("fill") },
+    { from: known(`${key}.${outline}`, outlineFallback), to, as: pick("outline") },
+    { from: known(`${key}.${fill}`, fillFallback), to, as: pick("fill") },
   ];
 }
 
@@ -132,6 +137,12 @@ function placement(src: SourceValues, key: string): Placement | undefined {
   return { x, y, scale };
 }
 
+function aligned(at: Placement, align: unknown, screen: Screen) {
+  if (align === "Center") return hudValue.at((at.x - 0.5) * screen.width, at.y * screen.height, at.scale, "TOP_CENTER");
+  if (align === "Right") return hudValue.at((at.x - 1) * screen.width, at.y * screen.height, at.scale, "TOP_RIGHT");
+  return hudValue.fromFraction(at.x, at.y, at.scale, screen);
+}
+
 function position(keys: string[], to: string): Rule[] {
   for (const key of keys) {
     known(`${key}.added`, false);
@@ -147,7 +158,7 @@ function position(keys: string[], to: string): Rule[] {
     as: (_, src, context) => {
       if (moved(src) !== key) return SKIP;
       const at = placement(src, key);
-      return at ? hudValue.fromFraction(at.x, at.y, at.scale, context.screen) : SKIP;
+      return at ? aligned(at, src.get(`${key}.align`), context.screen) : SKIP;
     },
   }));
 }
@@ -241,7 +252,7 @@ function wardrobeSlots(): Rule[] {
       as: (v) => (v === "Simple" ? `key.keyboard.${slot}` : SKIP),
     },
     {
-      from: `wardrobeKeybinds.custom${slot}`,
+      from: known(`wardrobeKeybinds.custom${slot}`, UNBOUND),
       to: `wardrobe_keybinds.equip_${slot}`,
       as: (v, src) => (src.get("wardrobeKeybinds.style") === "Custom" ? keyOf(v) ?? SKIP : SKIP),
     },
@@ -316,10 +327,20 @@ function melodyProgressText(percent: string): Convert {
   };
 }
 
+function scoreAlert(title: string, send: string, to: string): Rule {
+  return value("scoreCalculator", title, false, to, (_, src) =>
+    isOn(src, "scoreCalculator") && [title, send].some((name) => src.get(`scoreCalculator.${name}`) === true));
+}
+
 function scoreMessage(send: string, message: string, fallback: string, to: string): Rule {
   return value("scoreCalculator", message, fallback, to, (v, src, context) =>
     isOn(src, "scoreCalculator") && src.get(`scoreCalculator.${send}`) === true ? partyText(v, src, context) : SKIP);
 }
+
+const CLASS_COLORS: [name: string, fallback: number, to: string][] = [
+  ["healer", 0xffffaa00, "healer_color"], ["mage", 0xff1793c4, "mage_color"], ["bers", 0xffe7413c, "berserk_color"],
+  ["arch", 0xff4a14b7, "archer_color"], ["tank", 0xff00aa00, "tank_color"],
+];
 
 const CHIMES = ["itemsToggle", "chestToggle", "essenceToggle", "batToggle", "leverToggle"];
 
@@ -348,7 +369,6 @@ function invincibilityTimers(): Rule[] {
 
 const SYSTEM_ELEMENTS = ["fpsElement", "pingElement", "dayElement", "clockElement"];
 const LAG_ELEMENTS = ["tpsElement", "lagMeterElement"];
-const COOLDOWN_ELEMENTS = ["queueCooldownTimerElement", "kickCooldownTimerElement"];
 const SLAYER_ELEMENTS = ["slayerHealthElement", "slayerTimerElement"];
 const GOLDOR_ELEMENTS = ["goldorTickTimerElement", "terminalStartTimerElement"];
 const BOSS_TIMER_ELEMENTS = [...GOLDOR_ELEMENTS, "padTimerElement", "spiritBearTimerElement"];
@@ -356,12 +376,12 @@ const BOSS_TIMER_ELEMENTS = [...GOLDOR_ELEMENTS, "padTimerElement", "spiritBearT
 const rules: Rule[] = [
   ...core("slotBinding", "slot_binding"),
   bind("slotBinding", "keybind", "slot_binding.bind_key"),
-  color("slotBinding", "boundColor", "slot_binding.bound_color"),
+  color("slotBinding", "boundColor", 0xff00ffff, "slot_binding.bound_color"),
   value("hotbarSwap", "override", 8, "slot_binding.last_column_slot", (v) => (finite(v) && v >= 1 && v <= 8 ? v : SKIP)),
 
   ...core("slotLocking", "slot_lock"),
   bind("slotLocking", "keybind", "slot_lock.lock_key"),
-  color("slotLocking", "color", "slot_lock.lock_color"),
+  color("slotLocking", "color", 0x54ffff55, "slot_lock.lock_color"),
   value("slotLocking", "overlay", true, "slot_lock.lock_style", as.ifTrue("tint")),
 
   ...core("priceTooltips", "item_value_tooltip"),
@@ -388,12 +408,12 @@ const rules: Rule[] = [
   ...chatWaypointChannels(),
   ...chatWaypointSetting("Duration", 120, 60, "waypoints.chat_lifetime", as.num),
   ...chatWaypointSetting("ClearOnArrive", false, false, "waypoints.remove_on_arrival", as.bool),
-  ...chatWaypointSetting("Color", undefined, undefined, "waypoints.color", argbColor),
+  ...chatWaypointSetting("Color", 0xaa5555ff, 0xaa55ffff, "waypoints.color", argbColor),
 
   ...core("etherwarpOverlay", "teleport_overlay"),
   value("etherwarpOverlay", "highlightStyle", "Filled", "teleport_overlay.box_style", as.map({ Filled: "Filled", Outline: "Outline", Both: "Both" })),
-  ...styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineCorrect", "fillCorrect", "teleport_overlay.color"),
-  ...styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineWrong", "fillWrong", "teleport_overlay.fail_color"),
+  ...styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineCorrect", 0xff00ff00, "fillCorrect", 0x7f00ff00, "teleport_overlay.color"),
+  ...styledColor("etherwarpOverlay", "highlightStyle", "Filled", "outlineWrong", 0xffff0000, "fillWrong", 0x7fff0000, "teleport_overlay.fail_color"),
   value("etherwarpOverlay", "fillCorrect", undefined, "teleport_overlay.fill_alpha", (v) => (typeof v === "number" ? ((v >>> 24) / 255) * 100 : SKIP)),
   flag("etherwarpOverlay", "doSound", false, "teleport_overlay.custom_sound"),
   value("etherwarpOverlay", "sound", "minecraft:block.note_block.pling", "teleport_overlay.sound_id", as.text),
@@ -401,6 +421,7 @@ const rules: Rule[] = [
   value("etherwarpOverlay", "pitch", 1, "teleport_overlay.sound_pitch", as.num),
 
   ...core("fullbright", "fullbright"),
+  value("fullbright", "mode", "Ambient", "fullbright.mode", as.text),
 
   ...core("noRender", "no_render"),
   flag("noRender", "explosions", false, "no_render.particles[Explosions]"),
@@ -420,6 +441,7 @@ const rules: Rule[] = [
   ...part("instantFog", "no_render", "overlays[Water Fog Fade]"),
 
   ...core("partyCommands", "party_commands"),
+  ...neverHad("partyCommands", "party_commands", "ping", "help"),
   value("partyCommands", "prefixes", "! ?", "party_commands.prefix", (v) => (typeof v === "string" ? v.trim().split(/\s+/)[0] || SKIP : SKIP)),
   flag("partyCommands", "dt", false, "party_commands.downtime"),
   value("partyCommands", "coords", "Disabled", "party_commands.coordinates", (v, src) => isOn(src, "partyCommands") && v === "Automatic"),
@@ -454,7 +476,7 @@ const rules: Rule[] = [
   joined("chatRules", "chat_ruleset.message_rules"),
   ...chatRuleSlots(),
 
-  ...part("chatTweaks", "chat_tools"),
+  ...sectionRules(CHAT_TOOL_SECTIONS, "chatTweaks", []),
   bind("chatTweaks", "copyKey", "chat_tools.copy_key"),
   flag("chatTweaks", "keepHistory", false, "chat_tools.keep_on_disconnect"),
   value("chatTweaks", "lines", 1000, "chat_tools.history_lines", (v, src) =>
@@ -509,10 +531,10 @@ const rules: Rule[] = [
   flag("experimentSolver", "superpairs", false, "experiment_solvers.superpairs_highlights"),
   ...part("calendarDate", "tooltip_info", "countdown_ends"),
   ...part("dianaSolver", "diana", "burrows[Spade Guess]", "burrows[Burrow Waypoints]"),
-  color("dianaSolver", "guessColor", "diana.guess_color"),
-  color("dianaSolver", "treasureColor", "diana.treasure_color"),
-  color("dianaSolver", "enemyColor", "diana.mob_color"),
-  color("dianaSolver", "startColor", "diana.start_color"),
+  color("dianaSolver", "guessColor", 0xaaffffff, "diana.guess_color"),
+  color("dianaSolver", "treasureColor", 0xaaffaa00, "diana.treasure_color"),
+  color("dianaSolver", "enemyColor", 0xaaff5555, "diana.mob_color"),
+  color("dianaSolver", "startColor", 0xaa55ff55, "diana.start_color"),
   bind("dianaSolver", "warpKey", "diana.warp_key"),
   ...dianaWarps(),
   ...part("hoppitySolver", "hoppitys_hunt", "egg_locator"),
@@ -523,6 +545,9 @@ const rules: Rule[] = [
   ...core("rareAnnounce", "sea_creature_alert"),
   flag("rareAnnounce", "title", false, "sea_creature_alert.rare"),
   flag("rareAnnounce", "sound", false, "sea_creature_alert.sound"),
+  ...neverHad("rareAnnounce", "sea_creature_alert", "double_hook", "highlight_rare", "kill_time", "show_health_hud"),
+  ...part("rareGlow", "sea_creature_alert", "highlight_rare"),
+  ...neverHad("rareGlow", "sea_creature_alert", "rare", "double_hook", "kill_time", "show_health_hud"),
   ...part("radarSolver", "fishing_spots", "radar_guess"),
 
   ...part("invisibugHighlight", "shard_mob_highlights", "mobs[Invisibug]"),
@@ -534,32 +559,31 @@ const rules: Rule[] = [
   ...part("shardTracker", "hunting_tracker", "shard_tracker"),
   shownOnly("shardTrackerElement", "hunting_tracker"),
   ...position(["shardTrackerElement"], "hunting_tracker.shard_hud"),
-  ...core("honeycombTimer", "honeycomb_timer"),
-  color("honeycombTimer", "color", "honeycomb_timer.honeycomb_color"),
 
   ...core("deviceSolvers", "device_solvers"),
   flag("deviceSolvers", "simonSays", false, "device_solvers.solvers[Simon Says]"),
   flag("deviceSolvers", "simonBlockWrong", false, "device_solvers.simon_block_wrong"),
-  flag("deviceSolvers", "simonProgressSend", false, "device_solvers.simon_announce"),
-  color("deviceSolvers", "simonFirstFill", "device_solvers.next_color"),
-  color("deviceSolvers", "simonSecondFill", "device_solvers.second_color"),
-  color("deviceSolvers", "simonThirdFill", "device_solvers.later_color"),
+  value("deviceSolvers", "simonProgressSend", false, "device_solvers.simon_announce", (_, src) =>
+    isOn(src, "deviceSolvers") && ["simonSays", "simonProgressSend"].every((name) => src.get(`deviceSolvers.${name}`) === true)),
+  color("deviceSolvers", "simonFirstFill", 0x7f55ff55, "device_solvers.next_color"),
+  color("deviceSolvers", "simonSecondFill", 0x7fffaa00, "device_solvers.second_color"),
+  color("deviceSolvers", "simonThirdFill", 0x7fff5555, "device_solvers.later_color"),
   flag("deviceSolvers", "arrowAlign", false, "device_solvers.solvers[Arrow Align]"),
   flag("deviceSolvers", "sharpshooter", false, "device_solvers.solvers[Arrows Device]"),
   flag("deviceSolvers", "sharpDoneAlert", false, "device_solvers.arrows_complete_alert"),
-  color("deviceSolvers", "sharpTargetColor", "device_solvers.arrows_target_color"),
-  color("deviceSolvers", "sharpHitColor", "device_solvers.arrows_marked_color"),
+  color("deviceSolvers", "sharpTargetColor", 0xff55ff55, "device_solvers.arrows_target_color"),
+  color("deviceSolvers", "sharpHitColor", 0xffff5555, "device_solvers.arrows_marked_color"),
 
   ...part("starredMobHighlight", "dungeon_highlights", "highlights[Starred Mobs and Fels]"),
   value("starredMobHighlight", "style", "Outline", "dungeon_highlights.filled", (v, src, context) =>
     isOn(src, "starredMobHighlight") ? filledStyle(v, src, context) : SKIP),
-  ...styledColor("starredMobHighlight", "style", "Outline", "color", "fillColor", "dungeon_highlights.starred_color"),
+  ...styledColor("starredMobHighlight", "style", "Outline", "color", 0xff00ffff, "fillColor", 0x7f00ffff, "dungeon_highlights.starred_color"),
   ...part("minibossHighlight", "dungeon_highlights", "highlights[Minibosses]"),
-  ...styledColor("minibossHighlight", "style", "Outline", "color", "fillColor", "dungeon_highlights.miniboss_color"),
+  ...styledColor("minibossHighlight", "style", "Outline", "color", 0xffffff00, "fillColor", 0x7fffff00, "dungeon_highlights.miniboss_color"),
   ...part("secretBatHighlight", "dungeon_highlights", "highlights[Secret Bats]"),
-  ...styledColor("secretBatHighlight", "style", "Outline", "color", "fillColor", "dungeon_highlights.bat_color"),
+  ...styledColor("secretBatHighlight", "style", "Outline", "color", 0xff55ff55, "fillColor", 0x7f55ff55, "dungeon_highlights.bat_color"),
   ...part("witherKeyHighlight", "dungeon_highlights", "highlights[Dropped Keys]"),
-  color("witherKeyHighlight", "color", "dungeon_highlights.key_color"),
+  color("witherKeyHighlight", "color", undefined, "dungeon_highlights.key_color"),
   ...part("dungeonKeyAlert", "dungeon_boss", "key_alerts"),
 
   ...core("leapOverlay", "spirit_leap"),
@@ -567,13 +591,13 @@ const rules: Rule[] = [
   bind("leapOverlay", "secondKey", "spirit_leap.slot_2"),
   bind("leapOverlay", "thirdKey", "spirit_leap.slot_3"),
   bind("leapOverlay", "fourthKey", "spirit_leap.slot_4"),
-  ...part("leapMessage", "dungeon_boss", "announce_leap"),
-  ...core("leapMessage", "spirit_leap.party_chat"),
+  ...part("leapMessage", "spirit_leap", "party_chat"),
+  { from: "leapMessage", to: "spirit_leap.vanilla_menu", as: (v, src) => (v === true && !isOn(src, "leapOverlay") ? true : SKIP) },
   value("leapMessage", "message", "/pc Leaped to {name}!", "spirit_leap.party_message", partyText),
 
   ...core("terminalSolvers", "terminal_solvers", "terminal_solvers.block_wrong"),
   ...solvedTerminals(),
-  color("terminalSolvers", "panesColor", "terminal_solvers.solution_color"),
+  color("terminalSolvers", "panesColor", 0xff5ca0bf, "terminal_solvers.solution_color"),
   flag("terminalSolvers", "inOrderDrawNumbers", false, "terminal_solvers.order_numbers"),
   flag("terminalSolvers", "soundOnClick", false, "terminal_solvers.click_sound"),
   ...part("melodyMessage", "terminal_times", "melody_announce"),
@@ -599,7 +623,7 @@ const rules: Rule[] = [
   ...part("lividSolver", "floor_boss_solvers"),
   flag("lividSolver", "highlight", true, "floor_boss_solvers.livid_highlight"),
   flag("lividSolver", "title", true, "floor_boss_solvers.livid_title"),
-  ...styledColor("lividSolver", "style", "Outline", "color", "fillColor", "floor_boss_solvers.livid_color"),
+  ...styledColor("lividSolver", "style", "Outline", "color", 0xff00ff00, "fillColor", 0x7f00ff00, "floor_boss_solvers.livid_color"),
 
   ...core("mimicMessage", "mimic_detector", "mimic_detector.party_chat"),
   value("mimicMessage", "msg", "/pc Mimic Killed!", "mimic_detector.mimic_text", partyText),
@@ -623,8 +647,8 @@ const rules: Rule[] = [
   ...part("classNametags", "dungeon_teammates", "class_name_tags", "class_prefix"),
 
   ...core("scoreCalculator", "dungeon_score"),
-  flag("scoreCalculator", "showTitle270", false, "dungeon_score.alert_s"),
-  flag("scoreCalculator", "showTitle300", false, "dungeon_score.alert_s_plus"),
+  scoreAlert("showTitle270", "sendMsg270", "dungeon_score.alert_s"),
+  scoreAlert("showTitle300", "sendMsg300", "dungeon_score.alert_s_plus"),
   ...["sendMsg270", "sendMsg300"].map((name): Rule => ({
     from: known(`scoreCalculator.${name}`, false),
     to: "dungeon_score.party_chat",
@@ -635,32 +659,32 @@ const rules: Rule[] = [
   shownOnly("dungeonScoreElement", "dungeon_score"),
   ...position(["dungeonScoreElement"], "dungeon_score.position"),
 
-  ...[["healer", "healer_color"], ["mage", "mage_color"], ["bers", "berserk_color"], ["arch", "archer_color"], ["tank", "tank_color"]]
-    .map(([name, to]): Rule => ({ ...color("classColors", name, `dungeon_class_colors.${to}`), when: ["classColors"] })),
+  ...CLASS_COLORS.map(([name, fallback, to]): Rule =>
+    ({ ...color("classColors", name, fallback, `dungeon_class_colors.${to}`), when: ["classColors"] })),
 
   ...part("freshTimer", "kuudra_splits", "fresh_timer"),
   flag("freshTimer", "send", false, "kuudra_splits.announce_fresh"),
   shownOnly("freshToolsTimerElement", "kuudra_splits"),
   shownOnly("freshToolsTimerElement", "kuudra_splits.fresh_timer"),
   ...core("kuudraHitbox", "kuudra_hitbox"),
-  color("kuudraHitbox", "color", "kuudra_hitbox.kuudra_color"),
+  color("kuudraHitbox", "color", 0xffffff00, "kuudra_hitbox.kuudra_color"),
   ...core("kuudraWaypoints", "kuudra_waypoints"),
-  color("kuudraWaypoints", "supplyColor", "kuudra_waypoints.supply_color"),
-  color("kuudraWaypoints", "buildColor", "kuudra_waypoints.pile_color"),
+  color("kuudraWaypoints", "supplyColor", undefined, "kuudra_waypoints.supply_color"),
+  color("kuudraWaypoints", "buildColor", undefined, "kuudra_waypoints.pile_color"),
   ...part("buildPileHighlight", "kuudra_waypoints", "build_piles"),
-  color("buildPileHighlight", "color", "kuudra_waypoints.pile_color"),
+  color("buildPileHighlight", "color", 0x7fff0000, "kuudra_waypoints.pile_color"),
   ...["supplyHighlight", "dropOffHighlight"].map((key): Rule => ({ from: key, to: "kuudra_waypoints", as: as.ifTrue(true) })),
   ...anyOn(["supplyHighlight", "dropOffHighlight"], "kuudra_waypoints.supply_waypoints"),
-  color("supplyHighlight", "color", "kuudra_waypoints.supply_color"),
+  color("supplyHighlight", "color", 0xaa00ffff, "kuudra_waypoints.supply_color"),
   ...part("cratePriority", "kuudra_pearls", "crate_priority"),
   ...part("kuudraChestValue", "kuudra_profit", "reward_chest_profit"),
   value("kuudraChestValue", "petBonus", 0, "kuudra_profit.kuudra_pet_bonus", as.num),
   ...part("vesuviusSolver", "kuudra_profit", "vesuvius_solver"),
 
   ...bossPart("bossHighlight", "helpers[Inferno]", "highlights[Boss]", "inferno[Attunement Highlights]"),
-  color("bossHighlight", "outlineColor", "slayer.boss_color"),
+  color("bossHighlight", "outlineColor", 0xff00ffff, "slayer.boss_color"),
   ...part("slayerMinibossHighlight", "slayer", "highlights[Minibosses]"),
-  color("slayerMinibossHighlight", "outlineColor", "slayer.miniboss_color"),
+  color("slayerMinibossHighlight", "outlineColor", 0xff00ffff, "slayer.miniboss_color"),
   ...part("slayerMinibossAlert", "slayer", "alerts[Miniboss]"),
   ...SLAYER_ELEMENTS.map((key) => shownOnly(key, "slayer")),
   ...position(SLAYER_ELEMENTS, "slayer.boss_hud"),
@@ -677,38 +701,39 @@ const rules: Rule[] = [
   shown("slayerCocoonTimerElement", "slayer.quest_alerts[Cocoon]"),
   ...bossPart("eggHitsDisplay", "helpers[Tarantula]", "tarantula[Egg Sac Hits]"),
   ...bossPart("beaconTracer", "helpers[Voidgloom]", "voidgloom[Beacons and Nukekubi]"),
-  color("beaconTracer", "color", "slayer.beacon_color"),
+  color("beaconTracer", "color", 0xff00ffff, "slayer.beacon_color"),
   ...bossPart("iceAlert", "helpers[Riftstalker]", "riftstalker[Holy Ice]"),
   ...bossPart("chaliceHighlight", "helpers[Riftstalker]"),
   ...bossPart("stakeAlert", "helpers[Riftstalker]"),
 
   ...part("abilityAlert", "pickaxe_ability", "ready_alert"),
   shownOnly("pickaxeAbilityTimerElement", "pickaxe_ability"),
+  shown("pickaxeAbilityTimerElement", "pickaxe_ability.cooldown_hud"),
+  joined("pickaxeAbilityTimerElement", "pickaxe_ability.ready_alert", (_, src) => (elementShown(src, "pickaxeAbilityTimerElement") ? false : SKIP)),
   ...position(["pickaxeAbilityTimerElement"], "pickaxe_ability.cooldown"),
   ...part("corpseHighlight", "mineshaft", "corpse_waypoints"),
   ...core("scathaMining", "scatha"),
   flag("scathaMining", "alert", false, "scatha.spawn_alert"),
   flag("scathaMining", "cooldown", false, "scatha.cooldown_alert"),
   ...part("endNodeHighlight", "zealots_and_nodes", "ender_nodes"),
-  ...styledColor("endNodeHighlight", "style", "Filled", "outlineColor", "color", "zealots_and_nodes.node_color"),
+  ...styledColor("endNodeHighlight", "style", "Filled", "outlineColor", 0xff00ff00, "color", 0xff00ff00, "zealots_and_nodes.node_color"),
   ...part("gemstoneDesyncFix", "mining_qol", "gemstone_desync_fix"),
   ...part("breakResetFix", "mining_qol", "break_reset_fix"),
   ...part("commissionHighlight", "commission_waypoints", "highlight_done"),
 
   ...core("mouseLock", "farming_mouse_lock"),
   bind("mouseLock", "keybind", "farming_mouse_lock.lock_key"),
-  ...core("shroomHighlight", "glowing_mushrooms"),
-  color("shroomHighlight", "color", "glowing_mushrooms.color"),
   ...sectionRules(PLOT_SECTIONS, known("plotBorders.current", false), ["parts[Plot Border]"], (v, src) => isOn(src, "plotBorders") && v === true),
-  color("plotBorders", "currentColor", "plots.border_color"),
+  color("plotBorders", "currentColor", 0xff55ff55, "plots.border_color"),
   ...sectionRules(PEST_SECTIONS, "plotBorders", ["show[Infested Plot Waypoints]"]),
   joined("plotBorders", "pests.show[Vacuum Trail Waypoint]", (v, src) => v === true && src.get("vacuumSolver") !== false),
   { ...flag("plotBorders", "infested", false, "pests.show[Infested Plot Borders]"), merge: "combine" },
-  color("plotBorders", "infestedColor", "pests.infested_color"),
+  color("plotBorders", "infestedColor", 0xffff5555, "pests.infested_color"),
   ...sectionRules(PEST_SECTIONS, "vacuumSolver", ["show[Vacuum Trail Waypoint]", "show[Infested Plot Waypoints]"]),
-  ...core("wateringHelper", "watering_helper"),
-  flag("wateringHelper", "betterVisibility", true, "watering_helper.water_labels"),
-  flag("wateringHelper", "hideParticles", false, "watering_helper.hide_watering_particles"),
+  ...part("wateringHelper", "greenhouse_helper"),
+  ...neverHad("wateringHelper", "greenhouse_helper", "mutation_spots", "growth_reminder", "dna_solver", "phantomleaf_solver"),
+  flag("wateringHelper", "betterVisibility", true, "greenhouse_helper.water_labels"),
+  flag("wateringHelper", "hideParticles", false, "greenhouse_helper.hide_watering_particles"),
   ...part("phantomleafSolver", "greenhouse_helper", "phantomleaf_solver"),
 
   ...SYSTEM_ELEMENTS.map((key) => shown(key, "system_info_hud")),
@@ -719,12 +744,8 @@ const rules: Rule[] = [
   value("clockElement", "format24", false, "system_info_hud.clock_format", as.ifTrue("24 hour", "12 hour")),
   ...position(SYSTEM_ELEMENTS, "system_info_hud.system_hud"),
 
-  ...LAG_ELEMENTS.map((key) => shown(key, "lag_meter")),
-  value("lagMeterElement", "min", 500, "lag_meter.stall_ms", as.num),
-  ...position(LAG_ELEMENTS, "lag_meter.hud"),
-
-  ...COOLDOWN_ELEMENTS.map((key) => shown(key, "server_cooldowns")),
-  ...position(COOLDOWN_ELEMENTS, "server_cooldowns.hud"),
+  ...LAG_ELEMENTS.map((key) => shown(key, "system_info_hud")),
+  ...anyShown(LAG_ELEMENTS, "system_info_hud.show_server_tps"),
 
   ...element("armorElement", "armor_hud", "armor_hud.hud"),
   ...element("inventoryElement", "inventory_hud", "inventory_hud.hud"),
@@ -737,7 +758,7 @@ const rules: Rule[] = [
   value("dungeonMapElement", "playerNameDisplayMode", "Disabled", "dungeon_map.player_names", as.map({ Always: "always", LeapOnly: "holding leap", Disabled: "never" })),
   ...element("seaCreaturesElement", "barn_timer", "barn_timer.timer"),
   ...element("bobberElement", "bobber_timer", "bobber_timer.bobber_hud"),
-  value("bobberElement", "timer", false, "bobber_timer.bobber_timer", as.bool),
+  value("bobberElement", "timer", false, "bobber_timer.bobber_timer", (_, src) => elementShown(src, "bobberElement")),
   ...element("fishingBagElement", "fishing_bait", "fishing_bait.bait_hud"),
   shown("fishingBagElement", "fishing_bait.bait_display"),
   shownOnly("bobbinTimeElement", "fishing_extras"),

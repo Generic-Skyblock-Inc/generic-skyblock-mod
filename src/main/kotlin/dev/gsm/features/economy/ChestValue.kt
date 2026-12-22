@@ -15,6 +15,7 @@ import dev.gsm.features.crimson.KuudraChestProfit
 import dev.gsm.features.hud.SackParser
 import dev.gsm.features.inventory.PetExtrasLogic
 import dev.gsm.features.inventory.StorageOverlay
+import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager
@@ -71,11 +72,12 @@ internal object ChestValue : Feature(
     private fun draw(event: ContainerRenderEvent, header: Header) {
         val lines = header.lines
         val viewport = HudSize(event.screen.width.toFloat(), event.screen.height.toFloat())
-        val moved = ChestValueLogic.movedRect(position.bounds, position.defaultValue, headerPanelSize(lines), viewport)
+        val size = headerPanelSize(lines)
+        val moved = ChestValueLogic.movedRect(position.bounds, position.defaultValue, size, viewport, GsmSettings.hudScale.value.toFloat())
         when {
             moved != null -> {
                 reserveOverlayBounds(event.screen, moved.panelBounds())
-                drawHeaderPanel(event.graphics, moved, position.bounds.scale, lines, HEADER_BORDER, HEADER_ALPHA)
+                drawHeaderPanel(event.graphics, moved, moved.width / size.width, lines, HEADER_BORDER, HEADER_ALPHA)
             }
             StorageOverlay.showsLivePage(event.screen) -> drawInStoragePage(event, header.singleLineForms)
             else -> drawChestHeader(event.graphics, event.screen, lines, HEADER_BORDER, HEADER_ALPHA, rightAligned = true)
@@ -234,9 +236,11 @@ internal object ChestValueLogic {
             lore.any { stripFormatting(it).contains("buyback", ignoreCase = true) }
     }
 
-    fun movedRect(bounds: HudBounds, default: HudBounds, size: HudSize, viewport: HudSize): HudRect? =
-        if (bounds == default) null
-        else HudLayoutMath.resolve(bounds.copy(width = size.width, height = size.height), size, viewport)
+    fun movedRect(bounds: HudBounds, default: HudBounds, size: HudSize, viewport: HudSize, hudScale: Float = 1f): HudRect? {
+        if (bounds == default) return null
+        val sized = bounds.copy(width = size.width, height = size.height)
+        return HudLayoutMath.resolve(HudLayoutMath.scaled(sized, size, viewport, hudScale), size, viewport)
+    }
 
     fun topItems(items: Iterable<Item>, price: (String) -> Double?, limit: Int): List<PricedItem> {
         if (limit <= 0) return emptyList()

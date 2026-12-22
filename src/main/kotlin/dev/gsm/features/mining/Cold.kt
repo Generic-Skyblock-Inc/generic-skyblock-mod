@@ -54,10 +54,10 @@ internal object Cold : Feature(
             val critical = cold != null && depth >= CRITICAL_COLD && coldWarning.value
             val warn = cold != null && -depth <= threshold.value && coldWarning.value
             if (critical && !criticalWarned) {
-                ClientFeedback.sendTitle("cold $cold", "freezing!", ChatFormatting.RED)
+                ClientFeedback.sendTitle("Cold $cold", "freezing!", ChatFormatting.RED)
                 ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 2f)
             } else if (warn && !warned && !critical) {
-                ClientFeedback.sendTitle("cold $cold", "warm up", if (depth >= 75) ChatFormatting.RED else ChatFormatting.AQUA)
+                ClientFeedback.sendTitle("Cold $cold", "warm up", if (depth >= 75) ChatFormatting.RED else ChatFormatting.AQUA)
                 ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
             warned = warn

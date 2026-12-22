@@ -1,6 +1,7 @@
 package dev.gsm.util
 
 import dev.gsm.core.audio.GsmAudio
+import dev.gsm.features.general.LeaveConfirm
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import dev.gsm.ui.skija.UiTheme
@@ -139,7 +140,7 @@ object ClientFeedback {
         if (command.any(::isLineBreak)) return
         val clean = sanitizeOutgoing(command, Int.MAX_VALUE).trimStart { it == '/' || it.isWhitespace() }
         if (clean.isEmpty() || clean.length > MAX_COMMAND_LENGTH) return
-        onClient { connection?.sendCommand(clean) }
+        onClient { if (!LeaveConfirm.blocks(clean, nowMs())) connection?.sendCommand(clean) }
     }
 
     fun formatCoords(x: Int, y: Int, z: Int, label: String? = null): String {

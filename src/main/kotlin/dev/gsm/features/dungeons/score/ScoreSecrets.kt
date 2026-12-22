@@ -6,6 +6,15 @@ import kotlin.math.roundToInt
 
 internal data class SecretsNeeded(val forMaxSecretScore: Int, val forSPlus: Int?)
 
+internal data class SecretGoals(val forMaxSecretScore: Int, val forSPlus: Int?) {
+    fun remaining(found: Int) = SecretsNeeded(
+        (forMaxSecretScore - found).coerceAtLeast(0),
+        forSPlus?.let { (it - found).coerceAtLeast(0) },
+    )
+}
+
+internal enum class NeededStyle(val label: String) { REMAINING("Remaining"), TOTAL("Total") }
+
 internal object ScoreSecrets {
     private const val S_PLUS = 300
 
@@ -15,25 +24,36 @@ internal object ScoreSecrets {
         return total.takeIf { it <= Int.MAX_VALUE }?.roundToInt()
     }
 
-    fun needed(progress: DungeonProgress, found: Int, paul: Boolean, spiritPet: Boolean): SecretsNeeded? {
+    fun assuming(progress: DungeonProgress, mimic: Boolean, prince: Boolean): DungeonProgress {
+        if (progress.bossEntered || progress.abandoned) return progress
+        return progress.copy(
+            mimicKilled = progress.mimicKilled || mimic && progress.floor.hasMimic,
+            princeKilled = progress.princeKilled || prince,
+        )
+    }
+
+    fun needed(progress: DungeonProgress, found: Int, paul: Boolean, spiritPet: Boolean): SecretsNeeded? =
+        goals(progress, found, paul, spiritPet)?.remaining(found)
+
+    fun goals(progress: DungeonProgress, found: Int, paul: Boolean, spiritPet: Boolean): SecretGoals? {
         if (progress.abandoned) return null
         val total = totalSecrets(found, progress.secretsPercent) ?: return null
-        val forMax = (((total.toLong() * progress.floor.secretRequirement + 99) / 100).toInt() - found).coerceAtLeast(0)
+        val forMax = ((total.toLong() * progress.floor.secretRequirement + 99) / 100).toInt()
         val cleared = progress.copy(clearedPercent = 100.0, completedPercent = 100.0, completedRooms = null, pendingPuzzles = 0)
         fun scoreAt(secrets: Int): Int {
             val projected = cleared.copy(secretsPercent = secrets * 100.0 / total)
             return DungeonScoreCalculator.calculate(projected, paul, spiritPet).total
         }
         val forSPlus = if (scoreAt(total) < S_PLUS) null else {
-            var low = found
+            var low = 0
             var high = total
             while (low < high) {
                 val middle = low + (high - low) / 2
                 if (scoreAt(middle) >= S_PLUS) high = middle else low = middle + 1
             }
-            low - found
+            low
         }
-        return SecretsNeeded(forMax, forSPlus)
+        return SecretGoals(forMax, forSPlus)
     }
 }
 

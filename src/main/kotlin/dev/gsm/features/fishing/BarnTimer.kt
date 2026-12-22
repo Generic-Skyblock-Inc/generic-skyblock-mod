@@ -158,13 +158,13 @@ internal object BarnTimer : Feature(
         val due = visible.filter { it.confirmed && !it.warned && it.first + lifetime - now in 1..warningMs }
         if (due.isNotEmpty()) {
             due.forEach { it.warned = true }
-            ClientFeedback.sendTitle("sea creatures despawning", "", ChatFormatting.RED)
+            ClientFeedback.sendTitle("Sea creatures despawning", "", ChatFormatting.RED)
             ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }
 
     private fun capAlert(text: String, subtitle: String = "") {
-        ClientFeedback.sendTitle(text, subtitle, ChatFormatting.YELLOW)
+        ClientFeedback.sendTitle(text.replaceFirstChar(Char::uppercaseChar), subtitle, ChatFormatting.YELLOW)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
     }
 

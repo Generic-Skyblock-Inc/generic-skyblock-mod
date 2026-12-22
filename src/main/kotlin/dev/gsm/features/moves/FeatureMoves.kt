@@ -30,5 +30,8 @@ internal val featureMoves = ConfigMoves.build {
         eventMovesFrom0119()
         clientTweaksMovesFrom0119()
     }
+    stage {
+        generalMovesFrom0127()
+    }
     defaultChanges()
 }

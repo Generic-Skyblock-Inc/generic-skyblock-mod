@@ -38,7 +38,7 @@ How Firmament differs from the other mods:
   - auto-sprint (keybinding, underwater, hud toggle, hud): not mapped: gsm has no auto sprint
   - player-skins, hide-slot-highlights, hide-off-hand: not mapped: no equivalent
 - HUD
-  - day-count, fps-count, ping-count: mapped -> system_info_hud with show_day, show_fps, show_ping
+  - day-count, fps-count, ping-count: mapped -> system_info_hud with show_day, show_fps, show_ping. show_tps, show_coords and show_facing go off, Firmament has no such counter
   - the three hud positions: mapped -> system_info_hud.system_hud, taken from a counter that is on
 - Fairy Souls (fairy-souls.show): mapped -> fairy_souls, newly mapped -> fairy_souls.show_found (Firmament outlines found souls too). found soul data is per profile and not carried
 

@@ -9,7 +9,7 @@ objectHider.* (superboom, blessing, revive stone, flesh, journal, healer orbs): 
 secretChime (enabled, soundPitch): mapped -> secret_clicks[secret_chime, secret_pitch]
 clickedBlocks.enabled, lockedChestColor: mapped -> secret_clicks[secret_boxes, locked_box_color]
 clickedBlocks.chestColor: newly mapped -> secret_clicks.secret_box_color
-showMilestonesDisplay + pos: mapped -> dungeon_run_stats[on, milestone, milestone_hud]
+showMilestonesDisplay + pos: mapped -> run_timer[on, lines "Class Milestone", hud while it is on]
 deathCounterDisplay + pos: mapped -> dungeon_teammates[on, death_counter, death_hud]
 lowHealthAlert.enabled: mapped -> dungeon_teammates[on, low_health_alert]
 architectNotifier: mapped -> puzzle_timers[on, draft_prompt]
@@ -18,8 +18,8 @@ partyFinder (markIneligibleGroups, markMissingClass, floorAsStackSize): mapped -
 lividFinder (enabled, hideWrong): mapped -> floor_boss_solvers[livid_highlight, hide_wrong_livids]
 chest.croesusOverlay, croesusUnopenedChestTracker: mapped -> chest_profit[croesus_summary, croesus_run_states]
 terminalWaypoints: mapped -> terminal_progress.inactive_waypoints
-creationCooldown.enabled + position: mapped -> dungeon_timer_huds[on, requeue_cooldown, requeue_hud], run_timer[on, lines]
-springBootsNotification: mapped -> dungeon_timer_huds[on, spring_boots], run_timer[on, lines]
+creationCooldown.enabled + position: mapped -> dungeon_timer_huds[on, requeue_cooldown, requeue_hud]
+springBootsNotification: mapped -> dungeon_timer_huds[on, spring_boots]
 spiritLeapOverlay.enabled + 4 slot keys: mapped -> spirit_leap[on, slot_1..slot_4]
 bloodCampTimer: mapped -> blood_camp[on, watcher_timer]
 not mapped: clickedBlocks trapped chest, wither essence and lever colors, showText, randomColor (gsm has two box colors); secretChime sound name and mute options; partyFinder coloredClassLevel, markPaidCarries, markNonPugs, markBelowClassLevel, showMissingClasses; chest.showUsedKismets, kismetStackSize and croesus limit (gsm reroll helper is a different helper); spiritLeapOverlay tile colors and class level (the colors are tile backgrounds, not class colors); dungeonCopilot, dungeonSecretCompass, dungeonsRaceGuide, highlightDeathmites, highlightSkeletonSkull, objectHighlighter.fel, objectHider skeleton skull, healer fairy and soulweaver skulls, messageFilter, tabList, trinityHelper, terracottaPhase, shadowAssassinJumpNotifier, damageSplashBoss, creationCooldown and lowHealthAlert sub options, lividFinder.colorOverride (no gsm counterpart)
@@ -70,7 +70,7 @@ lootshareRange, fishingProfitTracker, seaCreatureTracker, totemOfCorruption, lav
 not mapped: trophy display layout options, fishingHookDisplay, healthDisplay.enabled and pos (gsm health rows have no own switch), cocoonSettings, commonSeaCreatureHider, lineToHotspot, guessHotspotRadarPathFind, flayHideDistance, seaCreatureKillTimerOwnMobsOnly, rareCatches highlight and creature list, barnTimer per island and time alert options, compactDoubleHook, lavaReplacement options, tracker settings
 
 == mining ==
-miningEvent, powderTracker, kingTalisman, flowstateHelper, gemstoneMoneyPerHour, tunnelMaps, metalDetector, coldOverlay: mapped -> mining_events, powder_session, king_talisman, flowstate_helper, gemstone_tracker[sell_as], tunnel_maps[path_color, gemstone_colors, path_width, next_spot], metal_detector, cold
+miningEvent, powderTracker, flowstateHelper, gemstoneMoneyPerHour, tunnelMaps, metalDetector, coldOverlay: mapped -> mining_events, powder_session, flowstate_helper, gemstone_tracker[sell_as], tunnel_maps[path_color, gemstone_colors, path_width, next_spot], metal_detector, cold
 powderChestTimer (enabled, drawTimerOnChest, staticColor): mapped -> powder_chests[on, chest_timer, color]
 notifications COLD and MINESHAFT_SPAWN, coldThreshold: mapped -> cold[cold_alert, cold_threshold], mineshaft.mineshaft_alert
 darkMonolith highlight and title: mapped -> dark_monolith[dark_monolith, dark_monolith_title]
@@ -78,13 +78,13 @@ crystalHollowsAreaWalls.enabled: mapped -> crystal_hollows[on, area_walls]
 crystalHighlighter.enabled: newly mapped -> crystal_hollows[on, nucleus_barriers]
 crystalNucleusTracker, fossilExcavator solver and profit position, glaciteMineshaft corpse tracker, detection, corpse waypoints and sharing, mineshaftPityDisplay: mapped -> crystal_nucleus, fossil_solver, mineshaft
 highlightCommissionMobs, highlightPrecisionMiningParticles, muteHighHeat, hotm.highlightEnabledPerks, hotm.levelStackSize, hotm.skyMallPosition: mapped -> commission_waypoints, pickaxe_ability, mining_qol, hotm_helper, mining_events.sky_mall_hud
-not mapped: hotm token and powder options, powderChestTimer mutes and line options, fallenStarCult, deepCavernsGuide, darkMonolith.beacon, orderedWaypoints, fossilExcavator profit tracker switch (gsm hud has no switch) and scrapGFS, glaciteMineshaft waypoint types, timer and organ donor accessory, commissionsBlocksColor, highlightYourGoldenGoblin, lineToYourGoldenGoblin, crystalHollowsNamesInCore, crystalHighlighter.colors, goblinRaidConfig, donExpressoFeedingReminder, other notification entries, tunnelMaps campfire key and other options, miningEvent layout options; SkyHanni has no forge or scatha feature
+not mapped: kingTalisman, hotm token and powder options, powderChestTimer mutes and line options, fallenStarCult, deepCavernsGuide, darkMonolith.beacon, orderedWaypoints, fossilExcavator profit tracker switch (gsm hud has no switch) and scrapGFS, glaciteMineshaft waypoint types, timer and organ donor accessory, commissionsBlocksColor, highlightYourGoldenGoblin, lineToYourGoldenGoblin, crystalHollowsNamesInCore, crystalHighlighter.colors, goblinRaidConfig, donExpressoFeedingReminder, other notification entries, tunnelMaps campfire key and other options, miningEvent layout options; SkyHanni has no forge or scatha feature
 
 == inventory ==
 chocolateFactory (enabled, statsDisplay, highlightUpgrades, barnCapacityThreshold, timeTowerReminder, chocolateShopPrice): mapped -> chocolate_factory[...]
 chocolateFactory.chocolateUpgradeWarnings.upgradeWarning: newly mapped -> chocolate_factory.upgrade_ready_alert
 chocolateFactory.rabbitWarning.rabbitWarningLevel: newly mapped -> chocolate_factory.stray_rabbit_alert (off only for NONE)
-cakeTracker.enabled: newly mapped -> cakes.new_year_cake_helper
+cakeTracker.enabled: newly mapped -> reminders.new_year_cake_helper
 personalCompactor.enabled: newly mapped -> container_preview[on, compactors]
 enchantParsing (colorParsing, bold, five tier colors): mapped -> enchant_colors[...]
 enchantParsing.stackingEnchantProgress: newly mapped -> tooltip_info[on, stacking_enchant_progress] while colorParsing is on
@@ -93,7 +93,7 @@ itemNumberAsStackSize SKILL_LEVEL or COLLECTION_LEVEL: newly mapped -> item_badg
 customWardrobe.enabled, wardrobe and loadout slot keys: mapped -> custom_wardrobe, wardrobe_keybinds[equip_1..12]
 itemPickupLog, sackDisplay, chestValueConfig, pageScrolling, middleClickFix, anvilCombineHelper, itemAbilities.itemAbilityCooldown: mapped -> item_pickup_log, sacks, chest_value, input_tweaks, anvil_helper, item_cooldowns
 auctions (auctionOutbid, autoCopyUnderbidPrice, copyUnderbidKeybind, highlightAuctions): mapped -> auction_helpers[...], market_overlay[highlight_orders]
-estimatedItemValues.enabled: mapped -> estimated_item_value
+estimatedItemValues.enabled: mapped -> item_value_tooltip[on, estimated_value]
 experimentationTable addons and superpairs items and pairs: mapped -> experiment_solvers[on, block_wrong, superpairs_items, superpairs_highlights]
 not mapped: skyblockGuide highlights, auctionsPriceComparison, highlightAuctionsUnderbid, bazaar helpers (purchase, order, best sell, daily limit, max purse), experiments profit tracker, dry streak, superpair data and xp overlay, ultra rare alert, guardian reminder, advanced enchant colors, hideVanillaEnchants, harp helper, tia relay, reforge helper, ability cooldown background and ready mark, chicken head, crown of avarice, fire freeze, depleted masks, wardrobe look options, loadout highlighting, CF keybinds, custom reminder, hoppity collection stats, stray tracker, hitman costs and the remaining CF tooltip options, improvedSBMenus, pickup log line options, craftableItemList, hideNotClickable, focusMode, rngMeter, superCrafting, statsTuning, jacobFarmingContests, sack highlightFull, outsideSackValue, the other estimatedItemValues options (hotkey, hover delay, caps, ignored cosmetics, price source), chest value own inventory and layout, gfs, pocketSackInASack, cake tracker display options, magicalPower, fannCost, attributeOverlay, attributeShards, trade value, npcTrade, hubSelector, highlightWidgets, itemStars, shift click helpers, stonk price, calendar extras, hexAsColorInLore, essenceShopHelper, snake game keys, beacon effect, museum highlight, personal compactor visibility key and on/off badge
 
@@ -111,18 +111,22 @@ not mapped: hideFarDeathMessages (gsm hides all deaths), the other filterType en
 pets.display / display.general.enabled + position, text nameLevel: mapped -> pet_hud[on, hud, show_level]
 pets.hideAutopet: mapped -> chat_filter.hide entry; newly mapped -> also switches chat_filter on
 pets highlightInMenu, petExperienceToolTip, petCandy.showCandy: mapped -> pet_extras[active_highlight, exp_progress, candy_count]
-lastServers, kickDuration, hideArmor.mode, hideExplosions, hideFireOverlay, hideExpBottles, particleHiders.hideFireBlockParticles: mapped -> previous_servers, server_cooldowns, no_render[...]
+lastServers, hideArmor.mode, hideExplosions, hideFireOverlay, hideExpBottles, particleHiders.hideFireBlockParticles: mapped -> previous_servers, no_render[...]
 commands.tabComplete warps and gfsSack, betterWiki: mapped -> command_completions, wiki_lookup[on, key]
-partyCommands.pingCommand, glowingMushroomHighlighter, minions.hopperProfitDisplay, nonGodPotEffect.displayEnabled + position, navigation.pathfinding.startFromEye, hidePiggyScoreboard: mapped -> party_commands, glowing_mushrooms, minion_helper, effect_timers, navigation, custom_scoreboard
+partyCommands.pingCommand, minions.hopperProfitDisplay, nonGodPotEffect.displayEnabled + position, navigation.pathfinding.startFromEye, hidePiggyScoreboard: mapped -> party_commands, minion_helper, effect_timers, navigation, custom_scoreboard
 trevorTheTrapper (solver, mobDiedMessage, readyTitle, dataTracker, position): mapped -> trapper_helpers[...]
 patcherCoordsWaypoint (enabled, color, duration): newly mapped -> waypoints[on, read_chat, color, chat_lifetime]
-not mapped: taming sixty helper, other tab completions, reverse party transfer, short party commands, party kick reason, warp shortcuts, command cooldown fixes, other party commands, minion name, upgrade helper, last clicked, emptied time, xp and inferno options, stranded, area navigation list and titles, effect expire warnings, other particle hiders, theodolite circles, trapper warp and accept key and cooldown, teleport pads, quick mod menu switch, highlight party members, bits features, enchanted clock, century party and fruit bowl highlighters, cake soul alert, frog mask, colorful tooltips, glowing dropped items, boop party, auto join skyblock (automation), hideTemporaryArmorStands, brewing stand overlay, skyblock xp bar, xp in inventory, color month names, CH join, movement speed, server restart title, limbo time, lesser orb hider, roman numerals, charge bottle, hideFarEntities, last storage, custom todos, spider relic pathfinder, gfs piggy bank, user luck, npc day limit, coral fish, ex coop, click and particle fixes, tracker global settings
+not mapped: kickDuration, glowingMushroomHighlighter, taming sixty helper, other tab completions, reverse party transfer, short party commands, party kick reason, warp shortcuts, command cooldown fixes, other party commands, minion name, upgrade helper, last clicked, emptied time, xp and inferno options, stranded, area navigation list and titles, effect expire warnings, other particle hiders, theodolite circles, trapper warp and accept key and cooldown, teleport pads, quick mod menu switch, highlight party members, bits features, enchanted clock, century party and fruit bowl highlighters, cake soul alert, frog mask, colorful tooltips, glowing dropped items, boop party, auto join skyblock (automation), hideTemporaryArmorStands, brewing stand overlay, skyblock xp bar, xp in inventory, color month names, CH join, movement speed, server restart title, limbo time, lesser orb hider, roman numerals, charge bottle, hideFarEntities, last storage, custom todos, spider relic pathfinder, gfs piggy bank, user luck, npc day limit, coral fish, ex coop, click and particle fixes, tracker global settings
 
 == gui ==
 mayorOverlay (enabled, showPerks, position): mapped -> mayor[on + show_hud, show_perks, mayor_hud]
-tpsDisplay + position: mapped -> lag_meter[on, hud]
+tpsDisplay: mapped -> system_info_hud[on, show_server_tps], the other rows are switched off
+  position: not mapped
 tabWidget.enabled + display: newly mapped -> tab_hud[on, widgets], only when every shown widget is one of Profile, Players, Pet, Stats, Collection (otherwise SkyHanni keeps drawing the widgets gsm lacks)
-customScoreboard.* and timeFormat24h: mapped -> custom_scoreboard[...] (SkyHanni moved the scoreboard to its own mod, the rules only fire for older configs)
+customScoreboard.* and timeFormat24h: mapped -> custom_scoreboard[...] (SkyHanni moved the scoreboard to its own mod, newer versions keep the old settings in legacy-custom-scoreboard.json, which is read too)
+customScoreboard.scoreboardEntries: newly mapped -> custom_scoreboard[entries, order], gsm has no line for chunked stats, player amount, visiting, cookie and extra
+customScoreboard.display.party.maxPartyList: newly mapped -> custom_scoreboard.party_limit plus one, SkyHanni doesn't count you
+customScoreboard.position: fixed -> custom_scoreboard.hud from display.alignment and its margin, the saved x or y only counts on an axis set to Don't Align
 not mapped: tabWidget.displayPositions (list indexed by widget, gsm keeps its own places), compactTabList, chroma, discordRPC, hotbar, xpBar, actionBar and heldItemTooltip movers, markedPlayers, modifyWords, customTextBox, inGameDate, realTime (gsm clock is one line of system_info_hud), beaconPower, cosmetic, legionBobbinOverlay, keyBindOpen, keyBindReset, widenConfig, globalScale (read for hud scale only)
 
 == combat ==
@@ -144,7 +148,7 @@ bingo.bingoCard (enabled, bingoSplashGuide, pos): mapped -> bingo_card[on, goal_
 diana (warnOnChainComp, highlightRareMobs, color, guess, guessFromArrow, burrowsNearbyDetection, keyBindWarp, clearOnWorldChange, muteBuggedSpade, petWarning, rareMobsSharing, dianaProfitTracker, mythologicalMobtracker.showPercentage): mapped -> diana[...]
 diana.burrowCustomization start, mob and treasure colors: newly mapped -> diana[start_color, mob_color, treasure_color]
 diana.ignoredWarpsList: newly mapped -> diana.warps (every warp not ignored)
-winter frozenTreasureTracker, jyrreTimer, newYearCakeReminder: mapped -> winter_island[frozen_treasure, jyrre_timer, winter_hud], cakes.new_year_cake_reminder
+winter frozenTreasureTracker, jyrreTimer, newYearCakeReminder: mapped -> winter_island[frozen_treasure, jyrre_timer, winter_hud], reminders.new_year_cake_reminder
 anniversaryCelebration400.highlightDailyTasks: newly mapped -> century_raffle.raffle_tasks
 hoppityEggs (hoppityCallWarning, eventSummary, waypoints.enabled, chat.compact, unclaimedEggs.position): mapped -> hoppitys_hunt[...]
 spooky.spookyChests, spook.primalFearSolver.math, spook.primalFearTimer + position: mapped -> spooky_festival[...]

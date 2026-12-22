@@ -36,17 +36,18 @@ How the rules behave:
 
 - enableTrophyNumbers: mapped -> trophy_fish_tracker.compact_chat, fixed -> also turns trophy_fish_tracker on
 - lavaReplacement: mapped -> lava_replacement
-- fixBobber: mapped -> fishing_extras.fix_bobber, fishing_extras
+- fixBobber: mapped -> fishing_extras, fishing_extras.extras with only the Lava Bobber Fix, the other extras go off
 - bobberTime: mapped -> bobber_timer, bobber_timer.bobber_timer
 - hideOtherBobbers: mapped -> fishing_cleanup.hide_others_bobbers, fishing_cleanup
 - hookTextScaleToggle, hookTextScale: not mapped: gsm does not scale the hook text
 - hotspot.warning: mapped -> fishing_spots.hotspot_gone, fishing_spots
+- hotspot found alert: SkyOcean has none, so every rule that turns fishing_spots on sets hotspot_found off
 - hotspot.circleSurface: mapped -> fishing_spots.hotspot_circle, fishing_spots
 - hotspot.circleOutline, hotspot.circleColumn: newly mapped -> fishing_spots.hotspot_circle, fishing_spots. before only circleSurface was a source, so an outline or column that was on stayed on in SkyOcean
 - hotspot.hideParticles: mapped -> fishing_spots.hide_spot_particles (only with a circle shape on, as in SkyOcean)
 - hotspot.surfaceTransparency, outlineTransparency, columnTransparency, circleMatchesPlayerY: not mapped: gsm draws one fixed circle
 - hotspot.announce, hotspot.chatType: not mapped: gsm does not share hotspots in chat
-- wormhole.warning: mapped -> fishing_spots.wormhole_gone, fishing_spots
+- wormhole.warning: mapped -> fishing_spots.wormhole_gone, fishing_spots.wormhole_finder, fishing_spots
 - wormhole.circleSurface: mapped -> fishing_spots.wormhole_finder, fishing_spots
 - wormhole.circleOutline, wormhole.circleColumn: newly mapped -> fishing_spots.wormhole_finder, fishing_spots
 - wormhole.hideParticles: not mapped: gsm needs the wormhole particles for its finder and only hides hotspot particles

@@ -41,6 +41,8 @@ class ConfigManager @JvmOverloads constructor(
     @Volatile
     var lastSaveError: String? = null
         private set
+    @Volatile
+    internal var activeProfile: String? = null
 
     @Synchronized
     @JvmOverloads
@@ -50,6 +52,7 @@ class ConfigManager @JvmOverloads constructor(
             val sharedConfig = readConfig(shared.path, shared.label, features, restoreOldDefaults = true)
             val localConfig = readConfig(paths.resolveFile(local.path), local.label, features, restoreOldDefaults = false)
             applyRecords(features, sharedConfig.records, localConfig.records)
+            activeProfile = sharedConfig.profile
             shared.text = sharedConfig.text
             local.text = localConfig.text
             loadedSharedRaw = sharedConfig.records.entries.associate { (feature, record) -> feature.id to record.settings }
@@ -76,7 +79,7 @@ class ConfigManager @JvmOverloads constructor(
     fun save(): Boolean {
         if (loadFailed) return false
         val revision = registry.configRevision
-        val sharedRoot = sharedRoot(keepEmpty = false)
+        val sharedRoot = withActiveProfile(sharedRoot(keepEmpty = false))
         val localRoot = currentRoot(Scope.LOCAL)
         val stagedLocal = stageLocalDefaults(localRoot)
         if (!persist(local, stagedLocal) || !persist(shared, sharedRoot)) return false
@@ -105,7 +108,7 @@ class ConfigManager @JvmOverloads constructor(
     fun importText(text: String) {
         require(!loadFailed) { "reload the config before importing" }
         val file = prettyJson.parseToJsonElement(text).requireObject("config")
-        val root = JsonObject(file - DEFAULTS_REVISION)
+        val root = withoutMarkers(file)
         val features = registry.features
         val rawFeatures = readFeatures(root, features)
         val savedFeatures = moves.apply(rawFeatures, savedRevision(file))
@@ -123,18 +126,24 @@ class ConfigManager @JvmOverloads constructor(
         var damagedRecord = false
         val loaded = JsonFiles.readRecoverable(path) { content, markCorrupt ->
             val file = prettyJson.parseToJsonElement(content).requireObject(label)
-            val rawFeatures = readFeatures(JsonObject(file - DEFAULTS_REVISION), features)
+            if (isNewer(file)) {
+                logger.warn("{} was saved by a newer GSM version, keeping a copy of it next to {}", label, path)
+                markCorrupt()
+            }
+            val rawFeatures = readFeatures(withoutMarkers(file), features)
             val savedFeatures = moves.apply(rawFeatures, if (restoreOldDefaults && rawFeatures.isNotEmpty()) savedRevision(file) else Int.MAX_VALUE)
             val restored = if (restoreOldDefaults) withOldDefaults(file, savedFeatures, emptyIsFresh = true) else savedFeatures
             val records = readRecords(features, restored) {
                 damagedRecord = true
                 markCorrupt()
             }
-            LoadedConfig(content, records)
+            LoadedConfig(content, records, (file[ACTIVE_PROFILE] as? JsonPrimitive)?.takeIf { it.isString }?.content)
         }
         if (damagedRecord) logger.warn("Recovered malformed GSM feature records at {}", path)
-        return loaded ?: LoadedConfig(null, emptyMap())
+        return loaded ?: LoadedConfig(null, emptyMap(), null)
     }
+
+    internal fun isNewer(file: JsonObject): Boolean = savedRevision(file) > moves.defaultsRevision
 
     private fun savedRevision(file: JsonObject): Int =
         (file[DEFAULTS_REVISION] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0
@@ -193,6 +202,11 @@ class ConfigManager @JvmOverloads constructor(
         val root = currentRoot(Scope.SHARED)
         if (moves.defaultsRevision == 0 || (root.isEmpty() && !keepEmpty)) return root
         return JsonObject(root + (DEFAULTS_REVISION to JsonPrimitive(moves.defaultsRevision)))
+    }
+
+    private fun withActiveProfile(root: JsonObject): JsonObject {
+        val profile = activeProfile ?: return root
+        return JsonObject(root + (ACTIVE_PROFILE to JsonPrimitive(profile)))
     }
 
     private fun currentRoot(scope: Scope): JsonObject = JsonObject(buildMap {
@@ -283,13 +297,16 @@ class ConfigManager @JvmOverloads constructor(
         var text: String? = null
     }
 
-    private data class LoadedConfig(val text: String?, val records: Map<Feature, FeatureConfig>)
+    private data class LoadedConfig(val text: String?, val records: Map<Feature, FeatureConfig>, val profile: String?)
     private data class FeatureConfig(val enabled: Boolean?, val settings: JsonObject)
 
     private companion object {
         const val UNREADABLE_CONFIG = "config is unreadable, reload it before saving"
         const val DEFAULTS_REVISION = "_defaults"
+        const val ACTIVE_PROFILE = "_profile"
         val logger = LoggerFactory.getLogger(ConfigManager::class.java)
+
+        fun withoutMarkers(file: JsonObject): JsonObject = JsonObject(file - DEFAULTS_REVISION - ACTIVE_PROFILE)
 
         fun readFeatures(root: JsonObject, features: List<Feature>): JsonObject =
             if ("features" in root && features.none { it.id == "features" }) root.getValue("features").requireObject("features") else root

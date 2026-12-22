@@ -129,7 +129,7 @@ internal object Hoppity : Feature(
         val wallNow = System.currentTimeMillis()
         HoppityLogic.parse(event.plain)?.let { message ->
             if (eggs.record(message, wallNow) && eggSpawnAlerts.value && message.event == HoppityLogic.EggEvent.SPAWNED) {
-                PopupManager.toast("Chocolate Egg Spawned", message.meal.displayName, tag = "hoppity_egg_${message.meal.name}")
+                PopupManager.toast("Chocolate egg spawned", message.meal.displayName, tag = "hoppity_egg_${message.meal.name}")
             }
             if (message.event == HoppityLogic.EggEvent.ALREADY_COLLECTED) eggCollected()
         }
@@ -160,7 +160,7 @@ internal object Hoppity : Feature(
 
     private fun startCall() {
         val now = nowMs()
-        if (callEndsAt == null) ClientFeedback.sendTitle("hoppity calling", "", ChatFormatting.GOLD, stay = 60)
+        if (callEndsAt == null) ClientFeedback.sendTitle("Hoppity calling", "", ChatFormatting.GOLD, stay = 60)
         callEndsAt = now + CALL_MS
         nextCallSoundAt = now
     }

@@ -32,6 +32,7 @@ internal enum class SourceId(val id: String, val label: String) {
     FEESH("feesh", "Feesh"),
     SBA("sba", "SkyblockAddons"),
     SBO("sbo", "SBO"),
+    BLACKADDONS("blackaddons", "BlackAddons"),
 }
 
 internal data class ImportScreenSize(val width: Double, val height: Double)
@@ -43,6 +44,8 @@ internal interface ConversionContext {
     val screen: ImportScreenSize
     val guiScale: Double
     val registry: FeatureRegistry
+
+    fun text(target: String): String = gsmSetting(registry, target)?.value as? String ?: ""
 }
 
 internal object SKIP
@@ -74,7 +77,7 @@ internal class TrackedSourceValues(private val backing: Map<String, Any?>) : Sou
 }
 
 internal data class SourceFile(val path: String, val json: Any?)
-internal data class Reading(val values: Map<String, Any?>, val version: String? = null)
+internal data class Reading(val values: Map<String, Any?>, val version: String? = null, val inUse: Boolean = true)
 
 internal typealias Convert = (Any?, SourceValues, ConversionContext) -> Any?
 
@@ -86,6 +89,7 @@ internal data class Rule(
     val convert: Convert? = null,
     val whenPaths: List<String> = emptyList(),
     val merge: RuleMerge = RuleMerge.REPLACE,
+    val carriesOff: Boolean = false,
 )
 
 internal interface ConfigSource {
@@ -94,6 +98,7 @@ internal interface ConfigSource {
     fun read(file: SourceFile, registry: FeatureRegistry): Reading?
     val rules: List<Rule>
     fun portable(values: SourceValues, context: ConversionContext): PortableData = PortableData()
+    fun leftOut(values: SourceValues, context: ConversionContext): List<Pair<String, String>> = emptyList()
     fun ignoresUnmapped(path: String): Boolean = false
     fun staysOnInOldMod(path: String): Boolean = false
     fun filesNotInUse(files: List<UploadedFile>): Set<String> = emptySet()
@@ -226,8 +231,13 @@ internal fun gsmSetting(registry: FeatureRegistry, target: String): Setting<*>? 
     return feature.settings.filterIsInstance<Setting<*>>().firstOrNull { it.id == settingId }
 }
 
-internal fun parseLenient(text: String): Any? {
-    val clean = if (text.isNotEmpty() && text[0] == '\uFEFF') text.substring(1) else text
+internal fun parseLenient(text: String): Any? = try {
+    parseJson(if (text.isNotEmpty() && text[0] == '\uFEFF') text.substring(1) else text)
+} catch (_: StackOverflowError) {
+    throw IllegalArgumentException("json is nested too deep")
+}
+
+private fun parseJson(clean: String): Any? {
     val element = try {
         prettyJson.parseToJsonElement(clean)
     } catch (_: Exception) {
@@ -402,24 +412,36 @@ internal fun convert(
     val unmapped = mutableListOf<UnmappedPath>()
     var portable = PortableData()
     val enabledOnly = options.scope == ImportScope.ENABLED_ONLY
-    val switchedOffFeatures = HashSet<String>()
     val combinedTargets = LinkedHashSet<String>()
+    val sharedTargets = inputs.flatMap { it.source.rules }.filter { it.merge == RuleMerge.COMBINE }.mapTo(HashSet()) { it.to }
+    val offInNewFeatures = mutableListOf<AppliedRule>()
+    var modSettings = LinkedHashMap<String, LinkedHashMap<String, JsonElement>>()
     val context = object : ConversionContext {
         override val screen: ImportScreenSize get() = options.screen
         override val guiScale: Double get() = options.guiScale
         override val registry: FeatureRegistry get() = registry
+
+        override fun text(target: String): String {
+            val (featureId, settingId) = target.split('.', limit = 2)
+            val converted = modSettings[featureId]?.get(settingId) ?: settings[featureId]?.get(settingId)
+            return (converted as? JsonPrimitive)?.content ?: super.text(target)
+        }
     }
 
     for ((source, plain) in inputs) {
         val mod = source.id
         val values = TrackedSourceValues(plain)
+        val modEnabled = HashSet<String>()
+        val switchedOffFeatures = HashSet<String>()
+        val modApplied = mutableListOf<AppliedRule>()
+        val modOff = mutableListOf<AppliedRule>()
+        modSettings = LinkedHashMap()
         val underSwitchedOff = { path: String -> enabledOnly && source.ownerSwitches(path).any { plain[it] == false } }
         for (rule in source.rules) {
             if (!values.containsKey(rule.from)) continue
             if (underSwitchedOff(rule.from)) continue
             if (rule.whenPaths.any { !truthy(values[it]) }) continue
             val raw = values[rule.from]
-            if (enabledOnly && rule.merge == RuleMerge.COMBINE && raw == false) continue
             val value = if (rule.convert != null) rule.convert.invoke(raw, values, context) else raw
             if (value === SKIP || value == null) continue
             if (value is Refusal) {
@@ -444,7 +466,8 @@ internal fun convert(
                     continue
                 }
                 enabled[featureId] = (enabled[featureId] ?: false) || value
-                applied += AppliedRule(mod, rule.from, rule.to, JsonPrimitive(value))
+                modEnabled += featureId
+                modApplied += AppliedRule(mod, rule.from, rule.to, JsonPrimitive(value))
                 continue
             }
             val setting = feature.settings.filterIsInstance<Setting<*>>().firstOrNull { it.id == settingId }
@@ -460,29 +483,41 @@ internal fun convert(
                 }
                 is CheckResult.Ok -> {
                     val combines = rule.merge == RuleMerge.COMBINE
-                    if (enabledOnly && !combines && checked.element == JsonPrimitive(false)) continue
+                    val off = checked.element == JsonPrimitive(false)
+                    if (enabledOnly && if (combines) raw == false else off && !rule.carriesOff) {
+                        if (off) modOff += AppliedRule(mod, rule.from, rule.to, checked.element)
+                        continue
+                    }
                     for (warning in checked.warnings) {
                         problems += RuleProblem(mod, rule.from, rule.to, warning)
                     }
-                    val record = settings.getOrPut(featureId) { LinkedHashMap() }
+                    val record = modSettings.getOrPut(featureId) { LinkedHashMap() }
                     val key = if (entry == null) settingId else "$settingId[$entry]"
-                    record[key] = if (combines) combined(record[key], checked.element) else checked.element
+                    record[key] = if (rule.to in sharedTargets) combined(record[key], checked.element) else checked.element
                     if (combines) combinedTargets += rule.to
-                    applied += AppliedRule(mod, rule.from, rule.to, checked.element)
+                    modApplied += AppliedRule(mod, rule.from, rule.to, checked.element)
                 }
             }
         }
+        for (featureId in switchedOffFeatures - modEnabled) {
+            modSettings.remove(featureId)
+            modApplied.removeAll { it.to.substringBefore('.') == featureId }
+        }
+        for ((featureId, modRecord) in modSettings) {
+            val record = settings.getOrPut(featureId) { LinkedHashMap() }
+            for ((key, value) in modRecord) {
+                record[key] = if ("$featureId.$key" in sharedTargets) combined(record[key], value) else value
+            }
+        }
+        applied += modApplied
+        offInNewFeatures += modOff.filter { it.to.substringBefore('.') in modEnabled && registry[it.to.substringBefore('.')]?.enabled == false }
         portable = mergePortable(portable, source.portable(values, context))
+        for ((from, reason) in source.leftOut(values, context)) problems += RuleProblem(mod, from, "", reason)
         for ((path, value) in plain) {
             if (value == true && path !in values.seen && !source.ignoresUnmapped(path) && !underSwitchedOff(path)) {
                 unmapped += UnmappedPath(mod, path)
             }
         }
-    }
-    for (featureId in switchedOffFeatures) {
-        if (enabled[featureId] == true) continue
-        settings.remove(featureId)
-        applied.removeAll { it.to.substringBefore('.') == featureId }
     }
     if (enabledOnly) {
         for (target in combinedTargets) {
@@ -490,10 +525,16 @@ internal fun convert(
             val settingId = target.substringAfter('.')
             val record = settings[featureId] ?: continue
             if (enabled[featureId] == true || record[settingId] != JsonPrimitive(false)) continue
+            val list = settingId.substringBefore('[')
+            if (record.any { (key, value) -> value == JsonPrimitive(true) && key.substringBefore('[') == list }) continue
             record.remove(settingId)
             if (record.isEmpty()) settings.remove(featureId)
             applied.removeAll { it.to == target }
         }
+    }
+    for (off in offInNewFeatures) {
+        val record = settings.getOrPut(off.to.substringBefore('.')) { LinkedHashMap() }
+        if (record.putIfAbsent(off.to.substringAfter('.'), off.value) == null) applied += off
     }
 
     for ((featureId, record) in settings) foldEntries(registry, featureId, record)
@@ -632,7 +673,7 @@ private fun checkSetting(setting: Setting<*>, value: Any?): CheckResult {
             if (text.isEmpty() || text == "key.keyboard.unknown") {
                 CheckResult.Ok(JsonPrimitive(""))
             } else if (KEY_NAME_PATTERN.matches(text)) {
-                CheckResult.Ok(JsonPrimitive(text))
+                CheckResult.Ok(JsonPrimitive(currentKeyName(text)))
             } else {
                 CheckResult.Error("\"$text\" is not a key gsm knows")
             }
@@ -742,7 +783,10 @@ internal val SACK_SECTIONS = SectionSwitches("sacks", "display", "chat_items")
 internal val PLOT_SECTIONS = SectionSwitches("plots", "parts[Plot Map]", "parts[Plot Border]")
 internal val STATUS_BAR_SECTIONS = SectionSwitches(
     "status_bars", "bars[Health]", "bars[Mana]", "bars[Defense]", "bars[Experience]", "bars[Speed]", "bars[Air]", "bars[Stats Text]",
-    "hide[Vanilla Bars]", "hide[Action Bar Stats]",
+    "hide[Hearts]", "hide[Hunger]", "hide[Armor]", "hide[Air]", "hide[Experience]", "hide[Action Bar Stats]",
+)
+internal val SYSTEM_INFO_SECTIONS = SectionSwitches(
+    "system_info_hud", "show_fps", "show_ping", "show_tps", "show_server_tps", "show_cps", "show_coords", "show_facing", "show_clock",
 )
 internal val FISHING_TRACKER_SECTIONS = SectionSwitches(
     "fishing_tracker", "parts[Catches Since]", "parts[Sea Creatures]", "parts[Efficiency]", "parts[Personal Bests]",
@@ -851,6 +895,15 @@ private val GLFW_NAMES = mapOf(
 )
 
 private val MOUSE_NAMES = listOf("left", "right", "middle")
+
+private val CURRENT_KEY_NAMES =
+    //? if >=26.3 {
+    /*mapOf("key.keyboard.keypad.decimal" to "key.keyboard.keypad.period", "key.keyboard.menu" to "key.keyboard.application")
+    *///?} else {
+    mapOf("key.keyboard.keypad.period" to "key.keyboard.keypad.decimal", "key.keyboard.application" to "key.keyboard.menu")
+    //?}
+
+internal fun currentKeyName(name: String): String = CURRENT_KEY_NAMES[name] ?: name
 
 internal fun keyName(glfwKey: Int): String? {
     if (glfwKey <= 0) return if (glfwKey == 0 || glfwKey == -1) "key.keyboard.unknown" else null

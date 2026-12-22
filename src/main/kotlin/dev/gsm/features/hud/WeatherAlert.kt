@@ -62,8 +62,7 @@ internal object WeatherAlert : Feature("weather_alert", "Weather Alert", "weathe
     override fun onDisable() = watch.reset()
 
     private fun announce(title: String) {
-        val island = GsmMod.skyBlock.island.displayName.lowercase(Locale.ROOT)
-        PopupManager.banner(title, island, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "weather_alert")
+        PopupManager.banner(title, GsmMod.skyBlock.island.displayName, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "weather_alert")
     }
 }
 

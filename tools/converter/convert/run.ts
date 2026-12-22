@@ -3,7 +3,7 @@ import { configFile, shareCode } from "./share.ts";
 import { sources as allSources } from "./sources/index.ts";
 import { isZip, unzip, ZipError, type ZipLimits } from "./zip.ts";
 
-export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 export const MAX_ZIP_BYTES = 10 * 1024 * 1024;
 export const ZIP_LIMITS: ZipLimits = { maxEntries: 800, maxEntryBytes: MAX_FILE_BYTES, maxTotalBytes: 32 * 1024 * 1024 };
 
@@ -36,7 +36,7 @@ export async function convertUploads(uploads: Upload[], options: RunOptions = {}
 
   for (const upload of uploads) {
     if (!isZip(upload.bytes)) {
-      if (upload.bytes.length > MAX_FILE_BYTES) statuses.push({ path: upload.name, refused: "too big, at most 2 MB" });
+      if (upload.bytes.length > MAX_FILE_BYTES) statuses.push({ path: upload.name, refused: `too big, at most ${MAX_FILE_BYTES / (1024 * 1024)} MB` });
       else direct.push({ path: upload.name, text: decoder.decode(upload.bytes) });
       continue;
     }

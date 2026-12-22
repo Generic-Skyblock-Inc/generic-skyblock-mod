@@ -38,6 +38,14 @@ const glfwButton = (key: number) => ({ key, scan: 0, isMouse: true });
 const sdlKey = (key: number) => ({ inputSystem: "SDL", key, scan: 0, isMouse: false });
 const sdlButton = (key: number) => ({ inputSystem: "SDL", key, scan: 0, isMouse: true });
 
+const noTerminalTimes = {
+  section_splits: false, show_melody_hud: false, show_splits_hud: false, solve_times: false, terminal_timestamps: false,
+};
+const noInfoRows = {
+  show_clock: false, show_coords: false, show_cps: false, show_facing: false, show_fps: false, show_ping: false, show_server_tps: false,
+  show_tps: false,
+};
+
 const RED = -65536;
 const GREEN = -16711936;
 const FAINT_RED = 0x3cff0000;
@@ -193,7 +201,7 @@ test("a part of a gsm feature that starts off switches the feature on with it", 
   ]);
   assert.deepEqual(config.dungeon_timer_huds, { enabled: true, requeue_cooldown: true, spring_boots: true });
   assert.deepEqual(config.quiver_hud, { enabled: true, arrow_poison: true });
-  assert.deepEqual(config.terminal_times, { enabled: true });
+  assert.deepEqual(config.terminal_times, { ...noTerminalTimes, enabled: true, show_melody_hud: true });
   assert.deepEqual(config.puzzle_timers, { enabled: true, draft_announce: true });
   assert.deepEqual(config.dungeon_cleanup, { enabled: true, hide_non_star_nametags: true });
 
@@ -215,7 +223,7 @@ test("a bundle gsm fully replaces is taken over from its own switch", () => {
   );
   assert.deepEqual(
     switchedOnBy([on("Info Display", { "FPS Display": true, "TPS Display": true })], "info display"),
-    ["lag_meter", "system_info_hud"],
+    ["system_info_hud"],
   );
   assert.deepEqual(switchedOnBy([on("Score Calculator", { "HUD Element": true })], "score calculator"), ["dungeon_score.alert_time"]);
   assert.deepEqual(switchedOnBy([on("Score Calculator", { "Send Mimic Message": true })], "score calculator"), []);
@@ -255,6 +263,7 @@ test("score calculator feeds the score and mimic features", () => {
     message_s: "270 score",
     message_s_plus: "300 for the party",
     party_chat: true,
+    show_hud: false,
   });
   assert.deepEqual(config.mimic_detector, { enabled: true, bat_alerts: true, party_chat: true });
 
@@ -303,7 +312,7 @@ test("the dungeon map needs both its module and its own switch", () => {
   const shown = convertModules([on("Dungeon Map", { "Map Enabled": true, "Checkmark Style": 3, "Map Background Color": 0x80000000 | 0 })]);
   assert.deepEqual(shown.dungeon_map, {
     enabled: true,
-    background_alpha: 0.501960784,
+    background_color: 0x80000000 | 0,
     room_text: "name and secrets",
     show_checkmarks: false,
     show_room_labels: true,
@@ -332,7 +341,7 @@ test("general and render modules land on their gsm features", () => {
   assert.deepEqual(config.dungeon_cleanup, { enabled: true, hide_non_star_nametags: true });
   assert.deepEqual(config.viewmodel, { enabled: true, ignore_haste: true, scale: 0.5 });
   assert.equal(config.compact_damage.enabled, true);
-  assert.deepEqual(config.lag_meter, { enabled: true, stall_ms: 800 });
+  assert.deepEqual(config.system_info_hud, { ...noInfoRows, enabled: true, show_server_tps: true });
   assert.deepEqual(config.custom_scoreboard, { enabled: true, background: true, background_color: 0x800f0f0f | 0 });
 });
 
@@ -421,7 +430,7 @@ test("renamed modules and keys from older builds still convert", () => {
     sound_volume: 1,
   });
   assert.deepEqual(config.input_tweaks, { enabled: true, scroll_tooltips: true, tooltip_scale: 0.8 });
-  assert.deepEqual(config.system_info_hud, { enabled: true, show_fps: true });
+  assert.deepEqual(config.system_info_hud, { ...noInfoRows, enabled: true, show_fps: true });
   assert.equal(config.device_solvers.arrows_marked_color, 0x7fff0000);
 });
 
@@ -446,13 +455,71 @@ test("dropdowns are stored as an index into the mod's option list", () => {
 test("a dropdown choice gsm does not have is skipped", () => {
   const config = convertModules([
     on("Time Changer", { Time: 6 }),
-    on("Leap Menu", { "Leap Order": 4 }),
-    on("Dungeon Map", { "Checkmark Style": 4 }),
+    on("Leap Menu", { "Leap Order": 5 }),
+    on("Dungeon Map", { "Checkmark Style": 5 }),
   ]);
   assert.deepEqual(config.client_tweaks, { time_override: false });
   assert.equal(config.spirit_leap.sort, undefined);
   assert.equal(config.dungeon_map.room_text, undefined);
   assert.equal(config.dungeon_map.show_room_labels, undefined);
+});
+
+test("the leap order keeps the custom list and the unsorted choice", () => {
+  const leap = (settings: Settings) => convertModules([on("Leap Menu", settings)]).spirit_leap;
+  assert.deepEqual(leap({ "Leap Order": 3, "Custom Leap Order": ["friendone", "healer"] }), {
+    enabled: true, custom_order: "friendone, healer", sort: "custom",
+  });
+  assert.deepEqual(leap({ "Leap Order": 4, "Custom Leap Order": [] }), { enabled: true, sort: "menu order" });
+});
+
+test("the fifth checkmark style shows secrets", () => {
+  const map = convertModules([on("Dungeon Map", { "Checkmark Style": 4 })]).dungeon_map;
+  assert.deepEqual(map, { enabled: true, room_text: "secrets", show_checkmarks: false, show_room_labels: true });
+});
+
+test("a changed puzzle color wins over default colors and solvers that are off", () => {
+  const puzzles = convertModules([
+    on("Puzzle Solvers", {
+      "Enabled ": true,
+      "Boulder Click color": 0x640000ff,
+      "Enabled    ": false,
+      "Correct Pad Color": RED,
+      "Enabled       ": true,
+      "Water Board Click Color": GREEN,
+      "Next Click Color": -256,
+      "Enabled        ": true,
+      "Ice Fill Line Color": GREEN,
+    }),
+  ]).dungeon_puzzles;
+  assert.equal(puzzles.do_now_color, 0x0000ff);
+  assert.equal(puzzles.do_next_color, undefined);
+  assert.equal(convertModules([on("Puzzle Solvers", { "Boulder Click color": 0x64ff0000 })]).dungeon_puzzles.do_now_color, undefined);
+});
+
+test("the mage beam replaces the particle beam", () => {
+  const result = convertConfig(current([on("Mage Beam", { "Cancel Mage Beam": true })]));
+  assert.deepEqual(result.config.mage_beam, { enabled: true, cancel_beam: true });
+  assert.deepEqual(result.unmapped.map((entry) => entry.path), ["mage beam/cancel mage beam"]);
+});
+
+test("terminal times come from the terminal solver toggle", () => {
+  const times = (shown: boolean) => convertModules([on("Terminal Solver", { "Terminal Times": shown })]).terminal_times;
+  assert.deepEqual(times(true), { ...noTerminalTimes, enabled: true, solve_times: true });
+  assert.deepEqual(times(false), { solve_times: false });
+});
+
+test("the info display only brings the rows it showed", () => {
+  const info = convertModules([on("Info Display", { "FPS Display": true, "Ping Display": false, "TPS Display": true })]);
+  assert.deepEqual(info.system_info_hud, { ...noInfoRows, enabled: true, show_fps: true, show_server_tps: true });
+  const tpsOnly = { ...noInfoRows, enabled: true, show_server_tps: true };
+  assert.deepEqual(convertModules([on("Info Display", { "TPS Display": true })]).system_info_hud, tpsOnly);
+  assert.deepEqual(convertModules([on("Tps Display"), off("Freeze Display")]).system_info_hud, tpsOnly);
+});
+
+test("the server switch cooldown has no gsm match", () => {
+  const result = convertConfig(current([on("SB Kick")]));
+  assert.deepEqual(result.config, {});
+  assert.deepEqual(result.unmapped.map((entry) => entry.path), ["sb kick"]);
 });
 
 test("colors are signed argb ints and keep the alpha gsm uses", () => {
@@ -556,6 +623,7 @@ test("checkbox groups become gsm lists and toggles", () => {
 test("melody messages carry the progress style", () => {
   const thirds = convertModules([on("Melody Alert", { "Melody Message": "melody", "Progress Mode": 0 })]).terminal_times;
   assert.deepEqual(thirds, {
+    ...noTerminalTimes,
     enabled: true,
     melody_33_message: "melody 1/3",
     melody_67_message: "melody 2/3",
@@ -578,6 +646,8 @@ test("centered hud elements are placed from the screen middle", () => {
   const config = convertHud([element("Tick Timers", 500, 100, 2), element("Spring Boots HUD", 480, 300)]).config;
   assert.deepEqual(config.floor_boss_solvers.boss_timer_hud, { x: 20, y: 100, scale: 2, anchor: "TOP_CENTER" });
   assert.deepEqual(config.dungeon_timer_huds.spring_hud, { y: 300, anchor: "TOP_CENTER" });
+  const cps = convertHud([element("CPS Display", 500, 100)]).config;
+  assert.deepEqual(cps.system_info_hud.system_hud, { x: 20, y: 100, anchor: "TOP_CENTER" });
 });
 
 test("hud numbers are in a 960 by 540 space and scale with the screen", () => {

@@ -104,7 +104,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         fun of(field: Field) = if (field == Field.NAME) name else command
     }
     private data class Focus(val draft: AliasDraft, val field: Field)
-    private enum class Part { NAME, COMMAND, DELETE, ALIASES, DEFAULTS, FILTER, GROUP, GROUP_TOGGLE, SHORTCUT, CLOSE }
+    private enum class Part { NAME, COMMAND, TOGGLE, DELETE, ALIASES, DEFAULTS, FILTER, GROUP, GROUP_TOGGLE, SHORTCUT, CLOSE }
     private data class Control(val part: Part, val draft: AliasDraft? = null, val group: Group? = null, val shortcut: String? = null)
     private var control: Control? = null
     private var revealRight = false
@@ -135,9 +135,10 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
 
     override fun uiScale() = framedMenuScale()
 
-    internal override fun draw(draw: UiDraw, seconds: Float) {
+    internal override fun draw(draw: UiDraw, seconds: Float) = draw(draw, seconds, UiRect(0f, 0f, uiWidth, uiHeight))
+
+    internal fun draw(draw: UiDraw, seconds: Float, screen: UiRect) {
         keepTrailingRow()
-        val screen = UiRect(0f, 0f, uiWidth, uiHeight)
         val frame = MenuCards.frame(screen)
         val layout = aliasSplitLayout(frame)
         val overridden = overriddenDefaults()
@@ -183,7 +184,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         val cmdX = contentLeft + nameW + ARROW_WIDTH
         val colHeadY = headBox.bottom + 6f
         draw.text("Alias", contentLeft + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, nameW - 4f)
-        val commandWidth = contentRight - cmdX - DELETE_SIZE - DELETE_GAP
+        val commandWidth = contentRight - cmdX - EditorRowActions.WIDTH
         draw.text("Command", cmdX + 4f, colHeadY + COL_HEAD_HEIGHT / 2, UiTheme.muted, LABEL_SIZE, commandWidth - 4f)
 
         val listTop = colHeadY + COL_HEAD_HEIGHT + 4f
@@ -204,7 +205,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
                     reveal = null
                 }
                 if (leftViewport.intersects(UiRect(contentLeft, y, contentWidth, blockHeight))) {
-                    drawAliasRow(draw, draft, contentLeft, y, contentWidth, nameW, isTrailing, problem)
+                    drawAliasRow(draw, draft, contentLeft, y, contentWidth, nameW, isTrailing, problem, seconds)
                 }
                 y += blockHeight + ROW_GAP
             }
@@ -221,35 +222,39 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         nameW: Float,
         isTrailing: Boolean,
         problem: DraftProblem?,
+        seconds: Float,
     ) {
         val fields = inputsFor(draft)
-        val delete = UiRect(left + width - DELETE_SIZE, y + (ROW_HEIGHT - DELETE_SIZE) / 2, DELETE_SIZE, DELETE_SIZE)
+        val actions = EditorRowActions(UiRect(left, y, width, ROW_HEIGHT))
         val nameBox = UiRect(left, y, nameW, ROW_HEIGHT)
         val arrowBox = UiRect(nameBox.right, y, ARROW_WIDTH, ROW_HEIGHT)
         val cmdX = arrowBox.right
-        val cmdW = (delete.x - DELETE_GAP - cmdX).coerceAtLeast(0f)
+        val cmdW = (left + width - EditorRowActions.WIDTH - cmdX).coerceAtLeast(0f)
         val cmdBox = UiRect(cmdX, y, cmdW, ROW_HEIGHT)
 
         val nameQuiet = isTrailing && fields.name.value.isEmpty()
         val cmdQuiet = isTrailing && fields.command.value.isEmpty()
-        fields.name.draw(
-            draw,
-            nameBox,
-            if (isTrailing) "new alias" else "alias",
-            mono = true,
-            prefix = "/",
-            size = FIELD_FONT_SIZE,
-            quiet = nameQuiet,
-        )
-        drawArrow(draw, arrowBox, if (isTrailing) UiTheme.outline else UiTheme.muted)
-        fields.command.draw(
-            draw,
-            cmdBox,
-            "command",
-            mono = true,
-            size = FIELD_FONT_SIZE,
-            quiet = cmdQuiet,
-        )
+        val dimmed = !draft.enabled && focus?.draft !== draft
+        draw.faded(UiRect(left, y, cmdBox.right - left, ROW_HEIGHT), if (dimmed) EditorRowActions.DIMMED else 1f) {
+            fields.name.draw(
+                draw,
+                nameBox,
+                if (isTrailing) "new alias" else "alias",
+                mono = true,
+                prefix = "/",
+                size = FIELD_FONT_SIZE,
+                quiet = nameQuiet,
+            )
+            drawArrow(draw, arrowBox, if (isTrailing) UiTheme.outline else UiTheme.muted)
+            fields.command.draw(
+                draw,
+                cmdBox,
+                "command",
+                mono = true,
+                size = FIELD_FONT_SIZE,
+                quiet = cmdQuiet,
+            )
+        }
 
         val badField = when (problem) {
             DraftProblem.BAD_NAME, DraftProblem.DUPLICATE -> nameBox
@@ -274,10 +279,14 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         mark(draw, Control(Part.COMMAND, draft), cmdBox)
         leftHit(nameBox) { x -> focusField(draft, Field.NAME, x, nameBox) }
         leftHit(cmdBox) { x -> focusField(draft, Field.COMMAND, x, cmdBox) }
-        if (!isTrailing) {
-            draw.close(delete)
-            mark(draw, Control(Part.DELETE, draft), delete)
-            leftHit(delete) { activate(Control(Part.DELETE, draft)) }
+        if (isTrailing) return
+        draw.toggle(actions.toggle, animate("alias:${System.identityHashCode(draft)}", draft.enabled, seconds))
+        draw.close(actions.delete)
+        if (draw.hovered(actions.toggle)) tooltip = if (draft.enabled) "on" else "off"
+        for ((part, box) in listOf(Part.TOGGLE to actions.toggle, Part.DELETE to actions.delete)) {
+            val button = Control(part, draft)
+            mark(draw, button, box)
+            leftHit(box) { activate(button) }
         }
     }
 
@@ -477,7 +486,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
     }
 
     private fun overriddenDefaults(): Set<String> =
-        if (CommandAliases.enabled) drafts.drafts.mapNotNullTo(HashSet()) { it.saved?.name } else emptySet()
+        if (CommandAliases.enabled) drafts.drafts.mapNotNullTo(HashSet()) { draft -> draft.saved?.takeIf { it.enabled }?.name } else emptySet()
 
     private fun rowProblem(draft: AliasDraft): DraftProblem? =
         if (focus?.draft === draft) null else drafts.problem(draft)
@@ -512,7 +521,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
     }
 
     private fun nameFieldWidth(rowWidth: Float): Float {
-        val fieldsWidth = (rowWidth - ARROW_WIDTH - DELETE_SIZE - DELETE_GAP).coerceAtLeast(0f)
+        val fieldsWidth = (rowWidth - ARROW_WIDTH - EditorRowActions.WIDTH).coerceAtLeast(0f)
         return (rowWidth * 0.285f).coerceIn(minOf(92f, fieldsWidth * 0.45f), minOf(136f, fieldsWidth * 0.55f))
     }
 
@@ -629,7 +638,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
             for (draft in drafts.drafts) {
                 add(Control(Part.NAME, draft))
                 add(Control(Part.COMMAND, draft))
-                if (!isBlankNew(draft)) add(Control(Part.DELETE, draft))
+                if (!isBlankNew(draft)) listOf(Part.TOGGLE, Part.DELETE).forEach { add(Control(it, draft)) }
             }
             add(Control(Part.ALIASES))
             add(Control(Part.DEFAULTS))
@@ -663,6 +672,11 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         control = target
         when (target.part) {
             Part.CLOSE -> onClose()
+            Part.TOGGLE -> {
+                val draft = checkNotNull(target.draft)
+                draft.enabled = !draft.enabled
+                commit(draft)
+            }
             Part.DELETE -> {
                 deleteAlias(checkNotNull(target.draft))
                 if (target.draft !in drafts.drafts) control = null
@@ -872,8 +886,6 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         const val ROW_HEIGHT = 30f
         const val ROW_GAP = 7f
         const val ARROW_WIDTH = 18f
-        const val DELETE_SIZE = 24f
-        const val DELETE_GAP = 6f
         const val ERROR_GAP = 3f
         const val ERROR_HEIGHT = 13f
         const val FIELD_FONT_SIZE = 12f

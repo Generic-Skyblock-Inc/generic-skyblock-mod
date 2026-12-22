@@ -375,7 +375,7 @@ internal object FloorBossSolvers : Feature(
             else -> SpiritBearTimer.Lamp.OTHER
         }
         if (spiritBear.observe(lamp, now) && spiritBearTimer.value) {
-            PopupManager.banner("Spirit Bear", "Spawns in ${tickSeconds(FloorBossLogic.SPIRIT_BEAR_TICKS)}", tag = "spirit_bear")
+            PopupManager.banner("Spirit Bear", "spawns in ${tickSeconds(FloorBossLogic.SPIRIT_BEAR_TICKS)}", tag = "spirit_bear")
         }
     }
 

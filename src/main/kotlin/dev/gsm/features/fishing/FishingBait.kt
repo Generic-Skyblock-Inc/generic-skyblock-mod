@@ -66,7 +66,7 @@ internal object FishingBait : Feature(
         val hook = player.fishing?.takeIf { it.isAlive }
         val cast = casts.update(hook?.id, null, now).cast
         if (cast && noBaitWarning.value && bait.cast(now) != null) {
-            ClientFeedback.sendTitle("no bait", "", ChatFormatting.RED)
+            ClientFeedback.sendTitle("No bait", "", ChatFormatting.RED)
             ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
             ClientFeedback.sendClientMessage("youre not using any bait")
         }
@@ -90,7 +90,7 @@ internal object FishingBait : Feature(
         if (!enabled) return
         val warning = bait.observe(holdingRod, current, now) as? BaitWatch.Warning.Changed ?: return
         if (!changeWarning.value) return
-        ClientFeedback.sendTitle("bait changed", warning.to, ChatFormatting.YELLOW)
+        ClientFeedback.sendTitle("Bait changed", warning.to, ChatFormatting.YELLOW)
         ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
         ClientFeedback.sendClientMessage("bait changed: ${warning.from} -> ${warning.to}")
     }

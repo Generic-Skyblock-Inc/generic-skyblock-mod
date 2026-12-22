@@ -42,6 +42,7 @@ class GsmPaths(val root: Path) {
     val bloodCampsFile: Path = dungeonsDir.resolve("blood-camps.json")
     val runSplitsPbsFile: Path = dungeonsDir.resolve("run-splits-pbs.json")
     val dungeonRunsFile: Path = dungeonsDir.resolve("runs.json")
+    val readyCheckFile: Path = dungeonsDir.resolve("ready-check.json")
 
     val slayersDir: Path = dataDir.resolve("slayers")
     val slayerProfitFile: Path = slayersDir.resolve("profit.json")
@@ -61,7 +62,6 @@ class GsmPaths(val root: Path) {
     val fishingDataFile: Path = skillsDir.resolve("fishing.json")
     val trophyFishFile: Path = skillsDir.resolve("trophy-fish.json")
     val shardProgressFile: Path = skillsDir.resolve("shards.json")
-    val honeycombsFile: Path = skillsDir.resolve("honeycombs.json")
 
     val worldDir: Path = dataDir.resolve("world")
     val trapperTrackerFile: Path = worldDir.resolve("trapper.json")
@@ -116,7 +116,7 @@ class GsmPaths(val root: Path) {
         put(localConfigFile.toAbsolutePath().normalize(), listOf(legacyLocalConfigFile))
         for (file in listOf(
             terminalPbsFile, puzzlePbsFile, termSimPbsFile, auctionsFile, accessoriesFile, pricePaidFile, searchHistoryFile,
-            gardenFile, trophyFishFile, honeycombsFile, riftProgressFile, riftRemindersFile, dragonsFile, zealotsFile,
+            gardenFile, trophyFishFile, riftProgressFile, riftRemindersFile, dragonsFile, zealotsFile,
             spidersDenRelicsFile, treasureHunterFile, cakesFile, bingoCardFile, lockedSlotsFile, slotBindingsFile,
             protectedItemsFile, craftHelperFile, remindersFile, launcherFile,
         )) {

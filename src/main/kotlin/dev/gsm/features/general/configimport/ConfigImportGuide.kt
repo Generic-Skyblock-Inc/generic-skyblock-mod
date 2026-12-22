@@ -34,7 +34,10 @@ internal data class ModGuide(
 internal object ConfigImportGuide {
     val guides: Map<SourceId, ModGuide> = mapOf(
         SourceId.SKYHANNI to ModGuide(
-            files = listOf(GuideFile("config.json", "config/skyhanni", "settings and hud positions", needed = true)),
+            files = listOf(
+                GuideFile("config.json", "config/skyhanni", "settings and hud positions", needed = true),
+                GuideFile("legacy-custom-scoreboard.json", "config/skyhanni", "custom scoreboard"),
+            ),
             note = "other files in config/skyhanni are trackers and caches",
         ),
         SourceId.SKYBLOCKER to ModGuide(
@@ -90,6 +93,14 @@ internal object ConfigImportGuide {
                 GuideFile("config.jsonc", "config/sbo", "settings", needed = true),
                 GuideFile("overlayData.json", "config/sbo", "hud positions"),
             ),
+        ),
+        SourceId.BLACKADDONS to ModGuide(
+            files = listOf(
+                GuideFile("blackaddons.json", "config/blackaddons", "settings and hud positions", needed = true),
+                GuideFile("inventory_buttons.json", "config/blackaddons", "inventory buttons"),
+                GuideFile("default.json", "config/blackaddons/actions", "shortcuts, hotkeys, waypoints and chat alerts"),
+            ),
+            note = "only the action profile in use carries over, without actions that run several steps",
         ),
     )
 

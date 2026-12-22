@@ -312,8 +312,8 @@ object HudManager {
         val measurement: HudTextMeasurement?,
         val bounds: HudBounds = widget.setting.bounds,
     ) {
-        fun layoutBounds(bounds: HudBounds): HudBounds =
-            if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height)
+        fun layoutBounds(bounds: HudBounds, viewport: HudSize): HudBounds =
+            shownBounds(if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height), size, viewport)
 
         fun textColor(color: Int, dimmed: Boolean): Int =
             if (dimmed) ARGB.color(ARGB.alpha(color) * DIMMED_ALPHA / 255, color) else color
@@ -339,6 +339,9 @@ object HudManager {
             }
         }
     }
+
+    internal fun shownBounds(bounds: HudBounds, content: HudSize, viewport: HudSize): HudBounds =
+        HudLayoutMath.scaled(bounds, content, viewport, GsmSettings.hudScale.value.toFloat())
 
     internal fun style(): HudStyle {
         val options = Minecraft.getInstance().options
@@ -398,8 +401,10 @@ object HudManager {
                     .measure(content, style, font, language, alignRight = rightAnchored, widthOf = widthOf)
             } else null
             val size = content.customSize ?: checkNotNull(measurement).size
-            val layoutBounds = if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height)
-            Placement(widget, content, size, HudLayoutMath.resolve(layoutBounds, size, viewport), bounds.scale, measurement, bounds)
+            val layoutBounds = shownBounds(
+                if (content.customSize == null) bounds else bounds.copy(width = size.width, height = size.height), size, viewport,
+            )
+            Placement(widget, content, size, HudLayoutMath.resolve(layoutBounds, size, viewport), layoutBounds.scale, measurement, bounds)
         }
     }
 

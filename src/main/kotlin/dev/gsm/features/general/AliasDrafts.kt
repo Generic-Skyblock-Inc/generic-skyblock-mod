@@ -4,8 +4,8 @@ import dev.gsm.command.ShortcutRegistry
 
 internal enum class DraftProblem { BAD_NAME, NO_COMMAND, DUPLICATE }
 
-internal class AliasDraft(var name: String, var command: String) {
-    data class Saved(val name: String, val command: String)
+internal class AliasDraft(var name: String, var command: String, var enabled: Boolean = true) {
+    data class Saved(val name: String, val command: String, val enabled: Boolean = true)
 
     var saved: Saved? = null
         internal set
@@ -17,8 +17,8 @@ internal class AliasDrafts(private val store: ShortcutRegistry) {
 
     fun load() {
         rows.clear()
-        for ((name, command) in store.listAliases()) {
-            rows += AliasDraft(name, command).apply { saved = AliasDraft.Saved(name, command) }
+        for ((name, alias) in store.savedAliases()) {
+            rows += AliasDraft(name, alias.command, alias.enabled).apply { saved = AliasDraft.Saved(name, alias.command, alias.enabled) }
         }
     }
 
@@ -37,13 +37,15 @@ internal class AliasDrafts(private val store: ShortcutRegistry) {
     }
 
     fun overridesDefault(draft: AliasDraft): Boolean =
-        problem(draft) == null && ShortcutRegistry.normalizeName(draft.name) in ShortcutRegistry.builtIns
+        draft.enabled && problem(draft) == null && ShortcutRegistry.normalizeName(draft.name) in ShortcutRegistry.builtIns
 
     fun commit(draft: AliasDraft): Boolean {
         if (problem(draft) != null || (draft.saved == null && draft.name.isBlank() && draft.command.isBlank())) return false
-        val next = AliasDraft.Saved(ShortcutRegistry.normalizeName(draft.name), checkNotNull(ShortcutRegistry.sanitizeCommand(draft.command)))
+        val next = AliasDraft.Saved(
+            ShortcutRegistry.normalizeName(draft.name), checkNotNull(ShortcutRegistry.sanitizeCommand(draft.command)), draft.enabled,
+        )
         if (draft.saved != next) {
-            store.replaceAlias(draft.saved?.name, next.name, next.command)
+            store.replaceAlias(draft.saved?.name, next.name, next.command, next.enabled)
             draft.saved = next
         }
         draft.name = next.name

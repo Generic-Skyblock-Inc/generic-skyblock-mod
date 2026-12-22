@@ -1,11 +1,12 @@
 import {
-  as, finite, hud as hudValue, isObject, pathEndsWith, SKIP,
+  as, finite, FISHING_EXTRA_SECTIONS, hud as hudValue, isObject, pathEndsWith, sectionRules, SKIP,
   type Convert, type Rule, type Source, type SourceValues,
 } from "../engine.ts";
 
 const OVERLAY_POSITION = "overlay.";
 const VERSION_KEY = "rconfig:version";
 const DISABLED_SUBS_KEY = "sbo:disabledSubs";
+const SORTED_CATEGORIES_VERSION = 4;
 
 const r = (from: string, to: string, convert?: Convert, when?: string[]): Rule => ({ from, to, as: convert, when });
 const both = (from: string, feature: string, setting: string): Rule[] => [r(from, feature), r(from, `${feature}.${setting}`)];
@@ -28,14 +29,26 @@ const GSM_HIDDEN_MESSAGES: Record<string, string[]> = {
   implosion: ["ability hit counts"],
   sacks: ["sack changes"],
   kill_combo: ["Kill combos"],
+  warping: ["warping"],
 };
 
-const hiddenMessages: Convert = (v) => {
-  const hidden = selected(v).flatMap((message) => GSM_HIDDEN_MESSAGES[message] ?? []);
+const GSM_HIDDEN_SPADE_MESSAGES = [["cooldown", "Ability cooldowns"], ["blocks_in_way", "blocks in the way"]];
+
+const picks = (list: unknown, message: string): boolean => !Array.isArray(list) || selected(list).includes(message);
+
+const hiddenInGsm = (v: unknown, src: SourceValues): string[] => selected(v).flatMap((group) =>
+  group === "spade"
+    ? GSM_HIDDEN_SPADE_MESSAGES.filter(([message]) => picks(src.get("hideSpadeMessages"), message)).map(([, option]) => option)
+    : GSM_HIDDEN_MESSAGES[group] ?? []);
+
+const hiddenMessages: Convert = (v, src) => {
+  const hidden = hiddenInGsm(v, src);
   return hidden.length ? hidden : SKIP;
 };
 
-const hidesMessages: Convert = (v) => (Array.isArray(v) ? selected(v).some((message) => message in GSM_HIDDEN_MESSAGES) : SKIP);
+const hidesMessages: Convert = (v, src) => (Array.isArray(v) ? hiddenInGsm(v, src).length > 0 : SKIP);
+
+const hidesMobDigs: Convert = (v, src) => (selected(v).includes("burrows") && picks(src.get("hideBurrowMessages"), "mob_dug") ? true : SKIP);
 
 const trackerShown = (mode: unknown): boolean => typeof mode === "string" && mode !== "" && mode.toLowerCase() !== "off";
 
@@ -48,8 +61,10 @@ const SPAWN_TITLE_TIMES = ["rareMobTitleFadeInTime", "rareMobTitleStayTime", "ra
 
 const spawnTitleShown: Convert = (_v, src) => {
   const ticks = SPAWN_TITLE_TIMES.map((id) => src.get(id)).filter(finite);
-  return ticks.length ? ticks.some((time) => time > 0) : SKIP;
+  return ticks.length ? src.get("rareMobSpawnTitle") !== false && ticks.some((time) => time > 0) : SKIP;
 };
+
+const spadeTitleShown: Convert = (v, src) => (typeof v === "boolean" ? src.get("spadeTitles") !== false && v : SKIP);
 
 type OverlayDefault = { x: number; y: number; scale: number };
 
@@ -74,8 +89,8 @@ const rules: Rule[] = [
   ...dianaPart("arrowGuess", "burrows[Arrow Guess]"),
   ...dianaPart("closeBurrowDetection", "burrows[Burrow Waypoints]"),
   r("showBeaconBeam", "diana.burrows[Beacon Line]"),
-  r("showTitleWhenChainEnds", "diana.burrows[Use Spade Reminder]"),
-  r("showTitleWhenFailure", "diana.burrows[Use Spade Reminder]", turnsOn, CHAIN_END_TITLE_ON),
+  r("showTitleWhenChainEnds", "diana.burrows[Use Spade Reminder]", spadeTitleShown),
+  r("showTitleWhenFailure", "diana.burrows[Use Spade Reminder]", as.whenOn(spadeTitleShown, true), CHAIN_END_TITLE_ON),
   ...dianaPart("muteBuggedSpadeSounds", "hide[Spade Sounds]"),
   r("StartColor", "diana.start_color", as.opaqueColor),
   r("MobColor", "diana.mob_color", as.opaqueColor),
@@ -97,12 +112,13 @@ const rules: Rule[] = [
 
   r("hideMessages", "chat_filter", hidesMessages),
   r("hideMessages", "chat_filter.hide", hiddenMessages),
+  r("hideMessages", "diana.hide[Common Mob Dig Messages]", hidesMobDigs),
 
   ...both("patcherWaypoints", "waypoints", "read_chat"),
   r("showBeaconBeam", "waypoints.beacon"),
   r("OtherWaypointColor", "waypoints.color", as.opaqueColor),
 
-  r("bobberOverlay", "fishing_extras"),
+  ...sectionRules(FISHING_EXTRA_SECTIONS, "bobberOverlay", ["extras[Bobbin' Time]"]),
   r(`${OVERLAY_POSITION}bobberOverlay`, "fishing_extras.bobbin_hud", overlayPosition(TOP_LEFT_TEN)),
   r("pickuplogOverlay", "item_pickup_log"),
   r(`${OVERLAY_POSITION}pickuplog`, "item_pickup_log.hud", overlayPosition(PICKUP_LOG_DEFAULT)),
@@ -128,7 +144,9 @@ const HIDE_MESSAGE_SWITCHES: Record<string, string> = {
   hideSacksMSG: "sacks",
 };
 
-const SUB_SWITCHES: Record<string, Record<string, string[]>> = {
+type SubSwitches = Record<string, Record<string, string[]>>;
+
+const OLD_SUB_SWITCHES: SubSwitches = {
   Burrows: {
     "Burrow Detection": ["spadeGuess", "arrowGuess", "closeBurrowDetection"],
     Guesses: ["showTitleWhenChainEnds", "showTitleWhenFailure"],
@@ -155,6 +173,25 @@ const SUB_SWITCHES: Record<string, Record<string, string[]>> = {
   },
 };
 
+const SUB_SWITCHES: SubSwitches = {
+  Burrows: {
+    Guesses: ["spadeGuess", "arrowGuess", "closeBurrowDetection"],
+    Spade: ["muteBuggedSpadeSounds", "spadeTitles", "showTitleWhenChainEnds", "showTitleWhenFailure"],
+    Waypoints: ["showBeaconBeam"],
+  },
+  Spade: {
+    "Spade Guess": ["spadeGuess", "muteBuggedSpadeSounds"],
+    Titles: ["spadeTitles", "showTitleWhenChainEnds", "showTitleWhenFailure"],
+  },
+  "Rare Mobs": { ...OLD_SUB_SWITCHES["Rare Mobs"], "Spawn Title": ["rareMobSpawnTitle"] },
+  Trackers: OLD_SUB_SWITCHES.Trackers,
+  Chat: {
+    "Chat Waypoints": ["patcherWaypoints"],
+  },
+  Tools: OLD_SUB_SWITCHES.General,
+  Keybinds: OLD_SUB_SWITCHES.Keybinds,
+};
+
 const selectedTitles = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 function switchOff(values: SourceValues, setting: string) {
@@ -162,12 +199,12 @@ function switchOff(values: SourceValues, setting: string) {
   else values.delete(setting);
 }
 
-function readCategory(values: SourceValues, category: string, settings: Record<string, unknown>): string[] {
+function readCategory(values: SourceValues, subs: SubSwitches, category: string, settings: Record<string, unknown>): string[] {
   const switchedOff: string[] = [];
   for (const [id, value] of Object.entries(settings)) {
     if (id === DISABLED_SUBS_KEY) {
-      for (const title of selectedTitles(value)) switchedOff.push(...(SUB_SWITCHES[category]?.[title] ?? []));
-    } else if (isObject(value)) switchedOff.push(...readCategory(values, id, value));
+      for (const title of selectedTitles(value)) switchedOff.push(...(subs[category]?.[title] ?? []));
+    } else if (isObject(value)) switchedOff.push(...readCategory(values, subs, id, value));
     else values.set(id, value);
   }
   return switchedOff;
@@ -189,8 +226,10 @@ function migrate(values: SourceValues) {
 function configValues(json: Record<string, unknown>): SourceValues {
   const values: SourceValues = new Map();
   const switchedOff: string[] = [];
+  const version = json[VERSION_KEY];
+  const subs = finite(version) && version >= SORTED_CATEGORIES_VERSION ? SUB_SWITCHES : OLD_SUB_SWITCHES;
   for (const [category, settings] of Object.entries(json)) {
-    if (isObject(settings)) switchedOff.push(...readCategory(values, category, settings));
+    if (isObject(settings)) switchedOff.push(...readCategory(values, subs, category, settings));
   }
   migrate(values);
   for (const setting of switchedOff) switchOff(values, setting);
@@ -237,11 +276,13 @@ const STATE_FILES = [
 
 const ACCOUNT_FOLDER = /(?:^|\/)sbo\/[0-9a-f]{32}\//;
 
-const inAccountFolder = (path: string): boolean => ACCOUNT_FOLDER.test(path.replace(/\\/g, "/").toLowerCase());
+const PRESET_FOLDER = /(?:^|\/)sbo\/configs\//;
+
+const isInFolder = (path: string, folder: RegExp): boolean => folder.test(path.replace(/\\/g, "/").toLowerCase());
 
 function isStateFile(path: string, json: Record<string, unknown>): boolean {
   if ("resetVersion" in json && "mobsSinceInq" in json && "inqsSinceChim" in json) return true;
-  return inAccountFolder(path) || STATE_FILES.some((name) => pathEndsWith(path, `sbo/${name}`));
+  return isInFolder(path, ACCOUNT_FOLDER) || STATE_FILES.some((name) => pathEndsWith(path, `sbo/${name}`));
 }
 
 export const sbo: Source = {
@@ -250,7 +291,7 @@ export const sbo: Source = {
   where: "config/sbo/config.jsonc and config/sbo/overlayData.json",
   read({ path, json }) {
     if (!isObject(json)) return undefined;
-    if (isSboConfig(path, json)) return { values: configValues(json) };
+    if (isSboConfig(path, json)) return { values: isInFolder(path, PRESET_FOLDER) ? new Map() : configValues(json) };
     if (isOverlayData(path, json)) return { values: overlayValues(json.overlays as Record<string, unknown>) };
     if (isStateFile(path, json)) return { values: new Map() };
     return undefined;

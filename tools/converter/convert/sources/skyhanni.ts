@@ -1,7 +1,7 @@
 import {
-  argb, as, defaultWith, finite, flattenObject, hud as hudValue, isObject, keyName, mouseName, PEST_SECTIONS, pick,
-  FISHING_EXTRA_SECTIONS, FISHING_TRACKER_SECTIONS, PLOT_SECTIONS, Refusal, SACK_SECTIONS, sectionRules, SKIP,
-  type Convert, type HudAnchor, type Rule, type Source,
+  argb, as, defaultWith, fileName, finite, flattenObject, hud as hudValue, isObject, keyName, mouseName, PEST_SECTIONS, pick,
+  FISHING_EXTRA_SECTIONS, FISHING_TRACKER_SECTIONS, PLOT_SECTIONS, Refusal, SACK_SECTIONS, sectionRules, SKIP, SYSTEM_INFO_SECTIONS,
+  type Convert, type HudAnchor, type HudValue, type Rule, type Source,
 } from "../engine.ts";
 
 const skyhanniColor: Convert = (v) => {
@@ -25,9 +25,18 @@ const color = skyhanniColor;
 
 const UNBOUND_KEY_CODE = -1;
 const LAST_MOUSE_BUTTON_CODE = 5;
+const UNBOUND_KEY_NAME = "key.keyboard.unknown";
+const KEY_CODES = 349;
+const MOUSE_BUTTONS = 8;
 const UNKNOWN_KEY_CODE = new Refusal("GSM has no name for this key code, bind it again in GSM");
+const KEY_NAMES = new Set<unknown>([
+  ...Array.from({ length: KEY_CODES }, (_, code) => keyName(code)), ...Array.from({ length: MOUSE_BUTTONS }, (_, button) => mouseName(button)),
+  "key.keyboard.keypad.period", "key.keyboard.application",
+]);
 
 const skyhanniKey: Convert = (v) => {
+  if (v === UNBOUND_KEY_NAME) return "";
+  if (typeof v === "string") return KEY_NAMES.has(v) ? v : UNKNOWN_KEY_CODE;
   if (typeof v !== "number" || !Number.isInteger(v)) return SKIP;
   if (v === UNBOUND_KEY_CODE) return "";
   if (v < UNBOUND_KEY_CODE) return UNKNOWN_KEY_CODE;
@@ -54,7 +63,10 @@ const oneOf = (...names: string[]): Convert => (v) => (typeof v === "string" ? n
 const noneOf = (...names: string[]): Convert => (v) => (typeof v === "string" ? !names.includes(v) : SKIP);
 const listsEntry = (entry: string, ...switches: string[]): Convert => (v, src) =>
   Array.isArray(v) ? v.includes(entry) && switches.every((path) => src.get(path) === true) : SKIP;
-const bound: Convert = (v) => (typeof v === "number" ? v !== UNBOUND_KEY_CODE : SKIP);
+const bound: Convert = (v) => {
+  if (typeof v === "string") return KEY_NAMES.has(v) ? v !== UNBOUND_KEY_NAME : SKIP;
+  return typeof v === "number" ? v !== UNBOUND_KEY_CODE : SKIP;
+};
 const negative: Convert = (v) => (typeof v === "number" ? -Math.abs(v) : SKIP);
 const ampersandColors: Convert = (v) => (typeof v === "string" ? v.replaceAll("&&", "&") : SKIP);
 const listsAny = (entries: string[]): Convert => (v) => (Array.isArray(v) ? v.some((entry) => entries.includes(entry)) : SKIP);
@@ -169,7 +181,6 @@ const customSpeeds: Convert = (_v, src) => {
   });
   return changed.length === 0 ? SKIP : changed.join(", ");
 };
-const DUNGEON_TIMER_SWITCHES = ["dungeon.creationCooldown.enabled", "dungeon.springBootsNotification"];
 const DIANA_MOBS: [string, string][] = [
   ["minosInquisitor", "Minos Inquisitor"], ["sphinx", "Sphinx"], ["kingMinos", "King Minos"], ["manticore", "Manticore"],
 ];
@@ -181,15 +192,45 @@ const ENCHANT_TIERS: [string, string][] = [
   ["ultimate", "ultimate_color"],
 ];
 const SCOREBOARD = "gui.customScoreboard";
+const LEGACY_SCOREBOARD_FILE = "legacy-custom-scoreboard.json";
 const NUMBER_STYLES = {
   TEXT_COLOR_NUMBER: "label first", COLOR_TEXT_NUMBER: "colored label", COLOR_NUMBER_TEXT: "number first",
   COLOR_NUMBER_RESET_TEXT: "number first, white label",
 };
 const ALIGNMENTS = { LEFT: "left", CENTER: "center", RIGHT: "right" };
+const scoreboardLines = entriesAs({
+  TITLE: "Title", LOBBY_CODE: "Lobby", DATE: "Date", TIME: "Time", ISLAND: "Island", LOCATION: "Location", PROFILE: "Profile",
+  PURSE: "Purse", BANK: "Bank", BITS: "Bits", GEMS: "Gems", COPPER: "Copper", MOTES: "Motes", NORTH_STARS: "North stars",
+  SOWDUST: "Sowdust", SOULFLOW: "Soulflow", SKYBLOCK_XP: "Skyblock level", POWER: "Maxwell power", TUNING: "Maxwell tunings",
+  QUIVER: "Quiver", HEAT: "Heat", COLD: "Cold", POWDER: "Powder", OBJECTIVE: "Objective", SLAYER: "Slayer quest", MAYOR: "Mayor",
+  PARTY: "Party", EVENTS: "Events", FOOTER: "Footer",
+});
+const scoreboardOrder: Convert = (v, src, context) => {
+  const lines = scoreboardLines(v, src, context);
+  return Array.isArray(lines) ? lines.join(", ") : SKIP;
+};
+const partyLinesWithYou: Convert = (v) => (finite(v) ? v + 1 : SKIP);
+const SCOREBOARD_ALIGNMENT = `${SCOREBOARD}.display.alignment`;
+const aligned = (alignment: unknown, margin: number, near: string, far: string, saved: number): [number, string] => {
+  if (alignment === near) return [margin, near];
+  if (alignment === "CENTER") return [0, "CENTER"];
+  if (alignment === far) return [-margin, far];
+  return [saved, saved < 0 ? far : near];
+};
+const scoreboardHud: Convert = (v, src, context) => {
+  const saved = skyhanniHud(v, src, context);
+  if (saved === SKIP) return SKIP;
+  const { x: savedX, y: savedY, scale } = saved as HudValue;
+  const savedMargin = src.get(`${SCOREBOARD_ALIGNMENT}.margin`);
+  const margin = finite(savedMargin) ? savedMargin : 0;
+  const [x, column] = aligned(src.get(`${SCOREBOARD_ALIGNMENT}.horizontalAlignment`), margin, "LEFT", "RIGHT", savedX);
+  const [y, row] = aligned(src.get(`${SCOREBOARD_ALIGNMENT}.verticalAlignment`), margin, "TOP", "BOTTOM", savedY);
+  return hudValue.at(x, y, scale, (row === column ? "CENTER" : `${row}_${column}`) as HudAnchor);
+};
 const HUNTING_MOBS = ["birries", "hideonleaf", "hideonsun", "invisibug"];
 const SLAYER_TRACKER = [
   "slayer.slayerBossWarning.enabled", "slayer.timeToKillMessage", "slayer.slayerTimeMessages.timeToKill",
-  "slayer.questWarningTitle", "slayer.cocoonTitle", "slayer.remainingKills", "slayer.slayerRemainingKills.display",
+  "slayer.questWarningTitle", "slayer.questWarning", "slayer.cocoonTitle", "slayer.remainingKills", "slayer.slayerRemainingKills.display",
 ];
 const EVOLVING_ITEM_TIMES = ["inventory.evolvingItems.timeHeldInLore", "inventory.evolvingItems.timeLeftInLore"];
 const STACKING_ENCHANT_PROGRESS = "inventory.enchantParsing.stackingEnchantProgress";
@@ -234,8 +275,8 @@ const rules: Rule[] = [
   r("dungeon.clickedBlocks.chestColor", "secret_clicks.secret_box_color", color),
   r("dungeon.clickedBlocks.lockedChestColor", "secret_clicks.locked_box_color", color),
   r("dungeon.secretChime.soundPitch", "secret_clicks.secret_pitch", as.num),
-  r("dungeon.showMilestonesDisplay", "dungeon_run_stats"),
-  r("dungeon.showMilestonesDisplay", "dungeon_run_stats.milestone"),
+  r("dungeon.showMilestonesDisplay", "run_timer", as.ifTrue(true)),
+  joined("dungeon.showMilestonesDisplay", "run_timer.lines", as.ifTrue(["Class Milestone"])),
   r("dungeon.deathCounterDisplay", "dungeon_teammates.death_counter"),
   r("dungeon.deathCounterDisplay", "dungeon_teammates"),
   r("dungeon.architectNotifier", "puzzle_timers.draft_prompt"),
@@ -258,10 +299,6 @@ const rules: Rule[] = [
   ...[1, 2, 3, 4].map((slot) => r(`${LEAP_KEYS}.keybindOption${slot}`, `spirit_leap.slot_${slot}`, leapKey)),
   r("dungeon.springBootsNotification", "dungeon_timer_huds.spring_boots"),
   r("dungeon.springBootsNotification", "dungeon_timer_huds"),
-  ...DUNGEON_TIMER_SWITCHES.flatMap((from) => [
-    r(from, "run_timer", as.ifTrue(true)),
-    joined(from, "run_timer.lines", as.ifTrue(["In Game Time", "Lag", "Solo 300"])),
-  ]),
   r("dungeon.bloodCampTimer", "blood_camp"),
   r("dungeon.bloodCampTimer", "blood_camp.watcher_timer"),
   r("combat.instanceChestProfit.enabled", "chest_profit"),
@@ -425,7 +462,6 @@ const rules: Rule[] = [
   r("mining.powderChestTimer.drawTimerOnChest", "powder_chests.chest_timer"),
   r("mining.powderChestTimer.staticColor", "powder_chests.color", color, ["mining.powderChestTimer.useStaticColor"]),
   r("mining.muteHighHeat", "mining_qol.mute_high_heat"),
-  r("mining.kingTalisman.enabled", "king_talisman"),
   r("mining.darkMonolith.highlight.enabled", "dark_monolith.dark_monolith"),
   r("mining.darkMonolith.title.enabled", "dark_monolith.dark_monolith_title"),
   r("mining.crystalHollowsAreaWalls.enabled", "crystal_hollows.area_walls"),
@@ -637,8 +673,8 @@ const rules: Rule[] = [
   r("event.diana.rareMobsSharing.enabled", "diana.rare_mobs[Share Coordinates]"),
   r("event.winter.frozenTreasureTracker.enabled", "winter_island.frozen_treasure"),
   r("event.winter.jyrreTimer.enabled", "winter_island.jyrre_timer"),
-  r("event.winter.newYearCakeReminder", "cakes.new_year_cake_reminder"),
-  r("inventory.cakeTracker.enabled", "cakes.new_year_cake_helper"),
+  r("event.winter.newYearCakeReminder", "reminders.new_year_cake_reminder"),
+  r("inventory.cakeTracker.enabled", "reminders.new_year_cake_helper"),
   r("event.anniversaryCelebration400.highlightDailyTasks", "century_raffle.raffle_tasks"),
   r("event.hoppityEggs.hoppityCallWarning.enabled", "hoppitys_hunt.call_warning"),
   r("event.hoppityEggs.eventSummary.enabled", "hoppitys_hunt.event_summary"),
@@ -678,7 +714,7 @@ const rules: Rule[] = [
   r("inventory.chestValueConfig.enableInDungeons", "chest_value.in_dungeons"),
   r("inventory.chestValueConfig.itemToShow", "chest_value.top_items", as.num),
   r("inventory.chestValueConfig.hideBelow", "chest_value.minimum_value", as.num),
-  r("inventory.estimatedItemValues.enabled", "estimated_item_value"),
+  ...section("inventory.estimatedItemValues.enabled", "item_value_tooltip", "estimated_value"),
   r("inventory.pageScrolling.enable", "input_tweaks"),
   r("inventory.pageScrolling.enable", "input_tweaks.page_scroll"),
   r("inventory.pageScrolling.invertScroll", "input_tweaks.invert_page_scroll"),
@@ -707,6 +743,8 @@ const rules: Rule[] = [
   r(TAB_WIDGETS_ON, "tab_hud", showsOnlyPortedTabWidgets),
   r(TAB_WIDGETS, "tab_hud.widgets", entriesAs(TAB_WIDGET_NAMES), [TAB_WIDGETS_ON]),
   r("gui.customScoreboard.enabled", "custom_scoreboard"),
+  r(`${SCOREBOARD}.scoreboardEntries`, "custom_scoreboard.entries", scoreboardLines),
+  r(`${SCOREBOARD}.scoreboardEntries`, "custom_scoreboard.order", scoreboardOrder),
   r("gui.customScoreboard.display.mayor.showMayorPerks", "custom_scoreboard.mayor_details[Perks]"),
   r("gui.customScoreboard.display.mayor.showTimeTillNextMayor", "custom_scoreboard.mayor_details[Timer]"),
   r("gui.customScoreboard.display.maxwell.showMagicalPower", "custom_scoreboard.magical_power"),
@@ -722,11 +760,12 @@ const rules: Rule[] = [
   r(`${SCOREBOARD}.display.arrow.arrowAmountDisplay`, "custom_scoreboard.arrow_percent", oneOf("PERCENTAGE")),
   r(`${SCOREBOARD}.display.mayor.showExtraMayor`, "custom_scoreboard.mayor_details[Minister]"),
   r(`${SCOREBOARD}.display.party.showPartyEverywhere`, "custom_scoreboard.party_everywhere"),
+  r(`${SCOREBOARD}.display.party.maxPartyList`, "custom_scoreboard.party_limit", partyLinesWithYou),
   r(`${SCOREBOARD}.display.titleAndFooter.alignTitle`, "custom_scoreboard.title_align", as.map(ALIGNMENTS)),
   r(`${SCOREBOARD}.display.titleAndFooter.customTitle`, "custom_scoreboard.custom_title", ampersandColors,
     [`${SCOREBOARD}.display.titleAndFooter.useCustomTitle`]),
   r("gui.timeFormat24h", "custom_scoreboard.time_24h"),
-  r("gui.tpsDisplay", "lag_meter"),
+  ...sectionRules(SYSTEM_INFO_SECTIONS, "gui.tpsDisplay", ["show_server_tps"]),
 
   // ---- misc ----
   ...either(["misc.pets.display", "misc.pets.display.general.enabled"], "pet_hud"),
@@ -735,7 +774,6 @@ const rules: Rule[] = [
   r("misc.petCandy.showCandy", "pet_extras.candy_count"),
   r("misc.lastServers.enabled", "previous_servers"),
   r("misc.lastServers.warnTime", "previous_servers.warn_window", as.scale(1 / 60)),
-  r("misc.kickDuration.enabled", "server_cooldowns"),
   r("misc.hideArmor.mode", "no_render", noneOf("OFF")),
   r("misc.hideArmor.mode", "no_render.players[Own Armor]", oneOf("OWN", "ALL")),
   r("misc.hideArmor.mode", "no_render.players[Other Players Armor]", oneOf("OTHERS", "ALL")),
@@ -749,7 +787,6 @@ const rules: Rule[] = [
   r("misc.partyCommands.pingCommand", "party_commands"),
   r("misc.partyCommands.pingCommand", "party_commands.ping"),
   r("misc.lastServers.enabled", "previous_servers.warn_rejoin"),
-  r("misc.glowingMushroomHighlighter.enabled", "glowing_mushrooms"),
   r("misc.trevorTheTrapper.solver", "trapper_helpers"),
   r("misc.trevorTheTrapper.solver", "trapper_helpers.highlight_animal"),
   r("misc.trevorTheTrapper.mobDiedMessage", "trapper_helpers.animal_died_alert"),
@@ -792,17 +829,15 @@ const rules: Rule[] = [
 
   // ---- hud positions ----
   // A SkyHanni Position stays one value (see flattenObject); as.skyhanniHud turns it into gsm's HudBounds.
-  hud("gui.customScoreboard.position", "custom_scoreboard.hud"),
+  hud("gui.customScoreboard.position", "custom_scoreboard.hud", undefined, scoreboardHud),
   hud("gui.mayorOverlay.position", "mayor.mayor_hud"),
-  hud("gui.tpsDisplayPosition", "lag_meter.hud"),
   hud("skillProgress.displayPosition", "skill_progress.hud"),
   hud("misc.pets.displayPos", "pet_hud.hud", "misc.pets.display.general.position"),
   hud("misc.pets.display.general.position", "pet_hud.hud"),
   hud("misc.nonGodPotEffect.position", "effect_timers.hud"),
   hud("misc.trevorTheTrapper.position", "trapper_helpers.trapper_hud"),
-  hud("misc.kickDuration.position", "server_cooldowns.hud"),
   hud("inventory.itemPickupLog.position", "item_pickup_log.hud"),
-  hud("dungeon.showMileStonesDisplayPos", "dungeon_run_stats.milestone_hud"),
+  { ...hud("dungeon.showMileStonesDisplayPos", "run_timer.hud"), when: ["dungeon.showMilestonesDisplay"] },
   hud("dungeon.deathCounterPos", "dungeon_teammates.death_hud"),
   hud("dungeon.creationCooldown.position", "dungeon_timer_huds.requeue_hud"),
   hud("garden.visitors.shoppingList.position", "visitors.shopping_list"),
@@ -835,7 +870,6 @@ const rules: Rule[] = [
   hud("mining.miningEvent.position", "mining_events.mining_events"),
   hud("mining.hotm.skyMallPosition", "mining_events.sky_mall_hud"),
   hud("mining.powderTracker.position", "powder_session.powder_hud"),
-  hud("mining.kingTalisman.position", "king_talisman.king_hud"),
   hud("mining.crystalNucleusTracker.position", "crystal_nucleus.nucleus_hud"),
   hud("mining.fossilExcavator.profitTracker.position", "fossil_solver.excavator_profit"),
   hud("mining.glaciteMineshaft.corpseTracker.position", "mineshaft.corpse_profit"),
@@ -858,12 +892,10 @@ function hudDefaults(): Record<string, [number, number, number]> {
   return {
   "gui.customScoreboard.position": [10, 80, 1],
   "gui.mayorOverlay.position": [10, 10, 1],
-  "gui.tpsDisplayPosition": [10, 10, 1],
   "skillProgress.displayPosition": [384, -105, 1],
   "misc.pets.display.general.position": [200, 200, 1],
   "misc.nonGodPotEffect.position": [10, 10, 1],
   "misc.trevorTheTrapper.position": [10, 80, 1],
-  "misc.kickDuration.position": [400, 200, 1.3],
   "inventory.itemPickupLog.position": [-256, 140, 1],
   "dungeon.showMileStonesDisplayPos": [10, 10, 1],
   "dungeon.deathCounterPos": [10, 10, 1],
@@ -898,7 +930,6 @@ function hudDefaults(): Record<string, [number, number, number]> {
   "mining.miningEvent.position": [200, 60, 1],
   "mining.hotm.skyMallPosition": [100, 100, 1],
   "mining.powderTracker.position": [-274, 0, 1],
-  "mining.kingTalisman.position": [-400, 220, 1],
   "mining.crystalNucleusTracker.position": [20, 20, 1],
   "mining.fossilExcavator.profitTracker.position": [-380, 150, 1],
   "mining.glaciteMineshaft.corpseTracker.position": [-274, 0, 1],
@@ -917,12 +948,12 @@ function hudDefaults(): Record<string, [number, number, number]> {
   };
 }
 
-function hud(from: string, to: string, defaultsOf: string = from): Rule {
+function hud(from: string, to: string, defaultsOf: string = from, read: Convert = skyhanniHud): Rule {
   const def = hudDefaults()[defaultsOf];
-  return { from, to, as: def ? hudValue.unlessAt(def[0], def[1], def[2], skyhanniHud) : skyhanniHud };
+  return { from, to, as: def ? hudValue.unlessAt(def[0], def[1], def[2], read) : read };
 }
 
-const STORED_DATA = ["storage.", "dev.", "about."];
+const STORED_DATA = new Set(["storage", "dev", "about"]);
 
 const POSITION_KEYS = new Set(["x", "y", "scale", "centerX", "centerY", "ignoreCustomScale", "center"]);
 
@@ -934,11 +965,12 @@ export const skyhanni: Source = {
   id: "skyhanni",
   label: "SkyHanni",
   where: "config/skyhanni/config.json",
-  read({ json }) {
+  read({ path, json }) {
     if (!isObject(json)) return undefined;
+    if (fileName(path) === LEGACY_SCOREBOARD_FILE) return { values: flattenObject(json, isPosition, SCOREBOARD) };
     if (!isObject(json.dungeon) || !(isObject(json.garden) || isObject(json.inventory) || typeof json.lastVersion === "number")) return undefined;
-    return { values: flattenObject(json, isPosition), version: String(json.lastVersion ?? "") };
+    const settings = Object.fromEntries(Object.entries(json).filter(([key]) => !STORED_DATA.has(key)));
+    return { values: flattenObject(settings, isPosition), version: String(json.lastVersion ?? "") };
   },
   rules,
-  ignoresUnmapped: (path) => STORED_DATA.some((prefix) => path.startsWith(prefix)),
 };

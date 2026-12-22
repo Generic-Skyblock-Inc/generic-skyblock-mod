@@ -1,17 +1,28 @@
 package dev.gsm.command
 
+import dev.gsm.features.general.LeaveConfirm
 import dev.gsm.util.JsonFiles
+import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
 import java.nio.file.Path
 import java.util.Locale
 
 internal class ShortcutRegistry(private val path: Path) {
+    @Serializable
+    data class Alias(val command: String, val enabled: Boolean = true)
+
     fun addAlias(name: String, command: String) = replaceAlias(null, name, command)
 
     @Synchronized
-    fun replaceAlias(previousName: String?, name: String, command: String) {
+    fun replaceAlias(previousName: String?, name: String, command: String, enabled: Boolean = true) {
         val key = aliasName(name)
         require(key != GSM_COMMAND) { "gsm is reserved" }
         val clean = requireNotNull(sanitizeCommand(command)) { "enter a command" }
@@ -21,7 +32,16 @@ internal class ShortcutRegistry(private val path: Path) {
         require(previous == null || previous in aliases) { "no alias $previous" }
         require(previous == null || previous == key || key !in aliases) { "alias $key already exists" }
         val kept = if (previous == null) aliases else aliases - previous
-        saveAliases(kept + (key to clean))
+        saveAliases(kept + (key to Alias(clean, enabled)))
+    }
+
+    @Synchronized
+    fun setEnabled(name: String, enabled: Boolean): Boolean {
+        val key = aliasName(name)
+        val aliases = readAliases()
+        val alias = aliases[key] ?: return false
+        saveAliases(aliases + (key to alias.copy(enabled = enabled)))
+        return true
     }
 
     @Synchronized
@@ -34,21 +54,21 @@ internal class ShortcutRegistry(private val path: Path) {
     }
 
     @Synchronized
-    fun listAliases(): Map<String, String> = readAliases().toSortedMap()
+    fun savedAliases(): Map<String, Alias> = readAliases().toSortedMap()
+
+    fun listAliases(): Map<String, String> = savedAliases().filterValues(Alias::enabled).mapValues { it.value.command }
 
     @Synchronized
     fun resolveAlias(name: String): String? {
         val key = aliasName(name)
-        return if (key == GSM_COMMAND) null else readAliases()[key]
+        return if (key == GSM_COMMAND) null else readAliases()[key]?.takeIf(Alias::enabled)?.command
     }
 
-    private fun readAliases(): Map<String, String> =
+    private fun readAliases(): Map<String, Alias> =
         JsonFiles.readRecoverable(path) { content, _ -> decodeAliases(content) }.orEmpty()
 
-    private fun saveAliases(aliases: Map<String, String>) {
-        val content = aliases.takeIf { it.isNotEmpty() }?.let {
-            JsonFiles.prettyJson.encodeToString<Map<String, String>>(it.toSortedMap())
-        }
+    private fun saveAliases(aliases: Map<String, Alias>) {
+        val content = aliases.takeIf { it.isNotEmpty() }?.let { JsonFiles.prettyJson.encodeToString(encodeAliases(it)) }
         JsonFiles.writeOrDelete(path, "gsm-shortcuts-", content)
     }
 
@@ -103,13 +123,19 @@ internal class ShortcutRegistry(private val path: Path) {
             return normalizeName(name)
         }
 
-        fun decodeAliases(content: String): Map<String, String> {
-            val aliases = JsonFiles.prettyJson.decodeFromString<Map<String, String>>(content)
-            require(aliases.all { (name, command) -> name == aliasName(name) && command == sanitizeCommand(command) }) {
+        fun decodeAliases(content: String): Map<String, Alias> {
+            val aliases = JsonFiles.prettyJson.decodeFromString<Map<String, JsonElement>>(content).mapValues { (_, saved) ->
+                if (saved is JsonPrimitive && saved.isString) Alias(saved.content) else JsonFiles.prettyJson.decodeFromJsonElement<Alias>(saved)
+            }
+            require(aliases.all { (name, alias) -> name == aliasName(name) && alias.command == sanitizeCommand(alias.command) }) {
                 "invalid shortcut aliases"
             }
             return aliases
         }
+
+        fun encodeAliases(aliases: Map<String, Alias>): JsonObject = JsonObject(aliases.toSortedMap().mapValues { (_, alias) ->
+            if (alias.enabled) JsonPrimitive(alias.command) else JsonFiles.prettyJson.encodeToJsonElement(alias)
+        })
 
         fun problem(name: String, command: String): AliasProblem? = when {
             !isValidName(name) || normalizeName(name) == GSM_COMMAND -> AliasProblem.BAD_NAME
@@ -130,7 +156,7 @@ internal class ShortcutRegistry(private val path: Path) {
             val active = activeCommands.get()
             if (!active.add(clean)) return false
             return try {
-                connection.sendCommand(clean)
+                if (!LeaveConfirm.blocks(clean, nowMs())) connection.sendCommand(clean)
                 true
             } finally {
                 active.remove(clean)

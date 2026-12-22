@@ -31,6 +31,7 @@ internal enum class ProfilePage(val label: String) {
     INVENTORY("Inventory"),
     PETS("Pets"),
     NETWORTH("Networth"),
+    RECENT("Recent"),
 }
 
 internal class ProfileViewerScreen(
@@ -39,6 +40,7 @@ internal class ProfileViewerScreen(
     private val repository: () -> NeuRepoIndex?,
     rules: () -> ItemValueRules,
     private val overview: OverviewLayout,
+    private val recent: RecentProfiles,
     private val lookup: (String) -> Unit,
     private val refresh: (String) -> Unit,
 ) : GsmSkijaScreen("Profile Viewer", null) {
@@ -49,7 +51,8 @@ internal class ProfileViewerScreen(
         rules: () -> ItemValueRules,
         overview: OverviewLayout,
         lookup: (String) -> Unit,
-    ) : this(load, prices, repository, rules, overview, lookup, lookup)
+    ) : this(load, prices, repository, rules, overview, ProfileViewer.recent, lookup, lookup)
+
     private data class HitTarget(val box: UiRect, val action: () -> Unit)
 
     var load: ProfileLoad = load
@@ -63,6 +66,8 @@ internal class ProfileViewerScreen(
             profileOptionLabels = emptyList()
             avatarYaw = 0f
             editingOverview = false
+            itemSearch.replace("")
+            markedItem = null
             contentScroll.reset()
             if (!searchInput.active) searchInput.replace(value.name)
             nameError = null
@@ -72,6 +77,8 @@ internal class ProfileViewerScreen(
     private val playerModel = ProfilePlayerModel()
     private val overlay = ProfileOverlayQueue()
     private val searchInput = UiTextInput(load.name)
+    private val itemSearch = UiTextInput()
+    private val itemFinder = ProfileItemSearch()
     private val contentScroll = UiScroll()
     private val hits = ArrayList<HitTarget>()
 
@@ -81,6 +88,7 @@ internal class ProfileViewerScreen(
     private var inventoryKind = InventoryKind.INVENTORY
     private var inventoryPage = 0
     private var inventoryPageCount = 0
+    private var markedItem: ItemLocation? = null
     private var dungeonFilter = DungeonFloorFilter.ALL
     private var collectionCategory: String? = null
     private var petSort = PetSort.RARITY
@@ -97,6 +105,7 @@ internal class ProfileViewerScreen(
     private var dropdownBox = UiRect(0f, 0f, 0f, 0f)
     private var profileBtnBox = UiRect(0f, 0f, 0f, 0f)
     private var searchBox = UiRect(0f, 0f, 0f, 0f)
+    private var itemSearchBox = UiRect(0f, 0f, 0f, 0f)
     private var lookupBtnBox = UiRect(0f, 0f, 0f, 0f)
     private var refreshBtnBox = UiRect(0f, 0f, 0f, 0f)
     private var editBtnBox = UiRect(0f, 0f, 0f, 0f)
@@ -121,6 +130,7 @@ internal class ProfileViewerScreen(
         if (page == next) return
         page = next
         editingOverview = false
+        itemSearch.active = false
         contentScroll.reset()
     }
 
@@ -131,7 +141,16 @@ internal class ProfileViewerScreen(
     internal fun selectInventoryKind(kind: InventoryKind) {
         inventoryKind = kind
         inventoryPage = 0
+        markedItem = null
         contentScroll.reset()
+    }
+
+    internal fun openItem(at: ItemLocation) {
+        selectInventoryKind(at.kind)
+        inventoryPage = at.page
+        markedItem = at
+        itemSearch.active = false
+        itemSearch.replace("")
     }
 
     private fun currentView(): ProfileView? {
@@ -154,6 +173,7 @@ internal class ProfileViewerScreen(
         profileBtnBox = UiRect(0f, 0f, 0f, 0f)
         dropdownBox = UiRect(0f, 0f, 0f, 0f)
         editBtnBox = UiRect(0f, 0f, 0f, 0f)
+        itemSearchBox = UiRect(0f, 0f, 0f, 0f)
         inventoryPageCount = 0
 
         val screen = UiRect(0f, 0f, uiWidth, uiHeight)
@@ -280,8 +300,8 @@ internal class ProfileViewerScreen(
 
         val navAvailable = (sidebar.bottom - pad - y).coerceAtLeast(0f)
         val navRowH = minOf(36f, ((navAvailable - (ProfilePage.entries.size - 1) * 4f) / ProfilePage.entries.size).coerceAtLeast(24f))
-        val navEnabled = view != null
         for ((index, entry) in ProfilePage.entries.withIndex()) {
+            val navEnabled = view != null || entry == ProfilePage.RECENT
             val row = UiRect(x, y, innerW, navRowH)
             val selected = entry == page && navEnabled
             val hovered = navEnabled && draw.hovered(row)
@@ -366,6 +386,10 @@ internal class ProfileViewerScreen(
             drawCenteredStatus(draw, bodyArea, error, "enter a valid minecraft username (1-16 letters, numbers or _)", isError = true, showRetry = false)
             return
         }
+        if (page == ProfilePage.RECENT) {
+            drawRecent(draw, bodyArea, seconds)
+            return
+        }
         when (val state = load) {
             is ProfileLoad.Loading -> {
                 val card = UiRect(bodyArea.cx - 160f, bodyArea.cy - 64f, 320f, 128f)
@@ -382,17 +406,11 @@ internal class ProfileViewerScreen(
                     drawCenteredStatus(draw, bodyArea, "No SkyBlock profiles", "${state.name} has no public skyblock profiles", isError = false, showRetry = false)
                     return
                 }
-                if (page == ProfilePage.INVENTORY) {
+                if (page == ProfilePage.INVENTORY && itemSearch.value.isBlank()) {
                     val inv = view.inventories[inventoryKind] as? InventoryView.Pages
                     inventoryPageCount = inv?.pages?.size ?: 0
                 }
-                val padX = 14f
-                val padY = 12f
-                val content = UiRect(bodyArea.x + padX, bodyArea.y + padY, (bodyArea.w - padX * 2f - UiScroll.CONTENT_GUTTER).coerceAtLeast(0f), (bodyArea.h - padY * 2f).coerceAtLeast(0f))
-                val clip = bodyArea.inset(1f)
-                val scrollOffset = contentScroll.offset
-                var totalHeight = 0f
-                draw.clipped(clip) {
+                drawScrolled(draw, bodyArea, seconds) { content, clip ->
                     val ctx = ProfilePageContext(
                         draw = draw,
                         overlay = overlay,
@@ -401,7 +419,7 @@ internal class ProfileViewerScreen(
                         skin = skin,
                         content = content,
                         clip = clip,
-                        scrollOffset = scrollOffset,
+                        scrollOffset = contentScroll.offset,
                         avatarYaw = avatarYaw,
                         showArmor = showArmor,
                         dungeonFilter = dungeonFilter,
@@ -409,10 +427,14 @@ internal class ProfileViewerScreen(
                         inventoryKind = inventoryKind,
                         inventoryPage = inventoryPage,
                         petSort = petSort,
+                        itemSearch = itemSearch,
+                        foundItems = if (page == ProfilePage.INVENTORY) itemFinder.find(view, itemSearch.value) else null,
+                        markedItem = markedItem,
                         overview = overview,
                         editingOverview = editingOverview,
-                        addHit = { box, action -> hits += HitTarget(box, action) },
+                        addHit = { box, action -> addHit(box, clip, action) },
                         setAvatarBox = { avatarBox = it },
+                        setItemSearchBox = { itemSearchBox = visiblePart(it, clip) },
                         onToggleArmor = { showArmor = !showArmor },
                         onDungeonFilter = {
                             dungeonFilter = it
@@ -422,15 +444,12 @@ internal class ProfileViewerScreen(
                             collectionCategory = it
                             contentScroll.reset()
                         },
-                        onInventoryKind = {
-                            inventoryKind = it
-                            inventoryPage = 0
-                            contentScroll.reset()
-                        },
+                        onInventoryKind = ::selectInventoryKind,
                         onInventoryPage = {
                             inventoryPage = it.coerceAtLeast(0)
                             contentScroll.reset()
                         },
+                        onFindItem = ::openItem,
                         onPetSort = {
                             petSort = it
                             contentScroll.reset()
@@ -440,7 +459,7 @@ internal class ProfileViewerScreen(
                             selectPage(destination.page)
                         },
                     )
-                    totalHeight = when (page) {
+                    when (page) {
                         ProfilePage.OVERVIEW -> ProfilePages.drawOverview(ctx)
                         ProfilePage.SKILLS -> ProfilePages.drawSkills(ctx)
                         ProfilePage.SLAYERS -> ProfilePages.drawSlayers(ctx)
@@ -449,12 +468,53 @@ internal class ProfileViewerScreen(
                         ProfilePage.INVENTORY -> ProfilePages.drawInventory(ctx)
                         ProfilePage.PETS -> ProfilePages.drawPets(ctx)
                         ProfilePage.NETWORTH -> ProfilePages.drawNetworth(ctx)
+                        ProfilePage.RECENT -> 0f
                     }
                 }
-                contentScroll.layout(bodyArea, totalHeight + padY * 2f, seconds, trackInset = 8f)
-                contentScroll.draw(draw)
             }
         }
+    }
+
+    private fun drawRecent(draw: UiDraw, bodyArea: UiRect, seconds: Float) = drawScrolled(draw, bodyArea, seconds) { content, clip ->
+        ProfileRecentPage.draw(
+            RecentPageContext(
+                draw = draw,
+                overlay = overlay,
+                recent = recent,
+                now = System.currentTimeMillis(),
+                content = content,
+                clip = clip,
+                scrollOffset = contentScroll.offset,
+                skin = { playerModel.skin(it.uuid, it.name) },
+                addHit = { box, action -> addHit(box, clip, action) },
+                onOpen = lookup,
+                onClear = {
+                    recent.clear()
+                    contentScroll.reset()
+                },
+            ),
+        )
+    }
+
+    private fun drawScrolled(draw: UiDraw, bodyArea: UiRect, seconds: Float, page: (content: UiRect, clip: UiRect) -> Float) {
+        val padX = 14f
+        val padY = 12f
+        val content = UiRect(bodyArea.x + padX, bodyArea.y + padY, (bodyArea.w - padX * 2f - UiScroll.CONTENT_GUTTER).coerceAtLeast(0f), (bodyArea.h - padY * 2f).coerceAtLeast(0f))
+        val clip = bodyArea.inset(1f)
+        var totalHeight = 0f
+        draw.clipped(clip) { totalHeight = page(content, clip) }
+        contentScroll.layout(bodyArea, totalHeight + padY * 2f, seconds, trackInset = 8f)
+        contentScroll.draw(draw)
+    }
+
+    private fun addHit(box: UiRect, clip: UiRect, action: () -> Unit) {
+        hits += HitTarget(visiblePart(box, clip), action)
+    }
+
+    private fun visiblePart(box: UiRect, clip: UiRect): UiRect {
+        val left = maxOf(box.x, clip.x)
+        val top = maxOf(box.y, clip.y)
+        return UiRect(left, top, (minOf(box.right, clip.right) - left).coerceAtLeast(0f), (minOf(box.bottom, clip.bottom) - top).coerceAtLeast(0f))
     }
 
     private fun drawCenteredStatus(draw: UiDraw, bodyArea: UiRect, title: String, subtitle: String, isError: Boolean, showRetry: Boolean) {
@@ -500,10 +560,16 @@ internal class ProfileViewerScreen(
 
         if (searchBox.contains(x, y)) {
             searchInput.focus(x, UiTextInput.content(searchBox, icon = true))
+            itemSearch.active = false
             searchInput.active = true
             return true
         }
         searchInput.active = false
+        if (itemSearchBox.contains(x, y)) {
+            itemSearch.focus(x, UiTextInput.content(itemSearchBox, icon = true))
+            return true
+        }
+        itemSearch.active = false
 
         when {
             closeBtnBox.contains(x, y) -> onClose()
@@ -578,9 +644,12 @@ internal class ProfileViewerScreen(
             return true
         }
         if (event.hasControlDown() && key == InputConstants.KEY_F) {
-            searchInput.selectAll()
+            val (chosen, other) = if (itemSearchBox.w > 0f) itemSearch to searchInput else searchInput to itemSearch
+            other.active = false
+            chosen.selectAll()
             return true
         }
+        if (itemSearch.active) return itemSearchKey(event)
         if (searchInput.active) {
             when {
                 event.isConfirmation -> {
@@ -639,7 +708,28 @@ internal class ProfileViewerScreen(
         return super.keyPressed(event)
     }
 
+    private fun itemSearchKey(event: KeyEvent): Boolean {
+        when {
+            event.isConfirmation || event.key() == InputConstants.KEY_TAB -> itemSearch.active = false
+            event.isEscape -> {
+                itemSearch.replace("")
+                itemSearch.active = false
+                contentScroll.reset()
+            }
+            else -> return editItemSearch { itemSearch.key(event) }
+        }
+        return true
+    }
+
+    private fun editItemSearch(edit: () -> Boolean): Boolean {
+        val before = itemSearch.value
+        val handled = edit()
+        if (before != itemSearch.value) contentScroll.reset()
+        return handled
+    }
+
     override fun charTyped(event: CharacterEvent): Boolean {
+        if (itemSearch.active) return editItemSearch { itemSearch.type(event) }
         if (!searchInput.active) return false
         if (searchInput.value.length >= MAX_NAME_LENGTH) return true
         val before = searchInput.value
@@ -651,6 +741,7 @@ internal class ProfileViewerScreen(
 
     override fun removed() {
         searchInput.active = false
+        itemSearch.active = false
         draggingAvatar = false
         contentScroll.release()
         super.removed()
@@ -678,6 +769,7 @@ internal class ProfileViewerScreen(
         if (index !in 0 until count) return
         profileIndex = index
         inventoryPage = 0
+        markedItem = null
         collectionCategory = null
         contentScroll.reset()
     }

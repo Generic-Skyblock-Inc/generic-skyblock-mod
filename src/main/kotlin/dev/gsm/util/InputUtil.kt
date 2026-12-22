@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.components.events.ContainerEventHandler
 import net.minecraft.client.gui.components.events.GuiEventListener
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.input.MouseButtonInfo
 //? if >=26.3 {
 /*import org.lwjgl.sdl.SDLMouse
 *///?} else {
@@ -13,9 +14,22 @@ import org.lwjgl.glfw.GLFW
 //?}
 
 object InputUtil {
+    private const val MOUSE_KEY_OFFSET = -1_000
+
+    @JvmStatic
+    fun mouseKey(info: MouseButtonInfo): KeyEvent? = when (info.button()) {
+        InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_RIGHT -> null
+        else -> KeyEvent(MOUSE_KEY_OFFSET - info.button(), 0, info.modifiers())
+    }
+
+    fun isMouse(event: KeyEvent): Boolean = event.key() <= MOUSE_KEY_OFFSET
+
+    fun input(event: KeyEvent): InputConstants.Key =
+        if (isMouse(event)) InputConstants.Type.MOUSE.getOrCreate(MOUSE_KEY_OFFSET - event.key()) else InputConstants.getKey(event)
+
     fun matchesKey(bindingName: String, keyEvent: KeyEvent): Boolean =
         bindingName.isNotEmpty() && bindingName != InputConstants.UNKNOWN.name &&
-            bindingName == InputConstants.getKey(keyEvent).name
+            bindingName == input(keyEvent).name
 
     fun isHeld(bindingName: String): Boolean {
         val input = key(bindingName) ?: return false

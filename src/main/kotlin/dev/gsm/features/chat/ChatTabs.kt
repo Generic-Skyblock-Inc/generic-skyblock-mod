@@ -119,10 +119,12 @@ internal object ChatTabs : Feature("chat_tabs", "Chat Tabs", "customizable tabs 
         }
         GsmMod.events.subscribe<KeyPressEvent>(enabledCheck = { enabled }) { event ->
             if (event.consumed || ContainerSearch.screenTakesText()) return@subscribe
-            if (Minecraft.getInstance().gui.screen() != null) return@subscribe
+            val screen = Minecraft.getInstance().gui.screen()
+            val chat = screen as? ChatScreen
+            if (screen != null && (chat == null || !InputUtil.isMouse(event.key))) return@subscribe
             when {
-                InputUtil.matchesKey(nextTabKey.value, event.key) && cycleTab(1) -> event.consume()
-                InputUtil.matchesKey(prevTabKey.value, event.key) && cycleTab(-1) -> event.consume()
+                InputUtil.matchesKey(nextTabKey.value, event.key) && cycleTab(1, chat) -> event.consume()
+                InputUtil.matchesKey(prevTabKey.value, event.key) && cycleTab(-1, chat) -> event.consume()
             }
         }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->

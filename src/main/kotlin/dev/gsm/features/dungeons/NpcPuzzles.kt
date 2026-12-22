@@ -176,7 +176,7 @@ internal object NpcPuzzles {
                 weirdoFound = true
                 weirdoName = name
                 ClientFeedback.sendClientMessage("three weirdos: open ${name}s chest")
-                if (weirdosTitle.value) ClientFeedback.sendTitle(name, "Open this chest", ChatFormatting.GREEN)
+                if (weirdosTitle.value) ClientFeedback.sendTitle(name, "open this chest", ChatFormatting.GREEN)
             }
         }
         if (!solves(PuzzleSolver.QUIZ)) return

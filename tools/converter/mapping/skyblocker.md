@@ -52,11 +52,12 @@ chestValue.enableChestValue: mapped -> chest_value
 itemCooldown.enableItemCooldowns: mapped -> item_cooldowns
 museumOverlay: mapped -> museum_overlay
 slotText.slotTextMode: mapped -> item_badges (ENABLED on, DISABLED off, the hold and toggle modes leave gsm as it is)
+  textEnabled only holds kinds the player changed, a missing one is on. the rules below read it from slotTextMode, say nothing when the mode is DISABLED and carry an off over too
   textEnabled.pet_level, enchantment_level, enchantment_abbreviation: mapped -> item_badges.pet_level, book_tier, book_initials
   textEnabled.minion_level, potion_level, new_year_cake_year: newly mapped -> item_badges.minion_and_cake (off only when all three are off)
   textEnabled.skill_level, collection: newly mapped -> item_badges.menu_level (off only when both are off)
-  textEnabled.hotm_perk_level: mapped -> hotm_helper.show_levels, fixed -> also turns hotm_helper on unless slot text is DISABLED
-  textEnabled.hotf_perk_level: mapped -> hotf.hotf_levels, fixed -> also turns hotf on unless slot text is DISABLED
+  textEnabled.hotm_perk_level: mapped -> hotm_helper.show_levels, also turns hotm_helper on when it is shown
+  textEnabled.hotf_perk_level: mapped -> hotf.hotf_levels, also turns hotf on when it is shown
   other textEnabled kinds, slotTextToggled: not mapped: no matching gsm badge, slotTextToggled is runtime state
 storageOverlay.enabled: mapped -> storage_overlay
   storagesPerRow: newly mapped -> storage_overlay.columns (0 means no limit in skyblocker and is skipped)
@@ -98,7 +99,7 @@ gyroOverlay.gyroOverlayMode: mapped -> gyrokinetic_wand.gyro_preview, fixed -> a
 
 ## helpers
 
-enableNewYearCakesHelper: mapped -> cakes.new_year_cake_helper, fixed -> also turns the feature on
+enableNewYearCakesHelper: mapped -> reminders.new_year_cake_helper, fixed -> also turns the feature on
 enableBitsTooltip: mapped -> bits_shop_value
 enableWardrobeHelper: mapped -> wardrobe_keybinds
 enableAnvilHelper: mapped -> anvil_helper
@@ -144,6 +145,7 @@ reminderTimes: not mapped: gsm has one lead time, not a list per event
 ## dungeons
 
 dungeonMap.enableMap: mapped -> dungeon_map with player_heads, show_room_labels, room_text, show_checkmarks, show_border, map_hud
+  hideCheckmarks: fixed -> show_checkmarks goes off only while showRoomLabels is on, as in skyblocker
   showScoreMap, showSelfHead, backgroundBlur: not mapped: no matching gsm setting
 leapOverlay.enableLeapOverlay: mapped -> spirit_leap, spirit_leap.vanilla_menu
   enableLeapMessage: mapped -> spirit_leap.party_chat
@@ -179,6 +181,7 @@ doorHighlight.enableDoorHighlight: mapped -> dungeon_highlights.door_highlight, 
   doorHighlightType: not mapped: no gsm setting
 dungeonScore.enableScoreHUD: mapped -> dungeon_score, dungeon_score.position
 dungeonScore.enableDungeonScore270Title, enableDungeonScore300Title: mapped -> dungeon_score.alert_s, alert_s_plus, fixed -> also turn the feature on
+  the 270 and 300 message and sound switches turn alert_s and alert_s_plus on too, gsm only sends the message and plays the sound with the alert on
 dungeonScore.enableDungeonScore270Message: mapped -> dungeon_score.party_chat, fixed -> also turns the feature on
 dungeonScore.enableDungeonScore300Message: newly mapped -> dungeon_score, dungeon_score.party_chat (was only read, so it never switched off)
 dungeonScore.dungeonScore270Message, dungeonScore300Message: fixed -> dungeon_score.message_s, message_s_plus with [score] replaced by 270 and 300
@@ -245,7 +248,7 @@ crystalsHud.enabled: newly mapped -> crystal_hollows (the gsm map shows whenever
 crystalsWaypoints.enabled: mapped -> crystal_hollows, newly mapped -> crystal_hollows.mark_areas
 crystalsWaypoints.findInChat, wishingCompassSolver: mapped -> crystal_hollows.read_chat, wishing_compass, fixed -> also turn the feature on
 crystalsWaypoints.shareFairyGrotto: not mapped: gsm does not share fairy grottos
-commissionWaypoints.mode: mapped -> commission_waypoints, dwarven, glacite, base_camp, emissaries, hide_emissaries_with_pigeon
+commissionWaypoints.mode: mapped -> commission_waypoints, dwarven, glacite, base_camp, emissaries, hide_emissaries_with_pigeon. the area that was not picked goes off
   useColor: not mapped: no gsm setting
 commissionHighlight: mapped -> commission_waypoints.highlight_done, fixed -> also turns the feature on
 glacite.coldOverlay: mapped -> cold.cold_overlay, fixed -> also turns the feature on
@@ -295,7 +298,7 @@ icyBiome.hideColdOverlay: not mapped: no gsm setting
 
 ## otherLocations
 
-barn.enableGlowingMushroomHelper: mapped -> glowing_mushrooms
+barn.enableGlowingMushroomHelper: not mapped: gsm has no glowing mushroom highlight
 barn.enablePeltAnimalHighlighter: mapped -> trapper_helpers, newly mapped -> trapper_helpers.highlight_animal
 barn.enableCallTrevorMessage: mapped -> trapper_helpers.call_trevor, fixed -> also turns the feature on
 barn.solveHungryHiker, solveTreasureHunter: mapped -> island_helpers and its matching toggle
@@ -304,7 +307,7 @@ rift.blobbercystGlow: mapped -> colosseum.blobbercyst, fixed -> also turns the f
 rift.enigmaSoulWaypoints, highlightFoundEnigmaSouls: mapped -> enigma_souls, show_found
 rift.autoDetectMcGrubber, mcGrubberStacks: not mapped: no gsm equivalent
 end.enableEnderNodeHelper: mapped -> zealots_and_nodes, ender_nodes
-end.waypoint: mapped -> zealots_and_nodes.protector_waypoint, fixed -> also turns the feature on
+end.waypoint: mapped -> zealots_and_nodes.protector_waypoint, fixed -> also turns the feature and protector_tracker on
 end.hudEnabled, zealotKillsEnabled, protectorLocationEnabled (old fields): mapped -> zealots_and_nodes, zealot_counter, protector_tracker (the widget file wins when present)
 end.muteEndermanSounds: newly mapped -> slayer_cleanup, slayer_cleanup.mute_enderman_sounds
 end.enderNodeWaypointType: not mapped: no gsm setting
@@ -314,8 +317,8 @@ spidersDen.relics: mapped -> spiders_den, show_found_relics
 
 enableHud: mapped -> slayer, slayer.quest_tracker, slayer.slayer hud position
 bossSpawnAlert: mapped -> slayer.spawn_and_kill_popups (with enableHud)
-slainTime, highlightUnclaimedRewards, miniBossSpawnAlert: mapped -> slayer.kill_time_message, unclaimed_rewards, miniboss_alert, fixed -> also turn the feature on
-callMaddox.sendMessageOnFail, sendMessageOnKill: mapped -> slayer.call_maddox_on_fail, call_maddox_on_kill, fixed -> also turn the feature on
+miniBossSpawnAlert: mapped -> slayer.miniboss_alert, fixed -> also turns the feature on
+slainTime, highlightUnclaimedRewards, callMaddox.sendMessageOnFail, sendMessageOnKill: mapped -> slayer.chat_messages, slayer.quest_alerts (with enableHud, gsm only runs them with the quest tracker)
 highlightBosses, highlightMinis, highlightColor: mapped -> slayer.highlight_boss, highlight_miniboss, boss_color, miniboss_color, fixed -> also turn the feature on unless OFF
 displayBossbar: not mapped: gsm boss hud shows no health bar
 alertOtherMinibosses, showMiniBossNameInAlert: not mapped: no gsm setting
@@ -336,8 +339,8 @@ vampireSlayer.compactEffigyWaypoints and the update frequency options: not mappe
 
 ## quickNav
 
-enableQuickNav: mapped -> quick_nav
-button1 to button14: mapped -> quick_nav.button_1 to button_14 (item and command)
+enableQuickNav: mapped -> inventory_buttons, only when it is on
+button1 to button14: mapped -> inventory buttons around the menu, 7 above and 7 below (item and command)
   doubleClick, uiTitle, tooltip: not mapped: gsm buttons have no such options
 
 ## misc and debug

@@ -14,54 +14,70 @@ internal class WaypointRoutes {
     private data class Key(val island: String, val name: String)
 
     private val progress = HashMap<Key, Int>()
+    private val lastReached = HashMap<Key, Int>()
 
     fun view(group: WaypointGroup, x: Double, y: Double, z: Double): RouteView? {
-        val points = group.waypoints
+        val points = group.shownWaypoints
         if (points.isEmpty()) return null
-        val index = indexOf(group, x, y, z)
-        val current = RouteStop(index, points[index])
-        val next = if (points.size > 1) (index + 1) % points.size else null
-        return RouteView(current, next?.let { RouteStop(it, points[it]) })
+        val index = indexIn(points, group, x, y, z)
+        return RouteView(stop(points[index]), if (points.size > 1) stop(points[(index + 1) % points.size]) else null)
     }
 
     fun advanceIfReached(group: WaypointGroup, x: Double, y: Double, z: Double, reach: Double): Boolean {
-        val points = group.waypoints
+        val points = group.shownWaypoints
         if (points.size < 2) return false
-        val index = indexOf(group, x, y, z)
-        if (distanceSquared(points[index], x, y, z) > reach * reach) return false
-        progress[key(group)] = (index + 1) % points.size
+        val index = indexIn(points, group, x, y, z)
+        val key = key(group)
+        if (!reaches(points[index].value, x, y, z, reach)) {
+            lastReached.remove(key)
+            return false
+        }
+        val last = lastReached[key]?.let(group.waypoints::getOrNull)
+        if (last != null && reaches(last, x, y, z, reach)) return false
+        lastReached[key] = points[index].index
+        progress[key] = points[(index + 1) % points.size].index
         return true
     }
 
+    private fun reaches(point: SavedWaypoint, x: Double, y: Double, z: Double, reach: Double): Boolean {
+        val arrival = maxOf(reach, point.radius.toDouble())
+        return distanceSquared(point, x, y, z) <= arrival * arrival
+    }
+
     fun step(group: WaypointGroup, step: RouteStep, x: Double, y: Double, z: Double): RouteStop? {
-        val points = group.waypoints
+        val points = group.shownWaypoints
         if (points.isEmpty()) return null
         val index = when (step) {
-            RouteStep.NEXT -> (indexOf(group, x, y, z) + 1) % points.size
-            RouteStep.PREVIOUS -> (indexOf(group, x, y, z) - 1 + points.size) % points.size
+            RouteStep.NEXT -> (indexIn(points, group, x, y, z) + 1) % points.size
+            RouteStep.PREVIOUS -> (indexIn(points, group, x, y, z) - 1 + points.size) % points.size
             RouteStep.NEAREST -> nearestIndex(points, x, y, z)
         }
-        progress[key(group)] = index
-        return RouteStop(index, points[index])
+        progress[key(group)] = points[index].index
+        return stop(points[index])
     }
 
     fun forget(group: WaypointGroup) {
         progress.remove(key(group))
+        lastReached.remove(key(group))
     }
 
-    fun reset() = progress.clear()
-
-    private fun indexOf(group: WaypointGroup, x: Double, y: Double, z: Double): Int {
-        val size = group.waypoints.size
-        val known = progress[key(group)]?.takeIf { it in 0 until size }
-        return known ?: nearestIndex(group.waypoints, x, y, z).also { progress[key(group)] = it }
+    fun reset() {
+        progress.clear()
+        lastReached.clear()
     }
+
+    private fun indexIn(points: List<IndexedValue<SavedWaypoint>>, group: WaypointGroup, x: Double, y: Double, z: Double): Int {
+        val known = progress[key(group)]?.let { at -> points.indexOfFirst { it.index == at } }?.takeIf { it >= 0 }
+        return known ?: nearestIndex(points, x, y, z).also { progress[key(group)] = points[it].index }
+    }
+
+    private fun stop(point: IndexedValue<SavedWaypoint>) = RouteStop(point.index, point.value)
 
     private fun key(group: WaypointGroup) = Key(group.island, group.name.lowercase())
 
     companion object {
-        fun nearestIndex(points: List<SavedWaypoint>, x: Double, y: Double, z: Double): Int =
-            points.indices.minBy { distanceSquared(points[it], x, y, z) }
+        fun nearestIndex(points: List<IndexedValue<SavedWaypoint>>, x: Double, y: Double, z: Double): Int =
+            points.indices.minBy { distanceSquared(points[it].value, x, y, z) }
 
         fun distanceSquared(point: SavedWaypoint, x: Double, y: Double, z: Double): Double {
             val dx = point.x + 0.5 - x

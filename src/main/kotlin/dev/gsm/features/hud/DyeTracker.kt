@@ -83,7 +83,7 @@ internal object DyeTracker : Feature(
             DyeDropParser.droppedDye(plain, selfName)?.let { dye ->
                 store.recordDrop(dye.id)
                 store.save()
-                ClientFeedback.sendTitle(dye.displayName.lowercase(), "dye drop", ChatFormatting.LIGHT_PURPLE)
+                ClientFeedback.sendTitle(dye.displayName, "dye drop", ChatFormatting.LIGHT_PURPLE)
                 ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
                 return@listen
             }
