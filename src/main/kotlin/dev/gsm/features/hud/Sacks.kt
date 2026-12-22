@@ -170,7 +170,7 @@ internal object Sacks : Feature(
         return if (value == null) line else HudLine(line.spans + HudSpan(" ($value)", HudText.COINS))
     }
 
-    private fun totalLine(total: String): HudLine = HudText.line("total", total, HudText.COINS)
+    private fun totalLine(total: String): HudLine = HudText.line("Total", total, HudText.COINS)
 
     private fun changeProfile(name: String) {
         if (profile == name) return

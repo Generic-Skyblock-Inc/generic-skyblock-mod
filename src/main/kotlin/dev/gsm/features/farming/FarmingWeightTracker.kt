@@ -46,7 +46,7 @@ internal class FarmingWeightTracker {
 
     fun lines(heldCrop: Crop?): List<HudLine> {
         val weight = when (val state = load) {
-            null, is Load.Loading -> return listOf(weightLine("loading", HudText.WARN))
+            null, is Load.Loading -> return listOf(weightLine("Loading", HudText.WARN))
             is Load.Failed -> return listOf(weightLine(state.reason, HudText.BAD))
             is Load.Ready -> state.weight
         }

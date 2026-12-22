@@ -85,7 +85,7 @@ internal object MarketOverlayLogic {
         }
     }
 
-    const val DEFAULT_ITEM_VALUE_TEXT = "&7item value: &6{price} coins"
+    const val DEFAULT_ITEM_VALUE_TEXT = "&7Item value: &6{price} coins"
     private const val GREEN = 0x55FF55
     private const val RED = 0xFF5555
     private const val CYAN = 0x55FFFF
@@ -235,9 +235,9 @@ internal object MarketOverlayLogic {
             } else null
             Menu.MANAGE_AUCTIONS -> if (settings.highlightOrders && !skipOtherOwner) {
                 when (readAuctionStatus(lore, listing)) {
-                    AuctionStatus.SOLD -> Highlight(GREEN, "sold")
-                    AuctionStatus.EXPIRED -> Highlight(RED, "expired")
-                    AuctionStatus.ACTIVE -> Highlight(CYAN, "active")
+                    AuctionStatus.SOLD -> Highlight(GREEN, "Sold")
+                    AuctionStatus.EXPIRED -> Highlight(RED, "Expired")
+                    AuctionStatus.ACTIVE -> Highlight(CYAN, "Active")
                     null -> null
                 }
             } else null
@@ -251,11 +251,11 @@ internal object MarketOverlayLogic {
                     unitPrice != null && isLiveOutdated(product, isBuy, unitPrice)
                 } else false
                 when (readBazaarOrderStatus(cleanName, lore, liveOutdated)) {
-                    OrderStatus.FILLED -> Highlight(GREEN, "filled")
-                    OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW, "partial")
-                    OrderStatus.OUTDATED -> Highlight(ORANGE, "outdated")
-                    OrderStatus.EXPIRING -> Highlight(YELLOW, "expiring")
-                    OrderStatus.EXPIRED -> Highlight(RED, "expired")
+                    OrderStatus.FILLED -> Highlight(GREEN, "Filled")
+                    OrderStatus.PARTIALLY_FILLED -> Highlight(YELLOW, "Partial")
+                    OrderStatus.OUTDATED -> Highlight(ORANGE, "Outdated")
+                    OrderStatus.EXPIRING -> Highlight(YELLOW, "Expiring")
+                    OrderStatus.EXPIRED -> Highlight(RED, "Expired")
                     null -> null
                 }
             } else null
@@ -267,13 +267,13 @@ internal object MarketOverlayLogic {
         }
         val tooltip = buildList {
             if (settings.showUnitPrice && listing != null && count > 1) {
-                add(line(label("price per unit: "), coins("${formatAmount(listing.coins / count)} coins")))
+                add(line(label("Price per unit: "), coins("${formatAmount(listing.coins / count)} coins")))
             }
             if (quote != null) {
                 if (settings.showSpread) {
                     bazaarSpread(quote)?.let { spread ->
                         add(line(
-                            label("bazaar spread: "), coins("${formatAmount(spread.coins)} coins"),
+                            label("Bazaar spread: "), coins("${formatAmount(spread.coins)} coins"),
                             label(" (${formatAmount(spread.marginPct)}% before tax)"),
                         ))
                     }
@@ -298,8 +298,8 @@ internal object MarketOverlayLogic {
             if (settings.showSpread && listing != null && listedUnitPrice != null) {
                 val kind = when (listing.kind) {
                     AuctionPriceKind.BIN -> ""
-                    AuctionPriceKind.TOP_BID -> "top bid "
-                    AuctionPriceKind.STARTING_BID -> "starting bid "
+                    AuctionPriceKind.TOP_BID -> "Top bid "
+                    AuctionPriceKind.STARTING_BID -> "Starting bid "
                 }
                 if (valuePercent != null && itemValue != null) {
                     val text = fillPrice(settings.itemValueText, DEFAULT_ITEM_VALUE_TEXT, formatAmount(itemValue.coins))
@@ -316,7 +316,7 @@ internal object MarketOverlayLogic {
     }
 
     fun breakdownLine(text: String, value: String?): TooltipLine =
-        if (value == null) TooltipLine(listOf(TooltipSpan(text, Tone.MUTED))) else line(label("$text: "), coins(value))
+        if (value == null) TooltipLine(listOf(TooltipSpan(text, Tone.MUTED))) else line(label("${capitalizeLabel(text)}: "), coins(value))
 
     private fun comparison(
         kind: String, percent: Double, referenceName: String, reference: Double, unitPrice: Double, count: Int, quoteReference: Boolean,
@@ -339,7 +339,7 @@ internal object MarketOverlayLogic {
         item.id?.startsWith("ENCHANTED_") == true || bazaarProductName(item.displayName).startsWith("Enchanted ")
 
     private fun formatBazaarStack(amount: Int, quote: BazaarPrice): TooltipLine = line(
-        label("bazaar x$amount: "), formatQuote(quote.sellPrice * amount), label(" sell / "),
+        label("Bazaar x$amount: "), formatQuote(quote.sellPrice * amount), label(" sell / "),
         formatQuote(quote.buyPrice * amount), label(" buy"),
     )
 

@@ -47,7 +47,7 @@ internal object RareCrops : Feature(
             FarmingStatsLogic.rareCrop(event.plain)?.let { rareCrops[it] = (rareCrops[it] ?: 0) + 1 }
         }
         action("reset_rare_crops", "Reset Rare Crops", rareCrops::clear)
-        HudManager.registerLineHud(this, rareCropsHud, "Rare crops", preview = ::previewLines, lines = ::rareCropLines)
+        HudManager.registerLineHud(this, rareCropsHud, "Rare Crops", preview = ::previewLines, lines = ::rareCropLines)
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
     }
 

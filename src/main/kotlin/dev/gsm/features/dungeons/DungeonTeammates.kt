@@ -50,7 +50,7 @@ internal object DungeonTeammates : Feature(
     private val dupeClassAlert = toggle("dupe_class_alert", "Duplicate Class Alert", true)
     private val lowHealthAlert = toggle("low_health_alert", "Low Health Teammate Alert")
     private val deathCounter = toggle("death_counter", "Deaths per Player")
-    private val deathHud = hud("death_hud", "Deaths", HudBounds(x = 8f, y = 208f), listOf("steve: 2", "alex: 1"), toggle = deathCounter)
+    private val deathHud = hud("death_hud", "Deaths", HudBounds(x = 8f, y = 208f), listOf("Steve: 2", "Alex: 1"), toggle = deathCounter)
     private val tankRange = group("Tank") { toggle("tank_range", "Tank Range Ring") }
     private val tankRangeColor = group("Tank") {
         color("tank_range_color", "Ring Color", 0xFF80C985.toInt(), visibleWhen = { tankRange.value || tankProtectedBoxes.value })
@@ -58,7 +58,7 @@ internal object DungeonTeammates : Feature(
     private val tankProtectedBoxes = group("Tank") { toggle("tank_protected_boxes", "Box Teammates in Tank Range") }
     private val showTankRangeHud = group("Tank") { toggle("show_tank_range_hud", "Tank Range HUD") }
     private val tankRangeHud = group("Tank") {
-        hud("tank_range_hud", "Tank Range", HudBounds(x = 8f, y = 208f), listOf("steve: alex, jeb", "out: notch"), toggle = showTankRangeHud)
+        hud("tank_range_hud", "Tank Range", HudBounds(x = 8f, y = 208f), listOf("Steve: Alex, Jeb", "Out: Notch"), toggle = showTankRangeHud)
     }
     private val startWarning = toggle("start_confirm", "Warn Before Starting Without a Full Party", true)
 
@@ -84,11 +84,11 @@ internal object DungeonTeammates : Feature(
         listen<NameTagRenderEvent>(GsmMod.events, handler = ::rewriteNameTag)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerLineHud(this, deathHud, preview = { listOf(DungeonDeathLog.line("steve", 2), DungeonDeathLog.line("alex", 1)) }) {
+        HudManager.registerLineHud(this, deathHud, preview = { listOf(DungeonDeathLog.line("Steve", 2), DungeonDeathLog.line("Alex", 1)) }) {
             if (deathCounter.value) deathLog.lines() else emptyList()
         }
         HudManager.registerLineHud(this, tankRangeHud, preview = {
-            tankRangeLines(TankRange.Coverage("steve", listOf("alex", "jeb"), listOf("notch")))
+            tankRangeLines(TankRange.Coverage("Steve", listOf("Alex", "Jeb"), listOf("Notch")))
         }) { if (showTankRangeHud.value) tankCoverage.flatMap(::tankRangeLines) else emptyList() }
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ ->
             if (screen !is AbstractContainerScreen<*> || screen.title.string != ReadyParty.MENU_TITLE) return@register
@@ -124,12 +124,12 @@ internal object DungeonTeammates : Feature(
 
     private fun tankRangeLines(coverage: TankRange.Coverage): List<HudLine> {
         val inside = if (coverage.inside.isEmpty()) {
-            HudSpan("nobody", HudText.MUTED)
+            HudSpan("Nobody", HudText.MUTED)
         } else {
             HudSpan(coverage.inside.joinToString(", "), HudText.GOOD)
         }
         val tank = HudLine(listOf(HudSpan(coverage.tank, ARGB.opaque(DungeonClass.TANK.color)), HudSpan(": ", HudText.LABEL), inside))
-        val outside = coverage.outside.takeIf { it.isNotEmpty() }?.let { HudText.line("out", it.joinToString(", "), HudText.BAD) }
+        val outside = coverage.outside.takeIf { it.isNotEmpty() }?.let { HudText.line("Out", it.joinToString(", "), HudText.BAD) }
         return listOfNotNull(tank, outside)
     }
 
@@ -165,7 +165,7 @@ internal object DungeonTeammates : Feature(
             TeammateHealthParser.parse(LegacyText.of(line, bold = true, emptySegments = false))
         }
         for (teammate in lowHealth.observe(teammates, player.gameProfile.name())) {
-            PopupManager.banner("low health", "${teammate.name}, ${teammate.health} hp", HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value())
+            PopupManager.banner("low health", "${teammate.name}, ${teammate.health} hp", HudText.RED, sound = SoundEvents.NOTE_BLOCK_BASS.value(), urgent = true)
         }
     }
 

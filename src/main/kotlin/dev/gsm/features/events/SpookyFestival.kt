@@ -15,7 +15,6 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatRemaining
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.sounds.SoundEvents
 
 @GsmFeature
@@ -25,7 +24,7 @@ internal object SpookyFestival : Feature(
 ) {
     private val showHud = group("Primal Fear") { toggle("show_hud", "Spooky HUD", true) }
     private val spookyHud = group("Primal Fear") {
-        hud("spooky_hud", "Primal Fear", HudBounds(x = 8f, y = 152f), listOf("primal fear: 2m 10s"), toggle = showHud)
+        hud("spooky_hud", "Primal Fear", HudBounds(x = 8f, y = 152f), listOf("Primal Fear: 2m 10s"), toggle = showHud)
     }
     private val primalFearAlert = group("Primal Fear") { toggle("primal_fear_alert", "Primal Fear Ready Alert", true) }
     private val mathSolver = group("Solvers & Chests") {
@@ -71,8 +70,10 @@ internal object SpookyFestival : Feature(
         }
         val chest = SpookyLogic.chest(plain) ?: return
         if (!spookyChestAlert.value) return
-        ClientFeedback.sendTitle(chest.title, "", ChatFormatting.GOLD, stay = 35)
-        if (spookyChestSound.value) ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = 1.5f)
+        PopupManager.banner(
+            chest.title, accentColor = HudText.GOLD,
+            sound = SoundEvents.NOTE_BLOCK_PLING.value().takeIf { spookyChestSound.value }, pitch = 1.5f,
+        )
     }
 
     private fun showMathAnswer(question: String) {
@@ -100,7 +101,7 @@ internal object SpookyFestival : Feature(
     }
 
     private fun primalFearLine(leftMs: Long): HudLine =
-        if (leftMs > 0) HudText.line("primal fear", formatRemaining(leftMs), HudText.AQUA) else HudText.line("primal fear", "ready", HudText.GOOD)
+        if (leftMs > 0) HudText.line("Primal Fear", formatRemaining(leftMs), HudText.AQUA) else HudText.line("Primal Fear", "Ready", HudText.GOOD)
 
     private const val PRIMAL_FEAR_FORGET_MS = 20 * 60_000L
     private const val PREVIEW_PRIMAL_FEAR_MS = 130_000L

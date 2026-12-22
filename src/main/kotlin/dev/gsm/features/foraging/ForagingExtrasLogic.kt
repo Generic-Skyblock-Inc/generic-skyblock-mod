@@ -89,10 +89,10 @@ internal class ForagingSession {
     fun hudLines(price: (String) -> Double?): List<HudLine> {
         if (!hasActivity) return emptyList()
         return buildList {
-            if (xp > 0.0) add(rateLine("foraging xp", xp, FORAGING_XP_COLOR))
+            if (xp > 0.0) add(rateLine("Foraging XP", xp, FORAGING_XP_COLOR))
             val total = totalLogs.toDouble()
-            if (total > 0) add(rateLine("logs", total, HudText.VALUE))
-            logValue(price).takeIf { it > 0.0 }?.let { add(rateLine("log value", it, HudText.COINS)) }
+            if (total > 0) add(rateLine("Logs", total, HudText.VALUE))
+            logValue(price).takeIf { it > 0.0 }?.let { add(rateLine("Log value", it, HudText.COINS)) }
             if (trees > 0) add(treesLine(trees, wholeTrees))
         }
     }
@@ -126,9 +126,9 @@ internal class ForagingSession {
         fun logMultiplier(name: String): Long = if (name.startsWith("Enchanted ")) ENCHANTED_LOG_UNITS else 1L
 
         fun previewLines(): List<HudLine> = listOf(
-            rateLine("foraging xp", "412K", "1.2M", FORAGING_XP_COLOR),
-            rateLine("logs", "18.4K", "52K", HudText.VALUE),
-            rateLine("log value", "210K", "610K", HudText.COINS),
+            rateLine("Foraging XP", "412K", "1.2M", FORAGING_XP_COLOR),
+            rateLine("Logs", "18.4K", "52K", HudText.VALUE),
+            rateLine("Log value", "210K", "610K", HudText.COINS),
             treesLine(31, 4.2),
         )
 
@@ -138,7 +138,7 @@ internal class ForagingSession {
         }
 
         private fun treesLine(trees: Int, wholeTrees: Double): HudLine = HudLine(
-            HudText.line("trees", trees.toString(), HudText.GOOD).spans +
+            HudText.line("Trees", trees.toString(), HudText.GOOD).spans +
                 HudSpan(" (${"%.1f".format(java.util.Locale.ROOT, wholeTrees)} whole)", HudText.MUTED),
         )
     }

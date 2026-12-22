@@ -35,7 +35,6 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.core.particles.ParticleTypes
-import net.minecraft.gizmos.TextGizmo
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
@@ -67,7 +66,7 @@ internal object WitherDragons : Feature(
     private val dragonHud = group("HUD") {
         hud(
             "dragon_hud", "Dragons", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-            listOf("red dragon 2.40s, priority"), toggle = showHud,
+            listOf("Red Dragon 2.40s, priority"), toggle = showHud,
         )
     }
     private val dragonOrder = group("Priority & Split") {
@@ -322,7 +321,7 @@ internal object WitherDragons : Feature(
             alertedSpawns[selected] = priorityDeadline
             PopupManager.banner(
                 "${selected.label} dragon", "spawning", accentColor = selected.color,
-                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "dragon_spawn",
+                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "dragon_spawn", urgent = true,
             )
         }
         hudLines = buildList {
@@ -346,7 +345,7 @@ internal object WitherDragons : Feature(
         if (priority) add(HudSpan(", priority", HudText.WARN))
     })
 
-    private fun dragonName(dragon: WitherDragon): HudSpan = HudSpan("${dragon.label.lowercase()} dragon ", dragon.color)
+    private fun dragonName(dragon: WitherDragon): HudSpan = HudSpan("${dragon.label} Dragon ", dragon.color)
 
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || finished || spawning.isEmpty()) return
@@ -370,7 +369,7 @@ internal object WitherDragons : Feature(
                 if (showTimer) {
                     WorldRenderUtil.emitDistanceText(
                         this, camera, dragon.spawn.x + 0.5, dragon.spawn.y + 4.0, dragon.spawn.z + 0.5,
-                        "${dragon.label.lowercase()} ${tickSeconds(ticks)}", dragon.color,
+                        "${dragon.label} ${tickSeconds(ticks)}", dragon.color,
                     )
                 }
                 if (showTracer && dragon == priority && eye != null) {

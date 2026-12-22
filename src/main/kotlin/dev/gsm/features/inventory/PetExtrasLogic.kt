@@ -68,13 +68,13 @@ internal object PetExtrasLogic {
     ): List<String> = buildList {
         if (progress != null && !progress.isMax) {
             val toNext = (progress.expForLevel ?: 0) - progress.expIntoLevel
-            add("exp to lvl ${progress.level + 1}: ${formatCoins(toNext)}")
+            add("EXP to lvl ${progress.level + 1}: ${formatCoins(toNext)}")
             val toMax = (progress.expForMax - progress.exp).coerceAtLeast(0.0)
             val percent = (progress.exp / progress.expForMax * 100).coerceIn(0.0, 100.0)
-            add("exp to lvl ${progress.maxLevel}: ${formatCoins(toMax)} (${"%.1f".format(Locale.US, percent)}%)")
+            add("EXP to lvl ${progress.maxLevel}: ${formatCoins(toMax)} (${"%.1f".format(Locale.US, percent)}%)")
         }
-        if (candyUsed > 0) add("pet candy: $candyUsed/$MAX_CANDY")
-        if (heldItem != null) add("pet item: ${heldItem.name} ${formatCoins(heldItem.value)}")
-        if (georgePrice != null) add("george sell: ${formatCoins(georgePrice)}")
+        if (candyUsed > 0) add("Pet candy: $candyUsed/$MAX_CANDY")
+        if (heldItem != null) add("Pet item: ${heldItem.name} ${formatCoins(heldItem.value)}")
+        if (georgePrice != null) add("George sell: ${formatCoins(georgePrice)}")
     }
 }

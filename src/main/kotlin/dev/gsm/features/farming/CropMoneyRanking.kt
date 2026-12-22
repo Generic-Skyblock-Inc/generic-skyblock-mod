@@ -72,7 +72,7 @@ internal class CropMoneyRanking(private val priceSource: () -> PriceSource, priv
         val ranked = CropMoneyLogic.rank(entries)
         if (ranked.isEmpty()) {
             return if (entries.isEmpty()) listOf(HudText.text("farm a crop to add it", HudText.MUTED))
-            else listOf(HudText.text("prices unavailable", HudText.BAD))
+            else listOf(HudText.text("Prices unavailable", HudText.BAD))
         }
         return ranked.take(rowsShown()).mapIndexed { index, money ->
             moneyLine(

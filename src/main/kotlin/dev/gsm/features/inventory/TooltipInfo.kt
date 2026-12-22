@@ -82,7 +82,7 @@ internal object TooltipInfo : Feature(
             hasDyeItem = custom.contains("dye_item"),
             obtainedMs = ObtainedDate.read(custom)?.toEpochMilli(),
         ) ?: return null
-        return Component.literal("exotic: ").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.GRAY))
+        return Component.literal("Exotic: ").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.GRAY))
             .append(Component.literal(type.label).withStyle(Style.EMPTY.withItalic(false).withColor(type.color)))
             .append(Component.literal(" (").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.DARK_GRAY)))
             .append(Component.literal(DyeHex.format(rgb)).withStyle(Style.EMPTY.withItalic(false).withColor(ColorUtil.rgb(rgb))))
@@ -115,14 +115,14 @@ internal object TooltipInfo : Feature(
         val font = Minecraft.getInstance().font
         val wrapped = MissingEnchants.wrap(names, MISSING_WIDTH) { font.width(it) }
         return buildList {
-            add(Component.literal("missing enchants:").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.GRAY)))
+            add(Component.literal("Missing enchants:").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.GRAY)))
             wrapped.forEach { add(Component.literal(it).withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.DARK_GRAY))) }
             add(Component.empty())
         }
     }
 
     private fun dyeLine(rgb: Int): Component =
-        Component.literal("dye: ").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.GRAY))
+        Component.literal("Dye: ").withStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.GRAY))
             .append(Component.literal(DyeHex.format(rgb)).withStyle(Style.EMPTY.withItalic(false).withColor(ColorUtil.rgb(rgb))))
 
     private const val MISSING_WIDTH = 200

@@ -311,7 +311,7 @@ internal object ChocolateFactoryStatsLogic {
                     Line.HITMAN_FULL -> stats.hitman?.takeIf { HoppityLogic.huntYear(now) != null }?.let { hitmanFillLine(ChocolateHitman.fillTime(it, snapshot.capturedAt), now) }
                     Line.HITMAN_COST -> stats.hitman?.let { hitman ->
                         ChocolateHitman.remainingSlotCost(hitmanSlotCosts, hitman.purchasedSlots)?.let {
-                            HudText.line("hitman slots left", "${hitman.maxSlots - hitman.purchasedSlots}, ${amount(BigDecimal(it))} coins", HudText.COINS)
+                            HudText.line("Hitman slots left", "${hitman.maxSlots - hitman.purchasedSlots}, ${amount(BigDecimal(it))} coins", HudText.COINS)
                         }
                     }
                 }
@@ -340,16 +340,16 @@ internal object ChocolateFactoryStatsLogic {
     }
 
     private fun hitmanLine(hitman: ChocolateHitman.Status): HudLine = HudLine(listOf(
-        HudSpan("hitman: ", HudText.LABEL),
+        HudSpan("Hitman: ", HudText.LABEL),
         HudSpan("${hitman.availableEggs} eggs", if (hitman.availableEggs > 0) HudText.GOOD else HudText.MUTED),
         HudSpan(", ", HudText.LABEL),
         HudSpan("${hitman.purchasedSlots}/${hitman.maxSlots} slots", HudText.progressColor(hitman.purchasedSlots, hitman.maxSlots)),
     ))
 
     private fun hitmanFillLine(fill: ChocolateHitman.FillTime, now: Long): HudLine = when (fill) {
-        ChocolateHitman.FillTime.Full -> HudText.text("hitman full", HudText.GOOD)
-        ChocolateHitman.FillTime.AfterHunt -> HudText.text("hitman wont fill before the hunt ends", HudText.MUTED)
-        is ChocolateHitman.FillTime.At -> HudText.line("hitman full in", formatRemaining(fill.wallMs - now), HudText.AQUA)
+        ChocolateHitman.FillTime.Full -> HudText.text("Hitman full", HudText.GOOD)
+        ChocolateHitman.FillTime.AfterHunt -> HudText.text("Hitman won't fill before the hunt ends", HudText.MUTED)
+        is ChocolateHitman.FillTime.At -> HudText.line("Hitman full in", formatRemaining(fill.wallMs - now), HudText.AQUA)
     }
 
     private fun prestigeRatio(progress: BigDecimal?, cost: BigDecimal?): BigDecimal? {

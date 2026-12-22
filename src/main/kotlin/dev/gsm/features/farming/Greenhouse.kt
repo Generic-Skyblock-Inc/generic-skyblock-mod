@@ -145,7 +145,7 @@ internal object Greenhouse : Feature(
     }
 
     private fun growthLine(left: Long): HudLine =
-        if (left <= 0) HudText.line(GROWTH_LABEL, "ready", HudText.GOOD)
+        if (left <= 0) HudText.line(GROWTH_LABEL, "Ready", HudText.GOOD)
         else HudText.line(GROWTH_LABEL, FarmingStatsLogic.span(left), HudText.AQUA)
 
     override fun onEnable() {

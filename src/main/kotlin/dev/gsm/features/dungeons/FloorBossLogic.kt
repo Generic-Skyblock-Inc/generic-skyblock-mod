@@ -408,9 +408,9 @@ internal object GuardianHealthParser {
 
     fun parse(nameplate: String): GuardianHealth? {
         val line = stripFormatting(nameplate).trim()
-        professor.matchEntire(line)?.let { return GuardianHealth("professor", it.groupValues[1]) }
+        professor.matchEntire(line)?.let { return GuardianHealth("Professor", it.groupValues[1]) }
         val (kind, health) = guardian.matchEntire(line)?.destructured ?: return null
-        return GuardianHealth("${kind.lowercase()} guardian", health)
+        return GuardianHealth("$kind Guardian", health)
     }
 
     private const val HEALTH_COLOR = HudText.RED

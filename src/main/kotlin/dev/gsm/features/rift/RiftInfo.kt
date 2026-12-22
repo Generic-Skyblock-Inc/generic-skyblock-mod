@@ -23,11 +23,9 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
-import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -68,26 +66,26 @@ internal object RiftInfo : Feature(
     private val showAreaHud = group("HUDs") { toggle("show_area_hud", "Rift Areas HUD", true) }
     private val areaHud = group("HUDs") {
         hud("rift_area_hud", "Rift Areas", HudBounds(x = 8f, y = 76f), listOf(
-            "sun gecko 180/250❤", "combo 4/10 x2", "combo timer 3.1s", "back to the arena 1.8s", "punchcard: 7/20",
+            "Sun Gecko 180/250❤", "Combo 4/10 x2", "Combo timer 3.1s", "Back to the arena 1.8s", "Punchcard: 7/20",
         ), toggle = showAreaHud)
     }
     private val showProgressHud = group("HUDs") { toggle("show_progress_hud", "Rift Progress HUD", true) }
     private val progressHud = group("HUDs") {
         hud("rift_progress_hud", "Rift Progress", HudBounds(x = -8f, y = 8f, anchor = HudAnchor.TOP_RIGHT), listOf(
-            "crux: 3/7 maxed, shy 12 kills to go", "shy 3, 88/100", "living metal suit 62%", "helmet 80%",
+            "Crux: 3/7 maxed, Shy 12 kills to go", "Shy 3, 88/100", "Living Metal Suit 62%", "Helmet 80%",
         ), toggle = showProgressHud)
     }
 
-    private data class TimeWarning(val thresholdMs: Long, val color: ChatFormatting, val pitch: Float)
+    private data class TimeWarning(val thresholdMs: Long, val color: Int, val pitch: Float)
 
     private val lowTimeWarnings = listOf(
-        TimeWarning(15_000L, ChatFormatting.RED, 1.8f),
-        TimeWarning(30_000L, ChatFormatting.RED, 1.5f),
-        TimeWarning(60_000L, ChatFormatting.YELLOW, 1.2f),
+        TimeWarning(15_000L, HudText.BAD, 1.8f),
+        TimeWarning(30_000L, HudText.BAD, 1.5f),
+        TimeWarning(60_000L, HudText.WARN, 1.2f),
     )
 
     private val logger = LoggerFactory.getLogger("GSM Rift")
-    private val particleTap = ParticlePacketTap(logger, "motes orb")
+    private val particleTap = ParticlePacketTap(logger, "Motes orb")
     private val timer = RiftTimerInput()
     private val triggeredWarnings = mutableSetOf<Long>()
     private val motesSession = MotesSession()
@@ -230,8 +228,10 @@ internal object RiftInfo : Feature(
             }
         }
         val warning = fired ?: return
-        ClientFeedback.sendTitle("Rift time low", "${RiftDurations.format(current)} left", warning.color, ChatFormatting.GRAY)
-        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), volume = 1f, pitch = warning.pitch)
+        PopupManager.banner(
+            "Rift time low", "${RiftDurations.format(current)} left", warning.color,
+            sound = SoundEvents.NOTE_BLOCK_PLING.value(), urgent = true, pitch = warning.pitch,
+        )
     }
 
     private fun remindUbik() {
@@ -284,7 +284,7 @@ internal object RiftInfo : Feature(
     }
 
     private fun ubikLine(leftMs: Long): HudLine =
-        if (leftMs > 0) HudText.line("Ubik", RiftDurations.format(leftMs), HudText.WARN) else HudText.line("Ubik", "ready", HudText.GOOD)
+        if (leftMs > 0) HudText.line("Ubik", RiftDurations.format(leftMs), HudText.WARN) else HudText.line("Ubik", "Ready", HudText.GOOD)
 
     private fun riftPreviewLines(): List<HudLine> = listOf(
         RiftTimer.timeLine(PREVIEW_RIFT_TIME_MS, PREVIEW_RIFT_MAX_MS),
@@ -331,7 +331,7 @@ internal object RiftInfo : Feature(
                 val center = orbCenter(orb.point)
                 val color = if (orb.pickedUp) PICKED_COLOR else ORB_COLOR
                 WorldRenderUtil.emitBox(this, AABB.ofSize(center, ORB_SIZE, ORB_SIZE, ORB_SIZE), color, ColorUtil.withAlpha(color, 0x50))
-                WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 0.6, center.z, "motes orb", color)
+                WorldRenderUtil.emitDistanceText(this, camera, center.x, center.y + 0.6, center.z, "Motes orb", color)
             }
         }
     }

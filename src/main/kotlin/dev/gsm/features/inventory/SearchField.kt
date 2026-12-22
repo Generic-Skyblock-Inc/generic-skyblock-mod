@@ -28,7 +28,7 @@ internal object SearchField {
         val textWidth = (width - 2 * inset - if (look.badge.isEmpty()) 0 else badgeWidth + BADGE_GAP).coerceAtLeast(0)
         val beforeCaret = look.query.substring(0, look.caret)
         val start = if (look.active) look.caret - font.plainSubstrByWidth(beforeCaret, (textWidth - 1).coerceAtLeast(0), true).length else 0
-        val text = font.plainSubstrByWidth(if (prompt) "search items" else look.query.substring(start), textWidth)
+        val text = font.plainSubstrByWidth(if (prompt) "Search items" else look.query.substring(start), textWidth)
         val textX = left + inset
         val textY = top + (height - font.lineHeight) / 2 + 1
         fun position(index: Int) = textX + font.width(text.substring(0, (index - start).coerceIn(0, text.length)))

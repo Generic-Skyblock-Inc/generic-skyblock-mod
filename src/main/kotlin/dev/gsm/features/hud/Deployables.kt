@@ -33,7 +33,6 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
-import java.util.Locale
 
 @GsmFeature
 internal object Deployables : Feature("deployables", "Deployable HUD", "power orb, flare, lantern, umberella, totem and black hole timers", Category.HUD) {
@@ -160,7 +159,7 @@ internal object Deployables : Feature("deployables", "Deployable HUD", "power or
     private fun lines(sighting: DeployableSighting): List<HudLine> = buildList {
         val kind = sighting.kind
         add(HudLine(listOf(
-            HudSpan("${kind.label.lowercase(Locale.ROOT)}: ", kind.color),
+            HudSpan("${kind.label}: ", kind.color),
             HudSpan(DeployablesLogic.formatSeconds(sighting.secondsLeft), HudText.AQUA),
         )))
         if (showBuffs.value) add(HudLine(listOf(HudSpan(" ${kind.buffs}", HudText.MUTED))))

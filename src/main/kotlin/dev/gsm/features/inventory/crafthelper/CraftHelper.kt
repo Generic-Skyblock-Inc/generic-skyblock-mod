@@ -28,7 +28,6 @@ import dev.gsm.util.formatInteger
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
@@ -188,7 +187,7 @@ internal object CraftHelper : Feature(
         val lines = buildList {
             add(HudText.title(title))
             if (summary.done) {
-                add(HudLine(listOf(HudSpan("done", HudText.GOOD))))
+                add(HudLine(listOf(HudSpan("Done", HudText.GOOD))))
                 return@buildList
             }
             val limit = maxRows.value.roundToInt()
@@ -196,7 +195,7 @@ internal object CraftHelper : Feature(
                 val parents = root.children.filter { it.recipe != null && (!hideCompleted.value || !it.have) }
                 for (parent in parents.take(3)) {
                     add(HudLine(listOf(
-                        HudSpan("craft ", HudText.AQUA),
+                        HudSpan("Craft ", HudText.AQUA),
                         HudSpan("${RepoItemStacks.displayName(index, parent.itemId)} ", HudText.LABEL),
                         HudSpan("${formatInteger(parent.owned)}/${formatInteger(parent.needed)}", if (parent.have) HudText.GOOD else HudText.WARN),
                     )))
@@ -220,7 +219,7 @@ internal object CraftHelper : Feature(
 
     private fun totalLine(total: Double, unpriced: Int): HudLine {
         val suffix = if (unpriced > 0) " +$unpriced unpriced" else ""
-        return HudLine(listOf(HudSpan("total: ", HudText.LABEL), HudSpan(formatCoins(total) + suffix, HudText.COINS)))
+        return HudLine(listOf(HudSpan("Total: ", HudText.LABEL), HudSpan(formatCoins(total) + suffix, HudText.COINS)))
     }
 
     private fun previewContent(): HudContent = HudContent(listOf(

@@ -79,9 +79,9 @@ internal object AuctionHelpersLogic {
 
     fun hudLine(auction: OwnAuction, now: Long): HudLine {
         val status = when (auction.status) {
-            AuctionStatus.SOLD -> HudSpan("sold", HudText.GOOD)
-            AuctionStatus.EXPIRED -> HudSpan("expired", HudText.BAD)
-            AuctionStatus.ACTIVE -> auction.endsAt?.let { HudSpan(formatShortDurationToMinutes(it - now), HudText.AQUA) } ?: HudSpan("active", HudText.GOOD)
+            AuctionStatus.SOLD -> HudSpan("Sold", HudText.GOOD)
+            AuctionStatus.EXPIRED -> HudSpan("Expired", HudText.BAD)
+            AuctionStatus.ACTIVE -> auction.endsAt?.let { HudSpan(formatShortDurationToMinutes(it - now), HudText.AQUA) } ?: HudSpan("Active", HudText.GOOD)
         }
         return HudLine(listOf(
             HudSpan("${auction.item} ", HudText.VALUE),

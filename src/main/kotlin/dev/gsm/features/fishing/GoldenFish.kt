@@ -19,13 +19,12 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
-import dev.gsm.util.ClientFeedback
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatDuration
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.sounds.SoundEvents
@@ -67,8 +66,7 @@ internal object GoldenFish : Feature(
             val message = FishingHelpersLogic.goldenFishMessage(event.plain) ?: return@listen
             goldenFish.message(message, nowMs())
             if (message == FishingHelpersLogic.GoldenFishMessage.SPAWN && spawnAlert.value) {
-                ClientFeedback.sendTitle("Golden Fish", "spawned", ChatFormatting.GOLD)
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                PopupManager.banner("Golden Fish", "spawned", HudText.GOLD, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
@@ -96,8 +94,7 @@ internal object GoldenFish : Feature(
         goldenFish.tick(now)
         if (scan) track(level, player.position(), now)
         if (throwWarning.value && goldenFish.throwWarningDue(now, (throwWarningSeconds.value * 1_000).toLong())) {
-            ClientFeedback.sendTitle("Cast your rod again", "", ChatFormatting.YELLOW)
-            ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            PopupManager.banner("Cast your rod again", accentColor = HudText.WARN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, urgent = true)
         }
     }
 

@@ -62,7 +62,7 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     private val enchantedCloak = group("Timers") { toggle("enchanted_cloak", "Enchanted Cloak Ready", true) }
     private val showCakesHud = group("Cakes") { toggle("show_cakes_hud", "Century Cakes HUD", true) }
     private val cakesHud = group("Cakes") {
-        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("century cakes: 14", "next ends: 5h 2m (strength)"), toggle = showCakesHud)
+        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("Century cakes: 14", "Next ends: 5h 2m (strength)"), toggle = showCakesHud)
     }
     private val newYearCakeReminder = group("Cakes") { toggle("new_year_cake_reminder", "New Year Cake Reminder", true) }
     private val newYearCakeHelper = group("Cakes") {

@@ -80,8 +80,8 @@ internal object LassoTimer : Feature(
     private fun lassoDisplay(preview: Boolean): HudContent? {
         if (!preview && (!showHud.value || !onForagingIsland())) return null
         val percent = if (preview) 45 else lassoPercent ?: return null
-        return if (percent == 0) HudText.value("lasso", "reel", HudText.GOOD)
-        else HudText.value("lasso", "wait $percent%", HudText.WARN)
+        return if (percent == 0) HudText.value("Lasso", "Reel", HudText.GOOD)
+        else HudText.value("Lasso", "wait $percent%", HudText.WARN)
     }
 
     private const val SCAN_INTERVAL = 4

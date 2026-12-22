@@ -60,7 +60,7 @@ internal object SlayerCarryLogic {
     )
 
     fun lastKillLine(owner: String, time: String): HudLine = HudLine(
-        HudText.line("last", "$owner ").spans + HudSpan(time, HudText.AQUA),
+        HudText.line("Last", "$owner ").spans + HudSpan(time, HudText.AQUA),
     )
 }
 

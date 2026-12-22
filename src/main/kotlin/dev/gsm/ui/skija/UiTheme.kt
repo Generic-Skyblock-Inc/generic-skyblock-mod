@@ -1,5 +1,7 @@
 package dev.gsm.ui.skija
 
+import kotlin.math.pow
+
 object UiTheme {
     val frame = 0xFF0F1012.toInt()
     val panel = 0xFF141518.toInt()
@@ -17,6 +19,8 @@ object UiTheme {
     val edge = 0xFF4B505A.toInt()
     const val DEFAULT_ACCENT = 0xFF4A8CF7.toInt()
     private const val DARK_INK = 0xFF0C1016.toInt()
+    private const val READABLE_LUMINANCE = .26
+    private const val READABLE_STEP = .02f
     var accent = DEFAULT_ACCENT
         set(value) {
             field = value or 0xFF000000.toInt()
@@ -28,6 +32,24 @@ object UiTheme {
     fun inkOn(argb: Int): Int {
         val luminance = ((argb shr 16 and 0xFF) * 299 + (argb shr 8 and 0xFF) * 587 + (argb and 0xFF) * 114) / 1000
         return if (luminance >= 140) DARK_INK else text
+    }
+
+    fun readable(argb: Int): Int {
+        var color = argb
+        var lift = 0f
+        while (relativeLuminance(color) < READABLE_LUMINANCE) {
+            lift += READABLE_STEP
+            color = blend(argb, argb or 0xFFFFFF, lift)
+        }
+        return color
+    }
+
+    private fun relativeLuminance(argb: Int): Double {
+        fun linear(shift: Int): Double {
+            val channel = (argb shr shift and 0xFF) / 255.0
+            return if (channel <= .04045) channel / 12.92 else ((channel + .055) / 1.055).pow(2.4)
+        }
+        return .2126 * linear(16) + .7152 * linear(8) + .0722 * linear(0)
     }
 
     fun accent(alpha: Int): Int = accent and 0x00FFFFFF or (alpha shl 24)

@@ -375,8 +375,8 @@ internal class RunHistoryScreen(
             is Outcome.Opened -> outcome.chests.forEachIndexed { index, type ->
                 drawChestMark(draw, chestsX + index * (CHEST_MARK + CHEST_MARK_GAP) + CHEST_MARK / 2, cy, type)
             }
-            Outcome.Unclaimed -> draw.text("unclaimed", chestsX, cy, RunHistoryPalette.UNCLAIMED, NOTE_SIZE, chestsWidth)
-            Outcome.Failed -> draw.text("failed", chestsX, cy, UiTheme.muted, NOTE_SIZE, chestsWidth)
+            Outcome.Unclaimed -> draw.text("Unclaimed", chestsX, cy, RunHistoryPalette.UNCLAIMED, NOTE_SIZE, chestsWidth)
+            Outcome.Failed -> draw.text("Failed", chestsX, cy, UiTheme.muted, NOTE_SIZE, chestsWidth)
         }
     }
 

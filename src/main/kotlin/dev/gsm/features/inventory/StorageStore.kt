@@ -232,7 +232,7 @@ internal object StorageStore {
 
     fun name(page: StoragePage): String? = pageNames[page]
 
-    fun title(page: StoragePage): String = pageNames[page] ?: page.label.lowercase()
+    fun title(page: StoragePage): String = pageNames[page] ?: page.label
 
     fun rename(page: StoragePage, text: String, editedProfile: Int) {
         if (editedProfile != profileVersion || !prepare()) return

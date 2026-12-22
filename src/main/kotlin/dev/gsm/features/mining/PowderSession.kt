@@ -30,9 +30,9 @@ internal object PowderSession : Feature(
             "Gemstone: +15,000 (30,000/hr)",
             "Glacite: +0 (0/hr)",
             "Chests opened: 12",
-            "per chest: 1,250 gemstone",
-            "chest loot: 1.2M (2.4M/hr)",
-            "fine ruby gemstone: 4",
+            "Per chest: 1,250 Gemstone",
+            "Chest loot: 1.2M (2.4M/hr)",
+            "Fine Ruby Gemstone: 4",
         ),
     )
     private val chestLootRows = slider("chest_loot_rows", "Chest Loot Rows", 3.0, 0.0..10.0)
@@ -56,7 +56,7 @@ internal object PowderSession : Feature(
             powder.leaveWorld(nowMs())
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerLineHud(this, powderHud, "Powder session", preview = ::previewLines, lines = ::powderDisplay)
+        HudManager.registerLineHud(this, powderHud, "Powder Session", preview = ::previewLines, lines = ::powderDisplay)
     }
 
     override fun onEnable() {
@@ -85,7 +85,7 @@ internal object PowderSession : Feature(
             val value = chestRewards.loot.value(MiningLoot::unitPrice).total
             add(chestLootLine(formatCoins(value), powder.hourly(value, now)?.let(::formatCoins)))
             for ((name, count) in chestRewards.loot.mostValuable(chestLootRows.value.toInt(), MiningLoot::unitPrice)) {
-                add(HudText.line(name.lowercase(), formatCoins(count.toDouble())))
+                add(HudText.line(name, formatCoins(count.toDouble())))
             }
         }
     }
@@ -97,7 +97,7 @@ internal object PowderSession : Feature(
         HudText.line("Chests opened", "12"),
         perChestLine("1,250", Powder.GEMSTONE),
         chestLootLine("1.2M", "2.4M"),
-        HudText.line("fine ruby gemstone", "4"),
+        HudText.line("Fine Ruby Gemstone", "4"),
     )
 
     private fun powderLine(type: Powder, gain: String, rate: String): HudLine = HudLine(listOf(
@@ -107,11 +107,11 @@ internal object PowderSession : Feature(
     ))
 
     private fun perChestLine(amount: String, type: Powder): HudLine = HudLine(
-        HudText.line("per chest", "$amount ").spans + HudSpan(type.label.lowercase(), type.color),
+        HudText.line("Per chest", "$amount ").spans + HudSpan(type.label, type.color),
     )
 
     private fun chestLootLine(value: String, hourly: String?): HudLine = HudLine(buildList {
-        addAll(HudText.line("chest loot", value, HudText.COINS).spans)
+        addAll(HudText.line("Chest loot", value, HudText.COINS).spans)
         hourly?.let { add(HudSpan(" ($it/hr)", HudText.MUTED)) }
     })
 

@@ -128,8 +128,7 @@ internal class SlayerQuest(
         val progress = quest.progress?.let(SlayerQuestLogic::progress) ?: return
         spawnEstimate.update(progress)
         if (spawnSoon.update(progress, bossSoonPercent.value / 100.0) && bossSoonAlert()) {
-            ClientFeedback.sendTitle("Boss spawning soon", quest.boss, stay = 30)
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+            PopupManager.banner("Boss spawning soon", quest.boss, sound = SoundEvents.NOTE_BLOCK_PLING.value())
         }
     }
 
@@ -142,8 +141,7 @@ internal class SlayerQuest(
     private fun onKill() {
         val boss = tracker.quest?.boss ?: lastQuestBoss ?: return
         if (tracker.bossCocooned && cocoonAlert()) {
-            ClientFeedback.sendTitle("Boss cocooned", "hatches in 5s", stay = 30)
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 1.6f)
+            PopupManager.banner("Boss cocooned", "hatches in 5s", sound = SoundEvents.NOTE_BLOCK_PLING.value(), urgent = true, pitch = 1.6f)
         }
         val killMs = tracker.lastKill
         val record = killMs?.let { time -> activeBests()?.record(boss, time)?.also { saveBests() } }
@@ -226,7 +224,7 @@ internal class SlayerQuest(
             val cocoon = SlayerQuestLogic.cocoonRemainingMs(tracker.cocoonedAt, now)
             when {
                 cocoon != null -> add(HudLine(listOf(
-                    HudSpan("cocoon hatches in ", HudText.LABEL), HudSpan(formatSecondsTenths(cocoon), HudText.WARN),
+                    HudSpan("Cocoon hatches in ", HudText.LABEL), HudSpan(formatSecondsTenths(cocoon), HudText.WARN),
                 )))
                 tracker.bossCocooned -> add(HudText.text("Boss cocooned!", HudText.WARN))
                 tracker.bossSlain -> add(HudText.text("Boss slain!", HudText.GOOD))
@@ -234,7 +232,7 @@ internal class SlayerQuest(
                 quest?.progress != null -> add(HudText.text(quest.progress, HudText.VALUE))
             }
             if (boss == null && quest != null) remainingLine(quest.progress)?.let(::add)
-            tracker.lastKill?.let { add(HudText.line("last kill", formatSecondsTenths(it))) }
+            tracker.lastKill?.let { add(HudText.line("Last kill", formatSecondsTenths(it))) }
             title?.let { personalBest(it) }?.let { add(pbLine(formatSecondsTenths(it))) }
             title?.let(::levelLine)?.let(::add)
             if (isNotEmpty() || tracker.kills > 0) add(bossesLine(tracker.kills))
@@ -245,7 +243,7 @@ internal class SlayerQuest(
         questLine("Voidgloom Seraph IV"),
         remainingXpLine("1.2k", 4),
         bossTimeLine("00:17"),
-        HudText.line("last kill", "31.0s"),
+        HudText.line("Last kill", "31.0s"),
         pbLine("28.4s"),
         nextLevelLine(7, 120_000, 240),
         bossesLine(6),
@@ -258,7 +256,7 @@ internal class SlayerQuest(
 
     private fun bossTimeLine(elapsed: String): HudLine = HudText.line("Boss", elapsed, HudText.BAD)
 
-    private fun pbLine(time: String): HudLine = HudText.line("pb", time, HudText.GOOD)
+    private fun pbLine(time: String): HudLine = HudText.line("PB", time, HudText.GOOD)
 
     private fun bossesLine(kills: Int): HudLine = HudText.line("Bosses", kills.toString(), HudText.COINS)
 
@@ -267,13 +265,13 @@ internal class SlayerQuest(
         if (progress.remaining <= 0.0) return null
         val kills = spawnEstimate.killsLeft(progress)
         return when (progress.unit) {
-            ProgressUnit.KILLS -> HudText.line("left", "${kills ?: return null} kills")
+            ProgressUnit.KILLS -> HudText.line("Left", "${kills ?: return null} kills")
             ProgressUnit.XP -> remainingXpLine(formatCoins(progress.remaining), kills)
         }
     }
 
     private fun remainingXpLine(xp: String, kills: Int?): HudLine {
-        val line = HudText.line("left", "$xp xp")
+        val line = HudText.line("Left", "$xp XP")
         return if (kills == null) line else HudLine(line.spans + HudSpan(", ~$kills kills", HudText.MUTED))
     }
 
@@ -281,15 +279,15 @@ internal class SlayerQuest(
         val family = SlayerBossLogic.nametag(bossTitle)?.mob?.family ?: return null
         val level = levels[family] ?: return null
         val remaining = level.xpToNext
-            ?: return HudLine(listOf(HudSpan("lvl ${level.level} ", HudText.AQUA), HudSpan("maxed", HudText.GOOD)))
+            ?: return HudLine(listOf(HudSpan("Lvl ${level.level} ", HudText.AQUA), HudSpan("Maxed", HudText.GOOD)))
         val bosses = SlayerQuestLogic.tier(bossTitle)?.let { SlayerQuestLogic.bossesToLevel(remaining, family, it) }
         return nextLevelLine(level.level + 1, remaining, bosses)
     }
 
     private fun nextLevelLine(level: Int, xp: Long, bosses: Int?): HudLine = HudLine(buildList {
-        add(HudSpan("lvl $level", HudText.AQUA))
+        add(HudSpan("Lvl $level", HudText.AQUA))
         add(HudSpan(" in ", HudText.LABEL))
-        add(HudSpan("${formatInteger(xp)} xp", HudText.VALUE))
+        add(HudSpan("${formatInteger(xp)} XP", HudText.VALUE))
         bosses?.let { add(HudSpan(", ~$it bosses", HudText.MUTED)) }
     })
 

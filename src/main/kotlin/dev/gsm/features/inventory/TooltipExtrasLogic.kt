@@ -12,7 +12,7 @@ internal object StackingEnchantProgress {
     data class EnchantDef(val id: String, val label: String, val counterKey: String, val unit: String, val thresholds: IntArray)
     data class Progress(val label: String, val nextLevel: Int, val current: Long, val target: Long, val unit: String) {
         fun format(): String {
-            return "${label.lowercase(Locale.ROOT)} ${SkyBlockNumbers.romanLevel(nextLevel)}: ${formatInteger(current)}/${formatInteger(target)} $unit"
+            return "$label ${SkyBlockNumbers.romanLevel(nextLevel)}: ${formatInteger(current)}/${formatInteger(target)} $unit"
         }
     }
 
@@ -20,10 +20,10 @@ internal object StackingEnchantProgress {
         EnchantDef("expertise", "Expertise", "expertise_kills", "kills", intArrayOf(0, 50, 100, 250, 500, 1_000, 2_500, 5_500, 10_000, 15_000)),
         EnchantDef("compact", "Compact", "compact_blocks", "blocks", intArrayOf(0, 100, 500, 1_500, 5_000, 15_000, 50_000, 150_000, 500_000, 1_000_000)),
         EnchantDef("cultivating", "Cultivating", "farmed_cultivating", "crops", intArrayOf(0, 1_000, 5_000, 25_000, 100_000, 250_000, 1_000_000, 2_500_000, 10_000_000, 25_000_000)),
-        EnchantDef("champion", "Champion", "champion_combat_xp", "combat xp", intArrayOf(0, 50_000, 100_000, 250_000, 500_000, 1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000)),
-        EnchantDef("hecatomb", "Hecatomb", "hecatomb_s_runs", "s runs", intArrayOf(0, 2, 5, 10, 20, 30, 40, 60, 80, 100)),
+        EnchantDef("champion", "Champion", "champion_combat_xp", "combat XP", intArrayOf(0, 50_000, 100_000, 250_000, 500_000, 1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000)),
+        EnchantDef("hecatomb", "Hecatomb", "hecatomb_s_runs", "S runs", intArrayOf(0, 2, 5, 10, 20, 30, 40, 60, 80, 100)),
         EnchantDef("absorb", "Absorb", "absorb_logs_chopped", "logs", intArrayOf(0, 1_000, 5_000, 25_000, 100_000, 250_000, 1_000_000, 2_500_000, 10_000_000, 25_000_000)),
-        EnchantDef("toxophilite", "Toxophilite", "toxophilite_combat_xp", "combat xp", intArrayOf(0, 50_000, 100_000, 250_000, 500_000, 1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000)),
+        EnchantDef("toxophilite", "Toxophilite", "toxophilite_combat_xp", "combat XP", intArrayOf(0, 50_000, 100_000, 250_000, 500_000, 1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000)),
     ).associateBy { it.id }
 
     fun read(custom: CompoundTag): List<Progress> {
@@ -59,7 +59,7 @@ internal object EvolvingItemProgress {
             val heldHours = String.format(Locale.US, "%.1f", heldSeconds / 3600.0)
             val maxHours = String.format(Locale.US, "%.1f", maxSeconds / 3600.0)
             val suffix = if (remainingSeconds > 0L) "${formatShortDuration(remainingSeconds)} left" else "max"
-            return "age: ${heldHours}h / ${maxHours}h ($suffix)"
+            return "Age: ${heldHours}h / ${maxHours}h ($suffix)"
         }
     }
 
@@ -85,12 +85,12 @@ internal object EvolvingItemProgress {
 
 internal object ExoticArmor {
     enum class Type(val label: String, val color: ChatFormatting) {
-        CRYSTAL("crystal", ChatFormatting.AQUA),
-        FAIRY("fairy", ChatFormatting.LIGHT_PURPLE),
-        OG_FAIRY("og fairy", ChatFormatting.DARK_PURPLE),
-        SPOOK("spook", ChatFormatting.RED),
-        GLITCHED("glitched", ChatFormatting.BLUE),
-        EXOTIC("exotic", ChatFormatting.GOLD),
+        CRYSTAL("Crystal", ChatFormatting.AQUA),
+        FAIRY("Fairy", ChatFormatting.LIGHT_PURPLE),
+        OG_FAIRY("OG Fairy", ChatFormatting.DARK_PURPLE),
+        SPOOK("Spook", ChatFormatting.RED),
+        GLITCHED("Glitched", ChatFormatting.BLUE),
+        EXOTIC("Exotic", ChatFormatting.GOLD),
     }
 
     private const val WITHER_GLITCHED_AFTER_MS = 1_605_830_400_000L

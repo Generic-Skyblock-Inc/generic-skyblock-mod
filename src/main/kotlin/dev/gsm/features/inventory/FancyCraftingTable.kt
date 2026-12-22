@@ -163,11 +163,11 @@ internal object FancyCraftingTable : Feature(
         val layout = layout(screen)
         val panel = layout.panel
         RoundedBoxes.outlined(graphics, panel.x, panel.y, panel.x + panel.width, panel.y + panel.height, UiTheme.panel, UiTheme.outline)
-        graphics.text(font, "crafting", panel.x + LABEL_X, panel.y + TITLE_Y, UiTheme.secondary, false)
+        graphics.text(font, "Crafting", panel.x + LABEL_X, panel.y + TITLE_Y, UiTheme.secondary, false)
         val quickLabel = "quick"
         graphics.text(font, quickLabel, panel.x + panel.width - LABEL_X - font.width(quickLabel), panel.y + TITLE_Y, UiTheme.muted, false)
         graphics.text(font, ARROW, layout.arrowX, layout.arrowY, UiTheme.muted, false)
-        graphics.text(font, "inventory", panel.x + LABEL_X, panel.y + panel.height - INVENTORY_LABEL_FROM_BOTTOM, UiTheme.secondary, false)
+        graphics.text(font, "Inventory", panel.x + LABEL_X, panel.y + panel.height - INVENTORY_LABEL_FROM_BOTTOM, UiTheme.secondary, false)
 
         val carried = screen.menu.carried
         var hovered: ItemStack? = null

@@ -90,7 +90,7 @@ internal class PestPlotMarkers(
                 val box = AABB(pestGuess.x - 0.5, pestGuess.y - 0.5, pestGuess.z - 0.5, pestGuess.x + 0.5, pestGuess.y + 0.5, pestGuess.z + 0.5)
                 WorldRenderUtil.emitBox(this, box, ARGB.opaque(GUESS_COLOR), ColorUtil.withAlpha(GUESS_COLOR, 0x40))
                 WorldRenderUtil.emitBeacon(this, pestGuess.x, pestGuess.y, pestGuess.z, ARGB.opaque(GUESS_COLOR), BEACON_HEIGHT, 2f)
-                WorldRenderUtil.emitDistanceText(this, camera, pestGuess.x, pestGuess.y + 1.2, pestGuess.z, "pest guess", ARGB.opaque(GUESS_COLOR))
+                WorldRenderUtil.emitDistanceText(this, camera, pestGuess.x, pestGuess.y + 1.2, pestGuess.z, "Pest guess", ARGB.opaque(GUESS_COLOR))
             }
         }
     }

@@ -67,40 +67,40 @@ internal class PracticeSimonSaysScreen : Screen(Component.literal("Simon Says Pr
         super.extractRenderState(graphics, mouseX, mouseY, delta)
         val now = nowMs()
         tickState(now)
-        val boardSize = GRID_SIDE * CELL_SIZE + (GRID_SIDE - 1) * CELL_GAP
-        val left = (width - boardSize) / 2
-        val top = (height - boardSize) / 2
-        val pad = 12
-        RoundedBoxes.outlined(graphics, left - pad, top - pad - 24, left + boardSize + pad, top + boardSize + pad + 20, UiTheme.panel, UiTheme.outline)
-
-        val status = when (phase) {
-            Phase.SHOWING -> "simon says practice: watch round $round/$MAX_ROUND"
-            Phase.INPUT -> "simon says practice: click round $round/$MAX_ROUND (${clickIndex}/${round})"
-            Phase.DONE -> "done in ${formatSecondsHundredths(finishedMs ?: 0L)}${bestMs?.let { ", best ${formatSecondsHundredths(it)}" }.orEmpty()} (r to restart)"
-            Phase.FAILED -> "wrong button on round $round (r to restart)"
+        RoundedBoxes.outlined(
+            graphics, boardLeft - PADDING, boardTop - PADDING - HEADER, boardLeft + BOARD_SIZE + PADDING, boardTop + BOARD_SIZE + PADDING + FOOTER,
+            UiTheme.panel, UiTheme.outline,
+        )
+        val (status, color) = when (phase) {
+            Phase.SHOWING -> "Watch the pattern" to UiTheme.secondary
+            Phase.INPUT -> "Click ${clickIndex + 1} of $round" to UiTheme.secondary
+            Phase.DONE -> "Done in ${formatSecondsHundredths(finishedMs ?: 0L)}${bestMs?.let { ", best ${formatSecondsHundredths(it)}" }.orEmpty()}" to UiTheme.accent
+            Phase.FAILED -> "Wrong button" to UiTheme.error
         }
-        graphics.centeredText(font, status, width / 2, top - 20, UiTheme.text)
+        val headerTop = boardTop - HEADER
+        val progress = "Round $round/$MAX_ROUND"
+        graphics.text(font, title, boardLeft, headerTop, UiTheme.text, false)
+        graphics.text(font, progress, boardLeft + BOARD_SIZE - font.width(progress), headerTop, UiTheme.muted, false)
+        graphics.text(font, status, boardLeft, headerTop + font.lineHeight + 3, color, false)
 
         val elapsed = now - phaseAtMs
         val activeFlash = if (phase == Phase.SHOWING && elapsed >= 0L && elapsed % FLASH_INTERVAL_MS < FLASH_LIT_MS) {
             sequence.getOrNull(showingIndex)
         } else null
 
+        val hovered = cellAt(mouseX, mouseY)
         for (index in 0 until GRID_CELLS) {
-            val row = index / GRID_SIDE
-            val col = index % GRID_SIDE
-            val x = left + col * (CELL_SIZE + CELL_GAP)
-            val y = top + row * (CELL_SIZE + CELL_GAP)
-            val hovered = mouseX in x until x + CELL_SIZE && mouseY in y until y + CELL_SIZE
+            val x = cellX(index)
+            val y = cellY(index)
             val fill = when {
                 index == activeFlash -> FLASH_COLOR
-                hovered -> UiTheme.hover
+                phase == Phase.INPUT && index == hovered -> UiTheme.hover
                 else -> UiTheme.raised
             }
             graphics.roundedFill(x, y, x + CELL_SIZE, y + CELL_SIZE, fill, RoundedBoxes.CONTROL_RADIUS)
             graphics.roundedOutline(x, y, CELL_SIZE, CELL_SIZE, UiTheme.outline, RoundedBoxes.CONTROL_RADIUS)
         }
-        graphics.centeredText(font, "press r to restart, esc to close", width / 2, top + boardSize + 8, UiTheme.muted)
+        graphics.text(font, "press r to restart, esc to close", boardLeft, boardTop + BOARD_SIZE + PADDING - 2, UiTheme.muted, false)
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
@@ -110,20 +110,20 @@ internal class PracticeSimonSaysScreen : Screen(Component.literal("Simon Says Pr
             return true
         }
         if (phase != Phase.INPUT) return true
-        val boardSize = GRID_SIDE * CELL_SIZE + (GRID_SIDE - 1) * CELL_GAP
-        val left = (width - boardSize) / 2
-        val top = (height - boardSize) / 2
-        val mx = event.x().toInt()
-        val my = event.y().toInt()
-        for (index in 0 until GRID_CELLS) {
-            val x = left + (index % GRID_SIDE) * (CELL_SIZE + CELL_GAP)
-            val y = top + (index / GRID_SIDE) * (CELL_SIZE + CELL_GAP)
-            if (mx in x until x + CELL_SIZE && my in y until y + CELL_SIZE) {
-                handleCellClick(index)
-                return true
-            }
-        }
-        return super.mouseClicked(event, doubleClick)
+        val cell = cellAt(event.x().toInt(), event.y().toInt()) ?: return super.mouseClicked(event, doubleClick)
+        handleCellClick(cell)
+        return true
+    }
+
+    private val boardLeft get() = (width - BOARD_SIZE) / 2
+    private val boardTop get() = (height - BOARD_SIZE + HEADER - FOOTER) / 2
+
+    private fun cellX(index: Int) = boardLeft + index % GRID_SIDE * (CELL_SIZE + CELL_GAP)
+
+    private fun cellY(index: Int) = boardTop + index / GRID_SIDE * (CELL_SIZE + CELL_GAP)
+
+    private fun cellAt(x: Int, y: Int): Int? = (0 until GRID_CELLS).firstOrNull { index ->
+        x in cellX(index) until cellX(index) + CELL_SIZE && y in cellY(index) until cellY(index) + CELL_SIZE
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
@@ -164,6 +164,10 @@ internal class PracticeSimonSaysScreen : Screen(Component.literal("Simon Says Pr
         const val MAX_ROUND = 5
         const val CELL_SIZE = 38
         const val CELL_GAP = 6
+        const val BOARD_SIZE = GRID_SIDE * CELL_SIZE + (GRID_SIDE - 1) * CELL_GAP
+        const val PADDING = 12
+        const val HEADER = 28
+        const val FOOTER = 12
         const val FLASH_INTERVAL_MS = 450L
         const val FLASH_LIT_MS = 300L
         const val FLASH_COLOR = 0xFF55FF55.toInt()

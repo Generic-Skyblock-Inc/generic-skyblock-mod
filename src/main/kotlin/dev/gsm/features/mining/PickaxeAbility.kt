@@ -20,13 +20,11 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.roundedFill
-import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.multiplayer.ClientLevel
@@ -93,8 +91,7 @@ internal object PickaxeAbility : Feature(
             tick(Minecraft.getInstance())
             if (cooldowns.chat(event.plain, nowMs()) && alert.value) {
                 val ability = MiningParsers.readyAbility(event.plain).orEmpty()
-                ClientFeedback.sendTitle(ability.ifEmpty { "Pickaxe Ability" }, "ready", ChatFormatting.GREEN)
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                PopupManager.banner(ability.ifEmpty { "Pickaxe Ability" }, "ready", HudText.GOOD, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
         listen<WorldRenderEvent>(GsmMod.events) { event ->
@@ -110,7 +107,7 @@ internal object PickaxeAbility : Feature(
                 ratio <= HALF_FUEL -> HudText.WARN
                 else -> HudText.GOOD
             }
-            HudText.value("fuel", "${formatCoins(shown.current.toDouble())}/${formatCoins(shown.capacity.toDouble())}", tint)
+            HudText.value("Fuel", "${formatCoins(shown.current.toDouble())}/${formatCoins(shown.capacity.toDouble())}", tint)
         }
         HudManager.registerCustomHud(this, display) { preview ->
             if (preview) return@registerCustomHud HudText.value("Mining Speed Boost", "~00:45", HudText.WARN)
@@ -120,7 +117,7 @@ internal object PickaxeAbility : Feature(
                 ?: return@registerCustomHud HudText.value(name, "Ready", HudText.GOOD)
             val activeLeft = timer.activeUntil?.minus(now)?.takeIf { it > 0 }
             if (activeLeft != null) {
-                return@registerCustomHud HudText.value(name, "active ${(activeLeft + 999) / 1_000}s", HudText.AQUA)
+                return@registerCustomHud HudText.value(name, "Active ${(activeLeft + 999) / 1_000}s", HudText.AQUA)
             }
             val left = timer.until?.minus(now)
             val status = when {

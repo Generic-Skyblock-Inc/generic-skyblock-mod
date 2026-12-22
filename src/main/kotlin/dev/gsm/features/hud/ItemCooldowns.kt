@@ -43,7 +43,6 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
-import java.util.Locale
 import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -78,7 +77,7 @@ internal object ItemCooldowns : Feature(
     private val breakerCharges = group("Items") { toggle("breaker_charges", "Dungeonbreaker Charges", true) }
     private val display = hud(
         "hud", "Item Cooldowns", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT),
-        listOf("instant transmission: 2.4s"),
+        listOf("Instant Transmission: 2.4s"),
         onToggle = { on ->
             if (separateHuds.value) {
                 abilityTimers.value = on
@@ -93,19 +92,19 @@ internal object ItemCooldowns : Feature(
     ) { if (separateHuds.value) abilityTimers.value else anyHudTimerEnabled() }
     private val ragnarockHud = group("Items") {
         hud("ragnarock_hud", "Ragnarock Timer", HudBounds(x = -8f, y = 160f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("ragnarock: casting 2.4s"), toggle = ragnarockTimer, visibleWhen = { separateHuds.value })
+            listOf("Ragnarock: casting 2.4s"), toggle = ragnarockTimer, visibleWhen = { separateHuds.value })
     }
     private val gyroHud = group("Items") {
         hud("gyro_hud", "Gyrokinetic Wand", HudBounds(x = -8f, y = 176f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("gyro: 18.3s"), toggle = gyroCooldown, visibleWhen = { separateHuds.value })
+            listOf("Gyro: 18.3s"), toggle = gyroCooldown, visibleWhen = { separateHuds.value })
     }
     private val tacHud = group("Items") {
         hud("tac_hud", "Tactical Insertion", HudBounds(x = -8f, y = 192f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("tac: 2.1s"), toggle = tacticalInsertionTimer, visibleWhen = { separateHuds.value })
+            listOf("Tac: 2.1s"), toggle = tacticalInsertionTimer, visibleWhen = { separateHuds.value })
     }
     private val breakerHud = group("Items") {
         hud("breaker_hud", "Dungeonbreaker", HudBounds(x = -8f, y = 208f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("breaker: 14/20 full in 3s"), toggle = breakerCharges, visibleWhen = { separateHuds.value })
+            listOf("Breaker: 14/20 full in 3s"), toggle = breakerCharges, visibleWhen = { separateHuds.value })
     }
     private val tracker = AbilityCooldownTracker()
     private val parsedAbilities = WeakHashMap<ItemStack, ParsedAbilities>()
@@ -206,7 +205,7 @@ internal object ItemCooldowns : Feature(
         if (abilityTimers.value) {
             val minMs = (minCooldownSeconds.value * 1_000.0).roundToLong()
             tracker.active(nowMs()).forEach { (ability, remaining) ->
-                if (ability.cooldownMs >= minMs) add(cooldownLine(ability.name.lowercase(Locale.ROOT), remaining))
+                if (ability.cooldownMs >= minMs) add(cooldownLine(ability.name, remaining))
             }
         }
         if (!separateHuds.value && breakerCharges.value) breakerCurrentLine()?.let(::add)
@@ -218,7 +217,7 @@ internal object ItemCooldowns : Feature(
             if (gyroCooldown.value) add(cooldownLine(GYRO_LABEL, 18_300))
             if (tacticalInsertionTimer.value) add(cooldownLine(TACTICAL_INSERTION_LABEL, 2_100))
         }
-        if (abilityTimers.value) add(cooldownLine("instant transmission", 2_400))
+        if (abilityTimers.value) add(cooldownLine("Instant Transmission", 2_400))
         if (!separateHuds.value && breakerCharges.value) add(breakerLine(BreakerCharges(14, 20)))
     }
 
@@ -240,7 +239,7 @@ internal object ItemCooldowns : Feature(
     }
 
     private fun breakerLine(charges: BreakerCharges): HudLine {
-        val count = HudText.line("breaker", "${charges.current}/${charges.max}", if (charges.full) HudText.GOOD else HudText.WARN)
+        val count = HudText.line("Breaker", "${charges.current}/${charges.max}", if (charges.full) HudText.GOOD else HudText.WARN)
         return if (charges.full) count else HudLine(count.spans + HudSpan(" full in ${charges.secondsToFull}s", HudText.MUTED))
     }
 
@@ -350,9 +349,9 @@ internal object ItemCooldowns : Feature(
     private const val MS_PER_TICK = 50L
     private const val MINUTE_MS = 60_000L
     private const val BREAKER_SCAN_INTERVAL = 10L
-    private const val RAGNAROCK_LABEL = "ragnarock"
-    private const val GYRO_LABEL = "gyro"
-    private const val TACTICAL_INSERTION_LABEL = "tac"
+    private const val RAGNAROCK_LABEL = "Ragnarock"
+    private const val GYRO_LABEL = "Gyro"
+    private const val TACTICAL_INSERTION_LABEL = "Tac"
 }
 
 internal enum class SlotCooldownStyle(val label: String) {

@@ -116,7 +116,7 @@ internal object PlotsWidget : Feature(
         val graphics = event.graphics
         val font = Minecraft.getInstance().font
         RoundedBoxes.outlined(graphics, bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, ColorUtil.withAlpha(PANEL, 0xE6), BORDER)
-        graphics.text(font, "plots", bounds.x + PlotsWidgetLogic.PADDING, bounds.y + PlotsWidgetLogic.PADDING, HudText.WHITE, false)
+        graphics.text(font, "Plots", bounds.x + PlotsWidgetLogic.PADDING, bounds.y + PlotsWidgetLogic.PADDING, HudText.WHITE, false)
         val hovered = PlotsWidgetLogic.cellAt(bounds, event.mouseX.toDouble(), event.mouseY.toDouble())
         for (cell in cells) drawCell(graphics, bounds, cell, cell.index == hovered, now)
         hovered?.let { index -> graphics.setComponentTooltipForNextFrame(font, tooltip(cells[index], now), event.mouseX, event.mouseY) }

@@ -28,7 +28,7 @@ internal object BobberTimer : Feature(
     private val biteSound = toggle("bite_sound", "Sound on Bite")
     private val display = hud(
         "bobber_hud", "Bobber", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
-        listOf("bobber: 12.4s", "fish: !!!"), toggle = timer,
+        listOf("Bobber: 12.4s", "Fish: !!!"), toggle = timer,
     )
 
     private val bobber = BobberWatch()
@@ -65,11 +65,11 @@ internal object BobberTimer : Feature(
 
     private fun previewLines(): List<HudLine> = listOfNotNull(bobberLine(12.4), fishLine(BobberCue.Bite))
 
-    private fun bobberLine(elapsedSeconds: Double): HudLine = HudText.line("bobber", "${elapsedSeconds}s", HudText.AQUA)
+    private fun bobberLine(elapsedSeconds: Double): HudLine = HudText.line("Bobber", "${elapsedSeconds}s", HudText.AQUA)
 
     private fun fishLine(cue: BobberCue): HudLine? = when (cue) {
         BobberCue.Waiting -> null
-        is BobberCue.Approaching -> HudText.line("fish", "${cue.seconds}s", HudText.WARN)
-        BobberCue.Bite -> HudText.line("fish", "!!!", HudText.GOOD)
+        is BobberCue.Approaching -> HudText.line("Fish", "${cue.seconds}s", HudText.WARN)
+        BobberCue.Bite -> HudText.line("Fish", "!!!", HudText.GOOD)
     }
 }

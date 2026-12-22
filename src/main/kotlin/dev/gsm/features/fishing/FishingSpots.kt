@@ -13,13 +13,14 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ChatMessageFormat
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.GizmoDepth
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -108,7 +109,7 @@ internal object FishingSpots : Feature(
         val now = nowMs()
         val goneWormholes = wormholes.expireAndReportGone(now, player.position())
         if (wormholeGone.value && goneWormholes.isNotEmpty()) {
-            ClientFeedback.sendTitle("Wormhole gone", "", ChatFormatting.YELLOW, stay = 20)
+            PopupManager.banner("Wormhole gone", accentColor = HudText.WARN)
             ClientFeedback.sendClientMessage("wormhole expired nearby")
         }
         shownWormholes = wormholes.visible(now)
@@ -140,15 +141,14 @@ internal object FishingSpots : Feature(
         val pos = BlockPos.containing(block)
         when (change) {
             is HotspotTracker.Change.Found -> if (hotspotFound.value) {
-                ClientFeedback.sendTitle("Hotspot", hotspot.buff.stat, ChatFormatting.AQUA)
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                PopupManager.banner("Hotspot", hotspot.buff.stat, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
                 ClientFeedback.prefillChat(
                     "hotspot: ${hotspot.buff.toString().lowercase()} at ${ChatMessageFormat.coords(pos.x, pos.y, pos.z)}, click to share",
                     "/pc ${ClientFeedback.formatCoords(pos.x, pos.y, pos.z, "(${hotspot.buff} Hotspot)")}",
                 )
             }
             is HotspotTracker.Change.Gone -> if (hotspotGone.value) {
-                ClientFeedback.sendTitle("Hotspot gone", "", ChatFormatting.YELLOW, stay = 20)
+                PopupManager.banner("Hotspot gone", accentColor = HudText.WARN)
                 ClientFeedback.sendClientMessage("hotspot gone: ${hotspot.buff.toString().lowercase()}")
             }
         }
@@ -194,7 +194,7 @@ internal object FishingSpots : Feature(
                 WorldRenderUtil.emitPolyline(this, listOf(prediction.origin, prediction.end), ColorUtil.withAlpha(base, alpha), lineWidth = 2.5f)
                 prediction.predictedHotspot?.let { spot ->
                     WorldRenderUtil.emitCircle(this, spot.x, spot.y, spot.z, FishingSpotsLogic.HOTSPOT_RADIUS, 24, base, 2f)
-                    WorldRenderUtil.emitDistanceText(this, camera, spot.x, spot.y + 1.5, spot.z, "likely hotspot", base)
+                    WorldRenderUtil.emitDistanceText(this, camera, spot.x, spot.y + 1.5, spot.z, "Likely hotspot", base)
                 }
             }
         }

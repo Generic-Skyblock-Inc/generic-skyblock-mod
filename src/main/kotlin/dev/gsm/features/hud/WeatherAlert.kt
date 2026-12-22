@@ -20,7 +20,7 @@ import java.util.Locale
 @GsmFeature
 internal object WeatherAlert : Feature("weather_alert", "Weather Alert", "weather timer and start alerts", Category.HUD) {
     private val showHud = toggle("show_hud", "Weather HUD", true)
-    private val display = hud("hud", "Weather Timer", HudBounds(x = 8f, y = 146f), listOf("thunder: ends in 2:30"), toggle = showHud)
+    private val display = hud("hud", "Weather Timer", HudBounds(x = 8f, y = 146f), listOf("Thunder: ends in 2:30"), toggle = showHud)
     private val alertStart = toggle("alert_start", "Alert When It Starts", true)
     private val alertSoon = toggle("alert_soon", "Alert 30s Before It Starts")
     private val events = multiSelect("events", "Alert For", WeatherParser.events, WeatherParser.events.toSet(),
@@ -39,12 +39,12 @@ internal object WeatherAlert : Feature("weather_alert", "Weather Alert", "weathe
             }
         }
         GsmMod.events.subscribe<WorldChangeEvent> { watch.reset() }
-        HudManager.registerLineHud(this, display, preview = { listOf(weatherLine("thunder", true, "2:30")) }) {
+        HudManager.registerLineHud(this, display, preview = { listOf(weatherLine("Thunder", true, "2:30")) }) {
             if (!GsmMod.skyBlock.inSkyBlock) return@registerLineHud emptyList()
             val now = nowMs()
             val status = watch.current ?: return@registerLineHud emptyList()
             val remaining = watch.remainingMs(now) ?: return@registerLineHud emptyList()
-            listOf(weatherLine(status.event.lowercase(Locale.ROOT), status.active, EffectTabParser.formatClock(remaining)))
+            listOf(weatherLine(status.event, status.active, EffectTabParser.formatClock(remaining)))
         }
     }
 

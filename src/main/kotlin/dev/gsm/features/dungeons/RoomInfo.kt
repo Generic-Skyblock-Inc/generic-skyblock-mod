@@ -41,13 +41,13 @@ internal object RoomInfo : Feature(
     }
     private val roomTime = group("HUDs") { toggle("room_time", "Time in Current Room") }
     private val roomTimeHud = group("HUDs") {
-        hud("room_time_hud", "Room Time", HudBounds(x = 8f, y = 208f), listOf("trinity: 12s"), toggle = roomTime)
+        hud("room_time_hud", "Room Time", HudBounds(x = 8f, y = 208f), listOf("Trinity: 12s"), toggle = roomTime)
     }
     private val roomInfo = group("HUDs") { toggle("room_info", "Current Room Name and Secrets") }
     private val roomInfoHud = group("HUDs") {
         hud(
             "room_info_hud", "Current Room", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
-            listOf("museum", "secrets: 2/5"), toggle = roomInfo,
+            listOf("Museum", "Secrets: 2/5"), toggle = roomInfo,
         )
     }
 
@@ -81,7 +81,7 @@ internal object RoomInfo : Feature(
 
     internal fun roomSplitLines(): List<String> = RunSummaryLines.roomSplits(finishedSplits.orEmpty())
 
-    private fun roomTimeLine(room: String, spentMs: Long): HudLine = HudText.line(room.lowercase(), "${spentMs / 1000}s", HudText.AQUA)
+    private fun roomTimeLine(room: String, spentMs: Long): HudLine = HudText.line(room, "${spentMs / 1000}s", HudText.AQUA)
 
     private fun clear() {
         mapReader.clear()

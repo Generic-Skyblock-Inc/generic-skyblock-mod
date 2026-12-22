@@ -23,16 +23,18 @@ object PopupManager {
     private var subscriptions = emptyList<AutoCloseable>()
     private var screenHookRegistered = false
     private var lastFrameNanos = 0L
+    private const val DEFAULT_PITCH = 1.2f
 
     fun toast(
         title: String, subtitle: String = "", accentColor: Int = UiTheme.text,
         durationMs: Long = defaultDurationMs(), sound: SoundEvent? = null, tag: String? = null,
-    ) = enqueue(PopupStyle.TOAST, title, subtitle, accentColor, durationMs, sound, tag)
+    ) = enqueue(PopupStyle.TOAST, title, subtitle, accentColor, durationMs, sound, DEFAULT_PITCH, tag, urgent = false)
 
     fun banner(
         title: String, subtitle: String = "", accentColor: Int = UiTheme.text,
         durationMs: Long = defaultDurationMs(), sound: SoundEvent? = null, tag: String? = null,
-    ) = enqueue(PopupStyle.BANNER, title, subtitle, accentColor, durationMs, sound, tag)
+        urgent: Boolean = false, pitch: Float = DEFAULT_PITCH,
+    ) = enqueue(PopupStyle.BANNER, title, subtitle, accentColor, durationMs, sound, pitch, tag, urgent)
 
     fun clear() {
         Minecraft.getInstance().execute {
@@ -78,17 +80,17 @@ object PopupManager {
 
     private fun enqueue(
         style: PopupStyle, title: String, subtitle: String, accentColor: Int,
-        durationMs: Long, sound: SoundEvent?, tag: String?,
+        durationMs: Long, sound: SoundEvent?, pitch: Float, tag: String?, urgent: Boolean,
     ) {
         require(durationMs > 0) { "Popup duration must be positive" }
         Minecraft.getInstance().execute {
             if (subscriptions.isEmpty() || !PopupAlerts.enabled || !isStyleEnabled(style)) return@execute
             val now = nowMs()
             state.setToastLimit(PopupAlerts.maxToasts.value.roundToInt(), now)
-            state.enqueue(style, title, subtitle, accentColor, now, durationMs, tag) {
+            state.enqueue(style, title, subtitle, accentColor, now, durationMs, tag, urgent) {
                 val volume = PopupAlerts.soundVolume.value.toFloat()
                 if (sound != null && PopupAlerts.soundEnabled.value && volume > 0f) {
-                    ClientFeedback.playSound(sound, volume = volume)
+                    ClientFeedback.playSound(sound, volume, pitch)
                 }
             }
         }

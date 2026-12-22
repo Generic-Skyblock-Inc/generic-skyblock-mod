@@ -28,7 +28,7 @@ internal object BitsShop : Feature(
             val bits = BitsShopLogic.bitCost(metadata.lore) ?: return@listen
             val unitPrice = metadata.marketId?.let(GsmMod.prices.currentSnapshot()::unitPrice) ?: return@listen
             val perBit = BitsShopLogic.coinsPerBit(unitPrice * event.stack.count, bits) ?: return@listen
-            event.lines.add(Component.literal("coins per bit: ").withStyle(ChatFormatting.GRAY)
+            event.lines.add(Component.literal("Coins per bit: ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(formatCoins(perBit)).withStyle(ChatFormatting.AQUA)))
         }
     }

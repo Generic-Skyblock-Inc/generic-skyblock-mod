@@ -55,7 +55,7 @@ internal object SlayerProfit : Feature(
     private val showHud = toggle("show_hud", "Profit HUD", true)
     private val display = hud("profit", "Slayer Profit", HudBounds(x = 8f, y = 86f),
         listOf("Voidgloom Seraph IV (Session)", "Bosses: 12", "Null Sphere x412: 1.1M", "Summoning Eye x1: 1.9M",
-            "quest cost: -600K", "net profit: 2.4M", "per boss: 200K", "coins/hr: 7.2M", "bosses/hr: 36"), toggle = showHud)
+            "Quest cost: -600K", "Net profit: 2.4M", "Per boss: 200K", "Coins/hr: 7.2M", "Bosses/hr: 36"), toggle = showHud)
     private val mode = dropdown("mode", "Show", listOf(SESSION, TOTAL), SESSION, showHud::value)
     private val aatroxDiscount = toggle("aatrox_discount", "Aatrox Slash Pricing (-50%)")
         .describedAs("auto-detected from mayor, toggle to force")
@@ -275,20 +275,20 @@ internal object SlayerProfit : Feature(
                 add(itemLine(SlayerProfitLogic.displayName(line.id), line.amount, line.value?.let(::formatCoins)))
             }
             if (valuation.lines.size > HUD_ITEM_LINES) add(HudText.text("+${valuation.lines.size - HUD_ITEM_LINES} more", HudText.MUTED))
-            if (questCost > 0.0) add(HudText.line("quest cost", "-${formatCoins(questCost)}", HudText.BAD))
+            if (questCost > 0.0) add(HudText.line("Quest cost", "-${formatCoins(questCost)}", HudText.BAD))
             add(netProfitLine(net, valuation.unpriced))
             if (tally.bosses > 0) {
                 val perBoss = net / tally.bosses
-                add(HudText.line("per boss", formatCoins(perBoss), if (perBoss < 0) HudText.BAD else HudText.COINS))
+                add(HudText.line("Per boss", formatCoins(perBoss), if (perBoss < 0) HudText.BAD else HudText.COINS))
             }
             if (mode.value == SESSION) {
                 val elapsedMs = sessionClocks[boss]?.elapsed ?: 0L
                 hourlyRate(net, elapsedMs, MIN_RATE_MS)?.let { rate ->
-                    add(HudText.line("coins/hr", formatCoins(rate), if (rate < 0) HudText.BAD else HudText.COINS))
+                    add(HudText.line("Coins/hr", formatCoins(rate), if (rate < 0) HudText.BAD else HudText.COINS))
                 }
                 if (tally.bosses > 0) {
                     hourlyRate(tally.bosses.toDouble(), elapsedMs, MIN_RATE_MS)?.let { rate ->
-                        add(HudText.line("bosses/hr", formatDecimal(rate, 1), HudText.AQUA))
+                        add(HudText.line("Bosses/hr", formatDecimal(rate, 1), HudText.AQUA))
                     }
                 }
             }
@@ -300,11 +300,11 @@ internal object SlayerProfit : Feature(
         HudText.line("Bosses", "12"),
         itemLine("Null Sphere", 412, "1.1M"),
         itemLine("Summoning Eye", 1, "1.9M"),
-        HudText.line("quest cost", "-600K", HudText.BAD),
+        HudText.line("Quest cost", "-600K", HudText.BAD),
         netProfitLine(2_400_000.0, 0),
-        HudText.line("per boss", "200K", HudText.COINS),
-        HudText.line("coins/hr", "7.2M", HudText.COINS),
-        HudText.line("bosses/hr", "36", HudText.AQUA),
+        HudText.line("Per boss", "200K", HudText.COINS),
+        HudText.line("Coins/hr", "7.2M", HudText.COINS),
+        HudText.line("Bosses/hr", "36", HudText.AQUA),
     )
 
     private fun headerLine(boss: String, mode: String): HudLine = HudLine(listOf(
@@ -316,7 +316,7 @@ internal object SlayerProfit : Feature(
         if (value == null) HudText.line("$name x$amount", "?", HudText.MUTED) else HudText.line("$name x$amount", value, HudText.COINS)
 
     private fun netProfitLine(net: Double, unpriced: Long): HudLine = HudLine(buildList {
-        addAll(HudText.line("net profit", formatCoins(net), if (net < 0) HudText.BAD else HudText.COINS).spans)
+        addAll(HudText.line("Net profit", formatCoins(net), if (net < 0) HudText.BAD else HudText.COINS).spans)
         if (unpriced > 0) add(HudSpan(" ($unpriced unpriced)", HudText.MUTED))
     })
 

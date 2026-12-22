@@ -24,7 +24,7 @@ internal object WinterIsland : Feature(
     private val frozenTreasure = toggle("frozen_treasure", "Frozen Treasure Tracker", true)
     private val winterHud = hud(
         "winter_hud", "Winter", HudBounds(x = 8f, y = 152f),
-        listOf("jyrre: 42m 10s", "frozen treasures: 120", "ice: 35.2K, 12K/h"),
+        listOf("Jyrre: 42m 10s", "Frozen Treasures: 120", "Ice: 35.2K, 12K/h"),
         onToggle = { on ->
             jyrreTimer.value = on
             frozenTreasure.value = on

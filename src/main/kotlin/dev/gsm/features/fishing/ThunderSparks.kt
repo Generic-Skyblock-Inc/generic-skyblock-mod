@@ -46,7 +46,7 @@ internal object ThunderSparks {
                 val box = AABB(at.x - HALF_SIZE, at.y + HALF_SIZE, at.z - HALF_SIZE, at.x + HALF_SIZE, at.y + 3 * HALF_SIZE, at.z + HALF_SIZE)
                 WorldRenderUtil.emitBox(this, box, color, ColorUtil.withAlpha(color, FILL_ALPHA))
                 if (camera.distanceToSqr(at) < LABEL_RANGE * LABEL_RANGE) {
-                    WorldRenderUtil.emitDistanceText(this, camera, at.x, at.y + LABEL_HEIGHT, at.z, "thunder spark", color)
+                    WorldRenderUtil.emitDistanceText(this, camera, at.x, at.y + LABEL_HEIGHT, at.z, "Thunder spark", color)
                 }
             }
         }

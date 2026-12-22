@@ -106,13 +106,13 @@ internal object BingoCardLogic {
                 add(personalLine(personal.count { it.done }, personal.size))
                 for (goal in personal) {
                     if (goal.done && !showDone) continue
-                    add(if (goal.done) goalLine(goal.name, "done", HudText.GOOD) else summaryLine(goal, tips))
+                    add(if (goal.done) goalLine(goal.name, "Done", HudText.GOOD) else summaryLine(goal, tips))
                 }
             }
             if (community.isNotEmpty()) {
                 add(COMMUNITY_LINE)
                 for (goal in community) {
-                    val top = goal.communityTop?.let { goalLine(goal.name, "top ${formatPercent(it)}%", HudText.AQUA) }
+                    val top = goal.communityTop?.let { goalLine(goal.name, "Top ${formatPercent(it)}%", HudText.AQUA) }
                         ?: summaryLine(goal, tips)
                     add(if (goal.done) HudLine(top.spans + HudSpan(", done", HudText.GOOD)) else top)
                 }
@@ -120,9 +120,9 @@ internal object BingoCardLogic {
         }
     }
 
-    val COMMUNITY_LINE = HudText.text("community", HudText.AQUA)
+    val COMMUNITY_LINE = HudText.text("Community", HudText.AQUA)
 
-    fun personalLine(done: Int, total: Int): HudLine = HudText.line("personal", "$done/$total done", HudText.progressColor(done, total))
+    fun personalLine(done: Int, total: Int): HudLine = HudText.line("Personal", "$done/$total done", HudText.progressColor(done, total))
 
     fun goalLine(name: String, value: String, color: Int): HudLine = HudText.line(" $name", value, color)
 

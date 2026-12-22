@@ -71,7 +71,7 @@ internal object DungeonRunTracker : Feature(
     private val showHud = group("HUD") { toggle("show_hud", "Run Tracker HUD", true) }
     private val display = group("HUD") {
         hud("tracker", "Dungeon Runs", HudBounds(x = -8f, y = 140f, anchor = HudAnchor.TOP_RIGHT), listOf(
-            "runs: 12 avg 06:44", "profit: 48.2M", "per hour: 21.4M", "rng meter: 3.1M", "time: 1h 32m (11m downtime)",
+            "Runs: 12 avg 06:44", "Profit: 48.2M", "Per hour: 21.4M", "RNG Meter: 3.1M", "Time: 1h 32m (11m downtime)",
         ), toggle = showHud)
     }
     private val scope = group("HUD") { dropdown("scope", "Show", listOf(SESSION, TOTAL), SESSION) }
@@ -313,9 +313,9 @@ internal object DungeonRunTracker : Feature(
             add(profitLine(formatCoins(totals.profit), totals.estimated))
             add(rateLine(totals.perHour?.let(::formatCoins)))
             if (options.countMeter && totals.meterProfit > 0) add(meterLine(formatCoins(totals.meterProfit)))
-            else if (options.countMeter && meterUnknown()) add(HudText.line("rng meter", "open the rng meter menu", HudText.MUTED))
+            else if (options.countMeter && meterUnknown()) add(HudText.line("RNG Meter", "open the rng meter menu", HudText.MUTED))
             add(timeLine(totals))
-            if (session && totals.unclaimed > 0) add(HudText.line("unclaimed", "${totals.unclaimed} runs", HudText.WARN))
+            if (session && totals.unclaimed > 0) add(HudText.line("Unclaimed", "${totals.unclaimed} runs", HudText.WARN))
         }
     }
 
@@ -333,25 +333,25 @@ internal object DungeonRunTracker : Feature(
     )
 
     private fun runsLine(runs: Int, average: String?): HudLine = HudLine(buildList {
-        addAll(HudText.line("runs", runs.toString()).spans)
+        addAll(HudText.line("Runs", runs.toString()).spans)
         average?.let { add(HudSpan(" avg $it", HudText.MUTED)) }
     })
 
     private fun profitLine(profit: String, estimated: Boolean): HudLine = HudLine(buildList {
-        addAll(HudText.line("profit", profit, HudText.COINS).spans)
+        addAll(HudText.line("Profit", profit, HudText.COINS).spans)
         if (estimated) add(HudSpan(" est", HudText.MUTED))
     })
 
     private fun rateLine(rate: String?): HudLine =
-        if (rate == null) HudText.line("per hour", "-", HudText.MUTED) else HudText.line("per hour", rate, HudText.COINS)
+        if (rate == null) HudText.line("Per hour", "-", HudText.MUTED) else HudText.line("Per hour", rate, HudText.COINS)
 
-    private fun meterLine(value: String): HudLine = HudText.line("rng meter", value, HudText.COINS)
+    private fun meterLine(value: String): HudLine = HudText.line("RNG Meter", value, HudText.COINS)
 
     private fun timeLine(totals: Totals): HudLine =
         timeLine(shortTime(totals.timeMs), totals.downtimeMs.takeIf { it > 0 }?.let(::shortTime))
 
     private fun timeLine(time: String, downtime: String?): HudLine = HudLine(buildList {
-        addAll(HudText.line("time", time).spans)
+        addAll(HudText.line("Time", time).spans)
         downtime?.let { add(HudSpan(" ($it downtime)", HudText.MUTED)) }
     })
 

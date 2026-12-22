@@ -148,8 +148,8 @@ internal object Diana : Feature(
     private val showHud = group("Tracker") { toggle("show_hud", "Diana HUD", true) }
     private val dianaHud = group("Tracker") {
         hud("diana_hud", "Diana Tracker", HudBounds(x = 8f, y = 8f), listOf(
-            "chain: 2/4", "burrows: 12", "mobs: 23", "minos inquisitor: 1 (4 since)", "griffin feather x3: 45K",
-            "minos relic x1: 1.2M", "coins: 340K", "profit: 1.6M", "per burrow: 133K",
+            "Chain: 2/4", "Burrows: 12", "Mobs: 23", "Minos Inquisitor: 1 (4 since)", "Griffin Feather x3: 45K",
+            "Minos Relic x1: 1.2M", "Coins: 340K", "Profit: 1.6M", "Per burrow: 133K",
         ), toggle = showHud)
     }
     private val trackerLines = group("Tracker") {
@@ -247,7 +247,7 @@ internal object Diana : Feature(
             }
             InteractionResult.PASS
         }
-        HudManager.registerLineHud(this, dianaHud, "diana", preview = ::previewLines, lines = ::hudLines)
+        HudManager.registerLineHud(this, dianaHud, "Diana", preview = ::previewLines, lines = ::hudLines)
     }
 
     private fun activeGuessTarget(): BlockPos? =
@@ -619,7 +619,7 @@ internal object Diana : Feature(
         val name = if (warp.name == "da") "DA" else warp.name.replaceFirstChar(Char::uppercase)
         val keyLabel = InputUtil.displayName(warpKey.value)
         return HudLine(listOf(
-            HudSpan("warp: ", HudText.LABEL),
+            HudSpan("Warp: ", HudText.LABEL),
             HudSpan(name, HudText.GOOD),
             HudSpan(" [$keyLabel]", HudText.WARN),
         ))
@@ -636,8 +636,8 @@ internal object Diana : Feature(
         return buildList {
             if (warpPrompt != null) add(warpPrompt)
             current.chain?.let { add(chainLine(it.current, it.total)) }
-            add(HudText.line("burrows", current.burrows.toString(), HudText.AQUA))
-            add(HudText.line("mobs", current.totalMobs.toString(), HudText.AQUA))
+            add(HudText.line("Burrows", current.burrows.toString(), HudText.AQUA))
+            add(HudText.line("Mobs", current.totalMobs.toString(), HudText.AQUA))
             for (creature in Creature.entries.filter(Creature::rare)) {
                 val count = current.mobs[creature] ?: 0
                 if (count == 0 && current.mobsSinceRare.isEmpty()) continue
@@ -647,34 +647,34 @@ internal object Diana : Feature(
             if (trackerLine(DianaTrackerLine.LOOT)) {
                 for ((drop, amount, value) in loot) add(lootLine(drop, amount, value))
             }
-            if (current.coins > 0) add(coinsLine("coins", current.coins.toDouble()))
-            add(coinsLine("profit", profit))
-            if (current.burrows > 0) add(coinsLine("per burrow", profit / current.burrows))
+            if (current.coins > 0) add(coinsLine("Coins", current.coins.toDouble()))
+            add(coinsLine("Profit", profit))
+            if (current.burrows > 0) add(coinsLine("Per burrow", profit / current.burrows))
         }
     }
 
     private fun previewLines(): List<HudLine> = listOf(
         chainLine(2, 4),
-        HudText.line("burrows", "12", HudText.AQUA),
-        HudText.line("mobs", "23", HudText.AQUA),
+        HudText.line("Burrows", "12", HudText.AQUA),
+        HudText.line("Mobs", "23", HudText.AQUA),
         rareMobLine(Creature.MINOS_INQUISITOR, 1, 4, ""),
         lootLine(DianaLogic.Drop.GRIFFIN_FEATHER, 3, 45_000.0),
         lootLine(DianaLogic.Drop.MINOS_RELIC, 1, 1_200_000.0),
-        coinsLine("coins", 340_000.0),
-        coinsLine("profit", 1_600_000.0),
-        coinsLine("per burrow", 133_000.0),
+        coinsLine("Coins", 340_000.0),
+        coinsLine("Profit", 1_600_000.0),
+        coinsLine("Per burrow", 133_000.0),
     )
 
-    private fun chainLine(current: Int, total: Int): HudLine = HudText.line("chain", "$current/$total", HudText.progressColor(current, total))
+    private fun chainLine(current: Int, total: Int): HudLine = HudText.line("Chain", "$current/$total", HudText.progressColor(current, total))
 
     private fun rareMobLine(creature: Creature, count: Int, since: Int, share: String): HudLine = HudLine(listOf(
-        HudSpan("${creature.displayName.lowercase()}: ", HudText.LABEL),
+        HudSpan("${creature.displayName}: ", HudText.LABEL),
         HudSpan(count.toString(), if (count > 0) HudText.GOOD else HudText.MUTED),
         HudSpan(" ($since since$share)", HudText.MUTED),
     ))
 
     private fun lootLine(drop: DianaLogic.Drop, amount: Int, value: Double?): HudLine {
-        val label = "${drop.displayName.lowercase()} x$amount"
+        val label = "${drop.displayName} x$amount"
         return if (value == null) HudText.line(label, "?", HudText.MUTED) else HudText.line(label, formatCoins(value), HudText.COINS)
     }
 

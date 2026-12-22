@@ -48,7 +48,7 @@ internal object StorageOverlay : Feature(
     "storage_overlay", "Storage Overlay", "browse ender chest pages and backpacks", Category.INVENTORY,
 ), ContainerOverlay {
     private const val MARGIN = ContainerOverlays.MARGIN
-    private const val INVENTORY_LABEL = "inventory"
+    private const val INVENTORY_LABEL = "Inventory"
     private const val PLAIN_MENU_LABEL = "Edit Backpacks"
     private const val HIDDEN_SLOT = -100_000
     private const val PLACEHOLDER_ROWS = 1
@@ -339,8 +339,8 @@ internal object StorageOverlay : Feature(
         if (current.panels.isEmpty()) {
             val message = when {
                 live == null && !storageSlotsReady(screen.menu as ChestMenu) -> "loading storage pages"
-                found == null -> "no storage pages found"
-                else -> "no matches"
+                found == null -> "No storage pages found"
+                else -> "No matches"
             }
             graphics.centeredText(font, message, width / 2, height / 2, UiTheme.muted)
         }
@@ -360,7 +360,7 @@ internal object StorageOverlay : Feature(
     }
 
     internal fun drawRenameTip(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) =
-        graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.literal("right click to rename"), mouseX, mouseY)
+        graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.literal("Right click to rename"), mouseX, mouseY)
 
     private fun contentTop(screen: AbstractContainerScreen<*>): Int =
         StorageLayout.contentTop(MARGIN, screen.height, ContainerSearch.storageBarRect(screen))

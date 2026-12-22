@@ -17,7 +17,6 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import net.minecraft.ChatFormatting
-import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
 import org.slf4j.LoggerFactory
@@ -80,7 +79,7 @@ internal object PricePaid : Feature(
         listen<TooltipEvent>(GsmMod.events) { event ->
             if (!ready) return@listen
             val price = store.price(SkyBlockItemUtil.metadata(event.stack).uuid) ?: return@listen
-            event.lines.add(Component.literal("price paid: ").withStyle(ChatFormatting.GRAY)
+            event.lines.add(Component.literal("Price paid: ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(formatCoins(price.toDouble())).withStyle(ChatFormatting.GOLD)))
         }
     }

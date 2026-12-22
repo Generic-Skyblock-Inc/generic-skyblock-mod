@@ -94,7 +94,7 @@ internal object ExperimentSolvers : Feature(
             val remembered = board.remembered(hovered.index) ?: return@listen
             event.lines.add(Component.empty())
             event.lines.add(
-                Component.literal("remembered: ").withStyle(ChatFormatting.GRAY)
+                Component.literal("Remembered: ").withStyle(ChatFormatting.GRAY)
                     .append(remembered.hoverName.copy()),
             )
             if (remembered.`is`(Items.ENCHANTED_BOOK) || stripFormatting(remembered.hoverName.string).trim() == "Enchanted Book") {

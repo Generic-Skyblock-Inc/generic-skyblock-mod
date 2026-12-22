@@ -316,7 +316,7 @@ internal object DungeonMap : Feature(
         val cy = kotlin.math.floor((player.y * DungeonMapParser.MAP_SIZE - layout.startY) / layout.spacing).toInt()
         val cell = DungeonMapCell(cx, cy)
         val room = map.rooms.firstOrNull { cell in it.cells } ?: return null
-        return identity(room)?.name ?: room.type.name.lowercase().takeIf { room.type != RoomType.NORMAL && room.type != RoomType.UNEXPLORED }
+        return identity(room)?.name ?: room.type.name.lowercase().replaceFirstChar(Char::uppercase).takeIf { room.type != RoomType.NORMAL && room.type != RoomType.UNEXPLORED }
     }
 
     private fun screenPlacement(viewportWidth: Int, viewportHeight: Int): ScreenPlacement? {
@@ -762,11 +762,11 @@ internal object DungeonMap : Feature(
     }
 
     private fun roomLabel(type: RoomType): String? = when (type) {
-        RoomType.PUZZLE -> "puzzle"
-        RoomType.TRAP -> "trap"
-        RoomType.BLOOD -> "blood"
-        RoomType.FAIRY -> "fairy"
-        RoomType.YELLOW -> "miniboss"
+        RoomType.PUZZLE -> "Puzzle"
+        RoomType.TRAP -> "Trap"
+        RoomType.BLOOD -> "Blood"
+        RoomType.FAIRY -> "Fairy"
+        RoomType.YELLOW -> "Miniboss"
         else -> null
     }
 
@@ -896,8 +896,8 @@ internal object DungeonMap : Feature(
         ))
         val team = listOf(
             MapTeammate(PREVIEW_SELF, DungeonClass.HEALER, dead = false),
-            MapTeammate("archer", DungeonClass.ARCHER, dead = false),
-            MapTeammate("mage", DungeonClass.MAGE, dead = false),
+            MapTeammate("Archer", DungeonClass.ARCHER, dead = false),
+            MapTeammate("Mage", DungeonClass.MAGE, dead = false),
         )
         return map.copy(players = DungeonMapTeam.label(map.players, team, PREVIEW_SELF).sortedBy(DungeonMapPlayer::self))
     }
@@ -928,7 +928,7 @@ internal object DungeonMap : Feature(
     private const val MIN_TEXT_SIZE = 5f
     private const val LINE_SPACING = 1.1f
     private const val NAME_SIZE = 5.5f
-    private const val PREVIEW_SELF = "you"
+    private const val PREVIEW_SELF = "You"
     private val LEAP_ITEMS = setOf("SPIRIT_LEAP", "INFINITE_SPIRIT_LEAP")
     private const val MAP_CHECK_INTERVAL = 5
     private const val PADDING = 8f

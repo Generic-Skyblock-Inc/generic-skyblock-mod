@@ -66,7 +66,7 @@ internal object KingRelics : Feature(
     private val relicHud = group("Timer & PBs") {
         hud(
             "relic_hud", "Relic Spawn", HudBounds(x = 0f, y = 64f, anchor = HudAnchor.TOP_CENTER),
-            listOf("relics spawn in 1.50s"), toggle = relicSpawnTimer,
+            listOf("Relics spawn in 1.50s"), toggle = relicSpawnTimer,
         )
     }
     private val relicPbsEnabled = group("Timer & PBs") { toggle("relic_pbs", "Track Relic Placement PBs", true) }
@@ -190,7 +190,7 @@ internal object KingRelics : Feature(
         val filled = (ratio * 10.0).roundToInt().coerceIn(0, 10)
         val bar = "[" + "|".repeat(filled) + ".".repeat(10 - filled) + "]"
         return HudLine(listOf(
-            HudSpan("relics spawn in ", HudText.LABEL),
+            HudSpan("Relics spawn in ", HudText.LABEL),
             HudSpan(tickSeconds(ticks), HudText.AQUA),
             HudSpan(" $bar", HudText.MUTED),
         ))

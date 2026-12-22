@@ -50,7 +50,7 @@ internal object SpidersDen : Feature(
     }
     private val denHud = group("HUD") {
         hud("spiders_den_hud", "Spider's Den", HudBounds(x = 8f, y = 8f),
-            listOf("relics: 12/28", "arachne callings: 2/4", "[Lv500] Arachne 17.6M/20M❤"), toggle = showHud) {
+            listOf("Relics: 12/28", "Arachne Callings: 2/4", "[Lv500] Arachne 17.6M/20M❤"), toggle = showHud) {
             relicWaypoints.value || arachneAltar.value
         }
     }
@@ -155,7 +155,7 @@ internal object SpidersDen : Feature(
                 when {
                     altar.spawned -> Unit
                     callings != null -> add(callingsLine(callings))
-                    else -> add(HudText.line("arachne", "awakening", HudText.WARN))
+                    else -> add(HudText.line("Arachne", "Awakening", HudText.WARN))
                 }
             }
             arachneHealth?.let { add(arachneHealthLine(it)) }
@@ -166,10 +166,10 @@ internal object SpidersDen : Feature(
         listOf(relicsLine(12, 28), callingsLine(2), arachneHealthLine("[Lv500] Arachne 17.6M/20M❤"))
 
     private fun relicsLine(found: Int, total: Int): HudLine =
-        HudText.line("relics", "$found/$total", HudText.progressColor(found, total))
+        HudText.line("Relics", "$found/$total", HudText.progressColor(found, total))
 
     private fun callingsLine(callings: Int): HudLine =
-        HudText.line("arachne callings", "$callings/$ARACHNE_CALLINGS", HudText.progressColor(callings, ARACHNE_CALLINGS))
+        HudText.line("Arachne Callings", "$callings/$ARACHNE_CALLINGS", HudText.progressColor(callings, ARACHNE_CALLINGS))
 
     private fun arachneHealthLine(nameplate: String): HudLine = HudText.text(nameplate, HudText.BAD)
 

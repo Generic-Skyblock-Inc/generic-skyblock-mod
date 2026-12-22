@@ -455,7 +455,7 @@ internal class ChatTabsEditorScreen(
         val resetHover = draw.hovered(resetBtn)
         draw.outlined(resetBtn, if (resetHover) UiTheme.hover else UiTheme.raised, if (resetHover) UiTheme.edge else UiTheme.outline)
         draw.icon(UiIcon.RESET, resetBtn.cx, resetBtn.cy, if (resetHover) UiTheme.text else UiTheme.secondary, 13f)
-        if (resetHover) tooltip = "reset to default tabs"
+        if (resetHover) tooltip = "Reset to default tabs"
         leftHits += Hit(resetBtn) { _, _ -> resetToDefaults() }
 
         val listTop = headY + 34f
@@ -517,7 +517,7 @@ internal class ChatTabsEditorScreen(
         val eyeBox = UiRect(rightEdge - btnSize, btnY, btnSize, btnSize)
         if (draw.hovered(eyeBox)) draw.fill(eyeBox, UiTheme.pressed, 4f)
         draw.icon(if (tab.enabled) UiIcon.EYE else UiIcon.EYE_OFF, eyeBox.cx, eyeBox.cy, if (tab.enabled) UiTheme.secondary else UiTheme.muted, 12f)
-        if (draw.hovered(eyeBox)) tooltip = if (tab.enabled) "hide tab" else "show tab"
+        if (draw.hovered(eyeBox)) tooltip = if (tab.enabled) "Hide tab" else "Show tab"
         leftListHit(eyeBox) { toggleTabEnabled(index) }
         rightEdge = eyeBox.x - 4f
 
@@ -565,7 +565,7 @@ internal class ChatTabsEditorScreen(
             if (width >= 340f) {
                 val nameW = (width * 0.44f).coerceIn(130f, 240f)
                 val nameBox = UiRect(left, y, nameW, 28f)
-                nameInput.draw(draw, nameBox, placeholder = "tab name")
+                nameInput.draw(draw, nameBox, placeholder = "Tab name")
                 rightListHit(nameBox) { x, _ -> focusField(Field.NAME, x, nameBox) }
 
                 val visX = nameBox.right + 12f
@@ -581,7 +581,7 @@ internal class ChatTabsEditorScreen(
                 y += 32f
             } else {
                 val nameBox = UiRect(left, y, width, 28f)
-                nameInput.draw(draw, nameBox, placeholder = "tab name")
+                nameInput.draw(draw, nameBox, placeholder = "Tab name")
                 rightListHit(nameBox) { x, _ -> focusField(Field.NAME, x, nameBox) }
                 y += 32f
                 val half = ((width - 8f) / 2f).coerceAtLeast(0f)
@@ -624,7 +624,7 @@ internal class ChatTabsEditorScreen(
                 val addBtnW = 58f
                 val playerBox = UiRect(left, y, (width - addBtnW - 6f).coerceAtLeast(100f), 28f)
                 val addPlayerBtn = UiRect(playerBox.right + 6f, y, addBtnW, 28f)
-                playerInput.draw(draw, playerBox, placeholder = "add player (comma separated)")
+                playerInput.draw(draw, playerBox, placeholder = "Add player (comma separated)")
                 rightListHit(playerBox) { x, _ -> focusField(Field.PLAYER, x, playerBox) }
                 draw.button(addPlayerBtn, "Add")
                 rightListHit(addPlayerBtn) { _, _ -> addTypedPlayers() }
@@ -715,8 +715,8 @@ internal class ChatTabsEditorScreen(
             val uiIcon = icon.toUiIcon()
             val color = if (selected) (tab.accentColor ?: UiTheme.accent) else if (hovered) UiTheme.text else UiTheme.secondary
             if (uiIcon != null) draw.icon(uiIcon, box.cx, box.cy, color, 14f)
-            else draw.centered("—", box, color, UiTheme.smallSize)
-            if (hovered) tooltip = icon.label.lowercase()
+            else draw.centered("-", box, color, UiTheme.smallSize)
+            if (hovered) tooltip = icon.label
             rightListHit(box) { _, _ -> updateSelected { it.copy(icon = icon) } }
         }
         val rows = ceil(icons.size / cols.toFloat()).toInt()

@@ -186,7 +186,7 @@ internal class DanceRoomProgress {
     }
 
     fun lines(instructions: List<String>, shown: Int): List<HudLine> {
-        if (step >= instructions.size) return listOf(HudText.line("Dance", "done", HudText.GOOD))
+        if (step >= instructions.size) return listOf(HudText.line("Dance", "Done", HudText.GOOD))
         return instructions.drop(step).take(shown.coerceIn(1, Step.entries.size)).mapIndexed { index, instruction ->
             stepLine(Step.entries[index], RiftLogic.DanceRoom.describe(instruction))
         }

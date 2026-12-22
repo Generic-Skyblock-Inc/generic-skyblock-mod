@@ -24,21 +24,20 @@ import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.item.Items
-import java.util.Locale
 
 @GsmFeature
 internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in your quiver", Category.HUD) {
     private val showHud = group("HUDs") { toggle("show_hud", "Quiver HUD", true) }
     private val display = group("HUDs") {
         hud("hud", "Quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
-            listOf("quiver: flint arrow x1,234"), toggle = showHud)
+            listOf("Quiver: Flint Arrow x1,234"), toggle = showHud)
     }
     private val showPoison = group("HUDs") {
         toggle("arrow_poison", "Arrow Poison HUD", true).describedAs("toxic and twilight poison in your inventory")
     }
     private val poisonDisplay = group("HUDs") {
         hud("poison_hud", "Arrow Poison", HudBounds(x = 0f, y = -92f, anchor = HudAnchor.BOTTOM_CENTER),
-            listOf("toxic poison x64", "twilight poison x32"), toggle = showPoison)
+            listOf("Toxic Poison x64", "Twilight Poison x32"), toggle = showPoison)
     }
     private val onlyWithBow = group("HUDs") { toggle("only_with_bow", "Only While Holding a Bow", true) }
     private val noArrowsAlert = group("Alerts") { toggle("no_arrows_alert", "No Arrows Alert", true) }
@@ -148,8 +147,8 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     private fun holdingBow(): Boolean = Minecraft.getInstance().player?.mainHandItem?.`is`(Items.BOW) == true
 
     private fun line(contents: QuiverContents) = HudLine(listOf(
-        HudSpan("quiver: ", HudText.LABEL),
-        HudSpan(contents.arrow.lowercase(Locale.ROOT), HudText.VALUE),
+        HudSpan("Quiver: ", HudText.LABEL),
+        HudSpan(contents.arrow, HudText.VALUE),
         HudSpan(" x${formatInteger(contents.count)}", countColor(contents.count)),
     ))
 
@@ -169,8 +168,8 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
 internal data class QuiverContents(val arrow: String, val count: Int)
 
 internal enum class ArrowPoison(val id: String, val label: String, val color: Int) {
-    TOXIC("TOXIC_ARROW_POISON", "toxic poison", HudText.GREEN),
-    TWILIGHT("TWILIGHT_ARROW_POISON", "twilight poison", 0xFFFF55FF.toInt());
+    TOXIC("TOXIC_ARROW_POISON", "Toxic Poison", HudText.GREEN),
+    TWILIGHT("TWILIGHT_ARROW_POISON", "Twilight Poison", 0xFFFF55FF.toInt());
 
     companion object {
         private val byId = entries.associateBy { it.id }

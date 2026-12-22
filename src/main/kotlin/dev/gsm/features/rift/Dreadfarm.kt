@@ -45,7 +45,7 @@ internal object Dreadfarm : Feature(
     private data class VoltView(val entity: LivingEntity, val state: VoltMood.State)
 
     private val logger = LoggerFactory.getLogger("GSM Dreadfarm")
-    private val particleTap = ParticlePacketTap(logger, "wilted berberis")
+    private val particleTap = ParticlePacketTap(logger, "Wilted Berberis")
     private val berberisTracker = BerberisTracker()
     private val voltCharges = VoltCharges()
     private val agaricus = AgaricusCap()
@@ -155,7 +155,7 @@ internal object Dreadfarm : Feature(
                 val box = AABB(x - 0.4, spot.groundY - 0.1, z - 0.4, x + 0.4, spot.groundY + 0.9, z + 0.4)
                 val color = if (spot.settled) BERBERIS_COLOR else MOVING_COLOR
                 WorldRenderUtil.emitBox(this, box, color, ColorUtil.withAlpha(color, 0x50))
-                if (spot.settled) WorldRenderUtil.emitDistanceText(this, camera, x, spot.groundY + 1.4, z, "wilted berberis", color)
+                if (spot.settled) WorldRenderUtil.emitDistanceText(this, camera, x, spot.groundY + 1.4, z, "Wilted Berberis", color)
             }
             for ((entity, state) in voltViews) {
                 if (!entity.isAlive) continue

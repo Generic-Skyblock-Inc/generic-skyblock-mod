@@ -14,11 +14,11 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.player.LocalPlayer
@@ -34,7 +34,7 @@ internal object FishingBait : Feature(
     private val changeWarning = toggle("bait_change_warning", "Bait Change Warning", true)
     private val display = hud(
         "bait_hud", "Bait", HudBounds(x = -8f, y = 142f, anchor = HudAnchor.TOP_RIGHT),
-        listOf("bait: Carrot Bait x412"), toggle = currentBait,
+        listOf("Bait: Carrot Bait x412"), toggle = currentBait,
     )
 
     private val bait = BaitWatch()
@@ -66,8 +66,7 @@ internal object FishingBait : Feature(
         val hook = player.fishing?.takeIf { it.isAlive }
         val cast = casts.update(hook?.id, null, now).cast
         if (cast && noBaitWarning.value && bait.cast(now) != null) {
-            ClientFeedback.sendTitle("No bait", "", ChatFormatting.RED)
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+            PopupManager.banner("No bait", accentColor = HudText.BAD, sound = SoundEvents.NOTE_BLOCK_BASS.value())
             ClientFeedback.sendClientMessage("youre not using any bait")
         }
     }
@@ -90,19 +89,18 @@ internal object FishingBait : Feature(
         if (!enabled) return
         val warning = bait.observe(holdingRod, current, now) as? BaitWatch.Warning.Changed ?: return
         if (!changeWarning.value) return
-        ClientFeedback.sendTitle("Bait changed", warning.to, ChatFormatting.YELLOW)
-        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+        PopupManager.banner("Bait changed", warning.to, HudText.WARN, sound = SoundEvents.NOTE_BLOCK_BASS.value())
         ClientFeedback.sendClientMessage("bait changed: ${warning.from} -> ${warning.to}")
     }
 
     private fun lines(): List<HudLine> {
         if (!currentBait.value || !GsmMod.skyBlock.inSkyBlock || !bait.knowsBait(nowMs())) return emptyList()
-        val current = bait.current ?: return listOf(HudText.line("bait", "none", HudText.BAD))
+        val current = bait.current ?: return listOf(HudText.line("Bait", "None", HudText.BAD))
         return listOf(baitLine(current.name, current.remaining))
     }
 
     private fun baitLine(name: String, remaining: Int): HudLine =
-        HudLine(HudText.line("bait", name, HudText.GOOD).spans + HudSpan(" x${formatInteger(remaining)}", HudText.MUTED))
+        HudLine(HudText.line("Bait", name, HudText.GOOD).spans + HudSpan(" x${formatInteger(remaining)}", HudText.MUTED))
 
     private fun clear() {
         bait.clear()

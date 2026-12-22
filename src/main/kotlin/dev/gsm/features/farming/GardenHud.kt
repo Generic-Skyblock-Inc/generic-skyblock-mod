@@ -23,13 +23,12 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
-import dev.gsm.util.ClientFeedback
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDecimal
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.sounds.SoundEvents
@@ -183,8 +182,7 @@ internal object GardenHud : Feature(
         val current = FarmingSpeed.walkSpeed(player)
         val optimal = crop?.let(::optimalSpeed)
         if (!wrongSpeed.check(crop, current, optimal, blocks.farming(now, crop), now)) return
-        ClientFeedback.sendTitle("Wrong speed", "$current (optimal $optimal)", ChatFormatting.RED)
-        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+        PopupManager.banner("Wrong speed", "$current (optimal $optimal)", HudText.BAD, sound = SoundEvents.NOTE_BLOCK_BASS.value())
     }
 
     private fun optimalSpeed(crop: Crop): Int {

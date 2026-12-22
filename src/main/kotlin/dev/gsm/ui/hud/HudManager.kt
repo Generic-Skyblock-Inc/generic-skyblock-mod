@@ -13,6 +13,7 @@ import dev.gsm.features.settings.GsmSettings
 import dev.gsm.features.inventory.StorageOverlay
 import dev.gsm.ui.skija.SkijaNatives
 import dev.gsm.ui.skija.UiFont
+import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
@@ -75,7 +76,7 @@ internal class HudTextMeasurementCache {
             val y = (HudText.PADDING + index * HudText.LINE_HEIGHT).toFloat()
             for (span in line.spans) {
                 val text = style.component(span.text)
-                rawSpans += index to MeasuredHudSpan(text, x, y, span.color)
+                rawSpans += index to MeasuredHudSpan(text, x, y, UiTheme.readable(span.color))
                 x += widthOf(text)
             }
             val lineWidth = x - HudText.PADDING

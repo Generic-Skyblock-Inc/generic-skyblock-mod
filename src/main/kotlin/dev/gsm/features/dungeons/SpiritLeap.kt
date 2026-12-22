@@ -41,12 +41,12 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 internal fun leapDetail(entry: LeapTarget, opener: String?, compact: Boolean): String {
-    val role = entry.dungeonClass?.name?.lowercase() ?: "unknown class"
+    val role = entry.dungeonClass?.name?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Unknown class"
     return when (entry.status) {
-        LeapStatus.DEAD -> "dead"
-        LeapStatus.UNAVAILABLE -> "unavailable"
+        LeapStatus.DEAD -> "Dead"
+        LeapStatus.UNAVAILABLE -> "Unavailable"
         LeapStatus.READY -> when {
-            entry.name.equals(opener, ignoreCase = true) -> if (compact) "opened door" else "$role, opened door"
+            entry.name.equals(opener, ignoreCase = true) -> if (compact) "Opened door" else "$role, opened door"
             compact -> ""
             else -> role
         }
@@ -60,7 +60,6 @@ internal object SpiritLeap : Feature(
 ), ContainerOverlay {
     private const val UNAVAILABLE_COLOR = 0xA15757
     private const val UNAVAILABLE_TINT = 0x90000000.toInt()
-    private const val STRIPE_WIDTH = 3
     private const val BADGE_SIZE = 12
 
     private val announce = toggle("party_chat", "Announce in Party Chat")
@@ -222,7 +221,7 @@ internal object SpiritLeap : Feature(
         ContainerOverlays.drawBackdrop(graphics, screen)
         val targets = sortedTargets(screen)
         if (targets.isEmpty()) {
-            graphics.centeredText(Minecraft.getInstance().font, "no teammates", screen.width / 2, screen.height / 2, UiTheme.muted)
+            graphics.centeredText(Minecraft.getInstance().font, "No teammates", screen.width / 2, screen.height / 2, UiTheme.muted)
             return
         }
         val board = board(screen, targets.size)
@@ -249,10 +248,9 @@ internal object SpiritLeap : Feature(
         val right = tile.x + tile.width
         val bottom = tile.y + tile.height
         graphics.roundedFill(tile.x, tile.y, right, bottom, if (hovered && entry.canLeap) UiTheme.hover else UiTheme.raised)
-        graphics.roundedFill(tile.x, tile.y, tile.x + STRIPE_WIDTH, bottom, classColor)
         graphics.roundedOutline(tile.x, tile.y, tile.width, tile.height, if (hovered && entry.canLeap) classColor else UiTheme.outline)
 
-        val headX = tile.x + STRIPE_WIDTH + 5
+        val headX = tile.x + 7
         val headY = tile.y + (tile.height - 16) / 2
         if (!head.isEmpty) graphics.item(head, headX, headY)
 

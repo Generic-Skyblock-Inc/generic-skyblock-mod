@@ -42,7 +42,7 @@ internal object SlayerCarry : Feature(
 ) {
     private val carryHud = group("HUD") {
         hud("carry_hud", "Carries", HudBounds(x = -8f, y = 124f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("steve: 3/5, 32.1s avg, paid 1.5M/2.5M", "alex: 2 kills, 41.0s avg", "last: steve 28.4s"))
+            listOf("Steve: 3/5, 32.1s avg, paid 1.5M/2.5M", "Alex: 2 kills, 41.0s avg", "Last: Steve 28.4s"))
     }
     private val countStrangers = toggle("count_strangers", "Count Bosses of People Not on the List", true)
     private val tradePayments = toggle("trade_payments", "Add Traded Coins as Payment", true)
@@ -67,7 +67,7 @@ internal object SlayerCarry : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(it.plain) }
         GsmMod.events.subscribe<WorldChangeEvent> { leaveWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { leaveWorld() }
-        HudManager.registerLineHud(this, carryHud, "carries", preview = ::previewLines) {
+        HudManager.registerLineHud(this, carryHud, "Carries", preview = ::previewLines) {
             if (!GsmMod.skyBlock.inSkyBlock) emptyList() else loadedBook()?.let(SlayerCarryLogic::lines).orEmpty()
         }
     }
@@ -75,9 +75,9 @@ internal object SlayerCarry : Feature(
     override fun onDisable() = leaveWorld()
 
     private fun previewLines(): List<HudLine> = listOf(
-        SlayerCarryLogic.clientLine("steve", 3, 5, "32.1s", SlayerCarryLogic.Payment("1.5M/2.5M", paidInFull = false)),
-        SlayerCarryLogic.strangerLine("alex", 2, "41.0s"),
-        SlayerCarryLogic.lastKillLine("steve", "28.4s"),
+        SlayerCarryLogic.clientLine("Steve", 3, 5, "32.1s", SlayerCarryLogic.Payment("1.5M/2.5M", paidInFull = false)),
+        SlayerCarryLogic.strangerLine("Alex", 2, "41.0s"),
+        SlayerCarryLogic.lastKillLine("Steve", "28.4s"),
     )
 
     private fun leaveWorld() {

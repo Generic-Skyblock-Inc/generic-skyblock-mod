@@ -258,7 +258,7 @@ internal object ChocolateFactory : Feature(
         val selected = ChocolateFactoryStatsLogic.Line.entries.filter { it.label in shownLines.value }.toSet()
         val lines = ChocolateFactoryStatsLogic.lines(current, System.currentTimeMillis(), selected, HoppityEggLocations.hitmanSlotCosts())
         if (lines.isEmpty()) return
-        event.drawSidePanel(listOf(Component.literal("chocolate factory").withColor(HudText.AQUA and 0xFFFFFF)) + lines.map(HudLine::component))
+        event.drawSidePanel(listOf(Component.literal("Chocolate Factory").withColor(HudText.AQUA and 0xFFFFFF)) + lines.map(HudLine::component))
     }
 
     private fun renderShop(event: ContainerRenderEvent) {
@@ -293,7 +293,7 @@ internal object ChocolateFactory : Feature(
         }
         val best = offers.sortedByDescending { it.coinsPerMillion }.take(rows)
         if (best.isEmpty()) return emptyList()
-        return listOf(Component.literal("coins per 1m chocolate").withColor(HudText.AQUA and 0xFFFFFF)) + best.map { offer ->
+        return listOf(Component.literal("Coins per 1M chocolate").withColor(HudText.AQUA and 0xFFFFFF)) + best.map { offer ->
             val color = if (offer.coinsPerMillion > 0) HudText.WHITE else HudText.RED
             Component.literal("${offer.name}: ${formatCoins(offer.coinsPerMillion)}").withColor(color and 0xFFFFFF)
         }

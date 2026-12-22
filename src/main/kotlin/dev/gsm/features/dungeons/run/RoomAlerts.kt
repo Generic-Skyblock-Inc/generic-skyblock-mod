@@ -121,8 +121,8 @@ internal class RareRoomAlerts {
 
 internal object RoomInfoLines {
     fun lines(roomName: String?, found: Int?, total: Int?): List<HudLine> = buildList {
-        if (roomName != null) add(HudText.text(roomName.lowercase(), HudText.AQUA))
-        if (found != null && total != null && total > 0) add(HudText.line("secrets", "$found/$total", HudText.progressColor(found, total)))
+        if (roomName != null) add(HudText.text(roomName, HudText.AQUA))
+        if (found != null && total != null && total > 0) add(HudText.line("Secrets", "$found/$total", HudText.progressColor(found, total)))
     }
 }
 

@@ -186,7 +186,7 @@ internal class WaypointsScreen(
                 val nameRight = if (count > 0) draw.textRight(count.toString(), row.right - 10f, row.cy, UiTheme.muted, UiTheme.smallSize) - 8f else row.right - 10f
                 if (mode == here) draw.circle(row.x + 9f, row.cy, 2.5f, UiTheme.accent)
                 draw.text(IslandModes.displayName(mode), row.x + 18f, row.cy, color, maxWidth = nameRight - row.x - 18f, strong = selected)
-                if (mode == here && draw.hovered(row)) tooltip = "you are here"
+                if (mode == here && draw.hovered(row)) tooltip = "You are here"
                 press(row, islandViewport) { select(mode) }
             }
         }
@@ -235,7 +235,7 @@ internal class WaypointsScreen(
     private fun drawToolbar(draw: UiDraw, toolbar: UiRect, groups: List<WaypointGroup>) {
         var right = toolbar.right
         val copyAll = button(draw, "Copy All", right, toolbar.cy)
-        if (draw.hovered(copyAll)) tooltip = "copies every group on this island as ${format.id}"
+        if (draw.hovered(copyAll)) tooltip = "Copies every group on this island as ${format.id}"
         press(copyAll) { copy(host.library.on(island)) }
         right = copyAll.x - GAP
 
@@ -245,13 +245,13 @@ internal class WaypointsScreen(
         draw.face(formatTrigger, formatMenu != null)
         draw.text(formatLabel, formatTrigger.x + 10f, formatTrigger.cy, UiTheme.secondary, maxWidth = formatTrigger.w - 30f)
         draw.chevron(formatTrigger.right - 13f, formatTrigger.cy, Direction.DOWN)
-        if (draw.hovered(formatTrigger)) tooltip = "format used when copying"
+        if (draw.hovered(formatTrigger)) tooltip = "Format used when copying"
         formatAnchor = formatTrigger
         press(formatTrigger, action = ::toggleFormatMenu)
         right = formatTrigger.x - GAP
 
         val import = button(draw, "Import from Clipboard", right, toolbar.cy)
-        if (draw.hovered(import)) tooltip = "takes skyblocker, skytils, firmament and coleweight waypoints, ctrl v works too"
+        if (draw.hovered(import)) tooltip = "Takes skyblocker, skytils, firmament and coleweight waypoints, ctrl v works too"
         press(import, action = ::importClipboard)
         right = import.x - GAP
 
@@ -283,23 +283,23 @@ internal class WaypointsScreen(
         val position = UiAnim.approach(toggles[key] ?: target, target, seconds)
         toggles[key] = position
         draw.toggle(toggleBox, position)
-        if (draw.hovered(toggleBox)) tooltip = if (group.enabled) "shown in the world" else "hidden"
+        if (draw.hovered(toggleBox)) tooltip = if (group.enabled) "Shown in the world" else "Hidden"
         press(toggleBox, groupViewport) { change(key) { it.copy(enabled = !it.enabled) } }
 
         val swatch = UiRect(toggleBox.right + 10f, head.cy - 9f, 18f, 18f)
         val editingColor = colorEdit?.takeIf { it.group == key && it.point == null }
         draw.swatch(swatch, (editingColor?.setting?.value ?: group.color) or OPAQUE)
         if (editingColor != null) colorAnchor = swatch.copy(w = COLOR_POPUP_WIDTH)
-        if (draw.hovered(swatch)) tooltip = "group color"
+        if (draw.hovered(swatch)) tooltip = "Group color"
         press(swatch, groupViewport) { toggleColorPicker(key, null) }
 
         val delete = UiRect(head.right - 8f - ICON_BUTTON, head.cy - ICON_BUTTON / 2, ICON_BUTTON, ICON_BUTTON)
         draw.close(delete)
-        if (draw.hovered(delete)) tooltip = "delete group"
+        if (draw.hovered(delete)) tooltip = "Delete group"
         press(delete, groupViewport) { deleteGroup(key) }
 
         val copy = button(draw, "Copy", delete.x - GAP, head.cy, SMALL_BUTTON)
-        if (draw.hovered(copy)) tooltip = "copies this group as ${format.id}"
+        if (draw.hovered(copy)) tooltip = "Copies this group as ${format.id}"
         press(copy, groupViewport) { group(key)?.let { copy(listOf(it)) } }
 
         val routeWidth = SkijaFonts.measureWidth("Route", UiTheme.smallSize) + 30f
@@ -307,7 +307,7 @@ internal class WaypointsScreen(
         draw.rowHover(route)
         draw.checkbox(UiRect(route.x + 5f, route.cy - 7f, 14f, 14f), group.ordered)
         draw.text("Route", route.x + 24f, route.cy, if (group.ordered) UiTheme.text else UiTheme.secondary, UiTheme.smallSize)
-        if (draw.hovered(route)) tooltip = "shows one waypoint at a time, in order"
+        if (draw.hovered(route)) tooltip = "Shows one waypoint at a time, in order"
         press(route, groupViewport) { change(key) { it.copy(ordered = !it.ordered) } }
 
         val countRight = route.x - 10f
@@ -334,7 +334,7 @@ internal class WaypointsScreen(
             val allShown = shownCount == group.waypoints.size
             val all = columns.shown.copy(y = labelY - CHECKBOX / 2)
             draw.checkbox(all, allShown)
-            if (draw.hovered(all)) tooltip = if (allShown) "turn all off" else "turn all on"
+            if (draw.hovered(all)) tooltip = if (allShown) "Turn all off" else "Turn all on"
             press(all, groupViewport) { change(key) { it.withEveryPoint(!allShown) } }
         }
         val rowsTop = inner.y + 6f + COLUMN_HEAD + 2f
@@ -347,7 +347,7 @@ internal class WaypointsScreen(
         val addY = rowsTop + group.waypoints.size * (POINT_ROW + POINT_GAP) + 2f
         val standingHere = host.island == group.island && host.position != null
         val add = button(draw, if (standingHere) "Add My Position" else "Add Waypoint", 0f, addY + SMALL_BUTTON / 2, SMALL_BUTTON, left = inner.x)
-        if (draw.hovered(add) && !standingHere) tooltip = "adds a waypoint to fill in, go to this island to add where you stand"
+        if (draw.hovered(add) && !standingHere) tooltip = "Adds a waypoint to fill in, go to this island to add where you stand"
         press(add, groupViewport) { addPoint(key) }
     }
 
@@ -359,7 +359,7 @@ internal class WaypointsScreen(
         val clear = button(draw, "Clear", head.right - CARD_PAD, head.cy, SMALL_BUTTON)
         press(clear, groupViewport, action = ::clearTemporary)
         val save = button(draw, "Save as Group", clear.x - GAP, head.cy, SMALL_BUTTON)
-        if (draw.hovered(save)) tooltip = "keeps these waypoints as a saved group"
+        if (draw.hovered(save)) tooltip = "Keeps these waypoints as a saved group"
         press(save, groupViewport, action = ::saveTemporary)
 
         val titleX = head.x + CARD_PAD + 4f
@@ -393,7 +393,7 @@ internal class WaypointsScreen(
 
     private fun drawPoint(draw: UiDraw, key: GroupKey, group: WaypointGroup, index: Int, point: SavedWaypoint, boxes: PointBoxes) {
         draw.checkbox(boxes.shown, point.enabled)
-        if (draw.hovered(boxes.shown)) tooltip = if (point.enabled) "shown in the world" else "hidden"
+        if (draw.hovered(boxes.shown)) tooltip = if (point.enabled) "Shown in the world" else "Hidden"
         press(boxes.shown, groupViewport) { changePoint(key, index) { it.copy(enabled = !it.enabled) } }
 
         val dimmed = !point.enabled && editing?.field !in pointFields(key, index)
@@ -408,8 +408,8 @@ internal class WaypointsScreen(
             drawField(draw, Radius(key, index), boxes.radius, radiusText(point), "none", mono = true)
             draw.checkbox(boxes.label, point.showLabel)
         }
-        if (draw.hovered(boxes.radius)) tooltip = "ring around the point in blocks, marks an area"
-        if (draw.hovered(boxes.label)) tooltip = "shows the name in the world"
+        if (draw.hovered(boxes.radius)) tooltip = "Ring around the point in blocks, marks an area"
+        if (draw.hovered(boxes.label)) tooltip = "Shows the name in the world"
         press(boxes.label, groupViewport) { changePoint(key, index) { it.copy(showLabel = !it.showLabel) } }
         if (group.ordered) {
             moveButton(draw, boxes.up, Direction.UP, index > 0) { change(key) { it.withPointMoved(index, index - 1) } }
@@ -423,7 +423,7 @@ internal class WaypointsScreen(
         val editingColor = colorEdit?.takeIf { it.group == key && it.point == index }
         draw.swatch(box, (editingColor?.setting?.value ?: group.colorOf(point)) or OPAQUE)
         if (editingColor != null) colorAnchor = box.copy(w = COLOR_POPUP_WIDTH)
-        if (draw.hovered(box)) tooltip = if (point.color == null) "uses the group color" else "own color, right click for the group color"
+        if (draw.hovered(box)) tooltip = if (point.color == null) "Uses the group color" else "Own color, right click for the group color"
         press(box, groupViewport, rightClick = { changePoint(key, index) { it.copy(color = null) } }) { toggleColorPicker(key, index) }
     }
 
@@ -435,7 +435,7 @@ internal class WaypointsScreen(
         val over = draw.hovered(box)
         if (over) draw.fill(box, if (draw.pressed) UiTheme.pressed else UiTheme.selected, UiTheme.controlRadius)
         draw.chevron(box.cx, box.cy, direction, if (over) UiTheme.text else UiTheme.secondary)
-        if (over) tooltip = if (direction == Direction.UP) "earlier in the route" else "later in the route"
+        if (over) tooltip = if (direction == Direction.UP) "Earlier in the route" else "Later in the route"
         press(box, groupViewport, action = move)
     }
 

@@ -158,7 +158,7 @@ internal class ItemListPanel(
         if (index == null || catalog == null) {
             visible = emptyList()
             pageEntries = null
-            drawStatus(graphics, current, if (buildFailed) "could not build item list" else "loading items")
+            drawStatus(graphics, current, if (buildFailed) "Could not build item list" else "Loading items")
             if (showSearch) drawSearch(graphics, current, 0)
             return
         }
@@ -194,7 +194,7 @@ internal class ItemListPanel(
             if (cell % current.columns == 0) graphics.nextStratum()
             graphics.item(RepoItemStacks.stack(index, entry.item.id), current.cellX(cell) + 1, current.cellY(cell) + 1)
         }
-        if (visible.isEmpty()) drawStatus(graphics, current, if (index.items.isEmpty()) "repo is empty" else "no matching items")
+        if (visible.isEmpty()) drawStatus(graphics, current, if (index.items.isEmpty()) "Repo is empty" else "No matching items")
         if (showSearch) drawSearch(graphics, current, entries.size)
         if (menuLayout != null) drawFilterMenu(graphics, menuLayout, mouseX, mouseY)
         hoveredId?.let { graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, it) + ItemList.actionHint(), mouseX, mouseY) }
@@ -367,13 +367,13 @@ internal class ItemListPanel(
             val label = when (control) {
                 PanelControl.PREVIOUS -> "<"
                 PanelControl.NEXT -> ">"
-                PanelControl.SORT -> if (bounds.width >= font.width("sort") + 2) "sort" else "s"
+                PanelControl.SORT -> if (bounds.width >= font.width("Sort") + 2) "Sort" else "S"
                 PanelControl.FILTER -> when {
-                    bounds.width >= font.width("filter") + 2 -> "filter"
-                    bounds.width >= font.width("flt") + 2 -> "flt"
-                    else -> "f"
+                    bounds.width >= font.width("Filter") + 2 -> "Filter"
+                    bounds.width >= font.width("Flt") + 2 -> "Flt"
+                    else -> "F"
                 }
-                PanelControl.FAV -> if (bounds.width >= font.width("fav") + 2) "fav" else "*"
+                PanelControl.FAV -> if (bounds.width >= font.width("Fav") + 2) "Fav" else "*"
             }
             val selected = (control == PanelControl.FAV && onlyFavourites) ||
                 (control == PanelControl.FILTER && (filter.active || filterMenuOpen))
@@ -383,14 +383,14 @@ internal class ItemListPanel(
                 if (available) UiTheme.text else UiTheme.muted, false)
             if (hovered) {
                 val hint = when (control) {
-                    PanelControl.SORT -> listOf("sort: ${sort().label}, ${sort().orderLabel(reversed())}", "right click to reverse")
+                    PanelControl.SORT -> listOf("Sort: ${sort().label}, ${sort().orderLabel(reversed())}", "Right click to reverse")
                     PanelControl.FILTER -> listOf(
-                        "filter: ${filter.summary()}",
-                        "right click to clear",
+                        "Filter: ${filter.summary()}",
+                        "Right click to clear",
                         "@rarity  #lore  stat:name  type:kind",
                     )
-                    PanelControl.FAV -> listOf("favourites only: ${if (onlyFavourites) "on" else "off"}")
-                    else -> listOf("page $pageLabel")
+                    PanelControl.FAV -> listOf("Favourites only: ${if (onlyFavourites) "on" else "off"}")
+                    else -> listOf("Page $pageLabel")
                 }
                 graphics.setComponentTooltipForNextFrame(font, hint.map(Component::literal), mouseX, mouseY)
             }

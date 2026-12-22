@@ -247,7 +247,7 @@ internal object MuseumOverlay : Feature(
         }
 
     private fun render(inputs: Inputs): List<Row> {
-        val header = Row(Component.literal("museum").withStyle(ChatFormatting.GOLD))
+        val header = Row(Component.literal("Museum").withStyle(ChatFormatting.GOLD))
         val data = when (val state = inputs.load) {
             null, is Load.Loading -> return listOf(header, gray("loading catalog"))
             is Load.Failed -> return listOf(header, Row(Component.literal(state.reason).withStyle(ChatFormatting.RED)))
@@ -263,15 +263,15 @@ internal object MuseumOverlay : Feature(
             add(Row(header.name.copy().append(Component.literal(" ${summary.missing} missing").withStyle(ChatFormatting.GRAY))))
             if (!data.syncedFromApi && donated.isEmpty()) add(gray("browse museum pages to sync"))
             if (summary.owned.isNotEmpty()) {
-                add(Row(Component.literal("undonated items owned").withStyle(ChatFormatting.GREEN)))
+                add(Row(Component.literal("Undonated items owned").withStyle(ChatFormatting.GREEN)))
                 summary.owned.forEach { add(pickLine(it)) }
             }
             if (summary.cheapest.isNotEmpty()) {
-                add(Row(Component.literal("cheapest missing").withStyle(ChatFormatting.YELLOW)))
+                add(Row(Component.literal("Cheapest missing").withStyle(ChatFormatting.YELLOW)))
                 summary.cheapest.forEach { add(pickLine(it)) }
             }
             if (summary.remaining.isNotEmpty()) {
-                add(Row(Component.literal("other missing items").withStyle(ChatFormatting.YELLOW)))
+                add(Row(Component.literal("Other missing items").withStyle(ChatFormatting.YELLOW)))
                 summary.remaining.forEach { add(pickLine(it)) }
             }
         }
@@ -288,8 +288,8 @@ internal object MuseumOverlay : Feature(
         if (donated.isEmpty() && (load as? Load.Ready)?.data?.syncedFromApi != true) return null
         val id = SkyBlockItemUtil.metadata(stack).id ?: return null
         return when (MuseumOverlayLogic.donationStatus(catalog, donated, id)) {
-            true -> Component.literal("museum: donated").withStyle(ChatFormatting.GREEN)
-            false -> Component.literal("museum: not donated").withStyle(ChatFormatting.RED)
+            true -> Component.literal("Museum: donated").withStyle(ChatFormatting.GREEN)
+            false -> Component.literal("Museum: not donated").withStyle(ChatFormatting.RED)
             null -> null
         }
     }
@@ -332,7 +332,7 @@ internal object MuseumOverlay : Feature(
         }
         if (panel.scrollable) {
             val range = "${offset + 1}-${offset + panel.count}/${lines.size}"
-            val hint = if (font.width("scroll $range") <= bounds.textWidth) "scroll $range" else range
+            val hint = if (font.width("Scroll $range") <= bounds.textWidth) "Scroll $range" else range
             graphics.text(font, font.plainSubstrByWidth(hint, bounds.textWidth), x + PANEL_PADDING, y + height - PANEL_PADDING - rowHeight, 0xFFBBBBBB.toInt(), false)
         }
     }

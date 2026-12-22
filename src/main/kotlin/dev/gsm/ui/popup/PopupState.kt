@@ -12,6 +12,7 @@ data class PopupEntry(
     val durationMs: Long,
     val tag: String?,
     val skipEntrance: Boolean = false,
+    val urgent: Boolean = false,
 ) {
     init {
         require(durationMs > 0) { "Popup duration must be positive" }
@@ -66,7 +67,7 @@ internal class PopupState(maxToasts: Int = DEFAULT_MAX_TOASTS, private val maxBa
         if (limit == maxToasts) return
         prune(nowMs)
         maxToasts = limit
-        trim(PopupStyle.TOAST, maxToasts)
+        trimToasts()
     }
 
     fun enqueue(
@@ -77,16 +78,17 @@ internal class PopupState(maxToasts: Int = DEFAULT_MAX_TOASTS, private val maxBa
         nowMs: Long,
         durationMs: Long,
         tag: String?,
+        urgent: Boolean = false,
         onNew: () -> Unit = {},
     ): PopupEntry {
         prune(nowMs)
         val existing = if (tag != null) entries.lastOrNull { it.tag == tag } else null
         val seamless = existing != null && existing.style == style && existing.alpha(nowMs) >= SEAMLESS_THRESHOLD
-        val entry = PopupEntry(nextId, style, title, subtitle, accentColor, nowMs, durationMs, tag, skipEntrance = seamless)
+        val entry = PopupEntry(nextId, style, title, subtitle, accentColor, nowMs, durationMs, tag, skipEntrance = seamless, urgent = urgent)
         nextId++
         if (tag != null) entries.removeAll { it.tag == tag }
         entries.add(entry)
-        trim(style, if (style == PopupStyle.TOAST) maxToasts else maxBanners)
+        if (style == PopupStyle.TOAST) trimToasts() else trimBanners()
         if (existing == null) onNew()
         return entry
     }
@@ -106,15 +108,16 @@ internal class PopupState(maxToasts: Int = DEFAULT_MAX_TOASTS, private val maxBa
         entries.removeAll { it.isExpired(nowMs) }
     }
 
-    private fun trim(style: PopupStyle, limit: Int) {
-        var excess = entries.count { it.style == style } - limit
-        val iterator = entries.iterator()
-        while (excess > 0 && iterator.hasNext()) {
-            if (iterator.next().style == style) {
-                iterator.remove()
-                excess--
-            }
-        }
+    private fun trimToasts() = keepNewest(maxToasts) { it.style == PopupStyle.TOAST }
+
+    private fun trimBanners() {
+        keepNewest(maxBanners) { it.style == PopupStyle.BANNER && it.urgent }
+        val urgentCount = entries.count { it.style == PopupStyle.BANNER && it.urgent }
+        keepNewest((maxBanners - urgentCount).coerceAtLeast(1)) { it.style == PopupStyle.BANNER && !it.urgent }
+    }
+
+    private fun keepNewest(limit: Int, matches: (PopupEntry) -> Boolean) {
+        entries.removeAll(entries.filter(matches).dropLast(limit).toSet())
     }
 
     companion object {

@@ -732,13 +732,13 @@ internal object ItemListLogic {
         val bazaar = bazaarId?.let { snapshot.bazaar[it] }
         val bazaarBuy = bazaar?.buyPrice?.takeIf { it > 0.0 && it.isFinite() }
         val bazaarSell = bazaar?.sellPrice?.takeIf { it > 0.0 && it.isFinite() }
-        bazaarBuy?.let { add(PriceLine("bazaar buy", it)) }
-        bazaarSell?.let { add(PriceLine("bazaar sell", it)) }
+        bazaarBuy?.let { add(PriceLine("Bazaar buy", it)) }
+        bazaarSell?.let { add(PriceLine("Bazaar sell", it)) }
         val bin = candidates.firstNotNullOfOrNull(snapshot::lowestBinQuote)
         val lowestBin = bin.takeIf { bazaarBuy == null && bazaarSell == null }
-        lowestBin?.let { add(PriceLine("lowest bin", it)) }
-        npcSell?.takeIf { it > 0.0 }?.let { add(PriceLine("npc sell", it)) }
+        lowestBin?.let { add(PriceLine("Lowest BIN", it)) }
+        npcSell?.takeIf { it > 0.0 }?.let { add(PriceLine("NPC sell", it)) }
         val unit = bazaarSell ?: bin
-        if (count > 1.0 && unit != null) (unit * count).takeIf(Double::isFinite)?.let { add(PriceLine("total", it)) }
+        if (count > 1.0 && unit != null) (unit * count).takeIf(Double::isFinite)?.let { add(PriceLine("Total", it)) }
     }
 }

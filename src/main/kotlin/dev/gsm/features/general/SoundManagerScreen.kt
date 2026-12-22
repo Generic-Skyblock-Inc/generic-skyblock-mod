@@ -169,7 +169,7 @@ internal class SoundManagerScreen(parent: Screen?) : GsmSkijaScreen("Sound Manag
         drawTabs(draw, tabs)
         val searchWidth = minOf(SEARCH_WIDTH, (bar.right - tabs.right - GAP * 2).coerceAtLeast(0f))
         searchBox = UiRect(bar.right - searchWidth, bar.y, searchWidth, bar.h)
-        search.draw(draw, searchBox, "search sounds", icon = true)
+        search.draw(draw, searchBox, "Search sounds", icon = true)
         pinnedHits += Hit(searchBox, SearchTarget)
 
         val listTop = bar.bottom + LIST_GAP

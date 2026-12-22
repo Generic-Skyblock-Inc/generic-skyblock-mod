@@ -19,7 +19,7 @@ import dev.gsm.util.stripFormatting
 @GsmFeature
 internal object SoulflowHud : Feature("soulflow_hud", "Soulflow HUD", "soulflow from the tab list", Category.HUD) {
     private val hud = hud("soulflow_hud", "Soulflow", HudBounds(x = -8f, y = -40f, anchor = HudAnchor.BOTTOM_RIGHT),
-        listOf("soulflow: 12,345"))
+        listOf("Soulflow: 12,345"))
     private var amount: Long? = null
 
     init {
@@ -34,7 +34,7 @@ internal object SoulflowHud : Feature("soulflow_hud", "Soulflow HUD", "soulflow 
         }
     }
 
-    private fun soulflowLine(amount: Long): HudLine = HudText.line("soulflow", formatInteger(amount), SOULFLOW_COLOR)
+    private fun soulflowLine(amount: Long): HudLine = HudText.line("Soulflow", formatInteger(amount), SOULFLOW_COLOR)
 
     private const val SOULFLOW_COLOR = 0xFF00AAAA.toInt()
 

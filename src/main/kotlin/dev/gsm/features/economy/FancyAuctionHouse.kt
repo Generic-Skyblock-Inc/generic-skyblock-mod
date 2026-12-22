@@ -147,16 +147,16 @@ internal object FancyAuctionHouse : Feature(
             for (slot in FancyAuctionHouseLogic.FILTER_BUTTONS) {
                 val stack = screen.slotStack(slot)
                 if (stack.isEmpty) continue
-                val name = stripFormatting(stack.hoverName.string).trim().lowercase()
+                val name = stripFormatting(stack.hoverName.string).trim()
                 val option = FancyAuctionHouseLogic.selectedOption(lore(screen, slot))
-                add(slot to if (option == null) name else "$name: ${option.lowercase()}")
+                add(slot to if (option == null) name else "$name: $option")
             }
             if (!screen.slotStack(FancyAuctionHouseLogic.SEARCH).isEmpty) {
                 val filter = FancyAuctionHouseLogic.searchFilter(lore(screen, FancyAuctionHouseLogic.SEARCH))
-                add(FancyAuctionHouseLogic.SEARCH to if (filter == null) "search" else "search: $filter")
+                add(FancyAuctionHouseLogic.SEARCH to if (filter == null) "Search" else "Search: $filter")
             }
-            if (screen.slotStack(FancyAuctionHouseLogic.RESET_FILTERS).`is`(Items.ANVIL)) add(FancyAuctionHouseLogic.RESET_FILTERS to "reset")
-            if (!screen.slotStack(FancyAuctionHouseLogic.BACK).isEmpty) add(FancyAuctionHouseLogic.BACK to "back")
+            if (screen.slotStack(FancyAuctionHouseLogic.RESET_FILTERS).`is`(Items.ANVIL)) add(FancyAuctionHouseLogic.RESET_FILTERS to "Reset")
+            if (!screen.slotStack(FancyAuctionHouseLogic.BACK).isEmpty) add(FancyAuctionHouseLogic.BACK to "Back")
         }
         val bounds = FancyAuctionHouseLogic.footer(entries.map { font.width(it.second) + 10 }, screen.width, screen.height, MARGIN, GAP, CONTROL_HEIGHT)
         return entries.mapIndexed { index, (slot, label) ->
@@ -173,7 +173,7 @@ internal object FancyAuctionHouse : Feature(
         val page = listOf(FancyAuctionHouseLogic.NEXT_PAGE, FancyAuctionHouseLogic.PREVIOUS_PAGE)
             .filter { screen.slotStack(it).`is`(Items.ARROW) }
             .firstNotNullOfOrNull { FancyAuctionHouseLogic.page(lore(screen, it)) }
-        return page?.let { "page ${it.current}/${it.total}" } ?: "pages"
+        return page?.let { "Page ${it.current}/${it.total}" } ?: "Pages"
     }
 
     override fun draw(screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {

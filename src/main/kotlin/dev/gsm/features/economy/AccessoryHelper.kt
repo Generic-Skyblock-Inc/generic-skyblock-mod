@@ -115,13 +115,13 @@ internal object AccessoryHelper : Feature(
     }
 
     private fun panelLines(summary: AccessoryHelperLogic.Summary, scannedPages: Int, totalPages: Int): List<Component> = buildList {
-        add(Component.literal("magical power ").withStyle(ChatFormatting.GRAY)
+        add(Component.literal("Magical Power ").withStyle(ChatFormatting.GRAY)
             .append(Component.literal(formatInteger(summary.magicalPower)).withStyle(ChatFormatting.LIGHT_PURPLE)))
         if (scannedPages < totalPages) {
-            add(Component.literal("scanned $scannedPages/$totalPages pages").withStyle(ChatFormatting.YELLOW))
+            add(Component.literal("Scanned $scannedPages/$totalPages pages").withStyle(ChatFormatting.YELLOW))
         }
-        add(Component.literal("missing ${summary.missingFamilies}").withStyle(ChatFormatting.GRAY))
-        if (summary.candidates.isNotEmpty()) add(Component.literal("cheapest mp").withStyle(ChatFormatting.YELLOW))
+        add(Component.literal("Missing ${summary.missingFamilies}").withStyle(ChatFormatting.GRAY))
+        if (summary.candidates.isNotEmpty()) add(Component.literal("Cheapest MP").withStyle(ChatFormatting.YELLOW))
         for (candidate in summary.candidates) {
             add(Component.literal(candidate.accessory.name).withStyle(ChatFormatting.WHITE)
                 .append(Component.literal(" +${candidate.gain}").withStyle(ChatFormatting.LIGHT_PURPLE))

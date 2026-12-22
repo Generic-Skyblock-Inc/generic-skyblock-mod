@@ -155,7 +155,7 @@ internal class VoidgloomSlayer(
         if (last != null && now - last < BEACON_DURATION_MS + 1_000L) return
         glyphAlertMs = now
         PopupManager.banner("BEACON!", "Yang Glyph", accentColor = ARGB.opaque(beaconColor.value),
-            durationMs = 2_000, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_beacon")
+            durationMs = 2_000, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_beacon", urgent = true)
     }
 
     private fun clearBeacons() {

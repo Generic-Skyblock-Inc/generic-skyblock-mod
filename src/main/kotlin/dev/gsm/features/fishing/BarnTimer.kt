@@ -12,10 +12,9 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
-import dev.gsm.util.ClientFeedback
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
@@ -40,7 +39,7 @@ internal object BarnTimer : Feature(
     private val thresholdGalatea = group("Count Thresholds") { slider("threshold_galatea", "Galatea Threshold", 30.0, 5.0..60.0) }
     private val thresholdOther = group("Count Thresholds") { slider("threshold_other", "Other Islands Threshold", 50.0, 5.0..60.0) }
     private val showHud = toggle("show_hud", "Barn Timer HUD", true)
-    private val display = hud("timer", "Barn Timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("despawn in: 04:32", "yours: 10, others nearby: 2"), toggle = showHud)
+    private val display = hud("timer", "Barn Timer", HudBounds(x = -8f, y = -8f, anchor = HudAnchor.BOTTOM_RIGHT), listOf("Despawn in: 04:32", "Yours: 10, others nearby: 2"), toggle = showHud)
     private data class Catch(val name: String, val at: Long)
     private data class Seen(var first: Long, var last: Long, var confirmed: Boolean, var warned: Boolean = false)
 
@@ -76,7 +75,7 @@ internal object BarnTimer : Feature(
             despawnLine((oldestCaught + lifetime - now).coerceAtLeast(0))
         } else {
             val firstSeen = nearby.minOfOrNull(Seen::first) ?: return emptyList()
-            HudText.line("seen for", formatDuration(now - firstSeen), HudText.AQUA)
+            HudText.line("Seen for", formatDuration(now - firstSeen), HudText.AQUA)
         }
         return listOf(time, countsLine(yours, observed))
     }
@@ -86,14 +85,14 @@ internal object BarnTimer : Feature(
     private fun despawnLine(remainingMs: Long): HudLine {
         val warningMs = (warning.value * 1_000).toLong()
         val color = if (warningMs > 0 && remainingMs <= warningMs) HudText.BAD else HudText.AQUA
-        return HudText.line("despawn in", formatDuration(remainingMs + 999), color)
+        return HudText.line("Despawn in", formatDuration(remainingMs + 999), color)
     }
 
     private fun countsLine(yours: Int, others: Int): HudLine {
         val threshold = currentThreshold()
         val othersColor = if (yours + others >= threshold) HudText.BAD else HudText.VALUE
         return HudLine(
-            HudText.line("yours", yours.toString(), HudText.progressColor(yours, SeaCreatureCapWatch.PERSONAL_CAP)).spans +
+            HudText.line("Yours", yours.toString(), HudText.progressColor(yours, SeaCreatureCapWatch.PERSONAL_CAP)).spans +
                 HudText.line(", others nearby", others.toString(), othersColor).spans,
         )
     }
@@ -158,14 +157,12 @@ internal object BarnTimer : Feature(
         val due = visible.filter { it.confirmed && !it.warned && it.first + lifetime - now in 1..warningMs }
         if (due.isNotEmpty()) {
             due.forEach { it.warned = true }
-            ClientFeedback.sendTitle("Sea creatures despawning", "", ChatFormatting.RED)
-            ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            PopupManager.banner("Sea creatures despawning", accentColor = HudText.BAD, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }
 
     private fun capAlert(text: String, subtitle: String = "") {
-        ClientFeedback.sendTitle(text.replaceFirstChar(Char::uppercaseChar), subtitle, ChatFormatting.YELLOW)
-        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+        PopupManager.banner(text, subtitle, HudText.WARN, sound = SoundEvents.NOTE_BLOCK_PLING.value())
     }
 
     override fun onDisable() = clear()

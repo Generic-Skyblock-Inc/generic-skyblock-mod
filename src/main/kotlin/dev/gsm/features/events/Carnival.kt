@@ -45,7 +45,7 @@ internal object Carnival : Feature(
     private val fruitSolver = group("Fruit Digging") { toggle("fruit_solver", "Fruit Digging Solver", true) }
     private val fruitHud = group("Fruit Digging") {
         hud("fruit_digging_hud", "Fruit Digging", HudBounds(x = 8f, y = 8f),
-            listOf("dig: C4, 12% bomb", "left: mango 10, apple 8"), toggle = fruitSolver)
+            listOf("Dig: C4, 12% bomb", "Left: Mango 10, Apple 8"), toggle = fruitSolver)
     }
 
     private data class Target(val zombie: Zombie, val type: CarnivalLogic.ZombieType, val seenAt: Long)
@@ -207,7 +207,7 @@ internal object Carnival : Feature(
         WorldRenderUtil.drawGizmos(event.context) {
             for ((index, cell) in board.cells.withIndex()) {
                 val pos = cellPos(index)
-                val label = cell.bombsNearby?.toString() ?: cell.content?.label?.lowercase()?.takeIf { !cell.diggable } ?: continue
+                val label = cell.bombsNearby?.toString() ?: cell.content?.label?.takeIf { !cell.diggable } ?: continue
                 addText(Vec3(pos.x + 0.5, pos.y + 1.3, pos.z + 0.5), label,
                     TextGizmo.Style.forColorAndCentered(LABEL_COLOR).withScale(0.4f))
             }
@@ -239,12 +239,12 @@ internal object Carnival : Feature(
             chance < RISKY_BOMB_CHANCE -> HudText.WARN
             else -> HudText.BAD
         }
-        return HudLine(HudText.line("dig", FruitDiggingBoard.label(recommendation.cell), HudText.AQUA).spans +
+        return HudLine(HudText.line("Dig", FruitDiggingBoard.label(recommendation.cell), HudText.AQUA).spans +
             HudSpan(", ${(chance * 100).toInt()}% bomb", color))
     }
 
     private fun leftLine(left: List<Pair<Fruit, Int>>): HudLine =
-        HudText.line("left", left.joinToString(", ") { (fruit, count) -> "${fruit.label.lowercase()} $count" }, HudText.GOOD)
+        HudText.line("Left", left.joinToString(", ") { (fruit, count) -> "${fruit.label} $count" }, HudText.GOOD)
 
     private const val SCAN_TICKS = 4
     private const val RISKY_BOMB_CHANCE = 0.25

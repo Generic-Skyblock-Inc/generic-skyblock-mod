@@ -110,7 +110,7 @@ internal class VisitorShoppingList(
                 add(needLine(need.name, formatInteger(required), cost, owned.takeIf { it > 0 }?.let(::formatInteger)))
             }
             if (showPrices.value && priced > 0) add(totalLine(formatCoins(total), priced < missing))
-            if (needs.isNotEmpty() && missing == 0) add(HudText.text("all known items in inventory", HudText.GOOD))
+            if (needs.isNotEmpty() && missing == 0) add(HudText.text("All known items in inventory", HudText.GOOD))
             if (newVisitors.isNotEmpty()) add(unopenedLine(newVisitors.joinToString()))
         }
     }
@@ -135,9 +135,9 @@ internal class VisitorShoppingList(
     })
 
     private fun totalLine(coins: String, partial: Boolean): HudLine =
-        HudText.line("total", coins + if (partial) "+" else "", HudText.COINS)
+        HudText.line("Total", coins + if (partial) "+" else "", HudText.COINS)
 
-    private fun unopenedLine(visitors: String): HudLine = HudText.line("unopened", visitors, HudText.WARN)
+    private fun unopenedLine(visitors: String): HudLine = HudText.line("Unopened", visitors, HudText.WARN)
 
     private companion object {
         const val SCAN_TICKS = 10

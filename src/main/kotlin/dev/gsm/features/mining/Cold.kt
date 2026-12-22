@@ -12,9 +12,8 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudText
-import dev.gsm.util.ClientFeedback
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ColorUtil
-import net.minecraft.ChatFormatting
 import net.minecraft.sounds.SoundEvents
 import kotlin.math.abs
 
@@ -54,11 +53,9 @@ internal object Cold : Feature(
             val critical = cold != null && depth >= CRITICAL_COLD && coldWarning.value
             val warn = cold != null && -depth <= threshold.value && coldWarning.value
             if (critical && !criticalWarned) {
-                ClientFeedback.sendTitle("Cold $cold", "freezing!", ChatFormatting.RED)
-                ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 2f)
+                PopupManager.banner("Cold $cold", "freezing!", HudText.BAD, sound = SoundEvents.NOTE_BLOCK_PLING.value(), urgent = true, pitch = 2f)
             } else if (warn && !warned && !critical) {
-                ClientFeedback.sendTitle("Cold $cold", "warm up", if (depth >= 75) ChatFormatting.RED else ChatFormatting.AQUA)
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                PopupManager.banner("Cold $cold", "warm up", if (depth >= 75) HudText.BAD else HudText.WARN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, urgent = true)
             }
             warned = warn
             criticalWarned = critical

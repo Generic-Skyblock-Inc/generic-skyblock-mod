@@ -282,7 +282,7 @@ internal class AliasEditorScreen(parent: Screen?, store: ShortcutRegistry = Comm
         if (isTrailing) return
         draw.toggle(actions.toggle, animate("alias:${System.identityHashCode(draft)}", draft.enabled, seconds))
         draw.close(actions.delete)
-        if (draw.hovered(actions.toggle)) tooltip = if (draft.enabled) "on" else "off"
+        if (draw.hovered(actions.toggle)) tooltip = if (draft.enabled) "On" else "Off"
         for ((part, box) in listOf(Part.TOGGLE to actions.toggle, Part.DELETE to actions.delete)) {
             val button = Control(part, draft)
             mark(draw, button, box)

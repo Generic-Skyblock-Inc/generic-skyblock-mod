@@ -81,7 +81,7 @@ internal object MayorLogic {
             snapshot.minister?.let { add(ministerLine(it.name, it.perks.firstOrNull())) }
             val election = snapshot.openElection
             if (election != null) {
-                val timer = HudText.line("election ends", formatRemaining(termEndsAt(now) - now), HudText.AQUA)
+                val timer = HudText.line("Election ends", formatRemaining(termEndsAt(now) - now), HudText.AQUA)
                 val leader = election.leader?.let { HudSpan(", ${it.name} leads", mayorColor(it.name)) }
                 add(HudLine(timer.spans + listOfNotNull(leader)))
             } else {
@@ -90,27 +90,27 @@ internal object MayorLogic {
             if (snapshot.isJerry) {
                 val perk = perkpocalypse?.takeIf { it.expiresAt > now }?.perk?.let { HudSpan("$it, ", HudText.GOOD) }
                 val switch = HudSpan(formatRemaining(perkpocalypseSwitchAt(now) - now), HudText.AQUA)
-                add(HudLine(listOf(HudSpan("perkpocalypse: ", HudText.LABEL)) + listOfNotNull(perk) + switch))
+                add(HudLine(listOf(HudSpan("Perkpocalypse: ", HudText.LABEL)) + listOfNotNull(perk) + switch))
             }
         }
         if (jerryReadyAt != null) {
             val left = jerryReadyAt - monotonicNow
-            add(if (left > 0) HudText.line("hidden jerry", formatRemaining(left), HudText.AQUA) else HudText.line("hidden jerry", "ready", HudText.GOOD))
+            add(if (left > 0) HudText.line("Hidden Jerry", formatRemaining(left), HudText.AQUA) else HudText.line("Hidden Jerry", "Ready", HudText.GOOD))
         }
     }
 
     fun mayorColor(name: String): Int = mayorColors[name] ?: HudText.VALUE
 
-    fun mayorLine(name: String): HudLine = HudText.line("mayor", name, mayorColor(name))
+    fun mayorLine(name: String): HudLine = HudText.line("Mayor", name, mayorColor(name))
 
     fun perkLine(mayor: String, perk: String): HudLine = HudText.text(" $perk", mayorColor(mayor))
 
     fun ministerLine(name: String, perk: String?): HudLine {
-        val line = HudText.line("minister", name, mayorColor(name))
+        val line = HudText.line("Minister", name, mayorColor(name))
         return if (perk == null) line else HudLine(line.spans + HudSpan(", $perk", HudText.MUTED))
     }
 
-    fun electionOpensLine(leftMs: Long): HudLine = HudText.line("election opens", formatRemaining(leftMs), HudText.AQUA)
+    fun electionOpensLine(leftMs: Long): HudLine = HudText.line("Election opens", formatRemaining(leftMs), HudText.AQUA)
 
     private fun nextYearly(now: Long, offset: Long): Long {
         val yearStart = now - Math.floorMod(now - SkyBlockCalendar.EPOCH_MS, SkyBlockCalendar.YEAR_MS)

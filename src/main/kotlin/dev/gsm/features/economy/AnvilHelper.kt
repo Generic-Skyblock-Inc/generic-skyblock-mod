@@ -87,11 +87,11 @@ internal object AnvilHelper : Feature(
     }
 
     private fun headerLine(outcome: Outcome, worth: AnvilHelperLogic.Worth?): Component {
-        if (outcome == Outcome.NO_CHANGE) return Component.literal("books dont combine").withStyle(ChatFormatting.RED)
-        if (worth == null) return Component.literal("no price for these books").withStyle(ChatFormatting.GRAY)
+        if (outcome == Outcome.NO_CHANGE) return Component.literal("Books don't combine").withStyle(ChatFormatting.RED)
+        if (worth == null) return Component.literal("No price for these books").withStyle(ChatFormatting.GRAY)
         val profitColor = if (worth.profit >= 0.0) ChatFormatting.GREEN else ChatFormatting.RED
         val sign = if (worth.profit >= 0.0) "+" else ""
-        return Component.literal("books ").withStyle(ChatFormatting.GRAY)
+        return Component.literal("Books ").withStyle(ChatFormatting.GRAY)
             .append(Component.literal(formatCoins(worth.inputs)).withStyle(ChatFormatting.GOLD))
             .append(Component.literal(" -> ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(formatCoins(worth.result)).withStyle(ChatFormatting.GOLD))

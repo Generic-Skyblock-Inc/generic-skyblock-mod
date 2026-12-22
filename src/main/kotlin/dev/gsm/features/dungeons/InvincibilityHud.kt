@@ -56,7 +56,7 @@ internal object InvincibilityHud : Feature(
             val duration = source.invincibilityMs / 1_000
             if (procAlert.value) PopupManager.banner(
                 source.label, "${duration}s invincibility", HudText.GREEN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP,
-                tag = "invincibility_${source.name.lowercase()}",
+                tag = "invincibility_${source.name.lowercase()}", urgent = true,
             )
             if (announceProcInParty.value) ClientFeedback.sendPartyChat("${source.label} saved me!")
         }

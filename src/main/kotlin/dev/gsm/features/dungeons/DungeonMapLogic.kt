@@ -63,7 +63,7 @@ internal class RoomSecretTracker {
 internal object DungeonMapRoomText {
     fun lines(mode: RoomTextMode, room: MapRoomIdentity, found: Int?): List<String> {
         val secrets = if (room.maxSecrets > 0) "${found ?: "?"}/${room.maxSecrets}" else null
-        val name = room.name.lowercase().split(' ').filter(String::isNotEmpty)
+        val name = room.name.split(' ').filter(String::isNotEmpty)
         return when (mode) {
             RoomTextMode.NAME_AND_SECRETS -> name + listOfNotNull(secrets)
             RoomTextMode.NAME -> name

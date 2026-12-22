@@ -24,7 +24,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WaypointMarks
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseItemCallback
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -160,7 +159,7 @@ internal object Hoppity : Feature(
 
     private fun startCall() {
         val now = nowMs()
-        if (callEndsAt == null) ClientFeedback.sendTitle("Hoppity calling", "", ChatFormatting.GOLD, stay = 60)
+        if (callEndsAt == null) PopupManager.banner("Hoppity calling")
         callEndsAt = now + CALL_MS
         nextCallSoundAt = now
     }
@@ -297,8 +296,8 @@ internal object Hoppity : Feature(
 
     private fun refreshMarks() {
         marks = buildList {
-            locatorGuess?.let { add(WaypointMarks.Mark(it.position.toMark(), "egg guess", LOCATOR_COLOR)) }
-            for (head in eggStands.values) add(WaypointMarks.Mark(head.toMark(), "egg", FINDER_COLOR))
+            locatorGuess?.let { add(WaypointMarks.Mark(it.position.toMark(), "Egg guess", LOCATOR_COLOR)) }
+            for (head in eggStands.values) add(WaypointMarks.Mark(head.toMark(), "Egg", FINDER_COLOR))
         }
     }
 
@@ -310,14 +309,14 @@ internal object Hoppity : Feature(
         val available = meals[HoppityLogic.EggStatus.AVAILABLE].orEmpty()
         val collected = meals[HoppityLogic.EggStatus.COLLECTED].orEmpty()
         return buildList {
-            if (available.isNotEmpty()) add(HoppityLogic.eggLine("uncollected", available, collected = false))
-            if (collected.isNotEmpty()) add(HoppityLogic.eggLine("collected", collected, collected = true))
+            if (available.isNotEmpty()) add(HoppityLogic.eggLine("Uncollected", available, collected = false))
+            if (collected.isNotEmpty()) add(HoppityLogic.eggLine("Collected", collected, collected = true))
         }
     }
 
     private fun previewLines(): List<HudLine> = listOf(
-        HoppityLogic.eggLine("uncollected", listOf(HoppityLogic.Meal.LUNCH), collected = false),
-        HoppityLogic.eggLine("collected", listOf(HoppityLogic.Meal.BREAKFAST), collected = true),
+        HoppityLogic.eggLine("Uncollected", listOf(HoppityLogic.Meal.LUNCH), collected = false),
+        HoppityLogic.eggLine("Collected", listOf(HoppityLogic.Meal.BREAKFAST), collected = true),
     )
 
     private const val EGG_LOCATOR = "EGGLOCATOR"

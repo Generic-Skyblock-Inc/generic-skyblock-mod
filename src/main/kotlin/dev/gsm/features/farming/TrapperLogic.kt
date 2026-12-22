@@ -39,7 +39,7 @@ internal object TrapperLogic {
     ))
 
     fun raritiesLine(counts: List<Pair<String, Int>>): HudLine = HudLine(counts.flatMapIndexed { index, (rarity, amount) ->
-        val span = HudSpan("${rarity.lowercase(Locale.ROOT)} $amount", rarityColor(rarity) ?: HudText.VALUE)
+        val span = HudSpan("${rarity.lowercase(Locale.ROOT).replaceFirstChar(Char::uppercase)} $amount", rarityColor(rarity) ?: HudText.VALUE)
         if (index == 0) listOf(span) else listOf(HudSpan(", ", HudText.LABEL), span)
     })
 
@@ -270,8 +270,8 @@ internal class TrapperTracker {
         if (totals == TrapperTotals()) return emptyList()
         val ordered = totals.animals.entries.sortedBy { (rarity, _) -> RARITIES.indexOf(rarity).let { if (it < 0) RARITIES.size else it } }
         return buildList {
-            add(TrapperLogic.peltsLine("total pelts", totals.pelts, null))
-            add(TrapperLogic.questsLine("total quests", totals.quests, totals.kills, totals.selfKills))
+            add(TrapperLogic.peltsLine("Total pelts", totals.pelts, null))
+            add(TrapperLogic.questsLine("Total quests", totals.quests, totals.kills, totals.selfKills))
             if (ordered.isNotEmpty()) add(TrapperLogic.raritiesLine(ordered.map { it.key to it.value }))
         }
     }

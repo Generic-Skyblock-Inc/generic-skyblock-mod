@@ -152,7 +152,7 @@ internal object TerminalProgressFormat {
     })
 
     fun gateLine(open: Boolean): HudLine =
-        if (open) HudText.line("Gate", "open", HudText.GOOD) else HudText.line("Gate", "closed", HudText.BAD)
+        if (open) HudText.line("Gate", "Open", HudText.GOOD) else HudText.line("Gate", "Closed", HudText.BAD)
 }
 
 internal data class TerminalTitle(val player: String, val action: String, val kind: String, val current: Int, val total: Int)

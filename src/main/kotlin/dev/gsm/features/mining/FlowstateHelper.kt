@@ -30,9 +30,9 @@ internal object FlowstateHelper : Feature(
     private const val MINING_SPEED_COLOR = 0xFFFFAA00.toInt()
 
     private val hud = hud("flowstate_hud", "Flowstate", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER), listOf(
-        "streak: 123/200",
-        "speed: +369",
-        "time left: 7s",
+        "Streak: 123/200",
+        "Speed: +369",
+        "Time left: 7s",
     ))
 
     private val detector = FlowstateLogic.MinedBlockDetector<BlockPos, BlockState>()
@@ -84,9 +84,9 @@ internal object FlowstateHelper : Feature(
     private fun lines(blocks: Int, speedBonus: Int, secondsLeft: Long): List<HudLine> {
         val count = if (blocks < FlowstateLogic.MAX_STREAK) "$blocks/${FlowstateLogic.MAX_STREAK}" else "$blocks"
         return listOf(
-            HudText.line("streak", count, HudText.progressColor(blocks, FlowstateLogic.MAX_STREAK)),
-            HudText.line("speed", "+$speedBonus", MINING_SPEED_COLOR),
-            HudText.line("time left", "${secondsLeft}s", HudText.AQUA),
+            HudText.line("Streak", count, HudText.progressColor(blocks, FlowstateLogic.MAX_STREAK)),
+            HudText.line("Speed", "+$speedBonus", MINING_SPEED_COLOR),
+            HudText.line("Time left", "${secondsLeft}s", HudText.AQUA),
         )
     }
 

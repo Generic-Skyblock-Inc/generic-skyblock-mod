@@ -174,7 +174,7 @@ internal object ChestProfit : Feature(
         val profit = ChestProfitCalculator.calculate(rewards, cost, rewardPrices(prices))
         val estimate = if (profit.estimated) " est." else ""
         val sign = if (profit.net > 0) "+" else ""
-        val text = "profit $sign${formatCoins(profit.net)}$estimate (${formatCoins(profit.gross)} - ${formatCoins(profit.cost)})"
+        val text = "Profit $sign${formatCoins(profit.net)}$estimate (${formatCoins(profit.gross)} - ${formatCoins(profit.cost)})"
         val tint = if (profit.net >= 0) CroesusOverlay.PROFIT_COLOR else CroesusOverlay.LOSS_COLOR
         reroll = rerollAdvice(profit.net, prices, expectedReroll)
         val profitLine = Component.literal(text).withColor(ColorUtil.rgb(tint)).takeIf { rewardChestProfit.value }
@@ -191,12 +191,12 @@ internal object ChestProfit : Feature(
 
     private fun rerollLine(): Component? {
         if (!rerollHelper.value) return null
-        if (rerollSlot?.second == ChestProfitCalculator.Reroll.USED) return Component.literal("rerolled").withColor(ColorUtil.rgb(CroesusOverlay.INFO_COLOR))
+        if (rerollSlot?.second == ChestProfitCalculator.Reroll.USED) return Component.literal("Rerolled").withColor(ColorUtil.rgb(CroesusOverlay.INFO_COLOR))
         val advice = reroll ?: return null
-        val price = advice.kismetPrice ?: return Component.literal("reroll, no kismet price").withColor(ColorUtil.rgb(CroesusOverlay.INFO_COLOR))
+        val price = advice.kismetPrice ?: return Component.literal("Reroll, no kismet price").withColor(ColorUtil.rgb(CroesusOverlay.INFO_COLOR))
         val verdict = if (advice.worthIt) "worth it" else "keep"
         val tint = if (advice.worthIt) CroesusOverlay.PROFIT_COLOR else CroesusOverlay.INFO_COLOR
-        return Component.literal("reroll ${formatCoins(price)}, $verdict").withColor(ColorUtil.rgb(tint))
+        return Component.literal("Reroll ${formatCoins(price)}, $verdict").withColor(ColorUtil.rgb(tint))
     }
 
     private fun clear() {

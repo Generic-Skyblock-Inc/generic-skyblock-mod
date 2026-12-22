@@ -43,8 +43,10 @@ import dev.gsm.ui.hud.HudContent
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudStyle
 import dev.gsm.ui.hud.SkijaHudText
+import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.InputUtil
@@ -367,7 +369,7 @@ internal object CustomScoreboard : Feature(
             val outline = appearance.outline?.let { if (dimmed) ARGB.color(ARGB.alpha(it) * DIMMED_ALPHA / 255, it) else it }
             if (style.usesVectorFont) {
                 val spans = layout.spans.mapIndexed { index, placed ->
-                    val color = if (dimmed) ARGB.color(DIMMED_ALPHA, placed.span.color) else placed.span.color
+                    val color = textColor(placed.span, dimmed)
                     SkijaHudText.ScoreboardSpan(texts[index], placed.x.toFloat(), placed.y.toFloat(), color)
                 }
                 SkijaHudText.renderScoreboard(graphics, rect, scale, layout.width, layout.height, appearance.background, outline, spans, style, dimmed)
@@ -392,12 +394,17 @@ internal object CustomScoreboard : Feature(
             if (!dimmed) appearance.background?.let { graphics.roundedFill(0, 0, layout.width, layout.height, it) }
             appearance.outline?.let { graphics.roundedOutline(0, 0, layout.width, layout.height, it) }
             layout.spans.forEachIndexed { index, placed ->
-                val color = if (dimmed) ARGB.color(DIMMED_ALPHA, placed.span.color) else placed.span.color
+                val color = textColor(placed.span, dimmed)
                 graphics.text(font, texts[index], placed.x, placed.y, color, shadow)
             }
         } finally {
             pose.popMatrix()
         }
+    }
+
+    private fun textColor(span: HudSpan, dimmed: Boolean): Int {
+        val readable = UiTheme.readable(span.color)
+        return if (dimmed) ARGB.color(DIMMED_ALPHA, readable) else readable
     }
 
     private fun syncMaxwellProfile() {

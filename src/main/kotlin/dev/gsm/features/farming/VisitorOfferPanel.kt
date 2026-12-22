@@ -170,7 +170,7 @@ internal class VisitorOfferPanel(
 
     private fun offerRows(offer: VisitorOffer, value: VisitorValue): List<OfferRow> = buildList {
         if (rareRewardWarning.value) {
-            for (reward in GardenSuiteLogic.rareRewards(offer)) add(OfferRow("rare reward: ${reward.name}", RARE_REWARD_COLOR))
+            for (reward in GardenSuiteLogic.rareRewards(offer)) add(OfferRow("Rare reward: ${reward.name}", RARE_REWARD_COLOR))
         }
         for ((item, cost) in value.items) {
             val quantity = if (item.count == 1L) "" else " ×${formatDecimal(item.count, 2)}"

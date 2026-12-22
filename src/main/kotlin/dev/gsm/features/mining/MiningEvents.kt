@@ -21,12 +21,10 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
-import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WaypointMarks
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
-import net.minecraft.ChatFormatting
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.InteractionResult
@@ -40,7 +38,7 @@ internal object MiningEvents : Feature(
     private val showEventHud = toggle("show_event_hud", "Events HUD", true)
     private val eventHud = hud(
         "mining_events", "Mining Events", HudBounds(x = 0f, y = 48f, anchor = HudAnchor.TOP_CENTER),
-        listOf("2x powder: 12:03 left", "next: raffle in 00:20"),
+        listOf("2x powder: 12:03 left", "Next: Raffle in 00:20"),
         toggle = showEventHud,
     )
     private val miningEventAlerts = toggle("mining_event_alerts", "Mining Event Alerts", true)
@@ -79,7 +77,7 @@ internal object MiningEvents : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clearWorld() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { clear() }
-        HudManager.registerLineHud(this, eventHud, "Mining events", preview = ::previewEventLines, lines = ::eventDisplay)
+        HudManager.registerLineHud(this, eventHud, "Mining Events", preview = ::previewEventLines, lines = ::eventDisplay)
         HudManager.registerCustomHud(this, skyMallHud, ::skyMallDisplay)
     }
 
@@ -129,8 +127,7 @@ internal object MiningEvents : Feature(
         if (!raffleWarning.value) return
         val secondsLeft = (active.at - now + 999) / 1_000
         if (raffle.warning(secondsLeft) == null) return
-        ClientFeedback.sendTitle("Raffle ends in ${secondsLeft}s", "", ChatFormatting.YELLOW, fadeIn = 0, stay = 30, fadeOut = 10)
-        ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+        PopupManager.banner("Raffle ends in ${secondsLeft}s", accentColor = HudText.WARN, sound = SoundEvents.NOTE_BLOCK_PLING.value())
     }
 
     private fun renderRaffleBox(event: WorldRenderEvent) {
@@ -138,7 +135,7 @@ internal object MiningEvents : Feature(
         val (x, y, z) = raffle.box ?: return
         WaypointMarks.render(
             event,
-            listOf(WaypointMarks.Mark(WaypointParser.Position(x, y, z), "raffle box", RAFFLE_COLOR)),
+            listOf(WaypointMarks.Mark(WaypointParser.Position(x, y, z), "Raffle box", RAFFLE_COLOR)),
             WaypointMarks.Style.BOX,
             beacon = false,
         )
@@ -148,12 +145,12 @@ internal object MiningEvents : Feature(
         val now = nowMs()
         events.expire(now)
         return buildList {
-            events.active?.let { add(activeEventLine(it.name.lowercase(), formatDuration(it.at - now + 999))) }
-            events.upcoming?.let { add(nextEventLine(it.name.lowercase(), formatDuration(it.at - now + 999))) }
+            events.active?.let { add(activeEventLine(it.name, formatDuration(it.at - now + 999))) }
+            events.upcoming?.let { add(nextEventLine(it.name, formatDuration(it.at - now + 999))) }
         }
     }
 
-    private fun previewEventLines(): List<HudLine> = listOf(activeEventLine("2x powder", "12:03"), nextEventLine("raffle", "00:20"))
+    private fun previewEventLines(): List<HudLine> = listOf(activeEventLine("2x Powder", "12:03"), nextEventLine("Raffle", "00:20"))
 
     private fun activeEventLine(name: String, left: String): HudLine = HudLine(listOf(
         HudSpan(name, HudText.GOOD),
@@ -163,7 +160,7 @@ internal object MiningEvents : Feature(
     ))
 
     private fun nextEventLine(name: String, until: String): HudLine = HudLine(listOf(
-        HudSpan("next: ", HudText.LABEL),
+        HudSpan("Next: ", HudText.LABEL),
         HudSpan(name, HudText.WARN),
         HudSpan(" in ", HudText.LABEL),
         HudSpan(until, HudText.AQUA),

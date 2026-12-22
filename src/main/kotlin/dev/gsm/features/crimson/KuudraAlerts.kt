@@ -83,7 +83,7 @@ internal object KuudraAlerts : Feature(
         val color = if (dangerWarning.value && tracker.phase != Phase.NONE) dangerBelow(player.blockPosition()) { level.getBlockState(it).block } else null
         if (color != null && !dangerShown) {
             PopupManager.banner("DANGER!", "move off the slam", HudText.BAD,
-                durationMs = 1_500L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_danger")
+                durationMs = 1_500L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_danger", urgent = true)
         }
         dangerShown = color != null
         updateLowHealth()
@@ -107,7 +107,7 @@ internal object KuudraAlerts : Feature(
         if (KuudraWarnings.isLowHealth(state.health, state.maxHealth, threshold)) {
             if (lowHealthArmed) {
                 PopupManager.banner("Low health", "${state.health}/${state.maxHealth}", HudText.BAD,
-                    durationMs = 2_000L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_low_health")
+                    durationMs = 2_000L, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "kuudra_low_health", urgent = true)
             }
             lowHealthArmed = false
         } else if (!KuudraWarnings.isLowHealth(state.health, state.maxHealth, threshold + LOW_HEALTH_REARM_PERCENT)) {

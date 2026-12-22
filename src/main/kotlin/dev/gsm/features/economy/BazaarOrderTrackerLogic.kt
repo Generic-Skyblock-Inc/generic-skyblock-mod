@@ -15,8 +15,8 @@ import kotlin.math.roundToInt
 
 internal object BazaarOrderTrackerLogic {
     enum class OrderType(val label: String, val color: Int) {
-        BUY("buy", HudText.GREEN),
-        SELL("sell", HudText.COINS),
+        BUY("Buy", HudText.GREEN),
+        SELL("Sell", HudText.COINS),
     }
 
     @Serializable

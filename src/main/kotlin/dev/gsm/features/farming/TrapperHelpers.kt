@@ -61,7 +61,7 @@ internal object TrapperHelpers : Feature(
     private val display = group("HUD") {
         hud("trapper_hud", "Trapper", HudBounds(x = 8f, y = 8f), listOf(
             "Trapper: active", "Animal: TRACKABLE", "Area: Desert Mountain 85m NE", "Height: y 92",
-            "total pelts: 1,240", "total quests: 96, kills 90, died 6", "trackable 40, untrackable 30, elusive 2",
+            "Total pelts: 1,240", "Total quests: 96, kills 90, died 6", "Trackable 40, Untrackable 30, Elusive 2",
         ), toggle = showHud)
     }
     private val peltTracker = group("HUD") { toggle("pelt_tracker", "Session Pelts", true) }
@@ -209,9 +209,9 @@ internal object TrapperHelpers : Feature(
         val status = quest.status(now)
         val showReady = status == Status.READY && readyUntilMs?.let { now <= it } == true
         val statusLine = when {
-            status == Status.ACTIVE -> HudText.line("Trapper", "active", HudText.GOOD)
+            status == Status.ACTIVE -> HudText.line("Trapper", "Active", HudText.GOOD)
             status == Status.WAITING -> HudText.line("Trapper", "${ceil(quest.cooldownLeftMs(now) / 1_000.0).toInt()}s", HudText.WARN)
-            showReady -> HudText.line("Trapper", "ready", HudText.GOOD)
+            showReady -> HudText.line("Trapper", "Ready", HudText.GOOD)
             else -> null
         }
         val sessionLines = if (peltTracker.value) session.lines(now) else emptyList()
@@ -240,12 +240,12 @@ internal object TrapperHelpers : Feature(
     }
 
     private fun previewLines(): List<HudLine> = listOf(
-        HudText.line("Trapper", "active", HudText.GOOD),
+        HudText.line("Trapper", "Active", HudText.GOOD),
         animalLine("TRACKABLE"),
         directionLine(areaLine(TrapperLogic.MobArea.DESERT_MOUNTAIN.label), 85, "NE"),
         heightLine(92),
-        TrapperLogic.peltsLine("total pelts", 1_240, null),
-        TrapperLogic.questsLine("total quests", 96, 90, 6),
+        TrapperLogic.peltsLine("Total pelts", 1_240, null),
+        TrapperLogic.questsLine("Total quests", 96, 90, 6),
         TrapperLogic.raritiesLine(listOf("TRACKABLE" to 40, "UNTRACKABLE" to 30, "ELUSIVE" to 2)),
     )
 

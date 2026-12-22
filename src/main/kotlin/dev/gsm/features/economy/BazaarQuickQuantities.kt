@@ -30,7 +30,6 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.Slot
-import net.minecraft.world.item.ItemStack
 import java.lang.ref.WeakReference
 import kotlin.math.floor
 
@@ -104,7 +103,7 @@ internal object BazaarQuickQuantities : Feature(
         val meta = SkyBlockItemUtil.metadata(event.stack)
         val unfilled = BazaarQuantityLogic.parseReorderAmount(title, hovered.index, meta.displayName, meta.lore) ?: return
         event.lines.add(
-            Component.literal("reorder amount: $unfilled (ctrl-click to copy)").withStyle(ChatFormatting.DARK_GRAY),
+            Component.literal("Reorder amount: $unfilled (ctrl-click to copy)").withStyle(ChatFormatting.DARK_GRAY),
         )
     }
 

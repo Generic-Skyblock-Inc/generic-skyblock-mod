@@ -70,7 +70,7 @@ internal object WyldWoods : Feature(
         }.isNotEmpty()
         if (shy && !shyNearby) {
             PopupManager.banner("Look away!", "shy crux", accentColor = SHY_COLOR, durationMs = 1_500L,
-                sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "rift_shy")
+                sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "rift_shy", urgent = true)
         }
         shyNearby = shy
     }

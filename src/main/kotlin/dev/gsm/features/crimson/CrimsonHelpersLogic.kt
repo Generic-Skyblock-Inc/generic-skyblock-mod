@@ -60,14 +60,14 @@ internal class AshfangTimers {
 
         fun resetLine(remainingMs: Long): HudLine =
             if (remainingMs > 0) HudText.line("Ashfang reset", formatSecondsTenths(remainingMs), HudText.AQUA)
-            else HudText.line("Ashfang reset", "now", HudText.WARN)
+            else HudText.line("Ashfang reset", "Now", HudText.WARN)
     }
 }
 
 internal class ReputationTracker {
     enum class Faction(val label: String, val color: Int) { BARBARIAN("Barbarian", HudText.RED), MAGE("Mage", MAGE_COLOR) }
 
-    enum class Status(val label: String, val color: Int) { ACCEPTED("todo", HudText.WARN), READY("ready", HudText.GOOD) }
+    enum class Status(val label: String, val color: Int) { ACCEPTED("To do", HudText.WARN), READY("Ready", HudText.GOOD) }
 
     enum class Category { DOJO, RESCUE, OTHER }
 

@@ -1,6 +1,5 @@
 package dev.gsm.features.hud
 
-import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.brigadier.arguments.LongArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
@@ -25,21 +24,20 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
+import dev.gsm.ui.screen.ThemedListScreen
 import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.commands.SharedSuggestionProvider
-import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import java.util.Locale
 
@@ -49,7 +47,7 @@ internal object DyeTracker : Feature(
 ) {
     private val showHud = toggle("show_hud", "Dye Tracker HUD", true)
     private val display = hud("hud", "Dye Tracker HUD", HudBounds(x = 8f, y = 240f), listOf(
-        "Aquamarine Dye", "rolls: 1,240", "odds: 1 / 2.86M", "chance: 0.04%",
+        "Aquamarine Dye", "Rolls: 1,240", "Odds: 1 / 2.86M", "Chance: 0.04%",
     ), toggle = showHud)
     private val vincent2x = toggle("vincent_2x", "Vincent 2x Multiplier")
         .describedAs("doubles odds for the tracked dye")
@@ -83,8 +81,7 @@ internal object DyeTracker : Feature(
             DyeDropParser.droppedDye(plain, selfName)?.let { dye ->
                 store.recordDrop(dye.id)
                 store.save()
-                ClientFeedback.sendTitle(dye.displayName, "dye drop", ChatFormatting.LIGHT_PURPLE)
-                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
+                PopupManager.banner(dye.displayName, "dye drop", HudText.GOLD, sound = SoundEvents.PLAYER_LEVELUP)
                 return@listen
             }
             if (TrophyFishLogic.catch(plain) != null) {
@@ -162,18 +159,18 @@ internal object DyeTracker : Feature(
         val chance = DyeCatalog.cumulativeChance(prog.rolls, eff) * 100.0
         return buildList {
             add(HudLine(listOf(HudSpan(dye.displayName, dye.color))))
-            add(HudText.line("rolls", formatInteger(prog.rolls), HudText.VALUE))
-            add(HudText.line("odds", "1 / ${DyeCatalog.formatDenominator(eff)}", HudText.AQUA))
-            add(HudText.line("chance", "${"%.2f".format(Locale.US, chance)}%", if (chance >= 50.0) HudText.GOOD else HudText.COINS))
-            if (prog.drops > 0) add(HudText.line("drops", prog.drops.toString(), HudText.GOOD))
+            add(HudText.line("Rolls", formatInteger(prog.rolls), HudText.VALUE))
+            add(HudText.line("Odds", "1 / ${DyeCatalog.formatDenominator(eff)}", HudText.AQUA))
+            add(HudText.line("Chance", "${"%.2f".format(Locale.US, chance)}%", if (chance >= 50.0) HudText.GOOD else HudText.COINS))
+            if (prog.drops > 0) add(HudText.line("Drops", prog.drops.toString(), HudText.GOOD))
         }
     }
 
     private fun previewLines(): List<HudLine> = listOf(
         HudLine(listOf(HudSpan("Aquamarine Dye", 0xFF7FFFD4.toInt()))),
-        HudText.line("rolls", "1,240", HudText.VALUE),
-        HudText.line("odds", "1 / 2.86M", HudText.AQUA),
-        HudText.line("chance", "0.04%", HudText.COINS),
+        HudText.line("Rolls", "1,240", HudText.VALUE),
+        HudText.line("Odds", "1 / 2.86M", HudText.AQUA),
+        HudText.line("Chance", "0.04%", HudText.COINS),
     )
 
     private fun openScreen() {
@@ -221,20 +218,12 @@ internal object DyeTracker : Feature(
             }))
 }
 
-internal class DyeOverviewScreen(private val parent: Screen?) : Screen(Component.literal("dye odds")) {
-    private lateinit var search: EditBox
+internal class DyeOverviewScreen(parent: Screen?) : ThemedListScreen("Dye Odds", parent) {
     private var rows: List<DyeDefinition> = DyeCatalog.entries
     private var scroll = 0.0
 
     override fun init() {
-        val previous = if (::search.isInitialized) search.value else ""
-        search = EditBox(font, MARGIN, MARGIN, width - MARGIN * 2, INPUT_HEIGHT, Component.literal("search dyes"))
-        search.setMaxLength(80)
-        search.setHint(Component.literal("search dye name or source"))
-        search.value = previous
-        search.setResponder { refresh() }
-        addRenderableWidget(search)
-        setInitialFocus(search)
+        addSearch("Search dye name or source", onChange = ::refresh)
         refresh()
     }
 
@@ -243,47 +232,55 @@ internal class DyeOverviewScreen(private val parent: Screen?) : Screen(Component
         rows = if (q.isEmpty()) DyeCatalog.entries else DyeCatalog.entries.filter {
             q in it.displayName.lowercase() || q in it.source.lowercase() || q in it.activity.label
         }
-        val maxScroll = (rows.size - visibleRows).coerceAtLeast(0)
-        scroll = scroll.coerceIn(0.0, maxScroll.toDouble())
+        scroll = scroll.coerceIn(0.0, maxScroll())
     }
 
-    private val listTop: Int get() = MARGIN * 2 + INPUT_HEIGHT
-    private val statusY: Int get() = height - MARGIN - font.lineHeight
+    private val statusY: Int get() = height - margin - font.lineHeight
     private val visibleRows: Int get() = ((statusY - listTop - 4) / ROW_HEIGHT).coerceAtLeast(1)
+
+    private fun maxScroll() = (rows.size - visibleRows).coerceAtLeast(0).toDouble()
 
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         super.extractRenderState(graphics, mouseX, mouseY, delta)
-        val right = width - MARGIN
         val pinnedId = DyeTracker.pinnedDye().id
         val mf = DyeTracker.currentMagicFind()
         val v2 = DyeTracker.currentVincent2x()
         val ob = DyeTracker.currentOverbloom()
-        val shown = rows.drop(scroll.toInt()).take(visibleRows)
-        for ((index, dye) in shown.withIndex()) {
+        val chanceX = right - 6
+        val oddsX = chanceX - CHANCE_WIDTH
+        val rollsX = oddsX - ODDS_WIDTH
+        for ((index, dye) in rows.drop(scroll.toInt()).take(visibleRows).withIndex()) {
             val y = listTop + index * ROW_HEIGHT
-            val hovered = mouseY in y until y + ROW_HEIGHT - 2 && mouseX in MARGIN until right
+            val hovered = mouseY in y until y + ROW_HEIGHT && mouseX in margin until right
             val pinned = dye.id == pinnedId
-            graphics.roundedFill(MARGIN, y, right, y + ROW_HEIGHT - 2, if (hovered) ROW_HOVER else if (pinned) ROW_PINNED else ROW_BG, RoundedBoxes.CONTROL_RADIUS)
-            graphics.roundedFill(MARGIN + 5, y + 4, MARGIN + 15, y + ROW_HEIGHT - 6, dye.color, 2f)
+            if (hovered || pinned) {
+                graphics.roundedFill(margin, y, right, y + ROW_HEIGHT, if (hovered) UiTheme.hover else UiTheme.selected, RoundedBoxes.CONTROL_RADIUS)
+            }
+            graphics.roundedFill(margin + 5, y + 6, margin + 15, y + ROW_HEIGHT - 6, dye.color, RoundedBoxes.CONTROL_RADIUS)
 
-            val prog = DyeTracker.progress(dye.id)
-            val eff = DyeCatalog.effectiveDenominator(dye, mf, v2, ob)
-            val chance = DyeCatalog.cumulativeChance(prog.rolls, eff) * 100.0
-            val title = if (pinned) "${dye.displayName} [pinned]" else dye.displayName
-            graphics.text(font, title, MARGIN + 20, y + 6, dye.color, false)
-
-            val info = "${dye.source} | ${formatInteger(prog.rolls)} rolls | 1/${DyeCatalog.formatDenominator(eff)} | ${"%.2f".format(Locale.US, chance)}%"
-            val infoX = (right - font.width(info) - 8).coerceAtLeast(MARGIN + 150)
-            graphics.text(font, font.plainSubstrByWidth(info, (right - infoX - 4).coerceAtLeast(20)), infoX, y + 6, TEXT, false)
+            val rolls = DyeTracker.progress(dye.id).rolls
+            val odds = DyeCatalog.effectiveDenominator(dye, mf, v2, ob)
+            val chance = DyeCatalog.cumulativeChance(rolls, odds) * 100.0
+            val textWidth = (rollsX - ROLLS_WIDTH - margin - 24).coerceAtLeast(0)
+            graphics.text(font, font.plainSubstrByWidth(dye.displayName, textWidth), margin + 22, y + 2, UiTheme.readable(dye.color), false)
+            val detail = if (pinned) "Pinned, ${dye.source}" else dye.source
+            graphics.text(font, font.plainSubstrByWidth(detail, textWidth), margin + 22, y + 11, UiTheme.muted, false)
+            textRight(graphics, "${formatInteger(rolls)} rolls", rollsX, y + 6, UiTheme.secondary)
+            textRight(graphics, "1/${DyeCatalog.formatDenominator(odds)}", oddsX, y + 6, UiTheme.secondary)
+            textRight(graphics, "${"%.2f".format(Locale.US, chance)}%", chanceX, y + 6, UiTheme.text)
         }
+        if (rows.isEmpty()) graphics.centeredText(font, "no matches", width / 2, height / 2, UiTheme.muted)
         val mods = buildList {
-            add("mf: ${"%.0f".format(Locale.US, mf)}")
+            add("${"%.0f".format(Locale.US, mf)} magic find")
             if (v2) add("vincent 2x")
             if (ob) add("overbloom 1.5x")
-            add("click a dye to pin to hud")
+            add("click a dye to pin it to the hud")
         }.joinToString(", ")
-        graphics.text(font, mods, MARGIN, statusY, MUTED, false)
+        graphics.text(font, mods, margin, statusY, UiTheme.muted, false)
     }
+
+    private fun textRight(graphics: GuiGraphicsExtractor, text: String, x: Int, y: Int, color: Int) =
+        graphics.text(font, text, x - font.width(text), y, color, false)
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         if (super.mouseClicked(event, doubleClick)) return true
@@ -296,31 +293,14 @@ internal class DyeOverviewScreen(private val parent: Screen?) : Screen(Component
     }
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, vertical: Double): Boolean {
-        val maxScroll = (rows.size - visibleRows).coerceAtLeast(0)
-        scroll = (scroll - vertical * 2.0).coerceIn(0.0, maxScroll.toDouble())
+        scroll = (scroll - vertical * 2.0).coerceIn(0.0, maxScroll())
         return true
     }
 
-    override fun keyPressed(event: KeyEvent): Boolean {
-        if (event.key() == InputConstants.KEY_ESCAPE) {
-            onClose()
-            return true
-        }
-        return super.keyPressed(event)
-    }
-
-    override fun onClose() {
-        minecraft.gui.setScreen(parent)
-    }
-
     private companion object {
-        const val MARGIN = 14
-        const val INPUT_HEIGHT = 20
         const val ROW_HEIGHT = 22
-        const val ROW_BG = 0xAA171C20.toInt()
-        const val ROW_PINNED = 0xCC1E2C36.toInt()
-        const val ROW_HOVER = 0xCC242D35.toInt()
-        const val TEXT = 0xFFEAECEF.toInt()
-        const val MUTED = 0xFF9AA3AD.toInt()
+        const val ROLLS_WIDTH = 75
+        const val ODDS_WIDTH = 60
+        const val CHANCE_WIDTH = 50
     }
 }

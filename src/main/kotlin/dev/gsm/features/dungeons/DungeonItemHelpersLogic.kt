@@ -53,7 +53,7 @@ internal object DungeonItemHelpersLogic {
     }
 
     fun originLine(origin: DungeonItemOrigin): String = listOfNotNull(
-        "quality: ${origin.quality}/$MAX_QUALITY",
-        origin.tier?.let { "floor: ${tierFloors.getOrNull(it) ?: "tier $it"}" },
+        "Quality: ${origin.quality}/$MAX_QUALITY",
+        origin.tier?.let { "floor: ${tierFloors.getOrNull(it) ?: "Tier $it"}" },
     ).joinToString(", ")
 }

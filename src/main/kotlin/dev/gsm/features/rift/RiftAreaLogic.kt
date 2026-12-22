@@ -9,7 +9,6 @@ import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
-import java.util.Locale
 
 internal data class ParticlePoint(val x: Double, val y: Double, val z: Double) {
     fun distanceSq(other: ParticlePoint): Double {
@@ -214,7 +213,7 @@ internal class SunGeckoFight {
         val left = lastHitMs?.let { window - (now - it) }?.takeIf { it > 0 } ?: window
         add(comboTimerLine(left))
         if (modifiers.isNotEmpty()) {
-            add(HudText.line("modifiers", modifiers.joinToString(", ") { it.label.lowercase(Locale.ROOT) }, HudText.WARN))
+            add(HudText.line("Modifiers", modifiers.joinToString(", ") { it.label }, HudText.WARN))
         }
     }
 
@@ -245,16 +244,16 @@ internal class SunGeckoFight {
         private val bossName = Regex("""Sun Gecko\s+([\d,]+)/([\d,]+)❤""")
 
         fun healthLine(current: Int, max: Int): HudLine =
-            HudLine(listOf(HudSpan("sun gecko ", HudText.LABEL), HudSpan("$current/$max❤", HudText.RED)))
+            HudLine(listOf(HudSpan("Sun Gecko ", HudText.LABEL), HudSpan("$current/$max❤", HudText.RED)))
 
         fun comboLine(hits: Int, required: Int, combo: Int): HudLine = HudLine(listOf(
-            HudSpan("combo ", HudText.LABEL),
+            HudSpan("Combo ", HudText.LABEL),
             HudSpan("$hits/$required", HudText.progressColor(hits, required)),
             HudSpan(" x$combo", HudText.AQUA),
         ))
 
         fun comboTimerLine(leftMs: Long): HudLine =
-            HudLine(listOf(HudSpan("combo timer ", HudText.LABEL), HudSpan(formatSecondsTenths(leftMs), HudText.AQUA)))
+            HudLine(listOf(HudSpan("Combo timer ", HudText.LABEL), HudSpan(formatSecondsTenths(leftMs), HudText.AQUA)))
 
         fun bossHealth(name: String): Health? {
             val plain = stripFormatting(name)
@@ -300,16 +299,16 @@ internal object CruxTalisman {
         summaryLine(cruxes.count { it.maxed }, cruxes.size, cruxes.filter { !it.maxed }.minByOrNull { it.left ?: Int.MAX_VALUE })
 
     fun summaryLine(maxed: Int, total: Int, closest: Crux?): HudLine {
-        val head = HudText.line("crux", "$maxed/$total maxed", HudText.progressColor(maxed, total))
+        val head = HudText.line("Crux", "$maxed/$total maxed", HudText.progressColor(maxed, total))
         val left = closest?.left ?: return head
-        return HudLine(head.spans + HudSpan(", ${closest.name.lowercase(Locale.ROOT)} $left kills to go", HudText.MUTED))
+        return HudLine(head.spans + HudSpan(", ${closest.name} $left kills to go", HudText.MUTED))
     }
 
     fun cruxLine(crux: Crux): HudLine {
         val kills = crux.kills ?: 0
         val needed = crux.needed ?: 0
         return HudLine(listOf(
-            HudSpan("${crux.name.lowercase(Locale.ROOT)} ${crux.tier}, ", HudText.LABEL),
+            HudSpan("${crux.name} ${crux.tier}, ", HudText.LABEL),
             HudSpan("${crux.kills}/${crux.needed}", HudText.progressColor(kills, needed)),
         ))
     }
@@ -318,7 +317,7 @@ internal object CruxTalisman {
 internal object LivingMetalSuit {
     const val ATTRIBUTE = "lm_evo"
     private const val MAX_PROGRESS = 100
-    private const val SUIT = "living metal suit"
+    private const val SUIT = "Living Metal Suit"
 
     data class Piece(val name: String, val progress: Int?)
 
@@ -332,7 +331,7 @@ internal object LivingMetalSuit {
     fun suitLine(percent: Int): HudLine = progressLine(SUIT, "$percent%", RiftHudColors.percent(percent.toDouble()))
 
     fun pieceLine(piece: Piece): HudLine {
-        val name = stripFormatting(piece.name).trim().lowercase(Locale.ROOT)
+        val name = stripFormatting(piece.name).trim()
         val progress = piece.progress?.coerceAtMost(MAX_PROGRESS) ?: return progressLine(name, "not started", HudText.MUTED)
         val color = if (progress >= MAX_PROGRESS) HudText.GOOD else RiftHudColors.percent(progress.toDouble())
         return progressLine(name, "$progress%", color)
@@ -378,7 +377,7 @@ internal class PunchcardTracker {
         private val punchedPattern = Regex("""^PUNCHCARD! You punched (?:\[[^\]]+] )?(\w+) and both regained .*""")
         private val serverLine = Regex("""^\d{2}/\d{2}/\d{2}\s+(\S+)""")
 
-        fun line(count: Int): HudLine = HudText.line("punchcard", "$count/$LIMIT", HudText.progressColor(count, LIMIT))
+        fun line(count: Int): HudLine = HudText.line("Punchcard", "$count/$LIMIT", HudText.progressColor(count, LIMIT))
     }
 }
 

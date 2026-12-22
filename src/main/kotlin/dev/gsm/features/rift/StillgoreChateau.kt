@@ -90,7 +90,7 @@ internal object StillgoreChateau : Feature(
     override fun onDisable() = clearWorld()
 
     private fun maniaLine(safe: Boolean): HudLine =
-        if (safe) HudText.line("Mania", "on green", HudText.GOOD) else HudText.line("Mania", "get on green!", HudText.BAD)
+        if (safe) HudText.line("Mania", "On green", HudText.GOOD) else HudText.line("Mania", "Get on green!", HudText.BAD)
 
     private fun inChateau(): Boolean = Area.of(GsmMod.skyBlock.area) == Area.STILLGORE_CHATEAU
 
@@ -123,7 +123,7 @@ internal object StillgoreChateau : Feature(
         val low = healing.value && inChateau && RiftLogic.needsHealing(health, healingThreshold.value)
         if (low && !lowHealth) {
             PopupManager.banner("HEAL NOW!", "low health", accentColor = HEAL_COLOR, sound = SoundEvents.NOTE_BLOCK_PLING.value(),
-                tag = "rift_heal")
+                tag = "rift_heal", urgent = true)
         }
         lowHealth = low
     }

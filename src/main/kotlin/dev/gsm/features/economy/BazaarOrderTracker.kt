@@ -40,7 +40,7 @@ internal object BazaarOrderTracker : Feature(
 
     private val showHud = toggle("show_hud", "Orders HUD", true)
     private val display = hud("hud", "Bazaar Orders", HudBounds(x = 8f, y = 66f),
-        listOf("buy 640x Enchanted Coal 19.3 outbid", "sell 64x Enchanted Iron 412.5 filled"), toggle = showHud)
+        listOf("Buy 640x Enchanted Coal 19.3 outbid", "Sell 64x Enchanted Iron 412.5 filled"), toggle = showHud)
     private val maxLines = slider("max_lines", "Max Lines", 10.0, 1.0..30.0, visibleWhen = { showHud.value })
     private val outbidAlert = toggle("outbid_alert", "Outbid Alert", true)
     private val filledAlert = toggle("filled_alert", "Filled Alert", true)

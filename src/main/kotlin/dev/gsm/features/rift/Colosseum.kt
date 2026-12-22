@@ -68,7 +68,7 @@ internal object Colosseum : Feature(
     }
 
     internal fun killZoneLine(leftMs: Long): HudLine = HudLine(listOf(
-        HudSpan("back to the arena ", HudText.BAD),
+        HudSpan("Back to the arena ", HudText.BAD),
         HudSpan(formatSecondsTenths(leftMs), HudText.WARN),
     ))
 
@@ -90,7 +90,7 @@ internal object Colosseum : Feature(
         val previous = killDeadlineMs
         if (previous == null || previous <= nowMs()) {
             PopupManager.banner("get back in the arena", "kill zone", accentColor = DANGER_COLOR, durationMs = 1_500L,
-                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "rift_kill_zone")
+                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "rift_kill_zone", urgent = true)
         }
         killDeadlineMs = deadline
     }

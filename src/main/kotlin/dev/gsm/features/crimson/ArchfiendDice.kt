@@ -20,11 +20,11 @@ import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 
-internal enum class DiceKind(val label: String, val itemId: String, val rollCost: Double, val sixPayout: Double, roll: String) {
-    ARCHFIEND("archfiend dice", "ARCHFIEND_DICE", 666_000.0, 15_000_000.0, "Archfiend Dice"),
-    HIGH_CLASS("high class archfiend dice", "HIGH_CLASS_ARCHFIEND_DICE", 6_600_000.0, 100_000_000.0, "High Class Archfiend Dice");
+internal enum class DiceKind(val label: String, val itemId: String, val rollCost: Double, val sixPayout: Double) {
+    ARCHFIEND("Archfiend Dice", "ARCHFIEND_DICE", 666_000.0, 15_000_000.0),
+    HIGH_CLASS("High Class Archfiend Dice", "HIGH_CLASS_ARCHFIEND_DICE", 6_600_000.0, 100_000_000.0);
 
-    val rollMessage = Regex("""Your ${Regex.escape(roll)} rolled an? (\d)!.*""")
+    val rollMessage = Regex("""Your ${Regex.escape(label)} rolled an? (\d)!.*""")
 }
 
 internal object DiceRolls {
@@ -64,8 +64,8 @@ internal object DiceRolls {
 internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "archfiend dice profit", Category.CRIMSON) {
     private val view = dropdown("view", "Show", listOf(SESSION, TOTAL), SESSION)
     private val display = hud("tracker", "Archfiend Dice", HudBounds(x = 8f, y = 66f), listOf(
-        "archfiend dice: 1,000 rolls, 10x 6, 5x 7", "profit: 1.5M", "high class archfiend dice: 100 rolls, 2x 6, 1x 7",
-        "profit: -500K", "total: 1M",
+        "Archfiend Dice: 1,000 rolls, 10x 6, 5x 7", "Profit: 1.5M", "High Class Archfiend Dice: 100 rolls, 2x 6, 1x 7",
+        "Profit: -500K", "Total: 1M",
     ))
     private val session = DiceTotals()
     private var rolledAt: Long? = null
@@ -76,7 +76,7 @@ internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "arc
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar) DiceRolls.parse(event.plain)?.let(::rolled)
         }
-        HudManager.registerLineHud(this, display, "archfiend dice", preview = ::previewLines, lines = ::lines)
+        HudManager.registerLineHud(this, display, "Archfiend Dice", preview = ::previewLines, lines = ::lines)
     }
 
     private fun resetSession() {
@@ -93,7 +93,7 @@ internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "arc
             DiceRolls.record(DiceRolls.counts(data.dice, roll.kind), roll, profit)
             FishingProfiles.save()
         }
-        if (roll.number >= 6) ClientFeedback.sendClientMessage("rolled ${roll.number} on ${roll.kind.label}: ${signed(profit)}")
+        if (roll.number >= 6) ClientFeedback.sendClientMessage("rolled ${roll.number} on ${roll.kind.label.lowercase()}: ${signed(profit)}")
     }
 
     private fun lines(): List<HudLine> {
@@ -104,18 +104,18 @@ internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "arc
         return buildList {
             for ((kind, counts) in rows) {
                 add(rollsLine(kind.label, counts.rolls, counts.sixes, counts.sevens))
-                add(profitLine("profit", counts.profit))
+                add(profitLine("Profit", counts.profit))
             }
-            add(profitLine("total", rows.sumOf { it.second.profit }))
+            add(profitLine("Total", rows.sumOf { it.second.profit }))
         }
     }
 
     private fun previewLines(): List<HudLine> = listOf(
         rollsLine(DiceKind.ARCHFIEND.label, 1_000, 10, 5),
-        profitLine("profit", 1_500_000.0),
+        profitLine("Profit", 1_500_000.0),
         rollsLine(DiceKind.HIGH_CLASS.label, 100, 2, 1),
-        profitLine("profit", -500_000.0),
-        profitLine("total", 1_000_000.0),
+        profitLine("Profit", -500_000.0),
+        profitLine("Total", 1_000_000.0),
     )
 
     private fun rollsLine(label: String, rolls: Int, sixes: Int, sevens: Int): HudLine = HudLine(

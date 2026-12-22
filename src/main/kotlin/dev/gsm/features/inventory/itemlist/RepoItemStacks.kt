@@ -51,7 +51,7 @@ internal object RepoItemStacks {
     }
 
     fun displayName(index: NeuRepoIndex, id: String): String = when (id) {
-        NeuIngredient.COINS -> "coins"
+        NeuIngredient.COINS -> "Coins"
         else -> index.item(id)?.let { ItemListLogic.displayName(it) } ?: id
     }
 
@@ -75,13 +75,13 @@ internal object RepoItemStacks {
         val lines = buildList {
             val item = index.item(id)
             when {
-                id == NeuIngredient.COINS -> add(Component.literal("coins").withStyle(ChatFormatting.GOLD))
+                id == NeuIngredient.COINS -> add(Component.literal("Coins").withStyle(ChatFormatting.GOLD))
                 item == null -> add(Component.literal(id).withStyle(ChatFormatting.RED))
                 ItemListLogic.isPet(item) -> {
                     val pet = ItemListLogic.petPreview(item, ItemListLogic.petNumbers(index, item) ?: NeuPetNumbers(), maxedPets)
                     add(Component.literal(pet.name))
                     pet.lore.forEach { add(Component.literal(it)) }
-                    pet.maxLevel?.let { add(Component.literal("shift for lvl $it").withStyle(ChatFormatting.DARK_GRAY)) }
+                    pet.maxLevel?.let { add(Component.literal("Shift for lvl $it").withStyle(ChatFormatting.DARK_GRAY)) }
                 }
                 else -> {
                     val name = ItemListLogic.displayName(item)

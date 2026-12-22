@@ -14,10 +14,10 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 
@@ -28,7 +28,7 @@ internal object FishingFestival : Feature(
     private val summary = toggle("festival_summary", "Summary When It Ends", true)
     private val showHud = toggle("show_hud", "Festival HUD", true)
     private val hud = hud("festival_hud", "Festival Sharks", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("sharks: 500 (50 100 150 200)"), toggle = showHud)
+        listOf("Sharks: 500 (50 100 150 200)"), toggle = showHud)
 
     private val sharks = FestivalSharks()
     private var fishedAt: Long? = null
@@ -54,8 +54,7 @@ internal object FishingFestival : Feature(
         sharks.expire(nowMs())
         val total = sharks.total
         if (total > 0 && summary.value) {
-            ClientFeedback.sendTitle("Festival ended", "$total sharks", ChatFormatting.AQUA)
-            ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            PopupManager.toast("Festival ended", "$total sharks", sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
             ClientFeedback.sendClientMessage("you caught $total sharks this festival (${breakdown()})")
         }
         FishingPersonalBests.festivalEnded(total, sharks.count(FestivalSharks.GREAT_WHITE))
@@ -77,7 +76,7 @@ internal object FishingFestival : Feature(
             listOfNotNull(HudSpan(" ", HudText.LABEL).takeIf { index > 0 }, HudSpan(formatInteger(count), sharkColor(shark)))
         }
         return HudLine(
-            HudText.line("sharks", formatInteger(total), HudText.AQUA).spans +
+            HudText.line("Sharks", formatInteger(total), HudText.AQUA).spans +
                 HudSpan(" (", HudText.MUTED) + breakdown + HudSpan(")", HudText.MUTED),
         )
     }

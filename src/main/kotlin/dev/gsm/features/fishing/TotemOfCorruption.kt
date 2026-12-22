@@ -16,11 +16,10 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
-import dev.gsm.util.ClientFeedback
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.particles.ParticleTypes
@@ -37,7 +36,7 @@ internal object TotemOfCorruption : Feature(
     private val overlay = group("HUD & Alerts") { toggle("totem_overlay", "Totem Overlay", true) }
     private val display = group("HUD & Alerts") {
         hud("totem_hud", "Totem of Corruption", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("totem: 02:30, Steve"), toggle = overlay)
+            listOf("Totem: 02:30, Steve"), toggle = overlay)
     }
     private val ownOnly = group("HUD & Alerts") { toggle("totem_own_only", "Only Your Totems") }
     private val maxDistance = group("HUD & Alerts") { slider("totem_max_distance", "Overlay Distance", 16.0, 1.0..100.0) }
@@ -97,8 +96,7 @@ internal object TotemOfCorruption : Feature(
         totems = sightings
         val due = warnings.due(sightings.map(TotemSighting::totem), warnMillis, maxDistance.value)
         if (due.isNotEmpty()) {
-            ClientFeedback.sendTitle("Totem expiring", "", ChatFormatting.RED)
-            ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            PopupManager.banner("Totem expiring", accentColor = HudText.BAD, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
         }
     }
 
@@ -114,7 +112,7 @@ internal object TotemOfCorruption : Feature(
     private fun totemLine(remainingMs: Long, owner: String): HudLine {
         val warnMs = (warningSeconds.value * 1_000).toLong()
         val color = if (warnMs > 0 && remainingMs <= warnMs) HudText.BAD else HudText.AQUA
-        return HudLine(HudText.line("totem", formatDuration(remainingMs + 999), color).spans + HudSpan(", $owner", HudText.MUTED))
+        return HudLine(HudText.line("Totem", formatDuration(remainingMs + 999), color).spans + HudSpan(", $owner", HudText.MUTED))
     }
 
     private fun render(event: WorldRenderEvent) {

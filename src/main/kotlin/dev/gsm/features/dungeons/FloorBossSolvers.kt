@@ -71,7 +71,7 @@ internal object FloorBossSolvers : Feature(
     private val showHud = group("HUD") { toggle("show_hud", "Boss Timers HUD", true) }
     private val bossTimerHud = group("HUD") {
         hud("boss_timer_hud", "Boss Timers", HudBounds(x = 0f, y = 86f, anchor = HudAnchor.TOP_CENTER),
-            listOf("storm pad: 0.75s (15t)", "goldor death tick: 1.50s (30t)", "core entrance: 3/5"), toggle = showHud)
+            listOf("Storm pad: 0.75s (15t)", "Goldor death tick: 1.50s (30t)", "Core entrance: 3/5"), toggle = showHud)
     }
     private val timerFormat = group("HUD") {
         dropdown(
@@ -244,7 +244,7 @@ internal object FloorBossSolvers : Feature(
                         floorSeven.pickCrystal(picker)
                         if (self != null && picker.equals(self, ignoreCase = true)) {
                             crystalPickedAtMs = nowMs()
-                            if (maxorCrystalAlert.value) PopupManager.banner("place crystal", "", tag = "maxor_crystal_place")
+                            if (maxorCrystalAlert.value) PopupManager.banner("place crystal", "", tag = "maxor_crystal_place", urgent = true)
                         }
                     }
                     FloorBossLogic.crystalPlacer(line)?.let { placer ->
@@ -403,7 +403,7 @@ internal object FloorBossSolvers : Feature(
         val sprayAt = lividIceSprayAt
         if (sprayAt != null && now >= sprayAt) {
             lividIceSprayAt = null
-            if (lividIceSpray.value) PopupManager.banner("Ice Spray Livid", tag = "livid_ice_spray")
+            if (lividIceSpray.value) PopupManager.banner("Ice Spray Livid", tag = "livid_ice_spray", urgent = true)
         }
         if (!(lividHighlight.value || lividTitle.value || hideWrongLivids.value) || clientTick % 4 != 0L) return
         val target = lividNamesByWool[level.getBlockState(FloorBossLogic.lividWool).block]
@@ -471,32 +471,32 @@ internal object FloorBossSolvers : Feature(
     private fun updateHud() {
         hudLines = buildList {
             if (guardianHealth.value) addAll(guardianLines)
-            if (spiritBearTimer.value) addTimer("spirit bear", spiritBear.remaining(now))
+            if (spiritBearTimer.value) addTimer("Spirit Bear", spiritBear.remaining(now))
             if (spiritBearKills.value && spiritBear.remaining(now) == null) {
-                bearKills?.let { add(HudText.line("spirit bear kills", it)) }
+                bearKills?.let { add(HudText.line("Spirit Bear kills", it)) }
             }
-            if (spiritBowTimer.value) addTimer("spirit bow", spiritBow.remaining(now))
-            if (lividIceSpray.value) addTimer("ice spray livid", ticksLeft(lividIceSprayAt, now))
-            if (terracottaTimers.value) addTimer("terracotta wake-up", potLabels.minOfOrNull { it.ticks })
+            if (spiritBowTimer.value) addTimer("Spirit Bow", spiritBow.remaining(now))
+            if (lividIceSpray.value) addTimer("Ice spray Livid", ticksLeft(lividIceSprayAt, now))
+            if (terracottaTimers.value) addTimer("Terracotta wake-up", potLabels.minOfOrNull { it.ticks })
             if ((maxorTimers.value || maxorCrystalAlert.value) && crystalPickedAtMs != null && floorSeven.phase == DungeonBossPhase.MAXOR) {
                 add(HudLine(listOf(HudSpan("place crystal", HudText.WARN))))
             }
             if (maxorTimers.value) {
-                addTimer("maxor crystals respawn", floorSeven.crystalsRemaining(now))
+                addTimer("Maxor crystals respawn", floorSeven.crystalsRemaining(now))
                 val pickers = floorSeven.crystalPickers
-                if (pickers.isNotEmpty()) add(HudText.line("crystal pickups", pickers.joinToString(", ")))
+                if (pickers.isNotEmpty()) add(HudText.line("Crystal pickups", pickers.joinToString(", ")))
             }
             if (stormPadTimer.value) {
-                addTimer("storm pad", storm.padRemaining(now))
-                addTimer("storm lightning", storm.lightningRemaining(now))
+                addTimer("Storm pad", storm.padRemaining(now))
+                addTimer("Storm lightning", storm.lightningRemaining(now))
             }
             if (stormTimers.value) {
-                addTimer("terminals open", floorSeven.terminalsRemaining(now))
-                addTimer("purple pad", floorSeven.purplePadRemaining(now))
-                addTimer("lightning crush", floorSeven.crushRemaining(now))
+                addTimer("Terminals open", floorSeven.terminalsRemaining(now))
+                addTimer("Purple pad", floorSeven.purplePadRemaining(now))
+                addTimer("Lightning crush", floorSeven.crushRemaining(now))
             }
         if (goldorTimers.value) {
-                addTimer("term start", floorSeven.termStartRemaining(now))
+                addTimer("Terminals start", floorSeven.termStartRemaining(now))
                 val goldorTick = if (goldorCountUp.value) floorSeven.goldorCountUp(now) else floorSeven.goldorRemaining(now)
                 if (goldorTick != null) {
                     if (compactTickHud.value) {
@@ -525,7 +525,7 @@ internal object FloorBossSolvers : Feature(
                 }
                 if (floorSeven.coreOpen) coreCount?.let { add(coreLine(it.inside, it.total)) }
             }
-            if (necronTimer.value) addTimer("necron dps", floorSeven.necronRemaining(now))
+            if (necronTimer.value) addTimer("Necron DPS", floorSeven.necronRemaining(now))
         }
     }
 
@@ -538,13 +538,13 @@ internal object FloorBossSolvers : Feature(
     }
 
     private fun previewLines(): List<HudLine> =
-        listOf(timerLine("storm pad", 15), timerLine("goldor death tick", 30), coreLine(3, 5))
+        listOf(timerLine("Storm pad", 15), timerLine("Goldor death tick", 30), coreLine(3, 5))
 
     private fun timerLine(label: String, ticks: Int): HudLine =
         HudLine(listOf(HudSpan("$label: ", HudText.LABEL)) + BossTimerFormat.fromLabel(timerFormat.value).spans(ticks))
 
     private fun coreLine(inside: Int, total: Int): HudLine =
-        HudText.line("core entrance", "$inside/$total", HudText.progressColor(inside, total))
+        HudText.line("Core entrance", "$inside/$total", HudText.progressColor(inside, total))
 
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || completed) return

@@ -25,7 +25,7 @@ internal object ForagingTracker : Feature(
     ForagingLogic.skyBlockIslands + setOf(SkyBlockIsland.HUB, SkyBlockIsland.THE_PARK), defaultEnabled = true,
 ) {
     private val display = hud("tracker_hud", "Foraging Tracker", HudBounds(x = 8f, y = 104f), listOf(
-        "foraging xp: 412K (1.2M/hr)", "logs: 18.4K (52K/hr)", "log value: 210K (610K/hr)", "trees: 31 (4.2 whole)",
+        "Foraging XP: 412K (1.2M/hr)", "Logs: 18.4K (52K/hr)", "Log value: 210K (610K/hr)", "Trees: 31 (4.2 whole)",
     ))
     private val onlyHoldingAxe = toggle("only_holding_axe", "Only Show While Holding an Axe")
 
@@ -55,7 +55,7 @@ internal object ForagingTracker : Feature(
             pauseSession()
             session.reset()
         }
-        HudManager.registerLineHud(this, display, "foraging tracker", preview = { ForagingSession.previewLines() }, lines = ::hudLines)
+        HudManager.registerLineHud(this, display, "Foraging Tracker", preview = { ForagingSession.previewLines() }, lines = ::hudLines)
     }
 
     override fun onDisable() = pauseSession()

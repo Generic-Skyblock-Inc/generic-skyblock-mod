@@ -93,7 +93,7 @@ internal object WinterLogic {
             return buildList {
                 add(treasuresLine(mined))
                 add(iceLine(ice, icePerHour(now)))
-                if (compactProcs > 0) add(HudText.line("compact procs", compactProcs.toString(), HudText.GOOD))
+                if (compactProcs > 0) add(HudText.line("Compact procs", compactProcs.toString(), HudText.GOOD))
                 counts.entries.sortedByDescending { it.value }.take(TOP_TREASURES).forEach { (name, count) -> add(HudText.line(" ${name.lowercase()}", count.toString())) }
             }
         }
@@ -115,12 +115,12 @@ internal object WinterLogic {
     private const val TOP_TREASURES = 5
 
     fun jyrreLine(leftMs: Long): HudLine =
-        if (leftMs > 0) HudText.line("jyrre", formatRemaining(leftMs), HudText.AQUA) else HudText.line("jyrre", "expired", HudText.BAD)
+        if (leftMs > 0) HudText.line("Jyrre", formatRemaining(leftMs), HudText.AQUA) else HudText.line("Jyrre", "Expired", HudText.BAD)
 
-    fun treasuresLine(mined: Int): HudLine = HudText.line("frozen treasures", mined.toString(), HudText.GOOD)
+    fun treasuresLine(mined: Int): HudLine = HudText.line("Frozen Treasures", mined.toString(), HudText.GOOD)
 
     fun iceLine(ice: Long, perHour: Long?): HudLine {
-        val line = HudText.line("ice", formatCoins(ice.toDouble()), HudText.AQUA)
+        val line = HudText.line("Ice", formatCoins(ice.toDouble()), HudText.AQUA)
         val rate = perHour?.let { HudSpan(", ${formatCoins(it.toDouble())}/h", HudText.MUTED) }
         return HudLine(line.spans + listOfNotNull(rate))
     }
@@ -171,10 +171,10 @@ internal object CakeLogic {
         return listOf(activeCakesLine(active.size), nextCakeLine(next.value - now, next.key))
     }
 
-    fun activeCakesLine(count: Int): HudLine = HudText.line("century cakes", count.toString(), HudText.GOOD)
+    fun activeCakesLine(count: Int): HudLine = HudText.line("Century cakes", count.toString(), HudText.GOOD)
 
     fun nextCakeLine(leftMs: Long, stat: String): HudLine =
-        HudLine(HudText.line("next ends", formatRemaining(leftMs), HudText.AQUA).spans + HudSpan(" (${stat.lowercase()})", HudText.MUTED))
+        HudLine(HudText.line("Next ends", formatRemaining(leftMs), HudText.AQUA).spans + HudSpan(" (${stat.lowercase()})", HudText.MUTED))
 
     fun expired(cakes: Map<String, Long>, previousNow: Long, now: Long): List<String> =
         cakes.filterValues { it in (previousNow + 1)..now }.keys.sorted()

@@ -54,7 +54,7 @@ internal object Slayer : Feature(
     private val showBossHud = group(BOSS) { toggle("show_boss_hud", "Boss HUD", true) }
     private val bossHud = group(BOSS) {
         hud("boss_hud", "Slayer Boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "attunement: auric, firedust ✔",
+            listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "Attunement: Auric, Firedust ✔",
                 "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"), toggle = showBossHud)
     }
     private val alerts = group(BOSS) {
@@ -76,8 +76,8 @@ internal object Slayer : Feature(
     }
     private val questHud = group(QUEST) {
         hud("slayer", "Slayer Quest", HudBounds(x = 8f, y = 8f),
-            listOf("Quest: Voidgloom Seraph IV", "left: 1.2k xp, ~4 kills", "Boss: 00:17", "Last kill: 00:31", "pb: 28.4s",
-                "lvl 7 in 120,000 xp, ~240 bosses", "Bosses: 6"), toggle = questTracker)
+            listOf("Quest: Voidgloom Seraph IV", "Left: 1.2k XP, ~4 kills", "Boss: 00:17", "Last kill: 00:31", "PB: 28.4s",
+                "Lvl 7 in 120,000 XP, ~240 bosses", "Bosses: 6"), toggle = questTracker)
     }
     private val questAlerts = group(QUEST) {
         multiSelect("quest_alerts", "Quest Alerts", QuestAlert.entries.map(QuestAlert::label),

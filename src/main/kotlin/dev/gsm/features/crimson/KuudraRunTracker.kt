@@ -47,7 +47,7 @@ internal object KuudraRunTracker : Feature(
     private const val CLAIM_WINDOW_MS = 15_000L
 
     private val display = hud("tracker", "Kuudra Tracker", HudBounds(x = -8f, y = 150f, anchor = HudAnchor.TOP_RIGHT), listOf(
-        "runs: 12 avg 05:12", "best: 04:21", "profit: 48.2M", "per run: 4.0M", "per hour: 21.4M", "time: 1h 32m (11m downtime)",
+        "Runs: 12 avg 05:12", "Best: 04:21", "Profit: 48.2M", "Per run: 4.0M", "Per hour: 21.4M", "Time: 1h 32m (11m downtime)",
     ))
     private val scope = dropdown("scope", "Show", listOf(SESSION, TOTAL), SESSION)
 
@@ -176,9 +176,9 @@ internal object KuudraRunTracker : Feature(
         if (totals.runs == 0 && totals.claimed == 0) return emptyList()
         return buildList {
             add(runsLine(totals.completed, totals.averageMs?.let(::formatDuration), totals.failed))
-            totals.bestMs?.let { add(HudText.line("best", formatDuration(it))) }
+            totals.bestMs?.let { add(HudText.line("Best", formatDuration(it))) }
             add(profitLine(formatCoins(totals.profit), totals.unpriced))
-            totals.perRun?.let { add(HudText.line("per run", formatCoins(it), HudText.COINS)) }
+            totals.perRun?.let { add(HudText.line("Per run", formatCoins(it), HudText.COINS)) }
             add(rateLine(totals.perHour?.let(::formatCoins)))
             add(timeLine(totals))
             val tiers = KuudraRunStats.byTier(history, since)
@@ -188,32 +188,32 @@ internal object KuudraRunTracker : Feature(
 
     private fun previewLines(): List<HudLine> = listOf(
         runsLine(12, "05:12", 0),
-        HudText.line("best", "04:21"),
+        HudText.line("Best", "04:21"),
         profitLine("48.2M", 0),
-        HudText.line("per run", "4.0M", HudText.COINS),
+        HudText.line("Per run", "4.0M", HudText.COINS),
         rateLine("21.4M"),
         timeLine("1h 32m", "11m"),
     )
 
     private fun runsLine(completed: Int, average: String?, failed: Int): HudLine = HudLine(buildList {
-        addAll(HudText.line("runs", completed.toString()).spans)
+        addAll(HudText.line("Runs", completed.toString()).spans)
         average?.let { add(HudSpan(" avg $it", HudText.MUTED)) }
         if (failed > 0) add(HudSpan(", $failed failed", HudText.MUTED))
     })
 
     private fun profitLine(profit: String, unpriced: Int): HudLine = HudLine(buildList {
-        addAll(HudText.line("profit", profit, HudText.COINS).spans)
+        addAll(HudText.line("Profit", profit, HudText.COINS).spans)
         if (unpriced > 0) add(HudSpan(" ($unpriced unpriced)", HudText.WARN))
     })
 
     private fun rateLine(rate: String?): HudLine =
-        if (rate == null) HudText.line("per hour", "-", HudText.MUTED) else HudText.line("per hour", rate, HudText.COINS)
+        if (rate == null) HudText.line("Per hour", "-", HudText.MUTED) else HudText.line("Per hour", rate, HudText.COINS)
 
     private fun timeLine(totals: Totals): HudLine =
         timeLine(shortTime(totals.timeMs), totals.downtimeMs.takeIf { it > 0 }?.let(::shortTime))
 
     private fun timeLine(time: String, downtime: String?): HudLine = HudLine(buildList {
-        addAll(HudText.line("time", time).spans)
+        addAll(HudText.line("Time", time).spans)
         downtime?.let { add(HudSpan(" ($it downtime)", HudText.MUTED)) }
     })
 

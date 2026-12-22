@@ -60,11 +60,11 @@ internal object DungeonReadyCheckLogic {
             if (ReadyCheck.ARMOR in checks) armorProblem(state.armor, setup?.armor, className) else null,
             state.arrows?.takeIf { ReadyCheck.ARROWS in checks && it < minArrows }
                 ?.let { ReadyProblem("Arrows", "${formatInteger(it)} left", null) },
-            ReadyProblem("Dungeon potion", "none", null).takeIf { ReadyCheck.POTION in checks && !state.drankPotion },
+            ReadyProblem("Dungeon potion", "None", null).takeIf { ReadyCheck.POTION in checks && !state.drankPotion },
         )
 
     private fun petProblem(pet: String?, want: String?): ReadyProblem? = when {
-        pet == null -> ReadyProblem("Pet", "none", want)
+        pet == null -> ReadyProblem("Pet", "None", want)
         want == null || pet == want -> null
         else -> ReadyProblem("Pet", pet, want)
     }
@@ -75,7 +75,7 @@ internal object DungeonReadyCheckLogic {
         }
         return when (wrong.size) {
             0 -> null
-            1 -> wrong.single().let { ReadyProblem(it.label, worn[it]?.name ?: "none", saved?.get(it)?.name) }
+            1 -> wrong.single().let { ReadyProblem(it.label, worn[it]?.name ?: "None", saved?.get(it)?.name) }
             else -> ReadyProblem("Armor", if (saved == null) "${wrong.size} empty slots" else "not your $className set", null)
         }
     }

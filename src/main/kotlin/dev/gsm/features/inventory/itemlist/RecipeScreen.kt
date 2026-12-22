@@ -49,7 +49,7 @@ internal class RecipeScreen(
     private val index: NeuRepoIndex,
     private val initial: RecipeQuery,
     private val parent: Screen?,
-) : Screen(Component.literal("recipes")) {
+) : Screen(Component.literal("Recipes")) {
     private var pane: RecipePane? = null
 
     override fun init() {

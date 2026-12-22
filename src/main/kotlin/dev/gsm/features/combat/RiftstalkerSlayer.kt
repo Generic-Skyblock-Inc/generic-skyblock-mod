@@ -47,7 +47,7 @@ internal class RiftstalkerSlayer(
         twinclawsSeconds = twinclaws
         if (holyIce.update(Mechanic.TWINCLAWS in phases, scan.now, holyIceDelay.value.toLong()) && holyIceAlert()) {
             PopupManager.banner("holy ice", "twinclaws incoming", accentColor = HOLY_ICE_COLOR, durationMs = 1_500,
-                sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_holy_ice")
+                sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_holy_ice", urgent = true)
         }
         for (stand in scan.stands) {
             if (stand.distanceToSqr(position) > MECHANIC_RANGE * MECHANIC_RANGE) continue
@@ -61,11 +61,11 @@ internal class RiftstalkerSlayer(
             scan.highlights[boss.entity] = steakHighlight
             if (Mechanic.STEAK !in vampirePhases) {
                 PopupManager.banner("STEAK NOW!", boss.nametag.title, accentColor = STEAK_COLOR,
-                    sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_steak")
+                    sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = "slayer_steak", urgent = true)
             }
         }
         if (Mechanic.TWINCLAWS in phases && Mechanic.TWINCLAWS !in vampirePhases) {
-            PopupManager.banner("TWINCLAWS!", accentColor = ICHOR_COLOR, durationMs = 1_750, tag = "slayer_twinclaws")
+            PopupManager.banner("TWINCLAWS!", accentColor = ICHOR_COLOR, durationMs = 1_750, tag = "slayer_twinclaws", urgent = true)
         }
         vampirePhases = phases
     }
@@ -82,7 +82,7 @@ internal class RiftstalkerSlayer(
 
     override fun bossHudLines(): List<HudLine> = buildList {
         if (SlayerFight.activeBoss != null && Mechanic.MANIA in vampirePhases) add(HudText.line("Phase", "MANIA", HudText.BAD))
-        twinclawsSeconds?.let { add(HudText.line("twinclaws", String.format(Locale.ROOT, "%.1fs", it), HudText.AQUA)) }
+        twinclawsSeconds?.let { add(HudText.line("Twinclaws", String.format(Locale.ROOT, "%.1fs", it), HudText.AQUA)) }
     }
 
     private companion object {

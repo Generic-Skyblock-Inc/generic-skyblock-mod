@@ -6,6 +6,8 @@ import com.mojang.authlib.properties.Property
 import com.mojang.authlib.properties.PropertyMap
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.core.skyblock.SkyBlockRarity
+import dev.gsm.ui.screen.CAPTION_PADDING
+import dev.gsm.ui.screen.drawCaption
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.InputUtil
@@ -25,7 +27,7 @@ internal class PetWheelScreen(
     private val pets: List<PetWheelPet>,
     private val wheelKey: String,
     private val onPick: (PetWheelPet) -> Unit,
-) : Screen(Component.literal("pet wheel")) {
+) : Screen(Component.literal("Pet Wheel")) {
     private val icons = pets.map(::icon)
 
     private val centerX: Int get() = width / 2
@@ -53,7 +55,7 @@ internal class PetWheelScreen(
         }
         val label = hovered?.let { pets[it].name } ?: "release over a pet"
         val color = hovered?.let { rarityColor(pets[it]) } ?: UiTheme.muted
-        graphics.centeredText(font, label, centerX, centerY - font.lineHeight / 2, color)
+        drawCaption(graphics, font, centerX, centerY - font.lineHeight / 2 - CAPTION_PADDING, label to color)
     }
 
     override fun keyReleased(event: KeyEvent): Boolean {
@@ -83,7 +85,7 @@ internal class PetWheelScreen(
 
     override fun isPauseScreen() = false
 
-    private fun rarityColor(pet: PetWheelPet): Int = (SkyBlockRarity.ofLabel(pet.rarity?.uppercase())?.takeIf { it <= SkyBlockRarity.VERY_SPECIAL }?.color ?: WHITE) or OPAQUE
+    private fun rarityColor(pet: PetWheelPet): Int = UiTheme.readable((SkyBlockRarity.ofLabel(pet.rarity?.uppercase())?.takeIf { it <= SkyBlockRarity.VERY_SPECIAL }?.color ?: WHITE) or OPAQUE)
 
     private fun icon(pet: PetWheelPet): ItemStack {
         val texture = pet.texture ?: return ItemStack(Items.BONE)

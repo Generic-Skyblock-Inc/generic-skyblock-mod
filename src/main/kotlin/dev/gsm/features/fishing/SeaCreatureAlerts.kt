@@ -18,6 +18,7 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.GizmoDepth
@@ -26,7 +27,6 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.interpolatedBox
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
@@ -116,8 +116,10 @@ internal object SeaCreatureAlerts : Feature(
             val playedCustom = customSounds.value && CustomCatchSounds.play(catch.creature, customSoundRules.value, customSoundVolume.value.toFloat())
             if (!alertsFor(catch)) return@listen
             val doubled = catch.quantity > 1 && double.value
-            ClientFeedback.sendTitle(catch.creature, if (doubled) "double hook" else "", ChatFormatting.GOLD)
-            if (sound.value && !playedCustom) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            if (doubled || !FishingAlerts.announces(catch.creature)) PopupManager.banner(
+                catch.creature, if (doubled) "double hook" else "", HudText.GOLD,
+                sound = SoundEvents.EXPERIENCE_ORB_PICKUP.takeIf { sound.value && !playedCustom },
+            )
             if (wantsAlert(catch.creature) && party.value) {
                 val player = Minecraft.getInstance().player ?: return@listen
                 val pos = player.blockPosition()
@@ -189,8 +191,7 @@ internal object SeaCreatureAlerts : Feature(
         val spotted = others.observe(sightings, own, now)
         if (!othersRare.value) return
         for (creature in spotted) {
-            ClientFeedback.sendTitle(creature, "nearby", ChatFormatting.AQUA)
-            if (sound.value) ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+            PopupManager.banner(creature, "nearby", sound = SoundEvents.EXPERIENCE_ORB_PICKUP.takeIf { sound.value })
         }
     }
 

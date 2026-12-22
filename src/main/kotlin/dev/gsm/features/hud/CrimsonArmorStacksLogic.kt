@@ -6,11 +6,11 @@ import dev.gsm.util.stripFormatting
 
 internal object CrimsonArmorStacksLogic {
     enum class Stack(val label: String, val symbol: Char) {
-        DOMINUS("dominus", 'ᝐ'),
-        HYDRA_STRIKE("hydra strike", '⁑'),
-        ARCANE_VISION("arcane vision", 'Ѫ'),
-        FERVOR("fervor", '҉'),
-        SPIRIT("spirit", '⚶'),
+        DOMINUS("Dominus", 'ᝐ'),
+        HYDRA_STRIKE("Hydra Strike", '⁑'),
+        ARCANE_VISION("Arcane Vision", 'Ѫ'),
+        FERVOR("Fervor", '҉'),
+        SPIRIT("Spirit", '⚶'),
     }
 
     const val STALE_MS = 3_000L

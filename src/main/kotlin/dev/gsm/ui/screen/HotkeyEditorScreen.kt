@@ -212,7 +212,7 @@ internal class HotkeyEditorScreen(
         toggles[draft] = position
         draw.toggle(actions.toggle, position)
         draw.close(actions.delete)
-        if (draw.hovered(actions.toggle)) tooltip = if (draft.enabled) "on" else "off"
+        if (draw.hovered(actions.toggle)) tooltip = if (draft.enabled) "On" else "Off"
         for ((part, box) in listOf(Part.TOGGLE to actions.toggle, Part.DELETE to actions.delete)) {
             val button = Control(part, draft)
             mark(draw, button, box)

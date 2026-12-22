@@ -16,7 +16,7 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
-import dev.gsm.util.ClientFeedback
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.ChatFormatting
@@ -33,11 +33,11 @@ internal object Scatha : Feature(
     private val showHud = group(HUD) { toggle("show_hud", "Scatha HUD", true) }
     private val display = group(HUD) {
         hud("scatha_hud", "Scatha HUD", HudBounds(x = 8f, y = 144f), listOf(
-            "cooldown: 00:12",
-            "worms: 12 (10 killed)",
-            "scathas: 2 (2 killed)",
-            "since scatha: 4",
-            "scatha pets: 1",
+            "Cooldown: 00:12",
+            "Worms: 12 (10 killed)",
+            "Scathas: 2 (2 killed)",
+            "Since Scatha: 4",
+            "Scatha pets: 1",
         ), toggle = showHud)
     }
     private val spawnAlert = group(ALERTS) { toggle("spawn_alert", "Worm Spawn Alert", true) }
@@ -84,18 +84,17 @@ internal object Scatha : Feature(
         if (ScathaLogic.isSpawnMessage(raw)) {
             tracker.heard(nowMs())
             if (spawnAlert.value) {
-                ClientFeedback.sendTitle("Worm spawning", "", ChatFormatting.YELLOW)
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                PopupManager.banner("Worm spawning", accentColor = HudText.WARN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
             }
         }
         if (ScathaLogic.isScathaPetDrop(raw)) {
             tracker.petDropped()
             if (petDropAlert.value) {
                 val rarity = ScathaLogic.petRarity(event.formatted)
-                val title = rarity?.let { Component.literal("${it.label.lowercase()} scatha pet").withStyle(it.formatting) }
-                    ?: Component.literal("Scatha pet").withStyle(ChatFormatting.GOLD)
-                ClientFeedback.sendTitle(title, Component.literal("pet drop").withStyle(ChatFormatting.GRAY))
-                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP, pitch = 1f)
+                PopupManager.banner(
+                    listOfNotNull(rarity?.label, "scatha pet").joinToString(" ").lowercase(), "pet drop", rarity?.color ?: HudText.GOLD,
+                    sound = SoundEvents.PLAYER_LEVELUP, pitch = 1f,
+                )
             }
         }
     }
@@ -104,8 +103,7 @@ internal object Scatha : Feature(
         val now = nowMs()
         tracker.tick(now)
         if (tracker.cooldownEnded(now) && cooldownAlert.value) {
-            ClientFeedback.sendTitle("Worm cooldown over", "", ChatFormatting.GREEN)
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+            PopupManager.banner("Worm cooldown over", accentColor = HudText.GOOD, sound = SoundEvents.NOTE_BLOCK_PLING.value())
         }
         val player = client.player ?: return
         if (tracker.identifying) identify(player)
@@ -121,8 +119,7 @@ internal object Scatha : Feature(
             if (!tracker.spotted(stand.id, kind)) continue
             lastSeen[stand.id] = stand.x to stand.z
             if (kind == WormKind.SCATHA && spawnAlert.value) {
-                ClientFeedback.sendTitle("Scatha", "pray to rngesus", ChatFormatting.GOLD)
-                ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 2f)
+                PopupManager.banner("Scatha", "pray to rngesus", HudText.GOLD, sound = SoundEvents.NOTE_BLOCK_PLING.value(), pitch = 2f)
             }
             return
         }
@@ -149,7 +146,7 @@ internal object Scatha : Feature(
         return buildList {
             add(cooldownLine(cooldown?.takeIf { it > 0 }?.let { formatDuration(it + 999) }))
             for (kind in WormKind.entries) add(wormLine(kind, tracker.spawned(kind), tracker.killed(kind)))
-            add(HudText.line("since scatha", tracker.sinceScatha.toString()))
+            add(HudText.line("Since Scatha", tracker.sinceScatha.toString()))
             if (tracker.pets > 0) add(petsLine(tracker.pets))
         }
     }
@@ -158,17 +155,17 @@ internal object Scatha : Feature(
         cooldownLine("00:12"),
         wormLine(WormKind.WORM, 12, 10),
         wormLine(WormKind.SCATHA, 2, 2),
-        HudText.line("since scatha", "4"),
+        HudText.line("Since Scatha", "4"),
         petsLine(1),
     )
 
     private fun cooldownLine(remaining: String?): HudLine =
-        if (remaining == null) HudText.line("cooldown", "ready", HudText.GOOD) else HudText.line("cooldown", remaining, HudText.WARN)
+        if (remaining == null) HudText.line("Cooldown", "Ready", HudText.GOOD) else HudText.line("Cooldown", remaining, HudText.WARN)
 
     private fun wormLine(kind: WormKind, spawned: Number, killed: Number): HudLine =
         HudLine(HudText.line("${kind.label}s", spawned.toString()).spans + HudSpan(" ($killed killed)", HudText.MUTED))
 
-    private fun petsLine(pets: Number): HudLine = HudText.line("scatha pets", pets.toString(), HudText.GOOD)
+    private fun petsLine(pets: Number): HudLine = HudText.line("Scatha pets", pets.toString(), HudText.GOOD)
 
     private fun leaveWorld() {
         tracker.leaveWorld()

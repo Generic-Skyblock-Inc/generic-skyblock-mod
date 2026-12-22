@@ -51,8 +51,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
         if (PestExtrasLogic.isCropFeverStart(clean)) {
             cropFeverUntil = now + PestExtrasLogic.CROP_FEVER_MS
             if (alerts.cropFever()) {
-                ClientFeedback.sendTitle("Crop Fever", "active for 60s")
-                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
+                PopupManager.banner("Crop Fever", "active for 60s", sound = SoundEvents.PLAYER_LEVELUP)
             }
         } else if (PestExtrasLogic.isCropFeverEnd(clean)) {
             cropFeverUntil = null
@@ -73,8 +72,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
             plots = (plots + affected).distinct()
             if (alerts.spawn()) {
                 val title = if (count == 1) "Pest Spawned" else "$count Pests Spawned"
-                ClientFeedback.sendTitle(title, affected.joinToString())
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                PopupManager.banner(title, affected.joinToString(), sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
                 affected.firstOrNull()?.let { plot ->
                     val label = if (PlotsWidgetLogic.normalize(plot) == PlotsWidgetLogic.BARN) "The Barn" else "Plot $plot"
                     ClientFeedback.sendClickable("[Warp to $label]", "/${PlotsWidgetLogic.teleportCommand(plot)}")
@@ -109,7 +107,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
     fun lines(showBaitTargets: Boolean): List<HudLine> {
         val now = nowMs()
         return buildList {
-            alive?.let { add(pestsLine("pests", it)) }
+            alive?.let { add(pestsLine("Pests", it)) }
             (currentPlot ?: lastTab.plot)?.let { plot ->
                 val count = plot.count ?: lastTab.plot?.takeIf { it.name == plot.name }?.count
                 if (count != null) add(pestsLine("Plot ${plot.name} pests", count))
@@ -123,10 +121,10 @@ internal class PestTracker(private val alerts: PestAlerts) {
                 add(HudText.line("Crop Fever", formatDuration(ends - now + 999), HudText.COINS))
             }
             when (cooldown) {
-                GardenParsers.PestCooldown.Ready -> add(HudText.line("cooldown", "ready", HudText.GOOD))
-                GardenParsers.PestCooldown.MaxPests -> add(HudText.line("cooldown", "max pests", HudText.BAD))
+                GardenParsers.PestCooldown.Ready -> add(HudText.line("Cooldown", "Ready", HudText.GOOD))
+                GardenParsers.PestCooldown.MaxPests -> add(HudText.line("Cooldown", "Max pests", HudText.BAD))
                 is GardenParsers.PestCooldown.Waiting -> cooldownEnds?.let {
-                    add(HudText.line("cooldown", formatDuration((it - now).coerceAtLeast(0) + 999), HudText.WARN))
+                    add(HudText.line("Cooldown", formatDuration((it - now).coerceAtLeast(0) + 999), HudText.WARN))
                 }
                 null -> Unit
             }
@@ -136,7 +134,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
     }
 
     fun previewLines(): List<HudLine> = listOf(
-        pestsLine("pests", 4),
+        pestsLine("Pests", 4),
         plotsLine("6, 7"),
         sprayLine("7", "Plant Matter", "22:40"),
     )
@@ -221,8 +219,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
         cooldown = current
         cooldownEnds = (current as? GardenParsers.PestCooldown.Waiting)?.let { nowMs() + it.remaining }
         if (alerts.cooldown() && previous is GardenParsers.PestCooldown.Waiting && current == GardenParsers.PestCooldown.Ready) {
-            ClientFeedback.sendTitle("Pests Can Spawn")
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_PLING.value())
+            PopupManager.banner("Pests Can Spawn", sound = SoundEvents.NOTE_BLOCK_PLING.value())
         }
     }
 
@@ -240,8 +237,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
         }
         if (alerts.highPests() && !warnedHighPests) {
             warnedHighPests = true
-            ClientFeedback.sendTitle("$current Pests Alive", "farming fortune reduced")
-            ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value())
+            PopupManager.banner("$current Pests Alive", "farming fortune reduced", HudText.WARN, sound = SoundEvents.NOTE_BLOCK_BASS.value())
         }
     }
 

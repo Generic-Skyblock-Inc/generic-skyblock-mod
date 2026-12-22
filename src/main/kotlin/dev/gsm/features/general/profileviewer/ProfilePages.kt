@@ -16,7 +16,6 @@ import dev.gsm.util.formatInteger
 import net.minecraft.world.entity.player.PlayerSkin
 import net.minecraft.world.item.ItemStack
 import java.util.Locale
-import kotlin.math.roundToInt
 
 internal enum class DungeonFloorFilter(val label: String) {
     ALL("All"),
@@ -85,7 +84,7 @@ internal object ProfilePages {
                 val levels = Skill.entries.filterNot { it.cosmetic }.map { skillProgress(it, data.skillXp[it] ?: 0.0, data, leveling) }
                 "Avg ${ProfileText.level(ProfileLeveling.average(levels))}"
             } else ""
-            ProfilePage.SLAYERS -> if (data.slayers.isNotEmpty()) "${formatCoins(data.slayers.values.sumOf { it.xp })} xp" else ""
+            ProfilePage.SLAYERS -> if (data.slayers.isNotEmpty()) "${formatCoins(data.slayers.values.sumOf { it.xp })} XP" else ""
             ProfilePage.DUNGEONS -> if (leveling != null && data.dungeons != null) {
                 "Cata ${ProfileText.level(ProfileLeveling.catacombs(data.dungeons.catacombsXp, leveling))}"
             } else ""
@@ -224,7 +223,7 @@ internal object ProfilePages {
                 val liquid = listOfNotNull(
                     data.purse?.let { "Purse ${formatCoins(it)}" },
                     data.bank?.let { "Bank ${formatCoins(it)}" },
-                ).joinToString(" · ").ifEmpty { "Estimated value" }
+                ).joinToString(", ").ifEmpty { "Estimated value" }
                 KpiSpec(formatCoins(ctx.view.networth.total), liquid, ProfileIcons.stat(StatIcon.NETWORTH, repo), ProfileColors.COIN_GOLD, ProfileColors.COIN_GOLD)
             }
             OverviewStat.SKILL_AVERAGE -> {
@@ -243,7 +242,7 @@ internal object ProfilePages {
                     val cata = ProfileLeveling.catacombs(data.dungeons.catacombsXp, leveling)
                     val cls = data.dungeons.selectedClass?.label ?: "No class"
                     val sec = data.dungeons.secrets?.let { "${formatCoins(it.toDouble())} secrets" }
-                    ProfileText.level(cata) to listOfNotNull(cls, sec).joinToString(" · ")
+                    ProfileText.level(cata) to listOfNotNull(cls, sec).joinToString(", ")
                 } else {
                     "-" to if (data.dungeons == null) "No dungeon data" else "Loading NEU repo"
                 }
@@ -447,7 +446,7 @@ internal object ProfilePages {
         val lvlText = active.level?.let { "Lvl ${it.level}" } ?: ProfileText.titleCase(active.stats.tier)
         draw.text(ProfileText.titleCase(active.stats.type), tx, box.y + 18f, rarityColor, 13f, maxWidth = tw, strong = true)
         val held = active.stats.heldItem?.let { ProfileText.titleCase(it.removePrefix("PET_ITEM_")) }
-        draw.text(listOfNotNull(lvlText, held).joinToString(" · "), tx, box.y + 34f, UiTheme.muted, 11f, maxWidth = tw)
+        draw.text(listOfNotNull(lvlText, held).joinToString(", "), tx, box.y + 34f, UiTheme.muted, 11f, maxWidth = tw)
         active.level?.let { lvl ->
             ProfileDraw.progressBar(draw, UiRect(tx, box.bottom - 13f, tw, 4f), lvl.progress, rarityColor, lvl.maxed)
         }
@@ -463,7 +462,7 @@ internal object ProfilePages {
         val badge = UiRect(box.x + 11f, box.y + 11f, 28f, 28f)
         ProfileDraw.iconBadge(draw, overlay, badge, ProfileIcons.stat(StatIcon.HOTM, ctx.repo), ProfileColors.MITHRIL, ctx.clip, iconSize = 17f)
         draw.text("Mining & HOTM", badge.right + 9f, badge.cy - 5f, UiTheme.text, 13f, maxWidth = box.right - badge.right - 20f, strong = true)
-        val hotmLabel = hotm?.let { "HOTM ${ProfileText.level(it)}" } ?: data.hotmXp?.let { "${formatCoins(it)} xp" } ?: "No mining data"
+        val hotmLabel = hotm?.let { "HOTM ${ProfileText.level(it)}" } ?: data.hotmXp?.let { "${formatCoins(it)} XP" } ?: "No mining data"
         draw.text(hotmLabel, badge.right + 9f, badge.cy + 9f, ProfileColors.MITHRIL, 11f, maxWidth = box.right - badge.right - 20f)
         if (hotm != null) {
             ProfileDraw.progressBar(draw, UiRect(box.x + 11f, box.y + 46f, box.w - 22f, 4f), hotm.progress, ProfileColors.MITHRIL, hotm.maxed)
@@ -496,7 +495,7 @@ internal object ProfilePages {
             crimson.faction?.let { add(it) }
             crimson.mageReputation?.let { add("Mage ${formatCoins(it.toDouble())}") }
             crimson.barbarianReputation?.let { add("Barb ${formatCoins(it.toDouble())}") }
-        }.joinToString(" · ").ifEmpty { "Kuudra" }
+        }.joinToString(", ").ifEmpty { "Kuudra" }
         draw.text(factionText, badge.right + 9f, badge.cy + 9f, ProfileColors.CRIMSON, 11f, maxWidth = box.right - badge.right - 20f)
 
         draw.text("Kuudra Completions", box.x + 11f, box.y + 56f, UiTheme.muted, 11f, maxWidth = box.w - 22f)
@@ -572,14 +571,14 @@ internal object ProfilePages {
             if (skill.cosmetic && pillBox.right + 52f < xpLeft) {
                 ProfileDraw.pill(draw, pillBox.right + 5f, card.y + 20f, "Cosmetic", UiTheme.muted, bgAlpha = 0x20, borderAlpha = 0x40, size = 9.5f)
             }
-            val subRight = if (progress.maxed) "Maxed" else "${ProfileText.percent(progress.progress)} · ${formatCoins(progress.xpToNext ?: 0.0)} to next"
+            val subRight = if (progress.maxed) "Maxed" else "${ProfileText.percent(progress.progress)}, ${formatCoins(progress.xpToNext ?: 0.0)} to next"
             draw.text(subRight, tx, card.y + 38f, if (progress.maxed) ProfileColors.MAXED_GOLD else UiTheme.muted, 11f, maxWidth = rightX - tx)
             ProfileDraw.progressBar(draw, UiRect(tx, card.bottom - 15f, rightX - tx, 5.5f), progress.progress, color, progress.maxed)
             if (hovered) {
                 overlay.skijaTooltip = if (progress.maxed) {
-                    "${skill.label} ${progress.level} · maxed · ${formatCoins(progress.xp)} total xp"
+                    "${skill.label} ${progress.level}, maxed, ${formatCoins(progress.xp)} total XP"
                 } else {
-                    "${skill.label} ${ProfileText.level(progress)} · ${formatCoins(progress.xp)} xp · ${formatCoins(progress.xpToNext ?: 0.0)} to lvl ${progress.level + 1}"
+                    "${skill.label} ${ProfileText.level(progress)}, ${formatCoins(progress.xp)} XP, ${formatCoins(progress.xpToNext ?: 0.0)} to lvl ${progress.level + 1}"
                 }
             }
         }
@@ -634,14 +633,14 @@ internal object ProfilePages {
             ProfileDraw.iconBadge(draw, overlay, badge, ProfileIcons.slayer(slayer, ctx.repo), color, ctx.clip, iconSize = 20f)
             val tx = badge.right + 10f
             val rightX = card.right - 12f
-            val xpLeft = draw.textRight("${formatCoins(stats.xp)} xp", rightX, card.y + 22f, UiTheme.text, 12f, mono = true)
+            val xpLeft = draw.textRight("${formatCoins(stats.xp)} XP", rightX, card.y + 22f, UiTheme.text, 12f, mono = true)
             draw.text(slayer.label, tx, card.y + 22f, UiTheme.text, 14f, maxWidth = (xpLeft - tx - 6f).coerceAtLeast(0f), strong = true)
             if (level != null) {
                 val lvlX = tx + SkijaFonts.measureWidth(slayer.label, 14f, strong = true) + 8f
                 if (lvlX + 44f < xpLeft) {
                     ProfileDraw.pill(draw, lvlX, card.y + 22f, "Lvl ${level.level}", if (maxed) ProfileColors.MAXED_GOLD else color, size = 10f, mono = true, strong = true)
                 }
-                val sub = if (maxed) "Maxed" else "${ProfileText.percent(level.progress)} · ${formatCoins(level.xpToNext ?: 0.0)} to lvl ${level.level + 1}"
+                val sub = if (maxed) "Maxed" else "${ProfileText.percent(level.progress)}, ${formatCoins(level.xpToNext ?: 0.0)} to lvl ${level.level + 1}"
                 draw.text(sub, tx, card.y + 39f, if (maxed) ProfileColors.MAXED_GOLD else UiTheme.muted, 11f, maxWidth = rightX - tx)
                 ProfileDraw.progressBar(draw, UiRect(card.x + 11f, card.y + 55f, card.w - 22f, 5f), level.progress, color, maxed)
             }
@@ -686,19 +685,19 @@ internal object ProfilePages {
         val cataColor = if (cataProgress?.maxed == true) ProfileColors.MAXED_GOLD else ProfileColors.dungeonClass(dungeons.selectedClass ?: DungeonClass.MAGE)
         ProfileDraw.iconBadge(draw, overlay, cataBadge, ProfileIcons.catacombs(ctx.repo), cataColor, ctx.clip, iconSize = 22f)
         val tx = cataBadge.right + 12f
-        val cataTitle = cataProgress?.let { "Catacombs ${ProfileText.level(it)}" } ?: "Catacombs ${formatCoins(dungeons.catacombsXp)} xp"
+        val cataTitle = cataProgress?.let { "Catacombs ${ProfileText.level(it)}" } ?: "Catacombs ${formatCoins(dungeons.catacombsXp)} XP"
         draw.text(cataTitle, tx, hero.y + 21f, UiTheme.text, 16f, maxWidth = 260f, strong = true)
         val rightMetrics = buildList {
             dungeons.secrets?.let { add("${formatCoins(it.toDouble())} secrets") }
             secretsPerRun?.let { add("${String.format(Locale.ROOT, "%.1f", it)}/run") }
             if (totalRuns > 0) add("$totalRuns runs")
-        }.joinToString("  ·  ")
+        }.joinToString(", ")
         if (rightMetrics.isNotEmpty()) draw.textRight(rightMetrics, hero.right - 14f, hero.y + 21f, UiTheme.secondary, 12f, mono = true)
         val powerLeft = ctx.view.data.magicalPower?.let { power ->
             draw.textRight("${formatInteger(power)} magical power", hero.right - 14f, hero.y + 39f, MAGIC_PINK, 11f)
         } ?: (hero.right - 14f)
         if (cataProgress != null) {
-            val detail = if (cataProgress.maxed) "Maxed · ${formatCoins(cataProgress.xp)} total xp" else "${formatCoins(cataProgress.xp)} xp · ${formatCoins(cataProgress.xpToNext ?: 0.0)} to next"
+            val detail = if (cataProgress.maxed) "Maxed, ${formatCoins(cataProgress.xp)} total XP" else "${formatCoins(cataProgress.xp)} XP, ${formatCoins(cataProgress.xpToNext ?: 0.0)} to next"
             draw.text(detail, tx, hero.y + 39f, UiTheme.muted, 11f, maxWidth = (powerLeft - tx - 10f).coerceAtLeast(0f))
             ProfileDraw.progressBar(draw, UiRect(tx, hero.bottom - 16f, hero.right - tx - 14f, 5.5f), cataProgress.progress, cataColor, cataProgress.maxed)
         }
@@ -731,7 +730,7 @@ internal object ProfilePages {
                 if (selected) draw.icon(UiIcon.STAR, card.right - 13f, card.y + 14f, color, 11f)
                 ProfileDraw.progressBar(draw, UiRect(card.x + 9f, card.bottom - 14f, card.w - 18f, 4.5f), level.progress, color, level.maxed)
                 if (hovered) {
-                    overlay.skijaTooltip = "${cls.label} ${ProfileText.level(level)} · ${formatCoins(level.xp)} xp"
+                    overlay.skijaTooltip = "${cls.label} ${ProfileText.level(level)}, ${formatCoins(level.xp)} XP"
                 }
             }
             y += classH + GAP + 6f
@@ -908,7 +907,7 @@ internal object ProfilePages {
                 ProfileDraw.progressBar(draw, UiRect(tx, card.bottom - 10f, rightX - tx, 3.5f), barProgress, UiTheme.accent, entry.maxed)
                 if (hovered) {
                     val nextInfo = if (entry.maxed) "maxed" else nextThreshold?.let { "next tier at ${formatCoins(it.toDouble())}" } ?: ""
-                    overlay.skijaTooltip = "${entry.definition.name} · tier ${entry.tier}/${entry.maxTier} · ${formatCoins(entry.amount.toDouble())} ${if (nextInfo.isNotEmpty()) "· $nextInfo" else ""}".trim()
+                    overlay.skijaTooltip = "${entry.definition.name}, tier ${entry.tier}/${entry.maxTier}, ${formatCoins(entry.amount.toDouble())}${if (nextInfo.isNotEmpty()) ", $nextInfo" else ""}"
                 }
             }
             y += Math.ceilDiv(category.collections.size, cols) * (cardH + 8f) + 6f
@@ -1021,7 +1020,7 @@ internal object ProfilePages {
                     leftCursor = pill.right + 8f
                 }
                 if (activeKind == InventoryKind.ACCESSORIES && ctx.view.data.magicalPower != null) {
-                    val mpText = listOfNotNull("${ctx.view.data.magicalPower} MP", ctx.view.data.selectedPower).joinToString(" · ")
+                    val mpText = listOfNotNull("${ctx.view.data.magicalPower} MP", ctx.view.data.selectedPower).joinToString(", ")
                     val pill = ProfileDraw.pill(draw, leftCursor, bar.cy, mpText, 0xFFF472D0.toInt(), size = 10.5f, mono = true)
                     leftCursor = pill.right + 8f
                 }
@@ -1324,7 +1323,7 @@ internal object ProfilePages {
             }
             pet.level?.let { lvl ->
                 val xpLeft = draw.textRight(
-                    lvl.xpToMax?.let { "${formatCoins(it)} to max" } ?: "${formatCoins(lvl.xp)} xp",
+                    lvl.xpToMax?.let { "${formatCoins(it)} to max" } ?: "${formatCoins(lvl.xp)} XP",
                     rightX, card.y + 53f, UiTheme.muted, 10f,
                 )
                 draw.text(
@@ -1360,8 +1359,8 @@ internal object ProfilePages {
         ProfileDraw.iconBadge(draw, overlay, badge, ProfileIcons.stat(StatIcon.NETWORTH, ctx.repo), ProfileColors.COIN_GOLD, ctx.clip, iconSize = 22f)
         draw.text("Estimated Networth", badge.right + 12f, hero.y + 23f, UiTheme.muted, 11.5f)
         draw.text(formatCoins(total), badge.right + 12f, hero.y + 44f, ProfileColors.COIN_GOLD, 21f, strong = true)
-        draw.textRight("Liquid ${formatCoins(liquid)}  ·  Items & Pets ${formatCoins(nonLiquid)}", hero.right - 14f, hero.y + 26f, UiTheme.secondary, 12f, mono = true)
-        draw.textRight("Unsoulbound ${formatCoins(nw.unsoulbound)}  ·  Soulbound ${formatCoins(nw.soulbound)}", hero.right - 14f, hero.y + 44f, UiTheme.muted, 11f, mono = true)
+        draw.textRight("Liquid ${formatCoins(liquid)}   Items & Pets ${formatCoins(nonLiquid)}", hero.right - 14f, hero.y + 26f, UiTheme.secondary, 12f, mono = true)
+        draw.textRight("Unsoulbound ${formatCoins(nw.unsoulbound)}   Soulbound ${formatCoins(nw.soulbound)}", hero.right - 14f, hero.y + 44f, UiTheme.muted, 11f, mono = true)
 
         val segBar = UiRect(hero.x + 14f, hero.bottom - 17f, hero.w - 28f, 7f)
         draw.fill(segBar, UiTheme.input, 3.5f)
@@ -1440,7 +1439,7 @@ internal object ProfilePages {
                     val shownW = minOf(SkijaFonts.measureWidth(name, 12f, strong = true), maxNameW)
                     ProfileDraw.starBadge(draw, tx + shownW + 6f, rowBox.cy - 5f, stars)
                 }
-                val source = if (entry.soulbound) "${entry.source} · Soulbound" else entry.source
+                val source = if (entry.soulbound) "${entry.source}, Soulbound" else entry.source
                 draw.text(source, tx, rowBox.cy + 8f, UiTheme.muted, 10.5f, maxWidth = (coinLeft - tx - 8f).coerceAtLeast(0f))
                 if (hovered) overlay.hoveredItem = entry.stack
                 iy += itemRowH

@@ -34,7 +34,7 @@ internal object SeaCreatureTracker {
         return HudLine(line.spans + HudSpan(" (${(row.share * 100).roundToInt()}%)", HudText.MUTED))
     }
 
-    private fun totalLine(total: Long): HudLine = HudText.line("total", formatInteger(total), HudText.AQUA)
+    private fun totalLine(total: Long): HudLine = HudText.line("Total", formatInteger(total), HudText.AQUA)
 }
 
 internal class SeaCreatureCounts {

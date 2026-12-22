@@ -36,8 +36,8 @@ internal object PestProfitTracker {
             }
             add(killsLine(formatInteger(summary.kills)))
             if (summary.spraysUsed > 0) add(spraysLine(formatInteger(summary.spraysUsed), formatCoins(summary.sprayCost)))
-            if (summary.unpriced > 0) add(HudText.line("unpriced", summary.unpriced.toString(), HudText.WARN))
-            add(profitLine(if (summary.unpriced > 0) "priced profit" else "profit", formatCoins(summary.profit), summary.profit < 0))
+            if (summary.unpriced > 0) add(HudText.line("Unpriced", summary.unpriced.toString(), HudText.WARN))
+            add(profitLine(if (summary.unpriced > 0) "Priced profit" else "Profit", formatCoins(summary.profit), summary.profit < 0))
         }
     }
 
@@ -46,7 +46,7 @@ internal object PestProfitTracker {
         dropLine("Mutant Nether Wart", "9", "800k"),
         killsLine("34"),
         spraysLine("3", "90k"),
-        profitLine("profit", "1.8M", loss = false),
+        profitLine("Profit", "1.8M", loss = false),
     )
 
     private fun dropLine(item: String, amount: String, coins: String?): HudLine = HudLine(listOf(
@@ -54,10 +54,10 @@ internal object PestProfitTracker {
         if (coins != null) HudSpan(coins, HudText.COINS) else HudSpan("?", HudText.MUTED),
     ))
 
-    private fun killsLine(kills: String): HudLine = HudText.line("pests killed", kills, PEST_COLOR)
+    private fun killsLine(kills: String): HudLine = HudText.line("Pests killed", kills, PEST_COLOR)
 
     private fun spraysLine(sprays: String, cost: String): HudLine = HudLine(listOf(
-        HudSpan("sprays: ", HudText.LABEL),
+        HudSpan("Sprays: ", HudText.LABEL),
         HudSpan(sprays, HudText.VALUE),
         HudSpan(" (-$cost)", HudText.BAD),
     ))

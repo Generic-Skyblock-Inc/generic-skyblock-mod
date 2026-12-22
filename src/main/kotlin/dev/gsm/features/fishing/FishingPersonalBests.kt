@@ -3,6 +3,7 @@ package dev.gsm.features.fishing
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.gsm.command.GsmCommand
 import dev.gsm.command.literal
+import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
@@ -50,8 +51,7 @@ internal object FishingPersonalBests {
         val data = FishingProfiles.current() ?: return
         val improvement = PersonalBests.offer(data.records, record, amount, System.currentTimeMillis()) ?: return
         FishingProfiles.save()
-        ClientFeedback.sendTitle("Personal best", "${record.label}: ${improvement.amount}", stay = 60)
-        ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
+        PopupManager.toast("Personal best", "${record.label}: ${improvement.amount}", sound = SoundEvents.PLAYER_LEVELUP)
         ClientFeedback.sendClientMessage("personal best ${record.label}: ${improvement.previous} -> ${improvement.amount}")
     }
 

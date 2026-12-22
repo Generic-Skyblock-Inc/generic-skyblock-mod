@@ -14,6 +14,7 @@ import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.settingOptionLabel
 import dev.gsm.util.ActiveClock
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
@@ -63,7 +64,7 @@ internal object FishingTrackers : Feature(
     }
     private val efficiencyHud = group("HUDs") {
         hud("efficiency_hud", "Fishing Efficiency", HudBounds(x = 8f, y = 124f), listOf(
-            "catches: 500/h (1,000)", "sea creatures: 600/h (1,200)", "double hook: 12.5%", "time: 2h 0m",
+            "Catches: 500/h (1,000)", "Sea creatures: 600/h (1,200)", "Double hook: 12.5%", "Time: 2h 0m",
         ), option = parts to FishingTrackerPart.EFFICIENCY.label)
     }
     private val countDoubleHooks = group("Display") {
@@ -153,7 +154,7 @@ internal object FishingTrackers : Feature(
         HudManager.registerLineHud(this, seaCreatureHud, preview = { SeaCreatureTracker.previewLines(showShare.value) }) {
             SeaCreatureTracker.lines(maxRows.value.roundToInt(), showShare.value)
         }
-        HudManager.registerLineHud(this, efficiencyHud, "efficiency", preview = FishingEfficiency::previewLines, lines = FishingEfficiency::lines)
+        HudManager.registerLineHud(this, efficiencyHud, "Fishing Efficiency", preview = FishingEfficiency::previewLines, lines = FishingEfficiency::lines)
     }
 
     override fun onDisable() = shownParts.stopAll()
@@ -341,7 +342,7 @@ internal object FishingTrackers : Feature(
     )
 
     private fun areaLines(area: FishingArea, counts: AreaCounts, now: Long): List<HudLine> = buildList {
-        add(HudText.text(area.label, HudText.AQUA))
+        add(HudText.text(settingOptionLabel(area.label), HudText.AQUA))
         for (creature in area.creatures) {
             val counter = counts.creatures[creature.name] ?: CatchCounter()
             add(creatureLine(creature.name, counter.since, counter.average, counter.lastAt?.let { now - it }))
@@ -374,17 +375,17 @@ internal object FishingTrackers : Feature(
         }
         val rngMeter = counts.rngMeterPercent
         return buildList {
-            add(HudText.text("treasure ${view.value}", HudText.AQUA))
-            add(tierLine("good", counts.good, GOOD_CATCH_COLOR))
-            add(tierLine("great", counts.great, GREAT_CATCH_COLOR))
-            add(tierLine("outstanding", counts.outstanding, OUTSTANDING_CATCH_COLOR))
-            add(tierLine("musical", counts.musical, HudText.AQUA))
-            add(HudText.line("total", formatInteger(total)))
+            add(HudText.text("Treasure ${view.value}", HudText.AQUA))
+            add(tierLine("Good", counts.good, GOOD_CATCH_COLOR))
+            add(tierLine("Great", counts.great, GREAT_CATCH_COLOR))
+            add(tierLine("Outstanding", counts.outstanding, OUTSTANDING_CATCH_COLOR))
+            add(tierLine("Musical", counts.musical, HudText.AQUA))
+            add(HudText.line("Total", formatInteger(total)))
             add(HudText.line("Treasure Dye", formatInteger(dye.count), if (dye.count > 0) HudText.GOOD else HudText.MUTED))
             val last = dye.lastAt?.let { formatAgo(now - it) + " ago" } ?: "-"
             add(HudText.text("  last $last, ${formatInteger(dye.since)} treasures ago", HudText.MUTED))
             val meterColor = if (rngMeter >= FULL_RNG_METER_PERCENT) HudText.GOOD else HudText.WARN
-            add(HudText.line("rng meter", "${String.format(Locale.US, "%.2f", rngMeter)}%", meterColor))
+            add(HudText.line("RNG Meter", "${String.format(Locale.US, "%.2f", rngMeter)}%", meterColor))
         }
     }
 
@@ -395,12 +396,12 @@ internal object FishingTrackers : Feature(
             val rate = perHour(amount, elapsed) ?: return line
             return HudLine(line.spans + HudSpan(" (${formatInteger(rate)}/h)", HudText.MUTED))
         }
-        val header = HudText.text("magma core ${view.value}", HudText.AQUA)
+        val header = HudText.text("Magma Core ${view.value}", HudText.AQUA)
         return listOf(
             if (magmaClock.running) header else HudLine(header.spans + HudSpan(" (paused)", HudText.WARN)),
-            rateLine("sea creatures", counts.creatures, HudText.VALUE),
-            rateLine("magma cores", counts.cores, HudText.GOOD),
-            HudText.line("time", formatAgo(elapsed)),
+            rateLine("Sea creatures", counts.creatures, HudText.VALUE),
+            rateLine("Magma Cores", counts.cores, HudText.GOOD),
+            HudText.line("Time", formatAgo(elapsed)),
         )
     }
 

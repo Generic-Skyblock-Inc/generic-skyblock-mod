@@ -110,5 +110,5 @@ internal object ShardLabels : Feature(
     private const val SCAN_INTERVAL = 4
     private const val LABEL_RANGE = 48.0
     private const val LABEL_LIFT = 0.6
-    private const val FLOOR_DROP_LABEL = "floor drop"
+    private const val FLOOR_DROP_LABEL = "Floor drop"
 }

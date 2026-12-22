@@ -23,7 +23,7 @@ internal object ProfessorHelper : Feature(
     private val showHud = toggle("show_hud", "Fire Freeze HUD", true)
     private val fireFreezeHud = hud(
         "fire_freeze_hud", "Fire Freeze Timer", HudBounds(x = 0f, y = 40f, anchor = HudAnchor.CENTER),
-        listOf("fire freeze in 3.45s"), toggle = showHud,
+        listOf("Fire Freeze in 3.45s"), toggle = showHud,
     )
     private val fireFreezeAlert = toggle("fire_freeze_alert", "Fire Freeze Alert", true)
     private val timer = FireFreezeTimer()
@@ -42,7 +42,7 @@ internal object ProfessorHelper : Feature(
                 return@listen
             }
             if (timer.tick() && fireFreezeAlert.value) {
-                PopupManager.banner("fire freeze now", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "fire_freeze")
+                PopupManager.banner("fire freeze now", sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "fire_freeze", urgent = true)
             }
         }
         GsmMod.events.subscribe<WorldChangeEvent> { timer.clear() }

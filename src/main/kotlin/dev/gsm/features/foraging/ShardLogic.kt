@@ -293,10 +293,10 @@ internal class ShardSession {
         }
 
         private fun shardsLine(total: String, perHour: String?): HudLine =
-            withRate(HudText.line("shards", total, HudText.AQUA), perHour)
+            withRate(HudText.line("Shards", total, HudText.AQUA), perHour)
 
         private fun profitLine(profit: String, perHour: String?): HudLine =
-            withRate(HudText.line("profit", profit, HudText.COINS), perHour)
+            withRate(HudText.line("Profit", profit, HudText.COINS), perHour)
 
         private fun withRate(line: HudLine, perHour: String?): HudLine =
             if (perHour == null) line else HudLine(line.spans + HudSpan(" ($perHour/hr)", HudText.MUTED))
@@ -385,15 +385,15 @@ internal object SafariChecklist {
 
 internal object AttributeTooltip {
     fun lines(progress: ShardProgress, rarity: ShardRarity, buyPrice: Double?): List<String> {
-        if (progress.maxed) return listOf("attribute maxed")
+        if (progress.maxed) return listOf("Attribute maxed")
         val toNext = ShardMath.toNext(rarity, progress.level, progress.toNext)
         val toMax = ShardMath.toMax(rarity, progress.level, progress.toNext)
         return buildList {
-            add("attribute level: ${progress.level}/${ShardMath.MAX_LEVEL}")
-            toNext?.let { add("to next level: $it") }
-            add("to max: $toMax")
+            add("Attribute level: ${progress.level}/${ShardMath.MAX_LEVEL}")
+            toNext?.let { add("To next level: $it") }
+            add("To max: $toMax")
             val missing = (toMax - (progress.owned ?: 0)).coerceAtLeast(0)
-            if (missing > 0 && buyPrice != null) add("cost to max: ${formatCoins(buyPrice * missing)}")
+            if (missing > 0 && buyPrice != null) add("Cost to max: ${formatCoins(buyPrice * missing)}")
         }
     }
 }

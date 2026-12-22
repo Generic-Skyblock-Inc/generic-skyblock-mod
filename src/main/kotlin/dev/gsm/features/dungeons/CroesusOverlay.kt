@@ -167,7 +167,7 @@ internal object CroesusOverlay {
         val summary = CroesusLogic.summarize(seenRuns, runProfits)
         val estimate = if (summary.estimated) " est" else ""
         val unviewed = if (summary.unviewed > 0) ", ${summary.unviewed} unseen" else ""
-        return listOf(Component.literal("unclaimed ${formatCoins(summary.unclaimed)}$estimate$unviewed").withColor(ColorUtil.rgb(PROFIT_COLOR)))
+        return listOf(Component.literal("Unclaimed ${formatCoins(summary.unclaimed)}$estimate$unviewed").withColor(ColorUtil.rgb(PROFIT_COLOR)))
     }
 
     private fun buildRunDetail(slots: List<Slot>, prices: PriceService.Snapshot, options: Options): View? {
@@ -196,16 +196,16 @@ internal object CroesusOverlay {
     }
 
     private fun detailHeader(value: CroesusLogic.RunValue): List<Component> {
-        val best = value.best ?: return listOf(Component.literal("no profitable chest").withColor(ColorUtil.rgb(LOSS_COLOR)))
+        val best = value.best ?: return listOf(Component.literal("No profitable chest").withColor(ColorUtil.rgb(LOSS_COLOR)))
         return listOfNotNull(
-            chestLine("best", best, PROFIT_COLOR),
-            value.worthKey?.let { chestLine("with key", it, INFO_COLOR) },
+            chestLine("Best", best, PROFIT_COLOR),
+            value.worthKey?.let { chestLine("With key", it, INFO_COLOR) },
         )
     }
 
     private fun chestLine(label: String, chest: ChestValue, color: Int): Component {
         val estimate = if (chest.profit.estimated) " est" else ""
-        val text = "$label ${chest.preview.type.lowercase()} ${signed(chest.profit.net)}$estimate"
+        val text = "$label ${chest.preview.type} ${signed(chest.profit.net)}$estimate"
         return Component.literal(text).withColor(ColorUtil.rgb(color))
     }
 

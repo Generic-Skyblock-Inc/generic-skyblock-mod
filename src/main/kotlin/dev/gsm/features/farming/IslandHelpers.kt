@@ -131,7 +131,7 @@ internal object IslandHelpers : Feature(
         val camera = WorldRenderUtil.cameraPos(event.context)
         WorldRenderUtil.drawGizmos(event.context, GizmoDepth.THROUGH_WALLS) {
             WorldRenderUtil.emitBlockBox(this, target.x, target.y, target.z, TREASURE_COLOR, ColorUtil.withAlpha(TREASURE_COLOR, 0x40))
-            WorldRenderUtil.emitDistanceText(this, camera, target.x + 0.5, target.y + 1.5, target.z + 0.5, "treasure", TREASURE_COLOR)
+            WorldRenderUtil.emitDistanceText(this, camera, target.x + 0.5, target.y + 1.5, target.z + 0.5, "Treasure", TREASURE_COLOR)
         }
     }
 

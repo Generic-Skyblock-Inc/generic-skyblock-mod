@@ -76,7 +76,7 @@ internal class ParticlePickerScreen(
         pinnedHits += Hit(none) { set(shownRows(), hide = false) }
         val searchWidth = minOf(SEARCH_WIDTH, (left + width - none.right - GAP * 2).coerceAtLeast(0f))
         val searchBox = UiRect(left + width - searchWidth, all.y, searchWidth, all.h)
-        search.draw(draw, searchBox, "search particles", icon = true)
+        search.draw(draw, searchBox, "Search particles", icon = true)
         pinnedHits += Hit(searchBox) { x -> search.focus(x, UiTextInput.content(searchBox, icon = true)) }
 
         val top = all.bottom + LIST_GAP

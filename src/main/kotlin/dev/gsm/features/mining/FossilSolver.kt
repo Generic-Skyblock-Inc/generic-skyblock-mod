@@ -37,12 +37,12 @@ internal object FossilSolver : Feature(
     private val hideDirtTooltips = toggle("hide_dirt_tooltips", "Hide Dirt Tooltips")
     private val showProfitHud = toggle("show_profit_hud", "Excavator Profit HUD", true)
     private val profitHud = hud("excavator_profit", "Excavator Profit", HudBounds(x = 8f, y = 160f), listOf(
-        "excavations: 8",
-        "loot: 2.1M",
-        "scrap: -480K",
-        "profit: 1.6M",
-        "glacite powder: 24K",
-        "fossil dust: 1,250",
+        "Excavations: 8",
+        "Loot: 2.1M",
+        "Scrap: -480K",
+        "Profit: 1.6M",
+        "Glacite Powder: 24K",
+        "Fossil Dust: 1,250",
     ), toggle = showProfitHud)
     private val profit = FossilSolverLogic.ExcavatorProfit()
 
@@ -66,7 +66,7 @@ internal object FossilSolver : Feature(
             profit.leaveWorld()
         }
         GsmMod.events.subscribe<ServerDisconnectEvent> { profit.reset() }
-        HudManager.registerLineHud(this, profitHud, "Excavator profit", preview = ::previewProfitLines, lines = ::profitLines)
+        HudManager.registerLineHud(this, profitHud, "Excavator Profit", preview = ::previewProfitLines, lines = ::profitLines)
     }
 
     override fun onDisable() {
@@ -80,23 +80,23 @@ internal object FossilSolver : Feature(
         val loot = profit.loot.value { name -> if (name == FossilSolverLogic.FOSSIL_DUST) 0.0 else MiningLoot.unitPrice(name) }
         val scrap = profit.scrapCost(MiningLoot::costPrice)
         return buildList {
-            add(HudText.line("excavations", profit.excavations.toString()))
+            add(HudText.line("Excavations", profit.excavations.toString()))
             add(MiningProfitLines.loot(loot.total, loot.unpriced))
-            add(MiningProfitLines.cost("scrap", scrap))
+            add(MiningProfitLines.cost("Scrap", scrap))
             add(MiningProfitLines.profit(loot.total - scrap))
             val powder = profit.loot.powder(Powder.GLACITE)
             if (powder > 0) add(MiningProfitLines.glacitePowder(powder))
-            if (dust > 0) add(HudText.line("fossil dust", formatCoins(dust.toDouble())))
+            if (dust > 0) add(HudText.line("Fossil Dust", formatCoins(dust.toDouble())))
         }
     }
 
     private fun previewProfitLines(): List<HudLine> = listOf(
-        HudText.line("excavations", "8"),
+        HudText.line("Excavations", "8"),
         MiningProfitLines.loot(2_100_000.0, 0),
-        MiningProfitLines.cost("scrap", 480_000.0),
+        MiningProfitLines.cost("Scrap", 480_000.0),
         MiningProfitLines.profit(1_600_000.0),
         MiningProfitLines.glacitePowder(24_000),
-        HudText.line("fossil dust", formatCoins(1_250.0)),
+        HudText.line("Fossil Dust", formatCoins(1_250.0)),
     )
 
     private fun render(event: ContainerRenderEvent) {

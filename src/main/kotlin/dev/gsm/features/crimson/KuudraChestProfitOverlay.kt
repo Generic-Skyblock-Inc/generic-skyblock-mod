@@ -143,7 +143,7 @@ internal object KuudraChestProfitOverlay : Feature(
         val profit = chestProfit(read.rewards, read.cost, prices, essenceMultiplier)
         val sign = if (profit.net > 0) "+" else ""
         val estimate = if (profit.estimated) " est" else ""
-        val label = "profit: $sign${formatCoins(profit.net)}$estimate, cost: ${formatCoins(profit.cost)}"
+        val label = "Profit: $sign${formatCoins(profit.net)}$estimate, cost: ${formatCoins(profit.cost)}"
         val values = read.slots.zip(profit.rewardValues) { reward, value ->
             SlotValue(reward.slot, value?.let(::formatCoins) ?: "?", if (value == null) LOSS_COLOR else PROFIT_COLOR)
         }
@@ -218,7 +218,7 @@ internal object KuudraChestProfitOverlay : Feature(
             }
             VesuviusSlot(slot, color, estimatedProfit(profit))
         }
-        val header = Component.literal("best: ${estimatedProfit(best.second)}, cost ${formatCoins(best.second.cost)}")
+        val header = Component.literal("Best: ${estimatedProfit(best.second)}, cost ${formatCoins(best.second.cost)}")
             .withColor(ColorUtil.rgb(if (best.second.net >= 0) BEST_COLOR else OPENED_COLOR))
         return VesuviusOverlay(screen, slots, header)
     }
@@ -248,7 +248,7 @@ internal object KuudraChestProfitOverlay : Feature(
         val key = KuudraChestProfit.keyById(SkyBlockItemUtil.metadata(event.stack).id) ?: return
         val prices = GsmMod.prices.currentSnapshot()
         val price = KuudraChestProfit.keyPrice(key, prices::unitPrice) { buyPrice(prices, it) }
-        val label = if (price.crafted) "craft cost" else "key cost"
+        val label = if (price.crafted) "Craft cost" else "Key cost"
         event.lines.add(Component.literal("$label: ${formatCoins(price.coins)}").withColor(ColorUtil.rgb(KEY_COLOR)))
     }
 }

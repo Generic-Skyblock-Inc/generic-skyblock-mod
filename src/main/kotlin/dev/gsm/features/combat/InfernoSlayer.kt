@@ -71,7 +71,7 @@ internal class InfernoSlayer(
             firePitsWarning()
         ) {
             PopupManager.banner("fire pits", "get off the ground", accentColor = PILLAR_COLOR, durationMs = 2_000,
-                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "slayer_fire_pits")
+                sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "slayer_fire_pits", urgent = true)
         }
         if (!attunementsAndPillars()) {
             currentAttunement = null
@@ -95,7 +95,7 @@ internal class InfernoSlayer(
         val pillar = pillars.minByOrNull { (stand, _) -> stand.distanceToSqr(origin) }?.second
         if (pillar != null && pillar != lastPillar) {
             PopupManager.banner("Fire pillar", "${pillar.seconds}s, ${pillar.hits} hits", accentColor = PILLAR_COLOR,
-                durationMs = 1_200, tag = "slayer_fire_pillar")
+                durationMs = 1_200, tag = "slayer_fire_pillar", urgent = true)
         }
         lastPillar = pillar
     }
@@ -145,7 +145,7 @@ internal class InfernoSlayer(
     private fun demonLines(): List<HudLine>? {
         val since = demonsSinceMs ?: return null
         return buildList {
-            add(HudText.line("demons", formatDuration(nowMs() - since)))
+            add(HudText.line("Demons", formatDuration(nowMs() - since)))
             for (demon in Demon.entries) {
                 val tag = demons[demon] ?: continue
                 add(HudLine(buildList {
@@ -183,8 +183,8 @@ internal class InfernoSlayer(
         private const val HEALTH_COLOR = HudText.RED
 
         fun attunementHudLine(attunement: Attunement, hint: DaggerHint?): HudLine = HudLine(buildList {
-            add(HudSpan("attunement: ", HudText.LABEL))
-            add(HudSpan(attunement.name.lowercase(Locale.ROOT), attunementColor(attunement)))
+            add(HudSpan("Attunement: ", HudText.LABEL))
+            add(HudSpan(attunement.name.lowercase(Locale.ROOT).replaceFirstChar(Char::uppercase), attunementColor(attunement)))
             add(HudSpan(", ${SlayerBossLogic.dagger(attunement).label}", HudText.VALUE))
             hint?.let { add(HudSpan(it.mark, it.color)) }
         })

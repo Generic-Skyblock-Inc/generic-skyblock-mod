@@ -123,7 +123,7 @@ internal object MiningLoot {
 
 internal object MiningProfitLines {
     fun loot(total: Double, unpriced: Long): HudLine = HudLine(buildList {
-        addAll(HudText.line("loot", formatCoins(total), HudText.COINS).spans)
+        addAll(HudText.line("Loot", formatCoins(total), HudText.COINS).spans)
         if (unpriced > 0) add(HudSpan(" ($unpriced unpriced)", HudText.MUTED))
     })
 
@@ -133,9 +133,9 @@ internal object MiningProfitLines {
     })
 
     fun profit(profit: Double, detail: String? = null): HudLine = HudLine(buildList {
-        addAll(HudText.line("profit", formatCoins(profit), if (profit < 0) HudText.BAD else HudText.COINS).spans)
+        addAll(HudText.line("Profit", formatCoins(profit), if (profit < 0) HudText.BAD else HudText.COINS).spans)
         detail?.let { add(HudSpan(" ($it)", HudText.MUTED)) }
     })
 
-    fun glacitePowder(amount: Long): HudLine = HudText.line("glacite powder", formatCoins(amount.toDouble()), Powder.GLACITE.color)
+    fun glacitePowder(amount: Long): HudLine = HudText.line("Glacite Powder", formatCoins(amount.toDouble()), Powder.GLACITE.color)
 }

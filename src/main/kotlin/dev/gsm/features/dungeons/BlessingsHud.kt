@@ -71,7 +71,7 @@ internal object BlessingsHud : Feature(
     }
 
     private fun content(active: Map<DungeonBlessing, BlessingLevel>, inEditor: Boolean): HudContent? {
-        val title = HudText.title("blessings")
+        val title = HudText.title("Blessings")
         val selected = shown.value
         val lines = DungeonBlessing.entries.mapNotNull { kind ->
             val level = active[kind]?.takeIf { kind.label in selected } ?: return@mapNotNull null
@@ -82,7 +82,7 @@ internal object BlessingsHud : Feature(
         return when {
             lines.isNotEmpty() -> HudContent(listOf(title) + lines)
             hideWhenEmpty.value && !inEditor -> null
-            else -> HudContent(listOf(title, HudLine(listOf(HudSpan("no blessings", HudText.MUTED)))))
+            else -> HudContent(listOf(title, HudLine(listOf(HudSpan("No blessings", HudText.MUTED)))))
         }
     }
 }

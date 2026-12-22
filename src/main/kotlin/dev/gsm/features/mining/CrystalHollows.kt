@@ -140,7 +140,7 @@ internal object CrystalHollows : Feature(
 
     private fun markDeath() {
         val spot = deaths.deathSpot() ?: return
-        deathMarks = (listOf(Mark(spot, "death", DEATH_COLOR)) + deathMarks.map { it.copy(label = "old death") })
+        deathMarks = (listOf(Mark(spot, "Death", DEATH_COLOR)) + deathMarks.map { it.copy(label = "Old death") })
             .take(DeathSpotTracker.MAX_SPOTS)
         ClientFeedback.sendClientMessage("death waypoint at ${spot.x}, ${spot.y}, ${spot.z}")
     }

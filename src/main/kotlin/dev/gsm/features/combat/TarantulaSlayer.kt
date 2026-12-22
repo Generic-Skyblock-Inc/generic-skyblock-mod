@@ -60,7 +60,7 @@ internal class TarantulaSlayer(
     override fun bossHudLines(): List<HudLine> = listOfNotNull(eggSac?.let(::eggSacLine))
 
     private fun eggSacLine(sac: EggSac): HudLine = HudLine(
-        HudText.line("egg sac", "${sac.hits}/${sac.required} hits", HudText.progressColor(sac.hits, sac.required)).spans +
+        HudText.line("Egg sac", "${sac.hits}/${sac.required} hits", HudText.progressColor(sac.hits, sac.required)).spans +
             HudSpan(", ${sac.seconds}s", HudText.AQUA),
     )
 

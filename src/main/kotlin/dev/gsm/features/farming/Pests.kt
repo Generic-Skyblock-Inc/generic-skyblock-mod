@@ -70,7 +70,7 @@ internal object Pests : Feature(
     }
     private val profitHud = group("HUDs") {
         hud("pest_profit", "Pest Profit", HudBounds(x = 0f, y = -36f, anchor = HudAnchor.BOTTOM_CENTER), listOf(
-            "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "pests killed: 34", "sprays: 3 (-90k)", "profit: 1.8M",
+            "Enchanted Potato x1,920: 1.1M", "Mutant Nether Wart x9: 800k", "Pests killed: 34", "Sprays: 3 (-90k)", "Profit: 1.8M",
         ), option = parts to PestPart.PROFIT_TRACKER.label)
     }
     private val highlightColors = group("Waypoints & Highlights") {

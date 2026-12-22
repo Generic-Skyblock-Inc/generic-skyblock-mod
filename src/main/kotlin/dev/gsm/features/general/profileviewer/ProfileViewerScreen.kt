@@ -756,7 +756,7 @@ internal class ProfileViewerScreen(
             return
         }
         val labels = profiles.mapIndexed { index, profile ->
-            val lvl = profile.skyBlockLevel?.let { " · Lvl ${ProfileText.level(it)}" }.orEmpty()
+            val lvl = profile.skyBlockLevel?.let { ", Lvl ${ProfileText.level(it)}" }.orEmpty()
             val suffix = if (profiles.count { it.label == profile.label } > 1) " #${index + 1}" else ""
             "${profile.label}$suffix$lvl"
         }

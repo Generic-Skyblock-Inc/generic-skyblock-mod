@@ -22,7 +22,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.EquipmentSlot
-import java.util.Locale
 
 @GsmFeature
 internal object DungeonTimers : Feature(
@@ -31,22 +30,22 @@ internal object DungeonTimers : Feature(
     private val abilities = group("Class Abilities") { toggle("ability_cooldowns", "Class Ability Cooldowns", true) }
     private val abilityHud = group("Class Abilities") {
         hud("ability_hud", "Class Abilities", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
-            listOf("guided sheep: 12.4s"), toggle = abilities)
+            listOf("Guided Sheep: 12.4s"), toggle = abilities)
     }
     private val springBoots = group("Spring Boots") { toggle("spring_boots", "Spring Boots Charge", true) }
     private val springHud = group("Spring Boots") {
         hud("spring_hud", "Spring Boots", HudBounds(x = 0f, y = 24f, anchor = HudAnchor.CENTER),
-            listOf("spring: 54% (33 blocks)"), toggle = springBoots)
+            listOf("Spring: 54% (33 blocks)"), toggle = springBoots)
     }
     private val keyTimer = group("Keys") { toggle("key_timer", "Key Held Timer", true) }
     private val keyHud = group("Keys") {
         hud("key_hud", "Key Timer", HudBounds(x = -8f, y = 120f, anchor = HudAnchor.TOP_RIGHT),
-            listOf("wither key: 14s"), toggle = keyTimer)
+            listOf("Wither Key: 14s"), toggle = keyTimer)
     }
     private val requeue = group("Requeue") { toggle("requeue_cooldown", "Requeue Cooldown", true) }
     private val requeueHud = group("Requeue") {
         hud("requeue_hud", "Requeue Cooldown", HudBounds(x = 0f, y = 76f, anchor = HudAnchor.TOP_CENTER),
-            listOf("requeue: 24s"), toggle = requeue)
+            listOf("Requeue: 24s"), toggle = requeue)
     }
 
     private val catacombs = setOf(SkyBlockIsland.CATACOMBS)
@@ -147,10 +146,10 @@ internal object DungeonTimers : Feature(
         SkyBlockItemUtil.metadata(player.getItemBySlot(EquipmentSlot.FEET)).id == SPRING_BOOTS
 
     private fun abilityLine(ability: ClassAbility, remainingMs: Long): HudLine =
-        HudText.line(ability.label.lowercase(Locale.ROOT), RunClock.formatSeconds(remainingMs), HudText.WARN)
+        HudText.line(ability.label, RunClock.formatSeconds(remainingMs), HudText.WARN)
 
     private fun springLine(percent: Int, blocks: Float): HudLine = HudLine(listOf(
-        HudSpan("spring: ", HudText.LABEL),
+        HudSpan("Spring: ", HudText.LABEL),
         HudSpan("$percent%", chargeColor(percent)),
         HudSpan(" (${blocks.toString().removeSuffix(".0")} blocks)", HudText.MUTED),
     ))
@@ -162,7 +161,7 @@ internal object DungeonTimers : Feature(
     }
 
     private fun keyLine(kind: DoorKind, heldMs: Long): HudLine = HudLine(listOf(
-        HudSpan("${kind.name.lowercase()} key", keyColor(kind)),
+        HudSpan("${kind.name.lowercase().replaceFirstChar(Char::uppercase)} Key", keyColor(kind)),
         HudSpan(": ", HudText.LABEL),
         HudSpan("${heldMs / 1000}s", HudText.AQUA),
     ))
@@ -172,7 +171,7 @@ internal object DungeonTimers : Feature(
         DoorKind.BLOOD -> BLOOD_KEY_COLOR
     }
 
-    private fun requeueLine(remainingMs: Long): HudLine = HudText.line("requeue", "${(remainingMs + 999) / 1000}s", HudText.WARN)
+    private fun requeueLine(remainingMs: Long): HudLine = HudText.line("Requeue", "${(remainingMs + 999) / 1000}s", HudText.WARN)
 
     private const val SPRING_BOOTS = "SPRING_BOOTS"
     private const val FULL_CHARGE_PERCENT = 100

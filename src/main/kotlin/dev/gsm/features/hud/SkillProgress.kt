@@ -8,7 +8,6 @@ import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.ActionbarParser
 import dev.gsm.features.general.profileviewer.ProfileIcons
 import dev.gsm.features.general.profileviewer.Skill
 import dev.gsm.ui.hud.HudContent
@@ -18,6 +17,7 @@ import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ColorUtil
@@ -40,7 +40,7 @@ import java.util.Locale
 internal object SkillProgress : Feature("skill_progress", "Skill Progress", "skill xp rate from the actionbar", Category.HUD) {
     private val showHud = toggle("show_hud", "Skill Progress HUD", true)
     private val display = hud("hud", "Skill Progress", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("mining 45.2%", "xp/h: 1.2M", "level up: 14m", "session: 120K"), toggle = showHud)
+        listOf("Mining 45.2%", "XP/h: 1.2M", "Level up: 14m", "Session: 120K"), toggle = showHud)
     private val showEta = group("Display") { toggle("show_eta", "Show Time to Level", true, visibleWhen = { showHud.value }) }
     private val showSession = group("Display") { toggle("show_session", "Show Session XP", true, visibleWhen = { showHud.value }) }
     private val showIcon = group("Display") { toggle("show_icon", "Skill Icon", visibleWhen = { showHud.value }) }
@@ -114,7 +114,8 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
                 var x = TEXT_LEFT
                 for (span in line.spans) {
                     val text = style.component(span.text)
-                    val color = if (dimmed) ColorUtil.withAlpha(span.color, DIMMED_ALPHA) else span.color
+                    val readable = UiTheme.readable(span.color)
+                    val color = if (dimmed) ColorUtil.withAlpha(readable, DIMMED_ALPHA) else readable
                     graphics.text(font, text, x, top + index * HudText.LINE_HEIGHT, color, style.shadow)
                     x += font.width(text)
                 }
@@ -125,17 +126,17 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
     }
 
     private fun lines(skill: SkillRateTracker.Session): List<HudLine> = buildList {
-        add(skillLine(skill.skill.lowercase(Locale.ROOT), skill.progressPercent?.let(::formatPercent)))
+        add(skillLine(skill.skill, skill.progressPercent?.let(::formatPercent)))
         add(rateLine(skill.xpPerHour()?.let(::formatCoins)))
         if (showEta.value) skill.millisToLevel()?.let { add(levelUpLine(formatEta(it))) }
-        if (showSession.value) add(HudText.line("session", formatCoins(skill.gained)))
+        if (showSession.value) add(HudText.line("Session", formatCoins(skill.gained)))
     }
 
     private fun previewLines(): List<HudLine> = listOf(
-        skillLine(PREVIEW_SKILL.label.lowercase(Locale.ROOT), "45.2%"),
+        skillLine(PREVIEW_SKILL.label, "45.2%"),
         rateLine("1.2M"),
         levelUpLine("14m"),
-        HudText.line("session", "120K"),
+        HudText.line("Session", "120K"),
     )
 
     private fun skillLine(name: String, percent: String?): HudLine = HudLine(listOfNotNull(
@@ -144,9 +145,9 @@ internal object SkillProgress : Feature("skill_progress", "Skill Progress", "ski
     ))
 
     private fun rateLine(xpPerHour: String?): HudLine =
-        if (xpPerHour == null) HudText.line("xp/h", "...", HudText.MUTED) else HudText.line("xp/h", xpPerHour, HudText.GOOD)
+        if (xpPerHour == null) HudText.line("XP/h", "...", HudText.MUTED) else HudText.line("XP/h", xpPerHour, HudText.GOOD)
 
-    private fun levelUpLine(eta: String): HudLine = HudText.line("level up", eta, HudText.AQUA)
+    private fun levelUpLine(eta: String): HudLine = HudText.line("Level up", eta, HudText.AQUA)
 
     private fun formatPercent(percent: Double): String = String.format(Locale.ROOT, "%.1f%%", percent)
 

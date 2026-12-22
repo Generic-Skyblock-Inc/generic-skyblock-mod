@@ -97,7 +97,7 @@ internal object DungeonWaypoints : Feature(
     private val hideUsed = group("Rendering") { toggle("hide_used", "Hide Used Secret and Etherwarp Waypoints", true) }
     private val labelScale = group("Rendering") { slider("label_scale", "Label Size", 1.0, 0.5..3.0, visibleWhen = { labels.value }) }
     private val editHud = group("Rendering") {
-        hud("edit_hud", "Edit Mode HUD", HudBounds(x = 8f, y = 260f), listOf("dwp edit: Normal (Admin)", "pack: default (4)"))
+        hud("edit_hud", "Edit Mode HUD", HudBounds(x = 8f, y = 260f), listOf("DWP edit: Normal (Admin)", "Pack: default (4)"))
     }
 
     init {
@@ -531,14 +531,14 @@ internal object DungeonWaypoints : Feature(
         val roomLabel = room?.name ?: "unknown room"
         val roomCount = room?.let { store.pack.inRoom(it.name).size } ?: 0
         return listOf(
-            HudText.line("dwp edit", "${selectedType().label} ($roomLabel)", HudText.WARN),
-            HudText.line("pack", "${store.activePackName} ($roomCount)", HudText.AQUA),
+            HudText.line("DWP edit", "${selectedType().label} ($roomLabel)", HudText.WARN),
+            HudText.line("Pack", "${store.activePackName} ($roomCount)", HudText.AQUA),
         )
     }
 
     private fun editHudPreview(): List<HudLine> = listOf(
-        HudText.line("dwp edit", "Normal (Admin)", HudText.WARN),
-        HudText.line("pack", "default (4)", HudText.AQUA),
+        HudText.line("DWP edit", "Normal (Admin)", HudText.WARN),
+        HudText.line("Pack", "default (4)", HudText.AQUA),
     )
 
     private fun onUseBlock(level: ClientLevel, pos: BlockPos) {

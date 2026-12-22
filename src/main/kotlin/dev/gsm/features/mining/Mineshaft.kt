@@ -30,7 +30,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.WaypointMarks
 import dev.gsm.util.WaypointMarks.Mark
 import dev.gsm.util.cleanText
-import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
 import dev.gsm.util.nowMs
 import net.minecraft.ChatFormatting
@@ -53,25 +52,25 @@ internal object Mineshaft : Feature(
     private val showHud = group(DISPLAY) { toggle("show_hud", "Mineshaft HUD", true) }
     private val hud = group(DISPLAY) {
         hud("mineshaft_hud", "Mineshaft HUD", HudBounds(x = 8f, y = 38f), listOf(
-            "shaft: vanguard",
-            "time: 00:41",
-            "cave-in: 00:19",
-            "lapis: 1/2 looted",
-            "vanguard: 0/1 looted",
-            "skeleton key: 1/1",
-            "since vanguard: 0",
-            "vanguard shafts: 3",
-            "total shafts: 150",
+            "Shaft: Vanguard",
+            "Time: 00:41",
+            "Cave-in: 00:19",
+            "Lapis: 1/2 looted",
+            "Vanguard: 0/1 looted",
+            "Skeleton Key: 1/1",
+            "Since Vanguard: 0",
+            "Vanguard shafts: 3",
+            "Total shafts: 150",
         ), toggle = showHud)
     }
     private val showProfitHud = group(CORPSES) { toggle("show_profit_hud", "Corpse Profit HUD", true) }
     private val profitHud = group(CORPSES) {
         hud("corpse_profit", "Corpse Profit", HudBounds(x = -8f, y = 148f, anchor = HudAnchor.TOP_RIGHT), listOf(
-            "corpses: 6 (3 lapis, 2 umber, 1 vanguard)",
-            "loot: 4.2M",
-            "keys: -1.1M (3 used)",
-            "profit: 3.1M",
-            "glacite powder: 12.4K",
+            "Corpses: 6 (3 Lapis, 2 Umber, 1 Vanguard)",
+            "Loot: 4.2M",
+            "Keys: -1.1M (3 used)",
+            "Profit: 3.1M",
+            "Glacite Powder: 12.4K",
         ), toggle = showProfitHud)
     }
     private val showStats = group(STATS) {
@@ -130,8 +129,7 @@ internal object Mineshaft : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (!event.actionbar && MiningParsers.isMineshaftSpawn(event.plain)) {
                 if (portalAlert.value) {
-                    ClientFeedback.sendTitle("Glacite mineshaft", "", ChatFormatting.AQUA)
-                    ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                    PopupManager.banner("Glacite mineshaft", sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
                 }
                 ClientFeedback.sendComponent(warpPartyMessage())
             }
@@ -155,7 +153,7 @@ internal object Mineshaft : Feature(
         }
         HudManager.registerLineHud(this, hud, "Mineshaft", preview = ::previewLines, lines = ::hudLines)
         HudManager.registerLineHud(
-            this, profitHud, "Corpse profit", islands = setOf(SkyBlockIsland.MINESHAFT), preview = ::previewProfitLines, lines = ::profitLines,
+            this, profitHud, "Corpse Profit", islands = setOf(SkyBlockIsland.MINESHAFT), preview = ::previewProfitLines, lines = ::profitLines,
         )
     }
 
@@ -337,7 +335,7 @@ internal object Mineshaft : Feature(
         val corpses = MineshaftLogic.frozenCorpses(GsmMod.skyBlock.tabLines)
         return buildList {
             add(shaftLine(shaft))
-            add(HudText.line("time", formatDuration(now - started)))
+            add(HudText.line("Time", formatDuration(now - started)))
             caveIn?.let { add(caveInLine(it)) }
             for ((type, statuses) in corpses.groupBy { it.type }) add(corpseLine(type, statuses.count { it.looted }, statuses.size))
             val held = heldKeys()
@@ -347,45 +345,45 @@ internal object Mineshaft : Feature(
                 if (type.label !in pityTypes.value) continue
                 add(sinceLine(type, counts.since(type)))
             }
-            shaft?.let { add(HudText.line("${it.label.lowercase()} shafts", counts.entered(it).toString())) }
-            add(HudText.line("total shafts", counts.total.toString()))
+            shaft?.let { add(HudText.line("${it.label} shafts", counts.entered(it).toString())) }
+            add(HudText.line("Total shafts", counts.total.toString()))
         }
     }
 
     private fun previewLines(): List<HudLine> = listOf(
         shaftLine(ShaftType.VANGUARD),
-        HudText.line("time", "00:41"),
+        HudText.line("Time", "00:41"),
         caveInLine(18_001),
         corpseLine(CorpseType.LAPIS, 1, 2),
         corpseLine(CorpseType.VANGUARD, 0, 1),
         keyLine(CorpseType.VANGUARD, 1, 1),
         sinceLine(ShaftType.VANGUARD, 0),
-        HudText.line("vanguard shafts", "3"),
-        HudText.line("total shafts", "150"),
+        HudText.line("Vanguard shafts", "3"),
+        HudText.line("Total shafts", "150"),
     )
 
     private fun shaftLine(type: ShaftType?): HudLine =
-        if (type == null) HudText.line("shaft", "unknown", HudText.MUTED) else HudText.line("shaft", type.label.lowercase(), HudText.AQUA)
+        if (type == null) HudText.line("Shaft", "Unknown", HudText.MUTED) else HudText.line("Shaft", type.label, HudText.AQUA)
 
     private fun pityLine(pity: MineshaftLogic.Pity?): HudLine =
-        if (pity == null) HudText.line("shaft pity", "tab widget off", HudText.MUTED)
-        else HudText.line("shaft pity", "${pity.progress}/${pity.cap}", HudText.AQUA)
+        if (pity == null) HudText.line("Shaft pity", "Tab widget off", HudText.MUTED)
+        else HudText.line("Shaft pity", "${pity.progress}/${pity.cap}", HudText.AQUA)
 
     private fun caveInLine(remaining: Long): HudLine =
-        if (remaining > 0) HudText.line("cave-in", formatDuration(remaining + 999), HudText.AQUA)
-        else HudText.line("cave-in", "caved in", HudText.BAD)
+        if (remaining > 0) HudText.line("Cave-in", formatDuration(remaining + 999), HudText.AQUA)
+        else HudText.line("Cave-in", "Caved in", HudText.BAD)
 
     private fun corpseLine(type: CorpseType, looted: Int, total: Int): HudLine = HudLine(listOf(
-        HudSpan(type.label.lowercase(), type.color),
+        HudSpan(type.label, type.color),
         HudSpan(": ", HudText.LABEL),
         HudSpan("$looted/$total looted", HudText.progressColor(looted, total)),
     ))
 
     private fun keyLine(type: CorpseType, held: Int, needed: Int): HudLine =
-        HudText.line("${type.keyLabel?.lowercase()}", "$held/$needed", if (held >= needed) HudText.GOOD else HudText.BAD)
+        HudText.line("${type.keyLabel}", "$held/$needed", if (held >= needed) HudText.GOOD else HudText.BAD)
 
     private fun sinceLine(type: ShaftType, count: Int?): HudLine =
-        HudText.line("since ${type.label.lowercase()}", count?.toString() ?: "?", if (count == null) HudText.MUTED else HudText.VALUE)
+        HudText.line("Since ${type.label}", count?.toString() ?: "?", if (count == null) HudText.MUTED else HudText.VALUE)
 
     private fun profitLines(): List<HudLine> {
         if (GsmMod.skyBlock.island != SkyBlockIsland.MINESHAFT || corpseProfit.corpses == 0L) return emptyList()
@@ -393,11 +391,11 @@ internal object Mineshaft : Feature(
         val keys = corpseProfit.keyCost(MiningLoot::costPrice)
         val used = CorpseType.entries.sumOf(corpseProfit::keysUsed)
         val types = CorpseType.entries.filter { corpseProfit.looted(it) > 0 }
-            .joinToString { "${corpseProfit.looted(it)} ${it.label.lowercase()}" }
+            .joinToString { "${corpseProfit.looted(it)} ${it.label}" }
         return buildList {
             add(corpsesLine(corpseProfit.corpses, types))
             add(MiningProfitLines.loot(loot.total, loot.unpriced))
-            if (used > 0) add(MiningProfitLines.cost("keys", keys, "$used used"))
+            if (used > 0) add(MiningProfitLines.cost("Keys", keys, "$used used"))
             add(MiningProfitLines.profit(loot.total - keys))
             val powder = corpseProfit.loot.powder(Powder.GLACITE)
             if (powder > 0) add(MiningProfitLines.glacitePowder(powder))
@@ -405,15 +403,15 @@ internal object Mineshaft : Feature(
     }
 
     private fun previewProfitLines(): List<HudLine> = listOf(
-        corpsesLine(6, "3 lapis, 2 umber, 1 vanguard"),
+        corpsesLine(6, "3 Lapis, 2 Umber, 1 Vanguard"),
         MiningProfitLines.loot(4_200_000.0, 0),
-        MiningProfitLines.cost("keys", 1_100_000.0, "3 used"),
+        MiningProfitLines.cost("Keys", 1_100_000.0, "3 used"),
         MiningProfitLines.profit(3_100_000.0),
         MiningProfitLines.glacitePowder(12_400),
     )
 
     private fun corpsesLine(corpses: Long, types: String): HudLine =
-        HudLine(HudText.line("corpses", corpses.toString(), HudText.AQUA).spans + HudSpan(" ($types)", HudText.MUTED))
+        HudLine(HudText.line("Corpses", corpses.toString(), HudText.AQUA).spans + HudSpan(" ($types)", HudText.MUTED))
 
     private fun heldKeys(): Map<CorpseType, Int> {
         val player = Minecraft.getInstance().player ?: return emptyMap()

@@ -9,10 +9,10 @@ import java.util.Locale
 
 internal object LoreCountdowns {
     private val labels = linkedMapOf(
-        "Starting in:" to "starts", "Starts in:" to "starts", "Interest in:" to "interest", "Until interest:" to "interest",
-        "Auction ends in:" to "ends", "Event ends in:" to "ends", "Ends in:" to "ends", "Time Remaining:" to "ends",
-        "Remaining:" to "ends", "Time left:" to "ends", "Ends:" to "finishes", "On cooldown:" to "available",
-        "Resets in:" to "resets", "Until ready:" to "ready", "Next Stage:" to "next stage", "Time until:" to "happens",
+        "Starting in:" to "Starts", "Starts in:" to "Starts", "Interest in:" to "Interest", "Until interest:" to "Interest",
+        "Auction ends in:" to "Ends", "Event ends in:" to "Ends", "Ends in:" to "Ends", "Time Remaining:" to "Ends",
+        "Remaining:" to "Ends", "Time left:" to "Ends", "Ends:" to "Finishes", "On cooldown:" to "Available",
+        "Resets in:" to "Resets", "Until ready:" to "Ready", "Next Stage:" to "Next stage", "Time until:" to "Happens",
     )
     private val duration = Regex(
         """^\s*((?:\d+\s?(?:years?|y|days?|d|hours?|h|minutes?|m|seconds?|s)\b[\s,]*)+)$""",
@@ -28,7 +28,7 @@ internal object LoreCountdowns {
         val remaining = remaining(line.removePrefix(prefix)) ?: return null
         val end = now.plus(remaining)
         val format = if (remaining < Duration.ofDays(DAYS_IN_WEEK)) sameWeek else later
-        return "$label at ${format.format(end).lowercase(Locale.ROOT)}"
+        return "$label at ${format.format(end)}"
     }
 
     fun remaining(text: String): Duration? {

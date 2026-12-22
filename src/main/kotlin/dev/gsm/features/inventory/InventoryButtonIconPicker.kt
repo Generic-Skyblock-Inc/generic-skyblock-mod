@@ -15,7 +15,7 @@ internal class InventoryButtonIconPicker(private val pick: (String) -> Unit) {
     private val font = Minecraft.getInstance().font
     val search = EditBox(font, 0, 0, COLUMNS * CELL - 2 * FIELD_INSET, font.lineHeight, Component.literal("Search Icons")).apply {
         setBordered(false)
-        setHint(Component.literal("search items").withColor(UiTheme.muted))
+        setHint(Component.literal("Search items").withColor(UiTheme.muted))
         setMaxLength(InventoryButtonsLogic.MAX_ICON_LENGTH)
     }
     private var source: List<IconChoice> = emptyList()
@@ -58,8 +58,8 @@ internal class InventoryButtonIconPicker(private val pick: (String) -> Unit) {
         scrollbar?.let { StorageOverlay.drawScrollbar(graphics, it, scroll) }
         val status = when {
             hovered != null -> shown[hovered].name
-            shown.isEmpty() -> "no items found"
-            NeuRepo.index == null -> "skyblock items are still loading"
+            shown.isEmpty() -> "No items found"
+            NeuRepo.index == null -> "SkyBlock items are still loading"
             else -> "${shown.size} items"
         }
         graphics.text(font, font.plainSubstrByWidth(status, COLUMNS * CELL), gridX, gridY + GRID_HEIGHT + PADDING,

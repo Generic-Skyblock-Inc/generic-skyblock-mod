@@ -15,9 +15,9 @@ internal object SlayerBossLogic {
     enum class Attunement { ASHEN, AURIC, SPIRIT, CRYSTAL }
 
     enum class Dagger(val label: String, val attunements: Set<Attunement>, val itemNames: List<String>) {
-        TWILIGHT("twilight", setOf(Attunement.SPIRIT, Attunement.CRYSTAL),
+        TWILIGHT("Twilight", setOf(Attunement.SPIRIT, Attunement.CRYSTAL),
             listOf("Twilight Dagger", "Mawdredge Dagger", "Deathripper Dagger")),
-        FIREDUST("firedust", setOf(Attunement.ASHEN, Attunement.AURIC),
+        FIREDUST("Firedust", setOf(Attunement.ASHEN, Attunement.AURIC),
             listOf("Firedust Dagger", "Kindlebane Dagger", "Pyrochaos Dagger")),
     }
 

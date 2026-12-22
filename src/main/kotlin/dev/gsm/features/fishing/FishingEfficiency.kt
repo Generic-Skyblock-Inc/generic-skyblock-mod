@@ -40,16 +40,16 @@ internal object FishingEfficiency {
         if (!GsmMod.skyBlock.inSkyBlock || !fishedRecently(now) || counts.catches == 0 && counts.seaCreatures == 0) return emptyList()
         val elapsed = clock.elapsed
         return buildList {
-            add(rateLine("catches", perHour(counts.catches, elapsed), counts.catches))
-            add(rateLine("sea creatures", perHour(counts.seaCreatures, elapsed), counts.seaCreatures))
+            add(rateLine("Catches", perHour(counts.catches, elapsed), counts.catches))
+            add(rateLine("Sea creatures", perHour(counts.seaCreatures, elapsed), counts.seaCreatures))
             counts.doubleHookPercent?.let { add(doubleHookLine(it)) }
             add(timeLine(formatAgo(elapsed), clock.running))
         }
     }
 
     fun previewLines(): List<HudLine> = listOf(
-        rateLine("catches", 500L, 1_000),
-        rateLine("sea creatures", 600L, 1_200),
+        rateLine("Catches", 500L, 1_000),
+        rateLine("Sea creatures", 600L, 1_200),
         doubleHookLine(12.5),
         timeLine("2h 0m", running = true),
     )
@@ -60,10 +60,10 @@ internal object FishingEfficiency {
     }
 
     private fun doubleHookLine(percent: Double): HudLine =
-        HudText.line("double hook", "${String.format(Locale.US, "%.1f", percent)}%", HudText.AQUA)
+        HudText.line("Double hook", "${String.format(Locale.US, "%.1f", percent)}%", HudText.AQUA)
 
     private fun timeLine(elapsed: String, running: Boolean): HudLine {
-        val line = HudText.line("time", elapsed)
+        val line = HudText.line("Time", elapsed)
         return if (running) line else HudLine(line.spans + HudSpan(" (paused)", HudText.WARN))
     }
 

@@ -176,9 +176,9 @@ internal object HotmHelper : Feature(
         val metadata = SkyBlockItemUtil.metadata(event.stack)
         val perk = HotmLogic.perk(metadata.displayName) ?: return
         val level = HotmLogic.slot(metadata.lore).level ?: return
-        val powder = perk.powder.label.lowercase()
+        val powder = perk.powder.label
         val progress = "%.1f".format(Locale.US, perk.progressPercent(level))
-        event.lines.add(line("spent: ${formatInteger(perk.spentAt(level))} $powder ($progress%)"))
+        event.lines.add(line("Spent: ${formatInteger(perk.spentAt(level))} $powder ($progress%)"))
         if (level < perk.maxLevel) {
             val nextCost = perk.costFor(level + 1)
             val balance = lastBalances[perk.powder]
@@ -187,17 +187,17 @@ internal object HotmHelper : Feature(
                 val color = if (affordable > 0) ChatFormatting.GREEN else ChatFormatting.RED
                 val suffix = if (affordable > 0) " (+$affordable affordable)" else ""
                 event.lines.add(
-                    Component.literal("next level: ").withStyle(ChatFormatting.GRAY)
+                    Component.literal("Next level: ").withStyle(ChatFormatting.GRAY)
                         .append(Component.literal("${formatInteger(nextCost)} $powder$suffix").withStyle(color)),
                 )
             } else {
-                event.lines.add(line("next level: ${formatInteger(nextCost)} $powder"))
+                event.lines.add(line("Next level: ${formatInteger(nextCost)} $powder"))
             }
             val steps = minOf(10, perk.maxLevel - level)
             if (steps > 1) {
-                event.lines.add(line("next ${steps}x: ${formatInteger(perk.costForMultiple(level, steps))} $powder"))
+                event.lines.add(line("Next ${steps}x: ${formatInteger(perk.costForMultiple(level, steps))} $powder"))
             }
-            event.lines.add(line("to max: ${formatInteger(perk.costToMax(level))} $powder"))
+            event.lines.add(line("To max: ${formatInteger(perk.costToMax(level))} $powder"))
         }
     }
 

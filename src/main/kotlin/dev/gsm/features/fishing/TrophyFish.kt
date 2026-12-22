@@ -26,10 +26,10 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
+import dev.gsm.ui.skija.settingOptionLabel
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
 import dev.gsm.util.nowMs
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
@@ -215,11 +215,11 @@ internal object TrophyFish : Feature(
         HudLine(tierCount(first, catches(first)).spans + HudSpan(TIER_GAP, HudText.LABEL) + tierCount(second, catches(second)).spans)
 
     private fun tierCount(tier: Tier, amount: Int): HudLine =
-        HudText.line(tier.label, "$amount", if (amount == 0) HudText.MUTED else tierColor(tier))
+        HudText.line(settingOptionLabel(tier.label), "$amount", if (amount == 0) HudText.MUTED else tierColor(tier))
 
     private fun lastCatchLine(lastCatch: Pair<String, Tier>?): HudLine {
         val (name, tier) = lastCatch ?: return HudText.line("Last catch", "-", HudText.MUTED)
-        return HudLine(HudText.line("Last catch", name).spans + HudSpan(" (${tier.label})", tierColor(tier)))
+        return HudLine(HudText.line("Last catch", name).spans + HudSpan(" (${settingOptionLabel(tier.label)})", tierColor(tier)))
     }
 
     private fun tierColor(tier: Tier): Int = when (tier) {
@@ -232,7 +232,7 @@ internal object TrophyFish : Feature(
     private fun onDiscovery(discovery: TrophyDiscovery) {
         when (discovery.kind) {
             TrophyDiscoveryKind.FROG -> {
-                if (frogDiscoveryAlert.value) ClientFeedback.sendTitle(discovery.details, "frog discovered", ChatFormatting.AQUA)
+                if (frogDiscoveryAlert.value) PopupManager.toast(discovery.details, "frog discovered", HudText.AQUA)
                 if (shareFrogDiscovery.value) {
                     ClientFeedback.prefillChat("new trophy frog, click to share", "/pc FROG DISCOVERED! ${discovery.details}")
                 }
@@ -253,13 +253,11 @@ internal object TrophyFish : Feature(
         val amount = active?.record(catch)?.also { save() }
         val alerted = when {
             discoveryAlert.value && amount == 1 -> {
-                ClientFeedback.sendTitle("New trophy fish", name, ChatFormatting.GOLD)
-                ClientFeedback.playSound(SoundEvents.PLAYER_LEVELUP)
+                PopupManager.toast("New trophy fish", name, GOLD_POPUP_COLOR, sound = SoundEvents.PLAYER_LEVELUP)
                 true
             }
             catch.rarity.label in rarityAlerts.value -> {
-                ClientFeedback.sendTitle(name, "", if (catch.rarity == TrophyRarity.DIAMOND) ChatFormatting.AQUA else ChatFormatting.GOLD)
-                ClientFeedback.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP)
+                PopupManager.toast(name, accentColor = if (catch.rarity == TrophyRarity.DIAMOND) HudText.AQUA else GOLD_POPUP_COLOR, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
                 true
             }
             else -> false
@@ -277,7 +275,7 @@ internal object TrophyFish : Feature(
         val id = SkyBlockItemUtil.metadata(event.stack).id ?: return
         val (fish, _) = TrophyFishLogic.item(id) ?: return
         val active = activeCounts() ?: return
-        val line = Component.literal("caught:").withColor(HudText.GRAY and 0xFFFFFF)
+        val line = Component.literal("Caught:").withColor(HudText.GRAY and 0xFFFFFF)
         for (rarity in TrophyRarity.entries) {
             line.append(Component.literal(" ${active.count(fish, rarity)}").withColor(rarity.color and 0xFFFFFF))
         }
@@ -321,7 +319,7 @@ internal object TrophyFish : Feature(
             HudText.line("Trophy Sack", "$totalFish fish", HudText.AQUA),
             HudLine(TrophyRarity.entries.flatMapIndexed { i, r ->
                 val prefix = if (i == 0) "" else "  "
-                listOf(HudSpan("$prefix${r.label}: ", HudText.LABEL), HudSpan("${totals[r] ?: 0}", r.color))
+                listOf(HudSpan("$prefix${settingOptionLabel(r.label)}: ", HudText.LABEL), HudSpan("${totals[r] ?: 0}", r.color))
             }),
             HudText.line("Magmafish", formatInteger(magmafish), HudText.COINS),
         )
@@ -330,10 +328,10 @@ internal object TrophyFish : Feature(
     private fun sackPreviewLines(): List<HudLine> = listOf(
         HudText.line("Trophy Sack", "42 fish", HudText.AQUA),
         HudLine(listOf(
-            HudSpan("bronze: ", HudText.LABEL), HudSpan("28", TrophyRarity.BRONZE.color),
-            HudSpan("  silver: ", HudText.LABEL), HudSpan("10", TrophyRarity.SILVER.color),
-            HudSpan("  gold: ", HudText.LABEL), HudSpan("3", TrophyRarity.GOLD.color),
-            HudSpan("  diamond: ", HudText.LABEL), HudSpan("1", TrophyRarity.DIAMOND.color),
+            HudSpan("Bronze: ", HudText.LABEL), HudSpan("28", TrophyRarity.BRONZE.color),
+            HudSpan("  Silver: ", HudText.LABEL), HudSpan("10", TrophyRarity.SILVER.color),
+            HudSpan("  Gold: ", HudText.LABEL), HudSpan("3", TrophyRarity.GOLD.color),
+            HudSpan("  Diamond: ", HudText.LABEL), HudSpan("1", TrophyRarity.DIAMOND.color),
         )),
         HudText.line("Magmafish", "1,840", HudText.COINS),
     )

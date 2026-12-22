@@ -41,7 +41,7 @@ internal object SearchOverlay : Feature(
     private const val ROW_HEIGHT = 13
     private const val INPUT_HEIGHT = 18
     private const val PADDING = 8
-    private const val SEARCH_LABEL = "search"
+    private const val SEARCH_LABEL = "Search"
     private val priceWait = Duration.ofMinutes(1).toNanos()
     private val signHandoff = Duration.ofSeconds(12).toNanos()
 
@@ -261,7 +261,7 @@ internal object SearchOverlay : Feature(
         graphics.nextStratum()
         graphics.fill(0, 0, screen.width, screen.height, UiTheme.frame)
         RoundedBoxes.outlined(graphics, bounds.x, bounds.y, bounds.x + bounds.width, bottom, UiTheme.panel, UiTheme.outline)
-        val title = "${current.location.label.lowercase()} search"
+        val title = "${current.location.label} Search"
         graphics.text(font, title, bounds.x + PADDING, bounds.y + PADDING, UiTheme.text, false)
         val hintX = bounds.x + 2 * PADDING + font.width(title)
         val shortcuts = "tab completes, enter searches"
@@ -286,7 +286,7 @@ internal object SearchOverlay : Feature(
             val anchorX = position(editor.anchor)
             graphics.fill(minOf(anchorX, caretX), textY - 1, maxOf(anchorX, caretX), textY + font.lineHeight, UiTheme.selected)
         }
-        if (current.query.isEmpty()) graphics.text(font, "type an item name", textX, textY, UiTheme.muted, false)
+        if (current.query.isEmpty()) graphics.text(font, "Type an item name", textX, textY, UiTheme.muted, false)
         else graphics.text(font, visible, textX, textY, UiTheme.text, false)
         if (System.currentTimeMillis() / 500 % 2 == 0L) graphics.fill(caretX, textY - 1, caretX + 1, textY + font.lineHeight, UiTheme.text)
         val searchHovered = mouseX in bounds.searchX until bounds.x + bounds.width - PADDING &&

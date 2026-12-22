@@ -39,7 +39,7 @@ internal object BingoCard : Feature(
     private val showHud = toggle("show_hud", "Bingo Card HUD", true)
     private val cardHud = hud(
         "card_hud", "Bingo Card", HudBounds(x = 8f, y = 8f),
-        listOf("personal: 7/20 done", " Lucky Looter: Gain Magic Find", "community", " Operation: Ore: top 2.5%"),
+        listOf("Personal: 7/20 done", " Lucky Looter: Gain Magic Find", "Community", " Operation: Ore: top 2.5%"),
         toggle = showHud,
     )
     private val showDone = toggle("show_done", "Show Done Goals", visibleWhen = showHud::value)
@@ -145,7 +145,7 @@ internal object BingoCard : Feature(
         BingoCardLogic.personalLine(7, 20),
         BingoCardLogic.goalLine("Lucky Looter", "Gain Magic Find", HudText.VALUE),
         BingoCardLogic.COMMUNITY_LINE,
-        BingoCardLogic.goalLine("Operation: Ore", "top 2.5%", HudText.AQUA),
+        BingoCardLogic.goalLine("Operation: Ore", "Top 2.5%", HudText.AQUA),
     )
 
     private fun render(event: ContainerRenderEvent) {
@@ -169,13 +169,13 @@ internal object BingoCard : Feature(
         val tip = tips.value?.forGoal(goal.name, goal.type) ?: return
         event.lines.add(Component.empty())
         tip.level?.let { level ->
-            event.lines.add(Component.literal("difficulty: ").withStyle(ChatFormatting.GRAY).append(Component.literal(level.label).withColor(level.color)))
+            event.lines.add(Component.literal("Difficulty: ").withStyle(ChatFormatting.GRAY).append(Component.literal(level.label).withColor(level.color)))
         }
         if (tip.guide.isNotEmpty()) {
-            event.lines.add(Component.literal("guide").withStyle(ChatFormatting.YELLOW))
+            event.lines.add(Component.literal("Guide").withStyle(ChatFormatting.YELLOW))
             tip.guide.forEach { event.lines.add(Component.literal(" $it").withStyle(ChatFormatting.GRAY)) }
         }
-        tip.found?.let { event.lines.add(Component.literal("found by: $it").withStyle(ChatFormatting.GRAY)) }
+        tip.found?.let { event.lines.add(Component.literal("Found by: $it").withStyle(ChatFormatting.GRAY)) }
     }
 
     private const val SCAN_INTERVAL_TICKS = 10

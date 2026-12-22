@@ -77,11 +77,11 @@ internal object MinionHelper : Feature(
     ): Component {
         val maxTier = index.misc.minionMaxTiers["${minion.type}_GENERATOR"]
         if (!MinionHelperLogic.hasNextTier(minion, maxTier) { index.item(it) != null }) {
-            return Component.literal("max tier").withStyle(ChatFormatting.GREEN)
+            return Component.literal("Max tier").withStyle(ChatFormatting.GREEN)
         }
         val next = minion.next
         val cost = MinionHelperLogic.upgradeCost(craftingInputs(index, next.id), buyCost)
-        val line = Component.literal("tier ${SkyBlockNumbers.toRomanNumeral(next.tier)} ").withStyle(ChatFormatting.GRAY)
+        val line = Component.literal("Tier ${SkyBlockNumbers.toRomanNumeral(next.tier)} ").withStyle(ChatFormatting.GRAY)
             .append(Component.literal(cost?.let(::formatCoins) ?: "no price").withStyle(ChatFormatting.GOLD))
         val nextSeconds = secondsFor(index, next.id)
         if (seconds != null && nextSeconds != null && dropPrice != null) {

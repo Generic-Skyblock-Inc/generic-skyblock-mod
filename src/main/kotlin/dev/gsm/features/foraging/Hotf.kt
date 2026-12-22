@@ -102,12 +102,12 @@ internal object Hotf : Feature(
         val perk = HotfLogic.perk(item.displayName, item.lore) ?: return
         val maxLevel = HotfLogic.maxLevel(item.lore)
         maxLevel?.let { HotfLogic.progressPercent(perk.level, it) }?.let { pct ->
-            event.lines.add(Component.literal("progress: ${"%.1f".format(Locale.US, pct)}%").withStyle(ChatFormatting.GRAY))
+            event.lines.add(Component.literal("Progress: ${"%.1f".format(Locale.US, pct)}%").withStyle(ChatFormatting.GRAY))
         }
         HotfLogic.estimateMultiCost(perk, maxLevel, 10)?.let { est ->
             val steps = maxLevel?.let { minOf(10, (it - perk.level).coerceAtLeast(1)) } ?: 10
             if (steps > 1) {
-                event.lines.add(Component.literal("est ${steps}x: ~${formatInteger(est)} whispers").withStyle(ChatFormatting.GRAY))
+                event.lines.add(Component.literal("Est ${steps}x: ~${formatInteger(est)} whispers").withStyle(ChatFormatting.GRAY))
             }
         }
     }

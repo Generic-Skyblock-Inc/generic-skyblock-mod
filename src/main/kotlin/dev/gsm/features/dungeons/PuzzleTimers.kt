@@ -127,7 +127,7 @@ internal object PuzzleTimers : Feature(
     }
 
     private fun hudContent(puzzles: List<PuzzleHudRow>, solvers: Map<String, String>): HudContent = HudContent(buildList {
-        add(HudText.title("puzzles"))
+        add(HudText.title("Puzzles"))
         for (puzzle in puzzles) {
             val (mark, color) = when (puzzle.state) {
                 PuzzleState.SOLVED -> "✔" to HudText.GOOD

@@ -143,7 +143,7 @@ internal object GardenMenus : Feature(
             val amount = brackets.amounts[bracket] ?: continue
             val fortune = formatInteger(GardenMenusLogic.fortuneNeeded(amount, brackets.crop))
             val time = speed?.let { GardenMenusLogic.millisNeeded(amount, it) }?.let { ", ${FarmingStatsLogic.span(it)}" }.orEmpty()
-            event.lines.add(panelLine(" ${bracket.name.lowercase()}: $fortune ff$time", HudText.GRAY))
+            event.lines.add(panelLine(" ${bracket.name.lowercase().replaceFirstChar(Char::uppercase)}: $fortune ff$time", HudText.GRAY))
         }
     }
 

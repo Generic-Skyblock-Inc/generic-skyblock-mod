@@ -44,7 +44,7 @@ internal object BloodCamp : Feature(
     private val watcherAlert = toggle("watcher_alert", "Kill Mobs Alert", true)
     private val watcherHud = hud(
         "watcher_hud", "Watcher Move", HudBounds(x = 0f, y = 28f, anchor = HudAnchor.TOP_CENTER),
-        listOf("watcher moves in 1.20s"), toggle = watcherTimer,
+        listOf("Watcher moves in 1.20s"), toggle = watcherTimer,
     )
     private val bloodLanding = toggle("blood_landing", "Mob Landing Spots").describedAs("shows where and when watcher mobs land")
     private val bloodLandingColor = color("blood_landing_color", "Landing Color", 0xFFFF5555.toInt(), visibleWhen = { bloodLanding.value })
@@ -66,7 +66,7 @@ internal object BloodCamp : Feature(
         listen<ServerTickEvent>(GsmMod.events) {
             syncRun()
             serverTick++
-            if (watcher.moved(serverTick) && watcherAlert.value) PopupManager.banner("kill mobs", "watcher moved")
+            if (watcher.moved(serverTick) && watcherAlert.value) PopupManager.banner("kill mobs", "watcher moved", urgent = true)
         }
         listen<ClientTickEvent>(GsmMod.events, handler = ::onTick)
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -96,7 +96,7 @@ internal object BloodCamp : Feature(
     override fun onDisable() = clear()
 
     private fun watcherLine(remainingMs: Long): HudLine =
-        HudLine(listOf(HudSpan("watcher moves in ", HudText.LABEL), HudSpan(formatSecondsHundredths(remainingMs), HudText.AQUA)))
+        HudLine(listOf(HudSpan("Watcher moves in ", HudText.LABEL), HudSpan(formatSecondsHundredths(remainingMs), HudText.AQUA)))
 
     private fun clear() {
         watcher.clear()

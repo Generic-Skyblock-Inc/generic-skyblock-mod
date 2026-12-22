@@ -2,6 +2,9 @@ package dev.gsm.features.inventory
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.GsmMod
+import dev.gsm.ui.screen.CAPTION_LINE
+import dev.gsm.ui.screen.CAPTION_PADDING
+import dev.gsm.ui.screen.drawCaption
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerOverlays
@@ -47,14 +50,16 @@ internal class StorageBrowserScreen : Screen(Component.literal("Saved Storage"))
         layout = StorageLayout.layout(pages.map { it to StorageStore.pages.getValue(it).rows }, viewport.left, viewport.top, columns)
         scroll = scroll.coerceIn(0, scrollbar?.maxScroll ?: 0)
 
-        graphics.centeredText(font, title, width / 2, top, UiTheme.text)
-        graphics.centeredText(font, "contents from your last visit, click a page to open it", width / 2, top + LINE_HEIGHT, UiTheme.secondary)
+        drawCaption(
+            graphics, font, width / 2, top,
+            title.string to UiTheme.text, "contents from your last visit, click a page to open it" to UiTheme.secondary,
+        )
         val hovered = drawPages(graphics, found, mouseX, mouseY)
         rename.draw(graphics, layout, viewport, scroll, mouseX, mouseY)
         scrollbar?.let { StorageOverlay.drawScrollbar(graphics, it, scroll) }
         if (pages.isEmpty()) {
             val message = if (found == null) "nothing saved yet, open your storage pages once" else "no matches"
-            graphics.centeredText(font, message, width / 2, height / 2, UiTheme.secondary)
+            drawCaption(graphics, font, width / 2, height / 2 - CAPTION_PADDING, message to UiTheme.secondary)
         }
         graphics.nextStratum()
         ContainerSearch.drawOverRecipe(this, graphics, emptyList(), found?.total)
@@ -139,7 +144,6 @@ internal class StorageBrowserScreen : Screen(Component.literal("Saved Storage"))
     override fun charTyped(event: CharacterEvent): Boolean = ContainerSearch.capturesInput() || super.charTyped(event)
 
     private companion object {
-        const val LINE_HEIGHT = 11
-        const val HEADING_HEIGHT = 2 * LINE_HEIGHT + StorageLayout.GAP
+        const val HEADING_HEIGHT = 2 * CAPTION_LINE + 2 * CAPTION_PADDING + StorageLayout.GAP
     }
 }

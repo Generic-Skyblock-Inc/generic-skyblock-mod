@@ -52,7 +52,7 @@ internal data class PopupPlacement(
     val alpha: Float,
 ) {
     val metrics: PopupStyleMetrics get() = PopupLayout.metrics(entry.style)
-    val titleColor: Int get() = PopupLayout.readable(entry.accentColor or 0xFF000000.toInt())
+    val titleColor: Int get() = UiTheme.readable(entry.accentColor or 0xFF000000.toInt())
 }
 
 internal data class PopupPlacements(val banners: List<PopupPlacement>, val toasts: List<PopupPlacement>)
@@ -62,8 +62,6 @@ internal object PopupLayout {
     const val BOTTOM_MARGIN = 28f
     const val MIN_WIDTH = 24f
     const val INLINE_GAP = 6f
-    private const val DARK_LUMINANCE = 80
-    private const val DARK_LIFT = .35f
 
     val TOAST = PopupStyleMetrics(centered = false, maxWidth = 240f, stackGap = 2f, slide = 10f)
     val BANNER = PopupStyleMetrics(centered = true, maxWidth = 240f, stackGap = 3f, slide = 5f)
@@ -86,11 +84,6 @@ internal object PopupLayout {
     fun slot(style: PopupStyle): PopupSlot = when (style) {
         PopupStyle.TOAST -> TOAST_SLOT
         PopupStyle.BANNER -> BANNER_SLOT
-    }
-
-    fun readable(argb: Int): Int {
-        val luminance = ((argb shr 16 and 0xFF) * 299 + (argb shr 8 and 0xFF) * 587 + (argb and 0xFF) * 114) / 1000
-        return if (luminance < DARK_LUMINANCE) UiTheme.blend(argb, UiTheme.text, DARK_LIFT) else argb
     }
 
     fun cleanText(raw: String): String = stripFormatting(raw).replace(whitespace, " ").trim()
@@ -177,7 +170,7 @@ internal object PopupLayout {
         val activeKeys = mutableSetOf<Any>()
         val settledBanners = mutableListOf<UiRect>()
         val stack = Stack(nowMs, typography, motion, dtSeconds, activeKeys)
-        val bannerPlacements = stack.place(banners, bannerAnchor, PopupStyle.BANNER, emptyList(), settledBanners)
+        val bannerPlacements = stack.place(banners.sortedByDescending(PopupEntry::urgent), bannerAnchor, PopupStyle.BANNER, emptyList(), settledBanners)
         val obstacles = settledBanners.map { it.scaled(bannerToToast) }
         val toastPlacements = stack.place(toasts, toastAnchor, PopupStyle.TOAST, obstacles, null)
         motion?.prune(activeKeys)

@@ -27,7 +27,6 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.monster.Enemy
 import net.minecraft.world.entity.projectile.FishingHook
 import net.minecraft.world.phys.AABB
-import net.minecraft.world.phys.Vec3
 
 internal enum class FishingExtra(val label: String, val shownByDefault: Boolean) {
     LAVA_BOBBER_FIX("Lava Bobber Fix", true),
@@ -152,7 +151,7 @@ internal object FishingExtras : Feature(
         GsmMod.events.subscribe<ServerDisconnectEvent> { shownExtras.stopAll() }
         HudManager.registerLineHud(this, bobbinHud, preview = { listOf(HudText.line("Bobbin' Time", "3/5 (+2.4%)", HudText.AQUA)) }, lines = ::bobbinLines)
         HudManager.registerLineHud(this, frozenBlazeHud, preview = { listOf(HudText.line("Frozen Blaze", "4 mobs", HudText.WARN)) }, lines = ::frozenBlazeLines)
-        HudManager.registerLineHud(this, inkHud, preview = { listOf(HudText.line("Ink Sacs", "64", HudText.VALUE), HudText.line("Rain", "active", HudText.GOOD)) }, lines = ::inkLines)
+        HudManager.registerLineHud(this, inkHud, preview = { listOf(HudText.line("Ink Sacs", "64", HudText.VALUE), HudText.line("Rain", "Active", HudText.GOOD)) }, lines = ::inkLines)
         HudManager.registerLineHud(this, lotusHud, islands = setOf(SkyBlockIsland.LOTUS_ATOLL), preview = { listOf(HudText.line("Lily Pads", "42", HudText.GOOD), HudText.line("Frogcoins", "120", HudText.COINS)) }, lines = ::lotusLines)
     }
 
@@ -269,7 +268,7 @@ internal object FishingExtras : Feature(
         return buildList {
             add(HudText.line("Ink Sacs", "$sessionInk", HudText.VALUE))
             if (sessionSquids > 0) add(HudText.line("Squids", "$sessionSquids", HudText.AQUA))
-            add(HudText.line("Rain", if (raining) "active" else "none", if (raining) HudText.GOOD else HudText.MUTED))
+            add(HudText.line("Rain", if (raining) "Active" else "None", if (raining) HudText.GOOD else HudText.MUTED))
         }
     }
 

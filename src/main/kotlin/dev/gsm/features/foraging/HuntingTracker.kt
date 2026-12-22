@@ -37,7 +37,7 @@ internal object HuntingTracker : Feature(
     private val shardRows = group("Shard Tracker") { slider("shard_rows", "Shard Rows", 5.0, 0.0..20.0) { shardTracker.value } }
     private val shardHud = group("Shard Tracker") {
         hud("shard_hud", "Shard Tracker", HudBounds(x = -8f, y = 12f, anchor = HudAnchor.TOP_RIGHT), listOf(
-            "Bluebird: 14 (42K)", "Parakeet: 6 (31K)", "shards: 20 (96/hr)", "profit: 73K (350K/hr)",
+            "Bluebird: 14 (42K)", "Parakeet: 6 (31K)", "Shards: 20 (96/hr)", "Profit: 73K (350K/hr)",
         ), toggle = shardTracker)
     }
     private val safariChecklist = group("Safari") { toggle("safari_checklist", "Safari Shard Checklist", true) }
@@ -88,13 +88,13 @@ internal object HuntingTracker : Feature(
             progress.clear()
             pendingFusion = null
         }
-        HudManager.registerLineHud(this, shardHud, "shard tracker", preview = { ShardSession.previewLines() }) {
+        HudManager.registerLineHud(this, shardHud, "Shard Tracker", preview = { ShardSession.previewLines() }) {
             if (shardTracker.value && GsmMod.skyBlock.inSkyBlock && session.recentlyActive(nowMs())) {
                 session.hudLines(shardRows.value.toInt(), ::sellPrice)
             } else emptyList()
         }
         HudManager.registerLineHud(
-            this, safariHud, "safari shards", islands = setOf(SkyBlockIsland.CRITTER_SAFARI), preview = SafariChecklist::previewLines,
+            this, safariHud, "Safari Shards", islands = setOf(SkyBlockIsland.CRITTER_SAFARI), preview = SafariChecklist::previewLines,
         ) {
             if (safariChecklist.value && GsmMod.skyBlock.island == SkyBlockIsland.CRITTER_SAFARI) {
                 activeProgress()?.let(SafariChecklist::lines).orEmpty()

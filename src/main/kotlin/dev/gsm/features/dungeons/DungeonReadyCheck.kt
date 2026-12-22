@@ -71,8 +71,8 @@ internal object DungeonReadyCheck : Feature(
         }
         GsmMod.events.subscribe<WorldChangeEvent> { clearRun() }
         GsmMod.events.subscribe<ServerDisconnectEvent> { onDisable() }
-        HudManager.registerLineHud(this, display, preview = { hudLines(PREVIEW, HudText.title("Ready check")) }) {
-            hudLines(problems, if (alerted.isEmpty()) HudText.title("Ready check") else HudText.title("Not ready", HudText.BAD))
+        HudManager.registerLineHud(this, display, preview = { hudLines(PREVIEW, HudText.title("Ready Check")) }) {
+            hudLines(problems, if (alerted.isEmpty()) HudText.title("Ready Check") else HudText.title("Not Ready", HudText.BAD))
         }
     }
 
@@ -191,7 +191,7 @@ internal object DungeonReadyCheck : Feature(
     private val PREVIEW = listOf(
         ReadyProblem("Pet", "Sheep", "Golden Dragon"),
         ReadyProblem("Arrows", "120 left", null),
-        ReadyProblem("Dungeon potion", "none", null),
+        ReadyProblem("Dungeon potion", "None", null),
     )
     private const val SCAN_TICKS = 10
     private const val SHOWN_AFTER_START_MS = 10_000L

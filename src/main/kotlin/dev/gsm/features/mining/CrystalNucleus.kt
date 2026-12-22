@@ -90,9 +90,9 @@ internal object CrystalNucleus : Feature(
     private fun profitLines(runs: Long, loot: MiningLoot.Valuation, cost: Double): List<HudLine> {
         val profit = loot.total - cost
         return listOf(
-            HudText.line("runs", runs.toString()),
+            HudText.line("Runs", runs.toString()),
             MiningProfitLines.loot(loot.total, loot.unpriced),
-            MiningProfitLines.cost("cost", cost),
+            MiningProfitLines.cost("Cost", cost),
             MiningProfitLines.profit(profit, "${formatCoins(profit / runs)}/run"),
         )
     }

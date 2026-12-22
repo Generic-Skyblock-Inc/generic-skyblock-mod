@@ -49,7 +49,7 @@ internal object Visitors : Feature(
     private val showShoppingList = group("Shopping List") { toggle("show_shopping_list", "Shopping List HUD") }
     private val shoppingHud = group("Shopping List") {
         hud("shopping_list", "Visitor Shopping List", HudBounds(x = 8f, y = -8f, anchor = HudAnchor.BOTTOM_LEFT), listOf(
-            "Enchanted Potato: x320, 96k", "Wheat: x1,536, 4.6k (have 512)", "total: 100.6k", "unopened: Jerry",
+            "Enchanted Potato: x320, 96k", "Wheat: x1,536, 4.6k (have 512)", "Total: 100.6k", "Unopened: Jerry",
         ), toggle = showShoppingList)
     }
     private val showPrices = group("Shopping List") { toggle("show_prices", "Show Bazaar Cost", true) { showShoppingList.value } }
