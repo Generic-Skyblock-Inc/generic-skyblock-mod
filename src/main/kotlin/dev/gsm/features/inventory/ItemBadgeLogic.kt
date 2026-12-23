@@ -58,9 +58,10 @@ internal object ItemBadgeLogic {
     private val shardTier = Regex(" \\([^)]+ ($ROMAN)\\)$")
     private val cakeYear = Regex("""\bYear ([1-9]\d*)\b""", RegexOption.IGNORE_CASE)
     private val fuel = Regex("Fuel: ($UNIT_COUNT)\\s*/\\s*($UNIT_COUNT)(?: Fuel)?", RegexOption.IGNORE_CASE)
-    private val menuLevelName = Regex("^[A-Z][A-Za-z' ]+ ([IVXL]+)$")
+    private val menuLevelName = Regex("""^[A-Z][A-Za-z' ]+ ([IVXL]+|\d{1,2})$""")
     private val bookEnchant = Regex("^([A-Za-z][A-Za-z' -]+) ([IVXL]+)$")
     private val menuProgress = Regex("""^Progress to .+|.*\bMAX(?:ED)?\b.*|.*Max Skill level reached!.*""")
+    private val firstLevelProgress = Regex("""^Progress to .+ (?:I|1)(?::.*)?$""")
     private const val MASTER_SKULL_PREFIX = "MASTER_SKULL_TIER_"
     private val namedKuudraTiers = mapOf("Basic" to "I", "Hot" to "II", "Burning" to "III", "Fiery" to "IV", "Infernal" to "V")
 
@@ -78,9 +79,10 @@ internal object ItemBadgeLogic {
 
     private fun menuLevelBadge(item: Metadata, name: String): Badge? {
         if (item.id != null) return null
-        val roman = menuLevelName.matchEntire(name)?.groupValues?.get(1) ?: return null
+        val number = menuLevelName.matchEntire(name)?.groupValues?.get(1)
+            ?: return if (item.lore.any { firstLevelProgress.matches(cleanText(it)) }) Badge("0") else null
         if (item.lore.none { menuProgress.matches(cleanText(it)) }) return null
-        val level = SkyBlockNumbers.parseRomanNumeral(roman)?.takeIf { it in 1..60 } ?: return null
+        val level = (number.toIntOrNull() ?: SkyBlockNumbers.parseRomanNumeral(number))?.takeIf { it in 0..60 } ?: return null
         return Badge(level.toString())
     }
 

@@ -26,4 +26,5 @@ internal fun ConfigMoves.Builder.defaultChanges() {
     changedDefault(3, "tactical_insertion", "tac_start_box", JsonPrimitive(false))
     changedDefault(4, "commission_waypoints", "show_commissions", JsonPrimitive(false))
     changedDefault(4, "trophy_fish_tracker", "only_when_fishing", JsonPrimitive(false))
+    changedDefault(6, "item_badges", "menu_level", JsonPrimitive(false))
 }

@@ -27,7 +27,7 @@ internal object ItemBadges : Feature(
         Kind.BOOK_TIER to toggle("book_tier", "Book and Shard Tier", true),
         Kind.MINION_AND_CAKE to toggle("minion_and_cake", "Minion, Potion, Kuudra, Skull and Cake Tier", true),
         Kind.DRILL_FUEL to toggle("drill_fuel", "Drill Fuel", true),
-        Kind.MENU_LEVEL to toggle("menu_level", "Skill and Collection Levels in Menus"),
+        Kind.MENU_LEVEL to toggle("menu_level", "Skill and Collection Levels in Menus", true),
     )
     private val recombIndicator = toggle("recomb_indicator", "Upgrade Indicator")
     private val badgeScale = slider("badge_scale", "Badge Scale", 0.6, 0.45..0.85)
