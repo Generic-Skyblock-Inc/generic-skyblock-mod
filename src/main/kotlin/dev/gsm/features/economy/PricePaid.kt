@@ -39,7 +39,7 @@ internal class PricePaidStore(private val path: Path) {
     fun record(uuid: String, price: Long) {
         require(ItemProtectionStore.validUuid(uuid) && price > 0)
         val next = prices + (uuid to price)
-        JsonFiles.writeAtomic(path, "gsm-price-paid-", JsonFiles.prettyJson.encodeToString(next.toSortedMap()))
+        JsonFiles.writeAtomic(path, "gsm-price-paid-", JsonFiles.prettyJson.encodeToString<Map<String, Long>>(next.toSortedMap()))
         prices = next
     }
 }
