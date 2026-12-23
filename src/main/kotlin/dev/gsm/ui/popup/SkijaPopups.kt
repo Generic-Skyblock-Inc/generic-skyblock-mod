@@ -47,6 +47,8 @@ internal data class SkijaPopupMetrics(
         val TOAST = SkijaPopupMetrics(titleSize = 9.5f, subtitleSize = 9f, padX = 6f, capTop = 4.5f, titleAdvance = 11f, subtitleAdvance = 10.5f, bottom = 4.5f)
         val BANNER = SkijaPopupMetrics(titleSize = 11.5f, subtitleSize = 9.5f, padX = 8f, capTop = 5f, titleAdvance = 13f, subtitleAdvance = 11.5f, bottom = 5f)
 
+        fun centeredBaseline(boxHeight: Int, textSize: Float): Float = ((boxHeight + textSize * CAP_HEIGHT) / 2f).roundToInt().toFloat()
+
         fun of(style: PopupStyle) = when (style) {
             PopupStyle.TOAST -> TOAST
             PopupStyle.BANNER -> BANNER
@@ -197,6 +199,7 @@ internal object SkijaPopups {
         val subtitleSize = metrics.subtitleSize * pixelsPerUnit
         val padX = (metrics.padX * pixelsPerUnit).roundToInt().toFloat()
         fun left(lineWidth: Float) = if (centered) floor((frame.width - lineWidth) / 2f) else padX
+        fun centeredBaseline(size: Float) = SkijaPopupMetrics.centeredBaseline(frame.height, size)
         fun baseline(index: Int) = (baselines[index] * pixelsPerUnit).roundToInt().toFloat()
 
         fun drawSubtitle(line: String, start: Float, baseline: Float) {
@@ -212,13 +215,14 @@ internal object SkijaPopups {
             val subtitle = popup.subtitleLines.single()
             val offset = SkijaFonts.measureWidth(title, titleSize, strong = true) + PopupLayout.INLINE_GAP * pixelsPerUnit
             val x = left(offset + SkijaFonts.measureWidth(subtitle, subtitleSize))
-            drawText(canvas, paint, title, x, baseline(0), titleSize, strong = true, popup.titleColor)
-            drawSubtitle(subtitle, x + offset, baseline(0))
+            drawText(canvas, paint, title, x, centeredBaseline(titleSize), titleSize, strong = true, popup.titleColor)
+            drawSubtitle(subtitle, x + offset, centeredBaseline(subtitleSize))
             return
         }
         popup.titleLines.forEachIndexed { index, line ->
             val width = SkijaFonts.measureWidth(line, titleSize, strong = true)
-            drawText(canvas, paint, line, left(width), baseline(index), titleSize, strong = true, popup.titleColor)
+            val lineBaseline = if (baselines.size == 1) centeredBaseline(titleSize) else baseline(index)
+            drawText(canvas, paint, line, left(width), lineBaseline, titleSize, strong = true, popup.titleColor)
         }
         val firstSubtitle = popup.titleLines.size.coerceAtLeast(1)
         popup.subtitleLines.forEachIndexed { index, line ->
