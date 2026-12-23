@@ -1,21 +1,25 @@
 package dev.gsm.features.economy
 
 import dev.gsm.core.repo.NeuItem
+import dev.gsm.core.repo.NeuRecipe
+import dev.gsm.core.skyblock.SkyBlockRarity
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 
 internal object AccessoryHelperLogic {
     @Serializable
-    data class Owned(val id: String, val rarity: String)
+    data class Owned(val id: String, val rarity: String, val recombobulated: Boolean? = null)
 
-    data class Accessory(val id: String, val name: String, val rarity: String)
+    data class Accessory(val id: String, val name: String, val rarity: String, val soulbound: Boolean)
 
     data class Candidate(val accessory: Accessory, val gain: Int, val price: Double) {
         val coinsPerPower: Double get() = price / gain
     }
 
     data class Summary(val magicalPower: Int, val missingFamilies: Int, val candidates: List<Candidate>)
+
+    data class MissingRecomb(val owned: Owned, val gain: Int, val page: Int)
 
     enum class SlotIssue { DUPLICATE, SUPERSEDED }
 
@@ -41,6 +45,9 @@ internal object AccessoryHelperLogic {
         return if (page in 1..pages) BagPage(page, pages) else null
     }
 
+    fun isActiveSearch(name: String, lore: List<String>): Boolean =
+        stripFormatting(name).trim() == "Search" && lore.any { stripFormatting(it).trim().startsWith("Query:") }
+
     fun accessoryRarity(lore: List<String>): String? =
         lore.asReversed().firstNotNullOfOrNull { line ->
             if ("CESSORY" in line) rarityLine.find(stripFormatting(line))?.groupValues?.get(1) else null
@@ -55,7 +62,31 @@ internal object AccessoryHelperLogic {
     fun accessories(items: Collection<NeuItem>, ignored: Set<String>): List<Accessory> = items.mapNotNull { item ->
         if (item.id in ignored) return@mapNotNull null
         val rarity = accessoryRarity(item.lore) ?: return@mapNotNull null
-        Accessory(item.id, item.plainName, rarity)
+        Accessory(item.id, item.plainName, rarity, item.lore.any { "Soulbound" in it })
+    }
+
+    fun upgrades(
+        listed: Map<String, List<String>>, recipes: Collection<NeuRecipe>, accessories: Collection<Accessory>,
+    ): Map<String, List<String>> {
+        val ids = accessories.mapTo(HashSet()) { it.id }
+        val crafted = HashMap<String, MutableSet<String>>()
+        for (recipe in recipes) {
+            if (recipe !is NeuRecipe.Crafting || recipe.output.id !in ids) continue
+            for (input in recipe.inputs) {
+                if (input.id in ids && input.id != recipe.output.id) crafted.getOrPut(input.id, ::LinkedHashSet).add(recipe.output.id)
+            }
+        }
+        return (listed.keys + crafted.keys).associateWith { base ->
+            val tiers = LinkedHashSet(listed[base].orEmpty())
+            val queue = ArrayDeque(listOf(base) + tiers)
+            while (queue.isNotEmpty()) {
+                val id = queue.removeFirst()
+                for (next in listed[id].orEmpty() + crafted[id].orEmpty()) {
+                    if (next != base && tiers.add(next)) queue.add(next)
+                }
+            }
+            tiers.toList()
+        }
     }
 
     fun families(upgrades: Map<String, List<String>>): Map<String, String> {
@@ -123,6 +154,19 @@ internal object AccessoryHelperLogic {
         return issues
     }
 
+    fun missingRecombs(
+        pages: Map<Int, List<Owned>>, families: Map<String, String>, ranks: Map<String, Int>, canRecombobulate: (String) -> Boolean,
+    ): List<MissingRecomb> = pages.flatMap { (page, items) -> items.map { page to it } }
+        .groupBy { (_, owned) -> familyOf(owned.id, families) }.values
+        .mapNotNull { members ->
+            val (page, owned) = members.maxWith(compareBy({ magicalPower(it.second.id, it.second.rarity) }, { ranks[it.second.id] ?: 0 }))
+            if (owned.recombobulated != false || !canRecombobulate(owned.id)) return@mapNotNull null
+            val next = SkyBlockRarity.ofLabel(owned.rarity)?.let { SkyBlockRarity.entries.getOrNull(it.ordinal + 1) } ?: return@mapNotNull null
+            val gain = magicalPower(owned.id, next.label) - magicalPower(owned.id, owned.rarity)
+            if (gain > 0) MissingRecomb(owned, gain, page) else null
+        }
+        .sortedWith(compareBy({ -it.gain }, { it.page }))
+
     fun summary(
         all: List<Accessory>, owned: Collection<Owned>, families: Map<String, String>, price: (String) -> Double?, limit: Int,
     ): Summary {
@@ -134,7 +178,7 @@ internal object AccessoryHelperLogic {
         }
         val ownedIds = owned.mapTo(HashSet()) { it.id }
         val candidates = all.mapNotNull { accessory ->
-            if (accessory.id in ownedIds) return@mapNotNull null
+            if (accessory.soulbound || accessory.id in ownedIds) return@mapNotNull null
             val gain = magicalPower(accessory.id, accessory.rarity) - (best[family(accessory.id)] ?: 0)
             if (gain <= 0) return@mapNotNull null
             val cost = price(accessory.id)?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null

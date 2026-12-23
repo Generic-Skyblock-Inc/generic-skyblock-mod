@@ -6,6 +6,13 @@ import dev.gsm.mixin.InventoryButtonsScreenAccess
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.skija.RoundedBoxes
+import dev.gsm.ui.skija.UiTheme
+import dev.gsm.ui.skija.roundedFill
+import dev.gsm.ui.skija.roundedOutline
+import java.util.WeakHashMap
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -13,15 +20,13 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.ChestMenu
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
-import java.util.WeakHashMap
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 
 private const val SLOT_SIZE = 16
 private const val PANEL_PADDING = 4
 private const val PANEL_LINE_GAP = 2
 private const val SLOT_LABEL_INSET = 1
+private const val SIDE_BUTTON_HEIGHT = 16
+private const val SIDE_BUTTON_PADDING = 6
 private const val TEXT_SHADOW_SIZE = 1
 internal const val SIDE_PANEL_BORDER = 0xFF5F6B7A.toInt()
 internal const val SIDE_PANEL_ALPHA = 0xE0
@@ -306,6 +311,31 @@ private fun drawPanel(
     } finally {
         graphics.disableScissor()
     }
+}
+
+internal fun ContainerRenderEvent.drawSideButton(label: String): ContainerPanelBounds? {
+    val font = Minecraft.getInstance().font
+    val labelWidth = font.width(label)
+    val bounds = placeFittedSidePanel(
+        containerBounds(screen), screen.width, screen.height, labelWidth + 2 * SIDE_BUTTON_PADDING, SIDE_BUTTON_HEIGHT,
+        occupiedOverlayBounds(screen),
+    ) ?: return null
+    val (x, y, width, height) = bounds
+    reserveOverlayBounds(screen, bounds.copy(height = bounds.height + PANEL_LINE_GAP))
+    val hovered = bounds.contains(mouseX, mouseY)
+    graphics.roundedFill(x, y, x + width, y + height, if (hovered) UiTheme.pressed else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
+    graphics.roundedOutline(x, y, width, height, if (hovered) UiTheme.secondary else SIDE_PANEL_BORDER, RoundedBoxes.CONTROL_RADIUS)
+    val scale = fittedContainerTextScale(labelWidth, font.lineHeight, width - 2 * SIDE_BUTTON_PADDING + TEXT_SHADOW_SIZE, height)
+    val pose = graphics.pose()
+    pose.pushMatrix()
+    try {
+        pose.translate(floor(x + (width - labelWidth * scale) / 2), floor(y + (height - font.lineHeight * scale) / 2) + 1)
+        pose.scale(scale, scale)
+        graphics.text(font, label, 0, 0, UiTheme.text, false)
+    } finally {
+        pose.popMatrix()
+    }
+    return bounds
 }
 
 internal fun ContainerRenderEvent.drawSidePanel(

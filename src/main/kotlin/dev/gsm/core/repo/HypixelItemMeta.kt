@@ -8,19 +8,23 @@ import java.util.Locale
 class HypixelItemMeta internal constructor(
     private val motesPrices: Map<String, Double>,
     private val armorColors: Map<String, String>,
+    private val fixedRarity: Set<String>,
 ) {
     fun motesPrice(id: String): Double? = motesPrices[id]
 
     fun armorColorHex(id: String): String? = armorColors[id]
 
+    fun canRecombobulate(id: String): Boolean = id !in fixedRarity
+
     internal fun toCache(): String = JsonFiles.compactJson.encodeToString(
-        CacheJson(motesPrices.toSortedMap(), armorColors.toSortedMap()),
+        CacheJson(motesPrices.toSortedMap(), armorColors.toSortedMap(), fixedRarity.sorted()),
     )
 
     @Serializable
     private data class CacheJson(
         val motes: Map<String, Double> = emptyMap(),
         val colors: Map<String, String> = emptyMap(),
+        val fixedRarity: List<String>,
     )
 
     @Serializable
@@ -31,6 +35,7 @@ class HypixelItemMeta internal constructor(
         val id: String = "",
         @SerialName("motes_sell_price") val motesSellPrice: Double? = null,
         val color: String? = null,
+        @SerialName("can_recombobulate") val canRecombobulate: Boolean? = null,
     )
 
     companion object {
@@ -45,7 +50,8 @@ class HypixelItemMeta internal constructor(
                 item.color?.let(::parseRgbHex)?.let { colors[item.id] = it }
             }
             require(motes.isNotEmpty() || colors.isNotEmpty()) { "No Hypixel item metadata" }
-            return HypixelItemMeta(motes, colors)
+            val fixedRarity = root.items.filter { it.canRecombobulate == false }.mapTo(HashSet()) { it.id }
+            return HypixelItemMeta(motes, colors, fixedRarity)
         }
 
         internal fun fromCache(content: String): HypixelItemMeta {
@@ -54,7 +60,7 @@ class HypixelItemMeta internal constructor(
             val colors = cached.colors.filter { (id, hex) -> id.isNotBlank() && hex.length == 6 && hex.all { it in "0123456789ABCDEFabcdef" } }
                 .mapValues { (_, hex) -> hex.uppercase(Locale.ROOT) }
             require(motes.isNotEmpty() || colors.isNotEmpty()) { "No Hypixel item metadata" }
-            return HypixelItemMeta(motes, colors)
+            return HypixelItemMeta(motes, colors, cached.fixedRarity.toSet())
         }
 
         internal fun parseRgbHex(raw: String): String? {

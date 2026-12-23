@@ -24,6 +24,7 @@ object SkyBlockItemUtil {
         val isUpgraded: Boolean,
         val uuid: String? = null,
         val priceId: String? = marketId,
+        val recombobulated: Boolean = false,
     )
 
     private data class Cached(val components: DataComponentMap, val metadata: Metadata)
@@ -81,6 +82,7 @@ object SkyBlockItemUtil {
             else -> id
         }
         val level = if (pet != null) petLevel.find(name)?.groupValues?.get(1)?.toInt() else null
+        val recombobulated = (custom?.getInt("rarity_upgrades")?.orElse(0) ?: 0) > 0
         val metadata = Metadata(
             id = id,
             marketId = marketId,
@@ -90,10 +92,11 @@ object SkyBlockItemUtil {
             stars = stars,
             upgradeLevel = upgrade,
             dungeonItemLevel = dungeonLevel,
-            isUpgraded = stars > 0 || (custom?.getInt("rarity_upgrades")?.orElse(0) ?: 0) > 0 ||
+            isUpgraded = stars > 0 || recombobulated ||
                 (custom?.getInt("hot_potato_count")?.orElse(0) ?: 0) > 0 || !pet?.heldItem.isNullOrBlank(),
             uuid = custom?.getString("uuid")?.orElse(null)?.takeIf(String::isNotBlank),
             priceId = if (marketId != null && level != null) petPriceId(marketId, level) else marketId,
+            recombobulated = recombobulated,
         )
         cache[stack] = Cached(stack.immutableComponents(), metadata)
         return metadata

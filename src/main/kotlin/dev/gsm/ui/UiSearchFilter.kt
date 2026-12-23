@@ -95,7 +95,7 @@ internal object UiSearchFilter {
         "diana" to listOf("mythological", "burrows", "griffin", "inquisitor", "spade"),
         "storage_overlay" to listOf("echest", "enderchest", "ender chest", "backpack", "backpacks"),
         "container_preview" to listOf("echest", "enderchest", "backpack", "backpacks"),
-        "accessory_helper" to listOf("accessory", "accessories", "talisman", "talismans", "mp", "magical power"),
+        "accessory_helper" to listOf("accessory", "accessories", "talisman", "talismans", "mp", "magical power", "recomb", "recombobulator"),
         "party_finder" to listOf("pf", "party finder", "cata"),
         "teleport_overlay" to listOf("etherwarp", "aotv", "aote", "warp"),
         "wither_dragons" to listOf("m7", "f7", "dragons", "p5"),
