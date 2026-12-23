@@ -30,7 +30,6 @@ import net.minecraft.network.chat.Component
 internal object AccessoryHelper : Feature(
     "accessory_helper", "Accessories", "magical power and cheapest missing accessories", Category.ECONOMY,
 ) {
-    private const val UPDATE_INTERVAL = 10
     private const val DUPLICATE_COLOR = 0xFF5555
     private const val SUPERSEDED_COLOR = 0xFFAA00
 
@@ -50,11 +49,10 @@ internal object AccessoryHelper : Feature(
     private var summaryKey: Any? = null
     private var panel: List<Component> = emptyList()
     private var slotIssues: Map<Owned, AccessoryHelperLogic.SlotIssue> = emptyMap()
-    private var ticks = 0
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
-            if (++ticks % UPDATE_INTERVAL == 0) update(event.client.gui.screen() as? AbstractContainerScreen<*>)
+            update(event.client.gui.screen() as? AbstractContainerScreen<*>)
         }
         listen<ContainerRenderEvent>(GsmMod.events, handler = ::render)
         action("clear", "Clear Saved Accessories") {
@@ -80,18 +78,18 @@ internal object AccessoryHelper : Feature(
             return
         }
         val slots = screen.chestSlots()
-        if (slots.any { it.hasItem() }) {
-            val items = slots.filter { it.isActive && it.hasItem() }.mapNotNull { slot ->
-                val metadata = SkyBlockItemUtil.metadata(slot.item)
-                val id = metadata.id ?: return@mapNotNull null
-                AccessoryHelperLogic.accessoryRarity(metadata.lore)?.let { Owned(id, it) }
-            }
-            profiles.writable?.let { it.update(it.current.filterKeys { number -> number <= page.pages } + (page.page to items)) }
+        if (slots.none { it.hasItem() }) return
+        val metadata = slots.filter { it.isActive && it.hasItem() }.map { SkyBlockItemUtil.metadata(it.item) }
+        val items = metadata.mapNotNull { item ->
+            val id = item.id ?: return@mapNotNull null
+            AccessoryHelperLogic.accessoryRarity(item.lore)?.let { Owned(id, it) }
         }
+        profiles.writable?.let { it.update(it.current.filterKeys { number -> number <= page.pages } + (page.page to items)) }
+        val shownPower = metadata.firstNotNullOfOrNull { AccessoryHelperLogic.shownPower(it.lore) }
         val index = NeuRepo.index ?: return
         val snapshot = GsmMod.prices.currentSnapshot()
         val pages = saved.current
-        val key = Triple(index, snapshot.snapshotVersion, pages) to (maxSuggestions.value to page.pages)
+        val key = Triple(index, snapshot.snapshotVersion, pages) to Triple(maxSuggestions.value, page.pages, shownPower)
         if (key == summaryKey) return
         summaryKey = key
         val data = accessories(index)
@@ -100,7 +98,7 @@ internal object AccessoryHelper : Feature(
             { id -> EconomyPrices.buyCost(snapshot, id) }, maxSuggestions.value.toInt())
         slotIssues = AccessoryHelperLogic.slotIssues(owned, data.families, data.ranks)
         val scannedPages = pages.keys.count { it in 1..page.pages }
-        panel = panelLines(summary, scannedPages, page.pages)
+        panel = panelLines(summary, shownPower ?: summary.magicalPower, scannedPages, page.pages)
     }
 
     private fun accessories(index: NeuRepoIndex): AccessoryData {
@@ -114,9 +112,11 @@ internal object AccessoryHelper : Feature(
         return value
     }
 
-    private fun panelLines(summary: AccessoryHelperLogic.Summary, scannedPages: Int, totalPages: Int): List<Component> = buildList {
+    private fun panelLines(
+        summary: AccessoryHelperLogic.Summary, magicalPower: Int, scannedPages: Int, totalPages: Int,
+    ): List<Component> = buildList {
         add(Component.literal("Magical Power ").withStyle(ChatFormatting.GRAY)
-            .append(Component.literal(formatInteger(summary.magicalPower)).withStyle(ChatFormatting.LIGHT_PURPLE)))
+            .append(Component.literal(formatInteger(magicalPower)).withStyle(ChatFormatting.LIGHT_PURPLE)))
         if (scannedPages < totalPages) {
             add(Component.literal("Scanned $scannedPages/$totalPages pages").withStyle(ChatFormatting.YELLOW))
         }

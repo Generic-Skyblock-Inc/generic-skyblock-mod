@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.core.repo.NeuItem
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
 
@@ -19,12 +20,15 @@ internal object AccessoryHelperLogic {
     enum class SlotIssue { DUPLICATE, SUPERSEDED }
 
     private const val HEGEMONY = "HEGEMONY_ARTIFACT"
+    private const val ABICASE = "ABICASE"
     private val powerByRarity = mapOf(
         "COMMON" to 3, "UNCOMMON" to 5, "RARE" to 8, "EPIC" to 12, "LEGENDARY" to 16, "MYTHIC" to 22, "DIVINE" to 28,
         "SPECIAL" to 3, "VERY SPECIAL" to 5,
     )
     private val bagTitle = Regex("(?:\\((?<prefixPage>\\d+)/(?<prefixPages>\\d+)\\) )?Accessory Bag(?: \\((?<suffixPage>\\d+)/(?<suffixPages>\\d+)\\))?")
     private val rarityLine = Regex("(VERY SPECIAL|UNCOMMON|COMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL) (?:DUNGEON )?(?:ACCESSORY|HATCESSORY)")
+
+    private val shownPowerLine = Regex("Accessory Power: ([\\d,]+)")
 
     data class BagPage(val page: Int, val pages: Int)
 
@@ -38,7 +42,13 @@ internal object AccessoryHelperLogic {
     }
 
     fun accessoryRarity(lore: List<String>): String? =
-        lore.asReversed().firstNotNullOfOrNull { rarityLine.find(stripFormatting(it))?.groupValues?.get(1) }
+        lore.asReversed().firstNotNullOfOrNull { line ->
+            if ("CESSORY" in line) rarityLine.find(stripFormatting(line))?.groupValues?.get(1) else null
+        }
+
+    fun shownPower(lore: List<String>): Int? = lore.firstNotNullOfOrNull { line ->
+        shownPowerLine.matchEntire(stripFormatting(line).trim())?.groupValues?.get(1)?.let(SkyBlockNumbers::parseGroupedInt)
+    }
 
     fun magicalPower(id: String, rarity: String): Int = (powerByRarity[rarity] ?: 0) * if (id == HEGEMONY) 2 else 1
 
@@ -68,6 +78,9 @@ internal object AccessoryHelperLogic {
         return (parent.keys + upgrades.keys).associateWith(::root)
     }
 
+    private fun familyOf(id: String, families: Map<String, String>): String =
+        if (id.startsWith("${ABICASE}_")) ABICASE else families[id] ?: id
+
     fun tierRanks(upgrades: Map<String, List<String>>): Map<String, Int> {
         val ranks = HashMap<String, Int>()
         for ((base, tiers) in upgrades) {
@@ -82,7 +95,7 @@ internal object AccessoryHelperLogic {
         families: Map<String, String>,
         ranks: Map<String, Int> = emptyMap(),
     ): Map<Owned, SlotIssue> {
-        fun family(id: String) = families[id] ?: id
+        fun family(id: String) = familyOf(id, families)
         val countById = HashMap<String, Int>()
         val byFamily = HashMap<String, MutableList<Owned>>()
         for (accessory in owned) {
@@ -113,7 +126,7 @@ internal object AccessoryHelperLogic {
     fun summary(
         all: List<Accessory>, owned: Collection<Owned>, families: Map<String, String>, price: (String) -> Double?, limit: Int,
     ): Summary {
-        fun family(id: String) = families[id] ?: id
+        fun family(id: String) = familyOf(id, families)
         val best = HashMap<String, Int>()
         for (accessory in owned) {
             val key = family(accessory.id)
