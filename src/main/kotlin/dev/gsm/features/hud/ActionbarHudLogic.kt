@@ -24,15 +24,15 @@ internal object ActionbarHudLogic {
         vitality = 132, maxVitality = 132,
     )
 
-    fun spans(stats: ActionbarParser.Stats): List<HudSpan> = buildList {
-        stats.health?.let { health ->
+    fun spans(stats: ActionbarParser.Stats, shows: (TextStat) -> Boolean = { true }): List<HudSpan> = buildList {
+        stats.health?.takeIf { shows(TextStat.HEALTH) }?.let { health ->
             val overHealed = stats.maxHealth != null && health > stats.maxHealth
             add(HudSpan("❤ ${amount(health, stats.maxHealth)}", if (overHealed) HudText.GOLD else HudText.RED))
         }
-        stats.defense?.let { add(HudSpan("❈ ${formatInteger(it)}", HudText.GREEN)) }
-        stats.mana?.let { add(HudSpan("✎ ${amount(it, stats.maxMana)}", HudText.AQUA)) }
-        stats.overflowMana?.takeIf { it > 0 }?.let { add(HudSpan("ʬ ${formatInteger(it)}", HudText.DARK_AQUA)) }
-        stats.vitality?.let { add(HudSpan("♨ ${amount(it, stats.maxVitality)}", HudText.DARK_RED)) }
+        stats.defense?.takeIf { shows(TextStat.DEFENSE) }?.let { add(HudSpan("❈ ${formatInteger(it)}", HudText.GREEN)) }
+        stats.mana?.takeIf { shows(TextStat.MANA) }?.let { add(HudSpan("✎ ${amount(it, stats.maxMana)}", HudText.AQUA)) }
+        stats.overflowMana?.takeIf { it > 0 && shows(TextStat.MANA) }?.let { add(HudSpan("ʬ ${formatInteger(it)}", HudText.DARK_AQUA)) }
+        stats.vitality?.takeIf { shows(TextStat.VITALITY) }?.let { add(HudSpan("♨ ${amount(it, stats.maxVitality)}", HudText.DARK_RED)) }
     }
 
     private fun amount(current: Int, max: Int?): String =

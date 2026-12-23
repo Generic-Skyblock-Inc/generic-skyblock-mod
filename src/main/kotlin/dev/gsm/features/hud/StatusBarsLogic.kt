@@ -1,15 +1,16 @@
 package dev.gsm.features.hud
 
+import dev.gsm.util.formatInteger
 import kotlin.math.roundToInt
 
-internal enum class StatusBarKind(val id: String, val label: String, val icon: String, val fill: Int, val overflow: Int?) {
-    HEALTH("health", "Health", "❤", 0xFFE8302A.toInt(), 0xFFFFD21F.toInt()),
-    MANA("mana", "Mana", "✎", 0xFF2FD6F0.toInt(), 0xFFB04CFF.toInt()),
-    DEFENSE("defense", "Defense", "❈", 0xFF5ED65E.toInt(), null),
-    EXPERIENCE("experience", "Experience", "✪", 0xFF7FE33F.toInt(), null),
-    SPEED("speed", "Speed", "✦", 0xFFE6E6E6.toInt(), null),
-    AIR("air", "Air", "❍", 0xFF7CC8FA.toInt(), null),
-    VITALITY("vitality", "Vitality", "♨", 0xFFE07B39.toInt(), null),
+internal enum class StatusBarKind(val id: String, val label: String, val fill: Int, val overflow: Int?, val symbol: String? = null) {
+    HEALTH("health", "Health", 0xFFD8433D.toInt(), 0xFFE0A526.toInt()),
+    MANA("mana", "Mana", 0xFF2C93D6.toInt(), 0xFF8B5CE0.toInt(), "✎"),
+    DEFENSE("defense", "Defense", 0xFF3FA34D.toInt(), null),
+    EXPERIENCE("experience", "Experience", 0xFF7DA82B.toInt(), null),
+    SPEED("speed", "Speed", 0xFF8E99A6.toInt(), null, "✦"),
+    AIR("air", "Air", 0xFF3FA9A9.toInt(), null),
+    VITALITY("vitality", "Vitality", 0xFFD0702F.toInt(), null),
 }
 
 internal enum class VanillaBar(val label: String) {
@@ -20,7 +21,16 @@ internal enum class VanillaBar(val label: String) {
     EXPERIENCE("Experience"),
 }
 
-internal data class StatusBarReading(val fill: Float, val overflowFill: Float, val value: String, val overflow: String?) {
+internal enum class TextStat(val label: String) {
+    HEALTH("Health"),
+    DEFENSE("Defense"),
+    MANA("Mana"),
+    VITALITY("Vitality"),
+}
+
+internal data class StatusBarReading(
+    val fill: Float, val overflowFill: Float, val value: String, val overflow: String?, val shortValue: String = value,
+) {
     init {
         require(fill in 0f..1f && overflowFill in 0f..1f) { "Bar fill out of range" }
     }
@@ -36,23 +46,23 @@ internal object StatusBarsLogic {
         if (max <= 0 || health < 0) return null
         val base = minOf(health, max)
         val absorption = health - base
-        return StatusBarReading(ratio(base, max), ratio(absorption, max), "$base/$max", absorption.takeIf { it > 0 }?.let { "+$it" })
+        return StatusBarReading(ratio(base, max), ratio(absorption, max), amount(base, max), bonus(absorption), formatInteger(base))
     }
 
     fun mana(mana: Int, max: Int, overflow: Int): StatusBarReading? {
         if (max <= 0 || mana < 0) return null
         val extra = overflow.coerceAtLeast(0)
-        return StatusBarReading(ratio(mana, max), ratio(extra, max), "$mana/$max", extra.takeIf { it > 0 }?.let { "+$it" })
+        return StatusBarReading(ratio(mana, max), ratio(extra, max), amount(mana, max), bonus(extra), formatInteger(mana))
     }
 
     fun defense(defense: Int): StatusBarReading? {
         if (defense < 0) return null
-        return StatusBarReading(defense / (defense + DEFENSE_HALF_POINT), 0f, "$defense", null)
+        return StatusBarReading(defense / (defense + DEFENSE_HALF_POINT), 0f, formatInteger(defense), null)
     }
 
     fun vitality(vitality: Int, max: Int): StatusBarReading? {
         if (max <= 0 || vitality < 0) return null
-        return StatusBarReading(ratio(vitality, max), 0f, "$vitality/$max", null)
+        return StatusBarReading(ratio(vitality, max), 0f, amount(vitality, max), null, formatInteger(vitality))
     }
 
     fun effectiveHealth(health: Int, defense: Int): Long? {
@@ -76,6 +86,10 @@ internal object StatusBarsLogic {
         val clamped = air.coerceIn(0, max)
         return StatusBarReading(ratio(clamped, max), 0f, "${clamped * 100 / max}%", null)
     }
+
+    private fun amount(current: Int, max: Int): String = "${formatInteger(current)}/${formatInteger(max)}"
+
+    private fun bonus(extra: Int): String? = extra.takeIf { it > 0 }?.let { "+${formatInteger(it)}" }
 
     private fun ratio(value: Int, max: Int): Float = (value.toFloat() / max).coerceIn(0f, 1f)
 }
