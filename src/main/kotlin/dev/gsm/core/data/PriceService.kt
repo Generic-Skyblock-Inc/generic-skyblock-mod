@@ -4,6 +4,7 @@ import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.net.BoundedBody
 import dev.gsm.core.net.GsmBackendUrl
 import dev.gsm.core.net.newHttpClient
+import dev.gsm.core.repo.NeuItemIds
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import kotlinx.coroutines.CancellationException
@@ -37,7 +38,7 @@ class PriceService internal constructor(
 ) : AutoCloseable {
     constructor() : this(
         "https://api.hypixel.net/v2/skyblock/bazaar",
-        listOf("${GsmBackendUrl.resolve()}/api/prices/lowestbin", "https://api.eliteskyblock.com/resources/auctions/neu"),
+        listOf("${GsmBackendUrl.resolve()}/api/prices/lowestbin", "https://hysky.de/api/auctions/lowestbins"),
         BinHistoryStore({ GsmPaths.default.run { resolveFile(binHistoryFile) } }),
         { NeuRepo.index },
     )
@@ -106,7 +107,7 @@ class PriceService internal constructor(
 
     private val lowestBinFeed = Feed(lowestBinUrls, LOWEST_BIN_INTERVAL, binHistory?.let { it::loadIfNeeded }) { root ->
         val prices = buildMap {
-            for ((id, amount) in root) amount.price()?.takeIf { it > 0.0 }?.let { put(id, it) }
+            for ((id, amount) in root) amount.price()?.takeIf { it > 0.0 }?.let { merge(NeuItemIds.fromSkyblockerId(id), it) { a, b -> minOf(a, b) } }
         }
         check(prices.isNotEmpty()) { "Empty lowest BIN prices" }
         snapshots.updateAndGet { it.copy(lowestBin = prices, snapshotVersion = it.snapshotVersion + 1) }

@@ -63,6 +63,8 @@ object NeuItemIds {
     private val leveledPet = Regex("""^LVL_(\d+)_([A-Z]+)_(.+)$""")
     private val leveledRune = Regex("""^RUNE_(.+)_(\d+)$""")
     private val yearCake = Regex("""^NEW_YEAR_CAKE_(\d+)$""")
+    private val skyblockerRune = Regex("""^(.+_RUNE)_(\d+)$""")
+    private val skyblockerPotion = Regex("""^(?!GOD_POTION_)(.+)_POTION_(\d+)$""")
 
     fun fromMarketId(id: String): String =
         enchantment.matchEntire(id)?.destructured?.let { (name, level) -> "$name;$level" } ?: id
@@ -75,6 +77,11 @@ object NeuItemIds {
         id.startsWith("NEW_YEAR_CAKE_") -> yearCake.matchEntire(id)?.let { "NEW_YEAR_CAKE+${it.groupValues[1]}" } ?: id
         else -> id
     }
+
+    internal fun fromSkyblockerId(id: String): String =
+        skyblockerRune.matchEntire(id)?.destructured?.let { (rune, level) -> "$rune;$level" }
+            ?: skyblockerPotion.matchEntire(id)?.destructured?.let { (potion, level) -> "POTION_$potion;$level" }
+            ?: fromSkyHelperId(id)
 
     fun marketCandidates(neuId: String): List<String> = buildList {
         add(neuId)
