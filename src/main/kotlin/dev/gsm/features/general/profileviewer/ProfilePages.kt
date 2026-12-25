@@ -62,7 +62,7 @@ internal class ProfilePageContext(
     val onPetSort: (PetSort) -> Unit,
     val onOpen: (ProfileDestination) -> Unit,
 ) {
-    val leveling: NeuLeveling? get() = repo?.leveling
+    val leveling: NeuLeveling? get() = view.leveling
 
     fun registerHit(box: UiRect, action: () -> Unit) {
         if (box.intersects(clip)) addHit(box, action)
@@ -75,9 +75,9 @@ internal object ProfilePages {
     private const val GAP = 10f
     private const val MAGIC_PINK = 0xFFF472D0.toInt()
 
-    fun summary(page: ProfilePage, view: ProfileView, repo: NeuRepoIndex?): String {
+    fun summary(page: ProfilePage, view: ProfileView): String {
         val data = view.data
-        val leveling = repo?.leveling
+        val leveling = view.leveling
         return when (page) {
             ProfilePage.OVERVIEW -> ""
             ProfilePage.SKILLS -> if (leveling != null && data.skillXp != null) {
@@ -99,6 +99,12 @@ internal object ProfilePages {
             }
             ProfilePage.PETS -> if (view.petEntries.isNotEmpty()) "${view.petEntries.size} pets" else ""
             ProfilePage.NETWORTH -> formatCoins(view.networth.total)
+            ProfilePage.LOADOUTS -> data.loadouts?.saved?.size?.takeIf { it > 0 }?.let { "$it saved" }.orEmpty()
+            ProfilePage.MINING -> if (leveling != null && data.hotmXp != null) {
+                "HOTM ${ProfileText.level(ProfileLeveling.hotm(data.hotmXp, leveling))}"
+            } else ""
+            ProfilePage.GARDEN -> data.farming?.garden?.let { "${formatInteger(it.offersAccepted)} offers" }.orEmpty()
+            ProfilePage.RIFT -> data.rift?.motes?.let { "${formatCoins(it)} motes" }.orEmpty()
             ProfilePage.RECENT -> ""
         }
     }
@@ -249,7 +255,7 @@ internal object ProfilePages {
                 KpiSpec(value, subtitle, ProfileIcons.stat(StatIcon.CATACOMBS, repo), dungeonTint(data))
             }
             OverviewStat.MAGICAL_POWER -> KpiSpec(
-                data.magicalPower?.toString() ?: "-",
+                ctx.view.magicalPower?.toString() ?: "-",
                 data.selectedPower?.let { "Power: $it" } ?: "Accessory bag",
                 ProfileIcons.stat(StatIcon.MAGICAL_POWER, repo),
                 MAGIC_PINK,
@@ -304,7 +310,7 @@ internal object ProfilePages {
                     ctx.view.petEntries.size.toString(),
                     active?.let { ProfileText.titleCase(it.stats.type) } ?: "None equipped",
                     ProfileIcons.stat(StatIcon.PETS, repo),
-                    active?.let { ProfileColors.rarityOrDefault(it.stats.tier) } ?: UiTheme.accent,
+                    active?.let { ProfileColors.rarityOrDefault(it.stats.shownTier) } ?: UiTheme.accent,
                 )
             }
             OverviewStat.HOTM -> {
@@ -436,14 +442,14 @@ internal object ProfilePages {
             draw.text("None equipped", iconBox.right + 10f, box.y + 40f, UiTheme.secondary, 13f, maxWidth = box.right - iconBox.right - 18f)
             return
         }
-        val rarityColor = ProfileColors.rarityOrDefault(active.stats.tier)
+        val rarityColor = ProfileColors.rarityOrDefault(active.stats.shownTier)
         val hovered = draw.hovered(box) && ctx.clip.contains(draw.mouseX, draw.mouseY)
         draw.outlined(box, if (hovered) UiTheme.hover else UiTheme.raised, if (hovered) ColorUtil.withAlpha(rarityColor, 0xCC) else UiTheme.divider, UiTheme.cardRadius)
         val slot = UiRect(box.x + 11f, box.cy - 19f, 38f, 38f)
         ProfileDraw.itemSlot(draw, overlay, slot, active.stack, ctx.clip, decorations = false)
         val tx = slot.right + 10f
         val tw = (box.right - tx - 10f).coerceAtLeast(0f)
-        val lvlText = active.level?.let { "Lvl ${it.level}" } ?: ProfileText.titleCase(active.stats.tier)
+        val lvlText = active.level?.let { "Lvl ${it.level}" } ?: ProfileText.titleCase(active.stats.shownTier)
         draw.text(ProfileText.titleCase(active.stats.type), tx, box.y + 18f, rarityColor, 13f, maxWidth = tw, strong = true)
         val held = active.stats.heldItem?.let { ProfileText.titleCase(it.removePrefix("PET_ITEM_")) }
         draw.text(listOfNotNull(lvlText, held).joinToString(", "), tx, box.y + 34f, UiTheme.muted, 11f, maxWidth = tw)
@@ -571,14 +577,18 @@ internal object ProfilePages {
             if (skill.cosmetic && pillBox.right + 52f < xpLeft) {
                 ProfileDraw.pill(draw, pillBox.right + 5f, card.y + 20f, "Cosmetic", UiTheme.muted, bgAlpha = 0x20, borderAlpha = 0x40, size = 9.5f)
             }
-            val subRight = if (progress.maxed) "Maxed" else "${ProfileText.percent(progress.progress)}, ${formatCoins(progress.xpToNext ?: 0.0)} to next"
+            val subRight = when {
+                progress.maxed -> "Maxed"
+                progress.capped -> "Capped at ${progress.cap}"
+                else -> "${ProfileText.percent(progress.progress)}, ${formatCoins(progress.xpToNext ?: 0.0)} to next"
+            }
             draw.text(subRight, tx, card.y + 38f, if (progress.maxed) ProfileColors.MAXED_GOLD else UiTheme.muted, 11f, maxWidth = rightX - tx)
             ProfileDraw.progressBar(draw, UiRect(tx, card.bottom - 15f, rightX - tx, 5.5f), progress.progress, color, progress.maxed)
             if (hovered) {
-                overlay.skijaTooltip = if (progress.maxed) {
-                    "${skill.label} ${progress.level}, maxed, ${formatCoins(progress.xp)} total XP"
-                } else {
-                    "${skill.label} ${ProfileText.level(progress)}, ${formatCoins(progress.xp)} XP, ${formatCoins(progress.xpToNext ?: 0.0)} to lvl ${progress.level + 1}"
+                overlay.skijaTooltip = when {
+                    progress.maxed -> "${skill.label} ${progress.level}, maxed, ${formatCoins(progress.xp)} total XP"
+                    progress.capped -> "${skill.label} capped at ${progress.cap} of ${progress.maxLevel}, ${formatCoins(progress.xp)} XP"
+                    else -> "${skill.label} ${ProfileText.level(progress)}, ${formatCoins(progress.xp)} XP, ${formatCoins(progress.xpToNext ?: 0.0)} to lvl ${progress.level + 1}"
                 }
             }
         }
@@ -693,11 +703,11 @@ internal object ProfilePages {
             if (totalRuns > 0) add("$totalRuns runs")
         }.joinToString(", ")
         if (rightMetrics.isNotEmpty()) draw.textRight(rightMetrics, hero.right - 14f, hero.y + 21f, UiTheme.secondary, 12f, mono = true)
-        val powerLeft = ctx.view.data.magicalPower?.let { power ->
+        val powerLeft = ctx.view.magicalPower?.let { power ->
             draw.textRight("${formatInteger(power)} magical power", hero.right - 14f, hero.y + 39f, MAGIC_PINK, 11f)
         } ?: (hero.right - 14f)
         if (cataProgress != null) {
-            val detail = if (cataProgress.maxed) "Maxed, ${formatCoins(cataProgress.xp)} total XP" else "${formatCoins(cataProgress.xp)} XP, ${formatCoins(cataProgress.xpToNext ?: 0.0)} to next"
+            val detail = if (cataProgress.maxed) "Level ${ProfileText.level(ProfileLeveling.catacombsOverflow(cataProgress.xp, leveling))} with overflow, ${formatCoins(cataProgress.xp)} total XP" else "${formatCoins(cataProgress.xp)} XP, ${formatCoins(cataProgress.xpToNext ?: 0.0)} to next"
             draw.text(detail, tx, hero.y + 39f, UiTheme.muted, 11f, maxWidth = (powerLeft - tx - 10f).coerceAtLeast(0f))
             ProfileDraw.progressBar(draw, UiRect(tx, hero.bottom - 16f, hero.right - tx - 14f, 5.5f), cataProgress.progress, cataColor, cataProgress.maxed)
         }
@@ -730,7 +740,8 @@ internal object ProfilePages {
                 if (selected) draw.icon(UiIcon.STAR, card.right - 13f, card.y + 14f, color, 11f)
                 ProfileDraw.progressBar(draw, UiRect(card.x + 9f, card.bottom - 14f, card.w - 18f, 4.5f), level.progress, color, level.maxed)
                 if (hovered) {
-                    overlay.skijaTooltip = "${cls.label} ${ProfileText.level(level)}, ${formatCoins(level.xp)} XP"
+                    val shown = if (level.maxed) "${ProfileText.level(ProfileLeveling.catacombsOverflow(level.xp, leveling))} with overflow" else ProfileText.level(level)
+                    overlay.skijaTooltip = "${cls.label} $shown, ${formatCoins(level.xp)} XP"
                 }
             }
             y += classH + GAP + 6f
@@ -897,7 +908,8 @@ internal object ProfilePages {
                 val tierText = "${entry.tier}/${entry.maxTier}"
                 val tierLeft = draw.textRight(tierText, rightX, card.y + 17f, if (entry.maxed) ProfileColors.MAXED_GOLD else if (entry.tier > 0) UiTheme.secondary else UiTheme.muted, 11f, mono = true)
                 draw.text(entry.definition.name, tx, card.y + 17f, if (entry.amount > 0) UiTheme.text else UiTheme.muted, 12f, maxWidth = (tierLeft - tx - 6f).coerceAtLeast(0f), strong = entry.maxed)
-                draw.text(formatCoins(entry.amount.toDouble()), tx, card.y + 33f, UiTheme.muted, 11f, maxWidth = rightX - tx, mono = true)
+                val amountText = (if (entry.atLeast) "At least " else "") + formatCoins(entry.amount.toDouble())
+                draw.text(amountText, tx, card.y + 33f, UiTheme.muted, 11f, maxWidth = rightX - tx, mono = true)
                 val nextThreshold = entry.definition.tierAmounts.getOrNull(entry.tier)
                 val barProgress = when {
                     entry.maxed -> 1.0
@@ -907,7 +919,7 @@ internal object ProfilePages {
                 ProfileDraw.progressBar(draw, UiRect(tx, card.bottom - 10f, rightX - tx, 3.5f), barProgress, UiTheme.accent, entry.maxed)
                 if (hovered) {
                     val nextInfo = if (entry.maxed) "maxed" else nextThreshold?.let { "next tier at ${formatCoins(it.toDouble())}" } ?: ""
-                    overlay.skijaTooltip = "${entry.definition.name}, tier ${entry.tier}/${entry.maxTier}, ${formatCoins(entry.amount.toDouble())}${if (nextInfo.isNotEmpty()) ", $nextInfo" else ""}"
+                    overlay.skijaTooltip = "${entry.definition.name}, tier ${entry.tier}/${entry.maxTier}, ${amountText.replaceFirstChar(Char::lowercase)}${if (nextInfo.isNotEmpty()) ", $nextInfo" else ""}"
                 }
             }
             y += Math.ceilDiv(category.collections.size, cols) * (cardH + 8f) + 6f
@@ -1008,19 +1020,25 @@ internal object ProfilePages {
                 val pageCount = inv.pages.size
                 val pageIndex = ctx.inventoryPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
                 val tabValue = ctx.view.inventoryValues[activeKind] ?: 0.0
-                val equipped = ctx.view.data.wardrobeEquippedSlot?.takeIf { activeKind == InventoryKind.WARDROBE }
+                val equipped = when (activeKind) {
+                    InventoryKind.WARDROBE -> ctx.view.data.wardrobeEquippedSlot
+                    InventoryKind.EQUIPMENT_SETS -> ctx.view.data.loadouts?.equippedEquipment
+                    else -> null
+                }
+                val title = inv.names.getOrNull(pageIndex) ?: activeKind.label
 
                 val bar = UiRect(x, y, w, 34f)
                 draw.outlined(bar, UiTheme.raised, UiTheme.divider, UiTheme.cardRadius)
                 var leftCursor = bar.x + 12f
-                draw.text(activeKind.label, leftCursor, bar.cy, UiTheme.text, 12.5f, strong = true)
-                leftCursor += SkijaFonts.measureWidth(activeKind.label, 12.5f, strong = true) + 10f
+                draw.text(title, leftCursor, bar.cy, UiTheme.text, 12.5f, strong = true)
+                leftCursor += SkijaFonts.measureWidth(title, 12.5f, strong = true) + 10f
                 if (equipped != null) {
                     val pill = ProfileDraw.pill(draw, leftCursor, bar.cy, "Equipped slot $equipped", ProfileColors.ACTIVE_GREEN, size = 10.5f, strong = true)
                     leftCursor = pill.right + 8f
                 }
-                if (activeKind == InventoryKind.ACCESSORIES && ctx.view.data.magicalPower != null) {
-                    val mpText = listOfNotNull("${ctx.view.data.magicalPower} MP", ctx.view.data.selectedPower).joinToString(", ")
+                if (activeKind == InventoryKind.ACCESSORIES && ctx.view.magicalPower != null) {
+                    val highest = ctx.view.data.magicalPower?.takeIf { it > ctx.view.magicalPower }?.let { "highest $it" }
+                    val mpText = listOfNotNull("${ctx.view.magicalPower} MP", highest, ctx.view.data.selectedPower).joinToString(", ")
                     val pill = ProfileDraw.pill(draw, leftCursor, bar.cy, mpText, 0xFFF472D0.toInt(), size = 10.5f, mono = true)
                     leftCursor = pill.right + 8f
                 }
@@ -1059,12 +1077,13 @@ internal object ProfilePages {
                 y += bar.h + GAP
 
                 val stacks = inv.pages.getOrNull(pageIndex).orEmpty()
-                if (stacks.all { it.isEmpty }) {
-                    return drawEmptyState(draw, UiRect(x, y, w, 120f), "Empty", "no items in ${activeKind.label.lowercase(Locale.ROOT)}") + (y - startY)
+                if (equipped == null && stacks.all { it.isEmpty }) {
+                    return drawEmptyState(draw, UiRect(x, y, w, 120f), "Empty", "no items in ${title.lowercase(Locale.ROOT)}") + (y - startY)
                 }
 
                 y += when (activeKind) {
-                    InventoryKind.WARDROBE -> drawWardrobeGrid(ctx, x, y, w, stacks, pageIndex, equipped)
+                    InventoryKind.WARDROBE -> drawWardrobeGrid(ctx, x, y, w, stacks, activeKind, pageIndex, equipped, ctx.view.armorSlots)
+                    InventoryKind.EQUIPMENT_SETS -> drawWardrobeGrid(ctx, x, y, w, stacks, activeKind, pageIndex, equipped, ctx.view.equipmentSlots)
                     else -> drawChestGrid(ctx, x, y, w, stacks, activeKind, pageIndex)
                 }
             }
@@ -1148,8 +1167,10 @@ internal object ProfilePages {
         y: Float,
         w: Float,
         stacks: List<ItemStack>,
+        kind: InventoryKind,
         pageIndex: Int,
         equippedSlot: Int?,
+        worn: List<ItemStack>,
     ): Float {
         val gap = 5f
         val pad = 14f
@@ -1181,9 +1202,10 @@ internal object ProfilePages {
             )
             for (row in 0 until 4) {
                 val index = row * 9 + col
-                val stack = stacks.getOrNull(index) ?: ItemStack.EMPTY
+                val stored = stacks.getOrNull(index) ?: ItemStack.EMPTY
+                val stack = if (isEquipped && stored.isEmpty) worn[row] else stored
                 val sy = card.y + 12f + labelRow + row * (slotSize + gap)
-                ProfileDraw.itemSlot(ctx.draw, ctx.overlay, UiRect(colX, sy, slotSize, slotSize), stack, ctx.clip, isEquipped || ctx.marks(InventoryKind.WARDROBE, pageIndex, index))
+                ProfileDraw.itemSlot(ctx.draw, ctx.overlay, UiRect(colX, sy, slotSize, slotSize), stack, ctx.clip, isEquipped || ctx.marks(kind, pageIndex, index))
             }
         }
         return cardH + GAP
@@ -1235,7 +1257,7 @@ internal object ProfilePages {
         val bar = UiRect(x, y, w, 38f)
         draw.outlined(bar, UiTheme.raised, UiTheme.divider, UiTheme.cardRadius)
         val tierOrder = listOf("MYTHIC", "LEGENDARY", "EPIC", "RARE", "UNCOMMON", "COMMON")
-        val countsByTier = entries.groupingBy { it.stats.tier.uppercase(Locale.ROOT) }.eachCount()
+        val countsByTier = entries.groupingBy { it.stats.shownTier.uppercase(Locale.ROOT) }.eachCount()
         var chipX = bar.x + 12f
         val uniqueCount = entries.map { it.stats.type }.distinct().size
         val maxedText = if (entries.any { it.level != null }) ", ${entries.count { it.level?.maxed == true }} maxed" else ""
@@ -1291,7 +1313,7 @@ internal object ProfilePages {
             val col = index % cols
             val row = index / cols
             val card = UiRect(x + col * (cardW + 8f), y + row * (cardH + 8f), cardW, cardH)
-            val rarityColor = ProfileColors.rarityOrDefault(pet.stats.tier)
+            val rarityColor = ProfileColors.rarityOrDefault(pet.stats.shownTier)
             val hovered = draw.hovered(card) && ctx.clip.contains(draw.mouseX, draw.mouseY)
             draw.outlined(
                 card,
@@ -1310,7 +1332,7 @@ internal object ProfilePages {
             draw.text(ProfileText.titleCase(pet.stats.type), tx, card.y + 18f, rarityColor, 12.5f, maxWidth = (lvlLeft - tx - 6f).coerceAtLeast(0f), strong = true)
             val subText = pet.stats.heldItem?.let { ProfileText.titleCase(it.removePrefix("PET_ITEM_")) }
                 ?: pet.stats.skin?.let { "Skin: ${ProfileText.titleCase(it)}" }
-                ?: ProfileText.titleCase(pet.stats.tier)
+                ?: ProfileText.titleCase(pet.stats.shownTier)
             val valText = if (pet.value > 0.0) formatCoins(pet.value) else ""
             val valLeft = if (valText.isNotEmpty()) draw.textRight(valText, rightX, card.y + 36f, ProfileColors.COIN_GOLD, 10.5f, mono = true) else rightX
             if (pet.stats.active) {
@@ -1450,7 +1472,7 @@ internal object ProfilePages {
         return bottomY + 12f - startY
     }
 
-    private fun drawSummaryStat(draw: UiDraw, box: UiRect, label: String, value: String, valueColor: Int) {
+    fun drawSummaryStat(draw: UiDraw, box: UiRect, label: String, value: String, valueColor: Int) {
         draw.centered(label, UiRect(box.x, box.y + 6f, box.w, 14f), UiTheme.muted, 10.5f)
         draw.centered(value, UiRect(box.x, box.y + 22f, box.w, 18f), valueColor, 14f, mono = true, strong = true)
     }

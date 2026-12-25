@@ -1,5 +1,7 @@
 package dev.gsm.core.repo
 
+import dev.gsm.core.skyblock.SkyBlockItemUtil
+
 class NeuRepoIndex internal constructor(
     val version: String,
     val items: Map<String, NeuItem>,
@@ -58,9 +60,21 @@ object NeuItemIds {
     private val enchantment = Regex("""^ENCHANTMENT_(.+)_(\d+)$""")
     private val neuEnchantment = Regex("""^([A-Z0-9_]+);(\d+)$""")
     private val neuVariant = Regex("""^(.+)-(\d+)$""")
+    private val leveledPet = Regex("""^LVL_(\d+)_([A-Z]+)_(.+)$""")
+    private val leveledRune = Regex("""^RUNE_(.+)_(\d+)$""")
+    private val yearCake = Regex("""^NEW_YEAR_CAKE_(\d+)$""")
 
     fun fromMarketId(id: String): String =
         enchantment.matchEntire(id)?.destructured?.let { (name, level) -> "$name;$level" } ?: id
+
+    internal fun fromSkyHelperId(id: String): String = when {
+        id.startsWith("LVL_") -> leveledPet.matchEntire(id)?.destructured?.let { (level, rarity, type) ->
+            SkyBlockItemUtil.petMarketId(type, rarity)?.let { SkyBlockItemUtil.petPriceId(it, level.toInt()) }
+        } ?: id
+        id.startsWith("RUNE_") -> leveledRune.matchEntire(id)?.destructured?.let { (name, level) -> "${name}_RUNE;$level" } ?: id
+        id.startsWith("NEW_YEAR_CAKE_") -> yearCake.matchEntire(id)?.let { "NEW_YEAR_CAKE+${it.groupValues[1]}" } ?: id
+        else -> id
+    }
 
     fun marketCandidates(neuId: String): List<String> = buildList {
         add(neuId)

@@ -14,14 +14,14 @@ internal enum class OverviewStat(val label: String, val destination: ProfileDest
     FAIRY_SOULS("Fairy Souls", null, shownByDefault = false),
     PURSE("Purse", ProfileDestination(ProfilePage.NETWORTH), shownByDefault = false),
     PETS("Pets", ProfileDestination(ProfilePage.PETS), shownByDefault = false),
-    HOTM("HOTM", null, shownByDefault = false),
+    HOTM("HOTM", ProfileDestination(ProfilePage.MINING), shownByDefault = false),
     SECRETS("Secrets", ProfileDestination(ProfilePage.DUNGEONS), shownByDefault = false),
     KUUDRA("Kuudra", null, shownByDefault = false),
 }
 
 internal enum class OverviewCard(val label: String, val destination: ProfileDestination?) {
     ACTIVE_PET("Active Pet", ProfileDestination(ProfilePage.PETS)),
-    MINING("Mining", null),
+    MINING("Mining", ProfileDestination(ProfilePage.MINING)),
     HOTBAR("Hotbar", ProfileDestination(ProfilePage.INVENTORY, InventoryKind.INVENTORY)),
     CRIMSON("Crimson Isle", null),
 }

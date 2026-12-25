@@ -39,6 +39,7 @@ import net.minecraft.world.item.component.ResolvableProfile
 import net.minecraft.world.item.component.TooltipDisplay
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.floor
 
 internal object ProfileItemStacks {
     private const val TEXTURES = "textures"
@@ -62,9 +63,11 @@ internal object ProfileItemStacks {
             item.legacyItemId != null -> ItemStack(legacyVanillaItem(item.legacyItemId), item.count)
             else -> ItemStack(Items.BARRIER, item.count)
         }
-        val loreLines = if (item.lore.isNotEmpty()) item.lore else synthesizedLore(item.extra)
-        stack.set(DataComponents.CUSTOM_NAME, plain(item.name))
-        stack.set(DataComponents.LORE, ItemLore(loreLines.map(::plain)))
+        if (item.name.isNotEmpty() || item.lore.isNotEmpty()) {
+            val loreLines = if (item.lore.isNotEmpty()) item.lore else synthesizedLore(item.extra)
+            stack.set(DataComponents.CUSTOM_NAME, plain(item.name))
+            stack.set(DataComponents.LORE, ItemLore(loreLines.map(::plain)))
+        }
         SkyBlockItemData.write(stack, item.extra)
         stack.set(DataComponents.TOOLTIP_DISPLAY, hiddenVanillaTooltip)
         if (item.skullTexture != null && stack.`is`(Items.PLAYER_HEAD)) stack.set(DataComponents.PROFILE, profile(item.skullTexture))
@@ -79,8 +82,9 @@ internal object ProfileItemStacks {
         val stack = if (index != null && repoId != null) RepoItemStacks.stack(index, repoId).copy()
         else ItemStack(Items.BONE)
         val baseNeu = if (index != null && basePetId != null) index.item(basePetId) else null
-        val rarityLabel = pet.tier.uppercase(Locale.ROOT).replace('_', ' ')
-        val rarityColor = ProfileText.rarityColor(pet.tier)
+        val tier = pet.shownTier
+        val rarityLabel = tier.uppercase(Locale.ROOT).replace('_', ' ')
+        val rarityColor = ProfileText.rarityColor(tier)
         val levelText = level?.let { "§7[Lvl ${it.level}] " }.orEmpty()
         val displayName = pet.type.split('_').filter(String::isNotEmpty)
             .joinToString(" ") { it.lowercase(Locale.ROOT).replaceFirstChar(Char::titlecase) }
@@ -97,7 +101,7 @@ internal object ProfileItemStacks {
         val lore = buildList {
             baseNeu?.lore?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
             val numbers = index?.petNumbers?.get(pet.type.uppercase(Locale.ROOT))?.let { tiers ->
-                tiers[pet.tier.uppercase(Locale.ROOT)] ?: tiers.values.firstOrNull()
+                tiers[tier.uppercase(Locale.ROOT)] ?: tiers.values.firstOrNull()
             }
             val body = baseNeu?.lore?.let { resolvePetLore(it, numbers, level?.level ?: 1) }.orEmpty()
             if (body.isNotEmpty()) {
@@ -136,7 +140,7 @@ internal object ProfileItemStacks {
 
     private fun basePetRepoId(pet: PetStats, index: NeuRepoIndex?): String? {
         if (index == null) return null
-        val exact = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)
+        val exact = SkyBlockItemUtil.petMarketId(pet.type, pet.shownTier)
         if (exact != null && index.item(exact) != null) return exact
         val type = pet.type.uppercase(Locale.ROOT)
         for (tier in fallbackPetTiers) {
@@ -193,7 +197,7 @@ internal object ProfileItemStacks {
             if (index.item(skinId) != null) return skinId
             if (index.item(skin) != null) return skin
         }
-        val exact = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)
+        val exact = SkyBlockItemUtil.petMarketId(pet.type, pet.shownTier)
         if (exact != null && index.item(exact) != null) return exact
         val type = pet.type.uppercase(Locale.ROOT)
         for (tier in fallbackPetTiers) {
@@ -206,17 +210,20 @@ internal object ProfileItemStacks {
     private val fallbackPetTiers = intArrayOf(4, 5, 3, 2, 1, 0)
 
     fun petLevel(pet: PetStats, leveling: NeuPetLeveling?): LevelProgress? =
-        leveling?.takeIf { it.levels.isNotEmpty() }?.let { ProfileLeveling.pet(pet.type, pet.tier, pet.xp, it) }
+        leveling?.takeIf { it.levels.isNotEmpty() }?.let { ProfileLeveling.pet(pet.type, pet.shownTier, pet.xp, it) }
+
+    internal fun petInfo(extra: CompoundTag): JsonObject? = SkyBlockItemData.petInfo(extra)?.let { info ->
+        try {
+            Json.parseToJsonElement(info) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
 
     internal fun repoId(item: LegacyItem): String? {
         val id = item.skyBlockId ?: return null
         if (id != "PET") return id
-        val info = SkyBlockItemData.petInfo(item.extra) ?: return id
-        val json = try {
-            Json.parseToJsonElement(info) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        } ?: return id
+        val json = petInfo(item.extra) ?: return id
         val type = (json["type"] as? JsonPrimitive)?.contentOrNull ?: return id
         val tier = (json["tier"] as? JsonPrimitive)?.contentOrNull ?: return id
         return SkyBlockItemUtil.petMarketId(type, tier) ?: id
@@ -334,9 +341,15 @@ internal data class Networth(val lines: List<NetworthLine>, val topItems: List<V
     val unsoulbound: Double get() = total - soulbound
 }
 
-internal class ProfileNetworth(private val prices: ItemPrices, private val repo: NeuRepoIndex?, rules: ItemValueRules) {
+internal class ProfileNetworth(
+    private val prices: ItemPrices,
+    private val repo: NeuRepoIndex?,
+    rules: ItemValueRules,
+    catalog: NetworthCatalog? = null,
+) {
     private val craftCosts = repo?.let { CraftCostCalculator(it, prices) }
     private val estimator = ItemValueEstimator(prices, repo, rules) { craftCosts?.craftCost(it) }
+    private val valuer = catalog?.let { NetworthValuer(it, repo) }
 
     fun itemValue(stack: ItemStack): Double {
         if (stack.isEmpty) return 0.0
@@ -357,7 +370,16 @@ internal class ProfileNetworth(private val prices: ItemPrices, private val repo:
 
     fun isSoulbound(pet: PetStats): Boolean = pet.type in soulboundPets
 
+    fun value(stack: ItemStack): Valuation {
+        val soulbound = isSoulbound(stack)
+        if (valuer == null) return itemValue(stack).let { Valuation(it, if (soulbound) it else 0.0) }
+        val extra = SkyBlockItemData.tag(stack) ?: return Valuation.NONE
+        ProfileItemStacks.petInfo(extra)?.let(ProfileParser::pet)?.let { return valuer.pet(it, isSoulbound(it)) }
+        return valuer.item(extra, stack.count, SkyBlockItemUtil.metadata(stack).lore, soulbound)
+    }
+
     fun petValue(pet: PetStats): Double {
+        if (valuer != null) return valuer.pet(pet, isSoulbound(pet)).coins
         val level = ProfileItemStacks.petLevel(pet, repo?.petLeveling)?.level ?: 1
         val base = SkyBlockItemUtil.petMarketId(pet.type, pet.tier)
             ?.let { prices.basePrice(SkyBlockItemUtil.petPriceId(it, level)) } ?: 0.0
@@ -365,7 +387,9 @@ internal class ProfileNetworth(private val prices: ItemPrices, private val repo:
         return base + held
     }
 
-    fun sacksValue(sacks: Map<String, Long>): Double = sacks.entries.sumOf { (id, count) -> (prices.price(id) ?: 0.0) * count }
+    fun sacksValue(sacks: Map<String, Long>): Double = sacks.entries.sumOf { (id, count) -> commodity(id) * count }
+
+    private fun commodity(id: String): Double = if (valuer != null) valuer.commodity(id) else prices.price(id) ?: 0.0
 
     fun summarize(
         purse: Double?,
@@ -374,21 +398,25 @@ internal class ProfileNetworth(private val prices: ItemPrices, private val repo:
         pets: List<PetStats>,
         sacks: Map<String, Long>,
         petStacks: List<ItemStack> = emptyList(),
+        personalBank: Double? = null,
+        essence: Map<String, Long> = emptyMap(),
+        shards: Map<String, Long> = emptyMap(),
+        forging: List<String> = emptyList(),
     ): Networth {
         val valued = ArrayList<ValuedItem>()
         val lines = buildList {
             purse?.let { add(NetworthLine("Purse", it)) }
             bank?.let { add(NetworthLine("Bank", it)) }
+            personalBank?.let { add(NetworthLine("Personal Bank", it)) }
             for ((kind, stacks) in inventories) {
                 var sum = 0.0
                 var soulboundSum = 0.0
                 for (stack in stacks) {
-                    val value = itemValue(stack)
-                    if (value <= 0.0) continue
-                    val soulbound = isSoulbound(stack)
-                    sum += value
-                    if (soulbound) soulboundSum += value
-                    valued += ValuedItem(stack, kind.label, value, soulbound)
+                    val value = value(stack)
+                    if (value.coins <= 0.0) continue
+                    sum += value.coins
+                    soulboundSum += value.soulboundCoins
+                    valued += ValuedItem(stack, kind.label, value.coins, value.soulboundCoins >= value.coins)
                 }
                 add(NetworthLine(kind.label, sum, soulboundSum))
             }
@@ -406,6 +434,9 @@ internal class ProfileNetworth(private val prices: ItemPrices, private val repo:
                 add(NetworthLine("Pets", sum, soulboundSum))
             }
             if (sacks.isNotEmpty()) add(NetworthLine("Sacks", sacksValue(sacks)))
+            if (essence.isNotEmpty()) add(NetworthLine("Essence", sacksValue(essence.mapKeys { "ESSENCE_${it.key}" })))
+            if (shards.isNotEmpty()) add(NetworthLine("Hunting Box", shards.entries.sumOf { (type, count) -> (prices.sellPrice("SHARD_$type") ?: 0.0) * count }))
+            if (forging.isNotEmpty()) add(NetworthLine("Forge", forging.sumOf(::commodity)))
         }
         val top = valued.sortedByDescending { it.coins }.take(12)
         return Networth(lines, top)
@@ -424,9 +455,11 @@ internal object ProfileText {
     fun titleCase(id: String): String =
         id.split('_').filter(String::isNotEmpty).joinToString(" ") { it.lowercase(Locale.ROOT).replaceFirstChar(Char::titlecase) }
 
-    fun percent(fraction: Double): String = String.format(Locale.ROOT, "%.1f%%", fraction * 100)
+    fun percent(fraction: Double): String = String.format(Locale.ROOT, "%.1f%%", cut(fraction * 100, 10))
 
-    fun level(value: Double): String = String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
+    fun level(value: Double): String = String.format(Locale.ROOT, "%.2f", cut(value, 100)).trimEnd('0').trimEnd('.')
+
+    private fun cut(value: Double, steps: Int): Double = floor(value * steps + 1e-6) / steps
 
     fun level(progress: LevelProgress): String = if (progress.maxed) progress.level.toString() else level(progress.fractional)
 }

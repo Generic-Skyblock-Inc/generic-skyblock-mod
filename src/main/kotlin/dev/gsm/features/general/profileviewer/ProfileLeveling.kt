@@ -10,9 +10,11 @@ internal data class LevelProgress(
     val progress: Double,
     val xpToNext: Double?,
     val xpToMax: Double?,
+    val cap: Int = maxLevel,
 ) {
     val maxed: Boolean get() = level >= maxLevel
-    val fractional: Double get() = level + if (maxed) 0.0 else progress
+    val capped: Boolean get() = !maxed && level >= cap
+    val fractional: Double get() = level + if (level >= cap) 0.0 else progress
 }
 
 internal object ProfileLeveling {
@@ -40,20 +42,26 @@ internal object ProfileLeveling {
             else -> leveling.skillXp
         }
         val baseCap = leveling.skillCaps[skill.capKey] ?: table.size
-        return fromIncrements(xp, table, (baseCap + capBonus).coerceAtMost(table.size))
+        val maxLevel = (leveling.skillMaxLevels[skill.capKey] ?: if (skill.raisedCap) table.size else baseCap).coerceAtMost(table.size)
+        val cap = if (skill.raisedCap) (baseCap + capBonus).coerceAtMost(maxLevel) else maxLevel
+        val progress = fromIncrements(xp, table, maxLevel)
+        return if (progress.level < cap || cap == maxLevel) progress.copy(cap = cap)
+        else LevelProgress(cap, maxLevel, progress.xp, 1.0, null, null, cap)
     }
 
     fun catacombs(xp: Double, leveling: NeuLeveling): LevelProgress =
         fromIncrements(xp, leveling.catacombsXp, leveling.skillCaps["catacombs"] ?: leveling.catacombsXp.size)
 
+    fun catacombsOverflow(xp: Double, leveling: NeuLeveling): Double = fromIncrements(xp, leveling.catacombsXp).fractional
+
     fun slayer(slayer: Slayer, xp: Double, leveling: NeuLeveling): LevelProgress =
         fromThresholds(xp, leveling.slayerXp[slayer.key].orEmpty())
 
     fun hotm(xp: Double, leveling: NeuLeveling): LevelProgress =
-        fromThresholds(xp, leveling.hotmXp.drop(1), startLevel = 1)
+        fromIncrements(xp, leveling.hotmXp.drop(1), startLevel = 1)
 
     fun pet(type: String, rarity: String, xp: Double, leveling: NeuPetLeveling): LevelProgress {
-        val offset = leveling.rarityOffset[rarity.uppercase()] ?: 0
+        val offset = leveling.offset(type, rarity.uppercase())
         val maxLevel = leveling.maxLevels[type] ?: PET_MAX_LEVEL
         val increments = leveling.levels.drop(offset).take(PET_MAX_LEVEL - 1) + leveling.extraLevels[type].orEmpty()
         return fromIncrements(xp, increments, maxLevel - 1, startLevel = 1)

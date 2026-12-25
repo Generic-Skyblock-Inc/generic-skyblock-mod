@@ -36,6 +36,10 @@ internal object ProfileNbt {
         } catch (_: IllegalArgumentException) {
             return DecodedInventory.Unreadable("bad base64")
         }
+        return decode(bytes)
+    }
+
+    fun decode(bytes: ByteArray): DecodedInventory {
         val root = try {
             NbtIo.readCompressed(ByteArrayInputStream(bytes), NbtAccounter.create(MAX_NBT_BYTES))
         } catch (_: IOException) {
@@ -46,8 +50,12 @@ internal object ProfileNbt {
             return DecodedInventory.Unreadable("bad nbt")
         }
         val list = root.getListOrEmpty("i")
+        SkyBlockItemData.id(root)?.let { return DecodedInventory.Items(listOf(bareItem(it, root))) }
         return DecodedInventory.Items((0 until list.size).map { index -> list.getCompound(index).orElse(null)?.let(::item) })
     }
+
+    private fun bareItem(id: String, extra: CompoundTag) =
+        LegacyItem(id, 1, "", emptyList(), extra, skullTexture = null, color = null, glint = false)
 
     fun item(tag: CompoundTag): LegacyItem? {
         if (tag.isEmpty) return null

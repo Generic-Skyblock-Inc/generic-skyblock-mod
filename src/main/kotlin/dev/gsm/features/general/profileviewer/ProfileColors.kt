@@ -104,6 +104,13 @@ internal object ProfileColors {
         "pets" -> 0xFF5CE1E6.toInt()
         "sacks" -> 0xFFD4A373.toInt()
         "vault" -> 0xFF9EA4B0.toInt()
+        "personal bank" -> 0xFFD6A94A.toInt()
+        "equipment sets" -> 0xFF8291F2.toInt()
+        "bags" -> 0xFFEFA94A.toInt()
+        "museum" -> 0xFFE86D6D.toInt()
+        "essence" -> 0xFF4FD1C5.toInt()
+        "hunting box" -> 0xFFA3C95B.toInt()
+        "forge" -> 0xFFE0784A.toInt()
         else -> UiTheme.accent
     }
 

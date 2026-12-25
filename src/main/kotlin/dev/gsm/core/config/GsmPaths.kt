@@ -94,6 +94,8 @@ class GsmPaths(val root: Path) {
     val neuRepoDir: Path = repoDir.resolve("neu")
     val skyHanniRepoDir: Path = repoDir.resolve("skyhanni")
     val hypixelRepoDir: Path = repoDir.resolve("hypixel")
+    val skyHelperRepoDir: Path = repoDir.resolve("skyhelper")
+    val gsmPriceDir: Path = repoDir.resolve("gsm-prices")
     val wikiRepoDir: Path = repoDir.resolve("wiki")
     val starredRepoDir: Path = repoDir.resolve("starred")
     val binHistoryFile: Path = cacheDir.resolve("bin-history.bin")

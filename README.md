@@ -112,6 +112,7 @@ Contributions are welcome, whether it's a feature idea or a bug you found.
 * Dungeon rooms and puzzle solutions from [Odin](https://github.com/odtheking/Odin) (BSD 3-Clause)
 * Glacite tunnel graph and repo data from [SkyHanni-REPO](https://github.com/hannibal002/SkyHanni-REPO) (MIT)
 * Item, recipe and fairy soul data from [NEU-REPO](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) (MIT), downloaded at runtime
+* Net worth rules from [SkyHelper-Networth](https://github.com/Altpapier/SkyHelper-Networth) (MIT), with [SkyHelper prices](https://github.com/SkyHelperBot/Prices) downloaded at runtime
 * UI drawn with [Skija](https://github.com/HumbleUI/Skija) (Apache 2.0). Its native library for your platform is downloaded from Maven Central on first launch into `.minecraft/gsm/natives`
 * Icons from [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT)
 * Fonts are Adwaita Sans and Mono (OFL)

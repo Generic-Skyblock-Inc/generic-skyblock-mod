@@ -52,17 +52,18 @@ class RepoData internal constructor(
 
     fun <T : Any> file(path: String, parse: (String) -> T): RepoFile<T> {
         requireValidPath(path)
-        return RepoFile(path, "", path, parse, { body, _ -> body }, parse)
+        return RepoFile(path, "", path, parse, { body, _ -> body }, parse, RepoSchedule.MAX_AGE_MILLIS)
     }
 
     fun <T : Any> file(
         path: String, parse: (String) -> T, cache: CompactCache<T>, query: Map<String, String> = emptyMap(),
+        maxAgeMillis: Long = RepoSchedule.MAX_AGE_MILLIS,
     ): RepoFile<T> {
         requireValidPath(path)
         requireValidPath(cache.path)
         require(cache.path != path) { "Compact cache must not replace the raw repo path: $path" }
         val encoded = query.entries.joinToString("&") { (key, value) -> "${encode(key)}=${encode(value)}" }
-        return RepoFile(path, encoded, cache.path, parse, { _, parsed -> cache.encode(parsed) }, cache.decode)
+        return RepoFile(path, encoded, cache.path, parse, { _, parsed -> cache.encode(parsed) }, cache.decode, maxAgeMillis)
     }
 
     private fun encode(part: String): String = URLEncoder.encode(part, StandardCharsets.UTF_8)
@@ -80,6 +81,7 @@ class RepoData internal constructor(
         private val parse: (String) -> T,
         private val storedForm: (body: String, parsed: T) -> String,
         private val readStored: (String) -> T,
+        private val maxAgeMillis: Long,
     ) {
         private val loading = AtomicBoolean()
 
@@ -126,18 +128,18 @@ class RepoData internal constructor(
                 cacheChecked = true
             }
             val now = clock()
-            if (!RepoSchedule.isStale(fetchedAt, now)) {
-                nextCheckAt = RepoSchedule.nextCheckAfterSuccess(fetchedAt ?: now)
+            if (!RepoSchedule.isStale(fetchedAt, now, maxAgeMillis)) {
+                nextCheckAt = RepoSchedule.nextCheckAfterSuccess(fetchedAt ?: now, maxAgeMillis)
                 return
             }
             nextCheckAt = try {
                 fetch(now)
-                RepoSchedule.nextCheckAfterSuccess(now)
+                RepoSchedule.nextCheckAfterSuccess(now, maxAgeMillis)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 if (!closed.get()) logger.warn("Could not refresh repo file {}: {}", path, failure.message)
-                RepoSchedule.nextCheckAfterFailure(clock())
+                RepoSchedule.nextCheckAfterFailure(clock(), maxAgeMillis)
             }
         }
 
@@ -260,9 +262,10 @@ internal object RepoSchedule {
     val MAX_AGE_MILLIS = Duration.ofDays(1).toMillis()
     val RETRY_MILLIS = Duration.ofHours(1).toMillis()
 
-    fun isStale(fetchedAt: Long?, now: Long): Boolean = fetchedAt == null || now - fetchedAt !in 0 until MAX_AGE_MILLIS
+    fun isStale(fetchedAt: Long?, now: Long, maxAgeMillis: Long = MAX_AGE_MILLIS): Boolean =
+        fetchedAt == null || now - fetchedAt !in 0 until maxAgeMillis
 
-    fun nextCheckAfterSuccess(fetchedAt: Long): Long = fetchedAt + MAX_AGE_MILLIS
+    fun nextCheckAfterSuccess(fetchedAt: Long, maxAgeMillis: Long = MAX_AGE_MILLIS): Long = fetchedAt + maxAgeMillis
 
-    fun nextCheckAfterFailure(now: Long): Long = now + RETRY_MILLIS
+    fun nextCheckAfterFailure(now: Long, maxAgeMillis: Long = MAX_AGE_MILLIS): Long = now + minOf(RETRY_MILLIS, maxAgeMillis)
 }

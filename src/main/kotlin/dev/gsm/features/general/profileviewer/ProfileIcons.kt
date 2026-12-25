@@ -58,6 +58,10 @@ internal object ProfileIcons {
             ProfilePage.INVENTORY -> cached(repo, "page:inventory", null, null, Items.CHEST)
             ProfilePage.PETS -> cached(repo, "page:pets", listOf("GOLDEN_DRAGON;4", "ENDER_DRAGON;4", "BEE;4"), null, Items.BONE)
             ProfilePage.NETWORTH -> cached(repo, "page:networth", null, "COIN_ITEM_STACK_2", Items.GOLD_INGOT)
+            ProfilePage.LOADOUTS -> cached(repo, "page:loadouts", null, null, Items.ARMOR_STAND)
+            ProfilePage.MINING -> cached(repo, "page:mining", null, null, Items.PRISMARINE_CRYSTALS)
+            ProfilePage.GARDEN -> cached(repo, "page:garden", null, null, Items.SUNFLOWER)
+            ProfilePage.RIFT -> cached(repo, "page:rift", listOf("SKYBLOCK_ENIGMA_SOUL"), null, Items.MYCELIUM)
             ProfilePage.RECENT -> cached(repo, "page:recent", null, null, Items.CLOCK)
         }
     }
@@ -122,6 +126,10 @@ internal object ProfileIcons {
         InventoryKind.BACKPACKS -> cached(repo, "inv:backpacks", listOf("JUMBO_BACKPACK", "GREATER_BACKPACK"), null, Items.SHULKER_BOX)
         InventoryKind.ACCESSORIES -> cached(repo, "inv:accessories", listOf("HEGEMONY_ARTIFACT"), null, Items.GOLD_NUGGET)
         InventoryKind.VAULT -> cached(repo, "inv:vault", null, null, Items.BARREL)
+        InventoryKind.EQUIPMENT_SETS -> cached(repo, "inv:equipment_sets", null, null, Items.AMETHYST_SHARD)
+        InventoryKind.BAGS -> cached(repo, "inv:bags", null, "SB_MENU_SACK_OF_SACKS", Items.BUNDLE)
+        InventoryKind.MUSEUM -> cached(repo, "inv:museum", null, null, Items.PAINTING)
+        InventoryKind.RIFT -> cached(repo, "inv:rift", null, null, Items.MYCELIUM)
     }
 
     fun collectionCategory(name: String): ItemStack = when (name.lowercase(Locale.ROOT)) {
@@ -146,6 +154,9 @@ internal object ProfileIcons {
             }
         }
     }
+
+    fun item(id: String, repo: NeuRepoIndex?): ItemStack =
+        if (repo?.item(id) != null) RepoItemStacks.stack(repo, id) else ItemStack(collectionFallbackItem(id))
 
     fun stat(icon: StatIcon, repo: NeuRepoIndex?): ItemStack = when (icon) {
         StatIcon.SKYBLOCK_LEVEL -> cached(repo, "stat:sblevel", null, null, Items.EXPERIENCE_BOTTLE)
@@ -187,6 +198,13 @@ internal object ProfileIcons {
         "vault" -> inventory(InventoryKind.VAULT, repo)
         "pets" -> stat(StatIcon.PETS, repo)
         "sacks" -> cached(repo, "nw:sacks", null, "SB_MENU_SACK_OF_SACKS", Items.BUNDLE)
+        "personal bank" -> stat(StatIcon.BANK, repo)
+        "equipment sets" -> inventory(InventoryKind.EQUIPMENT_SETS, repo)
+        "bags" -> inventory(InventoryKind.BAGS, repo)
+        "museum" -> inventory(InventoryKind.MUSEUM, repo)
+        "essence" -> cached(repo, "nw:essence", listOf("ESSENCE_WITHER"), "WITHER_ESSENCE", Items.NETHER_STAR)
+        "hunting box" -> skill(Skill.HUNTING, repo)
+        "forge" -> cached(repo, "nw:forge", null, null, Items.ANVIL)
         else -> stat(StatIcon.NETWORTH, repo)
     }
 

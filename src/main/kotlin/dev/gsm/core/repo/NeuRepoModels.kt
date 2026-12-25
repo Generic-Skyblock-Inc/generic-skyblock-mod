@@ -135,6 +135,7 @@ data class NeuLeveling(
     val catacombsXp: List<Long> = emptyList(),
     val slayerXp: Map<String, List<Long>> = emptyMap(),
     val hotmXp: List<Long> = emptyList(),
+    val skillMaxLevels: Map<String, Int> = emptyMap(),
 )
 
 data class NeuPetLeveling(
@@ -142,7 +143,10 @@ data class NeuPetLeveling(
     val rarityOffset: Map<String, Int> = emptyMap(),
     val extraLevels: Map<String, List<Long>> = emptyMap(),
     val maxLevels: Map<String, Int> = emptyMap(),
-)
+    val customOffsets: Map<String, Map<String, Int>> = emptyMap(),
+) {
+    fun offset(type: String, rarity: String): Int = customOffsets[type]?.get(rarity) ?: rarityOffset[rarity] ?: 0
+}
 
 data class NeuPetNumbers(
     val statsLow: Map<String, Double> = emptyMap(),

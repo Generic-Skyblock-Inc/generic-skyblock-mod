@@ -43,7 +43,7 @@ internal class ProfileItemSearch {
         for ((kind, inventory) in inventories) {
             val pages = (inventory as? InventoryView.Pages)?.pages ?: continue
             pages.forEachIndexed { page, stacks ->
-                val place = if (pages.size > 1) "${kind.label}, page ${page + 1}" else kind.label
+                val place = inventory.names.getOrNull(page) ?: if (pages.size > 1) "${kind.label}, page ${page + 1}" else kind.label
                 stacks.forEachIndexed { slot, stack ->
                     if (!stack.isEmpty) add(entry(ItemLocation(kind, page, slot), stack, place))
                 }

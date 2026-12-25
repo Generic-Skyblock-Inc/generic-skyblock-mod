@@ -9,7 +9,6 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.repo.NeuRepo
-import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AccessoryHelperLogic.Owned
 import dev.gsm.features.inventory.ProfileScoped
@@ -46,17 +45,10 @@ internal object AccessoryHelper : Feature(
     private val show = dropdown("show", "Show", listOf(SHOW_MISSING, SHOW_RECOMBS), SHOW_MISSING)
     private val maxSuggestions = slider("max_suggestions", "Suggestions", 10.0, 1.0..25.0)
 
-    private class AccessoryData(
-        val accessories: List<AccessoryHelperLogic.Accessory>,
-        val families: Map<String, String>,
-        val ranks: Map<String, Int>,
-    )
-
     private val profiles = ProfileScoped.tracked("accessories") { uuid, profile ->
         val path = GsmPaths.default.run { profileFile(uuid.toString(), profile, "accessories", "accessories", resolveFile(accessoriesFile)) }
         EconomyValue(path, MapSerializer(Int.serializer(), ListSerializer(Owned.serializer())), emptyMap())
     }
-    private var accessoryCache: Pair<NeuRepoIndex, AccessoryData>? = null
     private var bagPages: Pair<EconomyValue<*>, Int>? = null
     private var summaryKey: Any? = null
     private var panel: List<Component> = emptyList()
@@ -101,11 +93,6 @@ internal object AccessoryHelper : Feature(
         summaryKey = null
     }
 
-    private fun owned(item: SkyBlockItemUtil.Metadata): Owned? {
-        val id = item.id ?: return null
-        return AccessoryHelperLogic.accessoryRarity(item.lore)?.let { Owned(id, it, item.recombobulated) }
-    }
-
     private fun update(screen: AbstractContainerScreen<*>?) {
         val page = screen?.let { AccessoryHelperLogic.bagPage(it.title.string) }
         val saved = profiles.current
@@ -117,7 +104,7 @@ internal object AccessoryHelper : Feature(
         if (slots.takeLast(9).none { it.hasItem() }) return
         val metadata = slots.filter { it.isActive && it.hasItem() }.map { SkyBlockItemUtil.metadata(it.item) }
         if (metadata.none { AccessoryHelperLogic.isActiveSearch(it.displayName, it.lore) }) {
-            val items = metadata.mapNotNull(::owned)
+            val items = metadata.mapNotNull(AccessoryHelperLogic::owned)
             profiles.writable?.let { it.update(it.current.filterKeys { number -> number <= page.pages } + (page.page to items)) }
             bagPages = saved to page.pages
         }
@@ -130,7 +117,7 @@ internal object AccessoryHelper : Feature(
         val key = listOf(index, itemMeta, snapshot.snapshotVersion, pages, show.value, maxSuggestions.value, totalPages, shownPower)
         if (key == summaryKey) return
         summaryKey = key
-        val data = accessories(index)
+        val data = AccessoryHelperLogic.catalog(index)
         val owned = pages.values.flatten()
         val summary = AccessoryHelperLogic.summary(data.accessories, owned, data.families,
             { id -> EconomyPrices.buyCost(snapshot, id) }, maxSuggestions.value.toInt())
@@ -147,15 +134,6 @@ internal object AccessoryHelper : Feature(
             missingRecombs = emptySet()
             panel = panelLines(magicalPower, pages.keys, totalPages, "missing") { addMissing(summary) }
         }
-    }
-
-    private fun accessories(index: NeuRepoIndex): AccessoryData {
-        accessoryCache?.takeIf { it.first === index }?.let { return it.second }
-        val accessories = AccessoryHelperLogic.accessories(index.items.values, index.misc.ignoredTalismans)
-        val upgrades = AccessoryHelperLogic.upgrades(index.misc.talismanUpgrades, index.recipes, accessories)
-        val value = AccessoryData(accessories, AccessoryHelperLogic.families(upgrades), AccessoryHelperLogic.tierRanks(upgrades))
-        accessoryCache = index to value
-        return value
     }
 
     private fun panelLines(
@@ -210,7 +188,7 @@ internal object AccessoryHelper : Feature(
         if (slotIssues.isNotEmpty() || missingRecombs.isNotEmpty()) {
             for (slot in event.screen.chestSlots()) {
                 if (!slot.isActive || !slot.hasItem()) continue
-                val owned = owned(SkyBlockItemUtil.metadata(slot.item)) ?: continue
+                val owned = AccessoryHelperLogic.owned(SkyBlockItemUtil.metadata(slot.item)) ?: continue
                 val color = when (slotIssues[owned]) {
                     AccessoryHelperLogic.SlotIssue.DUPLICATE -> DUPLICATE_COLOR
                     AccessoryHelperLogic.SlotIssue.SUPERSEDED -> SUPERSEDED_COLOR

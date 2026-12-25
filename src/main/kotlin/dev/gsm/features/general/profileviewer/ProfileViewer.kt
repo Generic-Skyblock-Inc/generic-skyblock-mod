@@ -22,6 +22,7 @@ import dev.gsm.core.net.HypixelKey
 import dev.gsm.core.net.MojangProfile
 import dev.gsm.core.net.SkyBlockProfiles
 import dev.gsm.core.net.then
+import dev.gsm.core.repo.HypixelSkills
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.economy.ItemValueRules
@@ -115,6 +116,10 @@ internal object ProfileViewer : Feature(
             cached != null -> ProfileLoad.Ready(cached)
             else -> ProfileLoad.Loading(name)
         }
+        NeuRepo.networthPrices.refreshIfDue()
+        NeuRepo.averageListings.refreshIfDue()
+        NeuRepo.hypixelItemUpgrades.refreshIfDue()
+        NeuRepo.hypixelSkills.refreshIfDue()
         val screen = ProfileViewerScreen(
             initial,
             GsmMod.prices::currentSnapshot,
@@ -124,6 +129,8 @@ internal object ProfileViewer : Feature(
             recent,
             { target -> open(target, forceRefresh = false) },
             { target -> open(target, forceRefresh = true) },
+            ::networthCatalog,
+            NeuRepo.hypixelSkills::value,
         )
         client.gui.setScreen(screen)
         cached?.let { remember(client, it.player) }
@@ -151,6 +158,11 @@ internal object ProfileViewer : Feature(
                 request.cancel()
             }
         }
+    }
+
+    private fun networthCatalog(): NetworthCatalog? {
+        val prices = NeuRepo.networthPrices.value ?: return null
+        return NeuRepo.hypixelItemUpgrades.value?.let { NetworthCatalog(prices, it, NeuRepo.averageListings.value) }
     }
 
     private fun remember(client: Minecraft, player: MojangProfile) {
@@ -210,24 +222,36 @@ internal object ProfileLoader {
             failure.reason != "closed"
 }
 
-internal class ProfileViewCache(private val rules: () -> ItemValueRules) {
+internal class ProfileViewCache(
+    private val catalog: () -> NetworthCatalog? = { null },
+    private val skills: () -> HypixelSkills? = { null },
+    private val rules: () -> ItemValueRules,
+) {
     private val views = HashMap<String, ProfileView>()
     private var priceSnapshot: PriceService.Snapshot? = null
     private var repository: NeuRepoIndex? = null
     private var texturepackRemover: TexturepackRemover.Items? = null
+    private var networthCatalog: NetworthCatalog? = null
+    private var skillLevels: HypixelSkills? = null
 
     fun clear() = views.clear()
 
     fun get(data: ProfileData, collections: List<CollectionDefinition>, prices: PriceService.Snapshot, repo: NeuRepoIndex?): ProfileView {
         val vanilla = TexturepackRemover.current()
-        if (prices !== priceSnapshot || repo !== repository || vanilla !== texturepackRemover) {
+        val networth = catalog()
+        val levels = skills()
+        if (prices !== priceSnapshot || repo !== repository || vanilla !== texturepackRemover ||
+            networth != networthCatalog || levels !== skillLevels
+        ) {
             priceSnapshot = prices
             repository = repo
             texturepackRemover = vanilla
+            networthCatalog = networth
+            skillLevels = levels
             clear()
         }
         return views.getOrPut(data.profileId) {
-            ProfileViews.build(data, collections, repo, ProfileNetworth(MarketPrices(prices), repo, rules()))
+            ProfileViews.build(data, collections, repo, ProfileNetworth(MarketPrices(prices), repo, rules(), networth?.withListings(prices)), levels)
         }
     }
 }

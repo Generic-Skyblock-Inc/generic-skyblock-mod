@@ -2,6 +2,7 @@ package dev.gsm.features.general.profileviewer
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gsm.core.data.PriceService
+import dev.gsm.core.repo.HypixelSkills
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.economy.ItemValueRules
 import dev.gsm.ui.screen.GsmSkijaScreen
@@ -31,6 +32,10 @@ internal enum class ProfilePage(val label: String) {
     INVENTORY("Inventory"),
     PETS("Pets"),
     NETWORTH("Networth"),
+    LOADOUTS("Loadouts"),
+    MINING("Mining"),
+    GARDEN("Garden"),
+    RIFT("Rift"),
     RECENT("Recent"),
 }
 
@@ -43,6 +48,8 @@ internal class ProfileViewerScreen(
     private val recent: RecentProfiles,
     private val lookup: (String) -> Unit,
     private val refresh: (String) -> Unit,
+    catalog: () -> NetworthCatalog? = { null },
+    skills: () -> HypixelSkills? = { null },
 ) : GsmSkijaScreen("Profile Viewer", null) {
     constructor(
         load: ProfileLoad,
@@ -73,7 +80,7 @@ internal class ProfileViewerScreen(
             nameError = null
         }
 
-    private val views = ProfileViewCache(rules)
+    private val views = ProfileViewCache(catalog, skills, rules)
     private val playerModel = ProfilePlayerModel()
     private val overlay = ProfileOverlayQueue()
     private val searchInput = UiTextInput(load.name)
@@ -299,7 +306,7 @@ internal class ProfileViewerScreen(
         y += 10f
 
         val navAvailable = (sidebar.bottom - pad - y).coerceAtLeast(0f)
-        val navRowH = minOf(36f, ((navAvailable - (ProfilePage.entries.size - 1) * 4f) / ProfilePage.entries.size).coerceAtLeast(24f))
+        val navRowH = minOf(36f, ((navAvailable - (ProfilePage.entries.size - 1) * NAV_GAP) / ProfilePage.entries.size).coerceAtLeast(24f))
         for ((index, entry) in ProfilePage.entries.withIndex()) {
             val navEnabled = view != null || entry == ProfilePage.RECENT
             val row = UiRect(x, y, innerW, navRowH)
@@ -323,9 +330,9 @@ internal class ProfileViewerScreen(
                 else -> UiTheme.secondary
             }
             draw.text(entry.label, iconBox.right + 8f, row.cy, textColor, 13f, maxWidth = (row.right - iconBox.right - 26f).coerceAtLeast(0f), strong = selected)
-            draw.textRight("${index + 1}", row.right - 9f, row.cy, if (selected) UiTheme.accent else ColorUtil.withAlpha(UiTheme.muted, 0x80), 10.5f, mono = true)
+            if (index < NUMBER_KEYS) draw.textRight("${index + 1}", row.right - 9f, row.cy, if (selected) UiTheme.accent else ColorUtil.withAlpha(UiTheme.muted, 0x80), 10.5f, mono = true)
             if (navEnabled) hits += HitTarget(row) { selectPage(entry) }
-            y += navRowH + 4f
+            y += navRowH + NAV_GAP
         }
     }
 
@@ -376,7 +383,7 @@ internal class ProfileViewerScreen(
 
         val titleLeft = header.x + pad
         val titleRight = searchBox.x - 14f
-        val summary = if (editingOverview) "click a card to show or hide it" else view?.let { ProfilePages.summary(page, it, repo) }.orEmpty()
+        val summary = if (editingOverview) "click a card to show or hide it" else view?.let { ProfilePages.summary(page, it) }.orEmpty()
         MenuCards.title(draw, page.label, summary, titleLeft, cy, titleRight)
     }
 
@@ -468,6 +475,10 @@ internal class ProfileViewerScreen(
                         ProfilePage.INVENTORY -> ProfilePages.drawInventory(ctx)
                         ProfilePage.PETS -> ProfilePages.drawPets(ctx)
                         ProfilePage.NETWORTH -> ProfilePages.drawNetworth(ctx)
+                        ProfilePage.LOADOUTS -> ProfileLoadoutPage.draw(ctx)
+                        ProfilePage.MINING -> ProfileMiningPage.draw(ctx)
+                        ProfilePage.GARDEN -> ProfileGardenPage.draw(ctx)
+                        ProfilePage.RIFT -> ProfileRiftPage.draw(ctx)
                         ProfilePage.RECENT -> 0f
                     }
                 }
@@ -682,7 +693,7 @@ internal class ProfileViewerScreen(
         }
         if (load is ProfileLoad.Ready) {
             when (key) {
-                in InputConstants.KEY_1 until InputConstants.KEY_1 + ProfilePage.entries.size -> {
+                in InputConstants.KEY_1 until InputConstants.KEY_1 + NUMBER_KEYS -> {
                     selectPage(ProfilePage.entries[key - InputConstants.KEY_1])
                 }
                 InputConstants.KEY_TAB -> {
@@ -806,6 +817,8 @@ internal class ProfileViewerScreen(
         const val FRAME_HEIGHT = 532f
         const val HEADER_HEIGHT = 48f
         const val SIDEBAR_WIDTH = 188f
+        const val NAV_GAP = 2f
+        const val NUMBER_KEYS = 9
         const val MAX_NAME_LENGTH = 16
     }
 }

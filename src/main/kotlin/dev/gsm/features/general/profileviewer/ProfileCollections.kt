@@ -8,7 +8,7 @@ import kotlinx.serialization.json.doubleOrNull
 
 internal data class CollectionDefinition(val id: String, val name: String, val category: String, val tierAmounts: List<Long>)
 
-internal data class CollectionProgress(val definition: CollectionDefinition, val amount: Long) {
+internal data class CollectionProgress(val definition: CollectionDefinition, val amount: Long, val atLeast: Boolean = false) {
     val tier: Int get() = definition.tierAmounts.count { it <= amount }
     val maxTier: Int get() = definition.tierAmounts.size
     val maxed: Boolean get() = maxTier > 0 && tier >= maxTier
@@ -35,11 +35,18 @@ internal object ProfileCollections {
         }
     }
 
-    fun categories(definitions: List<CollectionDefinition>, amounts: Map<String, Long>): List<CollectionCategory> =
+    fun categories(
+        definitions: List<CollectionDefinition>, amounts: Map<String, Long>, unlockedTiers: Map<String, Int> = emptyMap(),
+    ): List<CollectionCategory> =
         definitions.groupBy { it.category }.map { (category, entries) ->
             CollectionCategory(
                 ProfileText.titleCase(category),
-                entries.map { CollectionProgress(it, amounts[it.id] ?: 0) }.sortedByDescending { it.amount },
+                entries.map { progress(it, amounts[it.id] ?: 0, unlockedTiers[it.id] ?: 0) }.sortedByDescending { it.amount },
             )
         }
+
+    private fun progress(definition: CollectionDefinition, amount: Long, unlockedTier: Int): CollectionProgress {
+        val unlockedAmount = definition.tierAmounts.take(unlockedTier.coerceAtLeast(0)).lastOrNull() ?: 0
+        return CollectionProgress(definition, maxOf(amount, unlockedAmount), atLeast = unlockedAmount > amount)
+    }
 }

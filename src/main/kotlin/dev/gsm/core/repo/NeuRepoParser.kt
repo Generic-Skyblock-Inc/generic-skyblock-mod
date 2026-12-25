@@ -357,6 +357,7 @@ internal object NeuRepoParser {
             extraLevels = custom.filter { (_, value) -> value.number("type") == 1.0 }
                 .associate { (type, value) -> type to value.longList("pet_levels") },
             maxLevels = custom.mapNotNull { (type, value) -> value.number("max_level")?.toInt()?.let { type to it } }.toMap(),
+            customOffsets = custom.associate { (type, value) -> type to value.intMap("rarity_offset") }.filterValues { it.isNotEmpty() },
         )
     }
 

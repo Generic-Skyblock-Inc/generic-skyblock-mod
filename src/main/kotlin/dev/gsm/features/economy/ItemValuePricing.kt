@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 internal interface ItemPrices {
     fun price(id: String): Double?
     fun isBazaarItem(id: String): Boolean
+    fun sellPrice(id: String): Double? = null
 }
 
 internal fun ItemPrices.basePrice(priceId: String): Double? =
@@ -22,6 +23,8 @@ internal class MarketPrices(private val snapshot: PriceService.Snapshot) : ItemP
     }
 
     override fun isBazaarItem(id: String): Boolean = id in snapshot.bazaar
+
+    override fun sellPrice(id: String): Double? = snapshot.bazaarSellQuote(id)
 
     private fun quote(id: String): Double? = EconomyPrices.buyCost(snapshot, id)
 }

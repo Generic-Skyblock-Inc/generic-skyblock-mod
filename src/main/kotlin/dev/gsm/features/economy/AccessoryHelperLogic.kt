@@ -2,6 +2,8 @@ package dev.gsm.features.economy
 
 import dev.gsm.core.repo.NeuItem
 import dev.gsm.core.repo.NeuRecipe
+import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.core.skyblock.SkyBlockRarity
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
@@ -12,6 +14,8 @@ internal object AccessoryHelperLogic {
     data class Owned(val id: String, val rarity: String, val recombobulated: Boolean? = null)
 
     data class Accessory(val id: String, val name: String, val rarity: String, val soulbound: Boolean)
+
+    class Catalog(val accessories: List<Accessory>, val families: Map<String, String>, val ranks: Map<String, Int>)
 
     data class Candidate(val accessory: Accessory, val gain: Int, val price: Double) {
         val coinsPerPower: Double get() = price / gain
@@ -33,6 +37,20 @@ internal object AccessoryHelperLogic {
     private val rarityLine = Regex("(VERY SPECIAL|UNCOMMON|COMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL) (?:DUNGEON )?(?:ACCESSORY|HATCESSORY)")
 
     private val shownPowerLine = Regex("Accessory Power: ([\\d,]+)")
+
+    private var catalogCache: Pair<NeuRepoIndex, Catalog>? = null
+
+    fun catalog(index: NeuRepoIndex): Catalog {
+        catalogCache?.takeIf { it.first === index }?.let { return it.second }
+        val accessories = accessories(index.items.values, index.misc.ignoredTalismans)
+        val upgrades = upgrades(index.misc.talismanUpgrades, index.recipes, accessories)
+        return Catalog(accessories, families(upgrades), tierRanks(upgrades)).also { catalogCache = index to it }
+    }
+
+    fun owned(item: SkyBlockItemUtil.Metadata): Owned? {
+        val id = item.id ?: return null
+        return accessoryRarity(item.lore)?.let { Owned(id, it, item.recombobulated) }
+    }
 
     data class BagPage(val page: Int, val pages: Int)
 
@@ -110,7 +128,9 @@ internal object AccessoryHelperLogic {
     }
 
     private fun familyOf(id: String, families: Map<String, String>): String =
-        if (id.startsWith("${ABICASE}_")) ABICASE else families[id] ?: id
+        if (isAbicase(id)) ABICASE else families[id] ?: id
+
+    fun isAbicase(id: String): Boolean = id == ABICASE || id.startsWith("${ABICASE}_")
 
     fun tierRanks(upgrades: Map<String, List<String>>): Map<String, Int> {
         val ranks = HashMap<String, Int>()
@@ -167,15 +187,14 @@ internal object AccessoryHelperLogic {
         }
         .sortedWith(compareBy({ -it.gain }, { it.page }))
 
+    fun familyPower(owned: Collection<Owned>, families: Map<String, String>): Map<String, Int> =
+        owned.groupingBy { familyOf(it.id, families) }.fold(0) { best, accessory -> maxOf(best, magicalPower(accessory.id, accessory.rarity)) }
+
     fun summary(
         all: List<Accessory>, owned: Collection<Owned>, families: Map<String, String>, price: (String) -> Double?, limit: Int,
     ): Summary {
         fun family(id: String) = familyOf(id, families)
-        val best = HashMap<String, Int>()
-        for (accessory in owned) {
-            val key = family(accessory.id)
-            best[key] = maxOf(best[key] ?: 0, magicalPower(accessory.id, accessory.rarity))
-        }
+        val best = familyPower(owned, families)
         val ownedIds = owned.mapTo(HashSet()) { it.id }
         val candidates = all.mapNotNull { accessory ->
             if (accessory.soulbound || accessory.id in ownedIds) return@mapNotNull null
