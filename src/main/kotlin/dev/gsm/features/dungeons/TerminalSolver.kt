@@ -250,9 +250,18 @@ internal object TerminalSolver : Feature(
         val solver = terminalFor(screen) ?: return
         val index = customGuiLayout(type, screen.width, screen.height).slotAt(click.x, click.y) ?: return
         val slot = screen.chestSlots().getOrNull(index)?.takeIf { it.isActive && (it.hasItem() || solver.hasItem(it.index)) } ?: return
-        if (screen.menu !== Minecraft.getInstance().player?.containerMenu) return
-        if (type == TerminalType.RUBIX && click.button == OverlayButton.RIGHT) {
+        clickTerminal(screen, type, slot, click.button)
+    }
+
+    fun clickTerminal(screen: AbstractContainerScreen<*>, type: TerminalType, slot: Slot, button: OverlayButton) {
+        val menu = screen.menu
+        if (menu !== Minecraft.getInstance().player?.containerMenu) return
+        if (type == TerminalType.RUBIX && button == OverlayButton.RIGHT) {
+            val item = slot.item.copy()
+            val carried = menu.carried.copy()
             ContainerOverlays.clickSlot(screen, slot.index, OverlayButton.RIGHT)
+            slot.set(item)
+            menu.carried = carried
         } else {
             ContainerOverlays.middleClickSlot(screen, slot.index)
         }
@@ -295,7 +304,7 @@ internal object TerminalSolver : Feature(
         openGuardState.release()
     }
 
-    private fun terminalTypeFor(screen: AbstractContainerScreen<*>): TerminalType? {
+    fun terminalTypeFor(screen: AbstractContainerScreen<*>): TerminalType? {
         val menu = screen.menu as? ChestMenu ?: return null
         val type = TerminalType.fromTitle(screen.title.string) ?: return null
         return type.takeIf { it.matchesWindow(menu.rowCount, menu.slots.size, screen.chestSlots().size) }

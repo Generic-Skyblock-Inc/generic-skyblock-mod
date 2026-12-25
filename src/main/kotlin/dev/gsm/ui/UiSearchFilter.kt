@@ -102,6 +102,7 @@ internal object UiSearchFilter {
         "floor_boss_solvers" to listOf("f7", "m7", "goldor", "necron", "storm", "maxor", "livid", "sadan", "terracotta"),
         "king_relics" to listOf("m7", "relics", "p5"),
         "terminal_solvers" to listOf("f7", "m7", "p3", "terms", "terminals"),
+        "terminal_middle_click" to listOf("f7", "m7", "p3", "terms", "terminals"),
         "terminal_progress_hud" to listOf("f7", "m7", "p3", "terms", "terminals"),
         "terminal_times" to listOf("f7", "m7", "p3", "terms", "melody"),
         "device_solvers" to listOf("f7", "m7", "p3", "simon says", "ss", "arrow align"),
