@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.suggestion.Suggestions
 import dev.gsm.GeneratedGsmRegistry
 import dev.gsm.GsmMod
@@ -293,7 +294,9 @@ object GsmCommands {
 
     private fun shortcutCommand(name: String, shortcut: ShortcutRegistry.Shortcut): LiteralArgumentBuilder<FabricClientCommandSource> {
         val command = literal(name, "runs /${shortcut.command}").requires { GsmMod.skyBlock.onHypixel && Shortcuts.allows(name) }
-        if (name != "pt") return command.executes { context -> sendShortcut(context, shortcut.command) }
+        if (name != "pt") return command
+            .executes { context -> sendShortcut(context, shortcut.command) }
+            .then(argument("args", StringArgumentType.greedyString()).executes { passToServer() })
         return command.then(argument("player", StringArgumentType.word())
             .suggests { _, builder -> SharedSuggestionProvider.suggest(ArgumentSuggestions.onlinePlayers(), builder) }
             .executes { context ->
@@ -302,6 +305,9 @@ object GsmCommands {
                 else commandError(context, "enter a valid player name")
             })
     }
+
+    private fun passToServer(): Nothing =
+        throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create()
 
     private fun sendShortcut(context: CommandContext<FabricClientCommandSource>, command: String): Int =
         if (ShortcutRegistry.sendServerCommand(command)) 1 else commandError(context, "couldnt run shortcut")
