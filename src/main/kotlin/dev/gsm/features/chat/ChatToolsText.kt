@@ -19,14 +19,17 @@ internal class StyledLine private constructor(private val chars: StringBuilder, 
 
     fun replace(range: IntRange, replacement: String) {
         val style = styles[range.first]
-        chars.replace(range.first, range.last + 1, replacement)
+        val newChars = StringBuilder()
+        val newStyles = mutableListOf<Style>()
+        appendLegacy(replacement, style, newChars, newStyles)
+        chars.replace(range.first, range.last + 1, newChars.toString())
         styles.subList(range.first, range.last + 1).clear()
-        styles.addAll(range.first, List(replacement.length) { style })
+        styles.addAll(range.first, newStyles)
     }
 
-    fun toComponent(): Component = slice(chars.indices)
+    fun toComponent(): MutableComponent = slice(chars.indices)
 
-    fun slice(range: IntRange): Component {
+    fun slice(range: IntRange): MutableComponent {
         val root = Component.empty()
         var start = range.first
         while (start <= range.last) {

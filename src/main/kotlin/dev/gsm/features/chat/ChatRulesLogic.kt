@@ -173,7 +173,7 @@ internal class ChatAlerts {
     }
 }
 
-internal data class Mention(val sender: String, val snippet: String, val ranges: List<IntRange>)
+internal data class Mention(val sender: String, val snippet: String, val ranges: List<IntRange>, val fromOthers: Boolean = true)
 
 internal class MentionMatcher {
     private var playerName = ""
@@ -183,16 +183,20 @@ internal class MentionMatcher {
 
     fun match(line: String, ownName: String, matchName: Boolean, wordText: String): Mention? {
         val clean = stripFormatting(line)
-        val chat = playerChat.find(clean) ?: return null
-        val sender = chat.groupValues[1]
-        if (sender.equals(ownName, ignoreCase = true)) return null
-        val body = chat.groups[2] ?: return null
+        val chat = playerChat.find(clean)
+        val sender = chat?.groupValues?.get(1).orEmpty()
+        val body = chat?.groups?.get(2)
+        val text = body?.value ?: clean
         val ranges = buildList {
-            if (matchName) nameRegex(ownName)?.findAll(body.value)?.forEach { add(it.range) }
-            wordRegex(wordText)?.findAll(body.value)?.forEach { add(it.range) }
+            if (matchName && body != null) nameRegex(ownName)?.findAll(text)?.forEach { add(it.range) }
+            wordRegex(wordText)?.findAll(text)?.forEach { add(it.range) }
         }.sortedBy { it.first }
         if (ranges.isEmpty()) return null
-        return Mention(sender, snippet(body.value, ranges.first().first), ranges.map { it.shift(body.range.first) })
+        val offset = body?.range?.first ?: 0
+        return Mention(
+            sender, snippet(text, ranges.first().first), ranges.map { it.shift(offset) },
+            fromOthers = body != null && !sender.equals(ownName, ignoreCase = true),
+        )
     }
 
     private fun nameRegex(ownName: String): Regex? {

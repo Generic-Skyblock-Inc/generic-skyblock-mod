@@ -1,6 +1,7 @@
 package dev.gsm.mixin;
 
 import dev.gsm.features.chat.ChatRules;
+import dev.gsm.util.DrawnText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSink;
 import net.minecraft.util.StringDecomposer;
@@ -19,6 +20,6 @@ abstract class TextReplacerMixin {
     private static String gsm$replaceText(
         String string, String original, int offset, Style currentStyle, Style resetStyle, FormattedCharSink output
     ) {
-        return offset == 0 ? ChatRules.replaceDrawnText(string) : string;
+        return DrawnText.canReplace(offset) ? ChatRules.replaceDrawnText(string) : string;
     }
 }

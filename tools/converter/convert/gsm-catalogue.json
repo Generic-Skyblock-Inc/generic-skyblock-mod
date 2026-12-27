@@ -1074,7 +1074,7 @@
         },
         {
             "id": "chat_name_menu",
-            "name": "Chat Name Menu",
+            "name": "Chat Name Actions",
             "description": "right click a name in chat for player actions",
             "category": "CHAT",
             "defaultEnabled": false,

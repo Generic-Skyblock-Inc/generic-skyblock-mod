@@ -145,7 +145,7 @@ internal object CustomScoreboard : Feature(
 
     private data class RenderKey(
         val rows: List<ScoreboardRow>, val frame: ScoreboardFrame, val appearance: Appearance,
-        val font: Font, val style: HudStyle, val language: Language,
+        val font: Font, val style: HudStyle, val language: Language, val configRevision: Long,
     )
 
     private val logger = LoggerFactory.getLogger("GSM Custom Scoreboard")
@@ -356,7 +356,7 @@ internal object CustomScoreboard : Feature(
             ScoreboardAlign.entries.first { it.label == lineAlign.value },
         )
         val appearance = Appearance(backgroundColor.value.takeIf { background.value }, outlineColor.value.takeIf { outline.value })
-        val key = RenderKey(rows, frame, appearance, client.font, style, Language.getInstance())
+        val key = RenderKey(rows, frame, appearance, client.font, style, Language.getInstance(), GsmMod.features.configRevision)
         if (key == renderKey) return renderContent
         val font = client.font
         val layout = ScoreboardLayout.layout(rows, frame) {

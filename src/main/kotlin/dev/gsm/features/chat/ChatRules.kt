@@ -14,8 +14,11 @@ import dev.gsm.util.ClientFeedback
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.FormattedText
+import net.minecraft.network.chat.Style
 import net.minecraft.sounds.SoundEvents
 import java.util.Collections
+import java.util.Optional
 import java.util.regex.PatternSyntaxException
 
 @GsmFeature
@@ -93,8 +96,10 @@ internal object ChatRules : Feature(
         if (!enabled || !mentions.value || !ownName.value && words.value.isBlank()) return emptyList()
         val name = Minecraft.getInstance().player?.gameProfile?.name ?: return emptyList()
         val mention = matcher.match(clean, name, ownName.value, words.value) ?: return emptyList()
-        val outputs = ChatRulesLogic.MentionOutputs(mentionSound.value, mentionPopup.value)
-        alerts.shown(clean, mention, outputs)?.let(::give)
+        if (mention.fromOthers) {
+            val outputs = ChatRulesLogic.MentionOutputs(mentionSound.value, mentionPopup.value)
+            alerts.shown(clean, mention, outputs)?.let(::give)
+        }
         return if (highlight.value) mention.ranges else emptyList()
     }
 
@@ -118,6 +123,21 @@ internal object ChatRules : Feature(
     fun replaceDrawnText(text: String): String {
         if (!enabled || !replaceText.value || text.isEmpty()) return text
         return TextReplacerLogic.replace(text, replacements())
+    }
+
+    @JvmStatic
+    fun replacedLine(message: Component): Component {
+        if (!enabled || !replaceText.value) return message
+        var changed = false
+        val replaced = Component.empty()
+        message.visit(FormattedText.StyledContentConsumer<Unit> { style, content ->
+            val once = replaceDrawnText(content)
+            val shown = if (replaceDrawnText(once) == once) once else content
+            changed = changed || shown != content
+            replaced.append(Component.literal(shown).setStyle(style))
+            Optional.empty()
+        }, Style.EMPTY)
+        return if (changed) replaced else message
     }
 
     private fun give(alert: ChatRulesLogic.Alert) {

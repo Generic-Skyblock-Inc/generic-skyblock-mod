@@ -1,5 +1,6 @@
 package dev.gsm.ui.skija
 
+import dev.gsm.features.general.StreamerMode
 import io.github.humbleui.skija.Canvas
 import io.github.humbleui.skija.Data
 import io.github.humbleui.skija.Font
@@ -150,7 +151,7 @@ object SkijaFonts : AutoCloseable {
         }
 
     internal fun prepare(text: String, size: Float, mono: Boolean = false, strong: Boolean = false): PreparedLabel =
-        prepare(text, FontKey(size, mono, strong))
+        prepare(StreamerMode.replace(text), FontKey(size, mono, strong))
 
     private fun prepare(text: String, key: FontKey): PreparedLabel {
         if (text.length > MAX_CACHED_TEXT_LENGTH) return prepareUncached(text, key)
