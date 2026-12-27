@@ -143,7 +143,7 @@ internal class RescueRoutes private constructor(private val routes: Map<Faction,
 }
 
 internal class RescueMission {
-    enum class Event { START, CAUGHT, STOP }
+    enum class Event { START, CAUGHT, STOP, COMPLETED }
 
     var tier: String? = null
         private set
@@ -157,26 +157,31 @@ internal class RescueMission {
 
     fun routeKey(sVariant: String): String? = tier?.let { if (it == "S") "S$sVariant" else it }
 
-    fun onChat(raw: String): Event? = when (stripFormatting(raw).trim()) {
-        AGENT_START -> Event.START
-        CAUGHT -> Event.CAUGHT
-        TIMEOUT, AFRAID, RAN_AWAY -> Event.STOP
-        else -> null
-    }
-
     fun reset() {
         tier = null
     }
 
-    private companion object {
-        const val MENU_TITLE = "Rescue"
-        const val AGENT_START = "[NPC] Undercover Agent: Here's what you need to do."
-        const val CAUGHT = "The guards captured you and threw you out."
-        const val TIMEOUT = "You took too long and the agents found someone else."
-        const val AFRAID = "[NPC] Undercover Agent: It's too dangerous for you?"
-        const val RAN_AWAY = "You left the area and failed your rescue mission."
-        val tierLine = Regex("""(\S) Rescue Mission""")
-        val tierLetters = mapOf("Ⓢ" to "S", "Ⓐ" to "A", "Ⓑ" to "B", "Ⓒ" to "C", "Ⓓ" to "D")
+    companion object {
+        private const val MENU_TITLE = "Rescue"
+        private const val AGENT_START = "[NPC] Undercover Agent: Here's what you need to do."
+        private const val CAUGHT = "The guards captured you and threw you out."
+        private const val TIMEOUT = "You took too long and the agents found someone else."
+        private const val AFRAID = "[NPC] Undercover Agent: It's too dangerous for you?"
+        private const val RAN_AWAY = "You left the area and failed your rescue mission."
+        private const val COMPLETED = "You completed your rescue quest!"
+        private val tierLine = Regex("""(\S) Rescue Mission""")
+        private val tierLetters = mapOf("Ⓢ" to "S", "Ⓐ" to "A", "Ⓑ" to "B", "Ⓒ" to "C", "Ⓓ" to "D")
+
+        fun parseChat(raw: String): Event? {
+            val line = stripFormatting(raw).trim()
+            return when {
+                line == AGENT_START -> Event.START
+                line == CAUGHT -> Event.CAUGHT
+                line == TIMEOUT || line == AFRAID || line == RAN_AWAY -> Event.STOP
+                line.startsWith(COMPLETED) -> Event.COMPLETED
+                else -> null
+            }
+        }
     }
 }
 

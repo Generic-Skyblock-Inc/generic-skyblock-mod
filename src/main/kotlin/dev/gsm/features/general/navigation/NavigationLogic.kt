@@ -27,7 +27,6 @@ internal sealed interface NavMatch {
 
 internal object NavigationLogic {
     const val TARGET_REACHED_DISTANCE_SQ = 9.0
-    const val ON_PATH_MAX_DISTANCE_SQ = 49.0
     const val MAX_CHOICES = 8
 
     private val npcSuffix = Regex("""\s*\(npc\)\s*$""", RegexOption.IGNORE_CASE)

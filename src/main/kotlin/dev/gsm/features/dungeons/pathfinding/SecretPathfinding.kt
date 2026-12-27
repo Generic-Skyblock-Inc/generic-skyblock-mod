@@ -12,7 +12,19 @@ import dev.gsm.features.dungeons.DungeonState
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretRoom
 import dev.gsm.features.dungeons.SecretWaypoints
 import dev.gsm.features.dungeons.routes.SecretRoutes
-import dev.gsm.util.WorldRenderUtil
+import dev.gsm.features.general.navigation.GraphVec
+import dev.gsm.features.general.navigation.LevelWalkProbe
+import dev.gsm.features.general.navigation.MovementProfile
+import dev.gsm.features.general.navigation.PathRenderer
+import dev.gsm.features.general.navigation.Resume
+import dev.gsm.features.general.navigation.WalkCell
+import dev.gsm.features.general.navigation.WalkFinder
+import dev.gsm.features.general.navigation.WalkLine
+import dev.gsm.features.general.navigation.WalkMove
+import dev.gsm.features.general.navigation.WalkProbe
+import dev.gsm.features.general.navigation.WalkShaper
+import dev.gsm.features.general.navigation.WalkTrail
+import dev.gsm.features.general.navigation.toGraphVec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,8 +56,8 @@ internal object SecretPathfinding : Feature(
     private const val SECRET_REACH = 3.5
     private const val STICKY_RADIUS_SQ = 4.0
     private const val SWITCH_MARGIN = 4.0
-    private const val PATH_LIFT = 0.1
-    private const val LOW_FLOOR_HEIGHT = 0.5
+    private const val STRAY_DISTANCE = 1.5
+    private const val CHECK_TICKS = 2L
 
     private data class SearchKey(val grid: WalkGrid, val start: GridPos, val target: GridPos)
 
@@ -60,8 +72,8 @@ internal object SecretPathfinding : Feature(
     private var search: Job? = null
     private var generation = 0
 
-    @Volatile
-    private var path = emptyList<Vec3>()
+    private var probe: LevelWalkProbe? = null
+    private var shown: PathRenderer? = null
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
@@ -86,6 +98,7 @@ internal object SecretPathfinding : Feature(
         capture = null
         refreshAt = 0L
         target = null
+        probe = null
     }
 
     private fun clearSearch() {
@@ -94,7 +107,7 @@ internal object SecretPathfinding : Feature(
         search?.cancel()
         search = null
         lastSearch = null
-        path = emptyList()
+        shown = null
     }
 
     private fun update(level: ClientLevel, player: LocalPlayer) {
@@ -105,13 +118,17 @@ internal object SecretPathfinding : Feature(
         val goalCell = GridPos(floor(secret.x).toInt(), floor(secret.y).toInt(), floor(secret.z).toInt())
         if (lastSearch?.target != goalCell) clearSearch()
         target = secret
+        val walk = probe?.takeIf { it.level === level } ?: LevelWalkProbe(level).also { probe = it }
+        val trail = shown?.trail
+        if (tick % CHECK_TICKS == 0L) trail?.check(walk.also { it.refresh() })
         val needed = neededBounds(level, room, player.blockY, floor(secret.y).toInt())
         val current = refreshGrid(level, needed) ?: return clearSearch()
         val start = WalkPathfinder.findStart(current, player.blockX, player.blockY, player.blockZ) ?: return clearSearch()
         val key = SearchKey(current, start, goalCell)
         if (key == lastSearch || search?.isActive == true) return
+        if (trail != null && current === lastSearch?.grid && trail.strayed < STRAY_DISTANCE && !trail.blocked) return
         lastSearch = key
-        launchSearch(current, start, WalkTarget(secret.x, secret.y, secret.z, SECRET_REACH))
+        launchSearch(current, start, WalkTarget(secret.x, secret.y, secret.z, SECRET_REACH), walk)
     }
 
     private fun chooseTarget(from: Vec3, candidates: List<Vec3>): Vec3? {
@@ -145,32 +162,45 @@ internal object SecretPathfinding : Feature(
         return captured
     }
 
-    private fun launchSearch(grid: WalkGrid, start: GridPos, goal: WalkTarget) {
+    private fun launchSearch(grid: WalkGrid, start: GridPos, goal: WalkTarget, walk: WalkProbe) {
         val searchGeneration = generation
         val client = Minecraft.getInstance()
         search = worker.launch {
-            val points = WalkPathfinder.find(grid, start, goal, MAX_EXPANDED) { ensureActive() }
-                ?.let { renderPoints(grid, it) }.orEmpty()
+            val found = WalkPathfinder.find(grid, start, goal, MAX_EXPANDED) { ensureActive() }
             client.execute {
-                if (searchGeneration == generation) path = points
+                if (searchGeneration == generation) show(found?.let { shapeWalk(it, walk) }, goal)
             }
         }
     }
 
-    private fun renderPoints(grid: WalkGrid, found: WalkPath): List<Vec3> = found.corners().map { node ->
-        val floorHeight = if (grid[node.x, node.y, node.z] == BlockKind.LOW_FLOOR) LOW_FLOOR_HEIGHT else 0.0
-        Vec3(node.x + 0.5, node.y + floorHeight + PATH_LIFT, node.z + 0.5)
+    private fun show(line: WalkLine?, goal: WalkTarget) {
+        val trail = shown?.trail
+        shown = when {
+            line == null || line.size < 2 -> null
+            trail == null -> PathRenderer(WalkTrail(line), GraphVec(goal.x, goal.y, goal.z))
+            else -> shown.also { trail.show(line, keepProgress = false) }
+        }
+    }
+
+    internal fun shapeWalk(found: WalkPath, walk: WalkProbe): WalkLine {
+        val cells = found.nodes.mapIndexed { index, node ->
+            val before = found.nodes.getOrNull(index - 1)
+            val climbs = before != null && before.x == node.x && before.z == node.z
+            WalkCell(node.x, node.y, node.z, if (climbs) WalkMove.CLIMB else WalkMove.WALK)
+        }
+        val finder = WalkFinder(walk, MovementProfile.DEFAULT).also { it.startSearch(0) }
+        return WalkLine(WalkShaper(finder).shape(Resume(cells)).points)
     }
 
     private fun render(event: WorldRenderEvent) {
         if (run != DungeonState.run || DungeonState.runFinished || DungeonState.progress?.bossEntered != false) return
-        val shown = path
-        if (shown.size < 2) return
-        val color = ARGB.opaque(pathColor.value)
-        val width = lineWidth.value.toFloat()
-        WorldRenderUtil.drawGizmos(event.context) {
-            WorldRenderUtil.emitPolyline(this, shown, color, width)
-        }
+        val current = shown ?: return
+        val walk = probe ?: return
+        val player = Minecraft.getInstance().player ?: return
+        val feet = player.getPosition(event.tickDelta).toGraphVec()
+        val eye = player.getEyePosition(event.tickDelta).toGraphVec()
+        current.follow(feet, eye, eye, startFromEye = false, walk, System.nanoTime())
+        current.renderLine(event.context, eye, ARGB.opaque(pathColor.value), lineWidth.value.toFloat(), PathRenderer.MAX_DISTANCE)
     }
 
     internal fun close() = worker.cancel()

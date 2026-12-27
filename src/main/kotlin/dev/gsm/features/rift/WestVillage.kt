@@ -54,7 +54,7 @@ internal object WestVillage : Feature(
     private var storedProgress: MutableMap<String, RiftProgress>? = null
     private var profile: String? = null
     private var nearestTerminal: KloonTerminal? = null
-    private var race: ParkourRoute? = null
+    private var race: ParkourGuide? = null
     private var ticks = 0
 
     @Volatile
@@ -111,7 +111,7 @@ internal object WestVillage : Feature(
         vermin.onChat(message)
         when (RiftRace.event(message)) {
             RiftRace.Event.START -> race = raceRoute.value?.takeIf { guntherRace.value }?.let {
-                ParkourRoute(it, RACE_DETECTION_RANGE, inOrder = true)
+                Minecraft.getInstance().level?.let { level -> ParkourGuide(level, ParkourRoute(it, RACE_DETECTION_RANGE, inOrder = true)) }
             }
             RiftRace.Event.END -> race = null
             null -> Unit
@@ -122,12 +122,12 @@ internal object WestVillage : Feature(
     private fun tick(client: Minecraft) {
         if (client.level == null) return
         val player = client.player ?: return
-        if (ticks++ % SCAN_INTERVAL != 0) return
-        hackingMarks = readKloonMenu(client.gui.screen(), player.x, player.y, player.z)
         race?.let { route ->
-            route.update(player.x, player.y, player.z)
+            route.update(player)
             if (route.finished || !guntherRace.value) race = null
         }
+        if (ticks++ % SCAN_INTERVAL != 0) return
+        hackingMarks = readKloonMenu(client.gui.screen(), player.x, player.y, player.z)
         updateTerminals(player)
     }
 

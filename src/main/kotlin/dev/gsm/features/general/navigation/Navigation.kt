@@ -20,23 +20,8 @@ import dev.gsm.util.nowMs
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
-import net.minecraft.client.multiplayer.ClientLevel
-import net.minecraft.client.player.LocalPlayer
-import net.minecraft.core.BlockPos
-import net.minecraft.core.Direction
-import net.minecraft.tags.BlockTags
 import net.minecraft.tags.FluidTags
 import net.minecraft.util.ARGB
-import net.minecraft.world.effect.MobEffects
-import net.minecraft.world.entity.ai.attributes.Attributes
-import net.minecraft.world.level.ClipContext
-import net.minecraft.world.level.EmptyBlockGetter
-import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.level.chunk.LevelChunk
-import net.minecraft.world.level.chunk.status.ChunkStatus
-import net.minecraft.world.phys.HitResult
-import java.util.IdentityHashMap
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -59,10 +44,9 @@ internal object Navigation : Feature(
         var target: GraphVec,
         var goalNode: IslandGraphNode?,
         val allowRerouting: Boolean,
-        var routePoints: List<GraphVec>,
-        var hardBreaks: BooleanArray,
-        var lastTightenPos: GraphVec,
-        var lastProfile: MovementProfile,
+        val probe: WalkProbe,
+        var profile: MovementProfile,
+        var guide: WalkGuide,
         var renderer: PathRenderer,
     )
 
@@ -73,59 +57,6 @@ internal object Navigation : Feature(
         data class Query(override val island: SkyBlockIsland, val query: String, override val expiresAt: Long) : PendingNavigation
         data class Target(override val island: SkyBlockIsland, val target: NavTarget, override val expiresAt: Long) : PendingNavigation
         data class Coordinates(override val island: SkyBlockIsland, val label: String, val position: GraphVec, override val expiresAt: Long) : PendingNavigation
-    }
-
-    private class ClientLevelWalkProbe(
-        private val level: ClientLevel,
-        private val player: LocalPlayer,
-    ) : WalkProbe {
-        private var lastChunkX = Int.MIN_VALUE
-        private var lastChunkZ = Int.MIN_VALUE
-        private var lastChunk: LevelChunk? = null
-
-        override fun cell(x: Int, y: Int, z: Int): CellKind {
-            if (y < level.minY || y > level.maxY) return CellKind.SOLID
-            val cx = x shr 4
-            val cz = z shr 4
-            val chunk = if (cx == lastChunkX && cz == lastChunkZ) {
-                lastChunk
-            } else {
-                lastChunkX = cx
-                lastChunkZ = cz
-                level.chunkSource.getChunk(cx, cz, ChunkStatus.FULL, false).also { lastChunk = it }
-            } ?: return CellKind.UNLOADED
-            val section = chunk.getSection(chunk.getSectionIndex(y))
-            if (section.hasOnlyAir()) return CellKind.OPEN
-            return classifyBlockState(section.getBlockState(x and 15, y and 15, z and 15))
-        }
-
-        override fun canSee(from: GraphVec, to: GraphVec): Boolean {
-            if (from.distanceSq(to) > MAX_VIEW_DISTANCE_SQ) return false
-            val hit = level.clip(ClipContext(from.toVec3(), to.toVec3(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player))
-            return hit.type == HitResult.Type.MISS
-        }
-    }
-
-    private val hazardBlocks = setOf(
-        Blocks.MAGMA_BLOCK, Blocks.CACTUS, Blocks.COBWEB, Blocks.SWEET_BERRY_BUSH, Blocks.POWDER_SNOW, Blocks.WITHER_ROSE,
-    )
-    private val stateCache = IdentityHashMap<BlockState, CellKind>()
-
-    private fun classifyBlockState(state: BlockState): CellKind = stateCache.getOrPut(state) {
-        if (state.fluidState.`is`(FluidTags.LAVA) || state.`is`(BlockTags.FIRE) || state.block in hazardBlocks) {
-            return@getOrPut CellKind.HAZARD
-        }
-        if (state.`is`(BlockTags.CLIMBABLE)) return@getOrPut CellKind.CLIMB
-        val shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
-        if (shape.isEmpty) {
-            return@getOrPut if (state.fluidState.`is`(FluidTags.WATER)) CellKind.WATER else CellKind.OPEN
-        }
-        val top = shape.max(Direction.Axis.Y)
-        when {
-            top <= LOW_FLOOR_TOP -> CellKind.LOW_SOLID
-            top <= FULL_TOP -> CellKind.SOLID
-            else -> CellKind.TALL_SOLID
-        }
     }
 
     @Volatile
@@ -346,26 +277,24 @@ internal object Navigation : Feature(
         playerPos: GraphVec,
     ) {
         val client = Minecraft.getInstance()
-        val probe = walkProbe(client)
-        val profile = movementProfile(client.player)
+        val probe = client.level?.let(::LevelWalkProbe) ?: NoOpWalkProbe
+        val profile = client.player?.let(::movementProfile) ?: MovementProfile.DEFAULT
         val planned = RouteOptimizer.planRoute(graph, playerPos, target, explicitGoals, probe, profile, checkWarps = true)
         val effectiveTarget = if (allowRerouting && planned.goalNode != null) planned.goalNode.position else target
-        val renderer = PathRenderer(planned.points, effectiveTarget, planned.hardBreaks) { isWater(client, it) }
-        renderer.updateNearSegment(playerPos, { canBeSeen(client, it) }, { isWater(client, it) })
+        val guide = WalkGuide(probe, profile, playerPos, planned.stops, planned.breaks, active?.guide?.trail)
         active = ActiveNavigation(
             island = island,
             label = label,
             target = effectiveTarget,
             goalNode = planned.goalNode,
             allowRerouting = allowRerouting,
-            routePoints = planned.points,
-            hardBreaks = planned.hardBreaks,
-            lastTightenPos = playerPos,
-            lastProfile = profile,
-            renderer = renderer,
+            probe = probe,
+            profile = profile,
+            guide = guide,
+            renderer = PathRenderer(guide.trail, effectiveTarget),
         )
         closestNodeIdx = graph?.nearestIndex(playerPos) ?: -1
-        val dist = renderer.remainingDistance.roundToInt()
+        val dist = guide.trail.remaining.roundToInt()
         ClientFeedback.sendClickable("navigating to $label (${dist}m), click to stop", "/gsm nav stop")
         planned.warpSuggestion?.let { warp ->
             ClientFeedback.sendClickable("faster via ${warp.command} (${warp.remainingDistance.roundToInt()}m)", warp.command)
@@ -431,86 +360,58 @@ internal object Navigation : Feature(
         if (ticks++ % UPDATE_INTERVAL_TICKS != 0) return
 
         val profile = movementProfile(player)
-        val profileChanged = profile.maxJumpBlocks != current.lastProfile.maxJumpBlocks ||
-            profile.canClearFence != current.lastProfile.canClearFence
+        val profileChanged = profile.maxJumpBlocks != current.profile.maxJumpBlocks || profile.canClearFence != current.profile.canClearFence
         val graph = IslandGraphs.graph(island)
-        if (graph != null) {
-            val newClosestIdx = graph.nearestIndex(playerPos)
-            val nodeChanged = newClosestIdx >= 0 && newClosestIdx != closestNodeIdx
-            if (nodeChanged || profileChanged) {
-                val offPath = current.renderer.nearestPathDistanceSq(playerPos) > NavigationLogic.ON_PATH_MAX_DISTANCE_SQ
-                if (newClosestIdx >= 0) closestNodeIdx = newClosestIdx
-                var goalChanged = false
-                val explicitGoals = if (current.allowRerouting) {
-                    val candidates = graph.sameNpcNodes(current.label)
-                    if (candidates.size > 1 && newClosestIdx >= 0) {
-                        val better = IslandGraphPathfinder.shortestPathToAny(graph, graph.nodeAt(newClosestIdx), candidates)?.goal
-                        if (better != null && better != current.goalNode) {
-                            current.goalNode = better
-                            goalChanged = true
-                        }
-                    }
-                    candidates.ifEmpty { listOfNotNull(current.goalNode) }
-                } else {
-                    listOfNotNull(current.goalNode)
-                }
-                if (offPath || goalChanged || profileChanged) {
-                    val nextTarget = if (goalChanged) current.goalNode?.position ?: current.target else current.target
-                    current.target = nextTarget
-                    val planned = RouteOptimizer.planRoute(graph, playerPos, nextTarget, explicitGoals, walkProbe(client), profile, checkWarps = false)
-                    current.goalNode = planned.goalNode ?: current.goalNode
-                    current.routePoints = planned.points
-                    current.hardBreaks = planned.hardBreaks
-                    current.lastTightenPos = playerPos
-                    current.lastProfile = profile
-                    current.renderer = PathRenderer(planned.points, nextTarget, planned.hardBreaks) { isWater(client, it) }
-                }
-            }
-        } else if (profileChanged) {
-            current.lastProfile = profile
-            val planned = RouteOptimizer.planRoute(null, playerPos, current.target, emptyList(), walkProbe(client), profile, checkWarps = false)
-            current.routePoints = planned.points
-            current.hardBreaks = planned.hardBreaks
-            current.lastTightenPos = playerPos
-            current.renderer = PathRenderer(planned.points, current.target, planned.hardBreaks) { isWater(client, it) }
-        }
-
-        if (current.routePoints.size >= 3 && playerPos.distanceSq(current.lastTightenPos) > RE_TIGHTEN_MOVE_SQ) {
-            current.lastTightenPos = playerPos
-            val startWp = current.renderer.currentWaypointIndex()
-            val (tightPts, tightBreaks) = RouteOptimizer.tightenHorizon(
-                current.routePoints, current.hardBreaks, walkProbe(client), profile, startWp, TIGHTEN_WINDOW_NODES,
-            )
-            if (tightPts.size < current.routePoints.size) {
-                current.routePoints = tightPts
-                current.hardBreaks = tightBreaks
-                current.renderer = PathRenderer(tightPts, current.target, tightBreaks) { isWater(client, it) }
+        val closest = graph?.nearestIndex(playerPos) ?: -1
+        val nodeChanged = closest >= 0 && closest != closestNodeIdx
+        if (nodeChanged) closestNodeIdx = closest
+        if (nodeChanged || profileChanged) {
+            val goalChanged = graph != null && current.allowRerouting && switchGoal(current, graph, closest)
+            if (goalChanged || profileChanged || current.guide.rejoined || current.guide.trail.strayed > REPLAN_DISTANCE) {
+                replan(current, graph, playerPos, profile, keepShorter = !goalChanged && !profileChanged)
             }
         }
+        current.guide.update(player.position().toGraphVec(), player.hasFooting)
+        current.renderer.findWaterSurfaces(player.eyePosition.toGraphVec(), current.probe)
+    }
 
-        current.renderer.updateNearSegment(playerPos, { canBeSeen(client, it) }, { isWater(client, it) })
+    private fun switchGoal(current: ActiveNavigation, graph: IslandGraph, closest: Int): Boolean {
+        val candidates = graph.sameNpcNodes(current.label)
+        if (candidates.size < 2 || closest < 0) return false
+        val better = IslandGraphPathfinder.shortestPathToAny(graph, graph.nodeAt(closest), candidates)?.goal ?: return false
+        if (better == current.goalNode) return false
+        current.goalNode = better
+        current.target = better.position
+        return true
+    }
+
+    private fun replan(current: ActiveNavigation, graph: IslandGraph?, playerPos: GraphVec, profile: MovementProfile, keepShorter: Boolean) {
+        val goals = if (graph != null && current.allowRerouting) graph.sameNpcNodes(current.label) else emptyList()
+        val planned = RouteOptimizer.planRoute(
+            graph, playerPos, current.target, goals.ifEmpty { listOfNotNull(current.goalNode) }, current.probe, profile, checkWarps = false,
+        )
+        if (keepShorter && planned.estimatedDistance > current.guide.trail.remaining - WORTH_SWITCHING) return
+        current.goalNode = planned.goalNode ?: current.goalNode
+        current.profile = profile
+        current.guide = WalkGuide(current.probe, profile, playerPos, planned.stops, planned.breaks, current.guide.trail)
+        current.renderer = PathRenderer(current.guide.trail, current.target)
     }
 
     private fun render(event: WorldRenderEvent) {
         val current = active ?: return
         val client = Minecraft.getInstance()
         val player = client.player ?: return
-        val eye = player.getEyePosition(event.tickDelta)
-        val look = player.getViewVector(event.tickDelta)
-        val underwater = player.isEyeInFluid(FluidTags.WATER)
+        val eye = player.getEyePosition(event.tickDelta).toGraphVec()
+        val look = player.getViewVector(event.tickDelta).toGraphVec()
+        val feet = player.getPosition(event.tickDelta).toGraphVec()
+        current.renderer.follow(feet, eye, look, startFromEye.value, current.probe, System.nanoTime())
         current.renderer.render(
             context = event.context,
-            eyeX = eye.x,
-            eyeY = eye.y,
-            eyeZ = eye.z,
-            lookX = look.x,
-            lookY = look.y,
-            lookZ = look.z,
-            playerEyeHeight = player.eyeHeight.toDouble(),
+            eye = eye,
             colorArgb = ARGB.opaque(pathColor.value),
             label = if (showTargetLabel.value) current.label else null,
             startFromEye = startFromEye.value,
-            isUnderwater = underwater,
+            underwater = player.isEyeInFluid(FluidTags.WATER),
             throughWalls = throughWalls.value,
             lineWidth = lineWidth.value.toFloat(),
         )
@@ -534,46 +435,13 @@ internal object Navigation : Feature(
         ticks = 0
     }
 
-    private fun movementProfile(player: LocalPlayer?): MovementProfile {
-        if (player == null) return MovementProfile.DEFAULT
-        val jumpStrength = player.getAttributeValue(Attributes.JUMP_STRENGTH)
-        val jumpBoost = player.getEffect(MobEffects.JUMP_BOOST)?.amplifier
-        return MovementProfile.fromJumpBoost(jumpStrength, jumpBoost)
-    }
-
-    private fun walkProbe(client: Minecraft): WalkProbe {
-        val level = client.level ?: return NoOpWalkProbe
-        val player = client.player ?: return NoOpWalkProbe
-        return ClientLevelWalkProbe(level, player)
-    }
-
     private fun playerBlockPos(x: Double, eyeY: Double, z: Double): GraphVec =
         GraphVec(floor(x), floor(eyeY), floor(z))
-
-    private fun canBeSeen(client: Minecraft, point: GraphVec): Boolean {
-        val level = client.level ?: return true
-        val player = client.player ?: return true
-        val eye = player.eyePosition
-        val target = point.toVec3()
-        if (eye.distanceToSqr(target) > MAX_VIEW_DISTANCE_SQ) return false
-        val hit = level.clip(ClipContext(eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player))
-        return hit.type == HitResult.Type.MISS
-    }
-
-    private fun isWater(client: Minecraft, point: GraphVec): Boolean {
-        val level = client.level ?: return false
-        val blockPos = BlockPos.containing(point.x, point.y, point.z)
-        if (!level.isLoaded(blockPos)) return false
-        return level.getFluidState(blockPos).`is`(FluidTags.WATER)
-    }
 
     private const val DEFAULT_COLOR = 0x55FFFF
     private const val UPDATE_INTERVAL_TICKS = 2
     private const val LOADING_TIMEOUT_MS = 15_000L
     private const val CROSS_ISLAND_TIMEOUT_MS = 120_000L
-    private const val MAX_VIEW_DISTANCE_SQ = 150.0 * 150.0
-    private const val RE_TIGHTEN_MOVE_SQ = 16.0 * 16.0
-    private const val TIGHTEN_WINDOW_NODES = 12
-    private const val LOW_FLOOR_TOP = 0.5625
-    private const val FULL_TOP = 1.05
+    private const val REPLAN_DISTANCE = 7.0
+    private const val WORTH_SWITCHING = 4.0
 }
