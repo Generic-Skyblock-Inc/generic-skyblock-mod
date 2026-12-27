@@ -128,6 +128,7 @@ internal object UiSearchFilter {
         "item_protection" to listOf("evolving", "aging", "jyrre", "truffle", "discrite", "moby duck", "rosewater", "moldy bread"),
         "item_badges" to listOf("tuning", "power stone", "thaumaturgy", "essence shop", "garden upgrades"),
         "equipment_slots" to listOf("eq", "necklace", "cloak", "belt", "gloves", "bracelet"),
+        "rancher_presets" to listOf("ranchers boots", "speed cap", "farming speed"),
         "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat", "break prediction", "ping"),
         "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
         "leave_confirm" to listOf("disconnect"),
