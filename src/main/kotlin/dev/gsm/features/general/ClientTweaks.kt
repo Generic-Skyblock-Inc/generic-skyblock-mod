@@ -12,6 +12,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.render.SmoothTeleport
+import dev.gsm.features.render.TeleportKind
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.client.CameraType
 import net.minecraft.client.Minecraft
@@ -73,6 +74,18 @@ internal object ClientTweaks : Feature(
     private val arrowFix = group(ITEMS) { toggle("arrow_fix", "No Shortbow Pullback") }
     private val smoothTeleport = group(ITEMS) { toggle("smooth_teleport", "Smooth Teleport") }
     private val glideTime = group(ITEMS) { slider("glide_time", "Glide Time (ms)", 100.0, 25.0..300.0, smoothTeleport::value) }
+    private val predictTeleports = group(ITEMS) {
+        toggle("predict_teleports", "Predict Teleports", visibleWhen = smoothTeleport::value)
+            .describedAs("moves the camera before the server answers")
+    }
+    private val predictedKinds = group(ITEMS) {
+        multiSelect("predicted_teleports", "Predicted Teleports", TeleportKind.entries.map(TeleportKind::label),
+            TeleportKind.entries.mapTo(LinkedHashSet(), TeleportKind::label), ::predictionShown)
+    }
+    private val maxExtraLag = group(ITEMS) {
+        slider("max_extra_lag", "Max Extra Lag (ms)", 100.0, 0.0..500.0, ::predictionShown)
+            .describedAs("goes back if the teleport is later than your ping plus this")
+    }
 
     private val shortbowCache = MapMaker().weakKeys().makeMap<CustomData, Boolean>()
     private var appliedRevision = -1L
@@ -145,6 +158,12 @@ internal object ClientTweaks : Feature(
     }
 
     fun smoothTeleports(): Boolean = enabled && smoothTeleport.value
+
+    fun predicts(kind: TeleportKind): Boolean = smoothTeleports() && predictTeleports.value && kind.label in predictedKinds.value
+
+    fun maxExtraLagMs(): Long = maxExtraLag.value.toLong()
+
+    private fun predictionShown(): Boolean = smoothTeleport.value && predictTeleports.value
 
     fun glideTimeMs(): Long = glideTime.value.toLong()
 

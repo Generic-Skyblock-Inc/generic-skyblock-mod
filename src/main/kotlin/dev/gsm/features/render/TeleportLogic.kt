@@ -1,10 +1,16 @@
 package dev.gsm.features.render
 
+import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.max
 
-internal enum class TeleportKind {
-    INSTANT_TRANSMISSION, ETHER_TRANSMISSION, SINRECALL_TRANSMISSION, WITHER_IMPACT, WEIRD_TRANSMISSION,
+internal enum class TeleportKind(val label: String, val abilityName: String) {
+    INSTANT_TRANSMISSION("AOTE and AOTV", "Instant Transmission"),
+    ETHER_TRANSMISSION("Etherwarp", "Ether Transmission"),
+    SINRECALL_TRANSMISSION("Sinseeker Scythe", "Sinrecall Transmission"),
+    WITHER_IMPACT("Wither Impact", "Wither Impact"),
+    WEIRD_TRANSMISSION("Aspect of the Leech", "Weird Transmission"),
 }
 
 internal data class TeleportAbility(val kind: TeleportKind, val range: Int)
@@ -62,6 +68,8 @@ internal object TeleportLogic {
     private val witherImpactItems = setOf("NECRON_BLADE", "ASTRAEA", "HYPERION", "SCYLLA", "VALKYRIE")
     private val witherImpactScrolls = setOf("IMPLOSION_SCROLL", "SHADOW_WARP_SCROLL", "WITHER_SHIELD_SCROLL")
     private val leechRanges = mapOf("ASPECT_OF_THE_LEECH_1" to 3, "ASPECT_OF_THE_LEECH_2" to 4, "ASPECT_OF_THE_LEECH_3" to 5)
+    private val manaCostLine = Regex("""^Mana Cost: ([\d,]+)""")
+    private const val ETHERWARP_LIFT = 0.05
     private const val INSTANT_RANGE = 8
     private const val ETHER_RANGE = 57
     private const val SINRECALL_RANGE = 4
@@ -102,9 +110,16 @@ internal object TeleportLogic {
 
     fun straightLine(
         x: Double, y: Double, z: Double, dx: Double, dy: Double, dz: Double, range: Int, blocks: TeleportBlocks,
-    ): BlockTarget? {
+    ): BlockTarget? = straightCast(x, y, z, dx, dy, dz, range, blocks)?.floor
+
+    private class StraightCast(val steps: Int, val floor: BlockTarget)
+
+    private fun straightCast(
+        x: Double, y: Double, z: Double, dx: Double, dy: Double, dz: Double, range: Int, blocks: TeleportBlocks,
+    ): StraightCast? {
         fun open(bx: Int, by: Int, bz: Int) = blocks.transmissionPassable(bx, by, bz)
         var eyeBlock: BlockTarget? = null
+        var steps = 0
         for (step in 0..range) {
             val bx = floor(x + dx * step).toInt()
             val by = floor(y + dy * step).toInt()
@@ -112,10 +127,35 @@ internal object TeleportLogic {
             val blocked = !open(bx, by, bz) || (step > 0 && !open(bx, by + 1, bz))
             if (blocked) break
             eyeBlock = BlockTarget(bx, by, bz)
+            steps = step
         }
         val landed = eyeBlock ?: return null
         val feetY = if (open(landed.x, landed.y - 1, landed.z)) landed.y - 1 else landed.y
-        return BlockTarget(landed.x, feetY - 1, landed.z)
+        return StraightCast(steps, BlockTarget(landed.x, feetY - 1, landed.z))
+    }
+
+    fun landingFeet(ability: TeleportAbility, eye: Vec3, eyeHeight: Double, look: Vec3, blocks: TeleportBlocks): Vec3? {
+        if (ability.kind == TeleportKind.ETHER_TRANSMISSION) {
+            val target = etherwarp(eye.x, eye.y, eye.z, look.x, look.y, look.z, ability.range, blocks)?.takeIf { it.valid } ?: return null
+            val block = target.block
+            val top = block.y + blocks.standHeight(block.x, block.y, block.z)
+            return Vec3(block.x + 0.5, top + ETHERWARP_LIFT, block.z + 0.5)
+        }
+        val cast = straightCast(eye.x, eye.y, eye.z, look.x, look.y, look.z, ability.range, blocks) ?: return null
+        val freeY = eye.y + look.y * cast.steps - eyeHeight
+        val onFloor = !blocks.transmissionPassable(cast.floor.x, cast.floor.y, cast.floor.z)
+        val feetY = if (onFloor) max(freeY, cast.floor.y + 1.0) else freeY
+        return Vec3(cast.floor.x + 0.5, feetY, cast.floor.z + 0.5)
+    }
+
+    fun manaCost(lore: List<String>, kind: TeleportKind): Int? {
+        val header = lore.indexOfFirst { "Ability: ${kind.abilityName}" in it }
+        if (header < 0) return null
+        for (line in lore.drop(header + 1)) {
+            if ("Ability: " in line) return null
+            manaCostLine.find(line)?.let { return it.groupValues[1].replace(",", "").toIntOrNull() }
+        }
+        return null
     }
 
     fun etherwarp(

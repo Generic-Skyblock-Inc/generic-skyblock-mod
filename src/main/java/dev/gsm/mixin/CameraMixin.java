@@ -44,7 +44,7 @@ abstract class CameraMixin {
     private void gsm$smoothTeleport(float partialTick, CallbackInfo callback) {
         if (isDetached() || entity() != Minecraft.getInstance().player) return;
         Vec3 position = position();
-        Vec3 smoothed = SmoothTeleport.cameraOffset(position);
+        Vec3 smoothed = SmoothTeleport.cameraPosition(position);
         if (smoothed != position) setPosition(smoothed);
     }
 }

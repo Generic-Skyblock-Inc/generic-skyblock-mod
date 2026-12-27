@@ -121,6 +121,7 @@ internal object UiSearchFilter {
         "custom_wardrobe" to listOf("wd", "wardrobe"),
         "wardrobe_keybinds" to listOf("wd", "wardrobe"),
         "mineshaft" to listOf("shaft", "corpse", "vanguard", "umber", "tungsten", "lapis"),
+        "client_tweaks" to listOf("aotv", "aote", "etherwarp", "predictive"),
         "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat"),
         "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
         "leave_confirm" to listOf("disconnect"),

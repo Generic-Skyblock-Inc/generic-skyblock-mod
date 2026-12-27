@@ -39,6 +39,7 @@ import dev.gsm.features.general.configimport.pathEndsWith
 import dev.gsm.features.general.configimport.pick
 import dev.gsm.features.general.configimport.versionText
 import dev.gsm.features.inventory.QuickNavMigration
+import dev.gsm.features.render.TeleportKind
 import dev.gsm.features.render.WaypointGroup
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -907,6 +908,13 @@ internal object SkyblockerSource : ConfigSource {
             add(r("uiAndVisuals.smoothAOTE.$k", "client_tweaks", Converters.ifTrue(true)))
             add(joined("uiAndVisuals.smoothAOTE.$k", "client_tweaks.smooth_teleport"))
         }
+        add(r("uiAndVisuals.smoothAOTE.predictive", "client_tweaks.predict_teleports"))
+        add(r("uiAndVisuals.smoothAOTE.maximumAddedLag", "client_tweaks.max_extra_lag", Converters.num))
+        for ((k, kind) in listOf(
+            "enableWeirdTransmission" to TeleportKind.WEIRD_TRANSMISSION, "enableInstantTransmission" to TeleportKind.INSTANT_TRANSMISSION,
+            "enableEtherTransmission" to TeleportKind.ETHER_TRANSMISSION, "enableSinrecallTransmission" to TeleportKind.SINRECALL_TRANSMISSION,
+            "enableWitherImpact" to TeleportKind.WITHER_IMPACT,
+        )) add(joined("uiAndVisuals.smoothAOTE.$k", "client_tweaks.predicted_teleports[${kind.label}]"))
         add(r("uiAndVisuals.searchOverlay.enableBazaar", "search_overlay"))
         add(r("uiAndVisuals.searchOverlay.enableAuctionHouse", "search_overlay"))
         add(r("uiAndVisuals.searchOverlay.enableBazaar", "search_overlay.bazaar"))

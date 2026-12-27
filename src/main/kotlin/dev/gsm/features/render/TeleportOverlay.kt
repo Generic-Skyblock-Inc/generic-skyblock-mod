@@ -97,6 +97,8 @@ internal object TeleportOverlay : Feature(
         GsmMod.events.subscribe<WorldChangeEvent> { etherwarpUseWindow.clear() }
     }
 
+    fun aimEyeHeight(sneaking: Boolean): Double = TeleportLogic.eyeHeight(sneaking, legacySneakHeight.value)
+
     private fun playCustomSound() {
         val player = Minecraft.getInstance().player ?: return
         val parsed = Identifier.tryParse(soundId.value.trim())
@@ -147,9 +149,9 @@ internal object TeleportOverlay : Feature(
             TeleportKind.WEIRD_TRANSMISSION -> leech.value
         }
         if (!shown) return null
-        val feet = player.getPosition(tickDelta)
+        val feet = SmoothTeleport.predictedFeet(player) ?: player.getPosition(tickDelta)
         val look = player.getViewVector(tickDelta)
-        val eyeY = feet.y + TeleportLogic.eyeHeight(player.isCrouching, legacySneakHeight.value)
+        val eyeY = feet.y + aimEyeHeight(player.isCrouching)
         return TeleportLogic.target(
             ability, feet.x, eyeY, feet.z, look.x, look.y, look.z, TeleportItems.blocks(level),
         )
