@@ -7,7 +7,17 @@ import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
 internal object ItemBadgeLogic {
-    enum class Kind { PET_LEVEL, STARS, BOOK_INITIALS, BOOK_TIER, MINION_AND_CAKE, DRILL_FUEL, MENU_LEVEL }
+    enum class Kind {
+        PET_LEVEL,
+        STARS,
+        BOOK_INITIALS,
+        BOOK_TIER,
+        MINION_AND_CAKE,
+        DRILL_FUEL,
+        MENU_LEVEL,
+        ACCESSORY_MENU,
+        UPGRADE_MENUS,
+    }
 
     data class Badge(val text: String, val color: Int = WHITE)
 
@@ -15,37 +25,54 @@ internal object ItemBadgeLogic {
     data class SlotBadges(val primary: Badge?, val upgrade: Badge?)
 
     class Cache {
-        private data class Entry(val metadata: Metadata, val badges: SlotBadges)
+        private data class Entry(val metadata: Metadata, val inMenu: Boolean, val badges: SlotBadges)
 
         private var screen = WeakReference<Any>(null)
         private var settings = Settings(emptySet(), false)
+        private var rawTitle: String? = null
+        private var menu: MenuBadgeLogic.Menu? = null
         private val entries = mutableMapOf<Int, Entry>()
 
-        fun prepare(scope: Any, settings: Settings) {
+        fun prepare(scope: Any, settings: Settings, menuTitle: String? = null) {
             if (screen.get() !== scope) {
                 screen = WeakReference(scope)
+                rawTitle = null
+                menu = null
                 entries.clear()
             }
             if (this.settings != settings) {
                 this.settings = settings
                 entries.clear()
             }
+            if (rawTitle != menuTitle) {
+                rawTitle = menuTitle
+                menu = menuTitle?.let(MenuBadgeLogic::menu)
+                entries.clear()
+            }
         }
 
-        fun badges(slot: Int, item: Metadata): SlotBadges {
-            entries[slot]?.takeIf { it.metadata === item }?.let { return it.badges }
+        fun badges(slot: Int, item: Metadata, inMenu: Boolean = true): SlotBadges {
+            entries[slot]?.takeIf { it.metadata === item && it.inMenu == inMenu }?.let { return it.badges }
+            val activeMenu = if (inMenu) menu else null
             val badges = SlotBadges(
-                if (settings.kinds.isEmpty()) null else primaryBadge(item, settings.kinds),
+                if (settings.kinds.isEmpty()) null else primaryBadge(item, settings.kinds, activeMenu),
                 if (settings.showUpgrade) upgradeIndicator(item) else null,
             )
-            entries[slot] = Entry(item, badges)
+            entries[slot] = Entry(item, inMenu, badges)
             return badges
+        }
+
+        fun clear() {
+            screen = WeakReference(null)
+            rawTitle = null
+            menu = null
+            entries.clear()
         }
     }
 
-    private const val WHITE = 0xFFFFFFFF.toInt()
-    private const val GOLD = 0xFFFFAA00.toInt()
-    private const val GREEN = 0xFF55FF55.toInt()
+    internal const val WHITE = 0xFFFFFFFF.toInt()
+    internal const val GOLD = 0xFFFFAA00.toInt()
+    internal const val GREEN = 0xFF55FF55.toInt()
     private const val YELLOW = 0xFFFFFF55.toInt()
     private const val RED = 0xFFFF5555.toInt()
     private const val MASTER_STARS = "➊➋➌➍➎"
@@ -65,8 +92,14 @@ internal object ItemBadgeLogic {
     private const val MASTER_SKULL_PREFIX = "MASTER_SKULL_TIER_"
     private val namedKuudraTiers = mapOf("Basic" to "I", "Hot" to "II", "Burning" to "III", "Fiery" to "IV", "Infernal" to "V")
 
-    fun primaryBadge(item: Metadata, enabled: Set<Kind>): Badge? {
+    fun primaryBadge(item: Metadata, enabled: Set<Kind>, menuTitle: String? = null): Badge? =
+        primaryBadge(item, enabled, menuTitle?.let(MenuBadgeLogic::menu))
+
+    internal fun primaryBadge(item: Metadata, enabled: Set<Kind>, menu: MenuBadgeLogic.Menu?): Badge? {
         val name = cleanText(item.displayName)
+        if (menu != null && item.id == null) {
+            MenuBadgeLogic.badge(menu, item, name, enabled)?.let { return it }
+        }
         if (Kind.PET_LEVEL in enabled) petLevelBadge(name)?.let { return it }
         if (Kind.STARS in enabled) starBadge(item.stars, name)?.let { return it }
         if (Kind.BOOK_INITIALS in enabled) bookInitials(item, name)?.let { return Badge(it) }

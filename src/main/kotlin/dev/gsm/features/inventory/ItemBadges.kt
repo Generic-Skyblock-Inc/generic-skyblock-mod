@@ -13,6 +13,7 @@ import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 
 @GsmFeature
@@ -28,6 +29,8 @@ internal object ItemBadges : Feature(
         Kind.MINION_AND_CAKE to toggle("minion_and_cake", "Minion, Potion, Kuudra, Skull and Cake Tier", true),
         Kind.DRILL_FUEL to toggle("drill_fuel", "Drill Fuel", true),
         Kind.MENU_LEVEL to toggle("menu_level", "Skill and Collection Levels in Menus", true),
+        Kind.ACCESSORY_MENU to toggle("accessory_menu", "Tuning Points and Power Stones", true),
+        Kind.UPGRADE_MENUS to toggle("upgrade_menus", "Essence Shop and Garden Upgrades", true),
     )
     private val recombIndicator = toggle("recomb_indicator", "Upgrade Indicator")
     private val badgeScale = slider("badge_scale", "Badge Scale", 0.6, 0.45..0.85)
@@ -40,14 +43,19 @@ internal object ItemBadges : Feature(
         listen<HotbarSlotRenderEvent.After>(GsmMod.events, priority = -100, handler = ::renderHotbarSlot)
     }
 
+    override fun onDisable() {
+        containerCache.clear()
+        hotbarCache.clear()
+    }
+
     private fun render(event: ContainerRenderEvent) {
         if (!refreshSettings()) return
-        containerCache.prepare(event.screen, badgeSettings)
+        containerCache.prepare(event.screen, badgeSettings, event.screen.title.string)
         val scale = badgeScale.value.toFloat()
         for (slot in event.screen.menu.slots) {
             if (!slot.isActive || !slot.hasItem()) continue
             val stack = slot.item
-            val badges = containerCache.badges(slot.index, SkyBlockItemUtil.metadata(stack))
+            val badges = containerCache.badges(slot.index, SkyBlockItemUtil.metadata(stack), slot.container !is Inventory)
             drawBadges(event.graphics, slotScreenX(event.screen, slot), slotScreenY(event.screen, slot), stack, badges, scale)
         }
     }

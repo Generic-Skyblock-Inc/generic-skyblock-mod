@@ -126,6 +126,7 @@ internal object UiSearchFilter {
         "npc_prompt_confirm" to listOf("chatprompt", "yes", "npc", "confirm"),
         "reparty" to listOf("rp", "party", "disband", "reinvite"),
         "item_protection" to listOf("evolving", "aging", "jyrre", "truffle", "discrite", "moby duck", "rosewater", "moldy bread"),
+        "item_badges" to listOf("tuning", "power stone", "thaumaturgy", "essence shop", "garden upgrades"),
         "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat", "break prediction", "ping"),
         "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
         "leave_confirm" to listOf("disconnect"),
