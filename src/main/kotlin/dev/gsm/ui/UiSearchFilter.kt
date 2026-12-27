@@ -123,6 +123,7 @@ internal object UiSearchFilter {
         "mineshaft" to listOf("shaft", "corpse", "vanguard", "umber", "tungsten", "lapis"),
         "client_tweaks" to listOf("aotv", "aote", "etherwarp", "predictive"),
         "abiphone_helper" to listOf("redial", "bad signal", "mismyla", "royal pigeon", "commissions"),
+        "npc_prompt_confirm" to listOf("chatprompt", "yes", "npc", "confirm"),
         "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat", "break prediction", "ping"),
         "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
         "leave_confirm" to listOf("disconnect"),

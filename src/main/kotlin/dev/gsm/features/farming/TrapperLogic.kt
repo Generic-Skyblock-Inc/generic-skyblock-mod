@@ -1,5 +1,6 @@
 package dev.gsm.features.farming
 
+import dev.gsm.features.chat.NpcPromptConfirmLogic
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -67,7 +68,6 @@ internal object TrapperLogic {
 
     const val CALL_TREVOR_COMMAND = "/call trevor"
     const val COOLDOWN_MS = 20_000L
-    private const val PROMPT_COMMAND = "/chatprompt "
     private const val PROMPT_TEXT = "Click an option: [YES] - [NO]"
     private val questStarted = Regex("""^\[NPC] Trevor: You can find your (\w+) animal near the (.+)\.$""")
     private val height = Regex("""^The target is around (\d+) blocks (above|below), at a -?\d+ degrees angle!$""")
@@ -98,8 +98,7 @@ internal object TrapperLogic {
 
     fun isAcceptPrompt(message: String): Boolean = message.contains(PROMPT_TEXT)
 
-    fun acceptCommand(clickCommands: List<String>): String? =
-        clickCommands.firstOrNull { it.startsWith(PROMPT_COMMAND) && it.trimEnd().endsWith(" YES") }
+    fun acceptCommand(clickCommands: List<String>): String? = NpcPromptConfirmLogic.acceptCommand(clickCommands)
 
     fun isTrapperHealth(baseMaxHealth: Int): Boolean =
         baseMaxHealth in trapperHealths || (baseMaxHealth % 2 == 0 && baseMaxHealth / 2 in trapperHealths)
