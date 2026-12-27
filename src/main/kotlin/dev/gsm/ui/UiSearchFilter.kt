@@ -122,7 +122,7 @@ internal object UiSearchFilter {
         "wardrobe_keybinds" to listOf("wd", "wardrobe"),
         "mineshaft" to listOf("shaft", "corpse", "vanguard", "umber", "tungsten", "lapis"),
         "client_tweaks" to listOf("aotv", "aote", "etherwarp", "predictive"),
-        "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat"),
+        "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat", "break prediction", "ping"),
         "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
         "leave_confirm" to listOf("disconnect"),
         "stillgore_chateau" to listOf("vampire", "vamp", "effigies", "mania"),

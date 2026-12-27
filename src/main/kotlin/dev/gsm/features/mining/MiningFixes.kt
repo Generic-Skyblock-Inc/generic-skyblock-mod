@@ -24,9 +24,12 @@ internal object MiningQol : Feature(
         .describedAs("keeps break progress when your drill updates")
     private val gemstoneDesyncFix = toggle("gemstone_desync_fix", "Gemstone Desync Fix")
         .describedAs("fixes gemstone panes next to mined gems")
+    private val breakPrediction = toggle("break_prediction", "Break Prediction")
+        .describedAs("hides mined blocks when the server should break them")
 
     val breakResetFixOn: Boolean get() = enabled && breakResetFix.value
     val gemstoneDesyncFixOn: Boolean get() = enabled && gemstoneDesyncFix.value
+    val breakPredictionOn: Boolean get() = enabled && breakPrediction.value
 
     init {
         GsmMod.events.subscribe<SoundPlayCheck>(islandScope = setOf(SkyBlockIsland.CRYSTAL_HOLLOWS), enabledCheck = { enabled }) { check ->
@@ -35,6 +38,11 @@ internal object MiningQol : Feature(
             val heat = MiningSuiteLogic.heat(GsmMod.skyBlock.scoreboardLines)
             if (MiningSuiteLogic.isHighHeatPant(check.sound.identifier.toString(), heat, y)) check.cancel()
         }
+        BreakPrediction.register()
+    }
+
+    override fun onDisable() {
+        BreakPrediction.clear()
     }
 }
 
