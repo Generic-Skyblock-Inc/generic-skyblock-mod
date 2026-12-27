@@ -24,6 +24,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.inventory.Slot
+import org.joml.Vector2f
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
@@ -66,6 +67,7 @@ internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift cli
             if (event.screen !is InventoryScreen) return@listen
             val inventory = Minecraft.getInstance().player?.inventory ?: return@listen
             val bindings = store.bindings
+            drawArrow(event, inventory, bindings)
             if (bindings.isEmpty()) return@listen
             val color = boundColor.value or OPAQUE
             for (slot in event.screen.menu.slots) {
@@ -107,6 +109,30 @@ internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift cli
     override fun onDisable() {
         pending = null
     }
+
+    private fun drawArrow(event: ContainerRenderEvent, inventory: Inventory, bindings: Map<Int, Int>) {
+        val slots = event.screen.menu.slots
+        val hovered = (event.screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()
+        val hoveredIndex = hovered?.inventoryIndex(inventory)
+        val first = pending
+        if (first != null) {
+            if (hoveredIndex == first) return
+            val from = slots.firstOrNull { it.inventoryIndex(inventory) == first } ?: return
+            val target = hovered?.takeIf { hoveredIndex != null && SlotBindingLogic.pair(first, hoveredIndex) != null }
+            val arrow = if (target != null) SlotArrow.between(event.center(from), event.center(target))
+            else SlotArrow.toCursor(event.center(from), event.mouseX.toFloat(), event.mouseY.toFloat())
+            arrow?.draw(event.graphics, PENDING_COLOR)
+            return
+        }
+        if (hovered == null || hoveredIndex == null || !Minecraft.getInstance().hasShiftDown()) return
+        val swap = SlotBindingLogic.swapFor(hoveredIndex, bindings) ?: return
+        val partner = if (hoveredIndex == swap.inventory) swap.hotbar else swap.inventory
+        val target = slots.firstOrNull { it.inventoryIndex(inventory) == partner } ?: return
+        SlotArrow.between(event.center(hovered), event.center(target))?.draw(event.graphics, boundColor.value or OPAQUE)
+    }
+
+    private fun ContainerRenderEvent.center(slot: Slot) =
+        Vector2f(slotScreenX(screen, slot) + SLOT_CENTER, slotScreenY(screen, slot) + SLOT_CENTER)
 
     private fun handleKey(event: KeyPressEvent): Boolean {
         val client = Minecraft.getInstance()
@@ -182,6 +208,7 @@ internal object SlotBinding : Feature("slot_binding", "Slot Binding", "shift cli
     private const val PENDING_COLOR = 0xFFFFFFFF.toInt()
     private const val OPAQUE = 0xFF000000.toInt()
     private const val BADGE_SCALE = 0.65f
+    private const val SLOT_CENTER = 8f
     private const val STRONG_ALPHA = 0x60
     private const val FAINT_ALPHA = 0x24
 }

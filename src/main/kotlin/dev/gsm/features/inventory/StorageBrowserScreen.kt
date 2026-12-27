@@ -113,7 +113,9 @@ internal class StorageBrowserScreen : Screen(Component.literal("Saved Storage"))
     }
 
     private fun open(page: StoragePage) {
-        if (GsmMod.skyBlock.inSkyBlock && navigation.request(page, live = null, carrying = false, nowMs())) ClientFeedback.sendServerCommand(page.command)
+        if (!GsmMod.skyBlock.inSkyBlock || !navigation.request(page, live = null, carrying = false, nowMs())) return
+        InputTweaks.onMenuRequested()
+        ClientFeedback.sendServerCommand(page.command)
     }
 
     override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {

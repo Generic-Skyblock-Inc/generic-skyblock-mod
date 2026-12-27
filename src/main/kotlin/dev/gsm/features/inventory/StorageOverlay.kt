@@ -616,6 +616,7 @@ internal object StorageOverlay : Feature(
         val player = client.player ?: return
         val gameMode = client.gameMode ?: return
         if (!navigation.request(panel.page, live, !screen.menu.carried.isEmpty, nowMs())) return
+        InputTweaks.onMenuRequested()
         if (live != null) {
             ClientFeedback.sendServerCommand(panel.page.command)
             return

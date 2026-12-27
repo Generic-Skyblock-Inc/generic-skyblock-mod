@@ -6,6 +6,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.util.ContainerOverlays
 import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
 import java.util.Optional
@@ -20,6 +21,7 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen
 import net.minecraft.network.chat.Style
 import net.minecraft.network.chat.TextColor
 import net.minecraft.world.inventory.ContainerInput
+import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 
 @GsmFeature
@@ -53,11 +55,26 @@ internal object InputTweaks : Feature(
             if (screen !is AbstractContainerScreen<*>) return@register
             tooltip.reset()
             ScreenMouseEvents.allowMouseScroll(screen).register { _, _, _, _, vertical ->
-                !(enabled && scrollTooltips.value && tooltip.scroll(vertical, nowMs()))
+                !(enabled && scrollTooltips.value && tooltip.scroll(vertical, nowMs(), scrollsAnyTooltip(screen)))
             }
             ScreenMouseEvents.afterMouseScroll(screen).register { _, _, _, _, vertical, consumed ->
                 !consumed && enabled && pageScroll.value && scrollPage(screen, vertical)
             }
+        }
+    }
+
+    private fun scrollsAnyTooltip(screen: AbstractContainerScreen<*>): Boolean =
+        !ContainerOverlays.isCovered(screen) && (screen as AbstractContainerScreenAccess).`gsm$getHoveredSlot`()?.hasItem() == true &&
+            !(pageScroll.value && canTurnPage(screen))
+
+    private fun canTurnPage(screen: AbstractContainerScreen<*>): Boolean =
+        screen is ContainerScreen && GsmMod.skyBlock.inSkyBlock && PageButtons.isPagedMenu(screen.title.string) &&
+            PageDirection.entries.any { pageButton(screen, it) != null }
+
+    private fun pageButton(screen: AbstractContainerScreen<*>, direction: PageDirection): Slot? {
+        val inventory = Minecraft.getInstance().player?.inventory
+        return screen.menu.slots.firstOrNull {
+            it.isActive && it.container !== inventory && it.hasItem() && isPageButton(it.item, direction)
         }
     }
 
@@ -69,9 +86,7 @@ internal object InputTweaks : Feature(
         val gameMode = client.gameMode ?: return false
         val menu = screen.menu
         if (menu !== player.containerMenu || !menu.carried.isEmpty) return false
-        val button = menu.slots.firstOrNull {
-            it.isActive && it.container !== player.inventory && it.hasItem() && isPageButton(it.item, direction)
-        } ?: return false
+        val button = pageButton(screen, direction) ?: return false
         if (pageGate.claim(menu.containerId, nowMs())) {
             gameMode.handleContainerInput(menu.containerId, button.index, 0, ContainerInput.PICKUP, player)
         }
@@ -89,7 +104,7 @@ internal object InputTweaks : Feature(
 
     @JvmStatic
     fun onScreenChangeStart(outgoing: Screen?) {
-        closingContainer = outgoing is AbstractContainerScreen<*>
+        closingContainer = outgoing.keepsCursor()
     }
 
     @JvmStatic
@@ -102,16 +117,20 @@ internal object InputTweaks : Feature(
         tooltip.reset()
     }
 
+    private fun Screen?.keepsCursor(): Boolean = this is AbstractContainerScreen<*> || this is StorageBrowserScreen
+
+    fun onMenuRequested() = cursor.menuRequested(nowMs())
+
     @JvmStatic
-    fun onMouseGrab(x: Double, y: Double, windowWidth: Int, windowHeight: Int) {
-        if (enabled && saveCursor.value && closingContainer) cursor.grabbed(x, y, windowWidth, windowHeight, nowMs())
-        else cursor.forget()
+    fun onMouseGrab(x: Double, y: Double, windowWidth: Int, windowHeight: Int): Boolean {
+        val keeps = enabled && saveCursor.value && closingContainer
+        if (keeps) cursor.grabbed(x, y, windowWidth, windowHeight, nowMs()) else cursor.forget()
+        return keeps
     }
 
     @JvmStatic
     fun restoreCursor(incoming: Screen?, windowWidth: Int, windowHeight: Int): DoubleArray? {
-        val openingContainer = incoming is AbstractContainerScreen<*>
-        val saved = cursor.released(windowWidth, windowHeight, nowMs(), cursorWindow.value.toLong(), openingContainer) ?: return null
+        val saved = cursor.released(windowWidth, windowHeight, nowMs(), cursorWindow.value.toLong(), incoming.keepsCursor()) ?: return null
         if (!enabled || !saveCursor.value) return null
         return doubleArrayOf(saved.first, saved.second)
     }

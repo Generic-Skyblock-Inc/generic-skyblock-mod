@@ -214,8 +214,7 @@ internal class SettingControls(
     fun key(event: KeyEvent): Boolean {
         listening?.let {
             when {
-                event.isEscape -> listening = null
-                event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE -> {
+                event.isEscape || event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE -> {
                     listening = null
                     change(it, "")
                 }

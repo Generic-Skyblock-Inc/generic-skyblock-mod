@@ -17,6 +17,11 @@ import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonInfo
 
+internal interface FeaturePreview {
+    val previewHeight: Float
+    fun drawPreview(draw: UiDraw, area: UiRect)
+}
+
 internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
     private val scroll = UiScroll()
     private val controls = SettingControls({ GsmSkijaScreen.saveConfig() }, editHud)
@@ -61,13 +66,15 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
             val heights = shown.associateWith { controls.height(it, rowWidth) }
             val disabledNotice = feature.toggleable && !feature.enabled
             val bannerHeight = if (disabledNotice) DISABLED_BANNER_HEIGHT + FEATURE_CARD_GAP else 0f
+            val preview = feature as? FeaturePreview
+            val previewHeight = if (preview == null) 0f else GROUP_HEIGHT + preview.previewHeight + CARD_INSET * 2 + FEATURE_CARD_GAP
             val noteHeight = if (shown.isEmpty()) NOTE_HEIGHT else 0f
             val shareWidth = buttonWidth(COPY_LABEL) + SHARE_GAP + buttonWidth(PASTE_LABEL)
             val shareable = shareWidth <= cardWidth && FeatureSettingsCodec.portable(feature).isNotEmpty()
             val shareWraps = buttonWidth(CONFIRM_RESET_LABEL) + SHARE_GAP + shareWidth > cardWidth
             val shareHeight = (if (shareable && shareWraps) RESET_ROW_HEIGHT else 0f) + (if (shareResult != null) NOTE_HEIGHT else 0f)
             val resetHeight = if (feature.settings.isNotEmpty()) RESET_ROW_HEIGHT + shareHeight else 0f
-            val contentHeight = bannerHeight + resetHeight + noteHeight + groups.entries.sumOf { (group, entries) ->
+            val contentHeight = bannerHeight + previewHeight + resetHeight + noteHeight + groups.entries.sumOf { (group, entries) ->
                 (if (group == null) 0.0 else GROUP_HEIGHT.toDouble()) + entries.sumOf { checkNotNull(heights[it]).toDouble() } +
                     CARD_INSET * 2 + FEATURE_CARD_GAP
             }.toFloat()
@@ -85,6 +92,13 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
                     if (textWidth > 0f) draw.text(DISABLED_LABEL, inner, banner.cy, UiTheme.secondary, maxWidth = textWidth)
                     draw.primaryButton(enableButton, ENABLE_LABEL)
                     y += DISABLED_BANNER_HEIGHT + FEATURE_CARD_GAP
+                }
+                if (preview != null) {
+                    draw.text(PREVIEW_LABEL, left + 2, y + GROUP_HEIGHT / 2 + 1, UiTheme.secondary, UiTheme.smallSize, cardWidth - 4, strong = true)
+                    val card = UiRect(left, y + GROUP_HEIGHT, cardWidth, preview.previewHeight + CARD_INSET * 2)
+                    draw.card(card)
+                    preview.drawPreview(draw, UiRect(inner, card.y + CARD_INSET, rowWidth, preview.previewHeight))
+                    y += previewHeight
                 }
                 for ((group, entries) in groups) {
                     if (group != null) {
@@ -209,6 +223,7 @@ internal class FeaturePane(editHud: (HudElementSetting) -> Unit) {
     companion object {
         const val PADDING = 18f
         private const val ENABLE_LABEL = "Enable"
+        private const val PREVIEW_LABEL = "Preview"
         private const val DISABLED_LABEL = "this feature is off"
         private const val DISABLED_BANNER_HEIGHT = 42f
         private const val RESET_LABEL = "Reset to Defaults"

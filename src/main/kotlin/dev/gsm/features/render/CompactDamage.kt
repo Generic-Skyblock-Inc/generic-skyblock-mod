@@ -6,6 +6,9 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.screen.FeaturePreview
+import dev.gsm.ui.skija.UiDraw
+import dev.gsm.ui.skija.UiRect
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.decoration.ArmorStand
 import kotlin.math.roundToInt
@@ -13,10 +16,11 @@ import kotlin.math.roundToInt
 @GsmFeature
 internal object CompactDamage : Feature(
     "compact_damage", "Compact Damage", "shortens damage numbers like 1,234,567 to 1.23m", Category.RENDER,
-) {
+), FeaturePreview {
     private val precision = slider("precision", "Significant Digits", 3.0, 1.0..6.0)
     private val cache = EntityLabelCache()
     private var digits = 3
+    override val previewHeight get() = CompactDamagePreview.HEIGHT
     private val transform: (Component) -> Component? = { CompactDamageLogic.compact(it, digits) }
 
     init {
@@ -27,6 +31,8 @@ internal object CompactDamage : Feature(
     override fun onDisable() {
         cache.clear()
     }
+
+    override fun drawPreview(draw: UiDraw, area: UiRect) = CompactDamagePreview.draw(draw, area, precision.value.roundToInt())
 
     private fun rewrite(event: NameTagRenderEvent) {
         val stand = event.entity as? ArmorStand ?: return

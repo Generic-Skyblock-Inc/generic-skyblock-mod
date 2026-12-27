@@ -101,6 +101,9 @@ internal class ChatTabsEditorScreen(
     private val leftScroll = UiScroll()
     private val rightScroll = UiScroll()
     private val appearanceScroll = UiScroll()
+    private val rowDrag = ReorderDrag()
+    private val chipDrag = ReorderDrag()
+    private val reordering get() = rowDrag.lifted != null || chipDrag.lifted != null
     private val appearanceControls = SettingControls(::saveConfig) {}
 
     private var sendDropdown: DropdownPopup? = null
@@ -208,9 +211,9 @@ internal class ChatTabsEditorScreen(
         tooltip = null
 
         val hasOverlay = hasTabPopup() || appearanceControls.hasPopup
-        draw.withHoverSuppressed(hasOverlay) {
+        draw.withHoverSuppressed(hasOverlay || reordering) {
             drawHeader(draw, layout.header, seconds)
-            drawPreview(draw, layout.preview)
+            drawPreview(draw, layout.preview, seconds)
             if (mode == Mode.TABS) {
                 draw.clipped(layout.leftPane) { drawTabList(draw, layout.leftPane, seconds) }
                 draw.clipped(layout.rightPane) { drawTabInspector(draw, layout.rightPane, seconds) }
@@ -280,7 +283,7 @@ internal class ChatTabsEditorScreen(
         mode = next
     }
 
-    private fun drawPreview(draw: UiDraw, area: UiRect) {
+    private fun drawPreview(draw: UiDraw, area: UiRect, seconds: Float) {
         draw.clipped(area) {
             draw.fill(area, UiTheme.frame)
             val look = appearanceProvider()
@@ -288,7 +291,7 @@ internal class ChatTabsEditorScreen(
             draw.text("Live Preview", labelX, area.y + 13f, UiTheme.muted, 11f, (area.right - PAD - labelX).coerceAtLeast(0f), strong = true)
             val hintX = labelX + 78f
             val hintMax = (area.right - PAD - hintX).coerceAtLeast(0f)
-            if (hintMax > 40f) draw.text("click any tab to edit it", hintX, area.y + 13f, UiTheme.muted, 11f, hintMax)
+            if (hintMax > 40f) draw.text("click a tab to edit it, drag to reorder", hintX, area.y + 13f, UiTheme.muted, 11f, hintMax)
 
             val scale = 1.45f
             val barH = look.tabHeight * scale
@@ -335,9 +338,11 @@ internal class ChatTabsEditorScreen(
                 draw.fill(stripBox, look.stripColor, radius)
             }
 
-            for (item in placed) {
+            chipDrag.arrange(placed.map { it.tab.id }, placed.map { it.box.w }, gap, startX, seconds)
+            for (item in placed.sortedBy { it.tab.id == chipDrag.lifted }) {
                 val tab = item.tab
-                val box = item.box
+                val box = item.box.copy(x = item.box.x + chipDrag.offset(tab.id))
+                if (tab.id == chipDrag.lifted) draw.fill(box, UiTheme.frame, radius)
                 val selected = tab.id == selectedId
                 val hovered = draw.hovered(box)
                 val accent = tab.accentColor ?: look.accentColor
@@ -426,7 +431,10 @@ internal class ChatTabsEditorScreen(
                     }
                 }
 
-                previewHits += Hit(box) { _, _ -> selectTab(tab.id) }
+                previewHits += Hit(box) { pressX, _ ->
+                    selectTab(tab.id)
+                    chipDrag.press(tab.id, pressX)
+                }
             }
 
             if (editBox != null) {
@@ -460,18 +468,18 @@ internal class ChatTabsEditorScreen(
 
         val listTop = headY + 34f
         leftViewport = UiRect(pane.x, listTop, pane.w, (pane.bottom - 8f - listTop).coerceAtLeast(0f))
-        val contentH = tabs.size * (TAB_ROW_H + 6f) + 6f
+        val contentH = tabs.size * (TAB_ROW_H + TAB_ROW_GAP) + TAB_ROW_GAP
+        rowDrag.edgeScroll(leftScroll, leftViewport)
         val origin = listTop - leftScroll.layout(leftViewport, contentH, seconds, trackInset = 4f)
 
+        rowDrag.arrange(tabs.map(ChatTabDefinition::id), tabs.map { TAB_ROW_H }, TAB_ROW_GAP, origin, seconds)
         draw.clipped(leftViewport) {
-            var y = origin
-            for (index in tabs.indices) {
+            for (index in tabs.indices.sortedBy { tabs[it].id == rowDrag.lifted }) {
                 val tab = tabs[index]
-                val row = UiRect(left, y, width, TAB_ROW_H)
+                val row = UiRect(left, origin + index * (TAB_ROW_H + TAB_ROW_GAP) + rowDrag.offset(tab.id), width, TAB_ROW_H)
                 if (leftViewport.intersects(row)) {
                     drawTabListRow(draw, tab, index, row)
                 }
-                y += TAB_ROW_H + 6f
             }
         }
         leftScroll.draw(draw)
@@ -485,34 +493,21 @@ internal class ChatTabsEditorScreen(
             hovered -> UiTheme.hover
             else -> UiTheme.raised
         }
+        if (tab.id == rowDrag.lifted) draw.shadow(row, UiTheme.cardRadius)
         draw.outlined(row, bg, if (selected) UiTheme.accent else UiTheme.divider, UiTheme.cardRadius)
 
         val btnSize = 20f
         val btnY = row.cy - btnSize / 2f
-        val canDelete = tabs.size > 1
+        val severalTabs = tabs.size > 1
         var rightEdge = row.right - 6f
 
-        if (canDelete) {
+        if (severalTabs) {
             val delBox = UiRect(rightEdge - btnSize, btnY, btnSize, btnSize)
             if (draw.hovered(delBox)) draw.fill(delBox, UiTheme.pressed, 4f)
             draw.icon(UiIcon.CLOSE, delBox.cx, delBox.cy, if (draw.hovered(delBox)) UiTheme.error else UiTheme.muted, 10f)
             leftListHit(delBox) { deleteTab(index) }
             rightEdge = delBox.x - 2f
         }
-
-        val downBox = UiRect(rightEdge - btnSize, btnY, btnSize, btnSize)
-        val canDown = index < tabs.lastIndex
-        if (canDown && draw.hovered(downBox)) draw.fill(downBox, UiTheme.pressed, 4f)
-        draw.chevron(downBox.cx, downBox.cy, Direction.DOWN, if (canDown) UiTheme.secondary else UiTheme.outline)
-        if (canDown) leftListHit(downBox) { moveTab(index, index + 1) }
-        rightEdge = downBox.x - 1f
-
-        val upBox = UiRect(rightEdge - btnSize, btnY, btnSize, btnSize)
-        val canUp = index > 0
-        if (canUp && draw.hovered(upBox)) draw.fill(upBox, UiTheme.pressed, 4f)
-        draw.chevron(upBox.cx, upBox.cy, Direction.UP, if (canUp) UiTheme.secondary else UiTheme.outline)
-        if (canUp) leftListHit(upBox) { moveTab(index, index - 1) }
-        rightEdge = upBox.x - 2f
 
         val eyeBox = UiRect(rightEdge - btnSize, btnY, btnSize, btnSize)
         if (draw.hovered(eyeBox)) draw.fill(eyeBox, UiTheme.pressed, 4f)
@@ -523,6 +518,12 @@ internal class ChatTabsEditorScreen(
 
         val dotColor = tab.accentColor ?: ChatTabs.accentColor.value
         var textX = row.x + 10f
+        if (severalTabs) {
+            val gripBox = UiRect(row.x, row.y, GRIP_W, row.h)
+            drawGrip(draw, gripBox, if (hovered || tab.id == rowDrag.lifted) UiTheme.secondary else UiTheme.edge)
+            if (draw.hovered(gripBox)) tooltip = "Alt+Up and Alt+Down also move it"
+            textX = gripBox.right
+        }
         val uiIcon = tab.icon.toUiIcon()
         if (uiIcon != null) {
             draw.icon(uiIcon, textX + 6f, row.cy, if (tab.enabled) dotColor else UiTheme.muted, 13f)
@@ -538,7 +539,16 @@ internal class ChatTabsEditorScreen(
         draw.text(ChatTabsCodec.summary(tab), textX, row.y + 31f, UiTheme.muted, 11f, textW)
 
         val selectHit = UiRect(row.x, row.y, (eyeBox.x - row.x).coerceAtLeast(0f), row.h)
-        leftListHit(selectHit) { selectTab(tab.id) }
+        if (leftViewport.intersects(selectHit)) leftHits += Hit(selectHit) { _, pressY ->
+            selectTab(tab.id)
+            rowDrag.press(tab.id, pressY)
+        }
+    }
+
+    private fun drawGrip(draw: UiDraw, box: UiRect, color: Int) {
+        for (row in -1..1) for (side in intArrayOf(-1, 1)) {
+            draw.circle(box.cx + side * 2f, box.cy + row * 4.5f, 1.1f, color)
+        }
     }
 
     private fun drawTabInspector(draw: UiDraw, pane: UiRect, seconds: Float) {
@@ -1088,11 +1098,23 @@ internal class ChatTabsEditorScreen(
         }
     }
 
-    private fun moveTab(from: Int, to: Int) {
-        if (from !in tabs.indices || to !in tabs.indices) return
-        val moved = tabs.removeAt(from)
-        tabs.add(to, moved)
+    private fun moveTab(move: ReorderDrag.Move) {
+        val from = tabs.indexOfFirst { it.id == move.key }
+        val to = tabs.indexOfFirst { it.id == move.onto }
+        if (from < 0 || to < 0) return
+        tabs.add(to, tabs.removeAt(from))
         persist()
+    }
+
+    private fun nudgeSelectedTab(step: Int) {
+        moveTab(rowDrag.nudge(selectedId, step) ?: return)
+        val top = selectedIndex() * (TAB_ROW_H + TAB_ROW_GAP)
+        leftScroll.reveal(top, top + TAB_ROW_H)
+    }
+
+    private fun cancelReorder() {
+        rowDrag.cancel()
+        chipDrag.cancel()
     }
 
     private fun applyTemplate(template: ChatTabTemplate) {
@@ -1207,6 +1229,9 @@ internal class ChatTabsEditorScreen(
         val y = toUi(event.y())
         val button = event.button()
 
+        if (reordering && button != InputConstants.MOUSE_BUTTON_LEFT) return true
+        cancelReorder()
+
         if (mode == Mode.APPEARANCE) {
             if (appearanceControls.captureMouse(event.buttonInfo()) || appearanceControls.clickPopup(x, y, button)) return true
         } else if (hasTabPopup()) {
@@ -1292,6 +1317,7 @@ internal class ChatTabsEditorScreen(
             it(x, y)
             return true
         }
+        if (rowDrag.move(y) || chipDrag.move(x)) return true
         if (mode == Mode.APPEARANCE) {
             if (appearanceControls.drag(x, y) || appearanceScroll.drag(y)) return true
         } else {
@@ -1306,6 +1332,9 @@ internal class ChatTabsEditorScreen(
             if (colorDragChanged) persist()
             colorDragChanged = false
             return true
+        }
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            (rowDrag.drop() ?: chipDrag.drop())?.let(::moveTab)
         }
         if (mode == Mode.APPEARANCE) {
             appearanceControls.release()
@@ -1334,6 +1363,10 @@ internal class ChatTabsEditorScreen(
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
+        if (reordering) {
+            if (event.isEscape) cancelReorder()
+            return true
+        }
         if (mode == Mode.APPEARANCE) {
             if (appearanceControls.key(event)) return true
             if (event.isEscape) {
@@ -1364,6 +1397,12 @@ internal class ChatTabsEditorScreen(
                 event.key() == InputConstants.KEY_UP -> popup.move(-1)
                 event.key() == InputConstants.KEY_DOWN -> popup.move(1)
             }
+            return true
+        }
+
+        if (event.hasAltDown() && (event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN)) {
+            cancelReorder()
+            nudgeSelectedTab(if (event.key() == InputConstants.KEY_UP) -1 else 1)
             return true
         }
 
@@ -1402,7 +1441,13 @@ internal class ChatTabsEditorScreen(
         return false
     }
 
+    override fun resize(width: Int, height: Int) {
+        cancelReorder()
+        super.resize(width, height)
+    }
+
     override fun removed() {
+        cancelReorder()
         appearanceControls.finish()
         dismissTabPopups()
         clearFieldFocus()
@@ -1413,6 +1458,8 @@ internal class ChatTabsEditorScreen(
         val logger = LoggerFactory.getLogger(ChatTabsEditorScreen::class.java)
         const val PAD = 16f
         const val TAB_ROW_H = 44f
+        const val TAB_ROW_GAP = 6f
+        const val GRIP_W = 22f
         const val SOURCE_CELL_W = 148f
     }
 }

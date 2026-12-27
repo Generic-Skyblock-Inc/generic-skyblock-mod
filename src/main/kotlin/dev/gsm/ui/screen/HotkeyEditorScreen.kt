@@ -504,8 +504,7 @@ internal class HotkeyEditorScreen(
 
     private fun captureKey(draft: HotkeyDraft, event: KeyEvent) {
         when {
-            event.isEscape -> listening = null
-            event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE -> {
+            event.isEscape || event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE -> {
                 listening = null
                 draft.key = ""
                 persist()
