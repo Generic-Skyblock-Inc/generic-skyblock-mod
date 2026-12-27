@@ -1,16 +1,18 @@
 package dev.gsm.features.hud
 
+import dev.gsm.ui.hud.HudSpan
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.formatInteger
 import kotlin.math.roundToInt
 
 internal enum class StatusBarKind(val id: String, val label: String, val fill: Int, val overflow: Int?, val symbol: String? = null) {
-    HEALTH("health", "Health", 0xFFD8433D.toInt(), 0xFFE0A526.toInt()),
+    HEALTH("health", "Health", 0xFFD8433D.toInt(), 0xFFE0A526.toInt(), "❤"),
     MANA("mana", "Mana", 0xFF2C93D6.toInt(), 0xFF8B5CE0.toInt(), "✎"),
-    DEFENSE("defense", "Defense", 0xFF3FA34D.toInt(), null),
+    DEFENSE("defense", "Defense", 0xFF3FA34D.toInt(), null, "❈"),
     EXPERIENCE("experience", "Experience", 0xFF7DA82B.toInt(), null),
     SPEED("speed", "Speed", 0xFF8E99A6.toInt(), null, "✦"),
-    AIR("air", "Air", 0xFF3FA9A9.toInt(), null),
-    VITALITY("vitality", "Vitality", 0xFFD0702F.toInt(), null),
+    AIR("air", "Air", 0xFF3FA9A9.toInt(), null, "air"),
+    VITALITY("vitality", "Vitality", 0xFFD0702F.toInt(), null, "♨"),
 }
 
 internal enum class VanillaBar(val label: String) {
@@ -85,6 +87,18 @@ internal object StatusBarsLogic {
         if (max <= 0) return null
         val clamped = air.coerceIn(0, max)
         return StatusBarReading(ratio(clamped, max), 0f, "${clamped * 100 / max}%", null)
+    }
+
+    fun valueSpans(
+        reading: StatusBarReading, symbol: String?, color: Int, overflowColor: Int?, width: Int, measure: (String) -> Int,
+    ): List<HudSpan> {
+        fun spans(value: String, bonus: String?) = listOfNotNull(
+            HudSpan(value, if (symbol == null) color else HudText.VALUE),
+            bonus?.let { HudSpan(" $it", overflowColor ?: HudText.VALUE) },
+            symbol?.let { HudSpan(" $it", color) },
+        )
+        val choices = listOf(spans(reading.value, reading.overflow), spans(reading.shortValue, reading.overflow), spans(reading.shortValue, null))
+        return choices.firstOrNull { choice -> choice.sumOf { measure(it.text) } <= width } ?: choices.last()
     }
 
     private fun amount(current: Int, max: Int): String = "${formatInteger(current)}/${formatInteger(max)}"

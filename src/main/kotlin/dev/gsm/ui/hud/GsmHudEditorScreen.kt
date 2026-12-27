@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 
 class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = null) : GsmSkijaScreen("HUD Editor", parent) {
     override fun uiScale() = minecraft.window.guiScale.toFloat()
-    override val backgroundScrim get() = 0x36090A0C
+    override val backgroundScrim get() = if (selected == null) RESTING_SCRIM else EDITING_SCRIM
 
     private data class Drag(
         val setting: HudElementSetting,
@@ -867,6 +867,8 @@ class GsmHudEditorScreen(parent: Screen? = null, focus: HudElementSetting? = nul
             UiHint("ctrl+z", "undo"), UiHint("esc", "cancel or close"),
         )
         const val UNDO_LIMIT = 32
+        const val RESTING_SCRIM = 0xA6090A0C.toInt()
+        const val EDITING_SCRIM = 0xC4090A0C.toInt()
         const val GRID_COLOR = 0x2CAEC1DE
         const val RESTING_FRAME = 0x30FFFFFF
         const val DIMMED_FRAME = 0x16FFFFFF

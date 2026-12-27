@@ -30,7 +30,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     private val showHud = group("HUDs") { toggle("show_hud", "Quiver HUD", true) }
     private val display = group("HUDs") {
         hud("hud", "Quiver", HudBounds(x = 0f, y = -78f, anchor = HudAnchor.BOTTOM_CENTER),
-            listOf("Quiver: Flint Arrow x1,234"), toggle = showHud)
+            listOf("Flint Arrow x1,234"), toggle = showHud)
     }
     private val showPoison = group("HUDs") {
         toggle("arrow_poison", "Arrow Poison HUD", true).describedAs("toxic and twilight poison in your inventory")
@@ -147,7 +147,6 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     private fun holdingBow(): Boolean = Minecraft.getInstance().player?.mainHandItem?.`is`(Items.BOW) == true
 
     private fun line(contents: QuiverContents) = HudLine(listOf(
-        HudSpan("Quiver: ", HudText.LABEL),
         HudSpan(contents.arrow, HudText.VALUE),
         HudSpan(" x${formatInteger(contents.count)}", countColor(contents.count)),
     ))

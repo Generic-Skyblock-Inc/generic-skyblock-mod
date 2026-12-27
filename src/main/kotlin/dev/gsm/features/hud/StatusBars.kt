@@ -12,8 +12,6 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.hud.HudText
-import dev.gsm.ui.skija.RoundedBoxes
-import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.formatInteger
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
@@ -21,21 +19,11 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.util.ARGB
 import java.util.EnumMap
 import kotlin.math.roundToInt
-
-internal data class StatusBarTextPlacement(val x: Int, val scale: Float)
-
-internal fun fitStatusBarText(width: Int, left: Int, right: Int): StatusBarTextPlacement {
-    val shadowedWidth = width + 1
-    val available = right - left
-    if (shadowedWidth <= available) return StatusBarTextPlacement(right - shadowedWidth, 1f)
-    return StatusBarTextPlacement(left, available.toFloat() / shadowedWidth)
-}
 
 @GsmFeature
 internal object StatusBars : Feature(
@@ -47,18 +35,12 @@ internal object StatusBars : Feature(
     private const val DEFAULT_WIDTH = 90.0
     private const val HEIGHT = 11
     private const val GAP = 2
+    private const val ROW_GAP = 3
     private const val HOTBAR_HEIGHT = 22
     private const val COLUMN = 46f
-    private const val ICON_LEFT = 3
-    private const val ICON_SIZE = 9
-    private const val TEXT_TOP = 2
-    private const val TEXT_MARGIN = 3
-    private const val RADIUS = RoundedBoxes.PANEL_RADIUS
-    private const val INNER_RADIUS = RADIUS - 1f
+    private const val BAR_HEIGHT = 3
     private const val DIMMED_ALPHA = 0x70
-    private const val TRACK = 0xB4101214.toInt()
-    private const val TEXT = 0xFFFFFFFF.toInt()
-    private const val ICON_SHADOW = 0x80000000.toInt()
+    private const val TRACK = 0xA0000000.toInt()
 
     private val bars = multiSelect(
         "bars", "Bars", StatusBarKind.entries.map(StatusBarKind::label) + STATS_TEXT + EFFECTIVE_HEALTH,
@@ -96,9 +78,6 @@ internal object StatusBars : Feature(
         "effective_health", EFFECTIVE_HEALTH, HudBounds(x = 0f, y = -83f, anchor = HudAnchor.BOTTOM_CENTER),
         option = bars to EFFECTIVE_HEALTH,
     )
-    private val icons = StatusBarKind.entries.filter { it.symbol == null }.associateWithTo(EnumMap(StatusBarKind::class.java)) { kind ->
-        Identifier.fromNamespaceAndPath("gsm", "hud/status_bars/${kind.id}")
-    }
     private val previews = EnumMap<StatusBarKind, StatusBarReading>(StatusBarKind::class.java).apply {
         put(StatusBarKind.HEALTH, checkNotNull(StatusBarsLogic.health(1650, 1500)))
         put(StatusBarKind.MANA, checkNotNull(StatusBarsLogic.mana(950, 1200, 200)))
@@ -199,7 +178,8 @@ internal object StatusBars : Feature(
     private fun content(kind: StatusBarKind, reading: StatusBarReading): HudContent {
         val column = width.value.roundToInt()
         val width = if (kind == StatusBarKind.EXPERIENCE) column * 2 + GAP else column
-        return HudContent(emptyList(), HudSize(width.toFloat(), HEIGHT.toFloat())) { graphics, rect, scale, dimmed ->
+        val height = if (numbers.value) HEIGHT else BAR_HEIGHT
+        return HudContent(emptyList(), HudSize(width.toFloat(), height.toFloat())) { graphics, rect, scale, dimmed ->
             draw(graphics, rect, scale, dimmed, width, kind, reading)
         }
     }
@@ -208,8 +188,6 @@ internal object StatusBars : Feature(
         graphics: GuiGraphicsExtractor, rect: HudRect, scale: Float, dimmed: Boolean, width: Int, kind: StatusBarKind,
         reading: StatusBarReading,
     ) {
-        val font = Minecraft.getInstance().font
-        val style = HudManager.style()
         val fill = fillColor(kind)
         val overflowFill = overflowColor(kind)
         fun tint(color: Int) = if (dimmed) ColorUtil.withAlpha(color, DIMMED_ALPHA) else color
@@ -218,42 +196,44 @@ internal object StatusBars : Feature(
         try {
             pose.translate(rect.x, rect.y)
             pose.scale(scale, scale)
-            graphics.roundedFill(0, 0, width, HEIGHT, tint(TRACK), RADIUS)
+            if (numbers.value) {
+                drawValue(graphics, width, kind, reading, ::tint)
+                pose.translate(0f, (HEIGHT - BAR_HEIGHT).toFloat())
+            }
+            graphics.fill(0, 0, width, BAR_HEIGHT, tint(TRACK))
             val overflowStart = minOf(reading.fill, 1f - reading.overflowFill)
             if (overflowFill != null && reading.overflowFill > 0f) {
-                drawFill(graphics, width, overflowStart + reading.overflowFill, tint(overflowFill))
-                drawFill(graphics, width, overflowStart, tint(fill))
+                drawFill(graphics, width, overflowStart, overflowStart + reading.overflowFill, tint(overflowFill))
+                drawFill(graphics, width, 0f, overflowStart, tint(fill))
             } else {
-                drawFill(graphics, width, reading.fill, tint(fill))
+                drawFill(graphics, width, 0f, reading.fill, tint(fill))
             }
-            kind.symbol?.let(style::component)?.let { symbol ->
-                graphics.text(font, symbol, ICON_LEFT + (ICON_SIZE - font.width(symbol)) / 2, TEXT_TOP, tint(TEXT), true)
-            }
-            icons[kind]?.let { icon ->
-                if (!dimmed) graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, ICON_LEFT + 1, 2, ICON_SIZE, ICON_SIZE, ICON_SHADOW)
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, ICON_LEFT, 1, ICON_SIZE, ICON_SIZE, tint(TEXT))
-            }
-            if (!numbers.value) return
-
-            val left = ICON_LEFT + ICON_SIZE + 1
-            val right = width - TEXT_MARGIN
-            val bonus = reading.overflow?.let { " $it" }.orEmpty()
-            val choices = listOf(reading.value + bonus, reading.shortValue + bonus, reading.shortValue).map(style::component)
-            val value = choices.firstOrNull { font.width(it) < right - left } ?: choices.last()
-            val text = fitStatusBarText(font.width(value), left, right)
-            pose.translate(text.x.toFloat(), HEIGHT * (1f - text.scale) / 2f)
-            pose.scale(text.scale, text.scale)
-            graphics.text(font, value, 0, TEXT_TOP, tint(TEXT), true)
         } finally {
             pose.popMatrix()
         }
     }
 
-    private fun drawFill(graphics: GuiGraphicsExtractor, width: Int, fraction: Float, color: Int) {
-        val filled = ((width - 2) * fraction).roundToInt()
-        if (filled <= 0) return
-        graphics.roundedFill(1, 1, 1 + filled, HEIGHT - 1, color, INNER_RADIUS)
+    private fun drawValue(graphics: GuiGraphicsExtractor, width: Int, kind: StatusBarKind, reading: StatusBarReading, tint: (Int) -> Int) {
+        val font = Minecraft.getInstance().font
+        val style = HudManager.style()
+        val spans = StatusBarsLogic.valueSpans(reading, kind.symbol, fillColor(kind), overflowColor(kind), width) { font.width(style.component(it)) }
+            .map { style.component(it.text) to it.color }
+        val textWidth = spans.sumOf { font.width(it.first) }
+        val scale = minOf(1f, width.toFloat() / textWidth)
+        val pose = graphics.pose()
+        pose.pushMatrix()
+        pose.translate(((width - textWidth * scale) / 2).roundToInt().toFloat(), (HEIGHT - BAR_HEIGHT) * (1f - scale) / 2)
+        pose.scale(scale, scale)
+        var x = 0
+        for ((text, color) in spans) {
+            graphics.text(font, text, x, 0, tint(color), true)
+            x += font.width(text)
+        }
+        pose.popMatrix()
     }
+
+    private fun drawFill(graphics: GuiGraphicsExtractor, width: Int, from: Float, to: Float, color: Int) =
+        graphics.fill((width * from).roundToInt(), 0, (width * to).roundToInt(), BAR_HEIGHT, color)
 
     private fun defaultBounds(kind: StatusBarKind): HudBounds {
         val (column, row) = when (kind) {
@@ -265,6 +245,6 @@ internal object StatusBars : Feature(
             StatusBarKind.AIR -> -COLUMN to 4
             StatusBarKind.VITALITY -> COLUMN to 4
         }
-        return HudBounds(x = column, y = -(HOTBAR_HEIGHT + GAP + row * (HEIGHT + GAP)).toFloat(), anchor = HudAnchor.BOTTOM_CENTER)
+        return HudBounds(x = column, y = -(HOTBAR_HEIGHT + GAP + row * (HEIGHT + ROW_GAP)).toFloat(), anchor = HudAnchor.BOTTOM_CENTER)
     }
 }

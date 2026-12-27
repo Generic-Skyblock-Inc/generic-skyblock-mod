@@ -153,7 +153,7 @@ internal object CakeLogic {
     fun centuryCake(raw: String): CenturyCake? {
         val match = centuryCake.matchEntire(cleanText(raw)) ?: return null
         val hours = match.groupValues[2].toLongOrNull() ?: return null
-        return CenturyCake(match.groupValues[1].trim(), hours * 3_600_000L)
+        return CenturyCake(match.groupValues[1].trim(), hours * HOUR_MS)
     }
 
     fun raffleActive(scoreboard: List<String>): Boolean = scoreboard.any { raffleLine.matches(cleanText(it)) }
@@ -168,16 +168,47 @@ internal object CakeLogic {
         val active = cakes.filterValues { it > now }
         if (active.isEmpty()) return emptyList()
         val next = active.minBy { it.value }
-        return listOf(activeCakesLine(active.size), nextCakeLine(next.value - now, next.key))
+        val missing = missing(cakes, now)
+        return listOfNotNull(
+            activeCakesLine(active.size, active.size + missing.size),
+            nextCakeLine(next.value - now, next.key),
+            missing.takeIf { it.isNotEmpty() }?.let(::missingCakesLine),
+        )
     }
 
-    fun activeCakesLine(count: Int): HudLine = HudText.line("Century cakes", count.toString(), HudText.GOOD)
+    fun activeCakesLine(count: Int, known: Int): HudLine = HudText.line(
+        "Century cakes", if (count == known) "$count" else "$count/$known", HudText.progressColor(count, known),
+    )
+
+    fun missingCakesLine(missing: List<String>): HudLine = HudText.line("Missing", shortList(missing), HudText.BAD)
 
     fun nextCakeLine(leftMs: Long, stat: String): HudLine =
         HudLine(HudText.line("Next ends", formatRemaining(leftMs), HudText.AQUA).spans + HudSpan(" (${stat.lowercase()})", HudText.MUTED))
 
-    fun expired(cakes: Map<String, Long>, previousNow: Long, now: Long): List<String> =
-        cakes.filterValues { it in (previousNow + 1)..now }.keys.sorted()
+    fun missing(cakes: Map<String, Long>, now: Long): List<String> =
+        cakes.filterValues { it in (now - FORGOTTEN_AFTER_MS)..now }.keys.sorted()
+
+    fun shortList(cakes: List<String>): String {
+        val shown = cakes.take(MAX_LISTED).joinToString(", ") { it.lowercase() }
+        return if (cakes.size > MAX_LISTED) "$shown +${cakes.size - MAX_LISTED} more" else shown
+    }
+
+    class ExpiryWatch {
+        private val announced = mutableSetOf<Pair<String, Long>>()
+
+        fun due(cakes: Map<String, Long>, now: Long): List<String>? {
+            val ranOut = cakes.filterValues { it in (now - ALERT_WITHIN_MS)..now }.map { it.toPair() } - announced
+            if (ranOut.isEmpty() || cakes.values.any { it in (now + 1)..(now + SETTLE_MS) }) return null
+            announced += ranOut
+            return missing(cakes, now)
+        }
+    }
+
+    private const val HOUR_MS = 3_600_000L
+    private const val ALERT_WITHIN_MS = 48 * HOUR_MS
+    private const val FORGOTTEN_AFTER_MS = 7 * 24 * HOUR_MS
+    private const val SETTLE_MS = 60_000L
+    private const val MAX_LISTED = 4
 }
 
 internal class CakeStore(path: Path) :

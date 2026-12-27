@@ -62,7 +62,7 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     private val enchantedCloak = group("Timers") { toggle("enchanted_cloak", "Enchanted Cloak Ready", true) }
     private val showCakesHud = group("Cakes") { toggle("show_cakes_hud", "Century Cakes HUD", true) }
     private val cakesHud = group("Cakes") {
-        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("Century cakes: 14", "Next ends: 5h 2m (strength)"), toggle = showCakesHud)
+        hud("cakes_hud", "Century Cakes", HudBounds(x = 8f, y = 152f), listOf("Century cakes: 14/16", "Next ends: 5h 2m (strength)", "Missing: magic find, speed"), toggle = showCakesHud)
     }
     private val newYearCakeReminder = group("Cakes") { toggle("new_year_cake_reminder", "New Year Cake Reminder", true) }
     private val newYearCakeHelper = group("Cakes") {
@@ -75,7 +75,6 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     )
     private val cakeProfiles = ProfileScoped.tracked("cakes") { uuid, profile -> ProfileCakes(CakeStore(cakesFile(GsmPaths.default, uuid, profile))) }
     private var buffFile: ReminderFile? = null
-    private var lastCakeCheck = 0L
     private var nextNewYearReminder = 0L
     private var ticks = 0
 
@@ -117,6 +116,7 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
         private var dirty = false
         var data: CakeLogic.Data = store.load() ?: CakeLogic.Data()
             private set
+        val expiryWatch = CakeLogic.ExpiryWatch()
 
         fun update(change: (CakeLogic.Data) -> CakeLogic.Data) {
             val next = change(data)
@@ -148,7 +148,6 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     }
 
     private fun clearCakeTimers() {
-        lastCakeCheck = 0L
         nextNewYearReminder = 0L
     }
 
@@ -167,14 +166,11 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     }
 
     private fun tickCenturyCakes(wallNow: Long) {
-        val previous = lastCakeCheck
-        lastCakeCheck = wallNow
-        val data = cakes() ?: return
-        if (previous == 0L || !centuryCakeAlert.value) return
-        val expired = CakeLogic.expired(data.centuryCakes, previous, wallNow)
-        if (expired.isNotEmpty()) {
-            PopupManager.toast("century cake expired", expired.joinToString(", ") { it.lowercase() }, tag = "century_cake_expired")
-        }
+        if (!centuryCakeAlert.value) return
+        val profile = cakeProfiles.current ?: return
+        val missing = profile.expiryWatch.due(profile.data.centuryCakes, wallNow) ?: return
+        PopupManager.toast(if (missing.size == 1) "century cake ran out" else "century cakes ran out", CakeLogic.shortList(missing), tag = "century_cake_expired")
+        ClientFeedback.sendClientMessage("missing century cakes: ${missing.joinToString(", ") { it.lowercase() }}")
     }
 
     private fun tickNewYearCake(now: Long, wallNow: Long) {
@@ -221,7 +217,10 @@ internal object Reminders : Feature("reminders", "Reminders", "timers for buffs,
     }
 
     private fun cakePreviewLines(): List<HudLine> =
-        listOf(CakeLogic.activeCakesLine(14), CakeLogic.nextCakeLine(PREVIEW_NEXT_CAKE_MS, "Strength"))
+        listOf(
+            CakeLogic.activeCakesLine(14, 16), CakeLogic.nextCakeLine(PREVIEW_NEXT_CAKE_MS, "Strength"),
+            CakeLogic.missingCakesLine(listOf("Magic Find", "Speed")),
+        )
 
     private fun leadMs(): Long = (buffLead.value * 60_000).toLong()
 
