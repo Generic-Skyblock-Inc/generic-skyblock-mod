@@ -125,6 +125,7 @@ internal object UiSearchFilter {
         "abiphone_helper" to listOf("redial", "bad signal", "mismyla", "royal pigeon", "commissions"),
         "npc_prompt_confirm" to listOf("chatprompt", "yes", "npc", "confirm"),
         "reparty" to listOf("rp", "party", "disband", "reinvite"),
+        "item_protection" to listOf("evolving", "aging", "jyrre", "truffle", "discrite", "moby duck", "rosewater", "moldy bread"),
         "mining_qol" to listOf("mining fixes", "break reset", "gemstone desync", "high heat", "break prediction", "ping"),
         "rift_info" to listOf("vampire", "vamp", "motes", "crux", "ubik"),
         "leave_confirm" to listOf("disconnect"),

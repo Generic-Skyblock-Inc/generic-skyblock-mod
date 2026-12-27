@@ -2,10 +2,15 @@ package dev.gsm.features.inventory
 
 import dev.gsm.GsmMod
 import dev.gsm.core.config.GsmPaths
+import dev.gsm.core.event.BlockInteractEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.ContainerRenderEvent
+import dev.gsm.core.event.HudRenderEvent
+import dev.gsm.core.event.ItemUseEvent
 import dev.gsm.core.event.KeyPressEvent
+import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TooltipEvent
+import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
@@ -32,6 +37,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
@@ -58,10 +64,13 @@ internal object ItemProtection : Feature(
         .describedAs("stops ghost blocks from heads and blocks like the flower of truth or power orbs")
     private val blockSkyBlockSkulls = toggle("block_skyblock_skulls", "Don't Place SkyBlock Player Heads", true)
         .describedAs("stops placing skyblock skull items like accessories and orbs")
+    private val confirmEvolvingItems = toggle("confirm_evolving_items", "Confirm Evolving Items", true)
+        .describedAs("right click again within 3s to use evolving items before they finish")
     private val store by lazy { ItemProtectionStore(with(GsmPaths.default) { resolveFile(protectedItemsFile) }) }
     private val logger = LoggerFactory.getLogger(ItemProtection::class.java)
     private var storeState = StoreState.UNLOADED
     private val valueConfirm = RepeatConfirmation(VALUE_CONFIRM_MS)
+    private val evolvingConfirm = EvolvingUseGuard(VALUE_CONFIRM_MS)
     private var valuation: Valuation? = null
 
     private class Valuation(val repo: NeuRepoIndex?, val priceVersion: Long, val networth: ProfileNetworth)
@@ -86,11 +95,29 @@ internal object ItemProtection : Feature(
             }
         }
         listen<ClientTickEvent>(GsmMod.events) { event ->
+            if (confirmEvolvingItems.value) {
+                evolvingConfirm.onTick(event.client.options.keyUse.isDown)
+            } else {
+                evolvingConfirm.reset()
+            }
             if (storeState == StoreState.UNREADABLE && event.client.player != null && GsmMod.skyBlock.inSkyBlock) {
                 storeState = StoreState.UNREADABLE_REPORTED
                 ClientFeedback.sendClientError("item protection off, couldnt read protected-items.json")
             }
         }
+        listen<BlockInteractEvent>(GsmMod.events) { event ->
+            if (!event.cancelled && blocksEvolvingUse(event.player, event.hand)) event.cancel()
+        }
+        listen<ItemUseEvent>(GsmMod.events) { event ->
+            if (!event.cancelled && blocksEvolvingUse(event.player, event.hand)) event.cancel()
+        }
+        listen<HudRenderEvent>(GsmMod.events) {
+            if (evolvingConfirm.awaitingRelease && !Minecraft.getInstance().options.keyUse.isDown) {
+                evolvingConfirm.onUseKeyReleased()
+            }
+        }
+        GsmMod.events.subscribe<WorldChangeEvent> { evolvingConfirm.reset() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { evolvingConfirm.reset() }
     }
 
     override fun onEnable() {
@@ -102,6 +129,11 @@ internal object ItemProtection : Feature(
             logger.warn("Could not read protected items", error)
             StoreState.UNREADABLE
         }
+    }
+
+    override fun onDisable() {
+        valueConfirm.reset()
+        evolvingConfirm.reset()
     }
 
     private fun handleKey(event: KeyEvent): Boolean {
@@ -182,6 +214,26 @@ internal object ItemProtection : Feature(
         if (noGhostPlace.value && ItemPlaceRules.blocks(metadata.id)) return true
         return blockSkyBlockSkulls.value && stack.`is`(Items.PLAYER_HEAD) &&
             ItemPlaceRules.blocksSkull(metadata.id, metadata.lore, GsmMod.skyBlock.island)
+    }
+
+    private fun blocksEvolvingUse(player: Player, hand: InteractionHand): Boolean {
+        if (!confirmEvolvingItems.value || !GsmMod.skyBlock.inSkyBlock) return false
+        val stack = player.getItemInHand(hand)
+        if (stack.isEmpty) return false
+        val metadata = SkyBlockItemUtil.metadata(stack)
+        val id = metadata.id ?: return false
+        if (!EvolvingItemLogic.isUnevolvedConsumable(id, metadata.lore)) return false
+        val slot = if (hand == InteractionHand.MAIN_HAND) player.inventory.selectedSlot else Inventory.SLOT_OFFHAND
+        val key = EvolvingItemLogic.itemKey(id, metadata.uuid, slot)
+        return when (evolvingConfirm.tryUse(key, nowMs(), Minecraft.getInstance().options.keyUse.isDown)) {
+            EvolvingUseAction.ALLOW -> false
+            EvolvingUseAction.BLOCK_AND_WARN -> {
+                ClientFeedback.sendActionbar("not evolved yet, click again to use")
+                ClientFeedback.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), volume = 0.35f, pitch = 0.9f)
+                true
+            }
+            EvolvingUseAction.BLOCK_SILENT -> true
+        }
     }
 
     private fun active(): Boolean = enabled && GsmMod.skyBlock.inSkyBlock && storeState == StoreState.READY && hasProtections()
