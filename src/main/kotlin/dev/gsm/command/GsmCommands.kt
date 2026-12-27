@@ -10,6 +10,7 @@ import com.mojang.brigadier.suggestion.Suggestions
 import dev.gsm.GeneratedGsmRegistry
 import dev.gsm.GsmMod
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.features.chat.Reparty
 import dev.gsm.features.general.CommandAliases
 import dev.gsm.features.general.Shortcuts
 import dev.gsm.features.render.RouteStep
@@ -46,6 +47,9 @@ object GsmCommands {
             if (name != shortcut.command && dispatcher.root.getChild(name) == null) {
                 dispatcher.register(shortcutCommand(name, shortcut))
             }
+        }
+        if (dispatcher.root.getChild("rp") == null) {
+            dispatcher.register(repartyCommand())
         }
     }
 
@@ -305,6 +309,12 @@ object GsmCommands {
                 else commandError(context, "enter a valid player name")
             })
     }
+
+    private fun repartyCommand(): LiteralArgumentBuilder<FabricClientCommandSource> =
+        literal("rp", "disbands and reinvites your party")
+            .requires { GsmMod.skyBlock.inSkyBlock && Reparty.enabled }
+            .executes { Reparty.run() }
+            .then(argument("args", StringArgumentType.greedyString()).executes { passToServer() })
 
     private fun passToServer(): Nothing =
         throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create()
