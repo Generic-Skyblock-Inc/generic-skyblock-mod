@@ -112,6 +112,7 @@ internal object UiSearchFilter {
         "winter_island" to listOf("jerry", "jerry workshop", "jyrre"),
         "gyrokinetic_wand" to listOf("gyro", "gyrokinetic"),
         "ragnarock" to listOf("rag", "ragnarock", "rag axe"),
+        "arrow_trajectory" to listOf("bow", "terminator", "shortbow", "f7", "m7", "storm", "p2"),
         "tactical_insertion" to listOf("tac", "tactical insertion"),
         "blood_camp" to listOf("blood", "watcher", "camp"),
         "dungeon_map" to listOf("map", "minimap"),
