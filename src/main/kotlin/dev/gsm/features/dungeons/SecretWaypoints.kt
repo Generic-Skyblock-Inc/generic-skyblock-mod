@@ -1,6 +1,8 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.CoreShutdown
 import dev.gsm.GsmMod
+import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.event.ChatMessageEvent
 import dev.gsm.core.event.ClientTickEvent
 import dev.gsm.core.event.WorldChangeEvent
@@ -13,11 +15,15 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.dungeons.SecretWaypointLogic.CollectedSecrets
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretRoom
 import dev.gsm.features.dungeons.SecretWaypointLogic.SecretType
+import dev.gsm.features.dungeons.run.IdentifiedRoomTracker
+import dev.gsm.features.dungeons.run.LevelRoomIdentifier
 import dev.gsm.features.render.FairySoulsLogic
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.GizmoDepth
+import dev.gsm.util.SortedMapStore
 import dev.gsm.util.WorldRenderUtil
 import dev.gsm.util.interpolatedBox
+import kotlinx.serialization.builtins.ListSerializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.Minecraft
@@ -89,11 +95,23 @@ internal object SecretWaypoints : Feature(
     private const val SCAN_INTERVAL = 5L
     private const val MAP_SLOT = 8
     private const val FILL_ALPHA = 0x30
+    private const val ROOM_IDENTIFY_RETRY_TICKS = 20L
+    private const val SETTLE_TICKS = 10L
+    private const val MAX_ITEM_DRIFT_SQ = 0.25
+    private val rememberedBlocks = setOf(SecretType.CHEST, SecretType.ESSENCE)
 
     private class Marker(val type: SecretType, val box: AABB, val entity: Entity? = null, val position: Long? = null)
+    private class FirstSight(val position: Vec3, val tick: Long)
     private class CachedMap(val id: MapId, val colors: ByteArray, val rooms: List<DungeonMapRoom>)
     private class LeverCache(val room: SecretRoom, val chunks: MutableMap<Long, List<BlockPos>> = mutableMapOf())
 
+    private val spotStore by lazy {
+        SortedMapStore(GsmPaths.default.resolveFile(GsmPaths.default.secretSpotsFile), "gsm-secret-spots-", ListSerializer(SecretSpot.serializer()))
+    }
+    private val memoryDelegate = lazy { SecretMemory(runCatching { spotStore.load() }.getOrDefault(emptyMap())) }
+    private val memory by memoryDelegate
+    private val rooms = IdentifiedRoomTracker(ROOM_IDENTIFY_RETRY_TICKS)
+    private val firstSights = mutableMapOf<Int, FirstSight>()
     private val collected = CollectedSecrets()
     private var tick = 0L
     private var run = -1
@@ -125,6 +143,7 @@ internal object SecretWaypoints : Feature(
         }
         listen<WorldRenderEvent>(GsmMod.events, handler = ::render)
         GsmMod.events.subscribe<WorldChangeEvent> { clear() }
+        CoreShutdown.onStop(::saveMemory)
         ClientChunkEvents.CHUNK_LOAD.register { _, chunk -> leverCache?.chunks?.remove(chunk.pos.pack()) }
         UseBlockCallback.EVENT.register { player, level, _, hit ->
             if (level is ClientLevel && player is LocalPlayer && active()) onUse(level, hit.blockPos)
@@ -148,7 +167,16 @@ internal object SecretWaypoints : Feature(
         }
     }
 
+    private fun saveMemory() {
+        if (!memoryDelegate.isInitialized() || !memory.unsaved) return
+        runCatching { spotStore.save(memory.saved) }.onSuccess { memory.markSaved() }
+    }
+
     private fun clear() {
+        saveMemory()
+        if (memoryDelegate.isInitialized()) memory.endRun()
+        rooms.clear()
+        firstSights.clear()
         collected.clear()
         tick = 0
         cachedMap = null
@@ -191,12 +219,16 @@ internal object SecretWaypoints : Feature(
             scannedRoom = null
             return
         }
-        val room = SecretWaypointLogic.currentRoom(RoomTile.at(player.blockX, player.blockZ), mapRooms(level, player))
+        val tile = RoomTile.at(player.blockX, player.blockZ)
+        rooms.update(tile, tick) { LevelRoomIdentifier.identify(level, it) }
+        val identified = rooms.current
+        val room = SecretWaypointLogic.currentRoom(tile, mapRooms(level, player), identified?.tiles ?: setOf(tile))
         scannedRoom = room.takeIf { it.hasSecrets }
         markers = if (room.hasSecrets) buildList {
             scanBlocks(level, room, this)
             scanEntities(level, room, this)
-        } else {
+            if (identified != null) addRemembered(player, room, identified, this)
+        }.filter { isShown(it.type) && (it.position == null || it.position !in collected) } else {
             emptyList()
         }
     }
@@ -237,7 +269,7 @@ internal object SecretWaypoints : Feature(
         if (state.block !is ChestBlock || state.block is TrappedChestBlock) return null
         val anchor = chestAnchor(position, state)
         if (entity.getOpenNess(1f) > 0f) collected.collect(anchor.asLong())
-        if (!isShown(SecretType.CHEST) || anchor != position || anchor.asLong() in collected) return null
+        if (anchor != position) return null
         val box = if (state.getValue(BlockStateProperties.CHEST_TYPE) == ChestType.SINGLE) {
             AABB(position)
         } else {
@@ -255,7 +287,6 @@ internal object SecretWaypoints : Feature(
 
     private fun skullMarker(level: ClientLevel, position: BlockPos): Marker? {
         val type = skullType(level, position) ?: return null
-        if (!isShown(type) || position.asLong() in collected) return null
         val box = if (adaptiveBoxSize.value && SecretWaypointLogic.supportsAdaptiveBox(type)) {
             val shape = level.getBlockState(position).getShape(level, position)
             if (shape.isEmpty) AABB(position) else shape.bounds().move(position)
@@ -303,17 +334,12 @@ internal object SecretWaypoints : Feature(
             room.minX.toDouble(), level.minY.toDouble(), room.minZ.toDouble(),
             room.maxX + 1.0, level.maxY + 1.0, room.maxZ + 1.0,
         )
-        if (isShown(SecretType.BAT)) {
-            level.getEntitiesOfClass(Bat::class.java, area) {
-                it.isAlive && SecretWaypointLogic.isSecretBat(it.maxHealth) && room.includes(it.blockX, it.blockZ)
-            }
-                .mapTo(into) { Marker(SecretType.BAT, it.boundingBox, it) }
-        }
-        if (isShown(SecretType.ITEM)) {
-            level.getEntitiesOfClass(ItemEntity::class.java, area) {
-                it.isAlive && room.includes(it.blockX, it.blockZ) && SecretWaypointLogic.isSecretItem(it.item.hoverName.string)
-            }.mapTo(into) { Marker(SecretType.ITEM, it.boundingBox, it) }
-        }
+        level.getEntitiesOfClass(Bat::class.java, area) {
+            it.isAlive && SecretWaypointLogic.isSecretBat(it.maxHealth) && room.includes(it.blockX, it.blockZ)
+        }.mapTo(into) { Marker(SecretType.BAT, it.boundingBox, it) }
+        level.getEntitiesOfClass(ItemEntity::class.java, area) {
+            it.isAlive && room.includes(it.blockX, it.blockZ) && SecretWaypointLogic.isSecretItem(it.item.hoverName.string)
+        }.mapTo(into) { Marker(SecretType.ITEM, it.boundingBox, it) }
         if (isShown(SecretType.FAIRY_SOUL)) {
             level.getEntitiesOfClass(ArmorStand::class.java, area) {
                 it.isAlive && room.includes(it.blockX, it.blockZ) &&
@@ -326,13 +352,36 @@ internal object SecretWaypoints : Feature(
         }
     }
 
+    private fun addRemembered(player: LocalPlayer, room: SecretRoom, identified: IdentifiedRoom, into: MutableList<Marker>) {
+        val sightings = into.mapNotNull { sighting(it, room, identified.frame) }
+        val roomDone = GsmMod.skyBlock.secrets?.let { it.found >= it.total } == true
+        memory.outOfSight(identified.name, sightings, tick, roomDone) { identified.frame.real(it).center.distanceTo(player.position()) }
+            .mapTo(into) { spot ->
+                val pos = identified.frame.real(spot.pos)
+                Marker(spot.type, pos.box, position = BlockPos.asLong(pos.x, pos.y, pos.z).takeIf { spot.type in rememberedBlocks })
+            }
+    }
+
+    private fun sighting(marker: Marker, room: SecretRoom, frame: RoomFrame): SecretMemory.Sighting? {
+        if (marker.type in rememberedBlocks) {
+            val pos = BlockPos.of(marker.position ?: return null)
+            return SecretMemory.Sighting(marker.type, frame.relative(RoomPos(pos.x, pos.y, pos.z)), settled = true)
+        }
+        val entity = marker.entity ?: return null
+        val first = firstSights.getOrPut(entity.id) { FirstSight(entity.position(), tick) }
+        if (marker.type == SecretType.ITEM && entity.position().distanceToSqr(first.position) > MAX_ITEM_DRIFT_SQ) return null
+        val block = BlockPos.containing(first.position)
+        if (!room.includes(block.x, block.z)) return null
+        return SecretMemory.Sighting(marker.type, frame.relative(RoomPos(block.x, block.y, block.z)), tick - first.tick >= SETTLE_TICKS)
+    }
+
     private fun isShown(type: SecretType) = secretLabels.getValue(type) in shown.value
 
     private fun secretColor(type: SecretType, id: String, name: String, default: Int) =
         color(id, name, default, visibleWhen = { isShown(type) })
 
     private fun render(event: WorldRenderEvent) {
-        val (bats, spots) = markers.partition { it.type == SecretType.BAT }
+        val (bats, spots) = markers.partition { it.entity is Bat }
         draw(event, spots, GizmoDepth.THROUGH_WALLS)
         draw(event, bats, GizmoDepth.TESTED)
     }

@@ -35,10 +35,10 @@ internal object SecretWaypointLogic {
         fun includes(blockX: Int, blockZ: Int) = RoomTile.at(blockX, blockZ) in tiles
     }
 
-    fun currentRoom(tile: RoomTile, mapRooms: List<DungeonMapRoom>): SecretRoom {
+    fun currentRoom(tile: RoomTile, mapRooms: List<DungeonMapRoom>, unmappedTiles: Set<RoomTile> = setOf(tile)): SecretRoom {
         val mapped = mapRooms.firstOrNull { DungeonMapCell(tile.x, tile.z) in it.cells }
             ?.takeIf { it.type != RoomType.EMPTY && it.type != RoomType.UNEXPLORED }
-            ?: return SecretRoom(setOf(tile), null)
+            ?: return SecretRoom(unmappedTiles, null)
         return SecretRoom(mapped.cells.mapTo(mutableSetOf()) { RoomTile(it.x, it.y) }, mapped.type)
     }
 
