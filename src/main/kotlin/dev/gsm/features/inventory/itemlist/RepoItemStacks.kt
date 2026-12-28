@@ -85,9 +85,11 @@ internal object RepoItemStacks {
                 }
                 else -> {
                     val name = ItemListLogic.displayName(item)
-                    val title = if (name == item.plainName) item.displayName else item.displayName.takeWhileFormatting() + name
+                    val enchantLine = ItemListLogic.enchantLine(item)
+                    val title = enchantLine
+                        ?: if (name == item.plainName) item.displayName else item.displayName.takeWhileFormatting() + name
                     add(Component.literal(title))
-                    item.lore.forEach { add(Component.literal(it)) }
+                    item.lore.filterNot { it === enchantLine }.forEach { add(Component.literal(it)) }
                 }
             }
             RecipeLayouts.countLabel(count)?.let { add(label("amount", it, ChatFormatting.WHITE)) }

@@ -9,12 +9,14 @@ import dev.gsm.core.skyblock.SkyBlockRarity
 import dev.gsm.features.foraging.ShardMarket
 import dev.gsm.features.inventory.ContainerSearchState
 import dev.gsm.features.inventory.DirectStatHit
+import dev.gsm.features.inventory.EnchantCatalog
 import dev.gsm.features.inventory.ItemLoreIndex
 import dev.gsm.features.inventory.SearchMatchScope
 import dev.gsm.features.inventory.SearchTerm
 import dev.gsm.features.inventory.SearchTermKind
 import dev.gsm.util.ColorUtil
 import dev.gsm.util.ContainerPanelBounds
+import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
 import kotlin.math.ceil
 
@@ -83,9 +85,10 @@ internal class CatalogEntry(
 
     val rarity: String? = ItemListLogic.rarityOf(item.lore)
     val rarityRank: Int = ItemListLogic.rarityRank(rarity)
-    val sortName = ItemListLogic.displayName(item, rarity).lowercase()
+    private val displayName = ItemListLogic.displayName(item, rarity)
+    val sortName = (ItemListLogic.numberedBookName(item) ?: displayName).lowercase()
     val searchIdLower = "${item.id} ${item.id.replace('_', ' ').replace(';', ' ')}".lowercase()
-    val searchName = "${item.plainName} $sortName ${item.id} ${item.id.replace('_', ' ').replace(';', ' ')}"
+    val searchName = "${item.plainName} $displayName $sortName ${item.id} ${item.id.replace('_', ' ').replace(';', ' ')}"
     val loreIndex: ItemLoreIndex = ItemLoreIndex.fromStripped(
         item.lore.map(::stripFormatting),
         petStats = petNumbers?.statsHigh?.entries?.associate { (key, value) -> key.lowercase().replace('_', ' ') to value }.orEmpty(),
@@ -423,14 +426,30 @@ internal object ItemListLogic {
     fun displayName(item: NeuItem, rarity: String? = null): String {
         val name = cleanName(item.plainName).ifEmpty { item.id }
         val tier = item.id.substringAfterLast(';', "").toIntOrNull() ?: return name
-        val base = item.id.substringBeforeLast(';').lowercase().replace('_', ' ')
         return when {
-            item.minecraftId.substringAfter(':') == "enchanted_book" -> "$base $tier"
+            isEnchantedBook(item) -> "${enchantName(item, tier)} ${SkyBlockNumbers.romanLevel(tier)}"
             item.plainName.contains("{LVL}") -> "$name (${(rarity ?: rarityOf(item.lore))?.lowercase() ?: tier})"
             item.id.startsWith("POTION_") -> "$name (tier $tier)"
             else -> name
         }
     }
+
+    fun numberedBookName(item: NeuItem): String? =
+        bookTier(item)?.let { tier -> "${enchantName(item, tier)} $tier" }
+
+    fun enchantLine(item: NeuItem): String? {
+        val numeral = SkyBlockNumbers.romanLevel(bookTier(item) ?: return null)
+        return item.lore.firstOrNull { stripFormatting(it).trim().endsWith(" $numeral") }
+    }
+
+    private fun enchantName(item: NeuItem, tier: Int): String =
+        enchantLine(item)?.let { stripFormatting(it).trim().removeSuffix(" ${SkyBlockNumbers.romanLevel(tier)}") }
+            ?: EnchantCatalog.fallbackName(item.id.substringBeforeLast(';'))
+
+    private fun bookTier(item: NeuItem): Int? =
+        if (isEnchantedBook(item)) item.id.substringAfterLast(';', "").toIntOrNull() else null
+
+    private fun isEnchantedBook(item: NeuItem): Boolean = item.minecraftId.substringAfter(':') == "enchanted_book"
 
     fun rarityOf(lore: List<String>): String? = lore.asReversed().firstNotNullOfOrNull { line ->
         val text = stripFormatting(line).trim()
@@ -722,7 +741,7 @@ internal object ItemListLogic {
         if (item.id.startsWith("ATTRIBUTE_SHARD_") && item.plainName.endsWith(" Shard")) {
             return ShardMarket.bazaarId(item.plainName.removeSuffix(" Shard")).takeIf { it in products }
         }
-        if (';' in item.id && item.minecraftId.substringAfter(':') != "enchanted_book") return null
+        if (';' in item.id && !isEnchantedBook(item)) return null
         return NeuItemIds.marketCandidates(item.id).firstOrNull { it in products }
     }
 
