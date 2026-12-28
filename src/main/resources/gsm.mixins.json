@@ -118,7 +118,8 @@
     "ItemLookHudMixin",
     "ItemLookDyeMixin",
     "ItemLookTrimMixin",
-    "ItemLookArmorMixin"
+    "ItemLookArmorMixin",
+    "HideVanillaEnchantsMixin"
   ],
   "injectors": {
     "defaultRequire": 1
