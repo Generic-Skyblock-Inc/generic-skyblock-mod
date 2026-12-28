@@ -10,6 +10,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.fishing.DiceCounts
 import dev.gsm.features.fishing.DiceTotals
 import dev.gsm.features.fishing.FishingProfiles
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -103,7 +104,7 @@ internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "arc
         if (rows.isEmpty()) return emptyList()
         return buildList {
             for ((kind, counts) in rows) {
-                add(rollsLine(kind.label, counts.rolls, counts.sixes, counts.sevens))
+                add(rollsLine(kind, counts.rolls, counts.sixes, counts.sevens))
                 add(profitLine("Profit", counts.profit))
             }
             add(profitLine("Total", rows.sumOf { it.second.profit }))
@@ -111,18 +112,19 @@ internal object ArchfiendDice : Feature("archfiend_dice", "Archfiend Dice", "arc
     }
 
     private fun previewLines(): List<HudLine> = listOf(
-        rollsLine(DiceKind.ARCHFIEND.label, 1_000, 10, 5),
+        rollsLine(DiceKind.ARCHFIEND, 1_000, 10, 5),
         profitLine("Profit", 1_500_000.0),
-        rollsLine(DiceKind.HIGH_CLASS.label, 100, 2, 1),
+        rollsLine(DiceKind.HIGH_CLASS, 100, 2, 1),
         profitLine("Profit", -500_000.0),
         profitLine("Total", 1_000_000.0),
     )
 
-    private fun rollsLine(label: String, rolls: Int, sixes: Int, sevens: Int): HudLine = HudLine(
-        HudText.line(label, "${formatInteger(rolls)} rolls").spans + listOf(
-            HudSpan(", ", HudText.LABEL), HudSpan("${sixes}x 6", HudText.GOOD),
-            HudSpan(", ", HudText.LABEL), HudSpan("${sevens}x 7", HudText.AQUA),
-        ),
+    private fun rollsLine(kind: DiceKind, rolls: Int, sixes: Int, sevens: Int): HudLine = HudItems.line(
+        kind.label,
+        HudSpan(": ", HudText.LABEL), HudSpan("${formatInteger(rolls)} rolls", HudText.VALUE),
+        HudSpan(", ", HudText.LABEL), HudSpan("${sixes}x 6", HudText.GOOD),
+        HudSpan(", ", HudText.LABEL), HudSpan("${sevens}x 7", HudText.AQUA),
+        id = kind.itemId,
     )
 
     internal fun profitLine(label: String, amount: Double): HudLine =

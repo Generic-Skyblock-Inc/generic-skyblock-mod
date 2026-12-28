@@ -267,7 +267,7 @@ internal object TerminalTimes : Feature(
         if (!sections.active) return emptyList()
         return teamMelody.entries(nowMs()).map { entry ->
             val pct = if (entry.percent > 0) " (${entry.percent}%)" else ""
-            HudText.line("Melody", "${entry.player}$pct", HudText.AQUA)
+            HudText.line("Melody", "${entry.player}$pct", DungeonState.classColor(entry.player, HudText.AQUA))
         }
     }
 

@@ -7,6 +7,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockState
 import dev.gsm.mixin.PlayerTabOverlayAccess
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.LegacyText
 import dev.gsm.util.cleanText
 import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
@@ -179,23 +180,25 @@ internal class ClientEvents(private val events: EventBus, private val skyBlock: 
                 .filterNot { it.isHidden }
                 .sortedWith(sidebarOrder)
                 .take(15)
-                .map { PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(it.owner()), it.ownerName()).string }
+                .map { PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(it.owner()), it.ownerName()) }
                 .toList()
-            ScoreboardUpdateEvent(objective.displayName.string, lines)
+            ScoreboardUpdateEvent(objective.displayName.string, lines.map { it.string }, lines.map(::styledText))
         }
 
         val overlay = client.gui.hud.tabList
         val access = overlay as PlayerTabOverlayAccess
-        val tab = TabListUpdateEvent(buildList {
-            access.`gsm$getHeader`()?.string?.lineSequence()?.forEach(::add)
-            for (info in access.`gsm$getOrderedPlayers`()) {
-                overlay.getNameForDisplay(info).string.lineSequence().forEach(::add)
-            }
-            access.`gsm$getFooter`()?.string?.lineSequence()?.forEach(::add)
-        })
+        val tabRows = buildList<Component> {
+            access.`gsm$getHeader`()?.let(::add)
+            for (info in access.`gsm$getOrderedPlayers`()) add(overlay.getNameForDisplay(info))
+            access.`gsm$getFooter`()?.let(::add)
+        }
+        val tab = TabListUpdateEvent(tabRows.flatMap { it.string.lines() }, tabRows.flatMap { styledText(it).lines() })
 
         updateText(sidebar, tab, objective?.name)
     }
+
+    private fun styledText(text: Component): String =
+        LegacyText.of(text, resetUncolored = true, bold = true, emptySegments = false)
 
     internal fun updateText(sidebar: ScoreboardUpdateEvent, tab: TabListUpdateEvent, objectiveName: String? = null) {
         val sidebarChanged = sidebar != previousSidebar || objectiveName != previousObjectiveName

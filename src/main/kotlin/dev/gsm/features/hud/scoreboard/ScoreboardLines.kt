@@ -122,6 +122,7 @@ internal object ScoreboardLines {
 
     private val colorCode = Regex("""&([0-9a-fk-or])""", RegexOption.IGNORE_CASE)
     private val plainNumber = Regex("""(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d.,]|[kKmMbB%])""")
+    private val lowercaseThousands = Regex("""(?<=\d)k""")
     private val anyNumber = Regex("""-?\d[\d,]*(?:\.\d+)?""")
     private val time12h = DateTimeFormatter.ofPattern("h:mma", Locale.US)
     private val time24h = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
@@ -167,7 +168,7 @@ internal object ScoreboardLines {
             ScoreboardEntry.TITLE -> title(board, options)
             ScoreboardEntry.LOBBY -> board[entry].map { plain(it, GRAY) }
             ScoreboardEntry.DATE, ScoreboardEntry.TIME, ScoreboardEntry.LOCATION, ScoreboardEntry.EVENTS ->
-                board[entry].map { plain(it, WHITE) }
+                board.styled(entry).map { plain(it, WHITE) }
             ScoreboardEntry.IRL_TIME -> listOfNotNull(data.irlTime?.let {
                 plain((if (options.time24h) time24h else time12h).format(it).lowercase(), GRAY)
             })
@@ -203,8 +204,8 @@ internal object ScoreboardLines {
             ScoreboardEntry.HEAT -> currency(ScoreboardPrefix.HEAT, sidebarValue(board, entry), RED, options, compact = false)
             ScoreboardEntry.COLD -> currency(ScoreboardPrefix.COLD, sidebarValue(board, entry), AQUA, options, compact = false)
             ScoreboardEntry.POWDER -> powder(data, options)
-            ScoreboardEntry.OBJECTIVE -> block("Objective", YELLOW, board[entry])
-            ScoreboardEntry.SLAYER -> block("Slayer Quest", RED, board[entry])
+            ScoreboardEntry.OBJECTIVE -> block("Objective", YELLOW, board.styled(entry))
+            ScoreboardEntry.SLAYER -> block("Slayer Quest", RED, board.styled(entry))
             ScoreboardEntry.SLAYER_STATS -> slayerStats(data, options)
             ScoreboardEntry.MAYOR -> mayor(data, options)
             ScoreboardEntry.PARTY -> party(data, options)
@@ -241,17 +242,20 @@ internal object ScoreboardLines {
     }
 
     private fun pet(tab: ScoreboardTabData, options: ScoreboardOptions): List<ScoreboardRow> {
-        val name = tab.pet.firstOrNull() ?: return emptyList()
-        val progress = tab.pet.getOrNull(1)
+        val name = tab.pet ?: return emptyList()
+        val progress = tab.petProgress
         return buildList {
             add(number(options.prefix(ScoreboardPrefix.PET), name, WHITE, options))
             when {
                 progress == null -> Unit
                 progress.startsWith("MAX", ignoreCase = true) -> add(plain(" MAX", GREEN))
-                else -> add(plain(" $progress", YELLOW))
+                else -> add(plain(" ${compactProgress(progress)}", YELLOW))
             }
         }
     }
+
+    private fun compactProgress(progress: String): String =
+        formatNumber(progress, NumberFormatStyle.SHORT).replace(lowercaseThousands, "K")
 
     private fun maxwellPower(data: ScoreboardData, options: ScoreboardOptions): List<ScoreboardRow> {
         if (data.island == SkyBlockIsland.RIFT) return emptyList()
@@ -376,7 +380,7 @@ internal object ScoreboardLines {
         when (options.numberDisplay) {
             NumberDisplay.LABEL_FIRST -> listOf(HudSpan("$label: ", GRAY), HudSpan(value, color))
             NumberDisplay.COLORED_LABEL -> listOf(HudSpan("$label: $value", color))
-            NumberDisplay.NUMBER_FIRST -> listOf(HudSpan("$value $label", color))
+            NumberDisplay.NUMBER_FIRST -> listOf(HudSpan(value, color), HudSpan(" $label", color))
             NumberDisplay.NUMBER_FIRST_WHITE_LABEL -> listOf(HudSpan(value, color), HudSpan(" $label", WHITE))
         },
     )

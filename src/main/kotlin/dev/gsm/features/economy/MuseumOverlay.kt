@@ -20,6 +20,7 @@ import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.inventory.StorageOverlay
 import dev.gsm.features.inventory.StorageProfileSelector
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.util.chestSlots
@@ -278,7 +279,7 @@ internal object MuseumOverlay : Feature(
     }
 
     private fun pickLine(pick: MuseumOverlayLogic.Pick): Row =
-        Row(Component.literal(pick.entry.name), pick.price?.let(::formatCoins) ?: "")
+        Row(HudItems.component(pick.entry.name, pick.entry.id), pick.price?.let(::formatCoins) ?: "")
 
     private fun donationLine(stack: ItemStack): Component? {
         if (!GsmMod.skyBlock.inSkyBlock) return null

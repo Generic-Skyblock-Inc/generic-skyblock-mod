@@ -11,6 +11,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -93,7 +94,7 @@ internal object RareCrops : Feature(
             add(HudSpan(", ", HudText.LABEL))
             add(HudSpan(it, HudText.COINS))
         }
-    })
+    }, HudItems.icon(GardenSuiteLogic.bazaarId(name)))
 
     private fun totalLine(coins: String): HudLine = HudText.line("Total", coins, HudText.COINS)
 

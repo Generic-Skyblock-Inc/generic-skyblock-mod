@@ -12,6 +12,8 @@ import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.MinionHelperLogic.Minion
+import dev.gsm.ui.hud.HudItems
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawSidePanel
@@ -66,7 +68,7 @@ internal object MinionHelper : Feature(
             if (drop != null && dropPrice != null && seconds != null) {
                 val perHour = MinionHelperLogic.itemsPerHour(seconds) * dropPrice
                 add(Component.literal("~${formatCoins(perHour)} coins/h").withStyle(ChatFormatting.GOLD)
-                    .append(Component.literal(" ${index.item(drop)?.plainName ?: drop}").withStyle(ChatFormatting.GRAY)))
+                    .append(" ").append(HudItems.component(index.item(drop)?.plainName ?: drop, drop, HudText.LABEL)))
             }
             add(nextTierLine(index, minion, seconds, dropPrice) { id -> EconomyPrices.buyCost(snapshot, id) })
         }

@@ -1,5 +1,6 @@
 package dev.gsm.features.hud.scoreboard
 
+import dev.gsm.features.hud.ScoreboardParser
 import dev.gsm.util.stripFormatting
 
 internal data class ScoreboardTabData(
@@ -12,7 +13,8 @@ internal data class ScoreboardTabData(
     val soulflow: String? = null,
     val copper: String? = null,
     val sowdust: String? = null,
-    val pet: List<String> = emptyList(),
+    val pet: String? = null,
+    val petProgress: String? = null,
     val powders: List<Powder> = emptyList(),
 ) {
     data class Powder(val kind: PowderKind, val amount: String)
@@ -34,6 +36,7 @@ internal data class ScoreboardTabData(
         fun parse(rawLines: List<String>): ScoreboardTabData {
             val lines = rawLines.map { stripFormatting(it) }
             val trimmed = lines.map(String::trim)
+            val petRows = section(lines, PET_HEADING)
             val profileMatch = trimmed.firstNotNullOfOrNull(profile::matchEntire)
             val levelMatch = trimmed.firstNotNullOfOrNull(level::matchEntire)
             return ScoreboardTabData(
@@ -46,9 +49,10 @@ internal data class ScoreboardTabData(
                 soulflow = trimmed.firstValue(soulflowLine),
                 copper = trimmed.firstValue(copperLine),
                 sowdust = trimmed.firstValue(sowdustLine),
-                pet = section(lines, PET_HEADING).take(2),
-                powders = section(lines, POWDERS_HEADING).mapNotNull { line ->
-                    val match = powderLine.matchEntire(line) ?: return@mapNotNull null
+                pet = petRows.firstOrNull()?.let { ScoreboardParser.styled(rawLines[it]) },
+                petProgress = petRows.elementAtOrNull(1)?.let(trimmed::get),
+                powders = section(lines, POWDERS_HEADING).mapNotNull { index ->
+                    val match = powderLine.matchEntire(trimmed[index]) ?: return@mapNotNull null
                     val kind = PowderKind.entries.first { it.label == match.groupValues[1] }
                     Powder(kind, match.groupValues[2])
                 },
@@ -58,13 +62,10 @@ internal data class ScoreboardTabData(
         private fun List<String>.firstValue(pattern: Regex): String? =
             firstNotNullOfOrNull { pattern.matchEntire(it)?.groupValues?.get(1)?.trim() }
 
-        private fun section(lines: List<String>, heading: String): List<String> {
+        private fun section(lines: List<String>, heading: String): List<Int> {
             val start = lines.indexOfFirst { it.trim().equals(heading, ignoreCase = true) }
             if (start < 0) return emptyList()
-            return lines.asSequence().drop(start + 1)
-                .takeWhile { it.startsWith(" ") && it.isNotBlank() }
-                .map(String::trim)
-                .toList()
+            return (start + 1..lines.lastIndex).takeWhile { lines[it].startsWith(" ") && lines[it].isNotBlank() }
         }
     }
 }

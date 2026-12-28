@@ -12,6 +12,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -135,7 +136,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     private fun poisonLine(kind: ArrowPoison, count: Int) = HudLine(listOf(
         HudSpan(kind.label, kind.color),
         HudSpan(" x${formatInteger(count)}", HudText.VALUE),
-    ))
+    ), HudItems.icon(kind.id))
 
     private fun lowAlert(left: Int) {
         if (lowArrowsAlert.value) alert("low arrows", "${formatInteger(left)} left")
@@ -146,10 +147,9 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
 
     private fun holdingBow(): Boolean = Minecraft.getInstance().player?.mainHandItem?.`is`(Items.BOW) == true
 
-    private fun line(contents: QuiverContents) = HudLine(listOf(
-        HudSpan(contents.arrow, HudText.VALUE),
-        HudSpan(" x${formatInteger(contents.count)}", countColor(contents.count)),
-    ))
+    private fun line(contents: QuiverContents) = HudItems.line(
+        contents.arrow, HudSpan(" x${formatInteger(contents.count)}", countColor(contents.count)), fallback = HudText.VALUE,
+    )
 
     private fun countColor(count: Int): Int {
         val fraction = count.toDouble() / QuiverParser.CAPACITY

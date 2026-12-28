@@ -30,16 +30,16 @@ internal object TabHud : Feature(
     private const val WHILE_HELD = "While holding Tab"
 
     private val previewEntries = listOf(
-        "Players (3)", "[312] Steve", "[287] Alex", "[150] Notch", "Info",
-        "Area: Hub", " Server: mini12AB",
-        "Skills: Farming 50: 22.5%", " Combat 60: MAX", " Mining 45: 81.2%",
-        "Stats:", " Strength: 412", " Crit Chance: 67%", " Speed: 400",
-        "Pet:", " [Lvl 100] Golden Dragon", " MAX LEVEL",
-        "Profile: Apple", " SB Level: [312]", " Bank: 1.2B", " Interest in: 12h",
-        "Collection:", " Wheat XII: 92%",
-        "Event: Spooky Festival", " Starts In: 2d 4h",
-        "Election:", " Diana", " Ends In: 1d 3h",
-    ).map { line -> listOf(HudSpan(line, if (line.startsWith(" ")) HudText.WHITE else HudText.YELLOW)) }
+        "Players (3)", "§8[§6312§8] §bSteve", "§8[§5287§8] §aAlex", "§8[§b150§8] §6Notch", "Info",
+        "§b§lArea: §7Hub", " Server: §8mini12AB",
+        "§e§lSkills: §aFarming 50: §322.5%", " §aCombat 60: §c§lMAX", " §aMining 45: §381.2%",
+        "§e§lStats:", " Strength: §c❁412", " Crit Chance: §9☣67", " Speed: §f✦400",
+        "§e§lPet:", " §7[Lvl 100] §6Golden Dragon", " §b§lMAX LEVEL",
+        "§e§lProfile: §aApple", " SB Level: §8[§6312§8]", " Bank: §61.2B", " Interest in: §612h",
+        "§e§lCollection:", " Wheat XII: §e92%",
+        "§e§lEvent: §6Spooky Festival", " Starts In: §e2d 4h",
+        "§e§lElection:", " §2Diana", " Ends In: §e1d 3h",
+    ).map { line -> listOf(HudSpan(line, HudText.WHITE)) }
 
     private val shownWidgets = multiSelect("widgets", "Widgets", TabCategory.entries.map { it.label },
         TabCategory.entries.filter { it != TabCategory.PLAYERS }.mapTo(linkedSetOf()) { it.label })
@@ -92,7 +92,7 @@ internal object TabHud : Feature(
     private fun spans(component: Component): List<HudSpan> {
         val spans = mutableListOf<HudSpan>()
         component.visit({ style, text ->
-            if (text.isNotEmpty()) spans.add(HudSpan(text, style.color?.value?.or(0xFF shl 24) ?: HudText.WHITE))
+            if (text.isNotEmpty()) spans.add(HudSpan(if (style.isBold) "§l$text" else text, style.color?.value?.or(0xFF shl 24) ?: HudText.WHITE))
             Optional.empty<Unit>()
         }, Style.EMPTY)
         return spans

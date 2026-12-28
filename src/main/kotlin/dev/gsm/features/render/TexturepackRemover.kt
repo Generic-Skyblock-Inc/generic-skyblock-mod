@@ -121,7 +121,7 @@ internal object TexturepackRemover : Feature(
 
     fun vanillaLook(id: String): Entry? = items.value?.let { entry(it, id) }
 
-    private fun fallbackEntry(id: String): Entry? {
+    fun fallbackEntry(id: String): Entry? {
         val neu = NeuRepo.index?.item(id) ?: return null
         val path = LegacyItemIds.modernPath(neu.minecraftId, neu.damage)
         val model = Identifier.tryParse(path)?.takeIf(BuiltInRegistries.ITEM::containsKey) ?: return null

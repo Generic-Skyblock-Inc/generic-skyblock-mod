@@ -10,6 +10,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -354,15 +355,13 @@ internal object FishingTrackers : Feature(
         if (cocoonedCount > 0) add(HudText.line("Cocooned", formatInteger(cocoonedCount), HudText.WARN))
     }
 
-    private fun creatureLine(name: String, since: Int, average: Int?, agoMs: Long?): HudLine = HudLine(
-        HudText.line(name, formatInteger(since), HudText.AQUA).spans +
-            HudSpan(" since last, avg ${average?.let(::formatInteger) ?: "-"}${lastSuffix(agoMs)}", HudText.MUTED),
-    )
+    private fun creatureLine(name: String, since: Int, average: Int?, agoMs: Long?): HudLine =
+        HudItems.line(name, formatInteger(since), HudText.AQUA, id = HudItems.seaCreatureId(name)) +
+            HudSpan(" since last, avg ${average?.let(::formatInteger) ?: "-"}${lastSuffix(agoMs)}", HudText.MUTED)
 
-    private fun dropLine(item: String, count: Int, since: Int, source: String, agoMs: Long?): HudLine = HudLine(
-        HudText.line(item, formatInteger(count), if (count > 0) HudText.GOOD else HudText.MUTED).spans +
-            HudSpan(", ${formatInteger(since)} $source since last${lastSuffix(agoMs)}", HudText.MUTED),
-    )
+    private fun dropLine(item: String, count: Int, since: Int, source: String, agoMs: Long?): HudLine =
+        HudItems.line(item, formatInteger(count), if (count > 0) HudText.GOOD else HudText.MUTED) +
+            HudSpan(", ${formatInteger(since)} $source since last${lastSuffix(agoMs)}", HudText.MUTED)
 
     private fun lastSuffix(agoMs: Long?): String = agoMs?.let { ", ${formatAgo(it)} ago" }.orEmpty()
 
@@ -381,7 +380,7 @@ internal object FishingTrackers : Feature(
             add(tierLine("Outstanding", counts.outstanding, OUTSTANDING_CATCH_COLOR))
             add(tierLine("Musical", counts.musical, HudText.AQUA))
             add(HudText.line("Total", formatInteger(total)))
-            add(HudText.line("Treasure Dye", formatInteger(dye.count), if (dye.count > 0) HudText.GOOD else HudText.MUTED))
+            add(HudItems.line("Treasure Dye", formatInteger(dye.count), if (dye.count > 0) HudText.GOOD else HudText.MUTED))
             val last = dye.lastAt?.let { formatAgo(now - it) + " ago" } ?: "-"
             add(HudText.text("  last $last, ${formatInteger(dye.since)} treasures ago", HudText.MUTED))
             val meterColor = if (rngMeter >= FULL_RNG_METER_PERCENT) HudText.GOOD else HudText.WARN

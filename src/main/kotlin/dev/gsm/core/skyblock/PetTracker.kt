@@ -1,6 +1,5 @@
 package dev.gsm.core.skyblock
 
-import dev.gsm.util.ColorUtil
 import dev.gsm.util.LegacyText
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.stripFormatting
@@ -28,7 +27,7 @@ internal class PetTracker {
 
         val name = match.groups["name"] ?: return
         val index = name.range.first + plain.length - plain.trimStart().length
-        val color = legacyColorAt(message, index) ?: colorAt(index)
+        val color = LegacyText.colorAt(message, index) ?: colorAt(index)
         val current = status?.pet?.takeIf { it.name == name.value }
         val level = match.groups["level"]?.value?.toIntOrNull() ?: current?.level
         status = Status(Pet(name.value, level, color ?: current?.color), source)
@@ -44,7 +43,7 @@ internal class PetTracker {
         when {
             current == null -> status = reading
             pet != null && current.pet?.name == pet.name ->
-                status = current.copy(pet = pet.copy(color = current.pet.color))
+                status = current.copy(pet = pet.copy(color = current.pet.color ?: pet.color))
             current.pet?.name != pet?.name && (previous == null || previous.pet?.name != pet?.name) -> status = reading
         }
     }
@@ -57,33 +56,17 @@ internal class PetTracker {
     private fun readTab(lines: List<String>): Status? {
         val heading = lines.indexOfFirst { stripFormatting(it).trim().equals("Pet:", ignoreCase = true) }
         if (heading < 0) return null
-        val text = lines.getOrNull(heading + 1)?.let { stripFormatting(it).trim() } ?: return null
+        val line = lines.getOrNull(heading + 1)?.trim() ?: return null
+        val plain = stripFormatting(line)
+        val text = plain.trim()
         if (text.equals("No pet selected", ignoreCase = true) || text.equals("No Pet Equipped", ignoreCase = true)) {
             return Status(null, SwapSource.TAB)
         }
         val match = tabPet.matchEntire(text) ?: return null
-        val name = match.groups["name"]?.value ?: return null
+        val name = match.groups["name"] ?: return null
         val level = match.groups["level"]?.value?.let(SkyBlockNumbers::parseGroupedInt) ?: return null
-        return Status(Pet(name, level), SwapSource.TAB)
-    }
-
-    private fun legacyColorAt(text: String, index: Int): Int? {
-        if ('§' !in text) return null
-        var offset = 0
-        var visible = 0
-        var color: Int? = null
-        while (offset < text.length && visible <= index) {
-            if (text[offset] == '§' && offset + 1 < text.length) {
-                val code = text[offset + 1].lowercaseChar()
-                LegacyText.rgb(code)?.let { color = ColorUtil.withAlpha(it, 0xFF) }
-                if (code == 'r') color = null
-                offset += 2
-            } else {
-                offset++
-                visible++
-            }
-        }
-        return color
+        val color = LegacyText.colorAt(line, name.range.first + plain.length - plain.trimStart().length)
+        return Status(Pet(name.value, level, color), SwapSource.TAB)
     }
 
     private companion object {

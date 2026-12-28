@@ -8,6 +8,7 @@ import dev.gsm.features.farming.GardenSuiteLogic.VisitorItem
 import dev.gsm.features.hud.SackItem
 import dev.gsm.features.hud.Sacks
 import dev.gsm.features.inventory.StorageProfileSelector
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -107,7 +108,7 @@ internal class VisitorShoppingList(
                 } else {
                     null
                 }
-                add(needLine(need.name, formatInteger(required), cost, owned.takeIf { it > 0 }?.let(::formatInteger)))
+                add(needLine(need.name, need.id, formatInteger(required), cost, owned.takeIf { it > 0 }?.let(::formatInteger)))
             }
             if (showPrices.value && priced > 0) add(totalLine(formatCoins(total), priced < missing))
             if (needs.isNotEmpty() && missing == 0) add(HudText.text("All known items in inventory", HudText.GOOD))
@@ -116,23 +117,23 @@ internal class VisitorShoppingList(
     }
 
     fun previewLines(): List<HudLine> = listOf(
-        needLine("Enchanted Potato", "320", ItemCost("96k"), null),
-        needLine("Wheat", "1,536", ItemCost("4.6k"), "512"),
+        needLine("Enchanted Potato", "ENCHANTED_POTATO", "320", ItemCost("96k"), null),
+        needLine("Wheat", "WHEAT", "1,536", ItemCost("4.6k"), "512"),
         totalLine("100.6k", partial = false),
         unopenedLine("Jerry"),
     )
 
     private data class ItemCost(val coins: String?)
 
-    private fun needLine(name: String, required: String, cost: ItemCost?, owned: String?): HudLine = HudLine(buildList {
-        add(HudSpan("$name: ", HudText.LABEL))
-        add(HudSpan("x$required", HudText.VALUE))
+    private fun needLine(name: String, id: String, required: String, cost: ItemCost?, owned: String?): HudLine = HudLine(buildList {
+        add(HudSpan(name, HudItems.color(id)))
+        add(HudSpan(" x$required", HudText.VALUE))
         cost?.let {
             add(HudSpan(", ", HudText.LABEL))
             add(if (it.coins != null) HudSpan(it.coins, HudText.COINS) else HudSpan("-", HudText.MUTED))
         }
         owned?.let { add(HudSpan(" (have $it)", HudText.MUTED)) }
-    })
+    }, HudItems.icon(id))
 
     private fun totalLine(coins: String, partial: Boolean): HudLine =
         HudText.line("Total", coins + if (partial) "+" else "", HudText.COINS)

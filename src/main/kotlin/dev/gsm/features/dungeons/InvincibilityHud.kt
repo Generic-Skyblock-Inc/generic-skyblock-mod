@@ -13,6 +13,7 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -133,7 +134,7 @@ internal object InvincibilityHud : Feature(
 
     private fun timerLine(source: InvincibilitySource, remaining: InvincibilityTracker.Remaining): HudLine =
         HudLine(buildList {
-            add(HudSpan("${source.label}: ", HudText.LABEL))
+            add(HudSpan("${source.label}: ", HudItems.color(source.itemId)))
             if (remaining.invincibilityMs > 0) {
                 val tenths = (remaining.invincibilityMs + 99) / 100
                 add(HudSpan("INVULN ${tenths / 10}.${tenths % 10}s", HudText.GOOD))
@@ -145,7 +146,7 @@ internal object InvincibilityHud : Feature(
             } else if (remaining.invincibilityMs == 0L) {
                 add(HudSpan("READY", HudText.GOOD))
             }
-        })
+        }, HudItems.icon(source.itemId))
 }
 
 internal enum class InvincibilityItem(val label: String) {

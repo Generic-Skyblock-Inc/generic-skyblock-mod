@@ -11,7 +11,9 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
+import dev.gsm.util.LegacyText
 import dev.gsm.util.nowMs
 import dev.gsm.util.stripFormatting
 import dev.gsm.util.sumDurationTokens
@@ -30,7 +32,7 @@ internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active
                 book.reset()
                 return@listen
             }
-            val parsed = EffectTabParser.parse(event.lines)
+            val parsed = EffectTabParser.parse(event.styledLines)
             if (parsed == null) book.reset() else book.update(parsed, nowMs())
         }
         GsmMod.events.subscribe<WorldChangeEvent> { book.reset() }
@@ -38,18 +40,21 @@ internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active
         HudManager.registerLineHud(this, display, preview = ::previewLines) {
             if (!GsmMod.skyBlock.inSkyBlock) return@registerLineHud emptyList()
             book.remaining(nowMs()).take(maxEffects.value.toInt()).map { (effect, remaining) ->
-                effectLine(effect.label, EffectTabParser.formatClock(remaining))
+                effectLine(effect.label, EffectTabParser.formatClock(remaining), effect.color)
             }
         }
     }
 
-    private fun previewLines(): List<HudLine> = listOf(effectLine("Haste III", "2:41"), effectLine("God Potion", "23:59:10"))
+    private fun previewLines(): List<HudLine> = listOf(
+        effectLine("Haste III", "2:41", HudText.YELLOW), effectLine("God Potion", "23:59:10", HudText.RED),
+    )
 
-    private fun effectLine(label: String, remaining: String): HudLine = HudText.line(label, remaining, HudText.AQUA)
+    private fun effectLine(label: String, remaining: String, color: Int?): HudLine =
+        HudLine(listOf(HudSpan("$label: ", color ?: HudText.LABEL), HudSpan(remaining, HudText.AQUA)))
 
     override fun onEnable() {
         if (GsmMod.skyBlock.inSkyBlock) {
-            val parsed = EffectTabParser.parse(GsmMod.skyBlock.tabLines)
+            val parsed = EffectTabParser.parse(GsmMod.skyBlock.styledTabLines)
             if (parsed == null) book.reset() else book.update(parsed, nowMs())
         }
     }
@@ -57,7 +62,7 @@ internal object EffectTimers : Feature("effect_timers", "Effect Timers", "active
     override fun onDisable() = book.reset()
 }
 
-internal data class TabEffect(val name: String, val level: String?, val remainingMs: Long) {
+internal data class TabEffect(val name: String, val level: String?, val remainingMs: Long, val color: Int? = null) {
     val label: String get() = listOfNotNull(name, level).joinToString(" ")
 }
 
@@ -77,7 +82,8 @@ internal object EffectTabParser {
         val start = lines.indexOfFirst(header::matches)
         if (start < 0) return null
         val effects = mutableListOf<TabEffect>()
-        for (line in lines.drop(start + 1)) {
+        for (index in start + 1..lines.lastIndex) {
+            val line = lines[index]
             if (line.isEmpty() || noEffects.matches(line)) break
             if (effectCount.matches(line)) continue
             godPotion.matchEntire(line)?.let { match ->
@@ -86,7 +92,8 @@ internal object EffectTabParser {
             }
             val match = effect.matchEntire(line) ?: break
             val remaining = durationMillis(match.groupValues[3]) ?: break
-            effects += TabEffect(match.groupValues[1], match.groupValues[2].ifEmpty { null }, remaining)
+            val indent = stripFormatting(tabLines[index]).indexOfFirst { !it.isWhitespace() }
+            effects += TabEffect(match.groupValues[1], match.groupValues[2].ifEmpty { null }, remaining, LegacyText.colorAt(tabLines[index], indent))
         }
         return effects
     }

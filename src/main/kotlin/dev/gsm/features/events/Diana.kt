@@ -32,6 +32,7 @@ import dev.gsm.features.events.diana.ParticleSignal
 import dev.gsm.features.events.diana.SpadeGuessSolver
 import dev.gsm.features.general.PreviousServersLogic
 import dev.gsm.features.render.WaypointParser.Position
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -673,10 +674,12 @@ internal object Diana : Feature(
         HudSpan(" ($since since$share)", HudText.MUTED),
     ))
 
-    private fun lootLine(drop: DianaLogic.Drop, amount: Int, value: Double?): HudLine {
-        val label = "${drop.displayName} x$amount"
-        return if (value == null) HudText.line(label, "?", HudText.MUTED) else HudText.line(label, formatCoins(value), HudText.COINS)
-    }
+    private fun lootLine(drop: DianaLogic.Drop, amount: Int, value: Double?): HudLine = HudItems.line(
+        drop.displayName,
+        HudSpan(" x$amount: ", HudText.LABEL),
+        if (value == null) HudSpan("?", HudText.MUTED) else HudSpan(formatCoins(value), HudText.COINS),
+        id = drop.itemId,
+    )
 
     private fun coinsLine(label: String, coins: Double): HudLine =
         HudText.line(label, formatCoins(coins), if (coins < 0) HudText.BAD else HudText.COINS)

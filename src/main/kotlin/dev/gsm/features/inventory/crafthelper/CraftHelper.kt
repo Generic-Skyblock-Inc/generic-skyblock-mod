@@ -18,6 +18,7 @@ import dev.gsm.features.inventory.itemlist.RecipeLookup
 import dev.gsm.features.inventory.itemlist.RepoItemStacks
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -183,9 +184,9 @@ internal object CraftHelper : Feature(
 
     private fun hudContent(index: NeuRepoIndex, summary: CraftSummary): HudContent {
         val root = summary.root
-        val title = "${RepoItemStacks.displayName(index, root.itemId)} x${formatInteger(root.needed)}"
+        val title = titleLine(RepoItemStacks.displayName(index, root.itemId), root.itemId, root.needed)
         val lines = buildList {
-            add(HudText.title(title))
+            add(title)
             if (summary.done) {
                 add(HudLine(listOf(HudSpan("Done", HudText.GOOD))))
                 return@buildList
@@ -196,9 +197,9 @@ internal object CraftHelper : Feature(
                 for (parent in parents.take(3)) {
                     add(HudLine(listOf(
                         HudSpan("Craft ", HudText.AQUA),
-                        HudSpan("${RepoItemStacks.displayName(index, parent.itemId)} ", HudText.LABEL),
+                        HudSpan("${RepoItemStacks.displayName(index, parent.itemId)} ", HudItems.color(parent.itemId)),
                         HudSpan("${formatInteger(parent.owned)}/${formatInteger(parent.needed)}", if (parent.have) HudText.GOOD else HudText.WARN),
-                    )))
+                    ), HudItems.icon(parent.itemId)))
                 }
             }
             val shownMaterials = if (hideCompleted.value) summary.materials.filter { it.missing > 0L } else summary.materials
@@ -210,12 +211,15 @@ internal object CraftHelper : Feature(
         return HudContent(lines)
     }
 
+    private fun titleLine(name: String, id: String, amount: Long): HudLine =
+        HudLine(HudText.title("$name x${formatInteger(amount)}", HudItems.color(id, HudText.TITLE)).spans, HudItems.icon(id))
+
     private fun materialLine(name: String, material: Material): HudLine = HudLine(buildList {
-        add(HudSpan("$name ", HudText.LABEL))
+        add(HudSpan("$name ", HudItems.color(material.itemId)))
         val complete = material.missing == 0L
         add(HudSpan("${formatInteger(material.owned)}/${formatInteger(material.needed)}", if (complete) HudText.GOOD else HudText.BAD))
         if (!complete) add(HudSpan(" ${material.cost?.let(::formatCoins) ?: "?"}", HudText.COINS))
-    })
+    }, HudItems.icon(material.itemId))
 
     private fun totalLine(total: Double, unpriced: Int): HudLine {
         val suffix = if (unpriced > 0) " +$unpriced unpriced" else ""
@@ -223,7 +227,7 @@ internal object CraftHelper : Feature(
     }
 
     private fun previewContent(): HudContent = HudContent(listOf(
-        HudText.title("Hyperion x1"),
+        titleLine("Hyperion", "HYPERION", 1),
         materialLine("Wither Catalyst", Material("WITHER_CATALYST", 24, 3, 600_000.0)),
         materialLine("Necron's Handle", Material("NECRON_HANDLE", 1, 0, 300_000_000.0)),
         materialLine("Enchanted Iron", Material("ENCHANTED_IRON", 640, 640, 500.0)),

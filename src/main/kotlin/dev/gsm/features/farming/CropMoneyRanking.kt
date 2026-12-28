@@ -4,6 +4,7 @@ import dev.gsm.GsmMod
 import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.farming.CropMoneyLogic.PriceSource
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -52,9 +53,9 @@ internal class CropMoneyRanking(private val priceSource: () -> PriceSource, priv
 
     fun previewLines(): List<HudLine> = listOf(
         title(),
-        moneyLine(1, "Wheat", "8.6M", "1.2M", held = true),
-        moneyLine(2, "Carrot", "7.4M", null, held = false),
-        moneyLine(3, "Cocoa Beans", "6.1M", null, held = false),
+        moneyLine(1, Crop.WHEAT, "8.6M", "1.2M", held = true),
+        moneyLine(2, Crop.CARROT, "7.4M", null, held = false),
+        moneyLine(3, Crop.COCOA, "6.1M", null, held = false),
     )
 
     private fun rankedLines(): List<HudLine> {
@@ -77,7 +78,7 @@ internal class CropMoneyRanking(private val priceSource: () -> PriceSource, priv
         return ranked.take(rowsShown()).mapIndexed { index, money ->
             moneyLine(
                 index + 1,
-                money.crop.displayName,
+                money.crop,
                 formatCoins(money.cropCoins ?: 0.0),
                 money.byProductCoins.takeIf { it > 0 }?.let(::formatCoins),
                 money.crop == heldCrop,
@@ -87,13 +88,13 @@ internal class CropMoneyRanking(private val priceSource: () -> PriceSource, priv
 
     private fun title(): HudLine = HudText.title("Money per Hour")
 
-    private fun moneyLine(rank: Int, crop: String, coins: String, byProductCoins: String?, held: Boolean): HudLine = HudLine(buildList {
+    private fun moneyLine(rank: Int, crop: Crop, coins: String, byProductCoins: String?, held: Boolean): HudLine = HudLine(buildList {
         add(HudSpan("$rank. ", HudText.MUTED))
-        add(HudSpan("$crop: ", if (held) HudText.AQUA else HudText.LABEL))
+        add(HudSpan("${crop.displayName}: ", if (held) HudText.AQUA else HudText.LABEL))
         add(HudSpan(coins, HudText.COINS))
         byProductCoins?.let { add(HudSpan(" +$it", HudText.MUTED)) }
         if (held) add(HudSpan(" <", HudText.AQUA))
-    })
+    }, HudItems.icon(crop.marketId))
 
     private fun rarePerHour(crop: Crop): Map<String, Double> {
         val hours = speeds.activeHours(crop) ?: return emptyMap()

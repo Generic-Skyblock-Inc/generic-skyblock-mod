@@ -1,6 +1,7 @@
 package dev.gsm.features.dungeons
 
 import dev.gsm.ui.hud.HudLine
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.stripFormatting
 
@@ -227,7 +228,9 @@ internal class DungeonDeathLog {
     fun clear() = counts.clear()
 
     companion object {
-        fun line(name: String, deaths: Int): HudLine = HudText.line(name, deaths.toString(), HudText.BAD)
+        fun line(name: String, deaths: Int): HudLine = HudLine(listOf(
+            HudSpan("$name: ", DungeonState.classColor(name, HudText.LABEL)), HudSpan(deaths.toString(), HudText.BAD),
+        ))
 
         private val death = Regex("""^☠ (?:\[[^]]+] )?(\w{1,16}) .*became a ghost\.$""")
 

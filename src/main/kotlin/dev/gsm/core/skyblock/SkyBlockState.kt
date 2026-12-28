@@ -44,6 +44,10 @@ class SkyBlockState {
         private set
     var tabLines: List<String> = emptyList()
         private set
+    internal var styledScoreboardLines: List<String> = emptyList()
+        private set
+    internal var styledTabLines: List<String> = emptyList()
+        private set
     var cold: Int? = null
         private set
     var commissions: Map<String, String> = emptyMap()
@@ -71,6 +75,8 @@ class SkyBlockState {
         scoreboardObjective = objectiveName
         scoreboardLines = scoreboard.lines
         tabLines = tab.lines
+        styledScoreboardLines = scoreboard.styledLines
+        styledTabLines = tab.styledLines
         refreshLocation()
         if (!inSkyBlock) return
 
@@ -165,6 +171,8 @@ class SkyBlockState {
         scoreboardObjective = null
         scoreboardLines = emptyList()
         tabLines = emptyList()
+        styledScoreboardLines = emptyList()
+        styledTabLines = emptyList()
         clearSkyBlock()
     }
 

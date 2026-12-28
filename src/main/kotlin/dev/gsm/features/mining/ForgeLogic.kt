@@ -26,6 +26,7 @@ internal object ForgeLogic {
     private const val FORGE_LABEL_PREFIX = "forge ready: "
     private const val TAB_SLOT_PREFIX = "forge:slot:"
     private const val TAB_SYNC_TOLERANCE_MS = 90_000L
+    private const val MINUTE_MS = 60_000L
 
     private val warpButton = ActionButton("click to warp", "/warp forge", "warp to the forge")
     private val callFredButton = ActionButton("click to call fred", "/call fred", "call fred")
@@ -59,6 +60,9 @@ internal object ForgeLogic {
         return MiningSuiteLogic.forgeRow.matches(next)
     }
 
+    fun countsMinutes(remaining: String): Boolean =
+        ReminderParsers.durationPrecision(remaining)?.let { it <= MINUTE_MS } == true
+
     fun syncTabSlots(existing: List<Reminder>, tabSlots: List<ForgeSlot>, now: Long): List<Reminder> {
         val pool = existing.toMutableList()
         val usedIds = HashSet<String>()
@@ -66,26 +70,29 @@ internal object ForgeLogic {
         for (slot in tabSlots) {
             val label = ReminderParsers.forgeReadyLabel(slot.item)
             val defaultId = "$TAB_SLOT_PREFIX${slot.number}"
-            val estimated = when (val status = slot.status) {
-                ForgeStatus.Ready -> now
-                is ForgeStatus.Running -> {
-                    val remaining = ReminderParsers.duration(status.remaining) ?: continue
-                    ReminderParsers.deadlineAfter(now, remaining) ?: continue
-                }
+            val finish = when (val status = slot.status) {
+                ForgeStatus.Ready -> now..now
+                is ForgeStatus.Running -> finishWindow(status.remaining, now) ?: continue
             }
-            val matchedIndex = findBestMatch(pool, defaultId, label, slot.status is ForgeStatus.Ready, estimated, now)
+            val matchedIndex = findBestMatch(pool, defaultId, label, slot.status is ForgeStatus.Ready, finish.last, now)
             val matched = if (matchedIndex >= 0) pool.removeAt(matchedIndex) else null
             val id = matched?.id?.takeIf { it !in usedIds } ?: defaultId
             usedIds += id
             val dueAt = when (slot.status) {
                 ForgeStatus.Ready -> matched?.dueAt?.takeIf { it <= now } ?: now
                 is ForgeStatus.Running -> matched?.dueAt?.takeIf {
-                    it > now && abs(it - estimated) < TAB_SYNC_TOLERANCE_MS
-                } ?: estimated
+                    it > now && it > finish.first - TAB_SYNC_TOLERANCE_MS && it < finish.last + TAB_SYNC_TOLERANCE_MS
+                } ?: finish.last
             }
             result += Reminder(id, label, dueAt)
         }
         return result
+    }
+
+    private fun finishWindow(remaining: String, now: Long): LongRange? {
+        val earliest = ReminderParsers.duration(remaining)?.let { ReminderParsers.deadlineAfter(now, it) } ?: return null
+        val latest = ReminderParsers.durationPrecision(remaining)?.let { ReminderParsers.deadlineAfter(earliest, it) } ?: return null
+        return earliest..latest
     }
 
     private fun findBestMatch(

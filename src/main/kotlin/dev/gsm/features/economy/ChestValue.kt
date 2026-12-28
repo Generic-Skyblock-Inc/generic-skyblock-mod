@@ -17,10 +17,12 @@ import dev.gsm.features.inventory.PetExtrasLogic
 import dev.gsm.features.inventory.StorageOverlay
 import dev.gsm.features.settings.GsmSettings
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLayoutMath
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
+import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
 import dev.gsm.util.drawChestHeader
 import dev.gsm.util.drawHeaderPanel
@@ -93,7 +95,7 @@ internal object ChestValue : Feature(
 
     private fun previewLines(): List<Component> = buildList {
         add(headerLine(ChestValueLogic.Total(69_400_000.0, priced = 20, unpriced = 7)))
-        repeat(topItems.value.toInt()) { add(itemLine(ChestValueLogic.PricedItem("Enchanted Diamond", 64, 81_920.0))) }
+        repeat(topItems.value.toInt()) { add(itemLine(ChestValueLogic.PricedItem("Enchanted Diamond", 64, 81_920.0, "ENCHANTED_DIAMOND"))) }
     }
 
     private fun update(screen: AbstractContainerScreen<*>?) {
@@ -128,7 +130,8 @@ internal object ChestValue : Feature(
     }
 
     private fun itemLine(item: ChestValueLogic.PricedItem): Component =
-        Component.literal("${item.name} x${formatCount(item.count)}: ").withStyle(ChatFormatting.GRAY)
+        HudItems.component(item.name, item.id, HudText.LABEL).copy()
+            .append(Component.literal(" x${formatCount(item.count)}: ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(formatCoins(item.coins)).withStyle(ChatFormatting.GOLD))
 
     private fun formatCount(count: Long): String = if (count >= 10_000) formatCoins(count.toDouble()) else count.toString()
@@ -161,7 +164,7 @@ internal object ChestValueLogic {
         val estimatedUnitPrice: Double? = null,
     )
 
-    data class PricedItem(val name: String, val count: Long, val coins: Double)
+    data class PricedItem(val name: String, val count: Long, val coins: Double, val id: String? = null)
 
     data class Total(val coins: Double, val priced: Int, val unpriced: Int)
 

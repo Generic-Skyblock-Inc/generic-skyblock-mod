@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.features.economy.MarketOverlayLogic.AuctionStatus
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -14,7 +15,7 @@ import kotlin.math.floor
 
 internal object AuctionHelpersLogic {
     @Serializable
-    data class OwnAuction(val item: String, val price: Double, val endsAt: Long?, val status: AuctionStatus)
+    data class OwnAuction(val item: String, val price: Double, val endsAt: Long?, val status: AuctionStatus, val id: String? = null)
 
     sealed interface ChatUpdate {
         data class Sold(val buyer: String, val item: String, val price: Double) : ChatUpdate
@@ -54,13 +55,13 @@ internal object AuctionHelpersLogic {
         return null
     }
 
-    fun parseOwnAuction(name: String, lore: List<String>, now: Long): OwnAuction? {
+    fun parseOwnAuction(name: String, lore: List<String>, now: Long, id: String? = null): OwnAuction? {
         val status = MarketOverlayLogic.auctionStatus(lore) ?: return null
         val price = MarketOverlayLogic.auctionPrice(lore)?.coins ?: return null
         val remaining = lore.firstNotNullOfOrNull { endsIn.matchEntire(cleanText(it))?.groupValues?.get(1) }?.let(::durationMillis)
         val endsAt = remaining?.takeIf { it >= 0 && now <= Long.MAX_VALUE - it }?.let { now + it }
         val current = if (status == AuctionStatus.ACTIVE && remaining == 0L) AuctionStatus.EXPIRED else status
-        return OwnAuction(cleanText(name), price, endsAt, current)
+        return OwnAuction(cleanText(name), price, endsAt, current, id)
     }
 
     fun durationMillis(text: String): Long? = sumDurationTokens(durationPart.findAll(text))
@@ -83,11 +84,12 @@ internal object AuctionHelpersLogic {
             AuctionStatus.EXPIRED -> HudSpan("Expired", HudText.BAD)
             AuctionStatus.ACTIVE -> auction.endsAt?.let { HudSpan(formatShortDurationToMinutes(it - now), HudText.AQUA) } ?: HudSpan("Active", HudText.GOOD)
         }
-        return HudLine(listOf(
-            HudSpan("${auction.item} ", HudText.VALUE),
+        return HudItems.line(
+            "${auction.item} ",
             HudSpan(formatCoins(auction.price), HudText.COINS),
             HudSpan(" ${status.text}", status.color),
-        ))
+            id = auction.id ?: HudItems.idOf(auction.item), fallback = HudText.VALUE,
+        )
     }
 
     private fun sameItem(listed: String, sold: String): Boolean {

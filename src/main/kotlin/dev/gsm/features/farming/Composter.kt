@@ -9,9 +9,11 @@ import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.farming.ComposterLogic.Levels
 import dev.gsm.features.farming.ComposterLogic.Supply
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.chestSlots
@@ -84,8 +86,9 @@ internal object Composter : Feature(
             add(panelLine("$label: no prices", HudText.YELLOW))
             return
         }
-        val name = supply.id.lowercase().replace('_', ' ').replace(':', ' ')
-        add(panelLine("$label: $name, ${formatCoins(supply.coinsPerUnit)} per unit", HudText.WHITE))
+        val name = NeuRepo.index?.item(supply.id)?.plainName?.trim() ?: supply.id.lowercase().replace('_', ' ').replace(':', ' ')
+        add(panelLine("$label: ", HudText.LABEL).copy().append(HudItems.component(name, supply.id))
+            .append(panelLine(", ${formatCoins(supply.coinsPerUnit)} per unit", HudText.COINS)))
         if (supply.itemsToFill > 0) {
             add(panelLine("  fill: ${formatInteger(supply.itemsToFill)}x, ${formatCoins(supply.fillCost)} coins", HudText.GRAY))
         }

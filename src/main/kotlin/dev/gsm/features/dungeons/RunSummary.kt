@@ -216,7 +216,7 @@ internal object RunSummary : Feature(
             found > 0 -> HudSpan(found.toString(), HudText.GOOD)
             else -> HudSpan(found.toString(), HudText.BAD)
         }
-        return HudLine(listOf(HudSpan("${result.name} ", HudText.VALUE), count))
+        return HudLine(listOf(HudSpan("${result.name} ", DungeonState.classColor(result.name, HudText.VALUE)), count))
     }
 
     private fun clearSecrets() {

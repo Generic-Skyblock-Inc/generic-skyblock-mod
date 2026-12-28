@@ -5,6 +5,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenVisitorsLogic.Accepted
 import dev.gsm.features.farming.GardenVisitorsLogic.Reward
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -155,7 +156,7 @@ internal class VisitorTracker(
             val rarities = VisitorRarity.entries.mapNotNull { rarity -> stats.rarities[rarity.label]?.let { rarity to it.toString() } }
             if (rarities.isNotEmpty()) add(rarityLine(rarities))
             stats.drops.entries.sortedByDescending { it.value }.take(dropLines.value.toInt()).forEach { (name, count) ->
-                add(HudText.line(name, formatInteger(count)))
+                add(HudItems.line(name, formatInteger(count)))
             }
             if (charmed.isNotEmpty()) add(charmedLine(charmed.joinToString { name -> name.replaceFirstChar(Char::uppercaseChar) }))
         }
@@ -166,7 +167,7 @@ internal class VisitorTracker(
         copperLine("12,345"),
         farmingXpLine("1.2M"),
         rarityLine(listOf(VisitorRarity.UNCOMMON to "60", VisitorRarity.RARE to "40", VisitorRarity.LEGENDARY to "12")),
-        HudText.line("Overgrown Grass", "3"),
+        HudItems.line("Overgrown Grass", "3"),
         charmedLine("Jerry"),
     )
 

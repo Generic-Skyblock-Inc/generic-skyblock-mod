@@ -20,6 +20,7 @@ import dev.gsm.features.combat.SlayerBossLogic
 import dev.gsm.features.combat.SlayerFight
 import dev.gsm.features.fishing.FishingCatch
 import dev.gsm.features.fishing.TrophyFishLogic
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -158,7 +159,7 @@ internal object DyeTracker : Feature(
         val eff = DyeCatalog.effectiveDenominator(dye, currentMagicFind(), vincent2x.value, overbloom.value)
         val chance = DyeCatalog.cumulativeChance(prog.rolls, eff) * 100.0
         return buildList {
-            add(HudLine(listOf(HudSpan(dye.displayName, dye.color))))
+            add(HudLine(listOf(HudSpan(dye.displayName, dye.color)), HudItems.icon(HudItems.idOf(dye.displayName))))
             add(HudText.line("Rolls", formatInteger(prog.rolls), HudText.VALUE))
             add(HudText.line("Odds", "1 / ${DyeCatalog.formatDenominator(eff)}", HudText.AQUA))
             add(HudText.line("Chance", "${"%.2f".format(Locale.US, chance)}%", if (chance >= 50.0) HudText.GOOD else HudText.COINS))
@@ -167,7 +168,7 @@ internal object DyeTracker : Feature(
     }
 
     private fun previewLines(): List<HudLine> = listOf(
-        HudLine(listOf(HudSpan("Aquamarine Dye", 0xFF7FFFD4.toInt()))),
+        HudLine(listOf(HudSpan("Aquamarine Dye", 0xFF7FFFD4.toInt())), HudItems.icon(HudItems.idOf("Aquamarine Dye"))),
         HudText.line("Rolls", "1,240", HudText.VALUE),
         HudText.line("Odds", "1 / 2.86M", HudText.AQUA),
         HudText.line("Chance", "0.04%", HudText.COINS),

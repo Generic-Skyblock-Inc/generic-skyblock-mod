@@ -21,6 +21,7 @@ import dev.gsm.features.crimson.CrimsonIsleParser.ChatNotice
 import dev.gsm.features.crimson.CrimsonIsleParser.Tier
 import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -219,7 +220,7 @@ internal object TrophyFish : Feature(
 
     private fun lastCatchLine(lastCatch: Pair<String, Tier>?): HudLine {
         val (name, tier) = lastCatch ?: return HudText.line("Last catch", "-", HudText.MUTED)
-        return HudLine(HudText.line("Last catch", name).spans + HudSpan(" (${settingOptionLabel(tier.label)})", tierColor(tier)))
+        return HudLine(listOf(HudSpan("Last catch: ", HudText.LABEL), HudSpan(name, tierColor(tier)), HudSpan(" (${settingOptionLabel(tier.label)})", HudText.MUTED)))
     }
 
     private fun tierColor(tier: Tier): Int = when (tier) {
@@ -389,32 +390,35 @@ internal object TrophyFish : Feature(
     }
 
     private fun hud(preview: Boolean): HudContent? {
-        if (preview) return countsContent(previewCounts)
+        if (preview) return countsContent(previewCounts.map { (fish, amounts) -> countsRow(fish, amounts) })
         if (!showCountsHud.value || !onTrophyIsland()) return null
         if (onlyWhenFishing.value && !FishingSessionState.isFishing()) return null
         val active = activeCounts() ?: return null
         val rows = TrophyFishType.entries.filter { showUncaught.value || active.total(it) > 0 }
         if (rows.isEmpty()) return null
         return countsContent(rows.map { fish ->
-            val label = if (showDiamondPity.value) {
-                active.diamondPity(fish)?.let { "${fish.displayName} ($it/600)" } ?: fish.displayName
-            } else fish.displayName
-            label to TrophyRarity.entries.map { active.count(fish, it) }
+            countsRow(
+                fish, TrophyRarity.entries.map { active.count(fish, it) },
+                if (showDiamondPity.value) active.diamondPity(fish) else null,
+            )
         })
     }
 
-    private fun countsContent(rows: List<Pair<String, List<Int>>>): HudContent =
-        HudContent(listOf(HudText.title("Trophy Fish")) + rows.map { (name, amounts) -> countsRow(name, amounts) })
+    private fun countsContent(rows: List<HudLine>): HudContent = HudContent(listOf(HudText.title("Trophy Fish")) + rows)
 
-    private fun countsRow(name: String, amounts: List<Int>): HudLine =
-        HudLine(listOf(HudSpan(name, HudText.VALUE)) + TrophyRarity.entries.zip(amounts) { rarity, amount ->
-            HudSpan(" $amount", if (amount == 0) HudText.MUTED else rarity.color)
-        })
+    private fun countsRow(fish: TrophyFishType, amounts: List<Int>, diamondPity: Int? = null): HudLine {
+        val id = "${fish.itemId}_BRONZE"
+        return HudLine(
+            listOfNotNull(HudSpan(fish.displayName, HudItems.color(id, HudText.VALUE)), diamondPity?.let { HudSpan(" ($it/600)", HudText.MUTED) }) +
+                TrophyRarity.entries.zip(amounts) { rarity, amount -> HudSpan(" $amount", if (amount == 0) HudText.MUTED else rarity.color) },
+            HudItems.icon(id),
+        )
+    }
 
     private val previewCounts = listOf(
-        "Blobfish" to listOf(120, 41, 6, 1),
-        "Gusher" to listOf(98, 30, 2, 0),
-        "Golden Fish" to listOf(3, 1, 0, 0),
+        TrophyFishType.BLOBFISH to listOf(120, 41, 6, 1),
+        TrophyFishType.GUSHER to listOf(98, 30, 2, 0),
+        TrophyFishType.GOLDEN_FISH to listOf(3, 1, 0, 0),
     )
 
     private const val ODGER_SCAN_TICKS = 10

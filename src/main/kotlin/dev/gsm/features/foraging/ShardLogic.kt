@@ -1,6 +1,7 @@
 package dev.gsm.features.foraging
 
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -288,8 +289,8 @@ internal class ShardSession {
         )
 
         private fun shardLine(name: String, amount: Int, worth: String?): HudLine {
-            val line = HudText.line(name, amount.toString())
-            return if (worth == null) line else HudLine(line.spans + HudSpan(" ($worth)", HudText.COINS))
+            val line = HudItems.line(name, amount.toString(), id = HudItems.idOf("$name Shard"))
+            return if (worth == null) line else line + HudSpan(" ($worth)", HudText.COINS)
         }
 
         private fun shardsLine(total: String, perHour: String?): HudLine =
@@ -373,13 +374,14 @@ internal object SafariChecklist {
     private fun shardLine(shard: SafariShard, progress: ShardProgress?): HudLine {
         val name = HudSpan("  ${shard.shard}", shard.rarity.color)
         val separator = HudSpan(": ", HudText.LABEL)
-        if (progress == null) return HudLine(listOf(name, separator, HudSpan("?", HudText.MUTED)))
+        val icon = HudItems.icon(HudItems.idOf("${shard.shard} Shard"))
+        if (progress == null) return HudLine(listOf(name, separator, HudSpan("?", HudText.MUTED)), icon)
         val toMax = ShardMath.toMax(progress.rarity ?: shard.rarity, progress.level, progress.toNext)
         return HudLine(listOf(
             name, separator,
             HudSpan("${progress.level}/${ShardMath.MAX_LEVEL}", HudText.progressColor(progress.level, ShardMath.MAX_LEVEL)),
             HudSpan(" ($toMax to max)", HudText.MUTED),
-        ))
+        ), icon)
     }
 }
 

@@ -35,6 +35,7 @@ import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.JsonStore
+import dev.gsm.util.ShortTimeUnit
 import dev.gsm.util.chestSlots
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
@@ -478,6 +479,9 @@ internal object ReminderParsers {
     private const val CLOAK_COOLDOWN_MS = 48 * 3_600_000L
 
     fun duration(text: String): Long? = sumDurationTokens(durationToken.findAll(text))
+
+    fun durationPrecision(text: String): Long? =
+        durationToken.findAll(text).minOfOrNull { ShortTimeUnit.fromLabel(it.groupValues[2]).millis }
 
     fun commandDuration(text: String): Long? {
         val clean = text.trim()

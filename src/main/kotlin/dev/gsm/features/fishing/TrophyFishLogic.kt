@@ -39,6 +39,14 @@ internal enum class TrophyFishType(
     KARATE_FISH("Karate Fish", 40, 60, 80, 120),
     GOLDEN_FISH("Golden Fish", 400, 700, 1000, 1300);
 
+    val itemId: String get() = when (this) {
+        OBFUSCATED_1 -> "OBFUSCATED_FISH_1"
+        OBFUSCATED_2 -> "OBFUSCATED_FISH_2"
+        OBFUSCATED_3 -> "OBFUSCATED_FISH_3"
+        LAVAHORSE -> "LAVA_HORSE"
+        else -> name
+    }
+
     companion object {
         private val byKey = entries.associateBy { key(it.displayName) }
 

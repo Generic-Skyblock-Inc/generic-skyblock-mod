@@ -147,7 +147,10 @@ internal object TerminalProgressFormat {
         add(HudSpan("$done/$expected", HudText.progressColor(done, expected)))
         if (players.isNotEmpty()) {
             add(HudSpan(": ", HudText.LABEL))
-            add(HudSpan(players.joinToString(", "), HudText.MUTED))
+            players.forEachIndexed { index, player ->
+                if (index > 0) add(HudSpan(", ", HudText.LABEL))
+                add(HudSpan(player, DungeonState.classColor(player, HudText.MUTED)))
+            }
         }
     })
 

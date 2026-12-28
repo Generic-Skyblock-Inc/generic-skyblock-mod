@@ -12,6 +12,25 @@ object LegacyText {
 
     fun rgb(code: Char): Int? = ChatFormatting.getByCode(code)?.let(TextColor::fromLegacyFormat)?.value
 
+    fun colorAt(text: String, index: Int): Int? {
+        if ('§' !in text) return null
+        var offset = 0
+        var visible = 0
+        var color: Int? = null
+        while (offset < text.length && visible <= index) {
+            if (text[offset] == '§' && offset + 1 < text.length) {
+                val code = text[offset + 1].lowercaseChar()
+                rgb(code)?.let { color = ColorUtil.withAlpha(it, 0xFF) }
+                if (code == 'r') color = null
+                offset += 2
+            } else {
+                offset++
+                visible++
+            }
+        }
+        return color
+    }
+
     fun of(
         component: Component,
         resetUncolored: Boolean = false,

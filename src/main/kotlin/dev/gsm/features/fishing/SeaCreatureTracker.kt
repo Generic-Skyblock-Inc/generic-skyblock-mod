@@ -1,6 +1,7 @@
 package dev.gsm.features.fishing
 
 import dev.gsm.GsmMod
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -29,9 +30,9 @@ internal object SeaCreatureTracker {
     )
 
     private fun rowLine(row: SeaCreatureCounts.Row, showShare: Boolean): HudLine {
-        val line = HudText.line(row.creature, formatInteger(row.count))
+        val line = HudItems.line(row.creature, formatInteger(row.count), id = HudItems.seaCreatureId(row.creature))
         if (!showShare) return line
-        return HudLine(line.spans + HudSpan(" (${(row.share * 100).roundToInt()}%)", HudText.MUTED))
+        return line + HudSpan(" (${(row.share * 100).roundToInt()}%)", HudText.MUTED)
     }
 
     private fun totalLine(total: Long): HudLine = HudText.line("Total", formatInteger(total), HudText.AQUA)

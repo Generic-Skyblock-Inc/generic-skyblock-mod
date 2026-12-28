@@ -19,6 +19,7 @@ import dev.gsm.features.combat.SlayerProfitLogic.Ledger
 import dev.gsm.features.economy.EconomyPrices
 import dev.gsm.features.events.Mayor
 import dev.gsm.features.hud.SackParser
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -272,7 +273,7 @@ internal object SlayerProfit : Feature(
             add(headerLine(boss, mode.value))
             add(HudText.line("Bosses", tally.bosses.toString()))
             for (line in valuation.lines.take(HUD_ITEM_LINES)) {
-                add(itemLine(SlayerProfitLogic.displayName(line.id), line.amount, line.value?.let(::formatCoins)))
+                add(itemLine(line.id, line.amount, line.value?.let(::formatCoins)))
             }
             if (valuation.lines.size > HUD_ITEM_LINES) add(HudText.text("+${valuation.lines.size - HUD_ITEM_LINES} more", HudText.MUTED))
             if (questCost > 0.0) add(HudText.line("Quest cost", "-${formatCoins(questCost)}", HudText.BAD))
@@ -298,8 +299,8 @@ internal object SlayerProfit : Feature(
     private fun previewLines(): List<HudLine> = listOf(
         headerLine("Voidgloom Seraph IV", SESSION),
         HudText.line("Bosses", "12"),
-        itemLine("Null Sphere", 412, "1.1M"),
-        itemLine("Summoning Eye", 1, "1.9M"),
+        itemLine("NULL_SPHERE", 412, "1.1M"),
+        itemLine("SUMMONING_EYE", 1, "1.9M"),
         HudText.line("Quest cost", "-600K", HudText.BAD),
         netProfitLine(2_400_000.0, 0),
         HudText.line("Per boss", "200K", HudText.COINS),
@@ -312,8 +313,12 @@ internal object SlayerProfit : Feature(
         HudSpan(" ($mode)", HudText.MUTED),
     ))
 
-    private fun itemLine(name: String, amount: Long, value: String?): HudLine =
-        if (value == null) HudText.line("$name x$amount", "?", HudText.MUTED) else HudText.line("$name x$amount", value, HudText.COINS)
+    private fun itemLine(id: String, amount: Long, value: String?): HudLine = HudItems.line(
+        SlayerProfitLogic.displayName(id),
+        HudSpan(" x$amount: ", HudText.LABEL),
+        if (value == null) HudSpan("?", HudText.MUTED) else HudSpan(value, HudText.COINS),
+        id = id,
+    )
 
     private fun netProfitLine(net: Double, unpriced: Long): HudLine = HudLine(buildList {
         addAll(HudText.line("Net profit", formatCoins(net), if (net < 0) HudText.BAD else HudText.COINS).spans)

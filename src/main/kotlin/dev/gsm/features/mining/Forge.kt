@@ -14,7 +14,10 @@ import dev.gsm.features.hud.ReminderParsers
 import dev.gsm.features.hud.ReminderSchedule
 import dev.gsm.features.mining.MiningSuiteLogic.ForgeStatus
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
+import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
+import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.ClientFeedback
@@ -88,7 +91,9 @@ internal object Forge : Feature(
             for (slot in forge.slots) {
                 val status = slot.status as? ForgeStatus.Running ?: continue
                 val existing = forgeDeadlines[slot.number]?.takeIf { previous[slot.number] == slot }
-                val deadline = existing ?: MiningSuiteLogic.parseClock(status.remaining)?.let { now + it } ?: continue
+                val deadline = existing
+                    ?: MiningSuiteLogic.parseClock(status.remaining)?.takeIf { ForgeLogic.countsMinutes(status.remaining) }?.let { now + it }
+                    ?: continue
                 put(slot.number, deadline)
             }
         }
@@ -154,16 +159,18 @@ internal object Forge : Feature(
         return HudContent(buildList {
             add(HudText.title("Forge"))
             for (slot in slots) {
-                val label = "${slot.number}) ${slot.item}"
-                val row = when (val status = slot.status) {
-                    ForgeStatus.Ready -> HudText.value(label, "Ready", HudText.GOOD)
+                val value = when (val status = slot.status) {
+                    ForgeStatus.Ready -> HudSpan("Ready", HudText.GOOD)
                     is ForgeStatus.Running -> {
                         val remaining = if (preview) null else forgeDeadlines[slot.number]?.minus(now)
                         val display = remaining?.let { formatShortDuration((it.coerceAtLeast(0) + 999) / 1_000) } ?: status.remaining
-                        HudText.value(label, display, HudText.WARN)
+                        HudSpan(display, HudText.WARN)
                     }
                 }
-                addAll(row.lines)
+                val id = HudItems.idOf(slot.item)
+                add(HudLine(listOf(
+                    HudSpan("${slot.number}) ", HudText.MUTED), HudSpan(slot.item, HudItems.color(id)), HudSpan(": ", HudText.LABEL), value,
+                ), HudItems.icon(id)))
             }
         })
     }

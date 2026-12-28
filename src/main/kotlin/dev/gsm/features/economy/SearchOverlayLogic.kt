@@ -135,8 +135,8 @@ internal object SearchOverlayLogic {
         }?.takeIf(String::isNotEmpty)
     }
 
-    fun itemNames(ids: Collection<String>, location: SearchLocation, repo: NeuRepoIndex? = null): List<String> =
-        ids.mapNotNullTo(HashSet()) { nameForId(it, location, repo) }.sorted()
+    fun idsByName(ids: Collection<String>, location: SearchLocation, repo: NeuRepoIndex? = null): Map<String, String> =
+        buildMap { for (id in ids) nameForId(id, location, repo)?.let { putIfAbsent(it, id) } }
 
     private fun repoName(id: String, repo: NeuRepoIndex?): String? {
         if (repo == null) return null
@@ -148,11 +148,19 @@ internal object SearchOverlayLogic {
         val needle = normalizeQuery(query).lowercase()
         if (needle.isEmpty() || limit <= 0) return emptyList()
         val terms = needle.split(' ')
-        return names.mapNotNull { name -> rank(name.lowercase(), needle, terms)?.let { name to it } }
-            .sortedWith(compareBy<Pair<String, Int>> { it.second }.thenBy { it.first.length }.thenBy { it.first })
-            .map { it.first }
+        return names.mapNotNull { name -> rank(name.lowercase(), needle, terms)?.let { suggestion(name, it) } }
+            .sortedWith(compareBy(Suggestion::rank, { it.base.length }, Suggestion::base, Suggestion::level))
+            .map { it.name }
             .distinct()
             .take(limit)
+    }
+
+    private class Suggestion(val name: String, val rank: Int, val base: String, val level: Int)
+
+    private fun suggestion(name: String, rank: Int): Suggestion {
+        val suffix = name.substringAfterLast(' ', "")
+        val level = suffix.toIntOrNull() ?: SkyBlockNumbers.parseRomanNumeral(suffix)
+        return if (level == null) Suggestion(name, rank, name, 0) else Suggestion(name, rank, name.substringBeforeLast(' '), level)
     }
 
     fun filteredHistory(query: String, history: List<String>, suggestions: List<String>): List<String> {

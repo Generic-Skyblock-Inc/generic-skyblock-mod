@@ -13,6 +13,7 @@ import dev.gsm.features.settings.ClassColors
 import dev.gsm.util.cleanText
 import dev.gsm.util.nowMs
 import net.minecraft.client.Minecraft
+import net.minecraft.util.ARGB
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityEvent
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -42,6 +43,9 @@ internal object DungeonState {
     val splits = DungeonSplits()
     var teammates = emptyMap<String, DungeonClass>()
         private set
+
+    fun classColor(player: String, fallback: Int): Int = teammates[player.lowercase()]?.let { ARGB.opaque(it.color) } ?: fallback
+
     var scoreboardSeconds = 0
         private set
 

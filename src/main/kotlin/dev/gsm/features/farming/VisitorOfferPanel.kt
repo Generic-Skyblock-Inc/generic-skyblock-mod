@@ -5,10 +5,12 @@ import dev.gsm.core.config.Setting
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.event.TooltipEvent
 import dev.gsm.features.farming.GardenSuiteLogic.Recommendation
+import dev.gsm.features.farming.GardenSuiteLogic.VisitorItem
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorOffer
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorPricing
 import dev.gsm.features.farming.GardenSuiteLogic.VisitorValue
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudText
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
@@ -34,7 +36,7 @@ internal class VisitorOfferPanel(
         val lineHeight: Int,
         val clickableItems: Map<Int, String>,
     )
-    private data class OfferRow(val text: String, val color: Int, val bazaarItem: String? = null)
+    private data class OfferRow(val text: String, val color: Int, val item: VisitorItem? = null)
     private data class RenderedPanel(
         val screen: AbstractContainerScreen<*>,
         val x: Float,
@@ -158,12 +160,15 @@ internal class VisitorOfferPanel(
     private fun buildOfferOverlay(offer: VisitorOffer, value: VisitorValue): OfferOverlay {
         val font = Minecraft.getInstance().font
         val rows = listOf(OfferRow(OFFER_TITLE, HudText.AQUA)) + offerRows(offer, value)
-        val lines = rows.map { Component.literal(it.text).withColor(it.color and 0xFFFFFF) }
+        val lines = rows.map { row ->
+            val text = panelLine(row.text, row.color)
+            row.item?.let { HudItems.component(it.name, it.id, HudText.LABEL).copy().append(text) } ?: text
+        }
         val lineHeight = font.lineHeight + 2
         val width = lines.maxOf(font::width) + 2 * PANEL_PADDING
         val height = 2 * PANEL_PADDING + lines.size * lineHeight - 2
         val clickable = buildMap {
-            rows.forEachIndexed { index, row -> row.bazaarItem?.let { put(index, it) } }
+            rows.forEachIndexed { index, row -> row.item?.let { put(index, it.name) } }
         }
         return OfferOverlay(value.recommendation, lines, width, height, lineHeight, clickable)
     }
@@ -174,7 +179,7 @@ internal class VisitorOfferPanel(
         }
         for ((item, cost) in value.items) {
             val quantity = if (item.count == 1L) "" else " ×${formatDecimal(item.count, 2)}"
-            add(OfferRow("${item.name}$quantity: ${coins(cost)}", HudText.GRAY, bazaarItem = item.name))
+            add(OfferRow("$quantity: ${coins(cost)}", HudText.GRAY, item))
         }
         add(OfferRow("Total cost: ${coins(value.totalCost)}", HudText.WHITE))
         add(OfferRow("Copper: ${formatDecimal(offer.rewards.copper, 2)} (${coins(value.copperValue)})", HudText.YELLOW))

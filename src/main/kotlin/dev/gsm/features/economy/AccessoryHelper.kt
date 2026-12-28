@@ -12,6 +12,7 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.AccessoryHelperLogic.Owned
 import dev.gsm.features.inventory.ProfileScoped
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerPanelBounds
 import dev.gsm.util.captureOverlayLeftClick
@@ -166,7 +167,7 @@ internal object AccessoryHelper : Feature(
         }
         add(total)
         for (recomb in recombs.take(maxSuggestions.value.toInt())) {
-            add(Component.literal(name(recomb.owned.id)).withStyle(ChatFormatting.WHITE)
+            add(HudItems.component(name(recomb.owned.id), recomb.owned.id).copy()
                 .append(Component.literal(" +${recomb.gain}").withStyle(ChatFormatting.LIGHT_PURPLE))
                 .append(Component.literal(" page ${recomb.page}").withStyle(ChatFormatting.DARK_GRAY)))
         }
@@ -176,7 +177,7 @@ internal object AccessoryHelper : Feature(
         add(Component.literal("Missing ${summary.missingFamilies}").withStyle(ChatFormatting.GRAY))
         if (summary.candidates.isNotEmpty()) add(Component.literal("Cheapest MP").withStyle(ChatFormatting.YELLOW))
         for (candidate in summary.candidates) {
-            add(Component.literal(candidate.accessory.name).withStyle(ChatFormatting.WHITE)
+            add(HudItems.component(candidate.accessory.name, candidate.accessory.id).copy()
                 .append(Component.literal(" +${candidate.gain}").withStyle(ChatFormatting.LIGHT_PURPLE))
                 .append(Component.literal(" ${formatCoins(candidate.price)}").withStyle(ChatFormatting.GOLD))
                 .append(Component.literal(" ${formatCoins(candidate.coinsPerPower)}/mp").withStyle(ChatFormatting.DARK_GRAY)))

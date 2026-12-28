@@ -2,6 +2,7 @@ package dev.gsm.features.farming
 
 import dev.gsm.GsmMod
 import dev.gsm.core.repo.NeuRepo
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -36,8 +37,7 @@ internal object PestProfitTracker {
             }
             add(killsLine(formatInteger(summary.kills)))
             if (summary.spraysUsed > 0) add(spraysLine(formatInteger(summary.spraysUsed), formatCoins(summary.sprayCost)))
-            if (summary.unpriced > 0) add(HudText.line("Unpriced", summary.unpriced.toString(), HudText.WARN))
-            add(profitLine(if (summary.unpriced > 0) "Priced profit" else "Profit", formatCoins(summary.profit), summary.profit < 0))
+            add(profitLine(formatCoins(summary.profit), summary.profit < 0, summary.unpriced))
         }
     }
 
@@ -46,13 +46,15 @@ internal object PestProfitTracker {
         dropLine("Mutant Nether Wart", "9", "800k"),
         killsLine("34"),
         spraysLine("3", "90k"),
-        profitLine("Profit", "1.8M", loss = false),
+        profitLine("1.8M", loss = false, unpriced = 0),
     )
 
-    private fun dropLine(item: String, amount: String, coins: String?): HudLine = HudLine(listOf(
-        HudSpan("$item x$amount: ", HudText.LABEL),
+    private fun dropLine(item: String, amount: String, coins: String?): HudLine = HudItems.line(
+        item,
+        HudSpan(" x$amount: ", HudText.LABEL),
         if (coins != null) HudSpan(coins, HudText.COINS) else HudSpan("?", HudText.MUTED),
-    ))
+        id = GardenSuiteLogic.bazaarId(item),
+    )
 
     private fun killsLine(kills: String): HudLine = HudText.line("Pests killed", kills, PEST_COLOR)
 
@@ -62,8 +64,10 @@ internal object PestProfitTracker {
         HudSpan(" (-$cost)", HudText.BAD),
     ))
 
-    private fun profitLine(label: String, coins: String, loss: Boolean): HudLine =
-        HudText.line(label, coins, if (loss) HudText.BAD else HudText.COINS)
+    private fun profitLine(coins: String, loss: Boolean, unpriced: Int): HudLine {
+        val line = HudText.line("Profit", coins, if (loss) HudText.BAD else HudText.COINS)
+        return if (unpriced > 0) HudLine(line.spans + HudSpan(" ($unpriced without a price)", HudText.MUTED)) else line
+    }
 
     private const val PEST_COLOR = 0xFF00AA00.toInt()
 }

@@ -14,6 +14,7 @@ import dev.gsm.core.event.WorldRenderEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -204,7 +205,7 @@ internal object SeaCreatureAlerts : Feature(
     }
 
     private fun healthLine(creature: String, health: Double?, maxHealth: Double?, aliveMs: Long): HudLine = HudLine(listOf(
-        HudSpan("$creature: ", HudText.LABEL),
+        HudSpan("$creature: ", HudItems.color(HudItems.seaCreatureId(creature))),
         HudSpan(health?.let(::formatCoins) ?: "?", healthColor(health, maxHealth)),
         HudSpan(maxHealth?.let { "/${formatCoins(it)}" }.orEmpty(), HudText.VALUE),
         HudSpan(", ${formatDuration(aliveMs)}", HudText.MUTED),

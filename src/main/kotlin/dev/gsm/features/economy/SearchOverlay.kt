@@ -11,6 +11,7 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.features.inventory.ContainerSearch
 import dev.gsm.features.inventory.itemlist.ItemList
 import dev.gsm.mixin.AbstractSignEditScreenAccess
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
@@ -25,6 +26,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.time.Duration
@@ -38,7 +40,9 @@ internal object SearchOverlay : Feature(
 ) {
     private const val HISTORY_CAPACITY = 10
     private const val PANEL_WIDTH = 260
-    private const val ROW_HEIGHT = 13
+    private const val ROW_HEIGHT = 18
+    private const val HINT_HEIGHT = 13
+    private const val ICON_SPACE = 20
     private const val INPUT_HEIGHT = 18
     private const val PADDING = 8
     private const val SEARCH_LABEL = "Search"
@@ -74,7 +78,10 @@ internal object SearchOverlay : Feature(
 
     private class PanelBounds(val x: Int, val y: Int, val width: Int, val inputY: Int, val searchX: Int, val rowsY: Int)
 
-    private class NameCache(val location: SearchLocation, val version: Long, val repoVersion: String?, val names: List<String>)
+    private class NameCache(val location: SearchLocation, val version: Long, val repoVersion: String?, val ids: Map<String, String>) {
+        val names = ids.keys.sorted()
+        val idsByLowercaseName = ids.mapKeys { it.key.lowercase() }
+    }
 
     private val logger = LoggerFactory.getLogger(SearchOverlay::class.java)
     private val store by lazy {
@@ -212,9 +219,12 @@ internal object SearchOverlay : Feature(
             SearchLocation.BAZAAR -> snapshot.bazaar.keys
         }
         if (ids.isEmpty()) GsmMod.prices.refreshIfDue()
-        val names = SearchOverlayLogic.itemNames(ids, location, repo)
-        return NameCache(location, snapshot.snapshotVersion, repoVersion, names).also { nameCache = it }
+        val idsByName = SearchOverlayLogic.idsByName(ids, location, repo)
+        return NameCache(location, snapshot.snapshotVersion, repoVersion, idsByName).also { nameCache = it }
     }
+
+    private fun icon(name: String): ItemStack? =
+        nameCache?.idsByLowercaseName?.get(name.lowercase())?.let(HudItems::icon)
 
     private fun submit(current: Session, value: String) {
         val array = messages(current.screen)
@@ -234,7 +244,7 @@ internal object SearchOverlay : Feature(
         val y = (screen.height / 6).coerceAtLeast(PADDING)
         val inputY = y + PADDING + font.lineHeight + 4
         val searchX = x + width - PADDING - font.width(SEARCH_LABEL) - 10
-        return PanelBounds(x, y, width, inputY, searchX, inputY + INPUT_HEIGHT + 6 + ROW_HEIGHT)
+        return PanelBounds(x, y, width, inputY, searchX, inputY + INPUT_HEIGHT + 6 + HINT_HEIGHT)
     }
 
     private fun window(current: Session, bounds: PanelBounds, reveal: Int = -1): SearchResultWindow {
@@ -305,8 +315,8 @@ internal object SearchOverlay : Feature(
         val range = if (rows.isNotEmpty() && rows.size < current.rows.size) "${rows.first().index + 1}-${rows.last().index + 1}/${current.rows.size}" else ""
         val right = bounds.x + bounds.width - PADDING
         val hintWidth = bounds.width - 2 * PADDING - font.width(range) - 4
-        graphics.text(font, font.plainSubstrByWidth(hint, hintWidth.coerceAtLeast(0)), bounds.x + PADDING, bounds.rowsY - ROW_HEIGHT, UiTheme.muted, false)
-        graphics.text(font, range, right - font.width(range), bounds.rowsY - ROW_HEIGHT, UiTheme.muted, false)
+        graphics.text(font, font.plainSubstrByWidth(hint, hintWidth.coerceAtLeast(0)), bounds.x + PADDING, bounds.rowsY - HINT_HEIGHT, UiTheme.muted, false)
+        graphics.text(font, range, right - font.width(range), bounds.rowsY - HINT_HEIGHT, UiTheme.muted, false)
         for (placed in rows) {
             val hovered = mouseX in bounds.x + PADDING until bounds.x + bounds.width - PADDING && mouseY in placed.y until placed.y + ROW_HEIGHT
             if (hovered || placed.index == current.selected) {
@@ -314,9 +324,11 @@ internal object SearchOverlay : Feature(
                     if (placed.index == current.selected) UiTheme.selected else UiTheme.hover, RoundedBoxes.CONTROL_RADIUS)
             }
             val kind = if (placed.row.kind == RowKind.RECENT) "recent" else ""
-            graphics.text(font, kind, right - font.width(kind) - 4, placed.y + 3, UiTheme.muted, false)
-            val label = font.plainSubstrByWidth(placed.row.text, (bounds.width - 2 * PADDING - 12 - font.width(kind)).coerceAtLeast(0))
-            graphics.text(font, label, bounds.x + PADDING + 4, placed.y + 3, if (hovered) UiTheme.text else UiTheme.secondary, false)
+            val rowTextY = placed.y + (ROW_HEIGHT - font.lineHeight) / 2 + 1
+            graphics.text(font, kind, right - font.width(kind) - 4, rowTextY, UiTheme.muted, false)
+            icon(placed.row.text)?.let { graphics.item(it, bounds.x + PADDING + 2, placed.y + 1) }
+            val label = font.plainSubstrByWidth(placed.row.text, (bounds.width - 2 * PADDING - 10 - ICON_SPACE - font.width(kind)).coerceAtLeast(0))
+            graphics.text(font, label, bounds.x + PADDING + 2 + ICON_SPACE, rowTextY, if (hovered) UiTheme.text else UiTheme.secondary, false)
         }
     }
 

@@ -64,7 +64,7 @@ internal object Pests : Feature(
     ).describedAs("high pest count alerts at 4 or more pests")
     private val display = group("HUDs") {
         hud(
-            "pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"),
+            "pests", "Pests and Sprays", HudBounds(x = 8f, y = 96f), listOf("Pests: 4", "Infested plots: 6, 7", "Plot 7 spray: Plant Matter 22:40"),
             option = parts to PestPart.HUD.label,
         )
     }

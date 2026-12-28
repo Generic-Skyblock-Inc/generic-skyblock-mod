@@ -137,7 +137,7 @@ internal object PuzzleTimers : Feature(
             val spans = mutableListOf(HudSpan("${puzzle.name} ", HudText.LABEL), HudSpan(mark, color))
             puzzle.elapsedMs?.let { spans += HudSpan(" ${it / 1000}s", HudText.VALUE) }
             if (showPlayers.value && puzzle.state != PuzzleState.PENDING) {
-                solvers[puzzle.name]?.let { spans += HudSpan(" $it", HudText.MUTED) }
+                solvers[puzzle.name]?.let { spans += HudSpan(" $it", DungeonState.classColor(it, HudText.MUTED)) }
             }
             add(HudLine(spans))
         }

@@ -107,10 +107,10 @@ internal class PestTracker(private val alerts: PestAlerts) {
     fun lines(showBaitTargets: Boolean): List<HudLine> {
         val now = nowMs()
         return buildList {
-            alive?.let { add(pestsLine("Pests", it)) }
+            alive?.let { add(pestsLine(it, cooldown == GardenParsers.PestCooldown.MaxPests)) }
             (currentPlot ?: lastTab.plot)?.let { plot ->
                 val count = plot.count ?: lastTab.plot?.takeIf { it.name == plot.name }?.count
-                if (count != null) add(pestsLine("Plot ${plot.name} pests", count))
+                if (count != null && count > 0) add(HudText.line("This plot", count.toString(), HudText.BAD))
             }
             if (plots.isNotEmpty()) add(plotsLine(plots.joinToString()))
             for ((plot, spray) in sprays.active(now)) {
@@ -121,10 +121,10 @@ internal class PestTracker(private val alerts: PestAlerts) {
                 add(HudText.line("Crop Fever", formatDuration(ends - now + 999), HudText.COINS))
             }
             when (cooldown) {
-                GardenParsers.PestCooldown.Ready -> add(HudText.line("Cooldown", "Ready", HudText.GOOD))
-                GardenParsers.PestCooldown.MaxPests -> add(HudText.line("Cooldown", "Max pests", HudText.BAD))
+                GardenParsers.PestCooldown.Ready -> add(HudText.line(COOLDOWN_LABEL, "Ready", HudText.GOOD))
+                GardenParsers.PestCooldown.MaxPests -> Unit
                 is GardenParsers.PestCooldown.Waiting -> cooldownEnds?.let {
-                    add(HudText.line("Cooldown", formatDuration((it - now).coerceAtLeast(0) + 999), HudText.WARN))
+                    add(HudText.line(COOLDOWN_LABEL, formatDuration((it - now).coerceAtLeast(0) + 999), HudText.WARN))
                 }
                 null -> Unit
             }
@@ -134,7 +134,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
     }
 
     fun previewLines(): List<HudLine> = listOf(
-        pestsLine("Pests", 4),
+        pestsLine(4, full = false),
         plotsLine("6, 7"),
         sprayLine("7", "Plant Matter", "22:40"),
     )
@@ -201,10 +201,10 @@ internal class PestTracker(private val alerts: PestAlerts) {
     private fun trapToast(title: String, numbers: Set<Int>) =
         PopupManager.toast(title, numbers.joinToString { "#$it" }, sound = SoundEvents.NOTE_BLOCK_PLING.value(), tag = title)
 
-    private fun pestsLine(label: String, count: Int): HudLine =
-        HudText.line(label, count.toString(), if (count > 0) HudText.BAD else HudText.GOOD)
+    private fun pestsLine(count: Int, full: Boolean): HudLine =
+        HudText.line("Pests", if (full) "$count (max)" else count.toString(), if (count > 0) HudText.BAD else HudText.GOOD)
 
-    private fun plotsLine(plots: String): HudLine = HudText.line("Plots", plots, HudText.BAD)
+    private fun plotsLine(plots: String): HudLine = HudText.line("Infested plots", plots, HudText.BAD)
 
     private fun sprayLine(plot: String, bait: String, timeLeft: String): HudLine = timedLine("Plot $plot spray", bait, timeLeft)
 
@@ -243,6 +243,7 @@ internal class PestTracker(private val alerts: PestAlerts) {
 
     private companion object {
         const val SPRAY_CHECK_TICKS = 20
+        const val COOLDOWN_LABEL = "Spawn cooldown"
     }
 }
 

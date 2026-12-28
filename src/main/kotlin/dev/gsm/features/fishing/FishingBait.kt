@@ -10,6 +10,7 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -100,7 +101,7 @@ internal object FishingBait : Feature(
     }
 
     private fun baitLine(name: String, remaining: Int): HudLine =
-        HudLine(HudText.line("Bait", name, HudText.GOOD).spans + HudSpan(" x${formatInteger(remaining)}", HudText.MUTED))
+        HudItems.line(name, HudSpan(" x${formatInteger(remaining)}", HudText.VALUE), fallback = HudText.GOOD)
 
     private fun clear() {
         bait.clear()

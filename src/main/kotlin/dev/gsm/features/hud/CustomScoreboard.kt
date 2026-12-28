@@ -154,13 +154,13 @@ internal object CustomScoreboard : Feature(
     private val slayerStats = SlayerStatsTracker()
     private val previewData = ScoreboardData(
         board = ScoreboardParser.parse("SKYBLOCK", listOf(
-            "11/29/26 m12AB", "", "Late Winter 12th", "9:40pm ☀", "⏣ Village", "",
-            "Purse: 12,345,678", "Bits: 2,450", "Copper: 1,204", "", "Objective", "Talk to the Elizabeth", "",
-            "Slayer Quest", "Revenant Horror IV", "(1,234/2,400) Combat XP", "", "www.hypixel.net",
+            "11/29/26 m12AB", "", "Late Winter 12th", "§79:40pm §e☀", "§7⏣ §bVillage", "",
+            "Purse: 12,345,678", "Bits: 2,450", "Copper: 1,204", "", "Objective", "§eTalk to the Elizabeth", "",
+            "Slayer Quest", "§5Revenant Horror IV", "§7(§e1,234§7/§c2,400§7) Combat XP", "", "www.hypixel.net",
         )),
         tab = ScoreboardTabData(
             profileName = "Apple", skyblockLevel = 287, skyblockXp = 26, bank = "1.2B", gems = "1,240", soulflow = "761",
-            pet = listOf("[Lvl 100] Golden Dragon", "MAX LEVEL"),
+            pet = "§7[Lvl 100] §6Golden Dragon", petProgress = "MAX LEVEL",
         ),
         island = SkyBlockIsland.HUB,
         irlTime = LocalTime.of(21, 40),
@@ -193,8 +193,8 @@ internal object CustomScoreboard : Feature(
             hiddenByKey = !hiddenByKey
             event.consume()
         }
-        listen<ScoreboardUpdateEvent>(GsmMod.events) { board = ScoreboardParser.parse(it.title, it.lines) }
-        listen<TabListUpdateEvent>(GsmMod.events) { readTab(it.lines) }
+        listen<ScoreboardUpdateEvent>(GsmMod.events) { board = ScoreboardParser.parse(it.title, it.styledLines) }
+        listen<TabListUpdateEvent>(GsmMod.events) { readTab(it.styledLines) }
         listen<ChatMessageEvent>(GsmMod.events) { if (!it.actionbar) onChat(it.plain) }
         listen<ClientTickEvent>(GsmMod.events) { onTick(it.client) }
         GsmMod.events.subscribe<WorldChangeEvent> {
@@ -239,8 +239,8 @@ internal object CustomScoreboard : Feature(
         val state = GsmMod.skyBlock
         if (!state.inSkyBlock) return
         if (shows(ScoreboardEntry.MAYOR)) Mayor.refreshData()
-        board = ScoreboardParser.parse("SKYBLOCK", state.scoreboardLines)
-        readTab(state.tabLines)
+        board = ScoreboardParser.parse("SKYBLOCK", state.styledScoreboardLines)
+        readTab(state.styledTabLines)
         refresh()
     }
 

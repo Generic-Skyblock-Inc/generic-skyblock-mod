@@ -2,11 +2,11 @@ package dev.gsm.features.dungeons
 
 import dev.gsm.util.stripFormatting
 
-internal enum class InvincibilitySource(val label: String, val invincibilityMs: Long, val cooldownMs: Long) {
-    BONZO("Bonzo's Mask", 3_000, 180_000),
-    FRAGGED_BONZO("⚚ Bonzo's Mask", 3_000, 180_000),
-    SPIRIT("Spirit Mask", 3_000, 30_000),
-    PHOENIX("Phoenix Pet", 4_000, 60_000),
+internal enum class InvincibilitySource(val label: String, val itemId: String, val invincibilityMs: Long, val cooldownMs: Long) {
+    BONZO("Bonzo's Mask", "BONZO_MASK", 3_000, 180_000),
+    FRAGGED_BONZO("⚚ Bonzo's Mask", "STARRED_BONZO_MASK", 3_000, 180_000),
+    SPIRIT("Spirit Mask", "SPIRIT_MASK", 3_000, 30_000),
+    PHOENIX("Phoenix Pet", "PHOENIX;7", 4_000, 60_000),
 }
 
 internal class InvincibilityTracker {

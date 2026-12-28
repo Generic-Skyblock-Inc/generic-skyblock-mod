@@ -15,6 +15,7 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.economy.EconomyPrices
 import dev.gsm.features.inventory.StorageProfileSelector
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -166,8 +167,8 @@ internal object Sacks : Feature(
     )
 
     private fun rowLine(name: String, amount: String, value: String?): HudLine {
-        val line = HudText.line(name, amount)
-        return if (value == null) line else HudLine(line.spans + HudSpan(" ($value)", HudText.COINS))
+        val line = HudItems.line(name, amount)
+        return if (value == null) line else line + HudSpan(" ($value)", HudText.COINS)
     }
 
     private fun totalLine(total: String): HudLine = HudText.line("Total", total, HudText.COINS)

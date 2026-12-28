@@ -11,6 +11,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.mining.MiningSuiteLogic.Powder
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -85,7 +86,7 @@ internal object PowderSession : Feature(
             val value = chestRewards.loot.value(MiningLoot::unitPrice).total
             add(chestLootLine(formatCoins(value), powder.hourly(value, now)?.let(::formatCoins)))
             for ((name, count) in chestRewards.loot.mostValuable(chestLootRows.value.toInt(), MiningLoot::unitPrice)) {
-                add(HudText.line(name, formatCoins(count.toDouble())))
+                add(HudItems.line(name, formatCoins(count.toDouble())))
             }
         }
     }
@@ -97,7 +98,7 @@ internal object PowderSession : Feature(
         HudText.line("Chests opened", "12"),
         perChestLine("1,250", Powder.GEMSTONE),
         chestLootLine("1.2M", "2.4M"),
-        HudText.line("Fine Ruby Gemstone", "4"),
+        HudItems.line("Fine Ruby Gemstone", "4"),
     )
 
     private fun powderLine(type: Powder, gain: String, rate: String): HudLine = HudLine(listOf(

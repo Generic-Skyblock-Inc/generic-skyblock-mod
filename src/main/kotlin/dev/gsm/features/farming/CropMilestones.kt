@@ -16,6 +16,7 @@ import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.FarmingStatsLogic.Milestone
 import dev.gsm.features.farming.GardenSuiteLogic.Crop
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -178,23 +179,23 @@ internal object CropMilestones : Feature(
         if (ranked.isEmpty()) return null
         val lines = ranked.mapIndexed { index, entry ->
             val tier = milestones[entry.crop]?.tier
-            bestCropLine(index + 1, "${entry.crop.displayName} $tier", FarmingStatsLogic.span(entry.millisToNext), entry.crop == heldTool.crop)
+            bestCropLine(index + 1, entry.crop, tier, FarmingStatsLogic.span(entry.millisToNext), entry.crop == heldTool.crop)
         }
         return HudContent(listOf(HudText.title(BEST_CROPS_TITLE)) + lines)
     }
 
     private fun bestCropsPreview(): HudContent = HudContent(listOf(
         HudText.title(BEST_CROPS_TITLE),
-        bestCropLine(1, "Wheat 34", "1h 12m", held = true),
-        bestCropLine(2, "Carrot 30", "2h 40m", held = false),
-        bestCropLine(3, "Potato 29", "5h 3m", held = false),
+        bestCropLine(1, Crop.WHEAT, 34, "1h 12m", held = true),
+        bestCropLine(2, Crop.CARROT, 30, "2h 40m", held = false),
+        bestCropLine(3, Crop.POTATO, 29, "5h 3m", held = false),
     ))
 
-    private fun bestCropLine(rank: Int, cropTier: String, time: String, held: Boolean): HudLine = HudLine(listOf(
+    private fun bestCropLine(rank: Int, crop: Crop, tier: Int?, time: String, held: Boolean): HudLine = HudLine(listOf(
         HudSpan("$rank. ", HudText.MUTED),
-        HudSpan("$cropTier: ", if (held) HudText.VALUE else HudText.LABEL),
+        HudSpan("${crop.displayName} $tier: ", if (held) HudText.VALUE else HudText.LABEL),
         HudSpan(time, HudText.AQUA),
-    ))
+    ), HudItems.icon(crop.marketId))
 
     private fun clearTracking() {
         heldTool.clear()

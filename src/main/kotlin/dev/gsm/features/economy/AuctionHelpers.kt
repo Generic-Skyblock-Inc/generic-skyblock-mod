@@ -152,7 +152,7 @@ internal object AuctionHelpers : Feature(
         val now = System.currentTimeMillis()
         val parsed = slots.mapNotNull { slot ->
             val metadata = SkyBlockItemUtil.metadata(slot.item)
-            AuctionHelpersLogic.parseOwnAuction(metadata.displayName, metadata.lore, now)
+            AuctionHelpersLogic.parseOwnAuction(metadata.displayName, metadata.lore, now, metadata.marketId ?: metadata.id)
         }
         auctions.update(parsed)
     }

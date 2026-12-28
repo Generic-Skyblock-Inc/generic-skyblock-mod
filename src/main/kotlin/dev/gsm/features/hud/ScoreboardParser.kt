@@ -42,8 +42,10 @@ internal enum class ScoreboardEntry(val label: String, val group: ScoreboardGrou
 }
 
 internal object ScoreboardParser {
-    data class Board(val entries: Map<ScoreboardEntry, List<String>>) {
+    data class Board(val entries: Map<ScoreboardEntry, List<String>>, val styledEntries: Map<ScoreboardEntry, List<String>>) {
         operator fun get(entry: ScoreboardEntry): List<String> = entries[entry].orEmpty()
+
+        fun styled(entry: ScoreboardEntry): List<String> = styledEntries[entry].orEmpty()
     }
 
     private val splitIcons = setOf('⚽'.code)
@@ -67,13 +69,19 @@ internal object ScoreboardParser {
         Regex("""^(?:Pelts|Fossil Dust):\s*.+""") to ScoreboardEntry.CURRENCIES,
     )
     private val objectiveHeader = Regex("""^(?:Objectives?|Quest):?(?:\s+[⬅⬆⬇⬈⬉⬊⬋➡])?$""")
+    private val leadingBlank = Regex("""^(?:§.|\s)+""")
+    private val trailingBlank = Regex("""(?:§.|\s)+$""")
     private val slayerHeader = Regex("""^Slayer Quest:?$""")
 
     fun parse(title: String, rawLines: List<String>): Board {
         val entries = linkedMapOf<ScoreboardEntry, MutableList<String>>()
-        fun add(entry: ScoreboardEntry, line: String) = entries.getOrPut(entry, ::mutableListOf).add(line)
+        val styledEntries = linkedMapOf<ScoreboardEntry, MutableList<String>>()
+        fun add(entry: ScoreboardEntry, line: String, raw: String) {
+            entries.getOrPut(entry, ::mutableListOf).add(line)
+            styledEntries.getOrPut(entry, ::mutableListOf).add(styled(raw))
+        }
         val cleanTitle = clean(title)
-        if (cleanTitle.isNotEmpty()) add(ScoreboardEntry.TITLE, cleanTitle)
+        if (cleanTitle.isNotEmpty()) add(ScoreboardEntry.TITLE, cleanTitle, title)
         var block: ScoreboardEntry? = null
         for (raw in rawLines) {
             val line = clean(raw)
@@ -94,9 +102,9 @@ internal object ScoreboardParser {
                 block != null -> block
                 else -> classify(line)
             }
-            add(single, line)
+            add(single, line, raw)
         }
-        return Board(entries)
+        return Board(entries, styledEntries)
     }
 
     private fun classify(line: String): ScoreboardEntry = when {
@@ -111,15 +119,20 @@ internal object ScoreboardParser {
         else -> labelled.firstOrNull { (pattern, _) -> pattern.matches(line) }?.second ?: ScoreboardEntry.EVENTS
     }
 
-    fun clean(raw: String): String {
-        val stripped = stripFormatting(raw)
-        val out = StringBuilder(stripped.length)
+    fun clean(raw: String): String = withoutSplitIcons(stripFormatting(raw)).trim()
+
+    fun styled(raw: String): String = withoutSplitIcons(raw)
+        .replace(trailingBlank, "")
+        .replace(leadingBlank) { match -> match.value.filterNot { it.isWhitespace() } }
+
+    private fun withoutSplitIcons(text: String): String {
+        val out = StringBuilder(text.length)
         var index = 0
-        while (index < stripped.length) {
-            val codePoint = stripped.codePointAt(index)
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
             if (Character.charCount(codePoint) == 1 && codePoint !in splitIcons) out.appendCodePoint(codePoint)
             index += Character.charCount(codePoint)
         }
-        return out.toString().trim()
+        return out.toString()
     }
 }

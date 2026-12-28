@@ -13,12 +13,14 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.farming.GardenMenusLogic.Bracket
 import dev.gsm.mixin.AbstractContainerScreenAccess
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatInteger
 import dev.gsm.util.highlightSlot
+import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.minecraft.client.Minecraft
@@ -37,7 +39,7 @@ internal object GardenMenus : Feature(
     private val zorroReminder = group("Composter & Menus") { toggle("zorro_protection", "Zorro Cape Reminder", true) }
     private val deskPestHighlight = group("Composter & Menus") { toggle("desk_pest_highlight", "Highlight Infested Plots in Desk", true) }
 
-    private data class ShopRow(val name: String, val value: Double)
+    private data class ShopRow(val name: String, val id: String, val value: Double)
     private data class ShopCache(
         val screen: AbstractContainerScreen<*>,
         val stateId: Int,
@@ -123,11 +125,11 @@ internal object GardenMenus : Feature(
                     ?.takeIf { it.isFinite() && it > 0 } ?: prices.lowestBinQuote(id) ?: return@mapNotNull null
                 other += quote * cost.count
             }
-            GardenMenusLogic.perUnit(value, other, units)?.let { ShopRow(metadata.displayName, it) }
+            GardenMenusLogic.perUnit(value, other, units)?.let { ShopRow(stripFormatting(metadata.displayName), id, it) }
         }.sortedByDescending { it.value }.take(rowLimit)
         if (rows.isEmpty()) return emptyList()
         return listOf(panelLine(kind.title, HudText.AQUA)) + rows.map { row ->
-            panelLine("${row.name}: ${formatCoins(row.value)}", if (row.value > 0) HudText.WHITE else HudText.RED)
+            HudItems.component(row.name, row.id).copy().append(panelLine(": ${formatCoins(row.value)}", if (row.value > 0) HudText.COINS else HudText.RED))
         }
     }
 

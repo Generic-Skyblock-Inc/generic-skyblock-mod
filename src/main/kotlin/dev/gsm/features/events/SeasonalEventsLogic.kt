@@ -1,5 +1,6 @@
 package dev.gsm.features.events
 
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -94,7 +95,7 @@ internal object WinterLogic {
                 add(treasuresLine(mined))
                 add(iceLine(ice, icePerHour(now)))
                 if (compactProcs > 0) add(HudText.line("Compact procs", compactProcs.toString(), HudText.GOOD))
-                counts.entries.sortedByDescending { it.value }.take(TOP_TREASURES).forEach { (name, count) -> add(HudText.line(" ${name.lowercase()}", count.toString())) }
+                counts.entries.sortedByDescending { it.value }.take(TOP_TREASURES).forEach { (name, count) -> add(HudItems.line(name, count.toString())) }
             }
         }
 

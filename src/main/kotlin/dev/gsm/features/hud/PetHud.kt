@@ -56,11 +56,11 @@ internal object PetHud : Feature(
             }
         }
         listen<TabListUpdateEvent>(GsmMod.events) {
-            if (GsmMod.skyBlock.inSkyBlock) tracker.updateTab(it.lines)
+            if (GsmMod.skyBlock.inSkyBlock) tracker.updateTab(it.styledLines)
         }
         listen<ScoreboardUpdateEvent>(GsmMod.events) {
             if (!GsmMod.skyBlock.inSkyBlock) tracker.reset()
-            else if (tracker.status == null) tracker.updateTab(GsmMod.skyBlock.tabLines)
+            else if (tracker.status == null) tracker.updateTab(GsmMod.skyBlock.styledTabLines)
         }
         GsmMod.events.subscribe<WorldChangeEvent> { tracker.reset() }
 
@@ -72,7 +72,7 @@ internal object PetHud : Feature(
     }
 
     override fun onEnable() {
-        if (GsmMod.skyBlock.inSkyBlock) tracker.updateTab(GsmMod.skyBlock.tabLines)
+        if (GsmMod.skyBlock.inSkyBlock) tracker.updateTab(GsmMod.skyBlock.styledTabLines)
     }
 
     override fun onDisable() = tracker.reset()

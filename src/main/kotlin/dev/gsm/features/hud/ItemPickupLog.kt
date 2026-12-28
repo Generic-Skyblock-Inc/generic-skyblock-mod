@@ -10,6 +10,7 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.ui.hud.HudContent
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -97,22 +98,22 @@ internal object ItemPickupLog : Feature(
         val visible = history.visible(now, lifetimeMs, FADE_MS, maxLines.value.toInt())
         if (visible.isEmpty()) return null
         return HudContent(visible.map { (entry, opacity) ->
-            pickupLine(entry.direction == ItemPickupHistory.Direction.GAINED, entry.amount, entry.name, opacity)
+            pickupLine(entry.direction == ItemPickupHistory.Direction.GAINED, entry.amount, entry.name, entry.key, opacity)
         })
     }
 
     private fun previewContent(): HudContent = HudContent(listOf(
-        pickupLine(true, 64, "Enchanted Coal", 1f),
-        pickupLine(false, 1, "Aspect of the Void", 1f),
+        pickupLine(true, 64, "Enchanted Coal", "ENCHANTED_COAL", 1f),
+        pickupLine(false, 1, "Aspect of the Void", "ASPECT_OF_THE_VOID", 1f),
     ))
 
-    private fun pickupLine(gained: Boolean, amount: Int, name: String, opacity: Float): HudLine {
+    private fun pickupLine(gained: Boolean, amount: Int, name: String, id: String, opacity: Float): HudLine {
         val sign = if (gained) "+" else "-"
         val amountColor = if (gained) HudText.GOOD else HudText.BAD
         return HudLine(listOf(
             HudSpan("$sign$amount ", fade(amountColor, opacity)),
-            HudSpan(name, fade(HudText.VALUE, opacity)),
-        ))
+            HudSpan(name, fade(HudItems.color(id, HudText.VALUE), opacity)),
+        ), HudItems.icon(id))
     }
 
     private fun fade(color: Int, opacity: Float): Int =

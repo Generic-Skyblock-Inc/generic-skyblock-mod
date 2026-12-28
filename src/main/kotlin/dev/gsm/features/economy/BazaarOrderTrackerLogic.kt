@@ -1,6 +1,7 @@
 package dev.gsm.features.economy
 
 import dev.gsm.core.data.PriceService.BazaarPrice
+import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudSpan
 import dev.gsm.ui.hud.HudText
@@ -162,12 +163,14 @@ internal object BazaarOrderTrackerLogic {
             order.filled > 0 -> HudSpan("${(order.filled * 100.0 / order.amount).roundToInt()}%", HudText.WARN)
             else -> null
         }
+        val product = HudItems.idOf(order.product)
         return HudLine(listOfNotNull(
             HudSpan(order.type.label, order.type.color),
-            HudSpan(" ${formatInteger(order.amount)}x ${order.product} ", HudText.VALUE),
+            HudSpan(" ${formatInteger(order.amount)}x ", HudText.VALUE),
+            HudSpan("${order.product} ", HudItems.color(product, HudText.VALUE)),
             HudSpan(formatPrice(order.pricePerUnit), HudText.COINS),
             status?.let { HudSpan(" ${it.text}", it.color) },
-        ))
+        ), HudItems.icon(product))
     }
 
     fun alertText(order: Order, quote: BazaarPrice? = null): String = "${alertTitle(order)}: ${alertDetail(order, quote)}"

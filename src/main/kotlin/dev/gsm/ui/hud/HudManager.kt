@@ -26,6 +26,7 @@ import net.minecraft.network.chat.FontDescription
 import net.minecraft.resources.Identifier
 import net.minecraft.util.ARGB
 import net.minecraft.world.entity.player.ChatVisiblity
+import net.minecraft.world.item.ItemStack
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -45,7 +46,9 @@ internal data class HudStyle(
 
 internal data class MeasuredHudSpan(val text: Component, val x: Float, val y: Float, val color: Int)
 
-internal data class HudTextMeasurement(val size: HudSize, val spans: List<MeasuredHudSpan>)
+internal data class MeasuredHudIcon(val stack: ItemStack, val x: Float, val y: Float)
+
+internal data class HudTextMeasurement(val size: HudSize, val spans: List<MeasuredHudSpan>, val icons: List<MeasuredHudIcon>)
 
 internal class HudTextMeasurementCache {
     internal class Entry(
@@ -71,9 +74,11 @@ internal class HudTextMeasurementCache {
         var widestLine = 0f
         val lineWidths = FloatArray(content.lines.size)
         val rawSpans = ArrayList<Pair<Int, MeasuredHudSpan>>()
+        val rawIcons = ArrayList<Pair<Int, MeasuredHudIcon>>()
         content.lines.forEachIndexed { index, line ->
-            var x = HudText.PADDING.toFloat()
+            var x = (HudText.PADDING + content.textInset).toFloat()
             val y = (HudText.PADDING + index * HudText.LINE_HEIGHT).toFloat()
+            line.icon?.let { rawIcons += index to MeasuredHudIcon(it, HudText.PADDING.toFloat(), y - 1f) }
             for (span in line.spans) {
                 val text = style.component(span.text)
                 rawSpans += index to MeasuredHudSpan(text, x, y, UiTheme.readable(span.color))
@@ -83,23 +88,19 @@ internal class HudTextMeasurementCache {
             lineWidths[index] = lineWidth
             widestLine = maxOf(widestLine, lineWidth)
         }
-        val spans = if (!alignRight || widestLine <= 0f) {
-            rawSpans.map { it.second }
-        } else {
-            val totalWidth = ceil(widestLine)
-            rawSpans.map { (index, span) ->
-                val shift = (totalWidth - lineWidths[index]).coerceAtLeast(0f)
-                if (shift == 0f) span else span.copy(x = span.x + shift)
-            }
-        }
+        val totalWidth = ceil(widestLine)
+        val shifts = lineWidths.map { if (alignRight) (totalWidth - it).coerceAtLeast(0f) else 0f }
+        val spans = rawSpans.map { (index, span) -> span.copy(x = span.x + shifts[index]) }
+        val icons = rawIcons.map { (index, icon) -> icon.copy(x = icon.x + shifts[index]) }
         val height = (content.lines.size * HudText.LINE_HEIGHT - 1).coerceAtLeast(0)
-        val size = content.customSize ?: HudSize(ceil(widestLine) + HudText.PADDING * 2f, height + HudText.PADDING * 2f)
-        return HudTextMeasurement(size, spans).also { last = Entry(content, style, fontIdentity, language, alignRight, it) }
+        val size = content.customSize ?: HudSize(totalWidth + HudText.PADDING * 2f, height + HudText.PADDING * 2f)
+        return HudTextMeasurement(size, spans, icons).also { last = Entry(content, style, fontIdentity, language, alignRight, it) }
     }
 }
 
 object HudManager {
     private const val DIMMED_ALPHA = 0x55
+    private const val ITEM_SIZE = 16f
     private val widgets = linkedMapOf<String, HudWidget>()
     private val textMeasurements = mutableMapOf<HudWidget, HudTextMeasurementCache>()
     internal val registeredWidgets: Collection<HudWidget> get() = widgets.values.toList()
@@ -339,6 +340,22 @@ object HudManager {
                 pose.popMatrix()
             }
         }
+
+        fun drawIcons(graphics: GuiGraphicsExtractor) {
+            val icons = measurement?.icons.orEmpty()
+            if (icons.isEmpty() || content.drawCustom != null) return
+            val pose = graphics.pose()
+            for (icon in icons) {
+                pose.pushMatrix()
+                try {
+                    pose.translate(rect.x + icon.x * scale, rect.y + icon.y * scale)
+                    pose.scale(scale * HudText.ICON_SIZE / ITEM_SIZE)
+                    graphics.item(icon.stack, 0, 0)
+                } finally {
+                    pose.popMatrix()
+                }
+            }
+        }
     }
 
     internal fun shownBounds(bounds: HudBounds, content: HudSize, viewport: HudSize): HudBounds =
@@ -439,6 +456,7 @@ object HudManager {
         for (placement in batches.native) {
             placement.draw(graphics, font, style, dimmed = isDimmed(placement))
         }
+        for (placement in placements) placement.drawIcons(graphics)
     }
 
     private fun Placement.usesSkijaText(vectorFont: Boolean): Boolean =

@@ -76,9 +76,9 @@ class ChatReceiveCheck(val message: ChatMessageEvent) : GsmEvent {
     }
 }
 
-data class ScoreboardUpdateEvent(val title: String, val lines: List<String>) : GsmEvent
+data class ScoreboardUpdateEvent(val title: String, val lines: List<String>, val styledLines: List<String> = lines) : GsmEvent
 
-data class TabListUpdateEvent(val lines: List<String>) : GsmEvent
+data class TabListUpdateEvent(val lines: List<String>, val styledLines: List<String> = lines) : GsmEvent
 
 internal data class SkyBlockTextUpdateEvent(val sidebarChanged: Boolean, val tabChanged: Boolean) : GsmEvent
 

@@ -3,11 +3,14 @@ package dev.gsm.ui.hud
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
+import net.minecraft.world.item.ItemStack
 
 data class HudSpan(val text: String, val color: Int)
 
-data class HudLine(val spans: List<HudSpan>) {
+data class HudLine(val spans: List<HudSpan>, val icon: ItemStack? = null) {
     val text: String get() = spans.joinToString("") { it.text }
+
+    operator fun plus(span: HudSpan): HudLine = copy(spans = spans + span)
 }
 
 fun HudLine.component(): MutableComponent =
@@ -18,17 +21,21 @@ data class HudContent(
     internal val customSize: HudSize? = null,
     internal val drawCustom: ((GuiGraphicsExtractor, HudRect, Float, Boolean) -> Unit)? = null,
 ) {
+    internal val textInset: Int = if (lines.any { it.icon != null }) HudText.ICON_SIZE + HudText.ICON_GAP else 0
+
     fun size(textWidth: (String) -> Int): HudSize {
         customSize?.let { return it }
         val width = lines.maxOfOrNull { line -> line.spans.sumOf { textWidth(it.text) } } ?: 0
         val height = (lines.size * HudText.LINE_HEIGHT - 1).coerceAtLeast(0)
-        return HudSize(width + HudText.PADDING * 2f, height + HudText.PADDING * 2f)
+        return HudSize(width + textInset + HudText.PADDING * 2f, height + HudText.PADDING * 2f)
     }
 }
 
 object HudText {
     const val LINE_HEIGHT = 10
     const val PADDING = 2
+    const val ICON_SIZE = 10
+    const val ICON_GAP = 2
     const val WHITE = 0xFFFFFFFF.toInt()
     const val GRAY = 0xFFAAAAAA.toInt()
     const val RED = 0xFFFF5555.toInt()
