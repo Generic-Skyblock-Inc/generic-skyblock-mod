@@ -28,7 +28,7 @@ internal enum class ItemSort(val label: String) {
     ;
 
     fun orderLabel(reversed: Boolean): String = when (this) {
-        NAME -> if (reversed) "z-a" else "a-z"
+        NAME -> if (reversed) "Z to A" else "A to Z"
         else -> if (reversed) "lowest first" else "highest first"
     }
 }
@@ -50,7 +50,21 @@ internal enum class ItemCategory(val label: String) {
     ENCHANTS("enchants"),
     SHARDS("shards"),
     UPGRADES("upgrades"),
+    MINIONS("minions"),
+    POTIONS("potions"),
+    RUNES("runes"),
+    NPCS("NPCs"),
+    MOBS("mobs"),
+    ;
+
+    val searchOnly: Boolean get() = this == NPCS || this == MOBS
 }
+
+internal data class ItemFamily(val key: String, val name: String, val tier: Int)
+
+internal data class ItemFold(val key: String, val name: String, val size: Int, val expanded: Boolean)
+
+internal data class ListCell(val entry: CatalogEntry, val fold: ItemFold? = null, val unfolded: Boolean = false)
 
 internal data class ItemFilter(
     val scope: SearchMatchScope = SearchMatchScope.ALL,
@@ -97,7 +111,8 @@ internal class CatalogEntry(
         displayName = item.plainName,
         minecraftId = item.minecraftId,
     )
-    val category: ItemCategory = ItemListLogic.categoryOf(loreIndex.typeTags)
+    val category: ItemCategory = ItemListLogic.categoryOf(item, loreIndex.typeTags)
+    val family: ItemFamily? = ItemListLogic.familyOf(item)
     val isCosmetic: Boolean = "cosmetic" in loreIndex.typeTags
     val marketIds: List<String> = NeuItemIds.marketCandidates(item.id)
 }
@@ -124,15 +139,22 @@ internal class ItemCatalog(val index: NeuRepoIndex) {
         ItemListLogic.sorted(built, ItemSort.NAME, emptySet())
     }
 
+    private val browsable: List<CatalogEntry> =
+        if (entries.none { it.category.searchOnly }) entries else entries.filterNot { it.category.searchOnly }
+
+    val firstShown: List<CatalogEntry> = ItemListLogic.cells(browsable, emptySet(), emptySet()).map { it.entry }
+
     fun matching(
         query: ContainerSearchState, sort: ItemSort, lore: Boolean, favourites: Set<String>, onlyFavourites: Boolean,
         reversed: Boolean = false, prices: SortPrices = SortPrices.NONE, filter: ItemFilter = ItemFilter(),
         hidden: Set<String> = emptySet(),
     ): List<CatalogEntry> {
         val hasQuery = query.clauses.isNotEmpty()
-        val matches = if (!hasQuery && !onlyFavourites && !filter.active && hidden.isEmpty()) entries else entries.filter { entry ->
+        val browsing = !hasQuery && !onlyFavourites && filter.category == ItemCategory.ALL
+        val matches = if (browsing && !filter.active && hidden.isEmpty() && favourites.isEmpty()) browsable else entries.filter { entry ->
             val searchableName = if (filter.scope == SearchMatchScope.NAME) entry.sortName else entry.searchName
             entry.item.id !in hidden &&
+                (!browsing || !entry.category.searchOnly || entry.item.id in favourites) &&
                 (!onlyFavourites || entry.item.id in favourites) &&
                 filter.matches(entry) &&
                 query.matchesPrepared(searchableName, entry.loreIndex, entry.rarity, lore, filter.scope)
@@ -175,6 +197,8 @@ internal sealed interface FilterMenuAction {
     data class Rarity(val rarity: String?) : FilterMenuAction
     data object ToggleCosmetics : FilterMenuAction
     data object Clear : FilterMenuAction
+    data class Sort(val sort: ItemSort) : FilterMenuAction
+    data class Order(val reversed: Boolean) : FilterMenuAction
 }
 
 internal data class FilterMenuChip(
@@ -237,8 +261,8 @@ internal data class PanelLayout(
 
     val compact get() = columns < ItemListLogic.WIDE_COLUMNS
     val pagerWidth get() = minOf(ItemListLogic.PAGER_BUTTON, columns * ItemListLogic.CELL / 2)
-    val sortWidth get() = 24
-    val filterWidth get() = 24
+    val sortWidth get() = 28
+    val filterWidth get() = 34
     val favWidth get() = 22
 
     val pageLabelLeft: Int
@@ -294,14 +318,55 @@ internal object ItemListLogic {
     const val MIN_ROWS = 2
     const val MAX_COLUMNS = 30
     const val EDGE_GRAB = 3
-    const val WIDE_COLUMNS = 8
+    const val WIDE_COLUMNS = 9
+    private const val MENU_PAD = 5
+    private const val MENU_GAP = 3
+    private const val MENU_CHIP = 12
+    private const val MENU_LABEL = 10
 
     val filterRarities: List<Pair<String, Int>> = listOf(
         SkyBlockRarity.COMMON, SkyBlockRarity.UNCOMMON, SkyBlockRarity.RARE, SkyBlockRarity.EPIC,
         SkyBlockRarity.LEGENDARY, SkyBlockRarity.MYTHIC, SkyBlockRarity.SPECIAL,
     ).map { it.label to ColorUtil.withAlpha(it.color, 0xFF) }
 
-    fun categoryOf(typeTags: Set<String>): ItemCategory = when {
+    private val npcName = Regex("""\((?:.+ )?NPC\)$""", RegexOption.IGNORE_CASE)
+    private val mobName = Regex("""\((?:.+ )?(?:Monster|Creature|Boss|Miniboss|Mayor|Animal)\)$""", RegexOption.IGNORE_CASE)
+    private val tieredId = Regex("""^(.+)(?:;|(?<=_GENERATOR)_)(\d+)$""")
+    private val tierNumeral = Regex(""" [IVXL]+(?= Potion$|$)""")
+
+    fun familyOf(item: NeuItem): ItemFamily? {
+        val (key, tier) = tieredId.matchEntire(item.id)?.destructured ?: return null
+        val number = tier.toIntOrNull() ?: return null
+        val name = if (isEnchantedBook(item)) enchantName(item, number) else tierNumeral.replace(cleanName(item.plainName), "")
+        return ItemFamily(key, name, number)
+    }
+
+    fun cells(entries: List<CatalogEntry>, favourites: Set<String>, expanded: Set<String>): List<ListCell> {
+        val families = entries.filter { it.family != null && it.item.id !in favourites }.groupBy { it.family?.key }.filterValues { it.size > 1 }
+        val placed = HashSet<String>()
+        return buildList(entries.size) {
+            for (entry in entries) {
+                val family = entry.family?.takeIf { entry.item.id !in favourites }
+                val members = family?.let { families[it.key] }
+                if (family == null || members == null) {
+                    add(ListCell(entry))
+                    continue
+                }
+                if (!placed.add(family.key)) continue
+                val tiers = members.sortedBy { it.family?.tier }
+                val open = family.key in expanded
+                add(ListCell(tiers.first(), ItemFold(family.key, family.name, tiers.size, open)))
+                if (open) tiers.mapTo(this) { ListCell(it, unfolded = true) }
+            }
+        }
+    }
+
+    fun categoryOf(item: NeuItem, typeTags: Set<String>): ItemCategory = when {
+        npcName.containsMatchIn(item.plainName) -> ItemCategory.NPCS
+        mobName.containsMatchIn(item.plainName) -> ItemCategory.MOBS
+        "_GENERATOR_" in item.id -> ItemCategory.MINIONS
+        item.id.startsWith("POTION_") -> ItemCategory.POTIONS
+        "_RUNE;" in item.id -> ItemCategory.RUNES
         "weapons" in typeTags -> ItemCategory.WEAPONS
         "armor" in typeTags -> ItemCategory.ARMOR
         "equipment" in typeTags -> ItemCategory.EQUIPMENT
@@ -314,99 +379,83 @@ internal object ItemListLogic {
         else -> ItemCategory.ALL
     }
 
-    fun filterMenuLayout(
-        layout: PanelLayout,
-        screenWidth: Int,
-        screenHeight: Int,
-        filter: ItemFilter,
-        textWidth: (String) -> Int,
-    ): FilterMenuLayout {
-        val pad = 5
-        val gap = 3
-        val chipH = 12
-        val labelH = 10
-        val desiredWidth = maxOf(layout.width - 2 * PADDING, 148).coerceAtMost(screenWidth - 2 * MARGIN)
-        val innerWidth = (desiredWidth - 2 * pad).coerceAtLeast(60)
-        val right = (layout.x + layout.width - PADDING).coerceAtMost(screenWidth - MARGIN)
-        val x = (right - desiredWidth).coerceAtLeast(MARGIN)
+    private fun String.capitalized(): String = replaceFirstChar(Char::uppercaseChar)
+
+    private class MenuBuilder(layout: PanelLayout, screenWidth: Int, private val textWidth: (String) -> Int) {
+        val width = maxOf(layout.width - 2 * PADDING, 148).coerceAtMost(screenWidth - 2 * MARGIN)
+        val x = ((layout.x + layout.width - PADDING).coerceAtMost(screenWidth - MARGIN) - width).coerceAtLeast(MARGIN)
         val sections = ArrayList<FilterMenuSection>()
         val chips = ArrayList<FilterMenuChip>()
-        var y = layout.gridY + pad
+        var height = MENU_PAD
+            private set
+        private val innerWidth = (width - 2 * MENU_PAD).coerceAtLeast(60)
 
-        fun addSection(title: String, items: List<Triple<String, FilterMenuAction, Pair<Boolean, Int?>>>) {
-            sections.add(FilterMenuSection(title, x + pad, y))
-            y += labelH
-            var cursorX = x + pad
-            val maxX = x + pad + innerWidth
-            for ((label, action, style) in items) {
-                val w = (textWidth(label) + 8).coerceAtMost(innerWidth)
-                if (cursorX > x + pad && cursorX + w > maxX) {
-                    cursorX = x + pad
-                    y += chipH + gap
+        fun section(title: String, items: List<MenuItem>) {
+            sections.add(FilterMenuSection(title, x + MENU_PAD, height))
+            height += MENU_LABEL
+            row(items)
+        }
+
+        fun row(items: List<MenuItem>) {
+            val left = x + MENU_PAD
+            var cursor = left
+            for (item in items) {
+                val label = item.label.capitalized()
+                val chipWidth = (textWidth(label) + 8).coerceAtMost(innerWidth)
+                if (cursor > left && cursor + chipWidth > left + innerWidth) {
+                    cursor = left
+                    height += MENU_CHIP + MENU_GAP
                 }
-                chips.add(FilterMenuChip(ContainerPanelBounds(cursorX, y, w, chipH), label, action, style.first, style.second))
-                cursorX += w + gap
+                chips.add(FilterMenuChip(ContainerPanelBounds(cursor, height, chipWidth, MENU_CHIP), label, item.action, item.selected, item.color))
+                cursor += chipWidth + MENU_GAP
             }
-            y += chipH + pad
+            height += MENU_CHIP + MENU_PAD
         }
+    }
 
-        addSection(
-            "match",
-            SearchMatchScope.entries.map { scope ->
-                Triple(scope.label, FilterMenuAction.Scope(scope), (filter.scope == scope) to null)
-            },
-        )
-        addSection(
-            "type",
-            ItemCategory.entries.map { cat ->
-                Triple(cat.label, FilterMenuAction.Category(cat), (filter.category == cat) to null)
-            },
-        )
-        addSection(
-            "rarity",
-            listOf(Triple("any", FilterMenuAction.Rarity(null), (filter.rarity == null) to null)) +
-                filterRarities.map { (name, color) ->
-                    Triple(name.lowercase(), FilterMenuAction.Rarity(name), name.equals(filter.rarity, ignoreCase = true) to color)
-                },
-        )
+    private class MenuItem(val label: String, val action: FilterMenuAction, val selected: Boolean, val color: Int? = null)
 
-        val footerY = y
-        val hideLabel = "hide cosmetics"
-        val hideW = (textWidth(hideLabel) + 8).coerceAtMost(innerWidth)
-        chips.add(FilterMenuChip(ContainerPanelBounds(x + pad, footerY, hideW, chipH), hideLabel, FilterMenuAction.ToggleCosmetics, filter.hideCosmetics))
-        if (filter.active) {
-            val clearLabel = "clear"
-            val clearW = textWidth(clearLabel) + 8
-            val clearX = if (x + pad + hideW + gap + clearW <= x + pad + innerWidth) x + pad + innerWidth - clearW else x + pad
-            val clearY = if (clearX == x + pad) footerY + chipH + gap else footerY
-            chips.add(FilterMenuChip(ContainerPanelBounds(clearX, clearY, clearW, chipH), clearLabel, FilterMenuAction.Clear, false))
-            y = clearY + chipH + pad
-        } else {
-            y = footerY + chipH + pad
-        }
-
-        val totalHeight = y - layout.gridY
-        val maxY = (screenHeight - MARGIN - totalHeight).coerceAtLeast(MARGIN)
-        val clampedY = layout.gridY.coerceAtMost(maxY)
-        val dy = clampedY - layout.gridY
-        if (dy == 0) {
-            return FilterMenuLayout(ContainerPanelBounds(x, clampedY, desiredWidth, totalHeight), sections, chips)
-        }
+    private fun menuLayout(
+        layout: PanelLayout, screenWidth: Int, screenHeight: Int, textWidth: (String) -> Int, build: MenuBuilder.() -> Unit,
+    ): FilterMenuLayout {
+        val menu = MenuBuilder(layout, screenWidth, textWidth).apply(build)
+        val top = layout.gridY.coerceAtMost((screenHeight - MARGIN - menu.height).coerceAtLeast(MARGIN))
         return FilterMenuLayout(
-            ContainerPanelBounds(x, clampedY, desiredWidth, totalHeight),
-            sections.map { it.copy(y = it.y + dy) },
-            chips.map { it.copy(bounds = it.bounds.copy(y = it.bounds.y + dy)) },
+            ContainerPanelBounds(menu.x, top, menu.width, menu.height),
+            menu.sections.map { it.copy(y = it.y + top) },
+            menu.chips.map { it.copy(bounds = it.bounds.copy(y = it.bounds.y + top)) },
         )
+    }
+
+    fun sortMenuLayout(
+        layout: PanelLayout, screenWidth: Int, screenHeight: Int, sort: ItemSort, reversed: Boolean, textWidth: (String) -> Int,
+    ): FilterMenuLayout = menuLayout(layout, screenWidth, screenHeight, textWidth) {
+        section("Sort by", ItemSort.entries.map { MenuItem(it.label.replace("bin", "BIN"), FilterMenuAction.Sort(it), it == sort) })
+        section("Order", listOf(false, true).map { MenuItem(sort.orderLabel(it), FilterMenuAction.Order(it), it == reversed) })
+    }
+
+    fun filterMenuLayout(
+        layout: PanelLayout, screenWidth: Int, screenHeight: Int, filter: ItemFilter, textWidth: (String) -> Int,
+    ): FilterMenuLayout = menuLayout(layout, screenWidth, screenHeight, textWidth) {
+        section("Match", SearchMatchScope.entries.map { MenuItem(it.label, FilterMenuAction.Scope(it), filter.scope == it) })
+        section("Type", ItemCategory.entries.map { MenuItem(it.label, FilterMenuAction.Category(it), filter.category == it) })
+        section("Rarity", listOf(MenuItem("any", FilterMenuAction.Rarity(null), filter.rarity == null)) + filterRarities.map { (name, color) ->
+            MenuItem(name.lowercase(), FilterMenuAction.Rarity(name), name.equals(filter.rarity, ignoreCase = true), color)
+        })
+        row(listOfNotNull(
+            MenuItem("Hide cosmetics", FilterMenuAction.ToggleCosmetics, filter.hideCosmetics),
+            MenuItem("Clear filter", FilterMenuAction.Clear, false).takeIf { filter.active },
+        ))
     }
 
     private val rarityLine = Regex("""^(?:a )?(${SkyBlockRarity.LABEL_PATTERN})\b""")
     private val notRarity = Regex("""^RARE CROPS?$""")
     const val PET_LEVEL = "{LVL}"
-    private val levelPlaceholder = Regex("""\[Lvl \{LVL}]\s*""")
+    private val levelPlaceholder = Regex("""\[Lvl (?:\{LVL}|\d+)]\s*""")
 
     fun cleanName(name: String): String = levelPlaceholder.replace(name, "")
 
-    fun isPet(item: NeuItem): Boolean = item.plainName.contains(PET_LEVEL) && ';' in item.id
+    fun isPet(item: NeuItem): Boolean = levelPlaceholder.containsMatchIn(item.plainName) && ';' in item.id
 
     fun petNumbers(index: NeuRepoIndex, item: NeuItem): NeuPetNumbers? {
         if (!isPet(item)) return null

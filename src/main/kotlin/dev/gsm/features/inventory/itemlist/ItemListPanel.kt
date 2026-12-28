@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
+import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
 
@@ -31,6 +32,8 @@ internal fun MouseButtonEvent.overlayButton(): OverlayButton? = when (button()) 
     InputConstants.MOUSE_BUTTON_RIGHT -> OverlayButton.RIGHT
     else -> null
 }
+
+private enum class PanelMenu { SORT, FILTER }
 
 internal class ItemListPanel(
     private val maxColumns: () -> Int,
@@ -68,8 +71,8 @@ internal class ItemListPanel(
     private var firstItem = 0
     private var onlyFavourites = false
     private var filter = ItemFilter()
-    private var filterMenuOpen = false
-    private var filterMenuLayout: FilterMenuLayout? = null
+    private var openMenu: PanelMenu? = null
+    private var menuLayout: FilterMenuLayout? = null
     private val wheel = WheelSteps()
     private var warmed = 0
     private var layoutKey: LayoutKey? = null
@@ -82,9 +85,14 @@ internal class ItemListPanel(
     private var layout: PanelLayout? = null
     private var resizing = false
     private var resizeRight = 0
-    private var visible: List<CatalogEntry> = emptyList()
+    private val expandedFolds = HashSet<String>()
+    private var cells: List<ListCell> = emptyList()
+    private var cellsKey: CellsKey? = null
+    private class CellsKey(val entries: List<CatalogEntry>, val favourites: Set<String>, val folding: Boolean)
+    private var clearButton: RecipeButton<Unit>? = null
+    private var visible: List<ListCell> = emptyList()
     private var hoveredId: String? = null
-    private var pageEntries: List<CatalogEntry>? = null
+    private var pageCells: List<ListCell>? = null
     private var pageSize = 0
     private var shownPage = ItemListLogic.page(0, 0, 0)
     private var pageLabel = "1/1"
@@ -93,19 +101,19 @@ internal class ItemListPanel(
     private var statusText = ""
 
     fun closeMenus(): Boolean {
-        if (!filterMenuOpen) return false
-        filterMenuOpen = false
-        filterMenuLayout = null
+        if (openMenu == null) return false
+        openMenu = null
+        menuLayout = null
         return true
     }
 
     fun itemAt(mouseX: Int, mouseY: Int): String? {
-        if (filterMenuOpen && filterMenuLayout?.bounds?.contains(mouseX, mouseY) == true) return null
-        return layout?.cellAt(mouseX, mouseY)?.let(visible::getOrNull)?.item?.id
+        if (openMenu != null && menuLayout?.bounds?.contains(mouseX, mouseY) == true) return null
+        return layout?.cellAt(mouseX, mouseY)?.let(visible::getOrNull)?.takeIf { it.fold == null }?.entry?.item?.id
     }
 
     fun contains(mouseX: Int, mouseY: Int): Boolean {
-        if (filterMenuOpen && filterMenuLayout?.bounds?.contains(mouseX, mouseY) == true) return true
+        if (openMenu != null && menuLayout?.bounds?.contains(mouseX, mouseY) == true) return true
         val current = layout ?: return false
         return current.contains(mouseX, mouseY) || current.edgeContains(mouseX, mouseY)
     }
@@ -115,9 +123,9 @@ internal class ItemListPanel(
         layout = null
         wheel.clear()
         resizing = false
-        filterMenuOpen = false
-        filterMenuLayout = null
-        pageEntries = null
+        openMenu = null
+        menuLayout = null
+        pageCells = null
         visible = emptyList()
         hoveredId = null
         if (search.active) search.setFocused(false)
@@ -140,7 +148,7 @@ internal class ItemListPanel(
         val current = layout
         hoveredId = null
         if (current == null) {
-            pageEntries = null
+            pageCells = null
             visible = emptyList()
             search.setFocused(false)
             resizing = false
@@ -157,63 +165,85 @@ internal class ItemListPanel(
         if (gripHovered) graphics.requestCursor(CursorTypes.RESIZE_EW)
         if (index == null || catalog == null) {
             visible = emptyList()
-            pageEntries = null
+            pageCells = null
             drawStatus(graphics, current, if (buildFailed) "Could not build item list" else "Loading items")
             if (showSearch) drawSearch(graphics, current, 0)
             return
         }
         val entries = entries(catalog, activeSearch)
-        if (pageEntries !== entries || pageSize != current.pageSize || shownPage.range.first != firstItem) {
-            pageEntries = entries
+        val cells = cells(entries, folding = activeSearch.clauses.isEmpty() && !onlyFavourites)
+        if (pageCells !== cells || pageSize != current.pageSize || shownPage.range.first != firstItem) {
+            pageCells = cells
             pageSize = current.pageSize
-            shownPage = ItemListLogic.pageFromFirst(entries.size, pageSize, firstItem)
+            shownPage = ItemListLogic.pageFromFirst(cells.size, pageSize, firstItem)
             firstItem = shownPage.range.first
             pageLabel = "${shownPage.index + 1}/${shownPage.count}"
-            visible = entries.subList(shownPage.range.first, shownPage.range.last + 1)
+            visible = cells.subList(shownPage.range.first, shownPage.range.last + 1)
         }
-        val menuLayout = if (filterMenuOpen) {
-            ItemListLogic.filterMenuLayout(current, screenWidth, screenHeight, filter, font::width)
-        } else {
-            null
+        val menu = when (openMenu) {
+            PanelMenu.FILTER -> ItemListLogic.filterMenuLayout(current, screenWidth, screenHeight, filter, font::width)
+            PanelMenu.SORT -> ItemListLogic.sortMenuLayout(current, screenWidth, screenHeight, sort(), reversed(), font::width)
+            null -> null
         }
-        filterMenuLayout = menuLayout
-        val menuHovered = menuLayout?.bounds?.contains(mouseX, mouseY) == true
+        menuLayout = menu
+        val menuHovered = menu?.bounds?.contains(mouseX, mouseY) == true
         drawPager(graphics, current, shownPage, mouseX, mouseY)
         val favourite = favourites()
-        for ((cell, entry) in visible.withIndex()) {
+        var hoveredFold: ListCell? = null
+        for ((cell, shown) in visible.withIndex()) {
             val x = current.cellX(cell)
             val y = current.cellY(cell)
             val hovered = !menuHovered && mouseX in x until x + ItemListLogic.CELL && mouseY in y until y + ItemListLogic.CELL
-            if (entry.item.id in favourite) graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.accent(0x40))
+            val id = shown.entry.item.id
+            if (id in favourite) graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.accent(0x40))
+            if (shown.unfolded || shown.fold?.expanded == true) graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.pressed)
             if (hovered && !resizing) {
                 graphics.fill(x, y, x + ItemListLogic.CELL, y + ItemListLogic.CELL, UiTheme.hover)
-                hoveredId = entry.item.id
+                if (shown.fold == null) hoveredId = id else hoveredFold = shown
             }
         }
-        for ((cell, entry) in visible.withIndex()) {
+        for ((cell, shown) in visible.withIndex()) {
             if (cell % current.columns == 0) graphics.nextStratum()
-            graphics.item(RepoItemStacks.stack(index, entry.item.id), current.cellX(cell) + 1, current.cellY(cell) + 1)
+            val stack = RepoItemStacks.stack(index, shown.entry.item.id)
+            val x = current.cellX(cell)
+            val y = current.cellY(cell)
+            if (shown.fold == null) {
+                graphics.item(stack, x + 1, y + 1)
+            } else {
+                drawStacked(graphics, stack, x, y)
+            }
         }
-        if (visible.isEmpty()) drawStatus(graphics, current, if (index.items.isEmpty()) "Repo is empty" else "No matching items")
+        clearButton = null
+        if (visible.isEmpty()) {
+            drawStatus(graphics, current, if (index.items.isEmpty()) "Repo is empty" else if (onlyFavourites && !filter.active) "No favourites here" else "No matching items")
+            if (filter.active || onlyFavourites) {
+                val label = font.fit(if (filter.active) "Clear filter" else "Show all items", current.width - 2 * ItemListLogic.PADDING - 8)
+                clearButton = RecipeButton(Unit, current.gridX, current.gridY + font.lineHeight + 4, font.width(label) + 8, label).also {
+                    it.draw(graphics, font, mouseX, mouseY, onCard = true)
+                }
+            }
+        }
         if (showSearch) drawSearch(graphics, current, entries.size)
-        if (menuLayout != null) drawFilterMenu(graphics, menuLayout, mouseX, mouseY)
+        if (menu != null) drawFilterMenu(graphics, menu, mouseX, mouseY)
+        hoveredFold?.let { graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.foldTooltip(it), mouseX, mouseY) }
         hoveredId?.let { graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, it) + ItemList.actionHint(), mouseX, mouseY) }
     }
 
     fun click(mouseX: Int, mouseY: Int, button: OverlayButton, canFocusSearch: Boolean): PanelClick {
         val current = layout
-        if (filterMenuOpen) {
-            val menu = filterMenuLayout
+        if (openMenu != null) {
+            val menu = menuLayout
             if (menu != null && menu.bounds.contains(mouseX, mouseY)) {
                 if (button == OverlayButton.LEFT) {
                     menu.actionAt(mouseX, mouseY)?.let(::applyFilterAction)
                 }
                 return PanelClick.Handled
             }
-            val hitFilterButton = current != null && current.controlBounds(PanelControl.FILTER).contains(mouseX, mouseY)
-            if (!hitFilterButton) {
-                filterMenuOpen = false
-                filterMenuLayout = null
+            val hitMenuButton = current != null &&
+                listOf(PanelControl.FILTER, PanelControl.SORT).any { current.controlBounds(it).contains(mouseX, mouseY) }
+            if (!hitMenuButton) {
+                openMenu = null
+                menuLayout = null
                 if (current == null || !current.bounds.contains(mouseX, mouseY)) {
                     if (search.active) search.setFocused(false)
                     return PanelClick.Handled
@@ -245,23 +275,59 @@ internal class ItemListPanel(
             if (it == PanelControl.SORT && button == OverlayButton.RIGHT) setReversed(!reversed())
             if (it == PanelControl.FILTER && button == OverlayButton.RIGHT) {
                 filter = ItemFilter()
-                filterMenuOpen = false
-                filterMenuLayout = null
+                openMenu = null
+                menuLayout = null
             }
             if (button == OverlayButton.LEFT) when (it) {
                 PanelControl.PREVIOUS -> turnPage(-1)
                 PanelControl.NEXT -> turnPage(1)
-                PanelControl.SORT -> setSort(ItemSort.entries[(sort().ordinal + 1) % ItemSort.entries.size])
-                PanelControl.FILTER -> {
-                    filterMenuOpen = !filterMenuOpen
-                    if (!filterMenuOpen) filterMenuLayout = null
-                }
+                PanelControl.SORT -> toggleMenu(PanelMenu.SORT)
+                PanelControl.FILTER -> toggleMenu(PanelMenu.FILTER)
                 PanelControl.FAV -> onlyFavourites = !onlyFavourites
             }
             return PanelClick.Handled
         }
+        if (clearButton?.contains(mouseX, mouseY) == true) {
+            if (button == OverlayButton.LEFT) {
+                filter = ItemFilter()
+                onlyFavourites = false
+            }
+            return PanelClick.Handled
+        }
+        current.cellAt(mouseX, mouseY)?.let(visible::getOrNull)?.fold?.let { fold ->
+            if (!expandedFolds.remove(fold.key)) expandedFolds += fold.key
+            cellsKey = null
+            return PanelClick.Handled
+        }
         val id = itemAt(mouseX, mouseY) ?: return PanelClick.Handled
         return PanelClick.Open(RecipeQuery(id, RecipeMode.clickedWith(button)))
+    }
+
+    private fun drawStacked(graphics: GuiGraphicsExtractor, stack: ItemStack, x: Int, y: Int) {
+        val pose = graphics.pose()
+        for ((dx, dy) in listOf(STACK_STEP to 0, 0 to STACK_STEP)) {
+            pose.pushMatrix()
+            try {
+                pose.translate((x + dx).toFloat(), (y + dy).toFloat())
+                pose.scale(STACK_ICON / 16f, STACK_ICON / 16f)
+                graphics.item(stack, 0, 0)
+            } finally {
+                pose.popMatrix()
+            }
+        }
+    }
+
+    private fun toggleMenu(menu: PanelMenu) {
+        openMenu = menu.takeIf { it != openMenu }
+        menuLayout = null
+    }
+
+    private fun cells(entries: List<CatalogEntry>, folding: Boolean): List<ListCell> {
+        val favourite = favourites()
+        cellsKey?.takeIf { it.entries === entries && it.favourites === favourite && it.folding == folding }?.let { return cells }
+        cells = if (folding) ItemListLogic.cells(entries, favourite, expandedFolds) else entries.map(::ListCell)
+        cellsKey = CellsKey(entries, favourite, folding)
+        return cells
     }
 
     private fun applyFilterAction(action: FilterMenuAction) {
@@ -271,12 +337,14 @@ internal class ItemListPanel(
             is FilterMenuAction.Rarity -> filter.copy(rarity = if (action.rarity == filter.rarity) null else action.rarity)
             FilterMenuAction.ToggleCosmetics -> filter.copy(hideCosmetics = !filter.hideCosmetics)
             FilterMenuAction.Clear -> ItemFilter()
+            is FilterMenuAction.Sort -> filter.also { setSort(action.sort) }
+            is FilterMenuAction.Order -> filter.also { setReversed(action.reversed) }
         }
         firstItem = 0
     }
 
     fun scroll(mouseX: Int, mouseY: Int, amount: Double): Boolean {
-        if (filterMenuOpen && filterMenuLayout?.bounds?.contains(mouseX, mouseY) == true) return true
+        if (openMenu != null && menuLayout?.bounds?.contains(mouseX, mouseY) == true) return true
         if (!contains(mouseX, mouseY) || amount == 0.0) return false
         turnPage(-wheel.take(amount))
         return true
@@ -314,8 +382,8 @@ internal class ItemListPanel(
         val current = catalog(index) ?: return
         val window = Minecraft.getInstance().window
         val slots = minOf(maxColumns(), window.guiScaledWidth / ItemListLogic.CELL) * (window.guiScaledHeight / ItemListLogic.CELL)
-        val end = minOf(current.entries.size, slots, warmed + 8)
-        while (warmed < end) RepoItemStacks.stack(index, current.entries[warmed++].item.id)
+        val end = minOf(current.firstShown.size, slots, warmed + 8)
+        while (warmed < end) RepoItemStacks.stack(index, current.firstShown[warmed++].item.id)
     }
 
     private fun catalog(index: NeuRepoIndex): ItemCatalog? {
@@ -368,20 +436,16 @@ internal class ItemListPanel(
                 PanelControl.PREVIOUS -> "<"
                 PanelControl.NEXT -> ">"
                 PanelControl.SORT -> if (bounds.width >= font.width("Sort") + 2) "Sort" else "S"
-                PanelControl.FILTER -> when {
-                    bounds.width >= font.width("Filter") + 2 -> "Filter"
-                    bounds.width >= font.width("Flt") + 2 -> "Flt"
-                    else -> "F"
-                }
+                PanelControl.FILTER -> if (bounds.width >= font.width("Filter") + 2) "Filter" else "F"
                 PanelControl.FAV -> if (bounds.width >= font.width("Fav") + 2) "Fav" else "*"
             }
-            val selected = (control == PanelControl.FAV && onlyFavourites) ||
-                (control == PanelControl.FILTER && (filter.active || filterMenuOpen))
+            val narrowed = (control == PanelControl.FAV && onlyFavourites) || (control == PanelControl.FILTER && filter.active)
+            val selected = (control == PanelControl.FILTER && openMenu == PanelMenu.FILTER) || (control == PanelControl.SORT && openMenu == PanelMenu.SORT)
             graphics.roundedFill(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
-                if (selected) UiTheme.selected else if (available && hovered) UiTheme.hover else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
+                if (narrowed) UiTheme.accent else if (selected) UiTheme.pressed else if (available && hovered) UiTheme.hover else UiTheme.raised, RoundedBoxes.CONTROL_RADIUS)
             graphics.text(font, label, bounds.x + (bounds.width - font.width(label)) / 2, bounds.y + 2,
-                if (available) UiTheme.text else UiTheme.muted, false)
-            if (hovered) {
+                if (narrowed) UiTheme.onAccent else if (available) UiTheme.text else UiTheme.muted, false)
+            if (hovered && openMenu == null) {
                 val hint = when (control) {
                     PanelControl.SORT -> listOf("Sort: ${sort().label}, ${sort().orderLabel(reversed())}", "Right click to reverse")
                     PanelControl.FILTER -> listOf(
@@ -446,6 +510,8 @@ internal class ItemListPanel(
         val logger = LoggerFactory.getLogger(ItemListPanel::class.java)
         val PANEL_COLOR = UiTheme.panel and 0x00FFFFFF or (0xD8 shl 24)
         val MENU_COLOR = UiTheme.panel and 0x00FFFFFF or (0xF2 shl 24)
+        const val STACK_ICON = 13
+        const val STACK_STEP = 5
         const val GRIP_INSET = RoundedBoxes.PANEL_RADIUS.toInt()
     }
 }

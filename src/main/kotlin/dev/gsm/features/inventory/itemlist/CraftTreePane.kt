@@ -16,10 +16,11 @@ import dev.gsm.util.formatCoins
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.network.chat.Style
 
 internal class CraftTreePane(private val index: NeuRepoIndex, private val font: Font, private val entry: RecipeHistory.Entry) {
     private val itemId get() = entry.query.itemId
-    private class Line(val row: TreeRow, val x: Int, val count: String, val countX: Int, val name: String)
+    private class Line(val row: TreeRow, val x: Int, val count: String, val countX: Int, val name: List<String>)
 
     private enum class Control { TRACK, LESS, MORE }
 
@@ -38,7 +39,7 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
     private var revision = -1L
     private lateinit var summary: CraftSummary
 
-    private val rowsTop: Int get() = top + RecipeButton.HEIGHT + font.lineHeight + 6
+    private val rowsTop: Int get() = top + ROWS_OFFSET
     private val visibleRows: Int get() = ((bottom - rowsTop) / ROW).coerceAtLeast(0)
 
     fun layout(left: Int, top: Int, right: Int, bottom: Int) {
@@ -54,9 +55,7 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
         if (top + RecipeButton.HEIGHT > bottom) return
         for (control in controls) control.draw(graphics, font, mouseX, mouseY)
         graphics.text(font, amountLabel, amountX, top + 3, UiTheme.text, false)
-        if (top + RecipeButton.HEIGHT + font.lineHeight + 2 <= bottom) {
-            graphics.text(font, costLabel, left, top + RecipeButton.HEIGHT + 2, UiTheme.secondary, false)
-        }
+        graphics.text(font, costLabel, right - font.width(costLabel), top + 3, UiTheme.secondary, false)
         val hovered = lineAt(mouseX, mouseY)
         for (offset in 0 until minOf(visibleRows, lines.size - scroll)) {
             val line = lines[scroll + offset]
@@ -65,7 +64,8 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
             if (line.row.expandable) graphics.text(font, if (line.row.key in expanded) "-" else "+", line.x + 1, y + 5, UiTheme.secondary, false)
             graphics.item(RepoItemStacks.stack(index, line.row.node.itemId), line.x + 8, y + 1)
             graphics.text(font, line.count, line.countX, y + 5, countColor(line.row.node), false)
-            graphics.text(font, line.name, line.x + 27, y + 5, UiTheme.text, false)
+            val nameY = if (line.name.size > 1) y else y + 5
+            line.name.forEachIndexed { i, text -> graphics.text(font, text, line.x + NAME_X, nameY + i * font.lineHeight, UiTheme.text, false) }
         }
         hovered?.row?.node?.let { node ->
             graphics.setComponentTooltipForNextFrame(font, RepoItemStacks.tooltip(index, node.itemId, node.needed.toDouble()) + ItemList.actionHint(), mouseX, mouseY)
@@ -103,27 +103,35 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
         revision = CraftHelper.revision
         summary = CraftHelper.summarize(index, itemId, amount)
         amountLabel = "x$amount"
-        costLabel = "cost ${formatCoins(summary.total)}" + if (summary.unpriced > 0) " +${summary.unpriced}?" else ""
+        costLabel = "Cost ${formatCoins(summary.total)}" + if (summary.unpriced > 0) " +${summary.unpriced}?" else ""
         layoutControls()
         layoutRows()
     }
 
     private fun layoutRows() {
         lines = CraftTreeRows.flatten(summary.root, expanded).map { row ->
-            val x = left + minOf(row.depth * INDENT, (right - left) / 3)
-            val owned = row.node.owned.coerceAtMost(row.node.needed)
-            val exact = "$owned/${row.node.needed}"
-            val count = if (font.width(exact) <= (right - left) / 2) exact else
-                "${formatCoins(owned.toDouble())}/${formatCoins(row.node.needed.toDouble())}"
+            val x = left + minOf(row.depth * INDENT, MAX_INDENT)
+            val count = count(row.node)
             val countX = right - 2 - font.width(count)
             val name = RepoItemStacks.displayName(index, row.node.itemId)
-            Line(row, x, count, countX, font.plainSubstrByWidth(name, (countX - x - 31).coerceAtLeast(0)))
+            Line(row, x, count, countX, wrapName(name, countX - x - NAME_X - COUNT_GAP))
         }
         scroll = scroll.coerceIn(0, maxScroll())
     }
 
+    private fun wrapName(name: String, width: Int): List<String> {
+        val lines = font.splitter.splitLines(name, width.coerceAtLeast(1), Style.EMPTY).map { it.string }
+        return if (lines.size <= 2) lines else listOf(lines[0], font.fit(name.removePrefix(lines[0]).trim(), width))
+    }
+
+    private fun count(node: CraftNode): String {
+        val owned = node.owned.coerceAtMost(node.needed)
+        val exact = "$owned/${node.needed}"
+        return if (font.width(exact) <= MAX_COUNT_WIDTH) exact else "${formatCoins(owned.toDouble())}/${formatCoins(node.needed.toDouble())}"
+    }
+
     private fun layoutControls() {
-        val trackLabel = if (tracked()) "untrack" else "track"
+        val trackLabel = if (tracked()) "Untrack" else "Track"
         val track = RecipeButton(Control.TRACK, left, top, font.width(trackLabel) + 8, trackLabel)
         amountX = track.x + track.width + 4
         val lessX = amountX + font.width(amountLabel) + 4
@@ -169,6 +177,11 @@ internal class CraftTreePane(private val index: NeuRepoIndex, private val font: 
     private companion object {
         const val ROW = 18
         const val INDENT = 8
+        const val MAX_INDENT = 56
+        const val NAME_X = 27
+        const val COUNT_GAP = 8
+        const val MAX_COUNT_WIDTH = 80
+        const val ROWS_OFFSET = RecipeButton.HEIGHT + 4
         const val SHIFT_STEP = 10L
     }
 }

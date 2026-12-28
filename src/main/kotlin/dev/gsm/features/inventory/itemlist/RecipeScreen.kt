@@ -26,12 +26,12 @@ import net.minecraft.network.chat.Component
 internal class RecipeButton<T>(val action: T, val x: Int, val y: Int, val width: Int, val label: String, val height: Int = HEIGHT) {
     fun contains(mouseX: Int, mouseY: Int): Boolean = mouseX in x until x + width && mouseY in y until y + height
 
-    fun draw(graphics: GuiGraphicsExtractor, font: Font, mouseX: Int, mouseY: Int, selected: Boolean = false, enabled: Boolean = true) {
+    fun draw(graphics: GuiGraphicsExtractor, font: Font, mouseX: Int, mouseY: Int, selected: Boolean = false, enabled: Boolean = true, onCard: Boolean = false) {
         val hovered = enabled && contains(mouseX, mouseY)
         val background = when {
             selected -> UiTheme.selected
-            hovered -> UiTheme.hover
-            else -> UiTheme.raised
+            hovered -> if (onCard) UiTheme.pressed else UiTheme.hover
+            else -> if (onCard) UiTheme.selected else UiTheme.raised
         }
         graphics.roundedFill(x, y, x + width, y + height, background, RoundedBoxes.CONTROL_RADIUS)
         if (selected) graphics.fill(x + UNDERLINE_INSET, y + height - 1, x + width - UNDERLINE_INSET, y + height, UiTheme.accent)
@@ -44,6 +44,13 @@ internal class RecipeButton<T>(val action: T, val x: Int, val y: Int, val width:
         const val UNDERLINE_INSET = RoundedBoxes.CONTROL_RADIUS.toInt()
     }
 }
+
+internal fun Font.fit(text: String, width: Int): String {
+    if (width(text) <= width) return text
+    return plainSubstrByWidth(text, (width - width(ELLIPSIS)).coerceAtLeast(0)).trimEnd() + ELLIPSIS
+}
+
+private const val ELLIPSIS = "…"
 
 internal class RecipeScreen(
     private val index: NeuRepoIndex,
@@ -62,7 +69,7 @@ internal class RecipeScreen(
         val top = if (bar != null && bar.y <= height / 2f) maxOf(MARGIN, ceil(bar.bottom).toInt() + MARGIN) else MARGIN
         val bottom = if (bar != null && bar.y > height / 2f) minOf(height - MARGIN, bar.y.toInt() - MARGIN) else height - MARGIN
         val current = pane ?: RecipePane(index, initial, font).also { pane = it }
-        current.layout(x, top, (bottom - top).coerceAtLeast(80))
+        current.layout(x, top, (bottom - top).coerceAtLeast(80), height)
     }
 
     override fun isPauseScreen(): Boolean = false

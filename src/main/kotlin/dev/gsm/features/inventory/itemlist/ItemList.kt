@@ -30,6 +30,7 @@ import dev.gsm.util.slotScreenY
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
@@ -231,10 +232,10 @@ internal object ItemList : Feature(
     }
 
     fun actionHint(): Component {
-        val recipe = InputUtil.displayName(recipeKey.value).lowercase()
-        val usage = InputUtil.displayName(usageKey.value).lowercase()
-        val favourite = listOf(InputUtil.displayName(favouriteKey.value).lowercase(), "a").filter { it != "none" }.distinct().joinToString("/")
-        return Component.literal("$recipe recipe, $usage usages, $favourite fav")
+        val hints = listOf(recipeKey to "recipes", usageKey to "usages", favouriteKey to "favourite").mapNotNull { (key, action) ->
+            InputUtil.displayName(key.value).takeUnless { it.equals("none", ignoreCase = true) }?.let { "$it: $action" }
+        }
+        return Component.literal(hints.joinToString(", ")).withStyle(ChatFormatting.DARK_GRAY)
     }
 
     private fun toggleFavourite(id: String) {

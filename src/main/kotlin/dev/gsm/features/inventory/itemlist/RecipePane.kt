@@ -1,20 +1,26 @@
 package dev.gsm.features.inventory.itemlist
 
 import dev.gsm.GsmMod
+import dev.gsm.core.data.PriceService
 import dev.gsm.core.repo.NeuIngredient
+import dev.gsm.core.repo.NeuItemIds
 import dev.gsm.core.repo.NeuRecipe
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.features.inventory.WikiLookup
 import dev.gsm.features.inventory.crafthelper.CraftHelper
+import dev.gsm.features.inventory.crafthelper.CraftMaterials
+import dev.gsm.features.inventory.crafthelper.CraftRecipes
 import dev.gsm.features.general.navigation.NavTarget
 import dev.gsm.features.general.navigation.Navigation
 import dev.gsm.features.general.navigation.NavigationLogic
+import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.ui.skija.roundedOutline
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.LegacyText
 import dev.gsm.util.OverlayButton
+import dev.gsm.util.formatCoins
 import dev.gsm.ui.skija.UiTheme
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -40,11 +46,14 @@ internal class RecipePane(
         val view: RecipeView,
         val x: Int,
         val y: Int,
+        val cardTop: Int,
+        val cardHeight: Int,
         val craft: RecipeButton<String>?,
         val nav: RecipeButton<NavTarget>?,
+        val cost: RecipeCost?,
     )
 
-    private enum class HeaderAction { TREE, PREVIOUS, NEXT, BAZAAR, WIKI, POTION, NAV }
+    private enum class HeaderAction { BACK, RECIPES, USAGES, TREE, PREVIOUS, NEXT, MARKET, WIKI, POTION, NAV }
 
     private val history = RecipeHistory(initial)
     private var kinds: List<RecipeKind> = emptyList()
@@ -57,12 +66,17 @@ internal class RecipePane(
     private var treeAvailable = false
     private var areaTop = 0
     private var maxHeight = 0
+    private var screenHeight = 0
+    private var hasUsages = false
     private var bodyTop = 0
     private var recipeScroll
         get() = history.current.recipeScroll
         set(value) { history.current.recipeScroll = value }
     private val wheel = WheelSteps()
-    private var bazaarProducts: Map<String, *>? = null
+    private var prices: PriceService.Snapshot? = null
+    private var craftRecipes: CraftRecipes? = null
+    private var recipeCount = 0
+    private var titleLeft = 0
     private var itemLookup: ItemLookup? = null
     private var navTarget: NavTarget? = null
     private var locationLine: String? = null
@@ -70,7 +84,7 @@ internal class RecipePane(
     private var pageX = 0
     private var titleText = ""
     private var titleColor = UiTheme.text
-    private var modeText = ""
+    private var subtitle = ""
 
     var x = 0
         private set
@@ -84,13 +98,15 @@ internal class RecipePane(
 
     private val panelTop: Int get() = y + TAB_HEIGHT
     private val titleTop: Int get() = panelTop + PADDING
+    private val pagerY: Int get() = panelTop - RecipeButton.HEIGHT - PAGER_INSET
     private val controlsY: Int get() = titleTop + TITLE_HEIGHT + TITLE_GAP
     private val bodyLeft: Int get() = x + PADDING
     private val bodyRight: Int get() = x + width - PADDING
     private val bodyBottom: Int get() = y + height - PADDING
 
-    fun layout(x: Int, top: Int, maxHeight: Int) {
+    fun layout(x: Int, top: Int, maxHeight: Int, screenHeight: Int) {
         this.x = x
+        this.screenHeight = screenHeight
         areaTop = top
         this.maxHeight = maxHeight.coerceAtLeast(0)
         refresh()
@@ -124,22 +140,23 @@ internal class RecipePane(
     }
 
     fun render(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
-        val products = GsmMod.prices.currentSnapshot().bazaar
-        if (products !== bazaarProducts) {
-            updateBazaar(products)
-            layoutHeader()
+        val snapshot = GsmMod.prices.currentSnapshot()
+        if (snapshot !== prices) {
+            updatePrices(snapshot)
+            showPage()
         }
         val selected = history.current.kind
         for (tab in tabs) if (tab.action != selected) drawTab(graphics, tab, false, mouseX, mouseY)
         drawPanel(graphics)
         tabs.firstOrNull { it.action == selected }?.let { drawTab(graphics, it, true, mouseX, mouseY) }
-        for (button in headerButtons) button.draw(graphics, font, mouseX, mouseY, enabled = available(button.action))
-        graphics.item(RepoItemStacks.stack(index, query.itemId), bodyLeft, titleTop + 1)
-        graphics.text(font, titleText, bodyLeft + ICON_SPACE, titleTop, titleColor, false)
-        graphics.text(font, modeText, bodyLeft + ICON_SPACE, titleTop + LINE, UiTheme.muted, false)
+        if (pageLabel.isNotEmpty()) drawPagerTab(graphics)
+        for (button in headerButtons) button.draw(graphics, font, mouseX, mouseY, selected = selected(button.action), enabled = available(button.action))
+        graphics.item(RepoItemStacks.stack(index, query.itemId), titleLeft, titleTop + 1)
+        graphics.text(font, titleText, titleLeft + ICON_SPACE, if (subtitle.isEmpty()) titleTop + LINE / 2 else titleTop, titleColor, false)
+        graphics.text(font, subtitle, titleLeft + ICON_SPACE, titleTop + LINE, UiTheme.muted, false)
         val tree = tree
         if (tree == null) {
-            graphics.text(font, pageLabel, pageX, controlsY + 3, UiTheme.muted, false)
+            graphics.text(font, pageLabel, pageX, pagerY + 3, UiTheme.muted, false)
             if (placed.isEmpty()) drawEmpty(graphics) else drawRecipes(graphics, mouseX, mouseY)
         } else {
             tree.render(graphics, mouseX, mouseY)
@@ -151,6 +168,16 @@ internal class RecipePane(
             navTarget?.let { target ->
                 graphics.setComponentTooltipForNextFrame(font, listOf(Component.literal(NavigationLogic.tooltipLabel(target))), mouseX, mouseY)
             }
+        }
+        headerButtons.firstOrNull { it.action == HeaderAction.BACK && it.contains(mouseX, mouseY) }?.let {
+            history.previous?.let { previous ->
+                val name = RepoItemStacks.displayName(index, previous.query.itemId)
+                graphics.setComponentTooltipForNextFrame(font, listOf(Component.literal("Back to $name")), mouseX, mouseY)
+            }
+        }
+        headerButtons.firstOrNull { it.action == HeaderAction.MARKET && it.contains(mouseX, mouseY) }?.let {
+            val market = if (itemLookup?.bazaarProduct != null) "Open in the Bazaar" else "Open in the Auction House"
+            graphics.setComponentTooltipForNextFrame(font, listOf(Component.literal(market)), mouseX, mouseY)
         }
         tabs.firstOrNull { it.contains(mouseX, mouseY) }?.let {
             graphics.setComponentTooltipForNextFrame(font, listOf(Component.literal(it.label)), mouseX, mouseY)
@@ -166,6 +193,12 @@ internal class RecipePane(
         headerButtons.firstOrNull { it.contains(mouseX, mouseY) }?.let {
             if (button == OverlayButton.LEFT && available(it.action)) {
                 if (it.action == HeaderAction.NAV) return navTarget?.let(PaneClick::Navigate) ?: PaneClick.Handled
+                val mode = when (it.action) {
+                    HeaderAction.RECIPES -> RecipeMode.RECIPES
+                    HeaderAction.USAGES -> RecipeMode.USAGES
+                    else -> null
+                }
+                if (mode != null) return PaneClick.Open(RecipeQuery(query.itemId, mode))
                 press(it.action)
             }
             return PaneClick.Handled
@@ -209,37 +242,42 @@ internal class RecipePane(
     }
 
     private fun titleContains(mouseX: Int, mouseY: Int): Boolean =
-        mouseX in bodyLeft until bodyLeft + ICON_SPACE + font.width(titleText) && mouseY in titleTop until titleTop + TITLE_HEIGHT
+        mouseX in titleLeft until titleLeft + ICON_SPACE + font.width(titleText) && mouseY in titleTop until titleTop + TITLE_HEIGHT
 
     private fun refresh() {
         val entry = history.current
         val query = entry.query
-        val recipes = RecipeLookup.find(index, query).let { found ->
-            if (query.mode == RecipeMode.USAGES) RecipeLookup.withoutHiddenOutputs(found, AlphaItems.hiddenOnThisServer(index)) else found
-        }
+        val usages = RecipeLookup.withoutHiddenOutputs(
+            RecipeLookup.find(index, query.copy(mode = RecipeMode.USAGES)), AlphaItems.hiddenOnThisServer(index),
+        )
+        hasUsages = usages.isNotEmpty()
+        val recipes = if (query.mode == RecipeMode.USAGES) usages else RecipeLookup.find(index, query)
         kinds = RecipeLookup.kinds(recipes)
         val kind = entry.kind?.takeIf { it in kinds } ?: kinds.firstOrNull()
         entry.kind = kind
-        views = RecipeLookup.ofKind(recipes, kind).map(::layoutView)
+        val shown = RecipeLookup.ofKind(recipes, kind)
+        recipeCount = shown.size
+        views = shown.map(::layoutView)
         treeAvailable = query.mode == RecipeMode.RECIPES && CraftHelper.enabled && CraftHelper.canTrack(index, query.itemId)
         tree = if (treeAvailable && entry.treeMode) CraftTreePane(index, font, entry) else null
         val item = index.item(query.itemId)
         navTarget = item?.let(NavigationLogic::targetForItem)
         locationLine = item?.location?.let { "Location: ${NavigationLogic.locationSummary(it)}" }
-        updateBazaar(GsmMod.prices.currentSnapshot().bazaar)
+        updatePrices(GsmMod.prices.currentSnapshot())
         wheel.clear()
-        val chrome = TAB_HEIGHT + PADDING + TITLE_HEIGHT + TITLE_GAP + RecipeButton.HEIGHT + HEADER_GAP
-        pages = RecipeLayouts.pages(views.map { it.height }, maxHeight - chrome - PADDING, GAP)
-        val tallestPage = pages.maxOfOrNull { page -> page.sumOf { views[it].height } + GAP * (page.count() - 1) }
-            ?: emptyHeight()
-        height = if (tree == null) minOf(maxHeight, chrome + tallestPage + PADDING) else maxHeight
-        y = areaTop + (maxHeight - height) / 2
-        bodyTop = y + chrome
+        height = minOf(maxHeight, TAB_HEIGHT + HEIGHT)
+        y = ((screenHeight - HEIGHT) / 2 - TAB_HEIGHT).coerceIn(areaTop, areaTop + maxHeight - height)
+        bodyTop = y + CHROME
+        pages = RecipeLayouts.pages(views.map { it.height }, bodyBottom - bodyTop, GAP)
+        if (query.mode == RecipeMode.USAGES && pages.size > 1 && kind in GRID_KINDS) {
+            views = RecipeLayouts.outputGrids(shown, query.itemId, bodyBottom - bodyTop) { RepoItemStacks.displayName(index, it) }
+            pages = views.indices.map { it..it }
+        }
+        tree?.layout(bodyLeft, bodyTop, bodyRight, bodyBottom)
         val tabWidth = if (kinds.isEmpty()) TAB_WIDTH else minOf(TAB_WIDTH, width / kinds.size)
         tabs = if (tree == null) kinds.mapIndexed { i, tabKind ->
             RecipeButton(tabKind, x + i * tabWidth, y, tabWidth, tabKind.label, TAB_HEIGHT)
         } else emptyList()
-        tree?.layout(bodyLeft, bodyTop, bodyRight, bodyBottom)
         entry.page = entry.page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
         showPage()
     }
@@ -248,72 +286,92 @@ internal class RecipePane(
         val view = RecipeLayouts.layout(recipe, { index.item(it)?.craftRequirements.orEmpty() }) { RepoItemStacks.displayName(index, it) }
         if (view.kind == RecipeKind.INFO || view.kind == RecipeKind.REFORGE) {
             return RecipeLayouts.wrapDetails(view) { text ->
-                font.splitter.splitLines(text, RecipeLayouts.WIDTH - 2 * PADDING, Style.EMPTY).map { it.string }
+                font.splitter.splitLines(text, RecipeLayouts.WIDTH - 2 * RecipeLayouts.INSET, Style.EMPTY).map { it.string }
             }
         }
-        return view.copy(texts = view.texts.map { it.copy(text = font.plainSubstrByWidth(it.text, RecipeLayouts.WIDTH - it.x - PADDING)) })
+        return view.copy(texts = view.texts.map { it.copy(text = font.fit(it.text, RecipeLayouts.WIDTH - it.x - RecipeLayouts.INSET)) })
     }
 
     private fun showPage() {
         var top = bodyTop
-        placed = pages.getOrNull(history.current.page)
+        placed = if (tree != null) emptyList() else views.singleOrNull()?.let { listOf(placeAlone(it)) } ?: pages.getOrNull(history.current.page)
             ?.map { i -> placeView(views[i], bodyLeft, top).also { top += views[i].height + GAP } }
             .orEmpty()
-        if (tree == null) recipeScroll = recipeScroll.coerceIn(0, (top - GAP - bodyBottom).coerceAtLeast(0))
+        if (tree == null) recipeScroll = recipeScroll.coerceIn(0, ((placed.lastOrNull()?.let { it.y + it.view.height } ?: bodyTop) - bodyBottom).coerceAtLeast(0))
         layoutHeader()
     }
 
-    private fun placeView(view: RecipeView, left: Int, top: Int): PlacedView {
+    private fun placeAlone(view: RecipeView): PlacedView {
+        val space = (bodyBottom - bodyTop - view.height).coerceAtLeast(0)
+        return placeView(view, bodyLeft, bodyTop + if (view.arrow == null) 0 else space / 2, bodyTop, view.height + space)
+    }
+
+    private fun placeView(view: RecipeView, left: Int, top: Int, cardTop: Int = top, cardHeight: Int = view.height): PlacedView {
         val recipe = view.recipe as? NeuRecipe.Crafting
-        val output = view.slots.firstOrNull { it.x == RecipeLayouts.OUTPUT_X }
+        val output = view.slots.lastOrNull().takeIf { view.arrow != null }
         val commandId = recipe?.takeIf { GsmMod.skyBlock.inSkyBlock }?.output?.id?.let(index::item)?.let(ViewRecipeCommand::command)
         val craft = if (commandId != null && output != null) {
-            RecipeButton(commandId, left + RecipeLayouts.OUTPUT_X + RecipeLayouts.SLOT + 4, top + output.y + 3, CRAFT_BUTTON, "+", CRAFT_BUTTON)
+            RecipeButton(commandId, left + BUTTON_X, top + output.y + (output.size - CRAFT_BUTTON) / 2, CRAFT_BUTTON, "+", CRAFT_BUTTON)
         } else null
         val navTarget = if (craft == null && output != null && Navigation.enabled && GsmMod.skyBlock.inSkyBlock) {
             NavigationLogic.targetForRecipe(index, view.recipe)
         } else null
         val nav = if (navTarget != null && output != null) {
-            val navX = left + RecipeLayouts.OUTPUT_X + RecipeLayouts.SLOT + 4
+            val navX = left + BUTTON_X
             val maxWidth = (left + RecipeLayouts.WIDTH - navX - 2).coerceAtLeast(CRAFT_BUTTON)
             val navWidth = minOf(font.width("Nav") + 6, maxWidth)
-            RecipeButton(navTarget, navX, top + output.y + 3, navWidth, "Nav", CRAFT_BUTTON)
+            RecipeButton(navTarget, navX, top + output.y + (output.size - CRAFT_BUTTON) / 2, navWidth, "Nav", CRAFT_BUTTON)
         } else null
-        return PlacedView(view, left, top, craft, nav)
+        return PlacedView(view, left, top, cardTop, cardHeight, craft, nav, if (view.arrow == null) null else cost(view.recipe))
     }
 
     private fun layoutHeader() {
         val entry = history.current
         val buttons = ArrayList<RecipeButton<HeaderAction>>()
         var edge = bodyLeft
-        fun add(action: HeaderAction, label: String, y: Int = controlsY) {
-            val width = maxOf(RecipeButton.HEIGHT, font.width(label) + 6)
-            buttons += RecipeButton(action, edge, y, width, label)
+        fun buttonWidth(label: String) = maxOf(RecipeButton.HEIGHT, font.width(label) + 6)
+        fun add(action: HeaderAction, label: String) {
+            val width = buttonWidth(label)
+            buttons += RecipeButton(action, edge, controlsY, width, label)
             edge += width + 2
         }
-        titleText = fit(RepoItemStacks.displayName(index, entry.query.itemId), bodyRight - bodyLeft - ICON_SPACE)
-        titleColor = index.item(entry.query.itemId)?.displayName?.let(::legacyColor) ?: UiTheme.text
-        modeText = entry.query.mode.label.replaceFirstChar(Char::uppercaseChar)
-        if (treeAvailable) add(HeaderAction.TREE, if (tree == null) "Tree" else "Recipes")
-        if (navTarget != null && Navigation.enabled && GsmMod.skyBlock.inSkyBlock) add(HeaderAction.NAV, "Nav")
+        titleLeft = bodyLeft
+        if (history.canGoBack) {
+            buttons += RecipeButton(HeaderAction.BACK, bodyLeft, titleTop + (TITLE_HEIGHT - RecipeButton.HEIGHT) / 2, RecipeButton.HEIGHT, "<")
+            titleLeft += RecipeButton.HEIGHT + 4
+        }
+        var titleRight = bodyRight
+        if (navTarget != null && Navigation.enabled && GsmMod.skyBlock.inSkyBlock) {
+            val width = buttonWidth("Nav")
+            buttons += RecipeButton(HeaderAction.NAV, bodyRight - width, titleTop, width, "Nav")
+            titleRight -= width + 4
+        }
+        titleText = font.fit(RepoItemStacks.displayName(index, entry.query.itemId), titleRight - titleLeft - ICON_SPACE)
+        titleColor = index.item(entry.query.itemId)?.let { ItemListLogic.enchantLine(it) ?: it.displayName }?.let(::legacyColor) ?: UiTheme.text
+        subtitle = entry.kind?.takeIf { tree == null }?.let { if (recipeCount > 1) "${it.label} ($recipeCount)" else it.label }.orEmpty()
+        val usages = hasUsages || query.mode == RecipeMode.USAGES
+        if (usages || treeAvailable) add(HeaderAction.RECIPES, "Recipes")
+        if (usages) add(HeaderAction.USAGES, "Usages")
+        if (treeAvailable) add(HeaderAction.TREE, "Tree")
+        val links = edge
         if (itemLookup != null) add(HeaderAction.WIKI, "Wiki")
-        if (itemLookup?.bazaarProduct != null && GsmMod.skyBlock.inSkyBlock) add(HeaderAction.BAZAAR, "BZ")
+        marketLabels()?.let { (long, short) -> add(HeaderAction.MARKET, if (edge + buttonWidth(long) <= bodyRight) long else short) }
         if (query.mode == RecipeMode.RECIPES && GsmMod.skyBlock.inSkyBlock && index.item(query.itemId)?.let(ViewRecipeCommand::potion) != null) {
             add(HeaderAction.POTION, "+")
+        }
+        val shift = bodyRight - (edge - 2)
+        if (links > bodyLeft && shift > 0) buttons.replaceAll { button ->
+            if (button.y != controlsY || button.x < links) button
+            else RecipeButton(button.action, button.x + shift, button.y, button.width, button.label)
         }
         pageLabel = if (tree == null && pages.size > 1) "${entry.page + 1}/${pages.size}" else ""
         if (pageLabel.isNotEmpty()) {
             val arrowWidth = RecipeButton.HEIGHT
-            pageX = bodyRight - arrowWidth - 2 - font.width(pageLabel)
-            buttons += RecipeButton(HeaderAction.PREVIOUS, pageX - 2 - arrowWidth, controlsY, arrowWidth, "<")
-            buttons += RecipeButton(HeaderAction.NEXT, bodyRight - arrowWidth, controlsY, arrowWidth, ">")
+            pageX = bodyRight - arrowWidth - 4 - font.width(pageLabel)
+            buttons += RecipeButton(HeaderAction.PREVIOUS, pageX - 4 - arrowWidth, pagerY, arrowWidth, "<")
+            buttons += RecipeButton(HeaderAction.NEXT, bodyRight - arrowWidth, pagerY, arrowWidth, ">")
         }
         headerButtons = buttons
-    }
-
-    private fun fit(text: String, width: Int): String {
-        if (font.width(text) <= width) return text
-        return font.plainSubstrByWidth(text, (width - font.width(ELLIPSIS)).coerceAtLeast(0)).trimEnd() + ELLIPSIS
     }
 
     private fun legacyColor(formatted: String): Int? {
@@ -324,21 +382,40 @@ internal class RecipePane(
     private fun emptyLines(): List<Pair<String, Int>> {
         locationLine?.let { return listOf(it to UiTheme.secondary) }
         if (query.mode == RecipeMode.USAGES) return listOf("Not used in any recipe" to UiTheme.secondary)
-        return listOf("No known recipe" to UiTheme.secondary, "check the wiki for how to get it" to UiTheme.muted)
+        return listOf("No known recipe" to UiTheme.secondary, "check the wiki for sources" to UiTheme.muted)
     }
 
-    private fun emptyHeight(): Int = 2 * CARD_INSET + emptyLines().size * LINE - 1
-
     private fun drawEmpty(graphics: GuiGraphicsExtractor) {
-        graphics.roundedFill(bodyLeft, bodyTop, bodyRight, bodyTop + emptyHeight(), UiTheme.raised)
+        graphics.roundedFill(bodyLeft, bodyTop, bodyRight, bodyBottom, UiTheme.raised)
         emptyLines().forEachIndexed { i, (text, color) ->
-            graphics.text(font, fit(text, bodyRight - bodyLeft - 2 * CARD_INSET), bodyLeft + CARD_INSET, bodyTop + CARD_INSET + i * LINE, color, false)
+            graphics.text(font, font.fit(text, bodyRight - bodyLeft - 2 * CARD_INSET), bodyLeft + CARD_INSET, bodyTop + CARD_INSET + i * LINE, color, false)
         }
     }
 
-    private fun updateBazaar(products: Map<String, *>) {
-        bazaarProducts = products
-        itemLookup = index.item(query.itemId)?.let { ItemLookup.from(it, products) }
+    private fun updatePrices(snapshot: PriceService.Snapshot) {
+        if (snapshot !== prices) craftRecipes = CraftRecipes(index) { CraftMaterials.buyPrice(snapshot, it) }
+        prices = snapshot
+        itemLookup = index.item(query.itemId)?.let { ItemLookup.from(it, snapshot.bazaar) }
+    }
+
+    private fun cost(recipe: NeuRecipe): RecipeCost? {
+        val snapshot = prices ?: return null
+        val recipes = craftRecipes ?: return null
+        return RecipeCost.of(recipe, recipes::unitCost) { CraftMaterials.buyPrice(snapshot, it) }
+    }
+
+    private fun marketLabels(): Pair<String, String>? {
+        val lookup = itemLookup?.takeIf { GsmMod.skyBlock.inSkyBlock } ?: return null
+        if (lookup.bazaarProduct != null) return "Bazaar" to "BZ"
+        val sold = prices?.let { snapshot -> NeuItemIds.marketCandidates(query.itemId).any { snapshot.lowestBinQuote(it) != null } } == true
+        return if (sold) "Auction" to "AH" else null
+    }
+
+    private fun selected(action: HeaderAction): Boolean = when (action) {
+        HeaderAction.RECIPES -> query.mode == RecipeMode.RECIPES && tree == null
+        HeaderAction.USAGES -> query.mode == RecipeMode.USAGES
+        HeaderAction.TREE -> tree != null
+        else -> false
     }
 
     private fun available(action: HeaderAction): Boolean = when (action) {
@@ -351,17 +428,15 @@ internal class RecipePane(
         when (action) {
             HeaderAction.WIKI -> itemLookup?.let(WikiLookup::open)
             HeaderAction.POTION -> index.item(query.itemId)?.let(ViewRecipeCommand::potion)?.let(ClientFeedback::sendServerCommand)
-            HeaderAction.BAZAAR -> {
-                val lookup = itemLookup ?: return
-                if (lookup.bazaarProduct in GsmMod.prices.currentSnapshot().bazaar) ClientFeedback.sendServerCommand(lookup.marketCommand)
-            }
+            HeaderAction.MARKET -> itemLookup?.let { ClientFeedback.sendServerCommand(it.marketCommand) }
+            HeaderAction.BACK -> back()
             HeaderAction.TREE -> {
-                history.current.treeMode = tree == null
+                history.current.treeMode = true
                 refresh()
             }
             HeaderAction.PREVIOUS -> turnPage(-1)
             HeaderAction.NEXT -> turnPage(1)
-            HeaderAction.NAV -> Unit
+            HeaderAction.NAV, HeaderAction.RECIPES, HeaderAction.USAGES -> Unit
         }
     }
 
@@ -380,6 +455,19 @@ internal class RecipePane(
         graphics.fill(x, panelTop, x + PANEL_CORNER, panelTop + PANEL_CORNER, UiTheme.panel)
         graphics.fill(x, panelTop, x + PANEL_CORNER, panelTop + 1, UiTheme.outline)
         graphics.fill(x, panelTop + 1, x + 1, panelTop + PANEL_CORNER, UiTheme.outline)
+    }
+
+    private fun drawPagerTab(graphics: GuiGraphicsExtractor) {
+        val left = headerButtons.first { it.action == HeaderAction.PREVIOUS }.x - PAGER_INSET
+        val right = bodyRight + PAGER_INSET
+        val top = pagerY - PAGER_INSET
+        graphics.enableScissor(left, top, right, panelTop)
+        try {
+            graphics.roundedFill(left, top, right, panelTop + TAB_CORNER, UiTheme.panel, RoundedBoxes.CONTROL_RADIUS)
+            graphics.roundedOutline(left, top, right - left, panelTop + TAB_CORNER - top, UiTheme.outline, RoundedBoxes.CONTROL_RADIUS)
+        } finally {
+            graphics.disableScissor()
+        }
     }
 
     private fun drawTab(graphics: GuiGraphicsExtractor, tab: RecipeButton<RecipeKind>, selected: Boolean, mouseX: Int, mouseY: Int) {
@@ -431,8 +519,8 @@ internal class RecipePane(
         val view = placedView.view
         val left = placedView.x
         val top = placedView.y - recipeScroll
-        graphics.roundedFill(left, top, left + RecipeLayouts.WIDTH, top + view.height, UiTheme.raised)
-        graphics.text(font, view.kind.label, left + 4, top + 2, UiTheme.muted, false)
+        val cardTop = placedView.cardTop - recipeScroll
+        graphics.roundedFill(left, cardTop, left + RecipeLayouts.WIDTH, cardTop + placedView.cardHeight, UiTheme.raised)
         view.arrow?.let { drawArrow(graphics, left + it.x, top + it.y) }
         for (text in view.texts) {
             graphics.text(font, text.text, left + text.x, top + text.y, UiTheme.secondary, false)
@@ -440,14 +528,40 @@ internal class RecipePane(
         for (slot in view.slots) {
             val slotX = left + slot.x
             val slotY = top + slot.y
-            graphics.fill(slotX, slotY, slotX + RecipeLayouts.SLOT, slotY + RecipeLayouts.SLOT, UiTheme.input)
+            graphics.fill(slotX, slotY, slotX + slot.size, slotY + slot.size, UiTheme.outline)
+            graphics.fill(slotX + 1, slotY + 1, slotX + slot.size - 1, slotY + slot.size - 1, UiTheme.input)
             val ingredient = slot.ingredient ?: continue
             val stack = RepoItemStacks.stack(index, ingredient.id)
-            graphics.item(stack, slotX + 1, slotY + 1)
-            slot.countLabel?.let { graphics.itemDecorations(font, stack, slotX + 1, slotY + 1, it) }
+            val inset = (slot.size - ITEM) / 2
+            graphics.item(stack, slotX + inset, slotY + inset)
+            slot.countLabel?.let { drawCount(graphics, stack, it, slotX + inset, slotY + inset) }
         }
-        placedView.craft?.let { RecipeButton(it.action, it.x, it.y - recipeScroll, it.width, it.label, it.height).draw(graphics, font, mouseX, mouseY) }
-        placedView.nav?.let { RecipeButton(it.action, it.x, it.y - recipeScroll, it.width, it.label, it.height).draw(graphics, font, mouseX, mouseY) }
+        placedView.cost?.let { drawCost(graphics, it, left, top + RecipeLayouts.INSET) }
+        placedView.craft?.let { RecipeButton(it.action, it.x, it.y - recipeScroll, it.width, it.label, it.height).draw(graphics, font, mouseX, mouseY, onCard = true) }
+        placedView.nav?.let { RecipeButton(it.action, it.x, it.y - recipeScroll, it.width, it.label, it.height).draw(graphics, font, mouseX, mouseY, onCard = true) }
+    }
+
+    private fun drawCost(graphics: GuiGraphicsExtractor, cost: RecipeCost, left: Int, top: Int) {
+        val center = left + RecipeLayouts.OUTPUT_X + RecipeLayouts.OUTPUT_SLOT / 2
+        fun line(text: String, y: Int, cheaper: Boolean) =
+            graphics.text(font, text, center - font.width(text) / 2, y, if (cheaper) HudText.GREEN else UiTheme.secondary, false)
+        cost.craft?.let { line("Craft ${formatCoins(it)}", top, cost.craftIsCheaper) }
+        cost.buy?.let { line("Buy ${formatCoins(it)}", top + 3 * RecipeLayouts.SLOT - font.lineHeight + 1, cost.buyIsCheaper) }
+    }
+
+    private fun drawCount(graphics: GuiGraphicsExtractor, stack: ItemStack, label: String, itemX: Int, itemY: Int) {
+        val labelWidth = font.width(label)
+        if (labelWidth <= COUNT_WIDTH) return graphics.itemDecorations(font, stack, itemX, itemY, label)
+        val scale = COUNT_WIDTH.toFloat() / labelWidth
+        val pose = graphics.pose()
+        pose.pushMatrix()
+        try {
+            pose.translate(itemX + ITEM + 1f - COUNT_WIDTH, itemY + ITEM + 1f - font.lineHeight * scale)
+            pose.scale(scale, scale)
+            graphics.text(font, label, 0, 0, COUNT_COLOR, true)
+        } finally {
+            pose.popMatrix()
+        }
     }
 
     private fun drawArrow(graphics: GuiGraphicsExtractor, left: Int, top: Int) {
@@ -483,13 +597,21 @@ internal class RecipePane(
         private const val HEADER_GAP = 4
         private const val TITLE_HEIGHT = 18
         private const val TITLE_GAP = 4
-        private const val CARD_INSET = 4
+        private const val CARD_INSET = RecipeLayouts.INSET
+        private const val CHROME = TAB_HEIGHT + PADDING + TITLE_HEIGHT + TITLE_GAP + RecipeButton.HEIGHT + HEADER_GAP
+        private const val HEIGHT = 222
+        private const val PAGER_INSET = 3
+        private const val BUTTON_X = RecipeLayouts.OUTPUT_X + RecipeLayouts.OUTPUT_SLOT + 4
+        private const val ITEM = 16
+        private const val COUNT_WIDTH = 17
+        private const val COUNT_COLOR = -1
         private const val ICON_SPACE = 20
         private const val LINE = RecipeLayouts.LINE
-        private const val ELLIPSIS = "…"
         private val colorCode = Regex("§([0-9a-fA-F])")
         private const val CRAFT_BUTTON = 12
-        private const val GAP = 6
+        private const val GAP = 4
+
+        private val GRID_KINDS = setOf(RecipeKind.CRAFTING, RecipeKind.FORGE, RecipeKind.NPC_SHOP, RecipeKind.TRADE)
 
         private val icons = HashMap<RecipeKind, ItemStack>()
 

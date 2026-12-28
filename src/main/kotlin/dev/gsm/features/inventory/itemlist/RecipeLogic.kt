@@ -3,6 +3,7 @@ package dev.gsm.features.inventory.itemlist
 import dev.gsm.core.repo.NeuIngredient
 import dev.gsm.core.repo.NeuRecipe
 import dev.gsm.core.repo.NeuRepoIndex
+import dev.gsm.features.inventory.crafthelper.CraftRecipes
 import dev.gsm.features.inventory.crafthelper.CraftTreeRows
 import dev.gsm.util.OverlayButton
 import dev.gsm.util.stripFormatting
@@ -64,6 +65,8 @@ internal class RecipeHistory(initial: RecipeQuery) {
 
     val current: Entry get() = entries.last()
 
+    val previous: Entry? get() = entries.getOrNull(entries.size - 2)
+
     val canGoBack: Boolean get() = entries.size > 1
 
     val canGoForward: Boolean get() = ahead.isNotEmpty()
@@ -110,11 +113,33 @@ internal object RecipeLookup {
         if (kind == null) recipes else recipes.filter { RecipeKind.of(it) == kind }
 }
 
-internal data class RecipeSlot(val x: Int, val y: Int, val ingredient: NeuIngredient?, val note: String? = null) {
+internal data class RecipeSlot(
+    val x: Int, val y: Int, val ingredient: NeuIngredient?, val note: String? = null, val size: Int = RecipeLayouts.SLOT,
+) {
     val countLabel = ingredient?.let { RecipeLayouts.countLabel(it.count) }
 }
 
 internal data class RecipeText(val x: Int, val y: Int, val text: String)
+
+internal data class RecipeCost(val craft: Double?, val buy: Double?) {
+    val craftIsCheaper: Boolean get() = craft != null && buy != null && craft < buy
+
+    val buyIsCheaper: Boolean get() = craft != null && buy != null && buy < craft
+
+    companion object {
+        fun of(recipe: NeuRecipe, unitCost: (String) -> Double?, buyPrice: (String) -> Double?): RecipeCost? {
+            if (!CraftRecipes.expands(recipe)) return null
+            val output = recipe.outputs.singleOrNull() ?: return null
+            var craft: Double? = 0.0
+            for (input in recipe.inputs) {
+                val unit = unitCost(input.id)
+                craft = if (craft == null || unit == null) null else craft + unit * input.count
+            }
+            val buy = buyPrice(output.id)?.times(output.count)
+            return RecipeCost(craft, buy).takeIf { craft != null || buy != null }
+        }
+    }
+}
 
 internal data class RecipeArrow(val x: Int, val y: Int)
 
@@ -128,21 +153,23 @@ internal data class RecipeView(
     val kind: RecipeKind get() = RecipeKind.of(recipe)
 
     fun slotAt(x: Int, y: Int): RecipeSlot? =
-        slots.firstOrNull { x in it.x until it.x + RecipeLayouts.SLOT && y in it.y until it.y + RecipeLayouts.SLOT }
+        slots.firstOrNull { x in it.x until it.x + it.size && y in it.y until it.y + it.size }
 }
 
 internal data class FlowPosition(val x: Int, val row: Int)
 
 internal object RecipeLayouts {
-    const val WIDTH = 176
+    const val WIDTH = 164
     const val SLOT = 18
-    const val HEADER = 12
+    const val OUTPUT_SLOT = 26
     const val LINE = 10
-    private const val INSET = 4
+    const val INSET = 6
+    private const val TEXT_GAP = 4
+    private const val TEXT_BOTTOM = INSET - 2
     private const val GRID_COLUMNS = 3
-    private const val GRID_X = 24
-    private const val ARROW_X = 94
-    const val OUTPUT_X = 126
+    private const val GRID_X = 16
+    private const val ARROW_X = 78
+    const val OUTPUT_X = 102
     private const val DROP_COLUMNS = 8
 
     fun layout(recipe: NeuRecipe, craftRequirements: (String) -> List<String> = { emptyList() }, name: (String) -> String): RecipeView = when (recipe) {
@@ -159,8 +186,8 @@ internal object RecipeLayouts {
         is NeuRecipe.Reforge -> reforge(recipe)
         is NeuRecipe.Info -> {
             val lines = requires(recipe.item.requirements) + recipe.item.info.map { stripFormatting(it).trim() }
-            val texts = lines.mapIndexed { i, line -> RecipeText(INSET, HEADER + i * LINE, line) }
-            RecipeView(recipe, HEADER + texts.size * LINE + INSET, emptyList(), texts, null)
+            val texts = lines.mapIndexed { i, line -> RecipeText(INSET, INSET + i * LINE, line) }
+            RecipeView(recipe, INSET + texts.size * LINE + TEXT_BOTTOM, emptyList(), texts, null)
         }
     }
 
@@ -169,22 +196,22 @@ internal object RecipeLayouts {
     private fun reforge(recipe: NeuRecipe.Reforge): RecipeView {
         val stone = recipe.stone
         val slots = buildList {
-            add(RecipeSlot(INSET, HEADER, recipe.inputs.single()))
+            add(RecipeSlot(INSET, INSET, recipe.inputs.single()))
             stone.applyCosts[recipe.rarity]?.let { cost ->
-                add(RecipeSlot(INSET + SLOT, HEADER, NeuIngredient(NeuIngredient.COINS, cost.toDouble()), "Apply cost"))
+                add(RecipeSlot(INSET + SLOT, INSET, NeuIngredient(NeuIngredient.COINS, cost.toDouble()), "Apply cost"))
             }
             stone.targetIds.forEachIndexed { i, id ->
-                add(RecipeSlot(INSET + i % DROP_COLUMNS * SLOT, HEADER + SLOT + i / DROP_COLUMNS * SLOT, NeuIngredient(id, 1.0), "Applies to"))
+                add(RecipeSlot(INSET + i % DROP_COLUMNS * SLOT, INSET + SLOT + i / DROP_COLUMNS * SLOT, NeuIngredient(id, 1.0), "Applies to"))
             }
         }
-        val textTop = slots.last().y + SLOT + INSET
+        val textTop = slots.last().y + SLOT + TEXT_GAP
         val lines = buildList {
             add("${stone.reforgeName}, ${words(recipe.rarity)}")
             stone.itemType?.let { add("Applies to ${it.lowercase().replace('_', ' ')}") }
             for ((stat, value) in stone.stats[recipe.rarity].orEmpty()) add("${words(stat)} $value")
         }
         val texts = lines.mapIndexed { i, line -> RecipeText(INSET, textTop + i * LINE, line) }
-        return RecipeView(recipe, textTop + texts.size * LINE + INSET, slots, texts, null)
+        return RecipeView(recipe, textTop + texts.size * LINE + TEXT_BOTTOM, slots, texts, null)
     }
 
     private fun words(id: String): String =
@@ -193,7 +220,7 @@ internal object RecipeLayouts {
     fun wrapDetails(view: RecipeView, wrap: (String) -> List<String>): RecipeView {
         val top = view.texts.first().y
         val lines = view.texts.flatMap { text -> wrap(text.text).map { text.copy(text = it) } }
-        return view.copy(height = top + lines.size * LINE + INSET, texts = lines.mapIndexed { i, line -> line.copy(y = top + i * LINE) })
+        return view.copy(height = top + lines.size * LINE + TEXT_BOTTOM, texts = lines.mapIndexed { i, line -> line.copy(y = top + i * LINE) })
     }
 
     fun pages(heights: List<Int>, available: Int, gap: Int): List<IntRange> {
@@ -248,22 +275,38 @@ internal object RecipeLayouts {
         return parts.joinToString(" ").ifEmpty { "${seconds}s" }
     }
 
+    fun outputGrids(recipes: List<NeuRecipe>, usedId: String, available: Int, name: (String) -> String): List<RecipeView> {
+        val rows = ((available - 2 * INSET - LINE - TEXT_GAP) / SLOT).coerceAtLeast(1)
+        val outputs = recipes.mapNotNull { recipe -> recipe.outputs.firstOrNull()?.let { it to recipe } }.distinctBy { (output) -> output.id }
+        return outputs.chunked(rows * DROP_COLUMNS).map { page ->
+            val slots = page.mapIndexed { i, (output, recipe) ->
+                val used = recipe.inputs.filter { it.id == usedId }.sumOf { it.count }
+                RecipeSlot(
+                    (WIDTH - DROP_COLUMNS * SLOT) / 2 + i % DROP_COLUMNS * SLOT, INSET + LINE + TEXT_GAP + i / DROP_COLUMNS * SLOT,
+                    output, "Uses ${countLabel(used) ?: "1"} ${name(usedId)}",
+                )
+            }
+            RecipeView(recipes.first(), slots.last().y + SLOT + INSET, slots, listOf(RecipeText(INSET, INSET, "Used to make")), null)
+        }
+    }
+
     private fun transform(recipe: NeuRecipe, cells: List<NeuIngredient?>, output: NeuIngredient, lines: List<String>): RecipeView {
         val rows = ((cells.size + GRID_COLUMNS - 1) / GRID_COLUMNS).coerceAtLeast(1)
         val gridHeight = rows * SLOT
-        val top = HEADER
+        val areaHeight = maxOf(gridHeight, if (recipe is NeuRecipe.Forge) GRID_COLUMNS * SLOT else OUTPUT_SLOT)
+        val top = INSET + (areaHeight - gridHeight) / 2
+        val gridX = GRID_X + (GRID_COLUMNS - cells.size.coerceIn(1, GRID_COLUMNS)) * SLOT / 2
         val slots = cells.mapIndexed { index, ingredient ->
-            RecipeSlot(GRID_X + index % GRID_COLUMNS * SLOT, top + index / GRID_COLUMNS * SLOT, ingredient)
+            RecipeSlot(gridX + index % GRID_COLUMNS * SLOT, top + index / GRID_COLUMNS * SLOT, ingredient)
         }
-        val middle = top + (gridHeight - SLOT) / 2
-        val textTop = top + gridHeight + INSET
+        val textTop = INSET + areaHeight + TEXT_GAP
         val texts = lines.mapIndexed { index, line -> RecipeText(INSET, textTop + index * LINE, line) }
         return RecipeView(
             recipe = recipe,
-            height = textTop + lines.size * LINE + INSET,
-            slots = slots + RecipeSlot(OUTPUT_X, middle, output),
+            height = if (lines.isEmpty()) INSET + areaHeight + INSET else textTop + lines.size * LINE + TEXT_BOTTOM,
+            slots = slots + RecipeSlot(OUTPUT_X, INSET + (areaHeight - OUTPUT_SLOT) / 2, output, size = OUTPUT_SLOT),
             texts = texts,
-            arrow = RecipeArrow(ARROW_X, middle),
+            arrow = RecipeArrow(ARROW_X, INSET + (areaHeight - SLOT) / 2),
         )
     }
 
@@ -272,8 +315,8 @@ internal object RecipeLayouts {
             stripFormatting(recipe.mobName).trim().ifEmpty { null }?.let { name -> recipe.level?.let { "$name Lvl $it" } ?: name },
             recipe.coins?.takeIf { it > 0.0 }?.let { "Coins: ${countLabel(it) ?: "1"}" },
         )
-        val texts = lines.mapIndexed { index, line -> RecipeText(INSET, HEADER + index * LINE, line) }
-        val gridTop = HEADER + lines.size * LINE + if (lines.isEmpty()) 0 else INSET
+        val texts = lines.mapIndexed { index, line -> RecipeText(INSET, INSET + index * LINE, line) }
+        val gridTop = INSET + lines.size * LINE + if (lines.isEmpty()) 0 else TEXT_GAP - 2
         val gridX = (WIDTH - DROP_COLUMNS * SLOT) / 2
         val slots = recipe.drops.mapIndexed { index, drop ->
             RecipeSlot(gridX + index % DROP_COLUMNS * SLOT, gridTop + index / DROP_COLUMNS * SLOT, drop.item, drop.chance?.let { "Chance: $it" })

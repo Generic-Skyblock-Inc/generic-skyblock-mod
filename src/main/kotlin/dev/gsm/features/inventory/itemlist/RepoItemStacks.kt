@@ -107,6 +107,17 @@ internal object RepoItemStacks {
         return lines
     }
 
+    fun foldTooltip(cell: ListCell): List<Component> {
+        val item = cell.entry.item
+        val fold = cell.fold ?: return emptyList()
+        val format = (ItemListLogic.enchantLine(item) ?: item.displayName.takeUnless { ItemListLogic.isPet(item) }.orEmpty()).takeWhileFormatting()
+        return listOf(
+            Component.literal(format + fold.name),
+            Component.literal("${fold.size} ${if (ItemListLogic.isPet(item)) "rarities" else "tiers"}").withStyle(ChatFormatting.GRAY),
+            Component.literal(if (fold.expanded) "Click to fold" else "Click to show all").withStyle(ChatFormatting.DARK_GRAY),
+        )
+    }
+
     private fun String.takeWhileFormatting(): String {
         var end = 0
         while (end + 1 < length && this[end] == '§') end += 2
